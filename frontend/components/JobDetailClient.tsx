@@ -119,7 +119,13 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
   }, [user, job, isWriter]);
 
   if (authLoading || (!job && !loadError && !notFound && !needsLogin)) {
-    return <p className="py-16 text-center text-ink/60">{t.mpLoading}</p>;
+    return (
+      <div className="mx-auto max-w-2xl py-14" aria-label={t.mpLoading}>
+        <div aria-hidden="true" className="aks-skeleton h-10 w-2/3" />
+        <div aria-hidden="true" className="aks-skeleton mt-5 h-48" />
+        <p className="mt-6 text-center font-semibold text-ink/60">{t.mpLoading}</p>
+      </div>
+    );
   }
   if (needsLogin || !user) {
     return <LoginPrompt next={`/marketplace/jobs/${jobId}`} />;
@@ -127,7 +133,7 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
   if (notFound) {
     return (
       <div className="py-16 text-center">
-        <p className="font-display text-2xl font-bold text-navy">{t.mpJobNotFound}</p>
+        <p className="aks-section-title">{t.mpJobNotFound}</p>
         <Link href="/marketplace" className="mt-4 inline-block font-semibold text-ember hover:underline">
           {t.mpBackToMarketplace}
         </Link>
@@ -136,7 +142,7 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
   }
   if (loadError || !job) {
     return (
-      <div className="py-8">
+      <div className="animate-fade-up py-8 sm:py-10">
         <ErrorBox
           message={loadError ?? t.mpLoadError}
           onRetry={() => setReloadKey((k) => k + 1)}
@@ -254,18 +260,18 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
   }
 
   return (
-    <div className="py-8">
+    <div className="animate-fade-up py-8 sm:py-10">
       <Link href="/marketplace" className="text-sm font-semibold text-ember hover:underline">
         ← {t.mpBackToMarketplace}
       </Link>
 
-      <section className="mt-4 rounded-2xl bg-navy p-6 text-white shadow-card sm:p-8">
+      <section className="mt-4 relative overflow-hidden rounded-4xl bg-navy-deeper p-6 text-white shadow-lift sm:p-8">
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge label={typeLabel(t, job.type)} tone="ember" />
           <StatusBadge label={schemeLabel(t, job.scheme)} tone="ember" />
           <StatusBadge label={jobStatusLabel(t, job.status)} tone={jobStatusTone(job.status)} />
         </div>
-        <h1 className="mt-3 font-display text-3xl font-bold leading-tight sm:text-4xl">
+        <h1 className="mt-3 font-display text-4xl font-black leading-[1.08] tracking-tight text-balance sm:text-5xl">
           <Link href={`/novel/${job.novel.slug}`} className="hover:text-ember-bright">
             {job.novel.title}
           </Link>
@@ -283,29 +289,29 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
       </section>
 
       {job.status === "cancelled" && (
-        <p role="status" className="mt-5 rounded-md bg-ink/10 px-4 py-2.5 text-sm text-ink/75">
+        <p role="status" className="mt-5 rounded-2xl bg-ink/10 px-4 py-3 text-sm font-semibold text-ink/75 ring-1 ring-ink/10">
           {t.mpJobCancelledMsg}
         </p>
       )}
       {job.status === "filled" && (
-        <p role="status" className="mt-5 rounded-md bg-navy/10 px-4 py-2.5 text-sm text-navy">
+        <p role="status" className="mt-5 rounded-2xl bg-navy/10 px-4 py-3 text-sm font-semibold text-navy ring-1 ring-navy/10">
           {t.mpJobFilledMsg}
         </p>
       )}
       {success && <SuccessBox message={success} />}
       {actionError && <ErrorBox message={actionError} />}
 
-      <section className="mt-6 rounded-xl bg-white p-6 shadow-card">
-        <h2 className="font-display text-xl font-bold text-navy">{t.mpDescription}</h2>
+      <section className="mt-6 aks-card p-6 sm:p-7">
+        <h2 className="font-display text-[22px] font-bold tracking-tight text-navy">{t.mpDescription}</h2>
         <p className="mt-2 whitespace-pre-wrap text-ink/85">
           {job.description || t.mpNoDescription}
         </p>
       </section>
 
       {ownBid && !isWriter && (
-        <section className="mt-6 rounded-xl bg-white p-6 shadow-card">
+        <section className="mt-6 aks-card p-6 sm:p-7">
           <div className="flex flex-wrap items-center gap-3">
-            <h2 className="font-display text-xl font-bold text-navy">{t.mpYourBid}</h2>
+            <h2 className="font-display text-[22px] font-bold tracking-tight text-navy">{t.mpYourBid}</h2>
             <StatusBadge label={bidStatusLabel(t, ownBid.status)} tone={bidStatusTone(ownBid.status)} />
           </div>
           {termsText(t, ownBid) && (
@@ -316,8 +322,8 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
       )}
 
       {canBid && (
-        <section className="mt-6 rounded-xl bg-white p-6 shadow-card">
-          <h2 className="font-display text-xl font-bold text-navy">{t.mpBidTitle}</h2>
+        <section className="mt-6 aks-card p-6 sm:p-7">
+          <h2 className="font-display text-[22px] font-bold tracking-tight text-navy">{t.mpBidTitle}</h2>
 
           {hasCapability === false ? (
             <div className="mt-4">
@@ -339,7 +345,7 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
                 />
               </div>
               {formError && (
-                <p role="alert" className="mt-3 rounded-md bg-red-50 px-4 py-2.5 text-sm text-red-800">
+                <p role="alert" className="mt-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">
                   {formError}
                 </p>
               )}
@@ -422,7 +428,7 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
                 />
               </div>
               {formError && (
-                <p role="alert" className="rounded-md bg-red-50 px-4 py-2.5 text-sm text-red-800">
+                <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">
                   {formError}
                 </p>
               )}
@@ -435,9 +441,9 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
       )}
 
       {isWriter && (
-        <section className="mt-6 rounded-xl bg-white p-6 shadow-card">
+        <section className="mt-6 aks-card p-6 sm:p-7">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="font-display text-xl font-bold text-navy">
+            <h2 className="font-display text-[22px] font-bold tracking-tight text-navy">
               {t.mpBidsReceived} ({bids.length})
             </h2>
             {job.status === "open" && (
@@ -457,7 +463,7 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
           ) : (
             <ul className="mt-4 space-y-4">
               {bids.map((bid) => (
-                <li key={bid.id} className="rounded-xl border border-navy/15 p-4">
+                <li key={bid.id} className="rounded-2xl border border-navy/10 bg-paper/70 p-4">
                   <div className="flex flex-wrap items-center gap-3">
                     <p className="font-display text-lg font-bold text-navy">
                       {bid.bidder.displayName}

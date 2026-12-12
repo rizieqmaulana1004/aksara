@@ -11,8 +11,10 @@
 //    real seed title (from aksara-seed/000002_seed.up.sql). totalChapters is
 //    therefore 3, and recently-updated cards must use the latest_* fields —
 //    never totalChapters as a fake chapter number/title.
-// Covers stay null: cards render a gradient placeholder (see NovelCover),
-// never an expiring external image URL.
+// Seed novels ship embedded cover art (lib/covers.ts);
+// user novels without covers render a gradient placeholder (NovelCover).
+
+import { SEED_COVER_DATA } from "./covers";
 
 export type Genre = "romance" | "mystery" | "historical" | "contemporary";
 export type Language = "id" | "en";
@@ -98,7 +100,7 @@ const senja: Novel = {
   language: "id",
   synopsis:
     "Peti surat kuningan dari kapal dagang yang hilang tahun 1954 membuka rahasia keluarga juru arsip pelabuhan.",
-  coverUrl: null,
+  coverUrl: SEED_COVER_DATA["senja-di-pelabuhan-sunda"],
   coverGradient: "from-[#052359] via-[#223A70] to-[#B45309]",
   status: "ongoing",
   readsCount: 142000,
@@ -120,7 +122,7 @@ const nirmala: Novel = {
   language: "id",
   synopsis:
     "Sepucuk surat yang tak pernah terkirim membuat Nirmala menelusuri kembali janji yang ia buat sepuluh tahun lalu.",
-  coverUrl: null,
+  coverUrl: SEED_COVER_DATA["surat-untuk-nirmala"],
   coverGradient: "from-[#9B4500] via-[#B45309] to-[#FD8A42]",
   status: "completed",
   readsCount: 98000,
@@ -142,7 +144,7 @@ const arsitek: Novel = {
   language: "id",
   synopsis:
     "Seorang arsitek muda merancang rumah untuk orang yang tak pernah ia temui, di kota yang selalu basah setiap sore.",
-  coverUrl: null,
+  coverUrl: SEED_COVER_DATA["arsitek-hujan"],
   coverGradient: "from-[#191C1E] via-[#44464F] to-[#052359]",
   status: "ongoing",
   readsCount: 76000,
@@ -164,7 +166,7 @@ const menara: Novel = {
   language: "id",
   synopsis:
     "Setiap lantai menara itu menyimpan satu kebohongan, dan penjaga arsipnya baru saja menghilang tanpa jejak.",
-  coverUrl: null,
+  coverUrl: SEED_COVER_DATA["menara-kertas"],
   coverGradient: "from-[#3E1F00] via-[#5D3100] to-[#B45309]",
   status: "ongoing",
   readsCount: 64000,
@@ -186,7 +188,7 @@ const gema: Novel = {
   language: "id",
   synopsis:
     "Gema dari lembah itu memanggil pulang seorang perantau, bersama dendang lama yang tak pernah selesai dinyanyikan.",
-  coverUrl: null,
+  coverUrl: SEED_COVER_DATA["gema-lembah-anai"],
   coverGradient: "from-[#1E6B47] via-[#052359] to-[#223A70]",
   status: "completed",
   readsCount: 59000,
@@ -208,7 +210,7 @@ const peron: Novel = {
   language: "id",
   synopsis:
     "Pertemuan tak terduga di stasiun tua Bandung memaksa Raka memilih antara masa lalu atau tiket keberangkatan.",
-  coverUrl: null,
+  coverUrl: SEED_COVER_DATA["peron-terakhir-pukul-enam"],
   coverGradient: "from-[#682C00] via-[#9B4500] to-[#FD8A42]",
   status: "ongoing",
   readsCount: 34000,
@@ -230,7 +232,7 @@ const tinta: Novel = {
   language: "id",
   synopsis:
     "Setiap kalimat yang ditulis di jurnal kulit tua itu menjadi kenyataan keesokan paginya di kota kecil.",
-  coverUrl: null,
+  coverUrl: SEED_COVER_DATA["tinta-di-tengah-malam"],
   coverGradient: "from-[#111416] via-[#282A2D] to-[#44464F]",
   status: "ongoing",
   readsCount: 51000,

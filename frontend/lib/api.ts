@@ -20,6 +20,7 @@ import {
   type Language,
   type Novel,
 } from "./mock";
+import { SEED_COVER_DATA } from "./covers";
 
 export const API_URL = (
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080"
@@ -133,6 +134,10 @@ function toGenre(raw: string | undefined): Genre {
   }
 }
 
+// Seed novels ship local cover art; use it whenever the API has no
+// cover_url yet (older DBs seeded before covers existed).
+const SEED_COVERS: Record<string, string> = SEED_COVER_DATA;
+
 function toNovel(api: ApiNovel): Novel {
   const genre = toGenre(api.genre);
   const now = new Date().toISOString();
@@ -147,7 +152,10 @@ function toNovel(api: ApiNovel): Novel {
     genre,
     language: api.language === "en" ? "en" : "id",
     synopsis: api.synopsis ?? "",
-    coverUrl: api.cover_url ?? null,
+    coverUrl:
+      api.cover_url && !api.cover_url.startsWith("/covers/")
+        ? api.cover_url
+        : (SEED_COVERS[api.slug] ?? api.cover_url ?? null),
     coverGradient: GRADIENT_BY_GENRE[genre],
     status: api.status === "completed" ? "completed" : "ongoing",
     readsCount: api.reads_count ?? 0,

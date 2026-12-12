@@ -89,7 +89,13 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
   }, [load]);
 
   if (authLoading || (!contract && !loadError && !notFound && !needsLogin)) {
-    return <p className="py-16 text-center text-ink/60">{t.mpLoading}</p>;
+    return (
+      <div className="mx-auto max-w-2xl py-14" aria-label={t.mpLoading}>
+        <div aria-hidden="true" className="aks-skeleton h-10 w-2/3" />
+        <div aria-hidden="true" className="aks-skeleton mt-5 h-48" />
+        <p className="mt-6 text-center font-semibold text-ink/60">{t.mpLoading}</p>
+      </div>
+    );
   }
   if (needsLogin || !user) {
     return <LoginPrompt next={`/contracts/${contractId}`} />;
@@ -97,7 +103,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
   if (notFound) {
     return (
       <div className="py-16 text-center">
-        <p className="font-display text-2xl font-bold text-navy">{t.ctNotFound}</p>
+        <p className="aks-section-title">{t.ctNotFound}</p>
         <Link href="/contracts" className="mt-4 inline-block font-semibold text-ember hover:underline">
           {t.ctBackToContracts}
         </Link>
@@ -106,7 +112,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
   }
   if (loadError || !contract) {
     return (
-      <div className="py-8">
+      <div className="animate-fade-up py-8 sm:py-10">
         <ErrorBox message={loadError ?? t.mpLoadError} onRetry={() => setReloadKey((k) => k + 1)} />
       </div>
     );
@@ -228,12 +234,12 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
   }
 
   return (
-    <div className="py-8">
+    <div className="animate-fade-up py-8 sm:py-10">
       <Link href="/contracts" className="text-sm font-semibold text-ember hover:underline">
         ← {t.ctBackToContracts}
       </Link>
 
-      <section className="mt-4 rounded-2xl bg-navy p-6 text-white shadow-card sm:p-8">
+      <section className="mt-4 relative overflow-hidden rounded-4xl bg-navy-deeper p-6 text-white shadow-lift sm:p-8">
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge label={typeLabel(t, contract.type)} tone="ember" />
           <StatusBadge label={schemeLabel(t, contract.scheme)} tone="ember" />
@@ -242,7 +248,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
             tone={contractStatusTone(contract.status)}
           />
         </div>
-        <h1 className="mt-3 font-display text-3xl font-bold leading-tight sm:text-4xl">
+        <h1 className="mt-3 font-display text-4xl font-black leading-[1.08] tracking-tight text-balance sm:text-5xl">
           <Link href={`/novel/${contract.novel.slug}`} className="hover:text-ember-bright">
             {contract.novel.title}
           </Link>
@@ -276,8 +282,8 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
       {actionError && <ErrorBox message={actionError} />}
 
       <div className="mt-6 grid gap-4 lg:grid-cols-2">
-        <section className="rounded-xl bg-white p-6 shadow-card">
-          <h2 className="font-display text-xl font-bold text-navy">{t.ctTerms}</h2>
+        <section className="aks-card p-6 sm:p-7">
+          <h2 className="font-display text-[22px] font-bold tracking-tight text-navy">{t.ctTerms}</h2>
           {terms && <p className="mt-2 text-lg font-bold text-ember-deep">{terms}</p>}
           <dl className="mt-3 space-y-1.5 text-sm text-ink/80">
             <div className="flex justify-between">
@@ -295,8 +301,8 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
           </dl>
         </section>
 
-        <section className="rounded-xl bg-white p-6 shadow-card">
-          <h2 className="font-display text-xl font-bold text-navy">Escrow</h2>
+        <section className="aks-card p-6 sm:p-7">
+          <h2 className="font-display text-[22px] font-bold tracking-tight text-navy">Escrow</h2>
           <div
             className="mt-3 h-2.5 overflow-hidden rounded-full bg-navy/10"
             role="progressbar"
@@ -305,18 +311,18 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
             aria-valuemax={100}
             aria-label={`${t.ctEscrowReleased}: ${releasedPercent}%`}
           >
-            <div className="h-full bg-ember" style={{ width: `${releasedPercent}%` }} />
+            <div className="h-full rounded-full bg-gradient-to-r from-ember to-ember-bright" style={{ width: `${releasedPercent}%` }} />
           </div>
           <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
             <div>
               <dt className="text-ink/60">{t.ctEscrowTotal}</dt>
-              <dd className="font-display text-xl font-bold text-navy">
+              <dd className="font-display text-[22px] font-bold tracking-tight text-navy">
                 {formatCount(contract.escrow.total, lang)} {t.coins}
               </dd>
             </div>
             <div>
               <dt className="text-ink/60">{t.ctEscrowHeld}</dt>
-              <dd className="font-display text-xl font-bold text-navy">
+              <dd className="font-display text-[22px] font-bold tracking-tight text-navy">
                 {formatCount(contract.escrow.held, lang)} {t.coins}
               </dd>
             </div>
@@ -336,8 +342,8 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
         </section>
       </div>
 
-      <section className="mt-6 rounded-xl bg-white p-6 shadow-card">
-        <h2 className="font-display text-xl font-bold text-navy">
+      <section className="mt-6 aks-card p-6 sm:p-7">
+        <h2 className="font-display text-[22px] font-bold tracking-tight text-navy">
           {t.ctMilestones} ({milestones.length})
         </h2>
         {milestones.length === 0 ? (
@@ -347,7 +353,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
             {milestones.map((milestone) => (
               <li
                 key={milestone.id}
-                className="flex flex-wrap items-center gap-3 rounded-xl border border-navy/15 p-4"
+                className="flex flex-wrap items-center gap-3 rounded-2xl border border-navy/10 bg-paper/70 p-4"
               >
                 <p className="font-display text-lg font-bold text-navy">
                   {t.chapter} {milestone.chapterNumber}
@@ -369,7 +375,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
                       type="button"
                       onClick={() => onMilestone(milestone, "accept")}
                       disabled={busy !== null}
-                      className="rounded-full bg-ember px-4 py-1.5 text-sm font-semibold text-white hover:bg-ember-deep disabled:opacity-60"
+                      className="aks-btn-primary !px-4 !py-1.5 text-sm"
                     >
                       {busy === `milestone-${milestone.id}` ? t.submitting : t.ctAcceptMilestone}
                     </button>
@@ -377,7 +383,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
                       type="button"
                       onClick={() => onMilestone(milestone, "reject")}
                       disabled={busy !== null}
-                      className="rounded-full border border-red-300 px-4 py-1.5 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-60"
+                      className="inline-flex items-center justify-center rounded-full bg-paper-card px-4 py-1.5 text-sm font-bold text-red-700 ring-1 ring-red-300 transition hover:bg-red-50 active:scale-[0.98] disabled:opacity-60"
                     >
                       {t.ctRejectMilestone}
                     </button>
@@ -390,8 +396,8 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
       </section>
 
       {isWorker && isActive && contract.type === "translation" && (
-        <section className="mt-6 rounded-xl bg-white p-6 shadow-card">
-          <h2 className="font-display text-xl font-bold text-navy">{t.ctDeliverTitle}</h2>
+        <section className="mt-6 aks-card p-6 sm:p-7">
+          <h2 className="font-display text-[22px] font-bold tracking-tight text-navy">{t.ctDeliverTitle}</h2>
           <form onSubmit={onDeliver} className="mt-4 space-y-4" noValidate>
             <div className="grid gap-4 sm:grid-cols-[10rem_1fr]">
               <div>
@@ -444,7 +450,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
       )}
 
       {(isWriter || isWorker) && (isActive || contract.status === "payment_failed") && (
-        <section className="mt-6 rounded-xl bg-white p-6 shadow-card">
+        <section className="mt-6 aks-card p-6 sm:p-7">
           <div className="flex flex-wrap gap-3">
             {isWriter && isActive && hasRetainer && (
               <button
@@ -471,7 +477,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
                 type="button"
                 onClick={onCancel}
                 disabled={busy !== null}
-                className="rounded-full border border-red-300 px-5 py-2.5 font-semibold text-red-700 hover:bg-red-50 disabled:opacity-60"
+                className="inline-flex items-center justify-center rounded-full bg-paper-card px-5 py-2.5 font-bold text-red-700 ring-1 ring-red-300 transition hover:bg-red-50 active:scale-[0.98] disabled:opacity-60"
               >
                 {busy === "cancel" ? t.submitting : t.ctCancelContract}
               </button>
@@ -480,7 +486,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
               type="button"
               onClick={onDispute}
               disabled={busy !== null}
-              className="rounded-full border border-red-300 px-5 py-2.5 font-semibold text-red-700 hover:bg-red-50 disabled:opacity-60"
+              className="inline-flex items-center justify-center rounded-full bg-paper-card px-5 py-2.5 font-bold text-red-700 ring-1 ring-red-300 transition hover:bg-red-50 active:scale-[0.98] disabled:opacity-60"
             >
               {busy === "dispute" ? t.submitting : t.ctDispute}
             </button>
@@ -489,8 +495,8 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
       )}
 
       {contract.myRating ? (
-        <section className="mt-6 rounded-xl bg-white p-6 shadow-card">
-          <h2 className="font-display text-xl font-bold text-navy">{t.ctYourRating}</h2>
+        <section className="mt-6 aks-card p-6 sm:p-7">
+          <h2 className="font-display text-[22px] font-bold tracking-tight text-navy">{t.ctYourRating}</h2>
           <p className="mt-2 text-2xl text-ember" aria-label={`${contract.myRating.stars}/5`}>
             {"★".repeat(contract.myRating.stars)}
             <span className="text-ink/25">{"★".repeat(5 - contract.myRating.stars)}</span>
@@ -502,8 +508,8 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
       ) : (
         contract.status === "completed" &&
         (isWriter || isWorker) && (
-          <section className="mt-6 rounded-xl bg-white p-6 shadow-card">
-            <h2 className="font-display text-xl font-bold text-navy">{t.ctRateTitle}</h2>
+          <section className="mt-6 aks-card p-6 sm:p-7">
+            <h2 className="font-display text-[22px] font-bold tracking-tight text-navy">{t.ctRateTitle}</h2>
             <form onSubmit={onRate} className="mt-4 max-w-lg space-y-4">
               <div role="radiogroup" aria-label={t.ctRateTitle} className="flex gap-1">
                 {[1, 2, 3, 4, 5].map((value) => (

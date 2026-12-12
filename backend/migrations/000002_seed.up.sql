@@ -3,8 +3,8 @@
 -- (ON CONFLICT DO NOTHING; the trailing UPDATEs set the same values).
 -- Language 'id' for all seed rows; genres mapped to international
 -- canonical slugs (sejarah->historical, romansa->romance, misteri->mystery,
--- kontemporer->contemporary). Cover is NULL on purpose (frontend renders a
--- gradient placeholder). updated_at is explicit per novel (= latest chapter
+-- kontemporer->contemporary). Covers are local art served by the frontend
+-- from /covers/<slug>.jpg (text-free; title/author are overlay type). updated_at is explicit per novel (= latest chapter
 -- published_at), not now(), so "recently updated" ordering matches the mock.
 -- Seed authors have password_hash NULL: they cannot log in.
 -- Chapter 3 of every seed novel is LOCKED (10 coins) so the unlock flow is
@@ -26,31 +26,31 @@ INSERT INTO novels (slug, title, author_id, genre, language, synopsis, cover_url
   ('senja-di-pelabuhan-sunda', 'Senja di Pelabuhan Sunda',
    (SELECT id FROM users WHERE email = 'ratna.kumala@aksara.dev'),
    'historical', 'id', 'Peti surat kuningan dari kapal dagang yang hilang tahun 1954 membuka rahasia keluarga juru arsip pelabuhan.',
-   NULL, 'ongoing', 142000, 4.9, now() - interval '22 days'),
+   '/covers/senja-di-pelabuhan-sunda.jpg', 'ongoing', 142000, 4.9, now() - interval '22 days'),
   ('surat-untuk-nirmala', 'Surat untuk Nirmala',
    (SELECT id FROM users WHERE email = 'sekar.larasati@aksara.dev'),
    'romance', 'id', 'Sepucuk surat yang tak pernah terkirim membuat Nirmala menelusuri kembali janji yang ia buat sepuluh tahun lalu.',
-   NULL, 'completed', 98000, 4.9, now() - interval '28 days'),
+   '/covers/surat-untuk-nirmala.jpg', 'completed', 98000, 4.9, now() - interval '28 days'),
   ('arsitek-hujan', 'Arsitek Hujan',
    (SELECT id FROM users WHERE email = 'bagus.pratomo@aksara.dev'),
    'contemporary', 'id', 'Seorang arsitek muda merancang rumah untuk orang yang tak pernah ia temui, di kota yang selalu basah setiap sore.',
-   NULL, 'ongoing', 76000, 4.8, now() - interval '16 days'),
+   '/covers/arsitek-hujan.jpg', 'ongoing', 76000, 4.8, now() - interval '16 days'),
   ('menara-kertas', 'Menara Kertas',
    (SELECT id FROM users WHERE email = 'hendra.wijaya@aksara.dev'),
    'mystery', 'id', 'Setiap lantai menara itu menyimpan satu kebohongan, dan penjaga arsipnya baru saja menghilang tanpa jejak.',
-   NULL, 'ongoing', 64000, 4.7, now() - interval '13 days'),
+   '/covers/menara-kertas.jpg', 'ongoing', 64000, 4.7, now() - interval '13 days'),
   ('gema-lembah-anai', 'Gema Lembah Anai',
    (SELECT id FROM users WHERE email = 'tariq.alamsyah@aksara.dev'),
    'historical', 'id', 'Gema dari lembah itu memanggil pulang seorang perantau, bersama dendang lama yang tak pernah selesai dinyanyikan.',
-   NULL, 'completed', 59000, 4.9, now() - interval '38 days'),
+   '/covers/gema-lembah-anai.jpg', 'completed', 59000, 4.9, now() - interval '38 days'),
   ('peron-terakhir-pukul-enam', 'Peron Terakhir Pukul Enam',
    (SELECT id FROM users WHERE email = 'nadia.kartika@aksara.dev'),
    'romance', 'id', 'Pertemuan tak terduga di stasiun tua Bandung memaksa Raka memilih antara masa lalu atau tiket keberangkatan.',
-   NULL, 'ongoing', 34000, 4.8, now() - interval '12 minutes'),
+   '/covers/peron-terakhir-pukul-enam.jpg', 'ongoing', 34000, 4.8, now() - interval '12 minutes'),
   ('tinta-di-tengah-malam', 'Tinta di Tengah Malam',
    (SELECT id FROM users WHERE email = 'dimas.baskoro@aksara.dev'),
    'mystery', 'id', 'Setiap kalimat yang ditulis di jurnal kulit tua itu menjadi kenyataan keesokan paginya di kota kecil.',
-   NULL, 'ongoing', 51000, 4.8, now() - interval '40 minutes')
+   '/covers/tinta-di-tengah-malam.jpg', 'ongoing', 51000, 4.8, now() - interval '40 minutes')
 ON CONFLICT (slug) DO NOTHING;
 
 -- 3. Bab contoh: 3 bab pertama tiap novel (isi singkat, contoh saja).
@@ -139,6 +139,16 @@ UPDATE chapters c
   FROM novels n
  WHERE c.novel_id = n.id AND c.number <= 3
    AND n.slug IN (
+     'senja-di-pelabuhan-sunda', 'surat-untuk-nirmala', 'arsitek-hujan',
+     'menara-kertas', 'gema-lembah-anai', 'peron-terakhir-pukul-enam',
+     'tinta-di-tengah-malam'
+   );
+
+-- Backfill covers for DBs seeded before cover art existed (idempotent;
+-- only fills NULLs, never overwrites a cover set later).
+UPDATE novels SET cover_url = '/covers/' || slug || '.jpg'
+ WHERE cover_url IS NULL
+   AND slug IN (
      'senja-di-pelabuhan-sunda', 'surat-untuk-nirmala', 'arsitek-hujan',
      'menara-kertas', 'gema-lembah-anai', 'peron-terakhir-pukul-enam',
      'tinta-di-tengah-malam'

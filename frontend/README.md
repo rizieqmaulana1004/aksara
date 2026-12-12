@@ -32,8 +32,23 @@ data never fabricates continue-reading.
 - `lib/i18n.tsx` — EN/ID UI dictionary + toggle (default ID, persisted in
   localStorage + cookie). UI language is separate from the novel-language
   filter on the homepage.
-- `components/` — Header/Footer, NovelCover (gradient placeholder),
-  HomeClient, NovelDetailClient, ReaderClient, AuthForm.
+- `components/` — Header/Footer, NovelCover, HomeClient,
+  NovelDetailClient, ReaderClient, AuthForm, marketplace/contract clients.
+- `public/covers/` — local cover art for the 7 seed novels
+  (`<slug>.jpg`, 600×800, text-free painterly illustration; title/author
+  are overlay typography in `NovelCover`). Seed migration sets
+  `cover_url=/covers/<slug>.jpg` (+ idempotent backfill for older DBs),
+  mock data references the same paths, and `lib/api.ts` falls back to
+  them when the API returns a null `cover_url`. User novels without
+  covers keep the gradient placeholder.
 
-Fonts use stacks (Fraunces/Georgia, Overpass/system) instead of
-`next/font/google` so builds work offline.
+## Design system
+
+Deep navy + warm ember on warm paper (original mockup identity, refined).
+Tokens, shadows, and animations live in `tailwind.config.ts`; shared
+surfaces/controls (`.aks-card`, `.aks-input`, `.aks-btn-primary`,
+`.aks-btn-secondary`, `.aks-skeleton`, …) in `app/globals.css`.
+Type via `next/font/google` (self-hosted at build): Fraunces for display/
+novel titles, Overpass for UI, Source Serif 4 for the reader column —
+with Georgia/system stacks as fallbacks. Note: the first `next build`
+needs internet to fetch the fonts.

@@ -288,20 +288,20 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
       {prev ? (
         <Link
           href={`/novel/${slug}/chapter/${prev.number}`}
-          className="rounded-full border border-navy/25 bg-white px-4 py-2 text-sm font-semibold text-navy hover:border-ember hover:text-ember"
+          className="aks-btn-secondary !px-4 !py-2 text-sm"
         >
           ← {t.prevChapter}
         </Link>
       ) : (
         <span />
       )}
-      <Link href={`/novel/${slug}`} className="text-sm font-semibold text-ember hover:underline">
+      <Link href={`/novel/${slug}`} className="rounded-full px-3 py-2 text-sm font-extrabold text-ember-deep transition hover:bg-ember-soft">
         {t.backToNovel}
       </Link>
       {next ? (
         <Link
           href={`/novel/${slug}/chapter/${next.number}`}
-          className="rounded-full border border-navy/25 bg-white px-4 py-2 text-sm font-semibold text-navy hover:border-ember hover:text-ember"
+          className="aks-btn-secondary !px-4 !py-2 text-sm"
         >
           {t.nextChapter} →
         </Link>
@@ -313,14 +313,16 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
 
   if (authLoading || (!user && state.kind === "loading")) {
     return (
-      <div className="py-20 text-center">
-        <p className="text-ink/70">{t.loadingChapter}</p>
+      <div className="mx-auto max-w-md py-20 text-center">
+        <div aria-hidden="true" className="aks-skeleton mx-auto h-3 w-40" />
+        <div aria-hidden="true" className="aks-skeleton mx-auto mt-4 h-3 w-64" />
+        <p className="mt-6 font-semibold text-ink/65">{t.loadingChapter}</p>
         {!authLoading && !user && (
           <>
             <p className="mt-2 text-ink/70">{t.loginRequired}</p>
             <Link
               href={`/login?next=${encodeURIComponent(returnPath)}`}
-              className="mt-4 inline-block rounded-full bg-ember px-5 py-2.5 font-semibold text-white hover:bg-ember-deep"
+              className="aks-btn-primary mt-5"
             >
               {t.loginToRead}
             </Link>
@@ -331,17 +333,24 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
   }
 
   if (state.kind === "loading") {
-    return <p className="py-20 text-center text-ink/70">{t.loadingChapter}</p>;
+    return (
+      <div className="mx-auto max-w-md py-20 text-center">
+        <div aria-hidden="true" className="aks-skeleton mx-auto h-3 w-40" />
+        <div aria-hidden="true" className="aks-skeleton mx-auto mt-4 h-3 w-64" />
+        <p className="mt-6 font-semibold text-ink/65">{t.loadingChapter}</p>
+      </div>
+    );
   }
 
   if (state.kind === "error") {
     return (
-      <div className="py-20 text-center">
-        <p role="alert" className="text-ink/80">{t.readerError}</p>
+      <div className="aks-card mx-auto my-16 max-w-lg px-6 py-14 text-center">
+        <p aria-hidden="true" className="font-display text-5xl text-navy/20">❦</p>
+        <p role="alert" className="mt-4 font-semibold text-ink/80">{t.readerError}</p>
         <button
           type="button"
           onClick={() => void loadContent()}
-          className="mt-4 rounded-full bg-ember px-5 py-2.5 font-semibold text-white hover:bg-ember-deep"
+          className="aks-btn-primary mt-5"
         >
           {t.retry}
         </button>
@@ -354,31 +363,32 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     return (
       <div className="mx-auto max-w-xl py-14">
         {state.mock && (
-          <p role="status" className="mb-4 rounded-md bg-ember/10 px-4 py-2 text-sm text-ember-deep">
+          <p role="status" className="mb-5 rounded-2xl border border-ember/30 bg-ember-soft px-4 py-2.5 text-sm font-semibold text-ember-deep">
             {t.mockNotice}
           </p>
         )}
-        <div className="rounded-2xl bg-navy p-8 text-center text-white shadow-card">
-          <p aria-hidden="true" className="text-4xl">🔒</p>
-          <h1 className="mt-3 font-display text-2xl font-bold">{t.chapterLockedTitle}</h1>
-          <p className="mt-2 text-white/80">{t.chapterLockedBody}</p>
-          <p className="mt-5 text-lg">
-            {t.unlockFor} <strong className="text-ember-bright">{state.cost} {t.coins}</strong>
+        <div className="relative overflow-hidden rounded-4xl bg-navy-deeper p-8 text-center text-white shadow-lift sm:p-10">
+          <div aria-hidden="true" className="pointer-events-none absolute -top-20 left-1/2 h-56 w-56 -translate-x-1/2 rounded-full bg-ember/25 blur-3xl" />
+          <p aria-hidden="true" className="relative mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-white/10 text-3xl ring-1 ring-white/25">🔒</p>
+          <h1 className="relative mt-4 font-display text-3xl font-black">{t.chapterLockedTitle}</h1>
+          <p className="relative mt-2 leading-relaxed text-white/80">{t.chapterLockedBody}</p>
+          <p className="relative mt-6 text-lg">
+            {t.unlockFor} <strong className="font-display text-2xl font-black text-gold-bright">{state.cost} {t.coins}</strong>
           </p>
-          <p className="mt-1 text-white/80">
+          <p className="relative mt-1 font-semibold text-white/80">
             {t.yourBalance}: {balance ?? "–"} {t.coins}
           </p>
           {actionMsg && (
-            <p role="alert" className="mt-4 rounded-md bg-white/10 px-4 py-2 text-sm text-ember-bright">
+            <p role="alert" className="relative mt-4 rounded-2xl bg-white/10 px-4 py-2.5 text-sm font-semibold text-ember-bright ring-1 ring-white/15">
               {actionMsg}
             </p>
           )}
-          <div className="mt-6 flex flex-wrap justify-center gap-3">
+          <div className="relative mt-7 flex flex-wrap justify-center gap-3">
             <button
               type="button"
               onClick={() => void onUnlock(state.chapterId)}
               disabled={unlocking || !state.chapterId}
-              className="rounded-full bg-ember px-6 py-2.5 font-semibold text-white hover:bg-ember-deep disabled:opacity-60"
+              className="aks-btn-primary !px-6"
             >
               {unlocking ? t.unlocking : t.unlock}
             </button>
@@ -386,12 +396,12 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
               type="button"
               onClick={() => void onCheckIn()}
               disabled={checkingIn}
-              className="rounded-full border border-white/40 px-6 py-2.5 font-semibold hover:bg-white/10 disabled:opacity-60"
+              className="inline-flex items-center justify-center rounded-full bg-white/10 px-6 py-2.5 font-bold ring-1 ring-white/40 transition hover:bg-white/20 active:scale-[0.98] disabled:opacity-60"
             >
               {checkingIn ? t.submitting : t.checkIn}
             </button>
           </div>
-          <p className="mt-4 text-xs text-white/60">{t.checkInHint}</p>
+          <p className="relative mt-5 text-xs font-semibold text-white/60">{t.checkInHint}</p>
         </div>
         {nav}
       </div>
@@ -400,49 +410,54 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
 
   const { content } = state;
   return (
-    <article className="mx-auto max-w-2xl py-10">
+    <article className="animate-fade-up mx-auto max-w-2xl py-10 sm:py-14">
       {state.mock && (
-        <p role="status" className="mb-4 rounded-md bg-ember/10 px-4 py-2 text-sm text-ember-deep">
+        <p role="status" className="mb-5 rounded-2xl border border-ember/30 bg-ember-soft px-4 py-2.5 text-sm font-semibold text-ember-deep">
           {t.mockNotice}
         </p>
       )}
-      <p className="text-xs font-bold uppercase tracking-[0.2em] text-ember">
+      <p className="text-center text-[11px] font-extrabold uppercase tracking-[0.24em] text-ember-deep">
         <Link href={`/novel/${content.novel.slug}`} className="hover:underline">
           {content.novel.title}
         </Link>
       </p>
-      <h1 className="mt-2 font-display text-3xl font-bold leading-tight text-navy">
+      <h1 className="mt-3 text-center font-display text-4xl font-black leading-[1.12] tracking-tight text-navy text-balance sm:text-[2.75rem]">
         {t.chapter} {content.chapter.number} — {content.chapter.title}
       </h1>
       <div
-        className="mt-4 h-1.5 overflow-hidden rounded-full bg-navy/10"
+        className="mx-auto mt-7 h-1.5 max-w-sm overflow-hidden rounded-full bg-navy/10"
         role="progressbar"
         aria-valuenow={scrollPercent}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-label={`${scrollPercent}%`}
       >
-        <div className="h-full bg-ember transition-all" style={{ width: `${scrollPercent}%` }} />
+        <div className="h-full rounded-full bg-gradient-to-r from-ember to-ember-bright transition-all" style={{ width: `${scrollPercent}%` }} />
       </div>
 
-      <div className="mt-8 space-y-5 text-lg leading-relaxed text-ink/90">
+      <div className="mt-10 space-y-6 font-reader text-[19px] leading-[1.9] text-ink/92 sm:text-xl sm:leading-[1.95]">
         {content.chunks.map((chunk, i) =>
           chunk
             .split(/\n{2,}/)
             .filter((p) => p.trim().length > 0)
-            .map((paragraph, j) => <p key={`${i}-${j}`}>{paragraph.trim()}</p>),
+            .map((paragraph, j) => (
+              <p key={`${i}-${j}`} className={i === 0 && j === 0 ? "reader-dropcap" : undefined}>
+                {paragraph.trim()}
+              </p>
+            )),
         )}
       </div>
 
-      <div className="mt-12 rounded-xl bg-white p-5 text-center shadow-card">
-        <p className="text-sm text-ink/65">{t.finishHint}</p>
+      <div className="aks-card mt-14 p-6 text-center sm:p-8">
+        <p aria-hidden="true" className="font-display text-2xl text-ember">❦</p>
+        <p className="mt-2 text-sm font-semibold text-ink/65">{t.finishHint}</p>
         {rewardMsg && (
-          <p role="status" className="mt-2 font-semibold text-ember-deep">{rewardMsg}</p>
+          <p role="status" className="mt-3 font-extrabold text-ember-deep">{rewardMsg}</p>
         )}
         <button
           type="button"
           onClick={() => void tryComplete(true)}
-          className="mt-4 rounded-full bg-ember px-6 py-2.5 font-semibold text-white hover:bg-ember-deep"
+          className="aks-btn-primary mt-5 !px-6"
         >
           {t.finishReading}
         </button>

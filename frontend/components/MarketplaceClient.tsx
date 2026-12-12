@@ -36,14 +36,14 @@ function JobCard({ job }: { job: Job }) {
   const { t, lang } = useI18n();
   const terms = termsText(t, job);
   return (
-    <article className="flex flex-col rounded-xl bg-white p-5 shadow-card">
+    <article className="aks-card group flex flex-col p-5 transition duration-300 hover:-translate-y-1 hover:shadow-lift sm:p-6">
       <div className="flex flex-wrap items-center gap-2">
         <StatusBadge label={typeLabel(t, job.type)} tone="navy" />
         <StatusBadge label={schemeLabel(t, job.scheme)} tone="ember" />
         <StatusBadge label={jobStatusLabel(t, job.status)} tone={jobStatusTone(job.status)} />
       </div>
       <Link href={`/marketplace/jobs/${job.id}`}>
-        <h2 className="mt-3 font-display text-xl font-bold leading-snug text-navy hover:text-ember">
+        <h2 className="mt-3 font-display text-[22px] font-bold leading-snug text-navy transition hover:text-ember-deep">
           {job.novel.title}
         </h2>
       </Link>
@@ -63,7 +63,7 @@ function JobCard({ job }: { job: Job }) {
         </p>
         <Link
           href={`/marketplace/jobs/${job.id}`}
-          className="mt-3 inline-block rounded-full border border-navy/30 px-4 py-1.5 text-sm font-semibold text-navy hover:border-ember hover:text-ember"
+          className="mt-3 aks-btn-secondary !px-4 !py-1.5 text-sm"
         >
           {t.mpViewJob}
         </Link>
@@ -126,10 +126,10 @@ export function MarketplaceClient() {
   );
 
   return (
-    <div className="py-8">
+    <div className="animate-fade-up py-8 sm:py-10">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="font-display text-3xl font-bold text-navy sm:text-4xl">{t.mpTitle}</h1>
+          <h1 className="font-display text-4xl font-black tracking-tight text-navy text-balance sm:text-5xl">{t.mpTitle}</h1>
           <p className="mt-2 max-w-2xl text-ink/75">{t.mpSubtitle}</p>
         </div>
         <Link href="/marketplace/new" className={primaryButtonClass}>
@@ -138,11 +138,11 @@ export function MarketplaceClient() {
       </div>
 
       {!authLoading && !user && (
-        <p role="status" className="mt-5 rounded-md bg-ember/10 px-4 py-2.5 text-sm text-ember-deep">
+        <p role="status" className="mt-5 rounded-2xl border border-ember/30 bg-ember-soft px-4 py-3 text-sm font-semibold text-ember-deep">
           {t.mpLoginPrompt}{" "}
           <Link
             href="/login?next=%2Fmarketplace"
-            className="font-semibold text-ember underline"
+            className="font-extrabold text-ember-deep underline"
           >
             {t.login}
           </Link>
@@ -211,7 +211,7 @@ export function MarketplaceClient() {
 
       {needsLogin && (
         <div className="mt-10 text-center">
-          <p className="font-display text-2xl font-bold text-navy">{t.mpLoginRequired}</p>
+          <p className="aks-section-title">{t.mpLoginRequired}</p>
           <Link href="/login?next=%2Fmarketplace" className={`mt-5 inline-block ${primaryButtonClass}`}>
             {t.login}
           </Link>
@@ -221,11 +221,16 @@ export function MarketplaceClient() {
       {error && <ErrorBox message={error} onRetry={() => setReloadKey((k) => k + 1)} />}
 
       {!needsLogin && !error && jobs === null && (
-        <p className="mt-12 text-center text-ink/60">{t.mpLoading}</p>
+        <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-label={t.mpLoading}>
+          {[0,1,2].map((i)=>(<div key={i} aria-hidden="true" className="aks-skeleton h-52" />))}
+        </div>
       )}
 
       {!needsLogin && !error && jobs !== null && jobs.length === 0 && (
-        <p className="mt-12 text-center text-ink/60">{t.mpEmpty}</p>
+        <div className="aks-card mt-10 px-6 py-16 text-center">
+          <p aria-hidden="true" className="font-display text-5xl text-navy/20">❦</p>
+          <p className="mt-3 font-semibold text-ink/60">{t.mpEmpty}</p>
+        </div>
       )}
 
       {jobs !== null && jobs.length > 0 && (

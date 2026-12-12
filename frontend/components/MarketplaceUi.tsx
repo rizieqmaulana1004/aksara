@@ -17,13 +17,10 @@ import type {
   Terms,
 } from "@/lib/marketplace";
 
-export const inputClass =
-  "mt-1 w-full rounded-md border border-navy/25 bg-white px-3 py-2.5 text-ink focus:border-ember";
-export const labelClass = "block text-sm font-semibold text-navy";
-export const primaryButtonClass =
-  "rounded-full bg-ember px-5 py-2.5 font-semibold text-white hover:bg-ember-deep disabled:opacity-60";
-export const secondaryButtonClass =
-  "rounded-full border border-navy/30 bg-white px-5 py-2.5 font-semibold text-navy hover:border-ember hover:text-ember disabled:opacity-60";
+export const inputClass = "aks-input";
+export const labelClass = "aks-label";
+export const primaryButtonClass = "aks-btn-primary";
+export const secondaryButtonClass = "aks-btn-secondary";
 
 /** Localized language name for an ISO code, e.g. "ja" -> "Jepang"/"Japanese". */
 export function languageName(code: string, lang: UiLanguage): string {
@@ -106,17 +103,17 @@ export function milestoneStatusLabel(t: Dict, status: MilestoneStatus): string {
 type Tone = "green" | "navy" | "ember" | "red" | "muted";
 
 const TONE_CLASSES: Record<Tone, string> = {
-  green: "bg-emerald-100 text-emerald-800",
-  navy: "bg-navy/10 text-navy",
-  ember: "bg-ember/15 text-ember-deep",
-  red: "bg-red-100 text-red-800",
-  muted: "bg-ink/10 text-ink/60",
+  green: "bg-emerald-100 text-emerald-800 ring-emerald-600/25",
+  navy: "bg-navy/10 text-navy ring-navy/20",
+  ember: "bg-ember-soft text-ember-deep ring-ember/35",
+  red: "bg-red-100 text-red-800 ring-red-600/25",
+  muted: "bg-ink/10 text-ink/60 ring-ink/15",
 };
 
 export function StatusBadge({ label, tone }: { label: string; tone: Tone }) {
   return (
     <span
-      className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-bold ${TONE_CLASSES[tone]}`}
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wide ring-1 ${TONE_CLASSES[tone]}`}
     >
       {label}
     </span>
@@ -246,19 +243,20 @@ export function marketplaceErrorMessage(t: Dict, err: unknown): string {
 export function LoginPrompt({ next }: { next: string }) {
   const { t } = useI18n();
   return (
-    <div className="mx-auto max-w-md py-16 text-center">
-      <p className="font-display text-2xl font-bold text-navy">{t.mpLoginRequired}</p>
+    <div className="aks-card mx-auto my-14 max-w-md px-6 py-14 text-center">
+      <p aria-hidden="true" className="font-display text-4xl text-navy/20">❦</p>
+      <p className="aks-section-title mt-3">{t.mpLoginRequired}</p>
       <Link
         href={`/login?next=${encodeURIComponent(next)}`}
         className={`mt-5 inline-block ${primaryButtonClass}`}
       >
         {t.login}
       </Link>
-      <p className="mt-4 text-sm text-ink/70">
+      <p className="mt-5 text-sm font-semibold text-ink/65">
         {t.noAccount}{" "}
         <Link
           href={`/register?next=${encodeURIComponent(next)}`}
-          className="font-semibold text-ember hover:underline"
+          className="font-extrabold text-ember-deep hover:underline"
         >
           {t.register}
         </Link>
@@ -270,13 +268,13 @@ export function LoginPrompt({ next }: { next: string }) {
 export function ErrorBox({ message, onRetry }: { message: string; onRetry?: () => void }) {
   const { t } = useI18n();
   return (
-    <div role="alert" className="mt-6 rounded-xl bg-red-50 px-5 py-4 text-red-800 shadow-card">
+    <div role="alert" className="mt-6 rounded-3xl border border-red-200 bg-red-50 px-5 py-4 font-semibold text-red-800 shadow-card">
       <p>{message}</p>
       {onRetry && (
         <button
           type="button"
           onClick={onRetry}
-          className="mt-3 rounded-full bg-red-800 px-4 py-1.5 text-sm font-semibold text-white hover:bg-red-900"
+          className="mt-3 rounded-full bg-red-800 px-4 py-1.5 text-sm font-bold text-white transition hover:bg-red-900 active:scale-[0.98]"
         >
           {t.retry}
         </button>
@@ -289,7 +287,7 @@ export function SuccessBox({ message }: { message: string }) {
   return (
     <p
       role="status"
-      className="mt-6 rounded-xl bg-emerald-50 px-5 py-4 text-emerald-800 shadow-card"
+      className="mt-6 rounded-3xl border border-emerald-200 bg-emerald-50 px-5 py-4 font-semibold text-emerald-800 shadow-card"
     >
       {message}
     </p>

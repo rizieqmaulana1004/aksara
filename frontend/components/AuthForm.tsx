@@ -80,16 +80,23 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
     }
   }
 
-  const inputClass =
-    "mt-1 w-full rounded-md border border-navy/25 bg-white px-3 py-2.5 text-ink focus:border-ember";
-  const labelClass = "block text-sm font-semibold text-navy";
+  const inputClass = "aks-input";
+  const labelClass = "aks-label";
 
   return (
-    <div className="mx-auto max-w-md py-12">
-      <h1 className="font-display text-3xl font-bold text-navy">
-        {mode === "login" ? t.loginTitle : t.registerTitle}
-      </h1>
-      <form onSubmit={onSubmit} className="mt-6 space-y-4" noValidate>
+    <div className="animate-fade-up mx-auto max-w-md py-12 sm:py-16">
+      <div className="aks-card relative overflow-hidden p-7 sm:p-9">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-navy via-ember to-ember-bright"
+        />
+        <p aria-hidden="true" className="font-display text-3xl font-black text-navy">
+          Aksara<span className="text-ember">.</span>
+        </p>
+        <h1 className="mt-3 font-display text-3xl font-black tracking-tight text-navy">
+          {mode === "login" ? t.loginTitle : t.registerTitle}
+        </h1>
+        <form onSubmit={onSubmit} className="mt-7 space-y-5" noValidate>
         {mode === "register" && (
           <div>
             <label htmlFor="display-name" className={labelClass}>
@@ -159,10 +166,10 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
                 {(["reader", "author"] as Role[]).map((r) => (
                   <label
                     key={r}
-                    className={`flex cursor-pointer items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold ${
+                    className={`flex cursor-pointer items-center gap-2 rounded-full px-4 py-2 text-sm font-bold ring-1 transition active:scale-[0.97] ${
                       role === r
-                        ? "border-navy bg-navy text-white"
-                        : "border-navy/25 bg-white text-navy"
+                        ? "bg-navy text-white shadow-lift ring-navy"
+                        : "bg-paper-card text-navy ring-navy/25 hover:text-ember-deep hover:ring-ember/60"
                     }`}
                   >
                     <input
@@ -181,25 +188,25 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
           </>
         )}
         {error && (
-          <p role="alert" className="rounded-md bg-red-50 px-4 py-2.5 text-sm text-red-800">
+          <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">
             {error}
           </p>
         )}
         <button
           type="submit"
           disabled={submitting}
-          className="w-full rounded-full bg-ember py-3 font-semibold text-white hover:bg-ember-deep disabled:opacity-60"
+          className="aks-btn-primary w-full !py-3 text-base"
         >
           {submitting ? t.submitting : mode === "login" ? t.login : t.register}
         </button>
       </form>
-      <p className="mt-5 text-center text-sm text-ink/70">
+      <p className="mt-6 text-center text-sm font-semibold text-ink/65">
         {mode === "login" ? (
           <>
             {t.noAccount}{" "}
             <Link
               href={next !== "/" ? `/register?next=${encodeURIComponent(next)}` : "/register"}
-              className="font-semibold text-ember hover:underline"
+              className="font-extrabold text-ember-deep hover:underline"
             >
               {t.register}
             </Link>
@@ -209,13 +216,14 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
             {t.haveAccount}{" "}
             <Link
               href={next !== "/" ? `/login?next=${encodeURIComponent(next)}` : "/login"}
-              className="font-semibold text-ember hover:underline"
+              className="font-extrabold text-ember-deep hover:underline"
             >
               {t.login}
             </Link>
           </>
         )}
-      </p>
+        </p>
+      </div>
     </div>
   );
 }

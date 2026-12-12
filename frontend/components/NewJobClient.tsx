@@ -43,7 +43,13 @@ export function NewJobClient() {
   const [submitting, setSubmitting] = useState(false);
 
   if (authLoading) {
-    return <p className="py-16 text-center text-ink/60">{t.mpLoading}</p>;
+    return (
+      <div className="mx-auto max-w-2xl py-14" aria-label={t.mpLoading}>
+        <div aria-hidden="true" className="aks-skeleton h-10 w-2/3" />
+        <div aria-hidden="true" className="aks-skeleton mt-5 h-48" />
+        <p className="mt-6 text-center font-semibold text-ink/60">{t.mpLoading}</p>
+      </div>
+    );
   }
   if (!user) {
     return <LoginPrompt next="/marketplace/new" />;
@@ -121,16 +127,16 @@ export function NewJobClient() {
   ];
 
   return (
-    <div className="mx-auto max-w-2xl py-8">
+    <div className="animate-fade-up mx-auto max-w-2xl py-8 sm:py-10">
       <Link href="/marketplace" className="text-sm font-semibold text-ember hover:underline">
         ← {t.mpBackToMarketplace}
       </Link>
-      <h1 className="mt-3 font-display text-3xl font-bold text-navy sm:text-4xl">
+      <h1 className="mt-3 font-display text-4xl font-black tracking-tight text-navy text-balance sm:text-5xl">
         {t.mpNewTitle}
       </h1>
       <p className="mt-2 text-ink/75">{t.mpNewSubtitle}</p>
 
-      <form onSubmit={onSubmit} className="mt-6 space-y-5 rounded-xl bg-white p-6 shadow-card" noValidate>
+      <form onSubmit={onSubmit} className="mt-6 space-y-5 aks-card p-6 sm:p-7" noValidate>
         <div>
           <label htmlFor="novel-slug" className={labelClass}>
             {t.mpNovelSlug}
@@ -154,8 +160,8 @@ export function NewJobClient() {
                 key={option.value}
                 className={`flex cursor-pointer items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold ${
                   type === option.value
-                    ? "border-navy bg-navy text-white"
-                    : "border-navy/25 bg-white text-navy"
+                    ? "bg-navy text-white shadow-lift ring-1 ring-navy"
+                    : "bg-paper-card text-navy ring-1 ring-navy/25 transition hover:text-ember-deep hover:ring-ember/60"
                 }`}
               >
                 <input
@@ -184,8 +190,8 @@ export function NewJobClient() {
                     disabled
                       ? "cursor-not-allowed border-ink/15 bg-ink/5 text-ink/40"
                       : scheme === option.value
-                        ? "cursor-pointer border-navy bg-navy text-white"
-                        : "cursor-pointer border-navy/25 bg-white text-navy"
+                        ? "cursor-pointer bg-navy text-white shadow-lift ring-1 ring-navy"
+                        : "cursor-pointer bg-paper-card text-navy ring-1 ring-navy/25 transition hover:text-ember-deep hover:ring-ember/60"
                   }`}
                 >
                   <input
@@ -319,7 +325,7 @@ export function NewJobClient() {
         </div>
 
         {error && (
-          <p role="alert" className="rounded-md bg-red-50 px-4 py-2.5 text-sm text-red-800">
+          <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">
             {error}
           </p>
         )}

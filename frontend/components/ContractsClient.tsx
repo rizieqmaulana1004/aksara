@@ -33,7 +33,7 @@ function ContractCard({ contract, userId }: { contract: Contract; userId: string
   const terms = termsText(t, contract);
   const accepted = contract.milestones.filter((m) => m.status === "accepted").length;
   return (
-    <article className="flex flex-col rounded-xl bg-white p-5 shadow-card">
+    <article className="aks-card group flex flex-col p-5 transition duration-300 hover:-translate-y-1 hover:shadow-lift sm:p-6">
       <div className="flex flex-wrap items-center gap-2">
         <StatusBadge label={typeLabel(t, contract.type)} tone="navy" />
         <StatusBadge label={schemeLabel(t, contract.scheme)} tone="ember" />
@@ -43,7 +43,7 @@ function ContractCard({ contract, userId }: { contract: Contract; userId: string
         />
       </div>
       <Link href={`/contracts/${contract.id}`}>
-        <h2 className="mt-3 font-display text-xl font-bold leading-snug text-navy hover:text-ember">
+        <h2 className="mt-3 font-display text-[22px] font-bold leading-snug text-navy transition hover:text-ember-deep">
           {contract.novel.title}
         </h2>
       </Link>
@@ -55,7 +55,7 @@ function ContractCard({ contract, userId }: { contract: Contract; userId: string
       </p>
       {terms && <p className="mt-2 font-semibold text-ember-deep">{terms}</p>}
       <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
-        <div className="rounded-lg bg-paper px-2 py-2">
+        <div className="rounded-xl bg-paper-warm/70 px-3 py-2.5 ring-1 ring-navy/10">
           <dt className="text-xs font-semibold uppercase tracking-wide text-ink/55">
             {t.ctEscrowHeld}
           </dt>
@@ -63,7 +63,7 @@ function ContractCard({ contract, userId }: { contract: Contract; userId: string
             {formatCount(contract.escrow.held, lang)}
           </dd>
         </div>
-        <div className="rounded-lg bg-paper px-2 py-2">
+        <div className="rounded-xl bg-paper-warm/70 px-3 py-2.5 ring-1 ring-navy/10">
           <dt className="text-xs font-semibold uppercase tracking-wide text-ink/55">
             {t.ctEscrowReleased}
           </dt>
@@ -71,7 +71,7 @@ function ContractCard({ contract, userId }: { contract: Contract; userId: string
             {formatCount(contract.escrow.released, lang)}
           </dd>
         </div>
-        <div className="rounded-lg bg-paper px-2 py-2">
+        <div className="rounded-xl bg-paper-warm/70 px-3 py-2.5 ring-1 ring-navy/10">
           <dt className="text-xs font-semibold uppercase tracking-wide text-ink/55">
             {t.ctProgress}
           </dt>
@@ -83,7 +83,7 @@ function ContractCard({ contract, userId }: { contract: Contract; userId: string
       <div className="mt-auto pt-4">
         <Link
           href={`/contracts/${contract.id}`}
-          className="inline-block rounded-full border border-navy/30 px-4 py-1.5 text-sm font-semibold text-navy hover:border-ember hover:text-ember"
+          className="aks-btn-secondary !px-4 !py-1.5 text-sm"
         >
           {t.ctViewContract}
         </Link>
@@ -132,19 +132,23 @@ export function ContractsClient() {
   }, [authLoading, user, load]);
 
   if (authLoading) {
-    return <p className="py-16 text-center text-ink/60">{t.mpLoading}</p>;
+    return (
+      <div className="grid gap-4 py-10 sm:grid-cols-2" aria-label={t.mpLoading}>
+        {[0,1].map((i)=>(<div key={i} aria-hidden="true" className="aks-skeleton h-56" />))}
+      </div>
+    );
   }
   if (!user || needsLogin) {
     return <LoginPrompt next="/contracts" />;
   }
 
   return (
-    <div className="py-8">
-      <h1 className="font-display text-3xl font-bold text-navy sm:text-4xl">{t.ctTitle}</h1>
+    <div className="animate-fade-up py-8 sm:py-10">
+      <h1 className="font-display text-4xl font-black tracking-tight text-navy text-balance sm:text-5xl">{t.ctTitle}</h1>
       <p className="mt-2 max-w-2xl text-ink/75">{t.ctSubtitle}</p>
 
       {earnings && (
-        <section aria-label={t.ctEarnings} className="mt-6 rounded-2xl bg-navy p-6 text-white shadow-card">
+        <section aria-label={t.ctEarnings} className="mt-6 relative overflow-hidden rounded-4xl bg-navy-deeper p-6 text-white shadow-lift">
           <h2 className="font-display text-xl font-bold">{t.ctEarnings}</h2>
           <div className="mt-4 grid grid-cols-2 gap-4">
             <div>
@@ -193,7 +197,7 @@ export function ContractsClient() {
       {error && <ErrorBox message={error} onRetry={() => setReloadKey((k) => k + 1)} />}
 
       {!error && contracts === null && (
-        <p className="mt-12 text-center text-ink/60">{t.mpLoading}</p>
+        <div className="mt-8 grid gap-4 sm:grid-cols-2" aria-label={t.mpLoading}>{[0,1].map((i)=>(<div key={i} aria-hidden="true" className="aks-skeleton h-48" />))}</div>
       )}
       {!error && contracts !== null && contracts.length === 0 && (
         <div className="mt-12 text-center">
