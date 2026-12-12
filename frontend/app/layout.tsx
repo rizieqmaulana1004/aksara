@@ -2,8 +2,10 @@ import type { Metadata, Viewport } from "next";
 import { Newsreader, Plus_Jakarta_Sans } from "next/font/google";
 import type { ReactNode } from "react";
 import { AppShell } from "@/components/AppShell";
+import { QuickViewProvider } from "@/components/NovelQuickView";
 import { AuthProvider } from "@/lib/auth";
 import { I18nProvider } from "@/lib/i18n";
+import { LibraryProvider } from "@/lib/library";
 import "./globals.css";
 
 // Aksara type system (Maulana, 2026-12-13): Plus Jakarta Sans for UI and
@@ -57,7 +59,11 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body>
         <I18nProvider>
           <AuthProvider>
-            <AppShell>{children}</AppShell>
+            <LibraryProvider>
+              <QuickViewProvider>
+                <AppShell>{children}</AppShell>
+              </QuickViewProvider>
+            </LibraryProvider>
           </AuthProvider>
         </I18nProvider>
       </body>

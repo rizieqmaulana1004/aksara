@@ -1,0 +1,1153 @@
+// frontend/lib/studio.ts — Creator Studio API client.
+//
+// Typed client for the studio contract (all /api/v1, JWT via authFetch):
+// capabilities, become-author, author novels/chapters, earnings breakdown,
+// voice profile, and audiobook jobs/projects. Follows lib/api.ts +
+// lib/marketplace.ts patterns: snake_case wire shapes mapped to camelCase,
+// defensive enum fallbacks, errors as ApiError with {"error":"code"}.
+// No mock fallback here — studio shows honest error/empty states.
+
+import { authFetch, toRole, type User } from "./api";
+import type { NovelTag } from "./tags";
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
+
+/** All self-activatable capabilities (translator/editor/voice_over/illustrator/partner). */
+export type StudioCapability =
+  | "translator"
+  | "editor"
+  | "voice_over"
+  | "illustrator"
+  | "partner";
+
+export const STUDIO_CAPABILITIES: StudioCapability[] = [
+  "translator",
+  "editor",
+  "voice_over",
+  "illustrator",
+  "partner",
+];
+
+export interface MyCapability {
+  capability: StudioCapability;
+  bio: string;
+  createdAt: string | null;
+}
+
+export type NovelStatus = "ongoing" | "completed" | "hiatus";
+
+/** Canonical genre slugs accepted by the backend (novels.genre CHECK). */
+export const STUDIO_GENRES = [
+  "romance",
+  "mystery",
+  "historical",
+  "contemporary",
+  "fantasy",
+  "science-fiction",
+  "thriller",
+  "horror",
+  "comedy",
+  "drama",
+] as const;
+
+export type StudioGenre = (typeof STUDIO_GENRES)[number];
+
+export interface StudioNovel {
+  id: string;
+  slug: string;
+  title: string;
+  genre: string;
+  language: string;
+  country: string;
+  synopsis: string;
+  coverUrl: string | null;
+  status: NovelStatus;
+  readsCount: number;
+  ratingAvg: number;
+  totalChapters: number;
+  latestChapterNumber: number | null;
+  latestChapterTitle: string | null;
+  tags: NovelTag[];
+  draftChapters: number;
+  publishedChapters: number;
+  earningsCoins: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateNovelInput {
+  title: string;
+  slug?: string;
+  genre: string;
+  language: string;
+  country: string;
+  synopsis: string;
+  coverUrl?: string;
+  status: NovelStatus;
+  tags: string[];
+}
+
+export type PatchNovelInput = Partial<
+  Pick<
+    CreateNovelInput,
+    "title" | "genre" | "language" | "country" | "synopsis" | "status" | "tags"
+  >
+>;
+
+export interface StudioChapterMeta {
+  id: string;
+  number: number;
+  title: string;
+  isLocked: boolean;
+  unlockCostCoins: number;
+  isPublished: boolean;
+  publishedAt: string | null;
+  wordCount: number;
+}
+
+export interface StudioChapter extends StudioChapterMeta {
+  body: string;
+}
+
+export interface CreateChapterInput {
+  number: number;
+  title: string;
+  body: string;
+  isLocked: boolean;
+  isPublished: boolean;
+}
+
+export interface PatchChapterInput {
+  title?: string;
+  body?: string;
+  isLocked?: boolean;
+  isPublished?: boolean;
+  unlockCostCoins?: number;
+}
+
+export interface EarningsEntry {
+  id: string;
+  amount: number;
+  kind: string;
+  refType: string;
+  refId: string;
+  createdAt: string;
+}
+
+export interface EarningsBreakdown {
+  balance: number;
+  totalEarned: number;
+  totalSpent: number;
+  byRole: {
+    writer: number;
+    translator: number;
+    editor: number;
+    voiceOver: number;
+    illustrator: number;
+    other: number;
+  };
+  byKind: Record<string, number>;
+  entries: EarningsEntry[];
+}
+
+export interface VoiceProfile {
+  userId: string;
+  languages: string[];
+  sampleNote: string;
+  bio: string;
+  updatedAt: string | null;
+}
+
+export type AudiobookScheme = "direct" | "revenue_share";
+export type AudiobookJobStatus = "open" | "filled" | "cancelled" | "completed";
+export type AudiobookApplicationStatus = "pending" | "accepted" | "rejected" | "withdrawn";
+export type AudiobookProjectStatus = "active" | "completed" | "cancelled";
+
+export interface PersonRef {
+  id: string;
+  displayName: string;
+}
+
+export interface NovelRef {
+  id: string;
+  slug: string;
+  title: string;
+  language: string;
+}
+
+export interface AudiobookJob {
+  id: string;
+  writer: PersonRef;
+  novel: NovelRef;
+  scheme: AudiobookScheme;
+  priceCoins: number | null;
+  revenueSharePercent: number | null;
+  chaptersCount: number;
+  language: string;
+  description: string;
+  status: AudiobookJobStatus;
+  applicationCount: number;
+  createdAt: string;
+}
+
+export interface AudiobookApplication {
+  id: string;
+  jobId: string;
+  applicant: PersonRef;
+  message: string;
+  status: AudiobookApplicationStatus;
+  createdAt: string;
+}
+
+export interface AudiobookProject {
+  id: string;
+  writer: PersonRef;
+  voiceActor: PersonRef;
+  novel: NovelRef;
+  scheme: AudiobookScheme;
+  priceCoins: number | null;
+  revenueSharePercent: number | null;
+  chaptersCount: number;
+  deliveredChapters: number;
+  language: string;
+  status: AudiobookProjectStatus;
+  createdAt: string;
+}
+
+export interface CreateAudiobookJobInput {
+  novelSlug: string;
+  scheme: AudiobookScheme;
+  priceCoins?: number;
+  revenueSharePercent?: number;
+  chaptersCount: number;
+  language: string;
+  description?: string;
+}
+
+// ---------------------------------------------------------------------------
+// Raw API shapes (snake_case, per contract)
+// ---------------------------------------------------------------------------
+
+interface ApiPerson {
+  id: string;
+  display_name: string;
+}
+
+interface ApiNovelRef {
+  id: string;
+  slug: string;
+  title: string;
+  language: string;
+}
+
+interface ApiStudioNovel {
+  id: string;
+  slug: string;
+  title: string;
+  genre: string;
+  language: string;
+  country?: string | null;
+  synopsis?: string | null;
+  cover_url?: string | null;
+  status?: string | null;
+  reads_count?: number | null;
+  rating_avg?: number | null;
+  total_chapters?: number | null;
+  latest_chapter_number?: number | null;
+  latest_chapter_title?: string | null;
+  tags?: { slug: string; facet: string; label_id: string; label_en: string }[] | null;
+  draft_chapters?: number | null;
+  published_chapters?: number | null;
+  earnings_coins?: number | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
+interface ApiChapterMeta {
+  id: string;
+  number: number;
+  title: string;
+  is_locked: boolean;
+  unlock_cost_coins?: number | null;
+  is_published: boolean;
+  published_at?: string | null;
+  word_count?: number | null;
+}
+
+interface ApiAudiobookJob {
+  id: string;
+  writer: ApiPerson;
+  novel: ApiNovelRef;
+  scheme: string;
+  price_coins?: number | null;
+  revenue_share_percent?: number | null;
+  chapters_count: number;
+  language: string;
+  description?: string | null;
+  status: string;
+  application_count?: number | null;
+  created_at: string;
+}
+
+interface ApiAudiobookApplication {
+  id: string;
+  job_id?: string;
+  applicant?: ApiPerson;
+  // Defensive: some shapes may name the applicant `voice_actor`/`user`.
+  voice_actor?: ApiPerson;
+  user?: ApiPerson;
+  message?: string | null;
+  status: string;
+  created_at: string;
+}
+
+interface ApiAudiobookProject {
+  id: string;
+  writer: ApiPerson;
+  voice_actor: ApiPerson;
+  novel: ApiNovelRef;
+  scheme: string;
+  price_coins?: number | null;
+  revenue_share_percent?: number | null;
+  chapters_count: number;
+  delivered_chapters?: number | null;
+  language: string;
+  status: string;
+  created_at: string;
+}
+
+// ---------------------------------------------------------------------------
+// Mappers (defensive: unknown enum values fall back to a safe default)
+// ---------------------------------------------------------------------------
+
+function toPerson(api: ApiPerson | undefined): PersonRef {
+  return { id: api?.id ?? "", displayName: api?.display_name ?? "Aksara" };
+}
+
+function toNovelRef(api: ApiNovelRef): NovelRef {
+  return { id: api.id, slug: api.slug, title: api.title, language: api.language };
+}
+
+function toCapability(raw: string): StudioCapability | null {
+  return (STUDIO_CAPABILITIES as string[]).includes(raw)
+    ? (raw as StudioCapability)
+    : null;
+}
+
+export function hasCapability(
+  capabilities: MyCapability[],
+  capability: StudioCapability,
+): boolean {
+  return capabilities.some((c) => c.capability === capability);
+}
+
+function toNovelStatus(raw: string | null | undefined): NovelStatus {
+  return raw === "completed" || raw === "hiatus" ? raw : "ongoing";
+}
+
+function toStudioNovel(api: ApiStudioNovel): StudioNovel {
+  return {
+    id: api.id,
+    slug: api.slug,
+    title: api.title,
+    genre: api.genre,
+    language: api.language,
+    country: api.country ?? "ID",
+    synopsis: api.synopsis ?? "",
+    coverUrl: api.cover_url ?? null,
+    status: toNovelStatus(api.status),
+    readsCount: api.reads_count ?? 0,
+    ratingAvg: api.rating_avg ?? 0,
+    totalChapters: api.total_chapters ?? 0,
+    latestChapterNumber: api.latest_chapter_number ?? null,
+    latestChapterTitle: api.latest_chapter_title ?? null,
+    tags: (api.tags ?? []).map((t) => ({
+      slug: t.slug,
+      facet: t.facet,
+      labelId: t.label_id,
+      labelEn: t.label_en,
+    })),
+    draftChapters: api.draft_chapters ?? 0,
+    publishedChapters: api.published_chapters ?? api.total_chapters ?? 0,
+    earningsCoins: api.earnings_coins ?? 0,
+    createdAt: api.created_at ?? "",
+    updatedAt: api.updated_at ?? "",
+  };
+}
+
+function toChapterMeta(api: ApiChapterMeta): StudioChapterMeta {
+  return {
+    id: api.id,
+    number: api.number,
+    title: api.title,
+    isLocked: Boolean(api.is_locked),
+    unlockCostCoins: api.unlock_cost_coins ?? 0,
+    isPublished: Boolean(api.is_published),
+    publishedAt: api.published_at ?? null,
+    wordCount: api.word_count ?? 0,
+  };
+}
+
+function toAudiobookScheme(raw: string): AudiobookScheme {
+  return raw === "revenue_share" ? "revenue_share" : "direct";
+}
+
+function toAudiobookJob(api: ApiAudiobookJob): AudiobookJob {
+  const statuses: AudiobookJobStatus[] = ["open", "filled", "cancelled", "completed"];
+  return {
+    id: api.id,
+    writer: toPerson(api.writer),
+    novel: toNovelRef(api.novel),
+    scheme: toAudiobookScheme(api.scheme),
+    priceCoins: api.price_coins ?? null,
+    revenueSharePercent: api.revenue_share_percent ?? null,
+    chaptersCount: api.chapters_count ?? 0,
+    language: api.language,
+    description: api.description ?? "",
+    status: statuses.includes(api.status as AudiobookJobStatus)
+      ? (api.status as AudiobookJobStatus)
+      : "open",
+    applicationCount: api.application_count ?? 0,
+    createdAt: api.created_at,
+  };
+}
+
+function toAudiobookApplication(
+  api: ApiAudiobookApplication,
+  jobId: string,
+): AudiobookApplication {
+  const statuses: AudiobookApplicationStatus[] = [
+    "pending",
+    "accepted",
+    "rejected",
+    "withdrawn",
+  ];
+  return {
+    id: api.id,
+    jobId: api.job_id ?? jobId,
+    applicant: toPerson(api.applicant ?? api.voice_actor ?? api.user),
+    message: api.message ?? "",
+    status: statuses.includes(api.status as AudiobookApplicationStatus)
+      ? (api.status as AudiobookApplicationStatus)
+      : "pending",
+    createdAt: api.created_at,
+  };
+}
+
+function toAudiobookProject(api: ApiAudiobookProject): AudiobookProject {
+  const statuses: AudiobookProjectStatus[] = ["active", "completed", "cancelled"];
+  return {
+    id: api.id,
+    writer: toPerson(api.writer),
+    voiceActor: toPerson(api.voice_actor),
+    novel: toNovelRef(api.novel),
+    scheme: toAudiobookScheme(api.scheme),
+    priceCoins: api.price_coins ?? null,
+    revenueSharePercent: api.revenue_share_percent ?? null,
+    chaptersCount: api.chapters_count ?? 0,
+    deliveredChapters: api.delivered_chapters ?? 0,
+    language: api.language,
+    status: statuses.includes(api.status as AudiobookProjectStatus)
+      ? (api.status as AudiobookProjectStatus)
+      : "active",
+    createdAt: api.created_at,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Capabilities & become-author
+// ---------------------------------------------------------------------------
+
+export async function fetchMyCapabilities(): Promise<MyCapability[]> {
+  const data = await authFetch<{
+    capabilities: {
+      capability: string;
+      bio?: string | null;
+      created_at?: string | null;
+    }[];
+  }>("/api/v1/me/capabilities");
+  return (data.capabilities ?? []).flatMap((c) => {
+    const capability = toCapability(c.capability);
+    return capability
+      ? [{ capability, bio: c.bio ?? "", createdAt: c.created_at ?? null }]
+      : [];
+  });
+}
+
+export async function activateCapability(
+  capability: StudioCapability,
+  bio?: string,
+): Promise<MyCapability> {
+  const data = await authFetch<{
+    capability: { capability: string; bio?: string | null; created_at?: string | null };
+  }>("/api/v1/me/capabilities", {
+    method: "POST",
+    body: JSON.stringify({
+      capability,
+      ...(bio?.trim() ? { bio: bio.trim() } : {}),
+    }),
+  });
+  return {
+    capability: toCapability(data.capability.capability) ?? capability,
+    bio: data.capability.bio ?? bio ?? "",
+    createdAt: data.capability.created_at ?? null,
+  };
+}
+
+/** Reader → author self-upgrade (idempotent). Returns the refreshed user. */
+export async function becomeAuthor(): Promise<User> {
+  const data = await authFetch<{
+    user: {
+      id: string;
+      display_name: string;
+      email: string;
+      role: string;
+      preferred_language: string;
+    };
+  }>("/api/v1/me/become-author", { method: "POST", body: JSON.stringify({}) });
+  return {
+    id: data.user.id,
+    displayName: data.user.display_name,
+    email: data.user.email,
+    role: toRole(data.user.role),
+    preferredLanguage: data.user.preferred_language === "en" ? "en" : "id",
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Author novels & chapters
+// ---------------------------------------------------------------------------
+
+export async function fetchMyNovels(): Promise<StudioNovel[]> {
+  const data = await authFetch<{ novels: ApiStudioNovel[] }>("/api/v1/author/novels");
+  return (data.novels ?? []).map(toStudioNovel);
+}
+
+export async function createNovel(input: CreateNovelInput): Promise<StudioNovel> {
+  const data = await authFetch<{ novel: ApiStudioNovel }>("/api/v1/author/novels", {
+    method: "POST",
+    body: JSON.stringify({
+      title: input.title.trim(),
+      ...(input.slug?.trim() ? { slug: input.slug.trim() } : {}),
+      genre: input.genre,
+      language: input.language,
+      country: input.country,
+      synopsis: input.synopsis.trim(),
+      ...(input.coverUrl?.trim() ? { cover_url: input.coverUrl.trim() } : {}),
+      status: input.status,
+      tags: input.tags,
+    }),
+  });
+  return toStudioNovel(data.novel);
+}
+
+export async function patchNovel(
+  slug: string,
+  input: PatchNovelInput,
+): Promise<StudioNovel> {
+  const body: Record<string, unknown> = {};
+  if (input.title !== undefined) body.title = input.title.trim();
+  if (input.genre !== undefined) body.genre = input.genre;
+  if (input.language !== undefined) body.language = input.language;
+  if (input.country !== undefined) body.country = input.country;
+  if (input.synopsis !== undefined) body.synopsis = input.synopsis.trim();
+  if (input.status !== undefined) body.status = input.status;
+  if (input.tags !== undefined) body.tags = input.tags;
+  const data = await authFetch<{ novel: ApiStudioNovel }>(
+    `/api/v1/author/novels/${encodeURIComponent(slug)}`,
+    { method: "PATCH", body: JSON.stringify(body) },
+  );
+  return toStudioNovel(data.novel);
+}
+
+function chaptersPath(slug: string, number?: number): string {
+  const base = `/api/v1/author/novels/${encodeURIComponent(slug)}/chapters`;
+  return number === undefined ? base : `${base}/${number}`;
+}
+
+/** Chapter list incl. drafts (owner or contracted editor). */
+export async function fetchStudioChapters(slug: string): Promise<StudioChapterMeta[]> {
+  const data = await authFetch<{ chapters: ApiChapterMeta[] }>(chaptersPath(slug));
+  return (data.chapters ?? [])
+    .map(toChapterMeta)
+    .sort((a, b) => a.number - b.number);
+}
+
+export async function fetchStudioChapter(
+  slug: string,
+  number: number,
+): Promise<StudioChapter> {
+  const data = await authFetch<{ chapter: ApiChapterMeta & { body?: string | null } }>(
+    chaptersPath(slug, number),
+  );
+  return { ...toChapterMeta(data.chapter), body: data.chapter.body ?? "" };
+}
+
+export async function createChapter(
+  slug: string,
+  input: CreateChapterInput,
+): Promise<StudioChapterMeta> {
+  const data = await authFetch<{ chapter: ApiChapterMeta }>(chaptersPath(slug), {
+    method: "POST",
+    body: JSON.stringify({
+      number: input.number,
+      title: input.title.trim(),
+      body: input.body,
+      is_locked: input.isLocked,
+      is_published: input.isPublished,
+    }),
+  });
+  return toChapterMeta(data.chapter);
+}
+
+/** Lock/publish/price fields are owner-only server-side (editors: title/body). */
+export async function patchChapter(
+  slug: string,
+  number: number,
+  input: PatchChapterInput,
+): Promise<StudioChapterMeta> {
+  const body: Record<string, unknown> = {};
+  if (input.title !== undefined) body.title = input.title.trim();
+  if (input.body !== undefined) body.body = input.body;
+  if (input.isLocked !== undefined) body.is_locked = input.isLocked;
+  if (input.isPublished !== undefined) body.is_published = input.isPublished;
+  if (input.unlockCostCoins !== undefined) {
+    body.unlock_cost_coins = input.unlockCostCoins;
+  }
+  const data = await authFetch<{ chapter: ApiChapterMeta }>(
+    chaptersPath(slug, number),
+    { method: "PATCH", body: JSON.stringify(body) },
+  );
+  return toChapterMeta(data.chapter);
+}
+
+/** Throws ApiError 409 {error:"chapter_has_unlocks"} when readers paid for it. */
+export async function deleteChapter(slug: string, number: number): Promise<void> {
+  await authFetch<void>(chaptersPath(slug, number), { method: "DELETE" });
+}
+
+// ---------------------------------------------------------------------------
+// Earnings breakdown
+// ---------------------------------------------------------------------------
+
+export async function fetchEarningsBreakdown(): Promise<EarningsBreakdown> {
+  const data = await authFetch<{
+    breakdown: {
+      balance?: number | null;
+      total_earned?: number | null;
+      total_spent?: number | null;
+      by_role?: {
+        writer?: number | null;
+        translator?: number | null;
+        editor?: number | null;
+        voice_over?: number | null;
+        illustrator?: number | null;
+        other?: number | null;
+      } | null;
+      by_kind?: Record<string, number> | null;
+      entries?: {
+        id: string;
+        amount: number;
+        kind: string;
+        ref_type: string;
+        ref_id: string;
+        created_at: string;
+      }[];
+    };
+  }>("/api/v1/me/earnings/breakdown");
+  const b = data.breakdown ?? {};
+  return {
+    balance: b.balance ?? 0,
+    totalEarned: b.total_earned ?? 0,
+    totalSpent: b.total_spent ?? 0,
+    byRole: {
+      writer: b.by_role?.writer ?? 0,
+      translator: b.by_role?.translator ?? 0,
+      editor: b.by_role?.editor ?? 0,
+      voiceOver: b.by_role?.voice_over ?? 0,
+      illustrator: b.by_role?.illustrator ?? 0,
+      other: b.by_role?.other ?? 0,
+    },
+    byKind: b.by_kind ?? {},
+    entries: (b.entries ?? []).map((e) => ({
+      id: e.id,
+      amount: e.amount,
+      kind: e.kind,
+      refType: e.ref_type,
+      refId: e.ref_id,
+      createdAt: e.created_at,
+    })),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Voice profile
+// ---------------------------------------------------------------------------
+
+export async function fetchVoiceProfile(): Promise<VoiceProfile | null> {
+  const data = await authFetch<{
+    profile: {
+      user_id: string;
+      languages?: string[] | null;
+      sample_note?: string | null;
+      bio?: string | null;
+      updated_at?: string | null;
+    } | null;
+  }>("/api/v1/me/voice-profile");
+  if (!data.profile) return null;
+  return {
+    userId: data.profile.user_id,
+    languages: data.profile.languages ?? [],
+    sampleNote: data.profile.sample_note ?? "",
+    bio: data.profile.bio ?? "",
+    updatedAt: data.profile.updated_at ?? null,
+  };
+}
+
+/** Saving the profile also activates the voice_over capability. */
+export async function saveVoiceProfile(input: {
+  languages: string[];
+  sampleNote: string;
+  bio: string;
+}): Promise<VoiceProfile> {
+  const data = await authFetch<{
+    profile: {
+      user_id: string;
+      languages?: string[] | null;
+      sample_note?: string | null;
+      bio?: string | null;
+      updated_at?: string | null;
+    };
+  }>("/api/v1/me/voice-profile", {
+    method: "PUT",
+    body: JSON.stringify({
+      languages: input.languages,
+      sample_note: input.sampleNote.trim(),
+      bio: input.bio.trim(),
+    }),
+  });
+  return {
+    userId: data.profile.user_id,
+    languages: data.profile.languages ?? input.languages,
+    sampleNote: data.profile.sample_note ?? input.sampleNote,
+    bio: data.profile.bio ?? input.bio,
+    updatedAt: data.profile.updated_at ?? null,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Audiobook jobs / applications / projects
+// ---------------------------------------------------------------------------
+
+export async function createAudiobookJob(
+  input: CreateAudiobookJobInput,
+): Promise<AudiobookJob> {
+  const data = await authFetch<{ job: ApiAudiobookJob }>("/api/v1/audiobook/jobs", {
+    method: "POST",
+    body: JSON.stringify({
+      novel_slug: input.novelSlug,
+      scheme: input.scheme,
+      ...(input.priceCoins !== undefined ? { price_coins: input.priceCoins } : {}),
+      ...(input.revenueSharePercent !== undefined
+        ? { revenue_share_percent: input.revenueSharePercent }
+        : {}),
+      chapters_count: input.chaptersCount,
+      language: input.language,
+      ...(input.description?.trim()
+        ? { description: input.description.trim() }
+        : {}),
+    }),
+  });
+  return toAudiobookJob(data.job);
+}
+
+/** Open jobs by default; `mine` returns the writer's own jobs. */
+export async function fetchAudiobookJobs(mine = false): Promise<AudiobookJob[]> {
+  const data = await authFetch<{ jobs: ApiAudiobookJob[] }>(
+    `/api/v1/audiobook/jobs${mine ? "?mine=1" : ""}`,
+  );
+  return (data.jobs ?? []).map(toAudiobookJob);
+}
+
+export async function fetchAudiobookJob(
+  jobId: string,
+): Promise<{ job: AudiobookJob; applications: AudiobookApplication[] }> {
+  const data = await authFetch<{
+    job: ApiAudiobookJob;
+    applications?: ApiAudiobookApplication[];
+  }>(`/api/v1/audiobook/jobs/${encodeURIComponent(jobId)}`);
+  return {
+    job: toAudiobookJob(data.job),
+    applications: (data.applications ?? []).map((a) =>
+      toAudiobookApplication(a, jobId),
+    ),
+  };
+}
+
+export async function applyAudiobookJob(
+  jobId: string,
+  message: string,
+): Promise<AudiobookApplication> {
+  const data = await authFetch<{ application: ApiAudiobookApplication }>(
+    `/api/v1/audiobook/jobs/${encodeURIComponent(jobId)}/apply`,
+    { method: "POST", body: JSON.stringify({ message: message.trim() }) },
+  );
+  return toAudiobookApplication(data.application, jobId);
+}
+
+/** Writer accepts an application → audiobook project created. */
+export async function acceptAudiobookApplication(
+  jobId: string,
+  applicationId: string,
+): Promise<AudiobookProject> {
+  const data = await authFetch<{ project: ApiAudiobookProject }>(
+    `/api/v1/audiobook/jobs/${encodeURIComponent(jobId)}/applications/${encodeURIComponent(applicationId)}/accept`,
+    { method: "POST", body: JSON.stringify({}) },
+  );
+  return toAudiobookProject(data.project);
+}
+
+export async function fetchMyAudiobookProjects(): Promise<AudiobookProject[]> {
+  const data = await authFetch<{ projects: ApiAudiobookProject[] }>(
+    "/api/v1/me/audiobook-projects",
+  );
+  return (data.projects ?? []).map(toAudiobookProject);
+}
+
+export async function updateAudiobookProgress(
+  projectId: string,
+  deliveredChapters: number,
+): Promise<AudiobookProject> {
+  const data = await authFetch<{ project: ApiAudiobookProject }>(
+    `/api/v1/audiobook/projects/${encodeURIComponent(projectId)}/progress`,
+    {
+      method: "POST",
+      body: JSON.stringify({ delivered_chapters: deliveredChapters }),
+    },
+  );
+  return toAudiobookProject(data.project);
+}
+
+export async function completeAudiobookProject(
+  projectId: string,
+): Promise<AudiobookProject> {
+  const data = await authFetch<{ project: ApiAudiobookProject }>(
+    `/api/v1/audiobook/projects/${encodeURIComponent(projectId)}/complete`,
+    { method: "POST", body: JSON.stringify({}) },
+  );
+  return toAudiobookProject(data.project);
+}
+
+// ---------------------------------------------------------------------------
+// Illustrator profile + cover jobs/bids/contracts (Maulana, 2026-12-13)
+// Cover payment is direct coin escrow: held when the writer accepts a
+// bid, released when the writer accepts the delivered cover. No revenue
+// share for covers yet.
+// ---------------------------------------------------------------------------
+
+export interface IllustratorProfile {
+  userId: string;
+  portfolioUrls: string[];
+  styles: string[];
+  bio: string;
+  updatedAt: string | null;
+}
+
+export type CoverJobStatus = "open" | "filled" | "cancelled" | "completed";
+
+export interface CoverNovelRef extends NovelRef {
+  coverUrl: string | null;
+}
+
+export interface CoverJob {
+  id: string;
+  writer: PersonRef;
+  novel: CoverNovelRef;
+  brief: string;
+  styleNotes: string;
+  budgetCoins: number;
+  status: CoverJobStatus;
+  bidCount: number;
+  createdAt: string;
+}
+
+export type CoverBidStatus = "pending" | "accepted" | "rejected" | "withdrawn";
+
+export interface CoverBid {
+  id: string;
+  bidder: PersonRef;
+  priceCoins: number;
+  message: string;
+  status: CoverBidStatus;
+  createdAt: string;
+}
+
+/**
+ * Contract status is kept as a raw string: the lifecycle (active →
+ * delivered → completed / cancelled, possibly rejected for revision) is
+ * still settling server-side, so the UI maps known values and degrades
+ * gracefully for new ones instead of guessing.
+ */
+export interface CoverContract {
+  id: string;
+  jobId: string;
+  writer: PersonRef;
+  illustrator: PersonRef;
+  novel: CoverNovelRef;
+  priceCoins: number;
+  escrow: { total: number; released: number; refunded: number; held: number };
+  status: string;
+  deliveredCoverUrl: string | null;
+  createdAt: string;
+}
+
+interface ApiIllustratorProfile {
+  user_id: string;
+  portfolio_urls?: string[] | null;
+  styles?: string[] | null;
+  bio?: string | null;
+  updated_at?: string | null;
+}
+
+interface ApiCoverNovelRef extends ApiNovelRef {
+  cover_url?: string | null;
+}
+
+interface ApiCoverJob {
+  id: string;
+  writer: ApiPerson;
+  novel: ApiCoverNovelRef;
+  brief?: string | null;
+  style_notes?: string | null;
+  budget_coins?: number | null;
+  status: string;
+  bid_count?: number | null;
+  created_at: string;
+}
+
+interface ApiCoverBid {
+  id: string;
+  bidder: ApiPerson;
+  price_coins?: number | null;
+  message?: string | null;
+  status: string;
+  created_at: string;
+}
+
+interface ApiCoverContract {
+  id: string;
+  job_id: string;
+  writer: ApiPerson;
+  illustrator: ApiPerson;
+  novel: ApiCoverNovelRef;
+  price_coins?: number | null;
+  escrow?: {
+    total?: number | null;
+    released?: number | null;
+    refunded?: number | null;
+    held?: number | null;
+  } | null;
+  status: string;
+  delivered_cover_url?: string | null;
+  created_at: string;
+}
+
+function toIllustratorProfile(api: ApiIllustratorProfile): IllustratorProfile {
+  return {
+    userId: api.user_id,
+    portfolioUrls: api.portfolio_urls ?? [],
+    styles: api.styles ?? [],
+    bio: api.bio ?? "",
+    updatedAt: api.updated_at ?? null,
+  };
+}
+
+function toCoverNovelRef(api: ApiCoverNovelRef): CoverNovelRef {
+  return { ...toNovelRef(api), coverUrl: api.cover_url ?? null };
+}
+
+function toCoverJob(api: ApiCoverJob): CoverJob {
+  const statuses: CoverJobStatus[] = ["open", "filled", "cancelled", "completed"];
+  return {
+    id: api.id,
+    writer: toPerson(api.writer),
+    novel: toCoverNovelRef(api.novel),
+    brief: api.brief ?? "",
+    styleNotes: api.style_notes ?? "",
+    budgetCoins: api.budget_coins ?? 0,
+    status: statuses.includes(api.status as CoverJobStatus)
+      ? (api.status as CoverJobStatus)
+      : "open",
+    bidCount: api.bid_count ?? 0,
+    createdAt: api.created_at,
+  };
+}
+
+function toCoverBid(api: ApiCoverBid): CoverBid {
+  const statuses: CoverBidStatus[] = ["pending", "accepted", "rejected", "withdrawn"];
+  return {
+    id: api.id,
+    bidder: toPerson(api.bidder),
+    priceCoins: api.price_coins ?? 0,
+    message: api.message ?? "",
+    status: statuses.includes(api.status as CoverBidStatus)
+      ? (api.status as CoverBidStatus)
+      : "pending",
+    createdAt: api.created_at,
+  };
+}
+
+function toCoverContract(api: ApiCoverContract): CoverContract {
+  return {
+    id: api.id,
+    jobId: api.job_id,
+    writer: toPerson(api.writer),
+    illustrator: toPerson(api.illustrator),
+    novel: toCoverNovelRef(api.novel),
+    priceCoins: api.price_coins ?? 0,
+    escrow: {
+      total: api.escrow?.total ?? 0,
+      released: api.escrow?.released ?? 0,
+      refunded: api.escrow?.refunded ?? 0,
+      held: api.escrow?.held ?? 0,
+    },
+    status: api.status,
+    deliveredCoverUrl: api.delivered_cover_url ?? null,
+    createdAt: api.created_at,
+  };
+}
+
+export async function fetchIllustratorProfile(): Promise<IllustratorProfile | null> {
+  const data = await authFetch<{ profile: ApiIllustratorProfile | null }>(
+    "/api/v1/me/illustrator-profile",
+  );
+  return data.profile ? toIllustratorProfile(data.profile) : null;
+}
+
+/** Saving the profile also activates the illustrator capability. */
+export async function saveIllustratorProfile(input: {
+  portfolioUrls: string[];
+  styles: string[];
+  bio: string;
+}): Promise<IllustratorProfile> {
+  const data = await authFetch<{ profile: ApiIllustratorProfile }>(
+    "/api/v1/me/illustrator-profile",
+    {
+      method: "PUT",
+      body: JSON.stringify({
+        portfolio_urls: input.portfolioUrls,
+        styles: input.styles,
+        bio: input.bio.trim(),
+      }),
+    },
+  );
+  return toIllustratorProfile(data.profile);
+}
+
+export async function createCoverJob(input: {
+  novelSlug: string;
+  brief: string;
+  styleNotes: string;
+  budgetCoins: number;
+}): Promise<CoverJob> {
+  const data = await authFetch<{ job: ApiCoverJob }>("/api/v1/cover-jobs", {
+    method: "POST",
+    body: JSON.stringify({
+      novel_slug: input.novelSlug,
+      brief: input.brief.trim(),
+      style_notes: input.styleNotes.trim(),
+      budget_coins: input.budgetCoins,
+    }),
+  });
+  return toCoverJob(data.job);
+}
+
+/** Open jobs by default; `mine` returns the writer's own cover jobs. */
+export async function fetchCoverJobs(mine = false): Promise<CoverJob[]> {
+  const data = await authFetch<{ jobs: ApiCoverJob[] }>(
+    `/api/v1/cover-jobs${mine ? "?mine=1" : ""}`,
+  );
+  return (data.jobs ?? []).map(toCoverJob);
+}
+
+export async function fetchCoverJob(
+  jobId: string,
+): Promise<{ job: CoverJob; bids: CoverBid[] }> {
+  const data = await authFetch<{ job: ApiCoverJob; bids?: ApiCoverBid[] }>(
+    `/api/v1/cover-jobs/${encodeURIComponent(jobId)}`,
+  );
+  return { job: toCoverJob(data.job), bids: (data.bids ?? []).map(toCoverBid) };
+}
+
+export async function bidCoverJob(
+  jobId: string,
+  input: { priceCoins: number; message: string },
+): Promise<CoverBid> {
+  const data = await authFetch<{ bid: ApiCoverBid }>(
+    `/api/v1/cover-jobs/${encodeURIComponent(jobId)}/bids`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        price_coins: input.priceCoins,
+        message: input.message.trim(),
+      }),
+    },
+  );
+  return toCoverBid(data.bid);
+}
+
+/** Writer accepts a bid → cover contract created, escrow held. */
+export async function acceptCoverBid(
+  jobId: string,
+  bidId: string,
+): Promise<CoverContract> {
+  const data = await authFetch<{ contract: ApiCoverContract }>(
+    `/api/v1/cover-jobs/${encodeURIComponent(jobId)}/bids/${encodeURIComponent(bidId)}/accept`,
+    { method: "POST", body: JSON.stringify({}) },
+  );
+  return toCoverContract(data.contract);
+}
+
+export async function fetchMyCoverContracts(): Promise<CoverContract[]> {
+  const data = await authFetch<{ contracts: ApiCoverContract[] }>(
+    "/api/v1/me/cover-contracts",
+  );
+  return (data.contracts ?? []).map(toCoverContract);
+}
+
+export async function deliverCover(
+  contractId: string,
+  coverUrl: string,
+): Promise<CoverContract> {
+  const data = await authFetch<{ contract: ApiCoverContract }>(
+    `/api/v1/cover-contracts/${encodeURIComponent(contractId)}/deliver`,
+    { method: "POST", body: JSON.stringify({ cover_url: coverUrl.trim() }) },
+  );
+  return toCoverContract(data.contract);
+}
+
+export async function acceptCoverContract(contractId: string): Promise<CoverContract> {
+  const data = await authFetch<{ contract: ApiCoverContract }>(
+    `/api/v1/cover-contracts/${encodeURIComponent(contractId)}/accept`,
+    { method: "POST", body: JSON.stringify({}) },
+  );
+  return toCoverContract(data.contract);
+}
+
+export async function rejectCoverContract(contractId: string): Promise<CoverContract> {
+  const data = await authFetch<{ contract: ApiCoverContract }>(
+    `/api/v1/cover-contracts/${encodeURIComponent(contractId)}/reject`,
+    { method: "POST", body: JSON.stringify({}) },
+  );
+  return toCoverContract(data.contract);
+}
+
+export async function cancelCoverContract(contractId: string): Promise<CoverContract> {
+  const data = await authFetch<{ contract: ApiCoverContract }>(
+    `/api/v1/cover-contracts/${encodeURIComponent(contractId)}/cancel`,
+    { method: "POST", body: JSON.stringify({}) },
+  );
+  return toCoverContract(data.contract);
+}

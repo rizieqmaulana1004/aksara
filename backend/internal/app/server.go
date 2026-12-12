@@ -130,6 +130,58 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		r.With(s.requireAuth, requireRole("author", "admin"),
 			s.rateLimit("marketplace", 120, time.Minute, userKey)).
 			Post("/marketplace/jobs", s.createJob)
+
+		// Creator Studio: become-author, own novels/chapters (drafts
+		// included), earnings breakdown, voice profile + audiobook
+		// hiring. Ownership/editor authz is checked inside handlers.
+		r.Group(func(r chi.Router) {
+			r.Use(s.requireAuth)
+			r.Use(s.rateLimit("studio", 120, time.Minute, userKey))
+			r.Get("/me/capabilities", s.myCapabilities)
+			r.Post("/me/become-author", s.becomeAuthor)
+			r.Get("/me/earnings/breakdown", s.myEarningsBreakdown)
+			r.Get("/author/novels/{slug}/chapters", s.myAuthorChapters)
+			r.Get("/author/novels/{slug}/chapters/{number}", s.myAuthorChapter)
+			r.Delete("/author/novels/{slug}/chapters/{number}", s.deleteAuthorChapter)
+			r.Get("/me/voice-profile", s.myVoiceProfile)
+			r.Put("/me/voice-profile", s.putVoiceProfile)
+			r.Get("/audiobook/jobs", s.listAudiobookJobs)
+			r.Get("/audiobook/jobs/{id}", s.getAudiobookJob)
+			r.Post("/audiobook/jobs/{id}/apply", s.applyAudiobookJob)
+			r.Post("/audiobook/jobs/{id}/applications/{appId}/accept",
+				s.acceptAudiobookApplication)
+			r.Get("/me/audiobook-projects", s.myAudiobookProjects)
+			r.Post("/audiobook/projects/{id}/progress", s.audiobookProgress)
+			r.Post("/audiobook/projects/{id}/complete", s.completeAudiobookProject)
+			// Library: saved novels + last-read (reuses Fase 1 tables).
+			r.Get("/library", s.myLibrary)
+			r.Post("/library/{slug}", s.saveToLibrary)
+			r.Delete("/library/{slug}", s.removeFromLibrary)
+			r.Post("/reading/progress", s.recordReadingProgress)
+			// Illustrator profile + cover commissions (escrow via the
+			// coin ledger, ref_type='cover_contract').
+			r.Get("/me/illustrator-profile", s.myIllustratorProfile)
+			r.Put("/me/illustrator-profile", s.putIllustratorProfile)
+			r.Get("/cover-jobs", s.listCoverJobs)
+			r.Get("/cover-jobs/{id}", s.getCoverJob)
+			r.Post("/cover-jobs/{id}/bids", s.createCoverBid)
+			r.Post("/cover-jobs/{id}/bids/{bidId}/accept", s.acceptCoverBid)
+			r.Get("/me/cover-contracts", s.myCoverContracts)
+			r.Post("/cover-contracts/{id}/deliver", s.deliverCover)
+			r.Post("/cover-contracts/{id}/accept", s.acceptCoverDelivery)
+			r.Post("/cover-contracts/{id}/reject", s.rejectCoverDelivery)
+			r.Post("/cover-contracts/{id}/cancel", s.cancelCoverContract)
+		})
+		// Studio novel list + posting an audiobook job need an author
+		// account (own-novel check inside the handlers).
+		r.Group(func(r chi.Router) {
+			r.Use(s.requireAuth)
+			r.Use(requireRole("author", "admin"))
+			r.Use(s.rateLimit("studio", 120, time.Minute, userKey))
+			r.Get("/author/novels", s.myAuthorNovels)
+			r.Post("/audiobook/jobs", s.createAudiobookJob)
+			r.Post("/cover-jobs", s.createCoverJob)
+		})
 		// Retainer batch processing is admin/cron only.
 		r.With(s.requireAuth, requireRole("admin")).
 			Post("/marketplace/retainers/process", s.processRetainers)

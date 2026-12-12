@@ -14,6 +14,7 @@ import {
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
+import { useLibrary } from "@/lib/library";
 import { mockChapterBody, mockChapters, mockNovelBySlug, type ChapterSummary } from "@/lib/mock";
 
 interface ReaderClientProps {
@@ -41,6 +42,7 @@ function currentScrollPercent(): number {
 export function ReaderClient({ slug, number }: ReaderClientProps) {
   const { t } = useI18n();
   const { user, loading: authLoading, balance, setBalance, refreshBalance, checkIn } = useAuth();
+  const { noteProgress } = useLibrary();
   const router = useRouter();
 
   const [state, setState] = useState<ReaderState>({ kind: "loading" });
@@ -133,6 +135,19 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
   useEffect(() => {
     if (!authLoading && user) void loadContent();
   }, [authLoading, user, loadContent]);
+
+  // Reading progress (Maulana, 2026-12-13): opening a chapter records it
+  // as the last-read position for Library. Fire-and-forget, once per
+  // chapter, only when logged in; percent omitted so reopening a chapter
+  // never resets recorded progress.
+  const progressNotedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (authLoading || !user) return;
+    const key = `${slug}/${number}`;
+    if (progressNotedRef.current === key) return;
+    progressNotedRef.current = key;
+    noteProgress(slug, number);
+  }, [authLoading, user, slug, number, noteProgress]);
 
   useEffect(() => {
     let cancelled = false;

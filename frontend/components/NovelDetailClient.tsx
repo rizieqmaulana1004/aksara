@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { LibraryToggleButton } from "@/components/LibraryToggleButton";
 import { NovelCover } from "@/components/NovelCover";
 import type { NovelDetail } from "@/lib/api";
 import { formatCount, genreLabel, relativeTime, useI18n, type Dict } from "@/lib/i18n";
@@ -140,14 +141,17 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
               )}
             </dl>
 
-            {chapters.length > 0 && (
-              <Link
-                href={`/novel/${novel.slug}/chapter/${chapters[0].number}`}
-                className="mt-7 inline-flex min-h-[48px] w-full items-center justify-center rounded-full bg-ice px-6 font-bold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98] sm:w-auto"
-              >
-                {t.readNow} →
-              </Link>
-            )}
+            <div className="mt-7 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-start">
+              {chapters.length > 0 && (
+                <Link
+                  href={`/novel/${novel.slug}/chapter/${chapters[0].number}`}
+                  className="inline-flex min-h-[48px] w-full items-center justify-center rounded-full bg-ice px-6 font-bold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98] sm:w-auto"
+                >
+                  {t.readNow} →
+                </Link>
+              )}
+              <LibraryToggleButton novel={novel} className="w-full sm:w-auto" />
+            </div>
           </div>
         </div>
       </section>

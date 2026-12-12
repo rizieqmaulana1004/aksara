@@ -1,0 +1,1216 @@
+package app
+
+// Creator Studio: self-service author upgrade, the author's own novel /
+// chapter management (incl. drafts), an earnings breakdown by role, and
+// the voice-over / audiobook hiring flow (profile, jobs, applications,
+// projects).
+//
+// Authz rules, enforced server-side on every handler:
+//   - Open roles (Maulana, 2026-12-13): any reader may become an author
+//     and any user may hold additive capabilities (translator / editor /
+//     voice_over / illustrator / partner). Staff roles (admin / super_admin) are never
+//     self-assignable and are never demoted by become-author.
+//   - Draft chapters are visible only to the novel's owner, staff, or
+//     the editor holding an ACTIVE editor contract on the novel — the
+//     same trio that may edit chapter text (see editChapter). Changing
+//     lock/publish/price and deleting a chapter are owner/staff only.
+//   - Audiobook applications are private like marketplace bids: the
+//     writer sees all, an applicant sees only their own.
+//
+// HONEST SCOPE — audiobook money: this slice records agreed terms
+// (price_coins / revenue_share_percent) and tracks delivery progress,
+// but moves NO coins. There is no escrow hold when a job is posted or
+// accepted, no release as chapters are delivered, and no revenue-share
+// split of audiobook income. Wiring audiobook payments into the coin
+// ledger (escrow like translator contracts, split like editor revenue
+// share) is a later slice; until then an audiobook project is a work
+// agreement + progress tracker, not a payment guarantee.
+
+import (
+	"errors"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
+)
+
+// --- Capabilities & become-author -----------------------------------------
+
+type capability struct {
+	Capability string    `json:"capability"`
+	Bio        string    `json:"bio"`
+	CreatedAt  time.Time `json:"created_at"`
+}
+
+// myCapabilities lists the caller's additive roles (translator, editor,
+// voice_over, partner). POST /me/capabilities (setCapability) writes them.
+func (s *server) myCapabilities(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	rows, err := s.pool.Query(r.Context(),
+		`SELECT capability, bio, created_at FROM user_capabilities
+		  WHERE user_id = $1 ORDER BY capability`, u.ID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer rows.Close()
+	caps := []capability{}
+	for rows.Next() {
+		var c capability
+		if err := rows.Scan(&c.Capability, &c.Bio, &c.CreatedAt); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		caps = append(caps, c)
+	}
+	if err := rows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"capabilities": caps})
+}
+
+// becomeAuthor self-upgrades a reader to author (open-roles rule).
+// Idempotent: authors and staff keep their current role — this endpoint
+// can never demote anyone, and staff roles stay un-self-assignable.
+func (s *server) becomeAuthor(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	var body struct{}
+	if !decodeStrict(w, r, &body, 1024, true) {
+		return
+	}
+	if u.Role == "reader" {
+		var upgraded user
+		err := s.pool.QueryRow(r.Context(),
+			`UPDATE users SET role = 'author', updated_at = now()
+			  WHERE id = $1 AND role = 'reader'
+			  RETURNING id::text, display_name, email::text, role, preferred_language`,
+			u.ID).Scan(&upgraded.ID, &upgraded.DisplayName, &upgraded.Email,
+			&upgraded.Role, &upgraded.PreferredLanguage)
+		if err == nil {
+			u = upgraded
+		} else if errors.Is(err, pgx.ErrNoRows) {
+			// Role changed concurrently (e.g. staff promotion): reload
+			// and return the current row untouched.
+			err = s.pool.QueryRow(r.Context(),
+				`SELECT id::text, display_name, email::text, role, preferred_language
+				   FROM users WHERE id = $1`, u.ID).
+				Scan(&u.ID, &u.DisplayName, &u.Email, &u.Role, &u.PreferredLanguage)
+			if err != nil {
+				s.serverError(w, err)
+				return
+			}
+		} else {
+			s.serverError(w, err)
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"user": u})
+}
+
+// --- Author novels & chapters ----------------------------------------------
+
+type authorNovel struct {
+	novel
+	DraftChapters     int64 `json:"draft_chapters"`
+	PublishedChapters int64 `json:"published_chapters"`
+	EarningsCoins     int64 `json:"earnings_coins"`
+}
+
+// myAuthorNovels lists the caller's OWN novels (staff included: an
+// admin sees their own books here, not everyone's — keep it simple),
+// newest-updated first, with draft/published chapter counts and the
+// revenue-share coins this novel's chapters have earned the caller.
+func (s *server) myAuthorNovels(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	rows, err := s.pool.Query(r.Context(),
+		`SELECT n.slug,
+		        (SELECT COUNT(*) FROM chapters c
+		          WHERE c.novel_id = n.id AND NOT c.is_published),
+		        (SELECT COUNT(*) FROM chapters c
+		          WHERE c.novel_id = n.id AND c.is_published),
+		        COALESCE((SELECT SUM(l.amount) FROM coin_ledger l
+		                   JOIN chapters c ON c.id::text = l.ref_id
+		                  WHERE l.user_id = $1 AND l.kind = 'revenue_share'
+		                    AND l.amount > 0 AND l.ref_type = 'chapter'
+		                    AND c.novel_id = n.id), 0)
+		   FROM novels n
+		  WHERE n.author_id = $1
+		  ORDER BY n.updated_at DESC`, u.ID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	type stats struct {
+		slug                     string
+		draft, published, earned int64
+	}
+	var all []stats
+	for rows.Next() {
+		var st stats
+		if err := rows.Scan(&st.slug, &st.draft, &st.published, &st.earned); err != nil {
+			rows.Close()
+			s.serverError(w, err)
+			return
+		}
+		all = append(all, st)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	novels := []authorNovel{}
+	for _, st := range all {
+		// Reuse the canonical novel projection so the studio list can
+		// never drift from the public catalogue shape.
+		n, err := s.novelBySlug(r, st.slug)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		novels = append(novels, authorNovel{
+			novel: n, DraftChapters: st.draft,
+			PublishedChapters: st.published, EarningsCoins: st.earned,
+		})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"novels": novels})
+}
+
+// studioNovel loads a novel by slug and checks studio access: owner,
+// staff, or the editor with an ACTIVE editor contract (a payment_failed
+// contract pauses access, same as editChapter). Writes the error and
+// returns ok=false when access is denied. ownerOrAdmin distinguishes
+// the owner/staff pair (lock/publish/price/delete rights) from editors.
+func (s *server) studioNovel(w http.ResponseWriter, r *http.Request, u user, slug string) (novelID string, ownerOrAdmin bool, ok bool) {
+	var authorID string
+	err := s.pool.QueryRow(r.Context(),
+		`SELECT id::text, author_id::text FROM novels WHERE slug = $1`, slug).
+		Scan(&novelID, &authorID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "novel_not_found")
+		return "", false, false
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return "", false, false
+	}
+	if authorID == u.ID || isAdmin(u) {
+		return novelID, true, true
+	}
+	var isEditor bool
+	err = s.pool.QueryRow(r.Context(),
+		`SELECT EXISTS (SELECT 1 FROM contracts
+		                 WHERE novel_id = $1 AND worker_id = $2
+		                   AND type = 'editor' AND status = 'active')`,
+		novelID, u.ID).Scan(&isEditor)
+	if err != nil {
+		s.serverError(w, err)
+		return "", false, false
+	}
+	if !isEditor {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return "", false, false
+	}
+	return novelID, false, true
+}
+
+// myAuthorChapters lists ALL chapters of the novel, drafts included —
+// studio view, never public.
+func (s *server) myAuthorChapters(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	novelID, _, ok := s.studioNovel(w, r, u, chi.URLParam(r, "slug"))
+	if !ok {
+		return
+	}
+	rows, err := s.pool.Query(r.Context(),
+		`SELECT `+chapterMetaCols+` FROM chapters
+		  WHERE novel_id = $1 ORDER BY number ASC`, novelID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer rows.Close()
+	chapters := []chapterMeta{}
+	for rows.Next() {
+		c, err := scanChapterMeta(rows)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		chapters = append(chapters, c)
+	}
+	if err := rows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"chapters": chapters})
+}
+
+type studioChapter struct {
+	chapterMeta
+	Body string `json:"body"`
+}
+
+// myAuthorChapter returns one chapter WITH its body for the editor UI
+// (drafts included). Same studio authz as the list.
+func (s *server) myAuthorChapter(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	number, err := strconv.Atoi(chi.URLParam(r, "number"))
+	if err != nil || number < 1 {
+		writeError(w, http.StatusNotFound, "chapter_not_found")
+		return
+	}
+	novelID, _, ok := s.studioNovel(w, r, u, chi.URLParam(r, "slug"))
+	if !ok {
+		return
+	}
+	var ch studioChapter
+	err = s.pool.QueryRow(r.Context(),
+		`SELECT `+chapterMetaCols+`, body FROM chapters
+		  WHERE novel_id = $1 AND number = $2`, novelID, number).
+		Scan(&ch.ID, &ch.NovelID, &ch.Number, &ch.Title, &ch.IsLocked,
+			&ch.UnlockCostCoins, &ch.IsPublished, &ch.PublishedAt,
+			&ch.WordCount, &ch.Body)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "chapter_not_found")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"chapter": ch})
+}
+
+// deleteAuthorChapter removes a chapter (owner/staff only; editors may
+// edit text but never delete). A chapter readers have paid to unlock
+// can never vanish under them: existing chapter_unlocks → 409.
+func (s *server) deleteAuthorChapter(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	number, err := strconv.Atoi(chi.URLParam(r, "number"))
+	if err != nil || number < 1 {
+		writeError(w, http.StatusNotFound, "chapter_not_found")
+		return
+	}
+	novelID, ownerOrAdmin, ok := s.studioNovel(w, r, u, chi.URLParam(r, "slug"))
+	if !ok {
+		return
+	}
+	if !ownerOrAdmin {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	// Lock the chapter row so an unlock cannot slip in between the
+	// entitlement check and the delete (unlock inserts would otherwise
+	// cascade away with the chapter).
+	tx, err := s.pool.Begin(r.Context())
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer tx.Rollback(r.Context())
+	var chapterID string
+	err = tx.QueryRow(r.Context(),
+		`SELECT id::text FROM chapters
+		  WHERE novel_id = $1 AND number = $2 FOR UPDATE`,
+		novelID, number).Scan(&chapterID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "chapter_not_found")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	var hasUnlocks bool
+	if err := tx.QueryRow(r.Context(),
+		`SELECT EXISTS (SELECT 1 FROM chapter_unlocks WHERE chapter_id = $1)`,
+		chapterID).Scan(&hasUnlocks); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if hasUnlocks {
+		writeError(w, http.StatusConflict, "chapter_has_unlocks")
+		return
+	}
+	if _, err := tx.Exec(r.Context(),
+		`DELETE FROM chapters WHERE id = $1`, chapterID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// --- Earnings breakdown ------------------------------------------------------
+//
+// Definitions (documented contract for the studio UI):
+//   - balance: coin_balances cache (0 when the user has no row yet).
+//   - total_earned: positive credits of the marketplace/revenue kinds
+//     (escrow_release, revenue_share, retainer, escrow_refund). Free
+//     coins (check-in, read rewards, purchases) are NOT earnings.
+//   - total_spent: magnitude of the caller's marketplace debits —
+//     escrow_hold (funding a translator contract) and retainer debits
+//     (paying an editor). Chapter-unlock spending is reader activity,
+//     not studio spending, and stays out.
+//   - by_kind: NET sum per ledger kind over ALL kinds present.
+//   - by_role: positive credits classified by the role that earned
+//     them: escrow_release → illustrator when ref_type='cover_contract',
+//     else translator (marketplace escrow is translator-only; editors
+//     are revenue-share), retainer credits → editor,
+//     revenue_share → writer when the chapter's novel is mine, else
+//     translator/editor when I hold a contract of that type for that
+//     novel (translated novel for translators), else other. Everything
+//     else positive (checkin, read_reward, purchase, refund,
+//     escrow_refund, ...) → other. voice_over is always 0 in this
+//     slice: audiobook terms are recorded but no audiobook coins move
+//     yet (see the honest-scope note at the top of this file).
+
+type ledgerEntry struct {
+	ID        string    `json:"id"`
+	Amount    int64     `json:"amount"`
+	Kind      string    `json:"kind"`
+	RefType   *string   `json:"ref_type"`
+	RefID     *string   `json:"ref_id"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+func (s *server) myEarningsBreakdown(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	ctx := r.Context()
+
+	var balance int64
+	if err := s.pool.QueryRow(ctx,
+		`SELECT COALESCE((SELECT balance FROM coin_balances WHERE user_id = $1), 0)`,
+		u.ID).Scan(&balance); err != nil {
+		s.serverError(w, err)
+		return
+	}
+
+	// Per-kind positive/negative sums drive by_kind + the two totals.
+	byKind := map[string]int64{}
+	var totalEarned, totalSpent int64
+	rows, err := s.pool.Query(ctx,
+		`SELECT kind,
+		        COALESCE(SUM(amount) FILTER (WHERE amount > 0), 0),
+		        COALESCE(SUM(amount) FILTER (WHERE amount < 0), 0)
+		   FROM coin_ledger WHERE user_id = $1 GROUP BY kind`, u.ID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	for rows.Next() {
+		var kind string
+		var pos, neg int64
+		if err := rows.Scan(&kind, &pos, &neg); err != nil {
+			rows.Close()
+			s.serverError(w, err)
+			return
+		}
+		byKind[kind] = pos + neg
+		switch kind {
+		case "escrow_release", "revenue_share", "retainer", "escrow_refund":
+			totalEarned += pos
+		}
+		switch kind {
+		case "escrow_hold", "retainer":
+			totalSpent += -neg
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+
+	byRole := map[string]int64{
+		"writer": 0, "translator": 0, "editor": 0, "voice_over": 0,
+		"illustrator": 0, "other": 0,
+	}
+	roleRows, err := s.pool.Query(ctx,
+		`SELECT role, COALESCE(SUM(amount), 0) FROM (
+		   SELECT l.amount,
+		     CASE
+		       WHEN l.kind = 'escrow_release'
+		            AND l.ref_type = 'cover_contract' THEN 'illustrator'
+		       WHEN l.kind = 'escrow_release' THEN 'translator'
+		       WHEN l.kind = 'retainer' THEN 'editor'
+		       WHEN l.kind = 'revenue_share' AND n.author_id = $1 THEN 'writer'
+		       WHEN l.kind = 'revenue_share' AND EXISTS (
+		              SELECT 1 FROM contracts c
+		               WHERE c.worker_id = $1 AND c.type = 'translation'
+		                 AND (c.translated_novel_id = n.id OR c.novel_id = n.id))
+		            THEN 'translator'
+		       WHEN l.kind = 'revenue_share' AND EXISTS (
+		              SELECT 1 FROM contracts c
+		               WHERE c.worker_id = $1 AND c.type = 'editor'
+		                 AND c.novel_id = n.id)
+		            THEN 'editor'
+		       ELSE 'other'
+		     END AS role
+		     FROM coin_ledger l
+		     LEFT JOIN chapters ch
+		       ON l.ref_type = 'chapter' AND ch.id::text = l.ref_id
+		     LEFT JOIN novels n ON n.id = ch.novel_id
+		    WHERE l.user_id = $1 AND l.amount > 0
+		 ) classified GROUP BY role`, u.ID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	for roleRows.Next() {
+		var role string
+		var sum int64
+		if err := roleRows.Scan(&role, &sum); err != nil {
+			roleRows.Close()
+			s.serverError(w, err)
+			return
+		}
+		byRole[role] = sum
+	}
+	roleRows.Close()
+	if err := roleRows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+
+	entryRows, err := s.pool.Query(ctx,
+		`SELECT id::text, amount, kind, ref_type, ref_id, created_at
+		   FROM coin_ledger WHERE user_id = $1
+		  ORDER BY created_at DESC LIMIT 50`, u.ID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer entryRows.Close()
+	entries := []ledgerEntry{}
+	for entryRows.Next() {
+		var e ledgerEntry
+		if err := entryRows.Scan(&e.ID, &e.Amount, &e.Kind, &e.RefType,
+			&e.RefID, &e.CreatedAt); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		entries = append(entries, e)
+	}
+	if err := entryRows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{"breakdown": map[string]any{
+		"balance":      balance,
+		"total_earned": totalEarned,
+		"total_spent":  totalSpent,
+		"by_role":      byRole,
+		"by_kind":      byKind,
+		"entries":      entries,
+	}})
+}
+
+// --- Voice profile -----------------------------------------------------------
+
+type voiceProfile struct {
+	UserID     string    `json:"user_id"`
+	Languages  []string  `json:"languages"`
+	SampleNote string    `json:"sample_note"`
+	Bio        string    `json:"bio"`
+	UpdatedAt  time.Time `json:"updated_at"`
+}
+
+const voiceProfileCols = `user_id::text, languages, sample_note, bio, updated_at`
+
+func scanVoiceProfile(row pgx.Row) (voiceProfile, error) {
+	var p voiceProfile
+	err := row.Scan(&p.UserID, &p.Languages, &p.SampleNote, &p.Bio, &p.UpdatedAt)
+	if p.Languages == nil {
+		p.Languages = []string{}
+	}
+	return p, err
+}
+
+func (s *server) myVoiceProfile(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	p, err := scanVoiceProfile(s.pool.QueryRow(r.Context(),
+		`SELECT `+voiceProfileCols+` FROM voice_profiles WHERE user_id = $1`, u.ID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeJSON(w, http.StatusOK, map[string]any{"profile": nil})
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"profile": p})
+}
+
+// Voice-profile languages are plain 2–3 letter codes (id, en, ja, ...),
+// at most 10 — narrower than novel language tags, which allow regions.
+var voiceLanguageRe = regexp.MustCompile(`^[a-z]{2,3}$`)
+
+type voiceProfileBody struct {
+	Languages  []string `json:"languages"`
+	SampleNote string   `json:"sample_note"`
+	Bio        string   `json:"bio"`
+}
+
+// putVoiceProfile upserts the caller's voice profile and ensures the
+// voice_over capability row exists, so saving a profile is what makes
+// a user a voice actor who can apply to audiobook jobs.
+func (s *server) putVoiceProfile(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	var body voiceProfileBody
+	if !decodeStrict(w, r, &body, 8192, false) {
+		return
+	}
+	body.SampleNote = strings.TrimSpace(body.SampleNote)
+	body.Bio = strings.TrimSpace(body.Bio)
+	languages := []string{}
+	seen := map[string]bool{}
+	for _, raw := range body.Languages {
+		lang := strings.ToLower(strings.TrimSpace(raw))
+		if !voiceLanguageRe.MatchString(lang) {
+			writeError(w, http.StatusBadRequest, "invalid_body")
+			return
+		}
+		if !seen[lang] {
+			seen[lang] = true
+			languages = append(languages, lang)
+		}
+	}
+	if len(languages) > 10 ||
+		utf8.RuneCountInString(body.SampleNote) > 1000 ||
+		utf8.RuneCountInString(body.Bio) > 1000 {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	tx, err := s.pool.Begin(r.Context())
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer tx.Rollback(r.Context())
+	p, err := scanVoiceProfile(tx.QueryRow(r.Context(),
+		`INSERT INTO voice_profiles (user_id, languages, sample_note, bio)
+		 VALUES ($1, $2, $3, $4)
+		 ON CONFLICT (user_id) DO UPDATE
+		   SET languages = EXCLUDED.languages,
+		       sample_note = EXCLUDED.sample_note,
+		       bio = EXCLUDED.bio,
+		       updated_at = now()
+		 RETURNING `+voiceProfileCols,
+		u.ID, languages, body.SampleNote, body.Bio))
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	// Activate the capability without clobbering an existing bio the
+	// user may have set via POST /me/capabilities.
+	if _, err := tx.Exec(r.Context(),
+		`INSERT INTO user_capabilities (user_id, capability, bio)
+		 VALUES ($1, 'voice_over', $2)
+		 ON CONFLICT (user_id, capability) DO NOTHING`,
+		u.ID, body.Bio); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"profile": p})
+}
+
+// --- Audiobook jobs / applications / projects --------------------------------
+
+type audiobookJob struct {
+	ID                  string    `json:"id"`
+	Writer              partyRef  `json:"writer"`
+	Novel               novelRef  `json:"novel"`
+	Scheme              string    `json:"scheme"`
+	PriceCoins          *int      `json:"price_coins"`
+	RevenueSharePercent *int      `json:"revenue_share_percent"`
+	ChaptersCount       int       `json:"chapters_count"`
+	Language            string    `json:"language"`
+	Description         string    `json:"description"`
+	Status              string    `json:"status"`
+	ApplicationCount    int64     `json:"application_count"`
+	CreatedAt           time.Time `json:"created_at"`
+}
+
+// application_count counts ALL applications ever received (not just
+// pending), so the number a writer saw while hiring does not drop to
+// zero the moment they accept someone.
+const audiobookJobSelect = `
+SELECT j.id::text, j.writer_id::text, w.display_name,
+       n.id::text, n.slug, n.title, n.language,
+       j.scheme, j.price_coins, j.revenue_share_percent,
+       j.chapters_count, j.language, j.description, j.status,
+       (SELECT COUNT(*) FROM audiobook_applications a WHERE a.job_id = j.id),
+       j.created_at
+  FROM audiobook_jobs j
+  JOIN users w ON w.id = j.writer_id
+  JOIN novels n ON n.id = j.novel_id`
+
+func scanAudiobookJob(row pgx.Row) (audiobookJob, error) {
+	var j audiobookJob
+	err := row.Scan(&j.ID, &j.Writer.ID, &j.Writer.DisplayName,
+		&j.Novel.ID, &j.Novel.Slug, &j.Novel.Title, &j.Novel.Language,
+		&j.Scheme, &j.PriceCoins, &j.RevenueSharePercent,
+		&j.ChaptersCount, &j.Language, &j.Description, &j.Status,
+		&j.ApplicationCount, &j.CreatedAt)
+	return j, err
+}
+
+// loadAudiobookJob fetches one job by id; malformed ids are a clean 404.
+func (s *server) loadAudiobookJob(w http.ResponseWriter, r *http.Request, id string) (audiobookJob, bool) {
+	if !uuidRe.MatchString(id) {
+		writeError(w, http.StatusNotFound, "job_not_found")
+		return audiobookJob{}, false
+	}
+	j, err := scanAudiobookJob(s.pool.QueryRow(r.Context(),
+		audiobookJobSelect+" WHERE j.id = $1", id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "job_not_found")
+		return audiobookJob{}, false
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return audiobookJob{}, false
+	}
+	return j, true
+}
+
+type createAudiobookJobBody struct {
+	NovelSlug           string `json:"novel_slug"`
+	Scheme              string `json:"scheme"`
+	PriceCoins          *int   `json:"price_coins"`
+	RevenueSharePercent *int   `json:"revenue_share_percent"`
+	ChaptersCount       int    `json:"chapters_count"`
+	Language            string `json:"language"`
+	Description         string `json:"description"`
+}
+
+// createAudiobookJob posts a voice-actor job for the writer's own novel
+// (staff may post for any). Terms are recorded only — no escrow hold is
+// taken in this slice (see honest-scope note at the top).
+func (s *server) createAudiobookJob(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	var body createAudiobookJobBody
+	if !decodeStrict(w, r, &body, 16384, false) {
+		return
+	}
+	body.Scheme = strings.ToLower(strings.TrimSpace(body.Scheme))
+	body.Language = strings.ToLower(strings.TrimSpace(body.Language))
+	body.Description = strings.TrimSpace(body.Description)
+	if body.ChaptersCount == 0 {
+		body.ChaptersCount = 1
+	}
+	invalid := func() { writeError(w, http.StatusBadRequest, "invalid_body") }
+	if body.ChaptersCount < 1 || body.ChaptersCount > 10000 ||
+		(body.Language != "" && !languageRe.MatchString(body.Language)) ||
+		utf8.RuneCountInString(body.Description) > 5000 {
+		invalid()
+		return
+	}
+	switch body.Scheme {
+	case "direct":
+		if body.PriceCoins == nil || *body.PriceCoins < 1 ||
+			*body.PriceCoins > 1000000 || body.RevenueSharePercent != nil {
+			invalid()
+			return
+		}
+	case "revenue_share":
+		if !validPercent(body.RevenueSharePercent) || body.PriceCoins != nil {
+			invalid()
+			return
+		}
+	default:
+		invalid()
+		return
+	}
+	var novelID, authorID, novelLanguage string
+	err := s.pool.QueryRow(r.Context(),
+		`SELECT id::text, author_id::text, language FROM novels WHERE slug = $1`,
+		body.NovelSlug).Scan(&novelID, &authorID, &novelLanguage)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "novel_not_found")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if authorID != u.ID && !isAdmin(u) {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	if body.Language == "" {
+		body.Language = novelLanguage
+	}
+	var jobID string
+	err = s.pool.QueryRow(r.Context(),
+		`INSERT INTO audiobook_jobs
+		   (writer_id, novel_id, scheme, price_coins, revenue_share_percent,
+		    chapters_count, language, description)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id::text`,
+		u.ID, novelID, body.Scheme, body.PriceCoins, body.RevenueSharePercent,
+		body.ChaptersCount, body.Language, body.Description).Scan(&jobID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	j, ok := s.loadAudiobookJob(w, r, jobID)
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"job": j})
+}
+
+// listAudiobookJobs returns open jobs for voice actors to browse, or
+// with ?mine=1 the caller's own jobs in any status.
+func (s *server) listAudiobookJobs(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	mine := r.URL.Query().Get("mine")
+	query := audiobookJobSelect
+	var args []any
+	switch mine {
+	case "", "0", "false":
+		query += " WHERE j.status = 'open'"
+	case "1", "true":
+		query += " WHERE j.writer_id = $1"
+		args = append(args, u.ID)
+	default:
+		writeError(w, http.StatusBadRequest, "invalid_query")
+		return
+	}
+	query += " ORDER BY j.created_at DESC LIMIT 100"
+	rows, err := s.pool.Query(r.Context(), query, args...)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer rows.Close()
+	jobs := []audiobookJob{}
+	for rows.Next() {
+		j, err := scanAudiobookJob(rows)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		jobs = append(jobs, j)
+	}
+	if err := rows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"jobs": jobs})
+}
+
+type audiobookApplication struct {
+	ID        string    `json:"id"`
+	Applicant partyRef  `json:"applicant"`
+	Message   string    `json:"message"`
+	Status    string    `json:"status"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+const audiobookApplicationSelect = `
+SELECT a.id::text, a.applicant_id::text, u.display_name,
+       a.message, a.status, a.created_at
+  FROM audiobook_applications a
+  JOIN users u ON u.id = a.applicant_id`
+
+func scanAudiobookApplication(row pgx.Row) (audiobookApplication, error) {
+	var a audiobookApplication
+	err := row.Scan(&a.ID, &a.Applicant.ID, &a.Applicant.DisplayName,
+		&a.Message, &a.Status, &a.CreatedAt)
+	return a, err
+}
+
+// getAudiobookJob: any authenticated user may view the job; applications
+// are private (writer sees all, an applicant only their own, everyone
+// else an empty list).
+func (s *server) getAudiobookJob(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	j, ok := s.loadAudiobookJob(w, r, chi.URLParam(r, "id"))
+	if !ok {
+		return
+	}
+	rows, err := s.pool.Query(r.Context(),
+		audiobookApplicationSelect+`
+		 WHERE a.job_id = $1 AND ($2 OR a.applicant_id = $3)
+		 ORDER BY a.created_at ASC`,
+		j.ID, j.Writer.ID == u.ID, u.ID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer rows.Close()
+	applications := []audiobookApplication{}
+	for rows.Next() {
+		a, err := scanAudiobookApplication(rows)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		applications = append(applications, a)
+	}
+	if err := rows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"job": j, "applications": applications,
+	})
+}
+
+type applyAudiobookBody struct {
+	Message string `json:"message"`
+}
+
+// applyAudiobookJob: voice_over capability required (saving a voice
+// profile grants it), one pending application per voice actor per job.
+func (s *server) applyAudiobookJob(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	var body applyAudiobookBody
+	if !decodeStrict(w, r, &body, 8192, true) {
+		return
+	}
+	body.Message = strings.TrimSpace(body.Message)
+	if utf8.RuneCountInString(body.Message) > 2000 {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	j, ok := s.loadAudiobookJob(w, r, chi.URLParam(r, "id"))
+	if !ok {
+		return
+	}
+	if j.Writer.ID == u.ID {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	hasVoice, err := s.hasCapability(r.Context(), u.ID, "voice_over")
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if !hasVoice {
+		writeError(w, http.StatusForbidden, "capability_required")
+		return
+	}
+	if j.Status != "open" {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+	var appID string
+	err = s.pool.QueryRow(r.Context(),
+		`INSERT INTO audiobook_applications (job_id, applicant_id, message)
+		 VALUES ($1, $2, $3) RETURNING id::text`,
+		j.ID, u.ID, body.Message).Scan(&appID)
+	if isUniqueViolation(err) {
+		writeError(w, http.StatusConflict, "already_applied")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	a, err := scanAudiobookApplication(s.pool.QueryRow(r.Context(),
+		audiobookApplicationSelect+" WHERE a.id = $1", appID))
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"application": a})
+}
+
+type audiobookProject struct {
+	ID                  string    `json:"id"`
+	JobID               string    `json:"job_id"`
+	Writer              partyRef  `json:"writer"`
+	VoiceActor          partyRef  `json:"voice_actor"`
+	Novel               novelRef  `json:"novel"`
+	Scheme              string    `json:"scheme"`
+	PriceCoins          *int      `json:"price_coins"`
+	RevenueSharePercent *int      `json:"revenue_share_percent"`
+	ChaptersCount       int       `json:"chapters_count"`
+	DeliveredChapters   int       `json:"delivered_chapters"`
+	Language            string    `json:"language"`
+	Status              string    `json:"status"`
+	CreatedAt           time.Time `json:"created_at"`
+}
+
+const audiobookProjectSelect = `
+SELECT p.id::text, p.job_id::text,
+       p.writer_id::text, w.display_name,
+       p.voice_actor_id::text, v.display_name,
+       n.id::text, n.slug, n.title, n.language,
+       p.scheme, p.price_coins, p.revenue_share_percent,
+       p.chapters_count, p.delivered_chapters, p.language, p.status,
+       p.created_at
+  FROM audiobook_projects p
+  JOIN users w ON w.id = p.writer_id
+  JOIN users v ON v.id = p.voice_actor_id
+  JOIN novels n ON n.id = p.novel_id`
+
+func scanAudiobookProject(row pgx.Row) (audiobookProject, error) {
+	var p audiobookProject
+	err := row.Scan(&p.ID, &p.JobID,
+		&p.Writer.ID, &p.Writer.DisplayName,
+		&p.VoiceActor.ID, &p.VoiceActor.DisplayName,
+		&p.Novel.ID, &p.Novel.Slug, &p.Novel.Title, &p.Novel.Language,
+		&p.Scheme, &p.PriceCoins, &p.RevenueSharePercent,
+		&p.ChaptersCount, &p.DeliveredChapters, &p.Language, &p.Status,
+		&p.CreatedAt)
+	return p, err
+}
+
+func (s *server) loadAudiobookProject(w http.ResponseWriter, r *http.Request, id string) (audiobookProject, bool) {
+	if !uuidRe.MatchString(id) {
+		writeError(w, http.StatusNotFound, "project_not_found")
+		return audiobookProject{}, false
+	}
+	p, err := scanAudiobookProject(s.pool.QueryRow(r.Context(),
+		audiobookProjectSelect+" WHERE p.id = $1", id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "project_not_found")
+		return audiobookProject{}, false
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return audiobookProject{}, false
+	}
+	return p, true
+}
+
+// acceptAudiobookApplication hires one voice actor: in one transaction
+// the application is accepted, every other pending application is
+// rejected, the job is filled, and the project snapshots the job terms.
+// Writer only (not staff: it is the writer's book and deal).
+func (s *server) acceptAudiobookApplication(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	var body struct{}
+	if !decodeStrict(w, r, &body, 1024, true) {
+		return
+	}
+	jobID, appID := chi.URLParam(r, "id"), chi.URLParam(r, "appId")
+	if !uuidRe.MatchString(jobID) {
+		writeError(w, http.StatusNotFound, "job_not_found")
+		return
+	}
+	if !uuidRe.MatchString(appID) {
+		writeError(w, http.StatusNotFound, "application_not_found")
+		return
+	}
+	tx, err := s.pool.Begin(r.Context())
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer tx.Rollback(r.Context())
+	// Lock the job row: concurrent accepts serialise, the loser sees a
+	// filled job instead of creating a second project.
+	var (
+		writerID, novelID, scheme, language, status string
+		priceCoins, revenuePercent                  *int
+		chaptersCount                               int
+	)
+	err = tx.QueryRow(r.Context(),
+		`SELECT writer_id::text, novel_id::text, scheme, price_coins,
+		        revenue_share_percent, chapters_count, language, status
+		   FROM audiobook_jobs WHERE id = $1 FOR UPDATE`, jobID).
+		Scan(&writerID, &novelID, &scheme, &priceCoins, &revenuePercent,
+			&chaptersCount, &language, &status)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "job_not_found")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if writerID != u.ID {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	if status != "open" {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+	var applicantID, appStatus string
+	err = tx.QueryRow(r.Context(),
+		`SELECT applicant_id::text, status FROM audiobook_applications
+		  WHERE id = $1 AND job_id = $2 FOR UPDATE`, appID, jobID).
+		Scan(&applicantID, &appStatus)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "application_not_found")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if appStatus != "pending" {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+	if _, err := tx.Exec(r.Context(),
+		`UPDATE audiobook_applications
+		    SET status = 'accepted', updated_at = now() WHERE id = $1`,
+		appID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if _, err := tx.Exec(r.Context(),
+		`UPDATE audiobook_applications
+		    SET status = 'rejected', updated_at = now()
+		  WHERE job_id = $1 AND status = 'pending'`, jobID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if _, err := tx.Exec(r.Context(),
+		`UPDATE audiobook_jobs SET status = 'filled', updated_at = now()
+		  WHERE id = $1`, jobID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	var projectID string
+	err = tx.QueryRow(r.Context(),
+		`INSERT INTO audiobook_projects
+		   (job_id, writer_id, voice_actor_id, novel_id, scheme, price_coins,
+		    revenue_share_percent, chapters_count, language)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id::text`,
+		jobID, writerID, applicantID, novelID, scheme, priceCoins,
+		revenuePercent, chaptersCount, language).Scan(&projectID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	p, ok := s.loadAudiobookProject(w, r, projectID)
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"project": p})
+}
+
+// myAudiobookProjects lists projects where the caller is the writer or
+// the voice actor.
+func (s *server) myAudiobookProjects(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	rows, err := s.pool.Query(r.Context(),
+		audiobookProjectSelect+`
+		 WHERE p.writer_id = $1 OR p.voice_actor_id = $1
+		 ORDER BY p.created_at DESC LIMIT 100`, u.ID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer rows.Close()
+	projects := []audiobookProject{}
+	for rows.Next() {
+		p, err := scanAudiobookProject(rows)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		projects = append(projects, p)
+	}
+	if err := rows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"projects": projects})
+}
+
+type audiobookProgressBody struct {
+	DeliveredChapters *int `json:"delivered_chapters"`
+}
+
+// audiobookProgress records delivery progress; voice actor only, while
+// the project is active. Progress is a counter, not a payment trigger
+// in this slice (no per-chapter release yet).
+func (s *server) audiobookProgress(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	var body audiobookProgressBody
+	if !decodeStrict(w, r, &body, 1024, false) {
+		return
+	}
+	if body.DeliveredChapters == nil {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	p, ok := s.loadAudiobookProject(w, r, chi.URLParam(r, "id"))
+	if !ok {
+		return
+	}
+	if p.VoiceActor.ID != u.ID {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	if *body.DeliveredChapters < 0 || *body.DeliveredChapters > p.ChaptersCount {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	if p.Status != "active" {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+	if _, err := s.pool.Exec(r.Context(),
+		`UPDATE audiobook_projects
+		    SET delivered_chapters = $2, updated_at = now()
+		  WHERE id = $1 AND status = 'active'`,
+		p.ID, *body.DeliveredChapters); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	p.DeliveredChapters = *body.DeliveredChapters
+	writeJSON(w, http.StatusOK, map[string]any{"project": p})
+}
+
+// completeAudiobookProject: the writer marks an active project done.
+func (s *server) completeAudiobookProject(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	var body struct{}
+	if !decodeStrict(w, r, &body, 1024, true) {
+		return
+	}
+	p, ok := s.loadAudiobookProject(w, r, chi.URLParam(r, "id"))
+	if !ok {
+		return
+	}
+	if p.Writer.ID != u.ID {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	if p.Status != "active" {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+	tag, err := s.pool.Exec(r.Context(),
+		`UPDATE audiobook_projects SET status = 'completed', updated_at = now()
+		  WHERE id = $1 AND status = 'active'`, p.ID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+	p.Status = "completed"
+	writeJSON(w, http.StatusOK, map[string]any{"project": p})
+}

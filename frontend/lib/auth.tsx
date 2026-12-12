@@ -20,6 +20,7 @@ import {
   getStoredUser,
   login as apiLogin,
   logout as apiLogout,
+  updateStoredUser,
   register as apiRegister,
   type Role,
   type User,
@@ -43,6 +44,8 @@ interface AuthContextValue {
   }) => Promise<User>;
   logout: () => Promise<void>;
   checkIn: () => Promise<{ balance: number; granted: number }>;
+  /** Replace the current user (e.g. after become-author) and persist it. */
+  updateUser: (user: User) => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -116,6 +119,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const setBalance = useCallback((next: number) => setBalanceState(next), []);
 
+  const updateUser = useCallback((next: User) => {
+    updateStoredUser(next);
+    setUser(next);
+  }, []);
+
   return (
     <AuthContext.Provider
       value={{
@@ -128,6 +136,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         register,
         logout,
         checkIn,
+        updateUser,
       }}
     >
       {children}

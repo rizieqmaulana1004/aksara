@@ -1,0 +1,915 @@
+package app
+
+// Illustrator role + cover commissions. Roles are now 9: reader,
+// author, editor, translator, voice_over, illustrator, partner,
+// admin, super_admin (illustrator is an additive capability, like
+// translator/editor/voice_over).
+//
+// Why separate cover_* tables instead of reusing marketplace_jobs /
+// contracts: marketplace escrow math is price-per-1,000-words x
+// chapters with per-chapter milestones, translated-novel rows and
+// revenue-split lookups — all translation/editor semantics. A cover is
+// one flat TOTAL price for one delivered image; forcing it through
+// price_per_1000_words would corrupt that column's meaning and leak
+// cover contracts into marketplace contract lists. So cover jobs/bids/
+// contracts mirror the marketplace PATTERNS in their own tables, while
+// the money machinery is fully reused: escrow hold/release/refund and
+// the platform fee (coins.DefaultPlatformFeePercent) are coin_ledger
+// rows via coins.GrantCoinsTx in the SAME transaction as the contract
+// state change, ref_type='cover_contract' (which is also how the
+// earnings breakdown classifies escrow_release as illustrator income
+// rather than translator income).
+//
+// HONEST SCOPE: direct + escrow only. There is no revenue-share scheme
+// for covers — a cover earns no per-unlock income to split — and no
+// bidding-scheme variant beyond illustrators bidding their total price
+// against the writer's stated budget.
+
+import (
+	"database/sql"
+	"errors"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
+
+	"aksara/backend/internal/coins"
+)
+
+// --- Illustrator profile -----------------------------------------------------
+
+type illustratorProfile struct {
+	UserID        string    `json:"user_id"`
+	PortfolioURLs []string  `json:"portfolio_urls"`
+	Styles        []string  `json:"styles"`
+	Bio           string    `json:"bio"`
+	UpdatedAt     time.Time `json:"updated_at"`
+}
+
+const illustratorProfileCols = `user_id::text, portfolio_urls, styles, bio, updated_at`
+
+func scanIllustratorProfile(row pgx.Row) (illustratorProfile, error) {
+	var p illustratorProfile
+	err := row.Scan(&p.UserID, &p.PortfolioURLs, &p.Styles, &p.Bio, &p.UpdatedAt)
+	if p.PortfolioURLs == nil {
+		p.PortfolioURLs = []string{}
+	}
+	if p.Styles == nil {
+		p.Styles = []string{}
+	}
+	return p, err
+}
+
+func (s *server) myIllustratorProfile(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	p, err := scanIllustratorProfile(s.pool.QueryRow(r.Context(),
+		`SELECT `+illustratorProfileCols+` FROM illustrator_profiles WHERE user_id = $1`,
+		u.ID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeJSON(w, http.StatusOK, map[string]any{"profile": nil})
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"profile": p})
+}
+
+// validHTTPSURL accepts only absolute https URLs with a host — portfolio
+// links and delivered covers are rendered by the frontend, so plain
+// http / javascript: / data: URLs never get stored.
+func validHTTPSURL(raw string) bool {
+	if len(raw) > 2048 {
+		return false
+	}
+	parsed, err := url.Parse(raw)
+	return err == nil && parsed.Scheme == "https" && parsed.Host != ""
+}
+
+type illustratorProfileBody struct {
+	PortfolioURLs []string `json:"portfolio_urls"`
+	Styles        []string `json:"styles"`
+	Bio           string   `json:"bio"`
+}
+
+// putIllustratorProfile upserts the caller's illustrator profile and
+// ensures the illustrator capability row exists, so saving a profile
+// is what makes a user an illustrator who can bid on cover jobs.
+func (s *server) putIllustratorProfile(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	var body illustratorProfileBody
+	if !decodeStrict(w, r, &body, 16384, false) {
+		return
+	}
+	body.Bio = strings.TrimSpace(body.Bio)
+	invalid := func() { writeError(w, http.StatusBadRequest, "invalid_body") }
+	urls := []string{}
+	seenURL := map[string]bool{}
+	for _, raw := range body.PortfolioURLs {
+		link := strings.TrimSpace(raw)
+		if !validHTTPSURL(link) {
+			invalid()
+			return
+		}
+		if !seenURL[link] {
+			seenURL[link] = true
+			urls = append(urls, link)
+		}
+	}
+	styles := []string{}
+	seenStyle := map[string]bool{}
+	for _, raw := range body.Styles {
+		style := strings.TrimSpace(raw)
+		if utf8.RuneCountInString(style) < 1 || utf8.RuneCountInString(style) > 50 {
+			invalid()
+			return
+		}
+		if !seenStyle[style] {
+			seenStyle[style] = true
+			styles = append(styles, style)
+		}
+	}
+	if len(urls) > 12 || len(styles) > 12 ||
+		utf8.RuneCountInString(body.Bio) > 1000 {
+		invalid()
+		return
+	}
+	tx, err := s.pool.Begin(r.Context())
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer tx.Rollback(r.Context())
+	p, err := scanIllustratorProfile(tx.QueryRow(r.Context(),
+		`INSERT INTO illustrator_profiles (user_id, portfolio_urls, styles, bio)
+		 VALUES ($1, $2, $3, $4)
+		 ON CONFLICT (user_id) DO UPDATE
+		   SET portfolio_urls = EXCLUDED.portfolio_urls,
+		       styles = EXCLUDED.styles,
+		       bio = EXCLUDED.bio,
+		       updated_at = now()
+		 RETURNING `+illustratorProfileCols,
+		u.ID, urls, styles, body.Bio))
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if _, err := tx.Exec(r.Context(),
+		`INSERT INTO user_capabilities (user_id, capability, bio)
+		 VALUES ($1, 'illustrator', $2)
+		 ON CONFLICT (user_id, capability) DO NOTHING`,
+		u.ID, body.Bio); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"profile": p})
+}
+
+// --- Cover jobs & bids --------------------------------------------------------
+
+type coverNovelRef struct {
+	novelRef
+	CoverURL *string `json:"cover_url"`
+}
+
+type coverJob struct {
+	ID          string        `json:"id"`
+	Writer      partyRef      `json:"writer"`
+	Novel       coverNovelRef `json:"novel"`
+	Brief       string        `json:"brief"`
+	StyleNotes  string        `json:"style_notes"`
+	BudgetCoins int           `json:"budget_coins"`
+	Status      string        `json:"status"`
+	BidCount    int64         `json:"bid_count"`
+	CreatedAt   time.Time     `json:"created_at"`
+}
+
+// bid_count counts ALL bids ever received (like audiobook
+// application_count), so it does not drop when a bid is accepted.
+const coverJobSelect = `
+SELECT j.id::text, j.writer_id::text, w.display_name,
+       n.id::text, n.slug, n.title, n.language, n.cover_url,
+       j.brief, j.style_notes, j.budget_coins, j.status,
+       (SELECT COUNT(*) FROM cover_bids b WHERE b.job_id = j.id),
+       j.created_at
+  FROM cover_jobs j
+  JOIN users w ON w.id = j.writer_id
+  JOIN novels n ON n.id = j.novel_id`
+
+func scanCoverJob(row pgx.Row) (coverJob, error) {
+	var j coverJob
+	err := row.Scan(&j.ID, &j.Writer.ID, &j.Writer.DisplayName,
+		&j.Novel.ID, &j.Novel.Slug, &j.Novel.Title, &j.Novel.Language,
+		&j.Novel.CoverURL, &j.Brief, &j.StyleNotes, &j.BudgetCoins,
+		&j.Status, &j.BidCount, &j.CreatedAt)
+	return j, err
+}
+
+func (s *server) loadCoverJob(w http.ResponseWriter, r *http.Request, id string) (coverJob, bool) {
+	if !uuidRe.MatchString(id) {
+		writeError(w, http.StatusNotFound, "job_not_found")
+		return coverJob{}, false
+	}
+	j, err := scanCoverJob(s.pool.QueryRow(r.Context(),
+		coverJobSelect+" WHERE j.id = $1", id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "job_not_found")
+		return coverJob{}, false
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return coverJob{}, false
+	}
+	return j, true
+}
+
+type createCoverJobBody struct {
+	NovelSlug   string `json:"novel_slug"`
+	Brief       string `json:"brief"`
+	StyleNotes  string `json:"style_notes"`
+	BudgetCoins int    `json:"budget_coins"`
+}
+
+// createCoverJob posts a cover commission for the writer's own novel
+// (staff may post for any). No coins move yet: escrow is held when a
+// bid is accepted, at the bid's price.
+func (s *server) createCoverJob(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	var body createCoverJobBody
+	if !decodeStrict(w, r, &body, 16384, false) {
+		return
+	}
+	body.Brief = strings.TrimSpace(body.Brief)
+	body.StyleNotes = strings.TrimSpace(body.StyleNotes)
+	if body.BudgetCoins < 1 || body.BudgetCoins > 1000000 ||
+		utf8.RuneCountInString(body.Brief) > 5000 ||
+		utf8.RuneCountInString(body.StyleNotes) > 2000 {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	var novelID, authorID string
+	err := s.pool.QueryRow(r.Context(),
+		`SELECT id::text, author_id::text FROM novels WHERE slug = $1`,
+		body.NovelSlug).Scan(&novelID, &authorID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "novel_not_found")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if authorID != u.ID && !isAdmin(u) {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	var jobID string
+	err = s.pool.QueryRow(r.Context(),
+		`INSERT INTO cover_jobs (writer_id, novel_id, brief, style_notes, budget_coins)
+		 VALUES ($1,$2,$3,$4,$5) RETURNING id::text`,
+		u.ID, novelID, body.Brief, body.StyleNotes, body.BudgetCoins).Scan(&jobID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	j, ok := s.loadCoverJob(w, r, jobID)
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"job": j})
+}
+
+// listCoverJobs returns open cover jobs, or with ?mine=1 the caller's
+// own jobs in any status.
+func (s *server) listCoverJobs(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	query := coverJobSelect
+	var args []any
+	switch r.URL.Query().Get("mine") {
+	case "", "0", "false":
+		query += " WHERE j.status = 'open'"
+	case "1", "true":
+		query += " WHERE j.writer_id = $1"
+		args = append(args, u.ID)
+	default:
+		writeError(w, http.StatusBadRequest, "invalid_query")
+		return
+	}
+	query += " ORDER BY j.created_at DESC LIMIT 100"
+	rows, err := s.pool.Query(r.Context(), query, args...)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer rows.Close()
+	jobs := []coverJob{}
+	for rows.Next() {
+		j, err := scanCoverJob(rows)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		jobs = append(jobs, j)
+	}
+	if err := rows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"jobs": jobs})
+}
+
+type coverBid struct {
+	ID         string    `json:"id"`
+	Bidder     partyRef  `json:"bidder"`
+	PriceCoins int       `json:"price_coins"`
+	Message    string    `json:"message"`
+	Status     string    `json:"status"`
+	CreatedAt  time.Time `json:"created_at"`
+}
+
+const coverBidSelect = `
+SELECT b.id::text, b.bidder_id::text, u.display_name,
+       b.price_coins, b.message, b.status, b.created_at
+  FROM cover_bids b
+  JOIN users u ON u.id = b.bidder_id`
+
+func scanCoverBid(row pgx.Row) (coverBid, error) {
+	var b coverBid
+	err := row.Scan(&b.ID, &b.Bidder.ID, &b.Bidder.DisplayName,
+		&b.PriceCoins, &b.Message, &b.Status, &b.CreatedAt)
+	return b, err
+}
+
+// getCoverJob: any authenticated user may view the job; bids are
+// private (writer sees all, a bidder only their own, everyone else an
+// empty list).
+func (s *server) getCoverJob(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	j, ok := s.loadCoverJob(w, r, chi.URLParam(r, "id"))
+	if !ok {
+		return
+	}
+	rows, err := s.pool.Query(r.Context(),
+		coverBidSelect+`
+		 WHERE b.job_id = $1 AND ($2 OR b.bidder_id = $3)
+		 ORDER BY b.created_at ASC`,
+		j.ID, j.Writer.ID == u.ID, u.ID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer rows.Close()
+	bids := []coverBid{}
+	for rows.Next() {
+		b, err := scanCoverBid(rows)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		bids = append(bids, b)
+	}
+	if err := rows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"job": j, "bids": bids})
+}
+
+type createCoverBidBody struct {
+	PriceCoins int    `json:"price_coins"`
+	Message    string `json:"message"`
+}
+
+// createCoverBid: illustrator capability required (saving an
+// illustrator profile grants it), one pending bid per illustrator.
+// price_coins is the TOTAL price for the finished cover; it may differ
+// from the writer's budget — the writer picks.
+func (s *server) createCoverBid(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	var body createCoverBidBody
+	if !decodeStrict(w, r, &body, 8192, false) {
+		return
+	}
+	body.Message = strings.TrimSpace(body.Message)
+	if body.PriceCoins < 1 || body.PriceCoins > 1000000 ||
+		utf8.RuneCountInString(body.Message) > 2000 {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	j, ok := s.loadCoverJob(w, r, chi.URLParam(r, "id"))
+	if !ok {
+		return
+	}
+	if j.Writer.ID == u.ID {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	hasIllustrator, err := s.hasCapability(r.Context(), u.ID, "illustrator")
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if !hasIllustrator {
+		writeError(w, http.StatusForbidden, "capability_required")
+		return
+	}
+	if j.Status != "open" {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+	var bidID string
+	err = s.pool.QueryRow(r.Context(),
+		`INSERT INTO cover_bids (job_id, bidder_id, price_coins, message)
+		 VALUES ($1, $2, $3, $4) RETURNING id::text`,
+		j.ID, u.ID, body.PriceCoins, body.Message).Scan(&bidID)
+	if isUniqueViolation(err) {
+		writeError(w, http.StatusConflict, "already_applied")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	b, err := scanCoverBid(s.pool.QueryRow(r.Context(),
+		coverBidSelect+" WHERE b.id = $1", bidID))
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"bid": b})
+}
+
+// --- Cover contracts -----------------------------------------------------------
+
+type coverContract struct {
+	ID                string        `json:"id"`
+	JobID             string        `json:"job_id"`
+	Writer            partyRef      `json:"writer"`
+	Illustrator       partyRef      `json:"illustrator"`
+	Novel             coverNovelRef `json:"novel"`
+	PriceCoins        int           `json:"price_coins"`
+	Escrow            escrowView    `json:"escrow"`
+	Status            string        `json:"status"`
+	DeliveredCoverURL *string       `json:"delivered_cover_url"`
+	CreatedAt         time.Time     `json:"created_at"`
+}
+
+const coverContractSelect = `
+SELECT c.id::text, c.job_id::text,
+       c.writer_id::text, w.display_name,
+       c.illustrator_id::text, i.display_name,
+       n.id::text, n.slug, n.title, n.language, n.cover_url,
+       c.price_coins, c.escrow_total, c.escrow_released, c.escrow_refunded,
+       c.status, c.delivered_cover_url, c.created_at
+  FROM cover_contracts c
+  JOIN users w ON w.id = c.writer_id
+  JOIN users i ON i.id = c.illustrator_id
+  JOIN novels n ON n.id = c.novel_id`
+
+func scanCoverContract(row pgx.Row) (coverContract, error) {
+	var c coverContract
+	err := row.Scan(&c.ID, &c.JobID,
+		&c.Writer.ID, &c.Writer.DisplayName,
+		&c.Illustrator.ID, &c.Illustrator.DisplayName,
+		&c.Novel.ID, &c.Novel.Slug, &c.Novel.Title, &c.Novel.Language,
+		&c.Novel.CoverURL, &c.PriceCoins,
+		&c.Escrow.Total, &c.Escrow.Released, &c.Escrow.Refunded,
+		&c.Status, &c.DeliveredCoverURL, &c.CreatedAt)
+	if err == nil {
+		c.Escrow.Held = c.Escrow.Total - c.Escrow.Released - c.Escrow.Refunded
+	}
+	return c, err
+}
+
+// loadCoverContract fetches a contract and enforces party privacy:
+// only the writer or the illustrator may see/act on it.
+func (s *server) loadCoverContract(w http.ResponseWriter, r *http.Request, id string) (coverContract, bool) {
+	u, _ := userFromContext(r.Context())
+	if !uuidRe.MatchString(id) {
+		writeError(w, http.StatusNotFound, "contract_not_found")
+		return coverContract{}, false
+	}
+	c, err := scanCoverContract(s.pool.QueryRow(r.Context(),
+		coverContractSelect+" WHERE c.id = $1", id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "contract_not_found")
+		return coverContract{}, false
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return coverContract{}, false
+	}
+	if c.Writer.ID != u.ID && c.Illustrator.ID != u.ID {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return coverContract{}, false
+	}
+	return c, true
+}
+
+// acceptCoverBid hires one illustrator: in ONE transaction the bid is
+// accepted, other pending bids are rejected, the job is filled, the
+// contract is created, and the full bid price is held in escrow from
+// the writer's balance. If the writer cannot cover the escrow, the
+// whole thing rolls back — no contract, job still open, bid pending.
+func (s *server) acceptCoverBid(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	var body struct{}
+	if !decodeStrict(w, r, &body, 1024, true) {
+		return
+	}
+	jobID, bidID := chi.URLParam(r, "id"), chi.URLParam(r, "bidId")
+	if !uuidRe.MatchString(jobID) {
+		writeError(w, http.StatusNotFound, "job_not_found")
+		return
+	}
+	if !uuidRe.MatchString(bidID) {
+		writeError(w, http.StatusNotFound, "bid_not_found")
+		return
+	}
+	ctx := r.Context()
+	tx, err := s.sqlDB.BeginTx(ctx, nil)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	// Lock the job row: concurrent accepts serialise, the loser sees a
+	// filled job instead of double-holding escrow.
+	var writerID, novelID, jobStatus string
+	err = tx.QueryRowContext(ctx,
+		`SELECT writer_id::text, novel_id::text, status
+		   FROM cover_jobs WHERE id = $1 FOR UPDATE`, jobID).
+		Scan(&writerID, &novelID, &jobStatus)
+	if errors.Is(err, sql.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "job_not_found")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if writerID != u.ID {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	if jobStatus != "open" {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+	var bidderID, bidStatus string
+	var priceCoins int
+	err = tx.QueryRowContext(ctx,
+		`SELECT bidder_id::text, price_coins, status FROM cover_bids
+		  WHERE id = $1 AND job_id = $2 FOR UPDATE`, bidID, jobID).
+		Scan(&bidderID, &priceCoins, &bidStatus)
+	if errors.Is(err, sql.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "bid_not_found")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if bidStatus != "pending" {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+	var contractID string
+	err = tx.QueryRowContext(ctx,
+		`INSERT INTO cover_contracts
+		   (job_id, writer_id, illustrator_id, novel_id, price_coins, escrow_total)
+		 VALUES ($1,$2,$3,$4,$5,$6) RETURNING id::text`,
+		jobID, writerID, bidderID, novelID, priceCoins,
+		int64(priceCoins)).Scan(&contractID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if _, _, err := coins.GrantCoinsTx(ctx, tx, coins.Grant{
+		UserID:         writerID,
+		Amount:         -int64(priceCoins),
+		Kind:           coins.KindEscrowHold,
+		IdempotencyKey: "cover-escrow-hold:" + contractID,
+		RefType:        "cover_contract",
+		RefID:          contractID,
+	}); err != nil {
+		if errors.Is(err, coins.ErrInsufficientBalance) {
+			writeError(w, http.StatusConflict, "insufficient_balance")
+			return
+		}
+		s.serverError(w, err)
+		return
+	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE cover_bids SET status='accepted', updated_at=now() WHERE id=$1`,
+		bidID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE cover_bids SET status='rejected', updated_at=now()
+		  WHERE job_id=$1 AND status='pending'`, jobID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE cover_jobs SET status='filled', updated_at=now() WHERE id=$1`,
+		jobID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := tx.Commit(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	c, ok := s.loadCoverContract(w, r, contractID)
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"contract": c})
+}
+
+// myCoverContracts lists cover contracts where the caller is the
+// writer or the illustrator.
+func (s *server) myCoverContracts(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	rows, err := s.pool.Query(r.Context(),
+		coverContractSelect+`
+		 WHERE c.writer_id = $1 OR c.illustrator_id = $1
+		 ORDER BY c.created_at DESC LIMIT 100`, u.ID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer rows.Close()
+	contracts := []coverContract{}
+	for rows.Next() {
+		c, err := scanCoverContract(rows)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		contracts = append(contracts, c)
+	}
+	if err := rows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"contracts": contracts})
+}
+
+type deliverCoverBody struct {
+	CoverURL string `json:"cover_url"`
+}
+
+// deliverCover: the illustrator submits the finished cover (https URL)
+// for writer review. Allowed from active, and again from delivered to
+// replace a delivery the writer has not reviewed yet.
+func (s *server) deliverCover(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	var body deliverCoverBody
+	if !decodeStrict(w, r, &body, 4096, false) {
+		return
+	}
+	body.CoverURL = strings.TrimSpace(body.CoverURL)
+	if !validHTTPSURL(body.CoverURL) {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	c, ok := s.loadCoverContract(w, r, chi.URLParam(r, "id"))
+	if !ok {
+		return
+	}
+	if c.Illustrator.ID != u.ID {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	if c.Status != "active" && c.Status != "delivered" {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+	if _, err := s.pool.Exec(r.Context(),
+		`UPDATE cover_contracts
+		    SET delivered_cover_url = $2, status = 'delivered', updated_at = now()
+		  WHERE id = $1 AND status IN ('active', 'delivered')`,
+		c.ID, body.CoverURL); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	c.DeliveredCoverURL = &body.CoverURL
+	c.Status = "delivered"
+	writeJSON(w, http.StatusOK, map[string]any{"contract": c})
+}
+
+// acceptCoverDelivery: the writer accepts the delivered cover — in one
+// transaction the novel's cover_url becomes the delivered URL, escrow
+// is released to the illustrator minus the platform fee (fee credited
+// to the platform system user, same split math as milestone release:
+// illustrator gets floor(total x (100-fee)%), platform the remainder),
+// and the contract completes.
+func (s *server) acceptCoverDelivery(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	var body struct{}
+	if !decodeStrict(w, r, &body, 1024, true) {
+		return
+	}
+	c, ok := s.loadCoverContract(w, r, chi.URLParam(r, "id"))
+	if !ok {
+		return
+	}
+	if c.Writer.ID != u.ID {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	ctx := r.Context()
+	tx, err := s.sqlDB.BeginTx(ctx, nil)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	// Re-read under lock: status/escrow must be current, and a second
+	// accept (double-click / concurrent) sees 'completed', not a
+	// second release. Ledger idempotency keys are the second belt.
+	var status string
+	var deliveredURL sql.NullString
+	var escrowTotal, escrowReleased, escrowRefunded int64
+	err = tx.QueryRowContext(ctx,
+		`SELECT status, delivered_cover_url, escrow_total,
+		        escrow_released, escrow_refunded
+		   FROM cover_contracts WHERE id = $1 FOR UPDATE`, c.ID).
+		Scan(&status, &deliveredURL, &escrowTotal, &escrowReleased, &escrowRefunded)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if status != "delivered" || !deliveredURL.Valid {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+	held := escrowTotal - escrowReleased - escrowRefunded
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE novels SET cover_url = $2, updated_at = now() WHERE id = $1`,
+		c.Novel.ID, deliveredURL.String); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if held > 0 {
+		illustratorAmt := held * int64(100-coins.DefaultPlatformFeePercent) / 100
+		feeAmt := held - illustratorAmt
+		if illustratorAmt > 0 {
+			if _, _, err := coins.GrantCoinsTx(ctx, tx, coins.Grant{
+				UserID:         c.Illustrator.ID,
+				Amount:         illustratorAmt,
+				Kind:           coins.KindEscrowRelease,
+				IdempotencyKey: "cover-escrow-release:" + c.ID,
+				RefType:        "cover_contract",
+				RefID:          c.ID,
+			}); err != nil {
+				s.serverError(w, err)
+				return
+			}
+		}
+		if feeAmt > 0 {
+			if _, _, err := coins.GrantCoinsTx(ctx, tx, coins.Grant{
+				UserID:         coins.PlatformUserID,
+				Amount:         feeAmt,
+				Kind:           coins.KindPlatformFee,
+				IdempotencyKey: "cover-escrow-fee:" + c.ID,
+				RefType:        "cover_contract",
+				RefID:          c.ID,
+			}); err != nil {
+				s.serverError(w, err)
+				return
+			}
+		}
+	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE cover_contracts
+		    SET escrow_released = escrow_released + $2,
+		        status = 'completed', updated_at = now()
+		  WHERE id = $1`, c.ID, held); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := tx.Commit(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	updated, ok := s.loadCoverContract(w, r, c.ID)
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"contract": updated})
+}
+
+// rejectCoverDelivery: the writer sends the cover back — contract
+// returns to active, delivered URL cleared, escrow stays held for the
+// redelivery.
+func (s *server) rejectCoverDelivery(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	var body struct{}
+	if !decodeStrict(w, r, &body, 1024, true) {
+		return
+	}
+	c, ok := s.loadCoverContract(w, r, chi.URLParam(r, "id"))
+	if !ok {
+		return
+	}
+	if c.Writer.ID != u.ID {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	tag, err := s.pool.Exec(r.Context(),
+		`UPDATE cover_contracts
+		    SET status = 'active', delivered_cover_url = NULL, updated_at = now()
+		  WHERE id = $1 AND status = 'delivered'`, c.ID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+	c.Status = "active"
+	c.DeliveredCoverURL = nil
+	writeJSON(w, http.StatusOK, map[string]any{"contract": c})
+}
+
+// cancelCoverContract: either party may cancel before the delivery is
+// accepted (active or delivered); held escrow is refunded to the
+// writer in the same transaction.
+func (s *server) cancelCoverContract(w http.ResponseWriter, r *http.Request) {
+	var body struct{}
+	if !decodeStrict(w, r, &body, 1024, true) {
+		return
+	}
+	c, ok := s.loadCoverContract(w, r, chi.URLParam(r, "id"))
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	tx, err := s.sqlDB.BeginTx(ctx, nil)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer func() { _ = tx.Rollback() }()
+	var status string
+	var escrowTotal, escrowReleased, escrowRefunded int64
+	err = tx.QueryRowContext(ctx,
+		`SELECT status, escrow_total, escrow_released, escrow_refunded
+		   FROM cover_contracts WHERE id = $1 FOR UPDATE`, c.ID).
+		Scan(&status, &escrowTotal, &escrowReleased, &escrowRefunded)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if status != "active" && status != "delivered" {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+	held := escrowTotal - escrowReleased - escrowRefunded
+	if held > 0 {
+		if _, _, err := coins.GrantCoinsTx(ctx, tx, coins.Grant{
+			UserID:         c.Writer.ID,
+			Amount:         held,
+			Kind:           coins.KindEscrowRefund,
+			IdempotencyKey: "cover-escrow-refund:" + c.ID,
+			RefType:        "cover_contract",
+			RefID:          c.ID,
+		}); err != nil {
+			s.serverError(w, err)
+			return
+		}
+	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE cover_contracts
+		    SET escrow_refunded = escrow_refunded + $2,
+		        status = 'cancelled', updated_at = now()
+		  WHERE id = $1`, c.ID, held); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := tx.Commit(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	updated, ok := s.loadCoverContract(w, r, c.ID)
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"contract": updated})
+}

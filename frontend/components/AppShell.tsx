@@ -60,6 +60,7 @@ const ICONS = {
       <path d="M12 7v5l3.5 2" />
     </>
   ),
+  library: <path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4.5L5 21V4a1 1 0 0 1 1-1z" />,
   marketplace: (
     <path d="M4 7h16l-1.2 12.2a1 1 0 0 1-1 .8H6.2a1 1 0 0 1-1-.8L4 7zM8 10V6a4 4 0 0 1 8 0v4" />
   ),
@@ -67,6 +68,9 @@ const ICONS = {
     <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h6" />
   ),
   admin: <path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6zM9.5 12l2 2 3.5-4" />,
+  studio: (
+    <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />
+  ),
   logout: <path d="M9 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3M16 17l5-5-5-5M21 12H9" />,
   checkIn: (
     <>
@@ -106,6 +110,13 @@ function useNavItems(): NavItem[] {
     { href: "/", label: t.navHome, icon: ICONS.home, active: pathname === "/" },
     { href: "/#popular", label: t.navPopular, icon: ICONS.popular, active: false },
     { href: "/#updated", label: t.navUpdated, icon: ICONS.updated, active: false },
+    // Library: logged-in goes to /library, logged-out to login first.
+    {
+      href: user ? "/library" : "/login?next=%2Flibrary",
+      label: t.navLibrary,
+      icon: ICONS.library,
+      active: pathname.startsWith("/library"),
+    },
     {
       href: "/marketplace",
       label: t.navMarketplace,
@@ -117,6 +128,13 @@ function useNavItems(): NavItem[] {
       label: t.navContracts,
       icon: ICONS.contracts,
       active: pathname.startsWith("/contracts"),
+    },
+    // Creator Studio: logged-in goes to /studio, logged-out to login first.
+    {
+      href: user ? "/studio" : "/login?next=%2Fstudio",
+      label: t.navStudio,
+      icon: ICONS.studio,
+      active: pathname.startsWith("/studio"),
     },
     // Admin panel entry — only for admin/super_admin (API enforces too).
     ...(isAdminRole(user?.role)
@@ -352,6 +370,7 @@ function SlimFooter() {
     { href: "/", label: t.navHome },
     { href: "/#popular", label: t.navPopular },
     { href: "/#updated", label: t.navUpdated },
+    { href: "/library", label: t.navLibrary },
     { href: "/marketplace", label: t.navMarketplace },
     { href: "/contracts", label: t.navContracts },
   ];

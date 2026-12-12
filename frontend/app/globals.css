@@ -131,9 +131,25 @@
   .aks-drawer-backdrop {
     animation: aks-backdrop-in 0.22s ease-out both;
   }
+  /* Quick-view modal entrance: bottom sheet rises on mobile,
+     gentle scale/fade as a centered dialog on desktop. */
+  @keyframes aks-modal-in {
+    from {
+      opacity: 0;
+      transform: translateY(24px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+  .aks-modal-panel {
+    animation: aks-modal-in 0.22s ease-out both;
+  }
   @media (prefers-reduced-motion: reduce) {
     .aks-drawer-panel,
-    .aks-drawer-backdrop {
+    .aks-drawer-backdrop,
+    .aks-modal-panel {
       animation: none;
     }
   }

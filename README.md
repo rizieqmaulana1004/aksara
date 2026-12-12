@@ -123,17 +123,19 @@ docker-compose adalah default dev lokal berlabel jelas — ganti lewat
   dan konten bab; CORS allowlist persis; security headers; batas ukuran
   body; validasi server-side; pesan error generik.
 
-## Model 8 role (keputusan Maulana, 2026-12-13)
+## Model 9 role (keputusan Maulana, 2026-12-13; illustrator menyusul di hari yang sama)
 
 1. **Pembaca** (`reader`) 2. **Penulis** (`author`) 3. **Editor**
-4. **Translator** 5. **Voice Over** (`voice_over`) 6. **Partner**
-(penerbit/animator/short drama) 7. **Admin** 8. **Super Admin**
+4. **Translator** 5. **Voice Over** (`voice_over`) 6. **Illustrator**
+7. **Partner** (penerbit/animator/short drama) 8. **Admin**
+9. **Super Admin**
 (`super_admin`). Satu user bisa memegang beberapa role sekaligus
 (mis. author + translator): `users.role` adalah role utama/staff
 (reader/author/admin/super_admin), role marketplace aditif ada di
 `user_capabilities`. Aktif di Fase 2: reader, author, editor,
-translator. `voice_over` dan `partner` sudah terdefinisi tapi belum
-aktif (Fase 4). Admin/super_admin adalah staff dan **tidak bisa
+translator. `voice_over` aktif lewat profil + job audiobook dan
+`illustrator` lewat profil + komisi sampul (lihat Creator Studio di
+bawah); `partner` sudah terdefinisi tapi belum aktif (Fase 4). Admin/super_admin adalah staff dan **tidak bisa
 self-assign** (register hanya reader/author); super_admin lolos semua
 cek admin.
 
@@ -355,3 +357,146 @@ default `ID`) + tabel `tags`/`novel_tags`. Tag bilingual
   Tertinggi, Jelajahi Genre, Peringkat 10 Teratas, Baru Diperbarui,
   band CTA marketplace. **Tidak ada Lanjut Baca di homepage** —
   posisi baca terakhir nanti hidup di fitur Library.
+
+## Creator Studio (backend, 2026-12-13)
+
+Migrasi `000007_studio`: `voice_profiles`, `audiobook_jobs`,
+`audiobook_applications`, `audiobook_projects`. Endpoint studio
+(semua di bawah `/api/v1`, butuh login):
+
+- `GET /me/capabilities` — daftar role aditif saya
+  (translator/editor/voice_over/illustrator/partner).
+- `POST /me/become-author` — reader naik jadi author sendiri (aturan
+  role terbuka: semua role biasa terbuka untuk semua orang).
+  Idempotent; author/admin/super_admin tidak pernah diturunkan, dan
+  role staff tetap tidak bisa diambil sendiri.
+- `GET /author/novels` (author/admin) — novel **saya sendiri** saja
+  (admin pun hanya novelnya), urut `updated_at` terbaru, lengkap
+  dengan `draft_chapters`, `published_chapters`, dan
+  `earnings_coins` (total `revenue_share` dari bab novel itu yang
+  masuk ke saya).
+- `GET /author/novels/{slug}/chapters` dan
+  `GET /author/novels/{slug}/chapters/{number}` — semua bab termasuk
+  draft (yang kedua dengan `body`). Hanya pemilik, staff, atau editor
+  berkontrak aktif; selain itu 403.
+- `PATCH /author/novels/{slug}/chapters/{number}` — sekarang juga
+  menerima `is_locked`, `is_published`, `unlock_cost_coins` (0–1000),
+  tapi ketiganya **hanya pemilik/staff**; editor yang mencoba kena
+  403 (editor tetap bisa edit judul/isi). Publish mengisi
+  `published_at` + menaikkan `novels.updated_at`; unpublish
+  mengosongkan `published_at`.
+- `DELETE /author/novels/{slug}/chapters/{number}` — pemilik/staff,
+  204. Bab yang sudah pernah di-unlock pembaca tidak bisa dihapus:
+  409 `chapter_has_unlocks`.
+- `GET /me/earnings/breakdown` — `balance`, `total_earned` (kredit
+  `escrow_release` + `revenue_share` + `retainer` + `escrow_refund`),
+  `total_spent` (debit `escrow_hold` + `retainer`), `by_role`
+  (writer/translator/editor/voice_over/illustrator/other), `by_kind` (net per
+  jenis ledger), dan 50 entri ledger terakhir. Definisi persisnya
+  didokumentasikan di `internal/app/studio.go`.
+
+### Voice over + audiobook
+
+- `GET|PUT /me/voice-profile` — profil narator (`languages` maks 10
+  kode 2–3 huruf, `sample_note`, `bio`). Menyimpan profil otomatis
+  mengaktifkan capability `voice_over`.
+- `POST /audiobook/jobs` (author/admin, novel sendiri) — skema
+  `direct` (`price_coins` 1–1.000.000) atau `revenue_share`
+  (`revenue_share_percent` 1–80), tepat satu yang terisi.
+- `GET /audiobook/jobs` — job terbuka; `?mine=1` job saya semua
+  status. `GET /audiobook/jobs/{id}` — job untuk semua user login,
+  daftar aplikasi privat (penulis lihat semua, pelamar hanya
+  miliknya, orang lain kosong).
+- `POST /audiobook/jobs/{id}/apply` — butuh capability `voice_over`
+  (403 `capability_required`), tidak boleh job sendiri, satu aplikasi
+  pending per orang (409 `already_applied`).
+- `POST /audiobook/jobs/{id}/applications/{appId}/accept` — hanya
+  penulis; satu transaksi: aplikasi diterima, pending lain ditolak,
+  job `filled`, proyek audiobook dibuat dari snapshot syarat job.
+- `GET /me/audiobook-projects` — proyek di mana saya penulis atau
+  voice actor. `POST /audiobook/projects/{id}/progress`
+  (`delivered_chapters`, hanya voice actor, proyek aktif) dan
+  `POST /audiobook/projects/{id}/complete` (hanya penulis).
+
+**Jujur soal scope audiobook:** slice ini **belum menggerakkan koin
+sama sekali**. Tidak ada escrow saat job dibuat/diterima, tidak ada
+pencairan per bab terkirim, dan belum ada split bagi hasil audiobook;
+`price_coins`/`revenue_share_percent` baru syarat yang tercatat dan
+proyeknya pelacak progres. Karena itu `by_role.voice_over` di
+breakdown selalu 0 untuk sekarang. Penyambungan pembayaran audiobook
+ke ledger koin (escrow seperti kontrak penerjemah, split seperti
+bagi hasil editor) adalah slice berikutnya.
+
+### Library (pustaka + posisi baca terakhir)
+
+Memakai tabel Fase 1 `library_entries` + `reading_progress`
+(migrasi `000001`), tanpa migrasi baru. Posisi baca terakhir hidup di
+library, bukan strip "lanjut baca" di homepage.
+
+- `POST /library/{slug}` — simpan novel (idempotent),
+  `{"saved":true,"novel_slug":...}`; novel tidak ada → 404.
+- `DELETE /library/{slug}` — hapus dari pustaka (idempotent, termasuk
+  slug yang tidak tersimpan/tidak ada), `{"saved":false,...}`.
+- `GET /library` — entri saya, tersimpan terbaru duluan:
+  `{novel: {...JSON novel lengkap termasuk tags/country}, saved_at,
+  last_read: {chapter_number, chapter_title, percent, updated_at} |
+  null}`. `last_read` = baris `reading_progress` saya yang paling
+  baru diubah di novel itu.
+- `POST /reading/progress` `{novel_slug, chapter_number, percent?}` —
+  catat posisi baca saat membuka bab (`percent` 0–100, default 0);
+  bab harus ada dan terbit, selain itu 404. Inilah yang mengisi
+  `last_read` di library.
+
+### Illustrator + komisi sampul (cover)
+
+Migrasi `000008_illustrator`: capability `illustrator` (role ke-9),
+`illustrator_profiles`, dan tabel komisi sampul sendiri
+(`cover_jobs`/`cover_bids`/`cover_contracts`). Tabelnya dipisah dari
+marketplace penerjemah/editor karena matematika escrow marketplace
+adalah harga per 1.000 kata × bab dengan milestone per bab, sedangkan
+sampul adalah **satu harga total** untuk satu gambar jadi — memaksa
+sampul lewat kolom `price_per_1000_words` akan merusak makna kolom
+itu. Mesin uangnya tetap dipakai ulang penuh: escrow
+hold/release/refund + fee platform 10% adalah baris `coin_ledger`
+(`ref_type='cover_contract'`) dalam transaksi yang sama dengan
+perubahan status kontrak, persis kontrak penerjemah.
+
+- `GET|PUT /me/illustrator-profile` — `portfolio_urls` (maks 12,
+  **https saja**), `styles` (maks 12), `bio`. Menyimpan profil
+  otomatis mengaktifkan capability `illustrator` (bisa juga langsung
+  lewat `POST /me/capabilities`).
+- `POST /cover-jobs` (author/admin, novel sendiri)
+  `{novel_slug, brief, style_notes, budget_coins}` → 201 job.
+  `GET /cover-jobs` job terbuka, `?mine=1` job saya;
+  `GET /cover-jobs/{id}` job + bid privat (penulis lihat semua,
+  penawar hanya miliknya, orang lain kosong).
+- `POST /cover-jobs/{id}/bids` `{price_coins, message}` — butuh
+  capability `illustrator` (403 `capability_required`), tidak boleh
+  job sendiri, satu bid pending per ilustrator (409
+  `already_applied`). `price_coins` adalah harga **total** sampul;
+  boleh beda dari budget penulis, penulis yang memilih.
+- `POST /cover-jobs/{id}/bids/{bidId}/accept` (penulis) — satu
+  transaksi: bid diterima, bid pending lain ditolak, job `filled`,
+  kontrak dibuat, dan harga bid penuh **ditahan escrow** dari saldo
+  penulis. Saldo kurang → 409 `insufficient_balance` dan semuanya
+  rollback (job tetap terbuka, bid tetap pending).
+- `GET /me/cover-contracts` — kontrak di mana saya penulis atau
+  ilustrator, lengkap dengan `escrow {total, released, refunded,
+  held}` dan `delivered_cover_url`.
+- `POST /cover-contracts/{id}/deliver` `{cover_url}` (ilustrator,
+  https saja) → status `delivered`.
+  `POST /cover-contracts/{id}/reject` (penulis) → balik `active`,
+  URL dibersihkan, escrow tetap tertahan untuk kiriman ulang.
+  `POST /cover-contracts/{id}/accept` (penulis) — satu transaksi:
+  `novels.cover_url` jadi URL kiriman, escrow cair ke ilustrator
+  dikurangi fee platform 10% (fee masuk user sistem platform),
+  kontrak `completed`.
+  `POST /cover-contracts/{id}/cancel` (salah satu pihak, sebelum
+  kiriman diterima) → escrow refund penuh ke penulis.
+- Di `GET /me/earnings/breakdown`, `escrow_release` dari kontrak
+  sampul terklasifikasi `by_role.illustrator` (bukan translator).
+
+**Jujur soal scope sampul:** hanya skema **direct + escrow**. Tidak
+ada bagi hasil untuk sampul — sampul tidak menghasilkan pendapatan
+per-unlock yang bisa dibagi — dan tidak ada varian skema lain selain
+ilustrator menawar harga totalnya terhadap budget penulis.

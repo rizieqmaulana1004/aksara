@@ -73,10 +73,12 @@ func (s *server) setCapability(w http.ResponseWriter, r *http.Request) {
 	}
 	body.Capability = strings.ToLower(strings.TrimSpace(body.Capability))
 	body.Bio = strings.TrimSpace(body.Bio)
-	// voice_over/partner exist in the 8-role model but are inactive
-	// until Fase 4: registering them grants no permissions yet.
+	// 9-role model: reader/author/admin/super_admin are users.role;
+	// translator/editor/voice_over/illustrator/partner are additive
+	// capabilities. partner is defined but inactive until Fase 4.
 	if (body.Capability != "translator" && body.Capability != "editor" &&
-		body.Capability != "voice_over" && body.Capability != "partner") ||
+		body.Capability != "voice_over" && body.Capability != "illustrator" &&
+		body.Capability != "partner") ||
 		utf8.RuneCountInString(body.Bio) > 1000 {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
@@ -1828,20 +1830,34 @@ func (s *server) myEarnings(w http.ResponseWriter, r *http.Request) {
 // --- Editor chapter editing ---------------------------------------------------
 
 type editChapterBody struct {
-	Title *string `json:"title"`
-	Body  *string `json:"body"`
+	Title           *string `json:"title"`
+	Body            *string `json:"body"`
+	IsLocked        *bool   `json:"is_locked"`
+	IsPublished     *bool   `json:"is_published"`
+	UnlockCostCoins *int    `json:"unlock_cost_coins"`
 }
 
 // editChapter lets the author, an admin, or the editor holding an ACTIVE
 // editor contract on the novel edit a chapter. A payment_failed contract
-// pauses editor permission until the retainer is paid.
+// pauses editor permission until the retainer is paid. Creator Studio
+// extension: is_locked / is_published / unlock_cost_coins are the
+// owner's commercial controls — only the author or staff may change
+// them; an editor attempting to (even to the same value) gets 403.
+// Publishing stamps published_at (when it was null) and bumps the
+// novel's updated_at; unpublishing clears published_at.
 func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	var body editChapterBody
 	if !decodeStrict(w, r, &body, 512*1024, false) {
 		return
 	}
-	if body.Title == nil && body.Body == nil {
+	if body.Title == nil && body.Body == nil && body.IsLocked == nil &&
+		body.IsPublished == nil && body.UnlockCostCoins == nil {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	if body.UnlockCostCoins != nil &&
+		(*body.UnlockCostCoins < 0 || *body.UnlockCostCoins > 1000) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
@@ -1875,7 +1891,8 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	if authorID != u.ID && !isAdmin(u) {
+	ownerOrAdmin := authorID == u.ID || isAdmin(u)
+	if !ownerOrAdmin {
 		var isEditor bool
 		err := s.pool.QueryRow(r.Context(),
 			`SELECT EXISTS (SELECT 1 FROM contracts
@@ -1890,6 +1907,25 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusForbidden, "forbidden")
 			return
 		}
+		// Editors edit text only: lock/publish/price are owner controls.
+		if body.IsLocked != nil || body.IsPublished != nil ||
+			body.UnlockCostCoins != nil {
+			writeError(w, http.StatusForbidden, "forbidden")
+			return
+		}
+	}
+	// Current publish state drives published_at / novels.updated_at.
+	var wasPublished bool
+	err = s.pool.QueryRow(r.Context(),
+		`SELECT is_published FROM chapters WHERE novel_id=$1 AND number=$2`,
+		novelID, number).Scan(&wasPublished)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "chapter_not_found")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
 	}
 	var wordCount *int
 	if body.Body != nil {
@@ -1901,10 +1937,20 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 		   title = COALESCE($3, title),
 		   body = COALESCE($4, body),
 		   word_count = COALESCE($5, word_count),
+		   is_locked = COALESCE($6, is_locked),
+		   is_published = COALESCE($7, is_published),
+		   unlock_cost_coins = COALESCE($8, unlock_cost_coins),
+		   published_at = CASE
+		     WHEN $7 IS NULL THEN published_at
+		     WHEN $7 AND published_at IS NULL THEN now()
+		     WHEN NOT $7 THEN NULL
+		     ELSE published_at
+		   END,
 		   updated_at = now()
 		  WHERE novel_id=$1 AND number=$2
 		  RETURNING `+chapterMetaCols,
-		novelID, number, body.Title, body.Body, wordCount))
+		novelID, number, body.Title, body.Body, wordCount,
+		body.IsLocked, body.IsPublished, body.UnlockCostCoins))
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "chapter_not_found")
 		return
@@ -1912,6 +1958,10 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.serverError(w, err)
 		return
+	}
+	if body.IsPublished != nil && *body.IsPublished && !wasPublished {
+		_, _ = s.pool.Exec(r.Context(),
+			`UPDATE novels SET updated_at = now() WHERE id = $1`, novelID)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"chapter": chapter})
 }

@@ -295,6 +295,12 @@ export function getRefreshToken(): string | null {
   return window.localStorage.getItem(REFRESH_KEY);
 }
 
+/** Persist a refreshed user (e.g. after become-author) without touching tokens. */
+export function updateStoredUser(user: User): void {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(USER_KEY, JSON.stringify(user));
+}
+
 export function getStoredUser(): User | null {
   if (typeof window === "undefined") return null;
   try {
@@ -1026,4 +1032,91 @@ export async function adminSetUserRole(
     { method: "PATCH", body: JSON.stringify({ role }) },
   );
   return toAdminUser(data.user);
+}
+
+// ---------------------------------------------------------------------------
+// Library + reading progress (authenticated, browser)
+// Contract (Maulana, 2026-12-13):
+//   POST   /api/v1/library/{slug}        -> {saved:true, novel_slug}
+//   DELETE /api/v1/library/{slug}        -> {saved:false, novel_slug}
+//   GET    /api/v1/library               -> {entries:[{novel, saved_at, last_read}]}
+//   POST   /api/v1/reading/progress      -> {progress:{...}}
+// ---------------------------------------------------------------------------
+
+export interface LastRead {
+  chapterNumber: number;
+  chapterTitle: string | null;
+  /** 0-100 within the chapter. */
+  percent: number;
+  updatedAt: string | null;
+}
+
+export interface LibraryEntry {
+  novel: Novel;
+  savedAt: string | null;
+  lastRead: LastRead | null;
+}
+
+interface ApiLastRead {
+  chapter_number?: number | null;
+  chapter_title?: string | null;
+  percent?: number | null;
+  updated_at?: string | null;
+}
+
+function toLastRead(api: ApiLastRead | null | undefined): LastRead | null {
+  if (!api || typeof api.chapter_number !== "number") return null;
+  return {
+    chapterNumber: api.chapter_number,
+    chapterTitle: api.chapter_title ?? null,
+    percent: Math.min(100, Math.max(0, api.percent ?? 0)),
+    updatedAt: api.updated_at ?? null,
+  };
+}
+
+export async function fetchLibrary(): Promise<LibraryEntry[]> {
+  const data = await authFetch<{
+    entries: { novel: ApiNovel; saved_at?: string | null; last_read?: ApiLastRead | null }[];
+  }>("/api/v1/library");
+  return (data.entries ?? [])
+    .filter((e) => e.novel?.slug)
+    .map((e) => ({
+      novel: toNovel(e.novel),
+      savedAt: e.saved_at ?? null,
+      lastRead: toLastRead(e.last_read),
+    }));
+}
+
+export async function addToLibrary(slug: string): Promise<boolean> {
+  const data = await authFetch<{ saved: boolean; novel_slug: string }>(
+    `/api/v1/library/${encodeURIComponent(slug)}`,
+    { method: "POST", body: JSON.stringify({}) },
+  );
+  return Boolean(data.saved);
+}
+
+export async function removeFromLibrary(slug: string): Promise<boolean> {
+  const data = await authFetch<{ saved: boolean; novel_slug: string }>(
+    `/api/v1/library/${encodeURIComponent(slug)}`,
+    { method: "DELETE" },
+  );
+  return Boolean(data.saved);
+}
+
+/** Fire-and-forget from the reader; caller swallows failures. */
+export async function postReadingProgress(input: {
+  novelSlug: string;
+  chapterNumber: number;
+  percent?: number;
+}): Promise<void> {
+  await authFetch<{ progress: unknown }>("/api/v1/reading/progress", {
+    method: "POST",
+    body: JSON.stringify({
+      novel_slug: input.novelSlug,
+      chapter_number: input.chapterNumber,
+      ...(input.percent !== undefined
+        ? { percent: Math.min(100, Math.max(0, Math.round(input.percent))) }
+        : {}),
+    }),
+  });
 }

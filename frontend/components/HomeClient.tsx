@@ -9,10 +9,11 @@ import {
 } from "@/components/FilterBar";
 import { HeroCarousel, type HeroSlide } from "@/components/HeroCarousel";
 import { NovelCover } from "@/components/NovelCover";
+import { NovelCard, useQuickView } from "@/components/NovelQuickView";
 import type { PromoSlide } from "@/lib/heroSlides";
-import { formatCount, genreLabel, relativeTime, useI18n } from "@/lib/i18n";
+import { genreLabel, useI18n } from "@/lib/i18n";
 import { GENRES, type HomeFeed, type Novel } from "@/lib/mock";
-import { tagLabel, type TagFacet } from "@/lib/tags";
+import type { TagFacet } from "@/lib/tags";
 
 interface HomeClientProps {
   feed: HomeFeed;
@@ -101,72 +102,44 @@ function RailSection({
   );
 }
 
-function NovelCard({ novel, rank, rail = false }: { novel: Novel; rank?: number; rail?: boolean }) {
-  const { t, lang } = useI18n();
+
+/** Top-10 row: rank + cover + title only; click opens quick view. */
+function RankingRow({ novel, rank }: { novel: Novel; rank: number }) {
+  const { t } = useI18n();
+  const { open } = useQuickView();
   return (
-    <article className={`group ${rail ? "w-36 shrink-0 snap-start sm:w-48" : "min-w-0"}`}>
-      <Link href={`/novel/${novel.slug}`} className="block">
-        <span className="relative block transition duration-300 ease-out group-hover:-translate-y-0.5">
-          <NovelCover
-            title={novel.title}
-            author={novel.author.displayName}
-            coverUrl={novel.coverUrl}
-            coverTone={novel.coverTone}
-            className="aspect-[3/4] w-full"
-          />
-          {rank !== undefined && (
-            <span
-              aria-hidden="true"
-              className="absolute -left-1.5 -top-1.5 flex h-8 w-8 items-center justify-center rounded-full bg-ice font-display text-sm font-extrabold text-navy-deeper shadow-accent ring-2 ring-white dark:ring-graphite"
-            >
-              {rank}
-            </span>
-          )}
-          <span className="absolute right-2 top-2 rounded-full bg-navy-deeper/75 px-2 py-0.5 text-[11px] font-extrabold text-ice-bright backdrop-blur">
-            ★ {novel.ratingAvg.toFixed(1)}
-          </span>
-        </span>
-        <h3 className="mt-3 line-clamp-2 font-display text-[17px] font-bold leading-snug text-navy dark:text-white transition group-hover:text-ice-deep dark:group-hover:text-ice-bright">
-          {novel.title}
-        </h3>
-      </Link>
-      <p className="mt-0.5 truncate text-sm font-semibold text-ink/65 dark:text-white/65">
-        {t.by} {novel.author.displayName}
-      </p>
-      <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold text-ink/55 dark:text-white/55">
-        <span className="rounded-full bg-ice-soft dark:bg-white/10 px-2 py-0.5 text-navy dark:text-white">
-          {genreLabel(t, novel.genre)}
-        </span>
-        <span>{novel.language.toUpperCase()}</span>
-        <span aria-hidden="true">·</span>
-        <span>
-          {formatCount(novel.readsCount, lang)} {t.reads}
-        </span>
-      </p>
-      {novel.tags.length > 0 && (
-        <p className="mt-1.5 flex flex-wrap gap-1">
-          {novel.tags.slice(0, 3).map((tag) => (
-            <span
-              key={tag.slug}
-              className="rounded-full px-1.5 py-0.5 text-[11px] font-semibold text-ink/55 ring-1 ring-ice-deep/15 dark:text-white/55 dark:ring-white/15"
-            >
-              {tagLabel(tag, lang)}
-            </span>
-          ))}
-        </p>
-      )}
-      {novel.latestChapterNumber !== null && (
-        <p className="mt-1.5 truncate text-xs font-bold text-ice-deep dark:text-ice-bright">
-          {t.chapter} {novel.latestChapterNumber}
-          {novel.latestChapterTitle ? ` — ${novel.latestChapterTitle}` : ""}
-        </p>
-      )}
-    </article>
+    <button
+      type="button"
+      onClick={() => open(novel)}
+      aria-haspopup="dialog"
+      aria-label={`${novel.title} — ${t.quickView}`}
+      className="group flex min-h-[64px] w-full items-center gap-3.5 rounded-2xl px-3 py-2 text-left transition hover:bg-ice-soft/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice dark:hover:bg-white/5"
+    >
+      <span
+        aria-hidden="true"
+        className={`w-8 shrink-0 text-center font-display text-2xl font-extrabold ${
+          rank <= 3 ? "text-ice-deep dark:text-ice-bright" : "text-ink/30 dark:text-white/30"
+        }`}
+      >
+        {rank}
+      </span>
+      <NovelCover
+        title={novel.title}
+        coverUrl={novel.coverUrl}
+        coverTone={novel.coverTone}
+        bare
+        alt=""
+        className="aspect-[3/4] w-10 shrink-0"
+      />
+      <span className="line-clamp-2 min-w-0 flex-1 font-display text-[16px] font-bold leading-snug text-navy transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
+        {novel.title}
+      </span>
+    </button>
   );
 }
 
 export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides }: HomeClientProps) {
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const router = useRouter();
   const featured = feed.featured;
   const filtering = activeFilterCount(filters) > 0 || filters.sort !== "popular";
@@ -301,44 +274,7 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
               <ol className="aks-card mt-6 grid gap-x-8 p-2 sm:p-3 lg:grid-cols-2">
                 {top10.map((novel, i) => (
                   <li key={novel.id}>
-                    <Link
-                      href={`/novel/${novel.slug}`}
-                      className="group flex min-h-[64px] items-center gap-3.5 rounded-2xl px-3 py-2 transition hover:bg-ice-soft/70 dark:hover:bg-white/5"
-                    >
-                      <span
-                        aria-hidden="true"
-                        className={`w-8 shrink-0 text-center font-display text-2xl font-extrabold ${
-                          i < 3
-                            ? "text-ice-deep dark:text-ice-bright"
-                            : "text-ink/30 dark:text-white/30"
-                        }`}
-                      >
-                        {i + 1}
-                      </span>
-                      <NovelCover
-                        title={novel.title}
-                        coverUrl={novel.coverUrl}
-                        coverTone={novel.coverTone}
-                        bare
-                        className="aspect-[3/4] w-10 shrink-0"
-                      />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate font-display text-[16px] font-bold text-navy transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
-                          {novel.title}
-                        </span>
-                        <span className="block truncate text-[13px] font-semibold text-ink/55 dark:text-white/55">
-                          {novel.author.displayName} · {genreLabel(t, novel.genre)}
-                        </span>
-                      </span>
-                      <span className="shrink-0 text-right">
-                        <span className="block text-sm font-extrabold text-ice-deep dark:text-ice-bright">
-                          ★ {novel.ratingAvg.toFixed(1)}
-                        </span>
-                        <span className="block text-xs font-semibold text-ink/50 dark:text-white/50">
-                          {formatCount(novel.readsCount, lang)} {t.reads}
-                        </span>
-                      </span>
-                    </Link>
+                    <RankingRow novel={novel} rank={i + 1} />
                   </li>
                 ))}
               </ol>
@@ -348,54 +284,7 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
       )}
 
       {!filtering && feed.recentlyUpdated.length > 0 && (
-        <section id="updated" aria-label={t.recentlyUpdated} className="mt-12 scroll-mt-28">
-          <SectionHeading title={t.recentlyUpdated} />
-          <ul className="mt-6 grid gap-4 sm:grid-cols-2">
-            {feed.recentlyUpdated.map((novel) => (
-              <li
-                key={novel.id}
-                className="aks-card group p-4 transition duration-300 hover:-translate-y-0.5 hover:shadow-lift"
-              >
-                <div className="flex gap-4">
-                  <Link
-                    href={`/novel/${novel.slug}`}
-                    className="w-[4.5rem] shrink-0 transition duration-300 group-hover:-translate-y-0.5"
-                  >
-                    <NovelCover
-                      title={novel.title}
-                      coverUrl={novel.coverUrl}
-                      coverTone={novel.coverTone}
-                      className="aspect-[3/4] w-full"
-                      bare
-                    />
-                  </Link>
-                  <div className="min-w-0 py-0.5">
-                    <Link href={`/novel/${novel.slug}`}>
-                      <h3 className="line-clamp-1 font-display text-lg font-bold text-navy dark:text-white transition group-hover:text-ice-deep dark:group-hover:text-ice-bright">
-                        {novel.title}
-                      </h3>
-                    </Link>
-                    <p className="mt-0.5 truncate text-sm font-semibold text-ink/65 dark:text-white/65">
-                      {t.by} {novel.author.displayName} · {genreLabel(t, novel.genre)}
-                    </p>
-                    {novel.latestChapterNumber !== null && (
-                      <Link
-                        href={`/novel/${novel.slug}/chapter/${novel.latestChapterNumber}`}
-                        className="mt-2 block truncate text-sm font-extrabold text-ice-deep dark:text-ice-bright hover:underline"
-                      >
-                        {t.chapter} {novel.latestChapterNumber}
-                        {novel.latestChapterTitle ? ` — ${novel.latestChapterTitle}` : ""}
-                      </Link>
-                    )}
-                    <p className="mt-1 text-xs font-semibold text-ink/50 dark:text-white/50">
-                      {relativeTime(novel.latestChapterPublishedAt ?? novel.updatedAt, lang)}
-                    </p>
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </section>
+        <RailSection id="updated" title={t.recentlyUpdated} novels={feed.recentlyUpdated} />
       )}
 
       {!filtering && (
