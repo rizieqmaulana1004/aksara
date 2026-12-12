@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { HeroCarousel, type HeroSlide } from "@/components/HeroCarousel";
 import { NovelCover } from "@/components/NovelCover";
-import { PROMO_SLIDES } from "@/lib/heroSlides";
+import type { PromoSlide } from "@/lib/heroSlides";
 import { formatCount, genreLabel, relativeTime, useI18n } from "@/lib/i18n";
 import { GENRES, LANGUAGES, type Genre, type HomeFeed, type Language, type Novel } from "@/lib/mock";
 
@@ -11,6 +11,8 @@ interface HomeClientProps {
   feed: HomeFeed;
   genre?: Genre;
   language?: Language;
+  /** Admin-managed hero promos (API, or PROMO_SLIDES fallback). */
+  promoSlides: PromoSlide[];
 }
 
 function filterHref(genre?: Genre, language?: Language): string {
@@ -104,12 +106,13 @@ function NovelCard({ novel, rank }: { novel: Novel; rank?: number }) {
   );
 }
 
-export function HomeClient({ feed, genre, language }: HomeClientProps) {
+export function HomeClient({ feed, genre, language, promoSlides }: HomeClientProps) {
   const { t, lang } = useI18n();
   const featured = feed.featured;
 
   // Hero carousel = promo space: top novels interleaved with promo slides
-  // (event, marketplace). Promo content lives in lib/heroSlides.ts.
+  // (event, marketplace, custom). Promos are admin-managed via the API
+  // (fetchHeroSlides in lib/api.ts, PROMO_SLIDES fallback when offline).
   const heroNovels: Novel[] = [];
   for (const novel of [feed.featured, ...feed.popular]) {
     if (novel && !heroNovels.some((n) => n.id === novel.id)) heroNovels.push(novel);
@@ -118,11 +121,11 @@ export function HomeClient({ feed, genre, language }: HomeClientProps) {
   const heroSlides: HeroSlide[] = [];
   heroNovels.forEach((novel, i) => {
     heroSlides.push({ kind: "novel", novel });
-    const promo = PROMO_SLIDES[i];
+    const promo = promoSlides[i];
     if (promo) heroSlides.push(promo);
   });
   // Any promo not interleaved (fewer novels than promos) still shows.
-  for (const promo of PROMO_SLIDES.slice(heroNovels.length)) heroSlides.push(promo);
+  for (const promo of promoSlides.slice(heroNovels.length)) heroSlides.push(promo);
 
   return (
     <div className="animate-fade-up pb-4">

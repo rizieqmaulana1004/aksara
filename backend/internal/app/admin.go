@@ -1,0 +1,696 @@
+package app
+
+// Admin API: dynamic homepage hero slides and (super-admin only) user
+// role management.
+//
+// Authorization model (8-role): hero-slide management needs staff
+// (requireRole("admin") — admin + super_admin, since super_admin passes
+// every requireRole check). User listing / role changes are super-admin
+// only (requireRole("super_admin")). Creating another super_admin via
+// the API is deliberately impossible: role must be reader/author/admin,
+// and a super admin can never change their own role (no self-lockout).
+// The platform system user is invisible and untouchable here.
+//
+// Hero slides in the DB are admin-managed promos only; ordinary novel
+// slides stay feed-driven on the frontend (top novels interleaved).
+// kind='novel' + novel_slug exists for future pinning.
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
+
+	"aksara/backend/internal/coins"
+)
+
+var uuidRe = regexp.MustCompile(
+	`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
+var heroSlideKinds = map[string]bool{
+	"novel": true, "event": true, "marketplace": true, "custom": true,
+}
+
+// heroSlide is the public shape: no scheduling/audit fields leak.
+type heroSlide struct {
+	ID               string  `json:"id"`
+	Kind             string  `json:"kind"`
+	KickerID         string  `json:"kicker_id"`
+	KickerEN         string  `json:"kicker_en"`
+	TitleID          string  `json:"title_id"`
+	TitleEN          string  `json:"title_en"`
+	BodyID           string  `json:"body_id"`
+	BodyEN           string  `json:"body_en"`
+	CTALabelID       string  `json:"cta_label_id"`
+	CTALabelEN       string  `json:"cta_label_en"`
+	CTAHref          string  `json:"cta_href"`
+	SecondaryLabelID string  `json:"secondary_label_id"`
+	SecondaryLabelEN string  `json:"secondary_label_en"`
+	SecondaryHref    string  `json:"secondary_href"`
+	NovelSlug        *string `json:"novel_slug"`
+	Glyph            string  `json:"glyph"`
+	SortOrder        int     `json:"sort_order"`
+}
+
+// adminHeroSlide adds scheduling + audit fields for the admin UI.
+type adminHeroSlide struct {
+	heroSlide
+	IsActive  bool       `json:"is_active"`
+	StartsAt  *time.Time `json:"starts_at"`
+	EndsAt    *time.Time `json:"ends_at"`
+	CreatedBy *string    `json:"created_by"`
+	UpdatedBy *string    `json:"updated_by"`
+	CreatedAt time.Time  `json:"created_at"`
+	UpdatedAt time.Time  `json:"updated_at"`
+}
+
+const heroSlidePublicCols = `id::text, kind, kicker_id, kicker_en,
+	title_id, title_en, body_id, body_en, cta_label_id, cta_label_en,
+	cta_href, secondary_label_id, secondary_label_en, secondary_href,
+	novel_slug, glyph, sort_order`
+
+const heroSlideAdminCols = heroSlidePublicCols + `,
+	is_active, starts_at, ends_at, created_by::text, updated_by::text,
+	created_at, updated_at`
+
+func scanPublicSlide(row pgx.Row) (heroSlide, error) {
+	var sl heroSlide
+	err := row.Scan(&sl.ID, &sl.Kind, &sl.KickerID, &sl.KickerEN,
+		&sl.TitleID, &sl.TitleEN, &sl.BodyID, &sl.BodyEN,
+		&sl.CTALabelID, &sl.CTALabelEN, &sl.CTAHref,
+		&sl.SecondaryLabelID, &sl.SecondaryLabelEN, &sl.SecondaryHref,
+		&sl.NovelSlug, &sl.Glyph, &sl.SortOrder)
+	return sl, err
+}
+
+func scanAdminSlide(row pgx.Row) (adminHeroSlide, error) {
+	var sl adminHeroSlide
+	err := row.Scan(&sl.ID, &sl.Kind, &sl.KickerID, &sl.KickerEN,
+		&sl.TitleID, &sl.TitleEN, &sl.BodyID, &sl.BodyEN,
+		&sl.CTALabelID, &sl.CTALabelEN, &sl.CTAHref,
+		&sl.SecondaryLabelID, &sl.SecondaryLabelEN, &sl.SecondaryHref,
+		&sl.NovelSlug, &sl.Glyph, &sl.SortOrder,
+		&sl.IsActive, &sl.StartsAt, &sl.EndsAt,
+		&sl.CreatedBy, &sl.UpdatedBy, &sl.CreatedAt, &sl.UpdatedAt)
+	return sl, err
+}
+
+func collectAdminSlides(rows pgx.Rows) ([]adminHeroSlide, error) {
+	slides := []adminHeroSlide{}
+	for rows.Next() {
+		sl, err := scanAdminSlide(rows)
+		if err != nil {
+			return nil, err
+		}
+		slides = append(slides, sl)
+	}
+	return slides, rows.Err()
+}
+
+// listPublicHeroSlides serves only slides live right now: active and
+// inside their (optional) schedule window.
+func (s *server) listPublicHeroSlides(w http.ResponseWriter, r *http.Request) {
+	rows, err := s.pool.Query(r.Context(),
+		`SELECT `+heroSlidePublicCols+` FROM hero_slides
+		  WHERE is_active
+		    AND (starts_at IS NULL OR starts_at <= now())
+		    AND (ends_at IS NULL OR ends_at > now())
+		  ORDER BY sort_order, created_at, id`)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer rows.Close()
+	slides := []heroSlide{}
+	for rows.Next() {
+		sl, err := scanPublicSlide(rows)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		slides = append(slides, sl)
+	}
+	if err := rows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"slides": slides})
+}
+
+func (s *server) listAdminHeroSlides(w http.ResponseWriter, r *http.Request) {
+	rows, err := s.pool.Query(r.Context(),
+		`SELECT `+heroSlideAdminCols+` FROM hero_slides
+		  ORDER BY sort_order, created_at, id`)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer rows.Close()
+	slides, err := collectAdminSlides(rows)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"slides": slides})
+}
+
+// optional distinguishes "field omitted" from "field set to null" in a
+// PATCH body, so nullable fields (novel_slug, starts_at, ends_at) can
+// be explicitly cleared. A plain *T cannot tell the two apart.
+type optional[T any] struct {
+	Set   bool
+	Value *T
+}
+
+func (o *optional[T]) UnmarshalJSON(data []byte) error {
+	o.Set = true
+	if string(data) == "null" {
+		o.Value = nil
+		return nil
+	}
+	var v T
+	if err := json.Unmarshal(data, &v); err != nil {
+		return err
+	}
+	o.Value = &v
+	return nil
+}
+
+// heroSlideBody is the create/patch input. Every field is optional at
+// decode time; validation runs on the merged slide, so a PATCH that
+// only flips kind to 'novel' is still checked against the stored slug.
+type heroSlideBody struct {
+	Kind             optional[string]    `json:"kind"`
+	KickerID         optional[string]    `json:"kicker_id"`
+	KickerEN         optional[string]    `json:"kicker_en"`
+	TitleID          optional[string]    `json:"title_id"`
+	TitleEN          optional[string]    `json:"title_en"`
+	BodyID           optional[string]    `json:"body_id"`
+	BodyEN           optional[string]    `json:"body_en"`
+	CTALabelID       optional[string]    `json:"cta_label_id"`
+	CTALabelEN       optional[string]    `json:"cta_label_en"`
+	CTAHref          optional[string]    `json:"cta_href"`
+	SecondaryLabelID optional[string]    `json:"secondary_label_id"`
+	SecondaryLabelEN optional[string]    `json:"secondary_label_en"`
+	SecondaryHref    optional[string]    `json:"secondary_href"`
+	NovelSlug        optional[string]    `json:"novel_slug"`
+	Glyph            optional[string]    `json:"glyph"`
+	SortOrder        optional[int]       `json:"sort_order"`
+	IsActive         optional[bool]      `json:"is_active"`
+	StartsAt         optional[time.Time] `json:"starts_at"`
+	EndsAt           optional[time.Time] `json:"ends_at"`
+}
+
+// applyTo merges the body into sl. It reports false when a non-nullable
+// field was explicitly set to null (a client bug, rejected rather than
+// silently ignored).
+func (b *heroSlideBody) applyTo(sl *adminHeroSlide) bool {
+	str := func(o optional[string], dst *string) bool {
+		if !o.Set {
+			return true
+		}
+		if o.Value == nil {
+			return false
+		}
+		*dst = *o.Value
+		return true
+	}
+	ok := str(b.Kind, &sl.Kind) &&
+		str(b.KickerID, &sl.KickerID) && str(b.KickerEN, &sl.KickerEN) &&
+		str(b.TitleID, &sl.TitleID) && str(b.TitleEN, &sl.TitleEN) &&
+		str(b.BodyID, &sl.BodyID) && str(b.BodyEN, &sl.BodyEN) &&
+		str(b.CTALabelID, &sl.CTALabelID) && str(b.CTALabelEN, &sl.CTALabelEN) &&
+		str(b.CTAHref, &sl.CTAHref) &&
+		str(b.SecondaryLabelID, &sl.SecondaryLabelID) &&
+		str(b.SecondaryLabelEN, &sl.SecondaryLabelEN) &&
+		str(b.SecondaryHref, &sl.SecondaryHref) &&
+		str(b.Glyph, &sl.Glyph)
+	if !ok {
+		return false
+	}
+	if b.NovelSlug.Set {
+		// null (or empty string from a form) clears the slug.
+		if b.NovelSlug.Value == nil || *b.NovelSlug.Value == "" {
+			sl.NovelSlug = nil
+		} else {
+			sl.NovelSlug = b.NovelSlug.Value
+		}
+	}
+	if b.SortOrder.Set {
+		if b.SortOrder.Value == nil {
+			return false
+		}
+		sl.SortOrder = *b.SortOrder.Value
+	}
+	if b.IsActive.Set {
+		if b.IsActive.Value == nil {
+			return false
+		}
+		sl.IsActive = *b.IsActive.Value
+	}
+	if b.StartsAt.Set {
+		sl.StartsAt = b.StartsAt.Value
+	}
+	if b.EndsAt.Set {
+		sl.EndsAt = b.EndsAt.Value
+	}
+	return true
+}
+
+// validateHeroSlide normalises (trims text) and validates a merged
+// slide, returning the error code to send, or "" when valid.
+func validateHeroSlide(sl *adminHeroSlide) string {
+	sl.Kind = strings.ToLower(strings.TrimSpace(sl.Kind))
+	sl.KickerID = strings.TrimSpace(sl.KickerID)
+	sl.KickerEN = strings.TrimSpace(sl.KickerEN)
+	sl.TitleID = strings.TrimSpace(sl.TitleID)
+	sl.TitleEN = strings.TrimSpace(sl.TitleEN)
+	sl.BodyID = strings.TrimSpace(sl.BodyID)
+	sl.BodyEN = strings.TrimSpace(sl.BodyEN)
+	sl.CTALabelID = strings.TrimSpace(sl.CTALabelID)
+	sl.CTALabelEN = strings.TrimSpace(sl.CTALabelEN)
+	sl.SecondaryLabelID = strings.TrimSpace(sl.SecondaryLabelID)
+	sl.SecondaryLabelEN = strings.TrimSpace(sl.SecondaryLabelEN)
+	sl.Glyph = strings.TrimSpace(sl.Glyph)
+	// Hrefs are NOT trimmed: surrounding whitespace is rejected below,
+	// so a padded " /register" can never smuggle past validation.
+
+	runes := utf8.RuneCountInString
+	if !heroSlideKinds[sl.Kind] ||
+		runes(sl.TitleID) < 1 || runes(sl.TitleID) > 200 ||
+		runes(sl.TitleEN) < 1 || runes(sl.TitleEN) > 200 ||
+		runes(sl.BodyID) > 1000 || runes(sl.BodyEN) > 1000 ||
+		runes(sl.KickerID) > 80 || runes(sl.KickerEN) > 80 ||
+		runes(sl.CTALabelID) > 80 || runes(sl.CTALabelEN) > 80 ||
+		runes(sl.SecondaryLabelID) > 80 || runes(sl.SecondaryLabelEN) > 80 ||
+		runes(sl.Glyph) > 8 {
+		return "invalid_body"
+	}
+	if sl.NovelSlug != nil &&
+		(len(*sl.NovelSlug) > 100 || !slugRe.MatchString(*sl.NovelSlug)) {
+		return "invalid_body"
+	}
+	if sl.Kind == "novel" && sl.NovelSlug == nil {
+		return "invalid_body"
+	}
+	if !validHref(sl.CTAHref) || !validHref(sl.SecondaryHref) {
+		return "invalid_href"
+	}
+	if sl.StartsAt != nil && sl.EndsAt != nil && !sl.EndsAt.After(*sl.StartsAt) {
+		return "invalid_schedule"
+	}
+	return ""
+}
+
+// validHref allows only: empty, an internal path ("/...", never
+// protocol-relative "//..."), or an https:// URL. Everything else —
+// javascript:, data:, http://, relative paths, backslashes, embedded
+// whitespace/control characters — is rejected, so a slide CTA can never
+// become an XSS or open-redirect vector.
+func validHref(href string) bool {
+	if href == "" {
+		return true
+	}
+	if utf8.RuneCountInString(href) > 500 {
+		return false
+	}
+	for _, r := range href {
+		if unicode.IsSpace(r) || unicode.IsControl(r) || r == '\\' {
+			return false
+		}
+	}
+	if strings.HasPrefix(href, "/") {
+		return !strings.HasPrefix(href, "//")
+	}
+	if !strings.HasPrefix(href, "https://") {
+		return false
+	}
+	parsed, err := url.Parse(href)
+	return err == nil && parsed.Scheme == "https" &&
+		parsed.Host != "" && parsed.User == nil
+}
+
+func (s *server) createHeroSlide(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	var body heroSlideBody
+	if !decodeStrict(w, r, &body, 16384, false) {
+		return
+	}
+	sl := adminHeroSlide{}
+	sl.IsActive = true
+	if !body.applyTo(&sl) {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	if code := validateHeroSlide(&sl); code != "" {
+		writeError(w, http.StatusBadRequest, code)
+		return
+	}
+	// Default position: end of the rotation (max + 10) when the client
+	// omitted sort_order or sent 0.
+	if !body.SortOrder.Set || sl.SortOrder == 0 {
+		var maxOrder int
+		err := s.pool.QueryRow(r.Context(),
+			`SELECT COALESCE(MAX(sort_order), 0) FROM hero_slides`).
+			Scan(&maxOrder)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		sl.SortOrder = maxOrder + 10
+	}
+	created, err := scanAdminSlide(s.pool.QueryRow(r.Context(),
+		`INSERT INTO hero_slides (
+		   kind, kicker_id, kicker_en, title_id, title_en, body_id, body_en,
+		   cta_label_id, cta_label_en, cta_href,
+		   secondary_label_id, secondary_label_en, secondary_href,
+		   novel_slug, glyph, sort_order, is_active, starts_at, ends_at,
+		   created_by, updated_by)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$20)
+		 RETURNING `+heroSlideAdminCols,
+		sl.Kind, sl.KickerID, sl.KickerEN, sl.TitleID, sl.TitleEN,
+		sl.BodyID, sl.BodyEN, sl.CTALabelID, sl.CTALabelEN, sl.CTAHref,
+		sl.SecondaryLabelID, sl.SecondaryLabelEN, sl.SecondaryHref,
+		sl.NovelSlug, sl.Glyph, sl.SortOrder, sl.IsActive,
+		sl.StartsAt, sl.EndsAt, u.ID))
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"slide": created})
+}
+
+func (s *server) patchHeroSlide(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	id := chi.URLParam(r, "id")
+	if !uuidRe.MatchString(id) {
+		writeError(w, http.StatusNotFound, "hero_slide_not_found")
+		return
+	}
+	var body heroSlideBody
+	if !decodeStrict(w, r, &body, 16384, false) {
+		return
+	}
+	sl, err := scanAdminSlide(s.pool.QueryRow(r.Context(),
+		`SELECT `+heroSlideAdminCols+` FROM hero_slides WHERE id = $1`, id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "hero_slide_not_found")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if !body.applyTo(&sl) {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	if code := validateHeroSlide(&sl); code != "" {
+		writeError(w, http.StatusBadRequest, code)
+		return
+	}
+	updated, err := scanAdminSlide(s.pool.QueryRow(r.Context(),
+		`UPDATE hero_slides SET
+		   kind=$2, kicker_id=$3, kicker_en=$4, title_id=$5, title_en=$6,
+		   body_id=$7, body_en=$8, cta_label_id=$9, cta_label_en=$10,
+		   cta_href=$11, secondary_label_id=$12, secondary_label_en=$13,
+		   secondary_href=$14, novel_slug=$15, glyph=$16, sort_order=$17,
+		   is_active=$18, starts_at=$19, ends_at=$20,
+		   updated_by=$21, updated_at=now()
+		 WHERE id = $1
+		 RETURNING `+heroSlideAdminCols,
+		id, sl.Kind, sl.KickerID, sl.KickerEN, sl.TitleID, sl.TitleEN,
+		sl.BodyID, sl.BodyEN, sl.CTALabelID, sl.CTALabelEN, sl.CTAHref,
+		sl.SecondaryLabelID, sl.SecondaryLabelEN, sl.SecondaryHref,
+		sl.NovelSlug, sl.Glyph, sl.SortOrder, sl.IsActive,
+		sl.StartsAt, sl.EndsAt, u.ID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "hero_slide_not_found")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"slide": updated})
+}
+
+func (s *server) deleteHeroSlide(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	if !uuidRe.MatchString(id) {
+		writeError(w, http.StatusNotFound, "hero_slide_not_found")
+		return
+	}
+	tag, err := s.pool.Exec(r.Context(),
+		`DELETE FROM hero_slides WHERE id = $1`, id)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		writeError(w, http.StatusNotFound, "hero_slide_not_found")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+type moveHeroSlideBody struct {
+	Direction string `json:"direction"`
+}
+
+// moveHeroSlide swaps a slide with its neighbour and renormalises
+// sort_order to 10, 20, 30, ... so repeated moves never collide or
+// drift. Moving the first slide up / last slide down is a no-op that
+// still returns the full ordered list. The whole reorder runs in one
+// transaction under a table lock, so concurrent admin edits cannot
+// interleave into a half-swapped order.
+func (s *server) moveHeroSlide(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	id := chi.URLParam(r, "id")
+	if !uuidRe.MatchString(id) {
+		writeError(w, http.StatusNotFound, "hero_slide_not_found")
+		return
+	}
+	var body moveHeroSlideBody
+	if !decodeStrict(w, r, &body, 4096, false) {
+		return
+	}
+	if body.Direction != "up" && body.Direction != "down" {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+
+	tx, err := s.pool.Begin(r.Context())
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer func() { _ = tx.Rollback(r.Context()) }()
+
+	if _, err := tx.Exec(r.Context(),
+		`LOCK TABLE hero_slides IN SHARE ROW EXCLUSIVE MODE`); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	rows, err := tx.Query(r.Context(),
+		`SELECT `+heroSlideAdminCols+` FROM hero_slides
+		  ORDER BY sort_order, created_at, id`)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	slides, err := collectAdminSlides(rows)
+	rows.Close()
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+
+	idx := -1
+	for i, sl := range slides {
+		if strings.EqualFold(sl.ID, id) {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		writeError(w, http.StatusNotFound, "hero_slide_not_found")
+		return
+	}
+	neighbour := idx - 1
+	if body.Direction == "down" {
+		neighbour = idx + 1
+	}
+	if neighbour >= 0 && neighbour < len(slides) {
+		slides[idx], slides[neighbour] = slides[neighbour], slides[idx]
+	}
+	for i := range slides {
+		want := (i + 1) * 10
+		if slides[i].SortOrder == want {
+			continue
+		}
+		if _, err := tx.Exec(r.Context(),
+			`UPDATE hero_slides
+			    SET sort_order = $2, updated_by = $3, updated_at = now()
+			  WHERE id = $1`, slides[i].ID, want, u.ID); err != nil {
+			s.serverError(w, err)
+			return
+		}
+	}
+
+	// Re-read inside the tx so the response carries fresh audit fields.
+	rows, err = tx.Query(r.Context(),
+		`SELECT `+heroSlideAdminCols+` FROM hero_slides
+		  ORDER BY sort_order, created_at, id`)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	slides, err = collectAdminSlides(rows)
+	rows.Close()
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"slides": slides})
+}
+
+// --- Super-admin user management -----------------------------------------
+
+type adminUser struct {
+	ID           string    `json:"id"`
+	DisplayName  string    `json:"display_name"`
+	Email        string    `json:"email"`
+	Role         string    `json:"role"`
+	Capabilities []string  `json:"capabilities"`
+	CreatedAt    time.Time `json:"created_at"`
+}
+
+const adminUserCols = `u.id::text, u.display_name, u.email::text, u.role,
+	COALESCE((SELECT array_agg(capability ORDER BY capability)
+	            FROM user_capabilities WHERE user_id = u.id), '{}'),
+	u.created_at`
+
+func scanAdminUser(row pgx.Row) (adminUser, error) {
+	var usr adminUser
+	err := row.Scan(&usr.ID, &usr.DisplayName, &usr.Email, &usr.Role,
+		&usr.Capabilities, &usr.CreatedAt)
+	if usr.Capabilities == nil {
+		usr.Capabilities = []string{}
+	}
+	return usr, err
+}
+
+// listAdminUsers searches display_name/email (ILIKE, wildcards escaped
+// so q is always a literal substring). The platform system user is
+// excluded: it is not a person and must never be role-managed.
+func (s *server) listAdminUsers(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	search := strings.TrimSpace(q.Get("q"))
+	if utf8.RuneCountInString(search) > 100 {
+		writeError(w, http.StatusBadRequest, "invalid_query")
+		return
+	}
+	limit := 50
+	if v := q.Get("limit"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 {
+			writeError(w, http.StatusBadRequest, "invalid_query")
+			return
+		}
+		limit = min(n, 200)
+	}
+
+	query := `SELECT ` + adminUserCols + ` FROM users u WHERE u.id <> $1`
+	args := []any{coins.PlatformUserID}
+	if search != "" {
+		esc := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(search)
+		args = append(args, "%"+esc+"%")
+		query += ` AND (u.display_name ILIKE $2 OR u.email::text ILIKE $2)`
+	}
+	args = append(args, limit)
+	query += ` ORDER BY u.created_at DESC, u.id LIMIT $` +
+		strconv.Itoa(len(args))
+
+	rows, err := s.pool.Query(r.Context(), query, args...)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer rows.Close()
+	users := []adminUser{}
+	for rows.Next() {
+		usr, err := scanAdminUser(rows)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		users = append(users, usr)
+	}
+	if err := rows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"users": users})
+}
+
+type patchUserRoleBody struct {
+	Role string `json:"role"`
+}
+
+// patchUserRole changes a user's primary role. Guard rails: the new
+// role can never be super_admin (no API path creates one), a super
+// admin cannot change their own role, and the platform system user is
+// untouchable (404, as if it did not exist). Demoting an admin — or
+// another super admin — to a lower role is allowed.
+func (s *server) patchUserRole(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	id := chi.URLParam(r, "id")
+	if !uuidRe.MatchString(id) {
+		writeError(w, http.StatusNotFound, "user_not_found")
+		return
+	}
+	var body patchUserRoleBody
+	if !decodeStrict(w, r, &body, 4096, false) {
+		return
+	}
+	role := strings.ToLower(strings.TrimSpace(body.Role))
+	if role != "reader" && role != "author" && role != "admin" {
+		writeError(w, http.StatusBadRequest, "invalid_role")
+		return
+	}
+	if strings.EqualFold(id, u.ID) {
+		writeError(w, http.StatusBadRequest, "cannot_change_own_role")
+		return
+	}
+	usr, err := scanAdminUser(s.pool.QueryRow(r.Context(),
+		`WITH upd AS (
+		   UPDATE users SET role = $2, updated_at = now()
+		    WHERE id = $1 AND id <> $3
+		    RETURNING *
+		 )
+		 SELECT `+adminUserCols+` FROM upd u`,
+		id, role, coins.PlatformUserID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "user_not_found")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"user": usr})
+}

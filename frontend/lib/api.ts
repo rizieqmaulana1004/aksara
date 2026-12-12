@@ -21,12 +21,29 @@ import {
   type Novel,
 } from "./mock";
 import { SEED_COVER_DATA } from "./covers";
+import { PROMO_SLIDES, type PromoSlide } from "./heroSlides";
 
 export const API_URL = (
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080"
 ).replace(/\/$/, "");
 
-export type Role = "reader" | "author";
+export type Role = "reader" | "author" | "admin" | "super_admin";
+
+/** Parse an API role string; anything unrecognized degrades to reader. */
+export function toRole(raw: string | undefined | null): Role {
+  switch (raw) {
+    case "author":
+    case "admin":
+    case "super_admin":
+      return raw;
+    default:
+      return "reader";
+  }
+}
+
+export function isAdminRole(role: Role | undefined | null): boolean {
+  return role === "admin" || role === "super_admin";
+}
 
 export interface User {
   id: string;
@@ -191,7 +208,7 @@ function toAuth(api: ApiAuth): AuthResponse {
       id: api.user.id,
       displayName: api.user.display_name,
       email: api.user.email,
-      role: api.user.role === "author" ? "author" : "reader",
+      role: toRole(api.user.role),
       preferredLanguage: api.user.preferred_language === "en" ? "en" : "id",
     },
     accessToken: api.access_token,
@@ -604,4 +621,314 @@ export async function unlockChapter(chapterId: string): Promise<UnlockResult> {
     unlocked: Boolean(data.unlocked),
     alreadyUnlocked: Boolean(data.already_unlocked),
   };
+}
+
+// ---------------------------------------------------------------------------
+// Hero slides (public read with PROMO_SLIDES fallback; admin CRUD below)
+// ---------------------------------------------------------------------------
+
+export type HeroSlideKind = "event" | "marketplace" | "custom" | "novel";
+
+export interface AdminHeroSlide {
+  id: string;
+  kind: HeroSlideKind;
+  kickerId: string;
+  kickerEn: string;
+  titleId: string;
+  titleEn: string;
+  bodyId: string;
+  bodyEn: string;
+  ctaLabelId: string;
+  ctaLabelEn: string;
+  ctaHref: string;
+  secondaryLabelId: string;
+  secondaryLabelEn: string;
+  secondaryHref: string;
+  novelSlug: string | null;
+  glyph: string;
+  sortOrder: number;
+  isActive: boolean;
+  startsAt: string | null;
+  endsAt: string | null;
+  createdBy: string | null;
+  updatedBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Create payload; PATCH accepts Partial<HeroSlideInput>. */
+export interface HeroSlideInput {
+  kind: HeroSlideKind;
+  titleId: string;
+  titleEn: string;
+  kickerId?: string;
+  kickerEn?: string;
+  bodyId?: string;
+  bodyEn?: string;
+  ctaLabelId?: string;
+  ctaLabelEn?: string;
+  ctaHref?: string;
+  secondaryLabelId?: string;
+  secondaryLabelEn?: string;
+  secondaryHref?: string;
+  novelSlug?: string | null;
+  glyph?: string;
+  sortOrder?: number;
+  isActive?: boolean;
+  startsAt?: string | null;
+  endsAt?: string | null;
+}
+
+interface ApiHeroSlide {
+  id: string;
+  kind: string;
+  kicker_id?: string | null;
+  kicker_en?: string | null;
+  title_id?: string | null;
+  title_en?: string | null;
+  body_id?: string | null;
+  body_en?: string | null;
+  cta_label_id?: string | null;
+  cta_label_en?: string | null;
+  cta_href?: string | null;
+  secondary_label_id?: string | null;
+  secondary_label_en?: string | null;
+  secondary_href?: string | null;
+  novel_slug?: string | null;
+  glyph?: string | null;
+  sort_order?: number | null;
+  is_active?: boolean | null;
+  starts_at?: string | null;
+  ends_at?: string | null;
+  created_by?: string | null;
+  updated_by?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
+function toHeroSlideKind(raw: string | undefined): HeroSlideKind {
+  switch (raw) {
+    case "event":
+    case "marketplace":
+    case "novel":
+      return raw;
+    default:
+      return "custom";
+  }
+}
+
+function toAdminHeroSlide(api: ApiHeroSlide): AdminHeroSlide {
+  return {
+    id: api.id,
+    kind: toHeroSlideKind(api.kind),
+    kickerId: api.kicker_id ?? "",
+    kickerEn: api.kicker_en ?? "",
+    titleId: api.title_id ?? "",
+    titleEn: api.title_en ?? "",
+    bodyId: api.body_id ?? "",
+    bodyEn: api.body_en ?? "",
+    ctaLabelId: api.cta_label_id ?? "",
+    ctaLabelEn: api.cta_label_en ?? "",
+    ctaHref: api.cta_href ?? "",
+    secondaryLabelId: api.secondary_label_id ?? "",
+    secondaryLabelEn: api.secondary_label_en ?? "",
+    secondaryHref: api.secondary_href ?? "",
+    novelSlug: api.novel_slug ?? null,
+    glyph: api.glyph ?? "",
+    sortOrder: api.sort_order ?? 0,
+    isActive: Boolean(api.is_active),
+    startsAt: api.starts_at ?? null,
+    endsAt: api.ends_at ?? null,
+    createdBy: api.created_by ?? null,
+    updatedBy: api.updated_by ?? null,
+    createdAt: api.created_at ?? "",
+    updatedAt: api.updated_at ?? "",
+  };
+}
+
+const KICKER_FALLBACK: Record<HeroSlideKind, { id: string; en: string }> = {
+  event: { id: "Event", en: "Event" },
+  marketplace: { id: "Marketplace", en: "Marketplace" },
+  custom: { id: "Aksara", en: "Aksara" },
+  novel: { id: "Pilihan Editor", en: "Editor's Pick" },
+};
+
+/** Bilingual pair with cross-language fallback when one side is blank. */
+function bilingual(id: string, en: string): { id: string; en: string } {
+  return { id: id || en, en: en || id };
+}
+
+/**
+ * Map an API slide to the carousel's PromoSlide. Novel-kind slides are
+ * skipped (null) until novel_slug resolution lands — the homepage already
+ * interleaves real novel slides from the feed.
+ */
+function toPromoSlide(api: ApiHeroSlide): PromoSlide | null {
+  const kind = toHeroSlideKind(api.kind);
+  if (kind === "novel") return null;
+  const slide = toAdminHeroSlide(api);
+  const kicker = bilingual(slide.kickerId, slide.kickerEn);
+  const secondaryLabel = bilingual(slide.secondaryLabelId, slide.secondaryLabelEn);
+  const hasSecondary = Boolean(
+    (slide.secondaryLabelId || slide.secondaryLabelEn) && slide.secondaryHref,
+  );
+  return {
+    kind: "promo",
+    id: slide.id,
+    kicker: kicker.id ? kicker : KICKER_FALLBACK[kind],
+    title: bilingual(slide.titleId, slide.titleEn),
+    body: bilingual(slide.bodyId, slide.bodyEn),
+    ctaLabel:
+      slide.ctaLabelId || slide.ctaLabelEn
+        ? bilingual(slide.ctaLabelId, slide.ctaLabelEn)
+        : { id: "Lihat", en: "View" },
+    ctaHref: slide.ctaHref || "/",
+    ...(hasSecondary
+      ? { secondaryLabel, secondaryHref: slide.secondaryHref }
+      : {}),
+    glyph: slide.glyph.trim() || "✦",
+  };
+}
+
+/**
+ * Homepage hero promo slides from the API (admin-managed). Any failure —
+ * API down, endpoint missing, empty/invalid list — falls back to the
+ * built-in PROMO_SLIDES so the homepage always renders a full hero.
+ */
+export async function fetchHeroSlides(): Promise<PromoSlide[]> {
+  try {
+    const data = await fetchJson<{ slides: ApiHeroSlide[] }>(
+      "/api/v1/hero-slides",
+      { cache: "no-store" },
+    );
+    const slides = (data.slides ?? [])
+      .map(toPromoSlide)
+      .filter((s): s is PromoSlide => s !== null);
+    return slides.length > 0 ? slides : PROMO_SLIDES;
+  } catch {
+    console.warn("[aksara] fetchHeroSlides fallback to PROMO_SLIDES (API unreachable)");
+    return PROMO_SLIDES;
+  }
+}
+
+function serializeHeroSlideInput(input: Partial<HeroSlideInput>): Record<string, unknown> {
+  const body: Record<string, unknown> = {};
+  if (input.kind !== undefined) body.kind = input.kind;
+  if (input.kickerId !== undefined) body.kicker_id = input.kickerId;
+  if (input.kickerEn !== undefined) body.kicker_en = input.kickerEn;
+  if (input.titleId !== undefined) body.title_id = input.titleId;
+  if (input.titleEn !== undefined) body.title_en = input.titleEn;
+  if (input.bodyId !== undefined) body.body_id = input.bodyId;
+  if (input.bodyEn !== undefined) body.body_en = input.bodyEn;
+  if (input.ctaLabelId !== undefined) body.cta_label_id = input.ctaLabelId;
+  if (input.ctaLabelEn !== undefined) body.cta_label_en = input.ctaLabelEn;
+  if (input.ctaHref !== undefined) body.cta_href = input.ctaHref;
+  if (input.secondaryLabelId !== undefined) body.secondary_label_id = input.secondaryLabelId;
+  if (input.secondaryLabelEn !== undefined) body.secondary_label_en = input.secondaryLabelEn;
+  if (input.secondaryHref !== undefined) body.secondary_href = input.secondaryHref;
+  if (input.novelSlug !== undefined) body.novel_slug = input.novelSlug;
+  if (input.glyph !== undefined) body.glyph = input.glyph;
+  if (input.sortOrder !== undefined) body.sort_order = input.sortOrder;
+  if (input.isActive !== undefined) body.is_active = input.isActive;
+  if (input.startsAt !== undefined) body.starts_at = input.startsAt;
+  if (input.endsAt !== undefined) body.ends_at = input.endsAt;
+  return body;
+}
+
+// ---------------------------------------------------------------------------
+// Admin (authenticated; API enforces admin|super_admin, users super only)
+// ---------------------------------------------------------------------------
+
+export async function adminListHeroSlides(): Promise<AdminHeroSlide[]> {
+  const data = await authFetch<{ slides: ApiHeroSlide[] }>("/api/v1/admin/hero-slides");
+  return (data.slides ?? []).map(toAdminHeroSlide);
+}
+
+export async function adminCreateHeroSlide(input: HeroSlideInput): Promise<AdminHeroSlide> {
+  const data = await authFetch<{ slide: ApiHeroSlide }>("/api/v1/admin/hero-slides", {
+    method: "POST",
+    body: JSON.stringify(serializeHeroSlideInput(input)),
+  });
+  return toAdminHeroSlide(data.slide);
+}
+
+export async function adminUpdateHeroSlide(
+  id: string,
+  input: Partial<HeroSlideInput>,
+): Promise<AdminHeroSlide> {
+  const data = await authFetch<{ slide: ApiHeroSlide }>(
+    `/api/v1/admin/hero-slides/${encodeURIComponent(id)}`,
+    { method: "PATCH", body: JSON.stringify(serializeHeroSlideInput(input)) },
+  );
+  return toAdminHeroSlide(data.slide);
+}
+
+export async function adminDeleteHeroSlide(id: string): Promise<void> {
+  await authFetch<void>(`/api/v1/admin/hero-slides/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+}
+
+/** Move one step in sort order; returns the full re-ordered list. */
+export async function adminMoveHeroSlide(
+  id: string,
+  direction: "up" | "down",
+): Promise<AdminHeroSlide[]> {
+  const data = await authFetch<{ slides: ApiHeroSlide[] }>(
+    `/api/v1/admin/hero-slides/${encodeURIComponent(id)}/move`,
+    { method: "POST", body: JSON.stringify({ direction }) },
+  );
+  return (data.slides ?? []).map(toAdminHeroSlide);
+}
+
+export interface AdminUser {
+  id: string;
+  displayName: string;
+  email: string;
+  role: Role;
+  capabilities: string[];
+  createdAt: string;
+}
+
+interface ApiAdminUser {
+  id: string;
+  display_name: string;
+  email: string;
+  role: string;
+  capabilities?: string[] | null;
+  created_at?: string | null;
+}
+
+function toAdminUser(api: ApiAdminUser): AdminUser {
+  return {
+    id: api.id,
+    displayName: api.display_name,
+    email: api.email,
+    role: toRole(api.role),
+    capabilities: api.capabilities ?? [],
+    createdAt: api.created_at ?? "",
+  };
+}
+
+/** Super admin only. `q` matches name/email server-side. */
+export async function adminListUsers(q = "", limit = 50): Promise<AdminUser[]> {
+  const params = new URLSearchParams();
+  if (q.trim()) params.set("q", q.trim());
+  params.set("limit", String(limit));
+  const data = await authFetch<{ users: ApiAdminUser[] }>(
+    `/api/v1/admin/users?${params.toString()}`,
+  );
+  return (data.users ?? []).map(toAdminUser);
+}
+
+/** Super admin only. Throws ApiError cannot_change_own_role / invalid_role. */
+export async function adminSetUserRole(
+  id: string,
+  role: Extract<Role, "reader" | "author" | "admin">,
+): Promise<AdminUser> {
+  const data = await authFetch<{ user: ApiAdminUser }>(
+    `/api/v1/admin/users/${encodeURIComponent(id)}/role`,
+    { method: "PATCH", body: JSON.stringify({ role }) },
+  );
+  return toAdminUser(data.user);
 }

@@ -132,6 +132,32 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		r.With(s.requireAuth, requireRole("admin")).
 			Post("/marketplace/retainers/process", s.processRetainers)
 
+		// Dynamic hero slides: public read (active + in schedule window
+		// only); admin-managed promos, novel slides stay feed-driven.
+		r.Get("/hero-slides", s.listPublicHeroSlides)
+
+		// Admin: hero-slide management (admin + super_admin).
+		r.Group(func(r chi.Router) {
+			r.Use(s.requireAuth)
+			r.Use(requireRole("admin"))
+			r.Use(s.rateLimit("admin", 120, time.Minute, userKey))
+			r.Get("/admin/hero-slides", s.listAdminHeroSlides)
+			r.Post("/admin/hero-slides", s.createHeroSlide)
+			r.Patch("/admin/hero-slides/{id}", s.patchHeroSlide)
+			r.Delete("/admin/hero-slides/{id}", s.deleteHeroSlide)
+			r.Post("/admin/hero-slides/{id}/move", s.moveHeroSlide)
+		})
+
+		// Super admin only: user listing + role management. No API path
+		// creates a super_admin (see patchUserRole guard rails).
+		r.Group(func(r chi.Router) {
+			r.Use(s.requireAuth)
+			r.Use(requireRole("super_admin"))
+			r.Use(s.rateLimit("admin", 120, time.Minute, userKey))
+			r.Get("/admin/users", s.listAdminUsers)
+			r.Patch("/admin/users/{id}/role", s.patchUserRole)
+		})
+
 		// Coin endpoints (internal/coins), authenticated + rate limited.
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)

@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Newsreader, Plus_Jakarta_Sans } from "next/font/google";
 import type { ReactNode } from "react";
-import { Footer, Header } from "@/components/Header";
+import { AppShell } from "@/components/AppShell";
 import { AuthProvider } from "@/lib/auth";
 import { I18nProvider } from "@/lib/i18n";
 import "./globals.css";
@@ -54,14 +54,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
-      <body className="flex min-h-screen flex-col">
+      <body>
         <I18nProvider>
           <AuthProvider>
-            <Header />
-            <main className="mx-auto w-full max-w-7xl flex-1 px-4 sm:px-6 lg:px-8">
-              {children}
-            </main>
-            <Footer />
+            <AppShell>{children}</AppShell>
           </AuthProvider>
         </I18nProvider>
       </body>

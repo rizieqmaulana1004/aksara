@@ -210,6 +210,51 @@ cek admin.
 `POST /marketplace/contracts/{id}/ratings`,
 `PATCH /author/novels/{slug}/chapters/{number}`.
 
+## Panel admin + hero dinamis (2026-12-13)
+
+Slide promo hero (event, marketplace, promo custom) sekarang **dinamis**:
+dikelola dari panel admin, tersimpan di tabel `hero_slides`
+(migrasi `000005_hero_slides`), bukan hardcode. Slide novel tetap
+feed-driven (3 novel teratas diselang-seling dengan slide promo).
+Homepage mengambil `GET /api/v1/hero-slides` (hanya slide aktif dan
+dalam jendela jadwal `starts_at`/`ends_at`); kalau API mati/kosong,
+fallback ke config `frontend/lib/heroSlides.ts`.
+
+Pembagian kuasa staff:
+
+- **Admin** (`/admin`, `/admin/hero`): CRUD slide hero — buat/edit
+  dwibahasa ID/EN, aktif/nonaktif, jadwal tayang, urutan naik/turun,
+  hapus. Juga batch retainer marketplace.
+- **Super Admin**: semua kuasa admin **plus** manajemen user
+  (`/admin/users`): cari user dan ubah role reader/author/admin.
+  Super admin tidak bisa mengubah role dirinya sendiri, dan role
+  `super_admin` tidak bisa diberikan lewat API (bootstrap saja, di
+  bawah) — jadi tidak ada jalur eskalasi dari dalam aplikasi.
+
+Endpoint: `GET /hero-slides` (publik);
+`GET|POST /admin/hero-slides`, `PATCH|DELETE /admin/hero-slides/{id}`,
+`POST /admin/hero-slides/{id}/move` (admin+);
+`GET /admin/users?q=`, `PATCH /admin/users/{id}/role` (super admin).
+Href CTA divalidasi server: hanya path internal `/…` atau `https://`.
+
+### Bootstrap super admin pertama (Maulana)
+
+Tidak ada akun admin bawaan dan tidak ada kredensial hardcode.
+Daftar akun biasa lewat web, lalu naikkan role-nya sekali lewat SQL
+langsung ke database (Supabase SQL editor / psql):
+
+```sql
+UPDATE users SET role = 'super_admin' WHERE email = 'emailmu@contoh.com';
+```
+
+Logout lalu login lagi — menu **Admin** muncul di sidebar. Dari situ
+super admin bisa mengangkat admin lain lewat `/admin/users` tanpa SQL.
+
+Layout frontend sekarang **sidebar** (desktop): logo, navigasi utama,
+saldo koin + check-in, switch bahasa, toggle tema, dan blok akun di
+bawah; mobile jadi top bar + drawer hamburger. Light mode putih +
+ice blue, dark mode abu grafit + ice blue, flat tanpa gradasi.
+
 ## Verifikasi (benar-benar dijalankan, 2026-12-13)
 
 - Migrasi dari DB kosong di PostgreSQL 16.16 asli: 3 migrasi applied,
@@ -249,6 +294,18 @@ cek admin.
   completed → saldo penerjemah 4), alur editor (job → kontrak → edit
   bab → retainer gagal → payment_failed), rating + profil roles, dan
   halaman /, /marketplace, /marketplace/new, /contracts semua 200.
+- Panel admin + hero dinamis + sidebar (2026-12-13): migrasi 000005
+  up/down/up di PostgreSQL 16 asli, seed utuh 8 user / 7 novel /
+  21 bab + 2 slide promo; `go test -race ./...` PASS semua
+  (34 test app+coins, 6 baru: window jadwal publik, reader/author
+  403 di endpoint admin, CRUD+move slide, validasi href/slug/jadwal,
+  super admin list/promote + guard self-demotion & invalid_role).
+  Frontend `tsc --strict` + `next build` pass. Smoke integrasi:
+  register → SQL bootstrap super_admin → login → buat slide promo
+  via API admin → slide muncul di `GET /hero-slides` publik dan di
+  HTML beranda; reader kena 403; promosi reader→admin 200;
+  self-demotion 400; href `javascript:` 400; halaman /, /admin,
+  /admin/hero, /admin/users, /marketplace, /login semua 200.
 
 ## Belum dikerjakan / belum terverifikasi (jujur)
 
@@ -261,10 +318,10 @@ cek admin.
 - Token frontend masih di `localStorage`; hardening produksi =
   httpOnly-cookie BFF (sudah dicatat sebagai TODO di kode).
 - Belum ada: pembelian koin/payment webhook (provider belum diputuskan),
-  UI admin (termasuk resolusi sengketa marketplace), endpoint
-  pustaka/reading-progress (tabelnya sudah ada), halaman studio penulis
-  di frontend (endpoint author sudah ada), pencarian UI, halaman profil
-  publik di UI (API profil sudah ada).
+  UI resolusi sengketa marketplace (panel admin hero/user sudah ada),
+  endpoint pustaka/reading-progress (tabelnya sudah ada), halaman
+  studio penulis di frontend (endpoint author sudah ada), pencarian
+  UI, halaman profil publik di UI (API profil sudah ada).
 - Flow reader/marketplace di browser sungguhan (klik, scroll, toggle
   bahasa) belum dites visual; yang terverifikasi adalah build, SSR,
   dan API live. Form posting job masih input slug novel manual.
