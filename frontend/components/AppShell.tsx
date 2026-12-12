@@ -21,6 +21,7 @@ import {
   type ReactNode,
 } from "react";
 import { roleLabel } from "@/components/AdminUi";
+import { Logo, LogoMark, LogoWordmark } from "@/components/Logo";
 import { NovelCover } from "@/components/NovelCover";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { isAdminRole, searchNovels } from "@/lib/api";
@@ -379,9 +380,7 @@ function SlimFooter() {
     <footer className="mt-20 border-t border-ice-deep/15 dark:border-white/10">
       <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 px-4 py-8 sm:px-6 lg:px-8">
         <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-          <p className="font-display text-xl font-extrabold tracking-tight">
-            Novelovia<span className="text-ice-deep dark:text-ice-bright">.</span>
-          </p>
+          <Logo markClassName="h-7 w-7" wordmarkClassName="text-xl" />
           <p className="text-sm text-ink/65 dark:text-white/65">{t.footerTagline}</p>
         </div>
         <nav aria-label="Footer" className="flex flex-wrap gap-x-5 gap-y-1 text-sm font-semibold">
@@ -554,15 +553,15 @@ export function AppShell({ children }: { children: ReactNode }) {
               aria-label={sidebarOpen ? t.sidebarHide : t.sidebarShow}
               aria-expanded={sidebarOpen || drawerOpen}
               title={sidebarOpen ? t.sidebarHide : t.sidebarShow}
-              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-ice font-display text-[20px] font-extrabold leading-none text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.97]"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition hover:bg-ice-soft active:scale-[0.97] dark:hover:bg-white/10"
             >
-              N.
+              <LogoMark className="h-8 w-8" />
             </button>
             <Link
               href="/"
-              className="inline-flex min-h-[44px] shrink-0 items-center font-display text-[22px] font-extrabold leading-none tracking-tight"
+              className="inline-flex min-h-[44px] shrink-0 items-center"
             >
-              Novelovia<span className="text-ice-deep dark:text-ice-bright">.</span>
+              <LogoWordmark />
             </Link>
 
             <div className="flex-1" />
@@ -809,9 +808,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             className="aks-drawer-panel absolute inset-y-0 left-0 w-[280px] max-w-[85vw] overflow-y-auto border-r border-ice-deep/15 bg-white text-ink shadow-lift dark:border-white/10 dark:bg-graphite dark:text-white"
           >
             <div className="flex items-center justify-between px-4 pt-4">
-              <span className="font-display text-[22px] font-extrabold leading-none tracking-tight">
-                Novelovia<span className="text-ice-deep dark:text-ice-bright">.</span>
-              </span>
+              <Logo />
               <button
                 ref={closeRef}
                 type="button"

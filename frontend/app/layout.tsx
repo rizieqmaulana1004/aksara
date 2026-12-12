@@ -31,6 +31,16 @@ export const metadata: Metadata = {
   title: "Novelovia — Serial Novels, Worldwide",
   description:
     "Novelovia is an international serial-novel publishing ecosystem for readers and writers in multiple languages.",
+  // Icons come from file conventions: app/icon.svg (favicon),
+  // app/apple-icon.tsx (Apple touch), app/opengraph-image.tsx (OG).
+  openGraph: {
+    title: "Novelovia — Serial Novels, Worldwide",
+    description:
+      "An international serial-novel publishing ecosystem for readers and writers in multiple languages.",
+    siteName: "Novelovia",
+    type: "website",
+  },
+  twitter: { card: "summary_large_image" },
 };
 
 export const viewport: Viewport = {
