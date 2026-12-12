@@ -12,6 +12,7 @@
 
 import {
   mockChapters,
+  mockFilterNovels,
   mockHomeFeed,
   mockNovelBySlug,
   mockNovels,
@@ -23,6 +24,9 @@ import {
 } from "./mock";
 import { SEED_COVER_DATA } from "./covers";
 import { PROMO_SLIDES, type PromoSlide } from "./heroSlides";
+import { MOCK_TAG_FACETS, type NovelTag, type TagFacet } from "./tags";
+
+export type { NovelTag, TagFacet };
 
 export const API_URL = (
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080"
@@ -88,6 +92,8 @@ interface ApiNovel {
   author: ApiAuthor;
   genre: string;
   language: string;
+  country?: string;
+  tags?: { slug: string; facet: string; label_id: string; label_en: string }[];
   synopsis?: string | null;
   cover_url?: string | null;
   status?: string;
@@ -169,6 +175,13 @@ function toNovel(api: ApiNovel): Novel {
     },
     genre,
     language: api.language === "en" ? "en" : "id",
+    country: api.country ?? "ID",
+    tags: (api.tags ?? []).map((t) => ({
+      slug: t.slug,
+      facet: t.facet,
+      labelId: t.label_id,
+      labelEn: t.label_en,
+    })),
     synopsis: api.synopsis ?? "",
     coverUrl:
       api.cover_url && !api.cover_url.startsWith("/covers/")
@@ -388,21 +401,32 @@ export async function authFetch<T>(path: string, init: RequestInit = {}): Promis
 // Public novel reads (server components; mock fallback when API is down)
 // ---------------------------------------------------------------------------
 
+export type NovelSort = "popular" | "updated" | "latest" | "rating";
+
 export interface NovelFilters {
   genre?: Genre;
   language?: Language;
+  status?: "ongoing" | "completed" | "hiatus";
+  /** Country of origin, ISO alpha-2 (e.g. "ID"). */
+  country?: string;
+  /** Facet tag slugs; backend AND semantics (must carry every tag). */
+  tags?: string[];
   /** Free-text search over title/author (backend `q` param). */
   q?: string;
 }
 
 export async function fetchNovels(
-  filters: NovelFilters & { sort?: "popular" | "updated" } = {},
+  filters: NovelFilters & { sort?: NovelSort; limit?: number } = {},
 ): Promise<Novel[]> {
   const params = new URLSearchParams();
   if (filters.language) params.set("language", filters.language);
   if (filters.genre) params.set("genre", filters.genre);
+  if (filters.status) params.set("status", filters.status);
+  if (filters.country) params.set("country", filters.country);
+  if (filters.tags?.length) params.set("tags", filters.tags.join(","));
   if (filters.q?.trim()) params.set("q", filters.q.trim());
   if (filters.sort) params.set("sort", filters.sort);
+  if (filters.limit) params.set("limit", String(filters.limit));
   const qs = params.toString();
   const data = await fetchJson<{ novels: ApiNovel[] }>(
     `/api/v1/novels${qs ? `?${qs}` : ""}`,
@@ -455,7 +479,51 @@ export async function fetchHomeFeed(filters: NovelFilters = {}): Promise<HomeFee
   } catch (err) {
     if (err instanceof ApiError && err.status < 500) throw err;
     console.warn("[aksara] fetchHomeFeed fallback to mock (API unreachable)");
-    return mockHomeFeed(filters.genre, filters.language);
+    return mockHomeFeed(filters);
+  }
+}
+
+/**
+ * Classification taxonomy grouped by facet (GET /api/v1/tags).
+ * Falls back to the built-in catalog when the API is unreachable.
+ */
+export async function fetchTags(): Promise<TagFacet[]> {
+  try {
+    const data = await fetchJson<{
+      facets: {
+        facet: string;
+        tags: { slug: string; facet: string; label_id: string; label_en: string }[];
+      }[];
+    }>("/api/v1/tags", { cache: "no-store" });
+    const facets = (data.facets ?? []).map((f) => ({
+      facet: f.facet,
+      tags: (f.tags ?? []).map((t) => ({
+        slug: t.slug,
+        facet: t.facet,
+        labelId: t.label_id,
+        labelEn: t.label_en,
+      })),
+    }));
+    return facets.length > 0 ? facets : MOCK_TAG_FACETS;
+  } catch {
+    return MOCK_TAG_FACETS;
+  }
+}
+
+/**
+ * Browse grid with classification filters. Live empty stays empty;
+ * only network/5xx failure falls back to filtered mock seed novels.
+ */
+export async function fetchBrowseNovels(
+  filters: NovelFilters & { sort?: NovelSort } = {},
+): Promise<{ novels: Novel[]; source: "api" | "mock" }> {
+  try {
+    const novels = await fetchNovels({ ...filters, limit: 60 });
+    return { novels, source: "api" };
+  } catch (err) {
+    if (err instanceof ApiError && err.status < 500) throw err;
+    console.warn("[aksara] fetchBrowseNovels fallback to mock (API unreachable)");
+    return { novels: mockFilterNovels(filters), source: "mock" };
   }
 }
 

@@ -3,7 +3,8 @@
 // Homepage hero carousel — Aksara's promo space. Rotates featured-novel
 // slides and promo slides (events, marketplace) in one sliding banner.
 // Auto-advance pauses on hover/focus/touch and for prefers-reduced-motion;
-// supports arrows, dots, swipe/drag, and keyboard navigation.
+// supports dots, swipe/drag (touch + desktop mouse), and keyboard
+// navigation. No prev/next arrows by design (Maulana, 2026-12-13).
 
 import Link from "next/link";
 import {
@@ -245,7 +246,7 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
       className="relative mt-7 overflow-hidden rounded-3xl bg-white text-ink shadow-lift ring-1 ring-ice-deep/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-ice dark:bg-graphite dark:text-white dark:ring-white/10"
     >
       <div
-        className="touch-pan-y select-none overflow-hidden"
+        className="cursor-grab touch-pan-y select-none overflow-hidden active:cursor-grabbing"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}
@@ -295,22 +296,6 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
 
       {count > 1 && (
         <>
-          <button
-            type="button"
-            aria-label={t.heroPrev}
-            onClick={goPrev}
-            className="absolute left-3 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-xl font-extrabold text-ice-deep shadow-card ring-1 ring-ice-deep/15 transition hover:bg-ice hover:text-navy-deeper active:scale-95 dark:bg-graphite-surface/90 dark:text-ice-bright dark:ring-white/20 dark:hover:bg-ice dark:hover:text-navy-deeper"
-          >
-            ‹
-          </button>
-          <button
-            type="button"
-            aria-label={t.heroNext}
-            onClick={goNext}
-            className="absolute right-3 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-xl font-extrabold text-ice-deep shadow-card ring-1 ring-ice-deep/15 transition hover:bg-ice hover:text-navy-deeper active:scale-95 dark:bg-graphite-surface/90 dark:text-ice-bright dark:ring-white/20 dark:hover:bg-ice dark:hover:text-navy-deeper"
-          >
-            ›
-          </button>
           <div className="absolute inset-x-0 bottom-3 flex items-center justify-center gap-1">
             {slides.map((slide, i) => (
               <button
@@ -319,7 +304,7 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
                 aria-label={`${t.heroGoToSlide} ${i + 1}`}
                 aria-current={i === index}
                 onClick={() => goTo(i)}
-                className="flex h-10 items-center justify-center px-1.5"
+                className="flex h-10 w-10 items-center justify-center"
               >
                 <span
                   aria-hidden="true"

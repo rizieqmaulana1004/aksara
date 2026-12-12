@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -40,6 +41,8 @@ type novel struct {
 	Author                   authorRef  `json:"author"`
 	Genre                    string     `json:"genre"`
 	Language                 string     `json:"language"`
+	Country                  string     `json:"country"`
+	Tags                     []novelTag `json:"tags"`
 	Synopsis                 string     `json:"synopsis"`
 	CoverURL                 *string    `json:"cover_url"`
 	Status                   string     `json:"status"`
@@ -58,7 +61,14 @@ type novel struct {
 // hardcoded "Bab 3" and not merely the most recently touched row.
 const novelSelect = `
 SELECT n.id::text, n.slug, n.title, u.id::text, u.display_name,
-       n.genre, n.language, n.synopsis, n.cover_url, n.status,
+       n.genre, n.language, n.country,
+       COALESCE((SELECT jsonb_agg(
+                   jsonb_build_object('slug', t.slug, 'facet', t.facet,
+                                      'label_id', t.label_id, 'label_en', t.label_en)
+                   ORDER BY t.sort_order, t.slug)
+                  FROM novel_tags nt JOIN tags t ON t.id = nt.tag_id
+                 WHERE nt.novel_id = n.id), '[]'::jsonb),
+       n.synopsis, n.cover_url, n.status,
        n.reads_count, n.rating_avg::float8, n.created_at, n.updated_at,
        (SELECT COUNT(*) FROM chapters c
          WHERE c.novel_id = n.id AND c.is_published) AS total_chapters,
@@ -73,18 +83,40 @@ SELECT n.id::text, n.slug, n.title, u.id::text, u.display_name,
 
 func scanNovel(row pgx.Row) (novel, error) {
 	var n novel
+	var tagsJSON []byte
 	err := row.Scan(&n.ID, &n.Slug, &n.Title, &n.Author.ID, &n.Author.DisplayName,
-		&n.Genre, &n.Language, &n.Synopsis, &n.CoverURL, &n.Status,
+		&n.Genre, &n.Language, &n.Country, &tagsJSON,
+		&n.Synopsis, &n.CoverURL, &n.Status,
 		&n.ReadsCount, &n.RatingAvg, &n.CreatedAt, &n.UpdatedAt,
 		&n.TotalChapters, &n.LatestChapterNumber, &n.LatestChapterTitle,
 		&n.LatestChapterPublishedAt)
-	return n, err
+	if err != nil {
+		return n, err
+	}
+	n.Tags = []novelTag{}
+	if len(tagsJSON) > 0 {
+		if err := json.Unmarshal(tagsJSON, &n.Tags); err != nil {
+			return n, err
+		}
+	}
+	return n, nil
 }
 
 func (s *server) listNovels(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	language := strings.ToLower(strings.TrimSpace(q.Get("language")))
 	genre := strings.ToLower(strings.TrimSpace(q.Get("genre")))
+	status := strings.ToLower(strings.TrimSpace(q.Get("status")))
+	country := strings.ToUpper(strings.TrimSpace(q.Get("country")))
+	var tagSlugs []string
+	if raw := strings.TrimSpace(q.Get("tags")); raw != "" {
+		slugs, ok := normalizeTagSlugs(strings.Split(raw, ","))
+		if !ok {
+			writeError(w, http.StatusBadRequest, "invalid_query")
+			return
+		}
+		tagSlugs = slugs
+	}
 	sort := q.Get("sort")
 	if sort == "" {
 		sort = "popular"
@@ -109,7 +141,10 @@ func (s *server) listNovels(w http.ResponseWriter, r *http.Request) {
 	}
 	if (language != "" && !languageRe.MatchString(language)) ||
 		(genre != "" && !genres[genre]) ||
-		(sort != "popular" && sort != "updated") || len(search) > 100 {
+		(status != "" && status != "ongoing" && status != "completed" && status != "hiatus") ||
+		(country != "" && !countryRe.MatchString(country)) ||
+		(sort != "popular" && sort != "updated" && sort != "latest" && sort != "rating") ||
+		len(search) > 100 {
 		writeError(w, http.StatusBadRequest, "invalid_query")
 		return
 	}
@@ -126,6 +161,20 @@ func (s *server) listNovels(w http.ResponseWriter, r *http.Request) {
 	if genre != "" {
 		add("n.genre = $%d", genre)
 	}
+	if status != "" {
+		add("n.status = $%d", status)
+	}
+	if country != "" {
+		add("n.country = $%d", country)
+	}
+	// Tag facet filter: AND semantics — a novel must carry every
+	// requested tag. Unknown slugs simply match nothing (clean empty
+	// result, not an error: filter semantics, like a genre with no books).
+	for _, slug := range tagSlugs {
+		add(`EXISTS (SELECT 1 FROM novel_tags nt
+		               JOIN tags t ON t.id = nt.tag_id
+		              WHERE nt.novel_id = n.id AND t.slug = $%d)`, slug)
+	}
 	if search != "" {
 		esc := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(search)
 		pattern := "%" + esc + "%"
@@ -135,8 +184,11 @@ func (s *server) listNovels(w http.ResponseWriter, r *http.Request) {
 			`(n.title ILIKE $%d OR n.synopsis ILIKE $%d OR u.display_name ILIKE $%d)`, i, i, i))
 	}
 	order := "n.reads_count DESC, n.rating_avg DESC, n.updated_at DESC"
-	if sort == "updated" {
+	switch sort {
+	case "updated", "latest":
 		order = "n.updated_at DESC, n.reads_count DESC"
+	case "rating":
+		order = "n.rating_avg DESC, n.reads_count DESC, n.updated_at DESC"
 	}
 	query := novelSelect
 	if len(where) > 0 {
@@ -390,13 +442,15 @@ func slugify(title string) string {
 }
 
 type createNovelBody struct {
-	Title    string  `json:"title"`
-	Slug     string  `json:"slug"`
-	Genre    string  `json:"genre"`
-	Language string  `json:"language"`
-	Synopsis string  `json:"synopsis"`
-	CoverURL *string `json:"cover_url"`
-	Status   string  `json:"status"`
+	Title    string   `json:"title"`
+	Slug     string   `json:"slug"`
+	Genre    string   `json:"genre"`
+	Language string   `json:"language"`
+	Country  string   `json:"country"`
+	Synopsis string   `json:"synopsis"`
+	CoverURL *string  `json:"cover_url"`
+	Status   string   `json:"status"`
+	Tags     []string `json:"tags"`
 }
 
 func (s *server) createNovel(w http.ResponseWriter, r *http.Request) {
@@ -408,6 +462,10 @@ func (s *server) createNovel(w http.ResponseWriter, r *http.Request) {
 	body.Title = strings.TrimSpace(body.Title)
 	body.Genre = strings.ToLower(strings.TrimSpace(body.Genre))
 	body.Language = strings.ToLower(strings.TrimSpace(body.Language))
+	body.Country = strings.ToUpper(strings.TrimSpace(body.Country))
+	if body.Country == "" {
+		body.Country = "ID"
+	}
 	body.Synopsis = strings.TrimSpace(body.Synopsis)
 	if body.Status == "" {
 		body.Status = "ongoing"
@@ -418,6 +476,7 @@ func (s *server) createNovel(w http.ResponseWriter, r *http.Request) {
 	if utf8.RuneCountInString(body.Title) < 1 || utf8.RuneCountInString(body.Title) > 200 ||
 		!slugRe.MatchString(body.Slug) || len(body.Slug) > 100 ||
 		!genres[body.Genre] || !languageRe.MatchString(body.Language) ||
+		!countryRe.MatchString(body.Country) ||
 		utf8.RuneCountInString(body.Synopsis) > 5000 ||
 		(body.Status != "ongoing" && body.Status != "completed" && body.Status != "hiatus") {
 		writeError(w, http.StatusBadRequest, "invalid_body")
@@ -437,17 +496,47 @@ func (s *server) createNovel(w http.ResponseWriter, r *http.Request) {
 			body.CoverURL = &cover
 		}
 	}
-	_, err := s.pool.Exec(r.Context(),
-		`INSERT INTO novels (slug, title, author_id, genre, language, synopsis, cover_url, status)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-		body.Slug, body.Title, u.ID, body.Genre, body.Language,
-		body.Synopsis, body.CoverURL, body.Status)
+	tagSlugs, ok := normalizeTagSlugs(body.Tags)
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	unknown, err := validateTagSlugs(r.Context(), s.pool, tagSlugs)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if len(unknown) > 0 {
+		invalidTagsError(w, unknown)
+		return
+	}
+	tx, err := s.pool.Begin(r.Context())
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer tx.Rollback(r.Context())
+	var novelID string
+	err = tx.QueryRow(r.Context(),
+		`INSERT INTO novels (slug, title, author_id, genre, language, country, synopsis, cover_url, status)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+		 RETURNING id::text`,
+		body.Slug, body.Title, u.ID, body.Genre, body.Language, body.Country,
+		body.Synopsis, body.CoverURL, body.Status).Scan(&novelID)
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 			writeError(w, http.StatusConflict, "slug_taken")
 			return
 		}
+		s.serverError(w, err)
+		return
+	}
+	if err := setNovelTags(r.Context(), tx, novelID, tagSlugs); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := tx.Commit(r.Context()); err != nil {
 		s.serverError(w, err)
 		return
 	}
@@ -525,4 +614,155 @@ func (s *server) createChapter(w http.ResponseWriter, r *http.Request) {
 			`UPDATE novels SET updated_at = now() WHERE id = $1`, novelID)
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"chapter": chapter})
+}
+
+// --- Author novel update --------------------------------------------------
+
+type patchNovelBody struct {
+	Title    *string   `json:"title"`
+	Genre    *string   `json:"genre"`
+	Language *string   `json:"language"`
+	Country  *string   `json:"country"`
+	Synopsis *string   `json:"synopsis"`
+	Status   *string   `json:"status"`
+	Tags     *[]string `json:"tags"`
+}
+
+// patchNovel updates the author's own novel (admins may update any).
+// Only provided fields change; when tags is present it REPLACES the
+// novel's whole tag set (validated against the tags table).
+func (s *server) patchNovel(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	slug := chi.URLParam(r, "slug")
+	var body patchNovelBody
+	if !decodeStrict(w, r, &body, 16384, false) {
+		return
+	}
+	var novelID, authorID string
+	err := s.pool.QueryRow(r.Context(),
+		`SELECT id::text, author_id::text FROM novels WHERE slug = $1`, slug).
+		Scan(&novelID, &authorID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "novel_not_found")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if authorID != u.ID && !isAdmin(u) {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+
+	var sets []string
+	var args []any
+	add := func(col string, val any) {
+		args = append(args, val)
+		sets = append(sets, fmt.Sprintf("%s = $%d", col, len(args)))
+	}
+	invalid := func() { writeError(w, http.StatusBadRequest, "invalid_body") }
+	if body.Title != nil {
+		title := strings.TrimSpace(*body.Title)
+		if utf8.RuneCountInString(title) < 1 || utf8.RuneCountInString(title) > 200 {
+			invalid()
+			return
+		}
+		add("title", title)
+	}
+	if body.Genre != nil {
+		genre := strings.ToLower(strings.TrimSpace(*body.Genre))
+		if !genres[genre] {
+			invalid()
+			return
+		}
+		add("genre", genre)
+	}
+	if body.Language != nil {
+		language := strings.ToLower(strings.TrimSpace(*body.Language))
+		if !languageRe.MatchString(language) {
+			invalid()
+			return
+		}
+		add("language", language)
+	}
+	if body.Country != nil {
+		country := strings.ToUpper(strings.TrimSpace(*body.Country))
+		if !countryRe.MatchString(country) {
+			invalid()
+			return
+		}
+		add("country", country)
+	}
+	if body.Synopsis != nil {
+		synopsis := strings.TrimSpace(*body.Synopsis)
+		if utf8.RuneCountInString(synopsis) > 5000 {
+			invalid()
+			return
+		}
+		add("synopsis", synopsis)
+	}
+	if body.Status != nil {
+		status := strings.ToLower(strings.TrimSpace(*body.Status))
+		if status != "ongoing" && status != "completed" && status != "hiatus" {
+			invalid()
+			return
+		}
+		add("status", status)
+	}
+	var tagSlugs []string
+	if body.Tags != nil {
+		slugs, ok := normalizeTagSlugs(*body.Tags)
+		if !ok {
+			invalid()
+			return
+		}
+		unknown, err := validateTagSlugs(r.Context(), s.pool, slugs)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if len(unknown) > 0 {
+			invalidTagsError(w, unknown)
+			return
+		}
+		tagSlugs = slugs
+	}
+	if len(sets) == 0 && body.Tags == nil {
+		invalid()
+		return
+	}
+
+	tx, err := s.pool.Begin(r.Context())
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer tx.Rollback(r.Context())
+	if len(sets) > 0 {
+		args = append(args, novelID)
+		query := fmt.Sprintf(
+			`UPDATE novels SET %s, updated_at = now() WHERE id = $%d`,
+			strings.Join(sets, ", "), len(args))
+		if _, err := tx.Exec(r.Context(), query, args...); err != nil {
+			s.serverError(w, err)
+			return
+		}
+	}
+	if body.Tags != nil {
+		if err := setNovelTags(r.Context(), tx, novelID, tagSlugs); err != nil {
+			s.serverError(w, err)
+			return
+		}
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	n, err := s.novelBySlug(r, slug)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"novel": n})
 }

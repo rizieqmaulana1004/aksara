@@ -8,6 +8,9 @@
 //   overlay drawer toggled from the same logo button.
 //   Coins/check-in, theme, language, account settings live in the
 //   profile dropdown. Flat ice blue / graphite, no gradients.
+//   Maulana tweaks (2026-12-13): clicking outside the sidebar closes it
+//   (desktop too); search is compact and grouped with bell + avatar on
+//   the right; top-bar left keeps logo toggle + platform name only.
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -391,6 +394,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [checkInMsg, setCheckInMsg] = useState<string | null>(null);
   const [checkingIn, setCheckingIn] = useState(false);
   const logoRef = useRef<HTMLButtonElement>(null);
+  const sidebarRef = useRef<HTMLElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
   const profileRef = useRef<HTMLDivElement>(null);
@@ -420,6 +424,27 @@ export function AppShell({ children }: { children: ReactNode }) {
       setDrawerOpen((open) => !open);
     }
   }
+
+  // Clicking outside the sidebar closes it (desktop too, Maulana
+  // 2026-12-13). Logo toggle is exempt (it handles its own toggle);
+  // persisted state updates to match.
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    function onDown(e: MouseEvent) {
+      if (!window.matchMedia("(min-width: 1024px)").matches) return;
+      const target = e.target as Node;
+      if (sidebarRef.current?.contains(target)) return;
+      if (logoRef.current?.contains(target)) return;
+      setSidebarOpen(false);
+      try {
+        localStorage.setItem(SIDEBAR_KEY, "closed");
+      } catch {
+        // Ignore storage failures.
+      }
+    }
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [sidebarOpen]);
 
   function closeDrawer() {
     setDrawerOpen(false);
@@ -483,6 +508,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="flex">
       {/* Sidebar (desktop): nav only, hideable with width transition */}
       <aside
+        ref={sidebarRef}
         aria-hidden={!sidebarOpen}
         inert={!sidebarOpen}
         className={`sticky top-0 hidden h-screen shrink-0 overflow-hidden bg-white text-ink transition-[width] duration-300 ease-out dark:bg-graphite dark:text-white lg:block ${
@@ -516,19 +542,20 @@ export function AppShell({ children }: { children: ReactNode }) {
               Aksara<span className="text-ice-deep dark:text-ice-bright">.</span>
             </Link>
 
-            {/* Search (desktop/tablet) */}
-            <div className="mx-auto hidden w-full max-w-xl flex-1 px-2 sm:block">
+            <div className="flex-1" />
+
+            {/* Compact search, grouped with bell + avatar on the right */}
+            <div className="hidden w-[220px] shrink-0 md:block">
               <SearchBox />
             </div>
-            <div className="flex-1 sm:hidden" />
 
-            {/* Search toggle (mobile) */}
+            {/* Search toggle (mobile/tablet): expands to a full-width row */}
             <button
               type="button"
               onClick={() => setMobileSearch((v) => !v)}
               aria-label={t.searchLabel}
               aria-expanded={mobileSearch}
-              className={`${iconBtn} sm:hidden`}
+              className={`${iconBtn} md:hidden`}
             >
               <NavIcon path={ICONS.search} />
             </button>
@@ -733,7 +760,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
           {/* Mobile search row */}
           {mobileSearch && (
-            <div className="border-t border-ice-deep/10 px-3 py-2 dark:border-white/10 sm:hidden">
+            <div className="border-t border-ice-deep/10 px-3 py-2 dark:border-white/10 md:hidden">
               <SearchBox autoFocus onDone={() => setMobileSearch(false)} />
             </div>
           )}

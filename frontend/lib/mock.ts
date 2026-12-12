@@ -15,6 +15,9 @@
 // user novels without covers render a flat placeholder (NovelCover).
 
 import { SEED_COVER_DATA } from "./covers";
+import { tagsOf, type NovelTag } from "./tags";
+
+export type { NovelTag };
 
 export type Genre = "romance" | "mystery" | "historical" | "contemporary";
 export type Language = "id" | "en";
@@ -34,6 +37,10 @@ export interface Novel {
   author: Author;
   genre: Genre;
   language: Language;
+  /** Country of origin, ISO 3166-1 alpha-2 (e.g. "ID"). */
+  country: string;
+  /** Bilingual facet tags (mc_type, trope, theme, ...). */
+  tags: NovelTag[];
   synopsis: string;
   /** null = no cover yet; render flat placeholder, not an empty box. */
   coverUrl: string | null;
@@ -98,6 +105,8 @@ const senja: Novel = {
   author: { id: "author-ratna-kumala", displayName: "Ratna Kumala" },
   genre: "historical",
   language: "id",
+  country: "ID",
+  tags: tagsOf(["quiet", "mysterious", "secret-identity", "family", "identity", "port-city", "melancholic", "heartwarming", "open-ending", "third-person", "female-lead", "ordinary", "adult", "age-13", "weekly"]),
   synopsis:
     "Peti surat kuningan dari kapal dagang yang hilang tahun 1954 membuka rahasia keluarga juru arsip pelabuhan.",
   coverUrl: SEED_COVER_DATA["senja-di-pelabuhan-sunda"],
@@ -120,6 +129,8 @@ const nirmala: Novel = {
   author: { id: "author-sekar-larasati", displayName: "Sekar Larasati" },
   genre: "romance",
   language: "id",
+  country: "ID",
+  tags: tagsOf(["gentle", "second-chance", "slow-burn", "love", "loss", "modern-city", "angst", "heartwarming", "happy-ending", "third-person", "female-lead", "ordinary", "adult", "age-13", "weekly"]),
   synopsis:
     "Sepucuk surat yang tak pernah terkirim membuat Nirmala menelusuri kembali janji yang ia buat sepuluh tahun lalu.",
   coverUrl: SEED_COVER_DATA["surat-untuk-nirmala"],
@@ -142,6 +153,8 @@ const arsitek: Novel = {
   author: { id: "author-bagus-pratomo", displayName: "Bagus Pratomo" },
   genre: "contemporary",
   language: "id",
+  country: "ID",
+  tags: tagsOf(["quiet", "warm", "slow-burn", "identity", "love", "modern-city", "cozy", "heartwarming", "open-ending", "third-person", "male-lead", "ordinary", "adult", "age-13", "weekly"]),
   synopsis:
     "Seorang arsitek muda merancang rumah untuk orang yang tak pernah ia temui, di kota yang selalu basah setiap sore.",
   coverUrl: SEED_COVER_DATA["arsitek-hujan"],
@@ -164,6 +177,8 @@ const menara: Novel = {
   author: { id: "author-hendra-wijaya", displayName: "Hendra Wijaya" },
   genre: "mystery",
   language: "id",
+  country: "ID",
+  tags: tagsOf(["perfectionist", "genius", "secret-identity", "justice", "power", "modern-city", "dark", "thrilling", "open-ending", "third-person", "male-lead", "hidden-genius", "adult", "age-16", "weekly"]),
   synopsis:
     "Setiap lantai menara itu menyimpan satu kebohongan, dan penjaga arsipnya baru saja menghilang tanpa jejak.",
   coverUrl: SEED_COVER_DATA["menara-kertas"],
@@ -186,6 +201,8 @@ const gema: Novel = {
   author: { id: "author-tariq-alamsyah", displayName: "Tariq Alamsyah" },
   genre: "historical",
   language: "id",
+  country: "ID",
+  tags: tagsOf(["warm", "second-chance", "family", "identity", "village", "heartwarming", "melancholic", "happy-ending", "third-person", "male-lead", "ordinary", "adult", "age-13", "irregular"]),
   synopsis:
     "Gema dari lembah itu memanggil pulang seorang perantau, bersama dendang lama yang tak pernah selesai dinyanyikan.",
   coverUrl: SEED_COVER_DATA["gema-lembah-anai"],
@@ -208,6 +225,8 @@ const peron: Novel = {
   author: { id: "author-nadia-kartika", displayName: "Nadia Kartika" },
   genre: "romance",
   language: "id",
+  country: "ID",
+  tags: tagsOf(["cheerful", "second-chance", "childhood-friends", "love", "modern-city", "fluffy", "heartwarming", "open-ending", "third-person", "male-lead", "ordinary", "teen", "age-13", "daily"]),
   synopsis:
     "Pertemuan tak terduga di stasiun tua Bandung memaksa Raka memilih antara masa lalu atau tiket keberangkatan.",
   coverUrl: SEED_COVER_DATA["peron-terakhir-pukul-enam"],
@@ -230,6 +249,8 @@ const tinta: Novel = {
   author: { id: "author-dimas-baskoro", displayName: "Dimas Baskoro" },
   genre: "mystery",
   language: "id",
+  country: "ID",
+  tags: tagsOf(["naive", "mysterious", "secret-identity", "power", "identity", "small-town", "dark", "thrilling", "open-ending", "third-person", "male-lead", "hidden-genius", "teen", "age-16", "daily"]),
   synopsis:
     "Setiap kalimat yang ditulis di jurnal kulit tua itu menjadi kenyataan keesokan paginya di kota kecil.",
   coverUrl: SEED_COVER_DATA["tinta-di-tengah-malam"],
@@ -247,10 +268,50 @@ const tinta: Novel = {
 
 export const mockNovels: Novel[] = [senja, nirmala, arsitek, menara, gema, peron, tinta];
 
-export function mockHomeFeed(genre?: Genre, language?: Language): HomeFeed {
+export interface MockNovelFilters {
+  genre?: Genre;
+  language?: Language;
+  status?: "ongoing" | "completed" | "hiatus";
+  country?: string;
+  tags?: string[];
+  sort?: "popular" | "updated" | "latest" | "rating";
+  q?: string;
+}
+
+/** Client-side mirror of backend classification filtering (AND tags). */
+export function mockFilterNovels(filters: MockNovelFilters = {}): Novel[] {
+  const q = filters.q?.trim().toLowerCase();
   const filtered = mockNovels.filter(
-    (n) => (!genre || n.genre === genre) && (!language || n.language === language),
+    (n) =>
+      (!filters.genre || n.genre === filters.genre) &&
+      (!filters.language || n.language === filters.language) &&
+      (!filters.status || n.status === filters.status) &&
+      (!filters.country || n.country === filters.country) &&
+      (!filters.tags?.length ||
+        filters.tags.every((slug) => n.tags.some((t) => t.slug === slug))) &&
+      (!q ||
+        n.title.toLowerCase().includes(q) ||
+        n.author.displayName.toLowerCase().includes(q)),
   );
+  switch (filters.sort) {
+    case "updated":
+    case "latest":
+      return [...filtered].sort(
+        (a, b) =>
+          +new Date(b.latestChapterPublishedAt ?? b.updatedAt) -
+          +new Date(a.latestChapterPublishedAt ?? a.updatedAt),
+      );
+    case "rating":
+      return [...filtered].sort(
+        (a, b) => b.ratingAvg - a.ratingAvg || b.readsCount - a.readsCount,
+      );
+    default:
+      return [...filtered].sort((a, b) => b.readsCount - a.readsCount);
+  }
+}
+
+export function mockHomeFeed(filters: MockNovelFilters = {}): HomeFeed {
+  const filtered = mockFilterNovels(filters);
   const byReads = [...filtered].sort((a, b) => b.readsCount - a.readsCount);
   const byUpdated = [...filtered].sort(
     (a, b) =>
@@ -258,7 +319,8 @@ export function mockHomeFeed(genre?: Genre, language?: Language): HomeFeed {
       +new Date(a.latestChapterPublishedAt ?? a.updatedAt),
   );
   const showContinue =
-    !genre && !language
+    !filters.genre && !filters.language && !filters.status &&
+    !filters.country && !filters.tags?.length
       ? {
           novelSlug: senja.slug,
           novelTitle: senja.title,

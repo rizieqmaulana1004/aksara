@@ -327,3 +327,31 @@ ice blue, dark mode abu grafit + ice blue, flat tanpa gradasi.
   dan API live. Form posting job masih input slug novel manual.
 - Keputusan terbuka Maulana: sumber koin final, harga unlock final,
   provider pembayaran. Default sementara dipakai di konstanta.
+
+## Klasifikasi novel + homepage (2026-12-13)
+
+Migrasi `000006_classification`: kolom `novels.country` (ISO alpha-2,
+default `ID`) + tabel `tags`/`novel_tags`. Tag bilingual
+(`slug` + `label_id` + `label_en`) dalam 11 facet: `mc_type`, `trope`,
+`theme`, `setting`, `mood`, `ending`, `pov`, `mc_power`,
+`target_reader`, `age_rating`, `update_frequency`. Seed: 72 tag,
+103 penugasan ke 7 novel seed (country ID), idempoten.
+
+- `GET /api/v1/tags` — taksonomi tergrup per facet.
+- `GET /api/v1/novels` — filter `genre`, `status`, `country`,
+  `language`, `tags` (slug koma, semantik AND), `q`, sort
+  `popular|updated|latest|rating`. Slug tag tak dikenal (format valid)
+  → hasil kosong bersih; format salah → 400. Respons novel menyertakan
+  `country` + `tags[]`.
+- Penulis: `POST /author/novels` menerima `country` + `tags`;
+  `PATCH /author/novels/{slug}` mengubah metadata dan mengganti set tag
+  (divalidasi ke tabel tags, slug tak dikenal → 400 `unknown_tags`).
+  Novel terjemahan marketplace menyalin country + tag novel asli.
+  Belum ada UI studio/tag-picker penulis — API siap, UI menyusul.
+- Frontend: satu filter bar rapi di homepage (tombol Filter + badge
+  jumlah aktif + sort; panel popover desktop / bottom sheet mobile;
+  pill aktif bisa dilepas; state di URL query). Homepage diperkaya:
+  Sedang Populer, Pilihan Editor, Novel Tamat Pilihan, Rating
+  Tertinggi, Jelajahi Genre, Peringkat 10 Teratas, Baru Diperbarui,
+  band CTA marketplace. **Tidak ada Lanjut Baca di homepage** —
+  posisi baca terakhir nanti hidup di fitur Library.

@@ -892,11 +892,11 @@ func (s *server) acceptBid(w http.ResponseWriter, r *http.Request) {
 			translatedNovelID = existingID
 		case errors.Is(err, sql.ErrNoRows):
 			slug := j.Novel.Slug + "-" + *j.TargetLanguage
-			var genre, synopsis string
+			var genre, synopsis, country string
 			var coverURL sql.NullString
 			if err := tx.QueryRowContext(ctx,
-				`SELECT genre, synopsis, cover_url FROM novels WHERE id = $1`,
-				j.Novel.ID).Scan(&genre, &synopsis, &coverURL); err != nil {
+				`SELECT genre, synopsis, cover_url, country FROM novels WHERE id = $1`,
+				j.Novel.ID).Scan(&genre, &synopsis, &coverURL, &country); err != nil {
 				s.serverError(w, err)
 				return
 			}
@@ -907,13 +907,22 @@ func (s *server) acceptBid(w http.ResponseWriter, r *http.Request) {
 				}
 				var id string
 				err = tx.QueryRowContext(ctx,
-					`INSERT INTO novels (slug, title, author_id, genre, language,
+					`INSERT INTO novels (slug, title, author_id, genre, language, country,
 					   synopsis, cover_url, status, original_novel_id)
-					 VALUES ($1,$2,$3,$4,$5,$6,$7,'ongoing',$8) RETURNING id::text`,
+					 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'ongoing',$9) RETURNING id::text`,
 					candidate, j.Novel.Title, j.Writer.ID, genre,
-					*j.TargetLanguage, synopsis, coverURL, j.Novel.ID).Scan(&id)
+					*j.TargetLanguage, country, synopsis, coverURL, j.Novel.ID).Scan(&id)
 				if err == nil {
 					translatedNovelID = id
+					// Classification carries over to the translation.
+					if _, err := tx.ExecContext(ctx,
+						`INSERT INTO novel_tags (novel_id, tag_id)
+						 SELECT $1, tag_id FROM novel_tags WHERE novel_id = $2
+						 ON CONFLICT (novel_id, tag_id) DO NOTHING`,
+						id, j.Novel.ID); err != nil {
+						s.serverError(w, err)
+						return
+					}
 					break
 				}
 				if attempt > 20 {

@@ -1,25 +1,80 @@
+import type { BrowseFilters } from "@/components/FilterBar";
 import { HomeClient } from "@/components/HomeClient";
-import { fetchHeroSlides, fetchHomeFeed } from "@/lib/api";
+import type { NovelSort } from "@/lib/api";
+import { fetchBrowseNovels, fetchHeroSlides, fetchHomeFeed, fetchTags } from "@/lib/api";
 import { GENRES, type Genre, type Language } from "@/lib/mock";
 
-// Always re-query the API per request (filters come from searchParams);
-// fetchHomeFeed falls back to mock data and fetchHeroSlides to the
-// built-in PROMO_SLIDES when the API is unreachable, so this page also
+// Always re-query the API per request (classification filters come from
+// searchParams, so filtered views are shareable URLs). Every fetch falls
+// back to mock data when the API is unreachable, so this page also
 // builds/renders with no backend running.
 export const dynamic = "force-dynamic";
 
 interface HomePageProps {
-  searchParams: Promise<{ genre?: string; language?: string }>;
+  searchParams: Promise<{
+    genre?: string;
+    language?: string;
+    status?: string;
+    country?: string;
+    tags?: string;
+    sort?: string;
+  }>;
+}
+
+function parseFilters(params: Awaited<HomePageProps["searchParams"]>): BrowseFilters {
+  // NOTE: do not spread EMPTY_FILTERS here — FilterBar is a client
+  // component, so its exports are client references on the server and
+  // spreading one yields {} (sort undefined => homepage stuck filtering).
+  const filters: BrowseFilters = { tags: [], sort: "popular" };
+  if (GENRES.includes(params.genre as Genre)) filters.genre = params.genre as Genre;
+  if (params.language === "id" || params.language === "en") {
+    filters.language = params.language as Language;
+  }
+  if (
+    params.status === "ongoing" ||
+    params.status === "completed" ||
+    params.status === "hiatus"
+  ) {
+    filters.status = params.status;
+  }
+  if (params.country && /^[A-Za-z]{2}$/.test(params.country)) {
+    filters.country = params.country.toUpperCase();
+  }
+  if (params.tags) {
+    filters.tags = params.tags
+      .split(",")
+      .map((s) => s.trim().toLowerCase())
+      .filter((s) => /^[a-z0-9]+(-[a-z0-9]+)*$/.test(s))
+      .slice(0, 30);
+  }
+  if (
+    params.sort === "popular" ||
+    params.sort === "latest" ||
+    params.sort === "rating" ||
+    params.sort === "updated"
+  ) {
+    filters.sort = params.sort as NovelSort;
+  }
+  return filters;
 }
 
 export default async function HomePage({ searchParams }: HomePageProps) {
-  const params = await searchParams;
-  const genre = GENRES.includes(params.genre as Genre) ? (params.genre as Genre) : undefined;
-  const language: Language | undefined =
-    params.language === "id" || params.language === "en" ? params.language : undefined;
-  const [feed, promoSlides] = await Promise.all([
-    fetchHomeFeed({ genre, language }),
+  const filters = parseFilters(await searchParams);
+  const [feed, browse, catalog, facets, promoSlides] = await Promise.all([
+    fetchHomeFeed(),
+    fetchBrowseNovels(filters),
+    fetchBrowseNovels({ sort: "popular" }),
+    fetchTags(),
     fetchHeroSlides(),
   ]);
-  return <HomeClient feed={feed} genre={genre} language={language} promoSlides={promoSlides} />;
+  return (
+    <HomeClient
+      feed={feed}
+      browse={browse.novels}
+      catalog={catalog.novels}
+      filters={filters}
+      facets={facets}
+      promoSlides={promoSlides}
+    />
+  );
 }

@@ -81,6 +81,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 
 		// Public catalogue reads (metadata only, never chapter bodies).
 		r.Get("/novels", s.listNovels)
+		r.Get("/tags", s.listTags)
 		r.Get("/novels/{slug}", s.getNovel)
 		r.Get("/novels/{slug}/chapters", s.listChapters)
 
@@ -94,6 +95,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Use(requireRole("author", "admin"))
 			r.Use(s.rateLimit("author", 60, time.Minute, userKey))
 			r.Post("/author/novels", s.createNovel)
+			r.Patch("/author/novels/{slug}", s.patchNovel)
 			r.Post("/author/novels/{slug}/chapters", s.createChapter)
 		})
 

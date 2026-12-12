@@ -3,7 +3,30 @@
 import Link from "next/link";
 import { NovelCover } from "@/components/NovelCover";
 import type { NovelDetail } from "@/lib/api";
-import { formatCount, genreLabel, relativeTime, useI18n } from "@/lib/i18n";
+import { formatCount, genreLabel, relativeTime, useI18n, type Dict } from "@/lib/i18n";
+import { FACET_ORDER, tagLabel } from "@/lib/tags";
+
+const FACET_LABEL_KEY: Record<string, keyof Dict> = {
+  mc_type: "facetMcType",
+  trope: "facetTrope",
+  theme: "facetTheme",
+  setting: "facetSetting",
+  mood: "facetMood",
+  ending: "facetEnding",
+  pov: "facetPov",
+  mc_power: "facetMcPower",
+  target_reader: "facetTargetReader",
+  age_rating: "facetAgeRating",
+  update_frequency: "facetUpdateFrequency",
+};
+
+function countryName(code: string, lang: "id" | "en"): string {
+  try {
+    return new Intl.DisplayNames([lang], { type: "region" }).of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
 
 export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
   const { t, lang } = useI18n();
@@ -55,6 +78,9 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
               </span>
               <span className="rounded-full bg-ice-soft dark:bg-white/10 px-2.5 py-1 ring-1 ring-ice-deep/20 dark:ring-white/25">
                 {novel.language.toUpperCase()}
+              </span>
+              <span className="rounded-full bg-ice-soft dark:bg-white/10 px-2.5 py-1 ring-1 ring-ice-deep/20 dark:ring-white/25">
+                {countryName(novel.country, lang)}
               </span>
               <span
                 className={`rounded-full px-2.5 py-1 ring-1 ${
@@ -135,6 +161,38 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
         />
         <p className="mt-4 font-reader text-[19px] leading-[1.85] text-ink/90 dark:text-white/90">{novel.synopsis}</p>
       </section>
+
+      {/* Classification: facet tags grouped, tidy rows */}
+      {novel.tags.length > 0 && (
+        <section aria-label={t.classification} className="mt-12 max-w-3xl">
+          <h2 className="aks-section-title">{t.classification}</h2>
+          <span aria-hidden="true" className="mt-3 block h-1 w-14 rounded-full bg-ice" />
+          <dl className="mt-5 space-y-3.5">
+            {FACET_ORDER.map((facet) => {
+              const tags = novel.tags.filter((tag) => tag.facet === facet);
+              if (tags.length === 0) return null;
+              return (
+                <div key={facet} className="flex flex-wrap items-baseline gap-x-4 gap-y-2">
+                  <dt className="w-40 shrink-0 text-[11px] font-extrabold uppercase tracking-[0.18em] text-ink/50 dark:text-white/50">
+                    {FACET_LABEL_KEY[facet] ? String(t[FACET_LABEL_KEY[facet]]) : facet}
+                  </dt>
+                  <dd className="flex flex-wrap gap-1.5">
+                    {tags.map((tag) => (
+                      <Link
+                        key={tag.slug}
+                        href={`/?tags=${tag.slug}`}
+                        className="inline-flex min-h-[36px] items-center rounded-full bg-ice-soft px-3 text-[13px] font-bold text-ice-deep ring-1 ring-ice/30 transition hover:bg-ice/25 active:scale-[0.97] dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/25 dark:hover:bg-ice/25"
+                      >
+                        {tagLabel(tag, lang)}
+                      </Link>
+                    ))}
+                  </dd>
+                </div>
+              );
+            })}
+          </dl>
+        </section>
+      )}
 
       {/* Chapter list */}
       <section aria-label={t.chapterList} className="mt-12">
