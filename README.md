@@ -1,6 +1,6 @@
-# Aksara — Fase 1 + Fase 2 (inti baca/tulis + marketplace penerjemah/editor)
+# Novelovia — Fase 1 + Fase 2 (inti baca/tulis + marketplace penerjemah/editor)
 
-Aksara adalah platform novel berseri **internasional** yang dirancang sebagai
+Novelovia adalah platform novel berseri **internasional** yang dirancang sebagai
 ekosistem penerbitan: pembaca, penulis, penerjemah, editor, penerbit,
 animator/short drama, dan narator audiobook bertemu dan bertransaksi di
 dalam satu platform (visi lengkap: `../aksara-vision.md`).
@@ -13,6 +13,16 @@ penerbit/adaptasi/audiobook adalah fase berikutnya.
 
 Prioritas yang dipegang sejak awal: **robustness di atas kesederhanaan**,
 anti-scrape, anti-nuyul koin, dan tidak pernah percaya frontend.
+
+> **Rebrand (2026-12-13):** platform ini sebelumnya bernama **Aksara**,
+> sekarang **Novelovia**. Migrasi `000009_rebrand_novelovia` menulis ulang
+> copy seed lama di database yang sudah ada (hero promo, user platform,
+> email penulis dummy). Nama folder repo, nama container/volume/database
+> docker-compose, dan path historis (`aksara-seed`, `aksara-coin`,
+> `aksara-vision.md`) sengaja tidak diganti supaya data lokal tidak
+> ter-orphan. Issuer JWT ikut berganti, jadi sesi lama perlu login ulang
+> sekali; preferensi tema/bahasa/sidebar dan token di localStorage
+> dibaca dari kunci lama sebagai fallback lalu dimigrasikan.
 
 ## Struktur
 
@@ -118,7 +128,7 @@ docker-compose adalah default dev lokal berlabel jelas — ganti lewat
   terbaru asli, filter genre/bahasa, fallback mock kalau API mati),
   detail novel + daftar bab dengan badge kunci, reader dengan heartbeat
   + scroll tracking + panel unlock/check-in, login/register, toggle UI
-  EN/ID. Tampilan navy/oranye Aksara, cover gradient placeholder.
+  EN/ID. Tampilan navy/oranye Novelovia, cover gradient placeholder.
 - **Keamanan lain**: rate limit per-IP/per-user di endpoint auth, koin,
   dan konten bab; CORS allowlist persis; security headers; batas ukuran
   body; validasi server-side; pesan error generik.

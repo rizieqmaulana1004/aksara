@@ -1,4 +1,4 @@
--- 000004_marketplace.up.sql — Aksara Fase 2: translator + editor marketplace.
+-- 000004_marketplace.up.sql — Novelovia Fase 2: translator + editor marketplace.
 --
 -- Design notes:
 --   * All marketplace money is coins on the existing ledger. Escrow is NOT
@@ -27,8 +27,8 @@ CREATE UNIQUE INDEX idx_novels_one_translation_per_language
 --    Fixed UUID so code can reference it without a lookup. Seed counts in
 --    Fase 1 docs (7 users) refer to seed authors; this row makes 8 total.
 INSERT INTO users (id, display_name, email, password_hash, role, preferred_language)
-VALUES ('00000000-0000-4000-8000-000000000001', 'Aksara Platform',
-        'platform@aksara.system', NULL, 'admin', 'en')
+VALUES ('00000000-0000-4000-8000-000000000001', 'Novelovia Platform',
+        'platform@novelovia.system', NULL, 'admin', 'en')
 ON CONFLICT (id) DO NOTHING;
 
 -- 3. New ledger kinds for marketplace money movement.

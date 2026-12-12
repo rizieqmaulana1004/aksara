@@ -1,6 +1,6 @@
 // frontend/lib/heroSlides.ts — Promo slides for the homepage hero carousel.
 //
-// The hero is Aksara's promo space: featured novels, events, and platform
+// The hero is Novelovia's promo space: featured novels, events, and platform
 // promos rotate in one sliding banner. Novel slides are built from the
 // live feed in HomeClient; promo slides are defined here so they are easy
 // to add, reorder, or replace later (e.g. when an admin panel manages
@@ -30,8 +30,8 @@ export const PROMO_SLIDES: PromoSlide[] = [
     id: "event-lomba-menulis",
     kicker: { id: "Event", en: "Event" },
     title: {
-      id: "Lomba Menulis Aksara",
-      en: "The Aksara Writing Contest",
+      id: "Lomba Menulis Novelovia",
+      en: "The Novelovia Writing Contest",
     },
     body: {
       id: "Tulis novel berserimu, menangkan koin dan kesempatan diterjemahkan untuk pembaca global. Bab pertama gratis untuk semua peserta.",
@@ -52,8 +52,8 @@ export const PROMO_SLIDES: PromoSlide[] = [
       en: "Take Your Novel Global",
     },
     body: {
-      id: "Cari penerjemah dan editor profesional langsung di Aksara — bayar per 1.000 kata, bagi hasil, atau lelang. Semua diamankan escrow koin.",
-      en: "Hire professional translators and editors right inside Aksara — pay per 1,000 words, share revenue, or run an auction. All secured by coin escrow.",
+      id: "Cari penerjemah dan editor profesional langsung di Novelovia — bayar per 1.000 kata, bagi hasil, atau lelang. Semua diamankan escrow koin.",
+      en: "Hire professional translators and editors right inside Novelovia — pay per 1,000 words, share revenue, or run an auction. All secured by coin escrow.",
     },
     ctaLabel: { id: "Buka Marketplace", en: "Open Marketplace" },
     ctaHref: "/marketplace",

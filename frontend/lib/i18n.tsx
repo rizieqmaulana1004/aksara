@@ -16,7 +16,8 @@ import type { Genre, Language } from "./mock";
 
 export type UiLanguage = Language;
 
-const STORAGE_KEY = "aksara_ui_language";
+const STORAGE_KEY = "novelovia_ui_language";
+const LEGACY_STORAGE_KEY = "aksara_ui_language"; // pre-rebrand fallback
 
 const id = {
   navLabel: "Navigasi utama",
@@ -116,8 +117,8 @@ const id = {
   notFoundBody: "Novel yang kamu cari tidak ada atau sudah dipindahkan.",
   backHome: "Kembali ke Beranda",
   // Auth
-  loginTitle: "Masuk ke Aksara",
-  registerTitle: "Buat Akun Aksara",
+  loginTitle: "Masuk ke Novelovia",
+  registerTitle: "Buat Akun Novelovia",
   displayName: "Nama tampilan",
   email: "Email",
   password: "Kata sandi",
@@ -299,7 +300,7 @@ const id = {
   ctConfirmComplete:
     "Selesaikan kontrak ini? Escrow yang tersisa akan diselesaikan sesuai ketentuan.",
   ctConfirmCancel: "Batalkan kontrak ini? Escrow yang belum cair akan dikembalikan.",
-  ctConfirmDispute: "Ajukan sengketa? Tim Aksara akan meninjau kontrak ini.",
+  ctConfirmDispute: "Ajukan sengketa? Tim Novelovia akan meninjau kontrak ini.",
   ctRateTitle: "Beri Rating",
   ctRateComment: "Komentar (opsional)",
   ctRateSubmit: "Kirim Rating",
@@ -325,7 +326,7 @@ const id = {
   roleAdmin: "Admin",
   roleSuperAdmin: "Super Admin",
   adminTitle: "Panel Admin",
-  adminSubtitle: "Kelola slide hero beranda dan peran pengguna Aksara.",
+  adminSubtitle: "Kelola slide hero beranda dan peran pengguna Novelovia.",
   adminYourRole: "Peran kamu",
   adminHeroCardTitle: "Slide Hero",
   adminHeroCardBody:
@@ -338,7 +339,7 @@ const id = {
   adminLoading: "Memuat panel admin…",
   adminForbiddenTitle: "Akses ditolak",
   adminForbiddenBody:
-    "Halaman ini khusus admin Aksara. Masuk dengan akun admin, atau kembali ke beranda.",
+    "Halaman ini khusus admin Novelovia. Masuk dengan akun admin, atau kembali ke beranda.",
   adminHeroTitle: "Slide Hero Beranda",
   adminHeroSubtitle:
     "Slide aktif yang sedang dalam jadwal tayang akan tampil di carousel beranda, diselingi novel pilihan. Kalau belum ada slide aktif, beranda memakai slide bawaan.",
@@ -416,7 +417,7 @@ const id = {
   studioRoleWriterDesc: "Tulis novel berseri dan kelola bab-babnya.",
   studioRoleEditorDesc: "Edit bab penulis lain selama kontrak aktif.",
   studioRoleTranslatorDesc: "Terjemahkan novel ke bahasa lain untuk audiens global.",
-  studioRoleVoiceDesc: "Isi suara audiobook dari novel penulis Aksara.",
+  studioRoleVoiceDesc: "Isi suara audiobook dari novel penulis Novelovia.",
   studioActive: "Aktif",
   studioInactive: "Belum aktif",
   studioActivate: "Aktifkan",
@@ -466,7 +467,7 @@ const id = {
   studioSynopsisPlaceholder: "Ceritakan premis novelmu dalam beberapa kalimat…",
   studioGenre: "Genre",
   studioCoverUrl: "URL sampul",
-  studioCoverUrlHint: "Opsional. Kosongkan untuk sampul bawaan Aksara.",
+  studioCoverUrlHint: "Opsional. Kosongkan untuk sampul bawaan Novelovia.",
   studioTagsTitle: "Klasifikasi",
   studioTagsHint: "Pilih tag yang cocok supaya pembaca mudah menemukan novelmu. Buka tiap kelompok untuk memilih.",
   studioTagsSelected: "{count} tag dipilih",
@@ -600,7 +601,7 @@ const id = {
   lastRead: "Terakhir dibaca",
   // Illustrator studio
   studioRoleIllustrator: "Ilustrator",
-  studioRoleIllustratorDesc: "Buat cover novel untuk penulis Aksara lewat lowongan dan tawaran.",
+  studioRoleIllustratorDesc: "Buat cover novel untuk penulis Novelovia lewat lowongan dan tawaran.",
   studioOpenIllustrator: "Studio Ilustrator",
   illTitle: "Studio Ilustrator",
   illSubtitle: "Portofolio, lowongan cover, tawaran, dan kontrak cover kamu — sebagai ilustrator maupun penulis yang memesan cover.",
@@ -765,8 +766,8 @@ const en: Dict = {
   notFoundTitle: "Novel not found",
   notFoundBody: "The novel you are looking for does not exist or has moved.",
   backHome: "Back to Home",
-  loginTitle: "Log in to Aksara",
-  registerTitle: "Create your Aksara account",
+  loginTitle: "Log in to Novelovia",
+  registerTitle: "Create your Novelovia account",
   displayName: "Display name",
   email: "Email",
   password: "Password",
@@ -946,7 +947,7 @@ const en: Dict = {
   ctConfirmComplete:
     "Complete this contract? Remaining escrow will be settled per the terms.",
   ctConfirmCancel: "Cancel this contract? Unreleased escrow will be refunded.",
-  ctConfirmDispute: "Open a dispute? The Aksara team will review this contract.",
+  ctConfirmDispute: "Open a dispute? The Novelovia team will review this contract.",
   ctRateTitle: "Leave a Rating",
   ctRateComment: "Comment (optional)",
   ctRateSubmit: "Submit Rating",
@@ -972,7 +973,7 @@ const en: Dict = {
   roleAdmin: "Admin",
   roleSuperAdmin: "Super Admin",
   adminTitle: "Admin Panel",
-  adminSubtitle: "Manage the homepage hero slides and Aksara user roles.",
+  adminSubtitle: "Manage the homepage hero slides and Novelovia user roles.",
   adminYourRole: "Your role",
   adminHeroCardTitle: "Hero Slides",
   adminHeroCardBody:
@@ -985,7 +986,7 @@ const en: Dict = {
   adminLoading: "Loading the admin panel…",
   adminForbiddenTitle: "Access denied",
   adminForbiddenBody:
-    "This page is for Aksara admins only. Log in with an admin account, or head back home.",
+    "This page is for Novelovia admins only. Log in with an admin account, or head back home.",
   adminHeroTitle: "Homepage Hero Slides",
   adminHeroSubtitle:
     "Active slides within their schedule appear in the homepage carousel, interleaved with featured novels. With no active slides, the homepage uses the built-in default slides.",
@@ -1063,7 +1064,7 @@ const en: Dict = {
   studioRoleWriterDesc: "Write serial novels and manage their chapters.",
   studioRoleEditorDesc: "Edit other writers' chapters while a contract is active.",
   studioRoleTranslatorDesc: "Translate novels into other languages for a global audience.",
-  studioRoleVoiceDesc: "Narrate audiobooks of Aksara writers' novels.",
+  studioRoleVoiceDesc: "Narrate audiobooks of Novelovia writers' novels.",
   studioActive: "Active",
   studioInactive: "Not active yet",
   studioActivate: "Activate",
@@ -1113,7 +1114,7 @@ const en: Dict = {
   studioSynopsisPlaceholder: "Describe your novel's premise in a few sentences…",
   studioGenre: "Genre",
   studioCoverUrl: "Cover URL",
-  studioCoverUrlHint: "Optional. Leave empty for the default Aksara cover.",
+  studioCoverUrlHint: "Optional. Leave empty for the default Novelovia cover.",
   studioTagsTitle: "Classification",
   studioTagsHint: "Pick fitting tags so readers can find your novel. Open each group to choose.",
   studioTagsSelected: "{count} tags selected",
@@ -1247,7 +1248,7 @@ const en: Dict = {
   lastRead: "Last read",
   // Illustrator studio
   studioRoleIllustrator: "Illustrator",
-  studioRoleIllustratorDesc: "Create novel covers for Aksara writers through jobs and bids.",
+  studioRoleIllustratorDesc: "Create novel covers for Novelovia writers through jobs and bids.",
   studioOpenIllustrator: "Illustrator Studio",
   illTitle: "Illustrator Studio",
   illSubtitle: "Your portfolio, cover jobs, bids, and cover contracts — as an illustrator and as a writer ordering a cover.",
@@ -1345,7 +1346,9 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     try {
-      const stored = window.localStorage.getItem(STORAGE_KEY);
+      const stored =
+        window.localStorage.getItem(STORAGE_KEY) ??
+        window.localStorage.getItem(LEGACY_STORAGE_KEY);
       if (stored === "en" || stored === "id") setLangState(stored);
     } catch {
       // storage unavailable — keep default ID
@@ -1356,6 +1359,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     setLangState(next);
     try {
       window.localStorage.setItem(STORAGE_KEY, next);
+      window.localStorage.removeItem(LEGACY_STORAGE_KEY);
       document.cookie = `${STORAGE_KEY}=${next}; path=/; max-age=${60 * 60 * 24 * 365}; SameSite=Lax`;
       document.documentElement.lang = next;
     } catch {

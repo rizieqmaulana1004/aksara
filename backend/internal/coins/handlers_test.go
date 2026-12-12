@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"aksara/backend/internal/coins"
+	"novelovia/backend/internal/coins"
 )
 
 func TestMinReadDuration(t *testing.T) {

@@ -1,6 +1,6 @@
-# Aksara Backend — Fase 1 + Fase 2
+# Novelovia Backend — Fase 1 + Fase 2
 
-Go (chi/v5) + PostgreSQL 16 API for the Aksara international serial-novel
+Go (chi/v5) + PostgreSQL 16 API for the Novelovia international serial-novel
 platform. Priorities: robustness, anti-scrape, anti-coin-farming.
 
 ## Run locally
@@ -89,7 +89,7 @@ Integration tests need a real PostgreSQL and are gated on
 package uses its own schema so packages can run in parallel on one DB):
 
 ```bash
-TEST_DATABASE_URL='postgres://aksara:aksara-local-dev-only@localhost:5432/aksara_test?sslmode=disable' \
+TEST_DATABASE_URL='postgres://novelovia:aksara-local-dev-only@localhost:5432/aksara_test?sslmode=disable' \
   go test -race -count=1 ./...
 ```
 

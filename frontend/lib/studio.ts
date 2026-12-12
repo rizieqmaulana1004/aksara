@@ -323,7 +323,7 @@ interface ApiAudiobookProject {
 // ---------------------------------------------------------------------------
 
 function toPerson(api: ApiPerson | undefined): PersonRef {
-  return { id: api?.id ?? "", displayName: api?.display_name ?? "Aksara" };
+  return { id: api?.id ?? "", displayName: api?.display_name ?? "Novelovia" };
 }
 
 function toNovelRef(api: ApiNovelRef): NovelRef {

@@ -1,4 +1,4 @@
-// Package app is the Aksara Fase 1 HTTP API: auth (JWT access + rotating
+// Package app is the Novelovia Fase 1 HTTP API: auth (JWT access + rotating
 // refresh tokens), public novel reads, anti-scrape chapter content
 // (paragraph chunks, no-store, locked chapters leak nothing), author
 // writes, and the coin endpoints from internal/coins.
@@ -24,8 +24,8 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"aksara/backend/internal/coins"
-	"aksara/backend/internal/config"
+	"novelovia/backend/internal/coins"
+	"novelovia/backend/internal/config"
 )
 
 type server struct {
@@ -249,7 +249,7 @@ func writeError(w http.ResponseWriter, status int, code string) {
 
 func (s *server) serverError(w http.ResponseWriter, err error) {
 	// Log the detail server-side; the client only ever sees "internal".
-	log.Printf("aksara: internal error: %v", err)
+	log.Printf("novelovia: internal error: %v", err)
 	writeError(w, http.StatusInternalServerError, "internal")
 }
 

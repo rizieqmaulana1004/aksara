@@ -8,7 +8,7 @@ import { I18nProvider } from "@/lib/i18n";
 import { LibraryProvider } from "@/lib/library";
 import "./globals.css";
 
-// Aksara type system (Maulana, 2026-12-13): Plus Jakarta Sans for UI and
+// Novelovia type system (Maulana, 2026-12-13): Plus Jakarta Sans for UI and
 // headings — modern, clean, restrained — and Newsreader, a contemporary
 // serif, for the reading column. next/font self-hosts them at build time;
 // CSS stacks in tailwind.config remain as graceful fallbacks.
@@ -28,9 +28,9 @@ const reader = Newsreader({
 });
 
 export const metadata: Metadata = {
-  title: "Aksara — Serial Novels, Worldwide",
+  title: "Novelovia — Serial Novels, Worldwide",
   description:
-    "Aksara is an international serial-novel publishing ecosystem for readers and writers in multiple languages.",
+    "Novelovia is an international serial-novel publishing ecosystem for readers and writers in multiple languages.",
 };
 
 export const viewport: Viewport = {
@@ -44,7 +44,7 @@ export const viewport: Viewport = {
 
 // Runs before first paint: apply the saved theme (or the OS preference)
 // so there is no flash of the wrong mode. Keep in sync with ThemeToggle.
-const themeInitScript = `(function(){try{var t=localStorage.getItem("aksara-theme");if(t==="dark"||(!t&&window.matchMedia("(prefers-color-scheme: dark)").matches)){document.documentElement.classList.add("dark");}}catch(e){}})();`;
+const themeInitScript = `(function(){try{var t=localStorage.getItem("novelovia-theme")||localStorage.getItem("aksara-theme");if(t==="dark"||(!t&&window.matchMedia("(prefers-color-scheme: dark)").matches)){document.documentElement.classList.add("dark");}}catch(e){}})();`;
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

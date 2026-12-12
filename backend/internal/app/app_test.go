@@ -1,7 +1,7 @@
 package app_test
 
 // Integration tests against real PostgreSQL (TEST_DATABASE_URL). They run
-// in a dedicated schema (aksara_app_test) so `go test ./...` can run this
+// in a dedicated schema (novelovia_app_test) so `go test ./...` can run this
 // package in parallel with internal/coins against the same database.
 // Without TEST_DATABASE_URL they skip with a clear message.
 
@@ -25,9 +25,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	_ "github.com/jackc/pgx/v5/stdlib"
 
-	"aksara/backend/internal/app"
-	"aksara/backend/internal/config"
-	"aksara/backend/internal/migrate"
+	"novelovia/backend/internal/app"
+	"novelovia/backend/internal/config"
+	"novelovia/backend/internal/migrate"
 )
 
 var (
@@ -53,8 +53,8 @@ func setup(t *testing.T) {
 			return
 		}
 		if _, err := boot.Exec(ctx,
-			`DROP SCHEMA IF EXISTS aksara_app_test CASCADE;
-			 CREATE SCHEMA aksara_app_test`); err != nil {
+			`DROP SCHEMA IF EXISTS novelovia_app_test CASCADE;
+			 CREATE SCHEMA novelovia_app_test`); err != nil {
 			testSkip = fmt.Sprintf("reset test schema: %v", err)
 			boot.Close()
 			return
@@ -67,7 +67,7 @@ func setup(t *testing.T) {
 			return
 		}
 		q := parsed.Query()
-		q.Set("search_path", "aksara_app_test,public")
+		q.Set("search_path", "novelovia_app_test,public")
 		parsed.RawQuery = q.Encode()
 		schemaDSN := parsed.String()
 
@@ -136,7 +136,7 @@ func do(t *testing.T, method, path, token string, payload any) response {
 }
 
 func uniqueEmail(prefix string) string {
-	return fmt.Sprintf("%s-%d-%d@test.aksara.dev", prefix,
+	return fmt.Sprintf("%s-%d-%d@test.novelovia.dev", prefix,
 		time.Now().UnixNano(), emailSeq.Add(1))
 }
 
@@ -322,7 +322,7 @@ func TestAuthFlowAndRefreshReuse(t *testing.T) {
 	}
 	// Seed authors have no password and cannot log in.
 	res = do(t, "POST", "/api/v1/auth/login", "", map[string]any{
-		"email": "ratna.kumala@aksara.dev", "password": "password-tes-123",
+		"email": "ratna.kumala@novelovia.dev", "password": "password-tes-123",
 	})
 	if res.status != 401 {
 		t.Fatalf("seed author login: %d, want 401", res.status)

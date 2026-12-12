@@ -1,4 +1,4 @@
-// frontend/lib/mock.ts — Mock fallback data for Aksara Fase 1.
+// frontend/lib/mock.ts — Mock fallback data for Novelovia Fase 1.
 //
 // Adapted from ~/workspace/aksara-seed/mock.ts, updated to the real API shape:
 //  - author is an object { id, displayName } (API: author { id, display_name })

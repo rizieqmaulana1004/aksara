@@ -1,4 +1,4 @@
--- 000002_seed.up.sql — Aksara seed data (7 authors / 7 novels / 21 chapters),
+-- 000002_seed.up.sql — Novelovia seed data (7 authors / 7 novels / 21 chapters),
 -- adapted from workspace/aksara-seed. Idempotent: safe to re-run
 -- (ON CONFLICT DO NOTHING; the trailing UPDATEs set the same values).
 -- Language 'id' for all seed rows; genres mapped to international
@@ -12,43 +12,43 @@
 
 -- 1. Penulis dummy (role author)
 INSERT INTO users (display_name, email, role, preferred_language) VALUES
-  ('Ratna Kumala', 'ratna.kumala@aksara.dev', 'author', 'id'),
-  ('Sekar Larasati', 'sekar.larasati@aksara.dev', 'author', 'id'),
-  ('Bagus Pratomo', 'bagus.pratomo@aksara.dev', 'author', 'id'),
-  ('Hendra Wijaya', 'hendra.wijaya@aksara.dev', 'author', 'id'),
-  ('Tariq Alamsyah', 'tariq.alamsyah@aksara.dev', 'author', 'id'),
-  ('Nadia Kartika', 'nadia.kartika@aksara.dev', 'author', 'id'),
-  ('Dimas Baskoro', 'dimas.baskoro@aksara.dev', 'author', 'id')
+  ('Ratna Kumala', 'ratna.kumala@novelovia.dev', 'author', 'id'),
+  ('Sekar Larasati', 'sekar.larasati@novelovia.dev', 'author', 'id'),
+  ('Bagus Pratomo', 'bagus.pratomo@novelovia.dev', 'author', 'id'),
+  ('Hendra Wijaya', 'hendra.wijaya@novelovia.dev', 'author', 'id'),
+  ('Tariq Alamsyah', 'tariq.alamsyah@novelovia.dev', 'author', 'id'),
+  ('Nadia Kartika', 'nadia.kartika@novelovia.dev', 'author', 'id'),
+  ('Dimas Baskoro', 'dimas.baskoro@novelovia.dev', 'author', 'id')
 ON CONFLICT (email) DO NOTHING;
 
--- 2. Novel (7 judul dari mockup Beranda Aksara)
+-- 2. Novel (7 judul dari mockup Beranda Novelovia)
 INSERT INTO novels (slug, title, author_id, genre, language, synopsis, cover_url, status, reads_count, rating_avg, updated_at) VALUES
   ('senja-di-pelabuhan-sunda', 'Senja di Pelabuhan Sunda',
-   (SELECT id FROM users WHERE email = 'ratna.kumala@aksara.dev'),
+   (SELECT id FROM users WHERE email = 'ratna.kumala@novelovia.dev'),
    'historical', 'id', 'Peti surat kuningan dari kapal dagang yang hilang tahun 1954 membuka rahasia keluarga juru arsip pelabuhan.',
    '/covers/senja-di-pelabuhan-sunda.jpg', 'ongoing', 142000, 4.9, now() - interval '22 days'),
   ('surat-untuk-nirmala', 'Surat untuk Nirmala',
-   (SELECT id FROM users WHERE email = 'sekar.larasati@aksara.dev'),
+   (SELECT id FROM users WHERE email = 'sekar.larasati@novelovia.dev'),
    'romance', 'id', 'Sepucuk surat yang tak pernah terkirim membuat Nirmala menelusuri kembali janji yang ia buat sepuluh tahun lalu.',
    '/covers/surat-untuk-nirmala.jpg', 'completed', 98000, 4.9, now() - interval '28 days'),
   ('arsitek-hujan', 'Arsitek Hujan',
-   (SELECT id FROM users WHERE email = 'bagus.pratomo@aksara.dev'),
+   (SELECT id FROM users WHERE email = 'bagus.pratomo@novelovia.dev'),
    'contemporary', 'id', 'Seorang arsitek muda merancang rumah untuk orang yang tak pernah ia temui, di kota yang selalu basah setiap sore.',
    '/covers/arsitek-hujan.jpg', 'ongoing', 76000, 4.8, now() - interval '16 days'),
   ('menara-kertas', 'Menara Kertas',
-   (SELECT id FROM users WHERE email = 'hendra.wijaya@aksara.dev'),
+   (SELECT id FROM users WHERE email = 'hendra.wijaya@novelovia.dev'),
    'mystery', 'id', 'Setiap lantai menara itu menyimpan satu kebohongan, dan penjaga arsipnya baru saja menghilang tanpa jejak.',
    '/covers/menara-kertas.jpg', 'ongoing', 64000, 4.7, now() - interval '13 days'),
   ('gema-lembah-anai', 'Gema Lembah Anai',
-   (SELECT id FROM users WHERE email = 'tariq.alamsyah@aksara.dev'),
+   (SELECT id FROM users WHERE email = 'tariq.alamsyah@novelovia.dev'),
    'historical', 'id', 'Gema dari lembah itu memanggil pulang seorang perantau, bersama dendang lama yang tak pernah selesai dinyanyikan.',
    '/covers/gema-lembah-anai.jpg', 'completed', 59000, 4.9, now() - interval '38 days'),
   ('peron-terakhir-pukul-enam', 'Peron Terakhir Pukul Enam',
-   (SELECT id FROM users WHERE email = 'nadia.kartika@aksara.dev'),
+   (SELECT id FROM users WHERE email = 'nadia.kartika@novelovia.dev'),
    'romance', 'id', 'Pertemuan tak terduga di stasiun tua Bandung memaksa Raka memilih antara masa lalu atau tiket keberangkatan.',
    '/covers/peron-terakhir-pukul-enam.jpg', 'ongoing', 34000, 4.8, now() - interval '12 minutes'),
   ('tinta-di-tengah-malam', 'Tinta di Tengah Malam',
-   (SELECT id FROM users WHERE email = 'dimas.baskoro@aksara.dev'),
+   (SELECT id FROM users WHERE email = 'dimas.baskoro@novelovia.dev'),
    'mystery', 'id', 'Setiap kalimat yang ditulis di jurnal kulit tua itu menjadi kenyataan keesokan paginya di kota kecil.',
    '/covers/tinta-di-tengah-malam.jpg', 'ongoing', 51000, 4.8, now() - interval '40 minutes')
 ON CONFLICT (slug) DO NOTHING;

@@ -24,7 +24,7 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 
-	"aksara/backend/internal/coins"
+	"novelovia/backend/internal/coins"
 )
 
 var (
@@ -110,7 +110,7 @@ func newUser(t *testing.T) string {
 	var id string
 	err := testDB.QueryRowContext(context.Background(),
 		`INSERT INTO users (display_name, email, role)
-		 VALUES ('Tes Koin', 'tes-koin-' || gen_random_uuid() || '@aksara.dev', 'reader')
+		 VALUES ('Tes Koin', 'tes-koin-' || gen_random_uuid() || '@novelovia.dev', 'reader')
 		 RETURNING id`).Scan(&id)
 	if err != nil {
 		t.Fatalf("create test user: %v", err)

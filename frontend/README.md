@@ -1,4 +1,4 @@
-# Aksara Frontend (Fase 1 + Fase 2)
+# Novelovia Frontend (Fase 1 + Fase 2)
 
 Next.js App Router + TypeScript strict + Tailwind CSS v3.
 
@@ -48,7 +48,7 @@ Light/dark modes (2026-12-13): light = white + ice blue only; dark =
 graphite gray background (#111113 / #1C1C1F / #26262B) + ice blue accent
 (#38BDF8 / #A5F3FC / #0369A1 / #E0F2FE). Flat colors, no gradients.
 Toggle in the header (sun/moon), persisted in localStorage
-`aksara-theme`, default from `prefers-color-scheme`, applied pre-paint
+`novelovia-theme` (legacy `aksara-theme` read as fallback), default from `prefers-color-scheme`, applied pre-paint
 by an inline script in `app/layout.tsx` (no flash). Tailwind
 `darkMode: "class"`; components carry explicit `dark:` variants.
 Tokens, shadows, and animations live in `tailwind.config.ts`; shared

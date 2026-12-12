@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"aksara/backend/internal/config"
+	"novelovia/backend/internal/config"
 )
 
 func TestChunkBody(t *testing.T) {

@@ -41,7 +41,7 @@ CREATE INDEX IF NOT EXISTS idx_novel_tags_tag ON novel_tags (tag_id, novel_id);
 
 -- Starter taxonomy -----------------------------------------------------------
 INSERT INTO tags (slug, facet, label_id, label_en, sort_order) VALUES
-  -- MC type (tipe tokoh utama) — Aksara differentiator
+  -- MC type (tipe tokoh utama) — Novelovia differentiator
   ('quiet',          'mc_type', 'Pendiam',       'Quiet',          10),
   ('badass',         'mc_type', 'Badass',        'Badass',         20),
   ('antisocial',     'mc_type', 'Antisosial',    'Antisocial',     30),

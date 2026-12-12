@@ -1,4 +1,4 @@
--- 000003_coin.up.sql — Aksara coin system (ledger + reading proof + abuse
+-- 000003_coin.up.sql — Novelovia coin system (ledger + reading proof + abuse
 -- flags + chapter unlock entitlements), adapted from workspace/aksara-coin.
 -- Balance ONLY ever changes through coin_ledger in the same transaction as
 -- the coin_balances update. No endpoint accepts an amount from the client.

@@ -1,4 +1,4 @@
-// frontend/lib/api.ts — Aksara API client (contract: snake_case JSON).
+// frontend/lib/api.ts — Novelovia API client (contract: snake_case JSON).
 //
 // Base URL: NEXT_PUBLIC_API_URL, default http://localhost:8080.
 // Public reads (novels) run on the server with mock fallback so the UI
@@ -171,7 +171,7 @@ function toNovel(api: ApiNovel): Novel {
     title: api.title,
     author: {
       id: api.author?.id ?? "",
-      displayName: api.author?.display_name ?? "Aksara",
+      displayName: api.author?.display_name ?? "Novelovia",
     },
     genre,
     language: api.language === "en" ? "en" : "id",
@@ -267,9 +267,26 @@ async function fetchJson<T>(
 // Token storage (browser only)
 // ---------------------------------------------------------------------------
 
-const ACCESS_KEY = "aksara_access_token";
-const REFRESH_KEY = "aksara_refresh_token";
-const USER_KEY = "aksara_user";
+const ACCESS_KEY = "novelovia_access_token";
+const REFRESH_KEY = "novelovia_refresh_token";
+const USER_KEY = "novelovia_user";
+// Pre-rebrand keys, read once as fallback so existing sessions survive.
+const LEGACY_KEYS: Record<string, string> = {
+  [ACCESS_KEY]: "aksara_access_token",
+  [REFRESH_KEY]: "aksara_refresh_token",
+  [USER_KEY]: "aksara_user",
+};
+
+function readStored(key: string): string | null {
+  const value = window.localStorage.getItem(key);
+  if (value !== null) return value;
+  const legacy = window.localStorage.getItem(LEGACY_KEYS[key]);
+  if (legacy !== null) {
+    window.localStorage.setItem(key, legacy);
+    window.localStorage.removeItem(LEGACY_KEYS[key]);
+  }
+  return legacy;
+}
 
 export function saveTokens(auth: AuthResponse): void {
   if (typeof window === "undefined") return;
@@ -283,16 +300,19 @@ export function clearTokens(): void {
   window.localStorage.removeItem(ACCESS_KEY);
   window.localStorage.removeItem(REFRESH_KEY);
   window.localStorage.removeItem(USER_KEY);
+  for (const legacy of Object.values(LEGACY_KEYS)) {
+    window.localStorage.removeItem(legacy);
+  }
 }
 
 export function getAccessToken(): string | null {
   if (typeof window === "undefined") return null;
-  return window.localStorage.getItem(ACCESS_KEY);
+  return readStored(ACCESS_KEY);
 }
 
 export function getRefreshToken(): string | null {
   if (typeof window === "undefined") return null;
-  return window.localStorage.getItem(REFRESH_KEY);
+  return readStored(REFRESH_KEY);
 }
 
 /** Persist a refreshed user (e.g. after become-author) without touching tokens. */
@@ -304,7 +324,7 @@ export function updateStoredUser(user: User): void {
 export function getStoredUser(): User | null {
   if (typeof window === "undefined") return null;
   try {
-    const raw = window.localStorage.getItem(USER_KEY);
+    const raw = readStored(USER_KEY);
     return raw ? (JSON.parse(raw) as User) : null;
   } catch {
     return null;
@@ -484,7 +504,7 @@ export async function fetchHomeFeed(filters: NovelFilters = {}): Promise<HomeFee
     };
   } catch (err) {
     if (err instanceof ApiError && err.status < 500) throw err;
-    console.warn("[aksara] fetchHomeFeed fallback to mock (API unreachable)");
+    console.warn("[novelovia] fetchHomeFeed fallback to mock (API unreachable)");
     return mockHomeFeed(filters);
   }
 }
@@ -528,7 +548,7 @@ export async function fetchBrowseNovels(
     return { novels, source: "api" };
   } catch (err) {
     if (err instanceof ApiError && err.status < 500) throw err;
-    console.warn("[aksara] fetchBrowseNovels fallback to mock (API unreachable)");
+    console.warn("[novelovia] fetchBrowseNovels fallback to mock (API unreachable)");
     return { novels: mockFilterNovels(filters), source: "mock" };
   }
 }
@@ -561,7 +581,7 @@ export async function fetchNovelDetail(slug: string): Promise<NovelDetail | null
   } catch (err) {
     if (err instanceof ApiError && err.status === 404) return null;
     if (err instanceof ApiError && err.status < 500) throw err;
-    console.warn("[aksara] fetchNovelDetail fallback to mock (API unreachable)");
+    console.warn("[novelovia] fetchNovelDetail fallback to mock (API unreachable)");
     const novel = mockNovelBySlug(slug);
     if (!novel) return null;
     return { novel, chapters: mockChapters(slug), source: "mock" };
@@ -850,7 +870,7 @@ function toAdminHeroSlide(api: ApiHeroSlide): AdminHeroSlide {
 const KICKER_FALLBACK: Record<HeroSlideKind, { id: string; en: string }> = {
   event: { id: "Event", en: "Event" },
   marketplace: { id: "Marketplace", en: "Marketplace" },
-  custom: { id: "Aksara", en: "Aksara" },
+  custom: { id: "Novelovia", en: "Novelovia" },
   novel: { id: "Pilihan Editor", en: "Editor's Pick" },
 };
 
@@ -907,7 +927,7 @@ export async function fetchHeroSlides(): Promise<PromoSlide[]> {
       .filter((s): s is PromoSlide => s !== null);
     return slides.length > 0 ? slides : PROMO_SLIDES;
   } catch {
-    console.warn("[aksara] fetchHeroSlides fallback to PROMO_SLIDES (API unreachable)");
+    console.warn("[novelovia] fetchHeroSlides fallback to PROMO_SLIDES (API unreachable)");
     return PROMO_SLIDES;
   }
 }

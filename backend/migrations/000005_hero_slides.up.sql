@@ -62,14 +62,14 @@ INSERT INTO hero_slides (
   secondary_label_id, secondary_label_en, secondary_href, sort_order
 ) VALUES
   ('event', '✎', 'Event', 'Event',
-   'Lomba Menulis Aksara', 'The Aksara Writing Contest',
+   'Lomba Menulis Novelovia', 'The Novelovia Writing Contest',
    'Tulis novel berserimu, menangkan koin dan kesempatan diterjemahkan untuk pembaca global. Bab pertama gratis untuk semua peserta.',
    'Write your serial novel, win coins and a chance to be translated for global readers. The first chapter is free for every entrant.',
    'Ikut Sekarang', 'Join Now', '/register',
    'Jelajahi Novel', 'Explore Novels', '/#popular', 10),
   ('marketplace', '◎', 'Marketplace', 'Marketplace',
    'Novelmu, Mendunia', 'Take Your Novel Global',
-   'Cari penerjemah dan editor profesional langsung di Aksara — bayar per 1.000 kata, bagi hasil, atau lelang. Semua diamankan escrow koin.',
-   'Hire professional translators and editors right inside Aksara — pay per 1,000 words, share revenue, or run an auction. All secured by coin escrow.',
+   'Cari penerjemah dan editor profesional langsung di Novelovia — bayar per 1.000 kata, bagi hasil, atau lelang. Semua diamankan escrow koin.',
+   'Hire professional translators and editors right inside Novelovia — pay per 1,000 words, share revenue, or run an auction. All secured by coin escrow.',
    'Buka Marketplace', 'Open Marketplace', '/marketplace',
    'Pasang Lowongan', 'Post a Job', '/marketplace/new', 20);

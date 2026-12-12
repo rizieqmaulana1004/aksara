@@ -1,4 +1,4 @@
--- backend/migrations/000002_seed.down.sql — Rollback data dummy Aksara.
+-- backend/migrations/000002_seed.down.sql — Rollback data dummy Novelovia.
 -- Hanya menghapus 7 novel dummy, 3 bab contoh per novel, dan 7 akun penulis
 -- dummy di atas. Tidak menyentuh data lain.
 DELETE FROM chapters WHERE novel_id IN (
@@ -14,8 +14,8 @@ DELETE FROM novels WHERE slug IN (
   'tinta-di-tengah-malam'
 );
 DELETE FROM users WHERE email IN (
-  'ratna.kumala@aksara.dev', 'sekar.larasati@aksara.dev',
-  'bagus.pratomo@aksara.dev', 'hendra.wijaya@aksara.dev',
-  'tariq.alamsyah@aksara.dev', 'nadia.kartika@aksara.dev',
-  'dimas.baskoro@aksara.dev'
+  'ratna.kumala@novelovia.dev', 'sekar.larasati@novelovia.dev',
+  'bagus.pratomo@novelovia.dev', 'hendra.wijaya@novelovia.dev',
+  'tariq.alamsyah@novelovia.dev', 'nadia.kartika@novelovia.dev',
+  'dimas.baskoro@novelovia.dev'
 );

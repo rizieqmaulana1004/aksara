@@ -16,8 +16,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"aksara/backend/internal/config"
-	"aksara/backend/internal/migrate"
+	"novelovia/backend/internal/config"
+	"novelovia/backend/internal/migrate"
 )
 
 func main() {

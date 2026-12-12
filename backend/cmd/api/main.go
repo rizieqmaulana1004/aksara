@@ -1,4 +1,4 @@
-// Command api runs the Aksara Fase 1 backend HTTP server.
+// Command api runs the Novelovia Fase 1 backend HTTP server.
 package main
 
 import (
@@ -15,14 +15,14 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	_ "github.com/jackc/pgx/v5/stdlib"
 
-	"aksara/backend/internal/app"
-	"aksara/backend/internal/config"
-	"aksara/backend/internal/migrate"
+	"novelovia/backend/internal/app"
+	"novelovia/backend/internal/config"
+	"novelovia/backend/internal/migrate"
 )
 
 func main() {
 	if err := run(); err != nil {
-		log.Fatalf("aksara api: %v", err)
+		log.Fatalf("novelovia api: %v", err)
 	}
 }
 
@@ -53,7 +53,7 @@ func run() error {
 			return fmt.Errorf("auto-migrate: %w", err)
 		}
 		if len(applied) > 0 {
-			log.Printf("aksara: applied migrations %v", applied)
+			log.Printf("novelovia: applied migrations %v", applied)
 		}
 	}
 
@@ -69,7 +69,7 @@ func run() error {
 
 	errCh := make(chan error, 1)
 	go func() {
-		log.Printf("aksara: listening on :%d", cfg.Port)
+		log.Printf("novelovia: listening on :%d", cfg.Port)
 		errCh <- srv.ListenAndServe()
 	}()
 
@@ -77,7 +77,7 @@ func run() error {
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
 	select {
 	case sig := <-sigCh:
-		log.Printf("aksara: %s received, shutting down", sig)
+		log.Printf("novelovia: %s received, shutting down", sig)
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		return srv.Shutdown(shutdownCtx)

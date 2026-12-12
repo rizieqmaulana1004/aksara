@@ -91,7 +91,7 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
           className="pointer-events-none absolute inset-x-0 top-0 h-1.5 bg-ice"
         />
         <p aria-hidden="true" className="font-display text-3xl font-extrabold text-navy dark:text-white">
-          Aksara<span className="text-ice">.</span>
+          Novelovia<span className="text-ice">.</span>
         </p>
         <h1 className="mt-3 font-display text-3xl font-extrabold tracking-tight text-navy dark:text-white">
           {mode === "login" ? t.loginTitle : t.registerTitle}

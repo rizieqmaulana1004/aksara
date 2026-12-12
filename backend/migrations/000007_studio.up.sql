@@ -1,4 +1,4 @@
--- 000007_studio.up.sql — Aksara Creator Studio: voice-over profiles and
+-- 000007_studio.up.sql — Novelovia Creator Studio: voice-over profiles and
 -- audiobook jobs/applications/projects.
 --
 -- Design notes:

@@ -1,4 +1,4 @@
--- 000001_init.up.sql — Aksara Fase 1 core schema (international platform).
+-- 000001_init.up.sql — Novelovia Fase 1 core schema (international platform).
 -- users.password_hash is NULLABLE: seed authors have no login password.
 -- Refresh tokens are stored only as SHA-256 hashes, grouped by family so
 -- reuse of a rotated token can revoke the whole family.

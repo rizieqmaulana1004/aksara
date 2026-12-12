@@ -1,6 +1,6 @@
 "use client";
 
-// Homepage hero carousel — Aksara's promo space. Rotates featured-novel
+// Homepage hero carousel — Novelovia's promo space. Rotates featured-novel
 // slides and promo slides (events, marketplace) in one sliding banner.
 // Auto-advance pauses on hover/focus/touch and for prefers-reduced-motion;
 // supports dots, swipe/drag (touch + desktop mouse), and keyboard

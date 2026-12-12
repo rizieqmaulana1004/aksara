@@ -1,4 +1,4 @@
-// Package coins implements the Aksara coin ledger from COIN_SPEC.md §7.
+// Package coins implements the Novelovia coin ledger from COIN_SPEC.md §7.
 //
 // Rules enforced here (never trust the frontend):
 //   - No endpoint ever accepts an amount from the client; every movement

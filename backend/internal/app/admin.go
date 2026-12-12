@@ -30,7 +30,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
-	"aksara/backend/internal/coins"
+	"novelovia/backend/internal/coins"
 )
 
 var uuidRe = regexp.MustCompile(

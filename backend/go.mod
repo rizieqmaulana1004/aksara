@@ -1,4 +1,4 @@
-module aksara/backend
+module novelovia/backend
 
 go 1.23.0
 

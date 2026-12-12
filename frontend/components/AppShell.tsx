@@ -28,7 +28,8 @@ import { useAuth } from "@/lib/auth";
 import { genreLabel, useI18n } from "@/lib/i18n";
 import type { Language, Novel } from "@/lib/mock";
 
-const SIDEBAR_KEY = "aksara-sidebar";
+const SIDEBAR_KEY = "novelovia-sidebar";
+const LEGACY_SIDEBAR_KEY = "aksara-sidebar"; // pre-rebrand fallback
 
 /* ---------- flat stroke icons (20px, currentColor) ---------- */
 
@@ -379,7 +380,7 @@ function SlimFooter() {
       <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 px-4 py-8 sm:px-6 lg:px-8">
         <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
           <p className="font-display text-xl font-extrabold tracking-tight">
-            Aksara<span className="text-ice-deep dark:text-ice-bright">.</span>
+            Novelovia<span className="text-ice-deep dark:text-ice-bright">.</span>
           </p>
           <p className="text-sm text-ink/65 dark:text-white/65">{t.footerTagline}</p>
         </div>
@@ -421,7 +422,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   // Restore persisted desktop sidebar state after mount (SSR renders open).
   useEffect(() => {
     try {
-      if (localStorage.getItem(SIDEBAR_KEY) === "closed") setSidebarOpen(false);
+      const stored =
+        localStorage.getItem(SIDEBAR_KEY) ??
+        localStorage.getItem(LEGACY_SIDEBAR_KEY);
+      if (stored === "closed") setSidebarOpen(false);
     } catch {
       // Storage unavailable: sidebar simply starts open.
     }
@@ -552,13 +556,13 @@ export function AppShell({ children }: { children: ReactNode }) {
               title={sidebarOpen ? t.sidebarHide : t.sidebarShow}
               className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-ice font-display text-[20px] font-extrabold leading-none text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.97]"
             >
-              A.
+              N.
             </button>
             <Link
               href="/"
               className="inline-flex min-h-[44px] shrink-0 items-center font-display text-[22px] font-extrabold leading-none tracking-tight"
             >
-              Aksara<span className="text-ice-deep dark:text-ice-bright">.</span>
+              Novelovia<span className="text-ice-deep dark:text-ice-bright">.</span>
             </Link>
 
             <div className="flex-1" />
@@ -806,7 +810,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           >
             <div className="flex items-center justify-between px-4 pt-4">
               <span className="font-display text-[22px] font-extrabold leading-none tracking-tight">
-                Aksara<span className="text-ice-deep dark:text-ice-bright">.</span>
+                Novelovia<span className="text-ice-deep dark:text-ice-bright">.</span>
               </span>
               <button
                 ref={closeRef}

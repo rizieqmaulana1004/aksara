@@ -1,6 +1,6 @@
 import type { Config } from "tailwindcss";
 
-// Aksara design tokens — light mode: white + ice blue only;
+// Novelovia design tokens — light mode: white + ice blue only;
 // dark mode: graphite gray background + ice blue accent (Maulana, 2026-12-13).
 // No gradients: every accent surface is a solid color.
 // Typography: Plus Jakarta Sans (UI/headings) + Newsreader (reader).

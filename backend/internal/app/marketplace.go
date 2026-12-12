@@ -31,7 +31,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"aksara/backend/internal/coins"
+	"novelovia/backend/internal/coins"
 )
 
 // --- Shared shapes --------------------------------------------------------

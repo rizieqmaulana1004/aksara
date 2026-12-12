@@ -2,7 +2,8 @@
 
 // Light/dark toggle. Light = white + ice blue; dark = graphite gray + ice blue.
 // The `dark` class on <html> is set pre-paint by the inline script in
-// app/layout.tsx (localStorage "aksara-theme", else prefers-color-scheme),
+// app/layout.tsx (localStorage "novelovia-theme", legacy "aksara-theme"
+// read as fallback, else prefers-color-scheme),
 // so this button only flips the class and persists the choice. Icons swap
 // via CSS `dark:` variants — no state, no hydration mismatch.
 
@@ -12,7 +13,8 @@ export function ThemeToggle() {
     const nextDark = !root.classList.contains("dark");
     root.classList.toggle("dark", nextDark);
     try {
-      localStorage.setItem("aksara-theme", nextDark ? "dark" : "light");
+      localStorage.setItem("novelovia-theme", nextDark ? "dark" : "light");
+      localStorage.removeItem("aksara-theme");
     } catch {
       // Storage unavailable (private mode): theme still applies this session.
     }

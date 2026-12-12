@@ -24,7 +24,7 @@ import (
 const (
 	accessTokenTTL  = 15 * time.Minute
 	refreshTokenTTL = 30 * 24 * time.Hour
-	jwtIssuer       = "aksara"
+	jwtIssuer       = "novelovia"
 	bcryptCost      = 12
 )
 
