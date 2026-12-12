@@ -1,9 +1,13 @@
 "use client";
 
-// App shell (Maulana, 2026-12-13): ALL navigation lives in a sidebar —
-// fixed left rail on desktop (lg+), slim top bar + slide-in drawer on
-// mobile. Same shell on every page including the reader (its column is
-// max-w-2xl, so it stays comfortable next to the rail). Flat ice blue /
+// App shell (Maulana, 2026-12-13): ALL navigation lives in a persistent
+// left sidebar at EVERY width — there is no top bar anywhere.
+//   >= lg : full sidebar 248px (logo, labelled nav, coins/check-in,
+//           language, theme, account).
+//   <  lg : slim icon rail 68px (logo mark, nav icons, coin/check-in,
+//           language, theme, account icons) + an expand button that opens
+//           the full sidebar as an overlay drawer from the rail.
+// Same shell on every page including the reader. Flat ice blue /
 // graphite, no gradients.
 
 import Link from "next/link";
@@ -54,26 +58,42 @@ const ICONS = {
   ),
   admin: <path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6zM9.5 12l2 2 3.5-4" />,
   logout: <path d="M9 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3M16 17l5-5-5-5M21 12H9" />,
-  menu: <path d="M4 6h16M4 12h16M4 18h16" />,
+  login: <path d="M15 21h3a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-3M10 17l5-5-5-5M15 12H3" />,
+  register: (
+    <>
+      <circle cx="10" cy="8" r="4" />
+      <path d="M2.5 21a7.5 7.5 0 0 1 13.2-4.9M19 16v6M16 19h6" />
+    </>
+  ),
+  checkIn: (
+    <>
+      <rect x="3" y="5" width="18" height="16" rx="2" />
+      <path d="M8 3v4M16 3v4M3 10h18M9 16l2 2 4-4" />
+    </>
+  ),
+  expand: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M9.5 4v16M13 10l2.5 2L13 14" />
+    </>
+  ),
   close: <path d="M6 6l12 12M18 6L6 18" />,
 } as const;
 
-/* ---------- shared sidebar content (desktop rail + mobile drawer) ---------- */
+/* ---------- nav model (shared by full sidebar + icon rail) ---------- */
 
-interface SidebarContentProps {
-  checkInMsg: string | null;
-  checkingIn: boolean;
-  onCheckIn: () => void;
-  /** Called after any nav/auth link click — closes the mobile drawer. */
-  onNavigate?: () => void;
+interface NavItem {
+  href: string;
+  label: string;
+  icon: ReactNode;
+  active: boolean;
 }
 
-function SidebarContent({ checkInMsg, checkingIn, onCheckIn, onNavigate }: SidebarContentProps) {
-  const { t, lang, setLang } = useI18n();
-  const { user, loading, balance, logout } = useAuth();
+function useNavItems(): NavItem[] {
+  const { t } = useI18n();
+  const { user } = useAuth();
   const pathname = usePathname();
-
-  const navItems: { href: string; label: string; icon: ReactNode; active: boolean }[] = [
+  return [
     { href: "/", label: t.navHome, icon: ICONS.home, active: pathname === "/" },
     { href: "/#popular", label: t.navPopular, icon: ICONS.popular, active: false },
     { href: "/#updated", label: t.navUpdated, icon: ICONS.updated, active: false },
@@ -101,6 +121,27 @@ function SidebarContent({ checkInMsg, checkingIn, onCheckIn, onNavigate }: Sideb
         ]
       : []),
   ];
+}
+
+const navLinkClass = (active: boolean) =>
+  active
+    ? "bg-ice-soft font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+    : "font-semibold text-ink/75 hover:bg-ice-soft/70 hover:text-ice-deep dark:text-white/75 dark:hover:bg-white/10 dark:hover:text-ice-bright";
+
+/* ---------- full sidebar content (desktop + drawer overlay) ---------- */
+
+interface SidebarContentProps {
+  checkInMsg: string | null;
+  checkingIn: boolean;
+  onCheckIn: () => void;
+  /** Called after any nav/auth link click — closes the drawer overlay. */
+  onNavigate?: () => void;
+}
+
+function SidebarContent({ checkInMsg, checkingIn, onCheckIn, onNavigate }: SidebarContentProps) {
+  const { t, lang, setLang } = useI18n();
+  const { user, loading, balance, logout } = useAuth();
+  const navItems = useNavItems();
 
   return (
     <div className="flex min-h-full flex-col px-4 py-5">
@@ -120,11 +161,7 @@ function SidebarContent({ checkInMsg, checkingIn, onCheckIn, onNavigate }: Sideb
             href={item.href}
             onClick={onNavigate}
             aria-current={item.active ? "page" : undefined}
-            className={`flex min-h-[44px] items-center gap-3 rounded-xl px-3 text-[15px] transition ${
-              item.active
-                ? "bg-ice-soft font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
-                : "font-semibold text-ink/75 hover:bg-ice-soft/70 hover:text-ice-deep dark:text-white/75 dark:hover:bg-white/10 dark:hover:text-ice-bright"
-            }`}
+            className={`flex min-h-[44px] items-center gap-3 rounded-xl px-3 text-[15px] transition ${navLinkClass(item.active)}`}
           >
             <NavIcon path={item.icon} />
             {item.label}
@@ -250,7 +287,153 @@ function SidebarContent({ checkInMsg, checkingIn, onCheckIn, onNavigate }: Sideb
   );
 }
 
-/* ---------- slim footer inside main (links preserved from old Footer) ---------- */
+/* ---------- slim icon rail (< lg) — the sidebar, never a top bar ---------- */
+
+interface RailContentProps {
+  checkingIn: boolean;
+  onCheckIn: () => void;
+  onExpand: () => void;
+  expandRef: React.RefObject<HTMLButtonElement | null>;
+}
+
+function RailContent({ checkingIn, onCheckIn, onExpand, expandRef }: RailContentProps) {
+  const { t, lang, setLang } = useI18n();
+  const { user, loading, balance, logout } = useAuth();
+  const navItems = useNavItems();
+
+  const railBtn =
+    "inline-flex h-11 w-11 items-center justify-center rounded-xl transition";
+
+  return (
+    <div className="flex min-h-full flex-col items-center px-2 py-4">
+      {/* Logo mark → home */}
+      <Link
+        href="/"
+        aria-label="Aksara"
+        title="Aksara"
+        className="inline-flex h-11 w-11 items-center justify-center rounded-xl font-display text-[22px] font-extrabold leading-none tracking-tight"
+      >
+        A<span className="text-ice-deep dark:text-ice-bright">.</span>
+      </Link>
+
+      {/* Expand the full sidebar as an overlay from the rail */}
+      <button
+        ref={expandRef}
+        type="button"
+        onClick={onExpand}
+        aria-label={t.menuOpen}
+        title={t.menuOpen}
+        className={`${railBtn} mt-1 text-ink/75 hover:bg-ice-soft hover:text-ice-deep dark:text-white/75 dark:hover:bg-white/10 dark:hover:text-ice-bright`}
+      >
+        <NavIcon path={ICONS.expand} />
+      </button>
+
+      <nav aria-label={t.navLabel} className="mt-4 flex flex-col items-center gap-1">
+        {navItems.map((item) => (
+          <Link
+            key={item.href}
+            href={item.href}
+            aria-label={item.label}
+            title={item.label}
+            aria-current={item.active ? "page" : undefined}
+            className={`${railBtn} ${navLinkClass(item.active)}`}
+          >
+            <NavIcon path={item.icon} />
+          </Link>
+        ))}
+      </nav>
+
+      <div className="flex-1" />
+
+      {/* Bottom controls: coins/check-in, language, theme, account */}
+      <div className="mt-6 flex flex-col items-center gap-2 border-t border-ice-deep/15 pt-4 dark:border-white/10">
+        {!loading && user && (
+          <>
+            <div
+              className="flex min-h-[44px] w-11 flex-col items-center justify-center rounded-xl bg-ice/15 px-0.5 py-1 ring-1 ring-ice/40"
+              aria-label={`${t.yourBalance}: ${balance ?? "–"} ${t.coins}`}
+              title={`${t.yourBalance}: ${balance ?? "–"} ${t.coins}`}
+            >
+              <span aria-hidden="true" className="text-[13px] leading-none text-ice-deep dark:text-ice-bright">
+                ◉
+              </span>
+              <span className="mt-0.5 max-w-full break-all text-center text-[11px] font-extrabold leading-tight text-ice-deep dark:text-ice-bright">
+                {balance ?? "–"}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={onCheckIn}
+              disabled={checkingIn}
+              aria-label={t.checkIn}
+              title={t.checkIn}
+              className={`${railBtn} bg-ice text-navy-deeper shadow-accent hover:bg-ice-bright active:scale-[0.97] disabled:opacity-60`}
+            >
+              <NavIcon path={ICONS.checkIn} />
+            </button>
+          </>
+        )}
+
+        <button
+          type="button"
+          onClick={() => setLang(lang === "id" ? "en" : "id")}
+          aria-label={`UI language / Bahasa antarmuka: ${lang.toUpperCase()}`}
+          title="ID / EN"
+          className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-ice-soft text-xs font-extrabold uppercase text-ice-deep ring-1 ring-ice-deep/20 transition hover:bg-ice/25 dark:bg-white/10 dark:text-ice-bright dark:ring-white/20 dark:hover:bg-white/20"
+        >
+          {lang}
+        </button>
+
+        <ThemeToggle />
+
+        {!loading && !user && (
+          <>
+            <Link
+              href="/login"
+              aria-label={t.login}
+              title={t.login}
+              className={`${railBtn} text-ink/85 ring-1 ring-ice-deep/25 hover:bg-ice-soft hover:text-ice-deep dark:text-white/85 dark:ring-white/20 dark:hover:bg-white/10 dark:hover:text-ice-bright`}
+            >
+              <NavIcon path={ICONS.login} />
+            </Link>
+            <Link
+              href="/register"
+              aria-label={t.register}
+              title={t.register}
+              className={`${railBtn} bg-ice text-navy-deeper shadow-accent hover:bg-ice-bright active:scale-[0.97]`}
+            >
+              <NavIcon path={ICONS.register} />
+            </Link>
+          </>
+        )}
+
+        {!loading && user && (
+          <>
+            <span
+              role="img"
+              aria-label={`${user.displayName} — ${roleLabel(t, user.role)}`}
+              title={`${user.displayName} — ${roleLabel(t, user.role)}`}
+              className="flex h-11 w-11 items-center justify-center rounded-full bg-ice-soft text-sm font-extrabold text-ice-deep ring-1 ring-ice-deep/20 dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/30"
+            >
+              {user.displayName.trim().charAt(0).toUpperCase() || "A"}
+            </span>
+            <button
+              type="button"
+              onClick={() => void logout()}
+              aria-label={t.logout}
+              title={t.logout}
+              className={`${railBtn} text-ink/75 hover:bg-ice-soft/70 hover:text-ice-deep dark:text-white/75 dark:hover:bg-white/10 dark:hover:text-ice-bright`}
+            >
+              <NavIcon path={ICONS.logout} />
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ---------- slim footer inside main ---------- */
 
 function SlimFooter() {
   const { t } = useI18n();
@@ -286,7 +469,7 @@ function SlimFooter() {
   );
 }
 
-/* ---------- shell ---------- */
+/* ---------- shell: persistent sidebar, no top bar at any width ---------- */
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { t } = useI18n();
@@ -294,7 +477,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [checkInMsg, setCheckInMsg] = useState<string | null>(null);
   const [checkingIn, setCheckingIn] = useState(false);
-  const hamburgerRef = useRef<HTMLButtonElement>(null);
+  const expandRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
 
   async function onCheckIn() {
@@ -314,10 +497,11 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   function closeDrawer() {
     setDrawerOpen(false);
-    hamburgerRef.current?.focus();
+    expandRef.current?.focus();
   }
 
-  // Drawer: focus the close button on open, lock body scroll, Escape closes.
+  // Drawer overlay: focus the close button on open, lock body scroll,
+  // Escape closes. It opens FROM the rail, never as a top bar.
   useEffect(() => {
     if (!drawerOpen) return;
     closeRef.current?.focus();
@@ -337,42 +521,39 @@ export function AppShell({ children }: { children: ReactNode }) {
   const sidebarProps: SidebarContentProps = { checkInMsg, checkingIn, onCheckIn };
 
   return (
-    <div className="lg:flex">
-      {/* Desktop sidebar */}
-      <aside className="sticky top-0 hidden h-screen w-[248px] shrink-0 overflow-y-auto border-r border-ice-deep/15 bg-white text-ink dark:border-white/10 dark:bg-graphite dark:text-white lg:block">
-        <SidebarContent {...sidebarProps} />
+    <div className="flex">
+      {/* Persistent sidebar: icon rail < lg, full sidebar >= lg */}
+      <aside className="sticky top-0 h-screen w-[68px] shrink-0 overflow-y-auto border-r border-ice-deep/15 bg-white text-ink dark:border-white/10 dark:bg-graphite dark:text-white lg:w-[248px]">
+        <div className="lg:hidden">
+          <RailContent
+            checkingIn={checkingIn}
+            onCheckIn={onCheckIn}
+            onExpand={() => setDrawerOpen(true)}
+            expandRef={expandRef}
+          />
+        </div>
+        <div className="hidden lg:block">
+          <SidebarContent {...sidebarProps} />
+        </div>
       </aside>
 
       <div className="flex min-h-screen min-w-0 flex-1 flex-col">
-        {/* Mobile top bar */}
-        <header className="sticky top-0 z-40 flex min-h-[56px] items-center gap-1 border-b border-ice-deep/15 bg-white/95 px-2 backdrop-blur dark:border-white/10 dark:bg-graphite/95 lg:hidden">
-          <button
-            ref={hamburgerRef}
-            type="button"
-            onClick={() => setDrawerOpen(true)}
-            aria-label={t.menuOpen}
-            aria-expanded={drawerOpen}
-            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-ink transition hover:bg-ice-soft hover:text-ice-deep dark:text-white dark:hover:bg-white/10 dark:hover:text-ice-bright"
-          >
-            <NavIcon path={ICONS.menu} />
-          </button>
-          <Link
-            href="/"
-            className="inline-flex min-h-[44px] items-center px-1 font-display text-2xl font-extrabold leading-none tracking-tight"
-            aria-label="Aksara"
-          >
-            Aksara<span className="text-ice-deep dark:text-ice-bright">.</span>
-          </Link>
-          <div className="ml-auto">
-            <ThemeToggle />
-          </div>
-        </header>
-
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 sm:px-6 lg:px-8">{children}</main>
         <SlimFooter />
       </div>
 
-      {/* Mobile drawer */}
+      {/* Check-in feedback toast on small screens (rail has no room for
+          the inline message; desktop shows it inside the sidebar). */}
+      {checkInMsg && (
+        <p
+          role="status"
+          className="fixed bottom-4 left-[84px] z-40 max-w-[calc(100vw-100px)] rounded-xl bg-ice-soft px-4 py-3 text-sm font-semibold text-ice-deep shadow-lift ring-1 ring-ice-deep/20 dark:bg-graphite-surface dark:text-ice-bright dark:ring-white/15 lg:hidden"
+        >
+          {checkInMsg}
+        </p>
+      )}
+
+      {/* Full sidebar as overlay, opened from the rail (< lg only) */}
       {drawerOpen && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <button
