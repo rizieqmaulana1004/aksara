@@ -1,0 +1,36 @@
+# Aksara Frontend (Fase 1)
+
+Next.js App Router + TypeScript strict + Tailwind CSS v3.
+
+## Run
+
+```bash
+cp .env.example .env.local   # NEXT_PUBLIC_API_URL=http://localhost:8080
+npm install
+npm run dev                  # http://localhost:3000
+```
+
+Scripts: `dev`, `build`, `start`, `typecheck` (`tsc --noEmit --strict`).
+
+The UI renders without the backend: homepage and novel detail fall back to
+the 7 seed novels in `lib/mock.ts` (with a visible demo-mode notice), and
+the reader falls back to seeded chapter text for free chapters. Live API
+data never fabricates continue-reading.
+
+## Structure
+
+- `app/` — `/`, `/novel/[slug]`, `/novel/[slug]/chapter/[number]`, `/login`, `/register`
+- `lib/api.ts` — API client for the snake_case contract, mock fallback,
+  refresh-on-401. Tokens in localStorage for Fase 1; production hardening
+  TODO is an httpOnly-cookie BFF (see comment in the file).
+- `lib/mock.ts` — seed novels adapted to the real API shape (canonical
+  English genre slugs, `language`, real `latestChapter*` fields).
+- `lib/auth.tsx` — auth context (user, coin balance, check-in).
+- `lib/i18n.tsx` — EN/ID UI dictionary + toggle (default ID, persisted in
+  localStorage + cookie). UI language is separate from the novel-language
+  filter on the homepage.
+- `components/` — Header/Footer, NovelCover (gradient placeholder),
+  HomeClient, NovelDetailClient, ReaderClient, AuthForm.
+
+Fonts use stacks (Fraunces/Georgia, Overpass/system) instead of
+`next/font/google` so builds work offline.

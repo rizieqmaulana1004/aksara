@@ -1,0 +1,73 @@
+// Package config loads backend configuration from environment variables.
+// No secret has a default: DATABASE_URL and JWT_SECRET must be provided.
+package config
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+)
+
+type Config struct {
+	DatabaseURL string
+	JWTSecret   string
+	Port        int
+	// CORSOrigins is the exact allowlist for browser origins.
+	CORSOrigins []string
+	AutoMigrate bool
+	// RateLimitDisabled turns off the in-memory rate limiter.
+	// Test-only: never set from the environment.
+	RateLimitDisabled bool
+}
+
+// DatabaseURL returns DATABASE_URL or an error (used by cmd/migrate,
+// which does not need the JWT secret).
+func DatabaseURL() (string, error) {
+	u := strings.TrimSpace(os.Getenv("DATABASE_URL"))
+	if u == "" {
+		return "", errors.New("DATABASE_URL is required")
+	}
+	return u, nil
+}
+
+func Load() (Config, error) {
+	var cfg Config
+	var err error
+	if cfg.DatabaseURL, err = DatabaseURL(); err != nil {
+		return cfg, err
+	}
+	cfg.JWTSecret = os.Getenv("JWT_SECRET")
+	if len(cfg.JWTSecret) < 32 {
+		return cfg, errors.New("JWT_SECRET is required and must be at least 32 characters")
+	}
+	cfg.Port = 8080
+	if v := strings.TrimSpace(os.Getenv("PORT")); v != "" {
+		p, err := strconv.Atoi(v)
+		if err != nil || p < 1 || p > 65535 {
+			return cfg, fmt.Errorf("PORT must be a valid port number, got %q", v)
+		}
+		cfg.Port = p
+	}
+	cfg.CORSOrigins = []string{"http://localhost:3000"}
+	if v := strings.TrimSpace(os.Getenv("CORS_ALLOWED_ORIGINS")); v != "" {
+		cfg.CORSOrigins = nil
+		for _, o := range strings.Split(v, ",") {
+			if o = strings.TrimSpace(o); o != "" {
+				cfg.CORSOrigins = append(cfg.CORSOrigins, o)
+			}
+		}
+		if len(cfg.CORSOrigins) == 0 {
+			return cfg, errors.New("CORS_ALLOWED_ORIGINS must list at least one origin")
+		}
+	}
+	if v := strings.TrimSpace(os.Getenv("AUTO_MIGRATE")); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return cfg, fmt.Errorf("AUTO_MIGRATE must be true or false, got %q", v)
+		}
+		cfg.AutoMigrate = b
+	}
+	return cfg, nil
+}

@@ -1,0 +1,569 @@
+package coins
+
+// HTTP handlers for COIN_SPEC.md §5 — the layer that was still missing
+// after the ledger (coins.go) was tested. Standard library only
+// (net/http ServeMux, Go 1.22+ patterns), so "dia" can mount Routes()
+// in the Chi backend as-is or copy the handlers into Chi routes.
+//
+// Security rules carried over from the spec:
+//   - No handler accepts an amount (or a user_id) from the client.
+//     Bodies are decoded with DisallowUnknownFields, so a body like
+//     {"amount": 9999} is a 400, not a grant. Amounts are the server
+//     constants below (COIN_SPEC §2 defaults, still changeable).
+//   - The user comes only from Handler.Auth, which the backend wires
+//     to its session/JWT middleware. There is deliberately no default:
+//     a nil Auth answers 501 instead of trusting a header.
+//   - Read rewards require heartbeat proof (§3): >= 2 heartbeats,
+//     >= 25s apart, scroll monotonic and >= 80%, session duration
+//     >= max(60s, 30s per 1000 words), session <= 4h old.
+//   - Rate limiting (§3: heartbeat 3/min/user, check-in 5/day/user,
+//     unlock 30/min/user) stays with the backend's Redis limiter —
+//     mount these routes behind it. The 25s heartbeat gap is also
+//     enforced here in the DB, so it holds even without Redis.
+//
+// Not included, on purpose: payment webhook (§4 — provider undecided,
+// COIN_SPEC §0 no. 3) and admin adjust/abuse-flag endpoints (§5 —
+// need the backend's admin role check).
+//
+// Fase 1 adaptation (copied from workspace/aksara-coin/go): the schema now
+// has chapters.is_locked / unlock_cost_coins and chapter_unlocks, so
+// unlock checks the chapter state and records the entitlement atomically
+// with the spend (UnlockChapterWithEntitlement), and heartbeat/complete
+// verify the user may actually access the chapter (free, unlocked, the
+// novel's author, or admin) before creating or crediting a session.
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Authenticator returns the logged-in user's ID for a request.
+// Wire it to the backend's auth middleware; ok=false means 401.
+type Authenticator func(r *http.Request) (userID string, ok bool)
+
+// Handler serves the coin endpoints. Zero amounts fall back to the
+// COIN_SPEC §2 defaults. Now is injectable for tests; nil = time.Now.
+type Handler struct {
+	DB   *sql.DB
+	Auth Authenticator
+	Now  func() time.Time
+
+	CheckinAmount int64
+	ReadReward    int64
+	DailyReadCap  int64
+	// UnlockCost is kept for compatibility; the actual price charged is
+	// the chapter's own unlock_cost_coins (server-side, default 10).
+	UnlockCost int64
+}
+
+func (h Handler) now() time.Time {
+	if h.Now != nil {
+		return h.Now()
+	}
+	return time.Now()
+}
+
+func (h Handler) checkinAmount() int64 {
+	if h.CheckinAmount != 0 {
+		return h.CheckinAmount
+	}
+	return DefaultCheckinAmount
+}
+func (h Handler) readReward() int64 {
+	if h.ReadReward != 0 {
+		return h.ReadReward
+	}
+	return DefaultReadReward
+}
+func (h Handler) dailyReadCap() int64 {
+	if h.DailyReadCap != 0 {
+		return h.DailyReadCap
+	}
+	return DefaultDailyReadCap
+}
+func (h Handler) unlockCost() int64 {
+	if h.UnlockCost != 0 {
+		return h.UnlockCost
+	}
+	return DefaultUnlockCost
+}
+
+// Routes returns the §5 user endpoints as one http.Handler.
+func (h Handler) Routes() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/v1/coins/check-in", h.withUser(h.checkIn))
+	mux.HandleFunc("GET /api/v1/me/coins", h.withUser(h.meCoins))
+	mux.HandleFunc("POST /api/v1/reading/heartbeat", h.withUser(h.heartbeat))
+	mux.HandleFunc("POST /api/v1/reading/complete", h.withUser(h.complete))
+	mux.HandleFunc("POST /api/v1/chapters/{id}/unlock", h.withUser(h.unlock))
+	return mux
+}
+
+type userHandler func(w http.ResponseWriter, r *http.Request, userID string)
+
+func (h Handler) withUser(next userHandler) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if h.Auth == nil {
+			writeJSON(w, http.StatusNotImplemented, map[string]any{
+				"error": "auth_not_configured",
+			})
+			return
+		}
+		userID, ok := h.Auth(r)
+		if !ok || userID == "" {
+			writeJSON(w, http.StatusUnauthorized, map[string]any{
+				"error": "unauthorized",
+			})
+			return
+		}
+		next(w, r, userID)
+	}
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+// decodeStrict reads one JSON object and rejects unknown fields —
+// that is what makes {"amount": ...} a 400 instead of a grant.
+// An empty body is allowed only when allowEmpty is true.
+func decodeStrict(w http.ResponseWriter, r *http.Request, dst any, allowEmpty bool) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, 8192)
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(dst); err != nil {
+		if allowEmpty && errors.Is(err, io.EOF) {
+			return true
+		}
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid_body"})
+		return false
+	}
+	if dec.More() {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid_body"})
+		return false
+	}
+	return true
+}
+
+func (h Handler) serverError(w http.ResponseWriter) {
+	// Never leak DB errors (they name tables/columns) to the client.
+	writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal"})
+}
+
+// POST /api/v1/coins/check-in — idempotent per WIB day, no body.
+func (h Handler) checkIn(w http.ResponseWriter, r *http.Request, userID string) {
+	var body struct{}
+	if !decodeStrict(w, r, &body, true) {
+		return
+	}
+	balance, granted, err := CheckIn(r.Context(), h.DB, userID, h.checkinAmount())
+	if err != nil {
+		h.serverError(w)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"balance": balance, "granted": granted,
+	})
+}
+
+// GET /api/v1/me/coins?limit=&offset= — balance + own ledger page.
+func (h Handler) meCoins(w http.ResponseWriter, r *http.Request, userID string) {
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	if limit <= 0 || limit > 100 {
+		limit = 20
+	}
+	offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
+	if offset < 0 {
+		offset = 0
+	}
+	ctx := r.Context()
+	var balance int64
+	err := h.DB.QueryRowContext(ctx,
+		`SELECT balance FROM coin_balances WHERE user_id = $1`, userID).Scan(&balance)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		h.serverError(w)
+		return
+	}
+	rows, err := h.DB.QueryContext(ctx,
+		`SELECT amount, kind, balance_after, created_at FROM coin_ledger
+		  WHERE user_id = $1 ORDER BY created_at DESC, id DESC
+		  LIMIT $2 OFFSET $3`, userID, limit, offset)
+	if err != nil {
+		h.serverError(w)
+		return
+	}
+	defer rows.Close()
+	type entry struct {
+		Amount       int64     `json:"amount"`
+		Kind         string    `json:"kind"`
+		BalanceAfter int64     `json:"balance_after"`
+		CreatedAt    time.Time `json:"created_at"`
+	}
+	ledger := []entry{}
+	for rows.Next() {
+		var e entry
+		if err := rows.Scan(&e.Amount, &e.Kind, &e.BalanceAfter, &e.CreatedAt); err != nil {
+			h.serverError(w)
+			return
+		}
+		ledger = append(ledger, e)
+	}
+	if err := rows.Err(); err != nil {
+		h.serverError(w)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"balance": balance, "ledger": ledger,
+	})
+}
+
+// POST /api/v1/chapters/{id}/unlock — checks the chapter is published,
+// then spends + records the chapter_unlocks entitlement atomically.
+// Free chapter / author / admin / already entitled: no charge.
+func (h Handler) unlock(w http.ResponseWriter, r *http.Request, userID string) {
+	var body struct{}
+	if !decodeStrict(w, r, &body, true) {
+		return
+	}
+	res, err := UnlockChapterWithEntitlement(r.Context(), h.DB, userID, r.PathValue("id"))
+	if errors.Is(err, ErrChapterNotFound) {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "chapter_not_found"})
+		return
+	}
+	if errors.Is(err, ErrInsufficientBalance) {
+		writeJSON(w, http.StatusPaymentRequired, map[string]any{
+			"error": "insufficient_balance", "cost": res.Cost,
+		})
+		return
+	}
+	if err != nil {
+		h.serverError(w)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"balance": res.Balance, "unlocked": true,
+		"already_unlocked": res.AlreadyUnlocked, "cost": res.Cost,
+	})
+}
+
+// rowQuerier is satisfied by both *sql.DB and *sql.Tx.
+type rowQuerier interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+// chapterAccess reports whether the chapter exists (published) and whether
+// this user may read it: free chapter, existing chapter_unlocks
+// entitlement, the novel's author, or an admin. Unpublished chapters count
+// as not found. A malformed chapter ID also counts as not found.
+func chapterAccess(ctx context.Context, q rowQuerier, userID, chapterID string) (exists, allowed bool) {
+	var locked, published, entitled bool
+	var authorID, role string
+	err := q.QueryRowContext(ctx,
+		`SELECT c.is_locked, c.is_published, n.author_id, u.role,
+		        EXISTS (SELECT 1 FROM chapter_unlocks cu
+		                 WHERE cu.user_id = $2 AND cu.chapter_id = c.id)
+		   FROM chapters c
+		   JOIN novels n ON n.id = c.novel_id
+		   JOIN users u ON u.id = $2
+		  WHERE c.id = $1`, chapterID, userID).
+		Scan(&locked, &published, &authorID, &role, &entitled)
+	if err != nil || !published {
+		return false, false
+	}
+	return true, !locked || entitled || authorID == userID || role == "admin"
+}
+
+// requireChapterAccess writes 404/403 and returns false when the user may
+// not read the chapter. Locked responses carry no content, ever.
+func (h Handler) requireChapterAccess(w http.ResponseWriter, r *http.Request, userID, chapterID string) bool {
+	exists, allowed := chapterAccess(r.Context(), h.DB, userID, chapterID)
+	if !exists {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "chapter_not_found"})
+		return false
+	}
+	if !allowed {
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "chapter_locked"})
+		return false
+	}
+	return true
+}
+
+// MinReadDuration is the §3 minimum session length for a chapter:
+// max(60s, 30s per 1000 words), proportional above 2000 words.
+func MinReadDuration(words int) time.Duration {
+	d := time.Duration(words) * 30 * time.Second / 1000
+	if d < 60*time.Second {
+		return 60 * time.Second
+	}
+	return d
+}
+
+type heartbeatBody struct {
+	SessionID     string `json:"session_id"`
+	ChapterID     string `json:"chapter_id"`
+	ScrollPercent int    `json:"scroll_percent"`
+}
+
+// POST /api/v1/reading/heartbeat — first call (no session_id) opens
+// the session, so the reader should send it immediately on chapter
+// open; later calls carry the returned session_id every ~30s.
+func (h Handler) heartbeat(w http.ResponseWriter, r *http.Request, userID string) {
+	var body heartbeatBody
+	if !decodeStrict(w, r, &body, false) {
+		return
+	}
+	if body.ChapterID == "" || body.ScrollPercent < 0 || body.ScrollPercent > 100 {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid_body"})
+		return
+	}
+	ctx := r.Context()
+	now := h.now()
+
+	// No session (and no reward proof) for a chapter the user cannot read.
+	if !h.requireChapterAccess(w, r, userID, body.ChapterID) {
+		return
+	}
+
+	if body.SessionID == "" {
+		var sessionID string
+		err := h.DB.QueryRowContext(ctx,
+			`INSERT INTO reading_sessions
+			   (user_id, chapter_id, started_at, last_heartbeat_at,
+			    heartbeat_count, max_scroll_percent)
+			 VALUES ($1, $2, $3, $3, 1, $4)
+			 RETURNING id`,
+			userID, body.ChapterID, now, body.ScrollPercent).Scan(&sessionID)
+		if err != nil {
+			// Unknown/malformed chapter (FK) — not a server fault.
+			writeJSON(w, http.StatusNotFound, map[string]any{"error": "chapter_not_found"})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"session_id": sessionID, "heartbeat_count": 1,
+			"max_scroll_percent": body.ScrollPercent,
+		})
+		return
+	}
+
+	tx, err := h.DB.BeginTx(ctx, nil)
+	if err != nil {
+		h.serverError(w)
+		return
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var (
+		ownerID, chapterID string
+		startedAt, lastAt  time.Time
+		count, maxScroll   int
+		rewardedAt         sql.NullTime
+	)
+	err = tx.QueryRowContext(ctx,
+		`SELECT user_id, chapter_id, started_at, last_heartbeat_at,
+		        heartbeat_count, max_scroll_percent, rewarded_at
+		   FROM reading_sessions WHERE id = $1 FOR UPDATE`,
+		body.SessionID).Scan(&ownerID, &chapterID, &startedAt, &lastAt,
+		&count, &maxScroll, &rewardedAt)
+	if err != nil {
+		// Unknown session, malformed UUID, or someone else's session
+		// (checked next) all answer the same 404 — no existence leak.
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "session_not_found"})
+		return
+	}
+	if ownerID != userID || chapterID != body.ChapterID {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "session_not_found"})
+		return
+	}
+	if rewardedAt.Valid {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "session_closed"})
+		return
+	}
+	if now.Sub(startedAt) > 4*time.Hour {
+		writeJSON(w, http.StatusGone, map[string]any{"error": "session_expired"})
+		return
+	}
+	if gap := now.Sub(lastAt); gap < 25*time.Second {
+		// §6: too-fast heartbeat = velocity. Flag for admin review
+		// (deduped to one open flag per user per hour so a script
+		// cannot flood the review queue), reject the heartbeat.
+		_, _ = tx.ExecContext(ctx,
+			`INSERT INTO coin_abuse_flags (user_id, reason, evidence)
+			 SELECT $1, 'velocity', jsonb_build_object('gap_seconds', $2::float8)
+			  WHERE NOT EXISTS (
+			    SELECT 1 FROM coin_abuse_flags
+			     WHERE user_id = $1 AND reason = 'velocity'
+			       AND status = 'open' AND created_at > $3)`,
+			userID, gap.Seconds(), now.Add(-time.Hour))
+		_ = tx.Commit()
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{
+			"error": "heartbeat_too_fast", "retry_after_seconds": 25,
+		})
+		return
+	}
+	if body.ScrollPercent < maxScroll {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "scroll_regressed"})
+		return
+	}
+	count++
+	if body.ScrollPercent > maxScroll {
+		maxScroll = body.ScrollPercent
+	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE reading_sessions
+		    SET heartbeat_count = $2, max_scroll_percent = $3,
+		        last_heartbeat_at = $4
+		  WHERE id = $1`,
+		body.SessionID, count, maxScroll, now); err != nil {
+		h.serverError(w)
+		return
+	}
+	if err := tx.Commit(); err != nil {
+		h.serverError(w)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"session_id": body.SessionID, "heartbeat_count": count,
+		"max_scroll_percent": maxScroll,
+	})
+}
+
+type completeBody struct {
+	SessionID string `json:"session_id"`
+}
+
+// POST /api/v1/reading/complete — the server decides the reward.
+// Failing the proof is still 200 with rewarded=false + reason (§3),
+// so a normal client does not treat it as an error.
+func (h Handler) complete(w http.ResponseWriter, r *http.Request, userID string) {
+	var body completeBody
+	if !decodeStrict(w, r, &body, false) {
+		return
+	}
+	if body.SessionID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid_body"})
+		return
+	}
+	ctx := r.Context()
+	now := h.now()
+
+	tx, err := h.DB.BeginTx(ctx, nil)
+	if err != nil {
+		h.serverError(w)
+		return
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var (
+		ownerID, chapterID string
+		startedAt          time.Time
+		count, maxScroll   int
+		rewardedAt         sql.NullTime
+	)
+	err = tx.QueryRowContext(ctx,
+		`SELECT user_id, chapter_id, started_at, heartbeat_count,
+		        max_scroll_percent, rewarded_at
+		   FROM reading_sessions WHERE id = $1 FOR UPDATE`,
+		body.SessionID).Scan(&ownerID, &chapterID, &startedAt,
+		&count, &maxScroll, &rewardedAt)
+	if err != nil || ownerID != userID {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "session_not_found"})
+		return
+	}
+
+	// Re-verify access before crediting: the entitlement may have been
+	// revoked (or never existed) since the session was opened.
+	if exists, allowed := chapterAccess(ctx, tx, userID, chapterID); !exists || !allowed {
+		_ = tx.Rollback()
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "chapter_locked"})
+		return
+	}
+
+	reject := func(reason string) {
+		_ = tx.Rollback()
+		writeJSON(w, http.StatusOK, map[string]any{
+			"rewarded": false, "reason": reason,
+		})
+	}
+	if rewardedAt.Valid {
+		reject("already_rewarded")
+		return
+	}
+	if count < 2 {
+		reject("insufficient_heartbeats")
+		return
+	}
+	if maxScroll < 80 {
+		reject("scroll_incomplete")
+		return
+	}
+	var chapterBody string
+	var words int
+	if err := tx.QueryRowContext(ctx,
+		`SELECT body, word_count FROM chapters WHERE id = $1`, chapterID).
+		Scan(&chapterBody, &words); err != nil {
+		h.serverError(w)
+		return
+	}
+	if words <= 0 {
+		words = len(strings.Fields(chapterBody))
+	}
+	if now.Sub(startedAt) < MinReadDuration(words) {
+		reject("read_too_fast")
+		return
+	}
+
+	// Proof holds. Grant through the ledger (its own transaction);
+	// the session row stays locked here, so a concurrent complete of
+	// the same session waits and then sees rewarded_at. A concurrent
+	// session for the same chapter is stopped by the ledger key.
+	balance, granted, err := GrantReadReward(ctx, h.DB, userID, chapterID,
+		h.readReward(), h.dailyReadCap())
+	if err != nil {
+		h.serverError(w)
+		return
+	}
+	if !granted {
+		// Either this chapter already paid (another session) or the
+		// daily cap is full. Cap leaves the session unrewarded, so
+		// completing again tomorrow can still pay — the cap is
+		// enforced at grant time either way.
+		var paid bool
+		_ = tx.QueryRowContext(ctx,
+			`SELECT EXISTS (SELECT 1 FROM coin_ledger
+			  WHERE idempotency_key = $1)`,
+			"read:"+userID+":"+chapterID).Scan(&paid)
+		_ = tx.Rollback()
+		reason := "daily_cap_reached"
+		if paid {
+			reason = "already_rewarded"
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"rewarded": false, "reason": reason, "balance": balance,
+		})
+		return
+	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE reading_sessions
+		    SET rewarded_at = $2, reward_idempotency_key = $3
+		  WHERE id = $1`,
+		body.SessionID, now, "read:"+userID+":"+chapterID); err != nil {
+		h.serverError(w)
+		return
+	}
+	if err := tx.Commit(); err != nil {
+		h.serverError(w)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"rewarded": true, "amount": h.readReward(), "balance": balance,
+	})
+}

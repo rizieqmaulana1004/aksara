@@ -1,0 +1,528 @@
+package app
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+)
+
+// Canonical international genre slugs (mirrors the novels.genre CHECK).
+var genres = map[string]bool{
+	"romance": true, "mystery": true, "historical": true, "contemporary": true,
+	"fantasy": true, "science-fiction": true, "thriller": true, "horror": true,
+	"comedy": true, "drama": true,
+}
+
+var (
+	slugRe     = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+	languageRe = regexp.MustCompile(`^[a-z]{2,3}(-[a-z]{2})?$`)
+)
+
+type authorRef struct {
+	ID          string `json:"id"`
+	DisplayName string `json:"display_name"`
+}
+
+type novel struct {
+	ID                       string     `json:"id"`
+	Slug                     string     `json:"slug"`
+	Title                    string     `json:"title"`
+	Author                   authorRef  `json:"author"`
+	Genre                    string     `json:"genre"`
+	Language                 string     `json:"language"`
+	Synopsis                 string     `json:"synopsis"`
+	CoverURL                 *string    `json:"cover_url"`
+	Status                   string     `json:"status"`
+	ReadsCount               int64      `json:"reads_count"`
+	RatingAvg                float64    `json:"rating_avg"`
+	TotalChapters            int64      `json:"total_chapters"`
+	LatestChapterNumber      *int       `json:"latest_chapter_number"`
+	LatestChapterTitle       *string    `json:"latest_chapter_title"`
+	LatestChapterPublishedAt *time.Time `json:"latest_chapter_published_at"`
+	CreatedAt                time.Time  `json:"created_at"`
+	UpdatedAt                time.Time  `json:"updated_at"`
+}
+
+// novelSelect is the shared projection. The latest chapter is the highest
+// PUBLISHED chapter number (lateral join), with its real title — not a
+// hardcoded "Bab 3" and not merely the most recently touched row.
+const novelSelect = `
+SELECT n.id::text, n.slug, n.title, u.id::text, u.display_name,
+       n.genre, n.language, n.synopsis, n.cover_url, n.status,
+       n.reads_count, n.rating_avg::float8, n.created_at, n.updated_at,
+       (SELECT COUNT(*) FROM chapters c
+         WHERE c.novel_id = n.id AND c.is_published) AS total_chapters,
+       lc.number, lc.title, lc.published_at
+  FROM novels n
+  JOIN users u ON u.id = n.author_id
+  LEFT JOIN LATERAL (
+        SELECT number, title, published_at FROM chapters
+         WHERE novel_id = n.id AND is_published
+         ORDER BY number DESC LIMIT 1
+       ) lc ON true`
+
+func scanNovel(row pgx.Row) (novel, error) {
+	var n novel
+	err := row.Scan(&n.ID, &n.Slug, &n.Title, &n.Author.ID, &n.Author.DisplayName,
+		&n.Genre, &n.Language, &n.Synopsis, &n.CoverURL, &n.Status,
+		&n.ReadsCount, &n.RatingAvg, &n.CreatedAt, &n.UpdatedAt,
+		&n.TotalChapters, &n.LatestChapterNumber, &n.LatestChapterTitle,
+		&n.LatestChapterPublishedAt)
+	return n, err
+}
+
+func (s *server) listNovels(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	language := strings.ToLower(strings.TrimSpace(q.Get("language")))
+	genre := strings.ToLower(strings.TrimSpace(q.Get("genre")))
+	sort := q.Get("sort")
+	if sort == "" {
+		sort = "popular"
+	}
+	search := strings.TrimSpace(q.Get("q"))
+	limit, offset := 20, 0
+	if v := q.Get("limit"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > 100 {
+			writeError(w, http.StatusBadRequest, "invalid_query")
+			return
+		}
+		limit = n
+	}
+	if v := q.Get("offset"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 {
+			writeError(w, http.StatusBadRequest, "invalid_query")
+			return
+		}
+		offset = n
+	}
+	if (language != "" && !languageRe.MatchString(language)) ||
+		(genre != "" && !genres[genre]) ||
+		(sort != "popular" && sort != "updated") || len(search) > 100 {
+		writeError(w, http.StatusBadRequest, "invalid_query")
+		return
+	}
+
+	var where []string
+	var args []any
+	add := func(cond string, val any) {
+		args = append(args, val)
+		where = append(where, fmt.Sprintf(cond, len(args)))
+	}
+	if language != "" {
+		add("n.language = $%d", language)
+	}
+	if genre != "" {
+		add("n.genre = $%d", genre)
+	}
+	if search != "" {
+		esc := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(search)
+		pattern := "%" + esc + "%"
+		args = append(args, pattern)
+		i := len(args)
+		where = append(where, fmt.Sprintf(
+			`(n.title ILIKE $%d OR n.synopsis ILIKE $%d OR u.display_name ILIKE $%d)`, i, i, i))
+	}
+	order := "n.reads_count DESC, n.rating_avg DESC, n.updated_at DESC"
+	if sort == "updated" {
+		order = "n.updated_at DESC, n.reads_count DESC"
+	}
+	query := novelSelect
+	if len(where) > 0 {
+		query += " WHERE " + strings.Join(where, " AND ")
+	}
+	args = append(args, limit, offset)
+	query += fmt.Sprintf(" ORDER BY %s LIMIT $%d OFFSET $%d", order, len(args)-1, len(args))
+
+	rows, err := s.pool.Query(r.Context(), query, args...)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer rows.Close()
+	novels := []novel{}
+	for rows.Next() {
+		n, err := scanNovel(rows)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		novels = append(novels, n)
+	}
+	if err := rows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"novels": novels})
+}
+
+func (s *server) novelBySlug(r *http.Request, slug string) (novel, error) {
+	return scanNovel(s.pool.QueryRow(r.Context(), novelSelect+" WHERE n.slug = $1", slug))
+}
+
+func (s *server) getNovel(w http.ResponseWriter, r *http.Request) {
+	n, err := s.novelBySlug(r, chi.URLParam(r, "slug"))
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "novel_not_found")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"novel": n})
+}
+
+type chapterMeta struct {
+	ID              string     `json:"id"`
+	NovelID         string     `json:"novel_id"`
+	Number          int        `json:"number"`
+	Title           string     `json:"title"`
+	IsLocked        bool       `json:"is_locked"`
+	UnlockCostCoins int        `json:"unlock_cost_coins"`
+	IsPublished     bool       `json:"is_published"`
+	PublishedAt     *time.Time `json:"published_at"`
+	WordCount       int        `json:"word_count"`
+}
+
+const chapterMetaCols = `id::text, novel_id::text, number, title, is_locked,
+	unlock_cost_coins, is_published, published_at, word_count`
+
+func scanChapterMeta(row pgx.Row) (chapterMeta, error) {
+	var c chapterMeta
+	err := row.Scan(&c.ID, &c.NovelID, &c.Number, &c.Title, &c.IsLocked,
+		&c.UnlockCostCoins, &c.IsPublished, &c.PublishedAt, &c.WordCount)
+	return c, err
+}
+
+// listChapters returns published chapter METADATA only — never bodies.
+func (s *server) listChapters(w http.ResponseWriter, r *http.Request) {
+	slug := chi.URLParam(r, "slug")
+	var novelID string
+	err := s.pool.QueryRow(r.Context(),
+		`SELECT id::text FROM novels WHERE slug = $1`, slug).Scan(&novelID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "novel_not_found")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	rows, err := s.pool.Query(r.Context(),
+		`SELECT `+chapterMetaCols+` FROM chapters
+		  WHERE novel_id = $1 AND is_published ORDER BY number ASC`, novelID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer rows.Close()
+	chapters := []chapterMeta{}
+	for rows.Next() {
+		c, err := scanChapterMeta(rows)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		chapters = append(chapters, c)
+	}
+	if err := rows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"chapters": chapters})
+}
+
+// getChapterContent serves a chapter as paragraph chunks (no single
+// full-body field) with Cache-Control: no-store. A locked chapter the
+// user has not unlocked returns 403 with zero content.
+func (s *server) getChapterContent(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	u, _ := userFromContext(r.Context())
+	slug := chi.URLParam(r, "slug")
+	number, err := strconv.Atoi(chi.URLParam(r, "number"))
+	if err != nil || number < 1 {
+		writeError(w, http.StatusNotFound, "chapter_not_found")
+		return
+	}
+	var (
+		novelTitle, novelLanguage, authorID string
+		chapterID, title, body              string
+		isLocked                            bool
+		unlockCost, wordCount               int
+		publishedAt                         *time.Time
+		entitled                            bool
+	)
+	err = s.pool.QueryRow(r.Context(),
+		`SELECT n.title, n.language, n.author_id::text,
+		        c.id::text, c.title, c.body, c.is_locked,
+		        c.unlock_cost_coins, c.word_count, c.published_at,
+		        EXISTS (SELECT 1 FROM chapter_unlocks cu
+		                 WHERE cu.user_id = $3 AND cu.chapter_id = c.id)
+		   FROM novels n
+		   JOIN chapters c ON c.novel_id = n.id
+		  WHERE n.slug = $1 AND c.number = $2 AND c.is_published`,
+		slug, number, u.ID).
+		Scan(&novelTitle, &novelLanguage, &authorID, &chapterID, &title, &body,
+			&isLocked, &unlockCost, &wordCount, &publishedAt, &entitled)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "chapter_not_found")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if isLocked && !entitled && authorID != u.ID && u.Role != "admin" {
+		writeJSON(w, http.StatusForbidden, map[string]any{
+			"error": "chapter_locked", "chapter_id": chapterID,
+			"unlock_cost_coins": unlockCost,
+		})
+		return
+	}
+	if wordCount <= 0 {
+		wordCount = len(strings.Fields(body))
+	}
+	chunks := chunkBody(body)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"novel": map[string]any{
+			"slug": slug, "title": novelTitle, "language": novelLanguage,
+		},
+		"chapter": map[string]any{
+			"id": chapterID, "number": number, "title": title,
+			"is_locked": isLocked, "unlock_cost_coins": unlockCost,
+			"word_count": wordCount, "published_at": publishedAt,
+		},
+		"chunks":      chunks,
+		"chunk_count": len(chunks),
+	})
+}
+
+// chunkBody splits a chapter body into paragraph chunks. Long paragraphs
+// are split further at sentence/space boundaries so no single chunk is
+// the whole chapter (anti-scrape: no one-field full text to lift).
+func chunkBody(body string) []string {
+	body = strings.ReplaceAll(body, "\r\n", "\n")
+	chunks := []string{}
+	for _, para := range strings.Split(body, "\n") {
+		para = strings.TrimSpace(para)
+		if para == "" {
+			continue
+		}
+		chunks = append(chunks, splitLong(para, 1000)...)
+	}
+	if len(chunks) == 0 {
+		return []string{}
+	}
+	return chunks
+}
+
+func splitLong(s string, maxRunes int) []string {
+	runes := []rune(s)
+	if len(runes) <= maxRunes {
+		return []string{s}
+	}
+	var out []string
+	for len(runes) > maxRunes {
+		window := runes[:maxRunes]
+		cut := -1
+		// Prefer a sentence boundary in the back half of the window.
+		for i := len(window) - 1; i > maxRunes/2; i-- {
+			if (window[i] == '.' || window[i] == '!' || window[i] == '?') &&
+				i+1 < len(runes) && runes[i+1] == ' ' {
+				cut = i + 1
+				break
+			}
+		}
+		if cut < 0 {
+			for i := len(window) - 1; i > maxRunes/2; i-- {
+				if window[i] == ' ' {
+					cut = i
+					break
+				}
+			}
+		}
+		if cut < 0 {
+			cut = maxRunes
+		}
+		out = append(out, strings.TrimSpace(string(runes[:cut])))
+		runes = []rune(strings.TrimSpace(string(runes[cut:])))
+	}
+	if len(runes) > 0 {
+		out = append(out, string(runes))
+	}
+	return out
+}
+
+// --- Author writes --------------------------------------------------------
+
+func slugify(title string) string {
+	var b strings.Builder
+	lastDash := true // also trims leading dashes
+	for _, r := range strings.ToLower(title) {
+		switch {
+		case r >= 'a' && r <= 'z' || r >= '0' && r <= '9':
+			b.WriteRune(r)
+			lastDash = false
+		default:
+			if !lastDash {
+				b.WriteByte('-')
+				lastDash = true
+			}
+		}
+	}
+	slug := strings.Trim(b.String(), "-")
+	if len(slug) > 100 {
+		slug = strings.Trim(slug[:100], "-")
+	}
+	return slug
+}
+
+type createNovelBody struct {
+	Title    string  `json:"title"`
+	Slug     string  `json:"slug"`
+	Genre    string  `json:"genre"`
+	Language string  `json:"language"`
+	Synopsis string  `json:"synopsis"`
+	CoverURL *string `json:"cover_url"`
+	Status   string  `json:"status"`
+}
+
+func (s *server) createNovel(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	var body createNovelBody
+	if !decodeStrict(w, r, &body, 16384, false) {
+		return
+	}
+	body.Title = strings.TrimSpace(body.Title)
+	body.Genre = strings.ToLower(strings.TrimSpace(body.Genre))
+	body.Language = strings.ToLower(strings.TrimSpace(body.Language))
+	body.Synopsis = strings.TrimSpace(body.Synopsis)
+	if body.Status == "" {
+		body.Status = "ongoing"
+	}
+	if body.Slug == "" {
+		body.Slug = slugify(body.Title)
+	}
+	if utf8.RuneCountInString(body.Title) < 1 || utf8.RuneCountInString(body.Title) > 200 ||
+		!slugRe.MatchString(body.Slug) || len(body.Slug) > 100 ||
+		!genres[body.Genre] || !languageRe.MatchString(body.Language) ||
+		utf8.RuneCountInString(body.Synopsis) > 5000 ||
+		(body.Status != "ongoing" && body.Status != "completed" && body.Status != "hiatus") {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	if body.CoverURL != nil {
+		cover := strings.TrimSpace(*body.CoverURL)
+		if cover == "" {
+			body.CoverURL = nil
+		} else {
+			parsed, err := url.Parse(cover)
+			if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") ||
+				parsed.Host == "" || len(cover) > 2048 {
+				writeError(w, http.StatusBadRequest, "invalid_body")
+				return
+			}
+			body.CoverURL = &cover
+		}
+	}
+	_, err := s.pool.Exec(r.Context(),
+		`INSERT INTO novels (slug, title, author_id, genre, language, synopsis, cover_url, status)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+		body.Slug, body.Title, u.ID, body.Genre, body.Language,
+		body.Synopsis, body.CoverURL, body.Status)
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			writeError(w, http.StatusConflict, "slug_taken")
+			return
+		}
+		s.serverError(w, err)
+		return
+	}
+	n, err := s.novelBySlug(r, body.Slug)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"novel": n})
+}
+
+type createChapterBody struct {
+	Number      int    `json:"number"`
+	Title       string `json:"title"`
+	Body        string `json:"body"`
+	IsLocked    bool   `json:"is_locked"`
+	IsPublished bool   `json:"is_published"`
+}
+
+// createChapter adds a chapter to the author's own novel (admins may add
+// to any). is_published defaults to false (draft); unlock price is the
+// server default (10 coins), never client-supplied.
+func (s *server) createChapter(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	slug := chi.URLParam(r, "slug")
+	var body createChapterBody
+	if !decodeStrict(w, r, &body, 512*1024, false) {
+		return
+	}
+	body.Title = strings.TrimSpace(body.Title)
+	if body.Number < 1 || body.Number > 100000 ||
+		utf8.RuneCountInString(body.Title) < 1 || utf8.RuneCountInString(body.Title) > 200 ||
+		strings.TrimSpace(body.Body) == "" || utf8.RuneCountInString(body.Body) > 200000 {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	var novelID, authorID string
+	err := s.pool.QueryRow(r.Context(),
+		`SELECT id::text, author_id::text FROM novels WHERE slug = $1`, slug).
+		Scan(&novelID, &authorID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "novel_not_found")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if authorID != u.ID && u.Role != "admin" {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	var publishedAt *time.Time
+	if body.IsPublished {
+		now := time.Now()
+		publishedAt = &now
+	}
+	chapter, err := scanChapterMeta(s.pool.QueryRow(r.Context(),
+		`INSERT INTO chapters (novel_id, number, title, body, is_locked, is_published, published_at, word_count)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		 RETURNING `+chapterMetaCols,
+		novelID, body.Number, body.Title, body.Body, body.IsLocked,
+		body.IsPublished, publishedAt, len(strings.Fields(body.Body))))
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			writeError(w, http.StatusConflict, "chapter_exists")
+			return
+		}
+		s.serverError(w, err)
+		return
+	}
+	if body.IsPublished {
+		_, _ = s.pool.Exec(r.Context(),
+			`UPDATE novels SET updated_at = now() WHERE id = $1`, novelID)
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"chapter": chapter})
+}

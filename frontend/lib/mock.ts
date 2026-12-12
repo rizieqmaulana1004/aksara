@@ -1,0 +1,346 @@
+// frontend/lib/mock.ts — Mock fallback data for Aksara Fase 1.
+//
+// Adapted from ~/workspace/aksara-seed/mock.ts, updated to the real API shape:
+//  - author is an object { id, displayName } (API: author { id, display_name })
+//  - language: "id" for all 7 seed novels
+//  - genres are canonical English slugs:
+//      sejarah -> historical, romansa -> romance,
+//      misteri -> mystery,   kontemporer -> contemporary
+//  - latestChapterNumber / latestChapterTitle come from the seeded chapters:
+//    each seed novel has 3 seeded chapters, so latest = chapter 3 with its
+//    real seed title (from aksara-seed/000002_seed.up.sql). totalChapters is
+//    therefore 3, and recently-updated cards must use the latest_* fields —
+//    never totalChapters as a fake chapter number/title.
+// Covers stay null: cards render a gradient placeholder (see NovelCover),
+// never an expiring external image URL.
+
+export type Genre = "romance" | "mystery" | "historical" | "contemporary";
+export type Language = "id" | "en";
+
+export const GENRES: Genre[] = ["romance", "mystery", "historical", "contemporary"];
+export const LANGUAGES: Language[] = ["id", "en"];
+
+export interface Author {
+  id: string;
+  displayName: string;
+}
+
+export interface Novel {
+  id: string;
+  slug: string;
+  title: string;
+  author: Author;
+  genre: Genre;
+  language: Language;
+  synopsis: string;
+  /** null = no cover yet; render gradient placeholder, not an empty box. */
+  coverUrl: string | null;
+  /** Literal Tailwind gradient classes (written out so Tailwind finds them). */
+  coverGradient: string;
+  status: "ongoing" | "completed";
+  readsCount: number;
+  ratingAvg: number;
+  totalChapters: number;
+  latestChapterNumber: number | null;
+  latestChapterTitle: string | null;
+  latestChapterPublishedAt: string | null; // ISO 8601
+  createdAt: string; // ISO 8601
+  updatedAt: string; // ISO 8601
+}
+
+export interface ChapterSummary {
+  id: string;
+  novelId: string;
+  number: number;
+  title: string;
+  isLocked: boolean;
+  unlockCostCoins: number;
+  isPublished: boolean;
+  publishedAt: string | null;
+  wordCount: number;
+}
+
+export interface ContinueReading {
+  novelSlug: string;
+  novelTitle: string;
+  chapterNumber: number;
+  chapterTitle: string;
+  percent: number;
+  lastReadHoursAgo: number;
+}
+
+export interface HomeFeed {
+  featured: Novel | null;
+  popular: Novel[];
+  recentlyUpdated: Novel[];
+  /** Only ever present in mock fallback; null for live API data. */
+  continueReading: ContinueReading | null;
+  source: "api" | "mock";
+}
+
+function daysAgoIso(days: number): string {
+  return new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+}
+
+function minutesAgoIso(minutes: number): string {
+  return new Date(Date.now() - minutes * 60 * 1000).toISOString();
+}
+
+// Dates are relative to "now" so relative-time labels stay sensible whenever
+// the mock fallback renders. Chapter-3 publish offsets mirror the seed SQL
+// (Peron 12m, Tinta 40m, others in days).
+const senja: Novel = {
+  id: "novel-senja-di-pelabuhan-sunda",
+  slug: "senja-di-pelabuhan-sunda",
+  title: "Senja di Pelabuhan Sunda",
+  author: { id: "author-ratna-kumala", displayName: "Ratna Kumala" },
+  genre: "historical",
+  language: "id",
+  synopsis:
+    "Peti surat kuningan dari kapal dagang yang hilang tahun 1954 membuka rahasia keluarga juru arsip pelabuhan.",
+  coverUrl: null,
+  coverGradient: "from-[#052359] via-[#223A70] to-[#B45309]",
+  status: "ongoing",
+  readsCount: 142000,
+  ratingAvg: 4.9,
+  totalChapters: 3,
+  latestChapterNumber: 3,
+  latestChapterTitle: "Juru Arsip",
+  latestChapterPublishedAt: daysAgoIso(22),
+  createdAt: daysAgoIso(24),
+  updatedAt: daysAgoIso(22),
+};
+
+const nirmala: Novel = {
+  id: "novel-surat-untuk-nirmala",
+  slug: "surat-untuk-nirmala",
+  title: "Surat untuk Nirmala",
+  author: { id: "author-sekar-larasati", displayName: "Sekar Larasati" },
+  genre: "romance",
+  language: "id",
+  synopsis:
+    "Sepucuk surat yang tak pernah terkirim membuat Nirmala menelusuri kembali janji yang ia buat sepuluh tahun lalu.",
+  coverUrl: null,
+  coverGradient: "from-[#9B4500] via-[#B45309] to-[#FD8A42]",
+  status: "completed",
+  readsCount: 98000,
+  ratingAvg: 4.9,
+  totalChapters: 3,
+  latestChapterNumber: 3,
+  latestChapterTitle: "Yang Tak Pernah Terkirim",
+  latestChapterPublishedAt: daysAgoIso(28),
+  createdAt: daysAgoIso(30),
+  updatedAt: daysAgoIso(28),
+};
+
+const arsitek: Novel = {
+  id: "novel-arsitek-hujan",
+  slug: "arsitek-hujan",
+  title: "Arsitek Hujan",
+  author: { id: "author-bagus-pratomo", displayName: "Bagus Pratomo" },
+  genre: "contemporary",
+  language: "id",
+  synopsis:
+    "Seorang arsitek muda merancang rumah untuk orang yang tak pernah ia temui, di kota yang selalu basah setiap sore.",
+  coverUrl: null,
+  coverGradient: "from-[#191C1E] via-[#44464F] to-[#052359]",
+  status: "ongoing",
+  readsCount: 76000,
+  ratingAvg: 4.8,
+  totalChapters: 3,
+  latestChapterNumber: 3,
+  latestChapterTitle: "Fondasi",
+  latestChapterPublishedAt: daysAgoIso(16),
+  createdAt: daysAgoIso(18),
+  updatedAt: daysAgoIso(16),
+};
+
+const menara: Novel = {
+  id: "novel-menara-kertas",
+  slug: "menara-kertas",
+  title: "Menara Kertas",
+  author: { id: "author-hendra-wijaya", displayName: "Hendra Wijaya" },
+  genre: "mystery",
+  language: "id",
+  synopsis:
+    "Setiap lantai menara itu menyimpan satu kebohongan, dan penjaga arsipnya baru saja menghilang tanpa jejak.",
+  coverUrl: null,
+  coverGradient: "from-[#3E1F00] via-[#5D3100] to-[#B45309]",
+  status: "ongoing",
+  readsCount: 64000,
+  ratingAvg: 4.7,
+  totalChapters: 3,
+  latestChapterNumber: 3,
+  latestChapterTitle: "Tangga yang Berputar",
+  latestChapterPublishedAt: daysAgoIso(13),
+  createdAt: daysAgoIso(15),
+  updatedAt: daysAgoIso(13),
+};
+
+const gema: Novel = {
+  id: "novel-gema-lembah-anai",
+  slug: "gema-lembah-anai",
+  title: "Gema Lembah Anai",
+  author: { id: "author-tariq-alamsyah", displayName: "Tariq Alamsyah" },
+  genre: "historical",
+  language: "id",
+  synopsis:
+    "Gema dari lembah itu memanggil pulang seorang perantau, bersama dendang lama yang tak pernah selesai dinyanyikan.",
+  coverUrl: null,
+  coverGradient: "from-[#1E6B47] via-[#052359] to-[#223A70]",
+  status: "completed",
+  readsCount: 59000,
+  ratingAvg: 4.9,
+  totalChapters: 3,
+  latestChapterNumber: 3,
+  latestChapterTitle: "Gema",
+  latestChapterPublishedAt: daysAgoIso(38),
+  createdAt: daysAgoIso(40),
+  updatedAt: daysAgoIso(38),
+};
+
+const peron: Novel = {
+  id: "novel-peron-terakhir-pukul-enam",
+  slug: "peron-terakhir-pukul-enam",
+  title: "Peron Terakhir Pukul Enam",
+  author: { id: "author-nadia-kartika", displayName: "Nadia Kartika" },
+  genre: "romance",
+  language: "id",
+  synopsis:
+    "Pertemuan tak terduga di stasiun tua Bandung memaksa Raka memilih antara masa lalu atau tiket keberangkatan.",
+  coverUrl: null,
+  coverGradient: "from-[#682C00] via-[#9B4500] to-[#FD8A42]",
+  status: "ongoing",
+  readsCount: 34000,
+  ratingAvg: 4.8,
+  totalChapters: 3,
+  latestChapterNumber: 3,
+  latestChapterTitle: "Pertemuan Tak Terduga",
+  latestChapterPublishedAt: minutesAgoIso(12),
+  createdAt: daysAgoIso(2),
+  updatedAt: minutesAgoIso(12),
+};
+
+const tinta: Novel = {
+  id: "novel-tinta-di-tengah-malam",
+  slug: "tinta-di-tengah-malam",
+  title: "Tinta di Tengah Malam",
+  author: { id: "author-dimas-baskoro", displayName: "Dimas Baskoro" },
+  genre: "mystery",
+  language: "id",
+  synopsis:
+    "Setiap kalimat yang ditulis di jurnal kulit tua itu menjadi kenyataan keesokan paginya di kota kecil.",
+  coverUrl: null,
+  coverGradient: "from-[#111416] via-[#282A2D] to-[#44464F]",
+  status: "ongoing",
+  readsCount: 51000,
+  ratingAvg: 4.8,
+  totalChapters: 3,
+  latestChapterNumber: 3,
+  latestChapterTitle: "Kota Kecil",
+  latestChapterPublishedAt: minutesAgoIso(40),
+  createdAt: daysAgoIso(2),
+  updatedAt: minutesAgoIso(40),
+};
+
+export const mockNovels: Novel[] = [senja, nirmala, arsitek, menara, gema, peron, tinta];
+
+export function mockHomeFeed(genre?: Genre, language?: Language): HomeFeed {
+  const filtered = mockNovels.filter(
+    (n) => (!genre || n.genre === genre) && (!language || n.language === language),
+  );
+  const byReads = [...filtered].sort((a, b) => b.readsCount - a.readsCount);
+  const byUpdated = [...filtered].sort(
+    (a, b) =>
+      +new Date(b.latestChapterPublishedAt ?? b.updatedAt) -
+      +new Date(a.latestChapterPublishedAt ?? a.updatedAt),
+  );
+  const showContinue =
+    !genre && !language
+      ? {
+          novelSlug: senja.slug,
+          novelTitle: senja.title,
+          chapterNumber: 2,
+          chapterTitle: "Kapal yang Hilang",
+          percent: 62,
+          lastReadHoursAgo: 2,
+        }
+      : null;
+  return {
+    featured: byReads[0] ?? null,
+    popular: byReads.slice(0, 5),
+    recentlyUpdated: byUpdated.slice(0, 4),
+    continueReading: showContinue,
+    source: "mock",
+  };
+}
+
+export function mockNovelBySlug(slug: string): Novel | null {
+  return mockNovels.find((n) => n.slug === slug) ?? null;
+}
+
+// Seeded chapter titles/bodies (from aksara-seed/000002_seed.up.sql).
+// Mock lock assumption for offline UI only: chapters 1-2 free, chapter 3
+// locked at 10 coins. The live API's is_locked/unlock_cost_coins always win.
+const SEED_CHAPTERS: Record<string, { title: string; body: string }[]> = {
+  "senja-di-pelabuhan-sunda": [
+    { title: "Peti Kuningan", body: "Sore itu Laras menemukan peti kuningan di gudang arsip pelabuhan. Di dalamnya ada setumpuk surat yang tak pernah sampai, dan satu nama yang ia kenal baik: ayahnya sendiri." },
+    { title: "Kapal yang Hilang", body: "Catatan pelabuhan tahun 1954 menyebut kapal dagang itu berangkat, tapi tak pernah tercatat tiba. Laras mulai mencocokkan tanggal surat dengan daftar muatan yang hilang." },
+    { title: "Juru Arsip", body: "Kakeknya dulu juru arsip di pelabuhan yang sama. \"Ada surat yang memang sengaja tidak dikirim,\" katanya pelan, \"karena isinya bisa mengubah nasib satu keluarga.\"" },
+  ],
+  "surat-untuk-nirmala": [
+    { title: "Amplop Tanpa Perangko", body: "Nirmala menemukan amplop tanpa perangko di laci meja ibunya. Tulisan tangannya sendiri, sepuluh tahun lalu, ditujukan pada seseorang yang namanya sudah ia lupakan." },
+    { title: "Janji di Stasiun", body: "Dulu mereka berjanji bertemu di stasiun yang sama setiap tahun. Tahun ini Nirmala datang sendiri, membawa surat itu, dan keberanian yang baru ia temukan." },
+    { title: "Yang Tak Pernah Terkirim", body: "Isi surat itu akhirnya ia baca sampai habis. Ternyata yang ia takutkan selama ini bukanlah jawaban, melainkan kenyataan bahwa jawabannya sudah berubah." },
+  ],
+  "arsitek-hujan": [
+    { title: "Rumah Tanpa Penghuni", body: "Bimo menerima pesanan aneh: merancang rumah untuk klien yang tak pernah mau ditemui. Denahnya datang lewat surat, lengkap dengan catatan: \"Jendelanya harus menghadap hujan.\"" },
+    { title: "Kota yang Selalu Basah", body: "Setiap sore kota itu diguyur hujan, dan setiap hujan membawa satu detail baru tentang siapa kliennya. Bimo mulai menggambar bukan dari denah, tapi dari tebakan." },
+    { title: "Fondasi", body: "\"Rumah yang baik,\" tulis klien itu, \"bukan yang menahan hujan, tapi yang tahu kapan harus membiarkannya masuk.\" Bimo menatap gambarnya sendiri dan tersenyum." },
+  ],
+  "menara-kertas": [
+    { title: "Penjaga yang Hilang", body: "Menara kertas itu punya dua puluh satu lantai, dan setiap lantainya menyimpan satu kebohongan. Pagi ini penjaga arsipnya menghilang, meninggalkan kunci di atas meja." },
+    { title: "Lantai Pertama", body: "Di lantai pertama, Hendra menemukan arsip yang tanggalnya diubah dengan tinta berbeda. Seseorang sudah lebih dulu membaca berkas ini — dan berusaha menutup jejaknya." },
+    { title: "Tangga yang Berputar", body: "Tangga menara itu berputar ke arah yang salah, kata peta lama. Hendra menaikinya pelan-pelan, menghitung lantai, dan sadar jumlahnya tidak pernah sama dua kali." },
+  ],
+  "gema-lembah-anai": [
+    { title: "Dendang yang Terputus", body: "Tariq pulang ke lembah setelah dua belas tahun merantau. Dendang yang dulu dinyanyikan ibunya di beranda masih terdengar — padahal rumah itu sudah kosong sejak lama." },
+    { title: "Jalan Pulang", body: "Jalan setapak ke lembah berubah, tapi baunya sama: tanah basah dan asap kayu. Di tikungan ketiga, seseorang memanggil namanya dengan suara yang ia kenal." },
+    { title: "Gema", body: "\"Lembah ini tidak pernah lupa,\" kata tetua itu. \"Ia hanya menunggu orang yang mau mendengarkan sampai selesai.\" Tariq duduk, dan untuk pertama kalinya, ia mendengarkan." },
+  ],
+  "peron-terakhir-pukul-enam": [
+    { title: "Stasiun Tua", body: "Raka tiba di stasiun tua Bandung satu jam lebih awal. Di peron yang sama, sepuluh tahun lalu, ia pernah mengucapkan selamat tinggal yang tak pernah ia maksud." },
+    { title: "Tiket Keberangkatan", body: "Di tangannya ada dua tiket: satu untuk pergi, satu untuk tinggal. Kereta terakhir berangkat pukul enam, dan jam di dinding stasiun baru saja menunjukkan pukul lima lewat lima puluh." },
+    { title: "Pertemuan Tak Terduga", body: "Lalu ia melihatnya — orang yang sama dari sepuluh tahun lalu, berdiri di ujung peron dengan koper yang sama. \"Kamu masih di sini?\" tanya Raka. \"Aku menunggu,\" jawabnya." },
+  ],
+  "tinta-di-tengah-malam": [
+    { title: "Jurnal Kulit Tua", body: "Dimas menemukan jurnal kulit tua di loteng rumah kakeknya. Halaman pertamanya tertulis: \"Jangan menulis setelah tengah malam.\" Ia menulis juga — dan menyesal keesokan paginya." },
+    { title: "Kalimat Pertama", body: "Kalimat yang ia tulis semalam — tentang kucing tetangga yang hilang — menjadi kenyataan pagi ini. Dimas menatap jurnal itu lama, lalu menulis kalimat kedua dengan tangan gemetar." },
+    { title: "Kota Kecil", body: "Di kota kecil itu, kabar menyebar cepat. Seseorang mulai bertanya siapa yang menulis jurnal itu, dan Dimas sadar: setiap kalimat punya harga, dan harganya naik setiap malam." },
+  ],
+};
+
+export function mockChapters(slug: string): ChapterSummary[] {
+  const novel = mockNovelBySlug(slug);
+  const seed = SEED_CHAPTERS[slug];
+  if (!novel || !seed) return [];
+  return seed.map((ch, i) => {
+    const number = i + 1;
+    const locked = number >= 3;
+    return {
+      id: `mock-${slug}-${number}`,
+      novelId: novel.id,
+      number,
+      title: ch.title,
+      isLocked: locked,
+      unlockCostCoins: locked ? 10 : 0,
+      isPublished: true,
+      publishedAt: number === 3 ? novel.latestChapterPublishedAt : novel.createdAt,
+      wordCount: ch.body.split(/\s+/).length,
+    };
+  });
+}
+
+export function mockChapterBody(slug: string, number: number): string | null {
+  return SEED_CHAPTERS[slug]?.[number - 1]?.body ?? null;
+}
