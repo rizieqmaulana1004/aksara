@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { HeroCarousel, type HeroSlide } from "@/components/HeroCarousel";
 import { NovelCover } from "@/components/NovelCover";
+import { PROMO_SLIDES } from "@/lib/heroSlides";
 import { formatCount, genreLabel, relativeTime, useI18n } from "@/lib/i18n";
 import { GENRES, LANGUAGES, type Genre, type HomeFeed, type Language, type Novel } from "@/lib/mock";
 
@@ -106,6 +108,22 @@ export function HomeClient({ feed, genre, language }: HomeClientProps) {
   const { t, lang } = useI18n();
   const featured = feed.featured;
 
+  // Hero carousel = promo space: top novels interleaved with promo slides
+  // (event, marketplace). Promo content lives in lib/heroSlides.ts.
+  const heroNovels: Novel[] = [];
+  for (const novel of [feed.featured, ...feed.popular]) {
+    if (novel && !heroNovels.some((n) => n.id === novel.id)) heroNovels.push(novel);
+    if (heroNovels.length >= 3) break;
+  }
+  const heroSlides: HeroSlide[] = [];
+  heroNovels.forEach((novel, i) => {
+    heroSlides.push({ kind: "novel", novel });
+    const promo = PROMO_SLIDES[i];
+    if (promo) heroSlides.push(promo);
+  });
+  // Any promo not interleaved (fewer novels than promos) still shows.
+  for (const promo of PROMO_SLIDES.slice(heroNovels.length)) heroSlides.push(promo);
+
   return (
     <div className="animate-fade-up pb-4">
       {feed.source === "mock" && (
@@ -155,86 +173,7 @@ export function HomeClient({ feed, genre, language }: HomeClientProps) {
         </div>
       )}
 
-      {featured && (
-        <section
-          aria-label={t.heroKicker}
-          className="relative mt-7 overflow-hidden rounded-3xl bg-white ring-1 ring-ice-deep/15 dark:bg-graphite dark:ring-white/10 text-ink dark:text-white shadow-lift"
-        >
-          {/* Blurred cover backdrop + navy/ice atmosphere */}
-          {featured.coverUrl && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={featured.coverUrl}
-              alt=""
-              aria-hidden="true"
-              className="absolute inset-0 h-full w-full scale-110 object-cover opacity-0 blur-md dark:opacity-45"
-            />
-          )}
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 bg-white dark:bg-graphite/80"
-          />
-          <div
-            aria-hidden="true"
-          />
-          <div className="relative flex flex-col gap-6 p-5 sm:flex-row sm:items-center sm:gap-7 sm:p-10 lg:p-12">
-            <Link
-              href={`/novel/${featured.slug}`}
-              className="w-36 shrink-0 transition duration-300 hover:-translate-y-0.5 sm:w-52"
-            >
-              <NovelCover
-                title={featured.title}
-                author={featured.author.displayName}
-                coverUrl={featured.coverUrl}
-                coverTone={featured.coverTone}
-                className="aspect-[3/4] w-full"
-              />
-            </Link>
-            <div className="min-w-0">
-              <p className="inline-flex-wrap items-center gap-2 text-[11px] font-extrabold uppercase tracking-[0.18em] text-ice-deep dark:text-ice-bright">
-                <span className="rounded-full bg-ice px-2.5 py-1 text-navy-deeper shadow-accent">
-                  {t.heroKicker}
-                </span>
-                <span>
-                  {genreLabel(t, featured.genre)} · {featured.language.toUpperCase()}
-                </span>
-              </p>
-              <h1 className="mt-4 font-display text-[32px] font-extrabold leading-[1.08] tracking-tight text-balance sm:text-5xl lg:text-6xl">
-                {featured.title}
-              </h1>
-              <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 font-semibold text-ink/85 dark:text-white/85">
-                <span>
-                  {t.by} <span className="text-ink dark:text-white">{featured.author.displayName}</span>
-                </span>
-                <span className="text-ice-deep dark:text-ice-bright">★ {featured.ratingAvg.toFixed(1)}</span>
-                <span>
-                  {formatCount(featured.readsCount, lang)} {t.reads}
-                </span>
-                <span>
-                  {featured.totalChapters} {t.chapters}
-                </span>
-              </p>
-              <p className="mt-4 max-w-2xl text-base leading-relaxed text-ink/85 dark:text-white/85 sm:text-[17px]">
-                {featured.synopsis}
-              </p>
-              <div className="mt-7 flex flex-wrap gap-3">
-                <Link
-                  href={`/novel/${featured.slug}/chapter/1`}
-                  className="inline-flex min-h-[48px] flex-1 items-center justify-center rounded-full bg-ice px-6 font-bold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98] sm:flex-none"
-                >
-                  {t.readNow} →
-                </Link>
-                <Link
-                  href={`/novel/${featured.slug}`}
-                  className="inline-flex min-h-[48px] flex-1 items-center justify-center rounded-full bg-ice-soft dark:bg-white/10 px-6 font-bold ring-1 ring-ice-deep/20 dark:ring-white/35 backdrop-blur transition hover:bg-ice/25 dark:hover:bg-white/20 active:scale-[0.98] sm:flex-none"
-                >
-                  {t.viewDetail}
-                </Link>
-              </div>
-            </div>
-          </div>
-        </section>
-      )}
+      {featured && <HeroCarousel slides={heroSlides} />}
 
       {feed.continueReading && (
         <section aria-label={t.continueReading} className="mt-12">
