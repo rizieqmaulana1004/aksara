@@ -39,11 +39,11 @@ function JobCard({ job }: { job: Job }) {
     <article className="aks-card group flex flex-col p-5 transition duration-300 hover:-translate-y-1 hover:shadow-lift sm:p-6">
       <div className="flex flex-wrap items-center gap-2">
         <StatusBadge label={typeLabel(t, job.type)} tone="navy" />
-        <StatusBadge label={schemeLabel(t, job.scheme)} tone="ember" />
+        <StatusBadge label={schemeLabel(t, job.scheme)} tone="ice" />
         <StatusBadge label={jobStatusLabel(t, job.status)} tone={jobStatusTone(job.status)} />
       </div>
       <Link href={`/marketplace/jobs/${job.id}`}>
-        <h2 className="mt-3 font-display text-[22px] font-bold leading-snug text-navy transition hover:text-ember-deep">
+        <h2 className="mt-3 font-display text-[22px] font-bold leading-snug text-navy transition hover:text-ice-deep">
           {job.novel.title}
         </h2>
       </Link>
@@ -52,7 +52,7 @@ function JobCard({ job }: { job: Job }) {
         {job.targetLanguage ? ` → ${languageName(job.targetLanguage, lang)}` : ""} ·{" "}
         {job.chaptersCount} {t.chapters}
       </p>
-      {terms && <p className="mt-2 font-semibold text-ember-deep">{terms}</p>}
+      {terms && <p className="mt-2 font-semibold text-ice-deep">{terms}</p>}
       {job.description && (
         <p className="mt-2 line-clamp-2 text-sm text-ink/75">{job.description}</p>
       )}
@@ -138,11 +138,11 @@ export function MarketplaceClient() {
       </div>
 
       {!authLoading && !user && (
-        <p role="status" className="mt-5 rounded-2xl border border-ember/30 bg-ember-soft px-4 py-3 text-sm font-semibold text-ember-deep">
+        <p role="status" className="mt-5 rounded-2xl border border-ice/30 bg-ice-soft px-4 py-3 text-sm font-semibold text-ice-deep">
           {t.mpLoginPrompt}{" "}
           <Link
             href="/login?next=%2Fmarketplace"
-            className="font-extrabold text-ember-deep underline"
+            className="font-extrabold text-ice-deep underline"
           >
             {t.login}
           </Link>

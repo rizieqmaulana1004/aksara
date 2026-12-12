@@ -88,10 +88,10 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
       <div className="aks-card relative overflow-hidden p-7 sm:p-9">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-navy via-ember to-ember-bright"
+          className="pointer-events-none absolute inset-x-0 top-0 h-1.5 bg-ice"
         />
         <p aria-hidden="true" className="font-display text-3xl font-black text-navy">
-          Aksara<span className="text-ember">.</span>
+          Aksara<span className="text-ice">.</span>
         </p>
         <h1 className="mt-3 font-display text-3xl font-black tracking-tight text-navy">
           {mode === "login" ? t.loginTitle : t.registerTitle}
@@ -169,7 +169,7 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
                     className={`flex cursor-pointer items-center gap-2 rounded-full px-4 py-2 text-sm font-bold ring-1 transition active:scale-[0.97] ${
                       role === r
                         ? "bg-navy text-white shadow-lift ring-navy"
-                        : "bg-paper-card text-navy ring-navy/25 hover:text-ember-deep hover:ring-ember/60"
+                        : "bg-paper-card text-navy ring-navy/25 hover:text-ice-deep hover:ring-ice/60"
                     }`}
                   >
                     <input
@@ -206,7 +206,7 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
             {t.noAccount}{" "}
             <Link
               href={next !== "/" ? `/register?next=${encodeURIComponent(next)}` : "/register"}
-              className="font-extrabold text-ember-deep hover:underline"
+              className="font-extrabold text-ice-deep hover:underline"
             >
               {t.register}
             </Link>
@@ -216,7 +216,7 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
             {t.haveAccount}{" "}
             <Link
               href={next !== "/" ? `/login?next=${encodeURIComponent(next)}` : "/login"}
-              className="font-extrabold text-ember-deep hover:underline"
+              className="font-extrabold text-ice-deep hover:underline"
             >
               {t.login}
             </Link>

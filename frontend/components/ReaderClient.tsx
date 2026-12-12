@@ -295,7 +295,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
       ) : (
         <span />
       )}
-      <Link href={`/novel/${slug}`} className="rounded-full px-3 py-2 text-sm font-extrabold text-ember-deep transition hover:bg-ember-soft">
+      <Link href={`/novel/${slug}`} className="rounded-full px-3 py-2 text-sm font-extrabold text-ice-deep transition hover:bg-ice-soft">
         {t.backToNovel}
       </Link>
       {next ? (
@@ -363,23 +363,22 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     return (
       <div className="mx-auto max-w-xl py-14">
         {state.mock && (
-          <p role="status" className="mb-5 rounded-2xl border border-ember/30 bg-ember-soft px-4 py-2.5 text-sm font-semibold text-ember-deep">
+          <p role="status" className="mb-5 rounded-2xl border border-ice/30 bg-ice-soft px-4 py-2.5 text-sm font-semibold text-ice-deep">
             {t.mockNotice}
           </p>
         )}
         <div className="relative overflow-hidden rounded-4xl bg-navy-deeper p-8 text-center text-white shadow-lift sm:p-10">
-          <div aria-hidden="true" className="pointer-events-none absolute -top-20 left-1/2 h-56 w-56 -translate-x-1/2 rounded-full bg-ember/25 blur-3xl" />
           <p aria-hidden="true" className="relative mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-white/10 text-3xl ring-1 ring-white/25">🔒</p>
           <h1 className="relative mt-4 font-display text-3xl font-black">{t.chapterLockedTitle}</h1>
           <p className="relative mt-2 leading-relaxed text-white/80">{t.chapterLockedBody}</p>
           <p className="relative mt-6 text-lg">
-            {t.unlockFor} <strong className="font-display text-2xl font-black text-gold-bright">{state.cost} {t.coins}</strong>
+            {t.unlockFor} <strong className="font-display text-2xl font-black text-ice-bright">{state.cost} {t.coins}</strong>
           </p>
           <p className="relative mt-1 font-semibold text-white/80">
             {t.yourBalance}: {balance ?? "–"} {t.coins}
           </p>
           {actionMsg && (
-            <p role="alert" className="relative mt-4 rounded-2xl bg-white/10 px-4 py-2.5 text-sm font-semibold text-ember-bright ring-1 ring-white/15">
+            <p role="alert" className="relative mt-4 rounded-2xl bg-white/10 px-4 py-2.5 text-sm font-semibold text-ice-bright ring-1 ring-white/15">
               {actionMsg}
             </p>
           )}
@@ -412,11 +411,11 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
   return (
     <article className="animate-fade-up mx-auto max-w-2xl py-10 sm:py-14">
       {state.mock && (
-        <p role="status" className="mb-5 rounded-2xl border border-ember/30 bg-ember-soft px-4 py-2.5 text-sm font-semibold text-ember-deep">
+        <p role="status" className="mb-5 rounded-2xl border border-ice/30 bg-ice-soft px-4 py-2.5 text-sm font-semibold text-ice-deep">
           {t.mockNotice}
         </p>
       )}
-      <p className="text-center text-[11px] font-extrabold uppercase tracking-[0.24em] text-ember-deep">
+      <p className="text-center text-[11px] font-extrabold uppercase tracking-[0.24em] text-ice-deep">
         <Link href={`/novel/${content.novel.slug}`} className="hover:underline">
           {content.novel.title}
         </Link>
@@ -432,7 +431,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
         aria-valuemax={100}
         aria-label={`${scrollPercent}%`}
       >
-        <div className="h-full rounded-full bg-gradient-to-r from-ember to-ember-bright transition-all" style={{ width: `${scrollPercent}%` }} />
+        <div className="h-full rounded-full bg-ice transition-all" style={{ width: `${scrollPercent}%` }} />
       </div>
 
       <div className="mt-10 space-y-6 font-reader text-[19px] leading-[1.9] text-ink/92 sm:text-xl sm:leading-[1.95]">
@@ -449,10 +448,10 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
       </div>
 
       <div className="aks-card mt-14 p-6 text-center sm:p-8">
-        <p aria-hidden="true" className="font-display text-2xl text-ember">❦</p>
+        <p aria-hidden="true" className="font-display text-2xl text-ice">❦</p>
         <p className="mt-2 text-sm font-semibold text-ink/65">{t.finishHint}</p>
         {rewardMsg && (
-          <p role="status" className="mt-3 font-extrabold text-ember-deep">{rewardMsg}</p>
+          <p role="status" className="mt-3 font-extrabold text-ice-deep">{rewardMsg}</p>
         )}
         <button
           type="button"

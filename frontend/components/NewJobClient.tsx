@@ -128,7 +128,7 @@ export function NewJobClient() {
 
   return (
     <div className="animate-fade-up mx-auto max-w-2xl py-8 sm:py-10">
-      <Link href="/marketplace" className="text-sm font-semibold text-ember hover:underline">
+      <Link href="/marketplace" className="text-sm font-semibold text-ice-deep hover:underline">
         ← {t.mpBackToMarketplace}
       </Link>
       <h1 className="mt-3 font-display text-4xl font-black tracking-tight text-navy text-balance sm:text-5xl">
@@ -161,7 +161,7 @@ export function NewJobClient() {
                 className={`flex cursor-pointer items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold ${
                   type === option.value
                     ? "bg-navy text-white shadow-lift ring-1 ring-navy"
-                    : "bg-paper-card text-navy ring-1 ring-navy/25 transition hover:text-ember-deep hover:ring-ember/60"
+                    : "bg-paper-card text-navy ring-1 ring-navy/25 transition hover:text-ice-deep hover:ring-ice/60"
                 }`}
               >
                 <input
@@ -191,7 +191,7 @@ export function NewJobClient() {
                       ? "cursor-not-allowed border-ink/15 bg-ink/5 text-ink/40"
                       : scheme === option.value
                         ? "cursor-pointer bg-navy text-white shadow-lift ring-1 ring-navy"
-                        : "cursor-pointer bg-paper-card text-navy ring-1 ring-navy/25 transition hover:text-ember-deep hover:ring-ember/60"
+                        : "cursor-pointer bg-paper-card text-navy ring-1 ring-navy/25 transition hover:text-ice-deep hover:ring-ice/60"
                   }`}
                 >
                   <input

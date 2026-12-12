@@ -36,14 +36,14 @@ function ContractCard({ contract, userId }: { contract: Contract; userId: string
     <article className="aks-card group flex flex-col p-5 transition duration-300 hover:-translate-y-1 hover:shadow-lift sm:p-6">
       <div className="flex flex-wrap items-center gap-2">
         <StatusBadge label={typeLabel(t, contract.type)} tone="navy" />
-        <StatusBadge label={schemeLabel(t, contract.scheme)} tone="ember" />
+        <StatusBadge label={schemeLabel(t, contract.scheme)} tone="ice" />
         <StatusBadge
           label={contractStatusLabel(t, contract.status)}
           tone={contractStatusTone(contract.status)}
         />
       </div>
       <Link href={`/contracts/${contract.id}`}>
-        <h2 className="mt-3 font-display text-[22px] font-bold leading-snug text-navy transition hover:text-ember-deep">
+        <h2 className="mt-3 font-display text-[22px] font-bold leading-snug text-navy transition hover:text-ice-deep">
           {contract.novel.title}
         </h2>
       </Link>
@@ -53,7 +53,7 @@ function ContractCard({ contract, userId }: { contract: Contract; userId: string
         {isWriter ? t.ctYouWriter : t.ctYouWorker} ·{" "}
         {isWriter ? contract.worker.displayName : contract.writer.displayName}
       </p>
-      {terms && <p className="mt-2 font-semibold text-ember-deep">{terms}</p>}
+      {terms && <p className="mt-2 font-semibold text-ice-deep">{terms}</p>}
       <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
         <div className="rounded-xl bg-paper-warm/70 px-3 py-2.5 ring-1 ring-navy/10">
           <dt className="text-xs font-semibold uppercase tracking-wide text-ink/55">
@@ -155,7 +155,7 @@ export function ContractsClient() {
               <p className="text-xs font-semibold uppercase tracking-wide text-white/65">
                 {t.ctTotalEarned}
               </p>
-              <p className="font-display text-3xl font-bold text-ember-bright">
+              <p className="font-display text-3xl font-bold text-ice-bright">
                 {formatCount(earnings.totalEarned, lang)} {t.coins}
               </p>
             </div>
@@ -182,7 +182,7 @@ export function ContractsClient() {
                     <span className="text-white/60"> · {relativeTime(entry.createdAt, lang)}</span>
                   </span>
                   <span
-                    className={`font-bold ${entry.amount >= 0 ? "text-ember-bright" : "text-white"}`}
+                    className={`font-bold ${entry.amount >= 0 ? "text-ice-bright" : "text-white"}`}
                   >
                     {entry.amount >= 0 ? "+" : ""}
                     {formatCount(entry.amount, lang)} {t.coins}
@@ -204,7 +204,7 @@ export function ContractsClient() {
           <p className="text-ink/60">{t.ctEmpty}</p>
           <Link
             href="/marketplace"
-            className="mt-4 inline-block font-semibold text-ember hover:underline"
+            className="mt-4 inline-block font-semibold text-ice-deep hover:underline"
           >
             {t.navMarketplace} →
           </Link>

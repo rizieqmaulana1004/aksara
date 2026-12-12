@@ -109,12 +109,12 @@ interface ApiAuth {
   expires_in: number;
 }
 
-// Gradient placeholder per canonical genre — literal classes for Tailwind.
-const GRADIENT_BY_GENRE: Record<Genre, string> = {
-  historical: "from-[#052359] via-[#223A70] to-[#B45309]",
-  romance: "from-[#9B4500] via-[#B45309] to-[#FD8A42]",
-  mystery: "from-[#3E1F00] via-[#5D3100] to-[#B45309]",
-  contemporary: "from-[#191C1E] via-[#44464F] to-[#052359]",
+// Flat placeholder tone per canonical genre — literal classes for Tailwind.
+const TONE_BY_GENRE: Record<Genre, string> = {
+  historical: "bg-[#0A2A5E]",
+  romance: "bg-[#1D6FA5]",
+  mystery: "bg-[#06203F]",
+  contemporary: "bg-[#2A5A84]",
 };
 
 function toGenre(raw: string | undefined): Genre {
@@ -156,7 +156,7 @@ function toNovel(api: ApiNovel): Novel {
       api.cover_url && !api.cover_url.startsWith("/covers/")
         ? api.cover_url
         : (SEED_COVERS[api.slug] ?? api.cover_url ?? null),
-    coverGradient: GRADIENT_BY_GENRE[genre],
+    coverTone: TONE_BY_GENRE[genre],
     status: api.status === "completed" ? "completed" : "ongoing",
     readsCount: api.reads_count ?? 0,
     ratingAvg: api.rating_avg ?? 0,

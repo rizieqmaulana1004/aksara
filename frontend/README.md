@@ -40,11 +40,12 @@ data never fabricates continue-reading.
   `cover_url=/covers/<slug>.jpg` (+ idempotent backfill for older DBs),
   mock data references the same paths, and `lib/api.ts` falls back to
   them when the API returns a null `cover_url`. User novels without
-  covers keep the gradient placeholder.
+  covers keep the flat navy/ice placeholder.
 
 ## Design system
 
-Deep navy + warm ember on warm paper (original mockup identity, refined).
+Deep navy + flat ice blue accent (#38BDF8 / #A5F3FC / #0369A1 / #E0F2FE)
+on warm paper — no gradients anywhere in the UI (2026-12-13).
 Tokens, shadows, and animations live in `tailwind.config.ts`; shared
 surfaces/controls (`.aks-card`, `.aks-input`, `.aks-btn-primary`,
 `.aks-btn-secondary`, `.aks-skeleton`, …) in `app/globals.css`.

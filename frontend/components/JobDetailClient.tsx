@@ -134,7 +134,7 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
     return (
       <div className="py-16 text-center">
         <p className="aks-section-title">{t.mpJobNotFound}</p>
-        <Link href="/marketplace" className="mt-4 inline-block font-semibold text-ember hover:underline">
+        <Link href="/marketplace" className="mt-4 inline-block font-semibold text-ice-deep hover:underline">
           {t.mpBackToMarketplace}
         </Link>
       </div>
@@ -261,18 +261,18 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
 
   return (
     <div className="animate-fade-up py-8 sm:py-10">
-      <Link href="/marketplace" className="text-sm font-semibold text-ember hover:underline">
+      <Link href="/marketplace" className="text-sm font-semibold text-ice-deep hover:underline">
         ← {t.mpBackToMarketplace}
       </Link>
 
       <section className="mt-4 relative overflow-hidden rounded-4xl bg-navy-deeper p-6 text-white shadow-lift sm:p-8">
         <div className="flex flex-wrap items-center gap-2">
-          <StatusBadge label={typeLabel(t, job.type)} tone="ember" />
-          <StatusBadge label={schemeLabel(t, job.scheme)} tone="ember" />
+          <StatusBadge label={typeLabel(t, job.type)} tone="ice" />
+          <StatusBadge label={schemeLabel(t, job.scheme)} tone="ice" />
           <StatusBadge label={jobStatusLabel(t, job.status)} tone={jobStatusTone(job.status)} />
         </div>
         <h1 className="mt-3 font-display text-4xl font-black leading-[1.08] tracking-tight text-balance sm:text-5xl">
-          <Link href={`/novel/${job.novel.slug}`} className="hover:text-ember-bright">
+          <Link href={`/novel/${job.novel.slug}`} className="hover:text-ice-bright">
             {job.novel.title}
           </Link>
         </h1>
@@ -282,7 +282,7 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
           {job.chaptersCount} {t.chapters} · {job.bidCount} {t.mpBids} ·{" "}
           {relativeTime(job.createdAt, lang)}
         </p>
-        {terms && <p className="mt-2 text-lg font-bold text-ember-bright">{terms}</p>}
+        {terms && <p className="mt-2 text-lg font-bold text-ice-bright">{terms}</p>}
         <p className="mt-2 text-sm text-white/75">
           {t.mpWriter}: {job.writer.displayName}
         </p>
@@ -315,7 +315,7 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
             <StatusBadge label={bidStatusLabel(t, ownBid.status)} tone={bidStatusTone(ownBid.status)} />
           </div>
           {termsText(t, ownBid) && (
-            <p className="mt-2 font-semibold text-ember-deep">{termsText(t, ownBid)}</p>
+            <p className="mt-2 font-semibold text-ice-deep">{termsText(t, ownBid)}</p>
           )}
           {ownBid.message && <p className="mt-2 whitespace-pre-wrap text-ink/85">{ownBid.message}</p>}
         </section>
@@ -478,7 +478,7 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
                     </span>
                   </div>
                   {termsText(t, bid) && (
-                    <p className="mt-1 font-semibold text-ember-deep">{termsText(t, bid)}</p>
+                    <p className="mt-1 font-semibold text-ice-deep">{termsText(t, bid)}</p>
                   )}
                   {bid.message && (
                     <p className="mt-2 whitespace-pre-wrap text-ink/85">{bid.message}</p>

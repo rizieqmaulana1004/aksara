@@ -1,7 +1,7 @@
 "use client";
 
 // Shared marketplace UI pieces: labels, badges, terms line, error mapping.
-// Style follows Fase 1 (navy/ember on paper, rounded cards, shadow-card).
+// Style follows Fase 1 (navy/ice on paper, rounded cards, shadow-card).
 
 import Link from "next/link";
 import { ApiError } from "@/lib/api";
@@ -100,12 +100,12 @@ export function milestoneStatusLabel(t: Dict, status: MilestoneStatus): string {
   }
 }
 
-type Tone = "green" | "navy" | "ember" | "red" | "muted";
+type Tone = "green" | "navy" | "ice" | "red" | "muted";
 
 const TONE_CLASSES: Record<Tone, string> = {
   green: "bg-emerald-100 text-emerald-800 ring-emerald-600/25",
   navy: "bg-navy/10 text-navy ring-navy/20",
-  ember: "bg-ember-soft text-ember-deep ring-ember/35",
+  ice: "bg-ice-soft text-ice-deep ring-ice/35",
   red: "bg-red-100 text-red-800 ring-red-600/25",
   muted: "bg-ink/10 text-ink/60 ring-ink/15",
 };
@@ -141,7 +141,7 @@ export function contractStatusTone(status: ContractStatus): Tone {
 export function bidStatusTone(status: BidStatus): Tone {
   switch (status) {
     case "pending":
-      return "ember";
+      return "ice";
     case "accepted":
       return "green";
     case "rejected":
@@ -154,7 +154,7 @@ export function bidStatusTone(status: BidStatus): Tone {
 export function milestoneStatusTone(status: MilestoneStatus): Tone {
   switch (status) {
     case "delivered":
-      return "ember";
+      return "ice";
     case "accepted":
       return "green";
     case "rejected":
@@ -256,7 +256,7 @@ export function LoginPrompt({ next }: { next: string }) {
         {t.noAccount}{" "}
         <Link
           href={`/register?next=${encodeURIComponent(next)}`}
-          className="font-extrabold text-ember-deep hover:underline"
+          className="font-extrabold text-ice-deep hover:underline"
         >
           {t.register}
         </Link>

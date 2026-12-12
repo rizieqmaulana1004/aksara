@@ -27,7 +27,7 @@ function Chip({ href, active, label }: { href: string; active: boolean; label: s
       className={`rounded-full px-4 py-1.5 text-sm font-bold transition active:scale-[0.97] ${
         active
           ? "bg-navy text-white shadow-lift ring-1 ring-navy"
-          : "bg-paper-card text-navy ring-1 ring-navy/20 hover:-translate-y-px hover:text-ember-deep hover:ring-ember/60"
+          : "bg-paper-card text-navy ring-1 ring-navy/20 hover:-translate-y-px hover:text-ice-deep hover:ring-ice/60"
       }`}
     >
       {label}
@@ -44,7 +44,7 @@ function SectionHeading({ title, kicker }: { title: string; kicker?: string }) {
       </div>
       <span
         aria-hidden="true"
-        className="mb-2 hidden h-px flex-1 bg-gradient-to-r from-ember/60 via-navy/20 to-transparent sm:block"
+        className="mb-2 hidden h-px flex-1 bg-navy/15 sm:block"
       />
     </div>
   );
@@ -60,22 +60,22 @@ function NovelCard({ novel, rank }: { novel: Novel; rank?: number }) {
             title={novel.title}
             author={novel.author.displayName}
             coverUrl={novel.coverUrl}
-            coverGradient={novel.coverGradient}
+            coverTone={novel.coverTone}
             className="aspect-[3/4] w-full"
           />
           {rank !== undefined && (
             <span
               aria-hidden="true"
-              className="absolute -left-1.5 -top-1.5 flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-b from-ember-bright to-ember font-display text-sm font-black text-white shadow-glow ring-2 ring-paper"
+              className="absolute -left-1.5 -top-1.5 flex h-8 w-8 items-center justify-center rounded-full bg-ice font-display text-sm font-black text-navy-deeper shadow-accent ring-2 ring-paper"
             >
               {rank}
             </span>
           )}
-          <span className="absolute right-2 top-2 rounded-full bg-navy-deeper/75 px-2 py-0.5 text-[11px] font-extrabold text-gold-bright backdrop-blur">
+          <span className="absolute right-2 top-2 rounded-full bg-navy-deeper/75 px-2 py-0.5 text-[11px] font-extrabold text-ice-bright backdrop-blur">
             ★ {novel.ratingAvg.toFixed(1)}
           </span>
         </span>
-        <h3 className="mt-3 line-clamp-2 font-display text-[17px] font-bold leading-snug text-navy transition group-hover:text-ember-deep">
+        <h3 className="mt-3 line-clamp-2 font-display text-[17px] font-bold leading-snug text-navy transition group-hover:text-ice-deep">
           {novel.title}
         </h3>
       </Link>
@@ -93,7 +93,7 @@ function NovelCard({ novel, rank }: { novel: Novel; rank?: number }) {
         </span>
       </p>
       {novel.latestChapterNumber !== null && (
-        <p className="mt-1.5 truncate text-xs font-bold text-ember-deep">
+        <p className="mt-1.5 truncate text-xs font-bold text-ice-deep">
           {t.chapter} {novel.latestChapterNumber}
           {novel.latestChapterTitle ? ` — ${novel.latestChapterTitle}` : ""}
         </p>
@@ -111,7 +111,7 @@ export function HomeClient({ feed, genre, language }: HomeClientProps) {
       {feed.source === "mock" && (
         <p
           role="status"
-          className="mt-5 rounded-2xl border border-ember/30 bg-ember-soft px-4 py-2.5 text-sm font-semibold text-ember-deep"
+          className="mt-5 rounded-2xl border border-ice/30 bg-ice-soft px-4 py-2.5 text-sm font-semibold text-ice-deep"
         >
           {t.mockNotice}
         </p>
@@ -160,7 +160,7 @@ export function HomeClient({ feed, genre, language }: HomeClientProps) {
           aria-label={t.heroKicker}
           className="relative mt-7 overflow-hidden rounded-4xl bg-navy-deeper text-white shadow-lift"
         >
-          {/* Blurred cover backdrop + navy/ember atmosphere */}
+          {/* Blurred cover backdrop + navy/ice atmosphere */}
           {featured.coverUrl && (
             // eslint-disable-next-line @next/next/no-img-element
             <img
@@ -172,11 +172,10 @@ export function HomeClient({ feed, genre, language }: HomeClientProps) {
           )}
           <div
             aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-r from-navy-deeper via-navy-deeper/85 to-navy/40"
+            className="absolute inset-0 bg-navy-deeper/80"
           />
           <div
             aria-hidden="true"
-            className="absolute -right-20 -top-24 h-80 w-80 rounded-full bg-ember/30 blur-3xl"
           />
           <div className="relative flex flex-col gap-7 p-6 sm:flex-row sm:items-center sm:p-10 lg:p-12">
             <Link
@@ -187,13 +186,13 @@ export function HomeClient({ feed, genre, language }: HomeClientProps) {
                 title={featured.title}
                 author={featured.author.displayName}
                 coverUrl={featured.coverUrl}
-                coverGradient={featured.coverGradient}
+                coverTone={featured.coverTone}
                 className="aspect-[3/4] w-full"
               />
             </Link>
             <div className="min-w-0">
-              <p className="inline-flex flex-wrap items-center gap-2 text-[11px] font-extrabold uppercase tracking-[0.22em] text-ember-bright">
-                <span className="rounded-full bg-ember px-2.5 py-1 text-white shadow-glow">
+              <p className="inline-flex flex-wrap items-center gap-2 text-[11px] font-extrabold uppercase tracking-[0.22em] text-ice-bright">
+                <span className="rounded-full bg-ice px-2.5 py-1 text-navy-deeper shadow-accent">
                   {t.heroKicker}
                 </span>
                 <span>
@@ -207,7 +206,7 @@ export function HomeClient({ feed, genre, language }: HomeClientProps) {
                 <span>
                   {t.by} <span className="text-white">{featured.author.displayName}</span>
                 </span>
-                <span className="text-gold-bright">★ {featured.ratingAvg.toFixed(1)}</span>
+                <span className="text-ice-bright">★ {featured.ratingAvg.toFixed(1)}</span>
                 <span>
                   {formatCount(featured.readsCount, lang)} {t.reads}
                 </span>
@@ -221,7 +220,7 @@ export function HomeClient({ feed, genre, language }: HomeClientProps) {
               <div className="mt-7 flex flex-wrap gap-3">
                 <Link
                   href={`/novel/${featured.slug}/chapter/1`}
-                  className="rounded-full bg-gradient-to-b from-ember-bright to-ember px-6 py-3 font-bold text-white shadow-glow transition hover:brightness-110 active:scale-[0.98]"
+                  className="rounded-full bg-ice px-6 py-3 font-bold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98]"
                 >
                   {t.readNow} →
                 </Link>
@@ -242,13 +241,13 @@ export function HomeClient({ feed, genre, language }: HomeClientProps) {
           <SectionHeading title={t.continueReading} />
           <Link
             href={`/novel/${feed.continueReading.novelSlug}/chapter/${feed.continueReading.chapterNumber}`}
-            className="aks-card group mt-5 block p-5 transition duration-300 hover:-translate-y-0.5 hover:shadow-lift hover:ring-ember/40 sm:p-6"
+            className="aks-card group mt-5 block p-5 transition duration-300 hover:-translate-y-0.5 hover:shadow-lift hover:ring-ice/40 sm:p-6"
           >
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <p className="font-display text-xl font-bold text-navy group-hover:text-ember-deep">
+              <p className="font-display text-xl font-bold text-navy group-hover:text-ice-deep">
                 {feed.continueReading.novelTitle}
               </p>
-              <p className="text-sm font-bold text-ember-deep">{feed.continueReading.percent}%</p>
+              <p className="text-sm font-bold text-ice-deep">{feed.continueReading.percent}%</p>
             </div>
             <p className="mt-1 text-sm font-semibold text-ink/65">
               {t.chapter} {feed.continueReading.chapterNumber} — {feed.continueReading.chapterTitle}
@@ -262,7 +261,7 @@ export function HomeClient({ feed, genre, language }: HomeClientProps) {
               aria-label={`${feed.continueReading.percent}%`}
             >
               <div
-                className="h-full rounded-full bg-gradient-to-r from-ember to-ember-bright"
+                className="h-full rounded-full bg-ice"
                 style={{ width: `${feed.continueReading.percent}%` }}
               />
             </div>
@@ -298,14 +297,14 @@ export function HomeClient({ feed, genre, language }: HomeClientProps) {
                     <NovelCover
                       title={novel.title}
                       coverUrl={novel.coverUrl}
-                      coverGradient={novel.coverGradient}
+                      coverTone={novel.coverTone}
                       className="aspect-[3/4] w-full"
                       bare
                     />
                   </Link>
                   <div className="min-w-0 py-0.5">
                     <Link href={`/novel/${novel.slug}`}>
-                      <h3 className="line-clamp-1 font-display text-lg font-bold text-navy transition group-hover:text-ember-deep">
+                      <h3 className="line-clamp-1 font-display text-lg font-bold text-navy transition group-hover:text-ice-deep">
                         {novel.title}
                       </h3>
                     </Link>
@@ -315,7 +314,7 @@ export function HomeClient({ feed, genre, language }: HomeClientProps) {
                     {novel.latestChapterNumber !== null && (
                       <Link
                         href={`/novel/${novel.slug}/chapter/${novel.latestChapterNumber}`}
-                        className="mt-2 block truncate text-sm font-extrabold text-ember-deep hover:underline"
+                        className="mt-2 block truncate text-sm font-extrabold text-ice-deep hover:underline"
                       >
                         {t.chapter} {novel.latestChapterNumber}
                         {novel.latestChapterTitle ? ` — ${novel.latestChapterTitle}` : ""}

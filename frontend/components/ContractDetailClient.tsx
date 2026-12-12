@@ -104,7 +104,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
     return (
       <div className="py-16 text-center">
         <p className="aks-section-title">{t.ctNotFound}</p>
-        <Link href="/contracts" className="mt-4 inline-block font-semibold text-ember hover:underline">
+        <Link href="/contracts" className="mt-4 inline-block font-semibold text-ice-deep hover:underline">
           {t.ctBackToContracts}
         </Link>
       </div>
@@ -235,21 +235,21 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
 
   return (
     <div className="animate-fade-up py-8 sm:py-10">
-      <Link href="/contracts" className="text-sm font-semibold text-ember hover:underline">
+      <Link href="/contracts" className="text-sm font-semibold text-ice-deep hover:underline">
         ← {t.ctBackToContracts}
       </Link>
 
       <section className="mt-4 relative overflow-hidden rounded-4xl bg-navy-deeper p-6 text-white shadow-lift sm:p-8">
         <div className="flex flex-wrap items-center gap-2">
-          <StatusBadge label={typeLabel(t, contract.type)} tone="ember" />
-          <StatusBadge label={schemeLabel(t, contract.scheme)} tone="ember" />
+          <StatusBadge label={typeLabel(t, contract.type)} tone="ice" />
+          <StatusBadge label={schemeLabel(t, contract.scheme)} tone="ice" />
           <StatusBadge
             label={contractStatusLabel(t, contract.status)}
             tone={contractStatusTone(contract.status)}
           />
         </div>
         <h1 className="mt-3 font-display text-4xl font-black leading-[1.08] tracking-tight text-balance sm:text-5xl">
-          <Link href={`/novel/${contract.novel.slug}`} className="hover:text-ember-bright">
+          <Link href={`/novel/${contract.novel.slug}`} className="hover:text-ice-bright">
             {contract.novel.title}
           </Link>
         </h1>
@@ -270,7 +270,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
             {t.ctTranslatedNovel}:{" "}
             <Link
               href={`/novel/${contract.translatedNovel.slug}`}
-              className="font-semibold text-ember-bright hover:underline"
+              className="font-semibold text-ice-bright hover:underline"
             >
               {contract.translatedNovel.title}
             </Link>
@@ -284,7 +284,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
       <div className="mt-6 grid gap-4 lg:grid-cols-2">
         <section className="aks-card p-6 sm:p-7">
           <h2 className="font-display text-[22px] font-bold tracking-tight text-navy">{t.ctTerms}</h2>
-          {terms && <p className="mt-2 text-lg font-bold text-ember-deep">{terms}</p>}
+          {terms && <p className="mt-2 text-lg font-bold text-ice-deep">{terms}</p>}
           <dl className="mt-3 space-y-1.5 text-sm text-ink/80">
             <div className="flex justify-between">
               <dt>{t.mpScheme}</dt>
@@ -311,7 +311,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
             aria-valuemax={100}
             aria-label={`${t.ctEscrowReleased}: ${releasedPercent}%`}
           >
-            <div className="h-full rounded-full bg-gradient-to-r from-ember to-ember-bright" style={{ width: `${releasedPercent}%` }} />
+            <div className="h-full rounded-full bg-ice" style={{ width: `${releasedPercent}%` }} />
           </div>
           <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
             <div>
@@ -497,7 +497,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
       {contract.myRating ? (
         <section className="mt-6 aks-card p-6 sm:p-7">
           <h2 className="font-display text-[22px] font-bold tracking-tight text-navy">{t.ctYourRating}</h2>
-          <p className="mt-2 text-2xl text-ember" aria-label={`${contract.myRating.stars}/5`}>
+          <p className="mt-2 text-2xl text-ice" aria-label={`${contract.myRating.stars}/5`}>
             {"★".repeat(contract.myRating.stars)}
             <span className="text-ink/25">{"★".repeat(5 - contract.myRating.stars)}</span>
           </p>
@@ -521,7 +521,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
                     aria-label={`${value}/5`}
                     onClick={() => setStars(value)}
                     className={`text-3xl leading-none ${
-                      value <= stars ? "text-ember" : "text-ink/25 hover:text-ember/60"
+                      value <= stars ? "text-ice" : "text-ink/25 hover:text-ice/60"
                     }`}
                   >
                     ★

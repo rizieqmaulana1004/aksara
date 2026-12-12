@@ -45,10 +45,10 @@ export function Header() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-white/10 bg-navy-deeper/95 text-white shadow-lift backdrop-blur">
-      {/* ember hairline under the bar */}
+      {/* ice hairline under the bar */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-ember-bright/70 to-transparent"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-ice/40"
       />
       <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 sm:px-6 lg:px-8">
         <Link
@@ -56,7 +56,7 @@ export function Header() {
           className="font-display text-[28px] font-black leading-none tracking-tight"
           aria-label="Aksara"
         >
-          Aksara<span className="text-ember-bright">.</span>
+          Aksara<span className="text-ice-bright">.</span>
         </Link>
         <nav aria-label="Primary" className="flex items-center gap-1 text-sm font-semibold">
           {navItems.map((item) => (
@@ -67,7 +67,7 @@ export function Header() {
               className={`${item.hideOnMobile ? "hidden sm:inline-flex" : "inline-flex"} items-center rounded-full px-3 py-1.5 transition ${
                 item.active
                   ? "bg-white/10 text-white shadow-inset ring-1 ring-white/20"
-                  : "text-white/75 hover:bg-white/10 hover:text-ember-bright"
+                  : "text-white/75 hover:bg-white/10 hover:text-ice-bright"
               }`}
             >
               {item.label}
@@ -89,7 +89,7 @@ export function Header() {
                 onClick={() => setLang(code)}
                 className={`rounded-full px-2.5 py-1 uppercase transition ${
                   lang === code
-                    ? "bg-gradient-to-b from-ember-bright to-ember text-white shadow-glow"
+                    ? "bg-ice text-navy-deeper shadow-accent"
                     : "text-white/70 hover:text-white"
                 }`}
               >
@@ -102,13 +102,13 @@ export function Header() {
             <>
               <Link
                 href="/login"
-                className="rounded-full px-3 py-1.5 text-sm font-bold text-white/85 transition hover:bg-white/10 hover:text-ember-bright"
+                className="rounded-full px-3 py-1.5 text-sm font-bold text-white/85 transition hover:bg-white/10 hover:text-ice-bright"
               >
                 {t.login}
               </Link>
               <Link
                 href="/register"
-                className="rounded-full bg-gradient-to-b from-ember-bright to-ember px-4 py-1.5 text-sm font-bold text-white shadow-glow transition hover:brightness-110 active:scale-[0.98]"
+                className="rounded-full bg-ice px-4 py-1.5 text-sm font-bold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98]"
               >
                 {t.register}
               </Link>
@@ -121,7 +121,7 @@ export function Header() {
                 {user.displayName}
               </span>
               <span
-                className="inline-flex items-center gap-1.5 rounded-full bg-gold/15 px-3 py-1 text-sm font-extrabold text-gold-bright ring-1 ring-gold/40"
+                className="inline-flex items-center gap-1.5 rounded-full bg-ice/15 px-3 py-1 text-sm font-extrabold text-ice-bright ring-1 ring-ice/40"
                 aria-label={`${t.yourBalance}: ${balance ?? "–"} ${t.coins}`}
               >
                 <span aria-hidden="true">◉</span> {balance ?? "–"} {t.coins}
@@ -130,14 +130,14 @@ export function Header() {
                 type="button"
                 onClick={onCheckIn}
                 disabled={checkingIn}
-                className="rounded-full bg-gradient-to-b from-ember-bright to-ember px-3.5 py-1.5 text-sm font-bold text-white shadow-glow transition hover:brightness-110 active:scale-[0.98] disabled:opacity-60"
+                className="rounded-full bg-ice px-3.5 py-1.5 text-sm font-bold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98] disabled:opacity-60"
               >
                 {checkingIn ? t.submitting : t.checkIn}
               </button>
               <button
                 type="button"
                 onClick={() => void logout()}
-                className="rounded-full px-2 py-1.5 text-sm font-bold text-white/75 transition hover:bg-white/10 hover:text-ember-bright"
+                className="rounded-full px-2 py-1.5 text-sm font-bold text-white/75 transition hover:bg-white/10 hover:text-ice-bright"
               >
                 {t.logout}
               </button>
@@ -148,7 +148,7 @@ export function Header() {
       {checkInMsg && (
         <p
           role="status"
-          className="bg-navy-deep px-4 py-1.5 text-center text-sm font-semibold text-ember-bright"
+          className="bg-navy-deep px-4 py-1.5 text-center text-sm font-semibold text-ice-bright"
         >
           {checkInMsg}
         </p>
@@ -163,53 +163,52 @@ export function Footer() {
     <footer className="relative mt-20 overflow-hidden bg-navy-deeper text-white">
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-ember-bright/70 to-transparent"
+        className="pointer-events-none absolute inset-x-0 top-0 h-px bg-ice/40"
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -right-24 -top-32 h-72 w-72 rounded-full bg-ember/20 blur-3xl"
       />
       <div className="relative mx-auto grid max-w-7xl gap-8 px-4 py-12 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr] lg:px-8">
         <div>
           <p className="font-display text-3xl font-black tracking-tight">
-            Aksara<span className="text-ember-bright">.</span>
+            Aksara<span className="text-ice-bright">.</span>
           </p>
           <p className="mt-2 max-w-md text-sm leading-relaxed text-white/70">{t.footerTagline}</p>
         </div>
         <nav aria-label="Footer" className="text-sm">
-          <p className="text-[11px] font-extrabold uppercase tracking-[0.22em] text-ember-bright">
+          <p className="text-[11px] font-extrabold uppercase tracking-[0.22em] text-ice-bright">
             Aksara
           </p>
           <ul className="mt-3 space-y-2 font-semibold text-white/80">
             <li>
-              <Link href="/" className="transition hover:text-ember-bright">
+              <Link href="/" className="transition hover:text-ice-bright">
                 {t.navHome}
               </Link>
             </li>
             <li>
-              <Link href="/#popular" className="transition hover:text-ember-bright">
+              <Link href="/#popular" className="transition hover:text-ice-bright">
                 {t.navPopular}
               </Link>
             </li>
             <li>
-              <Link href="/#updated" className="transition hover:text-ember-bright">
+              <Link href="/#updated" className="transition hover:text-ice-bright">
                 {t.navUpdated}
               </Link>
             </li>
           </ul>
         </nav>
         <nav aria-label="Footer marketplace" className="text-sm">
-          <p className="text-[11px] font-extrabold uppercase tracking-[0.22em] text-ember-bright">
+          <p className="text-[11px] font-extrabold uppercase tracking-[0.22em] text-ice-bright">
             {t.navMarketplace}
           </p>
           <ul className="mt-3 space-y-2 font-semibold text-white/80">
             <li>
-              <Link href="/marketplace" className="transition hover:text-ember-bright">
+              <Link href="/marketplace" className="transition hover:text-ice-bright">
                 {t.navMarketplace}
               </Link>
             </li>
             <li>
-              <Link href="/contracts" className="transition hover:text-ember-bright">
+              <Link href="/contracts" className="transition hover:text-ice-bright">
                 {t.navContracts}
               </Link>
             </li>

@@ -9,21 +9,16 @@
 
   body {
     @apply bg-paper font-body text-ink antialiased;
-    /* Warm paper with a whisper of navy/ember atmosphere at the top. */
-    background-image:
-      radial-gradient(1100px 480px at 85% -120px, rgba(253, 138, 66, 0.14), transparent 60%),
-      radial-gradient(900px 520px at -10% -160px, rgba(10, 42, 94, 0.12), transparent 60%);
-    background-attachment: fixed;
     text-rendering: optimizeLegibility;
   }
 
   ::selection {
-    background: #d95d0e;
-    color: #fff;
+    background: #38bdf8;
+    color: #030f26;
   }
 
   :focus-visible {
-    outline: 2px solid #d95d0e;
+    outline: 2px solid #0369a1;
     outline-offset: 2px;
     border-radius: 4px;
   }
@@ -44,7 +39,7 @@
     background-clip: padding-box;
   }
   *::-webkit-scrollbar-thumb:hover {
-    background: rgba(217, 93, 14, 0.55);
+    background: rgba(56, 189, 248, 0.65);
     background-clip: padding-box;
   }
   *::-webkit-scrollbar-track {
@@ -59,25 +54,29 @@
     @apply rounded-3xl border border-navy/10 bg-paper-card shadow-card;
   }
   .aks-input {
-    @apply mt-1.5 w-full rounded-xl border border-navy/20 bg-white px-3.5 py-2.5 text-ink shadow-sm transition placeholder:text-ink/40 hover:border-navy/35 focus:border-ember focus:outline-none focus:ring-4 focus:ring-ember/20;
+    @apply mt-1.5 w-full rounded-xl border border-navy/20 bg-white px-3.5 py-2.5 text-ink shadow-sm transition placeholder:text-ink/40 hover:border-navy/35 focus:border-ice focus:outline-none focus:ring-4 focus:ring-ice/20;
   }
   .aks-label {
     @apply block text-sm font-bold tracking-wide text-navy;
   }
   .aks-btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-b from-ember-bright to-ember px-5 py-2.5 font-bold text-white shadow-glow transition hover:brightness-110 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 disabled:shadow-none;
+    @apply inline-flex items-center justify-center gap-2 rounded-full bg-ice px-5 py-2.5 font-bold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 disabled:shadow-none;
   }
   .aks-btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 rounded-full border border-navy/25 bg-paper-card px-5 py-2.5 font-bold text-navy shadow-card transition hover:border-ember hover:text-ember-deep active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60;
+    @apply inline-flex items-center justify-center gap-2 rounded-full border border-navy/25 bg-paper-card px-5 py-2.5 font-bold text-navy shadow-card transition hover:border-ice hover:text-ice-deep active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60;
   }
   .aks-kicker {
-    @apply text-[11px] font-extrabold uppercase tracking-[0.22em] text-ember-deep;
+    @apply text-[11px] font-extrabold uppercase tracking-[0.22em] text-ice-deep;
   }
   .aks-section-title {
     @apply font-display text-2xl font-black tracking-tight text-navy sm:text-3xl;
   }
   .aks-skeleton {
-    @apply animate-shimmer rounded-2xl bg-[linear-gradient(100deg,rgba(10,42,94,0.08)_40%,rgba(255,253,248,0.9)_50%,rgba(10,42,94,0.08)_60%)] bg-[length:800px_100%];
+    @apply animate-pulse rounded-2xl bg-navy/10;
+  }
+  /* Faint ruled lines for cover placeholders — flat SVG pattern. */
+  .aks-manuscript-lines {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='23'%3E%3Crect y='22' width='8' height='1' fill='rgba(255,255,255,0.08)'/%3E%3C/svg%3E");
   }
   .aks-rail {
     scrollbar-width: none;
@@ -95,6 +94,6 @@
   }
   /* Reader drop cap for the first paragraph of a chapter. */
   .reader-dropcap::first-letter {
-    @apply float-left mr-3 mt-1 font-display text-6xl font-black leading-[0.85] text-ember-deep;
+    @apply float-left mr-3 mt-1 font-display text-6xl font-black leading-[0.85] text-ice-deep;
   }
 }

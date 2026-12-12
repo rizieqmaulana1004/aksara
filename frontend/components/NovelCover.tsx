@@ -1,14 +1,14 @@
 // Book-cover rendering: real cover art when cover_url exists (seed novels
-// ship local art under /covers/), gradient placeholder otherwise so user
-// novels without covers still look like books, never empty boxes.
+// ship embedded art, lib/covers.ts), flat navy/ice placeholder otherwise so
+// user novels without covers still look like books, never empty boxes.
 // Title/author are rendered as overlay typography (the art itself is
-// text-free), with a spine highlight + bottom scrim for a printed feel.
+// text-free), over a flat dark band at the bottom. No gradients.
 
 interface NovelCoverProps {
   title: string;
   author?: string;
   coverUrl: string | null;
-  coverGradient: string;
+  coverTone: string;
   className?: string;
   alt?: string;
   /** Hide the title/author overlay (e.g. tiny thumbnails). */
@@ -19,7 +19,7 @@ export function NovelCover({
   title,
   author,
   coverUrl,
-  coverGradient,
+  coverTone,
   className = "aspect-[3/4] w-full",
   alt,
   bare = false,
@@ -44,7 +44,7 @@ export function NovelCover({
         <span
           role="img"
           aria-label={alt ?? title}
-          className={`absolute inset-0 flex items-center justify-center bg-gradient-to-br ${coverGradient}`}
+          className={`absolute inset-0 flex items-center justify-center ${coverTone}`}
         >
           <span
             aria-hidden="true"
@@ -55,28 +55,24 @@ export function NovelCover({
           {/* faint ruled lines, like manuscript paper */}
           <span
             aria-hidden="true"
-            className="absolute inset-0 bg-[repeating-linear-gradient(0deg,transparent,transparent_22px,rgba(255,255,255,0.07)_23px)]"
+            className="aks-manuscript-lines absolute inset-0"
           />
         </span>
       )}
 
-      {/* Spine highlight + edge shading */}
+      {/* Flat spine strip */}
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-y-0 left-0 w-[7%] bg-gradient-to-r from-black/45 via-white/15 to-transparent"
-      />
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-navy-deeper/85 via-navy-deeper/10 to-transparent"
+        className="pointer-events-none absolute inset-y-0 left-0 w-[7%] border-r border-white/15 bg-black/30"
       />
 
       {!bare && (
-        <span className="absolute inset-x-0 bottom-0 block p-3 pl-4 text-left">
+        <span className="absolute inset-x-0 bottom-0 block bg-navy-deeper/65 p-3 pl-4 text-left">
           <span className="block font-display text-[15px] font-bold leading-tight text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.7)] line-clamp-3">
             {title}
           </span>
           {author && (
-            <span className="mt-1 block text-[10px] font-bold uppercase tracking-[0.18em] text-ember-bright drop-shadow-[0_1px_4px_rgba(0,0,0,0.8)]">
+            <span className="mt-1 block text-[10px] font-bold uppercase tracking-[0.18em] text-ice-bright drop-shadow-[0_1px_4px_rgba(0,0,0,0.8)]">
               {author}
             </span>
           )}
