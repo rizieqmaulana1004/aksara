@@ -284,7 +284,7 @@ func (s *server) getChapterContent(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	if isLocked && !entitled && authorID != u.ID && u.Role != "admin" {
+	if isLocked && !entitled && authorID != u.ID && !isAdmin(u) {
 		writeJSON(w, http.StatusForbidden, map[string]any{
 			"error": "chapter_locked", "chapter_id": chapterID,
 			"unlock_cost_coins": unlockCost,
@@ -496,7 +496,7 @@ func (s *server) createChapter(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	if authorID != u.ID && u.Role != "admin" {
+	if authorID != u.ID && !isAdmin(u) {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}

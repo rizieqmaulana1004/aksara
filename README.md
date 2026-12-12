@@ -1,14 +1,15 @@
-# Aksara — Fase 1 (inti baca/tulis)
+# Aksara — Fase 1 + Fase 2 (inti baca/tulis + marketplace penerjemah/editor)
 
 Aksara adalah platform novel berseri **internasional** yang dirancang sebagai
 ekosistem penerbitan: pembaca, penulis, penerjemah, editor, penerbit,
 animator/short drama, dan narator audiobook bertemu dan bertransaksi di
 dalam satu platform (visi lengkap: `../aksara-vision.md`).
 
-Repo ini adalah **Fase 1**: inti baca/tulis yang aman dan teruji —
-auth, novel & bab multi-bahasa, dan sistem koin anti-farming. Marketplace
-penerjemah/editor, lisensi fanfic, dan jembatan penerbit/adaptasi adalah
-fase berikutnya.
+Repo ini berisi **Fase 1** (inti baca/tulis yang aman dan teruji: auth,
+novel & bab multi-bahasa, sistem koin anti-farming) dan **Fase 2**
+(marketplace penerjemah + editor: tiga skema bayar, escrow, kontrak
+digital, bagi hasil multi-pihak, rating). Lisensi fanfic dan jembatan
+penerbit/adaptasi/audiobook adalah fase berikutnya.
 
 Prioritas yang dipegang sejak awal: **robustness di atas kesederhanaan**,
 anti-scrape, anti-nuyul koin, dan tidak pernah percaya frontend.
@@ -20,14 +21,15 @@ aksara/
 ├── backend/                 Go (chi/v5) + PostgreSQL 16 API, :8080
 │   ├── cmd/api/             server HTTP
 │   ├── cmd/migrate/         migrasi: up | down | status
-│   ├── migrations/          000001_init, 000002_seed, 000003_coin (+down)
+│   ├── migrations/          000001_init … 000004_marketplace (+down)
 │   └── internal/
-│       ├── app/             auth, novel/bab, middleware, tes integrasi
+│       ├── app/             auth, novel/bab, marketplace, middleware, tes
 │       ├── coins/           ledger koin + handler (reuse paket teruji)
 │       ├── config/          konfigurasi env (fail-fast)
 │       └── migrate/         runner migrasi (advisory lock + transaksi)
 ├── frontend/                Next.js (TypeScript strict + Tailwind), :3000
-│   ├── app/                 /, /novel/[slug], reader, /login, /register
+│   ├── app/                 /, /novel/[slug], reader, /login, /register,
+│   │                        /marketplace, /marketplace/new, /contracts
 │   ├── components/          Header, HomeClient, ReaderClient, NovelCover, …
 │   └── lib/                 api.ts, mock.ts, auth.tsx, i18n.tsx (EN/ID)
 ├── docker-compose.yml       PostgreSQL 16 + Redis untuk dev lokal
@@ -121,6 +123,93 @@ docker-compose adalah default dev lokal berlabel jelas — ganti lewat
   dan konten bab; CORS allowlist persis; security headers; batas ukuran
   body; validasi server-side; pesan error generik.
 
+## Model 8 role (keputusan Maulana, 2026-12-13)
+
+1. **Pembaca** (`reader`) 2. **Penulis** (`author`) 3. **Editor**
+4. **Translator** 5. **Voice Over** (`voice_over`) 6. **Partner**
+(penerbit/animator/short drama) 7. **Admin** 8. **Super Admin**
+(`super_admin`). Satu user bisa memegang beberapa role sekaligus
+(mis. author + translator): `users.role` adalah role utama/staff
+(reader/author/admin/super_admin), role marketplace aditif ada di
+`user_capabilities`. Aktif di Fase 2: reader, author, editor,
+translator. `voice_over` dan `partner` sudah terdefinisi tapi belum
+aktif (Fase 4). Admin/super_admin adalah staff dan **tidak bisa
+self-assign** (register hanya reader/author); super_admin lolos semua
+cek admin.
+
+## Yang sudah jadi di Fase 2
+
+- **Marketplace penerjemah**: penulis posting job terjemahan
+  (bahasa sumber → target) dengan tiga skema — **bayar langsung** per
+  1.000 kata, **bagi hasil** (% penghasilan novel terjemahan), dan
+  **bidding** (penerjemah menawar harga/1.000 kata, penulis menerima
+  tawaran). Novel terjemahan adalah baris novel baru yang terhubung ke
+  aslinya (`original_novel_id`), milik penulis, babnya dikirim
+  penerjemah lewat platform dan terbit setelah penulis menerima.
+- **Marketplace editor**: editor pribadi yang **bertanggung jawab atas
+  buku selama ongoing**, bayaran bagi hasil, opsional hybrid retainer
+  koin/bulan (mis. 5 koin/bulan + 5%). Editor dengan kontrak aktif
+  boleh mengedit bab novel itu (`PATCH /author/novels/{slug}/chapters/{n}`).
+  Kontrak bisa diakhiri kedua pihak; bagi hasil berhenti untuk
+  penghasilan berikutnya, yang sudah terbagi tetap.
+- **Escrow**: bayar langsung/bidding ditahan dari saldo penulis saat
+  kontrak mulai, cair per bab yang diterima penulis, sisa yang belum
+  terkirim kembali ke penulis saat kontrak dibatalkan/selesai. Semua
+  jumlah dihitung server dari syarat kontrak — client tidak pernah
+  mengirim amount.
+- **Bagi hasil multi-pihak**: unlock bab berbayar membagi koin ke
+  penulis, penerjemah (kontrak bagi hasil aktif), editor (kontrak
+  aktif), dan fee platform, semua tercatat sebagai baris ledger dalam
+  transaksi yang sama dengan spend. Total persen divalidasi ≤ 100 saat
+  kontrak dibuat.
+- **Kontrak digital**: snapshot syarat (skema, harga/persen/retainer,
+  escrow), status active/completed/cancelled/disputed/payment_failed,
+  hanya pihak kontrak (atau admin) yang bisa melihat detail/earnings.
+- **Rating**: 1–5 + komentar, sekali per pihak per kontrak; profil
+  menampilkan rata-rata + jumlah.
+- **Retainer editor**: endpoint charge per kontrak + batch admin
+  `POST /marketplace/retainers/process`, idempotent per kontrak per
+  bulan. Saldo penulis tidak cukup → kontrak `payment_failed`, izin
+  edit editor berhenti sementara (bagi hasil tetap jalan), charge
+  ulang setelah top-up mengaktifkan lagi.
+- **Frontend**: `/marketplace` (filter tipe/skema/pasangan bahasa),
+  detail job + bid/apply + terima tawaran, `/marketplace/new`,
+  dashboard `/contracts` + earnings, detail kontrak (escrow,
+  milestone, kirim/terima bab, retainer, rating). EN/ID, navy/oranye.
+
+### Asumsi Fase 2 (belum diputuskan Maulana — konstanta, gampang diubah)
+
+- Semua uang marketplace adalah **koin** (ledger internal); provider
+  pembayaran uang asli belum diputuskan.
+- **Fee platform 10%** (`coins.DefaultPlatformFeePercent`) dari
+  pencairan escrow, retainer, dan split unlock; dikreditkan ke user
+  sistem platform agar teraudit.
+- Escrow cair saat penulis menerima bab; **auto-accept 7 hari belum
+  ada** (TODO).
+- Retainer ditagih per bulan kalender (WIB); bulan pertama bisa
+  ditagih segera setelah kontrak aktif.
+- Kontrak bagi hasil penerjemah tetap aktif setelah semua bab terkirim
+  (bagi hasil berjalan terus) sampai diakhiri eksplisit.
+- Sengketa (`disputed`) baru flag status + placeholder admin; belum
+  ada UI resolusi admin, escrow tetap tertahan selama sengketa.
+- Persen bagi hasil bilangan bulat 1–80; satu editor aktif per buku.
+
+### Endpoint Fase 2
+
+`POST /me/capabilities`, `GET /users/{id}/profile`,
+`POST|GET /marketplace/jobs`, `GET /marketplace/jobs/{id}`,
+`POST /marketplace/jobs/{id}/bids`,
+`POST /marketplace/jobs/{id}/bids/{bidId}/accept`,
+`POST /marketplace/jobs/{id}/cancel`, `GET /me/contracts`,
+`GET /me/earnings`, `GET /marketplace/contracts/{id}`,
+`POST /marketplace/contracts/{id}/deliver`,
+`POST /marketplace/contracts/{id}/milestones/{mid}/accept|reject`,
+`POST /marketplace/contracts/{id}/complete|cancel|dispute`,
+`POST /marketplace/contracts/{id}/retainer/charge`,
+`POST /marketplace/retainers/process` (admin),
+`POST /marketplace/contracts/{id}/ratings`,
+`PATCH /author/novels/{slug}/chapters/{number}`.
+
 ## Verifikasi (benar-benar dijalankan, 2026-12-13)
 
 - Migrasi dari DB kosong di PostgreSQL 16.16 asli: 3 migrasi applied,
@@ -142,6 +231,24 @@ docker-compose adalah default dev lokal berlabel jelas — ganti lewat
   menjawab 19 "The Nineteenth Bell"; homepage live menampilkan Senja +
   "Pertemuan Tak Terduga" tanpa continue-reading karangan; halaman
   detail menampilkan badge terkunci.
+- Fase 2 (2026-12-13): migrasi 000004 dari DB kosong → seed tetap
+  7 penulis / 7 novel / 21 bab (+1 user sistem platform = 8 user);
+  down 000004 lalu up lagi bersih. `gofmt` bersih, `go vet`/`go build`
+  OK, `go test -race -count=1 ./...` lawan PostgreSQL 16 asli →
+  **28 PASS, 0 FAIL** (14 app + 14 coins), termasuk: bidding → escrow
+  hold → kirim bab → release (penerjemah 72 + fee 8 dari 80); split
+  unlock 100 koin = penulis 65 + penerjemah 20 + editor 5 + platform
+  10; retainer idempotent + jalur saldo kurang → `payment_failed` →
+  izin edit berhenti → top-up → aktif lagi; batal kontrak me-refund
+  escrow belum terkirim; pihak luar ditolak 403 dari kontrak; rating
+  kedua ditolak `already_rated`; amount dari client ditolak 400.
+  Frontend `tsc --noEmit --strict` + `next build` pass (route
+  /marketplace, /marketplace/new, /marketplace/jobs/[id], /contracts,
+  /contracts/[id]). Smoke end-to-end Fase 2: alur bidding penuh
+  (job → bid → accept → escrow 6 → 2 bab terkirim/diterima → kontrak
+  completed → saldo penerjemah 4), alur editor (job → kontrak → edit
+  bab → retainer gagal → payment_failed), rating + profil roles, dan
+  halaman /, /marketplace, /marketplace/new, /contracts semua 200.
 
 ## Belum dikerjakan / belum terverifikasi (jujur)
 
@@ -154,10 +261,12 @@ docker-compose adalah default dev lokal berlabel jelas — ganti lewat
 - Token frontend masih di `localStorage`; hardening produksi =
   httpOnly-cookie BFF (sudah dicatat sebagai TODO di kode).
 - Belum ada: pembelian koin/payment webhook (provider belum diputuskan),
-  endpoint admin, endpoint pustaka/reading-progress (tabelnya sudah
-  ada), halaman studio penulis di frontend (endpoint author sudah ada),
-  pencarian UI, profil, riwayat ledger di UI.
-- Flow reader di browser sungguhan (klik, scroll, toggle bahasa) belum
-  dites visual; yang terverifikasi adalah build, SSR, dan API live.
+  UI admin (termasuk resolusi sengketa marketplace), endpoint
+  pustaka/reading-progress (tabelnya sudah ada), halaman studio penulis
+  di frontend (endpoint author sudah ada), pencarian UI, halaman profil
+  publik di UI (API profil sudah ada).
+- Flow reader/marketplace di browser sungguhan (klik, scroll, toggle
+  bahasa) belum dites visual; yang terverifikasi adalah build, SSR,
+  dan API live. Form posting job masih input slug novel manual.
 - Keputusan terbuka Maulana: sumber koin final, harga unlock final,
   provider pembayaran. Default sementara dipakai di konstanta.

@@ -1,0 +1,546 @@
+"use client";
+
+// Contract detail: terms snapshot, escrow view, milestones, and role-based
+// actions — translator delivers chapters; writer accepts/rejects
+// milestones, completes, charges retainer; either party cancels/disputes;
+// both can rate once the contract is completed.
+
+import Link from "next/link";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { ApiError } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import { formatCount, relativeTime, useI18n } from "@/lib/i18n";
+import {
+  acceptMilestone,
+  cancelContract,
+  chargeRetainer,
+  completeContract,
+  deliverChapter,
+  disputeContract,
+  fetchContract,
+  rateContract,
+  rejectMilestone,
+  type Contract,
+  type Milestone,
+} from "@/lib/marketplace";
+import {
+  ErrorBox,
+  LoginPrompt,
+  StatusBadge,
+  SuccessBox,
+  contractStatusLabel,
+  contractStatusTone,
+  inputClass,
+  labelClass,
+  languageName,
+  marketplaceErrorMessage,
+  milestoneStatusLabel,
+  milestoneStatusTone,
+  primaryButtonClass,
+  schemeLabel,
+  secondaryButtonClass,
+  termsText,
+  typeLabel,
+} from "./MarketplaceUi";
+
+export function ContractDetailClient({ contractId }: { contractId: string }) {
+  const { t, lang } = useI18n();
+  const { user, loading: authLoading, refreshBalance } = useAuth();
+
+  const [contract, setContract] = useState<Contract | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [notFound, setNotFound] = useState(false);
+  const [needsLogin, setNeedsLogin] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  const [busy, setBusy] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+
+  // Deliver form
+  const [chapterNumber, setChapterNumber] = useState("");
+  const [chapterTitle, setChapterTitle] = useState("");
+  const [chapterBody, setChapterBody] = useState("");
+
+  // Rating form
+  const [stars, setStars] = useState(5);
+  const [ratingComment, setRatingComment] = useState("");
+
+  const load = useCallback(async () => {
+    setLoadError(null);
+    setNotFound(false);
+    setNeedsLogin(false);
+    try {
+      setContract(await fetchContract(contractId));
+    } catch (err) {
+      if (err instanceof ApiError && (err.status === 404 || err.status === 403)) {
+        setNotFound(true);
+      } else if (err instanceof ApiError && err.status === 401) {
+        setNeedsLogin(true);
+      } else {
+        setLoadError(marketplaceErrorMessage(t, err));
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [contractId, reloadKey]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  if (authLoading || (!contract && !loadError && !notFound && !needsLogin)) {
+    return <p className="py-16 text-center text-ink/60">{t.mpLoading}</p>;
+  }
+  if (needsLogin || !user) {
+    return <LoginPrompt next={`/contracts/${contractId}`} />;
+  }
+  if (notFound) {
+    return (
+      <div className="py-16 text-center">
+        <p className="font-display text-2xl font-bold text-navy">{t.ctNotFound}</p>
+        <Link href="/contracts" className="mt-4 inline-block font-semibold text-ember hover:underline">
+          {t.ctBackToContracts}
+        </Link>
+      </div>
+    );
+  }
+  if (loadError || !contract) {
+    return (
+      <div className="py-8">
+        <ErrorBox message={loadError ?? t.mpLoadError} onRetry={() => setReloadKey((k) => k + 1)} />
+      </div>
+    );
+  }
+
+  const isWriter = user.id === contract.writer.id;
+  const isWorker = user.id === contract.worker.id;
+  const isActive = contract.status === "active";
+  const terms = termsText(t, contract);
+  const milestones = [...contract.milestones].sort(
+    (a, b) => a.chapterNumber - b.chapterNumber,
+  );
+  const acceptedCount = milestones.filter((m) => m.status === "accepted").length;
+  const releasedPercent =
+    contract.escrow.total > 0
+      ? Math.min(100, Math.round((contract.escrow.released / contract.escrow.total) * 100))
+      : 0;
+  const hasRetainer =
+    contract.retainerCoinsPerMonth !== null && contract.retainerCoinsPerMonth > 0;
+
+  /** Run an action, then refetch so escrow/milestones reflect the server. */
+  async function runAction(
+    key: string,
+    action: () => Promise<string | null>,
+    moneyMoved = false,
+  ) {
+    setBusy(key);
+    setActionError(null);
+    setSuccess(null);
+    try {
+      const message = await action();
+      if (message) setSuccess(message);
+      if (moneyMoved) void refreshBalance();
+      await load();
+    } catch (err) {
+      setActionError(marketplaceErrorMessage(t, err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function onDeliver(e: FormEvent) {
+    e.preventDefault();
+    if (!contract) return;
+    const number = Number(chapterNumber);
+    if (!Number.isInteger(number) || number < 1 || !chapterTitle.trim() || !chapterBody.trim()) {
+      setActionError(t.ctErrDeliver);
+      return;
+    }
+    await runAction("deliver", async () => {
+      await deliverChapter(contract.id, {
+        chapterNumber: number,
+        title: chapterTitle,
+        body: chapterBody,
+      });
+      setChapterNumber("");
+      setChapterTitle("");
+      setChapterBody("");
+      return t.ctDeliveredMsg;
+    });
+  }
+
+  function onMilestone(milestone: Milestone, kind: "accept" | "reject") {
+    if (!contract) return;
+    void runAction(
+      `milestone-${milestone.id}`,
+      async () => {
+        if (kind === "accept") await acceptMilestone(contract.id, milestone.id);
+        else await rejectMilestone(contract.id, milestone.id);
+        return null;
+      },
+      kind === "accept",
+    );
+  }
+
+  function onComplete() {
+    if (!contract || !window.confirm(t.ctConfirmComplete)) return;
+    void runAction("complete", async () => {
+      await completeContract(contract.id);
+      return null;
+    }, true);
+  }
+
+  function onCancel() {
+    if (!contract || !window.confirm(t.ctConfirmCancel)) return;
+    void runAction("cancel", async () => {
+      await cancelContract(contract.id);
+      return null;
+    }, true);
+  }
+
+  function onDispute() {
+    if (!contract || !window.confirm(t.ctConfirmDispute)) return;
+    void runAction("dispute", async () => {
+      await disputeContract(contract.id);
+      return null;
+    });
+  }
+
+  function onChargeRetainer() {
+    if (!contract) return;
+    void runAction(
+      "retainer",
+      async () => {
+        const result = await chargeRetainer(contract.id);
+        return result.alreadyPaid ? t.ctRetainerAlreadyPaid : t.ctRetainerCharged;
+      },
+      true,
+    );
+  }
+
+  async function onRate(e: FormEvent) {
+    e.preventDefault();
+    if (!contract) return;
+    await runAction("rate", async () => {
+      await rateContract(contract.id, stars, ratingComment);
+      return t.ctRateThanks;
+    });
+  }
+
+  return (
+    <div className="py-8">
+      <Link href="/contracts" className="text-sm font-semibold text-ember hover:underline">
+        ← {t.ctBackToContracts}
+      </Link>
+
+      <section className="mt-4 rounded-2xl bg-navy p-6 text-white shadow-card sm:p-8">
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusBadge label={typeLabel(t, contract.type)} tone="ember" />
+          <StatusBadge label={schemeLabel(t, contract.scheme)} tone="ember" />
+          <StatusBadge
+            label={contractStatusLabel(t, contract.status)}
+            tone={contractStatusTone(contract.status)}
+          />
+        </div>
+        <h1 className="mt-3 font-display text-3xl font-bold leading-tight sm:text-4xl">
+          <Link href={`/novel/${contract.novel.slug}`} className="hover:text-ember-bright">
+            {contract.novel.title}
+          </Link>
+        </h1>
+        <p className="mt-2 text-white/85">
+          {languageName(contract.sourceLanguage, lang)}
+          {contract.targetLanguage ? ` → ${languageName(contract.targetLanguage, lang)}` : ""} ·{" "}
+          {contract.chaptersCount} {t.chapters} · {t.ctProgress}: {acceptedCount}/
+          {contract.chaptersCount}
+        </p>
+        <p className="mt-2 text-sm text-white/75">
+          {t.mpWriter}: {contract.writer.displayName} ·{" "}
+          {contract.type === "editor" ? t.mpTypeEditor : t.mpTranslator}:{" "}
+          {contract.worker.displayName}
+          {isWriter ? ` · ${t.ctYouWriter}` : isWorker ? ` · ${t.ctYouWorker}` : ""}
+        </p>
+        {contract.translatedNovel && (
+          <p className="mt-2 text-sm">
+            {t.ctTranslatedNovel}:{" "}
+            <Link
+              href={`/novel/${contract.translatedNovel.slug}`}
+              className="font-semibold text-ember-bright hover:underline"
+            >
+              {contract.translatedNovel.title}
+            </Link>
+          </p>
+        )}
+      </section>
+
+      {success && <SuccessBox message={success} />}
+      {actionError && <ErrorBox message={actionError} />}
+
+      <div className="mt-6 grid gap-4 lg:grid-cols-2">
+        <section className="rounded-xl bg-white p-6 shadow-card">
+          <h2 className="font-display text-xl font-bold text-navy">{t.ctTerms}</h2>
+          {terms && <p className="mt-2 text-lg font-bold text-ember-deep">{terms}</p>}
+          <dl className="mt-3 space-y-1.5 text-sm text-ink/80">
+            <div className="flex justify-between">
+              <dt>{t.mpScheme}</dt>
+              <dd className="font-semibold text-navy">{schemeLabel(t, contract.scheme)}</dd>
+            </div>
+            <div className="flex justify-between">
+              <dt>{t.ctPlatformFee}</dt>
+              <dd className="font-semibold text-navy">{contract.platformFeePercent}%</dd>
+            </div>
+            <div className="flex justify-between">
+              <dt>{t.mpChaptersCount}</dt>
+              <dd className="font-semibold text-navy">{contract.chaptersCount}</dd>
+            </div>
+          </dl>
+        </section>
+
+        <section className="rounded-xl bg-white p-6 shadow-card">
+          <h2 className="font-display text-xl font-bold text-navy">Escrow</h2>
+          <div
+            className="mt-3 h-2.5 overflow-hidden rounded-full bg-navy/10"
+            role="progressbar"
+            aria-valuenow={releasedPercent}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label={`${t.ctEscrowReleased}: ${releasedPercent}%`}
+          >
+            <div className="h-full bg-ember" style={{ width: `${releasedPercent}%` }} />
+          </div>
+          <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
+            <div>
+              <dt className="text-ink/60">{t.ctEscrowTotal}</dt>
+              <dd className="font-display text-xl font-bold text-navy">
+                {formatCount(contract.escrow.total, lang)} {t.coins}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-ink/60">{t.ctEscrowHeld}</dt>
+              <dd className="font-display text-xl font-bold text-navy">
+                {formatCount(contract.escrow.held, lang)} {t.coins}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-ink/60">{t.ctEscrowReleased}</dt>
+              <dd className="font-display text-xl font-bold text-emerald-700">
+                {formatCount(contract.escrow.released, lang)} {t.coins}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-ink/60">{t.ctEscrowRefunded}</dt>
+              <dd className="font-display text-xl font-bold text-ink/70">
+                {formatCount(contract.escrow.refunded, lang)} {t.coins}
+              </dd>
+            </div>
+          </dl>
+        </section>
+      </div>
+
+      <section className="mt-6 rounded-xl bg-white p-6 shadow-card">
+        <h2 className="font-display text-xl font-bold text-navy">
+          {t.ctMilestones} ({milestones.length})
+        </h2>
+        {milestones.length === 0 ? (
+          <p className="mt-3 text-ink/60">{t.ctNoMilestones}</p>
+        ) : (
+          <ul className="mt-4 space-y-3">
+            {milestones.map((milestone) => (
+              <li
+                key={milestone.id}
+                className="flex flex-wrap items-center gap-3 rounded-xl border border-navy/15 p-4"
+              >
+                <p className="font-display text-lg font-bold text-navy">
+                  {t.chapter} {milestone.chapterNumber}
+                </p>
+                <StatusBadge
+                  label={milestoneStatusLabel(t, milestone.status)}
+                  tone={milestoneStatusTone(milestone.status)}
+                />
+                <span className="text-sm text-ink/65">
+                  {formatCount(milestone.wordCount, lang)} {t.words} ·{" "}
+                  {formatCount(milestone.amountCoins, lang)} {t.coins}
+                  {milestone.deliveredAt
+                    ? ` · ${relativeTime(milestone.deliveredAt, lang)}`
+                    : ""}
+                </span>
+                {isWriter && isActive && milestone.status === "delivered" && (
+                  <span className="ml-auto flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onMilestone(milestone, "accept")}
+                      disabled={busy !== null}
+                      className="rounded-full bg-ember px-4 py-1.5 text-sm font-semibold text-white hover:bg-ember-deep disabled:opacity-60"
+                    >
+                      {busy === `milestone-${milestone.id}` ? t.submitting : t.ctAcceptMilestone}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onMilestone(milestone, "reject")}
+                      disabled={busy !== null}
+                      className="rounded-full border border-red-300 px-4 py-1.5 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-60"
+                    >
+                      {t.ctRejectMilestone}
+                    </button>
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {isWorker && isActive && contract.type === "translation" && (
+        <section className="mt-6 rounded-xl bg-white p-6 shadow-card">
+          <h2 className="font-display text-xl font-bold text-navy">{t.ctDeliverTitle}</h2>
+          <form onSubmit={onDeliver} className="mt-4 space-y-4" noValidate>
+            <div className="grid gap-4 sm:grid-cols-[10rem_1fr]">
+              <div>
+                <label htmlFor="deliver-number" className={labelClass}>
+                  {t.ctChapterNumber}
+                </label>
+                <input
+                  id="deliver-number"
+                  type="number"
+                  min={1}
+                  step={1}
+                  inputMode="numeric"
+                  value={chapterNumber}
+                  onChange={(e) => setChapterNumber(e.target.value)}
+                  className={inputClass}
+                  required
+                />
+              </div>
+              <div>
+                <label htmlFor="deliver-title" className={labelClass}>
+                  {t.ctChapterTitle}
+                </label>
+                <input
+                  id="deliver-title"
+                  value={chapterTitle}
+                  onChange={(e) => setChapterTitle(e.target.value)}
+                  className={inputClass}
+                  required
+                />
+              </div>
+            </div>
+            <div>
+              <label htmlFor="deliver-body" className={labelClass}>
+                {t.ctChapterBody}
+              </label>
+              <textarea
+                id="deliver-body"
+                value={chapterBody}
+                onChange={(e) => setChapterBody(e.target.value)}
+                rows={10}
+                className={inputClass}
+                required
+              />
+            </div>
+            <button type="submit" disabled={busy !== null} className={primaryButtonClass}>
+              {busy === "deliver" ? t.submitting : t.ctDeliver}
+            </button>
+          </form>
+        </section>
+      )}
+
+      {(isWriter || isWorker) && (isActive || contract.status === "payment_failed") && (
+        <section className="mt-6 rounded-xl bg-white p-6 shadow-card">
+          <div className="flex flex-wrap gap-3">
+            {isWriter && isActive && hasRetainer && (
+              <button
+                type="button"
+                onClick={onChargeRetainer}
+                disabled={busy !== null}
+                className={secondaryButtonClass}
+              >
+                {busy === "retainer" ? t.submitting : t.ctChargeRetainer}
+              </button>
+            )}
+            {isWriter && isActive && (
+              <button
+                type="button"
+                onClick={onComplete}
+                disabled={busy !== null}
+                className={primaryButtonClass}
+              >
+                {busy === "complete" ? t.submitting : t.ctComplete}
+              </button>
+            )}
+            {isActive && (
+              <button
+                type="button"
+                onClick={onCancel}
+                disabled={busy !== null}
+                className="rounded-full border border-red-300 px-5 py-2.5 font-semibold text-red-700 hover:bg-red-50 disabled:opacity-60"
+              >
+                {busy === "cancel" ? t.submitting : t.ctCancelContract}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onDispute}
+              disabled={busy !== null}
+              className="rounded-full border border-red-300 px-5 py-2.5 font-semibold text-red-700 hover:bg-red-50 disabled:opacity-60"
+            >
+              {busy === "dispute" ? t.submitting : t.ctDispute}
+            </button>
+          </div>
+        </section>
+      )}
+
+      {contract.myRating ? (
+        <section className="mt-6 rounded-xl bg-white p-6 shadow-card">
+          <h2 className="font-display text-xl font-bold text-navy">{t.ctYourRating}</h2>
+          <p className="mt-2 text-2xl text-ember" aria-label={`${contract.myRating.stars}/5`}>
+            {"★".repeat(contract.myRating.stars)}
+            <span className="text-ink/25">{"★".repeat(5 - contract.myRating.stars)}</span>
+          </p>
+          {contract.myRating.comment && (
+            <p className="mt-2 whitespace-pre-wrap text-ink/85">{contract.myRating.comment}</p>
+          )}
+        </section>
+      ) : (
+        contract.status === "completed" &&
+        (isWriter || isWorker) && (
+          <section className="mt-6 rounded-xl bg-white p-6 shadow-card">
+            <h2 className="font-display text-xl font-bold text-navy">{t.ctRateTitle}</h2>
+            <form onSubmit={onRate} className="mt-4 max-w-lg space-y-4">
+              <div role="radiogroup" aria-label={t.ctRateTitle} className="flex gap-1">
+                {[1, 2, 3, 4, 5].map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    role="radio"
+                    aria-checked={stars === value}
+                    aria-label={`${value}/5`}
+                    onClick={() => setStars(value)}
+                    className={`text-3xl leading-none ${
+                      value <= stars ? "text-ember" : "text-ink/25 hover:text-ember/60"
+                    }`}
+                  >
+                    ★
+                  </button>
+                ))}
+              </div>
+              <div>
+                <label htmlFor="rating-comment" className={labelClass}>
+                  {t.ctRateComment}
+                </label>
+                <textarea
+                  id="rating-comment"
+                  value={ratingComment}
+                  onChange={(e) => setRatingComment(e.target.value)}
+                  rows={3}
+                  className={inputClass}
+                />
+              </div>
+              <button type="submit" disabled={busy !== null} className={primaryButtonClass}>
+                {busy === "rate" ? t.submitting : t.ctRateSubmit}
+              </button>
+            </form>
+          </section>
+        )
+      )}
+    </div>
+  );
+}

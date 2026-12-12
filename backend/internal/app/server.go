@@ -97,6 +97,41 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Post("/author/novels/{slug}/chapters", s.createChapter)
 		})
 
+		// Fase 2 marketplace: capabilities, jobs, bids, contracts,
+		// escrow milestones, retainers, ratings, earnings.
+		r.Group(func(r chi.Router) {
+			r.Use(s.requireAuth)
+			r.Use(s.rateLimit("marketplace", 120, time.Minute, userKey))
+			r.Post("/me/capabilities", s.setCapability)
+			r.Get("/users/{id}/profile", s.userProfile)
+			r.Get("/marketplace/jobs", s.listJobs)
+			r.Get("/marketplace/jobs/{id}", s.getJob)
+			r.Post("/marketplace/jobs/{id}/bids", s.createBid)
+			r.Post("/marketplace/jobs/{id}/bids/{bidId}/accept", s.acceptBid)
+			r.Post("/marketplace/jobs/{id}/cancel", s.cancelJob)
+			r.Get("/me/contracts", s.myContracts)
+			r.Get("/me/earnings", s.myEarnings)
+			r.Get("/marketplace/contracts/{id}", s.getContract)
+			r.Post("/marketplace/contracts/{id}/deliver", s.deliverChapter)
+			r.Post("/marketplace/contracts/{id}/milestones/{milestoneId}/accept", s.acceptMilestone)
+			r.Post("/marketplace/contracts/{id}/milestones/{milestoneId}/reject", s.rejectMilestone)
+			r.Post("/marketplace/contracts/{id}/complete", s.completeContract)
+			r.Post("/marketplace/contracts/{id}/cancel", s.cancelContract)
+			r.Post("/marketplace/contracts/{id}/dispute", s.disputeContract)
+			r.Post("/marketplace/contracts/{id}/retainer/charge", s.chargeRetainerHandler)
+			r.Post("/marketplace/contracts/{id}/ratings", s.rateContract)
+			// Editor chapter editing (author/admin/active editor checked
+			// inside the handler, so no role middleware here).
+			r.Patch("/author/novels/{slug}/chapters/{number}", s.editChapter)
+		})
+		// Posting a job needs an author account (own novel checked inside).
+		r.With(s.requireAuth, requireRole("author", "admin"),
+			s.rateLimit("marketplace", 120, time.Minute, userKey)).
+			Post("/marketplace/jobs", s.createJob)
+		// Retainer batch processing is admin/cron only.
+		r.With(s.requireAuth, requireRole("admin")).
+			Post("/marketplace/retainers/process", s.processRetainers)
+
 		// Coin endpoints (internal/coins), authenticated + rate limited.
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)

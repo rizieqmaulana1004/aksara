@@ -1,4 +1,4 @@
-# Aksara Frontend (Fase 1)
+# Aksara Frontend (Fase 1 + Fase 2)
 
 Next.js App Router + TypeScript strict + Tailwind CSS v3.
 
@@ -19,7 +19,10 @@ data never fabricates continue-reading.
 
 ## Structure
 
-- `app/` — `/`, `/novel/[slug]`, `/novel/[slug]/chapter/[number]`, `/login`, `/register`
+- `app/` — `/`, `/novel/[slug]`, `/novel/[slug]/chapter/[number]`, `/login`, `/register`,
+  `/marketplace`, `/marketplace/new`, `/marketplace/jobs/[id]`, `/contracts`, `/contracts/[id]`
+- `lib/marketplace.ts` — Fase 2 marketplace API client (jobs, bids, contracts,
+  escrow milestones, retainer, ratings, earnings) via `authFetch`.
 - `lib/api.ts` — API client for the snake_case contract, mock fallback,
   refresh-on-401. Tokens in localStorage for Fase 1; production hardening
   TODO is an httpOnly-cookie BFF (see comment in the file).

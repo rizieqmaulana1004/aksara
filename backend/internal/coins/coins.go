@@ -32,16 +32,34 @@ import (
 	"time"
 )
 
-// Coin kinds, mirroring the CHECK constraint in 000003_coin.up.sql.
+// Coin kinds, mirroring the CHECK constraints in 000003_coin.up.sql and
+// 000004_marketplace.up.sql.
 const (
-	KindCheckin     = "checkin"
-	KindReadReward  = "read_reward"
-	KindPurchase    = "purchase"
-	KindUnlockSpend = "unlock_spend"
-	KindRefund      = "refund"
-	KindAdjustment  = "adjustment"
-	KindPenalty     = "penalty"
+	KindCheckin       = "checkin"
+	KindReadReward    = "read_reward"
+	KindPurchase      = "purchase"
+	KindUnlockSpend   = "unlock_spend"
+	KindRefund        = "refund"
+	KindAdjustment    = "adjustment"
+	KindPenalty       = "penalty"
+	KindEscrowHold    = "escrow_hold"
+	KindEscrowRelease = "escrow_release"
+	KindEscrowRefund  = "escrow_refund"
+	KindRevenueShare  = "revenue_share"
+	KindPlatformFee   = "platform_fee"
+	KindRetainer      = "retainer"
 )
+
+// PlatformUserID is the system user (created by 000004_marketplace) that
+// receives platform-fee credits, so fee income is a real auditable
+// balance instead of coins vanishing. It has no password, cannot log in.
+const PlatformUserID = "00000000-0000-4000-8000-000000000001"
+
+// DefaultPlatformFeePercent is taken from marketplace payments (escrow
+// releases, retainers) and from chapter-unlock revenue splits.
+// ASSUMPTION (Maulana has not decided): 10%. Change the constant, not
+// the schema.
+const DefaultPlatformFeePercent = 10
 
 // Defaults from COIN_SPEC.md §2 (changeable by Maulana's §0 decisions,
 // but they are numbers here — never a schema change).
@@ -73,7 +91,9 @@ var (
 var validKinds = map[string]bool{
 	KindCheckin: true, KindReadReward: true, KindPurchase: true,
 	KindUnlockSpend: true, KindRefund: true, KindAdjustment: true,
-	KindPenalty: true,
+	KindPenalty: true, KindEscrowHold: true, KindEscrowRelease: true,
+	KindEscrowRefund: true, KindRevenueShare: true,
+	KindPlatformFee: true, KindRetainer: true,
 }
 
 // Grant is one coin movement. Amount > 0 grants, Amount < 0 spends.
@@ -87,6 +107,11 @@ type Grant struct {
 	IdempotencyKey string
 	DailyCap       int64
 	DayStart       time.Time
+	// RefType/RefID/Metadata are audit context written to the ledger row
+	// (e.g. ref_type='contract', ref_id=<contract id>). Optional.
+	RefType  string
+	RefID    string
+	Metadata string // JSON object; empty means {}
 }
 
 // GrantCoins applies one grant and returns the balance after it.
@@ -183,12 +208,24 @@ func grantCoinsTx(ctx context.Context, tx *sql.Tx, g Grant) (balanceAfter int64,
 	//    rows instead of an error.
 	newBalance := balance + g.Amount
 	var insertedAfter int64
+	metadata := g.Metadata
+	if metadata == "" {
+		metadata = "{}"
+	}
+	var refType, refID any
+	if g.RefType != "" {
+		refType = g.RefType
+	}
+	if g.RefID != "" {
+		refID = g.RefID
+	}
 	err = tx.QueryRowContext(ctx,
-		`INSERT INTO coin_ledger (user_id, amount, kind, idempotency_key, balance_after)
-		 VALUES ($1, $2, $3, $4, $5)
+		`INSERT INTO coin_ledger (user_id, amount, kind, idempotency_key, balance_after, ref_type, ref_id, metadata)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)
 		 ON CONFLICT (idempotency_key) DO NOTHING
 		 RETURNING balance_after`,
-		g.UserID, g.Amount, g.Kind, g.IdempotencyKey, newBalance).Scan(&insertedAfter)
+		g.UserID, g.Amount, g.Kind, g.IdempotencyKey, newBalance,
+		refType, refID, metadata).Scan(&insertedAfter)
 	if err != nil {
 		if !errors.Is(err, sql.ErrNoRows) {
 			return 0, false, err
@@ -350,17 +387,17 @@ func UnlockChapterWithEntitlement(ctx context.Context, db *sql.DB, userID, chapt
 	var (
 		locked, published, entitled bool
 		cost                        int64
-		authorID, role              string
+		authorID, role, novelID     string
 	)
 	err = tx.QueryRowContext(ctx,
-		`SELECT c.is_locked, c.unlock_cost_coins, c.is_published, n.author_id, u.role,
+		`SELECT c.is_locked, c.unlock_cost_coins, c.is_published, n.author_id, u.role, n.id::text,
 		        EXISTS (SELECT 1 FROM chapter_unlocks cu
 		                 WHERE cu.user_id = $2 AND cu.chapter_id = c.id)
 		   FROM chapters c
 		   JOIN novels n ON n.id = c.novel_id
 		   JOIN users u ON u.id = $2
 		  WHERE c.id = $1`, chapterID, userID).
-		Scan(&locked, &cost, &published, &authorID, &role, &entitled)
+		Scan(&locked, &cost, &published, &authorID, &role, &novelID, &entitled)
 	if err != nil {
 		// Includes malformed UUIDs — not found, not a 500.
 		return UnlockResult{}, ErrChapterNotFound
@@ -385,7 +422,7 @@ func UnlockChapterWithEntitlement(ctx context.Context, db *sql.DB, userID, chapt
 		return UnlockResult{}, err
 	}
 
-	if !locked || entitled || authorID == userID || role == "admin" {
+	if !locked || entitled || authorID == userID || (role == "admin" || role == "super_admin") {
 		res.AlreadyUnlocked = true
 		if err := tx.Commit(); err != nil {
 			return UnlockResult{}, err
@@ -419,6 +456,14 @@ func UnlockChapterWithEntitlement(ctx context.Context, db *sql.DB, userID, chapt
 		`INSERT INTO chapter_unlocks (user_id, chapter_id) VALUES ($1, $2)
 		 ON CONFLICT (user_id, chapter_id) DO NOTHING`, userID, chapterID); err != nil {
 		return UnlockResult{}, err
+	}
+	// Fase 2: the spend is income for the book's parties. Split it in the
+	// same transaction (writer/translator/editor/platform, see split.go).
+	// Only when this call actually charged — a replay already split.
+	if charged {
+		if err := distributeUnlockSplit(ctx, tx, userID, chapterID, novelID, authorID, cost); err != nil {
+			return UnlockResult{}, err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return UnlockResult{}, err

@@ -56,12 +56,21 @@ func (s *server) requireAuth(next http.Handler) http.Handler {
 	})
 }
 
+// isAdmin reports staff status: admin or super_admin (the top staff
+// role; for now it simply passes every admin check, platform-level
+// powers like fee/config changes come later).
+func isAdmin(u user) bool { return u.Role == "admin" || u.Role == "super_admin" }
+
 func requireRole(roles ...string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			u, ok := userFromContext(r.Context())
 			if !ok {
 				writeError(w, http.StatusUnauthorized, "unauthorized")
+				return
+			}
+			if u.Role == "super_admin" {
+				next.ServeHTTP(w, r)
 				return
 			}
 			for _, role := range roles {
@@ -100,7 +109,7 @@ func (s *server) cors(next http.Handler) http.Handler {
 			h := w.Header()
 			h.Set("Access-Control-Allow-Origin", origin)
 			h.Add("Vary", "Origin")
-			h.Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+			h.Set("Access-Control-Allow-Methods", "GET, POST, PATCH, OPTIONS")
 			h.Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
 			h.Set("Access-Control-Max-Age", "600")
 		}

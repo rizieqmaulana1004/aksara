@@ -1,0 +1,218 @@
+"use client";
+
+// My contracts dashboard + earnings summary (total earned/spent and the
+// most recent marketplace coin entries).
+
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+import { ApiError } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import { formatCount, relativeTime, useI18n } from "@/lib/i18n";
+import {
+  fetchEarnings,
+  fetchMyContracts,
+  type Contract,
+  type Earnings,
+} from "@/lib/marketplace";
+import {
+  ErrorBox,
+  LoginPrompt,
+  StatusBadge,
+  contractStatusLabel,
+  contractStatusTone,
+  languageName,
+  marketplaceErrorMessage,
+  schemeLabel,
+  termsText,
+  typeLabel,
+} from "./MarketplaceUi";
+
+function ContractCard({ contract, userId }: { contract: Contract; userId: string }) {
+  const { t, lang } = useI18n();
+  const isWriter = contract.writer.id === userId;
+  const terms = termsText(t, contract);
+  const accepted = contract.milestones.filter((m) => m.status === "accepted").length;
+  return (
+    <article className="flex flex-col rounded-xl bg-white p-5 shadow-card">
+      <div className="flex flex-wrap items-center gap-2">
+        <StatusBadge label={typeLabel(t, contract.type)} tone="navy" />
+        <StatusBadge label={schemeLabel(t, contract.scheme)} tone="ember" />
+        <StatusBadge
+          label={contractStatusLabel(t, contract.status)}
+          tone={contractStatusTone(contract.status)}
+        />
+      </div>
+      <Link href={`/contracts/${contract.id}`}>
+        <h2 className="mt-3 font-display text-xl font-bold leading-snug text-navy hover:text-ember">
+          {contract.novel.title}
+        </h2>
+      </Link>
+      <p className="mt-1 text-sm text-ink/70">
+        {languageName(contract.sourceLanguage, lang)}
+        {contract.targetLanguage ? ` → ${languageName(contract.targetLanguage, lang)}` : ""} ·{" "}
+        {isWriter ? t.ctYouWriter : t.ctYouWorker} ·{" "}
+        {isWriter ? contract.worker.displayName : contract.writer.displayName}
+      </p>
+      {terms && <p className="mt-2 font-semibold text-ember-deep">{terms}</p>}
+      <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
+        <div className="rounded-lg bg-paper px-2 py-2">
+          <dt className="text-xs font-semibold uppercase tracking-wide text-ink/55">
+            {t.ctEscrowHeld}
+          </dt>
+          <dd className="font-display text-lg font-bold text-navy">
+            {formatCount(contract.escrow.held, lang)}
+          </dd>
+        </div>
+        <div className="rounded-lg bg-paper px-2 py-2">
+          <dt className="text-xs font-semibold uppercase tracking-wide text-ink/55">
+            {t.ctEscrowReleased}
+          </dt>
+          <dd className="font-display text-lg font-bold text-navy">
+            {formatCount(contract.escrow.released, lang)}
+          </dd>
+        </div>
+        <div className="rounded-lg bg-paper px-2 py-2">
+          <dt className="text-xs font-semibold uppercase tracking-wide text-ink/55">
+            {t.ctProgress}
+          </dt>
+          <dd className="font-display text-lg font-bold text-navy">
+            {accepted}/{contract.chaptersCount}
+          </dd>
+        </div>
+      </dl>
+      <div className="mt-auto pt-4">
+        <Link
+          href={`/contracts/${contract.id}`}
+          className="inline-block rounded-full border border-navy/30 px-4 py-1.5 text-sm font-semibold text-navy hover:border-ember hover:text-ember"
+        >
+          {t.ctViewContract}
+        </Link>
+      </div>
+    </article>
+  );
+}
+
+export function ContractsClient() {
+  const { t, lang } = useI18n();
+  const { user, loading: authLoading } = useAuth();
+  const [contracts, setContracts] = useState<Contract[] | null>(null);
+  const [earnings, setEarnings] = useState<Earnings | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [needsLogin, setNeedsLogin] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  const load = useCallback(async () => {
+    setError(null);
+    setNeedsLogin(false);
+    const [contractsResult, earningsResult] = await Promise.allSettled([
+      fetchMyContracts(),
+      fetchEarnings(),
+    ]);
+    if (contractsResult.status === "fulfilled") {
+      setContracts(contractsResult.value);
+    } else if (
+      contractsResult.reason instanceof ApiError &&
+      contractsResult.reason.status === 401
+    ) {
+      setNeedsLogin(true);
+      setContracts([]);
+    } else {
+      setError(marketplaceErrorMessage(t, contractsResult.reason));
+      setContracts([]);
+    }
+    // Earnings is a summary panel — its failure must not hide contracts.
+    setEarnings(earningsResult.status === "fulfilled" ? earningsResult.value : null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reloadKey]);
+
+  useEffect(() => {
+    if (authLoading || !user) return;
+    setContracts(null);
+    void load();
+  }, [authLoading, user, load]);
+
+  if (authLoading) {
+    return <p className="py-16 text-center text-ink/60">{t.mpLoading}</p>;
+  }
+  if (!user || needsLogin) {
+    return <LoginPrompt next="/contracts" />;
+  }
+
+  return (
+    <div className="py-8">
+      <h1 className="font-display text-3xl font-bold text-navy sm:text-4xl">{t.ctTitle}</h1>
+      <p className="mt-2 max-w-2xl text-ink/75">{t.ctSubtitle}</p>
+
+      {earnings && (
+        <section aria-label={t.ctEarnings} className="mt-6 rounded-2xl bg-navy p-6 text-white shadow-card">
+          <h2 className="font-display text-xl font-bold">{t.ctEarnings}</h2>
+          <div className="mt-4 grid grid-cols-2 gap-4">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-white/65">
+                {t.ctTotalEarned}
+              </p>
+              <p className="font-display text-3xl font-bold text-ember-bright">
+                {formatCount(earnings.totalEarned, lang)} {t.coins}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-white/65">
+                {t.ctTotalSpent}
+              </p>
+              <p className="font-display text-3xl font-bold">
+                {formatCount(earnings.totalSpent, lang)} {t.coins}
+              </p>
+            </div>
+          </div>
+          <h3 className="mt-5 text-sm font-bold uppercase tracking-wide text-white/65">
+            {t.ctRecentEntries}
+          </h3>
+          {earnings.entries.length === 0 ? (
+            <p className="mt-2 text-sm text-white/75">{t.ctNoEntries}</p>
+          ) : (
+            <ul className="mt-2 divide-y divide-white/10">
+              {earnings.entries.slice(0, 10).map((entry) => (
+                <li key={entry.id} className="flex items-center justify-between gap-4 py-2 text-sm">
+                  <span className="min-w-0 truncate">
+                    {entry.kind}
+                    <span className="text-white/60"> · {relativeTime(entry.createdAt, lang)}</span>
+                  </span>
+                  <span
+                    className={`font-bold ${entry.amount >= 0 ? "text-ember-bright" : "text-white"}`}
+                  >
+                    {entry.amount >= 0 ? "+" : ""}
+                    {formatCount(entry.amount, lang)} {t.coins}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {error && <ErrorBox message={error} onRetry={() => setReloadKey((k) => k + 1)} />}
+
+      {!error && contracts === null && (
+        <p className="mt-12 text-center text-ink/60">{t.mpLoading}</p>
+      )}
+      {!error && contracts !== null && contracts.length === 0 && (
+        <div className="mt-12 text-center">
+          <p className="text-ink/60">{t.ctEmpty}</p>
+          <Link
+            href="/marketplace"
+            className="mt-4 inline-block font-semibold text-ember hover:underline"
+          >
+            {t.navMarketplace} →
+          </Link>
+        </div>
+      )}
+      {contracts !== null && contracts.length > 0 && (
+        <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {contracts.map((contract) => (
+            <ContractCard key={contract.id} contract={contract} userId={user.id} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

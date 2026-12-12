@@ -1,0 +1,1908 @@
+package app
+
+// Fase 2 marketplace: translator + editor jobs, bids, contracts, escrow,
+// retainers, ratings, earnings.
+//
+// Money rules (same bar as Fase 1):
+//   - Clients propose TERMS (price per 1,000 words, percents, retainer)
+//     in job/bid creation; every actual coin movement is computed
+//     server-side from the accepted contract snapshot.
+//   - Escrow hold/release/refund, retainer and split credits are ledger
+//     rows (internal/coins) written in the SAME database transaction as
+//     the contract state change — never one without the other.
+//   - Platform fee: coins.DefaultPlatformFeePercent (10%, assumption —
+//     Maulana has not decided) on escrow releases, retainers and unlock
+//     splits, credited to the platform system user.
+//   - Only contract parties (or admin) can see contract details/earnings.
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"aksara/backend/internal/coins"
+)
+
+// --- Shared shapes --------------------------------------------------------
+
+type partyRef struct {
+	ID          string `json:"id"`
+	DisplayName string `json:"display_name"`
+}
+
+type ratingSummary struct {
+	Average float64 `json:"average"`
+	Count   int64   `json:"count"`
+}
+
+type novelRef struct {
+	ID       string `json:"id"`
+	Slug     string `json:"slug"`
+	Title    string `json:"title"`
+	Language string `json:"language"`
+}
+
+func isUniqueViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505"
+}
+
+// --- Capabilities & profile ----------------------------------------------
+
+type capabilityBody struct {
+	Capability string `json:"capability"`
+	Bio        string `json:"bio"`
+}
+
+func (s *server) setCapability(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	var body capabilityBody
+	if !decodeStrict(w, r, &body, 8192, false) {
+		return
+	}
+	body.Capability = strings.ToLower(strings.TrimSpace(body.Capability))
+	body.Bio = strings.TrimSpace(body.Bio)
+	// voice_over/partner exist in the 8-role model but are inactive
+	// until Fase 4: registering them grants no permissions yet.
+	if (body.Capability != "translator" && body.Capability != "editor" &&
+		body.Capability != "voice_over" && body.Capability != "partner") ||
+		utf8.RuneCountInString(body.Bio) > 1000 {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	_, err := s.pool.Exec(r.Context(),
+		`INSERT INTO user_capabilities (user_id, capability, bio)
+		 VALUES ($1, $2, $3)
+		 ON CONFLICT (user_id, capability) DO UPDATE SET bio = EXCLUDED.bio`,
+		u.ID, body.Capability, body.Bio)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{
+		"capability": map[string]any{"capability": body.Capability, "bio": body.Bio},
+	})
+}
+
+func (s *server) userProfile(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	var p struct {
+		ID          string `json:"id"`
+		DisplayName string `json:"display_name"`
+		Role        string `json:"role"`
+	}
+	err := s.pool.QueryRow(r.Context(),
+		`SELECT id::text, display_name, role FROM users WHERE id = $1`, id).
+		Scan(&p.ID, &p.DisplayName, &p.Role)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "user_not_found")
+		return
+	}
+	caps := []map[string]any{}
+	rows, err := s.pool.Query(r.Context(),
+		`SELECT capability, bio FROM user_capabilities
+		  WHERE user_id = $1 ORDER BY capability`, id)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var capName, bio string
+		if err := rows.Scan(&capName, &bio); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		caps = append(caps, map[string]any{"capability": capName, "bio": bio})
+	}
+	if err := rows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	var rating ratingSummary
+	err = s.pool.QueryRow(r.Context(),
+		`SELECT COALESCE(AVG(stars),0)::float8, COUNT(*)
+		   FROM contract_ratings WHERE ratee_id = $1`, id).
+		Scan(&rating.Average, &rating.Count)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	roles := []string{p.Role}
+	for _, c := range caps {
+		roles = append(roles, c["capability"].(string))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"profile": map[string]any{
+		"id": p.ID, "display_name": p.DisplayName, "role": p.Role,
+		"roles": roles, "capabilities": caps, "rating": rating,
+	}})
+}
+
+func (s *server) hasCapability(ctx context.Context, userID, capability string) (bool, error) {
+	var ok bool
+	err := s.pool.QueryRow(ctx,
+		`SELECT EXISTS (SELECT 1 FROM user_capabilities
+		                 WHERE user_id = $1 AND capability = $2)`,
+		userID, capability).Scan(&ok)
+	return ok, err
+}
+
+// --- Jobs -----------------------------------------------------------------
+
+type job struct {
+	ID                    string    `json:"id"`
+	Writer                partyRef  `json:"writer"`
+	Novel                 novelRef  `json:"novel"`
+	Type                  string    `json:"type"`
+	Scheme                string    `json:"scheme"`
+	SourceLanguage        string    `json:"source_language"`
+	TargetLanguage        *string   `json:"target_language"`
+	PricePer1000Words     *int      `json:"price_per_1000_words"`
+	RevenueSharePercent   *int      `json:"revenue_share_percent"`
+	RetainerCoinsPerMonth int       `json:"retainer_coins_per_month"`
+	ChaptersCount         int       `json:"chapters_count"`
+	Description           string    `json:"description"`
+	Status                string    `json:"status"`
+	BidCount              int64     `json:"bid_count"`
+	CreatedAt             time.Time `json:"created_at"`
+	UpdatedAt             time.Time `json:"updated_at"`
+}
+
+const jobSelect = `
+SELECT j.id::text, j.writer_id::text, w.display_name,
+       n.id::text, n.slug, n.title, n.language,
+       j.type, j.scheme, j.source_language, j.target_language,
+       j.price_per_1000_words, j.revenue_share_percent,
+       j.retainer_coins_per_month, j.chapters_count, j.description,
+       j.status,
+       (SELECT COUNT(*) FROM job_bids b
+         WHERE b.job_id = j.id AND b.status = 'pending'),
+       j.created_at, j.updated_at
+  FROM marketplace_jobs j
+  JOIN users w ON w.id = j.writer_id
+  JOIN novels n ON n.id = j.novel_id`
+
+func scanJob(row pgx.Row) (job, error) {
+	var j job
+	err := row.Scan(&j.ID, &j.Writer.ID, &j.Writer.DisplayName,
+		&j.Novel.ID, &j.Novel.Slug, &j.Novel.Title, &j.Novel.Language,
+		&j.Type, &j.Scheme, &j.SourceLanguage, &j.TargetLanguage,
+		&j.PricePer1000Words, &j.RevenueSharePercent,
+		&j.RetainerCoinsPerMonth, &j.ChaptersCount, &j.Description,
+		&j.Status, &j.BidCount, &j.CreatedAt, &j.UpdatedAt)
+	return j, err
+}
+
+type createJobBody struct {
+	NovelSlug             string  `json:"novel_slug"`
+	Type                  string  `json:"type"`
+	Scheme                string  `json:"scheme"`
+	TargetLanguage        *string `json:"target_language"`
+	PricePer1000Words     *int    `json:"price_per_1000_words"`
+	RevenueSharePercent   *int    `json:"revenue_share_percent"`
+	RetainerCoinsPerMonth *int    `json:"retainer_coins_per_month"`
+	ChaptersCount         int     `json:"chapters_count"`
+	Description           string  `json:"description"`
+}
+
+func validPrice(p *int) bool { return p != nil && *p >= 1 && *p <= 100000 }
+func validPercent(p *int) bool {
+	return p != nil && *p >= 1 && *p <= 80
+}
+
+func (s *server) createJob(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	var body createJobBody
+	if !decodeStrict(w, r, &body, 16384, false) {
+		return
+	}
+	body.Type = strings.ToLower(strings.TrimSpace(body.Type))
+	body.Scheme = strings.ToLower(strings.TrimSpace(body.Scheme))
+	body.Description = strings.TrimSpace(body.Description)
+	if body.ChaptersCount == 0 {
+		body.ChaptersCount = 1
+	}
+	retainer := 0
+	if body.RetainerCoinsPerMonth != nil {
+		retainer = *body.RetainerCoinsPerMonth
+	}
+	invalid := func() { writeError(w, http.StatusBadRequest, "invalid_body") }
+	if (body.Type != "translation" && body.Type != "editor") ||
+		body.ChaptersCount < 1 || body.ChaptersCount > 10000 ||
+		retainer < 0 || retainer > 100000 ||
+		utf8.RuneCountInString(body.Description) > 5000 {
+		invalid()
+		return
+	}
+	switch body.Type {
+	case "editor":
+		// Editor: revenue share, optionally + monthly retainer. Always.
+		if body.Scheme != "revenue_share" || !validPercent(body.RevenueSharePercent) ||
+			body.TargetLanguage != nil || body.PricePer1000Words != nil {
+			invalid()
+			return
+		}
+	case "translation":
+		if body.TargetLanguage == nil ||
+			!languageRe.MatchString(strings.ToLower(*body.TargetLanguage)) ||
+			retainer != 0 {
+			invalid()
+			return
+		}
+		lang := strings.ToLower(*body.TargetLanguage)
+		body.TargetLanguage = &lang
+		switch body.Scheme {
+		case "direct":
+			if !validPrice(body.PricePer1000Words) || body.RevenueSharePercent != nil {
+				invalid()
+				return
+			}
+		case "bidding":
+			if body.PricePer1000Words != nil && !validPrice(body.PricePer1000Words) {
+				invalid()
+				return
+			}
+			if body.RevenueSharePercent != nil {
+				invalid()
+				return
+			}
+		case "revenue_share":
+			if !validPercent(body.RevenueSharePercent) || body.PricePer1000Words != nil {
+				invalid()
+				return
+			}
+		default:
+			invalid()
+			return
+		}
+	}
+	// Novel must exist and belong to the writer (admins may post for any).
+	var novelID, authorID, novelLanguage string
+	err := s.pool.QueryRow(r.Context(),
+		`SELECT id::text, author_id::text, language FROM novels WHERE slug = $1`,
+		body.NovelSlug).Scan(&novelID, &authorID, &novelLanguage)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "novel_not_found")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if authorID != u.ID && !isAdmin(u) {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	if body.Type == "translation" && *body.TargetLanguage == novelLanguage {
+		invalid()
+		return
+	}
+	var jobID string
+	err = s.pool.QueryRow(r.Context(),
+		`INSERT INTO marketplace_jobs
+		   (writer_id, novel_id, type, scheme, source_language, target_language,
+		    price_per_1000_words, revenue_share_percent, retainer_coins_per_month,
+		    chapters_count, description)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id::text`,
+		u.ID, novelID, body.Type, body.Scheme, novelLanguage, body.TargetLanguage,
+		body.PricePer1000Words, body.RevenueSharePercent, retainer,
+		body.ChaptersCount, body.Description).Scan(&jobID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	j, err := scanJob(s.pool.QueryRow(r.Context(), jobSelect+" WHERE j.id = $1", jobID))
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"job": j})
+}
+
+func (s *server) listJobs(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	typ := strings.ToLower(q.Get("type"))
+	scheme := strings.ToLower(q.Get("scheme"))
+	src := strings.ToLower(q.Get("source_language"))
+	dst := strings.ToLower(q.Get("target_language"))
+	status := strings.ToLower(q.Get("status"))
+	if status == "" {
+		status = "open"
+	}
+	if (typ != "" && typ != "translation" && typ != "editor") ||
+		(scheme != "" && scheme != "direct" && scheme != "revenue_share" && scheme != "bidding") ||
+		(src != "" && !languageRe.MatchString(src)) ||
+		(dst != "" && !languageRe.MatchString(dst)) ||
+		(status != "open" && status != "filled" && status != "cancelled" && status != "all") {
+		writeError(w, http.StatusBadRequest, "invalid_query")
+		return
+	}
+	var where []string
+	var args []any
+	add := func(cond string, val any) {
+		args = append(args, val)
+		where = append(where, fmt.Sprintf(cond, len(args)))
+	}
+	if status != "all" {
+		add("j.status = $%d", status)
+	}
+	if typ != "" {
+		add("j.type = $%d", typ)
+	}
+	if scheme != "" {
+		add("j.scheme = $%d", scheme)
+	}
+	if src != "" {
+		add("j.source_language = $%d", src)
+	}
+	if dst != "" {
+		add("j.target_language = $%d", dst)
+	}
+	query := jobSelect
+	if len(where) > 0 {
+		query += " WHERE " + strings.Join(where, " AND ")
+	}
+	query += " ORDER BY j.created_at DESC LIMIT 100"
+	rows, err := s.pool.Query(r.Context(), query, args...)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer rows.Close()
+	jobs := []job{}
+	for rows.Next() {
+		j, err := scanJob(rows)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		jobs = append(jobs, j)
+	}
+	if err := rows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"jobs": jobs})
+}
+
+// --- Bids -----------------------------------------------------------------
+
+type bid struct {
+	ID                    string    `json:"id"`
+	JobID                 string    `json:"job_id"`
+	Bidder                bidParty  `json:"bidder"`
+	PricePer1000Words     *int      `json:"price_per_1000_words"`
+	RevenueSharePercent   *int      `json:"revenue_share_percent"`
+	RetainerCoinsPerMonth *int      `json:"retainer_coins_per_month"`
+	Message               string    `json:"message"`
+	Status                string    `json:"status"`
+	CreatedAt             time.Time `json:"created_at"`
+}
+
+type bidParty struct {
+	ID          string        `json:"id"`
+	DisplayName string        `json:"display_name"`
+	Rating      ratingSummary `json:"rating"`
+}
+
+const bidSelect = `
+SELECT b.id::text, b.job_id::text, b.bidder_id::text, u.display_name,
+       COALESCE((SELECT AVG(stars) FROM contract_ratings WHERE ratee_id = b.bidder_id),0)::float8,
+       (SELECT COUNT(*) FROM contract_ratings WHERE ratee_id = b.bidder_id),
+       b.price_per_1000_words, b.revenue_share_percent,
+       b.retainer_coins_per_month, b.message, b.status, b.created_at
+  FROM job_bids b JOIN users u ON u.id = b.bidder_id`
+
+func scanBid(row pgx.Row) (bid, error) {
+	var b bid
+	err := row.Scan(&b.ID, &b.JobID, &b.Bidder.ID, &b.Bidder.DisplayName,
+		&b.Bidder.Rating.Average, &b.Bidder.Rating.Count,
+		&b.PricePer1000Words, &b.RevenueSharePercent,
+		&b.RetainerCoinsPerMonth, &b.Message, &b.Status, &b.CreatedAt)
+	return b, err
+}
+
+func (s *server) getJob(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	j, err := scanJob(s.pool.QueryRow(r.Context(),
+		jobSelect+" WHERE j.id = $1", chi.URLParam(r, "id")))
+	if err != nil {
+		writeError(w, http.StatusNotFound, "job_not_found")
+		return
+	}
+	// Bids are private: the writer sees all, a bidder sees only their own.
+	bids := []bid{}
+	rows, err := s.pool.Query(r.Context(),
+		bidSelect+` WHERE b.job_id = $1 AND ($2 OR b.bidder_id = $3)
+		            ORDER BY b.created_at ASC`,
+		j.ID, j.Writer.ID == u.ID || isAdmin(u), u.ID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer rows.Close()
+	for rows.Next() {
+		b, err := scanBid(rows)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		bids = append(bids, b)
+	}
+	if err := rows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"job": j, "bids": bids})
+}
+
+type createBidBody struct {
+	PricePer1000Words     *int   `json:"price_per_1000_words"`
+	RevenueSharePercent   *int   `json:"revenue_share_percent"`
+	RetainerCoinsPerMonth *int   `json:"retainer_coins_per_month"`
+	Message               string `json:"message"`
+}
+
+func (s *server) createBid(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	var body createBidBody
+	if !decodeStrict(w, r, &body, 8192, false) {
+		return
+	}
+	body.Message = strings.TrimSpace(body.Message)
+	if utf8.RuneCountInString(body.Message) > 2000 {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	j, err := scanJob(s.pool.QueryRow(r.Context(),
+		jobSelect+" WHERE j.id = $1", chi.URLParam(r, "id")))
+	if err != nil {
+		writeError(w, http.StatusNotFound, "job_not_found")
+		return
+	}
+	if j.Status != "open" {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+	if j.Writer.ID == u.ID {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	capability := "translator"
+	if j.Type == "editor" {
+		capability = "editor"
+	}
+	ok, err := s.hasCapability(r.Context(), u.ID, capability)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if !ok {
+		writeError(w, http.StatusForbidden, "capability_required")
+		return
+	}
+	invalid := func() { writeError(w, http.StatusBadRequest, "invalid_body") }
+	switch {
+	case j.Scheme == "bidding":
+		if !validPrice(body.PricePer1000Words) {
+			invalid()
+			return
+		}
+		body.RevenueSharePercent, body.RetainerCoinsPerMonth = nil, nil
+	case j.Scheme == "revenue_share":
+		if !validPercent(body.RevenueSharePercent) {
+			invalid()
+			return
+		}
+		if body.RetainerCoinsPerMonth != nil &&
+			(*body.RetainerCoinsPerMonth < 0 || *body.RetainerCoinsPerMonth > 100000) {
+			invalid()
+			return
+		}
+		if j.Type == "translation" {
+			body.RetainerCoinsPerMonth = nil
+		}
+		body.PricePer1000Words = nil
+	case j.Scheme == "direct":
+		// Application only; price is fixed by the job.
+		body.PricePer1000Words, body.RevenueSharePercent = nil, nil
+		body.RetainerCoinsPerMonth = nil
+	}
+	var bidID string
+	err = s.pool.QueryRow(r.Context(),
+		`INSERT INTO job_bids (job_id, bidder_id, price_per_1000_words,
+		   revenue_share_percent, retainer_coins_per_month, message)
+		 VALUES ($1,$2,$3,$4,$5,$6) RETURNING id::text`,
+		j.ID, u.ID, body.PricePer1000Words, body.RevenueSharePercent,
+		body.RetainerCoinsPerMonth, body.Message).Scan(&bidID)
+	if isUniqueViolation(err) {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	b, err := scanBid(s.pool.QueryRow(r.Context(), bidSelect+" WHERE b.id = $1", bidID))
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"bid": b})
+}
+
+func (s *server) cancelJob(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	var body struct{}
+	if !decodeStrict(w, r, &body, 1024, true) {
+		return
+	}
+	j, err := scanJob(s.pool.QueryRow(r.Context(),
+		jobSelect+" WHERE j.id = $1", chi.URLParam(r, "id")))
+	if err != nil {
+		writeError(w, http.StatusNotFound, "job_not_found")
+		return
+	}
+	if j.Writer.ID != u.ID && !isAdmin(u) {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	if j.Status != "open" {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+	if _, err := s.pool.Exec(r.Context(),
+		`UPDATE marketplace_jobs SET status='cancelled', updated_at=now()
+		  WHERE id=$1 AND status='open'`, j.ID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	j.Status = "cancelled"
+	writeJSON(w, http.StatusOK, map[string]any{"job": j})
+}
+
+// --- Contracts --------------------------------------------------------------
+
+type milestone struct {
+	ID            string     `json:"id"`
+	ChapterNumber int        `json:"chapter_number"`
+	WordCount     int        `json:"word_count"`
+	AmountCoins   int64      `json:"amount_coins"`
+	Status        string     `json:"status"`
+	DeliveredAt   time.Time  `json:"delivered_at"`
+	AcceptedAt    *time.Time `json:"accepted_at"`
+}
+
+type escrowView struct {
+	Total    int64 `json:"total"`
+	Released int64 `json:"released"`
+	Refunded int64 `json:"refunded"`
+	Held     int64 `json:"held"`
+}
+
+type contract struct {
+	ID                    string      `json:"id"`
+	JobID                 *string     `json:"job_id"`
+	Type                  string      `json:"type"`
+	Scheme                string      `json:"scheme"`
+	Writer                partyRef    `json:"writer"`
+	Worker                partyRef    `json:"worker"`
+	Novel                 novelRef    `json:"novel"`
+	TranslatedNovel       *novelRef   `json:"translated_novel"`
+	SourceLanguage        string      `json:"source_language"`
+	TargetLanguage        *string     `json:"target_language"`
+	PricePer1000Words     *int        `json:"price_per_1000_words"`
+	RevenueSharePercent   *int        `json:"revenue_share_percent"`
+	RetainerCoinsPerMonth int         `json:"retainer_coins_per_month"`
+	ChaptersCount         int         `json:"chapters_count"`
+	Escrow                escrowView  `json:"escrow"`
+	PlatformFeePercent    int         `json:"platform_fee_percent"`
+	Status                string      `json:"status"`
+	Milestones            []milestone `json:"milestones"`
+	MyRating              *myRating   `json:"my_rating"`
+	CreatedAt             time.Time   `json:"created_at"`
+	EndedAt               *time.Time  `json:"ended_at"`
+}
+
+type myRating struct {
+	Stars   int    `json:"stars"`
+	Comment string `json:"comment"`
+}
+
+const contractSelect = `
+SELECT c.id::text, c.job_id::text, c.type, c.scheme,
+       c.writer_id::text, w.display_name, c.worker_id::text, k.display_name,
+       n.id::text, n.slug, n.title, n.language,
+       tn.id::text, tn.slug, tn.title, tn.language,
+       c.source_language, c.target_language, c.price_per_1000_words,
+       c.revenue_share_percent, c.retainer_coins_per_month, c.chapters_count,
+       c.escrow_total, c.escrow_released, c.escrow_refunded,
+       c.status, c.created_at, c.ended_at
+  FROM contracts c
+  JOIN users w ON w.id = c.writer_id
+  JOIN users k ON k.id = c.worker_id
+  JOIN novels n ON n.id = c.novel_id
+  LEFT JOIN novels tn ON tn.id = c.translated_novel_id`
+
+func scanContract(row pgx.Row) (contract, error) {
+	var c contract
+	var tnID, tnSlug, tnTitle, tnLang *string
+	err := row.Scan(&c.ID, &c.JobID, &c.Type, &c.Scheme,
+		&c.Writer.ID, &c.Writer.DisplayName, &c.Worker.ID, &c.Worker.DisplayName,
+		&c.Novel.ID, &c.Novel.Slug, &c.Novel.Title, &c.Novel.Language,
+		&tnID, &tnSlug, &tnTitle, &tnLang,
+		&c.SourceLanguage, &c.TargetLanguage, &c.PricePer1000Words,
+		&c.RevenueSharePercent, &c.RetainerCoinsPerMonth, &c.ChaptersCount,
+		&c.Escrow.Total, &c.Escrow.Released, &c.Escrow.Refunded,
+		&c.Status, &c.CreatedAt, &c.EndedAt)
+	if err != nil {
+		return c, err
+	}
+	if tnID != nil {
+		c.TranslatedNovel = &novelRef{ID: *tnID, Slug: *tnSlug, Title: *tnTitle, Language: *tnLang}
+	}
+	c.Escrow.Held = c.Escrow.Total - c.Escrow.Released - c.Escrow.Refunded
+	c.PlatformFeePercent = coins.DefaultPlatformFeePercent
+	c.Milestones = []milestone{}
+	return c, nil
+}
+
+// loadContract fetches a contract with milestones + caller's rating.
+// Returns false after writing the error response.
+func (s *server) loadContract(w http.ResponseWriter, r *http.Request, id string) (contract, bool) {
+	u, _ := userFromContext(r.Context())
+	c, err := scanContract(s.pool.QueryRow(r.Context(),
+		contractSelect+" WHERE c.id = $1", id))
+	if err != nil {
+		writeError(w, http.StatusNotFound, "contract_not_found")
+		return c, false
+	}
+	if c.Writer.ID != u.ID && c.Worker.ID != u.ID && !isAdmin(u) {
+		// Contract details and earnings are party-private.
+		writeError(w, http.StatusForbidden, "forbidden")
+		return c, false
+	}
+	rows, err := s.pool.Query(r.Context(),
+		`SELECT id::text, chapter_number, word_count, amount_coins, status,
+		        delivered_at, accepted_at
+		   FROM contract_milestones WHERE contract_id = $1
+		  ORDER BY chapter_number ASC`, c.ID)
+	if err != nil {
+		s.serverError(w, err)
+		return c, false
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var m milestone
+		if err := rows.Scan(&m.ID, &m.ChapterNumber, &m.WordCount,
+			&m.AmountCoins, &m.Status, &m.DeliveredAt, &m.AcceptedAt); err != nil {
+			s.serverError(w, err)
+			return c, false
+		}
+		c.Milestones = append(c.Milestones, m)
+	}
+	if err := rows.Err(); err != nil {
+		s.serverError(w, err)
+		return c, false
+	}
+	var mr myRating
+	err = s.pool.QueryRow(r.Context(),
+		`SELECT stars, comment FROM contract_ratings
+		  WHERE contract_id = $1 AND rater_id = $2`, c.ID, u.ID).
+		Scan(&mr.Stars, &mr.Comment)
+	if err == nil {
+		c.MyRating = &mr
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		s.serverError(w, err)
+		return c, false
+	}
+	return c, true
+}
+
+func (s *server) myContracts(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	rows, err := s.pool.Query(r.Context(),
+		contractSelect+` WHERE c.writer_id = $1 OR c.worker_id = $1
+		                  ORDER BY c.created_at DESC LIMIT 100`, u.ID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer rows.Close()
+	contracts := []contract{}
+	for rows.Next() {
+		c, err := scanContract(rows)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		contracts = append(contracts, c)
+	}
+	if err := rows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"contracts": contracts})
+}
+
+func (s *server) getContract(w http.ResponseWriter, r *http.Request) {
+	c, ok := s.loadContract(w, r, chi.URLParam(r, "id"))
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"contract": c})
+}
+
+// chapterUnits is the billable unit count for a chapter: ceil(words/1000),
+// minimum 1. Amounts are always derived server-side from this.
+func chapterUnits(wordCount int) int64 {
+	if wordCount < 1 {
+		wordCount = 1
+	}
+	return int64((wordCount + 999) / 1000)
+}
+
+// acceptBid turns a pending bid into a contract. For direct/bidding
+// translation the full escrow is held from the writer's balance in the
+// same transaction that creates the contract — if the writer cannot
+// cover it, no contract exists. The translated novel row is created (or
+// reused) here so deliveries have somewhere to land.
+func (s *server) acceptBid(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	var body struct{}
+	if !decodeStrict(w, r, &body, 1024, true) {
+		return
+	}
+	ctx := r.Context()
+	j, err := scanJob(s.pool.QueryRow(ctx, jobSelect+" WHERE j.id = $1", chi.URLParam(r, "id")))
+	if err != nil {
+		writeError(w, http.StatusNotFound, "job_not_found")
+		return
+	}
+	if j.Writer.ID != u.ID {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	if j.Status != "open" {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+	b, err := scanBid(s.pool.QueryRow(ctx, bidSelect+" WHERE b.id = $1", chi.URLParam(r, "bidId")))
+	if err != nil || b.JobID != j.ID {
+		writeError(w, http.StatusNotFound, "bid_not_found")
+		return
+	}
+	if b.Status != "pending" {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+
+	// Resolve final terms from job + bid (bid wins where it proposes).
+	price, percent := j.PricePer1000Words, j.RevenueSharePercent
+	retainer := j.RetainerCoinsPerMonth
+	if j.Scheme == "bidding" {
+		price = b.PricePer1000Words
+	}
+	if j.Scheme == "revenue_share" && b.RevenueSharePercent != nil {
+		percent = b.RevenueSharePercent
+	}
+	if j.Type == "editor" && b.RetainerCoinsPerMonth != nil {
+		retainer = *b.RetainerCoinsPerMonth
+	}
+
+	// Escrow total for direct/bidding: sum over the first chapters_count
+	// published chapters of the original, ceil(words/1000) * price each.
+	var escrowTotal int64
+	if j.Type == "translation" && (j.Scheme == "direct" || j.Scheme == "bidding") {
+		rows, err := s.pool.Query(ctx,
+			`SELECT word_count FROM chapters
+			  WHERE novel_id = $1 AND is_published
+			  ORDER BY number ASC LIMIT $2`, j.Novel.ID, j.ChaptersCount)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		count := 0
+		for rows.Next() {
+			var words int
+			if err := rows.Scan(&words); err != nil {
+				rows.Close()
+				s.serverError(w, err)
+				return
+			}
+			escrowTotal += chapterUnits(words) * int64(*price)
+			count++
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if count < j.ChaptersCount {
+			writeError(w, http.StatusBadRequest, "not_enough_chapters")
+			return
+		}
+	}
+
+	terms, _ := json.Marshal(map[string]any{
+		"job_id": j.ID, "bid_id": b.ID, "type": j.Type, "scheme": j.Scheme,
+		"price_per_1000_words": price, "revenue_share_percent": percent,
+		"retainer_coins_per_month": retainer, "chapters_count": j.ChaptersCount,
+		"escrow_total": escrowTotal, "platform_fee_percent": coins.DefaultPlatformFeePercent,
+	})
+
+	tx, err := s.sqlDB.BeginTx(ctx, nil)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	// Split capacity: translator% + editor% + platform fee must stay
+	// <= 100 on the novel whose unlocks will be split. Editor contracts
+	// split the edited novel; translator contracts split the translated
+	// novel (checked again below once its id is known, via the same sum
+	// of editor percents registered against that novel).
+	if percent != nil && *percent+coins.DefaultPlatformFeePercent > 100 {
+		writeError(w, http.StatusBadRequest, "split_exceeds_100")
+		return
+	}
+
+	// Create or reuse the translated novel row.
+	var translatedNovelID any
+	if j.Type == "translation" {
+		var existingID string
+		err := tx.QueryRowContext(ctx,
+			`SELECT id::text FROM novels
+			  WHERE original_novel_id = $1 AND language = $2`,
+			j.Novel.ID, *j.TargetLanguage).Scan(&existingID)
+		switch {
+		case err == nil:
+			translatedNovelID = existingID
+		case errors.Is(err, sql.ErrNoRows):
+			slug := j.Novel.Slug + "-" + *j.TargetLanguage
+			var genre, synopsis string
+			var coverURL sql.NullString
+			if err := tx.QueryRowContext(ctx,
+				`SELECT genre, synopsis, cover_url FROM novels WHERE id = $1`,
+				j.Novel.ID).Scan(&genre, &synopsis, &coverURL); err != nil {
+				s.serverError(w, err)
+				return
+			}
+			for attempt := 0; ; attempt++ {
+				candidate := slug
+				if attempt > 0 {
+					candidate = fmt.Sprintf("%s-%d", slug, attempt+1)
+				}
+				var id string
+				err = tx.QueryRowContext(ctx,
+					`INSERT INTO novels (slug, title, author_id, genre, language,
+					   synopsis, cover_url, status, original_novel_id)
+					 VALUES ($1,$2,$3,$4,$5,$6,$7,'ongoing',$8) RETURNING id::text`,
+					candidate, j.Novel.Title, j.Writer.ID, genre,
+					*j.TargetLanguage, synopsis, coverURL, j.Novel.ID).Scan(&id)
+				if err == nil {
+					translatedNovelID = id
+					break
+				}
+				if attempt > 20 {
+					s.serverError(w, err)
+					return
+				}
+			}
+		default:
+			s.serverError(w, err)
+			return
+		}
+		// An active editor on the translated novel already takes a cut;
+		// the translator's percent must still fit.
+		if percent != nil {
+			var editorPercent int
+			err := tx.QueryRowContext(ctx,
+				`SELECT COALESCE(MAX(revenue_share_percent),0) FROM contracts
+				  WHERE novel_id = $1 AND type='editor'
+				    AND status IN ('active','payment_failed')`,
+				translatedNovelID).Scan(&editorPercent)
+			if err != nil {
+				s.serverError(w, err)
+				return
+			}
+			if *percent+editorPercent+coins.DefaultPlatformFeePercent > 100 {
+				writeError(w, http.StatusBadRequest, "split_exceeds_100")
+				return
+			}
+		}
+	}
+	if j.Type == "editor" && percent != nil {
+		// Symmetric check: active translator share on this novel (when it
+		// is itself a translation) plus the new editor percent.
+		var translatorPercent int
+		err := tx.QueryRowContext(ctx,
+			`SELECT COALESCE(MAX(revenue_share_percent),0) FROM contracts
+			  WHERE translated_novel_id = $1 AND type='translation'
+			    AND scheme='revenue_share' AND status='active'`,
+			j.Novel.ID).Scan(&translatorPercent)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if *percent+translatorPercent+coins.DefaultPlatformFeePercent > 100 {
+			writeError(w, http.StatusBadRequest, "split_exceeds_100")
+			return
+		}
+		// One responsible editor per book at a time.
+		var existing int
+		if err := tx.QueryRowContext(ctx,
+			`SELECT COUNT(*) FROM contracts
+			  WHERE novel_id = $1 AND type='editor'
+			    AND status IN ('active','payment_failed')`,
+			j.Novel.ID).Scan(&existing); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if existing > 0 {
+			writeError(w, http.StatusConflict, "invalid_state")
+			return
+		}
+	}
+
+	var contractID string
+	err = tx.QueryRowContext(ctx,
+		`INSERT INTO contracts (job_id, type, scheme, writer_id, worker_id,
+		   novel_id, translated_novel_id, source_language, target_language,
+		   price_per_1000_words, revenue_share_percent,
+		   retainer_coins_per_month, chapters_count, escrow_total, terms)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb)
+		 RETURNING id::text`,
+		j.ID, j.Type, j.Scheme, j.Writer.ID, b.Bidder.ID, j.Novel.ID,
+		translatedNovelID, j.SourceLanguage, j.TargetLanguage, price, percent,
+		retainer, j.ChaptersCount, escrowTotal, string(terms)).Scan(&contractID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+
+	if escrowTotal > 0 {
+		_, _, err := coins.GrantCoinsTx(ctx, tx, coins.Grant{
+			UserID:         j.Writer.ID,
+			Amount:         -escrowTotal,
+			Kind:           coins.KindEscrowHold,
+			IdempotencyKey: "escrow-hold:" + contractID,
+			RefType:        "contract",
+			RefID:          contractID,
+		})
+		if errors.Is(err, coins.ErrInsufficientBalance) {
+			writeError(w, http.StatusConflict, "insufficient_balance")
+			return
+		}
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+	}
+
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE job_bids SET status='accepted', updated_at=now() WHERE id=$1`, b.ID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE job_bids SET status='rejected', updated_at=now()
+		  WHERE job_id=$1 AND status='pending'`, j.ID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE marketplace_jobs SET status='filled', updated_at=now() WHERE id=$1`, j.ID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := tx.Commit(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	c, ok := s.loadContract(w, r, contractID)
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"contract": c})
+}
+
+// --- Delivery & milestones --------------------------------------------------
+
+type deliverBody struct {
+	ChapterNumber int    `json:"chapter_number"`
+	Title         string `json:"title"`
+	Body          string `json:"body"`
+}
+
+func (s *server) deliverChapter(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	var body deliverBody
+	if !decodeStrict(w, r, &body, 512*1024, false) {
+		return
+	}
+	body.Title = strings.TrimSpace(body.Title)
+	if body.ChapterNumber < 1 || utf8.RuneCountInString(body.Title) < 1 ||
+		utf8.RuneCountInString(body.Title) > 200 ||
+		strings.TrimSpace(body.Body) == "" ||
+		utf8.RuneCountInString(body.Body) > 200000 {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	c, ok := s.loadContract(w, r, chi.URLParam(r, "id"))
+	if !ok {
+		return
+	}
+	if c.Worker.ID != u.ID || c.Type != "translation" {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	if c.Status != "active" || body.ChapterNumber > c.ChaptersCount {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+	ctx := r.Context()
+	// Original chapter: word count drives the milestone amount.
+	var origWords int
+	err := s.pool.QueryRow(ctx,
+		`SELECT word_count FROM chapters
+		  WHERE novel_id = $1 AND number = $2 AND is_published`,
+		c.Novel.ID, body.ChapterNumber).Scan(&origWords)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusBadRequest, "not_enough_chapters")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	var amount int64
+	if (c.Scheme == "direct" || c.Scheme == "bidding") && c.PricePer1000Words != nil {
+		amount = chapterUnits(origWords) * int64(*c.PricePer1000Words)
+	}
+	words := len(strings.Fields(body.Body))
+
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	// An accepted milestone is final; a rejected/delivered one can be
+	// redelivered with new text.
+	var existingStatus string
+	err = tx.QueryRow(ctx,
+		`SELECT status FROM contract_milestones
+		  WHERE contract_id = $1 AND chapter_number = $2 FOR UPDATE`,
+		c.ID, body.ChapterNumber).Scan(&existingStatus)
+	if err == nil && existingStatus == "accepted" {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		s.serverError(w, err)
+		return
+	}
+
+	// Upsert the translated chapter as a draft; publishing happens on
+	// writer acceptance.
+	var chapterID string
+	err = tx.QueryRow(ctx,
+		`INSERT INTO chapters (novel_id, number, title, body, is_locked,
+		   unlock_cost_coins, is_published, word_count)
+		 VALUES ($1,$2,$3,$4,false,10,false,$5)
+		 ON CONFLICT (novel_id, number) DO UPDATE
+		   SET title = EXCLUDED.title, body = EXCLUDED.body,
+		       word_count = EXCLUDED.word_count, updated_at = now()
+		 RETURNING id::text`,
+		c.TranslatedNovel.ID, body.ChapterNumber, body.Title, body.Body, words).
+		Scan(&chapterID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	var m milestone
+	err = tx.QueryRow(ctx,
+		`INSERT INTO contract_milestones (contract_id, chapter_number,
+		   translated_chapter_id, word_count, amount_coins, status)
+		 VALUES ($1,$2,$3,$4,$5,'delivered')
+		 ON CONFLICT (contract_id, chapter_number) DO UPDATE
+		   SET translated_chapter_id = EXCLUDED.translated_chapter_id,
+		       word_count = EXCLUDED.word_count,
+		       amount_coins = EXCLUDED.amount_coins,
+		       status = 'delivered', delivered_at = now(),
+		       accepted_at = NULL, updated_at = now()
+		 RETURNING id::text, chapter_number, word_count, amount_coins,
+		           status, delivered_at, accepted_at`,
+		c.ID, body.ChapterNumber, chapterID, origWords, amount).
+		Scan(&m.ID, &m.ChapterNumber, &m.WordCount, &m.AmountCoins,
+			&m.Status, &m.DeliveredAt, &m.AcceptedAt)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"milestone": m})
+}
+
+// acceptMilestone publishes the translated chapter and, for
+// direct/bidding, releases that chapter's escrow (worker gets
+// 100-fee%, platform the fee) — all in one transaction.
+// TODO(Fase 2 assumption): auto-accept after 7 days is out of scope.
+func (s *server) acceptMilestone(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	var body struct{}
+	if !decodeStrict(w, r, &body, 1024, true) {
+		return
+	}
+	c, ok := s.loadContract(w, r, chi.URLParam(r, "id"))
+	if !ok {
+		return
+	}
+	if c.Writer.ID != u.ID {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	if c.Status != "active" {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+	ctx := r.Context()
+	tx, err := s.sqlDB.BeginTx(ctx, nil)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var (
+		milestoneID, chapterID, mStatus string
+		chapterNumber                   int
+		amount                          int64
+	)
+	err = tx.QueryRowContext(ctx,
+		`SELECT id::text, translated_chapter_id::text, chapter_number,
+		        amount_coins, status
+		   FROM contract_milestones WHERE id = $1 AND contract_id = $2
+		   FOR UPDATE`, chi.URLParam(r, "milestoneId"), c.ID).
+		Scan(&milestoneID, &chapterID, &chapterNumber, &amount, &mStatus)
+	if errors.Is(err, sql.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "milestone_not_found")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if mStatus != "delivered" {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+
+	// Mirror the original chapter's lock/price on the translation.
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE chapters t SET is_published = true, published_at = now(),
+		        is_locked = o.is_locked, unlock_cost_coins = o.unlock_cost_coins,
+		        updated_at = now()
+		   FROM chapters o
+		  WHERE t.id = $1 AND o.novel_id = $2 AND o.number = $3`,
+		chapterID, c.Novel.ID, chapterNumber); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE novels SET updated_at = now() WHERE id = $1`,
+		c.TranslatedNovel.ID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+
+	if amount > 0 {
+		workerAmt := amount * int64(100-coins.DefaultPlatformFeePercent) / 100
+		feeAmt := amount - workerAmt
+		if workerAmt > 0 {
+			if _, _, err := coins.GrantCoinsTx(ctx, tx, coins.Grant{
+				UserID: c.Worker.ID, Amount: workerAmt,
+				Kind:           coins.KindEscrowRelease,
+				IdempotencyKey: "escrow-release:" + milestoneID,
+				RefType:        "contract", RefID: c.ID,
+			}); err != nil {
+				s.serverError(w, err)
+				return
+			}
+		}
+		if feeAmt > 0 {
+			if _, _, err := coins.GrantCoinsTx(ctx, tx, coins.Grant{
+				UserID: coins.PlatformUserID, Amount: feeAmt,
+				Kind:           coins.KindPlatformFee,
+				IdempotencyKey: "escrow-fee:" + milestoneID,
+				RefType:        "contract", RefID: c.ID,
+			}); err != nil {
+				s.serverError(w, err)
+				return
+			}
+		}
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE contracts SET escrow_released = escrow_released + $2,
+			        updated_at = now() WHERE id = $1`, c.ID, amount); err != nil {
+			s.serverError(w, err)
+			return
+		}
+	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE contract_milestones SET status='accepted', accepted_at=now(),
+		        updated_at=now() WHERE id=$1`, milestoneID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	// Auto-complete when every contracted chapter is accepted; refund any
+	// escrow left over (e.g. rounding) to the writer. Revenue-share
+	// contracts stay ACTIVE after delivery: the share is ongoing income,
+	// ended only by explicit complete/cancel from either party.
+	var accepted int
+	if err := tx.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM contract_milestones
+		  WHERE contract_id=$1 AND status='accepted'`, c.ID).Scan(&accepted); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if accepted >= c.ChaptersCount && c.Scheme != "revenue_share" {
+		if err := refundHeldEscrow(ctx, tx, c); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE contracts SET status='completed', ended_at=now(),
+			        updated_at=now() WHERE id=$1`, c.ID); err != nil {
+			s.serverError(w, err)
+			return
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	updated, ok := s.loadContract(w, r, c.ID)
+	if !ok {
+		return
+	}
+	var m milestone
+	for _, mm := range updated.Milestones {
+		if mm.ID == milestoneID {
+			m = mm
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"milestone": m, "contract": updated})
+}
+
+func (s *server) rejectMilestone(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	var body struct{}
+	if !decodeStrict(w, r, &body, 1024, true) {
+		return
+	}
+	c, ok := s.loadContract(w, r, chi.URLParam(r, "id"))
+	if !ok {
+		return
+	}
+	if c.Writer.ID != u.ID {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	var m milestone
+	err := s.pool.QueryRow(r.Context(),
+		`UPDATE contract_milestones SET status='rejected', updated_at=now()
+		  WHERE id=$1 AND contract_id=$2 AND status='delivered'
+		  RETURNING id::text, chapter_number, word_count, amount_coins,
+		            status, delivered_at, accepted_at`,
+		chi.URLParam(r, "milestoneId"), c.ID).
+		Scan(&m.ID, &m.ChapterNumber, &m.WordCount, &m.AmountCoins,
+			&m.Status, &m.DeliveredAt, &m.AcceptedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"milestone": m})
+}
+
+// refundHeldEscrow returns unreleased escrow to the writer inside tx.
+// Idempotent per contract via the ledger key.
+func refundHeldEscrow(ctx context.Context, tx *sql.Tx, c contract) error {
+	var total, released, refunded int64
+	if err := tx.QueryRowContext(ctx,
+		`SELECT escrow_total, escrow_released, escrow_refunded
+		   FROM contracts WHERE id=$1 FOR UPDATE`, c.ID).
+		Scan(&total, &released, &refunded); err != nil {
+		return err
+	}
+	held := total - released - refunded
+	if held <= 0 {
+		return nil
+	}
+	if _, _, err := coins.GrantCoinsTx(ctx, tx, coins.Grant{
+		UserID: c.Writer.ID, Amount: held,
+		Kind:           coins.KindEscrowRefund,
+		IdempotencyKey: "escrow-refund:" + c.ID,
+		RefType:        "contract", RefID: c.ID,
+	}); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx,
+		`UPDATE contracts SET escrow_refunded = escrow_refunded + $2,
+		        updated_at = now() WHERE id = $1`, c.ID, held)
+	return err
+}
+
+// --- Contract lifecycle -----------------------------------------------------
+
+func (s *server) completeContract(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	var body struct{}
+	if !decodeStrict(w, r, &body, 1024, true) {
+		return
+	}
+	c, ok := s.loadContract(w, r, chi.URLParam(r, "id"))
+	if !ok {
+		return
+	}
+	if c.Writer.ID != u.ID {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	if c.Status != "active" && c.Status != "payment_failed" {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+	if c.Type == "translation" {
+		accepted := 0
+		for _, m := range c.Milestones {
+			if m.Status == "accepted" {
+				accepted++
+			}
+		}
+		if accepted < c.ChaptersCount {
+			writeError(w, http.StatusConflict, "invalid_state")
+			return
+		}
+	}
+	ctx := r.Context()
+	tx, err := s.sqlDB.BeginTx(ctx, nil)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := refundHeldEscrow(ctx, tx, c); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE contracts SET status='completed', ended_at=now(), updated_at=now()
+		  WHERE id=$1`, c.ID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := tx.Commit(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	updated, ok := s.loadContract(w, r, c.ID)
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"contract": updated})
+}
+
+// cancelContract ends a contract from either side. Undelivered escrow is
+// refunded to the writer; revenue share stops for future unlocks (past
+// splits already in the ledger stay).
+func (s *server) cancelContract(w http.ResponseWriter, r *http.Request) {
+	var body struct{}
+	if !decodeStrict(w, r, &body, 1024, true) {
+		return
+	}
+	c, ok := s.loadContract(w, r, chi.URLParam(r, "id"))
+	if !ok {
+		return
+	}
+	if c.Status != "active" && c.Status != "payment_failed" {
+		// Disputed contracts wait for admin review (placeholder in Fase 2).
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+	ctx := r.Context()
+	tx, err := s.sqlDB.BeginTx(ctx, nil)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := refundHeldEscrow(ctx, tx, c); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE contracts SET status='cancelled', ended_at=now(), updated_at=now()
+		  WHERE id=$1`, c.ID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := tx.Commit(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	updated, ok := s.loadContract(w, r, c.ID)
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"contract": updated})
+}
+
+// disputeContract flags a contract for admin review. Fase 2 has no admin
+// resolution UI; escrow stays held and shares keep flowing until an
+// admin intervenes (documented assumption).
+func (s *server) disputeContract(w http.ResponseWriter, r *http.Request) {
+	var body struct{}
+	if !decodeStrict(w, r, &body, 1024, true) {
+		return
+	}
+	c, ok := s.loadContract(w, r, chi.URLParam(r, "id"))
+	if !ok {
+		return
+	}
+	if c.Status != "active" && c.Status != "payment_failed" {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+	if _, err := s.pool.Exec(r.Context(),
+		`UPDATE contracts SET status='disputed', updated_at=now() WHERE id=$1`,
+		c.ID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	updated, ok := s.loadContract(w, r, c.ID)
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"contract": updated})
+}
+
+// --- Editor retainer --------------------------------------------------------
+
+func retainerPeriodStart(now time.Time) time.Time {
+	loc, err := time.LoadLocation(coins.WIB)
+	if err != nil {
+		loc = time.UTC
+	}
+	n := now.In(loc)
+	return time.Date(n.Year(), n.Month(), 1, 0, 0, 0, 0, loc)
+}
+
+// chargeRetainer charges one month's retainer for an editor contract.
+// Idempotent per contract per calendar month (WIB): a second call in the
+// same month reports already_paid and moves nothing. Insufficient writer
+// balance records a failed charge, flips the contract to
+// payment_failed (editor edit permission pauses; revenue share
+// continues), and returns ErrInsufficientBalance. A later successful
+// charge flips it back to active.
+func (s *server) chargeRetainer(ctx context.Context, c contract) (charged, alreadyPaid bool, err error) {
+	period := retainerPeriodStart(time.Now())
+	periodKey := period.Format("2006-01-02")
+	tx, err := s.sqlDB.BeginTx(ctx, nil)
+	if err != nil {
+		return false, false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var paidCount int
+	if err := tx.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM retainer_charges
+		  WHERE contract_id=$1 AND period_start=$2 AND status='paid'`,
+		c.ID, periodKey).Scan(&paidCount); err != nil {
+		return false, false, err
+	}
+	if paidCount > 0 {
+		return false, true, tx.Commit()
+	}
+
+	amount := int64(c.RetainerCoinsPerMonth)
+	// Lock the writer balance row so the pre-check cannot race a spend.
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO coin_balances (user_id, balance) VALUES ($1, 0)
+		 ON CONFLICT (user_id) DO NOTHING`, c.Writer.ID); err != nil {
+		return false, false, err
+	}
+	var balance int64
+	if err := tx.QueryRowContext(ctx,
+		`SELECT balance FROM coin_balances WHERE user_id=$1 FOR UPDATE`,
+		c.Writer.ID).Scan(&balance); err != nil {
+		return false, false, err
+	}
+	if balance < amount {
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO retainer_charges (contract_id, period_start, amount_coins, status)
+			 VALUES ($1,$2,$3,'failed')`, c.ID, periodKey, amount); err != nil {
+			return false, false, err
+		}
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE contracts SET status='payment_failed', updated_at=now()
+			  WHERE id=$1 AND status='active'`, c.ID); err != nil {
+			return false, false, err
+		}
+		if err := tx.Commit(); err != nil {
+			return false, false, err
+		}
+		return false, false, coins.ErrInsufficientBalance
+	}
+
+	if _, _, err := coins.GrantCoinsTx(ctx, tx, coins.Grant{
+		UserID: c.Writer.ID, Amount: -amount, Kind: coins.KindRetainer,
+		IdempotencyKey: "retainer:" + c.ID + ":" + periodKey,
+		RefType:        "contract", RefID: c.ID,
+	}); err != nil {
+		return false, false, err
+	}
+	editorAmt := amount * int64(100-coins.DefaultPlatformFeePercent) / 100
+	feeAmt := amount - editorAmt
+	if editorAmt > 0 {
+		if _, _, err := coins.GrantCoinsTx(ctx, tx, coins.Grant{
+			UserID: c.Worker.ID, Amount: editorAmt, Kind: coins.KindRetainer,
+			IdempotencyKey: "retainer-pay:" + c.ID + ":" + periodKey,
+			RefType:        "contract", RefID: c.ID,
+		}); err != nil {
+			return false, false, err
+		}
+	}
+	if feeAmt > 0 {
+		if _, _, err := coins.GrantCoinsTx(ctx, tx, coins.Grant{
+			UserID: coins.PlatformUserID, Amount: feeAmt,
+			Kind:           coins.KindPlatformFee,
+			IdempotencyKey: "retainer-fee:" + c.ID + ":" + periodKey,
+			RefType:        "contract", RefID: c.ID,
+		}); err != nil {
+			return false, false, err
+		}
+	}
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO retainer_charges (contract_id, period_start, amount_coins, status)
+		 VALUES ($1,$2,$3,'paid')`, c.ID, periodKey, amount); err != nil {
+		return false, false, err
+	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE contracts SET status='active', updated_at=now()
+		  WHERE id=$1 AND status='payment_failed'`, c.ID); err != nil {
+		return false, false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return false, false, err
+	}
+	return true, false, nil
+}
+
+func (s *server) chargeRetainerHandler(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	var body struct{}
+	if !decodeStrict(w, r, &body, 1024, true) {
+		return
+	}
+	c, ok := s.loadContract(w, r, chi.URLParam(r, "id"))
+	if !ok {
+		return
+	}
+	if c.Writer.ID != u.ID {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	if c.Type != "editor" || c.RetainerCoinsPerMonth <= 0 ||
+		(c.Status != "active" && c.Status != "payment_failed") {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+	charged, alreadyPaid, err := s.chargeRetainer(r.Context(), c)
+	if errors.Is(err, coins.ErrInsufficientBalance) {
+		updated, ok := s.loadContract(w, r, c.ID)
+		if !ok {
+			return
+		}
+		writeJSON(w, http.StatusConflict, map[string]any{
+			"error": "insufficient_balance", "charged": false,
+			"already_paid": false, "contract": updated,
+		})
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	updated, ok := s.loadContract(w, r, c.ID)
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"charged": charged, "already_paid": alreadyPaid, "contract": updated,
+	})
+}
+
+// processRetainers is the admin/cron entry point: charge every due
+// editor retainer for the current month. Safe to run repeatedly.
+func (s *server) processRetainers(w http.ResponseWriter, r *http.Request) {
+	var body struct{}
+	if !decodeStrict(w, r, &body, 1024, true) {
+		return
+	}
+	rows, err := s.pool.Query(r.Context(),
+		contractSelect+` WHERE c.type='editor' AND c.retainer_coins_per_month > 0
+		                  AND c.status IN ('active','payment_failed')`)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	var due []contract
+	for rows.Next() {
+		c, err := scanContract(rows)
+		if err != nil {
+			rows.Close()
+			s.serverError(w, err)
+			return
+		}
+		due = append(due, c)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	paid, failed, skipped := 0, 0, 0
+	for _, c := range due {
+		charged, alreadyPaid, err := s.chargeRetainer(r.Context(), c)
+		switch {
+		case err == nil && charged:
+			paid++
+		case err == nil && alreadyPaid:
+			skipped++
+		case errors.Is(err, coins.ErrInsufficientBalance):
+			failed++
+		default:
+			s.serverError(w, err)
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"processed": len(due), "paid": paid, "failed": failed, "skipped": skipped,
+	})
+}
+
+// --- Ratings & earnings -----------------------------------------------------
+
+type ratingBody struct {
+	Stars   int    `json:"stars"`
+	Comment string `json:"comment"`
+}
+
+func (s *server) rateContract(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	var body ratingBody
+	if !decodeStrict(w, r, &body, 8192, false) {
+		return
+	}
+	body.Comment = strings.TrimSpace(body.Comment)
+	if body.Stars < 1 || body.Stars > 5 ||
+		utf8.RuneCountInString(body.Comment) > 2000 {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	c, ok := s.loadContract(w, r, chi.URLParam(r, "id"))
+	if !ok {
+		return
+	}
+	// Rateable after completion/cancellation; editor contracts can also
+	// be rated while ongoing (the editor is responsible throughout).
+	rateable := c.Status == "completed" || c.Status == "cancelled" ||
+		(c.Type == "editor" && (c.Status == "active" || c.Status == "payment_failed"))
+	if !rateable {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+	ratee := c.Worker.ID
+	if u.ID == c.Worker.ID {
+		ratee = c.Writer.ID
+	}
+	var id string
+	var createdAt time.Time
+	err := s.pool.QueryRow(r.Context(),
+		`INSERT INTO contract_ratings (contract_id, rater_id, ratee_id, stars, comment)
+		 VALUES ($1,$2,$3,$4,$5) RETURNING id::text, created_at`,
+		c.ID, u.ID, ratee, body.Stars, body.Comment).Scan(&id, &createdAt)
+	if isUniqueViolation(err) {
+		writeError(w, http.StatusConflict, "already_rated")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"rating": map[string]any{
+		"id": id, "contract_id": c.ID, "rater_id": u.ID, "ratee_id": ratee,
+		"stars": body.Stars, "comment": body.Comment, "created_at": createdAt,
+	}})
+}
+
+func (s *server) myEarnings(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	const kinds = `('escrow_hold','escrow_release','escrow_refund',
+	                'revenue_share','platform_fee','retainer')`
+	var earned, spent int64
+	err := s.pool.QueryRow(r.Context(),
+		`SELECT COALESCE(SUM(amount) FILTER (WHERE amount > 0),0),
+		        COALESCE(-SUM(amount) FILTER (WHERE amount < 0),0)
+		   FROM coin_ledger WHERE user_id=$1 AND kind IN `+kinds, u.ID).
+		Scan(&earned, &spent)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	rows, err := s.pool.Query(r.Context(),
+		`SELECT id::text, amount, kind, ref_type, ref_id, created_at
+		   FROM coin_ledger WHERE user_id=$1 AND kind IN `+kinds+`
+		  ORDER BY created_at DESC LIMIT 50`, u.ID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer rows.Close()
+	entries := []map[string]any{}
+	for rows.Next() {
+		var (
+			id, kind       string
+			amount         int64
+			refType, refID *string
+			createdAt      time.Time
+		)
+		if err := rows.Scan(&id, &amount, &kind, &refType, &refID, &createdAt); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		entries = append(entries, map[string]any{
+			"id": id, "amount": amount, "kind": kind,
+			"ref_type": refType, "ref_id": refID, "created_at": createdAt,
+		})
+	}
+	if err := rows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"earnings": map[string]any{
+		"total_earned": earned, "total_spent": spent, "entries": entries,
+	}})
+}
+
+// --- Editor chapter editing ---------------------------------------------------
+
+type editChapterBody struct {
+	Title *string `json:"title"`
+	Body  *string `json:"body"`
+}
+
+// editChapter lets the author, an admin, or the editor holding an ACTIVE
+// editor contract on the novel edit a chapter. A payment_failed contract
+// pauses editor permission until the retainer is paid.
+func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	var body editChapterBody
+	if !decodeStrict(w, r, &body, 512*1024, false) {
+		return
+	}
+	if body.Title == nil && body.Body == nil {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	if body.Title != nil {
+		t := strings.TrimSpace(*body.Title)
+		if utf8.RuneCountInString(t) < 1 || utf8.RuneCountInString(t) > 200 {
+			writeError(w, http.StatusBadRequest, "invalid_body")
+			return
+		}
+		body.Title = &t
+	}
+	if body.Body != nil && (strings.TrimSpace(*body.Body) == "" ||
+		utf8.RuneCountInString(*body.Body) > 200000) {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	number, err := strconv.Atoi(chi.URLParam(r, "number"))
+	if err != nil || number < 1 {
+		writeError(w, http.StatusNotFound, "chapter_not_found")
+		return
+	}
+	var novelID, authorID string
+	err = s.pool.QueryRow(r.Context(),
+		`SELECT id::text, author_id::text FROM novels WHERE slug=$1`,
+		chi.URLParam(r, "slug")).Scan(&novelID, &authorID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "novel_not_found")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if authorID != u.ID && !isAdmin(u) {
+		var isEditor bool
+		err := s.pool.QueryRow(r.Context(),
+			`SELECT EXISTS (SELECT 1 FROM contracts
+			                 WHERE novel_id=$1 AND worker_id=$2
+			                   AND type='editor' AND status='active')`,
+			novelID, u.ID).Scan(&isEditor)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if !isEditor {
+			writeError(w, http.StatusForbidden, "forbidden")
+			return
+		}
+	}
+	var wordCount *int
+	if body.Body != nil {
+		wc := len(strings.Fields(*body.Body))
+		wordCount = &wc
+	}
+	chapter, err := scanChapterMeta(s.pool.QueryRow(r.Context(),
+		`UPDATE chapters SET
+		   title = COALESCE($3, title),
+		   body = COALESCE($4, body),
+		   word_count = COALESCE($5, word_count),
+		   updated_at = now()
+		  WHERE novel_id=$1 AND number=$2
+		  RETURNING `+chapterMetaCols,
+		novelID, number, body.Title, body.Body, wordCount))
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "chapter_not_found")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"chapter": chapter})
+}

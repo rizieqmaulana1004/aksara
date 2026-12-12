@@ -279,7 +279,7 @@ func chapterAccess(ctx context.Context, q rowQuerier, userID, chapterID string) 
 	if err != nil || !published {
 		return false, false
 	}
-	return true, !locked || entitled || authorID == userID || role == "admin"
+	return true, !locked || entitled || authorID == userID || (role == "admin" || role == "super_admin")
 }
 
 // requireChapterAccess writes 404/403 and returns false when the user may

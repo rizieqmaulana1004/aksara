@@ -1,0 +1,333 @@
+"use client";
+
+// Post-a-job form. Novel is picked by slug (text input — Fase 2 MVP has no
+// "my novels" picker endpoint yet). Editor jobs force revenue_share.
+// Client validation mirrors the server contract; server error codes are
+// shown readably via marketplaceErrorMessage.
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState, type FormEvent } from "react";
+import { useAuth } from "@/lib/auth";
+import { useI18n } from "@/lib/i18n";
+import {
+  MARKET_LANGUAGES,
+  createJob,
+  type JobType,
+  type Scheme,
+} from "@/lib/marketplace";
+import {
+  LoginPrompt,
+  inputClass,
+  labelClass,
+  languageName,
+  marketplaceErrorMessage,
+  primaryButtonClass,
+} from "./MarketplaceUi";
+
+export function NewJobClient() {
+  const { t, lang } = useI18n();
+  const { user, loading: authLoading } = useAuth();
+  const router = useRouter();
+
+  const [novelSlug, setNovelSlug] = useState("");
+  const [type, setType] = useState<JobType>("translation");
+  const [scheme, setScheme] = useState<Scheme>("direct");
+  const [targetLanguage, setTargetLanguage] = useState("");
+  const [price, setPrice] = useState("");
+  const [percent, setPercent] = useState("");
+  const [retainer, setRetainer] = useState("");
+  const [chaptersCount, setChaptersCount] = useState("");
+  const [description, setDescription] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  if (authLoading) {
+    return <p className="py-16 text-center text-ink/60">{t.mpLoading}</p>;
+  }
+  if (!user) {
+    return <LoginPrompt next="/marketplace/new" />;
+  }
+
+  function onTypeChange(next: JobType) {
+    setType(next);
+    // Editors stay responsible while the novel is ongoing → revenue share.
+    if (next === "editor") setScheme("revenue_share");
+  }
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+
+    const slug = novelSlug.trim();
+    if (!slug) return setError(t.mpErrSlug);
+    if (type === "translation" && !targetLanguage) return setError(t.mpErrTargetLang);
+
+    const chapters = Number(chaptersCount);
+    if (!Number.isInteger(chapters) || chapters < 1) return setError(t.mpErrChapters);
+
+    const input: Parameters<typeof createJob>[0] = {
+      novelSlug: slug,
+      type,
+      scheme,
+      chaptersCount: chapters,
+      description,
+    };
+    if (type === "translation") input.targetLanguage = targetLanguage;
+
+    if (scheme === "direct") {
+      const value = Number(price);
+      if (!Number.isInteger(value) || value < 1) return setError(t.mpErrPrice);
+      input.pricePer1000Words = value;
+    }
+    if (scheme === "bidding" && price.trim() !== "") {
+      const value = Number(price);
+      if (!Number.isInteger(value) || value < 1) return setError(t.mpErrPrice);
+      input.pricePer1000Words = value;
+    }
+    if (scheme === "revenue_share") {
+      const value = Number(percent);
+      if (!Number.isFinite(value) || value < 1 || value > 100) {
+        return setError(t.mpErrPercent);
+      }
+      input.revenueSharePercent = value;
+      if (retainer.trim() !== "") {
+        const retainerValue = Number(retainer);
+        if (!Number.isInteger(retainerValue) || retainerValue < 0) {
+          return setError(t.mpErrRetainer);
+        }
+        input.retainerCoinsPerMonth = retainerValue;
+      }
+    }
+
+    setSubmitting(true);
+    try {
+      const job = await createJob(input);
+      router.push(`/marketplace/jobs/${job.id}`);
+    } catch (err) {
+      setError(marketplaceErrorMessage(t, err));
+      setSubmitting(false);
+    }
+  }
+
+  const typeOptions: { value: JobType; label: string }[] = [
+    { value: "translation", label: t.mpTypeTranslation },
+    { value: "editor", label: t.mpTypeEditor },
+  ];
+  const schemeOptions: { value: Scheme; label: string }[] = [
+    { value: "direct", label: t.mpSchemeDirect },
+    { value: "revenue_share", label: t.mpSchemeRevenueShare },
+    { value: "bidding", label: t.mpSchemeBidding },
+  ];
+
+  return (
+    <div className="mx-auto max-w-2xl py-8">
+      <Link href="/marketplace" className="text-sm font-semibold text-ember hover:underline">
+        ← {t.mpBackToMarketplace}
+      </Link>
+      <h1 className="mt-3 font-display text-3xl font-bold text-navy sm:text-4xl">
+        {t.mpNewTitle}
+      </h1>
+      <p className="mt-2 text-ink/75">{t.mpNewSubtitle}</p>
+
+      <form onSubmit={onSubmit} className="mt-6 space-y-5 rounded-xl bg-white p-6 shadow-card" noValidate>
+        <div>
+          <label htmlFor="novel-slug" className={labelClass}>
+            {t.mpNovelSlug}
+          </label>
+          <input
+            id="novel-slug"
+            value={novelSlug}
+            onChange={(e) => setNovelSlug(e.target.value)}
+            placeholder="senja-di-peron-tua"
+            className={inputClass}
+            required
+          />
+          <p className="mt-1 text-xs text-ink/60">{t.mpNovelSlugHint}</p>
+        </div>
+
+        <fieldset>
+          <legend className={labelClass}>{t.mpJobType}</legend>
+          <div className="mt-2 flex flex-wrap gap-3">
+            {typeOptions.map((option) => (
+              <label
+                key={option.value}
+                className={`flex cursor-pointer items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold ${
+                  type === option.value
+                    ? "border-navy bg-navy text-white"
+                    : "border-navy/25 bg-white text-navy"
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="job-type"
+                  value={option.value}
+                  checked={type === option.value}
+                  onChange={() => onTypeChange(option.value)}
+                  className="sr-only"
+                />
+                {option.label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend className={labelClass}>{t.mpScheme}</legend>
+          <div className="mt-2 flex flex-wrap gap-3">
+            {schemeOptions.map((option) => {
+              const disabled = type === "editor" && option.value !== "revenue_share";
+              return (
+                <label
+                  key={option.value}
+                  className={`flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold ${
+                    disabled
+                      ? "cursor-not-allowed border-ink/15 bg-ink/5 text-ink/40"
+                      : scheme === option.value
+                        ? "cursor-pointer border-navy bg-navy text-white"
+                        : "cursor-pointer border-navy/25 bg-white text-navy"
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="job-scheme"
+                    value={option.value}
+                    checked={scheme === option.value}
+                    disabled={disabled}
+                    onChange={() => setScheme(option.value)}
+                    className="sr-only"
+                  />
+                  {option.label}
+                </label>
+              );
+            })}
+          </div>
+          {type === "editor" && <p className="mt-2 text-xs text-ink/60">{t.mpEditorSchemeNote}</p>}
+        </fieldset>
+
+        {type === "translation" && (
+          <div>
+            <label htmlFor="target-language" className={labelClass}>
+              {t.mpTargetLanguage}
+            </label>
+            <select
+              id="target-language"
+              value={targetLanguage}
+              onChange={(e) => setTargetLanguage(e.target.value)}
+              className={inputClass}
+              required
+            >
+              <option value="">—</option>
+              {MARKET_LANGUAGES.map((code) => (
+                <option key={code} value={code}>
+                  {languageName(code, lang)}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        {(scheme === "direct" || scheme === "bidding") && (
+          <div>
+            <label htmlFor="price" className={labelClass}>
+              {t.mpPricePer1000}
+              {scheme === "bidding" ? ` (${t.mpOptional})` : ""}
+            </label>
+            <input
+              id="price"
+              type="number"
+              min={1}
+              step={1}
+              inputMode="numeric"
+              value={price}
+              onChange={(e) => setPrice(e.target.value)}
+              className={inputClass}
+              required={scheme === "direct"}
+            />
+            {scheme === "bidding" && (
+              <p className="mt-1 text-xs text-ink/60">{t.mpBiddingPriceHint}</p>
+            )}
+          </div>
+        )}
+
+        {scheme === "revenue_share" && (
+          <>
+            <div>
+              <label htmlFor="percent" className={labelClass}>
+                {t.mpPercent}
+              </label>
+              <input
+                id="percent"
+                type="number"
+                min={1}
+                max={100}
+                step="any"
+                inputMode="decimal"
+                value={percent}
+                onChange={(e) => setPercent(e.target.value)}
+                className={inputClass}
+                required
+              />
+            </div>
+            <div>
+              <label htmlFor="retainer" className={labelClass}>
+                {t.mpRetainer} ({t.mpOptional})
+              </label>
+              <input
+                id="retainer"
+                type="number"
+                min={0}
+                step={1}
+                inputMode="numeric"
+                value={retainer}
+                onChange={(e) => setRetainer(e.target.value)}
+                className={inputClass}
+              />
+            </div>
+          </>
+        )}
+
+        <div>
+          <label htmlFor="chapters-count" className={labelClass}>
+            {t.mpChaptersCount}
+          </label>
+          <input
+            id="chapters-count"
+            type="number"
+            min={1}
+            step={1}
+            inputMode="numeric"
+            value={chaptersCount}
+            onChange={(e) => setChaptersCount(e.target.value)}
+            className={inputClass}
+            required
+          />
+        </div>
+
+        <div>
+          <label htmlFor="description" className={labelClass}>
+            {t.mpDescription} ({t.mpOptional})
+          </label>
+          <textarea
+            id="description"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder={t.mpDescriptionPlaceholder}
+            rows={4}
+            className={inputClass}
+          />
+        </div>
+
+        {error && (
+          <p role="alert" className="rounded-md bg-red-50 px-4 py-2.5 text-sm text-red-800">
+            {error}
+          </p>
+        )}
+
+        <button type="submit" disabled={submitting} className={`w-full ${primaryButtonClass}`}>
+          {submitting ? t.submitting : t.mpCreateJob}
+        </button>
+      </form>
+    </div>
+  );
+}

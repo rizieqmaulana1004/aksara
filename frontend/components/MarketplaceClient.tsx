@@ -1,0 +1,240 @@
+"use client";
+
+// Marketplace listing: open jobs with type/scheme/language filters.
+// Client-side fetch after mount (Fase 1 pattern) so the page builds and
+// renders with the backend down; API failure shows a retry box, a 401
+// shows a login prompt.
+
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+import { ApiError } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import { relativeTime, useI18n } from "@/lib/i18n";
+import {
+  MARKET_LANGUAGES,
+  fetchJobs,
+  type Job,
+  type JobType,
+  type Scheme,
+} from "@/lib/marketplace";
+import {
+  ErrorBox,
+  StatusBadge,
+  inputClass,
+  jobStatusLabel,
+  jobStatusTone,
+  labelClass,
+  languageName,
+  marketplaceErrorMessage,
+  primaryButtonClass,
+  schemeLabel,
+  termsText,
+  typeLabel,
+} from "./MarketplaceUi";
+
+function JobCard({ job }: { job: Job }) {
+  const { t, lang } = useI18n();
+  const terms = termsText(t, job);
+  return (
+    <article className="flex flex-col rounded-xl bg-white p-5 shadow-card">
+      <div className="flex flex-wrap items-center gap-2">
+        <StatusBadge label={typeLabel(t, job.type)} tone="navy" />
+        <StatusBadge label={schemeLabel(t, job.scheme)} tone="ember" />
+        <StatusBadge label={jobStatusLabel(t, job.status)} tone={jobStatusTone(job.status)} />
+      </div>
+      <Link href={`/marketplace/jobs/${job.id}`}>
+        <h2 className="mt-3 font-display text-xl font-bold leading-snug text-navy hover:text-ember">
+          {job.novel.title}
+        </h2>
+      </Link>
+      <p className="mt-1 text-sm text-ink/70">
+        {languageName(job.sourceLanguage, lang)}
+        {job.targetLanguage ? ` → ${languageName(job.targetLanguage, lang)}` : ""} ·{" "}
+        {job.chaptersCount} {t.chapters}
+      </p>
+      {terms && <p className="mt-2 font-semibold text-ember-deep">{terms}</p>}
+      {job.description && (
+        <p className="mt-2 line-clamp-2 text-sm text-ink/75">{job.description}</p>
+      )}
+      <div className="mt-auto pt-4">
+        <p className="text-sm text-ink/70">
+          {t.by} {job.writer.displayName} · {job.bidCount} {t.mpBids} ·{" "}
+          {relativeTime(job.createdAt, lang)}
+        </p>
+        <Link
+          href={`/marketplace/jobs/${job.id}`}
+          className="mt-3 inline-block rounded-full border border-navy/30 px-4 py-1.5 text-sm font-semibold text-navy hover:border-ember hover:text-ember"
+        >
+          {t.mpViewJob}
+        </Link>
+      </div>
+    </article>
+  );
+}
+
+export function MarketplaceClient() {
+  const { t, lang } = useI18n();
+  const { user, loading: authLoading } = useAuth();
+  const [type, setType] = useState<"" | JobType>("");
+  const [scheme, setScheme] = useState<"" | Scheme>("");
+  const [sourceLanguage, setSourceLanguage] = useState("");
+  const [targetLanguage, setTargetLanguage] = useState("");
+  const [jobs, setJobs] = useState<Job[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [needsLogin, setNeedsLogin] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  const load = useCallback(async () => {
+    setError(null);
+    setNeedsLogin(false);
+    try {
+      const result = await fetchJobs({
+        type: type || undefined,
+        scheme: scheme || undefined,
+        sourceLanguage: sourceLanguage || undefined,
+        targetLanguage: targetLanguage || undefined,
+        status: "open",
+      });
+      setJobs(result);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        setNeedsLogin(true);
+        setJobs([]);
+      } else {
+        setError(marketplaceErrorMessage(t, err));
+        setJobs([]);
+      }
+    }
+    // t is stable per language; refetching on language switch is harmless.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [type, scheme, sourceLanguage, targetLanguage, reloadKey]);
+
+  useEffect(() => {
+    setJobs(null);
+    void load();
+  }, [load]);
+
+  const languageOptions = (allLabel: string) => (
+    <>
+      <option value="">{allLabel}</option>
+      {MARKET_LANGUAGES.map((code) => (
+        <option key={code} value={code}>
+          {languageName(code, lang)}
+        </option>
+      ))}
+    </>
+  );
+
+  return (
+    <div className="py-8">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="font-display text-3xl font-bold text-navy sm:text-4xl">{t.mpTitle}</h1>
+          <p className="mt-2 max-w-2xl text-ink/75">{t.mpSubtitle}</p>
+        </div>
+        <Link href="/marketplace/new" className={primaryButtonClass}>
+          {t.mpPostJob}
+        </Link>
+      </div>
+
+      {!authLoading && !user && (
+        <p role="status" className="mt-5 rounded-md bg-ember/10 px-4 py-2.5 text-sm text-ember-deep">
+          {t.mpLoginPrompt}{" "}
+          <Link
+            href="/login?next=%2Fmarketplace"
+            className="font-semibold text-ember underline"
+          >
+            {t.login}
+          </Link>
+        </p>
+      )}
+
+      <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Filters">
+        <div>
+          <label htmlFor="filter-type" className={labelClass}>
+            {t.mpFilterType}
+          </label>
+          <select
+            id="filter-type"
+            value={type}
+            onChange={(e) => setType(e.target.value as "" | JobType)}
+            className={inputClass}
+          >
+            <option value="">{t.mpAllTypes}</option>
+            <option value="translation">{t.mpTypeTranslation}</option>
+            <option value="editor">{t.mpTypeEditor}</option>
+          </select>
+        </div>
+        <div>
+          <label htmlFor="filter-scheme" className={labelClass}>
+            {t.mpFilterScheme}
+          </label>
+          <select
+            id="filter-scheme"
+            value={scheme}
+            onChange={(e) => setScheme(e.target.value as "" | Scheme)}
+            className={inputClass}
+          >
+            <option value="">{t.mpAllSchemes}</option>
+            <option value="direct">{t.mpSchemeDirect}</option>
+            <option value="revenue_share">{t.mpSchemeRevenueShare}</option>
+            <option value="bidding">{t.mpSchemeBidding}</option>
+          </select>
+        </div>
+        <div>
+          <label htmlFor="filter-source" className={labelClass}>
+            {t.mpSourceLang}
+          </label>
+          <select
+            id="filter-source"
+            value={sourceLanguage}
+            onChange={(e) => setSourceLanguage(e.target.value)}
+            className={inputClass}
+          >
+            {languageOptions(t.allLanguages)}
+          </select>
+        </div>
+        <div>
+          <label htmlFor="filter-target" className={labelClass}>
+            {t.mpTargetLang}
+          </label>
+          <select
+            id="filter-target"
+            value={targetLanguage}
+            onChange={(e) => setTargetLanguage(e.target.value)}
+            className={inputClass}
+          >
+            {languageOptions(t.allLanguages)}
+          </select>
+        </div>
+      </div>
+
+      {needsLogin && (
+        <div className="mt-10 text-center">
+          <p className="font-display text-2xl font-bold text-navy">{t.mpLoginRequired}</p>
+          <Link href="/login?next=%2Fmarketplace" className={`mt-5 inline-block ${primaryButtonClass}`}>
+            {t.login}
+          </Link>
+        </div>
+      )}
+
+      {error && <ErrorBox message={error} onRetry={() => setReloadKey((k) => k + 1)} />}
+
+      {!needsLogin && !error && jobs === null && (
+        <p className="mt-12 text-center text-ink/60">{t.mpLoading}</p>
+      )}
+
+      {!needsLogin && !error && jobs !== null && jobs.length === 0 && (
+        <p className="mt-12 text-center text-ink/60">{t.mpEmpty}</p>
+      )}
+
+      {jobs !== null && jobs.length > 0 && (
+        <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {jobs.map((job) => (
+            <JobCard key={job.id} job={job} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

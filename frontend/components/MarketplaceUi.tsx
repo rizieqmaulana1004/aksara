@@ -1,0 +1,297 @@
+"use client";
+
+// Shared marketplace UI pieces: labels, badges, terms line, error mapping.
+// Style follows Fase 1 (navy/ember on paper, rounded cards, shadow-card).
+
+import Link from "next/link";
+import { ApiError } from "@/lib/api";
+import { useI18n, type Dict, type UiLanguage } from "@/lib/i18n";
+import type {
+  BidStatus,
+  ContractStatus,
+  JobStatus,
+  JobType,
+  MilestoneStatus,
+  Rating,
+  Scheme,
+  Terms,
+} from "@/lib/marketplace";
+
+export const inputClass =
+  "mt-1 w-full rounded-md border border-navy/25 bg-white px-3 py-2.5 text-ink focus:border-ember";
+export const labelClass = "block text-sm font-semibold text-navy";
+export const primaryButtonClass =
+  "rounded-full bg-ember px-5 py-2.5 font-semibold text-white hover:bg-ember-deep disabled:opacity-60";
+export const secondaryButtonClass =
+  "rounded-full border border-navy/30 bg-white px-5 py-2.5 font-semibold text-navy hover:border-ember hover:text-ember disabled:opacity-60";
+
+/** Localized language name for an ISO code, e.g. "ja" -> "Jepang"/"Japanese". */
+export function languageName(code: string, lang: UiLanguage): string {
+  try {
+    return (
+      new Intl.DisplayNames([lang === "id" ? "id-ID" : "en-US"], {
+        type: "language",
+      }).of(code) ?? code.toUpperCase()
+    );
+  } catch {
+    return code.toUpperCase();
+  }
+}
+
+export function typeLabel(t: Dict, type: JobType): string {
+  return type === "editor" ? t.mpTypeEditor : t.mpTypeTranslation;
+}
+
+export function schemeLabel(t: Dict, scheme: Scheme): string {
+  switch (scheme) {
+    case "direct":
+      return t.mpSchemeDirect;
+    case "revenue_share":
+      return t.mpSchemeRevenueShare;
+    case "bidding":
+      return t.mpSchemeBidding;
+  }
+}
+
+export function jobStatusLabel(t: Dict, status: JobStatus): string {
+  switch (status) {
+    case "open":
+      return t.mpStatusOpen;
+    case "filled":
+      return t.mpStatusFilled;
+    case "cancelled":
+      return t.mpStatusCancelled;
+  }
+}
+
+export function bidStatusLabel(t: Dict, status: BidStatus): string {
+  switch (status) {
+    case "pending":
+      return t.mpBidStatusPending;
+    case "accepted":
+      return t.mpBidStatusAccepted;
+    case "rejected":
+      return t.mpBidStatusRejected;
+    case "withdrawn":
+      return t.mpBidStatusWithdrawn;
+  }
+}
+
+export function contractStatusLabel(t: Dict, status: ContractStatus): string {
+  switch (status) {
+    case "active":
+      return t.ctStatusActive;
+    case "completed":
+      return t.ctStatusCompleted;
+    case "cancelled":
+      return t.ctStatusCancelled;
+    case "disputed":
+      return t.ctStatusDisputed;
+    case "payment_failed":
+      return t.ctStatusPaymentFailed;
+  }
+}
+
+export function milestoneStatusLabel(t: Dict, status: MilestoneStatus): string {
+  switch (status) {
+    case "delivered":
+      return t.ctMilestoneDelivered;
+    case "accepted":
+      return t.ctMilestoneAccepted;
+    case "rejected":
+      return t.ctMilestoneRejected;
+  }
+}
+
+type Tone = "green" | "navy" | "ember" | "red" | "muted";
+
+const TONE_CLASSES: Record<Tone, string> = {
+  green: "bg-emerald-100 text-emerald-800",
+  navy: "bg-navy/10 text-navy",
+  ember: "bg-ember/15 text-ember-deep",
+  red: "bg-red-100 text-red-800",
+  muted: "bg-ink/10 text-ink/60",
+};
+
+export function StatusBadge({ label, tone }: { label: string; tone: Tone }) {
+  return (
+    <span
+      className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-bold ${TONE_CLASSES[tone]}`}
+    >
+      {label}
+    </span>
+  );
+}
+
+export function jobStatusTone(status: JobStatus): Tone {
+  return status === "open" ? "green" : status === "filled" ? "navy" : "muted";
+}
+
+export function contractStatusTone(status: ContractStatus): Tone {
+  switch (status) {
+    case "active":
+      return "green";
+    case "completed":
+      return "navy";
+    case "disputed":
+    case "payment_failed":
+      return "red";
+    case "cancelled":
+      return "muted";
+  }
+}
+
+export function bidStatusTone(status: BidStatus): Tone {
+  switch (status) {
+    case "pending":
+      return "ember";
+    case "accepted":
+      return "green";
+    case "rejected":
+      return "red";
+    case "withdrawn":
+      return "muted";
+  }
+}
+
+export function milestoneStatusTone(status: MilestoneStatus): Tone {
+  switch (status) {
+    case "delivered":
+      return "ember";
+    case "accepted":
+      return "green";
+    case "rejected":
+      return "red";
+  }
+}
+
+/** "50 koin / 1.000 kata · 20% bagi hasil · 5 koin/bulan retainer" */
+export function termsText(t: Dict, terms: Terms): string {
+  const parts: string[] = [];
+  if (terms.pricePer1000Words !== null) {
+    parts.push(`${terms.pricePer1000Words} ${t.mpPer1000}`);
+  }
+  if (terms.revenueSharePercent !== null) {
+    parts.push(`${terms.revenueSharePercent}% ${t.mpRevenueShare}`);
+  }
+  if (terms.retainerCoinsPerMonth !== null && terms.retainerCoinsPerMonth > 0) {
+    parts.push(`${terms.retainerCoinsPerMonth} ${t.mpRetainerPerMonth}`);
+  }
+  return parts.join(" · ");
+}
+
+export function RatingText({ rating }: { rating: Rating }) {
+  const { t } = useI18n();
+  if (rating.count === 0) return <span>{t.mpNoRating}</span>;
+  return (
+    <span>
+      ★ {rating.average.toFixed(1)} ({rating.count} {t.mpReviews})
+    </span>
+  );
+}
+
+/** Server error code from an ApiError, or null for network/other failures. */
+export function errorCode(err: unknown): string | null {
+  if (err instanceof ApiError && typeof err.data.error === "string") {
+    return err.data.error;
+  }
+  return null;
+}
+
+/** Human-readable, localized message for a marketplace API failure. */
+export function marketplaceErrorMessage(t: Dict, err: unknown): string {
+  const code = errorCode(err);
+  if (code === null) {
+    // Network failure / timeout / abort — API unreachable.
+    return err instanceof ApiError ? t.errGeneric : t.errApiDown;
+  }
+  switch (code) {
+    case "capability_required":
+      return t.errCapabilityRequired;
+    case "insufficient_balance":
+      return t.errInsufficientBalance;
+    case "already_rated":
+      return t.errAlreadyRated;
+    case "not_found":
+    case "job_not_found":
+    case "contract_not_found":
+    case "bid_not_found":
+      return t.errNotFound;
+    case "novel_not_found":
+      return t.errNovelNotFound;
+    case "forbidden":
+    case "not_your_novel":
+    case "not_a_party":
+      return t.errForbidden;
+    case "unauthorized":
+    case "no_refresh_token":
+    case "invalid_token":
+      return t.errUnauthorized;
+    case "job_not_open":
+    case "job_closed":
+      return t.errJobNotOpen;
+    case "already_bid":
+    case "duplicate_bid":
+      return t.errAlreadyBid;
+    case "contract_not_active":
+      return t.errContractNotActive;
+    default:
+      if (code.startsWith("invalid") || code.startsWith("validation")) {
+        return `${t.errValidation} (${code})`;
+      }
+      return `${t.errGeneric} (${code})`;
+  }
+}
+
+export function LoginPrompt({ next }: { next: string }) {
+  const { t } = useI18n();
+  return (
+    <div className="mx-auto max-w-md py-16 text-center">
+      <p className="font-display text-2xl font-bold text-navy">{t.mpLoginRequired}</p>
+      <Link
+        href={`/login?next=${encodeURIComponent(next)}`}
+        className={`mt-5 inline-block ${primaryButtonClass}`}
+      >
+        {t.login}
+      </Link>
+      <p className="mt-4 text-sm text-ink/70">
+        {t.noAccount}{" "}
+        <Link
+          href={`/register?next=${encodeURIComponent(next)}`}
+          className="font-semibold text-ember hover:underline"
+        >
+          {t.register}
+        </Link>
+      </p>
+    </div>
+  );
+}
+
+export function ErrorBox({ message, onRetry }: { message: string; onRetry?: () => void }) {
+  const { t } = useI18n();
+  return (
+    <div role="alert" className="mt-6 rounded-xl bg-red-50 px-5 py-4 text-red-800 shadow-card">
+      <p>{message}</p>
+      {onRetry && (
+        <button
+          type="button"
+          onClick={onRetry}
+          className="mt-3 rounded-full bg-red-800 px-4 py-1.5 text-sm font-semibold text-white hover:bg-red-900"
+        >
+          {t.retry}
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function SuccessBox({ message }: { message: string }) {
+  return (
+    <p
+      role="status"
+      className="mt-6 rounded-xl bg-emerald-50 px-5 py-4 text-emerald-800 shadow-card"
+    >
+      {message}
+    </p>
+  );
+}

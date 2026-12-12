@@ -216,7 +216,7 @@ func (s *server) register(w http.ResponseWriter, r *http.Request) {
 	if body.PreferredLanguage == "" {
 		body.PreferredLanguage = "id"
 	}
-	// Admin is NEVER self-assignable; only reader/author may register.
+	// Admin/super_admin are NEVER self-assignable; only reader/author may register.
 	if body.Role != "reader" && body.Role != "author" {
 		writeError(w, http.StatusBadRequest, "invalid_role")
 		return

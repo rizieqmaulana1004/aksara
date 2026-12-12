@@ -1,4 +1,4 @@
-# Aksara Backend — Fase 1
+# Aksara Backend — Fase 1 + Fase 2
 
 Go (chi/v5) + PostgreSQL 16 API for the Aksara international serial-novel
 platform. Priorities: robustness, anti-scrape, anti-coin-farming.
@@ -26,8 +26,8 @@ fail fast; `PORT` (default 8080), `CORS_ALLOWED_ORIGINS` (comma-separated
 exact origins, default `http://localhost:3000`), `AUTO_MIGRATE`
 (true/false). See `.env.example` (placeholders only).
 
-Migrations live in `migrations/` (`000001_init`, `000002_seed`,
-`000003_coin`, each with a `.down.sql`) and are embedded in the binary;
+Migrations live in `migrations/` (`000001_init` … `000004_marketplace`,
+each with a `.down.sql`) and are embedded in the binary;
 applied versions are tracked in `schema_migrations`, each migration runs
 in its own transaction under an advisory lock. `cmd/migrate down` rolls
 back one migration. The seed is idempotent.
@@ -102,3 +102,13 @@ hashing is ~250 ms.
 Payment webhook / coin purchase (provider undecided), admin endpoints,
 library/reading-progress endpoints (tables exist), translator/editor
 marketplace, fanfic licensing, publisher/adaptation bridges (later phases).
+
+## Fase 2 marketplace
+
+Translator + editor marketplace in `internal/app/marketplace.go`
+(jobs, bids, contracts, escrow milestones, retainers, ratings,
+earnings) with multi-party unlock revenue splits in
+`internal/coins/split.go`. Canonical 8-role model: reader, author,
+editor, translator, voice_over, partner, admin, super_admin — see the
+root README for the full description, assumptions (10% platform fee
+constant, coins-only payments), and endpoint list.

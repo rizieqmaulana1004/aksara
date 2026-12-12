@@ -45,6 +45,12 @@ export function Header() {
           <Link href="/#updated" className="hidden hover:text-ember-bright sm:inline">
             {t.navUpdated}
           </Link>
+          <Link href="/marketplace" className="hover:text-ember-bright">
+            {t.navMarketplace}
+          </Link>
+          <Link href="/contracts" className="hover:text-ember-bright">
+            {t.navContracts}
+          </Link>
         </nav>
 
         <div className="ml-auto flex flex-wrap items-center gap-3">
