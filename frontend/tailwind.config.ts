@@ -1,9 +1,11 @@
 import type { Config } from "tailwindcss";
 
-// Aksara design tokens — deep navy + flat ice blue on warm paper.
-// No gradients: every accent surface is a solid color (Maulana, 2026-12-13).
+// Aksara design tokens — light mode: white + ice blue only;
+// dark mode: dark blue background + ice blue accent (Maulana, 2026-12-13).
+// No gradients: every accent surface is a solid color.
 // Typography identity from the original mockup (Fraunces + Overpass).
 const config: Config = {
+  darkMode: "class",
   content: ["./app/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}", "./lib/**/*.{ts,tsx}"],
   theme: {
     extend: {
@@ -21,8 +23,8 @@ const config: Config = {
           deep: "#0369A1",
           soft: "#E0F2FE",
         },
-        paper: { DEFAULT: "#FAF5EC", warm: "#F3EAD9", card: "#FFFDF8" },
-        ink: { DEFAULT: "#1C2333", soft: "#46506B" },
+        paper: { DEFAULT: "#FFFFFF", warm: "#EFF9FF", card: "#FFFFFF" },
+        ink: { DEFAULT: "#0A2547", soft: "#3D5A78" },
       },
       fontFamily: {
         // next/font variables set in app/layout.tsx; stacks as fallback.

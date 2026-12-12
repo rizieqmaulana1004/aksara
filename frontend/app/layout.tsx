@@ -37,11 +37,26 @@ export const metadata: Metadata = {
   title: "Aksara — Serial Novels, Worldwide",
   description:
     "Aksara is an international serial-novel publishing ecosystem for readers and writers in multiple languages.",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#030f26" },
+  ],
 };
+
+// Runs before first paint: apply the saved theme (or the OS preference)
+// so there is no flash of the wrong mode. Keep in sync with ThemeToggle.
+const themeInitScript = `(function(){try{var t=localStorage.getItem("aksara-theme");if(t==="dark"||(!t&&window.matchMedia("(prefers-color-scheme: dark)").matches)){document.documentElement.classList.add("dark");}}catch(e){}})();`;
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="id" className={`${display.variable} ${body.variable} ${reader.variable}`}>
+    <html
+      lang="id"
+      suppressHydrationWarning
+      className={`${display.variable} ${body.variable} ${reader.variable}`}
+    >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
       <body className="flex min-h-screen flex-col">
         <I18nProvider>
           <AuthProvider>

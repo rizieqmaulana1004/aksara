@@ -93,7 +93,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
       <div className="mx-auto max-w-2xl py-14" aria-label={t.mpLoading}>
         <div aria-hidden="true" className="aks-skeleton h-10 w-2/3" />
         <div aria-hidden="true" className="aks-skeleton mt-5 h-48" />
-        <p className="mt-6 text-center font-semibold text-ink/60">{t.mpLoading}</p>
+        <p className="mt-6 text-center font-semibold text-ink/60 dark:text-white/60">{t.mpLoading}</p>
       </div>
     );
   }
@@ -104,7 +104,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
     return (
       <div className="py-16 text-center">
         <p className="aks-section-title">{t.ctNotFound}</p>
-        <Link href="/contracts" className="mt-4 inline-block font-semibold text-ice-deep hover:underline">
+        <Link href="/contracts" className="mt-4 inline-block font-semibold text-ice-deep dark:text-ice-bright hover:underline">
           {t.ctBackToContracts}
         </Link>
       </div>
@@ -235,11 +235,11 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
 
   return (
     <div className="animate-fade-up py-8 sm:py-10">
-      <Link href="/contracts" className="text-sm font-semibold text-ice-deep hover:underline">
+      <Link href="/contracts" className="text-sm font-semibold text-ice-deep dark:text-ice-bright hover:underline">
         ← {t.ctBackToContracts}
       </Link>
 
-      <section className="mt-4 relative overflow-hidden rounded-4xl bg-navy-deeper p-6 text-white shadow-lift sm:p-8">
+      <section className="mt-4 relative overflow-hidden rounded-4xl bg-white ring-1 ring-ice-deep/15 dark:bg-navy-deeper dark:ring-white/10 p-6 text-ink dark:text-white shadow-lift sm:p-8">
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge label={typeLabel(t, contract.type)} tone="ice" />
           <StatusBadge label={schemeLabel(t, contract.scheme)} tone="ice" />
@@ -249,17 +249,17 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
           />
         </div>
         <h1 className="mt-3 font-display text-4xl font-black leading-[1.08] tracking-tight text-balance sm:text-5xl">
-          <Link href={`/novel/${contract.novel.slug}`} className="hover:text-ice-bright">
+          <Link href={`/novel/${contract.novel.slug}`} className="hover:text-ice-deep dark:hover:text-ice-bright">
             {contract.novel.title}
           </Link>
         </h1>
-        <p className="mt-2 text-white/85">
+        <p className="mt-2 text-ink/85 dark:text-white/85">
           {languageName(contract.sourceLanguage, lang)}
           {contract.targetLanguage ? ` → ${languageName(contract.targetLanguage, lang)}` : ""} ·{" "}
           {contract.chaptersCount} {t.chapters} · {t.ctProgress}: {acceptedCount}/
           {contract.chaptersCount}
         </p>
-        <p className="mt-2 text-sm text-white/75">
+        <p className="mt-2 text-sm text-ink/75 dark:text-white/75">
           {t.mpWriter}: {contract.writer.displayName} ·{" "}
           {contract.type === "editor" ? t.mpTypeEditor : t.mpTranslator}:{" "}
           {contract.worker.displayName}
@@ -270,7 +270,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
             {t.ctTranslatedNovel}:{" "}
             <Link
               href={`/novel/${contract.translatedNovel.slug}`}
-              className="font-semibold text-ice-bright hover:underline"
+              className="font-semibold text-ice-deep dark:text-ice-bright hover:underline"
             >
               {contract.translatedNovel.title}
             </Link>
@@ -283,28 +283,28 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
 
       <div className="mt-6 grid gap-4 lg:grid-cols-2">
         <section className="aks-card p-6 sm:p-7">
-          <h2 className="font-display text-[22px] font-bold tracking-tight text-navy">{t.ctTerms}</h2>
-          {terms && <p className="mt-2 text-lg font-bold text-ice-deep">{terms}</p>}
-          <dl className="mt-3 space-y-1.5 text-sm text-ink/80">
+          <h2 className="font-display text-[22px] font-bold tracking-tight text-navy dark:text-white">{t.ctTerms}</h2>
+          {terms && <p className="mt-2 text-lg font-bold text-ice-deep dark:text-ice-bright">{terms}</p>}
+          <dl className="mt-3 space-y-1.5 text-sm text-ink/80 dark:text-white/80">
             <div className="flex justify-between">
               <dt>{t.mpScheme}</dt>
-              <dd className="font-semibold text-navy">{schemeLabel(t, contract.scheme)}</dd>
+              <dd className="font-semibold text-navy dark:text-white">{schemeLabel(t, contract.scheme)}</dd>
             </div>
             <div className="flex justify-between">
               <dt>{t.ctPlatformFee}</dt>
-              <dd className="font-semibold text-navy">{contract.platformFeePercent}%</dd>
+              <dd className="font-semibold text-navy dark:text-white">{contract.platformFeePercent}%</dd>
             </div>
             <div className="flex justify-between">
               <dt>{t.mpChaptersCount}</dt>
-              <dd className="font-semibold text-navy">{contract.chaptersCount}</dd>
+              <dd className="font-semibold text-navy dark:text-white">{contract.chaptersCount}</dd>
             </div>
           </dl>
         </section>
 
         <section className="aks-card p-6 sm:p-7">
-          <h2 className="font-display text-[22px] font-bold tracking-tight text-navy">Escrow</h2>
+          <h2 className="font-display text-[22px] font-bold tracking-tight text-navy dark:text-white">Escrow</h2>
           <div
-            className="mt-3 h-2.5 overflow-hidden rounded-full bg-navy/10"
+            className="mt-3 h-2.5 overflow-hidden rounded-full bg-ice-soft dark:bg-white/10"
             role="progressbar"
             aria-valuenow={releasedPercent}
             aria-valuemin={0}
@@ -315,26 +315,26 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
           </div>
           <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
             <div>
-              <dt className="text-ink/60">{t.ctEscrowTotal}</dt>
-              <dd className="font-display text-[22px] font-bold tracking-tight text-navy">
+              <dt className="text-ink/60 dark:text-white/60">{t.ctEscrowTotal}</dt>
+              <dd className="font-display text-[22px] font-bold tracking-tight text-navy dark:text-white">
                 {formatCount(contract.escrow.total, lang)} {t.coins}
               </dd>
             </div>
             <div>
-              <dt className="text-ink/60">{t.ctEscrowHeld}</dt>
-              <dd className="font-display text-[22px] font-bold tracking-tight text-navy">
+              <dt className="text-ink/60 dark:text-white/60">{t.ctEscrowHeld}</dt>
+              <dd className="font-display text-[22px] font-bold tracking-tight text-navy dark:text-white">
                 {formatCount(contract.escrow.held, lang)} {t.coins}
               </dd>
             </div>
             <div>
-              <dt className="text-ink/60">{t.ctEscrowReleased}</dt>
-              <dd className="font-display text-xl font-bold text-emerald-700">
+              <dt className="text-ink/60 dark:text-white/60">{t.ctEscrowReleased}</dt>
+              <dd className="font-display text-xl font-bold text-emerald-700 dark:text-emerald-300">
                 {formatCount(contract.escrow.released, lang)} {t.coins}
               </dd>
             </div>
             <div>
-              <dt className="text-ink/60">{t.ctEscrowRefunded}</dt>
-              <dd className="font-display text-xl font-bold text-ink/70">
+              <dt className="text-ink/60 dark:text-white/60">{t.ctEscrowRefunded}</dt>
+              <dd className="font-display text-xl font-bold text-ink/70 dark:text-white/70">
                 {formatCount(contract.escrow.refunded, lang)} {t.coins}
               </dd>
             </div>
@@ -343,26 +343,26 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
       </div>
 
       <section className="mt-6 aks-card p-6 sm:p-7">
-        <h2 className="font-display text-[22px] font-bold tracking-tight text-navy">
+        <h2 className="font-display text-[22px] font-bold tracking-tight text-navy dark:text-white">
           {t.ctMilestones} ({milestones.length})
         </h2>
         {milestones.length === 0 ? (
-          <p className="mt-3 text-ink/60">{t.ctNoMilestones}</p>
+          <p className="mt-3 text-ink/60 dark:text-white/60">{t.ctNoMilestones}</p>
         ) : (
           <ul className="mt-4 space-y-3">
             {milestones.map((milestone) => (
               <li
                 key={milestone.id}
-                className="flex flex-wrap items-center gap-3 rounded-2xl border border-navy/10 bg-paper/70 p-4"
+                className="flex flex-wrap items-center gap-3 rounded-2xl border border-ice-deep/15 dark:border-white/10 bg-ice-soft/50 dark:bg-navy-deeper/50 p-4"
               >
-                <p className="font-display text-lg font-bold text-navy">
+                <p className="font-display text-lg font-bold text-navy dark:text-white">
                   {t.chapter} {milestone.chapterNumber}
                 </p>
                 <StatusBadge
                   label={milestoneStatusLabel(t, milestone.status)}
                   tone={milestoneStatusTone(milestone.status)}
                 />
-                <span className="text-sm text-ink/65">
+                <span className="text-sm text-ink/65 dark:text-white/65">
                   {formatCount(milestone.wordCount, lang)} {t.words} ·{" "}
                   {formatCount(milestone.amountCoins, lang)} {t.coins}
                   {milestone.deliveredAt
@@ -383,7 +383,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
                       type="button"
                       onClick={() => onMilestone(milestone, "reject")}
                       disabled={busy !== null}
-                      className="inline-flex items-center justify-center rounded-full bg-paper-card px-4 py-1.5 text-sm font-bold text-red-700 ring-1 ring-red-300 transition hover:bg-red-50 active:scale-[0.98] disabled:opacity-60"
+                      className="inline-flex items-center justify-center rounded-full bg-white dark:bg-navy-deep px-4 py-1.5 text-sm font-bold text-red-700 dark:text-red-300 ring-1 ring-red-300 dark:ring-red-400/40 transition hover:bg-red-50 dark:hover:bg-red-500/10 active:scale-[0.98] disabled:opacity-60"
                     >
                       {t.ctRejectMilestone}
                     </button>
@@ -397,7 +397,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
 
       {isWorker && isActive && contract.type === "translation" && (
         <section className="mt-6 aks-card p-6 sm:p-7">
-          <h2 className="font-display text-[22px] font-bold tracking-tight text-navy">{t.ctDeliverTitle}</h2>
+          <h2 className="font-display text-[22px] font-bold tracking-tight text-navy dark:text-white">{t.ctDeliverTitle}</h2>
           <form onSubmit={onDeliver} className="mt-4 space-y-4" noValidate>
             <div className="grid gap-4 sm:grid-cols-[10rem_1fr]">
               <div>
@@ -477,7 +477,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
                 type="button"
                 onClick={onCancel}
                 disabled={busy !== null}
-                className="inline-flex items-center justify-center rounded-full bg-paper-card px-5 py-2.5 font-bold text-red-700 ring-1 ring-red-300 transition hover:bg-red-50 active:scale-[0.98] disabled:opacity-60"
+                className="inline-flex items-center justify-center rounded-full bg-white dark:bg-navy-deep px-5 py-2.5 font-bold text-red-700 dark:text-red-300 ring-1 ring-red-300 dark:ring-red-400/40 transition hover:bg-red-50 dark:hover:bg-red-500/10 active:scale-[0.98] disabled:opacity-60"
               >
                 {busy === "cancel" ? t.submitting : t.ctCancelContract}
               </button>
@@ -486,7 +486,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
               type="button"
               onClick={onDispute}
               disabled={busy !== null}
-              className="inline-flex items-center justify-center rounded-full bg-paper-card px-5 py-2.5 font-bold text-red-700 ring-1 ring-red-300 transition hover:bg-red-50 active:scale-[0.98] disabled:opacity-60"
+              className="inline-flex items-center justify-center rounded-full bg-white dark:bg-navy-deep px-5 py-2.5 font-bold text-red-700 dark:text-red-300 ring-1 ring-red-300 dark:ring-red-400/40 transition hover:bg-red-50 dark:hover:bg-red-500/10 active:scale-[0.98] disabled:opacity-60"
             >
               {busy === "dispute" ? t.submitting : t.ctDispute}
             </button>
@@ -496,20 +496,20 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
 
       {contract.myRating ? (
         <section className="mt-6 aks-card p-6 sm:p-7">
-          <h2 className="font-display text-[22px] font-bold tracking-tight text-navy">{t.ctYourRating}</h2>
+          <h2 className="font-display text-[22px] font-bold tracking-tight text-navy dark:text-white">{t.ctYourRating}</h2>
           <p className="mt-2 text-2xl text-ice" aria-label={`${contract.myRating.stars}/5`}>
             {"★".repeat(contract.myRating.stars)}
-            <span className="text-ink/25">{"★".repeat(5 - contract.myRating.stars)}</span>
+            <span className="text-ink/25 dark:text-white/25">{"★".repeat(5 - contract.myRating.stars)}</span>
           </p>
           {contract.myRating.comment && (
-            <p className="mt-2 whitespace-pre-wrap text-ink/85">{contract.myRating.comment}</p>
+            <p className="mt-2 whitespace-pre-wrap text-ink/85 dark:text-white/85">{contract.myRating.comment}</p>
           )}
         </section>
       ) : (
         contract.status === "completed" &&
         (isWriter || isWorker) && (
           <section className="mt-6 aks-card p-6 sm:p-7">
-            <h2 className="font-display text-[22px] font-bold tracking-tight text-navy">{t.ctRateTitle}</h2>
+            <h2 className="font-display text-[22px] font-bold tracking-tight text-navy dark:text-white">{t.ctRateTitle}</h2>
             <form onSubmit={onRate} className="mt-4 max-w-lg space-y-4">
               <div role="radiogroup" aria-label={t.ctRateTitle} className="flex gap-1">
                 {[1, 2, 3, 4, 5].map((value) => (
@@ -521,7 +521,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
                     aria-label={`${value}/5`}
                     onClick={() => setStars(value)}
                     className={`text-3xl leading-none ${
-                      value <= stars ? "text-ice" : "text-ink/25 hover:text-ice/60"
+                      value <= stars ? "text-ice" : "text-ink/25 dark:text-white/25 hover:text-ice/60"
                     }`}
                   >
                     ★

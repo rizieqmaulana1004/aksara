@@ -48,7 +48,7 @@ export function NovelCover({
         >
           <span
             aria-hidden="true"
-            className="select-none font-display text-6xl font-black text-white/25"
+            className="select-none font-display text-6xl font-black text-white/25 dark:text-white/25"
           >
             {initial}
           </span>

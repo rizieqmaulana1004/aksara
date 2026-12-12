@@ -295,7 +295,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
       ) : (
         <span />
       )}
-      <Link href={`/novel/${slug}`} className="rounded-full px-3 py-2 text-sm font-extrabold text-ice-deep transition hover:bg-ice-soft">
+      <Link href={`/novel/${slug}`} className="rounded-full px-3 py-2 text-sm font-extrabold text-ice-deep dark:text-ice-bright transition hover:bg-ice-soft dark:hover:bg-ice/15">
         {t.backToNovel}
       </Link>
       {next ? (
@@ -316,10 +316,10 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
       <div className="mx-auto max-w-md py-20 text-center">
         <div aria-hidden="true" className="aks-skeleton mx-auto h-3 w-40" />
         <div aria-hidden="true" className="aks-skeleton mx-auto mt-4 h-3 w-64" />
-        <p className="mt-6 font-semibold text-ink/65">{t.loadingChapter}</p>
+        <p className="mt-6 font-semibold text-ink/65 dark:text-white/65">{t.loadingChapter}</p>
         {!authLoading && !user && (
           <>
-            <p className="mt-2 text-ink/70">{t.loginRequired}</p>
+            <p className="mt-2 text-ink/70 dark:text-white/70">{t.loginRequired}</p>
             <Link
               href={`/login?next=${encodeURIComponent(returnPath)}`}
               className="aks-btn-primary mt-5"
@@ -337,7 +337,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
       <div className="mx-auto max-w-md py-20 text-center">
         <div aria-hidden="true" className="aks-skeleton mx-auto h-3 w-40" />
         <div aria-hidden="true" className="aks-skeleton mx-auto mt-4 h-3 w-64" />
-        <p className="mt-6 font-semibold text-ink/65">{t.loadingChapter}</p>
+        <p className="mt-6 font-semibold text-ink/65 dark:text-white/65">{t.loadingChapter}</p>
       </div>
     );
   }
@@ -345,8 +345,8 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
   if (state.kind === "error") {
     return (
       <div className="aks-card mx-auto my-16 max-w-lg px-6 py-14 text-center">
-        <p aria-hidden="true" className="font-display text-5xl text-navy/20">❦</p>
-        <p role="alert" className="mt-4 font-semibold text-ink/80">{t.readerError}</p>
+        <p aria-hidden="true" className="font-display text-5xl text-navy/20 dark:text-white/20">❦</p>
+        <p role="alert" className="mt-4 font-semibold text-ink/80 dark:text-white/80">{t.readerError}</p>
         <button
           type="button"
           onClick={() => void loadContent()}
@@ -363,22 +363,22 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     return (
       <div className="mx-auto max-w-xl py-14">
         {state.mock && (
-          <p role="status" className="mb-5 rounded-2xl border border-ice/30 bg-ice-soft px-4 py-2.5 text-sm font-semibold text-ice-deep">
+          <p role="status" className="mb-5 rounded-2xl border border-ice/30 bg-ice-soft dark:bg-ice/15 px-4 py-2.5 text-sm font-semibold text-ice-deep dark:text-ice-bright">
             {t.mockNotice}
           </p>
         )}
-        <div className="relative overflow-hidden rounded-4xl bg-navy-deeper p-8 text-center text-white shadow-lift sm:p-10">
-          <p aria-hidden="true" className="relative mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-white/10 text-3xl ring-1 ring-white/25">🔒</p>
+        <div className="relative overflow-hidden rounded-4xl bg-white ring-1 ring-ice-deep/15 dark:bg-navy-deeper dark:ring-white/10 p-8 text-center text-ink dark:text-white shadow-lift sm:p-10">
+          <p aria-hidden="true" className="relative mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-ice-soft dark:bg-white/10 text-3xl ring-1 ring-ice-deep/20 dark:ring-white/25">🔒</p>
           <h1 className="relative mt-4 font-display text-3xl font-black">{t.chapterLockedTitle}</h1>
-          <p className="relative mt-2 leading-relaxed text-white/80">{t.chapterLockedBody}</p>
+          <p className="relative mt-2 leading-relaxed text-ink/80 dark:text-white/80">{t.chapterLockedBody}</p>
           <p className="relative mt-6 text-lg">
-            {t.unlockFor} <strong className="font-display text-2xl font-black text-ice-bright">{state.cost} {t.coins}</strong>
+            {t.unlockFor} <strong className="font-display text-2xl font-black text-ice-deep dark:text-ice-bright">{state.cost} {t.coins}</strong>
           </p>
-          <p className="relative mt-1 font-semibold text-white/80">
+          <p className="relative mt-1 font-semibold text-ink/80 dark:text-white/80">
             {t.yourBalance}: {balance ?? "–"} {t.coins}
           </p>
           {actionMsg && (
-            <p role="alert" className="relative mt-4 rounded-2xl bg-white/10 px-4 py-2.5 text-sm font-semibold text-ice-bright ring-1 ring-white/15">
+            <p role="alert" className="relative mt-4 rounded-2xl bg-ice-soft dark:bg-white/10 px-4 py-2.5 text-sm font-semibold text-ice-deep dark:text-ice-bright ring-1 ring-ice-deep/20 dark:ring-white/15">
               {actionMsg}
             </p>
           )}
@@ -395,12 +395,12 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
               type="button"
               onClick={() => void onCheckIn()}
               disabled={checkingIn}
-              className="inline-flex items-center justify-center rounded-full bg-white/10 px-6 py-2.5 font-bold ring-1 ring-white/40 transition hover:bg-white/20 active:scale-[0.98] disabled:opacity-60"
+              className="inline-flex items-center justify-center rounded-full bg-ice-soft dark:bg-white/10 px-6 py-2.5 font-bold ring-1 ring-ice-deep/20 dark:ring-white/40 transition hover:bg-ice/25 dark:hover:bg-white/20 active:scale-[0.98] disabled:opacity-60"
             >
               {checkingIn ? t.submitting : t.checkIn}
             </button>
           </div>
-          <p className="relative mt-5 text-xs font-semibold text-white/60">{t.checkInHint}</p>
+          <p className="relative mt-5 text-xs font-semibold text-ink/60 dark:text-white/60">{t.checkInHint}</p>
         </div>
         {nav}
       </div>
@@ -411,20 +411,20 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
   return (
     <article className="animate-fade-up mx-auto max-w-2xl py-10 sm:py-14">
       {state.mock && (
-        <p role="status" className="mb-5 rounded-2xl border border-ice/30 bg-ice-soft px-4 py-2.5 text-sm font-semibold text-ice-deep">
+        <p role="status" className="mb-5 rounded-2xl border border-ice/30 bg-ice-soft dark:bg-ice/15 px-4 py-2.5 text-sm font-semibold text-ice-deep dark:text-ice-bright">
           {t.mockNotice}
         </p>
       )}
-      <p className="text-center text-[11px] font-extrabold uppercase tracking-[0.24em] text-ice-deep">
+      <p className="text-center text-[11px] font-extrabold uppercase tracking-[0.24em] text-ice-deep dark:text-ice-bright">
         <Link href={`/novel/${content.novel.slug}`} className="hover:underline">
           {content.novel.title}
         </Link>
       </p>
-      <h1 className="mt-3 text-center font-display text-4xl font-black leading-[1.12] tracking-tight text-navy text-balance sm:text-[2.75rem]">
+      <h1 className="mt-3 text-center font-display text-4xl font-black leading-[1.12] tracking-tight text-navy dark:text-white text-balance sm:text-[2.75rem]">
         {t.chapter} {content.chapter.number} — {content.chapter.title}
       </h1>
       <div
-        className="mx-auto mt-7 h-1.5 max-w-sm overflow-hidden rounded-full bg-navy/10"
+        className="mx-auto mt-7 h-1.5 max-w-sm overflow-hidden rounded-full bg-ice-soft dark:bg-white/10"
         role="progressbar"
         aria-valuenow={scrollPercent}
         aria-valuemin={0}
@@ -434,7 +434,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
         <div className="h-full rounded-full bg-ice transition-all" style={{ width: `${scrollPercent}%` }} />
       </div>
 
-      <div className="mt-10 space-y-6 font-reader text-[19px] leading-[1.9] text-ink/92 sm:text-xl sm:leading-[1.95]">
+      <div className="mt-10 space-y-6 font-reader text-[19px] leading-[1.9] text-ink/92 dark:text-white/92 sm:text-xl sm:leading-[1.95]">
         {content.chunks.map((chunk, i) =>
           chunk
             .split(/\n{2,}/)
@@ -449,9 +449,9 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
 
       <div className="aks-card mt-14 p-6 text-center sm:p-8">
         <p aria-hidden="true" className="font-display text-2xl text-ice">❦</p>
-        <p className="mt-2 text-sm font-semibold text-ink/65">{t.finishHint}</p>
+        <p className="mt-2 text-sm font-semibold text-ink/65 dark:text-white/65">{t.finishHint}</p>
         {rewardMsg && (
-          <p role="status" className="mt-3 font-extrabold text-ice-deep">{rewardMsg}</p>
+          <p role="status" className="mt-3 font-extrabold text-ice-deep dark:text-ice-bright">{rewardMsg}</p>
         )}
         <button
           type="button"

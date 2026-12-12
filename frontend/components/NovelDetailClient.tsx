@@ -14,26 +14,26 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
       {detail.source === "mock" && (
         <p
           role="status"
-          className="mb-5 rounded-2xl border border-ice/30 bg-ice-soft px-4 py-2.5 text-sm font-semibold text-ice-deep"
+          className="mb-5 rounded-2xl border border-ice/30 bg-ice-soft dark:bg-ice/15 px-4 py-2.5 text-sm font-semibold text-ice-deep dark:text-ice-bright"
         >
           {t.mockNotice}
         </p>
       )}
 
       {/* Header band: blurred cover backdrop, cover + meta on top */}
-      <section className="relative overflow-hidden rounded-4xl bg-navy-deeper text-white shadow-lift">
+      <section className="relative overflow-hidden rounded-4xl bg-white ring-1 ring-ice-deep/15 dark:bg-navy-deeper dark:ring-white/10 text-ink dark:text-white shadow-lift">
         {novel.coverUrl && (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={novel.coverUrl}
             alt=""
             aria-hidden="true"
-            className="absolute inset-0 h-full w-full scale-110 object-cover opacity-40 blur-md"
+            className="absolute inset-0 h-full w-full scale-110 object-cover opacity-0 blur-md dark:opacity-40"
           />
         )}
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-navy-deeper/80"
+          className="absolute inset-0 bg-white dark:bg-navy-deeper/80"
         />
         <div
           aria-hidden="true"
@@ -49,18 +49,18 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
             />
           </div>
           <div className="min-w-0">
-            <p className="flex flex-wrap items-center gap-2 text-[11px] font-extrabold uppercase tracking-[0.22em] text-ice-bright">
-              <span className="rounded-full bg-white/10 px-2.5 py-1 ring-1 ring-white/25">
+            <p className="flex flex-wrap items-center gap-2 text-[11px] font-extrabold uppercase tracking-[0.22em] text-ice-deep dark:text-ice-bright">
+              <span className="rounded-full bg-ice-soft dark:bg-white/10 px-2.5 py-1 ring-1 ring-ice-deep/20 dark:ring-white/25">
                 {genreLabel(t, novel.genre)}
               </span>
-              <span className="rounded-full bg-white/10 px-2.5 py-1 ring-1 ring-white/25">
+              <span className="rounded-full bg-ice-soft dark:bg-white/10 px-2.5 py-1 ring-1 ring-ice-deep/20 dark:ring-white/25">
                 {novel.language.toUpperCase()}
               </span>
               <span
                 className={`rounded-full px-2.5 py-1 ring-1 ${
                   novel.status === "completed"
-                    ? "bg-ice/20 text-ice-bright ring-ice/50"
-                    : "bg-emerald-400/15 text-emerald-300 ring-emerald-300/40"
+                    ? "bg-ice/20 text-ice-deep dark:text-ice-bright ring-1 ring-ice/50"
+                    : "bg-emerald-400/15 text-emerald-700 dark:text-emerald-300 ring-1 ring-emerald-300/40"
                 }`}
               >
                 {novel.status === "completed" ? t.completed : t.ongoing}
@@ -69,24 +69,24 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
             <h1 className="mt-4 font-display text-4xl font-black leading-[1.05] tracking-tight text-balance sm:text-5xl">
               {novel.title}
             </h1>
-            <p className="mt-3 text-white/80">
+            <p className="mt-3 text-ink/80 dark:text-white/80">
               {t.by}{" "}
-              <span className="font-display text-lg font-bold italic text-white">
+              <span className="font-display text-lg font-bold italic text-ink dark:text-white">
                 {novel.author.displayName}
               </span>
             </p>
 
             <dl className="mt-6 flex flex-wrap gap-x-8 gap-y-3">
               <div>
-                <dt className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-white/55">
+                <dt className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-ink/55 dark:text-white/55">
                   ★
                 </dt>
-                <dd className="font-display text-2xl font-black text-ice-bright">
+                <dd className="font-display text-2xl font-black text-ice-deep dark:text-ice-bright">
                   {novel.ratingAvg.toFixed(1)}
                 </dd>
               </div>
               <div>
-                <dt className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-white/55">
+                <dt className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-ink/55 dark:text-white/55">
                   {t.reads}
                 </dt>
                 <dd className="font-display text-2xl font-black">
@@ -94,19 +94,19 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                 </dd>
               </div>
               <div>
-                <dt className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-white/55">
+                <dt className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-ink/55 dark:text-white/55">
                   {t.chapters}
                 </dt>
                 <dd className="font-display text-2xl font-black">{novel.totalChapters}</dd>
               </div>
               {novel.latestChapterNumber !== null && (
                 <div>
-                  <dt className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-white/55">
+                  <dt className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-ink/55 dark:text-white/55">
                     {t.chapter} {novel.latestChapterNumber}
                   </dt>
-                  <dd className="max-w-[14rem] truncate pt-1 font-semibold text-white/90">
+                  <dd className="max-w-[14rem] truncate pt-1 font-semibold text-ink/90 dark:text-white/90">
                     {novel.latestChapterTitle ?? ""}
-                    <span className="block text-xs font-semibold text-white/60">
+                    <span className="block text-xs font-semibold text-ink/60 dark:text-white/60">
                       {relativeTime(novel.latestChapterPublishedAt ?? novel.updatedAt, lang)}
                     </span>
                   </dd>
@@ -133,7 +133,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
           aria-hidden="true"
           className="mt-3 block h-1 w-14 rounded-full bg-ice"
         />
-        <p className="mt-4 font-reader text-[19px] leading-[1.85] text-ink/90">{novel.synopsis}</p>
+        <p className="mt-4 font-reader text-[19px] leading-[1.85] text-ink/90 dark:text-white/90">{novel.synopsis}</p>
       </section>
 
       {/* Chapter list */}
@@ -142,53 +142,53 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
           <h2 className="aks-section-title">{t.chapterList}</h2>
           <span
             aria-hidden="true"
-            className="mb-2 hidden h-px flex-1 bg-navy/15 sm:block"
+            className="mb-2 hidden h-px flex-1 bg-ice-soft dark:bg-white/15 sm:block"
           />
-          <span className="mb-1 text-sm font-bold text-ink/50">
+          <span className="mb-1 text-sm font-bold text-ink/50 dark:text-white/50">
             {chapters.length} {t.chapters}
           </span>
         </div>
         {chapters.length === 0 ? (
           <div className="aks-card mt-6 px-6 py-14 text-center">
-            <p aria-hidden="true" className="font-display text-4xl text-navy/25">
+            <p aria-hidden="true" className="font-display text-4xl text-navy/25 dark:text-white/25">
               ❦
             </p>
-            <p className="mt-2 font-semibold text-ink/60">{t.emptyFeed}</p>
+            <p className="mt-2 font-semibold text-ink/60 dark:text-white/60">{t.emptyFeed}</p>
           </div>
         ) : (
-          <ul className="aks-card mt-6 divide-y divide-navy/10 overflow-hidden !rounded-3xl">
+          <ul className="aks-card mt-6 divide-y divide-ice-deep/15 dark:divide-white/10 overflow-hidden !rounded-3xl">
             {chapters.map((chapter) => (
               <li key={chapter.id}>
                 <Link
                   href={`/novel/${novel.slug}/chapter/${chapter.number}`}
-                  className="group flex items-center gap-x-4 gap-y-1 px-5 py-4 transition hover:bg-ice-soft/60"
+                  className="group flex items-center gap-x-4 gap-y-1 px-5 py-4 transition hover:bg-ice-soft/60 dark:hover:bg-ice/10"
                 >
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-navy/10 font-display text-sm font-black text-navy transition group-hover:bg-navy group-hover:text-white">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ice-soft dark:bg-white/10 font-display text-sm font-black text-navy dark:text-white transition group-hover:bg-navy group-hover:text-white dark:group-hover:bg-ice dark:group-hover:text-navy-deeper">
                     {chapter.number}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-display text-[17px] font-bold text-navy transition group-hover:text-ice-deep">
+                    <span className="block truncate font-display text-[17px] font-bold text-navy dark:text-white transition group-hover:text-ice-deep dark:group-hover:text-ice-bright">
                       {chapter.title}
                     </span>
-                    <span className="block text-xs font-semibold text-ink/50">
+                    <span className="block text-xs font-semibold text-ink/50 dark:text-white/50">
                       {t.chapter} {chapter.number}
                       {chapter.wordCount > 0 &&
                         ` · ${formatCount(chapter.wordCount, lang)} ${t.words}`}
                     </span>
                   </span>
                   {chapter.isLocked ? (
-                    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-navy px-3 py-1 text-xs font-extrabold text-ice-bright shadow-card">
+                    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-ice-soft px-3 py-1 text-xs font-extrabold text-ice-deep shadow-card ring-1 ring-ice/40 dark:bg-navy dark:text-ice-bright dark:ring-ice/30">
                       <span aria-hidden="true">🔒</span> {t.locked} · {chapter.unlockCostCoins}{" "}
                       {t.coins}
                     </span>
                   ) : (
-                    <span className="shrink-0 rounded-full bg-emerald-100 px-3 py-1 text-xs font-extrabold text-emerald-800">
+                    <span className="shrink-0 rounded-full bg-emerald-100 dark:bg-emerald-500/15 px-3 py-1 text-xs font-extrabold text-emerald-800 dark:text-emerald-200">
                       {t.free}
                     </span>
                   )}
                   <span
                     aria-hidden="true"
-                    className="shrink-0 font-bold text-navy/30 transition group-hover:translate-x-0.5 group-hover:text-ice"
+                    className="shrink-0 font-bold text-navy/30 dark:text-white/30 transition group-hover:translate-x-0.5 group-hover:text-ice"
                   >
                     →
                   </span>
@@ -206,11 +206,11 @@ export function NovelNotFound() {
   const { t } = useI18n();
   return (
     <div className="aks-card mx-auto my-16 max-w-lg px-6 py-16 text-center">
-      <p aria-hidden="true" className="font-display text-6xl font-black text-navy/15">
+      <p aria-hidden="true" className="font-display text-6xl font-black text-navy/15 dark:text-white/15">
         ❦
       </p>
-      <h1 className="mt-4 font-display text-3xl font-black text-navy">{t.notFoundTitle}</h1>
-      <p className="mt-2 font-semibold text-ink/65">{t.notFoundBody}</p>
+      <h1 className="mt-4 font-display text-3xl font-black text-navy dark:text-white">{t.notFoundTitle}</h1>
+      <p className="mt-2 font-semibold text-ink/65 dark:text-white/65">{t.notFoundBody}</p>
       <Link href="/" className="aks-btn-primary mt-7">
         {t.backHome}
       </Link>

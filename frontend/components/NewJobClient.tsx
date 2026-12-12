@@ -47,7 +47,7 @@ export function NewJobClient() {
       <div className="mx-auto max-w-2xl py-14" aria-label={t.mpLoading}>
         <div aria-hidden="true" className="aks-skeleton h-10 w-2/3" />
         <div aria-hidden="true" className="aks-skeleton mt-5 h-48" />
-        <p className="mt-6 text-center font-semibold text-ink/60">{t.mpLoading}</p>
+        <p className="mt-6 text-center font-semibold text-ink/60 dark:text-white/60">{t.mpLoading}</p>
       </div>
     );
   }
@@ -128,13 +128,13 @@ export function NewJobClient() {
 
   return (
     <div className="animate-fade-up mx-auto max-w-2xl py-8 sm:py-10">
-      <Link href="/marketplace" className="text-sm font-semibold text-ice-deep hover:underline">
+      <Link href="/marketplace" className="text-sm font-semibold text-ice-deep dark:text-ice-bright hover:underline">
         ← {t.mpBackToMarketplace}
       </Link>
-      <h1 className="mt-3 font-display text-4xl font-black tracking-tight text-navy text-balance sm:text-5xl">
+      <h1 className="mt-3 font-display text-4xl font-black tracking-tight text-navy dark:text-white text-balance sm:text-5xl">
         {t.mpNewTitle}
       </h1>
-      <p className="mt-2 text-ink/75">{t.mpNewSubtitle}</p>
+      <p className="mt-2 text-ink/75 dark:text-white/75">{t.mpNewSubtitle}</p>
 
       <form onSubmit={onSubmit} className="mt-6 space-y-5 aks-card p-6 sm:p-7" noValidate>
         <div>
@@ -149,7 +149,7 @@ export function NewJobClient() {
             className={inputClass}
             required
           />
-          <p className="mt-1 text-xs text-ink/60">{t.mpNovelSlugHint}</p>
+          <p className="mt-1 text-xs text-ink/60 dark:text-white/60">{t.mpNovelSlugHint}</p>
         </div>
 
         <fieldset>
@@ -160,8 +160,8 @@ export function NewJobClient() {
                 key={option.value}
                 className={`flex cursor-pointer items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold ${
                   type === option.value
-                    ? "bg-navy text-white shadow-lift ring-1 ring-navy"
-                    : "bg-paper-card text-navy ring-1 ring-navy/25 transition hover:text-ice-deep hover:ring-ice/60"
+                    ? "bg-ice text-navy-deeper shadow-accent ring-1 ring-ice"
+                    : "bg-white dark:bg-navy-deep text-navy dark:text-white ring-1 ring-ice-deep/15 dark:ring-white/25 transition hover:text-ice-deep dark:hover:text-ice-bright hover:ring-ice/60"
                 }`}
               >
                 <input
@@ -188,10 +188,10 @@ export function NewJobClient() {
                   key={option.value}
                   className={`flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold ${
                     disabled
-                      ? "cursor-not-allowed border-ink/15 bg-ink/5 text-ink/40"
+                      ? "cursor-not-allowed border border-ink/15 dark:border-white/15 bg-ink/5 dark:bg-white/5 text-ink/40 dark:text-white/40"
                       : scheme === option.value
-                        ? "cursor-pointer bg-navy text-white shadow-lift ring-1 ring-navy"
-                        : "cursor-pointer bg-paper-card text-navy ring-1 ring-navy/25 transition hover:text-ice-deep hover:ring-ice/60"
+                        ? "cursor-pointer bg-ice text-navy-deeper shadow-accent ring-1 ring-ice"
+                        : "cursor-pointer bg-white dark:bg-navy-deep text-navy dark:text-white ring-1 ring-ice-deep/15 dark:ring-white/25 transition hover:text-ice-deep dark:hover:text-ice-bright hover:ring-ice/60"
                   }`}
                 >
                   <input
@@ -208,7 +208,7 @@ export function NewJobClient() {
               );
             })}
           </div>
-          {type === "editor" && <p className="mt-2 text-xs text-ink/60">{t.mpEditorSchemeNote}</p>}
+          {type === "editor" && <p className="mt-2 text-xs text-ink/60 dark:text-white/60">{t.mpEditorSchemeNote}</p>}
         </fieldset>
 
         {type === "translation" && (
@@ -251,7 +251,7 @@ export function NewJobClient() {
               required={scheme === "direct"}
             />
             {scheme === "bidding" && (
-              <p className="mt-1 text-xs text-ink/60">{t.mpBiddingPriceHint}</p>
+              <p className="mt-1 text-xs text-ink/60 dark:text-white/60">{t.mpBiddingPriceHint}</p>
             )}
           </div>
         )}
@@ -325,7 +325,7 @@ export function NewJobClient() {
         </div>
 
         {error && (
-          <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">
+          <p role="alert" className="rounded-2xl border border-red-200 dark:border-red-400/30 bg-red-50 dark:bg-red-500/10 px-4 py-3 text-sm font-semibold text-red-800 dark:text-red-200">
             {error}
           </p>
         )}

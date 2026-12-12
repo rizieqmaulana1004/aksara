@@ -43,39 +43,39 @@ function ContractCard({ contract, userId }: { contract: Contract; userId: string
         />
       </div>
       <Link href={`/contracts/${contract.id}`}>
-        <h2 className="mt-3 font-display text-[22px] font-bold leading-snug text-navy transition hover:text-ice-deep">
+        <h2 className="mt-3 font-display text-[22px] font-bold leading-snug text-navy dark:text-white transition hover:text-ice-deep dark:hover:text-ice-bright">
           {contract.novel.title}
         </h2>
       </Link>
-      <p className="mt-1 text-sm text-ink/70">
+      <p className="mt-1 text-sm text-ink/70 dark:text-white/70">
         {languageName(contract.sourceLanguage, lang)}
         {contract.targetLanguage ? ` → ${languageName(contract.targetLanguage, lang)}` : ""} ·{" "}
         {isWriter ? t.ctYouWriter : t.ctYouWorker} ·{" "}
         {isWriter ? contract.worker.displayName : contract.writer.displayName}
       </p>
-      {terms && <p className="mt-2 font-semibold text-ice-deep">{terms}</p>}
+      {terms && <p className="mt-2 font-semibold text-ice-deep dark:text-ice-bright">{terms}</p>}
       <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
-        <div className="rounded-xl bg-paper-warm/70 px-3 py-2.5 ring-1 ring-navy/10">
-          <dt className="text-xs font-semibold uppercase tracking-wide text-ink/55">
+        <div className="rounded-xl bg-ice-soft/70 dark:bg-navy-deeper/60 px-3 py-2.5 ring-1 ring-ice-deep/15 dark:ring-white/10">
+          <dt className="text-xs font-semibold uppercase tracking-wide text-ink/55 dark:text-white/55">
             {t.ctEscrowHeld}
           </dt>
-          <dd className="font-display text-lg font-bold text-navy">
+          <dd className="font-display text-lg font-bold text-navy dark:text-white">
             {formatCount(contract.escrow.held, lang)}
           </dd>
         </div>
-        <div className="rounded-xl bg-paper-warm/70 px-3 py-2.5 ring-1 ring-navy/10">
-          <dt className="text-xs font-semibold uppercase tracking-wide text-ink/55">
+        <div className="rounded-xl bg-ice-soft/70 dark:bg-navy-deeper/60 px-3 py-2.5 ring-1 ring-ice-deep/15 dark:ring-white/10">
+          <dt className="text-xs font-semibold uppercase tracking-wide text-ink/55 dark:text-white/55">
             {t.ctEscrowReleased}
           </dt>
-          <dd className="font-display text-lg font-bold text-navy">
+          <dd className="font-display text-lg font-bold text-navy dark:text-white">
             {formatCount(contract.escrow.released, lang)}
           </dd>
         </div>
-        <div className="rounded-xl bg-paper-warm/70 px-3 py-2.5 ring-1 ring-navy/10">
-          <dt className="text-xs font-semibold uppercase tracking-wide text-ink/55">
+        <div className="rounded-xl bg-ice-soft/70 dark:bg-navy-deeper/60 px-3 py-2.5 ring-1 ring-ice-deep/15 dark:ring-white/10">
+          <dt className="text-xs font-semibold uppercase tracking-wide text-ink/55 dark:text-white/55">
             {t.ctProgress}
           </dt>
-          <dd className="font-display text-lg font-bold text-navy">
+          <dd className="font-display text-lg font-bold text-navy dark:text-white">
             {accepted}/{contract.chaptersCount}
           </dd>
         </div>
@@ -144,23 +144,23 @@ export function ContractsClient() {
 
   return (
     <div className="animate-fade-up py-8 sm:py-10">
-      <h1 className="font-display text-4xl font-black tracking-tight text-navy text-balance sm:text-5xl">{t.ctTitle}</h1>
-      <p className="mt-2 max-w-2xl text-ink/75">{t.ctSubtitle}</p>
+      <h1 className="font-display text-4xl font-black tracking-tight text-navy dark:text-white text-balance sm:text-5xl">{t.ctTitle}</h1>
+      <p className="mt-2 max-w-2xl text-ink/75 dark:text-white/75">{t.ctSubtitle}</p>
 
       {earnings && (
-        <section aria-label={t.ctEarnings} className="mt-6 relative overflow-hidden rounded-4xl bg-navy-deeper p-6 text-white shadow-lift">
+        <section aria-label={t.ctEarnings} className="mt-6 relative overflow-hidden rounded-4xl bg-white ring-1 ring-ice-deep/15 dark:bg-navy-deeper dark:ring-white/10 p-6 text-ink dark:text-white shadow-lift">
           <h2 className="font-display text-xl font-bold">{t.ctEarnings}</h2>
           <div className="mt-4 grid grid-cols-2 gap-4">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-white/65">
+              <p className="text-xs font-semibold uppercase tracking-wide text-ink/65 dark:text-white/65">
                 {t.ctTotalEarned}
               </p>
-              <p className="font-display text-3xl font-bold text-ice-bright">
+              <p className="font-display text-3xl font-bold text-ice-deep dark:text-ice-bright">
                 {formatCount(earnings.totalEarned, lang)} {t.coins}
               </p>
             </div>
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-white/65">
+              <p className="text-xs font-semibold uppercase tracking-wide text-ink/65 dark:text-white/65">
                 {t.ctTotalSpent}
               </p>
               <p className="font-display text-3xl font-bold">
@@ -168,21 +168,21 @@ export function ContractsClient() {
               </p>
             </div>
           </div>
-          <h3 className="mt-5 text-sm font-bold uppercase tracking-wide text-white/65">
+          <h3 className="mt-5 text-sm font-bold uppercase tracking-wide text-ink/65 dark:text-white/65">
             {t.ctRecentEntries}
           </h3>
           {earnings.entries.length === 0 ? (
-            <p className="mt-2 text-sm text-white/75">{t.ctNoEntries}</p>
+            <p className="mt-2 text-sm text-ink/75 dark:text-white/75">{t.ctNoEntries}</p>
           ) : (
-            <ul className="mt-2 divide-y divide-white/10">
+            <ul className="mt-2 divide-y divide-ink/10 dark:divide-white/10">
               {earnings.entries.slice(0, 10).map((entry) => (
                 <li key={entry.id} className="flex items-center justify-between gap-4 py-2 text-sm">
                   <span className="min-w-0 truncate">
                     {entry.kind}
-                    <span className="text-white/60"> · {relativeTime(entry.createdAt, lang)}</span>
+                    <span className="text-ink/60 dark:text-white/60"> · {relativeTime(entry.createdAt, lang)}</span>
                   </span>
                   <span
-                    className={`font-bold ${entry.amount >= 0 ? "text-ice-bright" : "text-white"}`}
+                    className={`font-bold ${entry.amount >= 0 ? "text-ice-deep dark:text-ice-bright" : "text-ink dark:text-white"}`}
                   >
                     {entry.amount >= 0 ? "+" : ""}
                     {formatCount(entry.amount, lang)} {t.coins}
@@ -201,10 +201,10 @@ export function ContractsClient() {
       )}
       {!error && contracts !== null && contracts.length === 0 && (
         <div className="mt-12 text-center">
-          <p className="text-ink/60">{t.ctEmpty}</p>
+          <p className="text-ink/60 dark:text-white/60">{t.ctEmpty}</p>
           <Link
             href="/marketplace"
-            className="mt-4 inline-block font-semibold text-ice-deep hover:underline"
+            className="mt-4 inline-block font-semibold text-ice-deep dark:text-ice-bright hover:underline"
           >
             {t.navMarketplace} →
           </Link>

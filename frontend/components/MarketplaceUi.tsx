@@ -103,11 +103,11 @@ export function milestoneStatusLabel(t: Dict, status: MilestoneStatus): string {
 type Tone = "green" | "navy" | "ice" | "red" | "muted";
 
 const TONE_CLASSES: Record<Tone, string> = {
-  green: "bg-emerald-100 text-emerald-800 ring-emerald-600/25",
-  navy: "bg-navy/10 text-navy ring-navy/20",
-  ice: "bg-ice-soft text-ice-deep ring-ice/35",
-  red: "bg-red-100 text-red-800 ring-red-600/25",
-  muted: "bg-ink/10 text-ink/60 ring-ink/15",
+  green: "bg-emerald-100 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 ring-1 ring-emerald-600/25 dark:ring-emerald-400/30",
+  navy: "bg-ice-soft dark:bg-white/10 text-navy dark:text-white ring-1 ring-ice-deep/15 dark:ring-white/20",
+  ice: "bg-ice-soft dark:bg-ice/15 text-ice-deep dark:text-ice-bright ring-1 ring-ice/35",
+  red: "bg-red-100 dark:bg-red-500/15 text-red-800 dark:text-red-200 ring-1 ring-red-600/25 dark:ring-red-400/30",
+  muted: "bg-ink/10 dark:bg-white/10 text-ink/60 dark:text-white/60 ring-1 ring-ink/15 dark:ring-white/15",
 };
 
 export function StatusBadge({ label, tone }: { label: string; tone: Tone }) {
@@ -244,7 +244,7 @@ export function LoginPrompt({ next }: { next: string }) {
   const { t } = useI18n();
   return (
     <div className="aks-card mx-auto my-14 max-w-md px-6 py-14 text-center">
-      <p aria-hidden="true" className="font-display text-4xl text-navy/20">❦</p>
+      <p aria-hidden="true" className="font-display text-4xl text-navy/20 dark:text-white/20">❦</p>
       <p className="aks-section-title mt-3">{t.mpLoginRequired}</p>
       <Link
         href={`/login?next=${encodeURIComponent(next)}`}
@@ -252,11 +252,11 @@ export function LoginPrompt({ next }: { next: string }) {
       >
         {t.login}
       </Link>
-      <p className="mt-5 text-sm font-semibold text-ink/65">
+      <p className="mt-5 text-sm font-semibold text-ink/65 dark:text-white/65">
         {t.noAccount}{" "}
         <Link
           href={`/register?next=${encodeURIComponent(next)}`}
-          className="font-extrabold text-ice-deep hover:underline"
+          className="font-extrabold text-ice-deep dark:text-ice-bright hover:underline"
         >
           {t.register}
         </Link>
@@ -268,7 +268,7 @@ export function LoginPrompt({ next }: { next: string }) {
 export function ErrorBox({ message, onRetry }: { message: string; onRetry?: () => void }) {
   const { t } = useI18n();
   return (
-    <div role="alert" className="mt-6 rounded-3xl border border-red-200 bg-red-50 px-5 py-4 font-semibold text-red-800 shadow-card">
+    <div role="alert" className="mt-6 rounded-3xl border border-red-200 dark:border-red-400/30 bg-red-50 dark:bg-red-500/10 px-5 py-4 font-semibold text-red-800 dark:text-red-200 shadow-card">
       <p>{message}</p>
       {onRetry && (
         <button
@@ -287,7 +287,7 @@ export function SuccessBox({ message }: { message: string }) {
   return (
     <p
       role="status"
-      className="mt-6 rounded-3xl border border-emerald-200 bg-emerald-50 px-5 py-4 font-semibold text-emerald-800 shadow-card"
+      className="mt-6 rounded-3xl border border-emerald-200 dark:border-emerald-400/30 bg-emerald-50 dark:bg-emerald-500/10 px-5 py-4 font-semibold text-emerald-800 dark:text-emerald-200 shadow-card"
     >
       {message}
     </p>

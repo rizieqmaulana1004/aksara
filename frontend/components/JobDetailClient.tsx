@@ -123,7 +123,7 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
       <div className="mx-auto max-w-2xl py-14" aria-label={t.mpLoading}>
         <div aria-hidden="true" className="aks-skeleton h-10 w-2/3" />
         <div aria-hidden="true" className="aks-skeleton mt-5 h-48" />
-        <p className="mt-6 text-center font-semibold text-ink/60">{t.mpLoading}</p>
+        <p className="mt-6 text-center font-semibold text-ink/60 dark:text-white/60">{t.mpLoading}</p>
       </div>
     );
   }
@@ -134,7 +134,7 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
     return (
       <div className="py-16 text-center">
         <p className="aks-section-title">{t.mpJobNotFound}</p>
-        <Link href="/marketplace" className="mt-4 inline-block font-semibold text-ice-deep hover:underline">
+        <Link href="/marketplace" className="mt-4 inline-block font-semibold text-ice-deep dark:text-ice-bright hover:underline">
           {t.mpBackToMarketplace}
         </Link>
       </div>
@@ -261,40 +261,40 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
 
   return (
     <div className="animate-fade-up py-8 sm:py-10">
-      <Link href="/marketplace" className="text-sm font-semibold text-ice-deep hover:underline">
+      <Link href="/marketplace" className="text-sm font-semibold text-ice-deep dark:text-ice-bright hover:underline">
         ← {t.mpBackToMarketplace}
       </Link>
 
-      <section className="mt-4 relative overflow-hidden rounded-4xl bg-navy-deeper p-6 text-white shadow-lift sm:p-8">
+      <section className="mt-4 relative overflow-hidden rounded-4xl bg-white ring-1 ring-ice-deep/15 dark:bg-navy-deeper dark:ring-white/10 p-6 text-ink dark:text-white shadow-lift sm:p-8">
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge label={typeLabel(t, job.type)} tone="ice" />
           <StatusBadge label={schemeLabel(t, job.scheme)} tone="ice" />
           <StatusBadge label={jobStatusLabel(t, job.status)} tone={jobStatusTone(job.status)} />
         </div>
         <h1 className="mt-3 font-display text-4xl font-black leading-[1.08] tracking-tight text-balance sm:text-5xl">
-          <Link href={`/novel/${job.novel.slug}`} className="hover:text-ice-bright">
+          <Link href={`/novel/${job.novel.slug}`} className="hover:text-ice-deep dark:hover:text-ice-bright">
             {job.novel.title}
           </Link>
         </h1>
-        <p className="mt-2 text-white/85">
+        <p className="mt-2 text-ink/85 dark:text-white/85">
           {languageName(job.sourceLanguage, lang)}
           {job.targetLanguage ? ` → ${languageName(job.targetLanguage, lang)}` : ""} ·{" "}
           {job.chaptersCount} {t.chapters} · {job.bidCount} {t.mpBids} ·{" "}
           {relativeTime(job.createdAt, lang)}
         </p>
-        {terms && <p className="mt-2 text-lg font-bold text-ice-bright">{terms}</p>}
-        <p className="mt-2 text-sm text-white/75">
+        {terms && <p className="mt-2 text-lg font-bold text-ice-deep dark:text-ice-bright">{terms}</p>}
+        <p className="mt-2 text-sm text-ink/75 dark:text-white/75">
           {t.mpWriter}: {job.writer.displayName}
         </p>
       </section>
 
       {job.status === "cancelled" && (
-        <p role="status" className="mt-5 rounded-2xl bg-ink/10 px-4 py-3 text-sm font-semibold text-ink/75 ring-1 ring-ink/10">
+        <p role="status" className="mt-5 rounded-2xl bg-ink/10 dark:bg-white/10 px-4 py-3 text-sm font-semibold text-ink/75 dark:text-white/75 ring-1 ring-ink/10 dark:ring-white/10">
           {t.mpJobCancelledMsg}
         </p>
       )}
       {job.status === "filled" && (
-        <p role="status" className="mt-5 rounded-2xl bg-navy/10 px-4 py-3 text-sm font-semibold text-navy ring-1 ring-navy/10">
+        <p role="status" className="mt-5 rounded-2xl bg-ice-soft dark:bg-white/10 px-4 py-3 text-sm font-semibold text-navy dark:text-white ring-1 ring-ice-deep/15 dark:ring-white/10">
           {t.mpJobFilledMsg}
         </p>
       )}
@@ -302,8 +302,8 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
       {actionError && <ErrorBox message={actionError} />}
 
       <section className="mt-6 aks-card p-6 sm:p-7">
-        <h2 className="font-display text-[22px] font-bold tracking-tight text-navy">{t.mpDescription}</h2>
-        <p className="mt-2 whitespace-pre-wrap text-ink/85">
+        <h2 className="font-display text-[22px] font-bold tracking-tight text-navy dark:text-white">{t.mpDescription}</h2>
+        <p className="mt-2 whitespace-pre-wrap text-ink/85 dark:text-white/85">
           {job.description || t.mpNoDescription}
         </p>
       </section>
@@ -311,23 +311,23 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
       {ownBid && !isWriter && (
         <section className="mt-6 aks-card p-6 sm:p-7">
           <div className="flex flex-wrap items-center gap-3">
-            <h2 className="font-display text-[22px] font-bold tracking-tight text-navy">{t.mpYourBid}</h2>
+            <h2 className="font-display text-[22px] font-bold tracking-tight text-navy dark:text-white">{t.mpYourBid}</h2>
             <StatusBadge label={bidStatusLabel(t, ownBid.status)} tone={bidStatusTone(ownBid.status)} />
           </div>
           {termsText(t, ownBid) && (
-            <p className="mt-2 font-semibold text-ice-deep">{termsText(t, ownBid)}</p>
+            <p className="mt-2 font-semibold text-ice-deep dark:text-ice-bright">{termsText(t, ownBid)}</p>
           )}
-          {ownBid.message && <p className="mt-2 whitespace-pre-wrap text-ink/85">{ownBid.message}</p>}
+          {ownBid.message && <p className="mt-2 whitespace-pre-wrap text-ink/85 dark:text-white/85">{ownBid.message}</p>}
         </section>
       )}
 
       {canBid && (
         <section className="mt-6 aks-card p-6 sm:p-7">
-          <h2 className="font-display text-[22px] font-bold tracking-tight text-navy">{t.mpBidTitle}</h2>
+          <h2 className="font-display text-[22px] font-bold tracking-tight text-navy dark:text-white">{t.mpBidTitle}</h2>
 
           {hasCapability === false ? (
             <div className="mt-4">
-              <p className="text-ink/85">
+              <p className="text-ink/85 dark:text-white/85">
                 {t.mpCapabilityNeeded} <strong>{capabilityLabel}</strong>{" "}
                 {t.mpCapabilityNeededSuffix}
               </p>
@@ -345,7 +345,7 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
                 />
               </div>
               {formError && (
-                <p role="alert" className="mt-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">
+                <p role="alert" className="mt-3 rounded-2xl border border-red-200 dark:border-red-400/30 bg-red-50 dark:bg-red-500/10 px-4 py-3 text-sm font-semibold text-red-800 dark:text-red-200">
                   {formError}
                 </p>
               )}
@@ -428,7 +428,7 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
                 />
               </div>
               {formError && (
-                <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">
+                <p role="alert" className="rounded-2xl border border-red-200 dark:border-red-400/30 bg-red-50 dark:bg-red-500/10 px-4 py-3 text-sm font-semibold text-red-800 dark:text-red-200">
                   {formError}
                 </p>
               )}
@@ -443,7 +443,7 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
       {isWriter && (
         <section className="mt-6 aks-card p-6 sm:p-7">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="font-display text-[22px] font-bold tracking-tight text-navy">
+            <h2 className="font-display text-[22px] font-bold tracking-tight text-navy dark:text-white">
               {t.mpBidsReceived} ({bids.length})
             </h2>
             {job.status === "open" && (
@@ -457,31 +457,31 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
               </button>
             )}
           </div>
-          <p className="mt-1 text-sm text-ink/65">{t.mpOwnJobNote}</p>
+          <p className="mt-1 text-sm text-ink/65 dark:text-white/65">{t.mpOwnJobNote}</p>
           {bids.length === 0 ? (
-            <p className="mt-4 text-ink/60">{t.mpNoBids}</p>
+            <p className="mt-4 text-ink/60 dark:text-white/60">{t.mpNoBids}</p>
           ) : (
             <ul className="mt-4 space-y-4">
               {bids.map((bid) => (
-                <li key={bid.id} className="rounded-2xl border border-navy/10 bg-paper/70 p-4">
+                <li key={bid.id} className="rounded-2xl border border-ice-deep/15 dark:border-white/10 bg-ice-soft/50 dark:bg-navy-deeper/50 p-4">
                   <div className="flex flex-wrap items-center gap-3">
-                    <p className="font-display text-lg font-bold text-navy">
+                    <p className="font-display text-lg font-bold text-navy dark:text-white">
                       {bid.bidder.displayName}
                     </p>
                     <StatusBadge
                       label={bidStatusLabel(t, bid.status)}
                       tone={bidStatusTone(bid.status)}
                     />
-                    <span className="text-sm text-ink/65">
+                    <span className="text-sm text-ink/65 dark:text-white/65">
                       {t.mpRating}: <RatingText rating={bid.bidder.rating} /> ·{" "}
                       {relativeTime(bid.createdAt, lang)}
                     </span>
                   </div>
                   {termsText(t, bid) && (
-                    <p className="mt-1 font-semibold text-ice-deep">{termsText(t, bid)}</p>
+                    <p className="mt-1 font-semibold text-ice-deep dark:text-ice-bright">{termsText(t, bid)}</p>
                   )}
                   {bid.message && (
-                    <p className="mt-2 whitespace-pre-wrap text-ink/85">{bid.message}</p>
+                    <p className="mt-2 whitespace-pre-wrap text-ink/85 dark:text-white/85">{bid.message}</p>
                   )}
                   {job.status === "open" && bid.status === "pending" && (
                     <button

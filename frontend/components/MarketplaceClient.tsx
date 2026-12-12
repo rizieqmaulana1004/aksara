@@ -43,21 +43,21 @@ function JobCard({ job }: { job: Job }) {
         <StatusBadge label={jobStatusLabel(t, job.status)} tone={jobStatusTone(job.status)} />
       </div>
       <Link href={`/marketplace/jobs/${job.id}`}>
-        <h2 className="mt-3 font-display text-[22px] font-bold leading-snug text-navy transition hover:text-ice-deep">
+        <h2 className="mt-3 font-display text-[22px] font-bold leading-snug text-navy dark:text-white transition hover:text-ice-deep dark:hover:text-ice-bright">
           {job.novel.title}
         </h2>
       </Link>
-      <p className="mt-1 text-sm text-ink/70">
+      <p className="mt-1 text-sm text-ink/70 dark:text-white/70">
         {languageName(job.sourceLanguage, lang)}
         {job.targetLanguage ? ` → ${languageName(job.targetLanguage, lang)}` : ""} ·{" "}
         {job.chaptersCount} {t.chapters}
       </p>
-      {terms && <p className="mt-2 font-semibold text-ice-deep">{terms}</p>}
+      {terms && <p className="mt-2 font-semibold text-ice-deep dark:text-ice-bright">{terms}</p>}
       {job.description && (
-        <p className="mt-2 line-clamp-2 text-sm text-ink/75">{job.description}</p>
+        <p className="mt-2 line-clamp-2 text-sm text-ink/75 dark:text-white/75">{job.description}</p>
       )}
       <div className="mt-auto pt-4">
-        <p className="text-sm text-ink/70">
+        <p className="text-sm text-ink/70 dark:text-white/70">
           {t.by} {job.writer.displayName} · {job.bidCount} {t.mpBids} ·{" "}
           {relativeTime(job.createdAt, lang)}
         </p>
@@ -129,8 +129,8 @@ export function MarketplaceClient() {
     <div className="animate-fade-up py-8 sm:py-10">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="font-display text-4xl font-black tracking-tight text-navy text-balance sm:text-5xl">{t.mpTitle}</h1>
-          <p className="mt-2 max-w-2xl text-ink/75">{t.mpSubtitle}</p>
+          <h1 className="font-display text-4xl font-black tracking-tight text-navy dark:text-white text-balance sm:text-5xl">{t.mpTitle}</h1>
+          <p className="mt-2 max-w-2xl text-ink/75 dark:text-white/75">{t.mpSubtitle}</p>
         </div>
         <Link href="/marketplace/new" className={primaryButtonClass}>
           {t.mpPostJob}
@@ -138,11 +138,11 @@ export function MarketplaceClient() {
       </div>
 
       {!authLoading && !user && (
-        <p role="status" className="mt-5 rounded-2xl border border-ice/30 bg-ice-soft px-4 py-3 text-sm font-semibold text-ice-deep">
+        <p role="status" className="mt-5 rounded-2xl border border-ice/30 bg-ice-soft dark:bg-ice/15 px-4 py-3 text-sm font-semibold text-ice-deep dark:text-ice-bright">
           {t.mpLoginPrompt}{" "}
           <Link
             href="/login?next=%2Fmarketplace"
-            className="font-extrabold text-ice-deep underline"
+            className="font-extrabold text-ice-deep dark:text-ice-bright underline"
           >
             {t.login}
           </Link>
@@ -228,8 +228,8 @@ export function MarketplaceClient() {
 
       {!needsLogin && !error && jobs !== null && jobs.length === 0 && (
         <div className="aks-card mt-10 px-6 py-16 text-center">
-          <p aria-hidden="true" className="font-display text-5xl text-navy/20">❦</p>
-          <p className="mt-3 font-semibold text-ink/60">{t.mpEmpty}</p>
+          <p aria-hidden="true" className="font-display text-5xl text-navy/20 dark:text-white/20">❦</p>
+          <p className="mt-3 font-semibold text-ink/60 dark:text-white/60">{t.mpEmpty}</p>
         </div>
       )}
 

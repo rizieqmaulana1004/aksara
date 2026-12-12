@@ -90,10 +90,10 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-0 top-0 h-1.5 bg-ice"
         />
-        <p aria-hidden="true" className="font-display text-3xl font-black text-navy">
+        <p aria-hidden="true" className="font-display text-3xl font-black text-navy dark:text-white">
           Aksara<span className="text-ice">.</span>
         </p>
-        <h1 className="mt-3 font-display text-3xl font-black tracking-tight text-navy">
+        <h1 className="mt-3 font-display text-3xl font-black tracking-tight text-navy dark:text-white">
           {mode === "login" ? t.loginTitle : t.registerTitle}
         </h1>
         <form onSubmit={onSubmit} className="mt-7 space-y-5" noValidate>
@@ -168,8 +168,8 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
                     key={r}
                     className={`flex cursor-pointer items-center gap-2 rounded-full px-4 py-2 text-sm font-bold ring-1 transition active:scale-[0.97] ${
                       role === r
-                        ? "bg-navy text-white shadow-lift ring-navy"
-                        : "bg-paper-card text-navy ring-navy/25 hover:text-ice-deep hover:ring-ice/60"
+                        ? "bg-ice text-navy-deeper shadow-accent ring-1 ring-ice"
+                        : "bg-white dark:bg-navy-deep text-navy dark:text-white ring-1 ring-ice-deep/15 dark:ring-white/25 hover:text-ice-deep dark:hover:text-ice-bright hover:ring-ice/60"
                     }`}
                   >
                     <input
@@ -188,7 +188,7 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
           </>
         )}
         {error && (
-          <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">
+          <p role="alert" className="rounded-2xl border border-red-200 dark:border-red-400/30 bg-red-50 dark:bg-red-500/10 px-4 py-3 text-sm font-semibold text-red-800 dark:text-red-200">
             {error}
           </p>
         )}
@@ -200,13 +200,13 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
           {submitting ? t.submitting : mode === "login" ? t.login : t.register}
         </button>
       </form>
-      <p className="mt-6 text-center text-sm font-semibold text-ink/65">
+      <p className="mt-6 text-center text-sm font-semibold text-ink/65 dark:text-white/65">
         {mode === "login" ? (
           <>
             {t.noAccount}{" "}
             <Link
               href={next !== "/" ? `/register?next=${encodeURIComponent(next)}` : "/register"}
-              className="font-extrabold text-ice-deep hover:underline"
+              className="font-extrabold text-ice-deep dark:text-ice-bright hover:underline"
             >
               {t.register}
             </Link>
@@ -216,7 +216,7 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
             {t.haveAccount}{" "}
             <Link
               href={next !== "/" ? `/login?next=${encodeURIComponent(next)}` : "/login"}
-              className="font-extrabold text-ice-deep hover:underline"
+              className="font-extrabold text-ice-deep dark:text-ice-bright hover:underline"
             >
               {t.login}
             </Link>

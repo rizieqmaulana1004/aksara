@@ -2,13 +2,24 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Aksara theme (Maulana, 2026-12-13):
+ *  - Light mode: white + ice blue only.
+ *  - Dark mode: dark blue background + ice blue accent.
+ * Flat colors everywhere, no gradients. The `dark` class on <html>
+ * (set pre-paint by the inline script in app/layout.tsx) switches modes.
+ */
 @layer base {
   html {
     scroll-behavior: smooth;
+    color-scheme: light;
+  }
+  html.dark {
+    color-scheme: dark;
   }
 
   body {
-    @apply bg-paper font-body text-ink antialiased;
+    @apply bg-white font-body text-ink antialiased dark:bg-navy-deeper dark:text-white;
     text-rendering: optimizeLegibility;
   }
 
@@ -22,20 +33,30 @@
     outline-offset: 2px;
     border-radius: 4px;
   }
+  .dark :focus-visible {
+    outline-color: #38bdf8;
+  }
 
   /* Slim, theme-matched scrollbars (rails + page). */
   * {
     scrollbar-width: thin;
-    scrollbar-color: rgba(10, 42, 94, 0.35) transparent;
+    scrollbar-color: rgba(3, 105, 161, 0.35) transparent;
+  }
+  .dark * {
+    scrollbar-color: rgba(56, 189, 248, 0.4) transparent;
   }
   *::-webkit-scrollbar {
     height: 8px;
     width: 10px;
   }
   *::-webkit-scrollbar-thumb {
-    background: rgba(10, 42, 94, 0.3);
+    background: rgba(3, 105, 161, 0.3);
     border-radius: 999px;
     border: 2px solid transparent;
+    background-clip: padding-box;
+  }
+  .dark *::-webkit-scrollbar-thumb {
+    background: rgba(56, 189, 248, 0.35);
     background-clip: padding-box;
   }
   *::-webkit-scrollbar-thumb:hover {
@@ -51,28 +72,28 @@
   /* Shared surfaces & controls (marketplace/contracts/auth reuse these
      through the class strings exported from MarketplaceUi). */
   .aks-card {
-    @apply rounded-3xl border border-navy/10 bg-paper-card shadow-card;
+    @apply rounded-3xl border border-ice-deep/15 bg-white shadow-card dark:border-white/10 dark:bg-navy-deep;
   }
   .aks-input {
-    @apply mt-1.5 w-full rounded-xl border border-navy/20 bg-white px-3.5 py-2.5 text-ink shadow-sm transition placeholder:text-ink/40 hover:border-navy/35 focus:border-ice focus:outline-none focus:ring-4 focus:ring-ice/20;
+    @apply mt-1.5 w-full rounded-xl border border-ice-deep/25 bg-white px-3.5 py-2.5 text-ink shadow-sm transition placeholder:text-ink/40 hover:border-ice-deep/40 focus:border-ice focus:outline-none focus:ring-4 focus:ring-ice/20 dark:border-white/15 dark:bg-navy-deeper dark:text-white dark:placeholder:text-white/40 dark:hover:border-white/30;
   }
   .aks-label {
-    @apply block text-sm font-bold tracking-wide text-navy;
+    @apply block text-sm font-bold tracking-wide text-navy dark:text-white;
   }
   .aks-btn-primary {
     @apply inline-flex items-center justify-center gap-2 rounded-full bg-ice px-5 py-2.5 font-bold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 disabled:shadow-none;
   }
   .aks-btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 rounded-full border border-navy/25 bg-paper-card px-5 py-2.5 font-bold text-navy shadow-card transition hover:border-ice hover:text-ice-deep active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60;
+    @apply inline-flex items-center justify-center gap-2 rounded-full border border-ice-deep/25 bg-white px-5 py-2.5 font-bold text-navy shadow-card transition hover:border-ice hover:text-ice-deep active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/20 dark:bg-navy-deep dark:text-white dark:hover:text-ice-bright;
   }
   .aks-kicker {
-    @apply text-[11px] font-extrabold uppercase tracking-[0.22em] text-ice-deep;
+    @apply text-[11px] font-extrabold uppercase tracking-[0.22em] text-ice-deep dark:text-ice-bright;
   }
   .aks-section-title {
-    @apply font-display text-2xl font-black tracking-tight text-navy sm:text-3xl;
+    @apply font-display text-2xl font-black tracking-tight text-navy dark:text-white sm:text-3xl;
   }
   .aks-skeleton {
-    @apply animate-pulse rounded-2xl bg-navy/10;
+    @apply animate-pulse rounded-2xl bg-ice-soft dark:bg-white/10;
   }
   /* Faint ruled lines for cover placeholders — flat SVG pattern. */
   .aks-manuscript-lines {
@@ -94,6 +115,6 @@
   }
   /* Reader drop cap for the first paragraph of a chapter. */
   .reader-dropcap::first-letter {
-    @apply float-left mr-3 mt-1 font-display text-6xl font-black leading-[0.85] text-ice-deep;
+    @apply float-left mr-3 mt-1 font-display text-6xl font-black leading-[0.85] text-ice-deep dark:text-ice-bright;
   }
 }

@@ -44,8 +44,13 @@ data never fabricates continue-reading.
 
 ## Design system
 
-Deep navy + flat ice blue accent (#38BDF8 / #A5F3FC / #0369A1 / #E0F2FE)
-on warm paper — no gradients anywhere in the UI (2026-12-13).
+Light/dark modes (2026-12-13): light = white + ice blue only; dark =
+dark blue background (#030F26 / #051A3D) + ice blue accent
+(#38BDF8 / #A5F3FC / #0369A1 / #E0F2FE). Flat colors, no gradients.
+Toggle in the header (sun/moon), persisted in localStorage
+`aksara-theme`, default from `prefers-color-scheme`, applied pre-paint
+by an inline script in `app/layout.tsx` (no flash). Tailwind
+`darkMode: "class"`; components carry explicit `dark:` variants.
 Tokens, shadows, and animations live in `tailwind.config.ts`; shared
 surfaces/controls (`.aks-card`, `.aks-input`, `.aks-btn-primary`,
 `.aks-btn-secondary`, `.aks-skeleton`, …) in `app/globals.css`.
