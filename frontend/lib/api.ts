@@ -14,6 +14,7 @@ import {
   mockChapters,
   mockHomeFeed,
   mockNovelBySlug,
+  mockNovels,
   type ChapterSummary,
   type Genre,
   type HomeFeed,
@@ -390,6 +391,8 @@ export async function authFetch<T>(path: string, init: RequestInit = {}): Promis
 export interface NovelFilters {
   genre?: Genre;
   language?: Language;
+  /** Free-text search over title/author (backend `q` param). */
+  q?: string;
 }
 
 export async function fetchNovels(
@@ -398,6 +401,7 @@ export async function fetchNovels(
   const params = new URLSearchParams();
   if (filters.language) params.set("language", filters.language);
   if (filters.genre) params.set("genre", filters.genre);
+  if (filters.q?.trim()) params.set("q", filters.q.trim());
   if (filters.sort) params.set("sort", filters.sort);
   const qs = params.toString();
   const data = await fetchJson<{ novels: ApiNovel[] }>(
@@ -405,6 +409,29 @@ export async function fetchNovels(
     { cache: "no-store" },
   );
   return (data.novels ?? []).map(toNovel);
+}
+
+/**
+ * Top-bar search: backend `q` filter over title/author. Only network/5xx
+ * failure falls back to filtering the mock seed novels client-side, so
+ * search still works with the API down; a live empty result stays empty.
+ */
+export async function searchNovels(query: string): Promise<Novel[]> {
+  const q = query.trim();
+  if (!q) return [];
+  try {
+    return (await fetchNovels({ q })).slice(0, 8);
+  } catch (err) {
+    if (err instanceof ApiError && err.status < 500) throw err;
+    const needle = q.toLowerCase();
+    return mockNovels
+      .filter(
+        (n) =>
+          n.title.toLowerCase().includes(needle) ||
+          n.author.displayName.toLowerCase().includes(needle),
+      )
+      .slice(0, 8);
+  }
 }
 
 /**

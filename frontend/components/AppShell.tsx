@@ -1,28 +1,35 @@
 "use client";
 
-// App shell (Maulana, 2026-12-13): ALL navigation lives in a persistent
-// left sidebar at EVERY width — there is no top bar anywhere.
-//   >= lg : full sidebar 248px (logo, labelled nav, coins/check-in,
-//           language, theme, account).
-//   <  lg : slim icon rail 68px (logo mark, nav icons, coin/check-in,
-//           language, theme, account icons) + an expand button that opens
-//           the full sidebar as an overlay drawer from the rail.
-// Same shell on every page including the reader. Flat ice blue /
-// graphite, no gradients.
+// App shell (Maulana, 2026-12-13): slim top bar + hideable sidebar.
+//   Top bar (sticky) contains ONLY: logo button (toggles the sidebar),
+//   platform name, search, notification bell, profile avatar.
+//   Sidebar contains navigation only. Desktop: shown/hidden via the logo
+//   toggle with a width transition, persisted in localStorage. Mobile:
+//   overlay drawer toggled from the same logo button.
+//   Coins/check-in, theme, language, account settings live in the
+//   profile dropdown. Flat ice blue / graphite, no gradients.
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { roleLabel } from "@/components/AdminUi";
+import { NovelCover } from "@/components/NovelCover";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { isAdminRole } from "@/lib/api";
+import { isAdminRole, searchNovels } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { useI18n } from "@/lib/i18n";
-import type { Language } from "@/lib/mock";
+import { genreLabel, useI18n } from "@/lib/i18n";
+import type { Language, Novel } from "@/lib/mock";
+
+const SIDEBAR_KEY = "aksara-sidebar";
 
 /* ---------- flat stroke icons (20px, currentColor) ---------- */
 
-function NavIcon({ path }: { path: ReactNode }) {
+function NavIcon({ path, className = "h-5 w-5" }: { path: ReactNode; className?: string }) {
   return (
     <svg
       aria-hidden="true"
@@ -32,7 +39,7 @@ function NavIcon({ path }: { path: ReactNode }) {
       strokeWidth="2"
       strokeLinecap="round"
       strokeLinejoin="round"
-      className="h-5 w-5 shrink-0"
+      className={`${className} shrink-0`}
     >
       {path}
     </svg>
@@ -58,29 +65,28 @@ const ICONS = {
   ),
   admin: <path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6zM9.5 12l2 2 3.5-4" />,
   logout: <path d="M9 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3M16 17l5-5-5-5M21 12H9" />,
-  login: <path d="M15 21h3a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-3M10 17l5-5-5-5M15 12H3" />,
-  register: (
-    <>
-      <circle cx="10" cy="8" r="4" />
-      <path d="M2.5 21a7.5 7.5 0 0 1 13.2-4.9M19 16v6M16 19h6" />
-    </>
-  ),
   checkIn: (
     <>
       <rect x="3" y="5" width="18" height="16" rx="2" />
       <path d="M8 3v4M16 3v4M3 10h18M9 16l2 2 4-4" />
     </>
   ),
-  expand: (
+  close: <path d="M6 6l12 12M18 6L6 18" />,
+  search: (
     <>
-      <rect x="3" y="4" width="18" height="16" rx="2" />
-      <path d="M9.5 4v16M13 10l2.5 2L13 14" />
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.8-3.8" />
     </>
   ),
-  close: <path d="M6 6l12 12M18 6L6 18" />,
+  bell: (
+    <>
+      <path d="M18 9a6 6 0 1 0-12 0c0 6-2.5 7-2.5 7h17S18 15 18 9" />
+      <path d="M10 20a2.2 2.2 0 0 0 4 0" />
+    </>
+  ),
 } as const;
 
-/* ---------- nav model (shared by full sidebar + icon rail) ---------- */
+/* ---------- nav model ---------- */
 
 interface NavItem {
   href: string;
@@ -128,310 +134,212 @@ const navLinkClass = (active: boolean) =>
     ? "bg-ice-soft font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
     : "font-semibold text-ink/75 hover:bg-ice-soft/70 hover:text-ice-deep dark:text-white/75 dark:hover:bg-white/10 dark:hover:text-ice-bright";
 
-/* ---------- full sidebar content (desktop + drawer overlay) ---------- */
+/* ---------- sidebar: navigation only ---------- */
 
-interface SidebarContentProps {
-  checkInMsg: string | null;
-  checkingIn: boolean;
-  onCheckIn: () => void;
-  /** Called after any nav/auth link click — closes the drawer overlay. */
-  onNavigate?: () => void;
+function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
+  const { t } = useI18n();
+  const navItems = useNavItems();
+  return (
+    <nav aria-label={t.navLabel} className="flex flex-col gap-1 px-3 py-4">
+      {navItems.map((item) => (
+        <Link
+          key={item.href}
+          href={item.href}
+          onClick={onNavigate}
+          aria-current={item.active ? "page" : undefined}
+          className={`flex min-h-[44px] items-center gap-3 rounded-xl px-3 text-[15px] transition ${navLinkClass(item.active)}`}
+        >
+          <NavIcon path={item.icon} />
+          {item.label}
+        </Link>
+      ))}
+    </nav>
+  );
 }
 
-function SidebarContent({ checkInMsg, checkingIn, onCheckIn, onNavigate }: SidebarContentProps) {
-  const { t, lang, setLang } = useI18n();
-  const { user, loading, balance, logout } = useAuth();
-  const navItems = useNavItems();
+/* ---------- search (top bar) ---------- */
+
+function SearchBox({ autoFocus = false, onDone }: { autoFocus?: boolean; onDone?: () => void }) {
+  const { t } = useI18n();
+  const router = useRouter();
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<Novel[]>([]);
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [active, setActive] = useState(-1);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const seqRef = useRef(0);
+
+  // Debounced search against the backend `q` filter (mock fallback in api.ts).
+  useEffect(() => {
+    const q = query.trim();
+    if (!q) {
+      setResults([]);
+      setLoading(false);
+      setActive(-1);
+      return;
+    }
+    setLoading(true);
+    const seq = ++seqRef.current;
+    const timer = setTimeout(() => {
+      searchNovels(q)
+        .then((novels) => {
+          if (seqRef.current !== seq) return;
+          setResults(novels);
+          setActive(novels.length > 0 ? 0 : -1);
+        })
+        .catch(() => {
+          if (seqRef.current === seq) setResults([]);
+        })
+        .finally(() => {
+          if (seqRef.current === seq) setLoading(false);
+        });
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  // Close on outside click.
+  useEffect(() => {
+    if (!open) return;
+    function onDown(e: MouseEvent) {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
+    }
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [open]);
+
+  function go(novel: Novel) {
+    setOpen(false);
+    setQuery("");
+    onDone?.();
+    router.push(`/novel/${novel.slug}`);
+  }
+
+  function onKeyDown(e: React.KeyboardEvent) {
+    if (e.key === "Escape") {
+      setOpen(false);
+      inputRef.current?.blur();
+    } else if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setOpen(true);
+      setActive((a) => Math.min(a + 1, results.length - 1));
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setActive((a) => Math.max(a - 1, 0));
+    } else if (e.key === "Enter" && results.length > 0) {
+      e.preventDefault();
+      go(results[Math.max(active, 0)]);
+    }
+  }
+
+  const showPanel = open && query.trim().length > 0;
 
   return (
-    <div className="flex min-h-full flex-col px-4 py-5">
-      <Link
-        href="/"
-        onClick={onNavigate}
-        className="inline-flex min-h-[44px] items-center px-2 font-display text-[28px] font-extrabold leading-none tracking-tight"
-        aria-label="Aksara"
-      >
-        Aksara<span className="text-ice-deep dark:text-ice-bright">.</span>
-      </Link>
-
-      <nav aria-label={t.navLabel} className="mt-6 flex flex-col gap-1">
-        {navItems.map((item) => (
-          <Link
-            key={item.href}
-            href={item.href}
-            onClick={onNavigate}
-            aria-current={item.active ? "page" : undefined}
-            className={`flex min-h-[44px] items-center gap-3 rounded-xl px-3 text-[15px] transition ${navLinkClass(item.active)}`}
-          >
-            <NavIcon path={item.icon} />
-            {item.label}
-          </Link>
-        ))}
-      </nav>
-
-      <div className="flex-1" />
-
-      {/* Bottom section: coins, theme/language, auth */}
-      <div className="mt-8 border-t border-ice-deep/15 pt-4 dark:border-white/10">
-        {!loading && user && (
-          <div className="mb-4">
-            <div
-              className="flex min-h-[40px] items-center justify-between rounded-xl bg-ice/15 px-3 ring-1 ring-ice/40"
-              aria-label={`${t.yourBalance}: ${balance ?? "–"} ${t.coins}`}
-            >
-              <span className="text-sm font-semibold text-ink/75 dark:text-white/75">
-                {t.yourBalance}
-              </span>
-              <span className="text-sm font-extrabold text-ice-deep dark:text-ice-bright">
-                <span aria-hidden="true">◉</span> {balance ?? "–"} {t.coins}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={onCheckIn}
-              disabled={checkingIn}
-              className="mt-2 inline-flex min-h-[44px] w-full items-center justify-center rounded-xl bg-ice px-4 text-sm font-bold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98] disabled:opacity-60"
-            >
-              {checkingIn ? t.submitting : t.checkIn}
-            </button>
-            {checkInMsg && (
-              <p
-                role="status"
-                className="mt-2 rounded-xl bg-ice-soft px-3 py-2 text-center text-[13px] font-semibold text-ice-deep dark:bg-graphite-surface dark:text-ice-bright"
-              >
-                {checkInMsg}
-              </p>
-            )}
-          </div>
-        )}
-
-        <div className="flex items-center gap-2">
-          <div
-            role="group"
-            aria-label="UI language / Bahasa antarmuka"
-            className="flex flex-1 rounded-full bg-ice-soft p-0.5 text-xs font-extrabold ring-1 ring-ice-deep/20 dark:bg-white/10 dark:ring-white/20"
-          >
-            {(["id", "en"] as Language[]).map((code) => (
+    <div ref={rootRef} className="relative w-full">
+      <label className="sr-only" htmlFor={autoFocus ? "aks-search-mobile" : "aks-search"}>
+        {t.searchLabel}
+      </label>
+      <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink/50 dark:text-white/50">
+        <NavIcon path={ICONS.search} className="h-[18px] w-[18px]" />
+      </span>
+      <input
+        ref={inputRef}
+        id={autoFocus ? "aks-search-mobile" : "aks-search"}
+        type="search"
+        value={query}
+        autoFocus={autoFocus}
+        onChange={(e) => {
+          setQuery(e.target.value);
+          setOpen(true);
+        }}
+        onFocus={() => setOpen(true)}
+        onKeyDown={onKeyDown}
+        placeholder={t.searchPlaceholder}
+        role="combobox"
+        aria-expanded={showPanel}
+        aria-controls="aks-search-results"
+        aria-activedescendant={active >= 0 ? `aks-search-opt-${active}` : undefined}
+        autoComplete="off"
+        className="min-h-[44px] w-full rounded-full bg-ice-soft/70 py-2 pl-10 pr-4 text-base text-ink ring-1 ring-ice-deep/15 outline-none transition placeholder:text-ink/45 focus:bg-white focus:ring-2 focus:ring-ice dark:bg-white/10 dark:text-white dark:ring-white/15 dark:placeholder:text-white/45 dark:focus:bg-graphite-surface"
+      />
+      {showPanel && (
+        <div
+          id="aks-search-results"
+          role="listbox"
+          aria-label={t.searchLabel}
+          className="absolute inset-x-0 top-[calc(100%+8px)] z-50 max-h-[70vh] overflow-y-auto rounded-2xl bg-white p-2 shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15"
+        >
+          {loading && results.length === 0 ? (
+            <p className="px-3 py-3 text-sm font-semibold text-ink/60 dark:text-white/60">
+              {t.searchHint}
+            </p>
+          ) : results.length === 0 ? (
+            <p className="px-3 py-3 text-sm font-semibold text-ink/60 dark:text-white/60">
+              {t.searchEmpty}
+            </p>
+          ) : (
+            results.map((novel, i) => (
               <button
-                key={code}
+                key={novel.id}
+                id={`aks-search-opt-${i}`}
                 type="button"
-                aria-pressed={lang === code}
-                onClick={() => setLang(code)}
-                className={`inline-flex min-h-[36px] flex-1 items-center justify-center rounded-full uppercase transition ${
-                  lang === code
-                    ? "bg-ice text-navy-deeper shadow-accent"
-                    : "text-ink/70 hover:text-ice-deep dark:text-white/70 dark:hover:text-white"
+                role="option"
+                aria-selected={i === active}
+                onMouseEnter={() => setActive(i)}
+                onClick={() => go(novel)}
+                className={`flex min-h-[56px] w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition ${
+                  i === active ? "bg-ice-soft dark:bg-ice/15" : ""
                 }`}
               >
-                {code}
-              </button>
-            ))}
-          </div>
-          <ThemeToggle />
-        </div>
-
-        <div className="mt-4 min-h-[44px]">
-          {!loading && !user && (
-            <div className="flex gap-2">
-              <Link
-                href="/login"
-                onClick={onNavigate}
-                className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl px-3 text-sm font-bold text-ink/85 ring-1 ring-ice-deep/25 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/85 dark:ring-white/20 dark:hover:bg-white/10 dark:hover:text-ice-bright"
-              >
-                {t.login}
-              </Link>
-              <Link
-                href="/register"
-                onClick={onNavigate}
-                className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl bg-ice px-3 text-sm font-bold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98]"
-              >
-                {t.register}
-              </Link>
-            </div>
-          )}
-
-          {!loading && user && (
-            <div>
-              <div className="flex items-center gap-3 px-1">
-                <span
-                  aria-hidden="true"
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ice-soft text-sm font-extrabold text-ice-deep ring-1 ring-ice-deep/20 dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/30"
-                >
-                  {user.displayName.trim().charAt(0).toUpperCase() || "A"}
-                </span>
+                <NovelCover
+                  title={novel.title}
+                  coverUrl={novel.coverUrl}
+                  coverTone={novel.coverTone}
+                  bare
+                  className="aspect-[3/4] w-10 shrink-0"
+                />
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-bold text-ink dark:text-white">
-                    {user.displayName}
+                    {novel.title}
                   </span>
-                  <span className="block text-xs font-semibold text-ink/60 dark:text-white/60">
-                    {roleLabel(t, user.role)}
+                  <span className="block truncate text-[13px] font-semibold text-ink/60 dark:text-white/60">
+                    {novel.author.displayName} · {genreLabel(t, novel.genre)}
                   </span>
                 </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  onNavigate?.();
-                  void logout();
-                }}
-                className="mt-2 flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3 text-[15px] font-semibold text-ink/75 transition hover:bg-ice-soft/70 hover:text-ice-deep dark:text-white/75 dark:hover:bg-white/10 dark:hover:text-ice-bright"
-              >
-                <NavIcon path={ICONS.logout} />
-                {t.logout}
               </button>
-            </div>
+            ))
           )}
         </div>
-      </div>
+      )}
     </div>
   );
 }
 
-/* ---------- slim icon rail (< lg) — the sidebar, never a top bar ---------- */
+/* ---------- dropdown shell (notifications / profile) ---------- */
 
-interface RailContentProps {
-  checkingIn: boolean;
-  onCheckIn: () => void;
-  onExpand: () => void;
-  expandRef: React.RefObject<HTMLButtonElement | null>;
-}
-
-function RailContent({ checkingIn, onCheckIn, onExpand, expandRef }: RailContentProps) {
-  const { t, lang, setLang } = useI18n();
-  const { user, loading, balance, logout } = useAuth();
-  const navItems = useNavItems();
-
-  const railBtn =
-    "inline-flex h-11 w-11 items-center justify-center rounded-xl transition";
-
+function DropdownPanel({
+  label,
+  children,
+  className = "w-[320px]",
+}: {
+  label: string;
+  children: ReactNode;
+  className?: string;
+}) {
   return (
-    <div className="flex min-h-full flex-col items-center px-2 py-4">
-      {/* Logo mark → home */}
-      <Link
-        href="/"
-        aria-label="Aksara"
-        title="Aksara"
-        className="inline-flex h-11 w-11 items-center justify-center rounded-xl font-display text-[22px] font-extrabold leading-none tracking-tight"
-      >
-        A<span className="text-ice-deep dark:text-ice-bright">.</span>
-      </Link>
-
-      {/* Expand the full sidebar as an overlay from the rail */}
-      <button
-        ref={expandRef}
-        type="button"
-        onClick={onExpand}
-        aria-label={t.menuOpen}
-        title={t.menuOpen}
-        className={`${railBtn} mt-1 text-ink/75 hover:bg-ice-soft hover:text-ice-deep dark:text-white/75 dark:hover:bg-white/10 dark:hover:text-ice-bright`}
-      >
-        <NavIcon path={ICONS.expand} />
-      </button>
-
-      <nav aria-label={t.navLabel} className="mt-4 flex flex-col items-center gap-1">
-        {navItems.map((item) => (
-          <Link
-            key={item.href}
-            href={item.href}
-            aria-label={item.label}
-            title={item.label}
-            aria-current={item.active ? "page" : undefined}
-            className={`${railBtn} ${navLinkClass(item.active)}`}
-          >
-            <NavIcon path={item.icon} />
-          </Link>
-        ))}
-      </nav>
-
-      <div className="flex-1" />
-
-      {/* Bottom controls: coins/check-in, language, theme, account */}
-      <div className="mt-6 flex flex-col items-center gap-2 border-t border-ice-deep/15 pt-4 dark:border-white/10">
-        {!loading && user && (
-          <>
-            <div
-              className="flex min-h-[44px] w-11 flex-col items-center justify-center rounded-xl bg-ice/15 px-0.5 py-1 ring-1 ring-ice/40"
-              aria-label={`${t.yourBalance}: ${balance ?? "–"} ${t.coins}`}
-              title={`${t.yourBalance}: ${balance ?? "–"} ${t.coins}`}
-            >
-              <span aria-hidden="true" className="text-[13px] leading-none text-ice-deep dark:text-ice-bright">
-                ◉
-              </span>
-              <span className="mt-0.5 max-w-full break-all text-center text-[11px] font-extrabold leading-tight text-ice-deep dark:text-ice-bright">
-                {balance ?? "–"}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={onCheckIn}
-              disabled={checkingIn}
-              aria-label={t.checkIn}
-              title={t.checkIn}
-              className={`${railBtn} bg-ice text-navy-deeper shadow-accent hover:bg-ice-bright active:scale-[0.97] disabled:opacity-60`}
-            >
-              <NavIcon path={ICONS.checkIn} />
-            </button>
-          </>
-        )}
-
-        <button
-          type="button"
-          onClick={() => setLang(lang === "id" ? "en" : "id")}
-          aria-label={`UI language / Bahasa antarmuka: ${lang.toUpperCase()}`}
-          title="ID / EN"
-          className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-ice-soft text-xs font-extrabold uppercase text-ice-deep ring-1 ring-ice-deep/20 transition hover:bg-ice/25 dark:bg-white/10 dark:text-ice-bright dark:ring-white/20 dark:hover:bg-white/20"
-        >
-          {lang}
-        </button>
-
-        <ThemeToggle />
-
-        {!loading && !user && (
-          <>
-            <Link
-              href="/login"
-              aria-label={t.login}
-              title={t.login}
-              className={`${railBtn} text-ink/85 ring-1 ring-ice-deep/25 hover:bg-ice-soft hover:text-ice-deep dark:text-white/85 dark:ring-white/20 dark:hover:bg-white/10 dark:hover:text-ice-bright`}
-            >
-              <NavIcon path={ICONS.login} />
-            </Link>
-            <Link
-              href="/register"
-              aria-label={t.register}
-              title={t.register}
-              className={`${railBtn} bg-ice text-navy-deeper shadow-accent hover:bg-ice-bright active:scale-[0.97]`}
-            >
-              <NavIcon path={ICONS.register} />
-            </Link>
-          </>
-        )}
-
-        {!loading && user && (
-          <>
-            <span
-              role="img"
-              aria-label={`${user.displayName} — ${roleLabel(t, user.role)}`}
-              title={`${user.displayName} — ${roleLabel(t, user.role)}`}
-              className="flex h-11 w-11 items-center justify-center rounded-full bg-ice-soft text-sm font-extrabold text-ice-deep ring-1 ring-ice-deep/20 dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/30"
-            >
-              {user.displayName.trim().charAt(0).toUpperCase() || "A"}
-            </span>
-            <button
-              type="button"
-              onClick={() => void logout()}
-              aria-label={t.logout}
-              title={t.logout}
-              className={`${railBtn} text-ink/75 hover:bg-ice-soft/70 hover:text-ice-deep dark:text-white/75 dark:hover:bg-white/10 dark:hover:text-ice-bright`}
-            >
-              <NavIcon path={ICONS.logout} />
-            </button>
-          </>
-        )}
-      </div>
+    <div
+      role="menu"
+      aria-label={label}
+      className={`absolute right-0 top-[calc(100%+8px)] z-50 max-w-[calc(100vw-32px)] rounded-2xl bg-white p-2 shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15 ${className}`}
+    >
+      {children}
     </div>
   );
 }
+
+const menuItemClass =
+  "flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3 text-[15px] font-semibold text-ink/85 transition hover:bg-ice-soft/70 hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright";
 
 /* ---------- slim footer inside main ---------- */
 
@@ -469,39 +377,56 @@ function SlimFooter() {
   );
 }
 
-/* ---------- shell: persistent sidebar, no top bar at any width ---------- */
+/* ---------- shell: top bar + hideable sidebar ---------- */
+
+type OpenMenu = "notif" | "profile" | null;
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { t } = useI18n();
-  const { checkIn } = useAuth();
+  const { t, lang, setLang } = useI18n();
+  const { user, loading, balance, logout, checkIn } = useAuth();
+  const [sidebarOpen, setSidebarOpen] = useState(true);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
+  const [mobileSearch, setMobileSearch] = useState(false);
   const [checkInMsg, setCheckInMsg] = useState<string | null>(null);
   const [checkingIn, setCheckingIn] = useState(false);
-  const expandRef = useRef<HTMLButtonElement>(null);
+  const logoRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const notifRef = useRef<HTMLDivElement>(null);
+  const profileRef = useRef<HTMLDivElement>(null);
 
-  async function onCheckIn() {
-    setCheckingIn(true);
-    setCheckInMsg(null);
+  // Restore persisted desktop sidebar state after mount (SSR renders open).
+  useEffect(() => {
     try {
-      const result = await checkIn();
-      setCheckInMsg(
-        result.granted > 0 ? `${t.checkInDone}: +${result.granted} ${t.coins}` : t.checkInAlready,
-      );
+      if (localStorage.getItem(SIDEBAR_KEY) === "closed") setSidebarOpen(false);
     } catch {
-      setCheckInMsg(t.authError);
-    } finally {
-      setCheckingIn(false);
+      // Storage unavailable: sidebar simply starts open.
+    }
+  }, []);
+
+  // Logo toggles the sidebar: overlay drawer on mobile, persisted
+  // show/hide with width transition on desktop.
+  function toggleSidebar() {
+    if (window.matchMedia("(min-width: 1024px)").matches) {
+      setSidebarOpen((open) => {
+        try {
+          localStorage.setItem(SIDEBAR_KEY, open ? "closed" : "open");
+        } catch {
+          // Ignore storage failures.
+        }
+        return !open;
+      });
+    } else {
+      setDrawerOpen((open) => !open);
     }
   }
 
   function closeDrawer() {
     setDrawerOpen(false);
-    expandRef.current?.focus();
+    logoRef.current?.focus();
   }
 
-  // Drawer overlay: focus the close button on open, lock body scroll,
-  // Escape closes. It opens FROM the rail, never as a top bar.
+  // Drawer: focus close button, lock scroll, Escape closes.
   useEffect(() => {
     if (!drawerOpen) return;
     closeRef.current?.focus();
@@ -518,42 +443,307 @@ export function AppShell({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [drawerOpen]);
 
-  const sidebarProps: SidebarContentProps = { checkInMsg, checkingIn, onCheckIn };
+  // Dropdowns: close on outside click / Escape.
+  useEffect(() => {
+    if (!openMenu) return;
+    function onDown(e: MouseEvent) {
+      const root = openMenu === "notif" ? notifRef.current : profileRef.current;
+      if (root && !root.contains(e.target as Node)) setOpenMenu(null);
+    }
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setOpenMenu(null);
+    }
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [openMenu]);
+
+  async function onCheckIn() {
+    setCheckingIn(true);
+    setCheckInMsg(null);
+    try {
+      const result = await checkIn();
+      setCheckInMsg(
+        result.granted > 0 ? `${t.checkInDone}: +${result.granted} ${t.coins}` : t.checkInAlready,
+      );
+    } catch {
+      setCheckInMsg(t.authError);
+    } finally {
+      setCheckingIn(false);
+    }
+  }
+
+  const iconBtn =
+    "inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink/80 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-ice-bright";
 
   return (
     <div className="flex">
-      {/* Persistent sidebar: icon rail < lg, full sidebar >= lg */}
-      <aside className="sticky top-0 h-screen w-[68px] shrink-0 overflow-y-auto border-r border-ice-deep/15 bg-white text-ink dark:border-white/10 dark:bg-graphite dark:text-white lg:w-[248px]">
-        <div className="lg:hidden">
-          <RailContent
-            checkingIn={checkingIn}
-            onCheckIn={onCheckIn}
-            onExpand={() => setDrawerOpen(true)}
-            expandRef={expandRef}
-          />
-        </div>
-        <div className="hidden lg:block">
-          <SidebarContent {...sidebarProps} />
+      {/* Sidebar (desktop): nav only, hideable with width transition */}
+      <aside
+        aria-hidden={!sidebarOpen}
+        inert={!sidebarOpen}
+        className={`sticky top-0 hidden h-screen shrink-0 overflow-hidden bg-white text-ink transition-[width] duration-300 ease-out dark:bg-graphite dark:text-white lg:block ${
+          sidebarOpen ? "w-[248px] border-r border-ice-deep/15 dark:border-white/10" : "w-0"
+        }`}
+      >
+        <div className="h-full w-[248px] overflow-y-auto pt-14">
+          <SidebarNav />
         </div>
       </aside>
 
       <div className="flex min-h-screen min-w-0 flex-1 flex-col">
+        {/* Top bar: logo toggle + name, search, notifications, profile */}
+        <header className="sticky top-0 z-40 border-b border-ice-deep/15 bg-white/95 backdrop-blur dark:border-white/10 dark:bg-graphite/95">
+          <div className="flex h-14 items-center gap-2 px-3 sm:gap-3 sm:px-4">
+            <button
+              ref={logoRef}
+              type="button"
+              onClick={toggleSidebar}
+              aria-label={sidebarOpen ? t.sidebarHide : t.sidebarShow}
+              aria-expanded={sidebarOpen || drawerOpen}
+              title={sidebarOpen ? t.sidebarHide : t.sidebarShow}
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-ice font-display text-[20px] font-extrabold leading-none text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.97]"
+            >
+              A.
+            </button>
+            <Link
+              href="/"
+              className="inline-flex min-h-[44px] shrink-0 items-center font-display text-[22px] font-extrabold leading-none tracking-tight"
+            >
+              Aksara<span className="text-ice-deep dark:text-ice-bright">.</span>
+            </Link>
+
+            {/* Search (desktop/tablet) */}
+            <div className="mx-auto hidden w-full max-w-xl flex-1 px-2 sm:block">
+              <SearchBox />
+            </div>
+            <div className="flex-1 sm:hidden" />
+
+            {/* Search toggle (mobile) */}
+            <button
+              type="button"
+              onClick={() => setMobileSearch((v) => !v)}
+              aria-label={t.searchLabel}
+              aria-expanded={mobileSearch}
+              className={`${iconBtn} sm:hidden`}
+            >
+              <NavIcon path={ICONS.search} />
+            </button>
+
+            {/* Notifications */}
+            <div ref={notifRef} className="relative shrink-0">
+              <button
+                type="button"
+                onClick={() => setOpenMenu(openMenu === "notif" ? null : "notif")}
+                aria-label={t.notifications}
+                aria-haspopup="menu"
+                aria-expanded={openMenu === "notif"}
+                className={iconBtn}
+              >
+                <NavIcon path={ICONS.bell} />
+              </button>
+              {openMenu === "notif" && (
+                <DropdownPanel label={t.notifications}>
+                  <p className="px-3 pb-1 pt-2 text-sm font-extrabold text-ink dark:text-white">
+                    {t.notifications}
+                  </p>
+                  {/* No notifications backend yet: honest empty state,
+                      no fake items, no fake badge. */}
+                  <div className="flex flex-col items-center px-4 py-8 text-center">
+                    <span className="flex h-12 w-12 items-center justify-center rounded-full bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+                      <NavIcon path={ICONS.bell} />
+                    </span>
+                    <p className="mt-3 text-sm font-bold text-ink dark:text-white">
+                      {t.notifEmpty}
+                    </p>
+                    <p className="mt-1 text-[13px] font-medium text-ink/60 dark:text-white/60">
+                      {t.notifEmptyHint}
+                    </p>
+                  </div>
+                </DropdownPanel>
+              )}
+            </div>
+
+            {/* Profile / auth */}
+            {!loading && !user && (
+              <div className="flex shrink-0 items-center gap-2">
+                <Link
+                  href="/login"
+                  className="inline-flex min-h-[44px] items-center rounded-full px-3 text-sm font-bold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright sm:px-4"
+                >
+                  {t.login}
+                </Link>
+                <Link
+                  href="/register"
+                  className="inline-flex min-h-[44px] items-center rounded-full bg-ice px-3 text-sm font-bold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98] sm:px-4"
+                >
+                  {t.register}
+                </Link>
+              </div>
+            )}
+
+            {!loading && user && (
+              <div ref={profileRef} className="relative shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setOpenMenu(openMenu === "profile" ? null : "profile")}
+                  aria-label={t.profileLabel}
+                  aria-haspopup="menu"
+                  aria-expanded={openMenu === "profile"}
+                  className="flex h-11 w-11 items-center justify-center rounded-full bg-ice-soft text-sm font-extrabold text-ice-deep ring-1 ring-ice-deep/20 transition hover:bg-ice/25 dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/30 dark:hover:bg-ice/25"
+                >
+                  {user.displayName.trim().charAt(0).toUpperCase() || "A"}
+                </button>
+                {openMenu === "profile" && (
+                  <DropdownPanel label={t.profileLabel}>
+                    {/* Identity */}
+                    <div className="flex items-center gap-3 px-3 py-2">
+                      <span
+                        aria-hidden="true"
+                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ice-soft text-sm font-extrabold text-ice-deep ring-1 ring-ice-deep/20 dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/30"
+                      >
+                        {user.displayName.trim().charAt(0).toUpperCase() || "A"}
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-bold text-ink dark:text-white">
+                          {user.displayName}
+                        </span>
+                        <span className="block text-xs font-semibold text-ink/60 dark:text-white/60">
+                          {roleLabel(t, user.role)}
+                        </span>
+                      </span>
+                    </div>
+
+                    {/* Coins + check-in */}
+                    <div className="mt-1 border-t border-ice-deep/10 px-1 pt-2 dark:border-white/10">
+                      <div
+                        className="flex min-h-[44px] items-center justify-between rounded-xl bg-ice/15 px-3 ring-1 ring-ice/40"
+                        aria-label={`${t.yourBalance}: ${balance ?? "–"} ${t.coins}`}
+                      >
+                        <span className="text-sm font-semibold text-ink/75 dark:text-white/75">
+                          {t.yourBalance}
+                        </span>
+                        <span className="text-sm font-extrabold text-ice-deep dark:text-ice-bright">
+                          <span aria-hidden="true">◉</span> {balance ?? "–"} {t.coins}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={onCheckIn}
+                        disabled={checkingIn}
+                        className="mt-2 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-ice px-4 text-sm font-bold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98] disabled:opacity-60"
+                      >
+                        <NavIcon path={ICONS.checkIn} className="h-[18px] w-[18px]" />
+                        {checkingIn ? t.submitting : t.checkIn}
+                      </button>
+                      {checkInMsg && (
+                        <p
+                          role="status"
+                          className="mt-2 rounded-xl bg-ice-soft px-3 py-2 text-center text-[13px] font-semibold text-ice-deep dark:bg-graphite dark:text-ice-bright"
+                        >
+                          {checkInMsg}
+                        </p>
+                      )}
+                    </div>
+
+                    {/* Settings: theme + language */}
+                    <div className="mt-2 border-t border-ice-deep/10 pt-2 dark:border-white/10">
+                      <div className="flex min-h-[44px] items-center justify-between px-3">
+                        <span className="text-[15px] font-semibold text-ink/85 dark:text-white/85">
+                          {t.themeLabel}
+                        </span>
+                        <ThemeToggle />
+                      </div>
+                      <div className="flex min-h-[44px] items-center justify-between gap-3 px-3">
+                        <span className="text-[15px] font-semibold text-ink/85 dark:text-white/85">
+                          {t.languageLabel}
+                        </span>
+                        <div
+                          role="group"
+                          aria-label={t.languageLabel}
+                          className="flex rounded-full bg-ice-soft p-0.5 text-xs font-extrabold ring-1 ring-ice-deep/20 dark:bg-white/10 dark:ring-white/20"
+                        >
+                          {(["id", "en"] as Language[]).map((code) => (
+                            <button
+                              key={code}
+                              type="button"
+                              aria-pressed={lang === code}
+                              onClick={() => setLang(code)}
+                              className={`inline-flex min-h-[36px] items-center justify-center rounded-full px-3 uppercase transition ${
+                                lang === code
+                                  ? "bg-ice text-navy-deeper shadow-accent"
+                                  : "text-ink/70 hover:text-ice-deep dark:text-white/70 dark:hover:text-white"
+                              }`}
+                            >
+                              {code}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Links + logout */}
+                    <div className="mt-2 border-t border-ice-deep/10 pt-2 dark:border-white/10">
+                      <Link
+                        href="/contracts"
+                        onClick={() => setOpenMenu(null)}
+                        className={menuItemClass}
+                      >
+                        <NavIcon path={ICONS.contracts} />
+                        {t.navContracts}
+                      </Link>
+                      <Link
+                        href="/marketplace"
+                        onClick={() => setOpenMenu(null)}
+                        className={menuItemClass}
+                      >
+                        <NavIcon path={ICONS.marketplace} />
+                        {t.navMarketplace}
+                      </Link>
+                      {isAdminRole(user.role) && (
+                        <Link
+                          href="/admin"
+                          onClick={() => setOpenMenu(null)}
+                          className={menuItemClass}
+                        >
+                          <NavIcon path={ICONS.admin} />
+                          {t.navAdmin}
+                        </Link>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpenMenu(null);
+                          void logout();
+                        }}
+                        className={menuItemClass}
+                      >
+                        <NavIcon path={ICONS.logout} />
+                        {t.logout}
+                      </button>
+                    </div>
+                  </DropdownPanel>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Mobile search row */}
+          {mobileSearch && (
+            <div className="border-t border-ice-deep/10 px-3 py-2 dark:border-white/10 sm:hidden">
+              <SearchBox autoFocus onDone={() => setMobileSearch(false)} />
+            </div>
+          )}
+        </header>
+
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 sm:px-6 lg:px-8">{children}</main>
         <SlimFooter />
       </div>
 
-      {/* Check-in feedback toast on small screens (rail has no room for
-          the inline message; desktop shows it inside the sidebar). */}
-      {checkInMsg && (
-        <p
-          role="status"
-          className="fixed bottom-4 left-[84px] z-40 max-w-[calc(100vw-100px)] rounded-xl bg-ice-soft px-4 py-3 text-sm font-semibold text-ice-deep shadow-lift ring-1 ring-ice-deep/20 dark:bg-graphite-surface dark:text-ice-bright dark:ring-white/15 lg:hidden"
-        >
-          {checkInMsg}
-        </p>
-      )}
-
-      {/* Full sidebar as overlay, opened from the rail (< lg only) */}
+      {/* Sidebar as overlay drawer (mobile), toggled from the logo */}
       {drawerOpen && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <button
@@ -568,16 +758,21 @@ export function AppShell({ children }: { children: ReactNode }) {
             aria-label={t.navLabel}
             className="aks-drawer-panel absolute inset-y-0 left-0 w-[280px] max-w-[85vw] overflow-y-auto border-r border-ice-deep/15 bg-white text-ink shadow-lift dark:border-white/10 dark:bg-graphite dark:text-white"
           >
-            <button
-              ref={closeRef}
-              type="button"
-              onClick={closeDrawer}
-              aria-label={t.menuClose}
-              className="absolute right-3 top-4 inline-flex h-11 w-11 items-center justify-center rounded-xl text-ink/75 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/75 dark:hover:bg-white/10 dark:hover:text-ice-bright"
-            >
-              <NavIcon path={ICONS.close} />
-            </button>
-            <SidebarContent {...sidebarProps} onNavigate={() => setDrawerOpen(false)} />
+            <div className="flex items-center justify-between px-4 pt-4">
+              <span className="font-display text-[22px] font-extrabold leading-none tracking-tight">
+                Aksara<span className="text-ice-deep dark:text-ice-bright">.</span>
+              </span>
+              <button
+                ref={closeRef}
+                type="button"
+                onClick={closeDrawer}
+                aria-label={t.menuClose}
+                className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-ink/75 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/75 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+              >
+                <NavIcon path={ICONS.close} />
+              </button>
+            </div>
+            <SidebarNav onNavigate={() => setDrawerOpen(false)} />
           </div>
         </div>
       )}
