@@ -1,6 +1,6 @@
 "use client";
 
-// Light/dark toggle. Light = white + ice blue; dark = dark blue + ice blue.
+// Light/dark toggle. Light = white + ice blue; dark = graphite gray + ice blue.
 // The `dark` class on <html> is set pre-paint by the inline script in
 // app/layout.tsx (localStorage "aksara-theme", else prefers-color-scheme),
 // so this button only flips the class and persists the choice. Icons swap
@@ -24,7 +24,7 @@ export function ThemeToggle() {
       onClick={toggle}
       aria-label="Toggle dark mode / Ganti mode gelap-terang"
       title="Dark mode / Mode gelap"
-      className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-ice-soft text-ice-deep ring-1 ring-ice-deep/20 transition hover:bg-ice/25 active:scale-[0.97] dark:bg-white/10 dark:text-ice-bright dark:ring-white/20 dark:hover:bg-white/20"
+      className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ice-soft text-ice-deep ring-1 ring-ice-deep/20 transition hover:bg-ice/25 active:scale-[0.97] dark:bg-white/10 dark:text-ice-bright dark:ring-white/20 dark:hover:bg-white/20"
     >
       {/* Moon: shown in light mode (tap for dark) */}
       <svg

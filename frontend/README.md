@@ -45,7 +45,7 @@ data never fabricates continue-reading.
 ## Design system
 
 Light/dark modes (2026-12-13): light = white + ice blue only; dark =
-dark blue background (#030F26 / #051A3D) + ice blue accent
+graphite gray background (#111113 / #1C1C1F / #26262B) + ice blue accent
 (#38BDF8 / #A5F3FC / #0369A1 / #E0F2FE). Flat colors, no gradients.
 Toggle in the header (sun/moon), persisted in localStorage
 `aksara-theme`, default from `prefers-color-scheme`, applied pre-paint
@@ -54,7 +54,10 @@ by an inline script in `app/layout.tsx` (no flash). Tailwind
 Tokens, shadows, and animations live in `tailwind.config.ts`; shared
 surfaces/controls (`.aks-card`, `.aks-input`, `.aks-btn-primary`,
 `.aks-btn-secondary`, `.aks-skeleton`, …) in `app/globals.css`.
-Type via `next/font/google` (self-hosted at build): Fraunces for display/
-novel titles, Overpass for UI, Source Serif 4 for the reader column —
-with Georgia/system stacks as fallbacks. Note: the first `next build`
-needs internet to fetch the fonts.
+Type via `next/font/google` (self-hosted at build): Plus Jakarta Sans
+for UI/headings, Newsreader for the reader column — with system/Georgia
+stacks as fallbacks. Note: the first `next build` needs internet to
+fetch the fonts. Layout is responsive down to 360px (scrollable mobile
+nav row, stacking hero/detail, 40px+ tap targets, no horizontal
+overflow); visual bar: professional but elegant — flat colors, 1px
+borders, restrained shadows, no gradients.

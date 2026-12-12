@@ -21,7 +21,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
       )}
 
       {/* Header band: blurred cover backdrop, cover + meta on top */}
-      <section className="relative overflow-hidden rounded-4xl bg-white ring-1 ring-ice-deep/15 dark:bg-navy-deeper dark:ring-white/10 text-ink dark:text-white shadow-lift">
+      <section className="relative overflow-hidden rounded-3xl bg-white ring-1 ring-ice-deep/15 dark:bg-graphite dark:ring-white/10 text-ink dark:text-white shadow-lift">
         {novel.coverUrl && (
           // eslint-disable-next-line @next/next/no-img-element
           <img
@@ -33,13 +33,13 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
         )}
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-white dark:bg-navy-deeper/80"
+          className="absolute inset-0 bg-white dark:bg-graphite/80"
         />
         <div
           aria-hidden="true"
         />
-        <div className="relative flex flex-col gap-7 p-6 sm:flex-row sm:p-10">
-          <div className="w-44 shrink-0 sm:w-56">
+        <div className="relative flex flex-col gap-6 p-5 sm:flex-row sm:gap-7 sm:p-10">
+          <div className="w-36 shrink-0 sm:w-56">
             <NovelCover
               title={novel.title}
               author={novel.author.displayName}
@@ -49,7 +49,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
             />
           </div>
           <div className="min-w-0">
-            <p className="flex flex-wrap items-center gap-2 text-[11px] font-extrabold uppercase tracking-[0.22em] text-ice-deep dark:text-ice-bright">
+            <p className="flex flex-wrap items-center gap-2 text-[11px] font-extrabold uppercase tracking-[0.18em] text-ice-deep dark:text-ice-bright">
               <span className="rounded-full bg-ice-soft dark:bg-white/10 px-2.5 py-1 ring-1 ring-ice-deep/20 dark:ring-white/25">
                 {genreLabel(t, novel.genre)}
               </span>
@@ -66,12 +66,12 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                 {novel.status === "completed" ? t.completed : t.ongoing}
               </span>
             </p>
-            <h1 className="mt-4 font-display text-4xl font-black leading-[1.05] tracking-tight text-balance sm:text-5xl">
+            <h1 className="mt-4 font-display text-[32px] font-extrabold leading-[1.08] tracking-tight text-balance sm:text-5xl">
               {novel.title}
             </h1>
             <p className="mt-3 text-ink/80 dark:text-white/80">
               {t.by}{" "}
-              <span className="font-display text-lg font-bold italic text-ink dark:text-white">
+              <span className="font-display text-lg font-bold text-ink dark:text-white">
                 {novel.author.displayName}
               </span>
             </p>
@@ -81,7 +81,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                 <dt className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-ink/55 dark:text-white/55">
                   ★
                 </dt>
-                <dd className="font-display text-2xl font-black text-ice-deep dark:text-ice-bright">
+                <dd className="font-display text-2xl font-extrabold text-ice-deep dark:text-ice-bright">
                   {novel.ratingAvg.toFixed(1)}
                 </dd>
               </div>
@@ -89,7 +89,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                 <dt className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-ink/55 dark:text-white/55">
                   {t.reads}
                 </dt>
-                <dd className="font-display text-2xl font-black">
+                <dd className="font-display text-2xl font-extrabold">
                   {formatCount(novel.readsCount, lang)}
                 </dd>
               </div>
@@ -97,7 +97,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                 <dt className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-ink/55 dark:text-white/55">
                   {t.chapters}
                 </dt>
-                <dd className="font-display text-2xl font-black">{novel.totalChapters}</dd>
+                <dd className="font-display text-2xl font-extrabold">{novel.totalChapters}</dd>
               </div>
               {novel.latestChapterNumber !== null && (
                 <div>
@@ -117,7 +117,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
             {chapters.length > 0 && (
               <Link
                 href={`/novel/${novel.slug}/chapter/${chapters[0].number}`}
-                className="mt-7 inline-block rounded-full bg-ice px-6 py-3 font-bold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98]"
+                className="mt-7 inline-flex min-h-[48px] w-full items-center justify-center rounded-full bg-ice px-6 font-bold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98] sm:w-auto"
               >
                 {t.readNow} →
               </Link>
@@ -163,7 +163,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                   href={`/novel/${novel.slug}/chapter/${chapter.number}`}
                   className="group flex items-center gap-x-4 gap-y-1 px-5 py-4 transition hover:bg-ice-soft/60 dark:hover:bg-ice/10"
                 >
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ice-soft dark:bg-white/10 font-display text-sm font-black text-navy dark:text-white transition group-hover:bg-navy group-hover:text-white dark:group-hover:bg-ice dark:group-hover:text-navy-deeper">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ice-soft dark:bg-white/10 font-display text-sm font-extrabold text-navy dark:text-white transition group-hover:bg-navy group-hover:text-white dark:group-hover:bg-ice dark:group-hover:text-graphite">
                     {chapter.number}
                   </span>
                   <span className="min-w-0 flex-1">
@@ -177,7 +177,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                     </span>
                   </span>
                   {chapter.isLocked ? (
-                    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-ice-soft px-3 py-1 text-xs font-extrabold text-ice-deep shadow-card ring-1 ring-ice/40 dark:bg-navy dark:text-ice-bright dark:ring-ice/30">
+                    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-ice-soft px-3 py-1 text-xs font-extrabold text-ice-deep shadow-card ring-1 ring-ice/40 dark:bg-graphite-raised dark:text-ice-bright dark:ring-ice/30">
                       <span aria-hidden="true">🔒</span> {t.locked} · {chapter.unlockCostCoins}{" "}
                       {t.coins}
                     </span>
@@ -206,10 +206,10 @@ export function NovelNotFound() {
   const { t } = useI18n();
   return (
     <div className="aks-card mx-auto my-16 max-w-lg px-6 py-16 text-center">
-      <p aria-hidden="true" className="font-display text-6xl font-black text-navy/15 dark:text-white/15">
+      <p aria-hidden="true" className="font-display text-6xl font-extrabold text-navy/15 dark:text-white/15">
         ❦
       </p>
-      <h1 className="mt-4 font-display text-3xl font-black text-navy dark:text-white">{t.notFoundTitle}</h1>
+      <h1 className="mt-4 font-display text-3xl font-extrabold text-navy dark:text-white">{t.notFoundTitle}</h1>
       <p className="mt-2 font-semibold text-ink/65 dark:text-white/65">{t.notFoundBody}</p>
       <Link href="/" className="aks-btn-primary mt-7">
         {t.backHome}

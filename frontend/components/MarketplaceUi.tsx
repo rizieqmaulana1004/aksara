@@ -1,7 +1,7 @@
 "use client";
 
 // Shared marketplace UI pieces: labels, badges, terms line, error mapping.
-// Style follows Fase 1 (navy/ice on paper, rounded cards, shadow-card).
+// Style: white + ice blue in light mode, graphite gray + ice blue in dark.
 
 import Link from "next/link";
 import { ApiError } from "@/lib/api";
@@ -274,7 +274,7 @@ export function ErrorBox({ message, onRetry }: { message: string; onRetry?: () =
         <button
           type="button"
           onClick={onRetry}
-          className="mt-3 rounded-full bg-red-800 px-4 py-1.5 text-sm font-bold text-white transition hover:bg-red-900 active:scale-[0.98]"
+          className="mt-3 inline-flex min-h-[44px] items-center rounded-full bg-red-800 px-4 text-sm font-bold text-white transition hover:bg-red-900 active:scale-[0.98]"
         >
           {t.retry}
         </button>

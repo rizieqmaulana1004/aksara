@@ -63,7 +63,7 @@ function JobCard({ job }: { job: Job }) {
         </p>
         <Link
           href={`/marketplace/jobs/${job.id}`}
-          className="mt-3 aks-btn-secondary !px-4 !py-1.5 text-sm"
+          className="mt-3 aks-btn-secondary !px-4 text-sm"
         >
           {t.mpViewJob}
         </Link>
@@ -129,7 +129,7 @@ export function MarketplaceClient() {
     <div className="animate-fade-up py-8 sm:py-10">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="font-display text-4xl font-black tracking-tight text-navy dark:text-white text-balance sm:text-5xl">{t.mpTitle}</h1>
+          <h1 className="font-display text-[32px] font-extrabold tracking-tight text-navy dark:text-white text-balance sm:text-5xl">{t.mpTitle}</h1>
           <p className="mt-2 max-w-2xl text-ink/75 dark:text-white/75">{t.mpSubtitle}</p>
         </div>
         <Link href="/marketplace/new" className={primaryButtonClass}>
@@ -149,7 +149,7 @@ export function MarketplaceClient() {
         </p>
       )}
 
-      <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Filters">
+      <div className="mt-6 grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 lg:grid-cols-4 [&>*]:min-w-0" aria-label="Filters">
         <div>
           <label htmlFor="filter-type" className={labelClass}>
             {t.mpFilterType}

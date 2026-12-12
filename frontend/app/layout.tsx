@@ -1,33 +1,25 @@
-import type { Metadata } from "next";
-import { Fraunces, Overpass, Source_Serif_4 } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { Newsreader, Plus_Jakarta_Sans } from "next/font/google";
 import type { ReactNode } from "react";
 import { Footer, Header } from "@/components/Header";
 import { AuthProvider } from "@/lib/auth";
 import { I18nProvider } from "@/lib/i18n";
 import "./globals.css";
 
-// Aksara identity type: Fraunces (literary display serif) for headings and
-// novel titles, Overpass for UI, Source Serif for the reading column.
-// next/font self-hosts them at build time; CSS stacks in tailwind.config
-// remain as graceful fallbacks.
-const display = Fraunces({
+// Aksara type system (Maulana, 2026-12-13): Plus Jakarta Sans for UI and
+// headings — modern, clean, restrained — and Newsreader, a contemporary
+// serif, for the reading column. next/font self-hosts them at build time;
+// CSS stacks in tailwind.config remain as graceful fallbacks.
+const body = Plus_Jakarta_Sans({
   subsets: ["latin"],
-  weight: ["500", "600", "700", "900"],
-  style: ["normal", "italic"],
-  variable: "--font-display",
-  display: "swap",
-});
-
-const body = Overpass({
-  subsets: ["latin"],
-  weight: ["400", "600", "700", "800"],
+  weight: ["400", "500", "600", "700", "800"],
   variable: "--font-body",
   display: "swap",
 });
 
-const reader = Source_Serif_4({
+const reader = Newsreader({
   subsets: ["latin"],
-  weight: ["400", "600"],
+  weight: ["400", "500", "600"],
   style: ["normal", "italic"],
   variable: "--font-reader",
   display: "swap",
@@ -37,9 +29,14 @@ export const metadata: Metadata = {
   title: "Aksara — Serial Novels, Worldwide",
   description:
     "Aksara is an international serial-novel publishing ecosystem for readers and writers in multiple languages.",
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-    { media: "(prefers-color-scheme: dark)", color: "#030f26" },
+    { media: "(prefers-color-scheme: dark)", color: "#111113" },
   ],
 };
 
@@ -52,7 +49,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html
       lang="id"
       suppressHydrationWarning
-      className={`${display.variable} ${body.variable} ${reader.variable}`}
+      className={`${body.variable} ${reader.variable}`}
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />

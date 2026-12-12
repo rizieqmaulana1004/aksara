@@ -288,20 +288,20 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
       {prev ? (
         <Link
           href={`/novel/${slug}/chapter/${prev.number}`}
-          className="aks-btn-secondary !px-4 !py-2 text-sm"
+          className="aks-btn-secondary !px-4 text-sm"
         >
           ← {t.prevChapter}
         </Link>
       ) : (
         <span />
       )}
-      <Link href={`/novel/${slug}`} className="rounded-full px-3 py-2 text-sm font-extrabold text-ice-deep dark:text-ice-bright transition hover:bg-ice-soft dark:hover:bg-ice/15">
+      <Link href={`/novel/${slug}`} className="inline-flex min-h-[44px] items-center rounded-full px-3 text-sm font-extrabold text-ice-deep dark:text-ice-bright transition hover:bg-ice-soft dark:hover:bg-ice/15">
         {t.backToNovel}
       </Link>
       {next ? (
         <Link
           href={`/novel/${slug}/chapter/${next.number}`}
-          className="aks-btn-secondary !px-4 !py-2 text-sm"
+          className="aks-btn-secondary !px-4 text-sm"
         >
           {t.nextChapter} →
         </Link>
@@ -367,12 +367,12 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
             {t.mockNotice}
           </p>
         )}
-        <div className="relative overflow-hidden rounded-4xl bg-white ring-1 ring-ice-deep/15 dark:bg-navy-deeper dark:ring-white/10 p-8 text-center text-ink dark:text-white shadow-lift sm:p-10">
+        <div className="relative overflow-hidden rounded-3xl bg-white ring-1 ring-ice-deep/15 dark:bg-graphite dark:ring-white/10 p-6 text-center text-ink dark:text-white shadow-lift sm:p-10">
           <p aria-hidden="true" className="relative mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-ice-soft dark:bg-white/10 text-3xl ring-1 ring-ice-deep/20 dark:ring-white/25">🔒</p>
-          <h1 className="relative mt-4 font-display text-3xl font-black">{t.chapterLockedTitle}</h1>
+          <h1 className="relative mt-4 font-display text-3xl font-extrabold">{t.chapterLockedTitle}</h1>
           <p className="relative mt-2 leading-relaxed text-ink/80 dark:text-white/80">{t.chapterLockedBody}</p>
           <p className="relative mt-6 text-lg">
-            {t.unlockFor} <strong className="font-display text-2xl font-black text-ice-deep dark:text-ice-bright">{state.cost} {t.coins}</strong>
+            {t.unlockFor} <strong className="font-display text-2xl font-extrabold text-ice-deep dark:text-ice-bright">{state.cost} {t.coins}</strong>
           </p>
           <p className="relative mt-1 font-semibold text-ink/80 dark:text-white/80">
             {t.yourBalance}: {balance ?? "–"} {t.coins}
@@ -382,12 +382,12 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
               {actionMsg}
             </p>
           )}
-          <div className="relative mt-7 flex flex-wrap justify-center gap-3">
+          <div className="relative mt-7 flex flex-col justify-center gap-3 sm:flex-row sm:flex-wrap">
             <button
               type="button"
               onClick={() => void onUnlock(state.chapterId)}
               disabled={unlocking || !state.chapterId}
-              className="aks-btn-primary !px-6"
+              className="aks-btn-primary w-full !px-6 sm:w-auto"
             >
               {unlocking ? t.unlocking : t.unlock}
             </button>
@@ -395,7 +395,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
               type="button"
               onClick={() => void onCheckIn()}
               disabled={checkingIn}
-              className="inline-flex items-center justify-center rounded-full bg-ice-soft dark:bg-white/10 px-6 py-2.5 font-bold ring-1 ring-ice-deep/20 dark:ring-white/40 transition hover:bg-ice/25 dark:hover:bg-white/20 active:scale-[0.98] disabled:opacity-60"
+              className="inline-flex min-h-[44px] w-full items-center justify-center rounded-full bg-ice-soft dark:bg-white/10 px-6 font-bold ring-1 ring-ice-deep/20 dark:ring-white/40 transition hover:bg-ice/25 dark:hover:bg-white/20 active:scale-[0.98] disabled:opacity-60 sm:w-auto"
             >
               {checkingIn ? t.submitting : t.checkIn}
             </button>
@@ -415,12 +415,12 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
           {t.mockNotice}
         </p>
       )}
-      <p className="text-center text-[11px] font-extrabold uppercase tracking-[0.24em] text-ice-deep dark:text-ice-bright">
+      <p className="text-center text-[11px] font-extrabold uppercase tracking-[0.18em] text-ice-deep dark:text-ice-bright">
         <Link href={`/novel/${content.novel.slug}`} className="hover:underline">
           {content.novel.title}
         </Link>
       </p>
-      <h1 className="mt-3 text-center font-display text-4xl font-black leading-[1.12] tracking-tight text-navy dark:text-white text-balance sm:text-[2.75rem]">
+      <h1 className="mt-3 text-center font-display text-[28px] font-extrabold leading-[1.15] tracking-tight text-navy dark:text-white text-balance sm:text-4xl">
         {t.chapter} {content.chapter.number} — {content.chapter.title}
       </h1>
       <div
@@ -434,7 +434,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
         <div className="h-full rounded-full bg-ice transition-all" style={{ width: `${scrollPercent}%` }} />
       </div>
 
-      <div className="mt-10 space-y-6 font-reader text-[19px] leading-[1.9] text-ink/92 dark:text-white/92 sm:text-xl sm:leading-[1.95]">
+      <div className="mt-10 space-y-6 font-reader text-lg leading-[1.85] text-ink/92 dark:text-white/92 sm:text-xl sm:leading-[1.9]">
         {content.chunks.map((chunk, i) =>
           chunk
             .split(/\n{2,}/)

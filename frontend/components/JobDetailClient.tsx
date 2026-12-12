@@ -265,13 +265,13 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
         ← {t.mpBackToMarketplace}
       </Link>
 
-      <section className="mt-4 relative overflow-hidden rounded-4xl bg-white ring-1 ring-ice-deep/15 dark:bg-navy-deeper dark:ring-white/10 p-6 text-ink dark:text-white shadow-lift sm:p-8">
+      <section className="mt-4 relative overflow-hidden rounded-3xl bg-white ring-1 ring-ice-deep/15 dark:bg-graphite dark:ring-white/10 p-6 text-ink dark:text-white shadow-lift sm:p-8">
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge label={typeLabel(t, job.type)} tone="ice" />
           <StatusBadge label={schemeLabel(t, job.scheme)} tone="ice" />
           <StatusBadge label={jobStatusLabel(t, job.status)} tone={jobStatusTone(job.status)} />
         </div>
-        <h1 className="mt-3 font-display text-4xl font-black leading-[1.08] tracking-tight text-balance sm:text-5xl">
+        <h1 className="mt-3 font-display text-[32px] font-extrabold leading-[1.1] tracking-tight text-balance sm:text-5xl">
           <Link href={`/novel/${job.novel.slug}`} className="hover:text-ice-deep dark:hover:text-ice-bright">
             {job.novel.title}
           </Link>
@@ -463,7 +463,7 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
           ) : (
             <ul className="mt-4 space-y-4">
               {bids.map((bid) => (
-                <li key={bid.id} className="rounded-2xl border border-ice-deep/15 dark:border-white/10 bg-ice-soft/50 dark:bg-navy-deeper/50 p-4">
+                <li key={bid.id} className="rounded-2xl border border-ice-deep/15 dark:border-white/10 bg-ice-soft/50 dark:bg-graphite/50 p-4">
                   <div className="flex flex-wrap items-center gap-3">
                     <p className="font-display text-lg font-bold text-navy dark:text-white">
                       {bid.bidder.displayName}

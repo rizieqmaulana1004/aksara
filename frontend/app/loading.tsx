@@ -3,7 +3,7 @@
 export default function Loading() {
   return (
     <div className="py-8" aria-busy="true" aria-label="Loading">
-      <div aria-hidden="true" className="aks-skeleton h-72 rounded-4xl sm:h-96" />
+      <div aria-hidden="true" className="aks-skeleton h-72 rounded-3xl sm:h-96" />
       <div aria-hidden="true" className="aks-skeleton mt-12 h-9 w-56" />
       <div className="mt-6 flex gap-6 overflow-hidden">
         {[0, 1, 2, 3, 4].map((i) => (

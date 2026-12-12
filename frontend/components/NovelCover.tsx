@@ -1,5 +1,6 @@
 // Book-cover rendering: real cover art when cover_url exists (seed novels
-// ship embedded art, lib/covers.ts), flat navy/ice placeholder otherwise so
+// ship embedded art, lib/covers.ts), flat tonal placeholder otherwise
+// (navy/ice in light mode, graphite gray in dark) so
 // user novels without covers still look like books, never empty boxes.
 // Title/author are rendered as overlay typography (the art itself is
 // text-free), over a flat dark band at the bottom. No gradients.
@@ -28,7 +29,7 @@ export function NovelCover({
 
   return (
     <span
-      className={`group/cover relative block overflow-hidden rounded-r-xl rounded-l-[4px] shadow-cover ring-1 ring-navy-deep/30 ${className}`}
+      className={`group/cover relative block overflow-hidden rounded-r-xl rounded-l-[4px] shadow-cover ring-1 ring-black/10 dark:ring-white/10 ${className}`}
     >
       {coverUrl ? (
         // Plain <img>: cover_url host is unknown ahead of time, so next/image
@@ -37,18 +38,18 @@ export function NovelCover({
         <img
           src={coverUrl}
           alt={alt ?? title}
-          className="absolute inset-0 h-full w-full object-cover transition duration-500 ease-out group-hover/cover:scale-[1.04]"
+          className="absolute inset-0 h-full w-full object-cover transition duration-500 ease-out group-hover/cover:scale-[1.02]"
           loading="lazy"
         />
       ) : (
         <span
           role="img"
           aria-label={alt ?? title}
-          className={`absolute inset-0 flex items-center justify-center ${coverTone}`}
+          className={`absolute inset-0 flex items-center justify-center dark:!bg-graphite-raised ${coverTone}`}
         >
           <span
             aria-hidden="true"
-            className="select-none font-display text-6xl font-black text-white/25 dark:text-white/25"
+            className="select-none font-display text-6xl font-extrabold text-white/25 dark:text-white/25"
           >
             {initial}
           </span>

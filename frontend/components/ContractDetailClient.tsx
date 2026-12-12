@@ -239,7 +239,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
         ← {t.ctBackToContracts}
       </Link>
 
-      <section className="mt-4 relative overflow-hidden rounded-4xl bg-white ring-1 ring-ice-deep/15 dark:bg-navy-deeper dark:ring-white/10 p-6 text-ink dark:text-white shadow-lift sm:p-8">
+      <section className="mt-4 relative overflow-hidden rounded-3xl bg-white ring-1 ring-ice-deep/15 dark:bg-graphite dark:ring-white/10 p-6 text-ink dark:text-white shadow-lift sm:p-8">
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge label={typeLabel(t, contract.type)} tone="ice" />
           <StatusBadge label={schemeLabel(t, contract.scheme)} tone="ice" />
@@ -248,7 +248,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
             tone={contractStatusTone(contract.status)}
           />
         </div>
-        <h1 className="mt-3 font-display text-4xl font-black leading-[1.08] tracking-tight text-balance sm:text-5xl">
+        <h1 className="mt-3 font-display text-[32px] font-extrabold leading-[1.1] tracking-tight text-balance sm:text-5xl">
           <Link href={`/novel/${contract.novel.slug}`} className="hover:text-ice-deep dark:hover:text-ice-bright">
             {contract.novel.title}
           </Link>
@@ -313,7 +313,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
           >
             <div className="h-full rounded-full bg-ice" style={{ width: `${releasedPercent}%` }} />
           </div>
-          <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
+          <dl className="mt-4 grid grid-cols-2 gap-3 text-sm [&>*]:min-w-0">
             <div>
               <dt className="text-ink/60 dark:text-white/60">{t.ctEscrowTotal}</dt>
               <dd className="font-display text-[22px] font-bold tracking-tight text-navy dark:text-white">
@@ -353,7 +353,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
             {milestones.map((milestone) => (
               <li
                 key={milestone.id}
-                className="flex flex-wrap items-center gap-3 rounded-2xl border border-ice-deep/15 dark:border-white/10 bg-ice-soft/50 dark:bg-navy-deeper/50 p-4"
+                className="flex flex-wrap items-center gap-3 rounded-2xl border border-ice-deep/15 dark:border-white/10 bg-ice-soft/50 dark:bg-graphite/50 p-4"
               >
                 <p className="font-display text-lg font-bold text-navy dark:text-white">
                   {t.chapter} {milestone.chapterNumber}
@@ -375,7 +375,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
                       type="button"
                       onClick={() => onMilestone(milestone, "accept")}
                       disabled={busy !== null}
-                      className="aks-btn-primary !px-4 !py-1.5 text-sm"
+                      className="aks-btn-primary !px-4 text-sm"
                     >
                       {busy === `milestone-${milestone.id}` ? t.submitting : t.ctAcceptMilestone}
                     </button>
@@ -383,7 +383,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
                       type="button"
                       onClick={() => onMilestone(milestone, "reject")}
                       disabled={busy !== null}
-                      className="inline-flex items-center justify-center rounded-full bg-white dark:bg-navy-deep px-4 py-1.5 text-sm font-bold text-red-700 dark:text-red-300 ring-1 ring-red-300 dark:ring-red-400/40 transition hover:bg-red-50 dark:hover:bg-red-500/10 active:scale-[0.98] disabled:opacity-60"
+                      className="inline-flex min-h-[44px] items-center justify-center rounded-full bg-white dark:bg-graphite-surface px-4 text-sm font-bold text-red-700 dark:text-red-300 ring-1 ring-red-300 dark:ring-red-400/40 transition hover:bg-red-50 dark:hover:bg-red-500/10 active:scale-[0.98] disabled:opacity-60"
                     >
                       {t.ctRejectMilestone}
                     </button>
@@ -477,7 +477,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
                 type="button"
                 onClick={onCancel}
                 disabled={busy !== null}
-                className="inline-flex items-center justify-center rounded-full bg-white dark:bg-navy-deep px-5 py-2.5 font-bold text-red-700 dark:text-red-300 ring-1 ring-red-300 dark:ring-red-400/40 transition hover:bg-red-50 dark:hover:bg-red-500/10 active:scale-[0.98] disabled:opacity-60"
+                className="inline-flex items-center justify-center rounded-full bg-white dark:bg-graphite-surface px-5 py-2.5 font-bold text-red-700 dark:text-red-300 ring-1 ring-red-300 dark:ring-red-400/40 transition hover:bg-red-50 dark:hover:bg-red-500/10 active:scale-[0.98] disabled:opacity-60"
               >
                 {busy === "cancel" ? t.submitting : t.ctCancelContract}
               </button>
@@ -486,7 +486,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
               type="button"
               onClick={onDispute}
               disabled={busy !== null}
-              className="inline-flex items-center justify-center rounded-full bg-white dark:bg-navy-deep px-5 py-2.5 font-bold text-red-700 dark:text-red-300 ring-1 ring-red-300 dark:ring-red-400/40 transition hover:bg-red-50 dark:hover:bg-red-500/10 active:scale-[0.98] disabled:opacity-60"
+              className="inline-flex items-center justify-center rounded-full bg-white dark:bg-graphite-surface px-5 py-2.5 font-bold text-red-700 dark:text-red-300 ring-1 ring-red-300 dark:ring-red-400/40 transition hover:bg-red-50 dark:hover:bg-red-500/10 active:scale-[0.98] disabled:opacity-60"
             >
               {busy === "dispute" ? t.submitting : t.ctDispute}
             </button>
@@ -520,7 +520,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
                     aria-checked={stars === value}
                     aria-label={`${value}/5`}
                     onClick={() => setStars(value)}
-                    className={`text-3xl leading-none ${
+                    className={`grid h-11 w-11 place-items-center rounded-full text-3xl leading-none transition hover:bg-ice-soft dark:hover:bg-white/10 ${
                       value <= stars ? "text-ice" : "text-ink/25 dark:text-white/25 hover:text-ice/60"
                     }`}
                   >

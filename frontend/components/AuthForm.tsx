@@ -85,15 +85,15 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
 
   return (
     <div className="animate-fade-up mx-auto max-w-md py-12 sm:py-16">
-      <div className="aks-card relative overflow-hidden p-7 sm:p-9">
+      <div className="aks-card relative overflow-hidden p-6 sm:p-9">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-0 top-0 h-1.5 bg-ice"
         />
-        <p aria-hidden="true" className="font-display text-3xl font-black text-navy dark:text-white">
+        <p aria-hidden="true" className="font-display text-3xl font-extrabold text-navy dark:text-white">
           Aksara<span className="text-ice">.</span>
         </p>
-        <h1 className="mt-3 font-display text-3xl font-black tracking-tight text-navy dark:text-white">
+        <h1 className="mt-3 font-display text-3xl font-extrabold tracking-tight text-navy dark:text-white">
           {mode === "login" ? t.loginTitle : t.registerTitle}
         </h1>
         <form onSubmit={onSubmit} className="mt-7 space-y-5" noValidate>
@@ -166,10 +166,10 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
                 {(["reader", "author"] as Role[]).map((r) => (
                   <label
                     key={r}
-                    className={`flex cursor-pointer items-center gap-2 rounded-full px-4 py-2 text-sm font-bold ring-1 transition active:scale-[0.97] ${
+                    className={`flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-full px-4 text-sm font-bold ring-1 transition active:scale-[0.97] ${
                       role === r
                         ? "bg-ice text-navy-deeper shadow-accent ring-1 ring-ice"
-                        : "bg-white dark:bg-navy-deep text-navy dark:text-white ring-1 ring-ice-deep/15 dark:ring-white/25 hover:text-ice-deep dark:hover:text-ice-bright hover:ring-ice/60"
+                        : "bg-white dark:bg-graphite-surface text-navy dark:text-white ring-1 ring-ice-deep/15 dark:ring-white/25 hover:text-ice-deep dark:hover:text-ice-bright hover:ring-ice/60"
                     }`}
                   >
                     <input

@@ -131,7 +131,7 @@ export function NewJobClient() {
       <Link href="/marketplace" className="text-sm font-semibold text-ice-deep dark:text-ice-bright hover:underline">
         ← {t.mpBackToMarketplace}
       </Link>
-      <h1 className="mt-3 font-display text-4xl font-black tracking-tight text-navy dark:text-white text-balance sm:text-5xl">
+      <h1 className="mt-3 font-display text-[32px] font-extrabold tracking-tight text-navy dark:text-white text-balance sm:text-5xl">
         {t.mpNewTitle}
       </h1>
       <p className="mt-2 text-ink/75 dark:text-white/75">{t.mpNewSubtitle}</p>
@@ -161,7 +161,7 @@ export function NewJobClient() {
                 className={`flex cursor-pointer items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold ${
                   type === option.value
                     ? "bg-ice text-navy-deeper shadow-accent ring-1 ring-ice"
-                    : "bg-white dark:bg-navy-deep text-navy dark:text-white ring-1 ring-ice-deep/15 dark:ring-white/25 transition hover:text-ice-deep dark:hover:text-ice-bright hover:ring-ice/60"
+                    : "bg-white dark:bg-graphite-surface text-navy dark:text-white ring-1 ring-ice-deep/15 dark:ring-white/25 transition hover:text-ice-deep dark:hover:text-ice-bright hover:ring-ice/60"
                 }`}
               >
                 <input
@@ -191,7 +191,7 @@ export function NewJobClient() {
                       ? "cursor-not-allowed border border-ink/15 dark:border-white/15 bg-ink/5 dark:bg-white/5 text-ink/40 dark:text-white/40"
                       : scheme === option.value
                         ? "cursor-pointer bg-ice text-navy-deeper shadow-accent ring-1 ring-ice"
-                        : "cursor-pointer bg-white dark:bg-navy-deep text-navy dark:text-white ring-1 ring-ice-deep/15 dark:ring-white/25 transition hover:text-ice-deep dark:hover:text-ice-bright hover:ring-ice/60"
+                        : "cursor-pointer bg-white dark:bg-graphite-surface text-navy dark:text-white ring-1 ring-ice-deep/15 dark:ring-white/25 transition hover:text-ice-deep dark:hover:text-ice-bright hover:ring-ice/60"
                   }`}
                 >
                   <input

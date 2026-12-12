@@ -24,10 +24,10 @@ function Chip({ href, active, label }: { href: string; active: boolean; label: s
     <Link
       href={href}
       aria-pressed={active}
-      className={`rounded-full px-4 py-1.5 text-sm font-bold transition active:scale-[0.97] ${
+      className={`inline-flex min-h-[40px] items-center rounded-full px-4 text-sm font-bold transition active:scale-[0.97] ${
         active
           ? "bg-ice text-navy-deeper shadow-accent ring-1 ring-ice"
-          : "bg-white dark:bg-navy-deep text-navy dark:text-white ring-1 ring-ice-deep/15 dark:ring-white/20 hover:-translate-y-px hover:text-ice-deep dark:hover:text-ice-bright hover:ring-ice/60"
+          : "bg-white dark:bg-graphite-surface text-navy dark:text-white ring-1 ring-ice-deep/15 dark:ring-white/20 hover:-translate-y-px hover:text-ice-deep dark:hover:text-ice-bright hover:ring-ice/60"
       }`}
     >
       {label}
@@ -53,9 +53,9 @@ function SectionHeading({ title, kicker }: { title: string; kicker?: string }) {
 function NovelCard({ novel, rank }: { novel: Novel; rank?: number }) {
   const { t, lang } = useI18n();
   return (
-    <article className="group w-40 shrink-0 snap-start sm:w-48">
+    <article className="group w-36 shrink-0 snap-start sm:w-48">
       <Link href={`/novel/${novel.slug}`} className="block">
-        <span className="relative block transition duration-300 ease-out group-hover:-translate-y-1.5">
+        <span className="relative block transition duration-300 ease-out group-hover:-translate-y-0.5">
           <NovelCover
             title={novel.title}
             author={novel.author.displayName}
@@ -66,7 +66,7 @@ function NovelCard({ novel, rank }: { novel: Novel; rank?: number }) {
           {rank !== undefined && (
             <span
               aria-hidden="true"
-              className="absolute -left-1.5 -top-1.5 flex h-8 w-8 items-center justify-center rounded-full bg-ice font-display text-sm font-black text-navy-deeper shadow-accent ring-2 ring-white dark:ring-navy-deeper"
+              className="absolute -left-1.5 -top-1.5 flex h-8 w-8 items-center justify-center rounded-full bg-ice font-display text-sm font-extrabold text-navy-deeper shadow-accent ring-2 ring-white dark:ring-graphite"
             >
               {rank}
             </span>
@@ -158,7 +158,7 @@ export function HomeClient({ feed, genre, language }: HomeClientProps) {
       {featured && (
         <section
           aria-label={t.heroKicker}
-          className="relative mt-7 overflow-hidden rounded-4xl bg-white ring-1 ring-ice-deep/15 dark:bg-navy-deeper dark:ring-white/10 text-ink dark:text-white shadow-lift"
+          className="relative mt-7 overflow-hidden rounded-3xl bg-white ring-1 ring-ice-deep/15 dark:bg-graphite dark:ring-white/10 text-ink dark:text-white shadow-lift"
         >
           {/* Blurred cover backdrop + navy/ice atmosphere */}
           {featured.coverUrl && (
@@ -172,15 +172,15 @@ export function HomeClient({ feed, genre, language }: HomeClientProps) {
           )}
           <div
             aria-hidden="true"
-            className="absolute inset-0 bg-white dark:bg-navy-deeper/80"
+            className="absolute inset-0 bg-white dark:bg-graphite/80"
           />
           <div
             aria-hidden="true"
           />
-          <div className="relative flex flex-col gap-7 p-6 sm:flex-row sm:items-center sm:p-10 lg:p-12">
+          <div className="relative flex flex-col gap-6 p-5 sm:flex-row sm:items-center sm:gap-7 sm:p-10 lg:p-12">
             <Link
               href={`/novel/${featured.slug}`}
-              className="w-40 shrink-0 transition duration-300 hover:-translate-y-1.5 sm:w-52"
+              className="w-36 shrink-0 transition duration-300 hover:-translate-y-0.5 sm:w-52"
             >
               <NovelCover
                 title={featured.title}
@@ -191,7 +191,7 @@ export function HomeClient({ feed, genre, language }: HomeClientProps) {
               />
             </Link>
             <div className="min-w-0">
-              <p className="inline-flex-wrap items-center gap-2 text-[11px] font-extrabold uppercase tracking-[0.22em] text-ice-deep dark:text-ice-bright">
+              <p className="inline-flex-wrap items-center gap-2 text-[11px] font-extrabold uppercase tracking-[0.18em] text-ice-deep dark:text-ice-bright">
                 <span className="rounded-full bg-ice px-2.5 py-1 text-navy-deeper shadow-accent">
                   {t.heroKicker}
                 </span>
@@ -199,7 +199,7 @@ export function HomeClient({ feed, genre, language }: HomeClientProps) {
                   {genreLabel(t, featured.genre)} · {featured.language.toUpperCase()}
                 </span>
               </p>
-              <h1 className="mt-4 font-display text-4xl font-black leading-[1.05] tracking-tight text-balance sm:text-6xl">
+              <h1 className="mt-4 font-display text-[32px] font-extrabold leading-[1.08] tracking-tight text-balance sm:text-5xl lg:text-6xl">
                 {featured.title}
               </h1>
               <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 font-semibold text-ink/85 dark:text-white/85">
@@ -214,19 +214,19 @@ export function HomeClient({ feed, genre, language }: HomeClientProps) {
                   {featured.totalChapters} {t.chapters}
                 </span>
               </p>
-              <p className="mt-4 max-w-2xl text-[17px] leading-relaxed text-ink/85 dark:text-white/85">
+              <p className="mt-4 max-w-2xl text-base leading-relaxed text-ink/85 dark:text-white/85 sm:text-[17px]">
                 {featured.synopsis}
               </p>
               <div className="mt-7 flex flex-wrap gap-3">
                 <Link
                   href={`/novel/${featured.slug}/chapter/1`}
-                  className="rounded-full bg-ice px-6 py-3 font-bold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98]"
+                  className="inline-flex min-h-[48px] flex-1 items-center justify-center rounded-full bg-ice px-6 font-bold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98] sm:flex-none"
                 >
                   {t.readNow} →
                 </Link>
                 <Link
                   href={`/novel/${featured.slug}`}
-                  className="rounded-full bg-ice-soft dark:bg-white/10 px-6 py-3 font-bold ring-1 ring-ice-deep/20 dark:ring-white/35 backdrop-blur transition hover:bg-ice/25 dark:hover:bg-white/20 active:scale-[0.98]"
+                  className="inline-flex min-h-[48px] flex-1 items-center justify-center rounded-full bg-ice-soft dark:bg-white/10 px-6 font-bold ring-1 ring-ice-deep/20 dark:ring-white/35 backdrop-blur transition hover:bg-ice/25 dark:hover:bg-white/20 active:scale-[0.98] sm:flex-none"
                 >
                   {t.viewDetail}
                 </Link>
@@ -272,7 +272,7 @@ export function HomeClient({ feed, genre, language }: HomeClientProps) {
       {feed.popular.length > 0 && (
         <section id="popular" aria-label={t.popular} className="mt-14 scroll-mt-28">
           <SectionHeading title={t.popular} />
-          <div className="aks-rail -mx-4 mt-6 flex gap-6 overflow-x-auto px-4 pb-3 pt-2 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+          <div className="aks-rail -mx-4 mt-6 flex gap-4 overflow-x-auto px-4 pb-3 pt-2 sm:-mx-6 sm:gap-6 sm:px-6 lg:-mx-8 lg:px-8">
             {feed.popular.map((novel, i) => (
               <NovelCard key={novel.id} novel={novel} rank={i + 1} />
             ))}

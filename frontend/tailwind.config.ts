@@ -1,9 +1,9 @@
 import type { Config } from "tailwindcss";
 
 // Aksara design tokens — light mode: white + ice blue only;
-// dark mode: dark blue background + ice blue accent (Maulana, 2026-12-13).
+// dark mode: graphite gray background + ice blue accent (Maulana, 2026-12-13).
 // No gradients: every accent surface is a solid color.
-// Typography identity from the original mockup (Fraunces + Overpass).
+// Typography: Plus Jakarta Sans (UI/headings) + Newsreader (reader).
 const config: Config = {
   darkMode: "class",
   content: ["./app/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}", "./lib/**/*.{ts,tsx}"],
@@ -23,22 +23,32 @@ const config: Config = {
           deep: "#0369A1",
           soft: "#E0F2FE",
         },
+        // Dark-mode neutrals: graphite grays that pair with ice blue.
+        graphite: {
+          DEFAULT: "#111113",
+          surface: "#1C1C1F",
+          raised: "#26262B",
+          border: "#2E2E33",
+          text: "#F4F4F5",
+          muted: "#A1A1AA",
+        },
         paper: { DEFAULT: "#FFFFFF", warm: "#EFF9FF", card: "#FFFFFF" },
         ink: { DEFAULT: "#0A2547", soft: "#3D5A78" },
       },
       fontFamily: {
         // next/font variables set in app/layout.tsx; stacks as fallback.
-        display: ["var(--font-display)", "Fraunces", "Georgia", "'Times New Roman'", "serif"],
-        headline: ["var(--font-display)", "Fraunces", "Georgia", "'Times New Roman'", "serif"],
-        reader: ["var(--font-reader)", "Georgia", "'Times New Roman'", "serif"],
-        body: ["var(--font-body)", "Overpass", "system-ui", "-apple-system", "'Segoe UI'", "sans-serif"],
-        sans: ["var(--font-body)", "Overpass", "system-ui", "-apple-system", "'Segoe UI'", "sans-serif"],
+        // Headings/UI: Plus Jakarta Sans. Reading column: Newsreader.
+        display: ["var(--font-body)", "'Plus Jakarta Sans'", "system-ui", "-apple-system", "'Segoe UI'", "sans-serif"],
+        headline: ["var(--font-body)", "'Plus Jakarta Sans'", "system-ui", "-apple-system", "'Segoe UI'", "sans-serif"],
+        reader: ["var(--font-reader)", "Newsreader", "Georgia", "'Times New Roman'", "serif"],
+        body: ["var(--font-body)", "'Plus Jakarta Sans'", "system-ui", "-apple-system", "'Segoe UI'", "sans-serif"],
+        sans: ["var(--font-body)", "'Plus Jakarta Sans'", "system-ui", "-apple-system", "'Segoe UI'", "sans-serif"],
       },
       boxShadow: {
-        card: "0 1px 2px rgba(5,26,61,0.06), 0 8px 24px -8px rgba(5,26,61,0.16)",
-        lift: "0 2px 4px rgba(5,26,61,0.08), 0 20px 40px -12px rgba(5,26,61,0.30)",
-        cover: "0 2px 6px rgba(3,15,38,0.35), 0 18px 36px -12px rgba(3,15,38,0.55)",
-        accent: "0 6px 24px -6px rgba(56,189,248,0.45)",
+        card: "0 1px 2px rgba(16,24,40,0.04), 0 4px 16px -6px rgba(16,24,40,0.08)",
+        lift: "0 2px 4px rgba(16,24,40,0.05), 0 12px 32px -12px rgba(16,24,40,0.14)",
+        cover: "0 1px 3px rgba(16,24,40,0.18), 0 12px 28px -10px rgba(16,24,40,0.35)",
+        accent: "0 4px 16px -6px rgba(56,189,248,0.35)",
         inset: "inset 0 1px 0 rgba(255,255,255,0.14)",
       },
       borderRadius: {

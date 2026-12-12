@@ -5,7 +5,7 @@
 /*
  * Aksara theme (Maulana, 2026-12-13):
  *  - Light mode: white + ice blue only.
- *  - Dark mode: dark blue background + ice blue accent.
+ *  - Dark mode: graphite gray background + ice blue accent.
  * Flat colors everywhere, no gradients. The `dark` class on <html>
  * (set pre-paint by the inline script in app/layout.tsx) switches modes.
  */
@@ -19,8 +19,9 @@
   }
 
   body {
-    @apply bg-white font-body text-ink antialiased dark:bg-navy-deeper dark:text-white;
+    @apply bg-white font-body text-ink antialiased dark:bg-graphite dark:text-graphite-text;
     text-rendering: optimizeLegibility;
+    overflow-x: clip;
   }
 
   ::selection {
@@ -72,25 +73,25 @@
   /* Shared surfaces & controls (marketplace/contracts/auth reuse these
      through the class strings exported from MarketplaceUi). */
   .aks-card {
-    @apply rounded-3xl border border-ice-deep/15 bg-white shadow-card dark:border-white/10 dark:bg-navy-deep;
+    @apply rounded-2xl border border-ice-deep/15 bg-white shadow-card dark:border-white/10 dark:bg-graphite-surface;
   }
   .aks-input {
-    @apply mt-1.5 w-full rounded-xl border border-ice-deep/25 bg-white px-3.5 py-2.5 text-ink shadow-sm transition placeholder:text-ink/40 hover:border-ice-deep/40 focus:border-ice focus:outline-none focus:ring-4 focus:ring-ice/20 dark:border-white/15 dark:bg-navy-deeper dark:text-white dark:placeholder:text-white/40 dark:hover:border-white/30;
+    @apply mt-1.5 min-h-[44px] w-full rounded-xl text-base border border-ice-deep/25 bg-white px-3.5 py-2.5 text-ink shadow-sm transition placeholder:text-ink/40 hover:border-ice-deep/40 focus:border-ice focus:outline-none focus:ring-4 focus:ring-ice/20 dark:border-white/15 dark:bg-graphite dark:text-graphite-text dark:placeholder:text-white/40 dark:hover:border-white/30;
   }
   .aks-label {
     @apply block text-sm font-bold tracking-wide text-navy dark:text-white;
   }
   .aks-btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-full bg-ice px-5 py-2.5 font-bold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 disabled:shadow-none;
+    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-ice px-5 py-2.5 font-bold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 disabled:shadow-none;
   }
   .aks-btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 rounded-full border border-ice-deep/25 bg-white px-5 py-2.5 font-bold text-navy shadow-card transition hover:border-ice hover:text-ice-deep active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/20 dark:bg-navy-deep dark:text-white dark:hover:text-ice-bright;
+    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-ice-deep/25 bg-white px-5 py-2.5 font-bold text-navy shadow-card transition hover:border-ice hover:text-ice-deep active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/20 dark:bg-graphite-surface dark:text-white dark:hover:text-ice-bright;
   }
   .aks-kicker {
-    @apply text-[11px] font-extrabold uppercase tracking-[0.22em] text-ice-deep dark:text-ice-bright;
+    @apply text-[11px] font-bold uppercase tracking-[0.18em] text-ice-deep dark:text-ice-bright;
   }
   .aks-section-title {
-    @apply font-display text-2xl font-black tracking-tight text-navy dark:text-white sm:text-3xl;
+    @apply font-display text-[22px] font-bold tracking-tight text-navy dark:text-white sm:text-[26px];
   }
   .aks-skeleton {
     @apply animate-pulse rounded-2xl bg-ice-soft dark:bg-white/10;
@@ -115,6 +116,6 @@
   }
   /* Reader drop cap for the first paragraph of a chapter. */
   .reader-dropcap::first-letter {
-    @apply float-left mr-3 mt-1 font-display text-6xl font-black leading-[0.85] text-ice-deep dark:text-ice-bright;
+    @apply float-left mr-3 mt-1 font-reader text-6xl font-semibold leading-[0.85] text-ice-deep dark:text-ice-bright;
   }
 }
