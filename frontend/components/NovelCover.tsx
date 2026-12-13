@@ -1,31 +1,37 @@
 // Book-cover rendering: real cover art when cover_url exists (seed novels
-// ship embedded art, lib/covers.ts), flat tonal placeholder otherwise
-// (navy/ice in light mode, graphite gray in dark) so
-// user novels without covers still look like books, never empty boxes.
-// Title/author are rendered as overlay typography (the art itself is
-// text-free), over a flat dark band at the bottom. No gradients.
+// ship embedded art, lib/covers.ts), a designed flat ice-blue placeholder
+// otherwise (genre chip, title, author, ring pattern) so user novels
+// without covers still look like intentional books, never empty boxes or
+// a heavy black band over dead space. Title/author overlay typography sits
+// on real art only, over a flat dark band at the bottom. No gradients.
 
 interface NovelCoverProps {
   title: string;
   author?: string;
+  /** Display label for the genre (already localized by the caller). */
+  genre?: string;
   coverUrl: string | null;
   coverTone: string;
   className?: string;
   alt?: string;
-  /** Hide the title/author overlay (e.g. tiny thumbnails). */
+  /** Hide the title/author overlay on real art (e.g. cards add their own). */
   bare?: boolean;
+  /** Tiny thumbnail: placeholder shows pattern + initial only, no text. */
+  compact?: boolean;
 }
 
 export function NovelCover({
   title,
   author,
+  genre,
   coverUrl,
   coverTone,
   className = "aspect-[3/4] w-full",
   alt,
   bare = false,
+  compact = false,
 }: NovelCoverProps) {
-  const initial = (title.trim().charAt(0) || "A").toUpperCase();
+  const initial = (title.trim().charAt(0) || "N").toUpperCase();
 
   return (
     <span
@@ -45,31 +51,75 @@ export function NovelCover({
         <span
           role="img"
           aria-label={alt ?? title}
-          className={`absolute inset-0 flex items-center justify-center dark:!bg-graphite-raised ${coverTone}`}
+          className="absolute inset-0 block bg-ice-soft text-navy dark:bg-graphite-raised dark:text-white"
         >
+          {/* Flat ice-blue pattern: rings, a solid disc, manuscript lines.
+              Solid colors only — no gradients. */}
           <span
             aria-hidden="true"
-            className="select-none font-display text-6xl font-extrabold text-white/25 dark:text-white/25"
+            className="absolute -right-8 -top-8 h-28 w-28 rounded-full border-[14px] border-ice/35 dark:border-ice/25"
+          />
+          <span
+            aria-hidden="true"
+            className="absolute -bottom-10 -left-6 h-28 w-28 rounded-full border-[12px] border-ice/25 dark:border-ice/15"
+          />
+          <span
+            aria-hidden="true"
+            className={`absolute right-4 top-[38%] h-3 w-3 rotate-45 ${coverTone}`}
+          />
+          <span aria-hidden="true" className="aks-manuscript-lines absolute inset-0" />
+          <span
+            aria-hidden="true"
+            className="absolute -right-1 bottom-6 select-none font-display text-[88px] font-extrabold leading-none text-ice/25 dark:text-ice/20"
           >
             {initial}
           </span>
-          {/* faint ruled lines, like manuscript paper */}
-          <span
-            aria-hidden="true"
-            className="aks-manuscript-lines absolute inset-0"
-          />
+
+          {compact ? (
+            <span
+              aria-hidden="true"
+              className="absolute inset-0 flex items-center justify-center font-display text-xl font-extrabold text-ice-deep dark:text-ice-bright"
+            >
+              {initial}
+            </span>
+          ) : (
+            <span className="absolute inset-0 flex flex-col justify-between p-3.5 pl-5 sm:p-4 sm:pl-6">
+              <span className="flex items-start justify-between gap-2">
+                {genre ? (
+                  <span className="rounded-full bg-ice px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-[0.14em] text-navy-deeper">
+                    {genre}
+                  </span>
+                ) : (
+                  <span aria-hidden="true" className="h-1.5 w-8 rounded-full bg-ice" />
+                )}
+              </span>
+              <span className="block">
+                <span aria-hidden="true" className="mb-2 block h-1 w-10 rounded-full bg-ice" />
+                <span className="line-clamp-4 font-display text-[17px] font-extrabold leading-snug text-navy dark:text-white">
+                  {title}
+                </span>
+                {author && (
+                  <span className="mt-1.5 block truncate text-[10px] font-extrabold uppercase tracking-[0.18em] text-ice-deep dark:text-ice-bright">
+                    {author}
+                  </span>
+                )}
+              </span>
+            </span>
+          )}
         </span>
       )}
 
       {/* Flat spine strip */}
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-y-0 left-0 w-[7%] border-r border-white/15 bg-black/30"
+        className="pointer-events-none absolute inset-y-0 left-0 w-[7%] border-r border-white/15 bg-black/20"
       />
 
-      {!bare && (
+      {/* Real art only: placeholder already carries its own typography,
+          so no dark band is stacked on top of it. */}
+      {coverUrl && !bare && (
         <span className="absolute inset-x-0 bottom-0 block bg-navy-deeper/65 p-3 pl-4 text-left">
-          <span className="block font-display text-[15px] font-bold leading-tight text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.7)] line-clamp-3">
+          <span className="line-clamp-3 block font-display text-[15px] font-bold leading-tight text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.7)]">
             {title}
           </span>
           {author && (

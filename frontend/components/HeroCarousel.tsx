@@ -25,13 +25,21 @@ export type HeroSlide =
   | { kind: "novel"; novel: Novel }
   | PromoSlide;
 
+export function StarIcon({ className = "h-4 w-4" }: { className?: string }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" className={className}>
+      <path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" />
+    </svg>
+  );
+}
+
 const AUTO_ADVANCE_MS = 5000;
 const SWIPE_THRESHOLD_PX = 48;
 
 function NovelSlide({ novel }: { novel: Novel }) {
   const { t, lang } = useI18n();
   return (
-    <div className="relative flex h-full flex-col gap-6 p-5 pb-16 sm:flex-row sm:items-center sm:gap-7 sm:p-10 sm:pb-16 lg:p-12 lg:pb-16">
+    <div className="relative flex h-full flex-col gap-6 p-5 pb-16 sm:flex-row sm:items-center sm:gap-8 sm:p-10 sm:pb-16 lg:gap-10 lg:p-12 lg:pb-16">
       {novel.coverUrl && (
         // eslint-disable-next-line @next/next/no-img-element
         <img
@@ -45,48 +53,85 @@ function NovelSlide({ novel }: { novel: Novel }) {
       <div aria-hidden="true" className="absolute inset-0 bg-white dark:bg-graphite/85" />
       <Link
         href={`/novel/${novel.slug}`}
-        className="group relative w-32 shrink-0 transition duration-300 hover:-translate-y-1.5 sm:w-52"
+        className="group relative w-32 shrink-0 transition duration-300 hover:-translate-y-1.5 sm:w-56 lg:w-64"
       >
         <NovelCover
           title={novel.title}
           author={novel.author.displayName}
+          genre={genreLabel(t, novel.genre)}
           coverUrl={novel.coverUrl}
           coverTone={novel.coverTone}
           className="aspect-[3/4] w-full"
         />
       </Link>
-      <div className="relative min-w-0">
+      <div className="relative min-w-0 flex-1">
         <p className="flex flex-wrap items-center gap-2 text-[11px] font-extrabold uppercase tracking-[0.18em] text-ice-deep dark:text-ice-bright">
           <span className="rounded-full bg-ice px-2.5 py-1 text-navy-deeper shadow-accent">
             {t.heroKicker}
           </span>
           <span>
-            {genreLabel(t, novel.genre)} · {novel.language.toUpperCase()}
+            {genreLabel(t, novel.genre)} ·{" "}
+            {novel.language === "en" ? t.languageEn : t.languageId}
           </span>
         </p>
         <h2 className="mt-4 font-display text-[32px] font-extrabold leading-[1.08] tracking-tight text-balance sm:text-5xl lg:text-6xl">
           {novel.title}
         </h2>
-        <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 font-semibold text-ink/85 dark:text-white/85">
+        <p className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1 font-semibold text-ink/85 dark:text-white/85">
           <span>
             {t.by} <span className="text-ink dark:text-white">{novel.author.displayName}</span>
           </span>
-          {formatLikeRating(novel) !== null && (
-            <span className="flex items-center gap-1 text-ice-deep dark:text-ice-bright">
-              <HeartIcon filled className="h-4 w-4 text-rose-500" />
-              {formatLikeRating(novel)}
-            </span>
-          )}
+          <span aria-hidden="true" className="text-ice">·</span>
           <span>
             {formatCount(novel.readsCount, lang)} {t.reads}
           </span>
+          <span aria-hidden="true" className="text-ice">·</span>
           <span>
             {novel.totalChapters} {t.chapters}
           </span>
+          <span aria-hidden="true" className="text-ice">·</span>
+          <span>{novel.status === "completed" ? t.completed : t.ongoing}</span>
         </p>
-        <p className="mt-4 line-clamp-3 max-w-2xl text-base leading-relaxed text-ink/85 dark:text-white/85 sm:text-[17px]">
+        <p className="mt-4 line-clamp-3 max-w-3xl text-base leading-relaxed text-ink/85 dark:text-white/85 sm:text-[17px]">
           {novel.synopsis}
         </p>
+        <dl className="mt-6 grid max-w-2xl grid-cols-2 gap-2.5 sm:grid-cols-4">
+          {[
+            {
+              label: t.mpRating,
+              value: formatLikeRating(novel) ?? t.mpNoRating,
+              icon: <StarIcon className="h-4 w-4 shrink-0 text-ice" />,
+            },
+            {
+              label: t.likesLabel,
+              value: formatCount(novel.likesCount, lang),
+              icon: <HeartIcon filled className="h-4 w-4 shrink-0 text-rose-500" />,
+            },
+            {
+              label: t.readersLabel,
+              value: formatCount(novel.readsCount, lang),
+              icon: null,
+            },
+            {
+              label: t.chapters,
+              value: String(novel.totalChapters),
+              icon: null,
+            },
+          ].map((stat) => (
+            <div
+              key={stat.label}
+              className="rounded-2xl bg-ice-soft px-3.5 py-2.5 ring-1 ring-ice-deep/10 dark:bg-white/5 dark:ring-white/10"
+            >
+              <dt className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-ink/55 dark:text-white/55">
+                {stat.label}
+              </dt>
+              <dd className="mt-0.5 flex items-center gap-1.5 font-display text-[15px] font-extrabold text-ink dark:text-white">
+                {stat.icon}
+                <span className="truncate">{stat.value}</span>
+              </dd>
+            </div>
+          ))}
+        </dl>
         <div className="mt-7 flex flex-wrap gap-3">
           <Link
             href={`/novel/${novel.slug}/chapter/1`}
@@ -121,11 +166,12 @@ function PromoSlideView({ slide }: { slide: PromoSlide }) {
       />
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute bottom-10 right-8 hidden select-none font-display text-[120px] font-extrabold leading-none text-ice/30 dark:text-ice/20 sm:block"
+        className="pointer-events-none absolute bottom-10 right-8 hidden select-none font-display text-[120px] font-extrabold leading-none text-ice/30 dark:text-ice/20 sm:block lg:hidden"
       >
         {slide.glyph}
       </span>
-      <div className="relative max-w-2xl">
+      <div className="relative grid items-center gap-8 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="min-w-0">
         <p className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-ice-deep dark:text-ice-bright">
           <span className="rounded-full bg-ice px-2.5 py-1 text-navy-deeper shadow-accent">
             {slide.kicker[lang]}
@@ -152,6 +198,17 @@ function PromoSlideView({ slide }: { slide: PromoSlide }) {
               {slide.secondaryLabel[lang]}
             </Link>
           )}
+        </div>
+        </div>
+        <div
+          aria-hidden="true"
+          className="relative hidden min-h-[220px] overflow-hidden rounded-3xl bg-white/70 ring-1 ring-ice-deep/15 dark:bg-white/5 dark:ring-white/10 lg:flex lg:items-center lg:justify-center"
+        >
+          <span className="absolute -right-10 -top-10 h-40 w-40 rounded-full border-[20px] border-ice/30 dark:border-ice/20" />
+          <span className="absolute -bottom-12 -left-8 h-36 w-36 rounded-full border-[16px] border-ice/25 dark:border-ice/15" />
+          <span className="relative select-none font-display text-[104px] font-extrabold leading-none text-ice">
+            {slide.glyph}
+          </span>
         </div>
       </div>
     </div>
@@ -304,7 +361,7 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
 
       {count > 1 && (
         <>
-          <div className="absolute inset-x-0 bottom-3 flex items-center justify-center gap-1">
+          <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center justify-center gap-0.5 rounded-full bg-white/80 px-1.5 shadow-card ring-1 ring-ice-deep/10 backdrop-blur-sm dark:bg-graphite-surface/85 dark:ring-white/10">
             {slides.map((slide, i) => (
               <button
                 key={slide.kind === "novel" ? `dot-${slide.novel.id}` : `dot-${slide.id}`}
@@ -312,7 +369,7 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
                 aria-label={`${t.heroGoToSlide} ${i + 1}`}
                 aria-current={i === index}
                 onClick={() => goTo(i)}
-                className="flex h-10 w-10 items-center justify-center"
+                className="flex h-9 w-8 items-center justify-center"
               >
                 <span
                   aria-hidden="true"

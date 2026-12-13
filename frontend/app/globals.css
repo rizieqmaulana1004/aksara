@@ -13,6 +13,12 @@
   html {
     scroll-behavior: smooth;
     color-scheme: light;
+    /* Anchor targets land below the sticky h-14 header. */
+    scroll-padding-top: 4.5rem;
+  }
+  section[id],
+  [id] {
+    scroll-margin-top: 4.5rem;
   }
   html.dark {
     color-scheme: dark;
@@ -348,51 +354,6 @@
     }
   }
 
-  /* Mascot frame-by-frame poses crossfade (MascotAnimation.tsx);
-     sparkles + dots stay as secondary decoration. */
-  .aks-mascot-frame {
-    transition: opacity 220ms ease-in-out;
-  }
-  @keyframes aks-mascot-sparkle {
-    0%, 100% { opacity: 0; transform: scale(0.5) rotate(0deg); }
-    50% { opacity: 1; transform: scale(1.15) rotate(25deg); }
-  }
-  .aks-mascot-sparkle {
-    position: absolute;
-    z-index: 1;
-    font-size: 15px;
-    line-height: 1;
-    color: #38bdf8;
-    pointer-events: none;
-    animation: aks-mascot-sparkle 1.8s ease-in-out infinite;
-  }
-  .aks-mascot-sparkle-late { animation-delay: 0.6s; }
-  .aks-mascot-sparkle-later { animation-delay: 1.2s; }
-  @keyframes aks-loading-dot {
-    0%, 60%, 100% { opacity: 0.25; transform: translateY(0); }
-    30% { opacity: 1; transform: translateY(-3px); }
-  }
-  .aks-loading-dot {
-    display: inline-block;
-    width: 5px;
-    height: 5px;
-    border-radius: 9999px;
-    background: #38bdf8;
-    animation: aks-loading-dot 1.2s ease-in-out infinite;
-  }
-  .aks-loading-dot-late { animation-delay: 0.18s; }
-  .aks-loading-dot-later { animation-delay: 0.36s; }
-
-  /* Reader next-chapter transition glow behind the mascot poses. */
-  @keyframes aks-book-glow {
-    0%, 100% { opacity: 0.25; transform: scale(0.85); }
-    50% { opacity: 0.85; transform: scale(1.12); }
-  }
-  .aks-book-glow {
-    background: radial-gradient(circle, rgba(56, 189, 248, 0.55) 0%, rgba(56, 189, 248, 0) 68%);
-    animation: aks-book-glow 1.9s ease-in-out infinite;
-  }
-
   @media (prefers-reduced-motion: reduce) {
     html {
       scroll-behavior: auto;
@@ -400,7 +361,6 @@
     .aks-drawer-panel,
     .aks-drawer-panel-right,
     .aks-drawer-backdrop,
-    .aks-mascot-frame,
     .aks-reveal {
       transition: none;
     }
@@ -412,9 +372,6 @@
     .aks-fade-in,
     .aks-shake,
     .aks-coin-pop,
-    .aks-mascot-sparkle,
-    .aks-book-glow,
-    .aks-loading-dot,
     .aks-skeleton::after,
     .aks-reveal.aks-revealed .aks-stagger > *,
     .aks-stagger.aks-stagger-in > * {

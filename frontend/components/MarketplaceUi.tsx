@@ -18,6 +18,9 @@ import type {
 } from "@/lib/marketplace";
 
 export const inputClass = "aks-input";
+/** Filter selects: pill-shaped like the site's other filter controls. */
+export const filterSelectClass =
+  "mt-1.5 min-h-[44px] w-full appearance-none rounded-full border border-ice-deep/25 bg-white bg-[url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2214%22 height=%2214%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%230369a1%22 stroke-width=%222.5%22 stroke-linecap=%22round%22%3E%3Cpath d=%22m6 9 6 6 6-6%22/%3E%3C/svg%3E')] bg-[position:right_1rem_center] bg-no-repeat py-2.5 pl-4 pr-10 text-base font-semibold text-navy shadow-sm transition hover:border-ice focus:border-ice focus:outline-none focus:ring-4 focus:ring-ice/20 dark:border-white/20 dark:bg-graphite-surface dark:text-white";
 export const labelClass = "aks-label";
 export const primaryButtonClass = "aks-btn-primary";
 export const secondaryButtonClass = "aks-btn-secondary";

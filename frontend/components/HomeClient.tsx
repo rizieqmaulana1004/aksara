@@ -13,7 +13,7 @@ import { NovelCard, useQuickView } from "@/components/NovelQuickView";
 import { Reveal } from "@/components/Reveal";
 import type { PromoSlide } from "@/lib/heroSlides";
 import { genreLabel, useI18n } from "@/lib/i18n";
-import { GENRES, likeRatingOf, type HomeFeed, type Novel } from "@/lib/mock";
+import { GENRES, likeRatingOf, type Genre, type HomeFeed, type Novel } from "@/lib/mock";
 import type { TagFacet } from "@/lib/tags";
 
 interface HomeClientProps {
@@ -108,7 +108,32 @@ function CategorySection({
   );
 }
 
-/** Top-10 row: rank + cover + title only; click opens quick view. */
+const GENRE_ICON_PATHS: Record<Genre, string> = {
+  romance:
+    "M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3.4 1-4.5 2.5C10.9 4 9.3 3 7.5 3A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7z",
+  mystery: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm10 17-4.3-4.3M11 8v4l2.5 2.5",
+  historical: "M4 21h16M6 21V10m4 11V10m4 11V10m4 11V10M3 10l9-6 9 6z",
+  contemporary: "M4 21V8l6-4v17M10 21V12l6-3v12m-12 0h16M7 8h.01M7 12h.01M13 13h.01M13 17h.01",
+};
+
+function GenreIcon({ genre }: { genre: Genre }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-6 w-6"
+    >
+      <path d={GENRE_ICON_PATHS[genre]} />
+    </svg>
+  );
+}
+
+/** Top-10 row: rank + cover + title + author/genre; click opens quick view. */
 function RankingRow({ novel, rank }: { novel: Novel; rank: number }) {
   const { t } = useI18n();
   const { open } = useQuickView();
@@ -130,14 +155,24 @@ function RankingRow({ novel, rank }: { novel: Novel; rank: number }) {
       </span>
       <NovelCover
         title={novel.title}
+        author={novel.author.displayName}
+        genre={genreLabel(t, novel.genre)}
         coverUrl={novel.coverUrl}
         coverTone={novel.coverTone}
         bare
+        compact
         alt=""
-        className="aspect-[3/4] w-10 shrink-0"
+        className="aspect-[3/4] w-11 shrink-0"
       />
-      <span className="line-clamp-2 min-w-0 flex-1 font-display text-[16px] font-bold leading-snug text-navy transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
-        {novel.title}
+      <span className="min-w-0 flex-1">
+        <span className="line-clamp-2 font-display text-[16px] font-bold leading-snug text-navy transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
+          {novel.title}
+        </span>
+        <span className="mt-0.5 block truncate text-[13px] font-semibold text-ink/55 dark:text-white/55">
+          {novel.author.displayName}
+          <span aria-hidden="true" className="mx-1.5 text-ice">·</span>
+          {genreLabel(t, novel.genre)}
+        </span>
       </span>
     </button>
   );
@@ -264,18 +299,35 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
           {genreCounts.length > 0 && (
             <Reveal ariaLabel={t.exploreGenres} className="mt-14">
               <SectionHeading title={t.exploreGenres} />
-              <div className="aks-stagger mt-6 grid grid-cols-2 gap-4 sm:grid-cols-4 sm:gap-5 lg:gap-6">
+              <div className="aks-stagger mt-6 grid grid-cols-2 gap-4 lg:grid-cols-4 lg:gap-5">
                 {genreCounts.map(({ genre, count }) => (
                   <Link
                     key={genre}
                     href={`/?genre=${genre}`}
-                    className="group flex min-h-[72px] flex-col justify-center rounded-2xl bg-ice-soft px-4 py-3 ring-1 ring-ice-deep/10 transition duration-300 hover:-translate-y-1 hover:bg-ice/25 hover:shadow-lift hover:ring-ice/40 active:scale-[0.99] dark:bg-graphite-surface dark:ring-white/10 dark:hover:bg-ice/15"
+                    className="group relative flex min-h-[118px] flex-col justify-between overflow-hidden rounded-3xl bg-ice-soft p-4 ring-1 ring-ice-deep/10 transition duration-300 hover:-translate-y-1 hover:bg-ice/25 hover:shadow-lift hover:ring-ice/40 active:scale-[0.99] dark:bg-graphite-surface dark:ring-white/10 dark:hover:bg-ice/15 sm:p-5"
                   >
-                    <span className="font-display text-[17px] font-bold text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
-                      {genreLabel(t, genre)}
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -bottom-8 -right-8 h-24 w-24 rounded-full border-[12px] border-ice/25 transition duration-300 group-hover:border-ice/40 dark:border-ice/15"
+                    />
+                    <span className="relative flex items-start justify-between gap-2">
+                      <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-ice text-navy-deeper shadow-accent transition duration-300 group-hover:-rotate-6 group-hover:scale-105">
+                        <GenreIcon genre={genre} />
+                      </span>
+                      <span
+                        aria-hidden="true"
+                        className="font-bold text-ice-deep/50 transition duration-300 group-hover:translate-x-0.5 group-hover:text-ice-deep dark:text-ice-bright/60 dark:group-hover:text-ice-bright"
+                      >
+                        →
+                      </span>
                     </span>
-                    <span className="mt-0.5 text-[13px] font-semibold text-ink/55 dark:text-white/55">
-                      {t.genreNovelCount.replace("{count}", String(count))}
+                    <span className="relative mt-3 block">
+                      <span className="block font-display text-[17px] font-bold text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
+                        {genreLabel(t, genre)}
+                      </span>
+                      <span className="mt-1 inline-block rounded-full bg-white/80 px-2 py-0.5 text-[12px] font-bold text-ice-deep ring-1 ring-ice-deep/10 dark:bg-white/10 dark:text-ice-bright dark:ring-white/10">
+                        {t.genreNovelCount.replace("{count}", String(count))}
+                      </span>
                     </span>
                   </Link>
                 ))}
@@ -286,13 +338,19 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
           {top10.length > 0 && (
             <Reveal ariaLabel={t.top10Ranking} className="mt-14">
               <SectionHeading title={t.top10Ranking} viewAllHref="/?sort=popular" />
-              <ol className="aks-card aks-stagger mt-6 grid gap-x-8 p-2 sm:p-3 lg:grid-cols-2">
-                {top10.map((novel, i) => (
-                  <li key={novel.id}>
-                    <RankingRow novel={novel} rank={i + 1} />
-                  </li>
-                ))}
-              </ol>
+              <div className="aks-card aks-stagger mt-6 grid gap-x-8 p-2 sm:p-3 lg:grid-cols-2">
+                {[top10.slice(0, 5), top10.slice(5, 10)].map((column, col) =>
+                  column.length === 0 ? null : (
+                    <ol key={col} start={col * 5 + 1} className="min-w-0">
+                      {column.map((novel, i) => (
+                        <li key={novel.id}>
+                          <RankingRow novel={novel} rank={col * 5 + i + 1} />
+                        </li>
+                      ))}
+                    </ol>
+                  ),
+                )}
+              </div>
             </Reveal>
           )}
         </>
@@ -310,23 +368,53 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
       {!filtering && (
         <Reveal
           ariaLabel={t.marketplaceCtaTitle}
-          className="mt-14 overflow-hidden rounded-3xl bg-ice-soft px-6 py-10 ring-1 ring-ice-deep/10 dark:bg-graphite-surface dark:ring-white/10 sm:px-10"
+          className="relative mt-14 overflow-hidden rounded-3xl bg-ice-soft px-6 py-10 ring-1 ring-ice-deep/10 dark:bg-graphite-surface dark:ring-white/10 sm:px-10"
         >
-          <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center sm:justify-between">
-            <div className="max-w-xl">
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-14 -top-14 h-52 w-52 rounded-full border-[24px] border-ice/25 dark:border-ice/15"
+          />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute -bottom-16 left-1/3 h-40 w-40 rounded-full border-[18px] border-ice/20 dark:border-ice/10"
+          />
+          <div className="relative grid items-center gap-7 lg:grid-cols-[minmax(0,1fr)_340px]">
+            <div className="min-w-0">
               <h2 className="font-display text-2xl font-extrabold tracking-tight text-ink dark:text-white sm:text-3xl">
                 {t.marketplaceCtaTitle}
               </h2>
-              <p className="mt-2 leading-relaxed text-ink/75 dark:text-white/75">
+              <p className="mt-2 max-w-2xl leading-relaxed text-ink/75 dark:text-white/75">
                 {t.marketplaceCtaBody}
               </p>
+              <Link
+                href="/marketplace"
+                className="mt-6 inline-flex min-h-[48px] items-center justify-center rounded-full bg-ice px-6 font-bold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98]"
+              >
+                {t.marketplaceCtaButton} →
+              </Link>
             </div>
-            <Link
-              href="/marketplace"
-              className="inline-flex min-h-[48px] shrink-0 items-center justify-center rounded-full bg-ice px-6 font-bold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98]"
-            >
-              {t.marketplaceCtaButton} →
-            </Link>
+            <ul className="grid gap-2.5">
+              {[
+                { label: t.mpTranslator, desc: t.studioRoleTranslatorDesc },
+                { label: t.mpTypeEditor, desc: t.studioRoleEditorDesc },
+                { label: t.studioRoleIllustrator, desc: t.studioRoleIllustratorDesc },
+              ].map((role) => (
+                <li
+                  key={role.label}
+                  className="flex items-center gap-3 rounded-2xl bg-white/80 px-4 py-3 ring-1 ring-ice-deep/10 transition duration-300 hover:-translate-y-0.5 hover:shadow-lift dark:bg-white/5 dark:ring-white/10"
+                >
+                  <span aria-hidden="true" className="h-2.5 w-2.5 shrink-0 rotate-45 bg-ice" />
+                  <span className="min-w-0">
+                    <span className="block font-display text-[15px] font-extrabold text-ink dark:text-white">
+                      {role.label}
+                    </span>
+                    <span className="block truncate text-[13px] font-semibold text-ink/60 dark:text-white/60">
+                      {role.desc}
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ul>
           </div>
         </Reveal>
       )}

@@ -20,7 +20,7 @@ import {
 import {
   ErrorBox,
   StatusBadge,
-  inputClass,
+  filterSelectClass,
   jobStatusLabel,
   jobStatusTone,
   labelClass,
@@ -114,6 +114,14 @@ export function MarketplaceClient() {
     void load();
   }, [load]);
 
+  const hasFilters = Boolean(type || scheme || sourceLanguage || targetLanguage);
+  const clearFilters = () => {
+    setType("");
+    setScheme("");
+    setSourceLanguage("");
+    setTargetLanguage("");
+  };
+
   const languageOptions = (allLabel: string) => (
     <>
       <option value="">{allLabel}</option>
@@ -129,8 +137,8 @@ export function MarketplaceClient() {
     <div className="py-8 sm:py-10">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="font-display text-[32px] font-extrabold tracking-tight text-navy dark:text-white text-balance sm:text-5xl">{t.mpTitle}</h1>
-          <p className="mt-2 max-w-2xl text-ink/75 dark:text-white/75">{t.mpSubtitle}</p>
+          <h1 className="font-display text-3xl font-extrabold tracking-tight text-navy dark:text-white text-balance sm:text-4xl">{t.mpTitle}</h1>
+          <p className="mt-2 max-w-2xl leading-relaxed text-ink/70 dark:text-white/70">{t.mpSubtitle}</p>
         </div>
         <Link href="/marketplace/new" className={primaryButtonClass}>
           {t.mpPostJob}
@@ -149,7 +157,7 @@ export function MarketplaceClient() {
         </p>
       )}
 
-      <div className="mt-6 grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 lg:grid-cols-4 [&>*]:min-w-0" aria-label="Filters">
+      <div className="mt-6 grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 lg:grid-cols-4 [&>*]:min-w-0" aria-label={lang === "id" ? "Filter lowongan" : "Job filters"}>
         <div>
           <label htmlFor="filter-type" className={labelClass}>
             {t.mpFilterType}
@@ -158,7 +166,7 @@ export function MarketplaceClient() {
             id="filter-type"
             value={type}
             onChange={(e) => setType(e.target.value as "" | JobType)}
-            className={inputClass}
+            className={filterSelectClass}
           >
             <option value="">{t.mpAllTypes}</option>
             <option value="translation">{t.mpTypeTranslation}</option>
@@ -173,7 +181,7 @@ export function MarketplaceClient() {
             id="filter-scheme"
             value={scheme}
             onChange={(e) => setScheme(e.target.value as "" | Scheme)}
-            className={inputClass}
+            className={filterSelectClass}
           >
             <option value="">{t.mpAllSchemes}</option>
             <option value="direct">{t.mpSchemeDirect}</option>
@@ -189,7 +197,7 @@ export function MarketplaceClient() {
             id="filter-source"
             value={sourceLanguage}
             onChange={(e) => setSourceLanguage(e.target.value)}
-            className={inputClass}
+            className={filterSelectClass}
           >
             {languageOptions(t.allLanguages)}
           </select>
@@ -202,7 +210,7 @@ export function MarketplaceClient() {
             id="filter-target"
             value={targetLanguage}
             onChange={(e) => setTargetLanguage(e.target.value)}
-            className={inputClass}
+            className={filterSelectClass}
           >
             {languageOptions(t.allLanguages)}
           </select>
@@ -229,7 +237,37 @@ export function MarketplaceClient() {
       {!needsLogin && !error && jobs !== null && jobs.length === 0 && (
         <div className="aks-card mt-10 px-6 py-16 text-center">
           <p aria-hidden="true" className="font-display text-5xl text-navy/20 dark:text-white/20">❦</p>
-          <p className="mt-3 font-semibold text-ink/60 dark:text-white/60">{t.mpEmpty}</p>
+          {hasFilters ? (
+            <>
+              <h2 className="mt-3 font-display text-2xl font-extrabold text-navy dark:text-white">
+                {lang === "id" ? "Tidak ada yang cocok" : "No matches"}
+              </h2>
+              <p className="mx-auto mt-2 max-w-md font-semibold text-ink/60 dark:text-white/60">
+                {t.mpEmpty}
+              </p>
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="aks-btn-secondary mt-6"
+              >
+                {lang === "id" ? "Hapus Filter" : "Clear Filters"}
+              </button>
+            </>
+          ) : (
+            <>
+              <h2 className="mt-3 font-display text-2xl font-extrabold text-navy dark:text-white">
+                {lang === "id" ? "Belum ada lowongan terbuka" : "No open jobs yet"}
+              </h2>
+              <p className="mx-auto mt-2 max-w-md font-semibold text-ink/60 dark:text-white/60">
+                {lang === "id"
+                  ? "Marketplace masih sepi. Jadi yang pertama pasang lowongan buat cari penerjemah atau editor."
+                  : "The marketplace is still quiet. Be the first to post a job for a translator or editor."}
+              </p>
+              <Link href="/marketplace/new" className={`mt-6 inline-block ${primaryButtonClass}`}>
+                {t.mpPostJob}
+              </Link>
+            </>
+          )}
         </div>
       )}
 

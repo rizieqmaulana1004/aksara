@@ -373,18 +373,34 @@ export function FilterBar({
 
         <label className="flex shrink-0 items-center gap-2 text-sm font-semibold text-ink/70 dark:text-white/70">
           <span className="hidden sm:inline">{t.sortLabel}</span>
-          <select
-            value={filters.sort}
-            onChange={(e) =>
-              onChange({ ...filters, sort: e.target.value as NovelSort })
-            }
-            aria-label={t.sortLabel}
-            className="min-h-[44px] cursor-pointer rounded-full bg-white px-3.5 text-sm font-bold text-ink ring-1 ring-ice-deep/20 outline-none transition hover:ring-ice/60 focus:ring-2 focus:ring-ice dark:bg-graphite-surface dark:text-white dark:ring-white/20"
-          >
-            <option value="popular">{t.sortPopular}</option>
-            <option value="latest">{t.sortLatest}</option>
-            <option value="rating">{t.sortRating}</option>
-          </select>
+          {/* Sort select dressed as the same pill as the filter chips:
+              native select (a11y/keyboard intact), custom chevron. */}
+          <span className="relative inline-flex">
+            <select
+              value={filters.sort}
+              onChange={(e) =>
+                onChange({ ...filters, sort: e.target.value as NovelSort })
+              }
+              aria-label={t.sortLabel}
+              className="min-h-[44px] cursor-pointer appearance-none rounded-full bg-white py-2 pl-4 pr-10 text-sm font-bold text-ink shadow-card ring-1 ring-ice-deep/20 outline-none transition hover:text-ice-deep hover:ring-ice/60 focus:ring-2 focus:ring-ice active:scale-[0.98] dark:bg-graphite-surface dark:text-white dark:ring-white/20 dark:hover:text-ice-bright [&>option]:bg-white [&>option]:text-ink dark:[&>option]:bg-graphite-surface dark:[&>option]:text-white"
+            >
+              <option value="popular">{t.sortPopular}</option>
+              <option value="latest">{t.sortLatest}</option>
+              <option value="rating">{t.sortRating}</option>
+            </select>
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ice-deep dark:text-ice-bright"
+            >
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </span>
         </label>
       </div>
 

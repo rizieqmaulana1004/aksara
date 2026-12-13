@@ -161,19 +161,21 @@ func makeTitle(r *rand.Rand, genre, lang string) string {
 
 // --- synopsis --------------------------------------------------------------
 
+// Every template MUST take exactly 4 verbs in mc, place, object, other
+// order — a 3-verb template leaks a Go fmt EXTRA-arg artifact into synopses.
 func makeSynopsis(r *rand.Rand, lang, genre, mc, other, place, object string) string {
 	if lang == "en" {
 		templates := []string{
 			"When %s returns to %s, %s resurfaces and drags an old promise back into the light. %s is the only one who knows why it was buried, and the truth will cost them both more than either expected.",
 			"%s never planned to stay in %s. Then %s appeared, %s started asking questions, and leaving became the one thing neither of them could do.",
-			"In %s, everyone knows the story except the ending. %s holds the missing piece, %s holds the grudge, and the past is done waiting.",
+			"%s arrives in %s holding %s, the one piece everyone thought was lost. %s holds the grudge, and the past is done waiting for either of them.",
 		}
 		return fmt.Sprintf(pick(r, templates), mc, place, object, other)
 	}
 	templates := []string{
 		"Ketika %s kembali ke %s, %s muncul lagi dan menyeret janji lama ke permukaan. Hanya %s yang tahu kenapa benda itu disembunyikan, dan kebenarannya akan menuntut harga yang tidak pernah mereka bayangkan.",
 		"%s tidak pernah berencana tinggal lama di %s. Lalu %s ditemukan, %s mulai bertanya-tanya, dan pergi menjadi satu-satunya hal yang tidak bisa mereka lakukan.",
-		"Di %s, semua orang tahu ceritanya kecuali akhirnya. %s memegang potongan yang hilang, %s memegang dendamnya, dan masa lalu sudah selesai menunggu.",
+		"%s tiba di %s sambil membawa %s, potongan yang selama ini dikira hilang. %s memegang dendamnya, dan masa lalu sudah selesai menunggu mereka berdua.",
 	}
 	return fmt.Sprintf(pick(r, templates), mc, place, object, other)
 }

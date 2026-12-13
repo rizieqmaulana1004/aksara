@@ -50,6 +50,14 @@ export function useQuickView(): QuickViewContextValue {
 // rankings. Click opens the quick-view modal. The bottom scrim is the
 // one allowed gradient (legibility only).
 
+function StarIcon({ className = "h-3.5 w-3.5" }: { className?: string }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" className={className}>
+      <path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" />
+    </svg>
+  );
+}
+
 function EyeIcon() {
   return (
     <svg
@@ -92,35 +100,53 @@ export function NovelCard({
         <span className="relative block transition duration-300 ease-out group-hover:-translate-y-1.5">
           <NovelCover
             title={novel.title}
+            author={novel.author.displayName}
+            genre={genreLabel(t, novel.genre)}
             coverUrl={novel.coverUrl}
             coverTone={novel.coverTone}
             bare
             alt=""
             className="aspect-[3/4] w-full"
           />
-          {/* Overlay: scrim + title + readers, clipped to cover shape */}
+          {/* Overlay clipped to cover shape. Real art gets the scrim +
+              title + readers; the designed placeholder already shows
+              title/author/genre, so it only gets a views pill — no
+              heavy black band over dead space. */}
           <span
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 overflow-hidden rounded-r-xl rounded-l-[4px]"
           >
-            <span className="absolute inset-x-0 bottom-0 h-[58%] bg-gradient-to-t from-black/85 via-black/45 to-transparent" />
-            <span className="absolute inset-x-0 bottom-0 block p-3 pl-4">
-              <span className="line-clamp-2 font-display text-[15px] font-bold leading-snug text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.7)] sm:text-base">
-                {novel.title}
-              </span>
-              <span className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-white/85">
+            {novel.coverUrl ? (
+              <>
+                <span className="absolute inset-x-0 bottom-0 h-[58%] bg-gradient-to-t from-black/85 via-black/45 to-transparent" />
+                <span className="absolute inset-x-0 bottom-0 block p-3 pl-4">
+                  <span className="line-clamp-2 font-display text-[15px] font-bold leading-snug text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.7)] sm:text-base">
+                    {novel.title}
+                  </span>
+                  <span className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-white/85">
+                    <EyeIcon />
+                    {formatCount(novel.readsCount, lang)}
+                  </span>
+                </span>
+              </>
+            ) : (
+              <span className="absolute bottom-3 right-3 flex items-center gap-1.5 rounded-full bg-white/85 px-2 py-0.5 text-xs font-bold text-ice-deep ring-1 ring-ice-deep/15 dark:bg-graphite/85 dark:text-ice-bright dark:ring-white/15">
                 <EyeIcon />
                 {formatCount(novel.readsCount, lang)}
               </span>
-            </span>
+            )}
             {(novel.fanficOf || novel.fanficLicenseEnabled) && (
-              <span className="absolute left-2 top-2 rounded-full bg-ice px-2 py-0.5 text-[11px] font-extrabold text-navy-deeper">
+              <span
+                className={`absolute left-2 rounded-full bg-ice px-2 py-0.5 text-[11px] font-extrabold text-navy-deeper ${
+                  rank !== undefined ? "top-11" : "top-2"
+                }`}
+              >
                 {novel.fanficOf ? t.fanficBadge : t.fanficLicensedBadge}
               </span>
             )}
             {formatLikeRating(novel) !== null && (
               <span className="absolute right-2 top-2 flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-xs font-extrabold text-white backdrop-blur-sm">
-                <HeartIcon filled className="h-3 w-3 shrink-0 text-rose-300" />
+                <StarIcon className="h-3 w-3 shrink-0 text-ice-bright" />
                 {formatLikeRating(novel)}
               </span>
             )}
@@ -233,6 +259,8 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
           <div className="w-28 shrink-0 sm:w-44">
             <NovelCover
               title={novel.title}
+              author={novel.author.displayName}
+              genre={genreLabel(t, novel.genre)}
               coverUrl={novel.coverUrl}
               coverTone={novel.coverTone}
               bare
@@ -268,15 +296,20 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
                   {t.mpRating}
                 </dt>
                 <dd className="flex items-center gap-1.5 font-display text-lg font-extrabold text-ice-deep dark:text-ice-bright">
-                  <HeartIcon filled className="h-4 w-4 text-rose-500" />
-                  {formatLikeRating(novel) ?? "—"}
+                  <StarIcon className="h-4 w-4 shrink-0 text-ice" />
+                  {formatLikeRating(novel) ?? (
+                    <span className="text-sm font-bold text-ink/55 dark:text-white/55">
+                      {t.mpNoRating}
+                    </span>
+                  )}
                 </dd>
               </div>
               <div>
                 <dt className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
                   {t.likesLabel}
                 </dt>
-                <dd className="font-display text-lg font-extrabold">
+                <dd className="flex items-center gap-1.5 font-display text-lg font-extrabold">
+                  <HeartIcon filled className="h-4 w-4 shrink-0 text-rose-500" />
                   {formatCount(novel.likesCount, lang)}
                 </dd>
               </div>
@@ -338,12 +371,12 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
           </p>
         )}
 
-        <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap">
+        <div className="mt-6 flex flex-wrap gap-2.5 [&>*]:min-w-0 [&>*]:flex-1 [&>*]:basis-[calc(50%-5px)] sm:[&>*]:flex-none sm:[&>*]:basis-auto">
           {hasChapters && (
             <Link
               href={`/novel/${novel.slug}/chapter/${readChapter}`}
               onClick={onClose}
-              className="aks-btn-primary min-h-[48px] w-full sm:w-auto"
+              className="aks-btn-primary min-h-[48px] whitespace-nowrap px-4"
             >
               {lastRead ? t.continueReading : t.read} →
             </Link>
@@ -351,11 +384,11 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
           <Link
             href={`/novel/${novel.slug}`}
             onClick={onClose}
-            className="aks-btn-secondary min-h-[48px] w-full sm:w-auto"
+            className="aks-btn-secondary min-h-[48px] whitespace-nowrap px-4"
           >
             {t.viewDetail}
           </Link>
-          <LibraryToggleButton novel={novel} className="w-full sm:w-auto" onNavigate={onClose} />
+          <LibraryToggleButton novel={novel} onNavigate={onClose} />
           <LikeButton
             slug={novel.slug}
             initialLikes={novel.likesCount}

@@ -215,7 +215,7 @@ const menuItemClass =
 /* ---------- slim footer inside main ---------- */
 
 function SlimFooter() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const links = [
     { href: "/", label: t.navHome },
     { href: "/#popular", label: t.navPopular },
@@ -231,7 +231,7 @@ function SlimFooter() {
           <Logo markClassName="h-7 w-7" wordmarkClassName="text-xl" />
           <p className="text-sm text-ink/65 dark:text-white/65">{t.footerTagline}</p>
         </div>
-        <nav aria-label="Footer" className="flex flex-wrap gap-x-5 gap-y-1 text-sm font-semibold">
+        <nav aria-label={lang === "id" ? "Tautan bawah" : "Footer"} className="flex flex-wrap gap-x-5 gap-y-1 text-sm font-semibold">
           {links.map((link) => (
             <Link
               key={link.href}
@@ -259,6 +259,20 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [checkInMsg, setCheckInMsg] = useState<string | null>(null);
   const [checkingIn, setCheckingIn] = useState(false);
+  const [isDark, setIsDark] = useState(false);
+
+  // Track the html.dark class so the theme toggle can show its state
+  // as text ("Gelap"/"Terang"), not just an icon.
+  useEffect(() => {
+    const root = document.documentElement;
+    const sync = () => setIsDark(root.classList.contains("dark"));
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(root, { attributes: true, attributeFilter: ["class"] });
+    return () => observer.disconnect();
+  }, []);
+  const themeStateLabel =
+    lang === "id" ? (isDark ? "Gelap" : "Terang") : isDark ? "Dark" : "Light";
   const logoRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const pathname = usePathname();
@@ -418,6 +432,23 @@ export function AppShell({ children }: { children: ReactNode }) {
               <NavIcon path={ICONS.search} />
             </button>
 
+            {/* Coin balance: always visible in the header when signed in */}
+            {!loading && user && (
+              <button
+                type="button"
+                onClick={() => setOpenMenu(openMenu === "profile" ? null : "profile")}
+                aria-label={`${t.yourBalance}: ${balance ?? "–"} ${t.coins}`}
+                title={`${t.yourBalance}: ${balance ?? "–"} ${t.coins}`}
+                className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full bg-ice/15 px-3 text-sm font-extrabold text-ice-deep ring-1 ring-ice/40 transition hover:bg-ice/25 active:scale-[0.98] dark:text-ice-bright"
+              >
+                <span aria-hidden="true">◉</span>
+                <span key={balance ?? "none"} className="aks-coin-pop">
+                  {balance ?? "–"}
+                </span>
+                <span className="hidden font-bold sm:inline">{t.coins}</span>
+              </button>
+            )}
+
             {/* Notifications */}
             <div ref={notifRef} className="relative shrink-0">
               <button
@@ -556,6 +587,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                       <div className="flex min-h-[44px] items-center justify-between px-3">
                         <span className="text-[15px] font-semibold text-ink/85 dark:text-white/85">
                           {t.themeLabel}
+                          <span className="ml-2 rounded-full bg-ice-soft px-2 py-0.5 text-xs font-extrabold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+                            {themeStateLabel}
+                          </span>
                         </span>
                         <ThemeToggle />
                       </div>
@@ -664,9 +698,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           aria-label={t.navLabel}
           inert={!drawerOpen}
           data-open={drawerOpen}
-          className="aks-drawer-panel absolute inset-y-0 left-0 w-[280px] max-w-[85vw] overflow-y-auto border-r border-ice-deep/15 bg-white text-ink shadow-lift dark:border-white/10 dark:bg-graphite dark:text-white"
+          className="aks-drawer-panel absolute inset-y-0 left-0 flex h-dvh w-[280px] max-w-[85vw] flex-col overflow-hidden border-r border-ice-deep/15 bg-white text-ink shadow-lift dark:border-white/10 dark:bg-graphite dark:text-white"
         >
-          <div className="flex items-center justify-between px-4 pt-4">
+          <div className="flex shrink-0 items-center justify-between px-4 pt-4">
             <Logo />
             <button
               ref={closeRef}
@@ -678,7 +712,121 @@ export function AppShell({ children }: { children: ReactNode }) {
               <NavIcon path={ICONS.close} />
             </button>
           </div>
-          <SidebarNav animate={drawerOpen} onNavigate={() => closeDrawer(false)} />
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+            <SidebarNav animate={drawerOpen} onNavigate={() => closeDrawer(false)} />
+          </div>
+          {/* Lower half: user card + settings, pinned to the bottom */}
+          <div className="shrink-0 border-t border-ice-deep/10 px-3 py-3 [padding-bottom:calc(0.75rem+env(safe-area-inset-bottom))] dark:border-white/10">
+            {user ? (
+              <>
+                <div className="flex items-center gap-3 rounded-2xl bg-ice-soft px-3 py-3 dark:bg-ice/10">
+                  <span
+                    aria-hidden="true"
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white text-sm font-extrabold text-ice-deep ring-1 ring-ice-deep/20 dark:bg-graphite-surface dark:text-ice-bright dark:ring-ice/30"
+                  >
+                    {user.displayName.trim().charAt(0).toUpperCase() || "A"}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-bold text-ink dark:text-white">
+                      {user.displayName}
+                    </span>
+                    <span className="block text-xs font-semibold text-ink/60 dark:text-white/60">
+                      {t.yourBalance}: ◉ {balance ?? "–"} {t.coins}
+                    </span>
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={onCheckIn}
+                  disabled={checkingIn}
+                  className="mt-2 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-ice px-4 text-sm font-bold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98] disabled:opacity-60"
+                >
+                  <NavIcon path={ICONS.checkIn} className="h-[18px] w-[18px]" />
+                  {checkingIn ? t.submitting : t.checkIn}
+                </button>
+                {checkInMsg && (
+                  <p role="status" className="aks-fade-in mt-2 rounded-xl bg-ice-soft px-3 py-2 text-center text-[13px] font-semibold text-ice-deep dark:bg-graphite-surface dark:text-ice-bright">
+                    {checkInMsg}
+                  </p>
+                )}
+              </>
+            ) : (
+              <div className="rounded-2xl bg-ice-soft px-4 py-4 dark:bg-ice/10">
+                <p className="text-sm font-bold text-ink dark:text-white">
+                  {lang === "id" ? "Belum masuk" : "Not signed in"}
+                </p>
+                <p className="mt-1 text-[13px] font-medium text-ink/65 dark:text-white/65">
+                  {lang === "id"
+                    ? "Masuk buat simpan Library, kumpulin koin, dan mulai nulis."
+                    : "Sign in to save your Library, collect coins, and start writing."}
+                </p>
+                <div className="mt-3 flex gap-2">
+                  <Link
+                    href="/login"
+                    onClick={() => closeDrawer(false)}
+                    className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-full bg-ice px-4 text-sm font-bold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98]"
+                  >
+                    {t.login}
+                  </Link>
+                  <Link
+                    href="/register"
+                    onClick={() => closeDrawer(false)}
+                    className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-full border border-ice-deep/25 bg-white px-4 text-sm font-bold text-navy transition hover:border-ice hover:text-ice-deep active:scale-[0.98] dark:border-white/20 dark:bg-graphite-surface dark:text-white dark:hover:text-ice-bright"
+                  >
+                    {t.register}
+                  </Link>
+                </div>
+              </div>
+            )}
+            <div className="mt-2 flex min-h-[44px] items-center justify-between px-2">
+              <span className="text-[15px] font-semibold text-ink/85 dark:text-white/85">
+                {t.themeLabel}
+                <span className="ml-2 rounded-full bg-ice-soft px-2 py-0.5 text-xs font-extrabold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+                  {themeStateLabel}
+                </span>
+              </span>
+              <ThemeToggle />
+            </div>
+            <div className="flex min-h-[44px] items-center justify-between gap-3 px-2">
+              <span className="text-[15px] font-semibold text-ink/85 dark:text-white/85">
+                {t.languageLabel}
+              </span>
+              <div
+                role="group"
+                aria-label={t.languageLabel}
+                className="flex rounded-full bg-ice-soft p-0.5 text-xs font-extrabold ring-1 ring-ice-deep/20 dark:bg-white/10 dark:ring-white/20"
+              >
+                {(["id", "en"] as Language[]).map((code) => (
+                  <button
+                    key={code}
+                    type="button"
+                    aria-pressed={lang === code}
+                    onClick={() => setLang(code)}
+                    className={`inline-flex min-h-[36px] items-center justify-center rounded-full px-3 uppercase transition ${
+                      lang === code
+                        ? "bg-ice text-navy-deeper shadow-accent"
+                        : "text-ink/70 hover:text-ice-deep dark:text-white/70 dark:hover:text-white"
+                    }`}
+                  >
+                    {code}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {user && (
+              <button
+                type="button"
+                onClick={() => {
+                  closeDrawer(false);
+                  void logout();
+                }}
+                className={menuItemClass}
+              >
+                <NavIcon path={ICONS.logout} />
+                {t.logout}
+              </button>
+            )}
+          </div>
         </div>
       </div>
 

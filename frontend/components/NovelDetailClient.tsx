@@ -29,6 +29,32 @@ const FACET_LABEL_KEY: Record<string, keyof Dict> = {
   update_frequency: "facetUpdateFrequency",
 };
 
+function StarIcon({ className = "h-5 w-5" }: { className?: string }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" className={className}>
+      <path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" />
+    </svg>
+  );
+}
+
+function LockIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-3.5 w-3.5 shrink-0"
+    >
+      <rect x="4" y="11" width="16" height="10" rx="2" />
+      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+    </svg>
+  );
+}
+
 function countryName(code: string, lang: "id" | "en"): string {
   try {
     return new Intl.DisplayNames([lang], { type: "region" }).of(code) ?? code;
@@ -70,26 +96,26 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
         <div
           aria-hidden="true"
         />
-        <div className="relative flex flex-col gap-6 p-5 sm:flex-row sm:gap-7 sm:p-10">
-          <div className="w-36 shrink-0 sm:w-56">
+        <div className="relative flex flex-col gap-6 p-5 sm:flex-row sm:gap-8 sm:p-10 lg:gap-10 lg:p-12">
+          <div className="w-36 shrink-0 sm:w-60 lg:w-64">
             <NovelCover
               title={novel.title}
               author={novel.author.displayName}
+              genre={genreLabel(t, novel.genre)}
               coverUrl={novel.coverUrl}
               coverTone={novel.coverTone}
               className="aspect-[3/4] w-full"
             />
           </div>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <p className="flex flex-wrap items-center gap-2 text-[11px] font-extrabold uppercase tracking-[0.18em] text-ice-deep dark:text-ice-bright">
               <span className="rounded-full bg-ice-soft dark:bg-white/10 px-2.5 py-1 ring-1 ring-ice-deep/20 dark:ring-white/25">
                 {genreLabel(t, novel.genre)}
               </span>
               <span className="rounded-full bg-ice-soft dark:bg-white/10 px-2.5 py-1 ring-1 ring-ice-deep/20 dark:ring-white/25">
-                {novel.language.toUpperCase()}
-              </span>
-              <span className="rounded-full bg-ice-soft dark:bg-white/10 px-2.5 py-1 ring-1 ring-ice-deep/20 dark:ring-white/25">
-                {countryName(novel.country, lang)}
+                {novel.language === "id" && novel.country === "ID"
+                  ? countryName(novel.country, lang)
+                  : `${novel.language === "en" ? t.languageEn : t.languageId} · ${countryName(novel.country, lang)}`}
               </span>
               <span
                 className={`rounded-full px-2.5 py-1 ring-1 ${
@@ -122,56 +148,63 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
               </p>
             )}
 
-            <dl className="mt-6 flex flex-wrap gap-x-8 gap-y-3">
-              <div>
+            <dl className="mt-6 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+              <div className="rounded-2xl bg-ice-soft px-4 py-3 ring-1 ring-ice-deep/10 dark:bg-white/5 dark:ring-white/10">
                 <dt className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-ink/55 dark:text-white/55">
                   {t.mpRating}
                 </dt>
-                <dd className="flex items-center gap-1.5 font-display text-2xl font-extrabold text-ice-deep dark:text-ice-bright">
-                  <HeartIcon filled className="h-5 w-5 text-rose-500" />
-                  {formatLikeRating(novel) ?? "—"}
+                <dd className="mt-0.5 flex items-center gap-1.5 font-display text-2xl font-extrabold text-ice-deep dark:text-ice-bright">
+                  <StarIcon className="h-5 w-5 shrink-0 text-ice" />
+                  {formatLikeRating(novel) ?? (
+                    <span className="text-base font-bold text-ink/55 dark:text-white/55">
+                      {t.mpNoRating}
+                    </span>
+                  )}
                 </dd>
               </div>
-              <div>
+              <div className="rounded-2xl bg-ice-soft px-4 py-3 ring-1 ring-ice-deep/10 dark:bg-white/5 dark:ring-white/10">
                 <dt className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-ink/55 dark:text-white/55">
                   {t.likesLabel}
                 </dt>
-                <dd className="font-display text-2xl font-extrabold">
+                <dd className="mt-0.5 flex items-center gap-1.5 font-display text-2xl font-extrabold">
+                  <HeartIcon filled className="h-5 w-5 shrink-0 text-rose-500" />
                   {formatCount(novel.likesCount, lang)}
                 </dd>
               </div>
-              <div>
+              <div className="rounded-2xl bg-ice-soft px-4 py-3 ring-1 ring-ice-deep/10 dark:bg-white/5 dark:ring-white/10">
                 <dt className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-ink/55 dark:text-white/55">
                   {t.readersLabel}
                 </dt>
-                <dd className="font-display text-2xl font-extrabold">
+                <dd className="mt-0.5 font-display text-2xl font-extrabold">
                   {formatCount(novel.readsCount, lang)}
                 </dd>
               </div>
-              <div>
+              <div className="rounded-2xl bg-ice-soft px-4 py-3 ring-1 ring-ice-deep/10 dark:bg-white/5 dark:ring-white/10">
                 <dt className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-ink/55 dark:text-white/55">
                   {t.chapters}
                 </dt>
-                <dd className="font-display text-2xl font-extrabold">{novel.totalChapters}</dd>
+                <dd className="mt-0.5 font-display text-2xl font-extrabold">{novel.totalChapters}</dd>
               </div>
-              {novel.latestChapterNumber !== null && (
-                <div>
-                  <dt className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-ink/55 dark:text-white/55">
-                    {t.studioLatestChapter}
-                  </dt>
-                  <dd className="max-w-[14rem] truncate pt-1 font-semibold text-ink/90 dark:text-white/90">
-                    {formatChapterTitle(
-                      novel.latestChapterLabel,
-                      novel.latestChapterNumber,
-                      novel.latestChapterTitle,
-                    )}
-                    <span className="block text-xs font-semibold text-ink/60 dark:text-white/60">
-                      {relativeTime(novel.latestChapterPublishedAt ?? novel.updatedAt, lang)}
-                    </span>
-                  </dd>
-                </div>
-              )}
             </dl>
+
+            {novel.latestChapterNumber !== null && (
+              <p className="mt-3 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 rounded-2xl px-1 text-[15px] text-ink/85 dark:text-white/85">
+                <span className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-ink/55 dark:text-white/55">
+                  {t.studioLatestChapter}
+                </span>
+                <span className="min-w-0 font-bold [overflow-wrap:anywhere]">
+                  {formatChapterTitle(
+                    novel.latestChapterLabel,
+                    novel.latestChapterNumber,
+                    novel.latestChapterTitle,
+                  )}
+                </span>
+                <span aria-hidden="true" className="text-ice">·</span>
+                <span className="text-sm font-semibold text-ink/60 dark:text-white/60">
+                  {relativeTime(novel.latestChapterPublishedAt ?? novel.updatedAt, lang)}
+                </span>
+              </p>
+            )}
 
             {novel.ratingPercent !== null && formatLikeRating(novel) !== null && (
               <p className="mt-3 text-sm font-semibold text-ink/60 dark:text-white/60">
@@ -183,16 +216,16 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
               </p>
             )}
 
-            <div className="mt-7 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-start">
+            <div className="mt-7 flex flex-wrap items-start gap-2.5 [&>*]:min-w-0 [&>*]:flex-1 [&>*]:basis-[calc(50%-5px)] sm:[&>*]:flex-none sm:[&>*]:basis-auto">
               {chapters.length > 0 && (
                 <Link
                   href={`/novel/${novel.slug}/chapter/${chapters[0].number}`}
-                  className="inline-flex min-h-[48px] w-full items-center justify-center rounded-full bg-ice px-6 font-bold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98] sm:w-auto"
+                  className="inline-flex min-h-[48px] items-center justify-center whitespace-nowrap rounded-full bg-ice px-6 font-bold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98]"
                 >
                   {t.readNow} →
                 </Link>
               )}
-              <LibraryToggleButton novel={novel} className="w-full sm:w-auto" />
+              <LibraryToggleButton novel={novel} />
               <LikeButton
                 slug={novel.slug}
                 initialLikes={novel.likesCount}
@@ -242,19 +275,22 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
 
       {/* Classification: facet tags grouped, tidy rows */}
       {novel.tags.length > 0 && (
-        <section aria-label={t.classification} className="mt-12 max-w-3xl">
+        <section aria-label={t.classification} className="mt-12">
           <h2 className="aks-section-title">{t.classification}</h2>
           <span aria-hidden="true" className="mt-3 block h-1 w-14 rounded-full bg-ice" />
-          <dl className="mt-5 space-y-3.5">
+          <dl className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {FACET_ORDER.map((facet) => {
               const tags = novel.tags.filter((tag) => tag.facet === facet);
               if (tags.length === 0) return null;
               return (
-                <div key={facet} className="flex flex-wrap items-baseline gap-x-4 gap-y-2">
-                  <dt className="w-40 shrink-0 text-[11px] font-extrabold uppercase tracking-[0.18em] text-ink/50 dark:text-white/50">
+                <div
+                  key={facet}
+                  className="rounded-2xl bg-ice-soft/60 p-4 ring-1 ring-ice-deep/10 transition duration-300 hover:bg-ice-soft dark:bg-white/5 dark:ring-white/10 dark:hover:bg-ice/10"
+                >
+                  <dt className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-ink/50 dark:text-white/50">
                     {FACET_LABEL_KEY[facet] ? String(t[FACET_LABEL_KEY[facet]]) : facet}
                   </dt>
-                  <dd className="flex flex-wrap gap-1.5">
+                  <dd className="mt-2.5 flex flex-wrap gap-1.5">
                     {tags.map((tag) => (
                       <Link
                         key={tag.slug}
@@ -297,24 +333,34 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
               <li key={chapter.id}>
                 <Link
                   href={`/novel/${novel.slug}/chapter/${chapter.number}`}
-                  className="group flex items-center gap-x-4 gap-y-1 px-5 py-4 transition hover:bg-ice-soft/60 dark:hover:bg-ice/10"
+                  className="group flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4 transition hover:bg-ice-soft/60 dark:hover:bg-ice/10"
                 >
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ice-soft dark:bg-white/10 font-display text-sm font-extrabold text-navy dark:text-white transition group-hover:bg-navy group-hover:text-white dark:group-hover:bg-ice dark:group-hover:text-graphite">
                     {chapter.number}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-display text-[17px] font-bold text-navy dark:text-white transition group-hover:text-ice-deep dark:group-hover:text-ice-bright">
+                    <span className="line-clamp-2 font-display text-[17px] font-bold text-navy dark:text-white transition group-hover:text-ice-deep dark:group-hover:text-ice-bright">
                       {formatChapterTitle(chapter.chapterLabel, chapter.number, chapter.title)}
                     </span>
-                    {chapter.wordCount > 0 && (
-                      <span className="block text-xs font-semibold text-ink/50 dark:text-white/50">
-                        {formatCount(chapter.wordCount, lang)} {t.words}
+                    {(chapter.wordCount > 0 || chapter.publishedAt) && (
+                      <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs font-semibold text-ink/50 dark:text-white/50">
+                        {chapter.wordCount > 0 && (
+                          <span>
+                            {formatCount(chapter.wordCount, lang)} {t.words}
+                          </span>
+                        )}
+                        {chapter.wordCount > 0 && chapter.publishedAt && (
+                          <span aria-hidden="true" className="text-ice">·</span>
+                        )}
+                        {chapter.publishedAt && (
+                          <span>{relativeTime(chapter.publishedAt, lang)}</span>
+                        )}
                       </span>
                     )}
                   </span>
                   {chapter.isLocked ? (
                     <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-ice-soft px-3 py-1 text-xs font-extrabold text-ice-deep shadow-card ring-1 ring-ice/40 dark:bg-graphite-raised dark:text-ice-bright dark:ring-ice/30">
-                      <span aria-hidden="true">🔒</span> {t.locked} · {chapter.unlockCostCoins}{" "}
+                      <LockIcon /> {t.locked} · {chapter.unlockCostCoins}{" "}
                       {t.coins}
                     </span>
                   ) : (

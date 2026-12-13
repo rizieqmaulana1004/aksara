@@ -174,6 +174,16 @@ function bibleKindLabel(t: Dict, kind: BibleKind): string {
   }
 }
 
+/** Fallback display title before the real one loads: proper case,
+ *  never the raw slug ("pedang-langit" -> "Pedang Langit"). */
+function prettifySlug(slug: string): string {
+  return slug
+    .split("-")
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ");
+}
+
 function toLocalInputValue(iso: string | null): string {
   if (!iso) return "";
   const date = new Date(iso);
@@ -209,6 +219,7 @@ const ICON = {
   focus: <path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3" />,
   typewriter: <path d="M4 5h16M4 9h16M8 13h8M12 17v4M9 21h6" />,
   close: <path d="M6 6l12 12M18 6L6 18" />,
+  list: <path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" />,
   plus: <path d="M12 5v14M5 12h14" />,
   lock: (
     <>
@@ -224,7 +235,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   const router = useRouter();
 
   const [loadState, setLoadState] = useState<LoadState>("loading");
-  const [novelTitle, setNovelTitle] = useState(slug);
+  const [novelTitle, setNovelTitle] = useState(() => prettifySlug(slug));
   const [myNovels, setMyNovels] = useState<StudioNovel[]>([]);
   const [chapters, setChapters] = useState<StudioChapterMeta[]>([]);
   const [chapterNumber, setChapterNumber] = useState<number | null>(null);
@@ -432,7 +443,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     if (novelsRes.status === "fulfilled") {
       setMyNovels(novelsRes.value);
       const novel = novelsRes.value.find((n) => n.slug === slug);
-      if (novel) setNovelTitle(novel.title);
+      setNovelTitle(novel ? novel.title : prettifySlug(slug));
     }
     // Studio landing reopens the last edited novel/chapter.
     try {
@@ -2452,7 +2463,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       aria-pressed={active}
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
-      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[15px] transition duration-150 active:scale-95 [@media(max-height:680px)]:h-8 [@media(max-height:680px)]:w-8 max-sm:h-10 max-sm:w-10 ${
+      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[15px] transition duration-150 active:scale-95 [@media(max-height:760px)]:h-8 [@media(max-height:760px)]:w-8 max-sm:h-10 max-sm:w-10 ${
         active
           ? "bg-ice-soft font-extrabold text-ice-deep dark:bg-ice/20 dark:text-ice-bright"
           : "text-ink/70 hover:bg-ice-soft/70 hover:text-ice-deep dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright"
@@ -2491,26 +2502,19 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               <RailIcon path={ICON.lock} />
             </span>
           )}
-          <span
-            className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-extrabold ${
-              chapter.isPublished
-                ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200"
-                : "bg-ice-soft text-ice-deep dark:bg-white/10 dark:text-white/70"
-            }`}
-          >
-            {chapter.isPublished &&
-            chapter.scheduledAt &&
-            new Date(chapter.scheduledAt).getTime() > Date.now()
-              ? t.wrScheduledAt.replace(
-                  "{date}",
-                  new Date(chapter.scheduledAt).toLocaleString(
-                    lang === "id" ? "id-ID" : "en-US",
-                  ),
-                )
-              : chapter.isPublished
-                ? t.studioPublished
-                : t.studioDraft}
-          </span>
+          {chapter.isPublished && (
+            <span className="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-extrabold text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200">
+              {chapter.scheduledAt &&
+              new Date(chapter.scheduledAt).getTime() > Date.now()
+                ? t.wrScheduledAt.replace(
+                    "{date}",
+                    new Date(chapter.scheduledAt).toLocaleString(
+                      lang === "id" ? "id-ID" : "en-US",
+                    ),
+                  )
+                : t.studioPublished}
+            </span>
+          )}
         </button>
       </li>
     );
@@ -2568,68 +2572,116 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       {/* Slim top bar */}
       {!focusMode && (
         <header className="z-30 flex h-14 shrink-0 items-center gap-2 border-b border-ice-deep/15 bg-white/95 px-3 backdrop-blur dark:border-white/10 dark:bg-graphite/95 sm:gap-3 sm:px-4">
+          {/* Labeled chapter-list opener (discoverable, not just a logo) */}
           <button
             type="button"
             onClick={() => setSidebarOpen(true)}
             aria-label={t.wrOpenChapterList}
             title={t.wrOpenChapterList}
-            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition hover:bg-ice-soft active:scale-[0.97] dark:hover:bg-white/10"
+            className="inline-flex min-h-[40px] shrink-0 items-center gap-2 rounded-full border border-ice-deep/25 px-3 text-sm font-bold text-navy transition hover:border-ice hover:text-ice-deep active:scale-[0.98] dark:border-white/20 dark:text-white dark:hover:text-ice-bright sm:px-4"
           >
-            <LogoMark className="h-8 w-8" />
+            <RailIcon path={ICON.list} />
+            <span className="max-[420px]:hidden">{t.wrOpenChapterList}</span>
           </button>
+          {/* Novel switcher / title — proper case, never the slug */}
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-extrabold leading-tight text-navy dark:text-white">
-              {t.navStudio} · {novelTitle}
-            </p>
+            {myNovels.length > 1 ? (
+              <>
+                <label className="sr-only" htmlFor="wr-novel-switcher-top">
+                  {t.studioSwitchNovel}
+                </label>
+                <select
+                  id="wr-novel-switcher-top"
+                  value={slug}
+                  title={novelTitle}
+                  onChange={(e) => {
+                    const next = myNovels.find((n) => n.slug === e.target.value);
+                    if (next) {
+                      router.push(
+                        `/studio/write/${next.slug}/${next.latestChapterNumber ?? "new"}`,
+                      );
+                    }
+                  }}
+                  className="min-h-[40px] w-full max-w-[280px] truncate rounded-full border border-ice-deep/25 bg-white px-3 text-sm font-extrabold text-navy outline-none transition hover:border-ice focus:border-ice dark:border-white/20 dark:bg-graphite dark:text-white"
+                >
+                  {myNovels.map((n) => (
+                    <option key={n.id} value={n.slug}>
+                      {n.title}
+                    </option>
+                  ))}
+                </select>
+              </>
+            ) : (
+              <p
+                className="truncate text-sm font-extrabold leading-tight text-navy dark:text-white"
+                title={novelTitle}
+              >
+                {t.navStudio} · {novelTitle}
+              </p>
+            )}
             <p className="truncate text-xs font-semibold leading-tight text-ink/60 dark:text-white/60">
-              {headingPreview}
-              {settings.isPublished && ` · ${t.studioPublished}`}
+              {settings.isPublished
+                ? t.studioPublished
+                : lang === "id"
+                  ? "Draf"
+                  : "Draft"}
               {settings.scheduledAt &&
                 ` · ${t.wrScheduledAt.replace("{date}", new Date(settings.scheduledAt).toLocaleString(lang === "id" ? "id-ID" : "en-US"))}`}
             </p>
           </div>
-          <div className="hidden shrink-0 items-center gap-3 text-xs font-semibold text-ink/60 dark:text-white/60 lg:flex">
-            <span role="status" className={saveStatus === "error" ? "font-bold text-red-600 dark:text-red-400" : ""}>
-              {saveStatusText}
-            </span>
-            <span>
-              {wordCount.toLocaleString(lang === "id" ? "id-ID" : "en-US")} {t.words} ·{" "}
-              {t.wrReadMinutes.replace("{count}", String(readMinutes))}
-            </span>
-            {settings.wordTarget > 0 && (
-              <span className="flex items-center gap-2">
-                <span>
-                  {t.wrTargetProgress
-                    .replace("{count}", String(wordCount))
-                    .replace("{target}", String(settings.wordTarget))}
-                </span>
-                <span
-                  className="h-1.5 w-24 overflow-hidden rounded-full bg-ice-soft dark:bg-white/10"
-                  role="progressbar"
-                  aria-valuenow={targetPercent}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-label={t.wrWordTarget}
-                >
-                  <span
-                    className="block h-full rounded-full bg-ice transition-all duration-300"
-                    style={{ width: `${targetPercent}%` }}
-                  />
-                </span>
+          {/* Autosave status: always visible in the top bar */}
+          <span
+            role="status"
+            aria-live="polite"
+            className={`inline-flex min-h-[32px] shrink-0 items-center rounded-full px-3 text-xs font-bold max-[560px]:hidden ${
+              saveStatus === "error"
+                ? "bg-red-50 text-red-700 ring-1 ring-red-300 dark:bg-red-500/10 dark:text-red-300 dark:ring-red-400/40"
+                : saveStatus === "dirty" || saveStatus === "saving"
+                  ? "bg-ice-soft text-ice-deep ring-1 ring-ice/40 dark:bg-ice/15 dark:text-ice-bright"
+                  : "text-ink/60 ring-1 ring-ice-deep/15 dark:text-white/60 dark:ring-white/15"
+            }`}
+          >
+            {saveStatusText ||
+              (lang === "id" ? "Tersimpan otomatis" : "Autosave on")}
+          </span>
+          <span className="hidden shrink-0 text-xs font-semibold text-ink/60 dark:text-white/60 xl:inline">
+            {wordCount.toLocaleString(lang === "id" ? "id-ID" : "en-US")} {t.words} ·{" "}
+            {t.wrReadMinutes.replace("{count}", String(readMinutes))}
+          </span>
+          {settings.wordTarget > 0 && (
+            <span className="hidden shrink-0 items-center gap-2 text-xs font-semibold text-ink/60 dark:text-white/60 lg:flex">
+              <span>
+                {t.wrTargetProgress
+                  .replace("{count}", String(wordCount))
+                  .replace("{target}", String(settings.wordTarget))}
               </span>
-            )}
-          </div>
+              <span
+                className="h-1.5 w-24 overflow-hidden rounded-full bg-ice-soft dark:bg-white/10"
+                role="progressbar"
+                aria-valuenow={targetPercent}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label={t.wrWordTarget}
+              >
+                <span
+                  className="block h-full rounded-full bg-ice transition-all duration-300"
+                  style={{ width: `${targetPercent}%` }}
+                />
+              </span>
+            </span>
+          )}
+          {/* Consistent top-bar pills: same height/padding/radius */}
           <button
             type="button"
             onClick={openPreview}
-            className="inline-flex min-h-[40px] shrink-0 items-center rounded-full border border-ice-deep/25 px-3 text-sm font-bold text-navy transition hover:border-ice hover:text-ice-deep active:scale-[0.98] dark:border-white/20 dark:text-white dark:hover:text-ice-bright sm:px-4"
+            className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-full border border-ice-deep/25 px-4 text-sm font-bold text-navy transition hover:border-ice hover:text-ice-deep active:scale-[0.98] dark:border-white/20 dark:text-white dark:hover:text-ice-bright max-[640px]:hidden"
           >
             {t.wrPreview}
           </button>
           <button
             type="button"
             onClick={() => setRightPanel("settings")}
-            className="hidden min-h-[40px] shrink-0 items-center rounded-full border border-ice-deep/25 px-4 text-sm font-bold text-navy transition hover:border-ice hover:text-ice-deep active:scale-[0.98] dark:border-white/20 dark:text-white dark:hover:text-ice-bright sm:inline-flex"
+            className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-full border border-ice-deep/25 px-4 text-sm font-bold text-navy transition hover:border-ice hover:text-ice-deep active:scale-[0.98] dark:border-white/20 dark:text-white dark:hover:text-ice-bright max-[640px]:hidden"
           >
             {t.wrSettings}
           </button>
@@ -2638,8 +2690,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             onClick={() => void publishToggle()}
             className={
               settings.isPublished
-                ? "inline-flex min-h-[40px] shrink-0 items-center rounded-full bg-ice-soft px-3 text-sm font-extrabold text-ice-deep ring-1 ring-ice/40 transition hover:bg-ice/25 active:scale-[0.98] dark:bg-ice/15 dark:text-ice-bright sm:px-4"
-                : "inline-flex min-h-[40px] shrink-0 items-center rounded-full bg-ice px-3 text-sm font-extrabold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98] sm:px-4"
+                ? "inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-full bg-ice-soft px-4 text-sm font-extrabold text-ice-deep ring-1 ring-ice/40 transition hover:bg-ice/25 active:scale-[0.98] dark:bg-ice/15 dark:text-ice-bright"
+                : "inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-full bg-ice px-4 text-sm font-extrabold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98]"
             }
           >
             {settings.isPublished ? `✓ ${t.wrUnpublish}` : t.wrPublish}
@@ -2652,7 +2704,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         {!focusMode && (
           <nav
             aria-label={t.wrShortcuts}
-            className="z-30 flex w-14 shrink-0 flex-col items-center gap-0.5 overflow-y-auto overflow-x-hidden border-r [scrollbar-width:none] [&::-webkit-scrollbar]:hidden border-ice-deep/15 bg-white py-2 dark:border-white/10 dark:bg-graphite max-sm:hidden"
+            className="z-30 flex min-h-0 w-14 shrink-0 flex-col items-center gap-0.5 overflow-y-auto overflow-x-hidden overscroll-contain border-r border-ice-deep/15 bg-white px-1 py-2 [scroll-padding-block:0.5rem] dark:border-white/10 dark:bg-graphite max-sm:hidden"
           >
             {railButton(`${t.wrBold} (\`tebal)`, <span className="font-extrabold">B</span>, () => exec("bold"), marks.bold)}
             {railButton(`${t.wrItalic} (\`miring)`, <span className="font-reader italic">I</span>, () => exec("italic"), marks.italic)}
@@ -2676,7 +2728,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             {railDivider}
             {railButton(`${t.wrUndo} (/urungkan)`, <RailIcon path={ICON.undo} />, () => exec("undo"), historyState.canUndo)}
             {railButton(`${t.wrRedo} (/ulangi)`, <RailIcon path={ICON.redo} />, () => exec("redo"), historyState.canRedo)}
-            <span className="flex-1 max-sm:hidden" />
+            <span aria-hidden="true" className="min-h-2 flex-1 max-sm:hidden" />
             {railButton(t.wrBible, <RailIcon path={ICON.bible} />, () => setRightPanel("bible"), rightPanel === "bible")}
             {railButton(`${t.wrTypewriter} (/mesin-tik)`, <RailIcon path={ICON.typewriter} />, () => {
               const next = !typewriter;
@@ -2780,14 +2832,14 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         )}
 
         {/* Writing column */}
-        <main ref={scrollRef} className="min-w-0 flex-1 overflow-y-auto">
+        <main ref={scrollRef} className="min-w-0 flex-1 overflow-y-auto sm:pr-14">
           <div className="mx-auto w-full max-w-[720px] px-5 pb-[45vh] pt-8 max-sm:pb-[50vh] sm:px-8 sm:pt-12">
             {/* Chapter naming: [label] [number] - [title] */}
             <div
               key={shakeKey}
               className={shakeKey > 0 && titleError ? "aks-shake" : undefined}
             >
-              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 font-display text-[26px] font-extrabold leading-tight tracking-tight text-navy dark:text-white sm:text-[32px]">
+              <div className="flex flex-nowrap items-baseline gap-x-2 font-display text-[26px] font-extrabold leading-tight tracking-tight text-navy dark:text-white sm:text-[32px]">
                 <input
                   aria-label={t.wrChapterLabel}
                   title={t.wrChapterLabel}
@@ -2803,8 +2855,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                       focusEditor();
                     }
                   }}
-                  className="w-[5.5ch] min-w-[4ch] border-b-2 border-transparent bg-transparent text-ice-deep outline-none transition placeholder:text-ink/30 focus:border-ice dark:text-ice-bright"
-                  style={{ width: `${Math.max(4, label.length + 1)}ch` }}
+                  className="shrink-0 border-b-2 border-transparent bg-transparent px-0 text-ice-deep outline-none transition placeholder:text-ink/30 focus:border-ice dark:text-ice-bright"
+                  style={{ width: `${Math.max(3, label.length + 0.5)}ch` }}
                 />
                 <input
                   aria-label={t.wrChapterNumberField}
@@ -2823,10 +2875,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                       focusEditor();
                     }
                   }}
-                  style={{ width: `${Math.max(2, numberInput.length + 1.5)}ch` }}
-                  className={`border-b-2 border-transparent bg-transparent text-ice-deep outline-none transition focus:border-ice dark:text-ice-bright ${numberless ? "opacity-40" : ""}`}
+                  style={{ width: `${Math.max(1.5, numberInput.length + 0.5)}ch` }}
+                  className={`shrink-0 border-b-2 border-transparent bg-transparent px-0 text-center text-ice-deep outline-none transition focus:border-ice dark:text-ice-bright ${numberless ? "opacity-40" : ""}`}
                 />
-                <span aria-hidden="true" className="text-ink/40 dark:text-white/40">-</span>
+                <span aria-hidden="true" className="shrink-0 text-ink/40 dark:text-white/40">-</span>
                 <input
                   ref={titleInputRef}
                   aria-label={t.wrTitlePlaceholder}
@@ -2851,7 +2903,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                       if (first instanceof HTMLElement) placeCaret(first, 0);
                     }
                   }}
-                  className={`min-w-[12ch] flex-1 border-b-2 bg-transparent outline-none transition placeholder:text-ink/30 dark:placeholder:text-white/30 ${
+                  className={`min-w-0 flex-1 border-b-2 bg-transparent px-0 outline-none transition placeholder:text-ink/30 dark:placeholder:text-white/30 ${
                     titleError
                       ? "border-red-500"
                       : "border-transparent focus:border-ice"
@@ -2870,7 +2922,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               )}
               <p
                 role="status"
-                className={`mt-2 text-xs font-semibold lg:hidden ${
+                className={`mt-2 hidden text-xs font-semibold max-[560px]:block ${
                   saveStatus === "error"
                     ? "text-red-600 dark:text-red-400"
                     : "text-ink/55 dark:text-white/55"
@@ -3101,7 +3153,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               </ul>
             )}
           </div>
-          <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-3 py-4">
+          <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-3 py-4 [scroll-padding-block:1rem]">
             {chapterNumber === null && (
               <>
                 <p className="px-2 pb-1 text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
@@ -3115,9 +3167,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                     >
                       <span className="min-w-0 flex-1 truncate text-[15px]">
                         {headingPreview}
-                      </span>
-                      <span className="shrink-0 rounded-full bg-white/70 px-2 py-0.5 text-[11px] font-extrabold dark:bg-white/10">
-                        {t.studioDraft}
                       </span>
                     </span>
                   </li>
@@ -3152,9 +3201,22 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               {bibleEntries.length > 0 && ` · ${bibleEntries.length}`}
             </p>
             {bibleEntries.length === 0 ? (
-              <p className="px-2 text-sm font-semibold text-ink/55 dark:text-white/55">
-                {t.wrBibleEmpty}
-              </p>
+              <div className="px-2">
+                <p className="text-sm font-semibold leading-relaxed text-ink/55 dark:text-white/55">
+                  {t.wrBibleEmpty}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSidebarOpen(false);
+                    openBibleForm();
+                  }}
+                  className="mt-2 inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-ice px-4 text-sm font-extrabold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98]"
+                >
+                  <RailIcon path={ICON.plus} />
+                  {t.wrBibleNew}
+                </button>
+              </div>
             ) : (
               <ul className="space-y-0.5">
                 {bibleEntries.slice(0, 12).map((entry) => (
@@ -3215,7 +3277,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               ))}
             </ul>
           </div>
-          <div className="shrink-0 border-t border-ice-deep/10 px-4 py-3 dark:border-white/10">
+          <div className="shrink-0 border-t border-ice-deep/10 bg-white px-4 py-3 [padding-bottom:calc(0.75rem+env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-graphite">
             <Link
               href="/"
               className="inline-flex min-h-[44px] items-center rounded-full px-2 text-sm font-extrabold text-ice-deep transition hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-ice/15"
@@ -3245,9 +3307,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           aria-label={rightPanel === "bible" ? t.wrBible : t.wrSettingsTitle}
           inert={!rightPanel}
           data-open={Boolean(rightPanel)}
-          className="aks-drawer-panel-right absolute inset-y-0 right-0 flex w-[380px] max-w-[92vw] flex-col border-l border-ice-deep/15 bg-white text-ink shadow-lift dark:border-white/10 dark:bg-graphite dark:text-white"
+          className="aks-drawer-panel-right absolute inset-y-0 right-0 flex h-dvh w-[380px] max-w-[92vw] flex-col overflow-hidden border-l border-ice-deep/15 bg-white text-ink shadow-lift dark:border-white/10 dark:bg-graphite dark:text-white"
         >
-          <div className="flex items-center justify-between px-5 pt-4">
+          <div className="flex shrink-0 items-center justify-between px-5 pt-4">
             <h2 className="font-display text-xl font-extrabold text-navy dark:text-white">
               {rightPanel === "bible" ? t.wrBible : t.wrSettingsTitle}
             </h2>
@@ -3558,9 +3620,19 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   </div>
                   <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
                     {bibleEntries.length === 0 && !bibleError ? (
-                      <p className="text-sm font-semibold leading-relaxed text-ink/60 dark:text-white/60">
-                        {t.wrBibleEmpty}
-                      </p>
+                      <div className="rounded-2xl border border-dashed border-ice-deep/25 px-4 py-8 text-center dark:border-white/20">
+                        <p className="text-sm font-semibold leading-relaxed text-ink/60 dark:text-white/60">
+                          {t.wrBibleEmpty}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => openBibleForm()}
+                          className="mt-4 inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-ice px-5 text-sm font-extrabold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98]"
+                        >
+                          <RailIcon path={ICON.plus} />
+                          {t.wrBibleNew}
+                        </button>
+                      </div>
                     ) : filteredBible.length === 0 ? (
                       <p className="text-sm font-semibold text-ink/60 dark:text-white/60">
                         {t.wrBibleNoResults}

@@ -41,7 +41,7 @@ import {
 } from "@/lib/formatChapter";
 import { useI18n } from "@/lib/i18n";
 import { useLibrary } from "@/lib/library";
-import { MascotAnimation } from "@/components/MascotAnimation";
+import { MascotStill } from "@/components/MascotAnimation";
 import {
   mockChapterBody,
   mockChapters,
@@ -223,31 +223,19 @@ function CommentComposer({
   );
 }
 
-/** Mascot frame animation: tiptoe reach for glowing book -> hugs it. */
+/** Static Velo bookshelf still for chapter transitions. */
 function MascotShelfTransition({ label, small = false }: { label: string; small?: boolean }) {
   return (
     <div role="status" aria-label={label} className="flex flex-col items-center py-8 text-center">
       <span className="relative inline-block">
-        <span
-          aria-hidden="true"
-          className="aks-book-glow absolute left-1/2 top-[16%] h-24 w-24 -translate-x-1/2 rounded-full"
-        />
-        <span aria-hidden="true" className="aks-mascot-sparkle left-[2%] top-[8%]">✦</span>
-        <span aria-hidden="true" className="aks-mascot-sparkle aks-mascot-sparkle-late right-[0%] top-[20%]">✧</span>
-        <span aria-hidden="true" className="aks-mascot-sparkle aks-mascot-sparkle-later left-[16%] top-[2%]">✦</span>
-        <MascotAnimation
+        <MascotStill
           variant="bookshelf"
           className={`relative ${small ? "h-28 w-28" : "h-40 w-40"}`}
         />
       </span>
       {label !== "" && (
       <p className="mt-2 flex items-baseline gap-1 text-sm font-bold text-ink/60 dark:text-white/60">
-        {label.replace(/…|\.\.\./g, "")}
-        <span aria-hidden="true" className="flex gap-0.5">
-          <span className="aks-loading-dot" />
-          <span className="aks-loading-dot aks-loading-dot-late" />
-          <span className="aks-loading-dot aks-loading-dot-later" />
-        </span>
+        {label.replace(/…|\.\.\./g, "")}…
       </p>
       )}
     </div>
@@ -889,12 +877,9 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     const insufficientBalance = balance !== null && balance < cost;
     return (
       <div className="relative overflow-hidden rounded-3xl bg-white p-6 text-center text-ink shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite dark:text-white dark:ring-white/10 sm:p-10">
-        {/* Mascot paywall (Maulana, 2026-12-13): grumpy-cute — stop
-            hand, then both palms up demanding coins. No coin jar. */}
+        {/* Mascot paywall: static grumpy-cute Velo still. No coin jar. */}
         <span className="relative mx-auto block w-fit">
-          <span aria-hidden="true" className="aks-mascot-sparkle left-[0%] top-[10%]">✦</span>
-          <span aria-hidden="true" className="aks-mascot-sparkle aks-mascot-sparkle-late right-[0%] top-[24%]">✧</span>
-          <MascotAnimation
+          <MascotStill
             variant="locked"
             className="h-44 w-44 sm:h-52 sm:w-52"
           />
@@ -1122,7 +1107,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
               {segmentIndex > 0 && (
                 <div aria-hidden="true" className="mb-2 flex flex-col items-center">
                   <span className="h-10 w-px bg-ice/50" />
-                  <MascotAnimation variant="bookshelf" className="h-20 w-20" />
+                  <MascotStill variant="bookshelf" className="h-20 w-20" />
                   <span className="font-display text-xl text-ice">❦</span>
                 </div>
               )}
