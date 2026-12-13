@@ -61,9 +61,30 @@ type novel struct {
 	LatestChapterNumber      *int       `json:"latest_chapter_number"`
 	LatestChapterTitle       *string    `json:"latest_chapter_title"`
 	LatestChapterPublishedAt *time.Time `json:"latest_chapter_published_at"`
-	CreatedAt                time.Time  `json:"created_at"`
-	UpdatedAt                time.Time  `json:"updated_at"`
+	// Fanfic licensing (000014): license offer state of THIS novel as
+	// an original, plus fanfic linkage when this novel IS a fanfic.
+	FanficLicenseEnabled bool       `json:"fanfic_license_enabled"`
+	FanficAuthorShare    *int       `json:"fanfic_author_share_percent"`
+	FanficLicenseTerms   string     `json:"fanfic_license_terms"`
+	FanficEligible       bool       `json:"fanfic_eligible"`
+	FanficOf             *fanficRef `json:"fanfic_of"`
+	FanficStatus         string     `json:"fanfic_status"`
+	FanficAgreedShare    *int       `json:"fanfic_agreed_author_share_percent"`
+	CreatedAt            time.Time  `json:"created_at"`
+	UpdatedAt            time.Time  `json:"updated_at"`
 }
+
+// fanficRef identifies the original work a fanfic novel derives from.
+type fanficRef struct {
+	ID         string `json:"id"`
+	Slug       string `json:"slug"`
+	Title      string `json:"title"`
+	AuthorName string `json:"author_name"`
+}
+
+// fanficLicenseMinChapters is Maulana's threshold: at 20 published
+// chapters the author is offered to open fanfic licensing.
+const fanficLicenseMinChapters = 20
 
 // likesCountExpr is a novel's total likes: base_likes (legacy/imported,
 // migration 000013) plus real novel_likes rows. Assumes alias n = novels.
@@ -91,9 +112,16 @@ SELECT n.id::text, n.slug, n.title, u.id::text, u.display_name,
                 WHERE nl.novel_id = n.id AND nl.user_id = $1::uuid) AS liked_by_me,
        (SELECT COUNT(*) FROM chapters c
          WHERE c.novel_id = n.id AND c.is_published) AS total_chapters,
-       lc.number, lc.title, lc.published_at
+       lc.number, lc.title, lc.published_at,
+       COALESCE(fl.enabled, false), fl.author_share_percent,
+       COALESCE(fl.terms, ''),
+       fo.id::text, fo.slug, fo.title, fou.display_name,
+       n.fanfic_status, n.fanfic_author_share_percent
   FROM novels n
   JOIN users u ON u.id = n.author_id
+  LEFT JOIN fanfic_licenses fl ON fl.novel_id = n.id
+  LEFT JOIN novels fo ON fo.id = n.fanfic_of_novel_id
+  LEFT JOIN users fou ON fou.id = fo.author_id
   LEFT JOIN LATERAL (
         SELECT number, title, published_at FROM chapters
          WHERE novel_id = n.id AND is_published
@@ -128,15 +156,23 @@ func viewerArg(r *http.Request) any {
 func scanNovel(row pgx.Row) (novel, error) {
 	var n novel
 	var tagsJSON []byte
+	var foID, foSlug, foTitle, foAuthor *string
 	err := row.Scan(&n.ID, &n.Slug, &n.Title, &n.Author.ID, &n.Author.DisplayName,
 		&n.Genre, &n.Language, &n.Country, &tagsJSON,
 		&n.Synopsis, &n.CoverURL, &n.Status,
 		&n.ReadsCount, &n.RatingAvg, &n.CreatedAt, &n.UpdatedAt,
 		&n.LikesCount, &n.LikedByMe,
 		&n.TotalChapters, &n.LatestChapterNumber, &n.LatestChapterTitle,
-		&n.LatestChapterPublishedAt)
+		&n.LatestChapterPublishedAt,
+		&n.FanficLicenseEnabled, &n.FanficAuthorShare, &n.FanficLicenseTerms,
+		&foID, &foSlug, &foTitle, &foAuthor,
+		&n.FanficStatus, &n.FanficAgreedShare)
 	if err != nil {
 		return n, err
+	}
+	n.FanficEligible = n.TotalChapters >= fanficLicenseMinChapters
+	if foID != nil {
+		n.FanficOf = &fanficRef{ID: *foID, Slug: *foSlug, Title: *foTitle, AuthorName: *foAuthor}
 	}
 	n.RatingPercent = ratingPercent(n.LikesCount, n.ReadsCount)
 	n.LikeRating = likeRating(n.LikesCount, n.ReadsCount)
@@ -168,6 +204,9 @@ func (s *server) listNovels(w http.ResponseWriter, r *http.Request) {
 	if sort == "" {
 		sort = "popular"
 	}
+	// fanfic=licensed: originals with an open fanfic license;
+	// fanfic=fanfic: accepted fanfic novels only.
+	fanfic := strings.ToLower(strings.TrimSpace(q.Get("fanfic")))
 	search := strings.TrimSpace(q.Get("q"))
 	limit, offset := 20, 0
 	if v := q.Get("limit"); v != "" {
@@ -191,6 +230,7 @@ func (s *server) listNovels(w http.ResponseWriter, r *http.Request) {
 		(status != "" && status != "ongoing" && status != "completed" && status != "hiatus") ||
 		(country != "" && !countryRe.MatchString(country)) ||
 		(sort != "popular" && sort != "updated" && sort != "latest" && sort != "rating") ||
+		(fanfic != "" && fanfic != "licensed" && fanfic != "fanfic") ||
 		len(search) > 100 {
 		writeError(w, http.StatusBadRequest, "invalid_query")
 		return
@@ -215,6 +255,13 @@ func (s *server) listNovels(w http.ResponseWriter, r *http.Request) {
 	}
 	if country != "" {
 		add("n.country = $%d", country)
+	}
+	if fanfic == "licensed" {
+		where = append(where, `EXISTS (SELECT 1 FROM fanfic_licenses fl2
+		                                WHERE fl2.novel_id = n.id AND fl2.enabled)`)
+	}
+	if fanfic == "fanfic" {
+		where = append(where, `n.fanfic_status = 'accepted'`)
 	}
 	// Tag facet filter: AND semantics — a novel must carry every
 	// requested tag. Unknown slugs simply match nothing (clean empty
@@ -617,22 +664,29 @@ func (s *server) createNovel(w http.ResponseWriter, r *http.Request) {
 }
 
 type createChapterBody struct {
-	Number      int        `json:"number"`
-	Title       string     `json:"title"`
-	Body        string     `json:"body"`
-	IsLocked    bool       `json:"is_locked"`
-	IsPublished bool       `json:"is_published"`
-	AuthorNote  string     `json:"author_note"`
-	WordTarget  int        `json:"word_target"`
-	ScheduledAt *time.Time `json:"scheduled_at"`
+	Number      int    `json:"number"`
+	Title       string `json:"title"`
+	Body        string `json:"body"`
+	IsLocked    bool   `json:"is_locked"`
+	IsPublished bool   `json:"is_published"`
+	// Author-set unlock price (Maulana: the author decides lock +
+	// price at publish). Required range 1-1000 when locked; defaults
+	// to 10 when omitted. Never a reader-supplied amount — this is
+	// the author's own price for their own chapter.
+	UnlockCostCoins *int       `json:"unlock_cost_coins"`
+	AuthorNote      string     `json:"author_note"`
+	WordTarget      int        `json:"word_target"`
+	ScheduledAt     *time.Time `json:"scheduled_at"`
 	// Optional; defaults to "Bab" when omitted/empty.
 	ChapterLabel string `json:"chapter_label"`
 }
 
 // createChapter adds a chapter to the author's own novel (admins may add
-// to any). is_published defaults to false (draft); unlock price is the
-// server default (10 coins), never client-supplied. The body is
-// markdown-ish plain text: raw HTML is stripped server-side.
+// to any). is_published defaults to false (draft). The author chooses
+// locked/free and the unlock price (1-1000 coins when locked, default
+// 10). The body is markdown-ish plain text: raw HTML is stripped
+// server-side. A fanfic novel without an accepted license agreement
+// may hold drafts but cannot publish.
 func (s *server) createChapter(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	slug := chi.URLParam(r, "slug")
@@ -657,6 +711,14 @@ func (s *server) createChapter(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
+	unlockCost := 10
+	if body.UnlockCostCoins != nil {
+		unlockCost = *body.UnlockCostCoins
+	}
+	if unlockCost < 1 || unlockCost > 1000 {
+		writeError(w, http.StatusBadRequest, "invalid_unlock_price")
+		return
+	}
 	var novelID, authorID string
 	err := s.pool.QueryRow(r.Context(),
 		`SELECT id::text, author_id::text FROM novels WHERE slug = $1`, slug).
@@ -673,16 +735,27 @@ func (s *server) createChapter(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}
+	if body.IsPublished {
+		blocked, err := s.fanficPublishBlocked(r.Context(), novelID)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if blocked {
+			writeError(w, http.StatusForbidden, "fanfic_license_pending")
+			return
+		}
+	}
 	var publishedAt *time.Time
 	if body.IsPublished {
 		now := time.Now()
 		publishedAt = &now
 	}
 	chapter, err := scanChapterMeta(s.pool.QueryRow(r.Context(),
-		`INSERT INTO chapters (novel_id, number, title, body, is_locked, is_published, published_at, word_count, author_note, word_target, scheduled_at, chapter_label)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+		`INSERT INTO chapters (novel_id, number, title, body, is_locked, unlock_cost_coins, is_published, published_at, word_count, author_note, word_target, scheduled_at, chapter_label)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 		 RETURNING `+chapterMetaCols,
-		novelID, body.Number, body.Title, body.Body, body.IsLocked,
+		novelID, body.Number, body.Title, body.Body, body.IsLocked, unlockCost,
 		body.IsPublished, publishedAt, countChapterWords(body.Body),
 		body.AuthorNote, body.WordTarget, body.ScheduledAt, body.ChapterLabel))
 	if err != nil {

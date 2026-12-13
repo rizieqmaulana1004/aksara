@@ -62,6 +62,15 @@ export interface Novel {
   latestChapterTitle: string | null;
   latestChapterLabel?: string | null;
   latestChapterPublishedAt: string | null; // ISO 8601
+  /** Fanfic licensing (Fase 3): license state as an original work,
+      plus linkage when this novel is itself a fanfic. */
+  fanficLicenseEnabled?: boolean;
+  fanficAuthorSharePercent?: number | null;
+  fanficLicenseTerms?: string;
+  fanficEligible?: boolean;
+  fanficOf?: { id: string; slug: string; title: string; authorName: string } | null;
+  fanficStatus?: string;
+  fanficAgreedSharePercent?: number | null;
   createdAt: string; // ISO 8601
   updatedAt: string; // ISO 8601
 }

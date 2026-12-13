@@ -188,6 +188,12 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Post("/author/novels/{slug}/bible", s.createBibleEntry)
 			r.Patch("/author/novels/{slug}/bible/{id}", s.patchBibleEntry)
 			r.Delete("/author/novels/{slug}/bible/{id}", s.deleteBibleEntry)
+			// Fanfic licensing (Fase 3): license settings on the
+			// author's own novel + negotiation inbox for both sides.
+			r.Get("/author/novels/{slug}/fanfic-license", s.getFanficLicense)
+			r.Put("/author/novels/{slug}/fanfic-license", s.putFanficLicense)
+			r.Get("/me/fanfic-offers", s.myFanficOffers)
+			r.Post("/fanfic-offers/{id}/respond", s.respondFanficOffer)
 			r.Get("/me/voice-profile", s.myVoiceProfile)
 			r.Put("/me/voice-profile", s.putVoiceProfile)
 			r.Get("/audiobook/jobs", s.listAudiobookJobs)
@@ -226,6 +232,9 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Get("/author/novels", s.myAuthorNovels)
 			r.Post("/audiobook/jobs", s.createAudiobookJob)
 			r.Post("/cover-jobs", s.createCoverJob)
+			// Creating a fanfic needs an author account; license
+			// state is checked inside the handler.
+			r.Post("/author/novels/{slug}/fanfic", s.createFanfic)
 		})
 		// Retainer batch processing is admin/cron only.
 		r.With(s.requireAuth, requireRole("admin")).

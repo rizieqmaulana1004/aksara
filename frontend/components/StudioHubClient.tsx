@@ -19,6 +19,7 @@ import {
   type StudioCapability,
 } from "@/lib/studio";
 import { ErrorBox, LoginPrompt, StatusBadge, SuccessBox } from "./MarketplaceUi";
+import { FanficOffersInbox } from "./FanficUi";
 import {
   ActivateCapabilityButton,
   LoadingCards,
@@ -181,6 +182,7 @@ export function StudioHubClient() {
         { label: t.mpTypeEditor, value: earnings.byRole.editor },
         { label: t.studioRoleVoice, value: earnings.byRole.voiceOver },
         { label: t.studioRoleIllustrator, value: earnings.byRole.illustrator },
+        { label: t.fanficOriginalAuthor, value: earnings.byRole.originalAuthor },
         { label: t.studioRoleOther, value: earnings.byRole.other },
       ]
     : [];
@@ -361,6 +363,10 @@ export function StudioHubClient() {
           </>
         )}
       </StudioSection>
+
+      <div className="mt-6">
+        <FanficOffersInbox />
+      </div>
     </div>
   );
 }

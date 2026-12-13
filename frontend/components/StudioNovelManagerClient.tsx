@@ -26,6 +26,7 @@ import {
 } from "@/lib/studio";
 import type { TagFacet } from "@/lib/tags";
 import { CoverJobForm } from "./CoverJobForm";
+import { FanficLicenseSection, FanficOffersInbox } from "./FanficUi";
 import { CoverUpload } from "./CoverUpload";
 import { ErrorBox, LoginPrompt, StatusBadge, SuccessBox } from "./MarketplaceUi";
 import {
@@ -324,6 +325,18 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
         </StudioSection>
       )}
 
+      {novel && !novel.fanficOf && (
+        <div className="mt-6 grid gap-6">
+          <FanficLicenseSection slug={novel.slug} />
+          <FanficOffersInbox />
+        </div>
+      )}
+      {novel?.fanficOf && (
+        <div className="mt-6">
+          <FanficOffersInbox />
+        </div>
+      )}
+
       <StudioSection
         title={t.studioChaptersTitle}
         actions={
@@ -468,6 +481,7 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
                   body: value.body,
                   isLocked: value.isLocked,
                   isPublished: value.isPublished,
+                  unlockCostCoins: value.unlockCostCoins,
                 });
                 setChapters((prev) =>
                   [...(prev ?? []), created].sort((a, b) => a.number - b.number),

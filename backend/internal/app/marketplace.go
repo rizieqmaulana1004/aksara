@@ -1876,8 +1876,8 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if body.UnlockCostCoins != nil &&
-		(*body.UnlockCostCoins < 0 || *body.UnlockCostCoins > 1000) {
-		writeError(w, http.StatusBadRequest, "invalid_body")
+		(*body.UnlockCostCoins < 1 || *body.UnlockCostCoins > 1000) {
+		writeError(w, http.StatusBadRequest, "invalid_unlock_price")
 		return
 	}
 	if body.WordTarget != nil &&
@@ -1965,10 +1965,12 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// Current publish state drives published_at / novels.updated_at.
-	var wasPublished bool
+	var wasPublished, curLocked bool
+	var curCost int
 	err = s.pool.QueryRow(r.Context(),
-		`SELECT is_published FROM chapters WHERE novel_id=$1 AND number=$2`,
-		novelID, number).Scan(&wasPublished)
+		`SELECT is_published, is_locked, unlock_cost_coins
+		   FROM chapters WHERE novel_id=$1 AND number=$2`,
+		novelID, number).Scan(&wasPublished, &curLocked, &curCost)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "chapter_not_found")
 		return
@@ -1976,6 +1978,35 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.serverError(w, err)
 		return
+	}
+	// Author-set lock + price: a locked chapter must carry a price in
+	// 1..1000 (legacy rows priced 0 must be repriced when re-locked or
+	// published locked).
+	resultLocked := curLocked
+	if body.IsLocked != nil {
+		resultLocked = *body.IsLocked
+	}
+	resultCost := curCost
+	if body.UnlockCostCoins != nil {
+		resultCost = *body.UnlockCostCoins
+	}
+	if resultLocked && (resultCost < 1 || resultCost > 1000) &&
+		(body.IsLocked != nil || body.UnlockCostCoins != nil ||
+			(body.IsPublished != nil && *body.IsPublished)) {
+		writeError(w, http.StatusBadRequest, "invalid_unlock_price")
+		return
+	}
+	// Fanfic without an accepted license agreement: drafts only.
+	if body.IsPublished != nil && *body.IsPublished {
+		blocked, err := s.fanficPublishBlocked(r.Context(), novelID)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if blocked {
+			writeError(w, http.StatusForbidden, "fanfic_license_pending")
+			return
+		}
 	}
 	// Renumber clash pre-check (the UNIQUE(novel_id, number) constraint
 	// is the race-proof backstop, mapped to 409 below).

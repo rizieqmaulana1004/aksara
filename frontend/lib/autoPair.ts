@@ -1,0 +1,85 @@
+// frontend/lib/autoPair.ts — pure auto-pair decision logic for the
+// writing editor: typing ( [ { " ' inserts the closing pair with the
+// caret inside, typing the closing char overtypes the auto-closed
+// one, Backspace between a pair deletes both, and typing a bracket
+// or quote with a selection wraps it. Kept DOM-free so it is unit
+// tested (lib/autoPair.test.ts, `node --test lib/autoPair.test.ts`).
+
+export type AutoPairAction =
+  | { kind: "insert-pair"; open: string; close: string }
+  | { kind: "wrap"; open: string; close: string }
+  | { kind: "overtype" }
+  | { kind: "delete-pair" }
+  | { kind: "none" };
+
+const BRACKETS: Record<string, string> = { "(": ")", "[": "]", "{": "}" };
+const CLOSERS = new Set([")", "]", "}"]);
+
+function quotePair(key: string, smartQuotes: boolean): { open: string; close: string } {
+  if (key === '"') return smartQuotes ? { open: "“", close: "”" } : { open: '"', close: '"' };
+  return smartQuotes ? { open: "‘", close: "’" } : { open: "'", close: "'" };
+}
+
+const PAIR_OF: Record<string, string> = {
+  "(": ")",
+  "[": "]",
+  "{": "}",
+  '"': '"',
+  "'": "'",
+  "“": "”",
+  "‘": "’",
+};
+
+export function autoPairDecision(input: {
+  key: string;
+  /** Character immediately before the caret, "" at block start. */
+  before: string;
+  /** Character immediately after the caret, "" at block end. */
+  after: string;
+  hasSelection: boolean;
+  smartQuotes: boolean;
+  /** An opening quote earlier in the block has no closing pair yet. */
+  unmatchedQuote?: boolean;
+}): AutoPairAction {
+  const { key, before, after, hasSelection, smartQuotes, unmatchedQuote } = input;
+
+  if (key === "Backspace") {
+    if (!hasSelection && before && PAIR_OF[before] === after) {
+      return { kind: "delete-pair" };
+    }
+    return { kind: "none" };
+  }
+
+  const isBracketOpen = key in BRACKETS;
+  const isQuote = key === '"' || key === "'";
+  if (!isBracketOpen && !isQuote && !CLOSERS.has(key)) return { kind: "none" };
+
+  // Wrap the selection.
+  if (hasSelection && (isBracketOpen || isQuote)) {
+    if (isBracketOpen) return { kind: "wrap", open: key, close: BRACKETS[key] };
+    const pair = quotePair(key, smartQuotes);
+    return { kind: "wrap", open: pair.open, close: pair.close };
+  }
+  if (hasSelection) return { kind: "none" };
+
+  // Overtype an auto-closed bracket/quote instead of doubling it.
+  if (CLOSERS.has(key) && after === key) return { kind: "overtype" };
+  if (isQuote) {
+    const pair = quotePair(key, smartQuotes);
+    if (after === pair.close && before === pair.open) return { kind: "overtype" };
+    if (after === key && before === key) return { kind: "overtype" };
+    // Apostrophe inside a word (don't) or closing quote after text:
+    // let the normal input + smart-quotes conversion handle it.
+    if (/[\p{L}\p{N}]/u.test(before)) return { kind: "none" };
+    // Closing dialogue quote: ," ." !" ?" with an unmatched opener
+    // earlier in the block — insert a single quote, no pair, so the
+    // dialogue-tag suggestions can trigger right after.
+    if (unmatchedQuote && /[,.!?…]/.test(before)) return { kind: "none" };
+    return { kind: "insert-pair", open: pair.open, close: pair.close };
+  }
+
+  if (isBracketOpen) {
+    return { kind: "insert-pair", open: key, close: BRACKETS[key] };
+  }
+  return { kind: "none" };
+}

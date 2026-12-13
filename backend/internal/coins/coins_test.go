@@ -78,7 +78,7 @@ func setupDB(t *testing.T) {
 		testDB = db
 		ctx2 := context.Background()
 		// Clean slate, then the real migrations in order.
-		if _, err := testDB.ExecContext(ctx2, `DROP TABLE IF EXISTS contract_ratings, retainer_charges, contract_milestones, contracts, job_bids, marketplace_jobs, user_capabilities, chapter_unlocks, coin_abuse_flags, reading_sessions, coin_ledger, coin_balances, reading_progress, library_entries, chapters, novels, refresh_tokens, schema_migrations, users CASCADE`); err != nil {
+		if _, err := testDB.ExecContext(ctx2, `DROP TABLE IF EXISTS fanfic_offers, fanfic_licenses, contract_ratings, retainer_charges, contract_milestones, contracts, job_bids, marketplace_jobs, user_capabilities, chapter_unlocks, coin_abuse_flags, reading_sessions, coin_ledger, coin_balances, reading_progress, library_entries, chapters, novels, refresh_tokens, schema_migrations, users CASCADE`); err != nil {
 			testSkip = fmt.Sprintf("cannot reset test schema: %v", err)
 			return
 		}
@@ -87,6 +87,8 @@ func setupDB(t *testing.T) {
 			migrationPath("../../migrations/000002_seed.up.sql"),
 			migrationPath("../../migrations/000003_coin.up.sql"),
 			migrationPath("../../migrations/000004_marketplace.up.sql"),
+			// Unlock split also reads the fanfic snapshot columns.
+			migrationPath("../../migrations/000014_fanfic_licensing.up.sql"),
 		} {
 			b, err := os.ReadFile(p)
 			if err != nil {

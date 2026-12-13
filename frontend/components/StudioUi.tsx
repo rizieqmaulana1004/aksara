@@ -18,6 +18,7 @@ import {
 } from "@/lib/studio";
 import { tagLabel, type TagFacet } from "@/lib/tags";
 import { CoverUpload } from "./CoverUpload";
+import { PublishDialog } from "./PublishDialog";
 import {
   ErrorBox,
   StatusBadge,
@@ -574,6 +575,7 @@ export function ChapterEditorForm({
   const [value, setValue] = useState<ChapterFormValue>(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showPublish, setShowPublish] = useState(false);
   const words = countWords(value.body);
 
   async function handleSubmit(e: FormEvent) {
@@ -587,11 +589,19 @@ export function ChapterEditorForm({
       return;
     }
     if (
-      mode === "edit" &&
+      mode !== "editor" &&
       value.isLocked &&
-      (!Number.isInteger(value.unlockCostCoins) || value.unlockCostCoins < 0)
+      (!Number.isInteger(value.unlockCostCoins) ||
+        value.unlockCostCoins < 1 ||
+        value.unlockCostCoins > 1000)
     ) {
-      setError(t.studioErrUnlockCost);
+      setError(t.pubPriceError);
+      return;
+    }
+    // Publishing a not-yet-published chapter goes through the
+    // explicit free/locked + author-price dialog first.
+    if (mode !== "editor" && value.isPublished && !initial.isPublished) {
+      setShowPublish(true);
       return;
     }
     setBusy(true);
@@ -681,7 +691,7 @@ export function ChapterEditorForm({
               className="h-6 w-6 shrink-0 accent-ice-deep"
             />
           </label>
-          {mode === "edit" && value.isLocked && (
+          {value.isLocked && (
             <div className="sm:col-span-2 sm:max-w-xs">
               <label className={labelClass} htmlFor={`${idPrefix}-cost`}>
                 {t.studioUnlockCost}
@@ -689,7 +699,8 @@ export function ChapterEditorForm({
               <input
                 id={`${idPrefix}-cost`}
                 type="number"
-                min={0}
+                min={1}
+                max={1000}
                 step={1}
                 inputMode="numeric"
                 className={inputClass}
@@ -721,6 +732,23 @@ export function ChapterEditorForm({
           </button>
         )}
       </div>
+      {showPublish && (
+        <PublishDialog
+          initialLocked={value.isLocked}
+          initialPrice={value.unlockCostCoins}
+          onCancel={() => setShowPublish(false)}
+          onConfirm={(locked, price) => {
+            setShowPublish(false);
+            const next = { ...value, isLocked: locked, unlockCostCoins: price, isPublished: true };
+            setValue(next);
+            setBusy(true);
+            setError(null);
+            void onSubmit(next)
+              .catch((err) => setError(studioErrorMessage(t, err)))
+              .finally(() => setBusy(false));
+          }}
+        />
+      )}
     </form>
   );
 }

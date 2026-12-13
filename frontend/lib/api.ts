@@ -108,6 +108,18 @@ interface ApiNovel {
   latest_chapter_title?: string | null;
   latest_chapter_label?: string | null;
   latest_chapter_published_at?: string | null;
+  fanfic_license_enabled?: boolean;
+  fanfic_author_share_percent?: number | null;
+  fanfic_license_terms?: string;
+  fanfic_eligible?: boolean;
+  fanfic_of?: {
+    id: string;
+    slug: string;
+    title: string;
+    author_name: string;
+  } | null;
+  fanfic_status?: string;
+  fanfic_agreed_author_share_percent?: number | null;
   created_at?: string;
   updated_at?: string;
 }
@@ -216,6 +228,20 @@ function toNovel(api: ApiNovel): Novel {
     latestChapterTitle: api.latest_chapter_title ?? null,
     latestChapterLabel: api.latest_chapter_label ?? null,
     latestChapterPublishedAt: api.latest_chapter_published_at ?? null,
+    fanficLicenseEnabled: Boolean(api.fanfic_license_enabled),
+    fanficAuthorSharePercent: api.fanfic_author_share_percent ?? null,
+    fanficLicenseTerms: api.fanfic_license_terms ?? "",
+    fanficEligible: Boolean(api.fanfic_eligible),
+    fanficOf: api.fanfic_of
+      ? {
+          id: api.fanfic_of.id,
+          slug: api.fanfic_of.slug,
+          title: api.fanfic_of.title,
+          authorName: api.fanfic_of.author_name,
+        }
+      : null,
+    fanficStatus: api.fanfic_status ?? "none",
+    fanficAgreedSharePercent: api.fanfic_agreed_author_share_percent ?? null,
     createdAt: api.created_at ?? now,
     updatedAt: api.updated_at ?? api.latest_chapter_published_at ?? now,
   };

@@ -8,8 +8,19 @@ dalam satu platform (visi lengkap: `../aksara-vision.md`).
 Repo ini berisi **Fase 1** (inti baca/tulis yang aman dan teruji: auth,
 novel & bab multi-bahasa, sistem koin anti-farming) dan **Fase 2**
 (marketplace penerjemah + editor: tiga skema bayar, escrow, kontrak
-digital, bagi hasil multi-pihak, rating). Lisensi fanfic dan jembatan
-penerbit/adaptasi/audiobook adalah fase berikutnya.
+digital, bagi hasil multi-pihak, rating) dan awal **Fase 3** (lisensi
+fanfic, migrasi `000014`): novel dengan ≥20 bab terbit bisa membuka
+lisensi fanfic dengan persentase bagian penulis asli (0–80% dari harga
+buka bab fanfic); pembuat fanfic menerima rate terdaftar atau menawar
+balik, negosiasi di inbox studio, kesepakatan tersnapshot dan tidak
+berubah walau lisensi diedit/dimatikan. Fanfic yang belum sepakat hanya
+bisa draf. Split buka bab fanfic: penulis fanfic + penulis asli +
+translator/editor (bila ada) + fee platform 10%. Fanfic-dari-fanfic
+diblokir. Saat menerbitkan bab, penulis memilih Gratis/Terkunci dan
+mengatur sendiri harga buka bab (1–1.000 koin, default 10) lewat dialog
+publish di editor dan studio. Jembatan penerbit/adaptasi/audiobook
+adalah fase berikutnya. Belum ada backend notifikasi: inbox penawaran
+di studio adalah permukaan negosiasinya.
 
 Prioritas yang dipegang sejak awal: **robustness di atas kesederhanaan**,
 anti-scrape, anti-nuyul koin, dan tidak pernah percaya frontend.

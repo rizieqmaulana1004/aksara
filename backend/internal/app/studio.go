@@ -435,7 +435,7 @@ func (s *server) myEarningsBreakdown(w http.ResponseWriter, r *http.Request) {
 
 	byRole := map[string]int64{
 		"writer": 0, "translator": 0, "editor": 0, "voice_over": 0,
-		"illustrator": 0, "other": 0,
+		"illustrator": 0, "original_author": 0, "other": 0,
 	}
 	roleRows, err := s.pool.Query(ctx,
 		`SELECT role, COALESCE(SUM(amount), 0) FROM (
@@ -445,6 +445,9 @@ func (s *server) myEarningsBreakdown(w http.ResponseWriter, r *http.Request) {
 		            AND l.ref_type = 'cover_contract' THEN 'illustrator'
 		       WHEN l.kind = 'escrow_release' THEN 'translator'
 		       WHEN l.kind = 'retainer' THEN 'editor'
+		       WHEN l.kind = 'revenue_share'
+		            AND l.metadata->>'role' = 'original_author'
+		            THEN 'original_author'
 		       WHEN l.kind = 'revenue_share' AND n.author_id = $1 THEN 'writer'
 		       WHEN l.kind = 'revenue_share' AND EXISTS (
 		              SELECT 1 FROM contracts c

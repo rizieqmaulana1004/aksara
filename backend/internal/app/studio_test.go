@@ -278,16 +278,16 @@ func TestChapterPatchLockPublishPriceAndEditorLimits(t *testing.T) {
 		chapter["published_at"] != nil {
 		t.Fatalf("owner unpublish patch: %d %s", res.status, res.raw)
 	}
-	// Price bounds: 0..1000.
-	for _, price := range []int{-1, 1001} {
+	// Price bounds: author-set unlock price is 1..1000 (2026-12-13).
+	for _, price := range []int{-1, 0, 1001} {
 		if res := do(t, "PATCH", path, authorToken,
 			map[string]any{"unlock_cost_coins": price}); res.status != 400 {
 			t.Fatalf("price %d: %d, want 400", price, res.status)
 		}
 	}
 	if res := do(t, "PATCH", path, authorToken,
-		map[string]any{"unlock_cost_coins": 0}); res.status != 200 {
-		t.Fatalf("price 0: %d %s", res.status, res.raw)
+		map[string]any{"unlock_cost_coins": 1}); res.status != 200 {
+		t.Fatalf("price 1: %d %s", res.status, res.raw)
 	}
 
 	// Active editor contract: text edits + draft reads OK...

@@ -77,6 +77,12 @@ export interface StudioNovel {
   draftChapters: number;
   publishedChapters: number;
   earningsCoins: number;
+  fanficLicenseEnabled: boolean;
+  fanficAuthorSharePercent: number | null;
+  fanficEligible: boolean;
+  fanficOf: { slug: string; title: string; authorName: string } | null;
+  fanficStatus: string;
+  fanficAgreedSharePercent: number | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -129,6 +135,8 @@ export interface CreateChapterInput {
   body: string;
   isLocked: boolean;
   isPublished: boolean;
+  /** Author-set unlock price in coins (1-1000 when locked). */
+  unlockCostCoins?: number;
 }
 
 export interface PatchChapterInput {
@@ -165,6 +173,7 @@ export interface EarningsBreakdown {
     editor: number;
     voiceOver: number;
     illustrator: number;
+    originalAuthor: number;
     other: number;
   };
   byKind: Record<string, number>;
@@ -284,6 +293,12 @@ interface ApiStudioNovel {
   draft_chapters?: number | null;
   published_chapters?: number | null;
   earnings_coins?: number | null;
+  fanfic_license_enabled?: boolean | null;
+  fanfic_author_share_percent?: number | null;
+  fanfic_eligible?: boolean | null;
+  fanfic_of?: { slug: string; title: string; author_name: string } | null;
+  fanfic_status?: string | null;
+  fanfic_agreed_author_share_percent?: number | null;
   created_at?: string | null;
   updated_at?: string | null;
 }
@@ -405,6 +420,14 @@ function toStudioNovel(api: ApiStudioNovel): StudioNovel {
     draftChapters: api.draft_chapters ?? 0,
     publishedChapters: api.published_chapters ?? api.total_chapters ?? 0,
     earningsCoins: api.earnings_coins ?? 0,
+    fanficLicenseEnabled: Boolean(api.fanfic_license_enabled),
+    fanficAuthorSharePercent: api.fanfic_author_share_percent ?? null,
+    fanficEligible: Boolean(api.fanfic_eligible),
+    fanficOf: api.fanfic_of
+      ? { slug: api.fanfic_of.slug, title: api.fanfic_of.title, authorName: api.fanfic_of.author_name }
+      : null,
+    fanficStatus: api.fanfic_status ?? "none",
+    fanficAgreedSharePercent: api.fanfic_agreed_author_share_percent ?? null,
     createdAt: api.created_at ?? "",
     updatedAt: api.updated_at ?? "",
   };
@@ -667,6 +690,9 @@ export async function createChapter(
       body: input.body,
       is_locked: input.isLocked,
       is_published: input.isPublished,
+      ...(input.unlockCostCoins !== undefined
+        ? { unlock_cost_coins: input.unlockCostCoins }
+        : {}),
     }),
   });
   return toChapterMeta(data.chapter);
@@ -832,6 +858,7 @@ export async function fetchEarningsBreakdown(): Promise<EarningsBreakdown> {
         editor?: number | null;
         voice_over?: number | null;
         illustrator?: number | null;
+        original_author?: number | null;
         other?: number | null;
       } | null;
       by_kind?: Record<string, number> | null;
@@ -856,6 +883,7 @@ export async function fetchEarningsBreakdown(): Promise<EarningsBreakdown> {
       editor: b.by_role?.editor ?? 0,
       voiceOver: b.by_role?.voice_over ?? 0,
       illustrator: b.by_role?.illustrator ?? 0,
+      originalAuthor: b.by_role?.original_author ?? 0,
       other: b.by_role?.other ?? 0,
     },
     byKind: b.by_kind ?? {},
@@ -1338,4 +1366,210 @@ export async function cancelCoverContract(contractId: string): Promise<CoverCont
     { method: "POST", body: JSON.stringify({}) },
   );
   return toCoverContract(data.contract);
+}
+
+// ---------------------------------------------------------------------------
+// Fanfic licensing (Fase 3, 2026-12-13)
+//   GET/PUT /api/v1/author/novels/{slug}/fanfic-license
+//   POST    /api/v1/author/novels/{slug}/fanfic        (create fanfic)
+//   GET     /api/v1/me/fanfic-offers                   (inbox, both sides)
+//   POST    /api/v1/fanfic-offers/{id}/respond         (accept/reject/counter)
+// The original author sets authorSharePercent at 20+ published
+// chapters; a fanfic creator accepts it or counter-offers.
+// ---------------------------------------------------------------------------
+
+export interface FanficLicense {
+  novelId: string;
+  enabled: boolean;
+  authorSharePercent: number;
+  terms: string;
+  publishedChapters: number;
+  eligible: boolean;
+  minChapters: number;
+  updatedAt: string | null;
+}
+
+interface ApiFanficLicense {
+  novel_id: string;
+  enabled: boolean;
+  author_share_percent: number;
+  terms: string;
+  published_chapters: number;
+  eligible: boolean;
+  min_chapters: number;
+  updated_at?: string | null;
+}
+
+function toFanficLicense(api: ApiFanficLicense): FanficLicense {
+  return {
+    novelId: api.novel_id,
+    enabled: Boolean(api.enabled),
+    authorSharePercent: api.author_share_percent ?? 20,
+    terms: api.terms ?? "",
+    publishedChapters: api.published_chapters ?? 0,
+    eligible: Boolean(api.eligible),
+    minChapters: api.min_chapters ?? 20,
+    updatedAt: api.updated_at ?? null,
+  };
+}
+
+export async function fetchFanficLicense(slug: string): Promise<FanficLicense> {
+  const data = await authFetch<{ license: ApiFanficLicense }>(
+    `/api/v1/author/novels/${encodeURIComponent(slug)}/fanfic-license`,
+  );
+  return toFanficLicense(data.license);
+}
+
+export async function saveFanficLicense(
+  slug: string,
+  input: { enabled: boolean; authorSharePercent: number; terms: string },
+): Promise<FanficLicense> {
+  const data = await authFetch<{ license: ApiFanficLicense }>(
+    `/api/v1/author/novels/${encodeURIComponent(slug)}/fanfic-license`,
+    {
+      method: "PUT",
+      body: JSON.stringify({
+        enabled: input.enabled,
+        author_share_percent: input.authorSharePercent,
+        terms: input.terms.trim(),
+      }),
+    },
+  );
+  return toFanficLicense(data.license);
+}
+
+export type FanficOfferStatus = "pending" | "countered" | "accepted" | "rejected";
+
+export interface FanficOffer {
+  id: string;
+  originalSlug: string;
+  originalTitle: string;
+  originalAuthorName: string;
+  fanficSlug: string;
+  fanficTitle: string;
+  fanficAuthorName: string;
+  proposedAuthorSharePercent: number;
+  counterAuthorSharePercent: number | null;
+  agreedAuthorSharePercent: number | null;
+  listedAuthorSharePercent: number;
+  message: string;
+  status: FanficOfferStatus;
+  direction: "incoming" | "outgoing";
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface ApiFanficOffer {
+  id: string;
+  original_slug: string;
+  original_title: string;
+  original_author_name: string;
+  fanfic_slug: string;
+  fanfic_title: string;
+  fanfic_author_name: string;
+  proposed_author_share_percent: number;
+  counter_author_share_percent?: number | null;
+  agreed_author_share_percent?: number | null;
+  listed_author_share_percent: number;
+  message: string;
+  status: string;
+  direction: string;
+  created_at: string;
+  updated_at: string;
+}
+
+function toFanficOffer(api: ApiFanficOffer): FanficOffer {
+  const statuses: FanficOfferStatus[] = ["pending", "countered", "accepted", "rejected"];
+  return {
+    id: api.id,
+    originalSlug: api.original_slug,
+    originalTitle: api.original_title,
+    originalAuthorName: api.original_author_name,
+    fanficSlug: api.fanfic_slug,
+    fanficTitle: api.fanfic_title,
+    fanficAuthorName: api.fanfic_author_name,
+    proposedAuthorSharePercent: api.proposed_author_share_percent,
+    counterAuthorSharePercent: api.counter_author_share_percent ?? null,
+    agreedAuthorSharePercent: api.agreed_author_share_percent ?? null,
+    listedAuthorSharePercent: api.listed_author_share_percent,
+    message: api.message ?? "",
+    status: statuses.includes(api.status as FanficOfferStatus)
+      ? (api.status as FanficOfferStatus)
+      : "pending",
+    direction: api.direction === "incoming" ? "incoming" : "outgoing",
+    createdAt: api.created_at,
+    updatedAt: api.updated_at,
+  };
+}
+
+export interface CreateFanficInput {
+  title: string;
+  slug?: string;
+  genre: string;
+  language: string;
+  country: string;
+  synopsis: string;
+  coverUrl?: string;
+  tags: string[];
+  mode: "accept" | "counter";
+  proposedAuthorSharePercent?: number;
+  message?: string;
+}
+
+export async function createFanfic(
+  originalSlug: string,
+  input: CreateFanficInput,
+): Promise<{ slug: string; offerId: string; fanficStatus: string }> {
+  const data = await authFetch<{
+    novel: { slug: string };
+    offer_id: string;
+    fanfic_status: string;
+  }>(`/api/v1/author/novels/${encodeURIComponent(originalSlug)}/fanfic`, {
+    method: "POST",
+    body: JSON.stringify({
+      title: input.title.trim(),
+      ...(input.slug?.trim() ? { slug: input.slug.trim() } : {}),
+      genre: input.genre,
+      language: input.language,
+      country: input.country,
+      synopsis: input.synopsis.trim(),
+      ...(input.coverUrl ? { cover_url: input.coverUrl } : {}),
+      tags: input.tags,
+      mode: input.mode,
+      ...(input.mode === "counter"
+        ? { proposed_author_share_percent: input.proposedAuthorSharePercent }
+        : {}),
+      message: (input.message ?? "").trim(),
+    }),
+  });
+  return {
+    slug: data.novel.slug,
+    offerId: data.offer_id,
+    fanficStatus: data.fanfic_status,
+  };
+}
+
+export async function fetchMyFanficOffers(): Promise<FanficOffer[]> {
+  const data = await authFetch<{ offers: ApiFanficOffer[] }>(
+    "/api/v1/me/fanfic-offers",
+  );
+  return (data.offers ?? []).map(toFanficOffer);
+}
+
+export async function respondFanficOffer(
+  offerId: string,
+  input: { action: "accept" | "reject" | "counter"; percent?: number; message?: string },
+): Promise<FanficOffer> {
+  const data = await authFetch<{ offer: ApiFanficOffer }>(
+    `/api/v1/fanfic-offers/${encodeURIComponent(offerId)}/respond`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        action: input.action,
+        ...(input.action === "counter" ? { percent: input.percent } : {}),
+        message: (input.message ?? "").trim(),
+      }),
+    },
+  );
+  return toFanficOffer(data.offer);
 }

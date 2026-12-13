@@ -113,6 +113,11 @@ export function NovelCard({
                 {formatCount(novel.readsCount, lang)}
               </span>
             </span>
+            {(novel.fanficOf || novel.fanficLicenseEnabled) && (
+              <span className="absolute left-2 top-2 rounded-full bg-ice px-2 py-0.5 text-[11px] font-extrabold text-navy-deeper">
+                {novel.fanficOf ? t.fanficBadge : t.fanficLicensedBadge}
+              </span>
+            )}
             {formatLikeRating(novel) !== null && (
               <span className="absolute right-2 top-2 flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-xs font-extrabold text-white backdrop-blur-sm">
                 <HeartIcon filled className="h-3 w-3 shrink-0 text-rose-300" />

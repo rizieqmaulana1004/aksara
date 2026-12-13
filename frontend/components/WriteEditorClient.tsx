@@ -30,10 +30,18 @@ import {
 } from "react";
 import { Logo, LogoMark } from "@/components/Logo";
 import { LoginPrompt } from "@/components/MarketplaceUi";
+import { PublishDialog } from "@/components/PublishDialog";
+import { autoPairDecision } from "@/lib/autoPair";
+import {
+  characterInsertText,
+  detectDialogueContext,
+  filterDialogueTags,
+  tagInsertText,
+  type DialogueStage,
+} from "@/lib/dialogueTags";
 import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import {
-  CHAPTER_LABEL_SUGGESTIONS,
   DEFAULT_CHAPTER_LABEL,
   FormattedBlock,
   MAX_PARAGRAPH_CHARS,
@@ -202,6 +210,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   const [titleError, setTitleError] = useState(false);
   const [shakeKey, setShakeKey] = useState(0);
   const [settings, setSettings] = useState<ChapterSettings>(DEFAULT_SETTINGS);
+  const [showPublish, setShowPublish] = useState(false);
+  const [addMenuOpen, setAddMenuOpen] = useState(false);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
   const [saveError, setSaveError] = useState<string | null>(null);
   const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null);
@@ -222,6 +232,17 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   } | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const [menu, setMenu] = useState<MenuState | null>(null);
+  const [dialogueMenu, setDialogueMenu] = useState<{
+    stage: DialogueStage;
+    query: string;
+    index: number;
+    node: Text;
+    replaceStart: number;
+    hadSpace: boolean;
+    x: number;
+    y: number;
+  } | null>(null);
+  const dialogueDismissedRef = useRef<string | null>(null);
   const [tokenPopover, setTokenPopover] = useState<{
     entry: BibleEntry | null;
     name: string;
@@ -563,6 +584,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             body: bodyToSave,
             isLocked: snap.settings.isLocked,
             isPublished: false,
+            unlockCostCoins: snap.settings.unlockCostCoins,
           });
           chapterNumberRef.current = created.number;
           setChapterNumber(created.number);
@@ -681,9 +703,27 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     if (settings.isPublished) {
       await saveNow({ unpublish: true, manual: true });
     } else {
-      await saveNow({ publish: true, manual: true });
+      // Explicit free/locked + author-set price dialog first.
+      setShowPublish(true);
     }
   }, [saveNow, settings.isPublished]);
+
+  const confirmPublish = useCallback(
+    (locked: boolean, price: number) => {
+      setShowPublish(false);
+      setSettings((prev) => ({ ...prev, isLocked: locked, unlockCostCoins: price }));
+      snapshotRef.current = {
+        ...snapshotRef.current,
+        settings: {
+          ...snapshotRef.current.settings,
+          isLocked: locked,
+          unlockCostCoins: price,
+        },
+      };
+      void saveNow({ publish: true, manual: true });
+    },
+    [saveNow],
+  );
 
   const goToChapter = useCallback(
     async (target: number | "new") => {
@@ -884,7 +924,25 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
 
   const exec = useCallback(
     (command: string) => {
-      focusEditor();
+      const editor = editorRef.current;
+      if (!editor) return;
+      editor.focus();
+      const sel = window.getSelection();
+      const inEditor = sel?.anchorNode && editor.contains(sel.anchorNode);
+      if (!inEditor) {
+        // Editor was never focused (e.g. toolbar clicked first):
+        // restore the last known range, else caret at the end.
+        const saved = savedRangeRef.current;
+        if (saved && editor.contains(saved.startContainer)) {
+          sel?.removeAllRanges();
+          sel?.addRange(saved.cloneRange());
+        } else {
+          const last = editor.lastElementChild;
+          if (last instanceof HTMLElement && last.dataset.kind !== "divider") {
+            placeCaret(last, (last.textContent ?? "").length);
+          }
+        }
+      }
       try {
         document.execCommand(command);
       } catch {
@@ -892,7 +950,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       }
       markDirty();
     },
-    [focusEditor, markDirty],
+    [markDirty, placeCaret],
   );
 
   const moveBlock = useCallback(
@@ -1146,7 +1204,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           break;
         case "publish":
           if (!snapshotRef.current.settings.isPublished) {
-            void saveNow({ publish: true, manual: true });
+            setShowPublish(true);
           }
           break;
         case "focus":
@@ -1347,6 +1405,88 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     [smartQuotes],
   );
 
+  const dialogueOptions = dialogueMenu
+    ? dialogueMenu.stage === "tag"
+      ? filterDialogueTags(lang, dialogueMenu.query).slice(0, 8)
+      : bibleEntries
+          .filter(
+            (entry) =>
+              entry.kind === "character" &&
+              (!dialogueMenu.query ||
+                entry.name.toLowerCase().includes(dialogueMenu.query.toLowerCase())),
+          )
+          .slice(0, 8)
+          .map((entry) => entry.name)
+    : [];
+
+  const detectDialogue = useCallback(() => {
+    const editor = editorRef.current;
+    const sel = window.getSelection();
+    if (!editor || !sel?.isCollapsed || !sel.anchorNode || sel.anchorNode.nodeType !== 3) {
+      setDialogueMenu(null);
+      return;
+    }
+    const node = sel.anchorNode as Text;
+    if (!editor.contains(node)) {
+      setDialogueMenu(null);
+      return;
+    }
+    const before = (node.textContent ?? "").slice(0, sel.anchorOffset);
+    const ctx = detectDialogueContext(before, lang);
+    if (!ctx) {
+      dialogueDismissedRef.current = null;
+      setDialogueMenu(null);
+      return;
+    }
+    if (dialogueDismissedRef.current === before) {
+      setDialogueMenu(null);
+      return;
+    }
+    const range = document.createRange();
+    range.setStart(node, sel.anchorOffset);
+    range.collapse(true);
+    let rect = range.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0 && node.parentElement) {
+      rect = node.parentElement.getBoundingClientRect();
+    }
+    const x = Math.max(8, Math.min(rect.left, window.innerWidth - 248));
+    const below = rect.bottom + 6;
+    const y = below > window.innerHeight - 300 ? Math.max(8, rect.top - 290) : below;
+    setDialogueMenu((prev) => ({
+      stage: ctx.stage,
+      query: ctx.query,
+      index:
+        prev && prev.stage === ctx.stage && prev.query === ctx.query ? prev.index : 0,
+      node,
+      replaceStart: ctx.replaceStart,
+      hadSpace: /\s$/.test(before.slice(0, ctx.replaceStart)) || ctx.query.length > 0,
+      x,
+      y,
+    }));
+  }, [lang]);
+
+  const chooseDialogue = useCallback(
+    (value: string) => {
+      if (!dialogueMenu || !dialogueMenu.node.isConnected) return;
+      const { node, replaceStart, stage, hadSpace } = dialogueMenu;
+      const sel = window.getSelection();
+      const range = document.createRange();
+      range.setStart(node, Math.min(replaceStart, node.length));
+      range.setEnd(node, Math.min(replaceStart + dialogueMenu.query.length, node.length));
+      sel?.removeAllRanges();
+      sel?.addRange(range);
+      document.execCommand(
+        "insertText",
+        false,
+        stage === "tag" ? tagInsertText(value, hadSpace) : characterInsertText(value),
+      );
+      setDialogueMenu(null);
+      markDirty();
+      if (stage === "tag") window.setTimeout(detectDialogue, 0);
+    },
+    [detectDialogue, dialogueMenu, markDirty],
+  );
+
   const onEditorInput = useCallback(
     (e: FormEvent<HTMLDivElement>) => {
       const native = e.nativeEvent as InputEvent;
@@ -1355,6 +1495,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         applyInlineAutoformat();
       }
       detectMenu();
+      detectDialogue();
       setIsEmpty((editorRef.current?.textContent ?? "").trim().length === 0);
       markDirty();
       if (typewriter) {
@@ -1372,7 +1513,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         }
       }
     },
-    [applyInlineAutoformat, applySmartQuotes, currentBlock, detectMenu, markDirty, typewriter],
+    [applyInlineAutoformat, applySmartQuotes, currentBlock, detectDialogue, detectMenu, markDirty, typewriter],
   );
 
   const onEditorKeyDown = useCallback(
@@ -1414,6 +1555,42 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         }
       }
 
+      if (dialogueMenu && dialogueOptions.length > 0) {
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault();
+          const delta = e.key === "ArrowDown" ? 1 : -1;
+          setDialogueMenu((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  index:
+                    (prev.index + delta + dialogueOptions.length) %
+                    dialogueOptions.length,
+                }
+              : prev,
+          );
+          return;
+        }
+        if (e.key === "Enter" || e.key === "Tab") {
+          e.preventDefault();
+          chooseDialogue(
+            dialogueOptions[Math.min(dialogueMenu.index, dialogueOptions.length - 1)],
+          );
+          return;
+        }
+        if (e.key === "Escape") {
+          e.preventDefault();
+          const sel = window.getSelection();
+          if (sel?.anchorNode?.nodeType === 3) {
+            dialogueDismissedRef.current = (
+              sel.anchorNode.textContent ?? ""
+            ).slice(0, sel.anchorOffset);
+          }
+          setDialogueMenu(null);
+          return;
+        }
+      }
+
       if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
         e.preventDefault();
         moveBlock(e.key === "ArrowUp" ? -1 : 1);
@@ -1428,9 +1605,89 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         (e.ctrlKey || e.metaKey) &&
         ["b", "i", "u"].includes(e.key.toLowerCase())
       ) {
-        // Native bold/italic/underline; just make sure autosave sees it.
-        window.setTimeout(markDirty, 0);
+        e.preventDefault();
+        const command =
+          e.key.toLowerCase() === "b"
+            ? "bold"
+            : e.key.toLowerCase() === "i"
+              ? "italic"
+              : "underline";
+        try {
+          document.execCommand(command);
+        } catch {
+          // Unsupported: ignore.
+        }
+        markDirty();
         return;
+      }
+
+      // Auto-pair brackets/quotes (lib/autoPair.ts).
+      if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+        const sel = window.getSelection();
+        const editor = editorRef.current;
+        if (sel?.rangeCount && editor && sel.anchorNode && editor.contains(sel.anchorNode)) {
+          const range = sel.getRangeAt(0);
+          const node = sel.anchorNode;
+          const inText = node.nodeType === 3;
+          const text = inText ? (node.textContent ?? "") : "";
+          const offset = inText ? sel.anchorOffset : 0;
+          const action = autoPairDecision({
+            key: e.key,
+            before: inText && offset > 0 ? text[offset - 1] : "",
+            after: inText && offset < text.length ? text[offset] : "",
+            hasSelection: !sel.isCollapsed,
+            smartQuotes,
+            unmatchedQuote: (() => {
+              const blockText = currentBlock()?.textContent ?? "";
+              const opens = (blockText.match(/[“"]/g) ?? []).length;
+              const closes = (blockText.match(/”/g) ?? []).length;
+              return opens > closes;
+            })(),
+          });
+          if (action.kind === "insert-pair" && inText) {
+            e.preventDefault();
+            document.execCommand("insertText", false, action.open + action.close);
+            const caret = window.getSelection();
+            if (caret?.anchorNode?.nodeType === 3 && caret.anchorOffset > 0) {
+              caret.collapse(caret.anchorNode, caret.anchorOffset - 1);
+            }
+            markDirty();
+            return;
+          }
+          if (action.kind === "overtype" && inText) {
+            e.preventDefault();
+            sel.collapse(node, offset + 1);
+            return;
+          }
+          if (action.kind === "delete-pair" && inText) {
+            e.preventDefault();
+            const del = document.createRange();
+            del.setStart(node, offset - 1);
+            del.setEnd(node, offset + 1);
+            sel.removeAllRanges();
+            sel.addRange(del);
+            document.execCommand("delete");
+            markDirty();
+            return;
+          }
+          if (action.kind === "wrap") {
+            e.preventDefault();
+            const endRange = range.cloneRange();
+            endRange.collapse(false);
+            endRange.insertNode(document.createTextNode(action.close));
+            const startRange = range.cloneRange();
+            startRange.collapse(true);
+            const openNode = document.createTextNode(action.open);
+            startRange.insertNode(openNode);
+            const inner = document.createRange();
+            inner.setStartAfter(openNode);
+            inner.setEndBefore(endRange.startContainer);
+            sel.removeAllRanges();
+            sel.addRange(inner);
+            markDirty();
+            return;
+          }
+        }
       }
 
       const block = currentBlock();
@@ -1491,7 +1748,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     },
     [
       caretOffsetInBlock,
+      chooseDialogue,
       convertBlock,
+      dialogueMenu,
+      dialogueOptions,
       currentBlock,
       duplicateBlock,
       executeSlash,
@@ -1503,6 +1763,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       moveBlock,
       placeCaret,
       selectMention,
+      smartQuotes,
     ],
   );
 
@@ -1741,7 +2002,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       aria-pressed={active}
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
-      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[15px] transition duration-150 active:scale-95 ${
+      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[15px] transition duration-150 active:scale-95 [@media(max-height:680px)]:h-8 [@media(max-height:680px)]:w-8 max-sm:h-10 max-sm:w-10 ${
         active
           ? "bg-ice-soft font-extrabold text-ice-deep dark:bg-ice/20 dark:text-ice-bright"
           : "text-ink/70 hover:bg-ice-soft/70 hover:text-ice-deep dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright"
@@ -1751,7 +2012,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     </button>
   );
   const railDivider = (
-    <span aria-hidden="true" className="my-1 h-px w-6 shrink-0 bg-ice-deep/15 max-sm:mx-1 max-sm:h-6 max-sm:w-px dark:bg-white/15" />
+    <span aria-hidden="true" className="my-0.5 h-px w-6 shrink-0 bg-ice-deep/15 max-sm:mx-1 max-sm:h-6 max-sm:w-px dark:bg-white/15" />
   );
 
   const publishedChapters = chapters.filter((c) => c.isPublished);
@@ -1765,13 +2026,14 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           type="button"
           aria-current={active ? "true" : undefined}
           onClick={() => void goToChapter(chapter.number)}
-          className={`flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left transition duration-150 ${
+          title={formatChapterTitle(chapter.chapterLabel, chapter.number, chapter.title)}
+          className={`flex w-full items-start gap-2 rounded-xl px-3 py-2.5 text-left transition duration-150 ${
             active
               ? "bg-ice-soft font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
               : "font-semibold text-ink/80 hover:bg-ice-soft/60 hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-ice-bright"
           }`}
         >
-          <span className="min-w-0 flex-1 truncate text-[15px]">
+          <span className="min-w-0 flex-1 break-words text-[15px] leading-snug [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] overflow-hidden">
             {formatChapterTitle(chapter.chapterLabel, chapter.number, chapter.title)}
           </span>
           {chapter.isLocked && (
@@ -1822,7 +2084,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   ];
 
   return (
-    <div className="flex h-dvh flex-col bg-white text-ink dark:bg-graphite dark:text-white">
+    <div className="flex h-dvh flex-col overflow-hidden bg-white text-ink dark:bg-graphite dark:text-white">
       {/* Slim top bar */}
       {!focusMode && (
         <header className="z-30 flex h-14 shrink-0 items-center gap-2 border-b border-ice-deep/15 bg-white/95 px-3 backdrop-blur dark:border-white/10 dark:bg-graphite/95 sm:gap-3 sm:px-4">
@@ -1910,7 +2172,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         {!focusMode && (
           <nav
             aria-label={t.wrShortcuts}
-            className="z-30 flex w-14 shrink-0 flex-col items-center gap-1 overflow-y-auto border-r border-ice-deep/15 bg-white py-3 dark:border-white/10 dark:bg-graphite max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:h-14 max-sm:w-auto max-sm:flex-row max-sm:overflow-x-auto max-sm:overflow-y-hidden max-sm:border-r-0 max-sm:border-t max-sm:bg-white/95 max-sm:px-2 max-sm:py-1 max-sm:backdrop-blur dark:max-sm:bg-graphite/95"
+            className="z-30 flex w-14 shrink-0 flex-col items-center gap-0.5 overflow-hidden border-r border-ice-deep/15 bg-white py-2 dark:border-white/10 dark:bg-graphite max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:h-14 max-sm:w-auto max-sm:flex-row max-sm:overflow-x-auto max-sm:overflow-y-hidden max-sm:border-r-0 max-sm:border-t max-sm:bg-white/95 max-sm:px-2 max-sm:py-1 max-sm:backdrop-blur dark:max-sm:bg-graphite/95"
           >
             {railButton(`${t.wrBold} (Ctrl+B)`, <span className="font-extrabold">B</span>, () => exec("bold"), marks.bold)}
             {railButton(`${t.wrItalic} (Ctrl+I)`, <span className="font-reader italic">I</span>, () => exec("italic"), marks.italic)}
@@ -1948,7 +2210,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
 
         {/* Writing column */}
         <main ref={scrollRef} className="min-w-0 flex-1 overflow-y-auto">
-          <div className="mx-auto w-full max-w-[720px] px-5 pb-[45vh] pt-8 sm:px-8 sm:pt-12">
+          <div className="mx-auto w-full max-w-[720px] px-5 pb-[45vh] pt-8 max-sm:pb-[50vh] sm:px-8 sm:pt-12">
             {/* Chapter naming: [label] [number] - [title] */}
             <div
               key={shakeKey}
@@ -1958,7 +2220,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 <input
                   aria-label={t.wrChapterLabel}
                   title={t.wrChapterLabel}
-                  list="wr-label-suggestions"
                   value={label}
                   maxLength={24}
                   onChange={(e) => {
@@ -1974,21 +2235,15 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   className="w-[5.5ch] min-w-[4ch] border-b-2 border-transparent bg-transparent text-ice-deep outline-none transition placeholder:text-ink/30 focus:border-ice dark:text-ice-bright"
                   style={{ width: `${Math.max(4, label.length + 1)}ch` }}
                 />
-                <datalist id="wr-label-suggestions">
-                  {CHAPTER_LABEL_SUGGESTIONS.map((suggestion) => (
-                    <option key={suggestion} value={suggestion} />
-                  ))}
-                </datalist>
                 <input
                   aria-label={t.wrChapterNumberField}
                   title={numberless ? t.wrNumberlessHint : t.wrChapterNumberField}
-                  type="number"
-                  min={1}
-                  step={1}
+                  type="text"
                   inputMode="numeric"
+                  pattern="[0-9]*"
                   value={numberInput}
                   onChange={(e) => {
-                    setNumberInput(e.target.value);
+                    setNumberInput(e.target.value.replace(/\D/g, ""));
                     markDirty();
                   }}
                   onKeyDown={(e) => {
@@ -2160,6 +2415,15 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         </button>
       )}
 
+      {showPublish && (
+        <PublishDialog
+          initialLocked={settings.isLocked}
+          initialPrice={settings.unlockCostCoins}
+          onCancel={() => setShowPublish(false)}
+          onConfirm={confirmPublish}
+        />
+      )}
+
       {/* Overlay chapter sidebar */}
       <div
         aria-hidden={!sidebarOpen}
@@ -2179,9 +2443,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           aria-label={t.wrOpenChapterList}
           inert={!sidebarOpen}
           data-open={sidebarOpen}
-          className="aks-drawer-panel absolute inset-y-0 left-0 flex w-[320px] max-w-[88vw] flex-col border-r border-ice-deep/15 bg-white text-ink shadow-lift dark:border-white/10 dark:bg-graphite dark:text-white"
+          className="aks-drawer-panel absolute inset-y-0 left-0 flex h-dvh w-[340px] max-w-[88vw] flex-col overflow-hidden border-r border-ice-deep/15 bg-white text-ink shadow-lift dark:border-white/10 dark:bg-graphite dark:text-white"
         >
-          <div className="flex items-center justify-between px-4 pt-4">
+          <div className="flex shrink-0 items-center justify-between px-4 pt-4">
             <Logo />
             <button
               type="button"
@@ -2192,20 +2456,50 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               <RailIcon path={ICON.close} />
             </button>
           </div>
-          <p className="truncate px-4 pt-2 text-sm font-extrabold text-navy dark:text-white">
+          <p className="shrink-0 truncate px-4 pt-2 text-sm font-extrabold text-navy dark:text-white" title={novelTitle}>
             {novelTitle}
           </p>
-          <div className="px-4 pt-3">
+          <div className="shrink-0 px-4 pt-3">
             <button
               type="button"
-              onClick={() => void goToChapter("new")}
+              aria-expanded={addMenuOpen}
+              onClick={() => setAddMenuOpen((v) => !v)}
               className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-ice px-4 text-sm font-extrabold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98]"
             >
               <RailIcon path={ICON.plus} />
-              {t.wrAddChapter}
+              {t.wrAddMenu}
+              <span aria-hidden="true" className={`transition-transform ${addMenuOpen ? "rotate-180" : ""}`}>▾</span>
             </button>
+            {addMenuOpen && (
+              <ul className="aks-fade-in mt-2 space-y-0.5 rounded-2xl border border-ice-deep/15 p-1.5 dark:border-white/10">
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => { setAddMenuOpen(false); void goToChapter("new"); }}
+                    className="flex min-h-[40px] w-full items-center gap-2 rounded-xl px-3 text-left text-sm font-bold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+                  >
+                    <RailIcon path={ICON.plus} /> {t.wrAddChapter}
+                  </button>
+                </li>
+                {BIBLE_KINDS.map((kind) => (
+                  <li key={kind}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAddMenuOpen(false);
+                        setSidebarOpen(false);
+                        openBibleForm({ kind });
+                      }}
+                      className="flex min-h-[40px] w-full items-center gap-2 rounded-xl px-3 text-left text-sm font-bold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+                    >
+                      <RailIcon path={ICON.plus} /> {t.wrAddMenu} {bibleKindLabel(t, kind)}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto px-3 py-4">
+          <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-3 py-4">
             {chapterNumber === null && (
               <>
                 <p className="px-2 pb-1 text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
@@ -2251,8 +2545,49 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 {t.studioNoChapters}
               </p>
             )}
+            <p className="px-2 pb-1 pt-5 text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
+              {t.wrBible}
+              {bibleEntries.length > 0 && ` · ${bibleEntries.length}`}
+            </p>
+            {bibleEntries.length === 0 ? (
+              <p className="px-2 text-sm font-semibold text-ink/55 dark:text-white/55">
+                {t.wrBibleEmpty}
+              </p>
+            ) : (
+              <ul className="space-y-0.5">
+                {bibleEntries.slice(0, 12).map((entry) => (
+                  <li key={entry.id}>
+                    <button
+                      type="button"
+                      title={entry.name}
+                      onClick={() => {
+                        setSidebarOpen(false);
+                        openBibleForm({ entry });
+                      }}
+                      className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left font-semibold text-ink/80 transition hover:bg-ice-soft/60 hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+                    >
+                      <span className="min-w-0 flex-1 truncate text-[15px]">{entry.name}</span>
+                      <span className="shrink-0 rounded-full bg-ice-soft px-2 py-0.5 text-[11px] font-extrabold text-ice-deep dark:bg-white/10 dark:text-white/70">
+                        {bibleKindLabel(t, entry.kind)}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+                {bibleEntries.length > 12 && (
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => { setSidebarOpen(false); setRightPanel("bible"); }}
+                      className="px-3 py-2 text-sm font-extrabold text-ice-deep hover:underline dark:text-ice-bright"
+                    >
+                      +{bibleEntries.length - 12} · {t.wrBible}
+                    </button>
+                  </li>
+                )}
+              </ul>
+            )}
           </div>
-          <div className="border-t border-ice-deep/10 px-4 py-3 dark:border-white/10">
+          <div className="shrink-0 border-t border-ice-deep/10 px-4 py-3 dark:border-white/10">
             <Link
               href={`/studio/novels/${slug}`}
               className="inline-flex min-h-[44px] items-center rounded-full px-2 text-sm font-extrabold text-ice-deep transition hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-ice/15"
@@ -2329,15 +2664,17 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 </label>
                 <input
                   id="wr-unlock-cost"
-                  type="number"
-                  min={0}
-                  step={1}
+                  type="text"
                   inputMode="numeric"
+                  pattern="[0-9]*"
                   disabled={!settings.isLocked}
                   value={settings.unlockCostCoins}
                   onChange={(e) =>
                     updateSettings({
-                      unlockCostCoins: Math.max(0, Number.parseInt(e.target.value, 10) || 0),
+                      unlockCostCoins: Math.min(
+                        1000,
+                        Math.max(1, Number.parseInt(e.target.value.replace(/\D/g, ""), 10) || 1),
+                      ),
                     })
                   }
                   className={`${inputClass} disabled:opacity-50`}
@@ -2354,7 +2691,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   type="checkbox"
                   checked={settings.isPublished}
                   onChange={(e) => {
-                    if (e.target.checked) void saveNow({ publish: true, manual: true });
+                    if (e.target.checked) setShowPublish(true);
                     else void saveNow({ unpublish: true, manual: true });
                   }}
                   className="h-5 w-5 accent-[#0369a1]"
@@ -2749,6 +3086,41 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 </button>
               ))
             ))}
+        </div>
+      )}
+
+      {/* Dialogue tag suggestions (," / ." ) */}
+      {dialogueMenu && dialogueOptions.length > 0 && !menu && (
+        <div
+          data-editor-menu
+          role="listbox"
+          aria-label={t.wrDialogueTags}
+          className="aks-popover fixed z-[60] max-h-[280px] w-[240px] max-w-[calc(100vw-16px)] overflow-y-auto rounded-2xl bg-white p-1.5 shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15"
+          style={{ left: dialogueMenu.x, top: dialogueMenu.y }}
+        >
+          <p className="px-3 pb-1 pt-2 text-[11px] font-extrabold uppercase tracking-[0.14em] text-ink/50 dark:text-white/50">
+            {dialogueMenu.stage === "tag" ? t.wrDialogueTags : t.wrBibleKindCharacter}
+          </p>
+          {dialogueOptions.map((option, i) => (
+            <button
+              key={option}
+              type="button"
+              role="option"
+              aria-selected={i === dialogueMenu.index}
+              onMouseDown={(e) => e.preventDefault()}
+              onMouseEnter={() =>
+                setDialogueMenu((prev) => (prev ? { ...prev, index: i } : prev))
+              }
+              onClick={() => chooseDialogue(option)}
+              className={`flex min-h-[40px] w-full items-center rounded-xl px-3 text-left text-sm font-bold transition ${
+                i === dialogueMenu.index
+                  ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+                  : "text-ink/85 dark:text-white/85"
+              }`}
+            >
+              {option}
+            </button>
+          ))}
         </div>
       )}
 

@@ -8,6 +8,7 @@ import {
   formatRatingPercent,
 } from "@/components/LikeButton";
 import { LibraryToggleButton } from "@/components/LibraryToggleButton";
+import { CreateFanficButton } from "@/components/FanficUi";
 import { NovelCover } from "@/components/NovelCover";
 import type { NovelDetail } from "@/lib/api";
 import { formatChapterTitle } from "@/lib/formatChapter";
@@ -109,6 +110,17 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                 {novel.author.displayName}
               </span>
             </p>
+            {novel.fanficOf && (
+              <p className="mt-2 inline-flex flex-wrap items-center gap-1.5 rounded-full bg-ice-soft px-3 py-1 text-sm font-bold text-ice-deep ring-1 ring-ice/40 dark:bg-ice/15 dark:text-ice-bright">
+                {t.fanficOf}{" "}
+                <Link href={`/novel/${novel.fanficOf.slug}`} className="underline-offset-2 hover:underline">
+                  {novel.fanficOf.title}
+                </Link>
+                <span className="font-semibold opacity-80">
+                  {t.fanficByOriginal.replace("{name}", novel.fanficOf.authorName)}
+                </span>
+              </p>
+            )}
 
             <dl className="mt-6 flex flex-wrap gap-x-8 gap-y-3">
               <div>
@@ -186,6 +198,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                 initialLikes={novel.likesCount}
                 initialLiked={novel.likedByMe}
               />
+              <CreateFanficButton novel={novel} />
             </div>
           </div>
         </div>
@@ -200,6 +213,32 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
         />
         <p className="mt-4 font-reader text-[19px] leading-[1.85] text-ink/90 dark:text-white/90">{novel.synopsis}</p>
       </section>
+
+      {/* Fanfic license (Fase 3) */}
+      {novel.fanficLicenseEnabled && (
+        <section
+          aria-label={t.fanficLicenseTitle}
+          className="mt-10 max-w-3xl rounded-3xl border border-ice/40 bg-ice-soft/60 p-5 dark:bg-ice/10 sm:p-6"
+        >
+          <h2 className="font-display text-xl font-extrabold text-ice-deep dark:text-ice-bright">
+            {t.fanficLicenseOpen}
+          </h2>
+          <p className="mt-2 font-semibold text-ink/75 dark:text-white/75">
+            {t.fanficListedRate.replace(
+              "{percent}",
+              String(novel.fanficAuthorSharePercent ?? 20),
+            )}
+          </p>
+          {novel.fanficLicenseTerms && (
+            <p className="mt-2 text-sm font-semibold italic text-ink/60 dark:text-white/60">
+              {novel.fanficLicenseTerms}
+            </p>
+          )}
+          <div className="mt-4">
+            <CreateFanficButton novel={novel} />
+          </div>
+        </section>
+      )}
 
       {/* Classification: facet tags grouped, tidy rows */}
       {novel.tags.length > 0 && (
