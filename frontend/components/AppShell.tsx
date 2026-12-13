@@ -2,17 +2,17 @@
 
 // App shell (Maulana, 2026-12-13): slim top bar + overlay sidebar.
 //   Top bar (sticky) contains ONLY: logo button (toggles the sidebar),
-//   platform name, search, notification bell, profile avatar.
+//   platform name, search icon, notification bell, profile avatar.
+//   Search itself lives in the SearchCard panel (magnifier / Ctrl+K).
 //   Sidebar contains navigation only and is an OVERLAY drawer at every
 //   breakpoint: it slides in on top of the page with a dimmed/blurred
 //   backdrop and never shifts or resizes the main content. Logo toggle,
 //   backdrop click, Esc, and nav clicks close it. Default closed.
 //   Coins/check-in, theme, language, account settings live in the
 //   profile dropdown. Flat ice blue / graphite, no gradients.
-//   Search is compact and grouped with bell + avatar on the right.
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import {
   useEffect,
   useRef,
@@ -21,12 +21,12 @@ import {
 } from "react";
 import { roleLabel } from "@/components/AdminUi";
 import { Logo, LogoMark, LogoWordmark } from "@/components/Logo";
-import { NovelCover } from "@/components/NovelCover";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { isAdminRole, searchNovels } from "@/lib/api";
+import { SearchCard } from "@/components/SearchCard";
+import { isAdminRole } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { genreLabel, useI18n } from "@/lib/i18n";
-import type { Language, Novel } from "@/lib/mock";
+import { useI18n } from "@/lib/i18n";
+import type { Language } from "@/lib/mock";
 
 // Overlay drawer state; fresh key so the old always-open desktop
 // sidebar preference does not auto-open the overlay on first visit.
@@ -187,165 +187,6 @@ function SidebarNav({
   );
 }
 
-/* ---------- search (top bar) ---------- */
-
-function SearchBox({ autoFocus = false, onDone }: { autoFocus?: boolean; onDone?: () => void }) {
-  const { t } = useI18n();
-  const router = useRouter();
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<Novel[]>([]);
-  const [open, setOpen] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [active, setActive] = useState(-1);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const seqRef = useRef(0);
-
-  // Debounced search against the backend `q` filter (mock fallback in api.ts).
-  useEffect(() => {
-    const q = query.trim();
-    if (!q) {
-      setResults([]);
-      setLoading(false);
-      setActive(-1);
-      return;
-    }
-    setLoading(true);
-    const seq = ++seqRef.current;
-    const timer = setTimeout(() => {
-      searchNovels(q)
-        .then((novels) => {
-          if (seqRef.current !== seq) return;
-          setResults(novels);
-          setActive(novels.length > 0 ? 0 : -1);
-        })
-        .catch(() => {
-          if (seqRef.current === seq) setResults([]);
-        })
-        .finally(() => {
-          if (seqRef.current === seq) setLoading(false);
-        });
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [query]);
-
-  // Close on outside click.
-  useEffect(() => {
-    if (!open) return;
-    function onDown(e: MouseEvent) {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
-    }
-    document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
-  }, [open]);
-
-  function go(novel: Novel) {
-    setOpen(false);
-    setQuery("");
-    onDone?.();
-    router.push(`/novel/${novel.slug}`);
-  }
-
-  function onKeyDown(e: React.KeyboardEvent) {
-    if (e.key === "Escape") {
-      setOpen(false);
-      inputRef.current?.blur();
-    } else if (e.key === "ArrowDown") {
-      e.preventDefault();
-      setOpen(true);
-      setActive((a) => Math.min(a + 1, results.length - 1));
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      setActive((a) => Math.max(a - 1, 0));
-    } else if (e.key === "Enter" && results.length > 0) {
-      e.preventDefault();
-      go(results[Math.max(active, 0)]);
-    }
-  }
-
-  const showPanel = open && query.trim().length > 0;
-
-  return (
-    <div ref={rootRef} className="relative w-full">
-      <label className="sr-only" htmlFor={autoFocus ? "aks-search-mobile" : "aks-search"}>
-        {t.searchLabel}
-      </label>
-      <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink/50 dark:text-white/50">
-        <NavIcon path={ICONS.search} className="h-[18px] w-[18px]" />
-      </span>
-      <input
-        ref={inputRef}
-        id={autoFocus ? "aks-search-mobile" : "aks-search"}
-        type="search"
-        value={query}
-        autoFocus={autoFocus}
-        onChange={(e) => {
-          setQuery(e.target.value);
-          setOpen(true);
-        }}
-        onFocus={() => setOpen(true)}
-        onKeyDown={onKeyDown}
-        placeholder={t.searchPlaceholder}
-        role="combobox"
-        aria-expanded={showPanel}
-        aria-controls="aks-search-results"
-        aria-activedescendant={active >= 0 ? `aks-search-opt-${active}` : undefined}
-        autoComplete="off"
-        className="min-h-[44px] w-full rounded-full bg-ice-soft/70 py-2 pl-10 pr-4 text-base text-ink ring-1 ring-ice-deep/15 outline-none transition placeholder:text-ink/45 focus:bg-white focus:ring-2 focus:ring-ice dark:bg-white/10 dark:text-white dark:ring-white/15 dark:placeholder:text-white/45 dark:focus:bg-graphite-surface"
-      />
-      {showPanel && (
-        <div
-          id="aks-search-results"
-          role="listbox"
-          aria-label={t.searchLabel}
-          className="aks-popover absolute inset-x-0 top-[calc(100%+8px)] z-50 max-h-[70vh] overflow-y-auto rounded-2xl bg-white p-2 shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15"
-        >
-          {loading && results.length === 0 ? (
-            <p className="px-3 py-3 text-sm font-semibold text-ink/60 dark:text-white/60">
-              {t.searchHint}
-            </p>
-          ) : results.length === 0 ? (
-            <p className="px-3 py-3 text-sm font-semibold text-ink/60 dark:text-white/60">
-              {t.searchEmpty}
-            </p>
-          ) : (
-            results.map((novel, i) => (
-              <button
-                key={novel.id}
-                id={`aks-search-opt-${i}`}
-                type="button"
-                role="option"
-                aria-selected={i === active}
-                onMouseEnter={() => setActive(i)}
-                onClick={() => go(novel)}
-                className={`flex min-h-[56px] w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition ${
-                  i === active ? "bg-ice-soft dark:bg-ice/15" : ""
-                }`}
-              >
-                <NovelCover
-                  title={novel.title}
-                  coverUrl={novel.coverUrl}
-                  coverTone={novel.coverTone}
-                  bare
-                  className="aspect-[3/4] w-10 shrink-0"
-                />
-                <span className="min-w-0">
-                  <span className="block truncate text-sm font-bold text-ink dark:text-white">
-                    {novel.title}
-                  </span>
-                  <span className="block truncate text-[13px] font-semibold text-ink/60 dark:text-white/60">
-                    {novel.author.displayName} · {genreLabel(t, novel.genre)}
-                  </span>
-                </span>
-              </button>
-            ))
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
 /* ---------- dropdown shell (notifications / profile) ---------- */
 
 function DropdownPanel({
@@ -415,7 +256,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { user, loading, balance, logout, checkIn } = useAuth();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
-  const [mobileSearch, setMobileSearch] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [checkInMsg, setCheckInMsg] = useState<string | null>(null);
   const [checkingIn, setCheckingIn] = useState(false);
   const logoRef = useRef<HTMLButtonElement>(null);
@@ -431,6 +272,19 @@ export function AppShell({ children }: { children: ReactNode }) {
     } catch {
       // Storage unavailable: drawer simply starts closed.
     }
+  }, []);
+
+  // Ctrl/Cmd+K opens the search card from anywhere.
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setOpenMenu(null);
+        setSearchOpen(true);
+      }
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
   }, []);
 
   function persistDrawer(open: boolean) {
@@ -539,18 +393,19 @@ export function AppShell({ children }: { children: ReactNode }) {
 
             <div className="flex-1" />
 
-            {/* Compact search, grouped with bell + avatar on the right */}
-            <div className="hidden w-[220px] shrink-0 md:block">
-              <SearchBox />
-            </div>
-
-            {/* Search toggle (mobile/tablet): expands to a full-width row */}
+            {/* Search: magnifier icon only; opens the search card
+                (history / most searched / recommendations). */}
             <button
               type="button"
-              onClick={() => setMobileSearch((v) => !v)}
+              onClick={() => {
+                setOpenMenu(null);
+                setSearchOpen(true);
+              }}
               aria-label={t.searchLabel}
-              aria-expanded={mobileSearch}
-              className={`${iconBtn} md:hidden`}
+              aria-haspopup="dialog"
+              aria-expanded={searchOpen}
+              title={`${t.searchLabel} (Ctrl+K)`}
+              className={iconBtn}
             >
               <NavIcon path={ICONS.search} />
             </button>
@@ -756,12 +611,6 @@ export function AppShell({ children }: { children: ReactNode }) {
             )}
           </div>
 
-          {/* Mobile search row */}
-          {mobileSearch && (
-            <div className="aks-fade-in border-t border-ice-deep/10 px-3 py-2 dark:border-white/10 md:hidden">
-              <SearchBox autoFocus onDone={() => setMobileSearch(false)} />
-            </div>
-          )}
         </header>
 
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 sm:px-6 lg:px-8">
@@ -810,6 +659,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           <SidebarNav animate={drawerOpen} onNavigate={() => closeDrawer(false)} />
         </div>
       </div>
+
+      <SearchCard open={searchOpen} onClose={() => setSearchOpen(false)} />
     </div>
   );
 }

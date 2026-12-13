@@ -30,6 +30,7 @@ interface HomeClientProps {
 
 function filtersToQuery(f: BrowseFilters): string {
   const params = new URLSearchParams();
+  if (f.q) params.set("q", f.q);
   if (f.genre) params.set("genre", f.genre);
   if (f.language) params.set("language", f.language);
   if (f.status) params.set("status", f.status);
@@ -72,7 +73,12 @@ function SectionHeading({
   );
 }
 
-function RailSection({
+/**
+ * Category section (Maulana, 2026-12-13): 10 novels in 2 tidy rows —
+ * aligned grid (5 columns desktop, 4 tablet, 3 mobile), no horizontal
+ * scroll rails. Fewer than 10 novels simply fill what exists.
+ */
+function CategorySection({
   id,
   title,
   viewAllHref,
@@ -89,20 +95,18 @@ function RailSection({
   return (
     <Reveal id={id} ariaLabel={title} className="mt-14 scroll-mt-28">
       <SectionHeading title={title} viewAllHref={viewAllHref} />
-      <div className="aks-rail aks-stagger -mx-4 mt-6 flex gap-4 overflow-x-auto px-4 pb-4 pt-3 sm:-mx-6 sm:gap-6 sm:px-6 lg:-mx-8 lg:px-8">
-        {novels.map((novel, i) => (
+      <div className="aks-stagger mt-6 grid grid-cols-3 gap-x-4 gap-y-6 sm:grid-cols-4 sm:gap-x-5 lg:grid-cols-5 lg:gap-x-6">
+        {novels.slice(0, 10).map((novel, i) => (
           <NovelCard
             key={novel.id}
             novel={novel}
             rank={ranked ? i + 1 : undefined}
-            rail
           />
         ))}
       </div>
     </Reveal>
   );
 }
-
 
 /** Top-10 row: rank + cover + title only; click opens quick view. */
 function RankingRow({ novel, rank }: { novel: Novel; rank: number }) {
@@ -145,18 +149,27 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
   const featured = feed.featured;
   const filtering = activeFilterCount(filters) > 0 || filters.sort !== "popular";
 
-  // Homepage sections derived from the unfiltered catalog.
+  // Homepage sections derived from the unfiltered catalog, 10 each
+  // (2 tidy rows of 5 on desktop). Catalog arrives popularity-sorted.
+  const popularPicks = catalog.slice(0, 10);
   const editorPicks = [...catalog]
     .filter((n) => n.ratingAvg >= 4.8)
     .sort((a, b) => b.readsCount - a.readsCount)
-    .slice(0, 8);
+    .slice(0, 10);
   const completedPicks = catalog
     .filter((n) => n.status === "completed")
     .sort((a, b) => b.ratingAvg - a.ratingAvg || b.readsCount - a.readsCount)
-    .slice(0, 8);
+    .slice(0, 10);
   const topRated = [...catalog]
     .sort((a, b) => b.ratingAvg - a.ratingAvg || b.readsCount - a.readsCount)
-    .slice(0, 8);
+    .slice(0, 10);
+  const recentlyUpdatedPicks = [...catalog]
+    .sort(
+      (a, b) =>
+        +new Date(b.latestChapterPublishedAt ?? b.updatedAt) -
+        +new Date(a.latestChapterPublishedAt ?? a.updatedAt),
+    )
+    .slice(0, 10);
   const top10 = [...catalog].sort((a, b) => b.readsCount - a.readsCount).slice(0, 10);
   const genreCounts = GENRES.map((genre) => ({
     genre,
@@ -203,7 +216,7 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
       {featured && <HeroCarousel slides={heroSlides} />}
 
       {/* Classification browse: one clean filter bar + results grid */}
-      <Reveal ariaLabel={t.browseTitle} className="mt-12">
+      <Reveal ariaLabel={t.browseTitle} className="mt-14">
         <SectionHeading title={filtering ? t.browseResults : t.browseTitle} />
         <div className="mt-5">
           <FilterBar
@@ -215,14 +228,14 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
         </div>
         {filtering &&
           (browse.length === 0 ? (
-            <div className="aks-card mt-8 px-6 py-16 text-center">
+            <div className="aks-card mt-6 px-6 py-16 text-center">
               <p aria-hidden="true" className="font-display text-5xl text-navy/25 dark:text-white/25">
                 ❦
               </p>
               <p className="mt-3 font-semibold text-ink/60 dark:text-white/60">{t.emptyFeed}</p>
             </div>
           ) : (
-            <div className="aks-stagger mt-8 grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 sm:gap-x-6 lg:grid-cols-4 xl:grid-cols-5">
+            <div className="aks-stagger mt-6 grid grid-cols-3 gap-x-4 gap-y-6 sm:grid-cols-4 sm:gap-x-5 lg:grid-cols-5 lg:gap-x-6">
               {browse.map((novel) => (
                 <NovelCard key={novel.id} novel={novel} />
               ))}
@@ -232,25 +245,25 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
 
       {!filtering && (
         <>
-          <RailSection
+          <CategorySection
             id="popular"
             title={t.popular}
             viewAllHref="/?sort=popular"
-            novels={feed.popular}
+            novels={popularPicks}
             ranked
           />
-          <RailSection title={t.editorPick} viewAllHref="/?sort=rating" novels={editorPicks} />
-          <RailSection
+          <CategorySection title={t.editorPick} viewAllHref="/?sort=rating" novels={editorPicks} />
+          <CategorySection
             title={t.completedPicks}
             viewAllHref="/?status=completed&sort=rating"
             novels={completedPicks}
           />
-          <RailSection title={t.topRated} viewAllHref="/?sort=rating" novels={topRated} />
+          <CategorySection title={t.topRated} viewAllHref="/?sort=rating" novels={topRated} />
 
           {genreCounts.length > 0 && (
             <Reveal ariaLabel={t.exploreGenres} className="mt-14">
               <SectionHeading title={t.exploreGenres} />
-              <div className="aks-stagger mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="aks-stagger mt-6 grid grid-cols-2 gap-4 sm:grid-cols-4 sm:gap-5 lg:gap-6">
                 {genreCounts.map(({ genre, count }) => (
                   <Link
                     key={genre}
@@ -284,14 +297,19 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
         </>
       )}
 
-      {!filtering && feed.recentlyUpdated.length > 0 && (
-        <RailSection id="updated" title={t.recentlyUpdated} novels={feed.recentlyUpdated} />
+      {!filtering && (
+        <CategorySection
+          id="updated"
+          title={t.recentlyUpdated}
+          viewAllHref="/?sort=updated"
+          novels={recentlyUpdatedPicks}
+        />
       )}
 
       {!filtering && (
         <Reveal
           ariaLabel={t.marketplaceCtaTitle}
-          className="mt-16 overflow-hidden rounded-3xl bg-ice-soft px-6 py-10 ring-1 ring-ice-deep/10 dark:bg-graphite-surface dark:ring-white/10 sm:px-10"
+          className="mt-14 overflow-hidden rounded-3xl bg-ice-soft px-6 py-10 ring-1 ring-ice-deep/10 dark:bg-graphite-surface dark:ring-white/10 sm:px-10"
         >
           <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center sm:justify-between">
             <div className="max-w-xl">

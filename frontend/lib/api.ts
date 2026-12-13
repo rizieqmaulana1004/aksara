@@ -485,6 +485,71 @@ export async function searchNovels(query: string): Promise<Novel[]> {
 }
 
 /**
+ * Search card sections (Maulana, 2026-12-13): most-searched terms from
+ * the backend aggregation, recommendations from the popular catalogue.
+ * Both degrade gracefully when the API is unreachable — popular terms
+ * fall back to a built-in starter list, recommendations to mock novels.
+ */
+export interface PopularSearch {
+  query: string;
+  count: number;
+}
+
+const FALLBACK_POPULAR_SEARCHES: PopularSearch[] = [
+  "senja",
+  "romansa",
+  "balas dendam",
+  "ceo",
+  "reinkarnasi",
+  "misteri",
+  "mc badass",
+  "happy ending",
+].map((query, i) => ({ query, count: 24 - i * 2 }));
+
+export async function fetchPopularSearches(limit = 8): Promise<PopularSearch[]> {
+  try {
+    const data = await fetchJson<{ queries: PopularSearch[] }>(
+      `/api/v1/search/popular?limit=${limit}`,
+      { cache: "no-store" },
+    );
+    return data.queries?.length ? data.queries : FALLBACK_POPULAR_SEARCHES;
+  } catch {
+    return FALLBACK_POPULAR_SEARCHES;
+  }
+}
+
+/**
+ * Fire-and-forget search logging for the popular aggregation. Sends the
+ * access token when logged in so the row is attributed; anonymous is
+ * fine. Never throws — logging must not break searching.
+ */
+export function logSearch(query: string): void {
+  const q = query.trim();
+  if (!q) return;
+  const token = getAccessToken();
+  void fetch(`${API_URL}/api/v1/search/log`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify({ query: q }),
+    keepalive: true,
+  }).catch(() => undefined);
+}
+
+/** Recommended novels for the empty search card (popular catalogue). */
+export async function fetchRecommendedNovels(limit = 5): Promise<Novel[]> {
+  try {
+    return await fetchNovels({ sort: "popular", limit });
+  } catch {
+    return [...mockNovels]
+      .sort((a, b) => b.readsCount - a.readsCount)
+      .slice(0, limit);
+  }
+}
+
+/**
  * Homepage feed. Live API data never fabricates continue-reading (null).
  * Only network/5xx failure falls back to mock; a successful-but-empty API
  * response (e.g. a filter with no matches) is shown as genuinely empty.

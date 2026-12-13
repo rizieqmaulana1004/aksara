@@ -510,3 +510,30 @@ perubahan status kontrak, persis kontrak penerjemah.
 ada bagi hasil untuk sampul — sampul tidak menghasilkan pendapatan
 per-unlock yang bisa dibagi — dan tidak ada varian skema lain selain
 ilustrator menawar harga totalnya terhadap budget penulis.
+
+## Search card (2026-12-13)
+
+Top bar sekarang hanya ikon kaca pembesar (atau Ctrl/Cmd+K). Klik
+membuka panel pencarian: kartu di tengah layar (desktop) / sheet
+layar penuh (HP). Saat query kosong panel menampilkan **Riwayat
+Pencarian** (localStorage per perangkat, maks 8, bisa dihapus),
+**Paling Sering Dicari**, **Rekomendasi** novel populer, dan genre
+populer. Mengetik mengganti isi panel dengan hasil live; Enter
+membuka grid hasil di beranda (`/?q=...`, bisa digabung filter
+klasifikasi).
+
+- `POST /api/v1/search/log` `{query}` — mencatat pencarian yang
+  disubmit (Enter, klik riwayat/populer, atau membuka hasil).
+  Tanpa login boleh; kalau login, barisnya teratribusi ke user.
+  Query dinormalisasi (trim, huruf kecil, spasi diringkas), maks
+  80 karakter, rate limit per IP.
+- `GET /api/v1/search/popular?limit=` — istilah paling sering
+  dicari 30 hari terakhir. Migrasi `000010` men-seed beberapa
+  istilah awal (`is_seed=true`) supaya seksi tidak kosong di
+  database baru; seed menua keluar jendela 30 hari dengan sendirinya.
+
+**Privasi:** tabel `search_queries` hanya menyimpan teks query
+ternormalisasi, user id opsional (NULL untuk anonim), dan timestamp.
+Tidak ada IP address, user agent, atau hasil yang diklik. Riwayat
+pencarian pribadi tidak pernah dikirim ke server sebagai daftar —
+hanya query yang disubmit yang tercatat, untuk agregasi populer.

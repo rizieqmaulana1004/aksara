@@ -1,0 +1,492 @@
+"use client";
+
+// Search card (Maulana, 2026-12-13): the top bar keeps only a magnifier
+// icon; clicking it (or Ctrl/Cmd+K) opens this panel — a centered card
+// on desktop, a full-screen sheet on mobile. Empty query shows search
+// history (localStorage), most-searched terms (backend aggregation),
+// recommendations (popular novels), and popular genres. Typing swaps
+// the sections for live results; Enter opens the full results grid on
+// the homepage (?q=...). Flat ice blue / graphite, no gradients.
+
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { NovelCover } from "@/components/NovelCover";
+import {
+  fetchPopularSearches,
+  fetchRecommendedNovels,
+  logSearch,
+  searchNovels,
+  type PopularSearch,
+} from "@/lib/api";
+import { genreLabel, useI18n } from "@/lib/i18n";
+import { GENRES, type Novel } from "@/lib/mock";
+
+const HISTORY_KEY = "novelovia-search-history";
+const HISTORY_MAX = 8;
+
+function loadHistory(): string[] {
+  try {
+    const raw = localStorage.getItem(HISTORY_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed)
+      ? parsed.filter((x): x is string => typeof x === "string").slice(0, HISTORY_MAX)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveHistory(items: string[]): void {
+  try {
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(items.slice(0, HISTORY_MAX)));
+  } catch {
+    // Storage unavailable: history simply does not persist.
+  }
+}
+
+/* ---------- small flat icons ---------- */
+
+function Icon({ path, className = "h-5 w-5" }: { path: ReactNode; className?: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={`${className} shrink-0`}
+    >
+      {path}
+    </svg>
+  );
+}
+
+const ICON = {
+  search: (
+    <>
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.8-3.8" />
+    </>
+  ),
+  close: <path d="M6 6l12 12M18 6L6 18" />,
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3.5 2" />
+    </>
+  ),
+  flame: (
+    <path d="M12 22c4.4 0 7-2.8 7-6.5 0-3-1.8-5.2-3.2-7C14.3 6.7 13 5 13 2c-3 2-5 4.6-5 7.5 0 1 .2 1.9.6 2.7C7.7 11.4 7 10.2 6.6 8.8 5.6 10.2 5 11.8 5 13.7 5 18.2 7.6 22 12 22z" />
+  ),
+  star: (
+    <path
+      fill="currentColor"
+      stroke="none"
+      d="M12 2.5l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.3l-5.8 3.1 1.1-6.5L2.6 9.3l6.5-.9z"
+    />
+  ),
+  arrow: <path d="M5 12h14M13 6l6 6-6 6" />,
+} as const;
+
+function SectionTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-3 px-1">
+      <h3 className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-ink/50 dark:text-white/50">
+        {children}
+      </h3>
+      {action}
+    </div>
+  );
+}
+
+export function SearchCard({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { t } = useI18n();
+  const router = useRouter();
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<Novel[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [active, setActive] = useState(-1);
+  const [history, setHistory] = useState<string[]>([]);
+  const [popular, setPopular] = useState<PopularSearch[]>([]);
+  const [recommended, setRecommended] = useState<Novel[]>([]);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const seqRef = useRef(0);
+
+  // On open: fresh query, load sections, autofocus, lock scroll, Esc.
+  useEffect(() => {
+    if (!open) return;
+    setQuery("");
+    setResults([]);
+    setActive(-1);
+    setHistory(loadHistory());
+    let cancelled = false;
+    void fetchPopularSearches().then((p) => {
+      if (!cancelled) setPopular(p);
+    });
+    void fetchRecommendedNovels().then((n) => {
+      if (!cancelled) setRecommended(n);
+    });
+    const focusTimer = setTimeout(() => inputRef.current?.focus(), 60);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") onClose();
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      cancelled = true;
+      clearTimeout(focusTimer);
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open, onClose]);
+
+  // Debounced live results (backend `q` filter, mock fallback in api.ts).
+  useEffect(() => {
+    const q = query.trim();
+    if (!q) {
+      setResults([]);
+      setLoading(false);
+      setActive(-1);
+      return;
+    }
+    setLoading(true);
+    const seq = ++seqRef.current;
+    const timer = setTimeout(() => {
+      searchNovels(q)
+        .then((novels) => {
+          if (seqRef.current !== seq) return;
+          setResults(novels);
+          setActive(novels.length > 0 ? 0 : -1);
+        })
+        .catch(() => {
+          if (seqRef.current === seq) setResults([]);
+        })
+        .finally(() => {
+          if (seqRef.current === seq) setLoading(false);
+        });
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  if (!open) return null;
+
+  const typing = query.trim().length > 0;
+
+  function remember(q: string) {
+    const term = q.trim();
+    if (!term) return;
+    const next = [
+      term,
+      ...loadHistory().filter((h) => h.toLowerCase() !== term.toLowerCase()),
+    ].slice(0, HISTORY_MAX);
+    saveHistory(next);
+    setHistory(next);
+    logSearch(term);
+  }
+
+  /** Submit a search: history + backend log + homepage results grid. */
+  function commitSearch(q: string) {
+    const term = q.trim();
+    if (!term) return;
+    remember(term);
+    onClose();
+    router.push(`/?q=${encodeURIComponent(term)}`);
+  }
+
+  function openNovel(novel: Novel, fromQuery: boolean) {
+    if (fromQuery) remember(query);
+    onClose();
+    router.push(`/novel/${novel.slug}`);
+  }
+
+  function removeHistory(term: string) {
+    const next = history.filter((h) => h !== term);
+    saveHistory(next);
+    setHistory(next);
+  }
+
+  function clearHistory() {
+    saveHistory([]);
+    setHistory([]);
+  }
+
+  function onInputKeyDown(e: React.KeyboardEvent) {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setActive((a) => Math.min(a + 1, results.length - 1));
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setActive((a) => Math.max(a - 1, 0));
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      if (typing && results.length > 0 && active >= 0) openNovel(results[active], true);
+      else commitSearch(query);
+    }
+  }
+
+  const rowClass = (isActive: boolean) =>
+    `flex min-h-[56px] w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition ${
+      isActive ? "bg-ice-soft dark:bg-ice/15" : "hover:bg-ice-soft/60 dark:hover:bg-white/5"
+    }`;
+
+  return (
+    <div className="fixed inset-0 z-[60]" role="dialog" aria-modal="true" aria-label={t.searchLabel}>
+      <button
+        type="button"
+        aria-label={t.searchClose}
+        onClick={onClose}
+        className="aks-fade-in absolute inset-0 h-full w-full cursor-default bg-navy-deeper/50 backdrop-blur-[2px] dark:bg-black/60"
+      />
+      <div className="pointer-events-none relative flex h-full items-start justify-center sm:px-4">
+        <div className="aks-modal-panel pointer-events-auto flex h-full w-full flex-col bg-white shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15 sm:mt-[8vh] sm:h-auto sm:max-h-[78vh] sm:max-w-[640px] sm:rounded-3xl">
+          {/* Input row */}
+          <div className="flex items-center gap-2 border-b border-ice-deep/10 px-4 py-3 dark:border-white/10">
+            <span className="text-ice-deep dark:text-ice-bright">
+              <Icon path={ICON.search} />
+            </span>
+            <label className="sr-only" htmlFor="novelovia-search">
+              {t.searchLabel}
+            </label>
+            <input
+              ref={inputRef}
+              id="novelovia-search"
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={onInputKeyDown}
+              placeholder={t.searchPlaceholder}
+              role="combobox"
+              aria-expanded={typing}
+              aria-controls="novelovia-search-results"
+              aria-activedescendant={active >= 0 ? `novelovia-search-opt-${active}` : undefined}
+              autoComplete="off"
+              className="min-h-[44px] min-w-0 flex-1 bg-transparent text-base font-semibold text-ink outline-none placeholder:font-medium placeholder:text-ink/45 dark:text-white dark:placeholder:text-white/45"
+            />
+            {query && (
+              <button
+                type="button"
+                aria-label={t.searchClose}
+                onClick={() => setQuery("")}
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink/60 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/60 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+              >
+                <Icon path={ICON.close} className="h-4 w-4" />
+              </button>
+            )}
+            <kbd
+              aria-hidden="true"
+              className="hidden shrink-0 rounded-md bg-ice-soft px-1.5 py-0.5 text-[11px] font-bold text-ink/55 ring-1 ring-ice-deep/15 dark:bg-white/10 dark:text-white/55 dark:ring-white/15 sm:block"
+            >
+              ESC
+            </kbd>
+          </div>
+
+          {/* Body: live results while typing, discovery sections otherwise */}
+          <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
+            {typing ? (
+              <div id="novelovia-search-results" role="listbox" aria-label={t.searchLabel}>
+                {loading && results.length === 0 ? (
+                  <p className="px-3 py-3 text-sm font-semibold text-ink/60 dark:text-white/60">
+                    {t.searchHint}
+                  </p>
+                ) : results.length === 0 ? (
+                  <p className="px-3 py-3 text-sm font-semibold text-ink/60 dark:text-white/60">
+                    {t.searchEmpty}
+                  </p>
+                ) : (
+                  <>
+                    {results.map((novel, i) => (
+                      <button
+                        key={novel.id}
+                        id={`novelovia-search-opt-${i}`}
+                        type="button"
+                        role="option"
+                        aria-selected={i === active}
+                        onMouseEnter={() => setActive(i)}
+                        onClick={() => openNovel(novel, true)}
+                        className={rowClass(i === active)}
+                      >
+                        <NovelCover
+                          title={novel.title}
+                          coverUrl={novel.coverUrl}
+                          coverTone={novel.coverTone}
+                          bare
+                          className="aspect-[3/4] w-10 shrink-0"
+                        />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-bold text-ink dark:text-white">
+                            {novel.title}
+                          </span>
+                          <span className="block truncate text-[13px] font-semibold text-ink/60 dark:text-white/60">
+                            {novel.author.displayName} · {genreLabel(t, novel.genre)}
+                          </span>
+                        </span>
+                        {novel.ratingAvg > 0 && (
+                          <span className="flex shrink-0 items-center gap-1 text-[13px] font-bold text-ink/70 dark:text-white/70">
+                            <span className="text-amber-500">
+                              <Icon path={ICON.star} className="h-3.5 w-3.5" />
+                            </span>
+                            {novel.ratingAvg.toFixed(1)}
+                          </span>
+                        )}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => commitSearch(query)}
+                      className="mt-1 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-ice-soft px-3 text-sm font-bold text-ice-deep transition hover:bg-ice/25 dark:bg-ice/15 dark:text-ice-bright dark:hover:bg-ice/25"
+                    >
+                      {t.searchSeeAll}
+                      <Icon path={ICON.arrow} className="h-4 w-4" />
+                    </button>
+                  </>
+                )}
+              </div>
+            ) : (
+              <div className="flex flex-col gap-5">
+                {history.length > 0 && (
+                  <section aria-label={t.searchHistory}>
+                    <SectionTitle
+                      action={
+                        <button
+                          type="button"
+                          onClick={clearHistory}
+                          className="min-h-[32px] rounded-full px-2 text-[12px] font-bold text-ink/55 transition hover:text-ice-deep dark:text-white/55 dark:hover:text-ice-bright"
+                        >
+                          {t.searchHistoryClear}
+                        </button>
+                      }
+                    >
+                      {t.searchHistory}
+                    </SectionTitle>
+                    <ul className="mt-1">
+                      {history.map((term) => (
+                        <li key={term} className="flex items-center">
+                          <button
+                            type="button"
+                            onClick={() => commitSearch(term)}
+                            className="flex min-h-[44px] min-w-0 flex-1 items-center gap-3 rounded-xl px-2 text-left text-[15px] font-semibold text-ink/85 transition hover:bg-ice-soft/70 hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/5 dark:hover:text-ice-bright"
+                          >
+                            <span className="text-ink/40 dark:text-white/40">
+                              <Icon path={ICON.clock} className="h-[18px] w-[18px]" />
+                            </span>
+                            <span className="truncate">{term}</span>
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`${t.searchHistoryRemove}: ${term}`}
+                            onClick={() => removeHistory(term)}
+                            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink/45 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/45 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+                          >
+                            <Icon path={ICON.close} className="h-4 w-4" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
+
+                {popular.length > 0 && (
+                  <section aria-label={t.searchPopular}>
+                    <SectionTitle>{t.searchPopular}</SectionTitle>
+                    <ol className="mt-1 grid sm:grid-cols-2">
+                      {popular.map((item, i) => (
+                        <li key={item.query}>
+                          <button
+                            type="button"
+                            onClick={() => commitSearch(item.query)}
+                            className="flex min-h-[44px] w-full items-center gap-3 rounded-xl px-2 text-left transition hover:bg-ice-soft/70 dark:hover:bg-white/5"
+                          >
+                            <span
+                              aria-hidden="true"
+                              className={`w-5 shrink-0 text-center text-sm font-extrabold ${
+                                i < 3
+                                  ? "text-ice-deep dark:text-ice-bright"
+                                  : "text-ink/40 dark:text-white/40"
+                              }`}
+                            >
+                              {i + 1}
+                            </span>
+                            <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-ink/85 dark:text-white/85">
+                              {item.query}
+                            </span>
+                            {i < 3 && (
+                              <span className="text-ice dark:text-ice-bright">
+                                <Icon path={ICON.flame} className="h-4 w-4" />
+                              </span>
+                            )}
+                          </button>
+                        </li>
+                      ))}
+                    </ol>
+                  </section>
+                )}
+
+                {recommended.length > 0 && (
+                  <section aria-label={t.searchRecommended}>
+                    <SectionTitle>{t.searchRecommended}</SectionTitle>
+                    <div className="mt-1">
+                      {recommended.map((novel) => (
+                        <button
+                          key={novel.id}
+                          type="button"
+                          onClick={() => openNovel(novel, false)}
+                          className={rowClass(false)}
+                        >
+                          <NovelCover
+                            title={novel.title}
+                            coverUrl={novel.coverUrl}
+                            coverTone={novel.coverTone}
+                            bare
+                            className="aspect-[3/4] w-10 shrink-0"
+                          />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-bold text-ink dark:text-white">
+                              {novel.title}
+                            </span>
+                            <span className="block truncate text-[13px] font-semibold text-ink/60 dark:text-white/60">
+                              {novel.author.displayName} · {genreLabel(t, novel.genre)}
+                            </span>
+                          </span>
+                          {novel.ratingAvg > 0 && (
+                            <span className="flex shrink-0 items-center gap-1 text-[13px] font-bold text-ink/70 dark:text-white/70">
+                              <span className="text-amber-500">
+                                <Icon path={ICON.star} className="h-3.5 w-3.5" />
+                              </span>
+                              {novel.ratingAvg.toFixed(1)}
+                            </span>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                <section aria-label={t.searchGenres}>
+                  <SectionTitle>{t.searchGenres}</SectionTitle>
+                  <div className="mt-2 flex flex-wrap gap-1.5 px-1 pb-1">
+                    {GENRES.map((genre) => (
+                      <button
+                        key={genre}
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          router.push(`/?genre=${genre}`);
+                        }}
+                        className="inline-flex min-h-[40px] items-center rounded-full bg-ice-soft px-3.5 text-sm font-semibold text-ice-deep ring-1 ring-ice-deep/15 transition hover:bg-ice hover:text-navy-deeper active:scale-[0.97] dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/25 dark:hover:bg-ice dark:hover:text-navy-deeper"
+                      >
+                        {genreLabel(t, genre)}
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

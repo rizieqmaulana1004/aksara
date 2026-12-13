@@ -13,6 +13,8 @@ import { GENRES, LANGUAGES, type Genre, type Language } from "@/lib/mock";
 import { tagLabel, type TagFacet } from "@/lib/tags";
 
 export interface BrowseFilters {
+  /** Free-text search from the search card (?q=...). */
+  q?: string;
   genre?: Genre;
   language?: Language;
   status?: "ongoing" | "completed" | "hiatus";
@@ -25,6 +27,7 @@ export const EMPTY_FILTERS: BrowseFilters = { tags: [], sort: "popular" };
 
 export function activeFilterCount(f: BrowseFilters): number {
   return (
+    (f.q ? 1 : 0) +
     (f.genre ? 1 : 0) +
     (f.language ? 1 : 0) +
     (f.status ? 1 : 0) +
@@ -125,6 +128,13 @@ export function FilterBar({
   }
 
   const activePills: { key: string; label: string; clear: () => void }[] = [];
+  if (filters.q) {
+    activePills.push({
+      key: "q",
+      label: `\u201C${filters.q}\u201D`,
+      clear: () => onChange({ ...filters, q: undefined }),
+    });
+  }
   if (filters.genre) {
     activePills.push({
       key: "genre",

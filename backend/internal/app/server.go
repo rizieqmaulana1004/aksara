@@ -85,6 +85,14 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		r.Get("/novels/{slug}", s.getNovel)
 		r.Get("/novels/{slug}/chapters", s.listChapters)
 
+		// Search card: popular terms (public) + query logging
+		// (anonymous allowed, attributed when logged in). Rate limited
+		// per IP so the ranking cannot be flooded cheaply.
+		r.With(s.rateLimit("search", 120, time.Minute, ipKey)).
+			Get("/search/popular", s.popularSearches)
+		r.With(s.optionalAuth, s.rateLimit("search-log", 60, time.Minute, ipKey)).
+			Post("/search/log", s.logSearch)
+
 		// Chapter content: authenticated, rate limited per user+IP.
 		r.With(s.requireAuth, s.rateLimit("content", 180, time.Minute, userIPKey)).
 			Get("/novels/{slug}/chapters/{number}", s.getChapterContent)

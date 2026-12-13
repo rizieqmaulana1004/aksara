@@ -72,19 +72,17 @@ function StarIcon() {
 export function NovelCard({
   novel,
   rank,
-  rail = false,
   footer,
 }: {
   novel: Novel;
   rank?: number;
-  rail?: boolean;
   /** Optional extra under the card (e.g. library last-read line). */
   footer?: ReactNode;
 }) {
   const { t, lang } = useI18n();
   const { open } = useQuickView();
   return (
-    <article className={`group ${rail ? "w-36 shrink-0 snap-start sm:w-48" : "min-w-0"}`}>
+    <article className="group min-w-0">
       <button
         type="button"
         onClick={() => open(novel)}

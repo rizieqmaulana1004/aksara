@@ -56,6 +56,30 @@ func (s *server) requireAuth(next http.Handler) http.Handler {
 	})
 }
 
+// optionalAuth attaches the user when a valid Bearer token is present
+// and otherwise lets the request through anonymously. Used by the
+// search log: no login required, but a logged-in search is attributed.
+// An invalid/expired token never blocks the request.
+func (s *server) optionalAuth(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		header := r.Header.Get("Authorization")
+		token, ok := strings.CutPrefix(header, "Bearer ")
+		if ok && token != "" {
+			if claims, err := verifyAccessToken(s.cfg.JWTSecret, token); err == nil {
+				var u user
+				err = s.pool.QueryRow(r.Context(),
+					`SELECT id::text, display_name, email::text, role, preferred_language
+					   FROM users WHERE id = $1`, claims.Subject).
+					Scan(&u.ID, &u.DisplayName, &u.Email, &u.Role, &u.PreferredLanguage)
+				if err == nil {
+					r = r.WithContext(context.WithValue(r.Context(), userCtxKey, u))
+				}
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 // isAdmin reports staff status: admin or super_admin (the top staff
 // role; for now it simply passes every admin check, platform-level
 // powers like fee/config changes come later).

@@ -12,6 +12,7 @@ export const dynamic = "force-dynamic";
 
 interface HomePageProps {
   searchParams: Promise<{
+    q?: string;
     genre?: string;
     language?: string;
     status?: string;
@@ -26,6 +27,8 @@ function parseFilters(params: Awaited<HomePageProps["searchParams"]>): BrowseFil
   // component, so its exports are client references on the server and
   // spreading one yields {} (sort undefined => homepage stuck filtering).
   const filters: BrowseFilters = { tags: [], sort: "popular" };
+  const q = params.q?.trim().slice(0, 80);
+  if (q) filters.q = q;
   if (GENRES.includes(params.genre as Genre)) filters.genre = params.genre as Genre;
   if (params.language === "id" || params.language === "en") {
     filters.language = params.language as Language;
