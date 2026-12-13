@@ -38,6 +38,7 @@ import {
   termsText,
   typeLabel,
 } from "./MarketplaceUi";
+import { PendingLink } from "./PendingLink";
 
 export function JobDetailClient({ jobId }: { jobId: string }) {
   const { t, lang } = useI18n();
@@ -105,9 +106,14 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
     return (
       <div className="py-16 text-center">
         <p className="aks-section-title">{t.mpJobNotFound}</p>
-        <Link href="/marketplace" className="mt-4 inline-block font-semibold text-ice-deep dark:text-ice-bright hover:underline">
-          {t.mpBackToMarketplace}
-        </Link>
+        <div className="mt-5 flex flex-wrap justify-center gap-2">
+          <PendingLink href="/marketplace" className="aks-btn-primary">
+            {t.mpBackToMarketplace}
+          </PendingLink>
+          <PendingLink href="/studio" className="aks-btn-secondary">
+            {t.studioBackToStudio}
+          </PendingLink>
+        </div>
       </div>
     );
   }
@@ -122,7 +128,7 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
     );
   }
 
-  const terms = termsText(t, job);
+  const terms = termsText(t, job, lang);
   const canBid =
     !isWriter &&
     job.status === "open" &&
@@ -206,9 +212,14 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
 
   return (
     <div className="py-8 sm:py-10">
-      <Link href="/marketplace" className="text-sm font-semibold text-ice-deep dark:text-ice-bright hover:underline">
-        ← {t.mpBackToMarketplace}
-      </Link>
+      <nav aria-label={t.mpBackToMarketplace} className="flex flex-wrap gap-2">
+        <PendingLink href="/marketplace" className="inline-flex min-h-[44px] items-center rounded-full px-3 text-sm font-extrabold text-ice-deep transition hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-ice/10">
+          ← {t.mpBackToMarketplace}
+        </PendingLink>
+        <PendingLink href="/studio" className="inline-flex min-h-[44px] items-center rounded-full px-3 text-sm font-extrabold text-ice-deep transition hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-ice/10">
+          {t.studioBackToStudio}
+        </PendingLink>
+      </nav>
 
       <section className="mt-4 relative overflow-hidden rounded-3xl bg-white ring-1 ring-ice-deep/15 dark:bg-graphite dark:ring-white/10 p-6 text-ink dark:text-white shadow-lift sm:p-8">
         <div className="flex flex-wrap items-center gap-2">
@@ -216,7 +227,7 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
           <StatusBadge label={schemeLabel(t, job.scheme)} tone="ice" />
           <StatusBadge label={jobStatusLabel(t, job.status)} tone={jobStatusTone(job.status)} />
         </div>
-        <h1 className="mt-3 font-display text-[32px] font-extrabold leading-[1.1] tracking-tight text-balance sm:text-5xl">
+        <h1 className="mt-3 break-words font-display text-[32px] font-extrabold leading-[1.1] tracking-tight text-balance sm:text-5xl">
           <Link href={`/novel/${job.novel.slug}`} className="hover:text-ice-deep dark:hover:text-ice-bright">
             {job.novel.title}
           </Link>
@@ -259,8 +270,8 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
             <h2 className="font-display text-[22px] font-bold tracking-tight text-navy dark:text-white">{t.mpYourBid}</h2>
             <StatusBadge label={bidStatusLabel(t, ownBid.status)} tone={bidStatusTone(ownBid.status)} />
           </div>
-          {termsText(t, ownBid) && (
-            <p className="mt-2 font-semibold text-ice-deep dark:text-ice-bright">{termsText(t, ownBid)}</p>
+          {termsText(t, ownBid, lang) && (
+            <p className="mt-2 font-semibold text-ice-deep dark:text-ice-bright">{termsText(t, ownBid, lang)}</p>
           )}
           {ownBid.message && <p className="mt-2 whitespace-pre-wrap text-ink/85 dark:text-white/85">{ownBid.message}</p>}
         </section>
@@ -387,8 +398,8 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
                       {relativeTime(bid.createdAt, lang)}
                     </span>
                   </div>
-                  {termsText(t, bid) && (
-                    <p className="mt-1 font-semibold text-ice-deep dark:text-ice-bright">{termsText(t, bid)}</p>
+                  {termsText(t, bid, lang) && (
+                    <p className="mt-1 font-semibold text-ice-deep dark:text-ice-bright">{termsText(t, bid, lang)}</p>
                   )}
                   {bid.message && (
                     <p className="mt-2 whitespace-pre-wrap text-ink/85 dark:text-white/85">{bid.message}</p>

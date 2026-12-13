@@ -77,9 +77,7 @@ import {
   type ComfortStrings,
 } from "@/lib/comfortSettings";
 import {
-  clampResumePosition,
   parsePinSelection,
-  parseResumePosition,
   pinStorageKey,
   resumeStorageKey,
   sameResumePosition,
@@ -99,6 +97,7 @@ import {
 import { autoPairDecision } from "@/lib/autoPair";
 import { createEditorHistory } from "@/lib/editorHistory";
 import { isMenuNavKey, nextMenuIndex } from "@/lib/menuNav";
+import { placeMenu, sortCommandsByGroup } from "@/lib/menuPlacement";
 import {
   isManualScrollUp,
   isWritingPosition,
@@ -200,7 +199,6 @@ import {
   longestLineLength,
   splitLongParagraphs,
   stripChapterTitlePrefix,
-  stripMarkup,
   type BlockKind,
 } from "@/lib/formatChapter";
 import { useI18n, type Dict } from "@/lib/i18n";
@@ -289,6 +287,7 @@ interface MenuState {
   query: string;
   x: number;
   y: number;
+  maxHeight: number;
   index: number;
   node: Text;
   start: number;
@@ -363,6 +362,15 @@ function toLocalInputValue(iso: string | null): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
+/** Visible viewport (mobile keyboard shrinks visualViewport). */
+function viewportSize(): { width: number; height: number } {
+  const vv = window.visualViewport;
+  return {
+    width: vv?.width ?? window.innerWidth,
+    height: vv?.height ?? window.innerHeight,
+  };
+}
+
 function RailIcon({ path }: { path: ReactNode }) {
   return (
     <svg
@@ -382,10 +390,12 @@ function RailIcon({ path }: { path: ReactNode }) {
 
 /** One cycling alignment icon: bars show the current mode. */
 function AlignIcon({ align }: { align: TextAlign }) {
+  // Every row differs per mode so the glyph visibly changes on each
+  // click (audit: justify->left looked unchanged at rail size).
   const rows: Record<TextAlign, [number, number][]> = {
-    left: [[3, 18], [3, 12], [3, 18], [3, 12]],
-    center: [[3, 18], [6, 12], [3, 18], [6, 12]],
-    right: [[3, 18], [9, 12], [3, 18], [9, 12]],
+    left: [[3, 18], [3, 10], [3, 14], [3, 8]],
+    center: [[5, 14], [7, 10], [6, 12], [8, 8]],
+    right: [[3, 18], [11, 10], [7, 14], [13, 8]],
     justify: [[3, 18], [3, 18], [3, 18], [3, 18]],
   };
   return (
@@ -837,6 +847,13 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   // Outline/structure pages edit a structured form, not free text.
   const [structuredDoc, setStructuredDoc] = useState<StructuredDoc | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  // Picker opened over an existing page (drawer "+ Tambah") vs on the
+  // blank /new page: Batal/Esc returns to the editor in the first
+  // case instead of navigating away or looping.
+  const [pickerOverlay, setPickerOverlay] = useState(false);
+  // Navigation feedback: label of the page being opened (save +
+  // route change), shown as a top progress bar until load finishes.
+  const [navPending, setNavPending] = useState<string | null>(null);
   const [pickerBusy, setPickerBusy] = useState(false);
   const [pickerError, setPickerError] = useState<string | null>(null);
   const [wizardOpen, setWizardOpen] = useState(false);
@@ -884,6 +901,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     hadSpace: boolean;
     x: number;
     y: number;
+    maxHeight: number;
   } | null>(null);
   const dialogueDismissedRef = useRef<string | null>(null);
   const [tokenPopover, setTokenPopover] = useState<{
@@ -965,6 +983,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     end: number;
     x: number;
     y: number;
+    maxHeight: number;
   } | null>(null);
   const [synonymPopup, setSynonymPopup] = useState<{
     word: string;
@@ -980,7 +999,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   const scrollRef = useRef<HTMLElement>(null);
   // Always-on typewriter centering, smart-paused during manual
   // review (lib/typewriterPause.ts). No toggle UI.
-  const typewriterPausedRef = useRef(false);
+  // Paused on open (editor starts at the title, scroll top) until
+  // the author actually types / returns to the writing position.
+  const typewriterPausedRef = useRef(true);
   const lastScrollTopRef = useRef(0);
   const programmaticScrollAtRef = useRef(0);
   const touchStartYRef = useRef<number | null>(null);
@@ -997,6 +1018,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   // Picker chose Tokoh: after the entry saves, leave the blank
   // page for the latest chapter (or reopen the picker if none).
   const pickerBibleReturnRef = useRef(false);
+  // "+ Tambah" -> Bab from an existing page navigates to /new; this
+  // tells load() the choice is already made (no picker loop).
+  const pendingNewChapterRef = useRef(false);
   const dirtyRef = useRef(false);
   const autosaveTimerRef = useRef<number | null>(null);
   const backupTimerRef = useRef<number | null>(null);
@@ -1023,7 +1047,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   const lastResumeRef = useRef<{ key: string; position: ResumePosition } | null>(
     null,
   );
-  const resumedKeyRef = useRef<string | null>(null);
   const chapterIdRef = useRef<string | null>(null);
   const baseUpdatedAtRef = useRef<string | null>(null);
   const conflictRef = useRef(false);
@@ -1175,6 +1198,13 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
 
   const load = useCallback(async () => {
     setLoadState("loading");
+    // Modal open-state is never persisted: a reload/navigation always
+    // starts with publish/wizard/picker closed (picker reopens below
+    // only for a genuinely blank page).
+    setShowPublish(false);
+    setWizardOpen(false);
+    setPickerOverlay(false);
+    typewriterPausedRef.current = true;
     setMenu(null);
     setTokenPopover(null);
     setRestoreBackup(null);
@@ -1243,10 +1273,13 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     let loadedSettings = DEFAULT_SETTINGS;
     let loadedNumber: number;
     let loadedPageKind: PageKind = isNew
-      ? "blank"
+      ? pendingNewChapterRef.current
+        ? "chapter"
+        : "blank"
       : docId !== null
         ? "document"
         : "chapter";
+    pendingNewChapterRef.current = false;
     let loadedDocumentKind: DocumentKind = "notes";
     if (docId !== null) {
       if (documentRes.status !== "fulfilled" || !documentRes.value) {
@@ -1350,10 +1383,58 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     setIsEmpty(body.trim().length === 0);
     setLongParagraph(longestLineLength(body) > MAX_PARAGRAPH_CHARS);
 
+    // Open at the title: scroll top, typewriter paused until typing
+    // (resume-position restore used to open mid-chapter, past the
+    // title and the restore banner).
+    const scrollTopOnOpen = () => {
+      requestAnimationFrame(() => {
+        if (scrollRef.current) scrollRef.current.scrollTop = 0;
+        lastScrollTopRef.current = 0;
+      });
+    };
     // Local backup differing from the server copy = unsaved work.
     // (Chapters only; documents autosave straight to the server.)
-    if (loadedPageKind !== "chapter") {
+    if (loadedPageKind === "document") {
       setLoadState("ready");
+      setNavPending(null);
+      scrollTopOnOpen();
+      return;
+    }
+    if (loadedPageKind === "blank") {
+      // Unsaved NEW chapter backup ("new" key): offer restore
+      // instead of the type picker — previously this branch returned
+      // early and the backup was never offered (P0-1).
+      try {
+        const rawNew = localStorage.getItem(backupKeyFor(null));
+        const legacyNew = rawNew ? (JSON.parse(rawNew) as LocalBackup) : null;
+        const draftNew = loadDraftBackup(slug, "new");
+        const candidate: LocalBackup | null =
+          legacyNew && (legacyNew.body.trim() || legacyNew.title.trim())
+            ? legacyNew
+            : draftNew && (draftNew.body.trim() || draftNew.title.trim())
+              ? {
+                  label: loadedLabel,
+                  number: loadedNumber,
+                  title: draftNew.title,
+                  body: draftNew.body,
+                  settings: loadedSettings,
+                  savedAt: draftNew.savedAt,
+                }
+              : null;
+        if (candidate) {
+          setPageKind("chapter");
+          pageKindRef.current = "chapter";
+          snapshotRef.current = { ...snapshotRef.current, pageKind: "chapter" };
+          setPickerOpen(false);
+          setDraftDecision("restore-local");
+          setRestoreBackup(candidate);
+        }
+      } catch {
+        // Corrupt backup: picker opens as usual.
+      }
+      setLoadState("ready");
+      setNavPending(null);
+      scrollTopOnOpen();
       return;
     }
     try {
@@ -1405,6 +1486,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       // Corrupt backup: ignore it.
     }
     setLoadState("ready");
+    setNavPending(null);
+    scrollTopOnOpen();
   }, [backupKeyFor, chapterParam, slug]);
 
   useEffect(() => {
@@ -1677,11 +1760,22 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       const rawBody = serializeBody();
       const bodyToSave = splitLongParagraphs(rawBody);
       const currentNumber = chapterNumberRef.current;
-      if (currentNumber === null && stripMarkup(rawBody.split("\n")[0] ?? "") === "" && countWords(rawBody) === 0) {
-        // No draft row yet and nothing written: wait for real content.
+      if (
+        currentNumber === null &&
+        countWords(rawBody) === 0 &&
+        !hasRealTitle
+      ) {
+        // No draft row yet and literally nothing written (no title,
+        // no body): nothing to save — settle back to idle instead of
+        // sitting in "Belum tersimpan" forever. A title alone DOES
+        // autosave (creates the draft), so work is never stranded.
         if (opts?.manual || opts?.publish) {
           setSaveError(t.wrNeedBody);
           setSaveStatus("error");
+        } else {
+          dirtyRef.current = false;
+          setSaveStatus("idle");
+          setSaveError(null);
         }
         return false;
       }
@@ -2512,18 +2606,54 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       }
       if (target === "new" && pageKindRef.current === "blank") {
         setSidebarOpen(false);
+        setPickerOverlay(false);
         setPickerOpen(true);
         return;
       }
+      if (target === "new" && chapterParam === "new") {
+        // Already on /new (unsaved chapter): pushing the same route
+        // is a no-op and the picker never appeared (P0-4). Open the
+        // type picker as an overlay over the current draft instead.
+        setSidebarOpen(false);
+        setPickerOverlay(true);
+        setPickerError(null);
+        setPickerOpen(true);
+        return;
+      }
+      setNavPending(
+        target === "new"
+          ? t.wrNewPageTitle
+          : typeof target === "number"
+            ? `${label} ${target}`
+            : t.wrDocuments,
+      );
       if (dirtyRef.current) {
         const ok = await saveNow({ manual: true });
-        if (!ok) return; // Stay; error banner explains why.
+        if (!ok) {
+          // Stay, but say why visibly (drawer notice + save status)
+          // instead of "+ Tambah"/chapter click doing nothing.
+          setNavPending(null);
+          setToolsNotice(t.wrSaveError);
+          return;
+        }
       }
       setSidebarOpen(false);
       router.push(`/studio/write/${slug}/${target}`);
     },
-    [router, saveNow, slug],
+    [chapterParam, label, router, saveNow, slug, t],
   );
+
+  // Drawer "+ Tambah": open the page-type popup immediately as an
+  // overlay (Bab/Outline/Struktur Konflik/Catatan/Tokoh). It must
+  // not depend on navigating to /new first — that navigation is a
+  // no-op when already there and silently blocked when a dirty save
+  // failed, which read as "button does nothing" (P0-4).
+  const openNewPagePicker = useCallback(() => {
+    setSidebarOpen(false);
+    setPickerError(null);
+    setPickerOverlay(pageKindRef.current !== "blank");
+    setPickerOpen(true);
+  }, []);
 
   const goToChapter = useCallback(
     (target: number | "new") => goToPage(target),
@@ -2535,15 +2665,20 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   const goToNovel = useCallback(
     async (novel: StudioNovel) => {
       if (novel.slug === slug) return;
+      setNavPending(novel.title);
       if (dirtyRef.current) {
         const ok = await saveNow({ manual: true });
-        if (!ok) return;
+        if (!ok) {
+          setNavPending(null);
+          setToolsNotice(t.wrSaveError);
+          return;
+        }
       }
       router.push(
         `/studio/write/${novel.slug}/${novel.latestChapterNumber ?? "new"}`,
       );
     },
-    [router, saveNow, slug],
+    [router, saveNow, slug, t],
   );
 
   // "+ Tambah": immediately a new blank page; the popup asks what it
@@ -2553,9 +2688,33 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     async (choice: "chapter" | DocumentKind | "character") => {
       if (pickerBusy) return;
       if (choice === "chapter") {
+        if (pickerOverlay && chapterParam !== "new") {
+          // From an existing chapter/document: save, then open the
+          // blank chapter page with the choice already made.
+          setPickerBusy(true);
+          setPickerError(null);
+          try {
+            if (dirtyRef.current) {
+              const ok = await saveNow({ manual: true });
+              if (!ok) {
+                setPickerError(t.wrSaveError);
+                return;
+              }
+            }
+            pendingNewChapterRef.current = true;
+            setPickerOpen(false);
+            setPickerOverlay(false);
+            setNavPending(t.wrNewPageTitle);
+            router.push(`/studio/write/${slug}/new`);
+          } finally {
+            setPickerBusy(false);
+          }
+          return;
+        }
         setStructuredDoc(null);
         structuredDocRef.current = null;
         setPickerOpen(false);
+        setPickerOverlay(false);
         setPageKind("chapter");
         pageKindRef.current = "chapter";
         window.setTimeout(() => titleInputRef.current?.focus(), 50);
@@ -2569,10 +2728,20 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         return;
       }
       if (choice === "character") {
-        pickerBibleReturnRef.current = true;
+        // Blank-page origin returns after saving; overlay origin
+        // simply stays in the editor.
+        pickerBibleReturnRef.current = !pickerOverlay;
         setPickerOpen(false);
+        setPickerOverlay(false);
         openBibleForm({ kind: choice });
         return;
+      }
+      if (pickerOverlay && dirtyRef.current) {
+        const ok = await saveNow({ manual: true });
+        if (!ok) {
+          setPickerError(t.wrSaveError);
+          return;
+        }
       }
       setPickerBusy(true);
       setPickerError(null);
@@ -2606,6 +2775,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         documentKindRef.current = doc.kind;
         setTitle(doc.title);
         setPickerOpen(false);
+        setPickerOverlay(false);
         loadedKeyRef.current = `${slug}/doc-${doc.id}`;
         router.replace(`/studio/write/${slug}/doc-${doc.id}`);
         window.setTimeout(() => titleInputRef.current?.focus(), 50);
@@ -2615,7 +2785,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         setPickerBusy(false);
       }
     },
-    [openBibleForm, pickerBusy, router, slug, t],
+    [chapterParam, openBibleForm, pickerBusy, pickerOverlay, router, saveNow, slug, t],
   );
 
   // Sources for outline auto-fill: novel metadata + Tokoh/Kata +
@@ -2727,6 +2897,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           setStructuredDoc(merged);
           structuredDocRef.current = merged;
           setWizardOpen(false);
+          setPickerOverlay(false);
           markDirty();
           return;
         }
@@ -2749,6 +2920,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         documentKindRef.current = "outline";
         setTitle(doc.title);
         setWizardOpen(false);
+        setPickerOverlay(false);
         loadedKeyRef.current = `${slug}/doc-${doc.id}`;
         router.replace(`/studio/write/${slug}/doc-${doc.id}`);
       } catch {
@@ -2802,6 +2974,11 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
 
   const cancelNewPage = useCallback(() => {
     setPickerOpen(false);
+    if (pickerOverlay) {
+      // Opened over an existing page: Batal returns to the editor.
+      setPickerOverlay(false);
+      return;
+    }
     if (chapters.length > 0) {
       const latest = [...chapters].sort((a, b) => b.number - a.number)[0];
       void goToPage(latest.number);
@@ -2810,7 +2987,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       setPageKind("chapter");
       pageKindRef.current = "chapter";
     }
-  }, [chapters, goToPage]);
+  }, [chapters, goToPage, pickerOverlay]);
 
   const removeCurrentDocument = useCallback(async () => {
     const id = documentIdRef.current;
@@ -3007,52 +3184,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     };
   }, [saveResumeNow]);
 
-  useEffect(() => {
-    if (loadState !== "ready") return;
-    const pageKey =
-      pageKind === "chapter" && chapterNumber !== null
-        ? String(chapterNumber)
-        : pageKind === "document" && documentId
-          ? `doc-${documentId}`
-          : null;
-    if (!pageKey) return;
-    const key = resumeStorageKey(userId, slug, pageKey);
-    if (resumedKeyRef.current === key) return;
-    resumedKeyRef.current = key;
-    let position: ResumePosition | null = null;
-    try {
-      position = parseResumePosition(localStorage.getItem(key));
-    } catch {
-      position = null;
-    }
-    if (!position) return;
-    lastResumeRef.current = { key, position };
-    const saved = position;
-    const raf = requestAnimationFrame(() => {
-      const scroller = scrollRef.current;
-      if (scroller) scroller.scrollTop = saved.scrollTop;
-      const editor = editorRef.current;
-      if (saved.hasCaret && editor && editor.children.length > 0) {
-        const clamped = clampResumePosition(
-          saved,
-          editor.children.length,
-          (i) => (editor.children[i]?.textContent ?? "").length,
-        );
-        if (clamped) {
-          const block = editor.children[clamped.blockIndex] as HTMLElement;
-          activeBlockRef.current = clamped.blockIndex;
-          setActiveBlockIndex(clamped.blockIndex);
-          placeCaret(block, clamped.caretOffset);
-          // Touch devices: caret is placed but don't pop the
-          // keyboard open just for opening the chapter.
-          if (!window.matchMedia("(pointer: fine)").matches) editor.blur();
-          // Focusing must not steal the restored scroll position.
-          if (scroller) scroller.scrollTop = saved.scrollTop;
-        }
-      }
-    });
-    return () => cancelAnimationFrame(raf);
-  }, [chapterNumber, documentId, loadState, pageKind, placeCaret, slug, userId]);
+  // NOTE: no resume scroll/caret restore on open — the editor opens
+  // at the title (scroll top) with typewriter paused until typing.
+  // Resume positions are still recorded above for last-read use.
 
   // Bring the caret back into the editor before any toolbar command.
   // Block commands used to silently no-op when the selection was
@@ -3118,6 +3252,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       next.dataset.kind = kind;
       if (kind !== "divider" && block.dataset.align) {
         next.dataset.align = block.dataset.align;
+        next.style.textAlign = block.dataset.align;
       }
       if (kind === "divider") {
         next.className = "nv-divider";
@@ -3183,7 +3318,14 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             range.intersectsNode(child),
         )
       : [];
-    const fallback = ensureBlock();
+    // Fallback target is the ACTIVE block, not the last block:
+    // aligning a paragraph the author is not looking at read as
+    // "label changes, paragraph doesn't move".
+    const active = editor.children[activeBlockRef.current];
+    const fallback =
+      active instanceof HTMLElement && active.dataset.kind !== "divider"
+        ? active
+        : ensureBlock();
     const targets = selected.length > 0 ? selected : fallback ? [fallback] : [];
     const first = targets.find((b) => b.dataset.kind !== "divider");
     if (!first) return;
@@ -3194,8 +3336,12 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     for (const block of targets) {
       if (block.dataset.kind === "divider") continue;
       block.dataset.align = next;
+      // Inline style as well as data-align: guarantees the paragraph
+      // visibly moves even if a stylesheet rule loses specificity;
+      // the serializer persists from data-align.
+      block.style.textAlign = next;
     }
-    setMarks((prev) => ({ ...prev, align: next }));
+    setMarks((prev) => ({ ...prev, align: next, kind: (first.dataset.kind as BlockKind) || prev.kind }));
     markDirty();
   }, [ensureBlock, markDirty, restoreSelection]);
 
@@ -3445,7 +3591,11 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   const menuCommands = useMemo((): SymbolCommand[] => {
     if (!menu || menu.kind === "mention") return [];
     if (menu.kind === "slash") {
-      return filterCommands([...SLASH_COMMANDS, ...extraSlashCommands], menu.query);
+      // Sorted by group: appended extra commands used to interleave
+      // groups and repeat category headings.
+      return sortCommandsByGroup(
+        filterCommands([...SLASH_COMMANDS, ...extraSlashCommands], menu.query),
+      );
     }
     if (menu.kind === "format") return filterCommands(FORMAT_COMMANDS, menu.query);
     return filterCommands(tildeCommands(dialogueTags(lang)), menu.query);
@@ -3462,7 +3612,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     const exact = bibleEntries.some(
       (entry) => entry.name.toLowerCase() === q && q.length > 0,
     );
-    if (menu.query.trim() && !exact) {
+    if (!exact) {
+      // Also when query is empty / no entries yet: @ must offer
+      // creating a Tokoh instead of a dead "no results" state.
       matches.push(
         { type: "create", name: menu.query.trim(), kind: "character" },
         { type: "create", name: menu.query.trim(), kind: "term" },
@@ -3520,14 +3672,14 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       if (rect.width === 0 && rect.height === 0 && node.parentElement) {
         rect = node.parentElement.getBoundingClientRect();
       }
-      const x = Math.max(8, Math.min(rect.left, window.innerWidth - 328));
-      const below = rect.bottom + 6;
-      const y = below > window.innerHeight - 300 ? Math.max(8, rect.top - 290) : below;
+      const vp = viewportSize();
+      const placed = placeMenu(rect, vp.width, vp.height, 320, 340);
       setMenu((prev) => ({
         kind,
         query,
-        x,
-        y,
+        x: placed.x,
+        y: placed.y,
+        maxHeight: placed.maxHeight,
         index:
           prev && prev.kind === kind && prev.query === query
             ? Math.min(prev.index, 20)
@@ -4434,7 +4586,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   );
 
   const dialogueOptions = dialogueMenu
-    ? filterDialogueTags(lang, dialogueMenu.query).slice(0, 8)
+    ? filterDialogueTags(lang, dialogueMenu.query).slice(0, 6)
     : [];
 
   const detectDialogue = useCallback(() => {
@@ -4467,9 +4619,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     if (rect.width === 0 && rect.height === 0 && node.parentElement) {
       rect = node.parentElement.getBoundingClientRect();
     }
-    const x = Math.max(8, Math.min(rect.left, window.innerWidth - 248));
-    const below = rect.bottom + 6;
-    const y = below > window.innerHeight - 300 ? Math.max(8, rect.top - 290) : below;
+    const vp = viewportSize();
+    const placed = placeMenu(rect, vp.width, vp.height, 260, 300);
     setDialogueMenu((prev) => ({
       stage: ctx.stage,
       query: ctx.query,
@@ -4478,8 +4629,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       node,
       replaceStart: ctx.replaceStart,
       hadSpace: /\s$/.test(before.slice(0, ctx.replaceStart)) || ctx.query.length > 0,
-      x,
-      y,
+      x: placed.x,
+      y: placed.y,
+      maxHeight: placed.maxHeight,
     }));
   }, [lang]);
 
@@ -4850,11 +5002,11 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       node,
       start: caret - prefix.length,
       end: caret,
-      x: Math.max(8, Math.min(rect.left, window.innerWidth - 288)),
-      y:
-        rect.bottom + 6 > window.innerHeight - 260
-          ? Math.max(8, rect.top - 250)
-          : rect.bottom + 6,
+      ...(() => {
+        const vp = viewportSize();
+        const placed = placeMenu(rect, vp.width, vp.height, 280, 280);
+        return { x: placed.x, y: placed.y, maxHeight: placed.maxHeight };
+      })(),
     }));
   }, [currentBlock]);
 
@@ -5405,6 +5557,11 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         setQuickJumpOpen(true);
         return;
       }
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        setRightPanel("findReplace");
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "f") {
         e.preventDefault();
         setFocusMode((prev) => !prev);
@@ -5421,7 +5578,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         return;
       }
       if (e.key === "Escape") {
-        if (quickJumpOpen) setQuickJumpOpen(false);
+        if (pickerOpen) cancelNewPage();
+        else if (quickJumpOpen) setQuickJumpOpen(false);
         else if (pinPickerOpen) setPinPickerOpen(false);
         else if (menu) setMenu(null);
         else if (tokenPopover) setTokenPopover(null);
@@ -5435,8 +5593,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [
+    cancelNewPage,
     focusMode,
     menu,
+    pickerOpen,
     pinPickerOpen,
     pinnedMobileOpen,
     preview,
@@ -5550,7 +5710,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               }),
             )
           : saveStatus === "error"
-            ? (saveError ?? t.wrSaveError)
+            ? s2("saveFailedShort", "Gagal menyimpan", "Save failed")
             : "";
   const targetPercent =
     settings.wordTarget > 0
@@ -5565,6 +5725,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     content: ReactNode,
     onClick: () => void,
     active = false,
+    disabled = false,
   ) => (
     <button
       key={labelText}
@@ -5572,12 +5733,13 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       title={labelText}
       aria-label={labelText}
       aria-pressed={active}
+      disabled={disabled}
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
-      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[15px] transition duration-150 active:scale-95 [@media(max-height:760px)]:h-8 [@media(max-height:760px)]:w-8 max-sm:h-10 max-sm:w-10 ${
-        active
+      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[16px] transition duration-150 active:scale-95 disabled:cursor-not-allowed disabled:opacity-30 disabled:saturate-0 [@media(max-height:760px)]:h-8 [@media(max-height:760px)]:w-8 [@media(max-height:640px)]:h-[30px] [@media(max-height:640px)]:w-[30px] max-sm:h-10 max-sm:w-10 ${
+        active && !disabled
           ? "bg-ice-soft font-extrabold text-ice-deep dark:bg-ice/20 dark:text-ice-bright"
-          : "text-ink/70 hover:bg-ice-soft/70 hover:text-ice-deep dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+          : "text-ink/80 hover:bg-ice-soft/70 hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-ice-bright"
       }`}
     >
       {content}
@@ -6166,6 +6328,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   onChange={(e) => {
                     const next = myNovels.find((n) => n.slug === e.target.value);
                     if (next) {
+                      setNavPending(next.title);
                       router.push(
                         `/studio/write/${next.slug}/${next.latestChapterNumber ?? "new"}`,
                       );
@@ -6207,7 +6370,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           <span
             role="status"
             aria-live="polite"
-            className={`inline-flex min-h-[32px] shrink-0 items-center rounded-full px-3 text-xs font-bold max-[560px]:hidden ${
+            title={saveStatus === "error" ? (saveError ?? t.wrSaveError) : saveStatusText}
+            className={`inline-flex min-h-[32px] max-w-[180px] shrink items-center gap-1.5 truncate rounded-full px-3 text-xs font-bold max-[560px]:max-w-[128px] max-[560px]:px-2 max-[420px]:max-w-[104px] ${
               saveStatus === "error"
                 ? "bg-red-50 text-red-700 ring-1 ring-red-300 dark:bg-red-500/10 dark:text-red-300 dark:ring-red-400/40"
                 : saveStatus === "dirty" || saveStatus === "saving"
@@ -6215,15 +6379,26 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   : "text-ink/60 ring-1 ring-ice-deep/15 dark:text-white/60 dark:ring-white/15"
             }`}
           >
-            {saveStatusText ||
-              (lang === "id" ? "Tersimpan otomatis" : "Autosave on")}
+            <span className="truncate">
+              {saveStatusText ||
+                (lang === "id" ? "Tersimpan otomatis" : "Autosave on")}
+            </span>
+            {saveStatus === "error" && (
+              <button
+                type="button"
+                onClick={() => void saveNow({ manual: true })}
+                className="shrink-0 rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-extrabold text-white transition hover:bg-red-500 active:scale-95"
+              >
+                {t.retry}
+              </button>
+            )}
           </span>
-          <span className="hidden shrink-0 text-xs font-semibold text-ink/60 dark:text-white/60 xl:inline">
+          <span className="hidden shrink-0 text-xs font-semibold text-ink/60 dark:text-white/60 min-[1180px]:inline">
             {wordCount.toLocaleString(lang === "id" ? "id-ID" : "en-US")} {t.words} ·{" "}
             {t.wrReadMinutes.replace("{count}", String(readMinutes))}
           </span>
           {pageKind === "chapter" && settings.wordTarget > 0 && (
-            <span className="hidden shrink-0 items-center gap-2 text-xs font-semibold text-ink/60 dark:text-white/60 lg:flex">
+            <span className="hidden shrink-0 items-center gap-2 text-xs font-semibold text-ink/60 dark:text-white/60 min-[1180px]:flex">
               <span>
                 {t.wrTargetProgress
                   .replace("{count}", String(wordCount))
@@ -6257,7 +6432,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           <button
             type="button"
             onClick={openPreview}
-            className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-full border border-ice-deep/25 px-4 text-sm font-bold text-navy transition hover:border-ice hover:text-ice-deep active:scale-[0.98] dark:border-white/20 dark:text-white dark:hover:text-ice-bright max-[640px]:hidden"
+            className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-full border border-ice-deep/25 px-4 text-sm font-bold text-navy transition hover:border-ice hover:text-ice-deep active:scale-[0.98] dark:border-white/20 dark:text-white dark:hover:text-ice-bright max-[860px]:hidden"
           >
             {t.wrPreview}
           </button>
@@ -6265,7 +6440,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             <button
               type="button"
               onClick={() => setRightPanel("settings")}
-              className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-full border border-ice-deep/25 px-4 text-sm font-bold text-navy transition hover:border-ice hover:text-ice-deep active:scale-[0.98] dark:border-white/20 dark:text-white dark:hover:text-ice-bright max-[640px]:hidden"
+              className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-full border border-ice-deep/25 px-4 text-sm font-bold text-navy transition hover:border-ice hover:text-ice-deep active:scale-[0.98] dark:border-white/20 dark:text-white dark:hover:text-ice-bright max-[860px]:hidden"
             >
               {t.wrSettings}
             </button>
@@ -6284,9 +6459,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               type="button"
               onClick={() => void openSuggestionMode()}
               title={s2("suggestionModeHint", "Saran editor per kalimat (stabilo)", "Per-sentence editor suggestions (highlights)")}
-              className="relative inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-full border border-ice-deep/25 px-4 text-sm font-bold text-navy transition hover:border-ice hover:text-ice-deep active:scale-[0.98] dark:border-white/20 dark:text-white dark:hover:text-ice-bright max-[640px]:hidden"
+              className="relative inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-full border border-ice-deep/25 px-4 text-sm font-bold text-navy transition hover:border-ice hover:text-ice-deep active:scale-[0.98] dark:border-white/20 dark:text-white dark:hover:text-ice-bright max-[860px]:hidden"
             >
-              <span aria-hidden="true" className="rounded-[3px] bg-[#fde047]/80 px-1 text-xs font-extrabold text-navy-deeper">Aa</span>
+              <span aria-hidden="true" className="rounded-[3px] bg-[#fde047]/80 px-1 text-xs font-extrabold text-navy-deeper">✎</span>
               {s2("suggestionMode", "Mode Saran", "Suggestions")}
               {pendingSuggestions !== null && pendingSuggestions > 0 && (
                 <span className="rounded-full bg-[#fde047] px-2 py-0.5 text-xs font-extrabold text-navy-deeper">
@@ -6311,12 +6486,24 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         </header>
       )}
 
+      {navPending && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="aks-fade-in z-40 flex shrink-0 items-center gap-2 border-b border-ice/30 bg-ice-soft px-4 py-1.5 text-[13px] font-extrabold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+        >
+          <span aria-hidden="true" className="aks-coin-pop inline-block h-2 w-2 rounded-full bg-ice-deep dark:bg-ice-bright" />
+          <span className="min-w-0 truncate">
+            {s2("navOpening", "Membuka {page}…", "Opening {page}…", { page: navPending })}
+          </span>
+        </div>
+      )}
       <div className="relative flex min-h-0 flex-1">
         {/* Left icon rail (bottom bar on small screens) */}
         {!focusMode && (
           <nav
             aria-label={t.wrShortcuts}
-            className="z-30 flex min-h-0 w-14 shrink-0 flex-col items-center gap-0.5 overflow-y-auto overflow-x-hidden overscroll-contain border-r border-ice-deep/15 bg-white px-1 py-2 [scroll-padding-block:0.5rem] dark:border-white/10 dark:bg-graphite max-sm:hidden"
+            className="z-30 flex min-h-0 w-14 shrink-0 flex-col items-center gap-0.5 overflow-y-auto overflow-x-hidden overscroll-contain border-r border-ice-deep/15 bg-white px-1 py-2 shadow-[inset_0_-14px_10px_-10px_rgba(3,105,161,0.35)] [scroll-padding-block:0.5rem] dark:border-white/10 dark:bg-graphite max-sm:hidden [@media(max-height:640px)]:gap-0 [@media(max-height:640px)]:py-1"
           >
             {railButton(`${t.wrBold} (\`tebal)`, <span className="font-extrabold">B</span>, () => exec("bold"), marks.bold)}
             {railButton(`${t.wrItalic} (\`miring)`, <span className="font-reader italic">I</span>, () => exec("italic"), marks.italic)}
@@ -6337,12 +6524,11 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             {railButton(t.wrBox, <RailIcon path={ICON.box} />, () => setBoxMenuOpen((open) => !open), boxMenuOpen)}
             {railButton(`${ALIGN_LABELS[marks.align][lang]} — ${lang === "id" ? "klik untuk ganti: kiri → tengah → kanan → rata kanan-kiri" : "click to cycle: left → center → right → justify"}`, <AlignIcon align={marks.align} />, cycleAlign, marks.align !== defaultAlignForKind(marks.kind))}
             {railDivider}
-            {railButton(`${t.wrUndo} (/urungkan)`, <RailIcon path={ICON.undo} />, () => exec("undo"), historyState.canUndo)}
-            {railButton(`${t.wrRedo} (/ulangi)`, <RailIcon path={ICON.redo} />, () => exec("redo"), historyState.canRedo)}
+            {railButton(`${t.wrUndo} (/urungkan)`, <RailIcon path={ICON.undo} />, () => exec("undo"), false, !historyState.canUndo)}
+            {railButton(`${t.wrRedo} (/ulangi)`, <RailIcon path={ICON.redo} />, () => exec("redo"), false, !historyState.canRedo)}
             <span aria-hidden="true" className="min-h-2 flex-1 max-sm:hidden" />
             {railButton(t.wrBible, <RailIcon path={ICON.bible} />, () => setRightPanel("bible"), rightPanel === "bible")}
             {railButton(cs.pinDocument, <RailIcon path={ICON.pin} />, () => setPinPickerOpen(true), pin !== null)}
-            {railButton(cs.comfort, <span className="font-display text-[13px] font-extrabold">Aa</span>, () => setRightPanel("comfort"), rightPanel === "comfort")}
             {railButton(`${cs.quickJump} (Ctrl+P)`, <RailIcon path={ICON.search} />, () => { setQuickJumpQuery(""); setQuickJumpIndex(0); setQuickJumpOpen(true); })}
             {railButton(`${t.wrFocus} (/fokus)`, <RailIcon path={ICON.focus} />, () => setFocusMode(true))}
             {railButton(`${t.wrShortcuts} (/bantuan)`, <span className="font-extrabold">?</span>, () => router.push("/panduan"))}
@@ -6354,15 +6540,15 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         {!focusMode && (
           <nav
             aria-label={t.wrMobileBarLabel}
-            className="fixed inset-x-0 bottom-0 z-30 flex items-stretch gap-1 border-t border-ice-deep/15 bg-white/95 px-2 pt-1.5 backdrop-blur [padding-bottom:calc(0.375rem+env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-graphite/95 sm:hidden"
+            className="fixed inset-x-0 bottom-0 z-30 flex items-stretch gap-1 overflow-x-auto overflow-y-hidden overscroll-contain border-t border-ice-deep/15 bg-white/95 px-2 pt-1.5 backdrop-blur [padding-bottom:calc(0.375rem+env(safe-area-inset-bottom))] [scrollbar-width:none] dark:border-white/10 dark:bg-graphite/95 sm:hidden [&>*]:shrink-0"
           >
             {/* Dialog is the most-used helper and ~ is buried in
                 phone keyboards — prominent tap button instead
                 (Maulana). Typing , at paragraph start works too. */}
             <button
               type="button"
-              aria-label={`${t.wrDialogButton} — ${t.wrSymbolCommaDesc}`}
-              title={`${t.wrDialogButton} — ${t.wrSymbolCommaDesc}`}
+              aria-label={`${t.wrDialogButton} — ${lang === "id" ? ", di awal paragraf" : ", at paragraph start"}`}
+              title={`${t.wrDialogButton} — ${lang === "id" ? ", di awal paragraf" : ", at paragraph start"}`}
               onMouseDown={(e) => e.preventDefault()}
               onClick={openDialogueHelper}
               className="flex min-h-[48px] flex-1 items-center justify-center gap-1 rounded-xl bg-ice px-2 text-sm font-extrabold text-navy-deeper shadow-accent transition active:scale-95"
@@ -6432,18 +6618,20 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             <button
               type="button"
               aria-label={t.wrUndo}
+              disabled={!historyState.canUndo}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => exec("undo")}
-              className="flex min-h-[48px] w-11 items-center justify-center rounded-xl text-ink/75 transition active:scale-95 dark:text-white/75"
+              className="flex min-h-[48px] w-11 items-center justify-center rounded-xl text-ink/75 transition active:scale-95 disabled:opacity-30 dark:text-white/75"
             >
               <RailIcon path={ICON.undo} />
             </button>
             <button
               type="button"
               aria-label={t.wrRedo}
+              disabled={!historyState.canRedo}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => exec("redo")}
-              className="flex min-h-[48px] w-11 items-center justify-center rounded-xl text-ink/75 transition active:scale-95 dark:text-white/75"
+              className="flex min-h-[48px] w-11 items-center justify-center rounded-xl text-ink/75 transition active:scale-95 disabled:opacity-30 dark:text-white/75"
             >
               <RailIcon path={ICON.redo} />
             </button>
@@ -6506,7 +6694,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         {/* Writing column */}
         <main
           ref={scrollRef}
-          className="min-w-0 flex-1 overflow-y-auto sm:pr-14"
+          className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto"
           onWheel={(e) => {
             if (e.deltaY < 0) setTypewriterPause("manualScrollUp");
           }}
@@ -6681,6 +6869,15 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 {wordCount.toLocaleString(lang === "id" ? "id-ID" : "en-US")} {t.words}
                 {settings.wordTarget > 0 &&
                   ` · ${t.wrTargetProgress.replace("{count}", String(wordCount)).replace("{target}", String(settings.wordTarget))}`}
+                {saveStatus === "error" && (
+                  <button
+                    type="button"
+                    onClick={() => void saveNow({ manual: true })}
+                    className="ml-2 rounded-full bg-red-600 px-2.5 py-1 text-[11px] font-extrabold text-white active:scale-95"
+                  >
+                    {t.retry}
+                  </button>
+                )}
               </p>
             </div>
             )}
@@ -6688,7 +6885,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             {conflict && (
               <div
                 role="alert"
-                className="aks-fade-in mt-6 rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800 dark:border-red-400/40 dark:bg-red-500/10 dark:text-red-200"
+                className="aks-fade-in sticky top-3 z-20 mt-6 rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800 shadow-card dark:border-red-400/40 dark:bg-red-500/10 dark:text-red-200"
               >
                 <p>
                   {s2(
@@ -6731,10 +6928,26 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               </p>
             )}
 
+            {saveStatus === "error" && saveError && !conflict && (
+              <div
+                role="alert"
+                className="aks-fade-in sticky top-3 z-20 mt-6 flex flex-wrap items-center gap-3 rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800 shadow-card dark:border-red-400/40 dark:bg-red-500/10 dark:text-red-200"
+              >
+                <span className="min-w-0 flex-1">{saveError}</span>
+                <button
+                  type="button"
+                  onClick={() => void saveNow({ manual: true })}
+                  className="inline-flex min-h-[40px] items-center rounded-full bg-red-600 px-4 font-extrabold text-white transition hover:bg-red-500 active:scale-[0.98]"
+                >
+                  {t.retry}
+                </button>
+              </div>
+            )}
+
             {restoreBackup && (
               <div
                 role="status"
-                className="aks-fade-in mt-6 flex flex-wrap items-center gap-3 rounded-2xl border border-ice/40 bg-ice-soft px-4 py-3 text-sm font-semibold text-ice-deep dark:bg-ice/10 dark:text-ice-bright"
+                className="aks-fade-in sticky top-3 z-20 mt-6 flex flex-wrap items-center gap-3 rounded-2xl border border-ice/40 bg-ice-soft px-4 py-3 text-sm font-semibold text-ice-deep shadow-card dark:bg-ice/10 dark:text-ice-bright"
               >
                 <span className="min-w-0 flex-1">
                   {draftDecision === "conflict-both-changed"
@@ -6959,12 +7172,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             aria-hidden="true"
             className={`pointer-events-none absolute inset-y-0 right-0 z-10 bg-[#f2b544]/10 mix-blend-multiply transition-opacity duration-300 dark:bg-[#d97706]/15 ${
               focusMode ? "left-0" : "left-0 sm:left-14"
-            } ${pin && !focusMode ? "lg:right-[var(--split-w)]" : ""}`}
-            style={
-              pin && !focusMode
-                ? ({ "--split-w": `${comfort.splitWidthPx}px` } as React.CSSProperties)
-                : undefined
-            }
+            }`}
           />
         )}
 
@@ -6974,8 +7182,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         {pin && !focusMode && (
           <aside
             aria-label={`${cs.splitView}: ${pinnedTitle}`}
-            style={{ width: comfort.splitWidthPx }}
-            className="aks-fade-in relative z-20 hidden shrink-0 flex-col border-l border-ice-deep/15 bg-white dark:border-white/10 dark:bg-graphite lg:flex"
+            style={{ width: `min(${comfort.splitWidthPx}px, 92vw)` }}
+            className="aks-fade-in absolute inset-y-0 right-0 z-30 hidden flex-col border-l border-ice-deep/15 bg-white shadow-lift dark:border-white/10 dark:bg-graphite lg:flex"
           >
             <div
               role="separator"
@@ -6995,8 +7203,16 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   });
                 }
               }}
-              className="absolute inset-y-0 left-0 z-10 w-2 -translate-x-1/2 cursor-col-resize touch-none outline-none transition hover:bg-ice/30 focus-visible:bg-ice/40"
-            />
+              className="group absolute inset-y-0 left-0 z-10 w-3 -translate-x-1/2 cursor-col-resize touch-none outline-none transition hover:bg-ice/30 focus-visible:bg-ice/40"
+            >
+              {/* Visible grip so the resize handle is discoverable. */}
+              <span
+                aria-hidden="true"
+                className="absolute left-1/2 top-1/2 flex h-14 w-[6px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-ice-deep/35 transition group-hover:bg-ice-deep/70 group-focus-visible:bg-ice-deep dark:bg-ice/40 dark:group-hover:bg-ice"
+              >
+                <span className="h-6 w-[2px] rounded-full bg-white/90" />
+              </span>
+            </div>
             {pinnedHeader()}
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4">
               {pinnedContent}
@@ -7045,14 +7261,21 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
 
       {/* New-page type picker: "+ Tambah" opened a blank page, this
           popup asks what it becomes (Maulana, 2026-12-13). */}
-      {pickerOpen && pageKind === "blank" && (
+      {pickerOpen && (
         <div
           className="fixed inset-0 z-[70] flex items-end justify-center bg-navy-deeper/50 p-3 backdrop-blur-[2px] dark:bg-black/60 sm:items-center"
           role="dialog"
           aria-modal="true"
           aria-label={t.wrNewPageTitle}
+          onClick={() => {
+            if (!pickerBusy) cancelNewPage();
+          }}
         >
-          <div className="aks-fade-in max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-3xl border border-ice-deep/15 bg-white p-5 shadow-lift dark:border-white/10 dark:bg-graphite sm:p-6">
+          <div
+            className="aks-fade-in flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-3xl border border-ice-deep/15 bg-white shadow-lift dark:border-white/10 dark:bg-graphite"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5 pb-3 sm:p-6 sm:pb-3">
             <h2 className="font-display text-xl font-extrabold tracking-tight text-navy dark:text-white">
               {t.wrNewPageTitle}
             </h2>
@@ -7096,14 +7319,18 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 </li>
               ))}
             </ul>
-            <button
-              type="button"
-              disabled={pickerBusy}
-              onClick={cancelNewPage}
-              className="mt-4 inline-flex min-h-[44px] w-full items-center justify-center rounded-full px-4 text-sm font-extrabold text-ink/70 transition hover:bg-ice-soft hover:text-ice-deep disabled:opacity-60 dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright"
-            >
-              {t.wrNewPageCancel}
-            </button>
+            </div>
+            {/* Sticky footer: Batal always visible at 587px height. */}
+            <div className="shrink-0 border-t border-ice-deep/10 bg-white px-5 py-3 [padding-bottom:calc(0.75rem+env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-graphite sm:px-6">
+              <button
+                type="button"
+                disabled={pickerBusy}
+                onClick={cancelNewPage}
+                className="inline-flex min-h-[44px] w-full items-center justify-center rounded-full px-4 text-sm font-extrabold text-ink/70 ring-1 ring-ice-deep/20 transition hover:bg-ice-soft hover:text-ice-deep disabled:opacity-60 dark:text-white/70 dark:ring-white/20 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+              >
+                {t.wrNewPageCancel}
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -7120,7 +7347,14 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           onDirect={() => void directOutline()}
           onCancel={() => {
             setWizardOpen(false);
-            if (pageKind === "blank") setPickerOpen(true);
+            setPickerOverlay(false);
+            if (pageKind === "blank") {
+              // Batal returns to the editor (blank chapter draft),
+              // not back into the picker (loop).
+              setPageKind("chapter");
+              pageKindRef.current = "chapter";
+              window.setTimeout(() => titleInputRef.current?.focus(), 50);
+            }
           }}
         />
       )}
@@ -7174,6 +7408,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 onChange={(e) => {
                   const next = myNovels.find((n) => n.slug === e.target.value);
                   if (next) {
+                    setNavPending(next.title);
                     setSidebarOpen(false);
                     router.push(
                       `/studio/write/${next.slug}/${next.latestChapterNumber ?? "new"}`,
@@ -7195,14 +7430,14 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 becomes (Bab/Outline/Struktur/Catatan/Tokoh). */}
             <button
               type="button"
-              onClick={() => void goToPage("new")}
+              onClick={openNewPagePicker}
               className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-ice px-4 text-sm font-extrabold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98]"
             >
               <RailIcon path={ICON.plus} />
               {t.wrAddMenu}
             </button>
           </div>
-          <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-3 py-4 [scroll-padding-block:1rem]">
+          <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-3 pb-6 pt-4 [scroll-padding-block:1rem]">
             {pageKind === "chapter" && chapterNumber === null && (
               <>
                 <p className="px-2 pb-1 text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
@@ -7356,7 +7591,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 onClick={() => void openSuggestionMode()}
                 className="flex min-h-[44px] w-full items-center gap-2 rounded-xl px-3 text-left text-[15px] font-semibold text-ink/80 transition hover:bg-ice-soft/60 hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-ice-bright"
               >
-                <span aria-hidden="true" className="rounded-[3px] bg-[#fde047]/80 px-1 text-xs font-extrabold text-navy-deeper">Aa</span>
+                <span aria-hidden="true" className="rounded-[3px] bg-[#fde047]/80 px-1 text-xs font-extrabold text-navy-deeper">✎</span>
                 <span className="min-w-0 flex-1">{s2("suggestionMode", "Mode Saran", "Suggestions")}</span>
                 {pendingSuggestions !== null && pendingSuggestions > 0 && (
                   <span className="shrink-0 rounded-full bg-[#fde047] px-2 py-0.5 text-xs font-extrabold text-navy-deeper">
@@ -7458,7 +7693,11 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 <li key={item.label}>
                   <Link
                     href={item.href}
-                    className="flex min-h-[40px] items-center rounded-xl px-3 text-[15px] font-semibold text-ink/80 transition hover:bg-ice-soft/60 hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+                    onClick={() => {
+                      setNavPending(item.label);
+                      setSidebarOpen(false);
+                    }}
+                    className="flex min-h-[44px] items-center rounded-xl px-3 text-[15px] font-semibold text-ink/80 transition hover:bg-ice-soft/60 hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-ice-bright"
                   >
                     {item.label}
                   </Link>
@@ -7468,10 +7707,14 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           </div>
           <div className="shrink-0 border-t border-ice-deep/10 bg-white px-4 py-3 [padding-bottom:calc(0.75rem+env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-graphite">
             <Link
-              href="/"
+              href="/studio"
+              onClick={() => {
+                setNavPending(t.navStudio);
+                setSidebarOpen(false);
+              }}
               className="inline-flex min-h-[44px] items-center rounded-full px-2 text-sm font-extrabold text-ice-deep transition hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-ice/15"
             >
-              ← {t.navHome}
+              ← {t.navStudio}
             </Link>
           </div>
         </div>
@@ -7518,8 +7761,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           data-open={Boolean(rightPanel)}
           className="aks-drawer-panel-right absolute inset-y-0 right-0 flex h-dvh w-[380px] max-w-[92vw] flex-col overflow-hidden border-l border-ice-deep/15 bg-white text-ink shadow-lift dark:border-white/10 dark:bg-graphite dark:text-white"
         >
-          <div className="flex shrink-0 items-center justify-between px-5 pt-4">
-            <h2 className="font-display text-xl font-extrabold text-navy dark:text-white">
+          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-ice-deep/10 px-5 pb-2 pt-4 dark:border-white/10">
+            <h2 className="min-w-0 flex-1 truncate font-display text-xl font-extrabold text-navy dark:text-white">
               {rightPanel === "bible"
                 ? t.wrBible
                 : rightPanel === "comfort"
@@ -7551,7 +7794,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           </div>
 
           {rightPanel === "settings" && pageKind === "chapter" && (
-            <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5">
+            <div className="min-h-0 flex-1 space-y-6 overflow-x-hidden overflow-y-auto overscroll-contain px-5 py-5 [scroll-padding-block:1.25rem]">
               <fieldset>
                 <legend className={labelClass}>{t.wrAccess}</legend>
                 <div className="mt-2 grid grid-cols-2 gap-2">
@@ -7702,7 +7945,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           )}
 
           {rightPanel === "comfort" && (
-            <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5">
+            <div className="min-h-0 flex-1 space-y-6 overflow-x-hidden overflow-y-auto overscroll-contain px-5 py-5 [scroll-padding-block:1.25rem]">
               <p className="text-sm font-medium leading-relaxed text-ink/65 dark:text-white/65">
                 {cs.comfortHint}
               </p>
@@ -7897,7 +8140,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               {bibleForm ? (
                 <form
                   onSubmit={(e) => void submitBibleForm(e)}
-                  className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5"
+                  className="min-h-0 flex-1 space-y-5 overflow-x-hidden overflow-y-auto overscroll-contain px-5 py-5 [scroll-padding-block:1.25rem]"
                   noValidate
                 >
                   <button
@@ -8063,7 +8306,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                       </p>
                     )}
                   </div>
-                  <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+                  <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-5 py-4 [scroll-padding-block:1rem]">
                     {bibleEntries.length === 0 && !bibleError ? (
                       <StudioEmptyState
                         compact
@@ -8141,7 +8384,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           )}
 
           {rightPanel === "versions" && (
-            <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+            <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-4 py-4 [scroll-padding-block:1rem] [padding-bottom:calc(1rem+env(safe-area-inset-bottom))]">
               {versionsLoading ? (
                 <p role="status" className="text-sm font-semibold text-ink/60 dark:text-white/60">
                   {t.wrLoading}
@@ -8178,21 +8421,46 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           )}
 
           {rightPanel === "findReplace" && (
-            <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+            <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-4 py-4 [scroll-padding-block:1rem] [padding-bottom:calc(1rem+env(safe-area-inset-bottom))]">
               <p className="mb-3 text-[13px] font-medium leading-relaxed text-ink/60 dark:text-white/60">
                 {s2(
                   "findReplaceServerNote",
-                  "Penggantian berjalan di server untuk seluruh novel, selalu peka huruf besar/kecil (case-sensitive) dan mencocokkan potongan kata — dua opsi di bawah tidak mengubah perilaku server, hitungan pratinjau mengikuti server. Bab yang berubah disimpan sebagai versi dulu, jadi bisa dipulihkan.",
-                  "Replacement runs server-side across the whole novel, always case-sensitive and substring-based — the two options below do not change server behavior, and preview counts follow the server. Changed chapters are snapshotted first, so they can be restored.",
+                  "Seluruh novel, selalu peka huruf besar/kecil dan mencocokkan potongan kata. Bab yang sedang kamu buka dihitung dari isi editor saat ini (termasuk yang belum tersimpan) dan disimpan dulu sebelum penggantian. Bab yang berubah disimpan sebagai versi, jadi bisa dipulihkan.",
+                  "Whole novel, always case-sensitive and substring-based. The chapter you are editing is counted from its current editor content (including unsaved text) and saved first before replacing. Changed chapters are snapshotted, so they can be restored.",
                 )}
               </p>
               <FindReplacePanel
-                chapters={chapters.map((chapter) => ({
-                  id: chapter.id,
-                  label: `${chapter.chapterLabel} ${chapter.number}`,
-                  title: chapter.title,
-                  matchCount: frCounts[chapter.id] ?? 0,
-                }))}
+                embedded
+                chapters={[
+                  // Current chapter counted from the live (possibly
+                  // unsaved) editor body; a brand-new unsaved chapter
+                  // gets its own row even before it exists server-side.
+                  ...(pageKind === "chapter" && chapterNumber === null
+                    ? [
+                        {
+                          id: "current-unsaved",
+                          label: `${label} ${displayNumber}`,
+                          title: title.trim() || t.wrUntitled,
+                          body: serializeBody(),
+                        },
+                      ]
+                    : []),
+                  ...chapters.map((chapter) =>
+                    pageKind === "chapter" && chapter.number === chapterNumber
+                      ? {
+                          id: chapter.id,
+                          label: `${chapter.chapterLabel} ${chapter.number}`,
+                          title: title.trim() || chapter.title,
+                          body: serializeBody(),
+                        }
+                      : {
+                          id: chapter.id,
+                          label: `${chapter.chapterLabel} ${chapter.number}`,
+                          title: chapter.title,
+                          matchCount: frCounts[chapter.id] ?? 0,
+                        },
+                  ),
+                ]}
                 busy={frBusy}
                 onSearch={(query) => void searchFindReplace(query)}
                 onReplaceAll={(query, replacement) =>
@@ -8203,7 +8471,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           )}
 
           {rightPanel === "names" && (
-            <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+            <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-4 py-4 [scroll-padding-block:1rem] [padding-bottom:calc(1rem+env(safe-area-inset-bottom))]">
               <NameGeneratorPanel
                 excludeNames={bibleEntries
                   .filter((entry) => entry.kind === "character")
@@ -8219,7 +8487,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           )}
 
           {rightPanel === "sprint" && (
-            <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+            <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-4 py-4 [scroll-padding-block:1rem] [padding-bottom:calc(1rem+env(safe-area-inset-bottom))]">
               <SprintTimer
                 getWordCount={() => countWords(serializeBody())}
                 targetWords={settings.wordTarget > 0 ? settings.wordTarget : undefined}
@@ -8235,7 +8503,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           )}
 
           {rightPanel === "scene" && (
-            <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+            <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-4 py-4 [scroll-padding-block:1rem] [padding-bottom:calc(1rem+env(safe-area-inset-bottom))]">
               {pageKind === "chapter" && chapterNumber !== null ? (
                 <SceneGoalCard value={sceneGoal} onChange={updateSceneGoal} />
               ) : (
@@ -8254,7 +8522,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           )}
 
           {rightPanel === "insights" && (
-            <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+            <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-4 py-4 [scroll-padding-block:1rem] [padding-bottom:calc(1rem+env(safe-area-inset-bottom))]">
               {insightsLoading && !insights ? (
                 <p role="status" className="text-sm font-semibold text-ink/60 dark:text-white/60">
                   {t.wrLoading}
@@ -8292,7 +8560,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           )}
 
           {rightPanel === "comments" && (
-            <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+            <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-4 py-4 [scroll-padding-block:1rem] [padding-bottom:calc(1rem+env(safe-area-inset-bottom))]">
               <CommentsInbox
                 comments={inboxComments.map(toInboxItem)}
                 onReply={async (comment, text) => {
@@ -8355,9 +8623,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   ? t.wrSymbolTildeDesc
                   : t.wrSymbolSlashDesc
           }
-          className="aks-popover fixed z-[60] max-h-[280px] w-[320px] max-w-[calc(100vw-16px)] overflow-y-auto rounded-2xl bg-white p-1.5 shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15"
-          style={{ left: menu.x, top: menu.y }}
+          className="aks-popover fixed z-[60] flex w-[320px] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-2xl bg-white shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15"
+          style={{ left: menu.x, top: menu.y, maxHeight: menu.maxHeight }}
         >
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5">
           <div className="px-3 pb-1.5 pt-2">
             <p className="text-sm font-extrabold text-navy dark:text-white">
               {menu.kind === "mention"
@@ -8412,7 +8681,11 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                     </>
                   ) : (
                     <span className="text-sm font-bold">
-                      + {(option.kind === "character" ? t.wrBibleCreateCharacter : t.wrBibleCreateTerm).replace("{name}", option.name)}
+                      + {option.name
+                        ? (option.kind === "character" ? t.wrBibleCreateCharacter : t.wrBibleCreateTerm).replace("{name}", option.name)
+                        : option.kind === "character"
+                          ? s2("mentionCreateCharacter", "Buat Tokoh baru", "Create a new character")
+                          : s2("mentionCreateTerm", "Buat Kata/Istilah baru", "Create a new term")}
                     </span>
                   )}
                 </button>
@@ -8471,6 +8744,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 );
               })
             ))}
+          </div>
+          <p className="shrink-0 border-t border-ice-deep/10 px-3 py-2 text-[11px] font-bold text-ink/50 dark:border-white/10 dark:text-white/50">
+            ↑↓ {lang === "id" ? "pilih" : "select"} · Enter {lang === "id" ? "pakai" : "use"} · Esc {lang === "id" ? "tutup" : "close"}
+          </p>
         </div>
       )}
 
@@ -8480,8 +8757,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           data-editor-menu
           role="listbox"
           aria-label={s2("nameSuggestTitle", "Saran Tokoh", "Character suggestions")}
-          className="aks-popover fixed z-[60] max-h-[260px] w-[280px] max-w-[calc(100vw-16px)] overflow-y-auto rounded-2xl bg-white p-1.5 shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15"
-          style={{ left: nameSuggest.x, top: nameSuggest.y }}
+          className="aks-popover fixed z-[60] w-[280px] max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain rounded-2xl bg-white p-1.5 shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15"
+          style={{ left: nameSuggest.x, top: nameSuggest.y, maxHeight: nameSuggest.maxHeight }}
         >
           <p className="px-3 pb-1 pt-2 text-[11px] font-extrabold uppercase tracking-[0.14em] text-ink/50 dark:text-white/50">
             {s2("nameSuggestTitle", "Saran Tokoh", "Character suggestions")} · Tab
@@ -8553,11 +8830,11 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           data-editor-menu
           role="listbox"
           aria-label={t.wrDialogueTags}
-          className="aks-popover fixed z-[60] max-h-[280px] w-[240px] max-w-[calc(100vw-16px)] overflow-y-auto rounded-2xl bg-white p-1.5 shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15"
-          style={{ left: dialogueMenu.x, top: dialogueMenu.y }}
+          className="aks-popover fixed z-[60] w-[260px] max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain rounded-2xl bg-white p-1.5 shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15"
+          style={{ left: dialogueMenu.x, top: dialogueMenu.y, maxHeight: dialogueMenu.maxHeight }}
         >
           <p className="px-3 pb-1 pt-2 text-[11px] font-extrabold uppercase tracking-[0.14em] text-ink/50 dark:text-white/50">
-            {t.wrDialogueTags}
+            {t.wrDialogueTags} · <span className="normal-case tracking-normal">{lang === "id" ? ", di awal paragraf" : ", at paragraph start"}</span>
           </p>
           {dialogueOptions.map((option, i) => (
             <button
@@ -8571,7 +8848,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 setDialogueMenu((prev) => (prev ? { ...prev, index: i } : prev))
               }
               onClick={() => chooseDialogue(option)}
-              className={`flex min-h-[40px] w-full items-center rounded-xl px-3 text-left text-sm font-bold transition ${
+              className={`flex min-h-[36px] w-full items-center rounded-xl px-3 text-left text-sm font-bold transition ${
                 i === dialogueMenu.index
                   ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
                   : "text-ink/85 dark:text-white/85"

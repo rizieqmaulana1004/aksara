@@ -6,6 +6,7 @@
 
 import { useState } from "react";
 import { useI18n } from "@/lib/i18n";
+import { ModalShell } from "./ModalShell";
 
 export function PublishDialog({
   initialLocked,
@@ -33,17 +34,8 @@ export function PublishDialog({
     }`;
 
   return (
-    <div
-      className="aks-drawer-backdrop fixed inset-0 z-50 flex items-end justify-center bg-graphite/50 backdrop-blur-sm sm:items-center sm:p-6"
-      role="dialog"
-      aria-modal="true"
-      aria-label={t.pubDialogTitle}
-      onClick={onCancel}
-    >
-      <div
-        className="aks-modal-panel w-full max-w-md rounded-t-3xl bg-white p-6 shadow-lift dark:bg-graphite sm:rounded-3xl"
-        onClick={(e) => e.stopPropagation()}
-      >
+    <ModalShell label={t.pubDialogTitle} onClose={onCancel} panelClassName="max-w-md">
+      <div>
         <h2 className="font-display text-2xl font-extrabold">{t.pubDialogTitle}</h2>
         <p className="mt-1 text-sm font-semibold text-ink/60 dark:text-white/60">
           {t.pubDialogBody}
@@ -107,6 +99,6 @@ export function PublishDialog({
           </button>
         </div>
       </div>
-    </div>
+    </ModalShell>
   );
 }

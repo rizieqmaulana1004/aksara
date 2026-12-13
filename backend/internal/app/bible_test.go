@@ -326,19 +326,23 @@ func TestChapterEditorFieldsAndSanitization(t *testing.T) {
 		"word_target negative": {"number": 5, "title": "X", "body": "isi", "word_target": -1},
 		"author_note too long": {"number": 5, "title": "X", "body": "isi", "author_note": strings.Repeat("a", 2001)},
 		"scheduled_at garbage": {"number": 5, "title": "X", "body": "isi", "scheduled_at": "besok pagi"},
-		"title only prefix":    {"number": 5, "title": "Bab 5 - ", "body": "isi"},
 		"label too long":       {"number": 5, "title": "X", "body": "isi", "chapter_label": strings.Repeat("a", 31)},
-		"body only script":     {"number": 5, "title": "X", "body": "<script>alert(1)</script>"},
 	} {
 		if res := do(t, "POST", chaptersPath, authorAccess, payload); res.status != 400 {
 			t.Fatalf("create %s: %d, want 400 (%s)", name, res.status, res.raw)
 		}
 	}
+	// Draft-first autosave (P0-1): empty title/body drafts are
+	// allowed; only publishing requires content.
+	if res := do(t, "POST", chaptersPath, authorAccess, map[string]any{
+		"number": 5, "title": "Bab 5 - ", "body": "<script>alert(1)</script>",
+	}); res.status != 201 {
+		t.Fatalf("empty draft create: %d, want 201 (%s)", res.status, res.raw)
+	}
 	for name, payload := range map[string]map[string]any{
 		"word_target too big":  {"word_target": 100001},
 		"author_note too long": {"author_note": strings.Repeat("a", 2001)},
 		"scheduled_at garbage": {"scheduled_at": "nanti"},
-		"title only prefix":    {"title": "chapter 4 -"},
 		"label empty":          {"chapter_label": "  "},
 		"label too long":       {"chapter_label": strings.Repeat("a", 31)},
 		"number zero":          {"number": 0},

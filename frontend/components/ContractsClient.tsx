@@ -8,12 +8,11 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatCount, relativeTime, useI18n } from "@/lib/i18n";
+import { fetchMyContracts, type Contract } from "@/lib/marketplace";
 import {
-  fetchEarnings,
-  fetchMyContracts,
-  type Contract,
-  type Earnings,
-} from "@/lib/marketplace";
+  fetchEarningsBreakdown,
+  type EarningsBreakdown,
+} from "@/lib/studio";
 import {
   ErrorBox,
   LoginPrompt,
@@ -26,11 +25,13 @@ import {
   termsText,
   typeLabel,
 } from "./MarketplaceUi";
+import { PendingLink } from "./PendingLink";
+import { kindLabel } from "./StudioUi";
 
 function ContractCard({ contract, userId }: { contract: Contract; userId: string }) {
   const { t, lang } = useI18n();
   const isWriter = contract.writer.id === userId;
-  const terms = termsText(t, contract);
+  const terms = termsText(t, contract, lang);
   const accepted = contract.milestones.filter((m) => m.status === "accepted").length;
   return (
     <article className="aks-card group flex flex-col p-5 transition duration-300 hover:-translate-y-1 hover:shadow-lift sm:p-6">
@@ -43,7 +44,7 @@ function ContractCard({ contract, userId }: { contract: Contract; userId: string
         />
       </div>
       <Link href={`/contracts/${contract.id}`}>
-        <h2 className="mt-3 font-display text-[22px] font-bold leading-snug text-navy dark:text-white transition hover:text-ice-deep dark:hover:text-ice-bright">
+        <h2 className="mt-3 break-words font-display text-[22px] font-bold leading-snug text-navy dark:text-white transition hover:text-ice-deep dark:hover:text-ice-bright">
           {contract.novel.title}
         </h2>
       </Link>
@@ -81,12 +82,12 @@ function ContractCard({ contract, userId }: { contract: Contract; userId: string
         </div>
       </dl>
       <div className="mt-auto pt-4">
-        <Link
+        <PendingLink
           href={`/contracts/${contract.id}`}
           className="aks-btn-secondary w-full !px-4 text-sm sm:w-auto"
         >
           {t.ctViewContract}
-        </Link>
+        </PendingLink>
       </div>
     </article>
   );
@@ -96,7 +97,7 @@ export function ContractsClient() {
   const { t, lang } = useI18n();
   const { user, loading: authLoading } = useAuth();
   const [contracts, setContracts] = useState<Contract[] | null>(null);
-  const [earnings, setEarnings] = useState<Earnings | null>(null);
+  const [earnings, setEarnings] = useState<EarningsBreakdown | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [needsLogin, setNeedsLogin] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
@@ -106,7 +107,7 @@ export function ContractsClient() {
     setNeedsLogin(false);
     const [contractsResult, earningsResult] = await Promise.allSettled([
       fetchMyContracts(),
-      fetchEarnings(),
+      fetchEarningsBreakdown(),
     ]);
     if (contractsResult.status === "fulfilled") {
       setContracts(contractsResult.value);
@@ -144,13 +145,28 @@ export function ContractsClient() {
 
   return (
     <div className="py-8 sm:py-10">
-      <h1 className="font-display text-[32px] font-extrabold tracking-tight text-navy dark:text-white text-balance sm:text-5xl">{t.ctTitle}</h1>
-      <p className="mt-2 max-w-2xl text-ink/75 dark:text-white/75">{t.ctSubtitle}</p>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0 flex-1 basis-64">
+          <h1 className="break-words font-display text-[32px] font-extrabold leading-tight tracking-tight text-navy dark:text-white text-balance sm:text-5xl">{t.ctTitle}</h1>
+          <p className="mt-2 max-w-2xl text-ink/75 dark:text-white/75">{t.ctSubtitle}</p>
+        </div>
+        <PendingLink href="/studio" className="aks-btn-secondary">
+          {t.studioBackToStudio}
+        </PendingLink>
+      </div>
 
       {earnings && (
         <section aria-label={t.ctEarnings} className="mt-6 relative overflow-hidden rounded-3xl bg-white ring-1 ring-ice-deep/15 dark:bg-graphite dark:ring-white/10 p-5 text-ink dark:text-white shadow-lift sm:p-6">
           <h2 className="font-display text-xl font-bold">{t.ctEarnings}</h2>
-          <div className="mt-4 grid grid-cols-1 gap-4 min-[420px]:grid-cols-2">
+          <div className="mt-4 grid grid-cols-1 gap-4 min-[560px]:grid-cols-3">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-ink/65 dark:text-white/65">
+                {t.yourBalance}
+              </p>
+              <p className="break-words font-display text-2xl font-bold text-navy dark:text-white sm:text-3xl">
+                {formatCount(earnings.balance, lang)} {t.coins}
+              </p>
+            </div>
             <div>
               <p className="text-xs font-semibold uppercase tracking-wide text-ink/65 dark:text-white/65">
                 {t.ctTotalEarned}
@@ -178,14 +194,14 @@ export function ContractsClient() {
               {earnings.entries.slice(0, 10).map((entry) => (
                 <li key={entry.id} className="flex items-center justify-between gap-4 py-2 text-sm">
                   <span className="min-w-0 truncate">
-                    {entry.kind}
+                    {kindLabel(t, entry.kind)}
                     <span className="text-ink/60 dark:text-white/60"> · {relativeTime(entry.createdAt, lang)}</span>
                   </span>
                   <span
-                    className={`font-bold ${entry.amount >= 0 ? "text-ice-deep dark:text-ice-bright" : "text-ink dark:text-white"}`}
+                    className={`whitespace-nowrap font-bold ${entry.amount >= 0 ? "text-emerald-700 dark:text-emerald-300" : "text-red-700 dark:text-red-300"}`}
                   >
-                    {entry.amount >= 0 ? "+" : ""}
-                    {formatCount(entry.amount, lang)} {t.coins}
+                    {entry.amount >= 0 ? "+" : "−"}
+                    {formatCount(Math.abs(entry.amount), lang)} {t.coins}
                   </span>
                 </li>
               ))}
@@ -202,12 +218,14 @@ export function ContractsClient() {
       {!error && contracts !== null && contracts.length === 0 && (
         <div className="mt-12 text-center">
           <p className="text-ink/60 dark:text-white/60">{t.ctEmpty}</p>
-          <Link
-            href="/marketplace"
-            className="mt-4 inline-block font-semibold text-ice-deep dark:text-ice-bright hover:underline"
-          >
-            {t.navMarketplace} →
-          </Link>
+          <div className="mt-5 flex flex-wrap justify-center gap-2">
+            <PendingLink href="/marketplace" className="aks-btn-primary">
+              {t.navMarketplace} →
+            </PendingLink>
+            <PendingLink href="/studio" className="aks-btn-secondary">
+              {t.studioBackToStudio}
+            </PendingLink>
+          </div>
         </div>
       )}
       {contracts !== null && contracts.length > 0 && (

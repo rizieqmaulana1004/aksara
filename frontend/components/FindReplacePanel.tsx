@@ -1,8 +1,10 @@
 "use client";
 
 // Find & replace across chapters (props-driven, no API calls):
-// find/replace inputs, case-sensitive + whole-word options, per-chapter
-// match preview, and a two-step replace-all confirm.
+// find/replace inputs, per-chapter match preview, and a two-step
+// replace-all confirm. Matching is ALWAYS case-sensitive substring
+// (server semantics) — the old case/whole-word checkboxes did not
+// change server behavior, so they were removed instead of lying.
 //
 // Preview counts: pass chapter bodies and counts are computed locally,
 // or pass matchCount per chapter (parent computed for the current query,
@@ -29,6 +31,8 @@ export interface FindReplaceChapter {
 }
 
 export interface FindReplacePanelProps {
+  /** Inside the editor right panel: no card chrome / duplicate title. */
+  embedded?: boolean;
   chapters: FindReplaceChapter[];
   /** Notified (debounced) when query/options change, for parent counts. */
   onSearch?: (query: string, options: FindReplaceOptions) => void;
@@ -61,6 +65,7 @@ export function countFindMatches(
 }
 
 export function FindReplacePanel({
+  embedded = false,
   chapters,
   onSearch,
   onReplaceAll,
@@ -73,10 +78,8 @@ export function FindReplacePanel({
   const s2 = useStudio2Text();
   const [query, setQuery] = useState(initialQuery);
   const [replacement, setReplacement] = useState(initialReplacement);
-  const [options, setOptions] = useState<FindReplaceOptions>({
-    caseSensitive: false,
-    wholeWord: false,
-  });
+  // Fixed to server semantics; kept in the callback signature.
+  const options: FindReplaceOptions = { caseSensitive: true, wholeWord: false };
   const [confirming, setConfirming] = useState(false);
   const [replacing, setReplacing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -140,19 +143,18 @@ export function FindReplacePanel({
     }
   }
 
-  const toggleRow =
-    "flex min-h-[44px] cursor-pointer items-center justify-between gap-3 rounded-xl border border-ice-deep/15 px-4 py-2 dark:border-white/10";
-
   return (
     <section
-      className="aks-card p-5 sm:p-6"
+      className={embedded ? "" : "aks-card p-5 sm:p-6"}
       aria-label={s2("findReplaceTitle", "Cari & Ganti", "Find & Replace")}
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="aks-section-title !text-[20px] sm:!text-[22px]">
-            {s2("findReplaceTitle", "Cari & Ganti", "Find & Replace")}
-          </h2>
+          {!embedded && (
+            <h2 className="aks-section-title !text-[20px] sm:!text-[22px]">
+              {s2("findReplaceTitle", "Cari & Ganti", "Find & Replace")}
+            </h2>
+          )}
           <p className="mt-1 text-sm leading-relaxed text-ink/65 dark:text-white/65">
             {s2(
               "findReplaceHint",
@@ -184,6 +186,7 @@ export function FindReplacePanel({
               "Word or phrase to find…",
             )}
             autoComplete="off"
+            autoFocus
           />
         </div>
         <div>
@@ -206,35 +209,6 @@ export function FindReplacePanel({
             autoComplete="off"
           />
         </div>
-      </div>
-
-      <div className="mt-3 grid gap-3 sm:grid-cols-2">
-        <label className={toggleRow}>
-          <span className="text-sm font-bold text-navy dark:text-white">
-            {s2("findCaseSensitive", "Bedakan huruf besar/kecil", "Match case")}
-          </span>
-          <input
-            type="checkbox"
-            checked={options.caseSensitive}
-            onChange={(e) =>
-              setOptions((o) => ({ ...o, caseSensitive: e.target.checked }))
-            }
-            className="h-6 w-6 shrink-0 accent-ice-deep"
-          />
-        </label>
-        <label className={toggleRow}>
-          <span className="text-sm font-bold text-navy dark:text-white">
-            {s2("findWholeWord", "Kata utuh saja", "Whole word only")}
-          </span>
-          <input
-            type="checkbox"
-            checked={options.wholeWord}
-            onChange={(e) =>
-              setOptions((o) => ({ ...o, wholeWord: e.target.checked }))
-            }
-            className="h-6 w-6 shrink-0 accent-ice-deep"
-          />
-        </label>
       </div>
 
       <div className="mt-5" aria-live="polite">
@@ -347,12 +321,12 @@ export function FindReplacePanel({
           </div>
         </div>
       ) : (
-        <div className="mt-5 flex flex-wrap gap-2">
+        <div className="sticky bottom-0 mt-5 flex flex-wrap gap-2 border-t border-ice-deep/10 bg-white py-3 dark:border-white/10 dark:bg-graphite">
           <button
             type="button"
             disabled={!canReplace}
             onClick={() => setConfirming(true)}
-            className="aks-btn-primary"
+            className="aks-btn-primary w-full sm:w-auto"
           >
             {s2("findReplaceAll", "Ganti Semua", "Replace All")}
             {totalMatches > 0 && ` (${formatCount(totalMatches, lang)})`}

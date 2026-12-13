@@ -112,8 +112,14 @@ type authorNovel struct {
 // revenue-share coins this novel's chapters have earned the caller.
 func (s *server) myAuthorNovels(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
+	// Two queries total (stats map + canonical projection), not
+	// 1+N: the illustrator/writer studios call this on every load
+	// to detect the caller's novels, and a slow/failing per-novel
+	// lookup used to blank the whole list. No novels = 200 [].
+	type stats struct{ draft, published, earned int64 }
+	byID := map[string]stats{}
 	rows, err := s.pool.Query(r.Context(),
-		`SELECT n.slug,
+		`SELECT n.id::text,
 		        (SELECT COUNT(*) FROM chapters c
 		          WHERE c.novel_id = n.id AND NOT c.is_published),
 		        (SELECT COUNT(*) FROM chapters c
@@ -124,44 +130,50 @@ func (s *server) myAuthorNovels(w http.ResponseWriter, r *http.Request) {
 		                    AND l.amount > 0 AND l.ref_type = 'chapter'
 		                    AND c.novel_id = n.id), 0)
 		   FROM novels n
-		  WHERE n.author_id = $1
-		  ORDER BY n.updated_at DESC`, u.ID)
+		  WHERE n.author_id = $1`, u.ID)
 	if err != nil {
 		s.serverError(w, err)
 		return
 	}
-	type stats struct {
-		slug                     string
-		draft, published, earned int64
-	}
-	var all []stats
 	for rows.Next() {
+		var id string
 		var st stats
-		if err := rows.Scan(&st.slug, &st.draft, &st.published, &st.earned); err != nil {
+		if err := rows.Scan(&id, &st.draft, &st.published, &st.earned); err != nil {
 			rows.Close()
 			s.serverError(w, err)
 			return
 		}
-		all = append(all, st)
+		byID[id] = st
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		s.serverError(w, err)
 		return
 	}
+	novelRows, err := s.pool.Query(r.Context(),
+		novelSelect+` WHERE n.author_id = $2 ORDER BY n.updated_at DESC`,
+		viewerArg(r), u.ID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer novelRows.Close()
 	novels := []authorNovel{}
-	for _, st := range all {
-		// Reuse the canonical novel projection so the studio list can
-		// never drift from the public catalogue shape.
-		n, err := s.novelBySlug(r, st.slug)
+	for novelRows.Next() {
+		n, err := scanNovel(novelRows)
 		if err != nil {
 			s.serverError(w, err)
 			return
 		}
+		st := byID[n.ID]
 		novels = append(novels, authorNovel{
 			novel: n, DraftChapters: st.draft,
 			PublishedChapters: st.published, EarningsCoins: st.earned,
 		})
+	}
+	if err := novelRows.Err(); err != nil {
+		s.serverError(w, err)
+		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"novels": novels})
 }
@@ -340,9 +352,12 @@ func (s *server) deleteAuthorChapter(w http.ResponseWriter, r *http.Request) {
 //
 // Definitions (documented contract for the studio UI):
 //   - balance: coin_balances cache (0 when the user has no row yet).
-//   - total_earned: positive credits of the marketplace/revenue kinds
-//     (escrow_release, revenue_share, retainer, escrow_refund). Free
-//     coins (check-in, read rewards, purchases) are NOT earnings.
+//   - total_earned: positive credits of the earning kinds only
+//     (escrow_release, revenue_share, retainer) — THE canonical
+//     earnings definition shared by /me/earnings, the editor
+//     dashboard, and /author/stats. Refunds (your own escrow coming
+//     back) and free coins (check-in, read rewards, purchases) are
+//     NOT earnings.
 //   - total_spent: magnitude of the caller's marketplace debits —
 //     escrow_hold (funding a translator contract) and retainer debits
 //     (paying an editor). Chapter-unlock spending is reader activity,
@@ -403,7 +418,7 @@ func (s *server) myEarningsBreakdown(w http.ResponseWriter, r *http.Request) {
 		}
 		byKind[kind] = pos + neg
 		switch kind {
-		case "escrow_release", "revenue_share", "retainer", "escrow_refund":
+		case "escrow_release", "revenue_share", "retainer":
 			totalEarned += pos
 		}
 		switch kind {
@@ -450,6 +465,7 @@ func (s *server) myEarningsBreakdown(w http.ResponseWriter, r *http.Request) {
 		       ON l.ref_type = 'chapter' AND ch.id::text = l.ref_id
 		     LEFT JOIN novels n ON n.id = ch.novel_id
 		    WHERE l.user_id = $1 AND l.amount > 0
+		      AND l.kind IN ('escrow_release', 'revenue_share', 'retainer')
 		 ) classified GROUP BY role`, u.ID)
 	if err != nil {
 		s.serverError(w, err)

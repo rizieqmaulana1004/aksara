@@ -31,10 +31,11 @@ import {
   termsText,
   typeLabel,
 } from "./MarketplaceUi";
+import { PendingLink } from "./PendingLink";
 
 function JobCard({ job }: { job: Job }) {
   const { t, lang } = useI18n();
-  const terms = termsText(t, job);
+  const terms = termsText(t, job, lang);
   return (
     <article className="aks-card group flex flex-col p-5 transition duration-300 hover:-translate-y-1 hover:shadow-lift sm:p-6">
       <div className="flex flex-wrap items-center gap-2">
@@ -43,7 +44,7 @@ function JobCard({ job }: { job: Job }) {
         <StatusBadge label={jobStatusLabel(t, job.status)} tone={jobStatusTone(job.status)} />
       </div>
       <Link href={`/marketplace/jobs/${job.id}`}>
-        <h2 className="mt-3 font-display text-[22px] font-bold leading-snug text-navy dark:text-white transition hover:text-ice-deep dark:hover:text-ice-bright">
+        <h2 className="mt-3 break-words font-display text-[22px] font-bold leading-snug text-navy dark:text-white transition hover:text-ice-deep dark:hover:text-ice-bright">
           {job.novel.title}
         </h2>
       </Link>
@@ -61,12 +62,12 @@ function JobCard({ job }: { job: Job }) {
           {t.by} {job.writer.displayName} · {job.bidCount} {t.mpBids} ·{" "}
           {relativeTime(job.createdAt, lang)}
         </p>
-        <Link
+        <PendingLink
           href={`/marketplace/jobs/${job.id}`}
           className="mt-3 aks-btn-secondary !px-4 text-sm"
         >
           {t.mpViewJob}
-        </Link>
+        </PendingLink>
       </div>
     </article>
   );
@@ -140,9 +141,14 @@ export function MarketplaceClient() {
           <h1 className="font-display text-3xl font-extrabold tracking-tight text-navy dark:text-white text-balance sm:text-4xl">{t.mpTitle}</h1>
           <p className="mt-2 max-w-2xl leading-relaxed text-ink/70 dark:text-white/70">{t.mpSubtitle}</p>
         </div>
-        <Link href="/marketplace/new" className={primaryButtonClass}>
-          {t.mpPostJob}
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <PendingLink href="/studio" className="aks-btn-secondary">
+            {t.studioBackToStudio}
+          </PendingLink>
+          <PendingLink href="/marketplace/new" className={primaryButtonClass}>
+            {t.mpPostJob}
+          </PendingLink>
+        </div>
       </div>
 
       {!authLoading && !user && (
@@ -263,9 +269,9 @@ export function MarketplaceClient() {
                   ? "Marketplace masih sepi. Jadi yang pertama pasang lowongan buat cari penerjemah atau editor."
                   : "The marketplace is still quiet. Be the first to post a job for a translator or editor."}
               </p>
-              <Link href="/marketplace/new" className={`mt-6 inline-block ${primaryButtonClass}`}>
+              <PendingLink href="/marketplace/new" className={`mt-6 ${primaryButtonClass}`}>
                 {t.mpPostJob}
-              </Link>
+              </PendingLink>
             </>
           )}
         </div>

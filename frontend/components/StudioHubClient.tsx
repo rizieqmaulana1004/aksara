@@ -40,7 +40,8 @@ import {
 } from "@/lib/studio";
 import { CommentsInbox, type StudioInboxComment } from "./CommentsInbox";
 import { ImportManuscriptModal } from "./ImportManuscriptModal";
-import { ErrorBox, LoginPrompt } from "./MarketplaceUi";
+import { ErrorBox, LoginPrompt, filterSelectClass } from "./MarketplaceUi";
+import { PendingLink } from "./PendingLink";
 import { FanficOffersInbox } from "./FanficUi";
 import {
   StudioDashboard,
@@ -87,6 +88,10 @@ function toInboxComment(comment: AuthorInboxComment): StudioInboxComment {
         : undefined,
     chapterTitle: comment.chapterTitle || undefined,
     replyCount: comment.replyCount,
+    href:
+      comment.novelSlug && comment.chapterNumber !== null
+        ? `/novel/${encodeURIComponent(comment.novelSlug)}/chapter/${comment.chapterNumber}?comment=${encodeURIComponent(comment.id)}${comment.paragraphIndex !== null ? `&paragraph=${comment.paragraphIndex}` : ""}#comment-${encodeURIComponent(comment.id)}`
+        : undefined,
   };
 }
 
@@ -106,16 +111,38 @@ export function StudioHubClient() {
   const [stats, setStats] = useState<AuthorStats | null>(null);
   const [dailyTarget, setDailyTarget] = useState(500);
   const [comments, setComments] = useState<AuthorInboxComment[]>([]);
+  const [commentsLoaded, setCommentsLoaded] = useState(false);
+  const [commentsError, setCommentsError] = useState(false);
   const [unreadComments, setUnreadComments] = useState(0);
   const [importOpen, setImportOpen] = useState(false);
   const [importSlug, setImportSlug] = useState<string>("");
   const [importBusy, setImportBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [exporting, setExporting] = useState<string | null>(null);
+  const [exportStatus, setExportStatus] = useState<
+    Record<string, { kind: "success" | "error"; message: string }>
+  >({});
+  const [draftTarget, setDraftTarget] = useState("500");
+  const [targetSaved, setTargetSaved] = useState(false);
   const [earnings, setEarnings] = useState<EarningsBreakdown | null>(null);
   const [earningsError, setEarningsError] = useState<string | null>(null);
   const [needsLogin, setNeedsLogin] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+
+  const openView = useCallback(
+    (next: "dashboard" | "earnings" | "comments") => {
+      setView(next);
+      window.history.replaceState(
+        null,
+        "",
+        next === "dashboard" ? "/studio" : `/studio?view=${next}`,
+      );
+      // Inbox/earnings open at the top, not wherever the dashboard
+      // happened to be scrolled to.
+      window.scrollTo({ top: 0, behavior: "auto" });
+    },
+    [],
+  );
 
   useEffect(() => {
     const param = new URLSearchParams(window.location.search).get("view");
@@ -125,7 +152,7 @@ export function StudioHubClient() {
         localStorage.getItem(DAILY_TARGET_KEY) ?? "",
         10,
       );
-      if (Number.isFinite(saved) && saved > 0) setDailyTarget(saved);
+      if (Number.isFinite(saved) && saved > 0) { setDailyTarget(saved); setDraftTarget(String(saved)); }
     } catch {
       // Default target stays.
     }
@@ -193,12 +220,17 @@ export function StudioHubClient() {
     fetchAuthorStats()
       .then(setStats)
       .catch(() => setStats(null));
+    setCommentsError(false);
     fetchAuthorComments({ limit: 100 })
       .then(({ comments: rows, unreadCount }) => {
         setComments(rows);
         setUnreadComments(unreadCount);
+        setCommentsLoaded(true);
       })
-      .catch(() => undefined);
+      .catch(() => {
+        setCommentsLoaded(true);
+        setCommentsError(true);
+      });
   }, [reloadKey]);
 
   useEffect(() => {
@@ -367,7 +399,11 @@ export function StudioHubClient() {
 
   async function handleExport(novel: StudioNovel, format: NovelExportFormat) {
     setExporting(`${novel.slug}-${format}`);
-    setNotice(null);
+    setExportStatus((prev) => {
+      const next = { ...prev };
+      delete next[novel.slug];
+      return next;
+    });
     try {
       const { blob, filename } = await downloadNovelExport(novel.slug, format);
       const url = URL.createObjectURL(blob);
@@ -375,28 +411,49 @@ export function StudioHubClient() {
       anchor.href = url;
       anchor.download = filename;
       anchor.click();
-      URL.revokeObjectURL(url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+      setExportStatus((prev) => ({
+        ...prev,
+        [novel.slug]: {
+          kind: "success",
+          message: s2(
+            "exportDone",
+            "Terunduh: {file}",
+            "Downloaded: {file}",
+            { file: filename },
+          ),
+        },
+      }));
     } catch {
-      setNotice(
-        s2(
-          "exportError",
-          "Ekspor gagal. Coba lagi sebentar lagi.",
-          "Export failed. Please try again in a moment.",
-        ),
-      );
+      setExportStatus((prev) => ({
+        ...prev,
+        [novel.slug]: {
+          kind: "error",
+          message: s2(
+            "exportError",
+            "Ekspor gagal. Coba lagi sebentar lagi.",
+            "Export failed. Please try again in a moment.",
+          ),
+        },
+      }));
     } finally {
       setExporting(null);
     }
   }
 
-  function updateDailyTarget(value: number) {
-    const next = Math.max(0, Math.min(100000, Math.round(value) || 0));
+  function saveDailyTarget() {
+    const next = Math.max(
+      0,
+      Math.min(100000, Math.round(Number.parseInt(draftTarget, 10) || 0)),
+    );
     setDailyTarget(next);
+    setDraftTarget(String(next));
     try {
       localStorage.setItem(DAILY_TARGET_KEY, String(next));
     } catch {
       // Session-only target.
     }
+    setTargetSaved(true);
   }
 
   if (authLoading || (user && novels === null && view === "dashboard")) {
@@ -480,7 +537,7 @@ export function StudioHubClient() {
           actions={
             <Link
               href="/studio"
-              onClick={() => setView("dashboard")}
+              onClick={() => openView("dashboard")}
               className={secondaryButtonClass}
             >
               {s2("backToDashboard", "← Dashboard", "← Dashboard")}
@@ -488,6 +545,21 @@ export function StudioHubClient() {
           }
         />
         <div className="mt-6">
+          {!commentsLoaded ? (
+            <LoadingCards count={2} />
+          ) : commentsError && comments.length === 0 ? (
+            <ErrorBox
+              message={s2(
+                "commentsLoadError",
+                "Komentar gagal dimuat. Coba lagi sebentar lagi.",
+                "Comments failed to load. Please try again in a moment.",
+              )}
+              onRetry={() => {
+                setCommentsLoaded(false);
+                setReloadKey((k) => k + 1);
+              }}
+            />
+          ) : (
           <CommentsInbox
             comments={comments.map(toInboxComment)}
             onReply={async (comment, text) => {
@@ -520,11 +592,13 @@ export function StudioHubClient() {
               const full = comments.find((c) => c.id === comment.id);
               if (full?.novelSlug && full.chapterNumber !== null) {
                 router.push(
-                  `/novel/${full.novelSlug}/chapter/${full.chapterNumber}`,
+                  comment.href ??
+                    `/novel/${full.novelSlug}/chapter/${full.chapterNumber}`,
                 );
               }
             }}
           />
+          )}
         </div>
       </div>
     );
@@ -609,7 +683,7 @@ export function StudioHubClient() {
             onImportManuscript={
               hasNovels ? () => setImportOpen(true) : undefined
             }
-            onOpenComments={() => setView("comments")}
+            onOpenComments={() => openView("comments")}
           />
 
           {notice && (
@@ -666,19 +740,41 @@ export function StudioHubClient() {
                       ),
                     })}`}
                 </p>
-                <label className="flex items-center gap-2 text-sm font-bold text-navy dark:text-white">
-                  {s2("dailyTarget", "Target harian (kata)", "Daily target (words)")}
-                  <input
-                    type="number"
-                    min={0}
-                    step={100}
-                    value={dailyTarget}
-                    onChange={(e) =>
-                      updateDailyTarget(Number.parseInt(e.target.value, 10) || 0)
-                    }
-                    className="min-h-[40px] w-24 rounded-xl border border-ice-deep/25 bg-white px-3 py-1.5 text-sm font-bold text-ink outline-none focus:border-ice dark:border-white/15 dark:bg-graphite dark:text-white"
-                  />
-                </label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="flex items-center gap-2 text-sm font-bold text-navy dark:text-white">
+                    {s2("dailyTarget", "Target harian (kata)", "Daily target (words)")}
+                    <input
+                      type="number"
+                      min={0}
+                      step={100}
+                      inputMode="numeric"
+                      value={draftTarget}
+                      onChange={(e) => {
+                        setDraftTarget(e.target.value);
+                        setTargetSaved(false);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") saveDailyTarget();
+                      }}
+                      className="min-h-[44px] w-24 rounded-xl border border-ice-deep/25 bg-white px-3 py-1.5 text-base font-bold text-ink outline-none focus:border-ice dark:border-white/15 dark:bg-graphite dark:text-white"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={saveDailyTarget}
+                    disabled={draftTarget.trim() === String(dailyTarget)}
+                    className="inline-flex min-h-[44px] items-center rounded-full bg-ice px-4 text-sm font-extrabold text-navy-deeper transition hover:bg-ice-bright disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {s2("saveTarget", "Simpan Target", "Save Target")}
+                  </button>
+                  <span role="status" className="text-sm font-bold text-ice-deep dark:text-ice-bright">
+                    {targetSaved
+                      ? s2("targetSaved", "✓ Tersimpan", "✓ Saved")
+                      : draftTarget.trim() !== String(dailyTarget)
+                        ? s2("targetUnsaved", "Belum disimpan", "Not saved yet")
+                        : ""}
+                  </span>
+                </div>
               </div>
 
               <h3 className="mt-6 text-sm font-extrabold uppercase tracking-wide text-ink/55 dark:text-white/55">
@@ -698,20 +794,39 @@ export function StudioHubClient() {
                         key={format}
                         type="button"
                         disabled={exporting !== null}
+                        aria-busy={exporting === `${novel.slug}-${format}`}
                         onClick={() => void handleExport(novel, format)}
-                        className="inline-flex min-h-[40px] items-center rounded-full px-3.5 text-sm font-extrabold text-ice-deep ring-1 ring-ice-deep/30 transition hover:bg-ice-soft disabled:opacity-60 dark:text-ice-bright dark:ring-ice/40 dark:hover:bg-ice/10"
+                        className="inline-flex min-h-[44px] items-center gap-2 rounded-full px-3.5 text-sm font-extrabold text-ice-deep ring-1 ring-ice-deep/30 transition hover:bg-ice-soft disabled:opacity-60 dark:text-ice-bright dark:ring-ice/40 dark:hover:bg-ice/10"
                       >
-                        {exporting === `${novel.slug}-${format}`
-                          ? "…"
-                          : `.${format}`}
+                        {exporting === `${novel.slug}-${format}` ? (
+                          <>
+                            <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                            {s2("exporting", "Mengunduh…", "Downloading…")}
+                          </>
+                        ) : (
+                          `.${format}`
+                        )}
                       </button>
                     ))}
-                    <Link
+                    <PendingLink
                       href={`/studio/write/${novel.slug}/${novel.latestChapterNumber ?? "new"}`}
-                      className="inline-flex min-h-[40px] items-center rounded-full bg-ice-soft px-3.5 text-sm font-extrabold text-ice-deep transition hover:bg-ice/25 dark:bg-ice/15 dark:text-ice-bright"
+                      className="inline-flex min-h-[44px] items-center rounded-full bg-ice-soft px-3.5 text-sm font-extrabold text-ice-deep transition hover:bg-ice/25 dark:bg-ice/15 dark:text-ice-bright"
                     >
                       {s2("openInEditor", "Buka di Editor", "Open in Editor")}
-                    </Link>
+                    </PendingLink>
+                    {exportStatus[novel.slug] && (
+                      <span
+                        role={exportStatus[novel.slug].kind === "error" ? "alert" : "status"}
+                        className={`basis-full text-sm font-bold ${
+                          exportStatus[novel.slug].kind === "error"
+                            ? "text-red-700 dark:text-red-300"
+                            : "text-emerald-700 dark:text-emerald-300"
+                        }`}
+                      >
+                        {exportStatus[novel.slug].kind === "success" ? "✓ " : ""}
+                        {exportStatus[novel.slug].message}
+                      </span>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -720,22 +835,22 @@ export function StudioHubClient() {
 
           {/* Quick actions */}
           <nav aria-label={t.studioQuickTitle} className="mt-6 flex flex-wrap gap-2">
-            <Link href="/studio/novels/new" className={secondaryButtonClass}>
+            <PendingLink href="/studio/novels/new" className={secondaryButtonClass}>
               {t.studioWriteNew}
-            </Link>
-            <Link href="/marketplace" className={secondaryButtonClass}>
+            </PendingLink>
+            <PendingLink href="/marketplace" className={secondaryButtonClass}>
               {t.studioViewMarketplace}
-            </Link>
-            <Link href="/contracts" className={secondaryButtonClass}>
+            </PendingLink>
+            <PendingLink href="/contracts" className={secondaryButtonClass}>
               {t.studioMyContracts}
-            </Link>
-            <Link
+            </PendingLink>
+            <PendingLink
               href="/studio?view=earnings"
-              onClick={() => setView("earnings")}
+              onClick={() => openView("earnings")}
               className={secondaryButtonClass}
             >
               {t.studioEarningsTitle}
-            </Link>
+            </PendingLink>
           </nav>
         </>
       ) : (
@@ -746,14 +861,14 @@ export function StudioHubClient() {
             <>
               <Link
                 href="/studio"
-                onClick={() => setView("dashboard")}
+                onClick={() => openView("dashboard")}
                 className={secondaryButtonClass}
               >
                 {s2("backToDashboard", "← Dashboard", "← Dashboard")}
               </Link>
-              <Link href="/studio/novels/new" className={primaryButtonClass}>
+              <PendingLink href="/studio/novels/new" className={primaryButtonClass}>
                 {t.studioWriteNew}
-              </Link>
+              </PendingLink>
             </>
           }
         />
@@ -774,9 +889,9 @@ export function StudioHubClient() {
                 {card.description}
               </p>
               <div className="mt-4">
-                <Link href={card.openHref} className={secondaryButtonClass}>
+                <PendingLink href={card.openHref} className={secondaryButtonClass}>
                   {card.openLabel}
-                </Link>
+                </PendingLink>
               </div>
             </article>
           ))}
@@ -826,11 +941,12 @@ export function StudioHubClient() {
                   key={row.label}
                   className="min-w-0 rounded-xl border border-ice-deep/15 px-3 py-2.5 dark:border-white/10"
                 >
-                  <dt className="truncate text-xs font-semibold text-ink/60 dark:text-white/60">
+                  <dt className="break-words text-xs font-semibold leading-snug text-ink/60 dark:text-white/60">
                     {row.label}
                   </dt>
-                  <dd className="font-display text-lg font-bold text-ice-deep dark:text-ice-bright">
-                    {formatCount(row.value, lang)}
+                  <dd className="break-words font-display text-lg font-bold leading-tight text-ice-deep dark:text-ice-bright">
+                    {formatCount(row.value, lang)}{" "}
+                    <span className="text-sm font-bold text-ink/55 dark:text-white/55">{t.coins}</span>
                   </dd>
                 </div>
               ))}
@@ -854,14 +970,14 @@ export function StudioHubClient() {
               </div>
             ) : (
               <div className="mt-2 overflow-x-auto">
-                <table className="w-full min-w-[420px] text-left text-sm">
+                <table className="w-full text-left text-sm">
                   <tbody className="divide-y divide-ice-deep/10 dark:divide-white/10">
                     {earnings.entries.slice(0, 15).map((entry) => (
                       <tr key={entry.id}>
                         <td className="py-2.5 pr-3 font-semibold text-ink/85 dark:text-white/85">
                           {kindLabel(t, entry.kind)}
                         </td>
-                        <td className="whitespace-nowrap py-2.5 pr-3 text-ink/55 dark:text-white/55">
+                        <td className="hidden whitespace-nowrap py-2.5 pr-3 text-ink/55 dark:text-white/55 min-[480px]:table-cell">
                           {formatDate(entry.createdAt, lang)}
                         </td>
                         <td
@@ -897,7 +1013,7 @@ export function StudioHubClient() {
                 <select
                   value={importSlug}
                   onChange={(e) => setImportSlug(e.target.value)}
-                  className="min-h-[36px] max-w-[220px] truncate rounded-full border border-ice-deep/25 bg-white px-2 text-sm font-bold text-ink outline-none focus:border-ice dark:border-white/15 dark:bg-graphite dark:text-white"
+                  className={`${filterSelectClass} !mt-0 !w-auto max-w-[220px] truncate text-sm`}
                 >
                   {(novels ?? []).map((novel) => (
                     <option key={novel.id} value={novel.slug}>

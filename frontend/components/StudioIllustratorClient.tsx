@@ -31,6 +31,7 @@ import {
   type StudioNovel,
 } from "@/lib/studio";
 import { CoverJobForm } from "./CoverJobForm";
+import { PendingLink } from "./PendingLink";
 import {
   ErrorBox,
   LoginPrompt,
@@ -121,7 +122,8 @@ export function StudioIllustratorClient() {
   const [openJobs, setOpenJobs] = useState<CoverJob[] | null>(null);
   const [myJobs, setMyJobs] = useState<CoverJob[] | null>(null);
   const [contracts, setContracts] = useState<CoverContract[] | null>(null);
-  const [myNovels, setMyNovels] = useState<StudioNovel[]>([]);
+  const [myNovels, setMyNovels] = useState<StudioNovel[] | null>(null);
+  const [myNovelsError, setMyNovelsError] = useState(false);
 
   const [biddingJobId, setBiddingJobId] = useState<string | null>(null);
   const [bidPrice, setBidPrice] = useState("");
@@ -180,7 +182,15 @@ export function StudioIllustratorClient() {
     if (earnings.status === "fulfilled") {
       setIllustratorEarnings(earnings.value.byRole.illustrator);
     }
-    if (novels.status === "fulfilled") setMyNovels(novels.value);
+    if (novels.status === "fulfilled") {
+      setMyNovels(novels.value);
+      setMyNovelsError(false);
+    } else {
+      // Keep "unknown" distinct from "has no novels": the Pesan
+      // Cover entry must not claim the author has none on a failure.
+      setMyNovels(null);
+      setMyNovelsError(true);
+    }
     // t identity changes with language; reloadKey drives manual retries.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reloadKey]);
@@ -194,9 +204,9 @@ export function StudioIllustratorClient() {
       title={t.illTitle}
       subtitle={t.illSubtitle}
       actions={
-        <Link href="/studio" className={secondaryButtonClass}>
+        <PendingLink href="/studio" className={secondaryButtonClass}>
           {t.studioBackToStudio}
-        </Link>
+        </PendingLink>
       }
     />
   );
@@ -707,7 +717,7 @@ export function StudioIllustratorClient() {
                             key={stat.label}
                             className="min-w-0 rounded-xl bg-ice-soft/70 px-2 py-2 ring-1 ring-ice-deep/15 dark:bg-graphite/60 dark:ring-white/10"
                           >
-                            <dt className="truncate text-[11px] font-semibold uppercase tracking-wide text-ink/55 dark:text-white/55">
+                            <dt className="break-words text-[11px] font-semibold uppercase leading-snug tracking-wide text-ink/55 dark:text-white/55">
                               {stat.label}
                             </dt>
                             <dd className="font-display text-base font-extrabold text-navy dark:text-white">
@@ -897,16 +907,61 @@ export function StudioIllustratorClient() {
           <p className="mb-4 mt-1 text-sm leading-relaxed text-ink/65 dark:text-white/65">
             {t.illPostJobHint}
           </p>
-          <CoverJobForm
-            novels={myNovels.map((n) => ({ slug: n.slug, title: n.title }))}
-            showManageLink={false}
-            onCreated={(job) => {
-              setMyJobs((prev) => [job, ...(prev ?? [])]);
-              setOpenJobs((prev) =>
-                (prev ?? []).some((j) => j.id === job.id) ? prev : [job, ...(prev ?? [])],
-              );
-            }}
-          />
+          {myNovelsError ? (
+            <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 font-semibold text-red-800 dark:border-red-400/30 dark:bg-red-500/10 dark:text-red-200">
+              <p>
+                {lang === "id"
+                  ? "Daftar novelmu gagal dimuat, jadi form Pesan Cover belum bisa ditampilkan. Ini bukan berarti kamu tidak punya novel."
+                  : "Your novel list failed to load, so the order-cover form cannot be shown yet. This does not mean you have no novels."}
+              </p>
+              <button
+                type="button"
+                onClick={() => setReloadKey((k) => k + 1)}
+                className="mt-3 inline-flex min-h-[44px] items-center rounded-full bg-red-800 px-4 text-sm font-bold text-white transition hover:bg-red-900"
+              >
+                {t.retry}
+              </button>
+            </div>
+          ) : myNovels === null ? (
+            <div role="status" aria-label={t.mpLoading} className="grid gap-3">
+              <div aria-hidden="true" className="aks-skeleton h-11" />
+              <div aria-hidden="true" className="aks-skeleton h-24" />
+            </div>
+          ) : (
+            <>
+              {myNovels.length > 0 && (
+                <div className="mb-5">
+                  <h4 className="text-sm font-extrabold uppercase tracking-wide text-ink/55 dark:text-white/55">
+                    {lang === "id" ? "Novelmu" : "Your novels"} ({myNovels.length})
+                  </h4>
+                  <ul className="mt-2 flex flex-wrap gap-2">
+                    {myNovels.map((novel) => (
+                      <li key={novel.id}>
+                        <PendingLink
+                          href={`/studio/novels/${encodeURIComponent(novel.slug)}`}
+                          className="inline-flex min-h-[44px] max-w-full items-center gap-2 rounded-full bg-ice-soft px-4 text-sm font-extrabold text-ice-deep transition hover:bg-ice/25 dark:bg-ice/15 dark:text-ice-bright"
+                        >
+                          <span className="min-w-0 break-words">{novel.title}</span>
+                          <span aria-hidden="true">·</span>
+                          <span>{lang === "id" ? "Pesan Cover" : "Order Cover"}</span>
+                        </PendingLink>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              <CoverJobForm
+                novels={myNovels.map((n) => ({ slug: n.slug, title: n.title }))}
+                showManageLink={false}
+                onCreated={(job) => {
+                  setMyJobs((prev) => [job, ...(prev ?? [])]);
+                  setOpenJobs((prev) =>
+                    (prev ?? []).some((j) => j.id === job.id) ? prev : [job, ...(prev ?? [])],
+                  );
+                }}
+              />
+            </>
+          )}
         </div>
       </StudioSection>
     </div>

@@ -5,7 +5,7 @@
 // snake_case wire shapes mapped to camelCase, authenticated calls through
 // authFetch() (refresh-on-401), errors as ApiError with {"error":"code"}.
 
-import { authFetch } from "./api";
+import { ApiError, authFetch } from "./api";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -532,8 +532,17 @@ export async function cancelJob(jobId: string): Promise<Job> {
 // ---------------------------------------------------------------------------
 
 export async function fetchMyContracts(): Promise<Contract[]> {
-  const data = await authFetch<{ contracts: ApiContract[] }>("/api/v1/me/contracts");
-  return (data.contracts ?? []).map(toContract);
+  try {
+    const data = await authFetch<{ contracts?: ApiContract[] | null }>(
+      "/api/v1/me/contracts",
+    );
+    return (data.contracts ?? []).map(toContract);
+  } catch (err) {
+    // No contracts is an empty list, not "Data tidak ditemukan"
+    // (older backend without the endpoint degrades the same way).
+    if (err instanceof ApiError && err.status === 404) return [];
+    throw err;
+  }
 }
 
 export async function fetchContract(contractId: string): Promise<Contract> {

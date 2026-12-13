@@ -13,7 +13,7 @@
 // portfolio / sample-edit section (no backend profile endpoint).
 // Chapters open the same SuggestionModePanel the author uses.
 
-import Link from "next/link";
+import { PendingLink } from "./PendingLink";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ApiError,
@@ -29,6 +29,7 @@ import {
   createDocument,
   fetchBible,
   fetchDocument,
+  fetchEarningsBreakdown,
   fetchDocuments,
   fetchStudioChapter,
   fetchStudioChapters,
@@ -132,6 +133,7 @@ export function EditorStudioClient({
   );
 
   const [dashboard, setDashboard] = useState<EditorDashboard | null>(null);
+  const [roleEarnings, setRoleEarnings] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selectedContract, setSelectedContract] = useState<string | null>(null);
   const [bodies, setBodies] = useState<ChapterBody[]>([]);
@@ -194,13 +196,37 @@ export function EditorStudioClient({
   const load = useCallback(async () => {
     if (!user) return;
     setError(null);
+    // Earnings come from the same breakdown endpoint as Studio home,
+    // so the numbers never disagree between pages.
+    void fetchEarningsBreakdown()
+      .then((value) =>
+        setRoleEarnings(
+          roleFilter === "translator"
+            ? value.byRole.translator
+            : value.byRole.editor + value.byRole.translator,
+        ),
+      )
+      .catch(() => setRoleEarnings(null));
     try {
       const data = await fetchEditorDashboard();
       setDashboard(data);
     } catch (err) {
-      setError(studioErrorMessage(t, err));
+      // No contracts / role yet can surface as 404 from the API.
+      // That is an empty studio, not a dead-end error page.
+      if (err instanceof ApiError && err.status === 404) {
+        setDashboard({
+          books: [],
+          stats: { proposed: 0, accepted: 0, rejected: 0, pending: 0, orphaned: 0 },
+          earnings: {
+            totalEarned: 0,
+            byKind: { escrowRelease: 0, revenueShare: 0, retainer: 0 },
+          },
+        });
+      } else {
+        setError(studioErrorMessage(t, err));
+      }
     }
-  }, [t, user]);
+  }, [roleFilter, t, user]);
 
   useEffect(() => {
     void load();
@@ -586,11 +612,11 @@ export function EditorStudioClient({
   const termsLine = (b: EditorDashboardBook) => {
     const parts: string[] = [];
     if (b.terms.pricePer1000Words !== null)
-      parts.push(`${b.terms.pricePer1000Words} ${t.coins}/1.000 ${L("kata", "words")}`);
+      parts.push(`${formatCount(b.terms.pricePer1000Words, lang)} ${t.coins} / 1.000 ${L("kata", "words")}`);
     if (b.terms.revenueSharePercent !== null)
       parts.push(`${b.terms.revenueSharePercent}% ${L("bagi hasil", "revenue share")}`);
     if (b.terms.retainerCoinsPerMonth > 0)
-      parts.push(`${b.terms.retainerCoinsPerMonth} ${t.coins}/${L("bulan retainer", "month retainer")}`);
+      parts.push(`${formatCount(b.terms.retainerCoinsPerMonth, lang)} ${t.coins} / ${L("bulan retainer", "month retainer")}`);
     parts.push(
       `${languageName(b.terms.sourceLanguage, lang)}${b.terms.targetLanguage ? ` → ${languageName(b.terms.targetLanguage, lang)}` : ""}`,
     );
@@ -611,12 +637,29 @@ export function EditorStudioClient({
           "Contract books, review queue, per-sentence suggestions (highlights), manuscript checkers, and your earnings.",
         )}
         actions={
-          <Link href="/contracts" className={secondaryButtonClass}>
-            {L("Semua Kontrak", "All Contracts")}
-          </Link>
+          <>
+            <PendingLink href="/studio" className={secondaryButtonClass}>
+              {t.studioBackToStudio}
+            </PendingLink>
+            <PendingLink href="/contracts" className={secondaryButtonClass}>
+              {L("Semua Kontrak", "All Contracts")}
+            </PendingLink>
+          </>
         }
       />
-      {error && <ErrorBox message={error} onRetry={() => void load()} />}
+      {error && (
+        <>
+          <ErrorBox message={error} onRetry={() => void load()} />
+          <div className="mt-4 flex flex-wrap gap-2">
+            <PendingLink href="/marketplace" className={primaryButtonClass}>
+              {L("Cari Job di Marketplace", "Find Jobs in the Marketplace")}
+            </PendingLink>
+            <PendingLink href="/studio" className={secondaryButtonClass}>
+              {t.studioBackToStudio}
+            </PendingLink>
+          </div>
+        </>
+      )}
       {notice && (
         <p role="status" className="mt-6 rounded-3xl border border-ice/40 bg-ice-soft px-5 py-4 font-semibold text-ice-deep dark:bg-ice/10 dark:text-ice-bright">
           {notice}
@@ -632,11 +675,11 @@ export function EditorStudioClient({
               [L("Saran pending", "Pending suggestions"), formatCount(stats.pending, lang)],
               [L("Diterima / ditolak", "Accepted / rejected"), `${stats.accepted} / ${stats.rejected}`],
               [L("Progress review", "Review progress"), `${overallProgress?.percent ?? 0}%`],
-              [L("Total penghasilan", "Total earned"), `${formatCount(dashboard.earnings.totalEarned, lang)} ${t.coins}`],
+              [roleFilter === "translator" ? L("Penghasilan translator", "Translator earnings") : L("Penghasilan editor + translator", "Editor + translator earnings"), `${formatCount(roleEarnings ?? dashboard.earnings.totalEarned, lang)} ${t.coins}`],
             ].map(([label, value]) => (
-              <div key={label} className="aks-card p-4">
+              <div key={label} className="aks-card min-w-0 p-4">
                 <p className="text-xs font-extrabold uppercase tracking-wide text-ink/55 dark:text-white/55">{label}</p>
-                <p className="mt-1 font-display text-2xl font-extrabold text-navy dark:text-white">{value}</p>
+                <p className="mt-1 break-words font-display text-2xl font-extrabold leading-tight text-navy dark:text-white">{value}</p>
               </div>
             ))}
           </div>
@@ -663,12 +706,35 @@ export function EditorStudioClient({
           >
             {books.length === 0 ? (
               <EmptyState
-                title={L("Belum ada buku kontrak", "No contract books yet")}
-                hint={L(
-                  "Ambil job editor/translator di marketplace, lalu bukumu muncul di sini.",
-                  "Take an editor/translator job in the marketplace and your books appear here.",
-                )}
-                action={<Link href="/marketplace" className={primaryButtonClass}>{L("Ke Marketplace", "Go to Marketplace")}</Link>}
+                title={
+                  roleFilter === "translator"
+                    ? L("Belum ada kontrak translator", "No translator contracts yet")
+                    : L("Belum ada buku kontrak", "No contract books yet")
+                }
+                hint={
+                  roleFilter === "translator"
+                    ? L(
+                        "Kontrak muncul di sini setelah penulis menerima tawaranmu untuk job terjemahan. Cari lowongan terjemahan di marketplace, ajukan tawaran, dan setelah diterima novel terjemahannya otomatis masuk ke studio ini. Peran translator aktif dari aktivitas — tidak perlu aktivasi manual.",
+                        "Contracts appear here after a writer accepts your bid on a translation job. Find translation jobs in the marketplace, place a bid, and once accepted the translated novel lands in this studio automatically. The translator role activates from activity — no manual activation needed.",
+                      )
+                    : L(
+                        "Kontrak muncul di sini setelah penulis menerima tawaranmu untuk job editor atau terjemahan. Cari lowongan di marketplace, ajukan tawaran, dan setelah diterima bukunya otomatis masuk ke studio ini. Peran editor/translator aktif dari aktivitas — tidak perlu aktivasi manual.",
+                        "Contracts appear here after a writer accepts your bid on an editor or translation job. Find jobs in the marketplace, place a bid, and once accepted the book lands in this studio automatically. Editor/translator roles activate from activity — no manual activation needed.",
+                      )
+                }
+                action={
+                  <>
+                    <PendingLink href="/marketplace" className={primaryButtonClass}>
+                      {L("Cari Job di Marketplace", "Find Jobs in the Marketplace")}
+                    </PendingLink>
+                    <PendingLink href="/contracts" className={secondaryButtonClass}>
+                      {L("Lihat Kontrakku", "View My Contracts")}
+                    </PendingLink>
+                    <PendingLink href="/studio" className={secondaryButtonClass}>
+                      {t.studioBackToStudio}
+                    </PendingLink>
+                  </>
+                }
               />
             ) : (
               <div className="grid gap-3 lg:grid-cols-2">

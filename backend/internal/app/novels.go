@@ -784,16 +784,31 @@ func (s *server) createChapter(w http.ResponseWriter, r *http.Request) {
 	}
 	label, labelOK := normalizeChapterLabel(body.ChapterLabel)
 	body.ChapterLabel = label
-	if body.Number < 1 || body.Number > 100000 || !labelOK ||
-		utf8.RuneCountInString(body.Title) < 1 || utf8.RuneCountInString(body.Title) > 200 ||
-		body.Body == "" || utf8.RuneCountInString(body.Body) > 200000 ||
+	// Draft-first autosave (P0-1): a brand-new chapter may be saved
+	// with an empty title/body and no number yet (number 0 = server
+	// assigns max+1 below). Only PUBLISHING requires a real title
+	// and body, with specific codes the editor can show verbatim.
+	if body.Number < 0 || body.Number > 100000 || !labelOK ||
+		utf8.RuneCountInString(body.Title) > 200 ||
+		utf8.RuneCountInString(body.Body) > 200000 ||
 		utf8.RuneCountInString(body.AuthorNote) > 2000 ||
 		body.WordTarget < 0 || body.WordTarget > 100000 {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
+	if body.IsPublished && body.Title == "" {
+		writeError(w, http.StatusBadRequest, "title_required")
+		return
+	}
+	if body.IsPublished && body.Body == "" {
+		writeError(w, http.StatusBadRequest, "body_required")
+		return
+	}
+	// Price 0/omitted means "not priced yet" (free chapter, or the
+	// editor has not set a price): store the default instead of
+	// failing the whole autosave. Only out-of-range prices fail.
 	unlockCost := 10
-	if body.UnlockCostCoins != nil {
+	if body.UnlockCostCoins != nil && *body.UnlockCostCoins != 0 {
 		unlockCost = *body.UnlockCostCoins
 	}
 	if unlockCost < 1 || unlockCost > 1000 {
@@ -839,6 +854,25 @@ func (s *server) createChapter(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(r.Context())
+	if body.Number == 0 {
+		// Server-assigned number (max+1), serialised on the novel
+		// row so two tabs creating "the next chapter" at once get
+		// consecutive numbers instead of a 409.
+		if _, err := tx.Exec(r.Context(),
+			`SELECT id FROM novels WHERE id = $1 FOR UPDATE`, novelID); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		var next int
+		err := tx.QueryRow(r.Context(),
+			`SELECT COALESCE(MAX(number), 0) + 1 FROM chapters
+			  WHERE novel_id = $1`, novelID).Scan(&next)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		body.Number = next
+	}
 	// New chapters append to the display order (sort_order max+1);
 	// number stays the author's chosen identity.
 	chapter, err := scanChapterMeta(tx.QueryRow(r.Context(),

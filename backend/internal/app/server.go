@@ -63,19 +63,24 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed")
 	})
 
-	r.Get("/health", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]any{"status": "ok"})
-	})
+	r.Get("/health", s.health)
 
 	// Uploaded novel covers (public, immutable, random names only).
 	r.Get("/uploads/covers/{name}", s.serveCover)
 
 	r.Route("/api/v1", func(r chi.Router) {
-		// Auth: rate limited per IP (credential stuffing / signup spam).
+		// Auth: credential endpoints rate limited per IP (stuffing /
+		// signup spam). Refresh/logout get a far higher ceiling:
+		// access tokens live 15 minutes, so a busy Studio session
+		// (autosave + parallel panels) refreshes often, and a 429
+		// there used to look like a random logout (P0-7).
 		r.Group(func(r chi.Router) {
 			r.Use(s.rateLimit("auth", 30, time.Minute, ipKey))
 			r.Post("/auth/register", s.register)
 			r.Post("/auth/login", s.login)
+		})
+		r.Group(func(r chi.Router) {
+			r.Use(s.rateLimit("auth-refresh", 300, time.Minute, ipKey))
 			r.Post("/auth/refresh", s.refresh)
 			r.Post("/auth/logout", s.logout)
 		})
@@ -127,7 +132,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		// inside every handler.
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
-			r.Use(s.rateLimit("author", 60, time.Minute, userKey))
+			r.Use(s.rateLimit("author", 300, time.Minute, userKey))
 			r.Post("/author/novels", s.createNovel)
 			r.Patch("/author/novels/{slug}", s.patchNovel)
 			r.Post("/author/novels/{slug}/chapters", s.createChapter)
@@ -143,7 +148,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		// escrow milestones, retainers, ratings, earnings.
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
-			r.Use(s.rateLimit("marketplace", 120, time.Minute, userKey))
+			r.Use(s.rateLimit("marketplace", 300, time.Minute, userKey))
 			r.Post("/me/capabilities", s.setCapability)
 			r.Get("/users/{id}/profile", s.userProfile)
 			r.Get("/marketplace/jobs", s.listJobs)
@@ -168,7 +173,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		})
 		// Posting a job: own novel checked inside the handler.
 		r.With(s.requireAuth,
-			s.rateLimit("marketplace", 120, time.Minute, userKey)).
+			s.rateLimit("marketplace", 300, time.Minute, userKey)).
 			Post("/marketplace/jobs", s.createJob)
 
 		// Creator Studio: own novels/chapters (drafts
@@ -176,7 +181,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		// hiring. Ownership/editor authz is checked inside handlers.
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
-			r.Use(s.rateLimit("studio", 120, time.Minute, userKey))
+			r.Use(s.rateLimit("studio", 600, time.Minute, userKey))
 			r.Get("/me/capabilities", s.myCapabilities)
 			r.Post("/me/become-author", s.becomeAuthor)
 			r.Get("/me/earnings/breakdown", s.myEarningsBreakdown)
@@ -266,7 +271,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		// (roles derive from activity); own-novel checks in handlers.
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
-			r.Use(s.rateLimit("studio", 120, time.Minute, userKey))
+			r.Use(s.rateLimit("studio", 600, time.Minute, userKey))
 			r.Get("/author/novels", s.myAuthorNovels)
 			r.Post("/audiobook/jobs", s.createAudiobookJob)
 			r.Post("/cover-jobs", s.createCoverJob)
@@ -333,9 +338,82 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-// writeError sends the contract error shape: {"error": "<code>"}.
+// errorMessagesID: human Indonesian message per error code, sent
+// alongside the machine code so every client can show something
+// clearer than a raw code ({"error": code, "message": "..."}).
+// Unknown codes fall back to a generic retry message.
+var errorMessagesID = map[string]string{
+	"not_found":              "Data tidak ditemukan.",
+	"novel_not_found":        "Novel tidak ditemukan.",
+	"chapter_not_found":      "Bab tidak ditemukan.",
+	"document_not_found":     "Halaman tidak ditemukan.",
+	"unauthorized":           "Sesi berakhir. Masuk lagi untuk melanjutkan.",
+	"invalid_refresh_token":  "Sesi berakhir. Masuk lagi untuk melanjutkan.",
+	"invalid_credentials":    "Email atau kata sandi salah.",
+	"forbidden":              "Kamu tidak punya akses untuk ini.",
+	"invalid_body":           "Ada isian yang belum valid. Periksa lagi ya.",
+	"invalid_query":          "Permintaan tidak valid.",
+	"invalid_format":         "Format belum didukung. Pakai txt atau md ya.",
+	"title_required":         "Judul bab wajib diisi sebelum diterbitkan.",
+	"body_required":          "Isi bab masih kosong. Tulis dulu sebelum diterbitkan.",
+	"invalid_unlock_price":   "Harga buka kunci harus 1–1000 koin.",
+	"chapter_exists":         "Nomor bab itu sudah dipakai. Pakai nomor lain ya.",
+	"slug_taken":             "Alamat novel itu sudah dipakai. Ganti judul/alamatnya ya.",
+	"email_taken":            "Email itu sudah terdaftar. Coba masuk saja.",
+	"rate_limited":           "Terlalu banyak permintaan. Tunggu sebentar lalu coba lagi.",
+	"conflict":               "Bab berubah di tempat lain. Muat ulang untuk melihat versi terbaru.",
+	"chapter_has_unlocks":    "Bab ini sudah dibeli pembaca, jadi tidak bisa dihapus.",
+	"fanfic_not_eligible":    "Lisensi fanfic baru bisa dibuka setelah 20 bab terbit.",
+	"fanfic_of_fanfic":       "Fanfic dari fanfic tidak bisa dilisensikan.",
+	"fanfic_license_pending": "Fanfic ini belum punya izin terbit dari penulis aslinya.",
+	"invalid_license_share":  "Bagian penulis asli harus 0–80%.",
+	"chapter_locked":         "Bab ini terkunci.",
+	"insufficient_balance":   "Koin kamu belum cukup.",
+	"internal":               "Server lagi bermasalah. Coba lagi sebentar lagi.",
+	"method_not_allowed":     "Permintaan tidak didukung.",
+}
+
+// writeError sends the contract error shape:
+// {"error": "<code>", "message": "<Indonesian message>"}.
 func writeError(w http.ResponseWriter, status int, code string) {
-	writeJSON(w, status, map[string]any{"error": code})
+	writeErrorFields(w, status, code, nil)
+}
+
+// writeErrorFields is writeError plus extra machine-readable fields
+// (e.g. published_chapters/min_chapters on fanfic_not_eligible).
+func writeErrorFields(w http.ResponseWriter, status int, code string, fields map[string]any) {
+	msg, ok := errorMessagesID[code]
+	if !ok {
+		msg = "Terjadi kesalahan. Coba lagi sebentar lagi."
+	}
+	body := map[string]any{"error": code, "message": msg}
+	for k, v := range fields {
+		body[k] = v
+	}
+	writeJSON(w, status, body)
+}
+
+// health reports liveness plus the applied-migration state, so a
+// stale local DB (the classic "endpoint 500/404 after pull" cause)
+// is visible at a glance: latest_migration should be the newest
+// file in backend/migrations.
+func (s *server) health(w http.ResponseWriter, r *http.Request) {
+	body := map[string]any{"status": "ok"}
+	var latest *string
+	var applied int64
+	err := s.pool.QueryRow(r.Context(),
+		`SELECT MAX(version), COUNT(*) FROM schema_migrations`).
+		Scan(&latest, &applied)
+	if err != nil {
+		body["database"] = "unavailable"
+	} else {
+		body["database"] = "ok"
+		body["migrations_applied"] = applied
+		if latest != nil {
+			body["latest_migration"] = *latest
+		}
+	}
+	writeJSON(w, http.StatusOK, body)
 }
 
 func (s *server) serverError(w http.ResponseWriter, err error) {

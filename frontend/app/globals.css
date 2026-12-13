@@ -97,7 +97,19 @@
     @apply text-[11px] font-bold uppercase tracking-[0.18em] text-ice-deep dark:text-ice-bright;
   }
   .aks-section-title {
-    @apply font-display text-[22px] font-bold tracking-tight text-navy dark:text-white sm:text-[26px];
+    @apply break-words font-display text-[22px] font-bold leading-snug tracking-tight text-navy dark:text-white sm:text-[26px];
+  }
+  /* Every select gets the same chevron + 44px height, whether it uses
+     .aks-input (forms) or the pill filter class (marketplace). */
+  select.aks-input {
+    height: 2.75rem;
+    appearance: none;
+    background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%230369a1' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-position: right 0.9rem center;
+    background-repeat: no-repeat;
+    padding-top: 0;
+    padding-bottom: 0;
+    padding-right: 2.5rem;
   }
   .aks-skeleton {
     @apply rounded-2xl bg-ice-soft dark:bg-white/10;
@@ -120,6 +132,21 @@
   .aks-drawer-backdrop[data-open="true"] {
     opacity: 1;
     pointer-events: auto;
+  }
+  /* Conditionally-mounted dialogs that (legacy) reuse the drawer
+     backdrop class without data-open must still be VISIBLE — only
+     always-mounted drawers pass data-open="false" to stay hidden.
+     Without this, Publish/Import rendered in the DOM at opacity 0
+     with pointer-events none (invisible, unclickable, Esc-less). */
+  .aks-drawer-backdrop:not([data-open]) {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  /* ModalShell backdrop: visible by construction, fades in. */
+  .aks-modal-backdrop {
+    opacity: 1;
+    pointer-events: auto;
+    animation: aks-fade-in 0.22s ease-out both;
   }
   .aks-drawer-panel {
     transform: translateX(-105%);
@@ -290,10 +317,29 @@
     @apply text-center font-semibold;
   }
   .nv-editor .nv-chat-row {
-    @apply relative mb-3 flex max-w-[92%] flex-col items-start gap-1;
+    /* fit-content so the side/remove controls hug the bubble itself
+       instead of floating at the far edge of a 92%-wide row. The
+       padding reserves room for those controls beside the bubble. */
+    @apply relative mb-3 flex w-fit max-w-[92%] flex-col items-start gap-1;
+    padding-right: 3.75rem;
   }
   .nv-editor .nv-chat-row[data-side="right"] {
     @apply ml-auto items-end;
+    padding-right: 0;
+    padding-left: 3.75rem;
+  }
+  /* Box alignment moves the bubbles too, not just their text. */
+  .nv-editor .nv-box[data-align="center"] .nv-chat-row {
+    margin-left: auto;
+    margin-right: auto;
+  }
+  .nv-editor .nv-box[data-align="right"] .nv-chat-row {
+    margin-left: auto;
+    margin-right: 0;
+  }
+  .nv-editor .nv-box[data-align="left"] .nv-chat-row {
+    margin-left: 0;
+    margin-right: auto;
   }
   .nv-editor .nv-box-name {
     @apply min-w-[3rem] px-1 text-xs font-extrabold text-ice-deep dark:text-ice-bright;
@@ -309,17 +355,25 @@
     @apply rounded-bl-2xl rounded-br-md border-transparent bg-ice text-navy-deeper;
   }
   .nv-editor .nv-box-btn {
-    @apply absolute -right-1 top-0 flex h-7 w-7 items-center justify-center rounded-full text-sm font-extrabold text-ice-deep/60 transition hover:bg-ice-soft hover:text-ice-deep dark:text-ice-bright/60 dark:hover:bg-ice/15 dark:hover:text-ice-bright;
+    @apply absolute right-0 top-0 flex h-7 w-7 items-center justify-center rounded-full bg-white/80 text-sm font-extrabold text-ice-deep/70 shadow-sm ring-1 ring-ice-deep/15 transition hover:bg-ice-soft hover:text-ice-deep dark:bg-graphite-surface/90 dark:text-ice-bright/70 dark:ring-white/15 dark:hover:bg-ice/15 dark:hover:text-ice-bright;
+  }
+  /* Chat controls sit beside the bubble (below the sender name),
+     attached to it on the outer side. */
+  .nv-editor .nv-chat-row .nv-box-btn {
+    top: 1.45rem;
   }
   .nv-editor .nv-chat-row .nv-box-btn[data-box-action="side"] {
-    right: 1.75rem;
+    right: 1.9rem;
   }
   .nv-editor .nv-chat-row[data-side="right"] .nv-box-btn {
     right: auto;
-    left: -0.25rem;
+    left: 0;
   }
   .nv-editor .nv-chat-row[data-side="right"] .nv-box-btn[data-box-action="side"] {
-    left: 1.75rem;
+    left: 1.9rem;
+  }
+  .nv-editor .nv-box-line-row {
+    padding-right: 2rem;
   }
   .nv-editor .nv-box-add {
     @apply mt-1 inline-flex min-h-[36px] items-center rounded-full border border-dashed border-ice-deep/30 px-3.5 text-sm font-extrabold text-ice-deep transition hover:border-ice hover:bg-ice-soft dark:border-ice/40 dark:text-ice-bright dark:hover:bg-ice/10;

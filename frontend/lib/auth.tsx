@@ -14,10 +14,13 @@ import {
   type ReactNode,
 } from "react";
 import {
+  ApiError,
+  AUTH_CHANGED_EVENT,
   checkIn as apiCheckIn,
   fetchMe,
   getAccessToken,
   getCoins,
+  getRefreshToken,
   getStoredUser,
   login as apiLogin,
   logout as apiLogout,
@@ -73,7 +76,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const stored = getStoredUser();
-    if (stored && getAccessToken()) {
+    // A refresh token alone is still a session (authFetch rotates
+    // it on first use) — don't flash a login prompt for it.
+    if (stored && (getAccessToken() || getRefreshToken())) {
       setUser(stored);
       void refreshBalance();
       // Refresh activity-derived roles (writer/translator/...).
@@ -82,10 +87,44 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setUser(fresh);
           updateStoredUser(fresh);
         })
-        .catch(() => undefined);
+        .catch((err) => {
+          // Session truly gone: authFetch already cleared storage
+          // and fired AUTH_CHANGED; mirror it here too so header
+          // and page can never disagree (P0-7). Transient errors
+          // keep the stored user.
+          if (err instanceof ApiError && err.status === 401) {
+            setUser(null);
+            setBalanceState(null);
+          }
+        });
     }
     setLoading(false);
   }, [refreshBalance]);
+
+  // Keep React state in lockstep with stored tokens: login/refresh/
+  // logout/session-expired in this tab (AUTH_CHANGED_EVENT) and in
+  // other tabs (storage event) all re-sync user + balance here.
+  useEffect(() => {
+    const sync = () => {
+      const stored = getStoredUser();
+      if (stored && (getAccessToken() || getRefreshToken())) {
+        setUser((prev) =>
+          prev && JSON.stringify(prev) === JSON.stringify(stored)
+            ? prev
+            : stored,
+        );
+      } else {
+        setUser(null);
+        setBalanceState(null);
+      }
+    };
+    window.addEventListener(AUTH_CHANGED_EVENT, sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener(AUTH_CHANGED_EVENT, sync);
+      window.removeEventListener("storage", sync);
+    };
+  }, []);
 
   const login = useCallback(
     async (email: string, password: string) => {

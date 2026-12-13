@@ -100,7 +100,7 @@ function useWorkerContracts(type: "editor" | "translation") {
 
 function ContractMeta({ contract }: { contract: Contract }) {
   const { t, lang } = useI18n();
-  const terms = termsText(t, contract);
+  const terms = termsText(t, contract, lang);
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">

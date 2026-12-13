@@ -38,7 +38,7 @@ function statusLabel(t: ReturnType<typeof useI18n>["t"], status: string): string
 // --- License settings (original author, studio novel manager) ---------------
 
 export function FanficLicenseSection({ slug }: { slug: string }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [license, setLicense] = useState<FanficLicense | null>(null);
   const [enabled, setEnabled] = useState(false);
   const [share, setShare] = useState(20);
@@ -46,9 +46,14 @@ export function FanficLicenseSection({ slug }: { slug: string }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let alive = true;
+    setLoading(true);
+    setLoadError(false);
     fetchFanficLicense(slug)
       .then((lic) => {
         if (!alive) return;
@@ -58,14 +63,52 @@ export function FanficLicenseSection({ slug }: { slug: string }) {
         setTerms(lic.terms);
       })
       .catch(() => {
-        if (alive) setErr(t.fanficError);
+        if (alive) setLoadError(true);
+      })
+      .finally(() => {
+        if (alive) setLoading(false);
       });
     return () => {
       alive = false;
     };
-  }, [slug, t.fanficError]);
+  }, [slug, reloadKey]);
 
-  if (!license && !err) return null;
+  if (loading && !license) {
+    return (
+      <section aria-label={t.fanficLicenseTitle} aria-busy="true" className="aks-card p-5 sm:p-6">
+        <h2 className="aks-section-title">{t.fanficLicenseTitle}</h2>
+        <div aria-hidden="true" className="mt-4 grid gap-3">
+          <div className="aks-skeleton h-11" />
+          <div className="aks-skeleton h-24" />
+        </div>
+        <p role="status" className="mt-3 text-sm font-semibold text-ink/60 dark:text-white/60">
+          {t.mpLoading}
+        </p>
+      </section>
+    );
+  }
+
+  if (loadError && !license) {
+    return (
+      <section aria-label={t.fanficLicenseTitle} className="aks-card p-5 sm:p-6">
+        <h2 className="aks-section-title">{t.fanficLicenseTitle}</h2>
+        <div role="alert" className="mt-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 font-semibold text-red-800 dark:border-red-400/30 dark:bg-red-500/10 dark:text-red-200">
+          <p>
+            {lang === "id"
+              ? "Pengaturan lisensi gagal dimuat. Pengaturanmu tidak berubah — coba muat ulang."
+              : "License settings failed to load. Your settings are unchanged — please retry."}
+          </p>
+          <button
+            type="button"
+            onClick={() => setReloadKey((k) => k + 1)}
+            className="mt-3 inline-flex min-h-[44px] items-center rounded-full bg-red-800 px-4 text-sm font-bold text-white transition hover:bg-red-900"
+          >
+            {t.retry}
+          </button>
+        </div>
+      </section>
+    );
+  }
 
   const save = async () => {
     setBusy(true);
@@ -159,10 +202,14 @@ export function FanficLicenseSection({ slug }: { slug: string }) {
       <button
         type="button"
         onClick={() => void save()}
-        disabled={busy || share < 0 || share > 80}
+        disabled={busy || !license || share < 0 || share > 80}
+        aria-busy={busy}
         className="aks-btn-primary mt-5 disabled:opacity-50"
       >
-        {t.fanficSave}
+        {busy && (
+          <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+        )}
+        {busy ? t.studioSaving : t.fanficSave}
       </button>
     </section>
   );
@@ -400,15 +447,38 @@ export function FanficOffersInbox() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
+  const [loadFailed, setLoadFailed] = useState(false);
   const load = useCallback(() => {
+    setLoadFailed(false);
     fetchMyFanficOffers()
       .then(setOffers)
-      .catch(() => setOffers([]));
+      .catch(() => {
+        setOffers([]);
+        setLoadFailed(true);
+      });
   }, []);
 
   useEffect(load, [load]);
 
-  if (!offers || offers.length === 0) return null;
+  if (!offers) return null;
+  if (loadFailed) {
+    return (
+      <section aria-label={t.fanficOffersTitle} className="aks-card p-5 sm:p-6">
+        <h2 className="aks-section-title">{t.fanficOffersTitle}</h2>
+        <div role="alert" className="mt-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 font-semibold text-red-800 dark:border-red-400/30 dark:bg-red-500/10 dark:text-red-200">
+          <p>{t.fanficError}</p>
+          <button
+            type="button"
+            onClick={load}
+            className="mt-3 inline-flex min-h-[44px] items-center rounded-full bg-red-800 px-4 text-sm font-bold text-white transition hover:bg-red-900"
+          >
+            {t.retry}
+          </button>
+        </div>
+      </section>
+    );
+  }
+  if (offers.length === 0) return null;
   const pending = offers.filter(
     (o) => o.status === "pending" || o.status === "countered",
   ).length;

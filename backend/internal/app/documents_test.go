@@ -25,10 +25,11 @@ func TestNovelDocumentsCRUDAndAuthz(t *testing.T) {
 		t.Fatalf("documents without token: %d, want 401", res.status)
 	}
 
-	// Blank page first: kind only, title/body default empty.
+	// Blank page first: kind only, body empty, title defaults to
+	// the kind label so the sidebar never shows an unnamed page.
 	res = do(t, "POST", base, authorAccess, map[string]any{"kind": "outline"})
 	doc, _ := res.body["document"].(map[string]any)
-	if res.status != 201 || doc["kind"] != "outline" || doc["title"] != "" ||
+	if res.status != 201 || doc["kind"] != "outline" || doc["title"] != "Outline" ||
 		doc["body"] != "" || doc["novel_id"] != novelID ||
 		doc["created_by"] != authorID {
 		t.Fatalf("create outline: %d %s", res.status, res.raw)
@@ -94,12 +95,21 @@ func TestNovelDocumentsCRUDAndAuthz(t *testing.T) {
 		"long title":    {"kind": "notes", "title": strings.Repeat("a", 201)},
 		"long body":     {"kind": "notes", "body": strings.Repeat("a", 200001)},
 		"unknown field": {"kind": "notes", "is_published": true},
-		"outline text":  {"kind": "outline", "body": "bukan json"},
-		"wrong format":  {"kind": "outline", "body": `{"format":"structure-v1"}`},
-		"structure arr": {"kind": "structure", "body": `[]`},
 	} {
 		if res := do(t, "POST", base, authorAccess, payload); res.status != 400 {
 			t.Fatalf("create %s: %d, want 400 (%s)", name, res.status, res.raw)
+		}
+	}
+	// Graceful bodies (P0-5): free text / missing marker / bare
+	// node array are wrapped into the structured format, not 400.
+	for name, payload := range map[string]map[string]any{
+		"outline text":  {"kind": "outline", "body": "bukan json"},
+		"wrong format":  {"kind": "outline", "body": `{"format":"structure-v1"}`},
+		"structure arr": {"kind": "structure", "body": `[]`},
+		"kind alias":    {"kind": "struktur-konflik", "body": `{"graph":{"nodes":[],"edges":[]}}`},
+	} {
+		if res := do(t, "POST", base, authorAccess, payload); res.status != 201 {
+			t.Fatalf("graceful create %s: %d, want 201 (%s)", name, res.status, res.raw)
 		}
 	}
 	if res := do(t, "PATCH", base+"/"+docID, authorAccess,

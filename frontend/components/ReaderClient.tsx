@@ -125,12 +125,14 @@ function CommentList({
   lang,
   deleteLabel,
   onDelete,
+  highlightedId,
 }: {
   comments: ChapterComment[];
   currentUserId?: string;
   lang: string;
   deleteLabel: string;
   onDelete: (comment: ChapterComment) => void;
+  highlightedId?: string | null;
 }) {
   const fmt = new Intl.DateTimeFormat(lang === "id" ? "id-ID" : "en-US", {
     day: "numeric",
@@ -142,7 +144,15 @@ function CommentList({
   return (
     <ul className="space-y-4">
       {comments.map((c) => (
-        <li key={c.id} className="flex gap-3">
+        <li
+          key={c.id}
+          id={`comment-${c.id}`}
+          className={`flex scroll-mt-24 gap-3 rounded-2xl ${
+            highlightedId === c.id
+              ? "bg-ice-soft/70 p-3 ring-2 ring-ice dark:bg-ice/10"
+              : ""
+          }`}
+        >
           <span
             aria-hidden="true"
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ice-soft font-display text-sm font-extrabold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
@@ -284,6 +294,24 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
   const [paraIsSheet, setParaIsSheet] = useState(false);
   // Reader font scale (persisted): 0.9 / 1 / 1.1 / 1.25 steps.
   const [fontScale, setFontScale] = useState(1);
+  // Deep link from the author comments inbox:
+  // ?comment=<id>[&paragraph=<n>]#comment-<id>
+  const [deepLinkComment, setDeepLinkComment] = useState<{
+    id: string;
+    paragraph: number | null;
+  } | null>(null);
+  const deepLinkHandledRef = useRef(false);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get("comment");
+    if (!id) return;
+    const rawParagraph = params.get("paragraph");
+    const paragraph =
+      rawParagraph !== null && /^\d+$/.test(rawParagraph)
+        ? Number.parseInt(rawParagraph, 10)
+        : null;
+    setDeepLinkComment({ id, paragraph });
+  }, []);
   useEffect(() => {
     const saved = Number(localStorage.getItem("novelovia-reader-font"));
     if ([0.9, 1, 1.1, 1.25].includes(saved)) setFontScale(saved);
@@ -777,6 +805,51 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     }
   }
 
+  // Land on the deep-linked comment once the chapter (and its
+  // comments) are in: paragraph comments open their panel, chapter
+  // comments open the chapter-end list; either way it is highlighted.
+  useEffect(() => {
+    if (!deepLinkComment || deepLinkHandledRef.current) return;
+    const segment = segments.find((seg) => seg.number === number);
+    if (!segment || segment.mock) return;
+    if (deepLinkComment.paragraph !== null) {
+      const paragraphs = segment.content.chunks.flatMap((chunk) =>
+        chunk.split(/\n{2,}/).filter((para) => para.trim().length > 0),
+      );
+      const text = paragraphs[deepLinkComment.paragraph];
+      if (text === undefined) return;
+      deepLinkHandledRef.current = true;
+      const anchor = document.querySelector<HTMLElement>(
+        `[data-chapter="${number}"] [data-para="${deepLinkComment.paragraph}"]`,
+      );
+      anchor?.scrollIntoView({ block: "center", behavior: "auto" });
+      void openParagraphComments(
+        segment,
+        deepLinkComment.paragraph,
+        text,
+        anchor,
+      );
+      return;
+    }
+    if (segment.comments === null) return;
+    deepLinkHandledRef.current = true;
+    if (!segment.commentsOpen) {
+      setSegments((prev) =>
+        prev.map((seg) =>
+          seg.number === number ? { ...seg, commentsOpen: true } : seg,
+        ),
+      );
+    }
+    window.setTimeout(() => {
+      document
+        .getElementById(`comment-${deepLinkComment.id}`)
+        ?.scrollIntoView({ block: "center", behavior: "auto" });
+    }, 80);
+    // openParagraphComments is recreated per render; the ref guard
+    // makes this run once for the deep link.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deepLinkComment, segments, number]);
+
   async function submitComment(
     segment: Segment,
     body: string,
@@ -1268,6 +1341,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                       currentUserId={user?.id}
                       lang={lang}
                       deleteLabel={t.deleteComment}
+                      highlightedId={deepLinkComment?.id}
                       onDelete={(c) => void removeComment(segment, c)}
                     />
                   )}
@@ -1446,6 +1520,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                     currentUserId={user?.id}
                     lang={lang}
                     deleteLabel={t.deleteComment}
+                    highlightedId={deepLinkComment?.id}
                     onDelete={(c) => {
                       const segment = segments.find((s) => s.number === activePara.chapterNumber);
                       if (segment) void removeComment(segment, c);

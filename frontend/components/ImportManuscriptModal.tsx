@@ -14,6 +14,7 @@ import {
   type ImportedChapter,
 } from "@/lib/manuscriptImport";
 import { MascotStill } from "./MascotAnimation";
+import { ModalShell } from "./ModalShell";
 import { useStudio2Text } from "./StudioEmptyState";
 
 export type { ImportedChapter };
@@ -69,14 +70,7 @@ export function ImportManuscriptModal({
     setConfirming(false);
   }, [open]);
 
-  useEffect(() => {
-    if (!open) return;
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape" && !confirming) onClose();
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, confirming, onClose]);
+  // Esc/backdrop close: ModalShell (disabled while confirming).
 
   const selected = useMemo(() => rows.filter((row) => row.included), [rows]);
   const selectedWords = selected.reduce(
@@ -176,17 +170,13 @@ export function ImportManuscriptModal({
   }
 
   return (
-    <div
-      className="aks-drawer-backdrop fixed inset-0 z-50 flex items-end justify-center bg-graphite/50 backdrop-blur-sm sm:items-center sm:p-6"
-      role="dialog"
-      aria-modal="true"
-      aria-label={s2("importTitle", "Impor Naskah", "Import Manuscript")}
-      onClick={() => !confirming && onClose()}
+    <ModalShell
+      label={s2("importTitle", "Impor Naskah", "Import Manuscript")}
+      onClose={onClose}
+      closeDisabled={confirming}
+      panelClassName="max-w-2xl !overflow-hidden"
     >
-      <div
-        className="aks-modal-panel flex max-h-[92dvh] w-full max-w-2xl flex-col rounded-t-3xl bg-white p-6 shadow-lift dark:bg-graphite sm:rounded-3xl"
-        onClick={(e) => e.stopPropagation()}
-      >
+      <div className="flex max-h-[calc(92dvh-3rem)] flex-col">
         <div className="flex items-start gap-4">
           <MascotStill variant="bookshelf" className="hidden h-20 w-20 sm:block" />
           <div className="min-w-0 flex-1">
@@ -455,6 +445,6 @@ export function ImportManuscriptModal({
           </button>
         </div>
       </div>
-    </div>
+    </ModalShell>
   );
 }

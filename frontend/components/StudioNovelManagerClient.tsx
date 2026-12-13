@@ -44,6 +44,7 @@ import {
   type ChapterFormValue,
   type NovelFormValue,
 } from "./StudioUi";
+import { PendingLink } from "./PendingLink";
 
 export function StudioNovelManagerClient({ slug }: { slug: string }) {
   const { t, lang } = useI18n();
@@ -127,16 +128,19 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
       subtitle={novel ? undefined : t.studioNovelsSubtitle}
       actions={
         <>
-          <Link href="/studio/novels" className={secondaryButtonClass}>
+          <PendingLink href="/studio" className={secondaryButtonClass}>
+            {t.studioBackToStudio}
+          </PendingLink>
+          <PendingLink href="/studio/novels" className={secondaryButtonClass}>
             {t.studioOpenWriter}
-          </Link>
+          </PendingLink>
           {novel && (
-            <Link
+            <PendingLink
               href={`/novel/${encodeURIComponent(novel.slug)}`}
               className={secondaryButtonClass}
             >
               {t.studioViewPublic}
-            </Link>
+            </PendingLink>
           )}
         </>
       }
@@ -282,10 +286,23 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
               showCover={false}
               idPrefix="edit-novel"
             />
-            <div className="mt-6">
-              <button type="submit" disabled={savingMeta} className={primaryButtonClass}>
+            <div className="mt-6 flex flex-wrap items-center gap-3">
+              <button type="submit" disabled={savingMeta} aria-busy={savingMeta} className={primaryButtonClass}>
+                {savingMeta && (
+                  <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                )}
                 {savingMeta ? t.studioSaving : t.studioSaveChanges}
               </button>
+              {notice && (
+                <span role="status" className="text-sm font-bold text-emerald-700 dark:text-emerald-300">
+                  ✓ {notice}
+                </span>
+              )}
+              {error && (
+                <span role="alert" className="text-sm font-bold text-red-700 dark:text-red-300">
+                  {error}
+                </span>
+              )}
             </div>
           </form>
         </StudioSection>
@@ -389,7 +406,7 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
                   {chapter.number}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-bold text-navy dark:text-white">
+                  <span className="block break-words font-bold leading-snug text-navy dark:text-white">
                     {formatChapterTitle(chapter.chapterLabel, chapter.number, chapter.title)}
                   </span>
                   <span className="block text-[13px] font-medium text-ink/55 dark:text-white/55">

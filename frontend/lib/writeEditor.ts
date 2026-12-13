@@ -209,14 +209,14 @@ export function blockToHtml(line: string, lang: "id" | "en" = "id"): string {
   }
   const inner = inlineToHtml(block.text) || "<br>";
   const align = block.align ?? defaultAlignForKind(block.kind);
-  const alignAttr = ` data-align="${align}"`;
+  const alignAttr = ` data-align="${align}" style="text-align:${align}"`;
   switch (block.kind) {
     case "heading":
       return `<h2 data-kind="heading"${alignAttr}>${inner}</h2>`;
     case "quote":
       return `<blockquote data-kind="quote"${alignAttr}>${inner}</blockquote>`;
     case "center": // legacy kind → centered paragraph
-      return `<p data-kind="paragraph" data-align="center">${inner}</p>`;
+      return `<p data-kind="paragraph" data-align="center" style="text-align:center">${inner}</p>`;
     default:
       return `<p data-kind="paragraph"${alignAttr}>${inner}</p>`;
   }

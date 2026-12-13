@@ -118,8 +118,10 @@ func (s *server) getFanficLicense(w http.ResponseWriter, r *http.Request) {
 }
 
 type putFanficLicenseBody struct {
-	Enabled            bool   `json:"enabled"`
-	AuthorSharePercent int    `json:"author_share_percent"`
+	Enabled bool `json:"enabled"`
+	// Pointer: omitted means "keep the current split" (or the 20%
+	// default), so toggling enabled alone never resets it to 0.
+	AuthorSharePercent *int   `json:"author_share_percent"`
 	Terms              string `json:"terms"`
 }
 
@@ -137,10 +139,21 @@ func (s *server) putFanficLicense(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body.Terms = strings.TrimSpace(body.Terms)
-	if body.AuthorSharePercent < 0 || body.AuthorSharePercent > 80 ||
-		utf8.RuneCountInString(body.Terms) > 2000 {
+	if utf8.RuneCountInString(body.Terms) > 2000 {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
+	}
+	if body.AuthorSharePercent != nil &&
+		(*body.AuthorSharePercent < 0 || *body.AuthorSharePercent > 80) {
+		writeError(w, http.StatusBadRequest, "invalid_license_share")
+		return
+	}
+	sharePercent := 20
+	if current, err := s.loadFanficLicense(r.Context(), novelID); err == nil {
+		sharePercent = current.AuthorSharePercent
+	}
+	if body.AuthorSharePercent != nil {
+		sharePercent = *body.AuthorSharePercent
 	}
 	if body.Enabled {
 		var published int64
@@ -161,7 +174,11 @@ func (s *server) putFanficLicense(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if published < fanficLicenseMinChapters {
-			writeError(w, http.StatusForbidden, "fanfic_not_eligible")
+			writeErrorFields(w, http.StatusForbidden,
+				"fanfic_not_eligible", map[string]any{
+					"published_chapters": published,
+					"min_chapters":       fanficLicenseMinChapters,
+				})
 			return
 		}
 	}
@@ -173,7 +190,7 @@ func (s *server) putFanficLicense(w http.ResponseWriter, r *http.Request) {
 		       author_share_percent = EXCLUDED.author_share_percent,
 		       terms = EXCLUDED.terms,
 		       updated_at = now()`,
-		novelID, body.Enabled, body.AuthorSharePercent, body.Terms); err != nil {
+		novelID, body.Enabled, sharePercent, body.Terms); err != nil {
 		s.serverError(w, err)
 		return
 	}

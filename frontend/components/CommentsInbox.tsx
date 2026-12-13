@@ -6,6 +6,7 @@
 import { useMemo, useState } from "react";
 import { formatCount, relativeTime, useI18n } from "@/lib/i18n";
 import { StudioEmptyState, useStudio2Text } from "./StudioEmptyState";
+import { PendingLink } from "./PendingLink";
 
 export interface StudioInboxComment {
   id: string;
@@ -21,6 +22,8 @@ export interface StudioInboxComment {
   /** Quoted paragraph the comment hangs on, if paragraph-level. */
   paragraphExcerpt?: string;
   replyCount?: number;
+  /** Deep link to the chapter + comment (reader highlights it). */
+  href?: string;
 }
 
 export interface CommentsInboxProps {
@@ -79,7 +82,7 @@ export function CommentsInbox({
   }
 
   const tabClass = (active: boolean) =>
-    `min-h-[40px] rounded-full px-4 py-1.5 text-sm font-extrabold transition ${
+    `min-h-[44px] rounded-full px-4 py-1.5 text-sm font-extrabold transition ${
       active
         ? "bg-ice text-navy-deeper"
         : "border border-ice-deep/25 bg-white text-navy hover:border-ice dark:border-white/20 dark:bg-graphite-surface dark:text-white"
@@ -112,7 +115,7 @@ export function CommentsInbox({
           <button
             type="button"
             onClick={() => void onMarkAllRead()}
-            className="aks-btn-secondary !min-h-[40px] !px-4 text-sm"
+            className="aks-btn-secondary !min-h-[44px] !px-4 text-sm"
           >
             {s2("commentsMarkAllRead", "Tandai Semua Dibaca", "Mark All Read")}
           </button>
@@ -219,7 +222,7 @@ export function CommentsInbox({
                       </span>
                     </p>
                     {context && (
-                      <p className="truncate text-sm font-semibold text-ice-deep dark:text-ice-bright">
+                      <p className="break-words text-sm font-semibold leading-snug text-ice-deep dark:text-ice-bright">
                         {context}
                       </p>
                     )}
@@ -244,7 +247,7 @@ export function CommentsInbox({
                           setReplyOpenId(replyOpen ? null : comment.id);
                           setSentId(null);
                         }}
-                        className="aks-btn-secondary !min-h-[40px] !px-4 !py-1.5 text-sm"
+                        className="aks-btn-secondary !min-h-[44px] !px-4 !py-1.5 text-sm"
                       >
                         {s2("commentReply", "Balas", "Reply")}
                         {comment.replyCount != null && comment.replyCount > 0
@@ -255,20 +258,27 @@ export function CommentsInbox({
                         <button
                           type="button"
                           onClick={() => void onMarkRead(comment)}
-                          className="aks-btn-secondary !min-h-[40px] !px-4 !py-1.5 text-sm"
+                          className="aks-btn-secondary !min-h-[44px] !px-4 !py-1.5 text-sm"
                         >
                           {s2("commentMarkRead", "Tandai Dibaca", "Mark Read")}
                         </button>
                       )}
-                      {onOpenComment && (
+                      {comment.href ? (
+                        <PendingLink
+                          href={comment.href}
+                          className="aks-btn-secondary !min-h-[44px] !px-4 !py-1.5 text-sm"
+                        >
+                          {s2("commentOpenContext", "Lihat di Bab", "View in Chapter")}
+                        </PendingLink>
+                      ) : onOpenComment ? (
                         <button
                           type="button"
                           onClick={() => onOpenComment(comment)}
-                          className="aks-btn-secondary !min-h-[40px] !px-4 !py-1.5 text-sm"
+                          className="aks-btn-secondary !min-h-[44px] !px-4 !py-1.5 text-sm"
                         >
                           {s2("commentOpenContext", "Lihat di Bab", "View in Chapter")}
                         </button>
-                      )}
+                      ) : null}
                     </div>
                     {replyOpen && (
                       <div className="mt-3">
@@ -311,7 +321,7 @@ export function CommentsInbox({
                             type="button"
                             disabled={sending || draft.trim().length === 0}
                             onClick={() => void handleReply(comment)}
-                            className="aks-btn-primary !min-h-[40px] !px-4 !py-1.5 text-sm"
+                            className="aks-btn-primary !min-h-[44px] !px-4 !py-1.5 text-sm"
                           >
                             {sending ? t.postingComment : t.postComment}
                           </button>
@@ -319,7 +329,7 @@ export function CommentsInbox({
                             type="button"
                             disabled={sending}
                             onClick={() => setReplyOpenId(null)}
-                            className="aks-btn-secondary !min-h-[40px] !px-4 !py-1.5 text-sm"
+                            className="aks-btn-secondary !min-h-[44px] !px-4 !py-1.5 text-sm"
                           >
                             {t.studioCancel}
                           </button>

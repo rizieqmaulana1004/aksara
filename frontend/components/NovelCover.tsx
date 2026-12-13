@@ -95,11 +95,11 @@ export function NovelCover({
               </span>
               <span className="block">
                 <span aria-hidden="true" className="mb-2 block h-1 w-10 rounded-full bg-ice" />
-                <span className="line-clamp-4 font-display text-[17px] font-extrabold leading-snug text-navy dark:text-white">
+                <span className="line-clamp-3 break-words font-display text-[15px] font-extrabold leading-snug text-navy [overflow-wrap:anywhere] dark:text-white sm:text-[17px]">
                   {title}
                 </span>
                 {author && (
-                  <span className="mt-1.5 block truncate text-[10px] font-extrabold uppercase tracking-[0.18em] text-ice-deep dark:text-ice-bright">
+                  <span className="mt-1.5 line-clamp-2 break-words text-[10px] font-extrabold uppercase leading-snug tracking-[0.14em] text-ice-deep dark:text-ice-bright">
                     {author}
                   </span>
                 )}
@@ -118,12 +118,12 @@ export function NovelCover({
       {/* Real art only: placeholder already carries its own typography,
           so no dark band is stacked on top of it. */}
       {coverUrl && !bare && (
-        <span className="absolute inset-x-0 bottom-0 block bg-navy-deeper/65 p-3 pl-4 text-left">
-          <span className="line-clamp-3 block font-display text-[15px] font-bold leading-tight text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.7)]">
+        <span className="absolute inset-x-0 bottom-0 block bg-navy-deeper/65 p-3 pb-3.5 pl-4 text-left">
+          <span className="line-clamp-2 break-words font-display text-[15px] font-bold leading-snug text-white [overflow-wrap:anywhere] drop-shadow-[0_1px_6px_rgba(0,0,0,0.7)]">
             {title}
           </span>
           {author && (
-            <span className="mt-1 block text-[10px] font-bold uppercase tracking-[0.18em] text-ice-bright drop-shadow-[0_1px_4px_rgba(0,0,0,0.8)]">
+            <span className="mt-1 line-clamp-1 break-words text-[10px] font-bold uppercase leading-snug tracking-[0.14em] text-ice-bright drop-shadow-[0_1px_4px_rgba(0,0,0,0.8)]">
               {author}
             </span>
           )}

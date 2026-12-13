@@ -42,6 +42,7 @@ import {
   termsText,
   typeLabel,
 } from "./MarketplaceUi";
+import { PendingLink } from "./PendingLink";
 
 export function ContractDetailClient({ contractId }: { contractId: string }) {
   const { t, lang } = useI18n();
@@ -104,9 +105,14 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
     return (
       <div className="py-16 text-center">
         <p className="aks-section-title">{t.ctNotFound}</p>
-        <Link href="/contracts" className="mt-4 inline-block font-semibold text-ice-deep dark:text-ice-bright hover:underline">
-          {t.ctBackToContracts}
-        </Link>
+        <div className="mt-5 flex flex-wrap justify-center gap-2">
+          <PendingLink href="/contracts" className="aks-btn-primary">
+            {t.ctBackToContracts}
+          </PendingLink>
+          <PendingLink href="/studio" className="aks-btn-secondary">
+            {t.studioBackToStudio}
+          </PendingLink>
+        </div>
       </div>
     );
   }
@@ -121,7 +127,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
   const isWriter = user.id === contract.writer.id;
   const isWorker = user.id === contract.worker.id;
   const isActive = contract.status === "active";
-  const terms = termsText(t, contract);
+  const terms = termsText(t, contract, lang);
   const milestones = [...contract.milestones].sort(
     (a, b) => a.chapterNumber - b.chapterNumber,
   );
@@ -235,9 +241,14 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
 
   return (
     <div className="py-8 sm:py-10">
-      <Link href="/contracts" className="text-sm font-semibold text-ice-deep dark:text-ice-bright hover:underline">
-        ← {t.ctBackToContracts}
-      </Link>
+      <nav aria-label={t.ctBackToContracts} className="flex flex-wrap gap-2">
+        <PendingLink href="/contracts" className="inline-flex min-h-[44px] items-center rounded-full px-3 text-sm font-extrabold text-ice-deep transition hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-ice/10">
+          ← {t.ctBackToContracts}
+        </PendingLink>
+        <PendingLink href="/studio" className="inline-flex min-h-[44px] items-center rounded-full px-3 text-sm font-extrabold text-ice-deep transition hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-ice/10">
+          {t.studioBackToStudio}
+        </PendingLink>
+      </nav>
 
       <section className="mt-4 relative overflow-hidden rounded-3xl bg-white ring-1 ring-ice-deep/15 dark:bg-graphite dark:ring-white/10 p-6 text-ink dark:text-white shadow-lift sm:p-8">
         <div className="flex flex-wrap items-center gap-2">
@@ -248,7 +259,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
             tone={contractStatusTone(contract.status)}
           />
         </div>
-        <h1 className="mt-3 font-display text-[32px] font-extrabold leading-[1.1] tracking-tight text-balance sm:text-5xl">
+        <h1 className="mt-3 break-words font-display text-[32px] font-extrabold leading-[1.1] tracking-tight text-balance sm:text-5xl">
           <Link href={`/novel/${contract.novel.slug}`} className="hover:text-ice-deep dark:hover:text-ice-bright">
             {contract.novel.title}
           </Link>
@@ -281,7 +292,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
       {success && <SuccessBox message={success} />}
       {actionError && <ErrorBox message={actionError} />}
 
-      <div className="mt-6 grid gap-4 lg:grid-cols-2">
+      <div className="mt-6 grid min-w-0 gap-4 lg:grid-cols-2 [&>*]:min-w-0">
         <section className="aks-card p-6 sm:p-7">
           <h2 className="font-display text-[22px] font-bold tracking-tight text-navy dark:text-white">{t.ctTerms}</h2>
           {terms && <p className="mt-2 text-lg font-bold text-ice-deep dark:text-ice-bright">{terms}</p>}

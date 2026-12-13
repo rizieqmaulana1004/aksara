@@ -33,7 +33,7 @@ export function LogoMark({ className = "h-8 w-8" }: { className?: string }) {
 export function LogoWordmark({ className = "text-[22px]" }: { className?: string }) {
   return (
     <span
-      className={`font-display font-extrabold leading-none tracking-tight text-[#2F3B47] dark:text-white ${className}`}
+      className={`font-display font-extrabold leading-[1.15] tracking-tight text-[#2F3B47] dark:text-white ${className}`}
     >
       Novelo<span className="text-ice">v</span>ia
     </span>
@@ -50,7 +50,7 @@ export function Logo({
   className?: string;
 }) {
   return (
-    <span className={`inline-flex items-center gap-2 ${className}`}>
+    <span className={`inline-flex min-w-0 shrink-0 items-center gap-2 overflow-visible py-0.5 ${className}`}>
       <LogoMark className={markClassName} />
       <LogoWordmark className={wordmarkClassName} />
     </span>

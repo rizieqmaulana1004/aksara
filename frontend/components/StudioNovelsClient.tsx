@@ -3,7 +3,6 @@
 // Studio novels: my-novels list/table and the create-novel form.
 // Writing a first book makes you a writer automatically.
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { HeartIcon, formatLikeRating } from "@/components/LikeButton";
@@ -33,6 +32,7 @@ import {
   validateNovelForm,
   type NovelFormValue,
 } from "./StudioUi";
+import { PendingLink } from "./PendingLink";
 
 const COVER_TONE = "bg-[#1D6FA5]";
 
@@ -67,11 +67,16 @@ export function StudioNovelsClient() {
       title={t.studioNovelsTitle}
       subtitle={t.studioNovelsSubtitle}
       actions={
-        user ? (
-          <Link href="/studio/novels/new" className={primaryButtonClass}>
-            {t.studioNewNovel}
-          </Link>
-        ) : undefined
+        <>
+          <PendingLink href="/studio" className={secondaryButtonClass}>
+            {t.studioBackToStudio}
+          </PendingLink>
+          {user && (
+            <PendingLink href="/studio/novels/new" className={primaryButtonClass}>
+              {t.studioNewNovel}
+            </PendingLink>
+          )}
+        </>
       }
     />
   );
@@ -113,12 +118,13 @@ export function StudioNovelsClient() {
         <ul className="mt-6 grid gap-4">
           {novels.map((novel) => (
             <li key={novel.id} className="aks-card p-4 sm:p-5">
-              <div className="flex gap-4">
+              <div className="flex flex-wrap gap-4">
                 <NovelCover
                   title={novel.title}
                   coverUrl={novel.coverUrl}
                   coverTone={COVER_TONE}
                   bare
+                  compact
                   className="aspect-[3/4] w-16 shrink-0 sm:w-20"
                 />
                 <div className="min-w-0 flex-1">
@@ -128,7 +134,7 @@ export function StudioNovelsClient() {
                       {studioGenreLabel(t, novel.genre)} · {languageName(novel.language, lang)}
                     </span>
                   </div>
-                  <h2 className="mt-1.5 truncate font-display text-xl font-bold text-navy dark:text-white">
+                  <h2 className="mt-1.5 break-words font-display text-xl font-bold leading-tight text-navy dark:text-white">
                     {novel.title}
                   </h2>
                   <dl className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm text-ink/70 dark:text-white/70">
@@ -193,13 +199,13 @@ export function StudioNovelsClient() {
                     {t.studioUpdatedAt} {formatDate(novel.updatedAt, lang)}
                   </p>
                 </div>
-                <div className="shrink-0 self-center">
-                  <Link
+                <div className="shrink-0 self-center max-sm:basis-full">
+                  <PendingLink
                     href={`/studio/novels/${encodeURIComponent(novel.slug)}`}
-                    className={secondaryButtonClass}
+                    className={`${secondaryButtonClass} max-sm:w-full`}
                   >
                     {t.studioManage}
-                  </Link>
+                  </PendingLink>
                 </div>
               </div>
             </li>
@@ -242,9 +248,14 @@ export function StudioNewNovelClient() {
       title={t.studioNewNovel}
       subtitle={t.studioNovelsEmptyHint}
       actions={
-        <Link href="/studio/novels" className={secondaryButtonClass}>
-          {t.studioOpenWriter}
-        </Link>
+        <>
+          <PendingLink href="/studio" className={secondaryButtonClass}>
+            {t.studioBackToStudio}
+          </PendingLink>
+          <PendingLink href="/studio/novels" className={secondaryButtonClass}>
+            {t.studioOpenWriter}
+          </PendingLink>
+        </>
       }
     />
   );
@@ -310,9 +321,9 @@ export function StudioNewNovelClient() {
           <button type="submit" disabled={busy} className={primaryButtonClass}>
             {busy ? t.studioCreating : t.studioCreateNovel}
           </button>
-          <Link href="/studio/novels" className={secondaryButtonClass}>
+          <PendingLink href="/studio/novels" className={secondaryButtonClass}>
             {t.studioCancel}
-          </Link>
+          </PendingLink>
         </div>
       </form>
     </div>

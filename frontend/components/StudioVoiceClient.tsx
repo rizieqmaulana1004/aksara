@@ -49,6 +49,7 @@ import {
   formatDate,
   studioErrorMessage,
 } from "./StudioUi";
+import { PendingLink } from "./PendingLink";
 
 function jobTerms(t: Dict, job: AudiobookJob, lang: "id" | "en"): string {
   if (job.scheme === "revenue_share") {
@@ -211,7 +212,15 @@ export function StudioVoiceClient() {
   }, [user, load]);
 
   const header = (
-    <StudioHeader title={t.studioVoiceTitle} subtitle={t.studioVoiceSubtitle} />
+    <StudioHeader
+      title={t.studioVoiceTitle}
+      subtitle={t.studioVoiceSubtitle}
+      actions={
+        <PendingLink href="/studio" className={secondaryButtonClass}>
+          {t.studioBackToStudio}
+        </PendingLink>
+      }
+    />
   );
 
   if (authLoading) {

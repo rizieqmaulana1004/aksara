@@ -71,8 +71,21 @@ export interface AuthResponse {
 export class ApiError extends Error {
   status: number;
   data: Record<string, unknown>;
+  /** Machine error code (data.error), "" when absent. */
+  get code(): string {
+    return typeof this.data.error === "string" ? this.data.error : "";
+  }
   constructor(status: number, data: Record<string, unknown>, message?: string) {
-    super(message ?? (typeof data.error === "string" ? data.error : `HTTP ${status}`));
+    // Prefer the backend's Indonesian message; keep the machine
+    // code on .data.error / .code for programmatic handling.
+    super(
+      message ??
+        (typeof data.message === "string" && data.message
+          ? data.message
+          : typeof data.error === "string"
+            ? data.error
+            : `HTTP ${status}`),
+    );
     this.status = status;
     this.data = data;
   }
@@ -342,11 +355,22 @@ function readStored(key: string): string | null {
   return legacy;
 }
 
+/** Fired whenever the stored session changes (login/refresh/logout/
+ * session-expired) so AuthProvider/header/pages never disagree about
+ * whether the user is logged in (P0-7). */
+export const AUTH_CHANGED_EVENT = "novelovia:auth-changed";
+
+function emitAuthChanged(): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new Event(AUTH_CHANGED_EVENT));
+}
+
 export function saveTokens(auth: AuthResponse): void {
   if (typeof window === "undefined") return;
   window.localStorage.setItem(ACCESS_KEY, auth.accessToken);
   window.localStorage.setItem(REFRESH_KEY, auth.refreshToken);
   window.localStorage.setItem(USER_KEY, JSON.stringify(auth.user));
+  emitAuthChanged();
 }
 
 export function clearTokens(): void {
@@ -357,6 +381,7 @@ export function clearTokens(): void {
   for (const legacy of Object.values(LEGACY_KEYS)) {
     window.localStorage.removeItem(legacy);
   }
+  emitAuthChanged();
 }
 
 export function getAccessToken(): string | null {
@@ -373,6 +398,7 @@ export function getRefreshToken(): string | null {
 export function updateStoredUser(user: User): void {
   if (typeof window === "undefined") return;
   window.localStorage.setItem(USER_KEY, JSON.stringify(user));
+  emitAuthChanged();
 }
 
 export function getStoredUser(): User | null {
@@ -443,9 +469,16 @@ export async function login(email: string, password: string): Promise<AuthRespon
   return auth;
 }
 
-export async function refreshTokens(): Promise<AuthResponse> {
+let refreshInFlight: Promise<AuthResponse> | null = null;
+
+async function refreshTokensOnce(): Promise<AuthResponse> {
   const refreshToken = getRefreshToken();
-  if (!refreshToken) throw new ApiError(401, { error: "no_refresh_token" });
+  if (!refreshToken) {
+    throw new ApiError(401, {
+      error: "no_refresh_token",
+      message: "Sesi berakhir. Masuk lagi untuk melanjutkan.",
+    });
+  }
   const data = await fetchJson<ApiAuth>("/api/v1/auth/refresh", {
     method: "POST",
     body: JSON.stringify({ refresh_token: refreshToken }),
@@ -453,6 +486,55 @@ export async function refreshTokens(): Promise<AuthResponse> {
   const auth = toAuth(data); // rotated tokens replace the old pair
   saveTokens(auth);
   return auth;
+}
+
+/**
+ * Rotate tokens, single-flight: parallel 401s (autosave + panels
+ * loading at once) share ONE refresh instead of each presenting the
+ * same refresh token — the backend treats the second presentation
+ * as token reuse and revokes the whole session family, which was
+ * the "randomly logged out" bug (P0-7). A Web Lock extends the
+ * same protection across tabs when available; inside the lock we
+ * re-check storage in case another tab already rotated.
+ */
+export function refreshTokens(): Promise<AuthResponse> {
+  if (refreshInFlight) return refreshInFlight;
+  const before = getRefreshToken();
+  const run = async (): Promise<AuthResponse> => {
+    const locks =
+      typeof navigator !== "undefined"
+        ? (navigator as Navigator & { locks?: LockManager }).locks
+        : undefined;
+    if (locks?.request) {
+      return locks.request("novelovia-refresh", async () => {
+        const now = getRefreshToken();
+        const user = getStoredUser();
+        const access = getAccessToken();
+        if (now && before && now !== before && user && access) {
+          // Another tab rotated while we waited: adopt its session.
+          return {
+            user,
+            accessToken: access,
+            refreshToken: now,
+            tokenType: "Bearer",
+            expiresIn: 900,
+          };
+        }
+        return refreshTokensOnce();
+      });
+    }
+    return refreshTokensOnce();
+  };
+  refreshInFlight = run().finally(() => {
+    refreshInFlight = null;
+  });
+  return refreshInFlight;
+}
+
+/** True when a refresh failure means the session is really gone
+ * (401) vs a transient network/5xx/429 failure worth keeping. */
+function isSessionGone(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 401;
 }
 
 export async function logout(): Promise<void> {
@@ -470,9 +552,12 @@ export async function logout(): Promise<void> {
 }
 
 /**
- * Authenticated fetch with refresh-on-401: on a 401, rotate tokens once via
- * /auth/refresh and retry the original request exactly once. If refresh
- * fails, tokens are cleared and the original 401 propagates.
+ * Authenticated fetch with refresh-on-401: on a 401, rotate tokens
+ * once (single-flight) and retry the original request exactly
+ * once. Tokens are cleared ONLY when refresh itself returns 401
+ * (session truly gone) — a network blip, 429, or 5xx during
+ * refresh keeps the stored session so the header and the page
+ * stay consistent and the next attempt can recover (P0-7).
  */
 export async function authFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const attempt = (token: string | null) =>
@@ -483,17 +568,34 @@ export async function authFetch<T>(path: string, init: RequestInit = {}): Promis
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
     });
+  // No access token but a refresh token exists (e.g. storage was
+  // partially cleared): refresh first instead of a doomed request.
+  if (!getAccessToken() && getRefreshToken()) {
+    try {
+      const auth = await refreshTokens();
+      return await attempt(auth.accessToken);
+    } catch (err) {
+      if (isSessionGone(err)) clearTokens();
+      throw err;
+    }
+  }
   try {
     return await attempt(getAccessToken());
   } catch (err) {
     if (err instanceof ApiError && err.status === 401 && getRefreshToken()) {
+      let auth: AuthResponse;
       try {
-        const auth = await refreshTokens();
-        return await attempt(auth.accessToken);
-      } catch {
-        clearTokens();
+        auth = await refreshTokens();
+      } catch (refreshErr) {
+        if (isSessionGone(refreshErr)) clearTokens();
         throw err;
       }
+      return attempt(auth.accessToken);
+    }
+    if (err instanceof ApiError && err.status === 401 && !getRefreshToken()) {
+      // Access token rejected and nothing to refresh with: the
+      // stored user is stale — clear it so UI state agrees.
+      clearTokens();
     }
     throw err;
   }
@@ -1600,7 +1702,9 @@ export async function restoreChapterVersion(
 
 // --- Manuscript export --------------------------------------------------------
 
-export type NovelExportFormat = "txt" | "md" | "docx" | "epub" | "pdf";
+/** Only txt/md are generated server-side; other formats fail with a
+ * clear Indonesian message instead of a confusing server error. */
+export type NovelExportFormat = "txt" | "md";
 
 /**
  * Absolute export URL. NOTE: the endpoint needs the JWT, so this URL
@@ -1616,14 +1720,25 @@ export async function downloadNovelExport(
   slug: string,
   format: NovelExportFormat = "txt",
 ): Promise<{ blob: Blob; filename: string }> {
+  if (format !== "txt" && format !== "md") {
+    throw new ApiError(400, {
+      error: "invalid_format",
+      message: "Format ekspor belum didukung. Pakai txt atau md ya.",
+    });
+  }
   const attempt = (token: string | null) =>
     fetch(novelExportUrl(slug, format), {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
   let res = await attempt(getAccessToken());
   if (res.status === 401 && getRefreshToken()) {
-    const auth = await refreshTokens();
-    res = await attempt(auth.accessToken);
+    try {
+      const auth = await refreshTokens();
+      res = await attempt(auth.accessToken);
+    } catch (err) {
+      if (isSessionGone(err)) clearTokens();
+      throw err;
+    }
   }
   if (!res.ok) {
     const data: unknown = await res.json().catch(() => ({}));
@@ -1651,12 +1766,27 @@ export interface FindReplaceResult {
   dryRun: boolean;
   totalMatches: number;
   chapters: FindReplaceChapterResult[];
+  /** Matches in the currently-open chapter (when supplied). */
+  currentMatches: number;
+  /** Open chapter body after replacement; adopt it in the editor. */
+  currentBodyReplaced: string | null;
+  /** True when the open chapter has no server row yet (new draft). */
+  currentIsNew: boolean;
 }
 
-/** dryRun=true previews match counts without changing any chapter. */
+/**
+ * dryRun=true previews match counts without changing any chapter.
+ * Pass `current` (the open chapter's latest, possibly unsaved text)
+ * so the sweep includes that page instead of the stale DB row.
+ */
 export async function findReplaceInNovel(
   slug: string,
-  input: { find: string; replace: string; dryRun: boolean },
+  input: {
+    find: string;
+    replace: string;
+    dryRun: boolean;
+    current?: { number: number; title?: string; body: string };
+  },
 ): Promise<FindReplaceResult> {
   const data = await authFetch<{
     dry_run?: boolean;
@@ -1676,12 +1806,22 @@ export async function findReplaceInNovel(
       replacements?: number;
       replaced?: number;
     }[];
+    current_matches?: number;
+    current_body_replaced?: string;
+    current_is_new?: boolean;
   }>(`/api/v1/author/novels/${encodeURIComponent(slug)}/find-replace`, {
     method: "POST",
     body: JSON.stringify({
       find: input.find,
       replace: input.replace,
       dry_run: input.dryRun,
+      ...(input.current
+        ? {
+            current_chapter_number: input.current.number,
+            current_title: input.current.title ?? "",
+            current_body: input.current.body,
+          }
+        : {}),
     }),
   });
   const chapters = (data.chapters ?? []).map((c) => ({
@@ -1699,6 +1839,9 @@ export async function findReplaceInNovel(
       data.total ??
       chapters.reduce((sum, c) => sum + c.matches, 0),
     chapters,
+    currentMatches: data.current_matches ?? 0,
+    currentBodyReplaced: data.current_body_replaced ?? null,
+    currentIsNew: Boolean(data.current_is_new),
   };
 }
 
@@ -2246,9 +2389,23 @@ function toDashboardStats(api: ApiDashboardStats | undefined): EditorDashboardSt
   };
 }
 
-/** Contracted books (editor + translator) with pending counts/terms/earnings. */
+const EMPTY_EDITOR_DASHBOARD: EditorDashboard = {
+  books: [],
+  stats: { proposed: 0, accepted: 0, rejected: 0, pending: 0, orphaned: 0 },
+  earnings: {
+    totalEarned: 0,
+    byKind: { escrowRelease: 0, revenueShare: 0, retainer: 0 },
+  },
+};
+
+/**
+ * Contracted books (editor + translator) with pending counts/terms/
+ * earnings. No contracts is a normal empty dashboard (200 []), and
+ * even a 404 from an older backend degrades to the empty state
+ * instead of "Data tidak ditemukan" (P0-6).
+ */
 export async function fetchEditorDashboard(): Promise<EditorDashboard> {
-  const data = await authFetch<{
+  let data: {
     dashboard: {
       books?: {
         contract_id: string;
@@ -2301,35 +2458,49 @@ export async function fetchEditorDashboard(): Promise<EditorDashboard> {
         total_earned?: number;
         by_kind?: Record<string, number>;
       };
-    };
-  }>("/api/v1/author/editor-dashboard");
-  const dash = data.dashboard;
+    } | null;
+  };
+  try {
+    data = await authFetch<typeof data>("/api/v1/author/editor-dashboard");
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) {
+      console.warn(
+        "[novelovia] editor-dashboard 404 (backend lama/belum migrasi?) — tampilkan kosong",
+      );
+      return EMPTY_EDITOR_DASHBOARD;
+    }
+    throw err;
+  }
+  const dash = data?.dashboard ?? { books: [] };
   return {
     books: (dash.books ?? []).map((b) => ({
       contractId: b.contract_id,
       role: b.role === "translator" ? "translator" : "editor",
       contractType: b.contract_type,
       status: b.status,
-      novel: b.novel,
+      novel: b.novel ?? { id: "", slug: "", title: "", language: "id" },
       sourceNovel: b.source_novel ?? null,
-      writer: { id: b.writer.id, displayName: b.writer.display_name },
+      writer: {
+        id: b.writer?.id ?? "",
+        displayName: b.writer?.display_name ?? "",
+      },
       terms: {
-        scheme: b.terms.scheme,
-        pricePer1000Words: b.terms.price_per_1000_words ?? null,
-        revenueSharePercent: b.terms.revenue_share_percent ?? null,
-        retainerCoinsPerMonth: b.terms.retainer_coins_per_month ?? 0,
-        chaptersCount: b.terms.chapters_count ?? 0,
-        sourceLanguage: b.terms.source_language,
-        targetLanguage: b.terms.target_language ?? null,
-        platformFeePercent: b.terms.platform_fee_percent ?? 0,
+        scheme: b.terms?.scheme ?? "",
+        pricePer1000Words: b.terms?.price_per_1000_words ?? null,
+        revenueSharePercent: b.terms?.revenue_share_percent ?? null,
+        retainerCoinsPerMonth: b.terms?.retainer_coins_per_month ?? 0,
+        chaptersCount: b.terms?.chapters_count ?? 0,
+        sourceLanguage: b.terms?.source_language ?? "id",
+        targetLanguage: b.terms?.target_language ?? null,
+        platformFeePercent: b.terms?.platform_fee_percent ?? 0,
         escrow: {
-          total: b.terms.escrow?.total ?? 0,
-          released: b.terms.escrow?.released ?? 0,
-          refunded: b.terms.escrow?.refunded ?? 0,
-          held: b.terms.escrow?.held ?? 0,
+          total: b.terms?.escrow?.total ?? 0,
+          released: b.terms?.escrow?.released ?? 0,
+          refunded: b.terms?.escrow?.refunded ?? 0,
+          held: b.terms?.escrow?.held ?? 0,
         },
-        startedAt: b.terms.started_at ?? "",
-        endedAt: b.terms.ended_at ?? null,
+        startedAt: b.terms?.started_at ?? "",
+        endedAt: b.terms?.ended_at ?? null,
       },
       chapters: (b.chapters ?? []).map((c) => ({
         id: c.id,

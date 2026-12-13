@@ -5,7 +5,6 @@
 // Client validation mirrors the server contract; server error codes are
 // shown readably via marketplaceErrorMessage.
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { useAuth } from "@/lib/auth";
@@ -24,6 +23,7 @@ import {
   marketplaceErrorMessage,
   primaryButtonClass,
 } from "./MarketplaceUi";
+import { PendingLink } from "./PendingLink";
 
 export function NewJobClient() {
   const { t, lang } = useI18n();
@@ -128,9 +128,14 @@ export function NewJobClient() {
 
   return (
     <div className="mx-auto max-w-2xl py-8 sm:py-10">
-      <Link href="/marketplace" className="text-sm font-semibold text-ice-deep dark:text-ice-bright hover:underline">
-        ← {t.mpBackToMarketplace}
-      </Link>
+      <nav aria-label={t.mpBackToMarketplace} className="flex flex-wrap gap-2">
+        <PendingLink href="/marketplace" className="inline-flex min-h-[44px] items-center rounded-full px-3 text-sm font-extrabold text-ice-deep transition hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-ice/10">
+          ← {t.mpBackToMarketplace}
+        </PendingLink>
+        <PendingLink href="/studio" className="inline-flex min-h-[44px] items-center rounded-full px-3 text-sm font-extrabold text-ice-deep transition hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-ice/10">
+          {t.studioBackToStudio}
+        </PendingLink>
+      </nav>
       <h1 className="mt-3 font-display text-[32px] font-extrabold tracking-tight text-navy dark:text-white text-balance sm:text-5xl">
         {t.mpNewTitle}
       </h1>
@@ -158,7 +163,7 @@ export function NewJobClient() {
             {typeOptions.map((option) => (
               <label
                 key={option.value}
-                className={`flex cursor-pointer items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold ${
+                className={`flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold ${
                   type === option.value
                     ? "bg-ice text-navy-deeper shadow-accent ring-1 ring-ice"
                     : "bg-white dark:bg-graphite-surface text-navy dark:text-white ring-1 ring-ice-deep/15 dark:ring-white/25 transition hover:text-ice-deep dark:hover:text-ice-bright hover:ring-ice/60"
@@ -186,7 +191,7 @@ export function NewJobClient() {
               return (
                 <label
                   key={option.value}
-                  className={`flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold ${
+                  className={`flex min-h-[44px] items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold ${
                     disabled
                       ? "cursor-not-allowed border border-ink/15 dark:border-white/15 bg-ink/5 dark:bg-white/5 text-ink/40 dark:text-white/40"
                       : scheme === option.value

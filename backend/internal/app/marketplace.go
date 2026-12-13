@@ -1786,10 +1786,18 @@ func (s *server) myEarnings(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	const kinds = `('escrow_hold','escrow_release','escrow_refund',
 	                'revenue_share','platform_fee','retainer')`
+	// Canonical earnings (same definition as the breakdown/editor
+	// dashboard/stats): earned = escrow_release+revenue_share+
+	// retainer credits; spent = escrow_hold+retainer debits.
+	// Refunds and platform fees are neither.
 	var earned, spent int64
 	err := s.pool.QueryRow(r.Context(),
-		`SELECT COALESCE(SUM(amount) FILTER (WHERE amount > 0),0),
-		        COALESCE(-SUM(amount) FILTER (WHERE amount < 0),0)
+		`SELECT COALESCE(SUM(amount) FILTER (
+		           WHERE amount > 0 AND kind IN
+		             ('escrow_release','revenue_share','retainer')),0),
+		        COALESCE(-SUM(amount) FILTER (
+		           WHERE amount < 0 AND kind IN
+		             ('escrow_hold','retainer')),0)
 		   FROM coin_ledger WHERE user_id=$1 AND kind IN `+kinds, u.ID).
 		Scan(&earned, &spent)
 	if err != nil {
@@ -1879,8 +1887,11 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
+	// Price 0 is resolved after the current lock state is known:
+	// on a free/unlocking chapter it means "no price" (autosave
+	// must not fail), on a locked chapter it stays invalid.
 	if body.UnlockCostCoins != nil &&
-		(*body.UnlockCostCoins < 1 || *body.UnlockCostCoins > 1000) {
+		(*body.UnlockCostCoins < 0 || *body.UnlockCostCoins > 1000) {
 		writeError(w, http.StatusBadRequest, "invalid_unlock_price")
 		return
 	}
@@ -1909,9 +1920,12 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
+	// Autosave may pass through empty title/body states (author
+	// cleared the page mid-edit); only the publish transition
+	// below requires real content (P0-1).
 	if body.Title != nil {
 		t := stripChapterTitlePrefix(*body.Title)
-		if utf8.RuneCountInString(t) < 1 || utf8.RuneCountInString(t) > 200 {
+		if utf8.RuneCountInString(t) > 200 {
 			writeError(w, http.StatusBadRequest, "invalid_body")
 			return
 		}
@@ -1919,7 +1933,7 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.Body != nil {
 		cleaned := sanitizeChapterBody(*body.Body)
-		if cleaned == "" || utf8.RuneCountInString(cleaned) > 200000 {
+		if utf8.RuneCountInString(cleaned) > 200000 {
 			writeError(w, http.StatusBadRequest, "invalid_body")
 			return
 		}
@@ -1997,6 +2011,37 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 			"error": "conflict", "server_updated_at": curUpdatedAt,
 		})
 		return
+	}
+	// Publish transition (draft -> live) requires a real title and
+	// body; plain autosaves of an already-live or draft chapter
+	// may be empty without failing.
+	if body.IsPublished != nil && *body.IsPublished && !wasPublished {
+		resultTitle, resultBody := curTitle, curBody
+		if body.Title != nil {
+			resultTitle = *body.Title
+		}
+		if body.Body != nil {
+			resultBody = *body.Body
+		}
+		if resultTitle == "" {
+			writeError(w, http.StatusBadRequest, "title_required")
+			return
+		}
+		if resultBody == "" {
+			writeError(w, http.StatusBadRequest, "body_required")
+			return
+		}
+	}
+	// Price 0 on a chapter that ends up unlocked = "no price":
+	// keep the stored price for later instead of failing autosave.
+	if body.UnlockCostCoins != nil && *body.UnlockCostCoins == 0 {
+		endsLocked := curLocked
+		if body.IsLocked != nil {
+			endsLocked = *body.IsLocked
+		}
+		if !endsLocked {
+			body.UnlockCostCoins = nil
+		}
 	}
 	// Author-set lock + price: a locked chapter must carry a price in
 	// 1..1000 (legacy rows priced 0 must be repriced when re-locked or

@@ -177,9 +177,9 @@ export function StudioHeader({
   const { t } = useI18n();
   return (
     <div className="flex flex-wrap items-end justify-between gap-4 pt-8 sm:pt-10">
-      <div className="min-w-0 max-w-2xl">
+      <div className="min-w-0 flex-1 basis-64 max-w-2xl">
         <p className="aks-kicker">{t.studioTitle}</p>
-        <h1 className="mt-1.5 font-display text-[30px] font-extrabold leading-tight tracking-tight text-navy dark:text-white sm:text-[36px]">
+        <h1 className="mt-1.5 break-words font-display text-[30px] font-extrabold leading-tight tracking-tight text-navy dark:text-white sm:text-[36px]">
           {title}
         </h1>
         {subtitle && (
@@ -188,7 +188,7 @@ export function StudioHeader({
           </p>
         )}
       </div>
-      {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+      {actions && <div className="flex max-w-full flex-wrap gap-2">{actions}</div>}
     </div>
   );
 }
@@ -207,7 +207,7 @@ export function StudioSection({
   return (
     <section className="aks-card mt-6 p-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1 basis-56">
           <h2 className="aks-section-title !text-[20px] sm:!text-[22px]">{title}</h2>
           {subtitle && (
             <p className="mt-1 text-sm leading-relaxed text-ink/65 dark:text-white/65">
@@ -215,9 +215,9 @@ export function StudioSection({
             </p>
           )}
         </div>
-        {actions}
+        {actions && <div className="max-w-full shrink-0">{actions}</div>}
       </div>
-      <div className="mt-4">{children}</div>
+      <div className="mt-4 min-w-0">{children}</div>
     </section>
   );
 }
@@ -236,7 +236,7 @@ export function EmptyState({
       <p aria-hidden="true" className="font-display text-3xl text-navy/20 dark:text-white/20">
         ❦
       </p>
-      <p className="mt-2 font-display text-lg font-bold text-navy dark:text-white">{title}</p>
+      <p className="mt-2 break-words font-display text-lg font-bold leading-snug text-navy dark:text-white">{title}</p>
       {hint && (
         <p className="mx-auto mt-1 max-w-md text-sm leading-relaxed text-ink/65 dark:text-white/65">
           {hint}

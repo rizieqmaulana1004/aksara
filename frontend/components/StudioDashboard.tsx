@@ -6,7 +6,7 @@
 // Flat ice blue #38BDF8; white light / graphite dark; Plus Jakarta Sans
 // via the existing aks-* classes and font-display.
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { formatCount, relativeTime, useI18n } from "@/lib/i18n";
 import { StudioEmptyState, useStudio2Text } from "./StudioEmptyState";
 
@@ -148,6 +148,7 @@ export function StudioDashboard({
 }: StudioDashboardProps) {
   const { t, lang } = useI18n();
   const s2 = useStudio2Text();
+  const [pendingAction, setPendingAction] = useState<string | null>(null);
   const isEmpty = !continueWriting && recentDocuments.length === 0;
   const target = stats.dailyTarget ?? 0;
   const targetPercent =
@@ -195,6 +196,7 @@ export function StudioDashboard({
   const actions = quickActions ?? defaultActions;
 
   function handleQuickAction(action: StudioDashboardQuickAction) {
+    setPendingAction(action.id);
     if (onQuickAction) {
       onQuickAction(action);
       return;
@@ -273,11 +275,11 @@ export function StudioDashboard({
                 </span>
               )}
               <div className="min-w-0 flex-1">
-                <h2 className="truncate font-display text-xl font-extrabold text-navy dark:text-white sm:text-2xl">
+                <h2 className="break-words font-display text-xl font-extrabold leading-tight text-navy dark:text-white sm:text-2xl">
                   {continueWriting.novelTitle}
                 </h2>
                 {(continueWriting.chapterLabel || continueWriting.chapterTitle) && (
-                  <p className="mt-0.5 truncate text-[15px] font-semibold text-ink/75 dark:text-white/75">
+                  <p className="mt-0.5 break-words text-[15px] font-semibold leading-snug text-ink/75 dark:text-white/75">
                     {[continueWriting.chapterLabel, continueWriting.chapterTitle]
                       .filter(Boolean)
                       .join(" — ")}
@@ -317,9 +319,17 @@ export function StudioDashboard({
               </div>
               <button
                 type="button"
-                onClick={() => onContinue?.(continueWriting)}
+                disabled={pendingAction !== null}
+                aria-busy={pendingAction === "continue"}
+                onClick={() => {
+                  setPendingAction("continue");
+                  onContinue?.(continueWriting);
+                }}
                 className="aks-btn-primary"
               >
+                {pendingAction === "continue" && (
+                  <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                )}
                 {s2("continueWritingCta", "Lanjut Menulis", "Continue Writing")}
               </button>
             </div>
@@ -327,8 +337,8 @@ export function StudioDashboard({
         )
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
-        <section className="aks-card p-5 sm:p-6">
+      <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <section className="aks-card min-w-0 p-5 sm:p-6">
           <h2 className="aks-section-title !text-[20px] sm:!text-[22px]">
             {s2("statsTitle", "Statistik Hari Ini", "Today's Stats")}
           </h2>
@@ -416,7 +426,7 @@ export function StudioDashboard({
         </section>
 
         {actions.length > 0 && (
-          <section className="aks-card p-5 sm:p-6">
+          <section className="aks-card min-w-0 p-5 sm:p-6">
             <h2 className="aks-section-title !text-[20px] sm:!text-[22px]">
               {t.studioQuickTitle}
             </h2>
@@ -425,7 +435,8 @@ export function StudioDashboard({
                 <button
                   key={action.id}
                   type="button"
-                  disabled={action.disabled}
+                  disabled={action.disabled || pendingAction !== null}
+                  aria-busy={pendingAction === action.id}
                   onClick={() => handleQuickAction(action)}
                   className="flex min-h-[52px] items-center gap-3 rounded-2xl border border-ice-deep/15 px-4 py-2.5 text-left transition hover:border-ice hover:bg-ice-soft/60 disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/10 dark:hover:bg-white/5"
                 >
@@ -435,11 +446,11 @@ export function StudioDashboard({
                     </span>
                   )}
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-extrabold text-navy dark:text-white">
+                    <span className="block break-words text-sm font-extrabold leading-snug text-navy dark:text-white">
                       {action.label}
                     </span>
                     {action.hint && (
-                      <span className="block truncate text-sm font-semibold text-ink/55 dark:text-white/55">
+                      <span className="block break-words text-sm font-semibold leading-snug text-ink/55 dark:text-white/55">
                         {action.hint}
                       </span>
                     )}
@@ -449,9 +460,13 @@ export function StudioDashboard({
                       {unreadComments}
                     </span>
                   )}
-                  <span aria-hidden="true" className="shrink-0 font-bold text-ice-deep dark:text-ice-bright">
-                    →
-                  </span>
+                  {pendingAction === action.id ? (
+                    <span aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-ice-deep border-t-transparent dark:border-ice-bright dark:border-t-transparent" />
+                  ) : (
+                    <span aria-hidden="true" className="shrink-0 font-bold text-ice-deep dark:text-ice-bright">
+                      →
+                    </span>
+                  )}
                 </button>
               ))}
             </div>
@@ -480,14 +495,19 @@ export function StudioDashboard({
                   <li key={doc.id}>
                     <button
                       type="button"
-                      onClick={() => onOpenDocument?.(doc)}
+                      disabled={pendingAction !== null}
+                      aria-busy={pendingAction === doc.id}
+                      onClick={() => {
+                        setPendingAction(doc.id);
+                        onOpenDocument?.(doc);
+                      }}
                       className="flex min-h-[52px] w-full items-center gap-3 py-2.5 text-left transition hover:bg-ice-soft/50 dark:hover:bg-white/5"
                     >
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[15px] font-bold text-navy dark:text-white">
+                        <span className="block break-words text-[15px] font-bold leading-snug text-navy dark:text-white">
                           {doc.title || t.wrUntitled}
                         </span>
-                        <span className="block truncate text-sm font-semibold text-ink/55 dark:text-white/55">
+                        <span className="block break-words text-sm font-semibold leading-snug text-ink/55 dark:text-white/55">
                           {[
                             doc.novelTitle,
                             doc.wordCount != null

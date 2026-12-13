@@ -7,7 +7,7 @@
 // answers + novel metadata + Tokoh entries + the conflict graph.
 // Direct blank-outline creation stays available in the footer.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Dict } from "@/lib/i18n";
 import {
   emptyOutlineCharacter,
@@ -70,6 +70,17 @@ export function OutlineWizard({
     ],
   );
 
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape" && !busy) {
+        e.preventDefault();
+        onCancel();
+      }
+    }
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [busy, onCancel]);
+
   const steps = [
     t.wrWizardStepPremise,
     t.wrWizardStepCharacters,
@@ -100,8 +111,16 @@ export function OutlineWizard({
       role="dialog"
       aria-modal="true"
       aria-label={t.wrWizardTitle}
+      onClick={() => {
+        if (!busy) onCancel();
+      }}
     >
-      <div className="aks-fade-in max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-3xl border border-ice-deep/15 bg-white p-5 shadow-lift dark:border-white/10 dark:bg-graphite sm:p-6">
+      <div
+        className="aks-fade-in flex max-h-[92dvh] w-full max-w-xl flex-col overflow-hidden rounded-3xl border border-ice-deep/15 bg-white shadow-lift dark:border-white/10 dark:bg-graphite"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Sticky header: title + steps never scroll away. */}
+        <div className="shrink-0 border-b border-ice-deep/10 px-5 pb-3 pt-5 dark:border-white/10 sm:px-6">
         <h2 className="font-display text-xl font-extrabold tracking-tight text-navy dark:text-white">
           {t.wrWizardTitle}
         </h2>
@@ -125,6 +144,8 @@ export function OutlineWizard({
             </li>
           ))}
         </ol>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4 sm:px-6">
         {error && (
           <p role="alert" className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm font-bold text-red-700 dark:bg-red-500/10 dark:text-red-300">
             {error}
@@ -282,13 +303,16 @@ export function OutlineWizard({
           )}
         </div>
 
-        <div className="mt-6 flex flex-wrap items-center gap-2">
+        </div>
+        {/* Sticky footer: Batal/Lanjut always visible at 587px. */}
+        <div className="shrink-0 border-t border-ice-deep/10 bg-white px-5 py-3 [padding-bottom:calc(0.75rem+env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-graphite sm:px-6">
+        <div className="flex flex-wrap items-center gap-2">
           {step > 0 && (
             <button type="button" disabled={busy} onClick={() => setStep(step - 1)} className={ghostButton}>
               ← {t.wrWizardBack}
             </button>
           )}
-          <button type="button" disabled={busy} onClick={onCancel} className={ghostButton}>
+          <button type="button" disabled={busy} onClick={onCancel} className={`${ghostButton} ring-1 ring-ice-deep/25 dark:ring-white/25`}>
             {t.wrNewPageCancel}
           </button>
           <span className="flex-1" />
@@ -314,6 +338,7 @@ export function OutlineWizard({
           <button type="button" disabled={busy} onClick={onDirect} className={ghostButton}>
             {t.wrWizardDirect}
           </button>
+        </div>
         </div>
       </div>
     </div>

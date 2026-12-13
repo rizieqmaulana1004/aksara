@@ -27,6 +27,42 @@ var documentKinds = map[string]bool{
 	"outline": true, "structure": true, "notes": true,
 }
 
+// normalizeDocumentKind accepts the aliases older/alternate clients
+// send (Indonesian labels, format markers) so creating a page never
+// fails on spelling alone (P0-5).
+func normalizeDocumentKind(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "outline", "outline-v1", "kerangka":
+		return "outline"
+	case "structure", "structure-v1", "struktur", "struktur-konflik",
+		"conflict", "conflict-graph":
+		return "structure"
+	case "notes", "note", "catatan":
+		return "notes"
+	default:
+		return strings.ToLower(strings.TrimSpace(raw))
+	}
+}
+
+// flexibleBody accepts a document body as a JSON string (the normal
+// contract) OR as a raw JSON object/array (clients that send the
+// structured doc directly instead of stringifying it).
+type flexibleBody string
+
+func (b *flexibleBody) UnmarshalJSON(data []byte) error {
+	if string(data) == "null" {
+		*b = ""
+		return nil
+	}
+	var str string
+	if err := json.Unmarshal(data, &str); err == nil {
+		*b = flexibleBody(str)
+		return nil
+	}
+	*b = flexibleBody(string(data))
+	return nil
+}
+
 type novelDocument struct {
 	ID        string    `json:"id"`
 	NovelID   string    `json:"novel_id"`
@@ -71,17 +107,81 @@ func normalizeDocumentBody(kind, body string) (string, bool) {
 	if trimmed == "" {
 		return "", true
 	}
-	var probe struct {
-		Format string `json:"format"`
-	}
-	if err := json.Unmarshal([]byte(trimmed), &probe); err != nil {
-		return "", false
-	}
 	want := kind + "-v1" // outline-v1 / structure-v1
-	if probe.Format != want {
+	var probe map[string]any
+	if err := json.Unmarshal([]byte(trimmed), &probe); err == nil {
+		if format, _ := probe["format"].(string); format == want {
+			return trimmed, true
+		}
+		// Right shape, missing/foreign marker: stamp our marker and
+		// keep every field (starter graph without "format", legacy
+		// beats, outline fields). The frontend parser normalizes
+		// the rest, so creation must not fail here (P0-5).
+		if kind == "structure" {
+			if _, hasGraph := probe["graph"]; hasGraph {
+				probe["format"] = want
+				out, err := json.Marshal(probe)
+				if err == nil {
+					return string(out), true
+				}
+			}
+			if nodes, hasNodes := probe["nodes"]; hasNodes {
+				out, err := json.Marshal(map[string]any{
+					"format": want,
+					"graph":  map[string]any{"nodes": nodes, "edges": probe["edges"]},
+				})
+				if err == nil {
+					return string(out), true
+				}
+			}
+		}
+		if kind == "outline" {
+			probe["format"] = want
+			out, err := json.Marshal(probe)
+			if err == nil {
+				return string(out), true
+			}
+		}
+	}
+	// A bare JSON array is a node list for structure pages.
+	if kind == "structure" {
+		var nodes []any
+		if err := json.Unmarshal([]byte(trimmed), &nodes); err == nil {
+			out, err := json.Marshal(map[string]any{
+				"format": want,
+				"graph":  map[string]any{"nodes": nodes, "edges": []any{}},
+			})
+			if err == nil {
+				return string(out), true
+			}
+		}
+	}
+	// Free text instead of structured JSON: preserve it inside the
+	// structured format (outline premise / one structure node)
+	// rather than rejecting the page creation outright.
+	if kind == "outline" {
+		out, err := json.Marshal(map[string]any{
+			"format": want, "premise": trimmed,
+		})
+		if err == nil {
+			return string(out), true
+		}
 		return "", false
 	}
-	return trimmed, true
+	out, err := json.Marshal(map[string]any{
+		"format": want,
+		"graph": map[string]any{
+			"nodes": []any{map[string]any{
+				"id": "n-awal", "type": "event", "title": "",
+				"note": trimmed, "x": 40, "y": 40,
+			}},
+			"edges": []any{},
+		},
+	})
+	if err != nil {
+		return "", false
+	}
+	return string(out), true
 }
 
 func (s *server) listDocuments(w http.ResponseWriter, r *http.Request) {
@@ -141,9 +241,9 @@ func (s *server) getDocument(w http.ResponseWriter, r *http.Request) {
 }
 
 type createDocumentBody struct {
-	Kind  string `json:"kind"`
-	Title string `json:"title"`
-	Body  string `json:"body"`
+	Kind  string       `json:"kind"`
+	Title string       `json:"title"`
+	Body  flexibleBody `json:"body"`
 }
 
 func (s *server) createDocument(w http.ResponseWriter, r *http.Request) {
@@ -152,11 +252,23 @@ func (s *server) createDocument(w http.ResponseWriter, r *http.Request) {
 	if !decodeStrict(w, r, &body, 512*1024, false) {
 		return
 	}
-	body.Kind = strings.ToLower(strings.TrimSpace(body.Kind))
+	body.Kind = normalizeDocumentKind(body.Kind)
 	body.Title = strings.TrimSpace(body.Title)
-	normalized, bodyOK := normalizeDocumentBody(body.Kind, body.Body)
-	body.Body = normalized
-	if !bodyOK || !validDocumentFields(body.Kind, body.Title, body.Body) {
+	if body.Title == "" {
+		// Blank page first: give it the kind's default label so the
+		// sidebar never shows an unnamed page.
+		switch body.Kind {
+		case "outline":
+			body.Title = "Outline"
+		case "structure":
+			body.Title = "Struktur Konflik"
+		case "notes":
+			body.Title = "Catatan"
+		}
+	}
+	normalized, bodyOK := normalizeDocumentBody(body.Kind, string(body.Body))
+	body.Body = flexibleBody(normalized)
+	if !bodyOK || !validDocumentFields(body.Kind, body.Title, normalized) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
@@ -168,7 +280,7 @@ func (s *server) createDocument(w http.ResponseWriter, r *http.Request) {
 		`INSERT INTO novel_documents (novel_id, kind, title, body, created_by)
 		 VALUES ($1, $2, $3, $4, $5)
 		 RETURNING `+documentCols,
-		novelID, body.Kind, body.Title, body.Body, u.ID))
+		novelID, body.Kind, body.Title, normalized, u.ID))
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -177,9 +289,9 @@ func (s *server) createDocument(w http.ResponseWriter, r *http.Request) {
 }
 
 type patchDocumentBody struct {
-	Kind  optional[string] `json:"kind"`
-	Title optional[string] `json:"title"`
-	Body  optional[string] `json:"body"`
+	Kind  optional[string]       `json:"kind"`
+	Title optional[string]       `json:"title"`
+	Body  optional[flexibleBody] `json:"body"`
 }
 
 func (s *server) patchDocument(w http.ResponseWriter, r *http.Request) {
@@ -192,11 +304,15 @@ func (s *server) patchDocument(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
-	for _, o := range []optional[string]{body.Kind, body.Title, body.Body} {
+	for _, o := range []optional[string]{body.Kind, body.Title} {
 		if o.Set && o.Value == nil {
 			writeError(w, http.StatusBadRequest, "invalid_body")
 			return
 		}
+	}
+	if body.Body.Set && body.Body.Value == nil {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
 	}
 	novelID, ok := s.bibleWriteNovel(w, r, u, chi.URLParam(r, "slug"))
 	if !ok {
@@ -219,13 +335,13 @@ func (s *server) patchDocument(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if body.Kind.Set {
-		current.Kind = strings.ToLower(strings.TrimSpace(*body.Kind.Value))
+		current.Kind = normalizeDocumentKind(*body.Kind.Value)
 	}
 	if body.Title.Set {
 		current.Title = strings.TrimSpace(*body.Title.Value)
 	}
 	if body.Body.Set {
-		normalized, bodyOK := normalizeDocumentBody(current.Kind, *body.Body.Value)
+		normalized, bodyOK := normalizeDocumentBody(current.Kind, string(*body.Body.Value))
 		if !bodyOK {
 			writeError(w, http.StatusBadRequest, "invalid_body")
 			return

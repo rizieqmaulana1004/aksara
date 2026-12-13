@@ -416,9 +416,11 @@ func TestEarningsBreakdown(t *testing.T) {
 	if bd["balance"] != float64(207) {
 		t.Fatalf("balance = %v, want 207", bd["balance"])
 	}
-	// Earned: 72 release + 90 revenue + 9 retainer + 80 refund = 251.
-	if bd["total_earned"] != float64(251) {
-		t.Fatalf("total_earned = %v, want 251", bd["total_earned"])
+	// Earned (canonical): 72 release + 90 revenue + 9 retainer = 171.
+	// The 80 escrow_refund is the author's own money coming back,
+	// not earnings — same definition as /me/earnings + dashboard.
+	if bd["total_earned"] != float64(171) {
+		t.Fatalf("total_earned = %v, want 171", bd["total_earned"])
 	}
 	// Spent: 80 escrow hold + 14 retainer debit = 94 (unlock excluded).
 	if bd["total_spent"] != float64(94) {
@@ -427,7 +429,7 @@ func TestEarningsBreakdown(t *testing.T) {
 	byRole, _ := bd["by_role"].(map[string]any)
 	wantRoles := map[string]float64{
 		"writer": 65, "translator": 92, "editor": 14,
-		"voice_over": 0, "illustrator": 0, "other": 140, // 80 refund + 10 checkin + 50 purchase
+		"voice_over": 0, "illustrator": 0, "other": 0, // refund/checkin/purchase are not earnings; by_role sums to total_earned
 	}
 	for role, want := range wantRoles {
 		if byRole[role] != want {

@@ -563,8 +563,12 @@ export async function fetchMyCapabilities(): Promise<MyCapability[]> {
 // ---------------------------------------------------------------------------
 
 export async function fetchMyNovels(): Promise<StudioNovel[]> {
-  const data = await authFetch<{ novels: ApiStudioNovel[] }>("/api/v1/author/novels");
-  return (data.novels ?? []).map(toStudioNovel);
+  const data = await authFetch<{ novels?: ApiStudioNovel[] | null }>(
+    "/api/v1/author/novels",
+  );
+  // No novels yet is a normal empty list (illustrator detection
+  // relies on this never throwing for a pure illustrator).
+  return (data.novels ?? []).filter((n) => n?.slug).map(toStudioNovel);
 }
 
 export async function createNovel(input: CreateNovelInput): Promise<StudioNovel> {
@@ -664,15 +668,21 @@ export async function createChapter(
   const data = await authFetch<{ chapter: ApiChapterMeta }>(chaptersPath(slug), {
     method: "POST",
     body: JSON.stringify({
-      number: input.number,
+      // Number < 1 = let the server assign max+1 (new-chapter
+      // autosave must not 409 on a stale chapter list).
+      ...(input.number >= 1 ? { number: input.number } : {}),
       ...(input.chapterLabel?.trim()
         ? { chapter_label: input.chapterLabel.trim() }
         : {}),
-      title: input.title.trim(),
-      body: input.body,
+      // Empty title/body are valid for a draft; the backend only
+      // requires them when publishing (title_required/body_required).
+      title: (input.title ?? "").trim(),
+      body: input.body ?? "",
       is_locked: input.isLocked,
       is_published: input.isPublished,
-      ...(input.unlockCostCoins !== undefined
+      // Price 0 = not priced yet; omit so the server default applies
+      // instead of failing the autosave.
+      ...(input.unlockCostCoins !== undefined && input.unlockCostCoins >= 1
         ? { unlock_cost_coins: input.unlockCostCoins }
         : {}),
     }),
@@ -698,7 +708,9 @@ export async function patchChapter(
   if (input.body !== undefined) body.body = input.body;
   if (input.isLocked !== undefined) body.is_locked = input.isLocked;
   if (input.isPublished !== undefined) body.is_published = input.isPublished;
-  if (input.unlockCostCoins !== undefined) {
+  // Omit price 0 ("not priced yet") so a free chapter's autosave
+  // never fails price validation; a locked chapter keeps its price.
+  if (input.unlockCostCoins !== undefined && input.unlockCostCoins >= 1) {
     body.unlock_cost_coins = input.unlockCostCoins;
   }
   if (input.authorNote !== undefined) body.author_note = input.authorNote;
@@ -907,7 +919,13 @@ export async function createDocument(
       method: "POST",
       body: JSON.stringify({
         kind: input.kind,
-        title: (input.title ?? "").trim(),
+        title:
+          (input.title ?? "").trim() ||
+          (input.kind === "structure"
+            ? "Struktur Konflik"
+            : input.kind === "outline"
+              ? "Outline"
+              : "Catatan"),
         body: input.body ?? "",
       }),
     },
@@ -965,7 +983,7 @@ export async function fetchEarningsBreakdown(): Promise<EarningsBreakdown> {
       }[];
     };
   }>("/api/v1/me/earnings/breakdown");
-  const b = data.breakdown ?? {};
+  const b = data?.breakdown ?? {};
   return {
     balance: b.balance ?? 0,
     totalEarned: b.total_earned ?? 0,
@@ -1507,9 +1525,22 @@ function toFanficLicense(api: ApiFanficLicense): FanficLicense {
 }
 
 export async function fetchFanficLicense(slug: string): Promise<FanficLicense> {
-  const data = await authFetch<{ license: ApiFanficLicense }>(
+  const data = await authFetch<{ license?: ApiFanficLicense | null }>(
     `/api/v1/author/novels/${encodeURIComponent(slug)}/fanfic-license`,
   );
+  // No license row yet = defaults, never a crash in novel settings.
+  if (!data?.license) {
+    return {
+      novelId: "",
+      enabled: false,
+      authorSharePercent: 20,
+      terms: "",
+      publishedChapters: 0,
+      eligible: false,
+      minChapters: 20,
+      updatedAt: null,
+    };
+  }
   return toFanficLicense(data.license);
 }
 
@@ -1523,7 +1554,10 @@ export async function saveFanficLicense(
       method: "PUT",
       body: JSON.stringify({
         enabled: input.enabled,
-        author_share_percent: input.authorSharePercent,
+        author_share_percent: Math.min(
+          80,
+          Math.max(0, Math.round(input.authorSharePercent) || 0),
+        ),
         terms: input.terms.trim(),
       }),
     },

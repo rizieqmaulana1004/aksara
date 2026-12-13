@@ -23,9 +23,10 @@ import { roleLabel } from "@/components/AdminUi";
 import { Logo, LogoMark, LogoWordmark } from "@/components/Logo";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { SearchCard } from "@/components/SearchCard";
+import { PendingLink } from "@/components/PendingLink";
 import { isAdminRole } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { useI18n } from "@/lib/i18n";
+import { formatCount, useI18n } from "@/lib/i18n";
 import type { Language } from "@/lib/mock";
 
 // Overlay drawer state; fresh key so the old always-open desktop
@@ -184,7 +185,7 @@ function SidebarNav({
   return (
     <nav aria-label={t.navLabel} className="flex flex-col gap-1 px-3 py-4">
       {navItems.map((item, i) => (
-        <Link
+        <PendingLink
           key={item.href}
           href={item.href}
           onClick={onNavigate}
@@ -193,8 +194,8 @@ function SidebarNav({
           className={`flex min-h-[44px] items-center gap-3 rounded-xl px-3 text-[15px] transition duration-200 hover:translate-x-0.5 active:scale-[0.99] ${animate ? "aks-nav-item" : ""} ${navLinkClass(item.active)}`}
         >
           <NavIcon path={item.icon} />
-          {item.label}
-        </Link>
+          <span className="min-w-0 flex-1 break-words">{item.label}</span>
+        </PendingLink>
       ))}
     </nav>
   );
@@ -241,19 +242,19 @@ function SlimFooter() {
   return (
     <footer className="mt-20 border-t border-ice-deep/15 dark:border-white/10">
       <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 px-4 py-8 sm:px-6 lg:px-8">
-        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 overflow-visible">
           <Logo markClassName="h-7 w-7" wordmarkClassName="text-xl" />
           <p className="text-sm text-ink/65 dark:text-white/65">{t.footerTagline}</p>
         </div>
         <nav aria-label={lang === "id" ? "Tautan bawah" : "Footer"} className="flex flex-wrap gap-x-5 gap-y-1 text-sm font-semibold">
           {links.map((link) => (
-            <Link
+            <PendingLink
               key={link.href}
               href={link.href}
-              className="inline-flex min-h-[36px] items-center text-ink/75 transition hover:text-ice-deep dark:text-white/75 dark:hover:text-ice-bright"
+              className="inline-flex min-h-[44px] items-center rounded-full px-1 text-ink/75 transition hover:text-ice-deep dark:text-white/75 dark:hover:text-ice-bright"
             >
               {link.label}
-            </Link>
+            </PendingLink>
           ))}
         </nav>
       </div>
@@ -384,7 +385,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     try {
       const result = await checkIn();
       setCheckInMsg(
-        result.granted > 0 ? `${t.checkInDone}: +${result.granted} ${t.coins}` : t.checkInAlready,
+        result.granted > 0 ? `${t.checkInDone}: +${formatCount(result.granted, lang)} ${t.coins}` : t.checkInAlready,
       );
     } catch {
       setCheckInMsg(t.authError);
@@ -407,7 +408,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="flex min-h-screen min-w-0 flex-col">
         {/* Top bar: logo toggle + name, search, notifications, profile */}
         <header className="sticky top-0 z-40 border-b border-ice-deep/15 bg-white/95 backdrop-blur dark:border-white/10 dark:bg-graphite/95">
-          <div className="flex h-14 items-center gap-2 px-3 sm:gap-3 sm:px-4">
+          <div className="flex h-14 min-w-0 items-center gap-1 px-2 min-[420px]:gap-2 min-[420px]:px-3 sm:gap-3 sm:px-4">
             <button
               ref={logoRef}
               type="button"
@@ -424,7 +425,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               href="/"
               className="inline-flex min-h-[44px] shrink-0 items-center"
             >
-              <LogoWordmark />
+              <LogoWordmark className="text-[18px] min-[420px]:text-[22px]" />
             </Link>
 
             <div className="flex-1" />
@@ -451,13 +452,13 @@ export function AppShell({ children }: { children: ReactNode }) {
               <button
                 type="button"
                 onClick={() => setOpenMenu(openMenu === "profile" ? null : "profile")}
-                aria-label={`${t.yourBalance}: ${balance ?? "–"} ${t.coins}`}
-                title={`${t.yourBalance}: ${balance ?? "–"} ${t.coins}`}
-                className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full bg-ice/15 px-3 text-sm font-extrabold text-ice-deep ring-1 ring-ice/40 transition hover:bg-ice/25 active:scale-[0.98] dark:text-ice-bright"
+                aria-label={`${t.yourBalance}: ${balance === null || balance === undefined ? "–" : formatCount(balance, lang)} ${t.coins}`}
+                title={`${t.yourBalance}: ${balance === null || balance === undefined ? "–" : formatCount(balance, lang)} ${t.coins}`}
+                className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full bg-ice/15 px-2.5 min-[420px]:px-3 text-sm font-extrabold text-ice-deep ring-1 ring-ice/40 transition hover:bg-ice/25 active:scale-[0.98] dark:text-ice-bright"
               >
                 <span aria-hidden="true">◉</span>
                 <span key={balance ?? "none"} className="aks-coin-pop">
-                  {balance ?? "–"}
+                  {balance === null || balance === undefined ? "–" : formatCount(balance, lang)}
                 </span>
                 <span className="hidden font-bold sm:inline">{t.coins}</span>
               </button>
@@ -565,7 +566,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     <div className="mt-1 border-t border-ice-deep/10 px-1 pt-2 dark:border-white/10">
                       <div
                         className="flex min-h-[44px] items-center justify-between rounded-xl bg-ice/15 px-3 ring-1 ring-ice/40"
-                        aria-label={`${t.yourBalance}: ${balance ?? "–"} ${t.coins}`}
+                        aria-label={`${t.yourBalance}: ${balance === null || balance === undefined ? "–" : formatCount(balance, lang)} ${t.coins}`}
                       >
                         <span className="text-sm font-semibold text-ink/75 dark:text-white/75">
                           {t.yourBalance}
@@ -574,7 +575,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                           key={balance ?? "none"}
                           className="aks-coin-pop text-sm font-extrabold text-ice-deep dark:text-ice-bright"
                         >
-                          <span aria-hidden="true">◉</span> {balance ?? "–"} {t.coins}
+                          <span aria-hidden="true">◉</span> {balance === null || balance === undefined ? "–" : formatCount(balance, lang)} {t.coins}
                         </span>
                       </div>
                       <button
@@ -622,7 +623,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                               type="button"
                               aria-pressed={lang === code}
                               onClick={() => setLang(code)}
-                              className={`inline-flex min-h-[36px] items-center justify-center rounded-full px-3 uppercase transition ${
+                              className={`inline-flex min-h-[44px] items-center justify-center rounded-full px-3 uppercase transition ${
                                 lang === code
                                   ? "bg-ice text-navy-deeper shadow-accent"
                                   : "text-ink/70 hover:text-ice-deep dark:text-white/70 dark:hover:text-white"
@@ -755,7 +756,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     type="button"
                     aria-pressed={lang === code}
                     onClick={() => setLang(code)}
-                    className={`inline-flex min-h-[36px] items-center justify-center rounded-full px-3 uppercase transition ${
+                    className={`inline-flex min-h-[44px] items-center justify-center rounded-full px-3 uppercase transition ${
                       lang === code
                         ? "bg-ice text-navy-deeper shadow-accent"
                         : "text-ink/70 hover:text-ice-deep dark:text-white/70 dark:hover:text-white"

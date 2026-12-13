@@ -432,12 +432,17 @@ func (s *server) exportManuscript(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	format := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("format")))
-	if format == "" {
+	format := strings.ToLower(strings.TrimSpace(
+		strings.TrimPrefix(r.URL.Query().Get("format"), ".")))
+	switch format {
+	case "", "txt", "text", "plain":
 		format = "txt"
-	}
-	if format != "txt" && format != "md" {
-		writeError(w, http.StatusBadRequest, "invalid_query")
+	case "md", "markdown":
+		format = "md"
+	default:
+		// docx/epub/pdf are not generated server-side yet; say so
+		// clearly instead of a generic invalid_query.
+		writeError(w, http.StatusBadRequest, "invalid_format")
 		return
 	}
 	markdown := format == "md"
@@ -524,6 +529,7 @@ func (s *server) exportManuscript(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition",
 		fmt.Sprintf(`attachment; filename="%s.%s"`, slug, format))
 	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Length", strconv.Itoa(b.Len()))
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write([]byte(b.String()))
 }
@@ -562,6 +568,16 @@ type findReplaceBodyReq struct {
 	Find    string `json:"find"`
 	Replace string `json:"replace"`
 	DryRun  bool   `json:"dry_run"`
+	// The chapter currently open in the editor, whose latest text
+	// may not be autosaved yet. When present the sweep runs over
+	// THIS text for that chapter (instead of the stale DB row, or
+	// in addition when it is a brand-new unsaved chapter), so
+	// find & replace never misses — or clobbers — the open page.
+	// The replaced current body is returned for the editor to
+	// adopt; a brand-new chapter is NOT created by the sweep.
+	CurrentChapterNumber *int    `json:"current_chapter_number"`
+	CurrentTitle         *string `json:"current_title"`
+	CurrentBody          *string `json:"current_body"`
 }
 
 // findReplace: POST /author/novels/{slug}/find-replace. dry_run only
@@ -579,7 +595,12 @@ func (s *server) findReplace(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if body.Find == "" || utf8.RuneCountInString(body.Find) > 500 ||
-		utf8.RuneCountInString(body.Replace) > 500 {
+		utf8.RuneCountInString(body.Replace) > 500 ||
+		(body.CurrentBody != nil &&
+			utf8.RuneCountInString(*body.CurrentBody) > 200000) ||
+		(body.CurrentChapterNumber != nil &&
+			(*body.CurrentChapterNumber < 1 ||
+				*body.CurrentChapterNumber > 100000)) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
@@ -620,6 +641,33 @@ func (s *server) findReplace(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Overlay the open chapter's unsaved text (see request type).
+	currentIsNew := false
+	if body.CurrentBody != nil && body.CurrentChapterNumber != nil {
+		found := false
+		for i := range chapters {
+			if chapters[i].number == *body.CurrentChapterNumber {
+				chapters[i].body = sanitizeChapterBody(*body.CurrentBody)
+				if body.CurrentTitle != nil {
+					chapters[i].title = stripChapterTitlePrefix(*body.CurrentTitle)
+				}
+				found = true
+				break
+			}
+		}
+		if !found {
+			currentIsNew = true
+			title := ""
+			if body.CurrentTitle != nil {
+				title = stripChapterTitlePrefix(*body.CurrentTitle)
+			}
+			chapters = append(chapters, frChapter{
+				id: "", number: *body.CurrentChapterNumber,
+				title: title, body: sanitizeChapterBody(*body.CurrentBody),
+			})
+		}
+	}
+
 	type frHit struct {
 		ID     string `json:"id"`
 		Number int    `json:"number"`
@@ -628,6 +676,8 @@ func (s *server) findReplace(w http.ResponseWriter, r *http.Request) {
 	}
 	hits := []frHit{}
 	total := 0
+	var currentReplaced *string
+	currentMatches := 0
 	for _, c := range chapters {
 		newBody, count := findReplaceBody(c.body, body.Find, body.Replace)
 		if count == 0 {
@@ -636,7 +686,16 @@ func (s *server) findReplace(w http.ResponseWriter, r *http.Request) {
 		hits = append(hits, frHit{ID: c.id, Number: c.number,
 			Title: c.title, Count: count})
 		total += count
-		if body.DryRun {
+		if body.CurrentChapterNumber != nil &&
+			c.number == *body.CurrentChapterNumber {
+			replaced := sanitizeChapterBody(newBody)
+			currentReplaced = &replaced
+			currentMatches = count
+		}
+		if body.DryRun || c.id == "" {
+			// Dry run never writes; a brand-new open chapter has no
+			// row yet — the editor adopts current_body_replaced
+			// and its next autosave creates the draft.
 			continue
 		}
 		// The replacement text is author input like any save: strip
@@ -663,13 +722,26 @@ func (s *server) findReplace(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	resp := map[string]any{
 		"dry_run":           body.DryRun,
 		"total_occurrences": total,
 		"chapters_affected": len(hits),
 		"chapters_scanned":  len(chapters),
 		"chapters":          hits,
-	})
+	}
+	if body.CurrentBody != nil && body.CurrentChapterNumber != nil {
+		resp["current_chapter_number"] = *body.CurrentChapterNumber
+		resp["current_matches"] = currentMatches
+		resp["current_is_new"] = currentIsNew
+		if currentReplaced != nil {
+			resp["current_body_replaced"] = *currentReplaced
+		} else {
+			// No matches in the open page: echo it back unchanged
+			// so the editor can adopt unconditionally.
+			resp["current_body_replaced"] = sanitizeChapterBody(*body.CurrentBody)
+		}
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 // --- Chapter reorder & bulk actions -----------------------------------------
@@ -986,6 +1058,23 @@ func streakDays(days []time.Time, today time.Time) int {
 	return streak
 }
 
+// longestStreakDays is the longest run of consecutive writing days
+// in a newest-first day list.
+func longestStreakDays(days []time.Time) int {
+	longest, run := 0, 0
+	for i, d := range days {
+		if i > 0 && days[i-1].Equal(d.AddDate(0, 0, 1)) {
+			run++
+		} else {
+			run = 1
+		}
+		if run > longest {
+			longest = run
+		}
+	}
+	return longest
+}
+
 // authorStats: GET /author/stats — words_today + streak_days from
 // writing_days (UTC days), total_words + per-novel totals from the
 // manuscripts themselves (chapters.word_count over the author's
@@ -1065,11 +1154,75 @@ func (s *server) authorStats(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Headline counters the Studio dashboard renders. earnings_coins
+	// uses the canonical earnings definition (escrow_release +
+	// revenue_share + retainer credits) so every Studio surface
+	// shows the same number; previously these fields were missing
+	// and the UI silently rendered zeros.
+	var totalNovels, totalChapters, publishedChapters, draftChapters,
+		totalReads, earningsCoins int64
+	if err := s.pool.QueryRow(r.Context(),
+		`SELECT (SELECT COUNT(*) FROM novels WHERE author_id = $1),
+		        (SELECT COUNT(*) FROM chapters c JOIN novels n
+		           ON n.id = c.novel_id WHERE n.author_id = $1),
+		        (SELECT COUNT(*) FROM chapters c JOIN novels n
+		           ON n.id = c.novel_id
+		          WHERE n.author_id = $1 AND c.is_published),
+		        (SELECT COUNT(*) FROM chapters c JOIN novels n
+		           ON n.id = c.novel_id
+		          WHERE n.author_id = $1 AND NOT c.is_published),
+		        (SELECT COALESCE(SUM(reads_count), 0) FROM novels
+		          WHERE author_id = $1),
+		        (SELECT COALESCE(SUM(amount), 0) FROM coin_ledger
+		          WHERE user_id = $1 AND amount > 0 AND kind IN
+		            ('escrow_release', 'revenue_share', 'retainer'))`,
+		u.ID).Scan(&totalNovels, &totalChapters, &publishedChapters,
+		&draftChapters, &totalReads, &earningsCoins); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	// Last-30-days writing series for the dashboard chart.
+	daily := []map[string]any{}
+	dailyRows, err := s.pool.Query(r.Context(),
+		`SELECT day, words FROM writing_days
+		  WHERE user_id = $1 AND day > $2::date - 30 AND day <= $2::date
+		  ORDER BY day ASC`, u.ID, today.Format("2006-01-02"))
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	for dailyRows.Next() {
+		var day time.Time
+		var words int64
+		if err := dailyRows.Scan(&day, &words); err != nil {
+			dailyRows.Close()
+			s.serverError(w, err)
+			return
+		}
+		daily = append(daily, map[string]any{
+			"date": day.Format("2006-01-02"), "words": words,
+		})
+	}
+	dailyRows.Close()
+	if err := dailyRows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+
 	writeJSON(w, http.StatusOK, map[string]any{"stats": map[string]any{
-		"words_today": wordsToday,
-		"streak_days": streakDays(days, today),
-		"total_words": totalWords,
-		"novels":      novels,
+		"words_today":        wordsToday,
+		"streak_days":        streakDays(days, today),
+		"current_streak":     streakDays(days, today),
+		"longest_streak":     longestStreakDays(days),
+		"total_words":        totalWords,
+		"total_novels":       totalNovels,
+		"total_chapters":     totalChapters,
+		"published_chapters": publishedChapters,
+		"draft_chapters":     draftChapters,
+		"total_reads":        totalReads,
+		"earnings_coins":     earningsCoins,
+		"daily":              daily,
+		"novels":             novels,
 	}})
 }
 
