@@ -5800,7 +5800,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       disabled={disabled}
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
-      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[17px] leading-none transition duration-150 active:scale-95 disabled:cursor-not-allowed disabled:opacity-30 disabled:saturate-0 [@media(max-height:760px)]:h-9 [@media(max-height:760px)]:w-9 [@media(max-height:640px)]:h-8 [@media(max-height:640px)]:w-8 ${
+      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[16px] leading-none transition duration-150 active:scale-95 disabled:cursor-not-allowed disabled:opacity-30 disabled:saturate-0 [@media(max-height:760px)]:h-9 [@media(max-height:760px)]:w-9 [@media(max-height:640px)]:h-8 [@media(max-height:640px)]:w-8 ${
         active && !disabled
           ? "bg-ice-soft font-extrabold text-ice-deep dark:bg-ice/20 dark:text-ice-bright"
           : "text-ink/80 hover:bg-ice-soft/70 hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-ice-bright"
@@ -6366,14 +6366,14 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     <div className="flex h-dvh flex-col overflow-hidden bg-white text-ink transition-colors duration-300 dark:bg-graphite dark:text-white">
       {/* Slim top bar */}
       {!focusMode && (
-        <header className="z-30 flex h-14 shrink-0 items-center gap-2 border-b border-ice-deep/15 bg-white/95 px-3 backdrop-blur dark:border-white/10 dark:bg-graphite/95 sm:gap-3 sm:px-4">
+        <header className="relative z-30 flex h-12 shrink-0 items-center gap-1.5 border-b border-ice-deep/10 bg-white/95 px-2 backdrop-blur dark:border-white/10 dark:bg-graphite/95 sm:gap-2 sm:px-3">
           {/* Labeled chapter-list opener (discoverable, not just a logo) */}
           <button
             type="button"
             onClick={() => setSidebarOpen(true)}
             aria-label={t.wrOpenChapterList}
             title={t.wrOpenChapterList}
-            className="inline-flex min-h-[40px] shrink-0 items-center gap-2 rounded-full border border-ice-deep/25 px-3 text-sm font-bold text-navy transition hover:border-ice hover:text-ice-deep active:scale-[0.98] dark:border-white/20 dark:text-white dark:hover:text-ice-bright sm:px-4"
+            className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-navy transition hover:bg-ice-soft hover:text-ice-deep active:scale-[0.98] dark:text-white dark:hover:bg-white/10 dark:hover:text-ice-bright sm:px-2.5"
           >
             <RailIcon path={ICON.list} />
             <span className="max-[420px]:hidden">{t.wrOpenChapterList}</span>
@@ -6398,7 +6398,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                       );
                     }
                   }}
-                  className="min-h-[40px] w-full max-w-[280px] truncate rounded-full border border-ice-deep/25 bg-white px-3 text-sm font-extrabold text-navy outline-none transition hover:border-ice focus:border-ice dark:border-white/20 dark:bg-graphite dark:text-white"
+                  className="min-h-[36px] w-full max-w-[260px] truncate rounded-lg bg-transparent px-1.5 text-sm font-bold text-navy outline-none transition hover:bg-ice-soft focus:bg-ice-soft dark:text-white dark:hover:bg-white/10"
                 >
                   {myNovels.map((n) => (
                     <option key={n.id} value={n.slug}>
@@ -6409,13 +6409,13 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               </>
             ) : (
               <p
-                className="truncate text-sm font-extrabold leading-tight text-navy dark:text-white"
+                className="truncate px-1.5 text-sm font-bold leading-tight text-navy dark:text-white"
                 title={novelTitle}
               >
-                {t.navStudio} · {novelTitle}
+                {novelTitle}
               </p>
             )}
-            <p className="truncate text-xs font-semibold leading-tight text-ink/60 dark:text-white/60">
+            <p className="truncate px-1.5 text-[11px] font-medium leading-tight text-ink/55 dark:text-white/55">
               {pageKind === "document"
                 ? `${documentKindLabel(t, documentKind)} · ${t.wrDocPrivate}`
                 : pageKind === "blank"
@@ -6435,12 +6435,12 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             role="status"
             aria-live="polite"
             title={saveStatus === "error" ? (saveError ?? t.wrSaveError) : saveStatusText}
-            className={`inline-flex min-h-[32px] max-w-[180px] shrink items-center gap-1.5 truncate rounded-full px-3 text-xs font-bold max-[560px]:max-w-[128px] max-[560px]:px-2 max-[420px]:max-w-[104px] ${
+            className={`inline-flex max-w-[180px] shrink items-center gap-1.5 truncate px-1 text-xs font-medium max-[560px]:max-w-[110px] max-[420px]:hidden ${
               saveStatus === "error"
-                ? "bg-red-50 text-red-700 ring-1 ring-red-300 dark:bg-red-500/10 dark:text-red-300 dark:ring-red-400/40"
+                ? "font-bold text-red-600 dark:text-red-300"
                 : saveStatus === "dirty" || saveStatus === "saving"
-                  ? "bg-ice-soft text-ice-deep ring-1 ring-ice/40 dark:bg-ice/15 dark:text-ice-bright"
-                  : "text-ink/60 ring-1 ring-ice-deep/15 dark:text-white/60 dark:ring-white/15"
+                  ? "text-ice-deep dark:text-ice-bright"
+                  : "text-ink/50 dark:text-white/50"
             }`}
           >
             <span className="truncate">
@@ -6457,91 +6457,98 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               </button>
             )}
           </span>
-          <span className="hidden shrink-0 text-xs font-semibold text-ink/60 dark:text-white/60 min-[1180px]:inline">
-            {wordCount.toLocaleString(lang === "id" ? "id-ID" : "en-US")} {t.words} ·{" "}
-            {t.wrReadMinutes.replace("{count}", String(readMinutes))}
-          </span>
-          {pageKind === "chapter" && settings.wordTarget > 0 && (
-            <span className="hidden shrink-0 items-center gap-2 text-xs font-semibold text-ink/60 dark:text-white/60 min-[1180px]:flex">
-              <span>
-                {t.wrTargetProgress
-                  .replace("{count}", String(wordCount))
-                  .replace("{target}", String(settings.wordTarget))}
-              </span>
-              <span
-                className="h-1.5 w-24 overflow-hidden rounded-full bg-ice-soft dark:bg-white/10"
-                role="progressbar"
-                aria-valuenow={targetPercent}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-label={t.wrWordTarget}
-              >
-                <span
-                  className="block h-full rounded-full bg-ice transition-all duration-300"
-                  style={{ width: `${targetPercent}%` }}
-                />
-              </span>
-            </span>
-          )}
-          {/* Consistent top-bar pills: same height/padding/radius */}
-          <button
-            type="button"
-            onClick={() => setRightPanel("comfort")}
-            title={cs.comfort}
-            aria-label={cs.comfort}
-            className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-full border border-ice-deep/25 px-3 text-sm font-extrabold text-navy transition hover:border-ice hover:text-ice-deep active:scale-[0.98] dark:border-white/20 dark:text-white dark:hover:text-ice-bright"
-          >
-            Aa
-          </button>
-          <button
-            type="button"
-            onClick={openPreview}
-            className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-full border border-ice-deep/25 px-4 text-sm font-bold text-navy transition hover:border-ice hover:text-ice-deep active:scale-[0.98] dark:border-white/20 dark:text-white dark:hover:text-ice-bright max-[860px]:hidden"
-          >
-            {t.wrPreview}
-          </button>
-          {pageKind === "chapter" && (
-            <button
-              type="button"
-              onClick={() => setRightPanel("settings")}
-              className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-full border border-ice-deep/25 px-4 text-sm font-bold text-navy transition hover:border-ice hover:text-ice-deep active:scale-[0.98] dark:border-white/20 dark:text-white dark:hover:text-ice-bright max-[860px]:hidden"
+          {/* Overflow: everything secondary lives behind one ⋯ menu
+              so the bar stays Daftar bab · judul/status · Terbitkan. */}
+          <details className="group relative shrink-0">
+            <summary
+              aria-label={lang === "id" ? "Menu lainnya" : "More actions"}
+              title={lang === "id" ? "Menu lainnya" : "More actions"}
+              className="flex h-10 w-10 cursor-pointer list-none items-center justify-center rounded-lg text-xl font-extrabold leading-none text-navy transition hover:bg-ice-soft hover:text-ice-deep active:scale-95 dark:text-white dark:hover:bg-white/10 dark:hover:text-ice-bright [&::-webkit-details-marker]:hidden"
             >
-              {t.wrSettings}
-            </button>
-          )}
-          {pageKind === "document" && (
-            <button
-              type="button"
-              onClick={() => void removeCurrentDocument()}
-              className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-full border border-red-300 px-4 text-sm font-bold text-red-600 transition hover:bg-red-50 active:scale-[0.98] dark:border-red-400/40 dark:text-red-300 dark:hover:bg-red-500/10 max-[640px]:hidden"
-            >
-              {t.wrDocDelete}
-            </button>
-          )}
-          {pageKind === "chapter" && chapterNumber !== null && (
-            <button
-              type="button"
-              onClick={() => void openSuggestionMode()}
-              title={s2("suggestionModeHint", "Saran editor per kalimat (stabilo)", "Per-sentence editor suggestions (highlights)")}
-              className="relative inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-full border border-ice-deep/25 px-4 text-sm font-bold text-navy transition hover:border-ice hover:text-ice-deep active:scale-[0.98] dark:border-white/20 dark:text-white dark:hover:text-ice-bright max-[860px]:hidden"
-            >
-              <span aria-hidden="true" className="rounded-[3px] bg-[#fde047]/80 px-1 text-xs font-extrabold text-navy-deeper">✎</span>
-              {s2("suggestionMode", "Mode Saran", "Suggestions")}
+              <span aria-hidden="true">⋯</span>
               {pendingSuggestions !== null && pendingSuggestions > 0 && (
-                <span className="rounded-full bg-[#fde047] px-2 py-0.5 text-xs font-extrabold text-navy-deeper">
-                  {pendingSuggestions}
-                </span>
+                <span aria-hidden="true" className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-[#facc15] ring-2 ring-white dark:ring-graphite" />
               )}
-            </button>
-          )}
+            </summary>
+            <div
+              role="menu"
+              className="aks-fade-in absolute right-0 top-[calc(100%+6px)] z-50 w-64 max-w-[calc(100vw-16px)] rounded-xl border border-ice-deep/15 bg-white p-1.5 shadow-lift dark:border-white/10 dark:bg-graphite-surface"
+            >
+              <button type="button" role="menuitem" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); openPreview(); }} className="flex min-h-[44px] w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright">
+                <span aria-hidden="true" className="w-6 shrink-0 text-center text-base">◉</span>
+                <span className="min-w-0 flex-1">{t.wrPreview}</span>
+              </button>
+              {pageKind === "chapter" && (
+                <button type="button" role="menuitem" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); setRightPanel("settings"); }} className="flex min-h-[44px] w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright">
+                  <span aria-hidden="true" className="w-6 shrink-0 text-center text-base">⚙</span>
+                  <span className="min-w-0 flex-1">{t.wrSettings}</span>
+                </button>
+              )}
+              {pageKind === "chapter" && chapterNumber !== null && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  title={s2("suggestionModeHint", "Saran editor per kalimat (stabilo)", "Per-sentence editor suggestions (highlights)")}
+                  onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); void openSuggestionMode(); }}
+                  className="flex min-h-[44px] w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+                >
+                  <span aria-hidden="true" className="w-6 shrink-0 text-center"><span className="rounded-[3px] bg-[#fde047]/80 px-1 text-xs font-extrabold text-navy-deeper">✎</span></span>
+                  <span className="min-w-0 flex-1">{s2("suggestionMode", "Mode Saran", "Suggestions")}</span>
+                  {pendingSuggestions !== null && pendingSuggestions > 0 && (
+                    <span className="shrink-0 rounded-full bg-[#fde047] px-2 py-0.5 text-xs font-extrabold text-navy-deeper">{pendingSuggestions}</span>
+                  )}
+                </button>
+              )}
+              <button type="button" role="menuitem" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); setRightPanel("comfort"); }} className="flex min-h-[44px] w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright">
+                <span aria-hidden="true" className="w-6 shrink-0 text-center text-sm font-extrabold">Aa</span>
+                <span className="min-w-0 flex-1">{cs.comfort}</span>
+              </button>
+              <div aria-hidden="true" className="mx-2 my-1.5 h-px bg-ice-deep/10 dark:bg-white/10" />
+              <button type="button" role="menuitem" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); setRightPanel("bible"); }} className="flex min-h-[44px] w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright">
+                <span aria-hidden="true" className="flex w-6 shrink-0 justify-center"><RailIcon path={ICON.bible} /></span>
+                <span className="min-w-0 flex-1">{t.wrBible}</span>
+              </button>
+              <button type="button" role="menuitem" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); setPinPickerOpen(true); }} className="flex min-h-[44px] w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright">
+                <span aria-hidden="true" className="flex w-6 shrink-0 justify-center"><RailIcon path={ICON.pin} /></span>
+                <span className="min-w-0 flex-1">{cs.pinDocument}</span>
+              </button>
+              <button type="button" role="menuitem" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); setQuickJumpQuery(""); setQuickJumpIndex(0); setQuickJumpOpen(true); }} className="flex min-h-[44px] w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright">
+                <span aria-hidden="true" className="flex w-6 shrink-0 justify-center"><RailIcon path={ICON.search} /></span>
+                <span className="min-w-0 flex-1">{cs.quickJump}</span>
+                <kbd className="shrink-0 rounded bg-ice-soft px-1.5 py-0.5 font-mono text-[11px] font-bold text-ice-deep dark:bg-white/10 dark:text-ice-bright">Ctrl+P</kbd>
+              </button>
+              <button type="button" role="menuitem" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); setFocusMode(true); }} className="flex min-h-[44px] w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright">
+                <span aria-hidden="true" className="flex w-6 shrink-0 justify-center"><RailIcon path={ICON.focus} /></span>
+                <span className="min-w-0 flex-1">{t.wrFocus}</span>
+              </button>
+              <button type="button" role="menuitem" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); router.push("/panduan"); }} className="flex min-h-[44px] w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright">
+                <span aria-hidden="true" className="w-6 shrink-0 text-center text-base font-extrabold">?</span>
+                <span className="min-w-0 flex-1">{t.wrShortcuts}</span>
+              </button>
+              {pageKind === "document" && (
+                <>
+                  <div aria-hidden="true" className="mx-2 my-1.5 h-px bg-ice-deep/10 dark:bg-white/10" />
+                  <button type="button" role="menuitem" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); void removeCurrentDocument(); }} className="flex min-h-[44px] w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm font-semibold text-red-600 transition hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-500/10">
+                    <span aria-hidden="true" className="w-6 shrink-0 text-center text-base">⌫</span>
+                    <span className="min-w-0 flex-1">{t.wrDocDelete}</span>
+                  </button>
+                </>
+              )}
+              <p className="px-3 pb-1.5 pt-2 text-xs font-medium text-ink/50 dark:text-white/50">
+                {wordCount.toLocaleString(lang === "id" ? "id-ID" : "en-US")} {t.words} · {t.wrReadMinutes.replace("{count}", String(readMinutes))}
+                {pageKind === "chapter" && settings.wordTarget > 0 &&
+                  ` · ${t.wrTargetProgress.replace("{count}", String(wordCount)).replace("{target}", String(settings.wordTarget))} (${targetPercent}%)`}
+              </p>
+            </div>
+          </details>
           {pageKind === "chapter" && (
           <button
             type="button"
             onClick={() => void publishToggle()}
             className={
               settings.isPublished
-                ? "inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-full bg-ice-soft px-4 text-sm font-extrabold text-ice-deep ring-1 ring-ice/40 transition hover:bg-ice/25 active:scale-[0.98] dark:bg-ice/15 dark:text-ice-bright"
-                : "inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-full bg-ice px-4 text-sm font-extrabold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98]"
+                ? "inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-full bg-ice-soft px-3.5 text-sm font-bold text-ice-deep transition hover:bg-ice/25 active:scale-[0.98] dark:bg-ice/15 dark:text-ice-bright"
+                : "inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-full bg-ice px-3.5 text-sm font-extrabold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98]"
             }
           >
             {settings.isPublished ? `✓ ${t.wrUnpublish}` : t.wrPublish}
@@ -6567,7 +6574,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         {!focusMode && (
           <nav
             aria-label={t.wrShortcuts}
-            className="z-30 flex min-h-0 w-14 shrink-0 flex-col items-center gap-0.5 overflow-y-auto overflow-x-hidden overscroll-contain border-r border-ice-deep/15 bg-white px-2 py-2 shadow-[inset_0_-14px_10px_-10px_rgba(3,105,161,0.35)] [scroll-padding-block:0.5rem] dark:border-white/10 dark:bg-graphite max-sm:hidden [@media(max-height:640px)]:gap-0 [@media(max-height:640px)]:py-1"
+            className="z-30 flex min-h-0 w-12 shrink-0 flex-col items-center gap-0 overflow-y-auto overflow-x-hidden overscroll-contain border-r border-ice-deep/10 bg-white px-1.5 py-2 shadow-[inset_0_-14px_10px_-10px_rgba(3,105,161,0.35)] [scroll-padding-block:0.5rem] dark:border-white/10 dark:bg-graphite max-sm:hidden [@media(max-height:640px)]:gap-0 [@media(max-height:640px)]:py-1"
           >
             {railButton(`${t.wrBold} (\`tebal)`, <span className="text-[17px] font-extrabold leading-none">B</span>, () => exec("bold"), marks.bold)}
             {railButton(`${t.wrItalic} (\`miring)`, <span className="font-reader text-[18px] italic leading-none">I</span>, () => exec("italic"), marks.italic)}
@@ -6594,8 +6601,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             {railButton(t.wrBible, <RailIcon path={ICON.bible} />, () => setRightPanel("bible"), rightPanel === "bible")}
             {railButton(cs.pinDocument, <RailIcon path={ICON.pin} />, () => setPinPickerOpen(true), pin !== null)}
             {railButton(`${cs.quickJump} (Ctrl+P)`, <RailIcon path={ICON.search} />, () => { setQuickJumpQuery(""); setQuickJumpIndex(0); setQuickJumpOpen(true); })}
-            {railButton(`${t.wrFocus} (/fokus)`, <RailIcon path={ICON.focus} />, () => setFocusMode(true))}
-            {railButton(`${t.wrShortcuts} (/bantuan)`, <span className="text-[17px] font-extrabold leading-none">?</span>, () => router.push("/panduan"))}
           </nav>
         )}
 
@@ -6699,17 +6704,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             >
               <RailIcon path={ICON.redo} />
             </button>
-            {pageKind === "chapter" && (
-              <button
-                type="button"
-                aria-label={settings.isPublished ? t.wrUnpublish : t.wrPublish}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => void publishToggle()}
-                className="flex min-h-[48px] flex-1 items-center justify-center rounded-xl bg-ice-calm px-2 text-sm font-extrabold text-white transition active:scale-95 dark:bg-ice-calmDark"
-              >
-                {settings.isPublished ? "✓" : t.wrPublish}
-              </button>
-            )}
           </nav>
         )}
 
@@ -6791,7 +6785,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         >
           <div
             style={comfortColumnStyle(comfort)}
-            className="mx-auto w-full px-5 pb-[45vh] pt-8 transition-[max-width] duration-300 max-sm:pb-[50vh] sm:px-8 sm:pt-12"
+            className="mx-auto w-full px-5 pb-[45vh] pt-6 transition-[max-width] duration-300 max-sm:pb-[50vh] sm:px-8 sm:pt-9"
           >
             {/* Heading: chapter = [label] [number] - [title];
                 document = kind chip + plain title; blank = picker. */}
@@ -6823,7 +6817,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                       focusEditor();
                     }
                   }}
-                  className="mt-3 w-full border-b-2 border-transparent bg-transparent px-0 font-display text-[26px] font-extrabold leading-tight tracking-tight text-navy outline-none transition placeholder:text-ink/30 focus:border-ice dark:text-white dark:placeholder:text-white/30 sm:text-[32px]"
+                  className="mt-2 w-full border-b-2 border-transparent bg-transparent px-0 font-display text-[22px] font-extrabold leading-tight tracking-tight text-navy outline-none transition placeholder:text-ink/30 focus:border-ice dark:text-white dark:placeholder:text-white/30 sm:text-[26px]"
                 />
                 <p
                   role="status"
@@ -6839,7 +6833,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               key={shakeKey}
               className={shakeKey > 0 && titleError ? "aks-shake" : undefined}
             >
-              <div className="flex flex-nowrap items-baseline gap-x-2 font-display text-[26px] font-extrabold leading-tight tracking-tight text-navy dark:text-white sm:text-[32px]">
+              <div className="flex flex-nowrap items-baseline gap-x-2 font-display text-[22px] font-extrabold leading-tight tracking-tight text-navy dark:text-white sm:text-[26px]">
                 <input
                   aria-label={t.wrChapterLabel}
                   title={t.wrChapterLabel}
@@ -7336,14 +7330,14 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           }}
         >
           <div
-            className="aks-fade-in flex max-h-[calc(100dvh-1rem)] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-ice-deep/15 bg-white shadow-lift dark:border-white/10 dark:bg-graphite sm:max-h-[92dvh] [@media(max-height:600px)]:max-h-[calc(100dvh-1rem)]"
+            className="aks-fade-in flex max-h-[calc(100dvh-1rem)] w-full max-w-sm flex-col overflow-hidden rounded-2xl border border-ice-deep/15 bg-white shadow-lift dark:border-white/10 dark:bg-graphite sm:max-h-[92dvh] [@media(max-height:600px)]:max-h-[calc(100dvh-1rem)]"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5 pb-3 sm:p-6 sm:pb-3 [@media(max-height:600px)]:p-4 [@media(max-height:600px)]:pb-2">
-            <h2 className="font-display text-xl font-extrabold tracking-tight text-navy dark:text-white">
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 pb-2">
+            <h2 className="text-base font-extrabold tracking-tight text-navy dark:text-white">
               {t.wrNewPageTitle}
             </h2>
-            <p className="mt-1.5 text-sm font-medium leading-relaxed text-ink/65 dark:text-white/65 [@media(max-height:600px)]:hidden">
+            <p className="mt-0.5 text-xs font-medium leading-relaxed text-ink/55 dark:text-white/55 [@media(max-height:600px)]:hidden">
               {t.wrNewPageHint}
             </p>
             {pickerError && (
@@ -7351,31 +7345,31 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 {pickerError}
               </p>
             )}
-            <ul className="mt-4 grid gap-2 min-[560px]:grid-cols-2 [@media(max-height:600px)]:mt-3">
+            <ul className="mt-3 space-y-0.5">
               {(
                 [
-                  { choice: "chapter" as const, label: t.wrPageChapter, desc: t.wrPageChapterDesc },
-                  { choice: "outline" as const, label: t.wrDocOutline, desc: t.wrDocOutlineDesc },
-                  { choice: "structure" as const, label: t.wrDocStructure, desc: t.wrDocStructureDesc },
-                  { choice: "notes" as const, label: t.wrDocNotes, desc: t.wrDocNotesDesc },
-                  { choice: "character" as const, label: t.wrBibleKindCharacter, desc: t.wrDocCharacterDesc },
+                  { choice: "chapter" as const, icon: "§", label: t.wrPageChapter, desc: t.wrPageChapterDesc },
+                  { choice: "outline" as const, icon: "≡", label: t.wrDocOutline, desc: t.wrDocOutlineDesc },
+                  { choice: "structure" as const, icon: "⑂", label: t.wrDocStructure, desc: t.wrDocStructureDesc },
+                  { choice: "notes" as const, icon: "✎", label: t.wrDocNotes, desc: t.wrDocNotesDesc },
+                  { choice: "character" as const, icon: "☺", label: t.wrBibleKindCharacter, desc: t.wrDocCharacterDesc },
                 ]
-              ).map((option, optionIndex) => (
-                <li key={option.choice} className={optionIndex === 4 ? "min-[560px]:col-span-2" : undefined}>
+              ).map((option) => (
+                <li key={option.choice}>
                   <button
                     type="button"
                     disabled={pickerBusy}
                     onClick={() => void chooseNewPage(option.choice)}
-                    className="flex min-h-[52px] w-full items-center gap-3 rounded-2xl border border-ice-deep/20 px-4 py-3 text-left transition hover:border-ice-calm/60 hover:bg-ice-soft/60 active:scale-[0.99] disabled:opacity-60 dark:border-white/15 dark:hover:bg-ice/10 [@media(max-height:600px)]:min-h-[44px] [@media(max-height:600px)]:px-3 [@media(max-height:600px)]:py-2"
+                    className="flex min-h-[48px] w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition hover:bg-ice-soft/70 active:scale-[0.99] disabled:opacity-60 dark:hover:bg-ice/10"
                   >
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ice-soft font-display text-base font-extrabold text-ice-deep dark:bg-ice/15 dark:text-ice-bright [@media(max-height:600px)]:h-8 [@media(max-height:600px)]:w-8">
-                      {option.label.charAt(0)}
+                    <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-ice-soft text-sm font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+                      {option.icon}
                     </span>
                     <span className="min-w-0">
-                      <span className="block text-[15px] font-extrabold text-navy dark:text-white">
+                      <span className="block text-sm font-bold text-navy dark:text-white">
                         {option.label}
                       </span>
-                      <span className="block text-[13px] font-medium leading-snug text-ink/60 dark:text-white/60 [@media(max-height:600px)]:hidden">
+                      <span className="block truncate text-xs font-medium leading-snug text-ink/55 dark:text-white/55 [@media(max-height:600px)]:hidden">
                         {option.desc}
                       </span>
                     </span>
@@ -7385,7 +7379,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             </ul>
             </div>
             {/* Sticky footer: Batal always visible at 587px height. */}
-            <div className="shrink-0 border-t border-ice-deep/10 bg-white px-5 py-3 [padding-bottom:calc(0.75rem+env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-graphite sm:px-6">
+            <div className="shrink-0 border-t border-ice-deep/10 bg-white px-4 py-2 [padding-bottom:calc(0.5rem+env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-graphite">
               <button
                 type="button"
                 disabled={pickerBusy}
@@ -7442,9 +7436,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           aria-label={t.wrOpenChapterList}
           inert={!sidebarOpen}
           data-open={sidebarOpen}
-          className="aks-drawer-panel absolute inset-y-0 left-0 flex h-dvh w-[340px] max-w-[88vw] flex-col overflow-hidden border-r border-ice-deep/15 bg-white text-ink shadow-lift dark:border-white/10 dark:bg-graphite dark:text-white"
+          className="aks-drawer-panel absolute inset-y-0 left-0 flex h-dvh w-[320px] max-w-[88vw] flex-col overflow-hidden border-r border-ice-deep/15 bg-white text-ink shadow-lift dark:border-white/10 dark:bg-graphite dark:text-white"
         >
-          <div className="flex shrink-0 items-center justify-between px-4 pt-4">
+          <div className="flex shrink-0 items-center justify-between px-4 pt-3">
             <Logo />
             <button
               type="button"
@@ -7455,10 +7449,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               <RailIcon path={ICON.close} />
             </button>
           </div>
-          <p className="shrink-0 px-4 pt-2 text-[11px] font-extrabold uppercase tracking-[0.16em] text-ice-deep dark:text-ice-bright">
-            {t.navStudio}
-          </p>
-          <p className="shrink-0 truncate px-4 pt-0.5 text-sm font-extrabold text-navy dark:text-white" title={novelTitle}>
+          <p className="shrink-0 truncate px-4 pt-1.5 text-sm font-bold text-navy dark:text-white" title={novelTitle}>
             {novelTitle}
           </p>
           {myNovels.length > 1 && (
@@ -7489,19 +7480,19 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               </select>
             </div>
           )}
-          <div className="shrink-0 px-4 pt-3">
+          <div className="shrink-0 px-3 pt-2.5">
             {/* + Tambah opens a blank page; a popup asks what it
                 becomes (Bab/Outline/Struktur/Catatan/Tokoh). */}
             <button
               type="button"
               onClick={openNewPagePicker}
-              className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-ice px-4 text-sm font-extrabold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98]"
+              className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl bg-ice px-4 text-sm font-extrabold text-navy-deeper transition hover:bg-ice-bright active:scale-[0.98]"
             >
               <RailIcon path={ICON.plus} />
               {t.wrAddMenu}
             </button>
           </div>
-          <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-3 pb-6 pt-4 [scroll-padding-block:1rem]">
+          <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-3 pb-6 pt-3 [scroll-padding-block:1rem]">
             {pageKind === "chapter" && chapterNumber === null && (
               <>
                 <p className="px-2 pb-1 text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
@@ -7531,10 +7522,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                     type="button"
                     aria-pressed={reorderMode}
                     onClick={() => setReorderMode((prev) => !prev)}
-                    className={`inline-flex min-h-[36px] items-center rounded-full px-2.5 text-xs font-extrabold transition active:scale-[0.98] ${
+                    className={`inline-flex min-h-[32px] items-center rounded-lg px-2 text-xs font-bold transition active:scale-[0.98] ${
                       reorderMode
                         ? "bg-ice text-navy-deeper"
-                        : "text-ice-deep ring-1 ring-ice-deep/30 hover:bg-ice-soft dark:text-ice-bright dark:ring-ice/40 dark:hover:bg-ice/10"
+                        : "text-ink/55 hover:bg-ice-soft hover:text-ice-deep dark:text-white/55 dark:hover:bg-white/10 dark:hover:text-ice-bright"
                     }`}
                   >
                     {s2("reorderMode", "Urutkan", "Reorder")}
@@ -7546,10 +7537,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                       setBulkMode((prev) => !prev);
                       setBulkSelected([]);
                     }}
-                    className={`inline-flex min-h-[36px] items-center rounded-full px-2.5 text-xs font-extrabold transition active:scale-[0.98] ${
+                    className={`inline-flex min-h-[32px] items-center rounded-lg px-2 text-xs font-bold transition active:scale-[0.98] ${
                       bulkMode
                         ? "bg-ice text-navy-deeper"
-                        : "text-ice-deep ring-1 ring-ice-deep/30 hover:bg-ice-soft dark:text-ice-bright dark:ring-ice/40 dark:hover:bg-ice/10"
+                        : "text-ink/55 hover:bg-ice-soft hover:text-ice-deep dark:text-white/55 dark:hover:bg-white/10 dark:hover:text-ice-bright"
                     }`}
                   >
                     {s2("bulkMode", "Pilih", "Select")}
@@ -7617,64 +7608,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 )}
               />
             )}
-            {/* Author tools */}
-            <p className="px-2 pb-1 pt-5 text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
-              {s2("authorTools", "Alat Penulis", "Author Tools")}
-            </p>
-            <ul className="space-y-0.5">
-              {(
-                [
-                  { panel: "versions" as RightPanel, label: s2("versionHistoryTitle", "Riwayat Versi", "Version History") },
-                  { panel: "findReplace" as RightPanel, label: s2("findReplaceTitle", "Cari & Ganti", "Find & Replace") },
-                  { panel: "names" as RightPanel, label: s2("nameGenTitle", "Generator Nama Tokoh", "Character Name Generator") },
-                  { panel: "sprint" as RightPanel, label: s2("sprintTitle", "Sprint Menulis", "Writing Sprint") },
-                  { panel: "scene" as RightPanel, label: s2("sceneGoalTitle", "Tujuan Adegan", "Scene Goal") },
-                  { panel: "insights" as RightPanel, label: s2("insightsTitle", "Wawasan Penulis", "Author Insights") },
-                  { panel: "comments" as RightPanel, label: s2("quickComments", "Komentar Pembaca", "Reader Comments") },
-                ]
-              ).map((tool) => (
-                <li key={tool.panel}>
-                  <button
-                    type="button"
-                    onClick={() => openToolsPanel(tool.panel)}
-                    className="flex min-h-[44px] w-full items-center gap-2 rounded-xl px-3 text-left text-[15px] font-semibold text-ink/80 transition hover:bg-ice-soft/60 hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-ice-bright"
-                  >
-                    <span className="min-w-0 flex-1">{tool.label}</span>
-                    {tool.panel === "comments" && unreadComments > 0 && (
-                      <span className="shrink-0 rounded-full bg-ice px-2 py-0.5 text-xs font-extrabold text-navy-deeper">
-                        {unreadComments}
-                      </span>
-                    )}
-                  </button>
-                </li>
-              ))}
-            </ul>
-            {pageKind === "chapter" && chapterNumber !== null && (
-              <button
-                type="button"
-                onClick={() => void openSuggestionMode()}
-                className="flex min-h-[44px] w-full items-center gap-2 rounded-xl px-3 text-left text-[15px] font-semibold text-ink/80 transition hover:bg-ice-soft/60 hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-ice-bright"
-              >
-                <span aria-hidden="true" className="rounded-[3px] bg-[#fde047]/80 px-1 text-xs font-extrabold text-navy-deeper">✎</span>
-                <span className="min-w-0 flex-1">{s2("suggestionMode", "Mode Saran", "Suggestions")}</span>
-                {pendingSuggestions !== null && pendingSuggestions > 0 && (
-                  <span className="shrink-0 rounded-full bg-[#fde047] px-2 py-0.5 text-xs font-extrabold text-navy-deeper">
-                    {pendingSuggestions}
-                  </span>
-                )}
-              </button>
-            )}
-            {toolsNotice && (
-              <p
-                role="status"
-                className="mx-2 mt-3 rounded-xl bg-ice-soft px-3 py-2.5 text-sm font-semibold text-ice-deep dark:bg-ice/10 dark:text-ice-bright"
-              >
-                {toolsNotice}
-              </p>
-            )}
             {documents.length > 0 && (
               <>
-                <p className="px-2 pb-1 pt-5 text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
+                <p className="px-2 pb-1 pt-4 text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
                   {t.wrDocuments} · {t.wrDocPrivate}
                 </p>
                 {DOCUMENT_KINDS.map((kind) => {
@@ -7738,36 +7674,100 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 })}
               </>
             )}
-            <p className="px-2 pb-1 pt-5 text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
-              {t.navStudio}
-            </p>
-            <ul className="space-y-0.5">
-              {[
-                { href: "/studio/novels/new", label: t.studioNewNovel },
-                { href: `/studio/novels/${slug}`, label: t.studioNovelSettings },
-                { href: "/studio?view=earnings", label: t.studioEarningsTitle },
-                { href: "/studio?view=earnings", label: t.fanficOffersTitle },
-                { href: "/marketplace", label: t.studioViewMarketplace },
-                { href: "/contracts", label: t.studioMyContracts },
-                { href: "/studio/editor", label: t.mpTypeEditor },
-                { href: "/studio/translator", label: t.mpTranslator },
-                { href: "/studio/illustrator", label: t.studioRoleIllustrator },
-                { href: "/studio/voice", label: t.studioRoleVoice },
-              ].map((item) => (
-                <li key={item.label}>
-                  <Link
-                    href={item.href}
-                    onClick={() => {
-                      setNavPending(item.label);
-                      setSidebarOpen(false);
-                    }}
-                    className="flex min-h-[44px] items-center rounded-xl px-3 text-[15px] font-semibold text-ink/80 transition hover:bg-ice-soft/60 hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-ice-bright"
-                  >
-                    {item.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
+            {/* Author tools + Studio links: one collapsible, closed by
+                default, so the drawer opens on chapters/documents. */}
+            <details className="group mt-4 border-t border-ice-deep/10 pt-1 dark:border-white/10">
+              <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-2 rounded-lg px-2 text-sm font-bold text-navy transition hover:bg-ice-soft hover:text-ice-deep dark:text-white dark:hover:bg-white/10 dark:hover:text-ice-bright [&::-webkit-details-marker]:hidden">
+                <span className="min-w-0 flex-1">{s2("authorToolsShort", "Alat", "Tools")}</span>
+                {unreadComments + (pendingSuggestions ?? 0) > 0 && (
+                  <span className="shrink-0 rounded-full bg-ice px-2 py-0.5 text-xs font-extrabold text-navy-deeper">
+                    {unreadComments + (pendingSuggestions ?? 0)}
+                  </span>
+                )}
+                <span aria-hidden="true" className="shrink-0 text-xs text-ink/45 transition-transform group-open:rotate-180 dark:text-white/45">▾</span>
+              </summary>
+              <ul className="space-y-0.5">
+                {(
+                  [
+                    { panel: "versions" as RightPanel, label: s2("versionHistoryTitle", "Riwayat Versi", "Version History") },
+                    { panel: "findReplace" as RightPanel, label: s2("findReplaceTitle", "Cari & Ganti", "Find & Replace") },
+                    { panel: "names" as RightPanel, label: s2("nameGenTitle", "Generator Nama Tokoh", "Character Name Generator") },
+                    { panel: "sprint" as RightPanel, label: s2("sprintTitle", "Sprint Menulis", "Writing Sprint") },
+                    { panel: "scene" as RightPanel, label: s2("sceneGoalTitle", "Tujuan Adegan", "Scene Goal") },
+                    { panel: "insights" as RightPanel, label: s2("insightsTitle", "Wawasan Penulis", "Author Insights") },
+                    { panel: "comments" as RightPanel, label: s2("quickComments", "Komentar Pembaca", "Reader Comments") },
+                  ]
+                ).map((tool) => (
+                  <li key={tool.panel}>
+                    <button
+                      type="button"
+                      onClick={() => openToolsPanel(tool.panel)}
+                      className="flex min-h-[40px] w-full items-center gap-2 rounded-lg px-2.5 text-left text-sm font-semibold text-ink/80 transition hover:bg-ice-soft/60 hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+                    >
+                      <span className="min-w-0 flex-1">{tool.label}</span>
+                      {tool.panel === "comments" && unreadComments > 0 && (
+                        <span className="shrink-0 rounded-full bg-ice px-2 py-0.5 text-xs font-extrabold text-navy-deeper">
+                          {unreadComments}
+                        </span>
+                      )}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {pageKind === "chapter" && chapterNumber !== null && (
+                <button
+                  type="button"
+                  onClick={() => void openSuggestionMode()}
+                  className="flex min-h-[40px] w-full items-center gap-2 rounded-lg px-2.5 text-left text-sm font-semibold text-ink/80 transition hover:bg-ice-soft/60 hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+                >
+                  <span aria-hidden="true" className="rounded-[3px] bg-[#fde047]/80 px-1 text-xs font-extrabold text-navy-deeper">✎</span>
+                  <span className="min-w-0 flex-1">{s2("suggestionMode", "Mode Saran", "Suggestions")}</span>
+                  {pendingSuggestions !== null && pendingSuggestions > 0 && (
+                    <span className="shrink-0 rounded-full bg-[#fde047] px-2 py-0.5 text-xs font-extrabold text-navy-deeper">
+                      {pendingSuggestions}
+                    </span>
+                  )}
+                </button>
+              )}
+              {toolsNotice && (
+                <p
+                  role="status"
+                  className="mx-2 mt-3 rounded-xl bg-ice-soft px-3 py-2.5 text-sm font-semibold text-ice-deep dark:bg-ice/10 dark:text-ice-bright"
+                >
+                  {toolsNotice}
+                </p>
+              )}
+              <p className="px-2.5 pb-1 pt-4 text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
+                {t.navStudio}
+              </p>
+              <ul className="space-y-0.5">
+                {[
+                  { href: "/studio/novels/new", label: t.studioNewNovel },
+                  { href: `/studio/novels/${slug}`, label: t.studioNovelSettings },
+                  { href: "/studio?view=earnings", label: t.studioEarningsTitle },
+                  { href: "/studio?view=earnings", label: t.fanficOffersTitle },
+                  { href: "/marketplace", label: t.studioViewMarketplace },
+                  { href: "/contracts", label: t.studioMyContracts },
+                  { href: "/studio/editor", label: t.mpTypeEditor },
+                  { href: "/studio/translator", label: t.mpTranslator },
+                  { href: "/studio/illustrator", label: t.studioRoleIllustrator },
+                  { href: "/studio/voice", label: t.studioRoleVoice },
+                ].map((item) => (
+                  <li key={item.label}>
+                    <Link
+                      href={item.href}
+                      onClick={() => {
+                        setNavPending(item.label);
+                        setSidebarOpen(false);
+                      }}
+                      className="flex min-h-[40px] items-center rounded-lg px-2.5 text-sm font-semibold text-ink/80 transition hover:bg-ice-soft/60 hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+                    >
+                      {item.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </details>
           </div>
           <div className="shrink-0 border-t border-ice-deep/10 bg-white px-4 py-3 [padding-bottom:calc(0.75rem+env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-graphite">
             <Link

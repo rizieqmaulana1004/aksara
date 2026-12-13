@@ -1,7 +1,7 @@
 "use client";
 
 // Shared Creator Studio UI pieces: page header, empty/loading states,
-// tag picker (collapsible facet sections, no chip soup), novel form
+// tag picker (compact two-column facet cards), novel form
 // fields, chapter editor form, error mapping.
 // Style: white + ice blue light, graphite + ice blue dark, flat.
 
@@ -176,14 +176,14 @@ export function StudioHeader({
 }) {
   const { t } = useI18n();
   return (
-    <div className="flex flex-wrap items-end justify-between gap-4 pt-8 sm:pt-10">
+    <div className="flex flex-wrap items-end justify-between gap-3 pt-6 sm:pt-8">
       <div className="min-w-0 flex-1 basis-64 max-w-2xl">
         <p className="aks-kicker">{t.studioTitle}</p>
-        <h1 className="mt-1.5 break-words font-display text-[30px] font-extrabold leading-tight tracking-tight text-navy dark:text-white sm:text-[36px]">
+        <h1 className="mt-1 break-words font-display text-2xl font-extrabold leading-tight tracking-tight text-navy dark:text-white sm:text-[28px]">
           {title}
         </h1>
         {subtitle && (
-          <p className="mt-2 text-[15px] leading-relaxed text-ink/70 dark:text-white/70">
+          <p className="mt-1 text-sm leading-relaxed text-ink/65 dark:text-white/65">
             {subtitle}
           </p>
         )}
@@ -205,10 +205,10 @@ export function StudioSection({
   children: ReactNode;
 }) {
   return (
-    <section className="aks-card mt-6 p-5 sm:p-6">
+    <section className="aks-card mt-4 p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1 basis-56">
-          <h2 className="aks-section-title !text-[20px] sm:!text-[22px]">{title}</h2>
+          <h2 className="aks-section-title !text-[17px] sm:!text-lg">{title}</h2>
           {subtitle && (
             <p className="mt-1 text-sm leading-relaxed text-ink/65 dark:text-white/65">
               {subtitle}
@@ -217,7 +217,7 @@ export function StudioSection({
         </div>
         {actions && <div className="max-w-full shrink-0">{actions}</div>}
       </div>
-      <div className="mt-4 min-w-0">{children}</div>
+      <div className="mt-3 min-w-0">{children}</div>
     </section>
   );
 }
@@ -232,7 +232,7 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="rounded-2xl border border-dashed border-ice-deep/25 px-5 py-10 text-center dark:border-white/20">
+    <div className="rounded-2xl border border-dashed border-ice-deep/25 px-5 py-6 text-center dark:border-white/20">
       <p aria-hidden="true" className="font-display text-3xl text-navy/20 dark:text-white/20">
         ❦
       </p>
@@ -283,7 +283,9 @@ export function facetLabel(t: Dict, facet: string): string {
 }
 
 // ---------------------------------------------------------------------------
-// Tag picker: collapsible facet sections with checkbox rows (no chip soup)
+// Tag picker: compact two-column facet cards (~44px select-like rows).
+// Selected tags summarised as removable pills on top; opening a facet
+// (one at a time) expands an inline chip picker inside its card.
 // ---------------------------------------------------------------------------
 
 export function TagPicker({
@@ -296,68 +298,113 @@ export function TagPicker({
   onChange: (next: string[]) => void;
 }) {
   const { t, lang } = useI18n();
-  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [openFacet, setOpenFacet] = useState<string | null>(null);
   const selectedSet = new Set(selected);
+  const tagBySlug = new Map(
+    facets.flatMap((facet) => facet.tags.map((tag) => [tag.slug, tag] as const)),
+  );
 
-  function toggle(slug: string, checked: boolean) {
+  function toggle(slug: string) {
     onChange(
-      checked ? [...selected, slug] : selected.filter((s) => s !== slug),
+      selectedSet.has(slug)
+        ? selected.filter((s) => s !== slug)
+        : [...selected, slug],
     );
   }
 
   return (
     <div>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
         <span className={labelClass}>{t.studioTagsTitle}</span>
-        <span className="text-sm font-bold text-ice-deep dark:text-ice-bright" aria-live="polite">
+        <span className="text-[13px] font-semibold text-ink/55 dark:text-white/55" aria-live="polite">
           {selected.length > 0
             ? t.studioTagsSelected.replace("{count}", String(selected.length))
             : t.studioTagsNone}
         </span>
       </div>
-      <p className="mt-1 text-sm text-ink/60 dark:text-white/60">{t.studioTagsHint}</p>
-      <div className="mt-3 divide-y divide-ice-deep/10 rounded-2xl border border-ice-deep/15 dark:divide-white/10 dark:border-white/10">
+      <p className="mt-0.5 text-[13px] leading-snug text-ink/55 dark:text-white/55">
+        {t.studioTagsHint}
+      </p>
+
+      {selected.length > 0 && (
+        <ul className="mt-2.5 flex flex-wrap gap-1.5" aria-label={t.studioTagsTitle}>
+          {selected.map((slug) => {
+            const tag = tagBySlug.get(slug);
+            const label = tag ? tagLabel(tag, lang) : slug;
+            return (
+              <li key={slug}>
+                <button
+                  type="button"
+                  onClick={() => toggle(slug)}
+                  aria-label={`${t.studioDelete}: ${label}`}
+                  title={tag ? facetLabel(t, tag.facet) : undefined}
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-ice-soft py-1 pl-3 pr-2 text-[13px] font-bold leading-none text-ice-deep transition hover:bg-ice/25 active:scale-[0.98] dark:bg-ice/15 dark:text-ice-bright dark:hover:bg-ice/25"
+                >
+                  {label}
+                  <span aria-hidden="true" className="text-sm font-extrabold leading-none">
+                    ×
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      <div className="mt-3 grid items-start gap-2 sm:grid-cols-2">
         {facets.map((facet) => {
-          const count = facet.tags.filter((tag) => selectedSet.has(tag.slug)).length;
-          const isOpen = Boolean(open[facet.facet]);
+          const chosen = facet.tags.filter((tag) => selectedSet.has(tag.slug));
+          const isOpen = openFacet === facet.facet;
           return (
-            <div key={facet.facet}>
+            <div
+              key={facet.facet}
+              className={`rounded-xl border transition ${
+                isOpen
+                  ? "border-ice-deep/35 dark:border-ice/40"
+                  : "border-ice-deep/15 dark:border-white/10"
+              }`}
+            >
               <button
                 type="button"
                 aria-expanded={isOpen}
-                onClick={() => setOpen((prev) => ({ ...prev, [facet.facet]: !isOpen }))}
-                className="flex min-h-[48px] w-full items-center justify-between gap-3 px-4 py-2 text-left transition hover:bg-ice-soft/60 dark:hover:bg-white/5"
+                onClick={() => setOpenFacet(isOpen ? null : facet.facet)}
+                className="flex min-h-[44px] w-full items-center gap-2 rounded-xl px-3 py-2 text-left transition hover:bg-ice-soft/60 dark:hover:bg-white/5"
               >
-                <span className="text-sm font-bold text-navy dark:text-white">
+                <span className="shrink-0 text-[13px] font-bold text-navy dark:text-white">
                   {facetLabel(t, facet.facet)}
                 </span>
-                <span className="flex items-center gap-2 text-sm font-semibold text-ink/55 dark:text-white/55">
-                  {count > 0 && (
-                    <span className="rounded-full bg-ice px-2 py-0.5 text-xs font-extrabold text-navy-deeper">
-                      {count}
-                    </span>
-                  )}
-                  <span aria-hidden="true" className={`transition ${isOpen ? "rotate-180" : ""}`}>
-                    ▾
+                {chosen.length > 0 && (
+                  <span className="min-w-0 flex-1 truncate text-right text-[13px] font-semibold text-ice-deep dark:text-ice-bright">
+                    {chosen.map((tag) => tagLabel(tag, lang)).join(", ")}
                   </span>
+                )}
+                <span
+                  aria-hidden="true"
+                  className={`ml-auto shrink-0 text-[13px] text-ink/45 transition dark:text-white/45 ${isOpen ? "rotate-180" : ""}`}
+                >
+                  ▾
                 </span>
               </button>
               {isOpen && (
-                <div className="grid gap-x-4 px-4 pb-3 sm:grid-cols-2 lg:grid-cols-3">
-                  {facet.tags.map((tag) => (
-                    <label
-                      key={tag.slug}
-                      className="flex min-h-[44px] cursor-pointer items-center gap-2.5 text-sm font-semibold text-ink/85 dark:text-white/85"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={selectedSet.has(tag.slug)}
-                        onChange={(e) => toggle(tag.slug, e.target.checked)}
-                        className="h-5 w-5 shrink-0 accent-ice-deep"
-                      />
-                      {tagLabel(tag, lang)}
-                    </label>
-                  ))}
+                <div className="flex flex-wrap gap-1.5 px-3 pb-3">
+                  {facet.tags.map((tag) => {
+                    const active = selectedSet.has(tag.slug);
+                    return (
+                      <button
+                        key={tag.slug}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => toggle(tag.slug)}
+                        className={`inline-flex min-h-[40px] items-center rounded-full px-3 py-1.5 text-[13px] font-bold leading-none transition active:scale-[0.98] sm:min-h-[36px] ${
+                          active
+                            ? "bg-ice-calm text-white hover:bg-ice-calmHover dark:bg-ice-calmDark dark:hover:bg-ice-calm"
+                            : "bg-ice-soft/70 text-ink/75 hover:bg-ice/25 hover:text-ice-deep dark:bg-white/[0.07] dark:text-white/75 dark:hover:bg-ice/20 dark:hover:text-ice-bright"
+                        }`}
+                      >
+                        {tagLabel(tag, lang)}
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -405,7 +452,7 @@ export function NovelFormFields({
     : [value.language, ...MARKET_LANGUAGES];
 
   return (
-    <div className="grid gap-5">
+    <div className="grid gap-4">
       <div>
         <label className={labelClass} htmlFor={`${idPrefix}-title`}>
           {t.studioNovelTitle}
@@ -425,14 +472,14 @@ export function NovelFormFields({
         </label>
         <textarea
           id={`${idPrefix}-synopsis`}
-          className={`${inputClass} min-h-[120px] resize-y leading-relaxed`}
+          className={`${inputClass} min-h-[96px] resize-y leading-relaxed`}
           value={value.synopsis}
           maxLength={5000}
           placeholder={t.studioSynopsisPlaceholder}
           onChange={(e) => onChange({ synopsis: e.target.value })}
         />
       </div>
-      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <label className={labelClass} htmlFor={`${idPrefix}-genre`}>
             {t.studioGenre}
@@ -621,15 +668,15 @@ export function ChapterEditorForm({
   }
 
   const toggleRow =
-    "flex min-h-[48px] cursor-pointer items-center justify-between gap-3 rounded-xl border border-ice-deep/15 px-4 py-2 dark:border-white/10";
+    "flex min-h-[44px] cursor-pointer items-center justify-between gap-3 rounded-xl border border-ice-deep/15 px-3.5 py-2 dark:border-white/10";
   // Proper switch shape for the publish/locked toggles: pill track +
   // sliding knob (native checkbox semantics kept for a11y/forms).
   const switchClass =
     "relative h-7 w-12 shrink-0 cursor-pointer appearance-none rounded-full bg-ice-soft ring-1 ring-ice-deep/25 transition-colors duration-300 after:absolute after:left-1 after:top-1 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow-card after:ring-1 after:ring-ice-deep/20 after:transition-transform after:duration-300 checked:bg-ice-deep checked:after:translate-x-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice-deep/60 dark:bg-graphite-raised dark:ring-white/20 dark:after:bg-graphite-muted dark:after:ring-white/25 dark:checked:bg-ice-deep dark:checked:after:bg-ice-bright";
 
   return (
-    <form onSubmit={handleSubmit} className="grid gap-5" noValidate>
-      <div className="grid gap-5 sm:grid-cols-[140px_1fr]">
+    <form onSubmit={handleSubmit} className="grid gap-4" noValidate>
+      <div className="grid gap-4 sm:grid-cols-[140px_1fr]">
         <div>
           <label className={labelClass} htmlFor={`${idPrefix}-number`}>
             {t.ctChapterNumber}

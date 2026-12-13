@@ -218,6 +218,7 @@ export function SuggestionModePanel({
   const [draftBusy, setDraftBusy] = useState(false);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [showFixes, setShowFixes] = useState(false);
+  const [showLegend, setShowLegend] = useState(false);
 
   const cardRefs = useRef(new Map<string, HTMLElement>());
   const highlightRefs = useRef(new Map<string, HTMLElement>());
@@ -706,75 +707,113 @@ export function SuggestionModePanel({
       aria-label={L("Mode saran editor", "Editor suggestion mode")}
       className="flex min-h-0 flex-1 flex-col bg-white outline-none dark:bg-graphite"
     >
-      {/* Header */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-ice-deep/15 px-4 py-3 dark:border-white/10">
-        <h2 className="min-w-0 flex-1 truncate font-display text-lg font-extrabold text-navy dark:text-white">
+      {/* Slim header: title · pending count · quiet actions.
+          Legend + keyboard hint live in the (i) popover. */}
+      <div className="relative flex items-center gap-1 border-b border-ice-deep/10 px-4 py-1.5 dark:border-white/10">
+        <h2 className="min-w-0 truncate text-[15px] font-bold text-navy dark:text-white">
           {L("Mode Saran", "Suggestion Mode")}
-          {chapterTitle ? ` · ${chapterTitle}` : ""}
-        </h2>
-        <span className="rounded-full bg-[#fde047]/80 px-2.5 py-1 text-xs font-extrabold text-navy-deeper">
-          {counts.pending} {L("pending", "pending")}
-        </span>
-        <span className="rounded-full bg-ice-soft px-2.5 py-1 text-xs font-extrabold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
-          {L("Review", "Review")} {progress.percent}%
-        </span>
-        {isNovelAuthor && pending.some((s) => s.kind === "suggestion") && (
-          confirmAcceptAll ? (
-            <span className="flex items-center gap-1.5">
-              <button
-                type="button"
-                disabled={batchBusy}
-                onClick={() => void runAcceptAll()}
-                className="min-h-[44px] rounded-full bg-ice px-3.5 text-sm font-extrabold text-navy-deeper disabled:opacity-50"
-              >
-                {L("Ya, terima semua saran teks", "Yes, accept all text suggestions")}
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmAcceptAll(false)}
-                className="min-h-[44px] rounded-full px-3 text-sm font-bold text-ink/70 dark:text-white/70"
-              >
-                {L("Batal", "Cancel")}
-              </button>
+          {chapterTitle && (
+            <span className="font-medium text-ink/50 dark:text-white/50">
+              {" · "}{chapterTitle}
             </span>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setConfirmAcceptAll(true)}
-              className="min-h-[44px] rounded-full border border-ice-deep/30 px-3.5 text-sm font-extrabold text-ice-deep dark:border-ice/40 dark:text-ice-bright"
-            >
-              {L("Terima Semua", "Accept All")}
-            </button>
-          )
-        )}
-        <button
-          type="button"
-          onClick={() => void load()}
-          className="min-h-[44px] rounded-full px-3 text-sm font-bold text-ink/70 hover:bg-ice-soft dark:text-white/70 dark:hover:bg-white/10"
-        >
-          ↻ {L("Muat ulang", "Reload")}
-        </button>
-        {onClose && (
+          )}
+        </h2>
+        <span className="ml-2 shrink-0 text-[13px] font-medium text-ink/55 dark:text-white/55">
+          {counts.pending} {L("pending", "pending")}
+          <span className="hidden sm:inline">
+            {" · "}{L("Review", "Review")} {progress.percent}%
+          </span>
+        </span>
+
+        <span className="ml-auto flex shrink-0 items-center gap-0.5">
+          {isNovelAuthor && pending.some((s) => s.kind === "suggestion") &&
+            (confirmAcceptAll ? (
+              <>
+                <button
+                  type="button"
+                  disabled={batchBusy}
+                  onClick={() => void runAcceptAll()}
+                  className="min-h-[40px] rounded-lg bg-ice px-3 text-[13px] font-bold text-navy-deeper disabled:opacity-50"
+                >
+                  {L("Ya, terima semua", "Yes, accept all")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmAcceptAll(false)}
+                  className="min-h-[40px] rounded-lg px-2.5 text-[13px] font-semibold text-ink/60 hover:bg-ice-soft dark:text-white/60 dark:hover:bg-white/10"
+                >
+                  {L("Batal", "Cancel")}
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmAcceptAll(true)}
+                className="min-h-[40px] rounded-lg px-2.5 text-[13px] font-semibold text-ice-deep hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-white/10"
+              >
+                {L("Terima Semua", "Accept All")}
+              </button>
+            ))}
           <button
             type="button"
-            onClick={onClose}
-            className="min-h-[44px] rounded-full bg-navy px-4 text-sm font-extrabold text-white dark:bg-ice dark:text-navy-deeper"
+            onClick={() => void load()}
+            aria-label={L("Muat ulang", "Reload")}
+            title={L("Muat ulang", "Reload")}
+            className="flex h-10 w-10 items-center justify-center rounded-lg text-base text-ink/55 hover:bg-ice-soft hover:text-ink dark:text-white/55 dark:hover:bg-white/10 dark:hover:text-white"
           >
-            {L("Tutup", "Close")} ✕
+            <span aria-hidden="true">↻</span>
           </button>
-        )}
-      </div>
-
-      {/* Legend + keyboard hint */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-ice-deep/10 px-4 py-2 text-xs font-semibold text-ink/65 dark:border-white/10 dark:text-white/65">
-        <span><mark className="rounded-[3px] bg-[#fde047]/70 px-1 dark:bg-[#facc15]/35">Aa</mark> {L("Saran pending", "Pending suggestion")}</span>
-        <span><mark className="rounded-[3px] bg-ice/40 px-1">Aa</mark> {L("Komentar", "Comment")}</span>
-        <span><mark className="rounded-[3px] bg-emerald-300/40 px-1">Aa</mark> {L("Diterima", "Accepted")}</span>
-        <span><mark className="rounded-[3px] bg-slate-300/40 px-1 line-through dark:bg-white/10">Aa</mark> {L("Ditolak/orphaned", "Rejected/orphaned")}</span>
-        <span className="ml-auto hidden md:inline">
-          {L("Pilih teks untuk mengusulkan · j/k atau ↑/↓ pindah", "Select text to propose · j/k or ↑/↓ move")}
-          {isNovelAuthor ? L(" · a terima · r tolak", " · a accept · r reject") : ""}
+          <button
+            type="button"
+            onClick={() => setShowLegend((v) => !v)}
+            aria-expanded={showLegend}
+            aria-label={L("Keterangan warna & pintasan", "Highlight legend & shortcuts")}
+            title={L("Keterangan warna & pintasan", "Highlight legend & shortcuts")}
+            className={`flex h-10 w-10 items-center justify-center rounded-lg text-[15px] hover:bg-ice-soft dark:hover:bg-white/10 ${
+              showLegend
+                ? "text-ice-deep dark:text-ice-bright"
+                : "text-ink/55 hover:text-ink dark:text-white/55 dark:hover:text-white"
+            }`}
+          >
+            <span aria-hidden="true">ⓘ</span>
+          </button>
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="min-h-[40px] rounded-lg px-2.5 text-[13px] font-semibold text-ink/70 hover:bg-ice-soft dark:text-white/70 dark:hover:bg-white/10"
+            >
+              {L("Tutup", "Close")} <span aria-hidden="true">✕</span>
+            </button>
+          )}
         </span>
+
+        {showLegend && (
+          <>
+            <button
+              type="button"
+              aria-hidden="true"
+              tabIndex={-1}
+              onClick={() => setShowLegend(false)}
+              className="fixed inset-0 z-40 cursor-default"
+            />
+            <div className="aks-fade-in absolute right-4 top-full z-50 mt-1 w-64 rounded-xl border border-ice-deep/15 bg-white p-3.5 shadow-lift dark:border-white/15 dark:bg-graphite">
+              <p className="text-xs font-bold uppercase tracking-wide text-ink/50 dark:text-white/50">
+                {L("Keterangan", "Legend")}
+              </p>
+              <ul className="mt-2 space-y-1.5 text-[13px] font-medium text-ink/75 dark:text-white/75">
+                <li><mark className="mr-1.5 rounded-[3px] bg-[#fde047]/70 px-1 dark:bg-[#facc15]/35">Aa</mark>{L("Saran pending", "Pending suggestion")}</li>
+                <li><mark className="mr-1.5 rounded-[3px] bg-ice/40 px-1">Aa</mark>{L("Komentar", "Comment")}</li>
+                <li><mark className="mr-1.5 rounded-[3px] bg-emerald-300/40 px-1">Aa</mark>{L("Diterima", "Accepted")}</li>
+                <li><mark className="mr-1.5 rounded-[3px] bg-slate-300/40 px-1 line-through dark:bg-white/10">Aa</mark>{L("Ditolak/orphaned", "Rejected/orphaned")}</li>
+              </ul>
+              <p className="mt-3 border-t border-ice-deep/10 pt-2.5 text-xs leading-relaxed text-ink/55 dark:border-white/10 dark:text-white/55">
+                {L("Pilih teks untuk mengusulkan · j/k atau ↑/↓ pindah", "Select text to propose · j/k or ↑/↓ move")}
+                {isNovelAuthor ? L(" · a terima · r tolak", " · a accept · r reject") : ""}
+              </p>
+            </div>
+          </>
+        )}
       </div>
 
       {notice && (
@@ -817,7 +856,7 @@ export function SuggestionModePanel({
 
         {/* Right anchored list */}
         <aside className="flex min-h-0 flex-col border-t border-ice-deep/15 dark:border-white/10 lg:border-l lg:border-t-0">
-          <div className="flex flex-wrap gap-1.5 px-3 pt-3" role="tablist" aria-label={L("Filter saran", "Suggestion filter")}>
+          <div className="flex gap-1 border-b border-ice-deep/10 px-3 dark:border-white/10" role="tablist" aria-label={L("Filter saran", "Suggestion filter")}>
             {(
               [
                 ["pending", `${L("Pending", "Pending")} (${counts.pending})`],
@@ -832,10 +871,10 @@ export function SuggestionModePanel({
                 role="tab"
                 aria-selected={filter === tab}
                 onClick={() => setFilter(tab)}
-                className={`min-h-[44px] rounded-full px-3 text-[13px] font-extrabold transition ${
+                className={`-mb-px min-h-[42px] border-b-2 px-2.5 text-[13px] transition ${
                   filter === tab
-                    ? "bg-ice text-navy-deeper"
-                    : "bg-ice-soft text-ice-deep dark:bg-white/10 dark:text-white/80"
+                    ? "border-ice font-bold text-ice-deep dark:text-ice-bright"
+                    : "border-transparent font-medium text-ink/55 hover:text-ink dark:text-white/55 dark:hover:text-white"
                 }`}
               >
                 {label}
@@ -844,10 +883,10 @@ export function SuggestionModePanel({
           </div>
 
           {/* Batch by type / proposer (author) + common fixes */}
-          <div className="space-y-2 px-3 pt-3">
+          <div className="px-4">
             {isNovelAuthor && (batchGroups.length > 0 || proposerGroups.length > 0) && (
-              <div className="rounded-2xl border border-ice-deep/15 p-3 dark:border-white/10">
-                <p className="text-xs font-extrabold uppercase tracking-wide text-ink/55 dark:text-white/55">
+              <div className="border-b border-ice-deep/10 py-2.5 dark:border-white/10">
+                <p className="text-xs font-bold uppercase tracking-wide text-ink/50 dark:text-white/50">
                   {L("Batch per tipe", "Batch by type")}
                 </p>
                 <div className="mt-2 space-y-1.5">
@@ -855,13 +894,13 @@ export function SuggestionModePanel({
                     const rows = pending.filter((sg) => sg.kind === group.type);
                     return (
                       <div key={group.key} className="flex items-center gap-1.5 text-sm">
-                        <span className="min-w-0 flex-1 font-bold text-navy dark:text-white">
+                        <span className="min-w-0 flex-1 text-[13px] font-medium text-navy dark:text-white">
                           {group.type === "comment" ? L("Komentar", "Comments") : L("Saran teks", "Text suggestions")} · {group.count}
                         </span>
-                        <button type="button" disabled={batchBusy} onClick={() => void decideBatch(rows, "accept")} className="min-h-[44px] rounded-full bg-emerald-500 px-3 text-xs font-extrabold text-white disabled:opacity-50">
+                        <button type="button" disabled={batchBusy} onClick={() => void decideBatch(rows, "accept")} className="min-h-[36px] rounded-lg px-2.5 text-xs font-bold text-emerald-600 hover:bg-emerald-50 disabled:opacity-50 dark:text-emerald-300 dark:hover:bg-emerald-400/10">
                           {group.type === "comment" ? L("Selesaikan", "Resolve") : L("Terima", "Accept")}
                         </button>
-                        <button type="button" disabled={batchBusy} onClick={() => void decideBatch(rows, "reject")} className="min-h-[44px] rounded-full border border-red-300 px-3 text-xs font-extrabold text-red-600 disabled:opacity-50 dark:border-red-400/40 dark:text-red-300">
+                        <button type="button" disabled={batchBusy} onClick={() => void decideBatch(rows, "reject")} className="min-h-[36px] rounded-lg px-2.5 text-xs font-bold text-red-600 hover:bg-red-50 disabled:opacity-50 dark:text-red-300 dark:hover:bg-red-400/10">
                           {L("Tolak", "Reject")}
                         </button>
                       </div>
@@ -869,13 +908,13 @@ export function SuggestionModePanel({
                   })}
                   {proposerGroups.map(([name, rows]) => (
                     <div key={name} className="flex items-center gap-1.5 text-sm">
-                      <span className="min-w-0 flex-1 truncate font-bold text-navy dark:text-white">
+                      <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-navy dark:text-white">
                         {name} · {rows.length}
                       </span>
-                      <button type="button" disabled={batchBusy} onClick={() => void decideBatch(rows, "accept")} className="min-h-[44px] rounded-full bg-emerald-500 px-3 text-xs font-extrabold text-white disabled:opacity-50">
+                      <button type="button" disabled={batchBusy} onClick={() => void decideBatch(rows, "accept")} className="min-h-[36px] rounded-lg px-2.5 text-xs font-bold text-emerald-600 hover:bg-emerald-50 disabled:opacity-50 dark:text-emerald-300 dark:hover:bg-emerald-400/10">
                         {L("Terima", "Accept")}
                       </button>
-                      <button type="button" disabled={batchBusy} onClick={() => void decideBatch(rows, "reject")} className="min-h-[44px] rounded-full border border-red-300 px-3 text-xs font-extrabold text-red-600 disabled:opacity-50 dark:border-red-400/40 dark:text-red-300">
+                      <button type="button" disabled={batchBusy} onClick={() => void decideBatch(rows, "reject")} className="min-h-[36px] rounded-lg px-2.5 text-xs font-bold text-red-600 hover:bg-red-50 disabled:opacity-50 dark:text-red-300 dark:hover:bg-red-400/10">
                         {L("Tolak", "Reject")}
                       </button>
                     </div>
@@ -884,24 +923,24 @@ export function SuggestionModePanel({
               </div>
             )}
 
-            <div className="rounded-2xl border border-ice-deep/15 p-3 dark:border-white/10">
+            <div className="border-b border-ice-deep/10 dark:border-white/10">
               <button
                 type="button"
                 aria-expanded={showFixes}
                 onClick={() => setShowFixes((v) => !v)}
-                className="flex min-h-[44px] w-full items-center gap-2 text-left"
+                className="flex min-h-[42px] w-full items-center gap-1.5 text-left"
               >
-                <span className="flex-1 text-sm font-extrabold text-navy dark:text-white">
+                <span className="text-[13px] font-semibold text-navy dark:text-white">
                   {L("Perbaikan umum", "Common fixes")}
                 </span>
-                <span className="rounded-full bg-ice px-2 py-0.5 text-xs font-extrabold text-navy-deeper">
-                  {freshFixes.length}
+                <span className="text-[13px] font-medium text-ink/45 dark:text-white/45">
+                  · {freshFixes.length}
                 </span>
-                <span aria-hidden="true">{showFixes ? "▾" : "▸"}</span>
+                <span aria-hidden="true" className="ml-auto text-xs text-ink/45 dark:text-white/45">{showFixes ? "▾" : "▸"}</span>
               </button>
               {showFixes && (
-                <div className="mt-2 space-y-2">
-                  <p className="text-xs font-medium leading-relaxed text-ink/60 dark:text-white/60">
+                <div className="space-y-1 pb-3">
+                  <p className="pb-1 text-xs leading-relaxed text-ink/55 dark:text-white/55">
                     {L(
                       "Satu klik membuat saran batch (dialog, spasi ganda, kapital) untuk diputuskan penulis — teks tidak diubah langsung.",
                       "One click creates batch suggestions (dialogue, double spaces, capitalization) for the author to decide — text is never changed directly.",
@@ -912,22 +951,22 @@ export function SuggestionModePanel({
                     if (rows.length === 0) return null;
                     return (
                       <div key={kind} className="flex items-center gap-1.5 text-sm">
-                        <span className="min-w-0 flex-1 font-bold text-navy dark:text-white">
+                        <span className="min-w-0 flex-1 text-[13px] font-medium text-navy dark:text-white">
                           {FIX_KIND_LABEL[kind][lang]} · {rows.length}
                         </span>
-                        <button type="button" disabled={batchBusy} onClick={() => void createFixSuggestions(kind)} className="min-h-[44px] rounded-full bg-ice px-3 text-xs font-extrabold text-navy-deeper disabled:opacity-50">
+                        <button type="button" disabled={batchBusy} onClick={() => void createFixSuggestions(kind)} className="min-h-[36px] rounded-lg px-2.5 text-xs font-bold text-ice-deep hover:bg-ice-soft disabled:opacity-50 dark:text-ice-bright dark:hover:bg-white/10">
                           {L("Buat saran", "Create")}
                         </button>
                       </div>
                     );
                   })}
                   {freshFixes.length > 0 && (
-                    <button type="button" disabled={batchBusy} onClick={() => void createFixSuggestions()} className="min-h-[44px] w-full rounded-full bg-navy text-sm font-extrabold text-white disabled:opacity-50 dark:bg-ice dark:text-navy-deeper">
+                    <button type="button" disabled={batchBusy} onClick={() => void createFixSuggestions()} className="min-h-[38px] w-full rounded-lg bg-ice text-[13px] font-bold text-navy-deeper disabled:opacity-50">
                       {L(`Buat semua (${freshFixes.length})`, `Create all (${freshFixes.length})`)}
                     </button>
                   )}
                   {freshFixes.length === 0 && (
-                    <p className="text-sm font-semibold text-ink/60 dark:text-white/60">
+                    <p className="text-[13px] font-medium text-ink/55 dark:text-white/55">
                       {L("Tidak ada perbaikan umum baru.", "No new common fixes.")}
                     </p>
                   )}
@@ -942,11 +981,17 @@ export function SuggestionModePanel({
                 {L("Memuat saran…", "Loading suggestions…")}
               </p>
             ) : visible.length === 0 ? (
-              <p className="rounded-2xl border border-dashed border-ice-deep/25 px-4 py-8 text-center text-sm font-semibold text-ink/60 dark:border-white/20 dark:text-white/60">
-                {filter === "pending"
-                  ? L("Tidak ada yang pending. Pilih teks di kiri untuk mengusulkan.", "Nothing pending. Select text on the left to propose.")
-                  : L("Belum ada saran di filter ini.", "No suggestions in this filter.")}
-              </p>
+              <div className="px-4 py-10 text-center">
+                <p className="text-sm font-medium text-ink/60 dark:text-white/60">
+                  {filter === "pending"
+                    ? L("Tidak ada yang pending.", "Nothing pending.")
+                    : L("Belum ada saran di filter ini.", "No suggestions in this filter.")}
+                </p>
+                <p className="mx-auto mt-1.5 max-w-[36ch] text-xs leading-relaxed text-ink/45 dark:text-white/45">
+                  {L("Pilih teks di kiri untuk mengusulkan saran atau komentar · j/k atau ↑/↓ pindah", "Select text on the left to propose a suggestion or comment · j/k or ↑/↓ move")}
+                  {isNovelAuthor ? L(" · a terima · r tolak", " · a accept · r reject") : ""}
+                </p>
+              </div>
             ) : (
               visible.map((sg) => {
                 const diff =

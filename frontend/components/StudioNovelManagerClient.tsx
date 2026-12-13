@@ -29,16 +29,15 @@ import { CoverJobForm } from "./CoverJobForm";
 import { FanficLicenseSection, FanficOffersInbox } from "./FanficUi";
 import { CoverUpload } from "./CoverUpload";
 import { StudioEmptyState } from "./StudioEmptyState";
-import { ErrorBox, LoginPrompt, StatusBadge, SuccessBox } from "./MarketplaceUi";
+import { ErrorBox, LoginPrompt, SuccessBox } from "./MarketplaceUi";
 import {
   ChapterEditorForm,
   LoadingCards,
   NovelFormFields,
-  NovelStatusBadge,
+  novelStatusLabel,
   StudioHeader,
   StudioSection,
   primaryButtonClass,
-  secondaryButtonClass,
   studioErrorMessage,
   validateNovelForm,
   type ChapterFormValue,
@@ -128,16 +127,16 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
       subtitle={novel ? undefined : t.studioNovelsSubtitle}
       actions={
         <>
-          <PendingLink href="/studio" className={secondaryButtonClass}>
+          <PendingLink href="/studio" className="inline-flex min-h-[40px] items-center px-1.5 text-sm font-bold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright">
             {t.studioBackToStudio}
           </PendingLink>
-          <PendingLink href="/studio/novels" className={secondaryButtonClass}>
+          <PendingLink href="/studio/novels" className="inline-flex min-h-[40px] items-center px-1.5 text-sm font-bold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright">
             {t.studioOpenWriter}
           </PendingLink>
           {novel && (
             <PendingLink
               href={`/novel/${encodeURIComponent(novel.slug)}`}
-              className={secondaryButtonClass}
+              className="inline-flex min-h-[40px] items-center px-1.5 text-sm font-bold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright"
             >
               {t.studioViewPublic}
             </PendingLink>
@@ -263,15 +262,13 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
     <div className="pb-4">
       {header}
       {novel && (
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <NovelStatusBadge status={novel.status} />
-          <span className="text-sm font-semibold text-ink/60 dark:text-white/60">
-            {formatCount(novel.readsCount, lang)} {t.readersLabel} ·{" "}
-            <HeartIcon filled className="inline h-4 w-4 align-[-2px] text-ice-deep dark:text-ice-bright" />{" "}
-            {formatLikeRating(novel) ?? "—"} ·{" "}
-            {formatCount(novel.earningsCoins, lang)} {t.coins} {t.studioEarnings.toLowerCase()}
-          </span>
-        </div>
+        <p className="mt-2 text-[13px] font-semibold text-ink/55 dark:text-white/55">
+          {novelStatusLabel(t, novel.status)} ·{" "}
+          {formatCount(novel.readsCount, lang)} {t.readersLabel} ·{" "}
+          <HeartIcon filled className="inline h-4 w-4 align-[-2px] text-ice-deep dark:text-ice-bright" />{" "}
+          {formatLikeRating(novel) ?? "—"} ·{" "}
+          {formatCount(novel.earningsCoins, lang)} {t.coins} {t.studioEarnings.toLowerCase()}
+        </p>
       )}
       {notice && <SuccessBox message={notice} />}
       {error && <ErrorBox message={error} onRetry={() => setReloadKey((k) => k + 1)} />}
@@ -286,23 +283,13 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
               showCover={false}
               idPrefix="edit-novel"
             />
-            <div className="mt-6 flex flex-wrap items-center gap-3">
+            <div className="mt-4 flex flex-wrap items-center gap-3">
               <button type="submit" disabled={savingMeta} aria-busy={savingMeta} className={primaryButtonClass}>
                 {savingMeta && (
                   <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
                 )}
                 {savingMeta ? t.studioSaving : t.studioSaveChanges}
               </button>
-              {notice && (
-                <span role="status" className="text-sm font-bold text-emerald-700 dark:text-emerald-300">
-                  ✓ {notice}
-                </span>
-              )}
-              {error && (
-                <span role="alert" className="text-sm font-bold text-red-700 dark:text-red-300">
-                  {error}
-                </span>
-              )}
             </div>
           </form>
         </StudioSection>
@@ -331,11 +318,11 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
             onNoCover={() => setShowCoverJob((v) => !v)}
           />
           {showCoverJob && (
-            <div className="mt-6 border-t border-ice-deep/10 pt-6 dark:border-white/10">
-              <h3 className="mb-1 font-display text-lg font-bold text-navy dark:text-white">
+            <div className="mt-4 border-t border-ice-deep/10 pt-4 dark:border-white/10">
+              <h3 className="mb-1 font-display text-base font-bold text-navy dark:text-white">
                 {t.illPostJob}
               </h3>
-              <p className="mb-4 text-sm text-ink/65 dark:text-white/65">
+              <p className="mb-3 text-sm text-ink/65 dark:text-white/65">
                 {t.illPostJobHint}
               </p>
               <CoverJobForm novelSlug={novel.slug} />
@@ -345,13 +332,13 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
       )}
 
       {novel && !novel.fanficOf && (
-        <div className="mt-6 grid gap-6">
+        <div className="mt-4 grid gap-4">
           <FanficLicenseSection slug={novel.slug} />
           <FanficOffersInbox />
         </div>
       )}
       {novel?.fanficOf && (
-        <div className="mt-6">
+        <div className="mt-4">
           <FanficOffersInbox />
         </div>
       )}
@@ -370,7 +357,7 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
               <button
                 type="button"
                 onClick={() => setShowNewChapter(true)}
-                className={secondaryButtonClass}
+                className="inline-flex min-h-[40px] items-center px-1.5 text-sm font-bold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright"
               >
                 {t.studioNewChapter}
               </button>
@@ -385,70 +372,52 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
             compact
             variant="reading"
             title={t.studioNoChapters}
-          >
-            <div className="mt-5">
-              <Link
-                href={`/studio/write/${encodeURIComponent(slug)}/new`}
-                className={primaryButtonClass}
-              >
-                {t.wrOpenEditor} — {t.wrAddChapter}
-              </Link>
-            </div>
-          </StudioEmptyState>
+          />
         ) : (
           <ul className="divide-y divide-ice-deep/10 dark:divide-white/10">
             {chapters.map((chapter) => (
               <li
                 key={chapter.id}
-                className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3"
+                className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2.5"
               >
-                <span className="w-14 shrink-0 font-display text-lg font-extrabold text-ice-deep dark:text-ice-bright">
+                <span className="w-10 shrink-0 font-display text-base font-extrabold text-ice-deep dark:text-ice-bright">
                   {chapter.number}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block break-words font-bold leading-snug text-navy dark:text-white">
+                  <span className="block break-words text-[15px] font-bold leading-snug text-navy dark:text-white">
                     {formatChapterTitle(chapter.chapterLabel, chapter.number, chapter.title)}
                   </span>
                   <span className="block text-[13px] font-medium text-ink/55 dark:text-white/55">
                     {formatCount(chapter.wordCount, lang)} {t.words}
-                    {chapter.isLocked &&
-                      ` · ${t.unlockFor} ${chapter.unlockCostCoins} ${t.coins}`}
+                    {" · "}
+                    {chapter.isPublished &&
+                    chapter.scheduledAt &&
+                    new Date(chapter.scheduledAt).getTime() > Date.now()
+                      ? t.wrScheduledAt.replace(
+                          "{date}",
+                          new Date(chapter.scheduledAt).toLocaleString(
+                            lang === "id" ? "id-ID" : "en-US",
+                          ),
+                        )
+                      : chapter.isPublished
+                        ? t.studioPublished
+                        : t.studioDraft}
+                    {chapter.isLocked
+                      ? ` · ${t.unlockFor} ${chapter.unlockCostCoins} ${t.coins}`
+                      : ` · ${t.free}`}
                   </span>
                 </span>
-                <span className="flex flex-wrap gap-1.5">
-                  <StatusBadge
-                    label={
-                      chapter.isPublished &&
-                      chapter.scheduledAt &&
-                      new Date(chapter.scheduledAt).getTime() > Date.now()
-                        ? t.wrScheduledAt.replace(
-                            "{date}",
-                            new Date(chapter.scheduledAt).toLocaleString(
-                              lang === "id" ? "id-ID" : "en-US",
-                            ),
-                          )
-                        : chapter.isPublished
-                          ? t.studioPublished
-                          : t.studioDraft
-                    }
-                    tone={chapter.isPublished ? "green" : "muted"}
-                  />
-                  <StatusBadge
-                    label={chapter.isLocked ? t.locked : t.free}
-                    tone={chapter.isLocked ? "ice" : "navy"}
-                  />
-                </span>
-                <span className="flex gap-2">
+                <span className="flex items-center gap-1">
                   <Link
                     href={`/studio/write/${encodeURIComponent(slug)}/${chapter.number}`}
-                    className="inline-flex min-h-[44px] items-center rounded-full bg-ice px-4 text-sm font-extrabold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98]"
+                    className={`${primaryButtonClass} aks-btn-sm`}
                   >
                     {t.wrOpenEditor}
                   </Link>
                   <button
                     type="button"
                     onClick={() => void onEditChapter(chapter)}
-                    className="inline-flex min-h-[44px] items-center rounded-full border border-ice-deep/25 px-4 text-sm font-bold text-navy transition hover:border-ice hover:text-ice-deep dark:border-white/20 dark:text-white dark:hover:text-ice-bright"
+                    className="inline-flex min-h-[40px] items-center px-2 text-sm font-bold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright"
                   >
                     {t.studioEdit}
                   </button>
@@ -456,7 +425,7 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
                     type="button"
                     aria-label={`${t.studioDeleteChapter}: ${chapter.number}`}
                     onClick={() => void onDeleteChapter(chapter)}
-                    className="inline-flex min-h-[44px] items-center rounded-full border border-red-300 px-4 text-sm font-bold text-red-700 transition hover:bg-red-50 dark:border-red-400/40 dark:text-red-300 dark:hover:bg-red-500/10"
+                    className="inline-flex min-h-[40px] items-center px-2 text-sm font-bold text-red-700/80 transition hover:text-red-700 dark:text-red-300/80 dark:hover:text-red-300"
                   >
                     {t.studioDelete}
                   </button>
@@ -467,8 +436,8 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
         )}
 
         {editing && editingNumber !== null && (
-          <div className="mt-6 border-t border-ice-deep/10 pt-6 dark:border-white/10">
-            <h3 className="mb-4 font-display text-lg font-bold text-navy dark:text-white">
+          <div className="mt-4 border-t border-ice-deep/10 pt-4 dark:border-white/10">
+            <h3 className="mb-3 font-display text-base font-bold text-navy dark:text-white">
               {t.studioEditChapter} — {t.chapter} {editingNumber}
             </h3>
             <ChapterEditorForm
@@ -501,8 +470,8 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
         )}
 
         {showNewChapter && (
-          <div className="mt-6 border-t border-ice-deep/10 pt-6 dark:border-white/10">
-            <h3 className="mb-4 font-display text-lg font-bold text-navy dark:text-white">
+          <div className="mt-4 border-t border-ice-deep/10 pt-4 dark:border-white/10">
+            <h3 className="mb-3 font-display text-base font-bold text-navy dark:text-white">
               {t.studioNewChapter}
             </h3>
             <ChapterEditorForm
