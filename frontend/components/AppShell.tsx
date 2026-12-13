@@ -729,70 +729,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
             <SidebarNav animate={drawerOpen} onNavigate={() => closeDrawer(false)} />
           </div>
-          {/* Lower half: user card + settings, pinned to the bottom */}
+          {/* Bottom: theme + language only. Profile lives in the top bar. */}
           <div className="shrink-0 border-t border-ice-deep/10 px-3 py-3 [padding-bottom:calc(0.75rem+env(safe-area-inset-bottom))] dark:border-white/10">
-            {user ? (
-              <>
-                <div className="flex items-center gap-3 rounded-2xl bg-ice-soft px-3 py-3 dark:bg-ice/10">
-                  <span
-                    aria-hidden="true"
-                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white text-sm font-extrabold text-ice-deep ring-1 ring-ice-deep/20 dark:bg-graphite-surface dark:text-ice-bright dark:ring-ice/30"
-                  >
-                    {user.displayName.trim().charAt(0).toUpperCase() || "A"}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-bold text-ink dark:text-white">
-                      {user.displayName}
-                    </span>
-                    <span className="block text-xs font-semibold text-ink/60 dark:text-white/60">
-                      {t.yourBalance}: ◉ {balance ?? "–"} {t.coins}
-                    </span>
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={onCheckIn}
-                  disabled={checkingIn}
-                  className="mt-2 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-ice px-4 text-sm font-bold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98] disabled:opacity-60"
-                >
-                  <NavIcon path={ICONS.checkIn} className="h-[18px] w-[18px]" />
-                  {checkingIn ? t.submitting : t.checkIn}
-                </button>
-                {checkInMsg && (
-                  <p role="status" className="aks-fade-in mt-2 rounded-xl bg-ice-soft px-3 py-2 text-center text-[13px] font-semibold text-ice-deep dark:bg-graphite-surface dark:text-ice-bright">
-                    {checkInMsg}
-                  </p>
-                )}
-              </>
-            ) : (
-              <div className="rounded-2xl bg-ice-soft px-4 py-4 dark:bg-ice/10">
-                <p className="text-sm font-bold text-ink dark:text-white">
-                  {lang === "id" ? "Belum masuk" : "Not signed in"}
-                </p>
-                <p className="mt-1 text-[13px] font-medium text-ink/65 dark:text-white/65">
-                  {lang === "id"
-                    ? "Masuk buat simpan Library, kumpulin koin, dan mulai nulis."
-                    : "Sign in to save your Library, collect coins, and start writing."}
-                </p>
-                <div className="mt-3 flex gap-2">
-                  <Link
-                    href="/login"
-                    onClick={() => closeDrawer(false)}
-                    className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-full bg-ice px-4 text-sm font-bold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98]"
-                  >
-                    {t.login}
-                  </Link>
-                  <Link
-                    href="/register"
-                    onClick={() => closeDrawer(false)}
-                    className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-full border border-ice-deep/25 bg-white px-4 text-sm font-bold text-navy transition hover:border-ice hover:text-ice-deep active:scale-[0.98] dark:border-white/20 dark:bg-graphite-surface dark:text-white dark:hover:text-ice-bright"
-                  >
-                    {t.register}
-                  </Link>
-                </div>
-              </div>
-            )}
-            <div className="mt-2 flex min-h-[44px] items-center justify-between px-2">
+            <div className="flex min-h-[44px] items-center justify-between px-2">
               <span className="text-[15px] font-semibold text-ink/85 dark:text-white/85">
                 {t.themeLabel}
                 <span className="ml-2 rounded-full bg-ice-soft px-2 py-0.5 text-xs font-extrabold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
@@ -827,19 +766,6 @@ export function AppShell({ children }: { children: ReactNode }) {
                 ))}
               </div>
             </div>
-            {user && (
-              <button
-                type="button"
-                onClick={() => {
-                  closeDrawer(false);
-                  void logout();
-                }}
-                className={menuItemClass}
-              >
-                <NavIcon path={ICONS.logout} />
-                {t.logout}
-              </button>
-            )}
           </div>
         </div>
       </div>
