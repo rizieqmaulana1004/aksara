@@ -32,6 +32,12 @@ applied versions are tracked in `schema_migrations`, each migration runs
 in its own transaction under an advisory lock. `cmd/migrate down` rolls
 back one migration. The seed is idempotent.
 
+Dev-only volume data (60 generated original novels, ~800 chapters) for
+debugging grids/search/filters/reader: `SEED_DEV=true go run
+./cmd/seeddev`, remove with `-clean`. Refuses to run without
+`SEED_DEV=true` or when `APP_ENV=production`; dev rows are marked
+(slug `dev-…`, authors `@dev.novelovia.local`). Never launch content.
+
 ## API (snake_case JSON, errors are `{"error": "<code>"}`)
 
 | Method | Path | Auth | Notes |

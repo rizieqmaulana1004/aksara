@@ -109,6 +109,8 @@ Dua pilihan:
 
 - **Mulai bersih** — seed bawaan migrasi sudah cukup buat launch awal;
   akun/data uji di Supabase ditinggal.
+  Data dev (`cmd/seeddev`, slug `dev-…`) jangan pernah dijalankan di
+  VPS produksi — perintahnya sendiri menolak saat `APP_ENV=production`.
 - **Pindah utuh** — dump dari Supabase lalu restore ke Postgres VPS:
   `pg_dump "postgresql://...supabase..." | gzip > supabase.sql.gz`,
   lalu restore seperti langkah 5. Lakukan sebelum backend pertama kali

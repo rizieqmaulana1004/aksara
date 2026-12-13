@@ -77,6 +77,25 @@ terkunci (10 koin)** supaya alur check-in → unlock bisa langsung dicoba:
 daftar akun → check-in (+10) → buka bab 3 (−10). Akun seed penulis tidak
 punya password dan tidak bisa login.
 
+### Data dev buat debugging (opsional, bukan katalog launch)
+
+7 novel terlalu sedikit buat men-debug grid 10/kategori, pencarian,
+filter, dan peringkat. Paket seed dev mengisi **60 novel orisinal hasil
+generate + ±800 bab** (genre/status/negara/bahasa/tag bervariasi,
+bab gratis + terkunci) khusus database development:
+
+```bash
+cd backend
+SEED_DEV=true go run ./cmd/seeddev          # isi / refresh (idempoten)
+SEED_DEV=true go run ./cmd/seeddev -clean   # hapus semua data dev
+```
+
+Pengaman: menolak jalan tanpa `SEED_DEV=true` dan selalu menolak saat
+`APP_ENV=production`. Semua baris dev bertanda (slug `dev-…`, email
+penulis `@dev.novelovia.local`) dan terhapus bersih dengan `-clean`,
+menyisakan seed produksi 7 novel. Isinya teks orisinal hasil generate
+buat debugging — **jangan** dipakai sebagai katalog launch.
+
 ## Environment variable
 
 Backend (`backend/.env`, contoh di `backend/.env.example`):
