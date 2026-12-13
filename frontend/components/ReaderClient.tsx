@@ -36,6 +36,7 @@ import { NovelCover } from "@/components/NovelCover";
 import { useAuth } from "@/lib/auth";
 import {
   FormattedParagraph,
+  shouldIndentParagraph,
   formatChapterTitle,
   stripMarkup,
 } from "@/lib/formatChapter";
@@ -1149,7 +1150,13 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                         setTappedPara((prev) => (prev === paraKey ? null : paraKey))
                       }
                     >
-                      <FormattedParagraph text={paragraph} className="pr-10" />
+                      <FormattedParagraph
+                        text={paragraph}
+                        className="pr-10"
+                        indent={shouldIndentParagraph(
+                          index === 0 ? null : paragraphs[index - 1],
+                        )}
+                      />
                     </div>
                     {!segment.mock && (
                       <button

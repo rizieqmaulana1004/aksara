@@ -25,7 +25,7 @@ const CONTENT: Record<"id" | "en", { title: string; subtitle: string; sections: 
   id: {
     title: "Panduan Novelovia",
     subtitle:
-      "Cara menulis di Studio: perintah simbol, dialog sekali ketik, Dunia Cerita, dan menerbitkan bab. Semua bisa diketuk di HP — tidak perlu tombol Ctrl.",
+      "Cara menulis di Studio: perintah simbol, dialog sekali ketik, Tokoh & Kata, dan menerbitkan bab. Semua bisa diketuk di HP — tidak perlu tombol Ctrl.",
     sections: [
       {
         id: "mulai",
@@ -34,7 +34,7 @@ const CONTENT: Record<"id" | "en", { title: string; subtitle: string; sections: 
           "Buka Studio dari sidebar — langsung masuk editor novel/bab terakhir kamu. Belum punya novel? Buat novel pertama dari sana.",
           "Judul bab pakai kolom polos: [label] [nomor] - [judul]. Label bebas: Bab, Ch, Chapter, Episode, Part, Prolog… Nomor terisi otomatis, judul wajib untuk terbit.",
           "Tulisan tersimpan otomatis (autosave) — statusnya kelihatan di bar atas editor. Target kata per bab bisa diatur di Pengaturan Bab.",
-          "Sidebar editor (logo/Daftar bab) berisi daftar bab, draf, menu + Tambah, Dunia Cerita, pengaturan novel, penghasilan, dan kontrak.",
+          "Sidebar editor (logo/Daftar bab) berisi daftar bab, draf, dokumen privat, tombol + Tambah, pengaturan novel, penghasilan, dan kontrak. Klik + Tambah: halaman kosong terbuka, lalu popup menanyakan halaman itu jadi apa — Bab, Outline, Struktur Konflik, Catatan, atau Tokoh. (Kata/istilah bukan jenis halaman — kelola terpisah di panel Tokoh & Kata.) Memilih Outline membuka panduan isi dulu (premis & tema → tokoh utama → struktur konflik → akhir cerita, semua bisa dilewati; atau langsung buat outline kosong) lalu outline terisi otomatis dari jawabanmu, sinopsis/genre novel, entri Tokoh, dan graph Struktur Konflik — bagian otomatis ditandai ✦ dan tombol Sinkronkan ulang hanya mengisi yang masih kosong, edit manual tidak ditimpa. Format outline: logline, premis, tema, janji genre, akhir cerita, tokoh utama keinginan/kebutuhan/luka/perubahan, struktur per volume, outline per bab tujuan/konflik/perubahan/hook, Struktur Konflik pohon node visual (node Konflik/Petunjuk/Peristiwa/Tokoh/Pengungkapan/Bab disambung garis menyebabkan/mengarah ke/mengungkap/berhubungan — seret node, hubungkan, rapikan otomatis), Catatan teks bebas. Semuanya dokumen privat penulis (tidak pernah diterbitkan ke pembaca) dan tersimpan otomatis.",
         ],
       },
       {
@@ -44,8 +44,8 @@ const CONTENT: Record<"id" | "en", { title: string; subtitle: string; sections: 
           "Ketik simbolnya, menu muncul; saring sambil mengetik, pilih pakai panah + Enter atau ketuk. Salah ketik? Esc atau spasi membatalkan, simbolnya tetap jadi teks biasa.",
         rows: [
           { keys: ",", text: "Dialog: koma di awal paragraf (tanpa huruf di depannya) membuka pilihan tag dialog. Atau ketuk tombol Dialog di bar bawah HP / rel ikon desktop." },
-          { keys: "/", text: "Menu semua perintah: format, simpan, terbit, pratinjau, fokus, target, bab baru, Dunia Cerita, pengaturan…" },
-          { keys: "@", text: "Panggil tokoh / latar / lore dari Dunia Cerita; nama tertulis otomatis dan terhubung ke entrinya." },
+          { keys: "/", text: "Menu semua perintah: format, simpan, terbit, pratinjau, fokus, target, bab baru, Tokoh & Kata, pengaturan…" },
+          { keys: "@", text: "Panggil tokoh atau kata yang sering kamu pakai; nama tertulis otomatis dan terhubung ke entrinya." },
           { keys: "`", text: "Format kata terakhir atau teks terpilih: tebal, miring, garis bawah, coret." },
           { keys: "~", text: "Dialog & ekspresi (enak di desktop): template dialog, tag dialog, strip panjang —, elipsis …, pemisah adegan, ornamen ❦." },
           { keys: ',"', text: "Habis menutup dialog muncul saran tag: tanya, bisik, teriak…" },
@@ -65,20 +65,21 @@ const CONTENT: Record<"id" | "en", { title: string; subtitle: string; sections: 
         ],
       },
       {
-        id: "dunia-cerita",
-        title: "Dunia Cerita (@)",
+        id: "tokoh-kata",
+        title: "Tokoh & Kata (@)",
         bullets: [
-          "Simpan tokoh, latar/setting, lore, benda, dan faksi per novel di panel Dunia Cerita atau menu + Tambah di sidebar editor.",
+          "Simpan cuma dua hal per novel: tokoh, dan kata/istilah yang sering kamu pakai (nama jurus, istilah khusus, ejaan khas). Tokoh bisa dibuat dari popup + Tambah, panel Tokoh & Kata (ikon rel editor), atau langsung ketik @NamaBaru. Kata/istilah dikelola terpisah di panel Tokoh & Kata (tombol Kata Baru) atau lewat @NamaBaru — bukan dari popup + Tambah.",
           "Ketik @ di editor, pilih entri, Enter — namanya tertulis dan terhubung; arahkan kursor ke nama untuk melihat ringkasannya.",
-          "@NamaBaru menawarkan membuat entri baru langsung dari editor.",
-          "Editor dan penerjemah yang terkontrak bisa membaca Dunia Cerita novelmu agar konsisten.",
+          "@NamaBaru menawarkan membuat Tokoh baru atau Kata baru langsung dari editor.",
+          "Editor dan penerjemah yang terkontrak bisa membaca Tokoh & Kata novelmu agar konsisten.",
         ],
       },
       {
         id: "markdown",
         title: "Format cepat sambil mengetik",
         rows: [
-          { keys: "# / ##", text: "Judul (heading)" },
+          { keys: "#", text: "Judul Bagian — satu-satunya gaya judul di dalam bab (rata tengah, huruf kapital kecil berjarak). Semua level # jadi gaya yang sama." },
+          { keys: "—", text: "Tidak ada pilihan rata kiri/tengah/kanan: teks distandardisasi gaya novel — rata kanan-kiri, baris pertama menjorok (kecuali paragraf pertama dan sesudah judul bagian/pemisah/kutipan)." },
           { keys: ">", text: "Kutipan (quote)" },
           { keys: "***", text: "Pemisah adegan" },
           { keys: "**tebal**", text: "Tebal" },
@@ -143,7 +144,7 @@ const CONTENT: Record<"id" | "en", { title: string; subtitle: string; sections: 
           "Open Studio from the sidebar — it goes straight to your last novel/chapter editor. No novel yet? Create your first one there.",
           "Chapter titles use plain columns: [label] [number] - [title]. The label is free: Bab, Ch, Chapter, Episode, Part, Prologue… The number fills itself in; a title is required to publish.",
           "Writing autosaves — the status shows in the editor top bar. Per-chapter word targets live in Chapter Settings.",
-          "The editor sidebar (logo / chapter list) holds chapters, drafts, the + Add menu, Story Bible, novel settings, earnings, and contracts.",
+          "The editor sidebar (logo / chapter list) holds chapters, drafts, private documents, the + Add button, novel settings, earnings, and contracts. Click + Add: a blank page opens, then a popup asks what it becomes — Chapter, Outline, Conflict Structure, Notes, or Character. (Terms aren't a page type — manage them separately in the Characters & Terms panel.) Choosing Outline opens a guided setup first (premise & theme → main characters → conflict structure → ending, all skippable; or create a blank outline directly), then the outline auto-fills from your answers, the novel synopsis/genre, Character entries, and the Conflict Structure graph — auto-filled parts are marked ✦ and Re-sync only fills what's still empty, never overwriting manual edits. Outline format: logline, premise, theme, genre promise, ending, main characters want/need/wound/arc, per-volume structure, chapter beats goal/conflict/change/hook, Conflict Structure is a visual node tree (Conflict/Clue/Event/Character/Revelation/Chapter nodes joined by causes/leads to/reveals/related lines — drag nodes, connect them, auto-layout), Notes are free text. All are private author documents (never published to readers) with autosave.",
         ],
       },
       {
@@ -153,8 +154,8 @@ const CONTENT: Record<"id" | "en", { title: string; subtitle: string; sections: 
           "Type the symbol and a menu opens; filter as you type, choose with arrows + Enter or tap. Typed one by accident? Esc or space cancels and it stays plain text.",
         rows: [
           { keys: ",", text: "Dialogue: a comma at paragraph start (no letter before it) opens dialogue-tag choices. Or tap the Dialogue button in the phone bottom bar / desktop rail." },
-          { keys: "/", text: "Every command menu: format, save, publish, preview, focus, target, new chapter, Story Bible, settings…" },
-          { keys: "@", text: "Mention a character / setting / lore from the Story Bible; the name is inserted and linked to its entry." },
+          { keys: "/", text: "Every command menu: format, save, publish, preview, focus, target, new chapter, Characters & Terms, settings…" },
+          { keys: "@", text: "Mention a character or a word you use often; the name is inserted and linked to its entry." },
           { keys: "`", text: "Format the last word or selection: bold, italic, underline, strikethrough." },
           { keys: "~", text: "Dialogue & expression (handy on desktop): dialogue template, dialogue tags, em dash —, ellipsis …, scene break, ornament ❦." },
           { keys: ',"', text: "After closing dialogue, tag suggestions appear: asked, whispered, shouted…" },
@@ -174,20 +175,21 @@ const CONTENT: Record<"id" | "en", { title: string; subtitle: string; sections: 
         ],
       },
       {
-        id: "dunia-cerita",
-        title: "Story Bible (@)",
+        id: "tokoh-kata",
+        title: "Characters & Terms (@)",
         bullets: [
-          "Keep characters, settings, lore, items, and factions per novel in the Story Bible panel or the editor sidebar's + Add menu.",
+          "Keep just two things per novel: characters, and words/terms you use often (technique names, special vocabulary, signature spellings). Characters can be created from the + Add popup, the Characters & Terms panel (editor rail icon), or by typing @NewName. Terms are managed separately in the Characters & Terms panel (New Term button) or via @NewName — not from the + Add popup.",
           "Type @ in the editor, pick an entry, Enter — the name is inserted and linked; hover it to see its summary.",
-          "@NewName offers to create the entry right from the editor.",
-          "Contracted editors and translators can read your novel's Story Bible to stay consistent.",
+          "@NewName offers to create a new character or a new term right from the editor.",
+          "Contracted editors and translators can read your novel's Characters & Terms to stay consistent.",
         ],
       },
       {
         id: "markdown",
         title: "Quick format while typing",
         rows: [
-          { keys: "# / ##", text: "Heading" },
+          { keys: "#", text: "Section heading — the one in-chapter heading style (centered, letterspaced small caps). Every # level maps to it." },
+          { keys: "—", text: "No alignment options: text is standardized novel style — justified, first-line indent (except the first paragraph and after a section heading/scene break/quote)." },
           { keys: ">", text: "Quote" },
           { keys: "***", text: "Scene break" },
           { keys: "**bold**", text: "Bold" },

@@ -26,7 +26,9 @@ menulis buku = Penulis, ambil job/kontrak = Penerjemah/Editor,
 portofolio/bid cover = Ilustrator, profil/apply audiobook = Voice
 Over; Partner tetap verifikasi staf. Navigasi Studio langsung masuk
 workspace editor all-in-one (novel/bab terakhir; sidebar berisi ganti
-novel, bab/draf, Dunia Cerita, menu tambah, pengaturan novel,
+novel, bab/draf, dokumen privat (outline/struktur/catatan), tombol
++ Tambah (halaman kosong + popup pilih Bab/Outline/Struktur/Catatan/
+Tokoh/Kata), pengaturan novel,
 penghasilan, marketplace/kontrak, studio peran lain). Pencarian
 adalah dropdown kompak di bawah ikon top bar. Loading memakai maskot
 Novelovia membaca buku (data URI `frontend/lib/mascot.ts`). Split buka bab fanfic: penulis fanfic + penulis asli +

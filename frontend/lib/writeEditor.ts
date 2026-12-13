@@ -1,12 +1,12 @@
 // frontend/lib/writeEditor.ts — DOM ⇄ stored-body conversion for the
 // dedicated writing editor. Storage format lives in lib/formatChapter.tsx
 // (one paragraph per line; ## heading, > quote, *** divider,
-// ::center:: centered, **bold**, *italic*, __underline__, ~~strike~~,
+// ::center:: legacy (standardized to paragraph), **bold**, *italic*,
 // [[bible:ID|Name]] tokens).
 //
 // Editor DOM shape: the contentEditable root holds one block element per
 // paragraph — <p data-kind="paragraph">, <h2 data-kind="heading">,
-// <blockquote data-kind="quote">, <p data-kind="center">, and
+// <blockquote data-kind="quote">, and
 // <div data-kind="divider" contenteditable="false">❦</div>. Inline:
 // <strong>/<em>/<u> and bible token spans
 // <span class="nv-bible-token" contenteditable="false"
@@ -79,8 +79,8 @@ export function blockToHtml(line: string): string {
       return `<h2 data-kind="heading">${inner}</h2>`;
     case "quote":
       return `<blockquote data-kind="quote">${inner}</blockquote>`;
-    case "center":
-      return `<p data-kind="center" class="nv-center">${inner}</p>`;
+    case "center": // legacy, standardized
+      return `<p data-kind="paragraph">${inner}</p>`;
     default:
       return `<p data-kind="paragraph">${inner}</p>`;
   }
@@ -226,7 +226,6 @@ function blockKindOf(node: DomNodeLike): BlockKind {
     declared === "heading" ||
     declared === "quote" ||
     declared === "divider" ||
-    declared === "center" ||
     declared === "paragraph"
   ) {
     return declared;
@@ -234,11 +233,8 @@ function blockKindOf(node: DomNodeLike): BlockKind {
   const tag = (node.tagName ?? "").toUpperCase();
   if (tag === "H1" || tag === "H2" || tag === "H3") return "heading";
   if (tag === "BLOCKQUOTE") return "quote";
-  const style = node.getAttribute?.("style") ?? "";
   const className = node.getAttribute?.("class") ?? "";
-  if (/text-align\s*:\s*center/i.test(style) || className.includes("nv-center")) {
-    return "center";
-  }
+  // Pasted alignment styles are standardized away (novel typesetting).
   if (className.includes("nv-divider")) return "divider";
   return "paragraph";
 }

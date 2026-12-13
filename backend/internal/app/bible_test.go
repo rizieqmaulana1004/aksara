@@ -1,6 +1,6 @@
 package app_test
 
-// Story bible CRUD/authz and chapter editor fields (000012): owner and
+// Tokoh & Kata (bible) CRUD/authz and chapter editor fields (000012): owner and
 // staff write, actively contracted editors/translators read only,
 // strangers are locked out; chapter author_note/word_target/
 // scheduled_at round-trip, raw HTML is stripped from bodies, and the
@@ -44,11 +44,13 @@ func TestStoryBibleCRUDAndAuthz(t *testing.T) {
 	if entryID == "" || entry["created_at"] == nil || entry["updated_at"] == nil {
 		t.Fatalf("bible entry shape: %s", res.raw)
 	}
+	// Legacy kinds (setting/lore/item/faction) map to "term": @ is
+	// only characters + frequent words now, old entries keep working.
 	res = do(t, "POST", base, authorAccess, map[string]any{
 		"kind": "setting", "name": "Pelabuhan Sunda",
 	})
 	second, _ := res.body["entry"].(map[string]any)
-	if res.status != 201 || second["summary"] != "" || second["details"] != "" {
+	if res.status != 201 || second["kind"] != "term" || second["summary"] != "" || second["details"] != "" {
 		t.Fatalf("create minimal entry: %d %s", res.status, res.raw)
 	}
 	secondID, _ := second["id"].(string)
@@ -70,11 +72,11 @@ func TestStoryBibleCRUDAndAuthz(t *testing.T) {
 	// Validation: kind, lengths, unknown fields, empty/null patch.
 	for name, payload := range map[string]map[string]any{
 		"bad kind":      {"kind": "monster", "name": "X"},
-		"empty name":    {"kind": "lore", "name": "  "},
-		"long name":     {"kind": "lore", "name": strings.Repeat("a", 121)},
-		"long summary":  {"kind": "lore", "name": "X", "summary": strings.Repeat("a", 501)},
-		"long details":  {"kind": "lore", "name": "X", "details": strings.Repeat("a", 10001)},
-		"unknown field": {"kind": "lore", "name": "X", "novel_id": novelID},
+		"empty name":    {"kind": "term", "name": "  "},
+		"long name":     {"kind": "term", "name": strings.Repeat("a", 121)},
+		"long summary":  {"kind": "term", "name": "X", "summary": strings.Repeat("a", 501)},
+		"long details":  {"kind": "term", "name": "X", "details": strings.Repeat("a", 10001)},
+		"unknown field": {"kind": "term", "name": "X", "novel_id": novelID},
 		"missing kind":  {"name": "X"},
 	} {
 		if res := do(t, "POST", base, authorAccess, payload); res.status != 400 {
@@ -100,7 +102,7 @@ func TestStoryBibleCRUDAndAuthz(t *testing.T) {
 		t.Fatalf("bible of unknown novel: %d, want 404", res.status)
 	}
 	if res := do(t, "POST", missing, authorAccess, map[string]any{
-		"kind": "lore", "name": "X",
+		"kind": "term", "name": "X",
 	}); res.status != 404 {
 		t.Fatalf("create in unknown novel: %d, want 404", res.status)
 	}
@@ -122,7 +124,7 @@ func TestStoryBibleCRUDAndAuthz(t *testing.T) {
 			t.Fatalf("stranger list bible: %d, want 403", res.status)
 		}
 		if res := do(t, "POST", base, token, map[string]any{
-			"kind": "lore", "name": "Sisipan",
+			"kind": "term", "name": "Sisipan",
 		}); res.status != 403 {
 			t.Fatalf("stranger create entry: %d, want 403", res.status)
 		}
@@ -143,7 +145,7 @@ func TestStoryBibleCRUDAndAuthz(t *testing.T) {
 		t.Fatalf("editor bible list = %d, want 2", len(got))
 	}
 	if res := do(t, "POST", base, editorAccess, map[string]any{
-		"kind": "lore", "name": "Dari Editor",
+		"kind": "term", "name": "Dari Editor",
 	}); res.status != 403 {
 		t.Fatalf("editor create entry: %d, want 403", res.status)
 	}
@@ -170,7 +172,7 @@ func TestStoryBibleCRUDAndAuthz(t *testing.T) {
 		t.Fatalf("translator reads source novel bible: %d %s", res.status, res.raw)
 	}
 	if res := do(t, "POST", base, translatorAccess, map[string]any{
-		"kind": "lore", "name": "Dari Penerjemah",
+		"kind": "term", "name": "Dari Penerjemah",
 	}); res.status != 403 {
 		t.Fatalf("translator create entry: %d, want 403", res.status)
 	}
@@ -180,7 +182,7 @@ func TestStoryBibleCRUDAndAuthz(t *testing.T) {
 	res = do(t, "POST", base, adminAccess, map[string]any{
 		"kind": "faction", "name": "Serikat Juru Arsip",
 	})
-	if res.status != 201 {
+	if res.status != 201 || res.body["entry"].(map[string]any)["kind"] != "term" {
 		t.Fatalf("admin create entry: %d %s", res.status, res.raw)
 	}
 	adminEntry, _ := res.body["entry"].(map[string]any)

@@ -694,21 +694,15 @@ export async function deleteChapter(slug: string, number: number): Promise<void>
 }
 
 // ---------------------------------------------------------------------------
-// Story bible ("Dunia Cerita", writing editor 2026-12-13)
+// Tokoh & Kata (characters + frequent words/terms, 2026-12-13)
 //   GET/POST   /api/v1/author/novels/{slug}/bible        -> {entries} / 201 {entry}
 //   PATCH/DELETE /api/v1/author/novels/{slug}/bible/{id}
 // Chapter bodies reference entries with [[bible:ID|Name]] tokens.
 // ---------------------------------------------------------------------------
 
-export type BibleKind = "character" | "setting" | "lore" | "item" | "faction";
+export type BibleKind = "character" | "term";
 
-export const BIBLE_KINDS: BibleKind[] = [
-  "character",
-  "setting",
-  "lore",
-  "item",
-  "faction",
-];
+export const BIBLE_KINDS: BibleKind[] = ["character", "term"];
 
 export interface BibleEntry {
   id: string;
@@ -745,9 +739,9 @@ function toBibleEntry(api: ApiBibleEntry): BibleEntry {
   return {
     id: api.id,
     novelId: api.novel_id,
-    kind: (BIBLE_KINDS as string[]).includes(api.kind)
-      ? (api.kind as BibleKind)
-      : "lore",
+    // Legacy kinds (setting/lore/item/faction) read back as "term":
+    // @ is only for characters and frequent words now, no data loss.
+    kind: api.kind === "character" ? "character" : "term",
     name: api.name,
     summary: api.summary ?? "",
     details: api.details ?? "",
@@ -802,6 +796,113 @@ export async function patchBibleEntry(
 
 export async function deleteBibleEntry(slug: string, id: string): Promise<void> {
   await authFetch<void>(biblePath(slug, id), { method: "DELETE" });
+}
+
+// ---------------------------------------------------------------------------
+// Private document pages (outline / structure / notes, 2026-12-13)
+//   GET/POST   /api/v1/author/novels/{slug}/documents      -> {documents}
+//   GET/PATCH/DELETE /api/v1/author/novels/{slug}/documents/{id}
+// Chapters remain the only publishable units; documents are private
+// author pages edited on the same surface, never shown to readers.
+// ---------------------------------------------------------------------------
+
+export type DocumentKind = "outline" | "structure" | "notes";
+
+export const DOCUMENT_KINDS: DocumentKind[] = ["outline", "structure", "notes"];
+
+export interface NovelDocument {
+  id: string;
+  novelId: string;
+  kind: DocumentKind;
+  title: string;
+  body: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface ApiNovelDocument {
+  id: string;
+  novel_id: string;
+  kind: string;
+  title?: string | null;
+  body?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
+function toNovelDocument(api: ApiNovelDocument): NovelDocument {
+  return {
+    id: api.id,
+    novelId: api.novel_id,
+    kind: (DOCUMENT_KINDS as string[]).includes(api.kind)
+      ? (api.kind as DocumentKind)
+      : "notes",
+    title: api.title ?? "",
+    body: api.body ?? "",
+    createdAt: api.created_at ?? "",
+    updatedAt: api.updated_at ?? "",
+  };
+}
+
+function documentsPath(slug: string, id?: string): string {
+  const base = `/api/v1/author/novels/${encodeURIComponent(slug)}/documents`;
+  return id === undefined ? base : `${base}/${encodeURIComponent(id)}`;
+}
+
+/** Sidebar list (metadata only; bodies come from fetchDocument). */
+export async function fetchDocuments(slug: string): Promise<NovelDocument[]> {
+  const data = await authFetch<{ documents: ApiNovelDocument[] }>(
+    documentsPath(slug),
+  );
+  return (data.documents ?? []).map(toNovelDocument);
+}
+
+export async function fetchDocument(
+  slug: string,
+  id: string,
+): Promise<NovelDocument> {
+  const data = await authFetch<{ document: ApiNovelDocument }>(
+    documentsPath(slug, id),
+  );
+  return toNovelDocument(data.document);
+}
+
+export async function createDocument(
+  slug: string,
+  input: { kind: DocumentKind; title?: string; body?: string },
+): Promise<NovelDocument> {
+  const data = await authFetch<{ document: ApiNovelDocument }>(
+    documentsPath(slug),
+    {
+      method: "POST",
+      body: JSON.stringify({
+        kind: input.kind,
+        title: (input.title ?? "").trim(),
+        body: input.body ?? "",
+      }),
+    },
+  );
+  return toNovelDocument(data.document);
+}
+
+export async function patchDocument(
+  slug: string,
+  id: string,
+  input: { kind?: DocumentKind; title?: string; body?: string },
+): Promise<NovelDocument> {
+  const body: Record<string, unknown> = {};
+  if (input.kind !== undefined) body.kind = input.kind;
+  if (input.title !== undefined) body.title = input.title.trim();
+  if (input.body !== undefined) body.body = input.body;
+  const data = await authFetch<{ document: ApiNovelDocument }>(
+    documentsPath(slug, id),
+    { method: "PATCH", body: JSON.stringify(body) },
+  );
+  return toNovelDocument(data.document);
+}
+
+export async function deleteDocument(slug: string, id: string): Promise<void> {
+  await authFetch<void>(documentsPath(slug, id), { method: "DELETE" });
 }
 
 // ---------------------------------------------------------------------------

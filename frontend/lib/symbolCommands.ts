@@ -6,7 +6,7 @@
 //   /   command menu — every editor action (format, save, publish,
 //       preview, focus, target, new chapter, bible,
 //       settings, help, undo/redo, paragraph moves, inserts)
-//   @   story-bible mention (existing)
+//   @   tokoh & kata mention (characters / frequent terms)
 //   `   inline format menu — tebal/miring/garis bawah/coret applied
 //       to the word before the caret, the selection, or toggled for
 //       the text typed next
@@ -129,8 +129,6 @@ export const SLASH_COMMANDS: readonly SymbolCommand[] = [
   { id: "heading", aliases: ["judul", "heading"], labelKey: "wrHeading", group: "format" },
   { id: "quote", aliases: ["kutipan", "quote"], labelKey: "wrQuote", group: "format" },
   { id: "divider", aliases: ["pemisah", "divider"], labelKey: "wrDivider", group: "format", descKey: "wrDividerDesc" },
-  { id: "alignLeft", aliases: ["rata-kiri", "align-left", "kiri"], labelKey: "wrAlignLeft", group: "format" },
-  { id: "alignCenter", aliases: ["rata-tengah", "align-center", "tengah"], labelKey: "wrAlignCenter", group: "format" },
   { id: "dialogue", aliases: ["dialog", "dialogue"], labelKey: "wrInsertDialogue", group: "dialog", descKey: "wrDialogueTemplateDesc" },
   { id: "save", aliases: ["simpan", "save"], labelKey: "wrSaveNow", group: "chapter" },
   { id: "publish", aliases: ["terbit", "publish"], labelKey: "wrPublish", group: "chapter" },
@@ -138,12 +136,9 @@ export const SLASH_COMMANDS: readonly SymbolCommand[] = [
   { id: "newChapter", aliases: ["bab-baru", "new-chapter", "babbaru"], labelKey: "wrSlashNewChapter", group: "chapter" },
   { id: "target", aliases: ["target"], labelKey: "wrSlashTarget", group: "chapter", descKey: "wrTargetDesc" },
   { id: "settings", aliases: ["pengaturan", "settings"], labelKey: "wrSettingsTitle", group: "chapter" },
-  { id: "character", aliases: ["karakter", "character", "tokoh"], labelKey: "wrBibleKindCharacter", group: "bible" },
-  { id: "setting", aliases: ["setting", "latar"], labelKey: "wrBibleKindSetting", group: "bible" },
-  { id: "lore", aliases: ["lore"], labelKey: "wrBibleKindLore", group: "bible" },
-  { id: "item", aliases: ["benda", "item"], labelKey: "wrBibleKindItem", group: "bible" },
-  { id: "faction", aliases: ["faksi", "faction"], labelKey: "wrBibleKindFaction", group: "bible" },
-  { id: "bible", aliases: ["dunia-cerita", "bible", "dunia"], labelKey: "wrBible", group: "bible" },
+  { id: "character", aliases: ["tokoh", "karakter", "character"], labelKey: "wrBibleKindCharacter", group: "bible" },
+  { id: "term", aliases: ["kata", "istilah", "term", "word"], labelKey: "wrBibleKindTerm", group: "bible" },
+  { id: "bible", aliases: ["tokoh-kata", "tokoh", "kata"], labelKey: "wrBible", group: "bible" },
   { id: "focus", aliases: ["fokus", "focus"], labelKey: "wrFocus", group: "app", descKey: "wrFocusDesc" },
   { id: "undo", aliases: ["urungkan", "undo"], labelKey: "wrUndo", group: "app" },
   { id: "redo", aliases: ["ulangi", "redo"], labelKey: "wrRedo", group: "app" },

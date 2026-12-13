@@ -7,10 +7,13 @@
 // occupies exactly one line and never merges/splits paragraphs.
 //
 // Block prefixes (line start):
-//   "## "          heading        (a single "# " is also accepted)
+//   "# "           Judul Bagian — the ONE section-heading style
+//                  (any # level maps to it; centered small caps)
 //   "> "           quote
 //   "***"          scene divider  (whole line)
-//   "::center:: "  centered paragraph
+//   "::center:: "  legacy centered paragraph — alignment options were
+//                  removed (Maulana, 2026-12-13); renders standardized
+//                  as a normal novel paragraph, prefix stripped.
 //   (none)         normal paragraph
 //
 // Inline markup:
@@ -86,7 +89,7 @@ export interface ParsedBlock {
 }
 
 export const CENTER_PREFIX = "::center:: ";
-export const HEADING_PREFIX = "## ";
+export const HEADING_PREFIX = "# ";
 export const QUOTE_PREFIX = "> ";
 export const DIVIDER_LINE = "***";
 
@@ -97,10 +100,11 @@ export function parseBlock(line: string): ParsedBlock {
   const trimmed = line.trim();
   if (trimmed === DIVIDER_LINE) return { kind: "divider", text: "" };
   if (trimmed.startsWith("::center::")) {
-    return { kind: "center", text: trimmed.slice("::center::".length).trimStart() };
+    // Legacy alignment standardized away: plain novel paragraph.
+    return { kind: "paragraph", text: trimmed.slice("::center::".length).trimStart() };
   }
-  if (trimmed.startsWith("## ")) return { kind: "heading", text: trimmed.slice(3) };
-  if (trimmed.startsWith("# ")) return { kind: "heading", text: trimmed.slice(2) };
+  const heading = trimmed.match(/^#{1,6}\s+(.*)$/);
+  if (heading) return { kind: "heading", text: heading[1] };
   if (trimmed.startsWith("> ")) return { kind: "quote", text: trimmed.slice(2) };
   if (trimmed === ">") return { kind: "quote", text: "" };
   return { kind: "paragraph", text: trimmed };
@@ -113,7 +117,7 @@ export function blockPrefix(kind: BlockKind): string {
     case "quote":
       return QUOTE_PREFIX;
     case "center":
-      return CENTER_PREFIX;
+      return ""; // legacy kind, never re-emitted
     case "divider":
       return DIVIDER_LINE;
     default:
@@ -300,12 +304,25 @@ export function renderInline(text: string, keyPrefix = ""): ReactNode[] {
  * Render one stored line as its block element. `className` is appended
  * to the block (the reader uses it for comment-icon padding).
  */
+/**
+ * Standard novel typesetting (Maulana, 2026-12-13): justified text,
+ * first-line indent — except the first paragraph and paragraphs after
+ * a heading, scene break, or quote. Dialogue indents like prose.
+ */
+export function shouldIndentParagraph(previousLine: string | null): boolean {
+  if (previousLine === null) return false;
+  const prev = parseBlock(previousLine).kind;
+  return prev === "paragraph";
+}
+
 export function FormattedBlock({
   line,
   className = "",
+  indent = false,
 }: {
   line: string;
   className?: string;
+  indent?: boolean;
 }) {
   const block = parseBlock(line);
   switch (block.kind) {
@@ -321,7 +338,7 @@ export function FormattedBlock({
     case "heading":
       return (
         <h2
-          className={`font-display text-2xl font-extrabold leading-snug tracking-tight text-navy dark:text-white ${className}`}
+          className={`text-center font-display text-lg font-bold uppercase leading-snug tracking-[0.18em] text-navy [font-variant-caps:small-caps] dark:text-white sm:text-xl ${className}`}
         >
           {renderInline(block.text, "h")}
         </h2>
@@ -334,15 +351,11 @@ export function FormattedBlock({
           {renderInline(block.text, "q")}
         </blockquote>
       );
-    case "center":
-      return (
-        <p className={`whitespace-pre-wrap text-center ${className}`}>
-          {renderInline(block.text, "c")}
-        </p>
-      );
     default:
       return (
-        <p className={`whitespace-pre-wrap ${className}`}>
+        <p
+          className={`whitespace-pre-wrap text-justify [hyphens:auto] ${indent ? "[text-indent:1.5em]" : ""} ${className}`}
+        >
           {renderInline(block.text, "p")}
         </p>
       );
@@ -359,13 +372,15 @@ export function FormattedBlock({
 export function FormattedParagraph({
   text,
   className = "",
+  indent = false,
 }: {
   text: string;
   className?: string;
+  indent?: boolean;
 }) {
   const lines = text.split("\n").filter((line) => line.trim().length > 0);
   if (lines.length <= 1) {
-    return <FormattedBlock line={lines[0] ?? ""} className={className} />;
+    return <FormattedBlock line={lines[0] ?? ""} className={className} indent={indent} />;
   }
   const hasBlockLine = lines.some((line) => parseBlock(line).kind !== "paragraph");
   if (hasBlockLine) {
@@ -378,7 +393,7 @@ export function FormattedParagraph({
     );
   }
   return (
-    <p className={`whitespace-pre-wrap ${className}`}>
+    <p className={`whitespace-pre-wrap text-justify [hyphens:auto] ${indent ? "[text-indent:1.5em]" : ""} ${className}`}>
       {lines.map((line, i) => (
         <span key={i}>
           {i > 0 && <br />}

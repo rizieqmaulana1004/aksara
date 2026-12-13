@@ -1,8 +1,9 @@
 package app
 
-// Story bible: the author's private worldbuilding notebook for a novel
-// (characters, settings, lore, items, factions), referenced from chapter
-// bodies as [[bible:<uuid>|Name]] tokens.
+// Tokoh & Kata: the author's private notebook for a novel — only
+// characters and frequently used words/terms (Maulana, 2026-12-13;
+// legacy setting/lore/item/faction entries read back as terms),
+// referenced from chapter bodies as [[bible:<uuid>|Name]] tokens.
 //
 // Authz: the novel owner or staff get full CRUD. A worker holding an
 // ACTIVE editor or translation contract on the novel — as the source
@@ -22,9 +23,18 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-var bibleKinds = map[string]bool{
-	"character": true, "setting": true, "lore": true,
-	"item": true, "faction": true,
+var bibleKinds = map[string]bool{"character": true, "term": true}
+
+// normalizeBibleKind maps legacy kinds (setting/lore/item/faction,
+// pre-000015 rows or old clients) to "term" so nothing is lost when
+// @ was narrowed to characters + frequent words. Unknown kinds pass
+// through unchanged and fail validation.
+func normalizeBibleKind(kind string) string {
+	switch kind {
+	case "setting", "lore", "item", "faction":
+		return "term"
+	}
+	return kind
 }
 
 type bibleEntry struct {
@@ -46,6 +56,7 @@ func scanBibleEntry(row pgx.Row) (bibleEntry, error) {
 	var e bibleEntry
 	err := row.Scan(&e.ID, &e.NovelID, &e.Kind, &e.Name, &e.Summary,
 		&e.Details, &e.CreatedBy, &e.CreatedAt, &e.UpdatedAt)
+	e.Kind = normalizeBibleKind(e.Kind)
 	return e, err
 }
 
@@ -152,7 +163,7 @@ func (s *server) createBibleEntry(w http.ResponseWriter, r *http.Request) {
 	if !decodeStrict(w, r, &body, 65536, false) {
 		return
 	}
-	body.Kind = strings.ToLower(strings.TrimSpace(body.Kind))
+	body.Kind = normalizeBibleKind(strings.ToLower(strings.TrimSpace(body.Kind)))
 	body.Name = strings.TrimSpace(body.Name)
 	body.Summary = strings.TrimSpace(body.Summary)
 	body.Details = strings.TrimSpace(body.Details)
@@ -223,7 +234,7 @@ func (s *server) patchBibleEntry(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if body.Kind.Set {
-		current.Kind = strings.ToLower(strings.TrimSpace(*body.Kind.Value))
+		current.Kind = normalizeBibleKind(strings.ToLower(strings.TrimSpace(*body.Kind.Value)))
 	}
 	if body.Name.Set {
 		current.Name = strings.TrimSpace(*body.Name.Value)

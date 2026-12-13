@@ -156,15 +156,28 @@
   .nv-editor > *:last-child {
     margin-bottom: 0;
   }
+  /* Judul Bagian: the one in-chapter section-heading style. */
   .nv-editor h2 {
-    @apply font-display text-[26px] font-extrabold leading-snug tracking-tight text-navy dark:text-white;
-    margin-top: 1.2em;
+    @apply text-center font-display text-lg font-bold uppercase leading-snug tracking-[0.18em] text-navy dark:text-white;
+    font-variant-caps: small-caps;
+    margin-top: 1.6em;
   }
   .nv-editor blockquote {
     @apply border-l-4 border-ice pl-5 italic text-ink/85 dark:text-white/85;
   }
-  .nv-editor .nv-center {
-    text-align: center;
+  /* Standard novel typesetting (Maulana, 2026-12-13): no alignment
+     options — justified, first-line indent except first paragraph
+     and after heading/scene break/quote. Dialogue indents as prose. */
+  .nv-editor > p {
+    text-align: justify;
+    hyphens: auto;
+    text-indent: 1.5em;
+  }
+  .nv-editor > p:first-child,
+  .nv-editor > h2 + p,
+  .nv-editor > blockquote + p,
+  .nv-editor > .nv-divider + p {
+    text-indent: 0;
   }
   .nv-editor .nv-divider {
     @apply select-none text-center text-ice-deep/70 dark:text-ice-bright/70;

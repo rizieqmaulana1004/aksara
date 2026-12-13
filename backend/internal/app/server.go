@@ -183,12 +183,19 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Get("/author/novels/{slug}/chapters", s.myAuthorChapters)
 			r.Get("/author/novels/{slug}/chapters/{number}", s.myAuthorChapter)
 			r.Delete("/author/novels/{slug}/chapters/{number}", s.deleteAuthorChapter)
-			// Story bible: owner/staff CRUD; actively contracted
+			// Tokoh & Kata: owner/staff CRUD; actively contracted
 			// editors/translators read-only (checked in handlers).
 			r.Get("/author/novels/{slug}/bible", s.listBibleEntries)
 			r.Post("/author/novels/{slug}/bible", s.createBibleEntry)
 			r.Patch("/author/novels/{slug}/bible/{id}", s.patchBibleEntry)
 			r.Delete("/author/novels/{slug}/bible/{id}", s.deleteBibleEntry)
+			// Private document pages (outline/structure/notes):
+			// same authz as Tokoh & Kata, never public.
+			r.Get("/author/novels/{slug}/documents", s.listDocuments)
+			r.Post("/author/novels/{slug}/documents", s.createDocument)
+			r.Get("/author/novels/{slug}/documents/{id}", s.getDocument)
+			r.Patch("/author/novels/{slug}/documents/{id}", s.patchDocument)
+			r.Delete("/author/novels/{slug}/documents/{id}", s.deleteDocument)
 			// Fanfic licensing (Fase 3): license settings on the
 			// author's own novel + negotiation inbox for both sides.
 			r.Get("/author/novels/{slug}/fanfic-license", s.getFanficLicense)

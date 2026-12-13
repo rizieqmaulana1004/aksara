@@ -5,7 +5,11 @@
 // settings, earnings, marketplace/contracts and the other role studios.
 // outside the app shell — slim top bar, left icon rail, centered
 // book-like writing column, overlay chapter sidebar, right slide-over
-// panels for chapter settings and the story bible ("Dunia Cerita").
+// panels for chapter settings and Tokoh & Kata (characters/terms).
+// "+ Tambah" opens a blank page + type-picker popup: Bab (publishable)
+// or private Outline/Struktur/Catatan documents, or a Tokoh entry.
+// Kata/Istilah is NOT a page type — it lives in the Tokoh & Kata
+// panel (and @ create-new), separate from the + Tambah popup.
 //
 // Commands are symbol-first (Maulana: phone writers have no Ctrl):
 // / = every action, @ = story bible, ` = inline format,
@@ -39,6 +43,23 @@ import {
 import { Logo, LogoMark } from "@/components/Logo";
 import { LoginPrompt } from "@/components/MarketplaceUi";
 import { PublishDialog } from "@/components/PublishDialog";
+import { StructuredDocEditor } from "@/components/StructuredDocEditor";
+import { OutlineWizard, type WizardAnswers } from "@/components/OutlineWizard";
+import { autofillOutline, type OutlineSources } from "@/lib/outlineAutofill";
+import {
+  autoLayoutGraph,
+  emptyGraphNode,
+  graphId,
+  type ConflictGraph,
+} from "@/lib/conflictGraph";
+import { starterGraph } from "@/lib/conflictGraph";
+import {
+  parseStructuredDoc,
+  serializeStructuredDoc,
+  structuredWordCount,
+  templateForKind,
+  type StructuredDoc,
+} from "@/lib/documentFormats";
 import { autoPairDecision } from "@/lib/autoPair";
 import { createEditorHistory } from "@/lib/editorHistory";
 import { isMenuNavKey, nextMenuIndex } from "@/lib/menuNav";
@@ -74,6 +95,7 @@ import { useAuth } from "@/lib/auth";
 import {
   DEFAULT_CHAPTER_LABEL,
   FormattedBlock,
+  shouldIndentParagraph,
   MAX_PARAGRAPH_CHARS,
   countWords,
   formatChapterTitle,
@@ -86,17 +108,25 @@ import {
 import { useI18n, type Dict } from "@/lib/i18n";
 import {
   BIBLE_KINDS,
+  DOCUMENT_KINDS,
   createBibleEntry,
   createChapter,
+  createDocument,
   deleteBibleEntry,
+  deleteDocument,
   fetchBible,
+  fetchDocument,
+  fetchDocuments,
   fetchMyNovels,
   fetchStudioChapter,
   fetchStudioChapters,
   patchBibleEntry,
   patchChapter,
+  patchDocument,
   type BibleEntry,
   type BibleKind,
+  type DocumentKind,
+  type NovelDocument,
   type StudioChapterMeta,
   type StudioNovel,
 } from "@/lib/studio";
@@ -110,9 +140,15 @@ import {
 
 interface WriteEditorClientProps {
   slug: string;
-  /** Chapter number as string, or "new". */
+  /**
+   * Chapter number as string, "new" (blank page + type-picker popup),
+   * or "doc-<uuid>" (private outline/structure/notes document).
+   */
   chapterParam: string;
 }
+
+/** What the open page is. "blank" = new page awaiting the picker. */
+type PageKind = "blank" | "chapter" | "document";
 
 interface ChapterSettings {
   isLocked: boolean;
@@ -168,17 +204,17 @@ const PLACEHOLDER_TITLES = ["Tanpa Judul", "Untitled"];
 const PREFS_KEY = "novelovia-write-prefs";
 
 function bibleKindLabel(t: Dict, kind: BibleKind): string {
+  return kind === "character" ? t.wrBibleKindCharacter : t.wrBibleKindTerm;
+}
+
+function documentKindLabel(t: Dict, kind: DocumentKind): string {
   switch (kind) {
-    case "character":
-      return t.wrBibleKindCharacter;
-    case "setting":
-      return t.wrBibleKindSetting;
-    case "lore":
-      return t.wrBibleKindLore;
-    case "item":
-      return t.wrBibleKindItem;
-    case "faction":
-      return t.wrBibleKindFaction;
+    case "outline":
+      return t.wrDocOutline;
+    case "structure":
+      return t.wrDocStructure;
+    case "notes":
+      return t.wrDocNotes;
   }
 }
 
@@ -219,8 +255,6 @@ function RailIcon({ path }: { path: ReactNode }) {
 
 const ICON = {
   quote: <path d="M10 8c-3 1-5 3.5-5 7v1h5v-6H7.5C8 9 9 8.5 10 8.2zM21 8c-3 1-5 3.5-5 7v1h5v-6h-2.5c.5-1 1.5-1.5 2.5-1.8z" />,
-  alignLeft: <path d="M4 6h16M4 10h10M4 14h16M4 18h10" />,
-  alignCenter: <path d="M4 6h16M7 10h10M4 14h16M7 18h10" />,
   undo: <path d="M9 14 4 9l5-5M4 9h9a7 7 0 0 1 0 14h-3" />,
   redo: <path d="m15 14 5-5-5-5M20 9h-9a7 7 0 0 0 0 14h3" />,
   bible: <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4a1 1 0 0 0-1-1H6.5A2.5 2.5 0 0 0 4 5.5zM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5" />,
@@ -235,6 +269,56 @@ const ICON = {
     </>
   ),
 } as const;
+
+/** Plain-text rendering of a structured doc for the preview pane. */
+function structuredPreviewText(doc: StructuredDoc): string {
+  const lines: string[] = [];
+  const push = (label: string, value: string) => {
+    if (value.trim()) lines.push(`## ${label}`, value.trim());
+  };
+  if (doc.format === "structure-v1") {
+    const titleOf = new Map(
+      doc.graph.nodes.map((n) => [n.id, n.title.trim() || n.type]),
+    );
+    for (const n of doc.graph.nodes) {
+      push(`${n.type}: ${n.title.trim() || "-"}`, n.note);
+    }
+    for (const e of doc.graph.edges) {
+      lines.push(
+        `${titleOf.get(e.from) ?? "?"} —${e.label}→ ${titleOf.get(e.to) ?? "?"}`,
+      );
+    }
+    return lines.join("\n");
+  }
+  push("Logline", doc.logline);
+  push("Premise", doc.premise);
+  push("Theme", doc.theme);
+  push("Genre Promise", doc.genrePromise);
+  push("Ending", doc.ending);
+  for (const c of doc.characters) {
+    push(
+      c.name || "Character",
+      [c.want, c.need, c.wound, c.arc].filter((v) => v.trim()).join("\n"),
+    );
+  }
+  for (const v of doc.volumes) {
+    push(
+      v.title || "Volume",
+      [v.act1Inciting, v.turningPoint1, v.act2RaisingStakes, v.lowestPoint, v.climax, v.resolution]
+        .filter((x) => x.trim())
+        .join("\n"),
+    );
+  }
+  for (const b of doc.chapterBeats) {
+    push(
+      `Chapter ${b.chapter}`,
+      [b.goal, b.conflict, b.change, b.closingHook]
+        .filter((x) => x.trim())
+        .join("\n"),
+    );
+  }
+  return lines.join("\n");
+}
 
 export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps) {
   const { t, lang } = useI18n();
@@ -253,7 +337,23 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   const [shakeKey, setShakeKey] = useState(0);
   const [settings, setSettings] = useState<ChapterSettings>(DEFAULT_SETTINGS);
   const [showPublish, setShowPublish] = useState(false);
-  const [addMenuOpen, setAddMenuOpen] = useState(false);
+  // Document pages: blank (picker) / chapter / private document.
+  const [pageKind, setPageKind] = useState<PageKind>(
+    chapterParam === "new"
+      ? "blank"
+      : chapterParam.startsWith("doc-")
+        ? "document"
+        : "chapter",
+  );
+  const [documentId, setDocumentId] = useState<string | null>(null);
+  const [documentKind, setDocumentKind] = useState<DocumentKind>("notes");
+  const [documents, setDocuments] = useState<NovelDocument[]>([]);
+  // Outline/structure pages edit a structured form, not free text.
+  const [structuredDoc, setStructuredDoc] = useState<StructuredDoc | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerBusy, setPickerBusy] = useState(false);
+  const [pickerError, setPickerError] = useState<string | null>(null);
+  const [wizardOpen, setWizardOpen] = useState(false);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
   const [saveError, setSaveError] = useState<string | null>(null);
   const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null);
@@ -324,6 +424,13 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   const wordTargetRef = useRef<HTMLInputElement>(null);
   const loadedKeyRef = useRef<string | null>(null);
   const chapterNumberRef = useRef<number | null>(null);
+  const pageKindRef = useRef<PageKind>("chapter");
+  const documentIdRef = useRef<string | null>(null);
+  const documentKindRef = useRef<DocumentKind>("notes");
+  const structuredDocRef = useRef<StructuredDoc | null>(null);
+  // Picker chose Tokoh: after the entry saves, leave the blank
+  // page for the latest chapter (or reopen the picker if none).
+  const pickerBibleReturnRef = useRef(false);
   const dirtyRef = useRef(false);
   const autosaveTimerRef = useRef<number | null>(null);
   const backupTimerRef = useRef<number | null>(null);
@@ -343,11 +450,16 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     : (chapterNumber ?? 1);
   const cleanTitle = stripChapterTitlePrefix(title);
   const isPlaceholderTitle = PLACEHOLDER_TITLES.includes(cleanTitle);
-  const headingPreview = formatChapterTitle(
-    label,
-    displayNumber,
-    cleanTitle && !isPlaceholderTitle ? cleanTitle : t.wrUntitled,
-  );
+  const headingPreview =
+    pageKind === "document"
+      ? title.trim() || documentKindLabel(t, documentKind)
+      : pageKind === "blank"
+        ? t.wrNewPageTitle
+        : formatChapterTitle(
+            label,
+            displayNumber,
+            cleanTitle && !isPlaceholderTitle ? cleanTitle : t.wrUntitled,
+          );
   const readMinutes = Math.max(1, Math.round(wordCount / 200));
 
   const backupKeyFor = useCallback(
@@ -360,8 +472,18 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   }, []);
 
   const updateStats = useCallback(() => {
+    if (structuredDocRef.current) {
+      setWordCount(structuredWordCount(structuredDocRef.current));
+      setIsEmpty(false);
+      setLongParagraph(false);
+      return;
+    }
     const body = serializeBody();
-    setWordCount(countWords(body));
+    setWordCount(
+      structuredDocRef.current
+        ? structuredWordCount(structuredDocRef.current)
+        : countWords(body),
+    );
     setIsEmpty(body.trim().length === 0);
     setLongParagraph(longestLineLength(body) > MAX_PARAGRAPH_CHARS);
   }, [serializeBody]);
@@ -373,10 +495,29 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     title,
     settings,
     chapterNumber,
+    pageKind,
+    documentId,
+    documentKind,
+    structuredDoc,
   });
-  snapshotRef.current = { label, numberInput, title, settings, chapterNumber };
+  snapshotRef.current = {
+    label,
+    numberInput,
+    title,
+    settings,
+    chapterNumber,
+    pageKind,
+    documentId,
+    documentKind,
+    structuredDoc,
+  };
+  structuredDocRef.current = structuredDoc;
+  pageKindRef.current = pageKind;
+  documentIdRef.current = documentId;
+  documentKindRef.current = documentKind;
 
   const writeBackup = useCallback(() => {
+    if (pageKindRef.current !== "chapter") return;
     try {
       const snap = snapshotRef.current;
       const backup: LocalBackup = {
@@ -432,17 +573,24 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     setSaveError(null);
     setTitleError(false);
     const isNew = chapterParam === "new";
-    const num = isNew ? null : Number.parseInt(chapterParam, 10);
-    if (!isNew && (!num || num < 1)) {
+    const docId = chapterParam.startsWith("doc-")
+      ? chapterParam.slice(4)
+      : null;
+    const num =
+      isNew || docId !== null ? null : Number.parseInt(chapterParam, 10);
+    if (!isNew && docId === null && (!num || num < 1)) {
       setLoadState("error");
       return;
     }
-    const [novelsRes, chaptersRes, bibleRes, chapterRes] = await Promise.allSettled([
-      fetchMyNovels(),
-      fetchStudioChapters(slug),
-      fetchBible(slug),
-      num !== null ? fetchStudioChapter(slug, num) : Promise.resolve(null),
-    ]);
+    const [novelsRes, chaptersRes, bibleRes, chapterRes, documentsRes, documentRes] =
+      await Promise.allSettled([
+        fetchMyNovels(),
+        fetchStudioChapters(slug),
+        fetchBible(slug),
+        num !== null ? fetchStudioChapter(slug, num) : Promise.resolve(null),
+        fetchDocuments(slug),
+        docId !== null ? fetchDocument(slug, docId) : Promise.resolve(null),
+      ]);
     if (
       chaptersRes.status === "rejected" &&
       chaptersRes.reason instanceof ApiError &&
@@ -474,13 +622,50 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       setBibleEntries([]);
       setBibleError(true);
     }
+    setDocuments(
+      documentsRes.status === "fulfilled" ? documentsRes.value : [],
+    );
 
     let body = "";
     let loadedLabel = DEFAULT_CHAPTER_LABEL;
     let loadedTitle = "";
     let loadedSettings = DEFAULT_SETTINGS;
     let loadedNumber: number;
-    if (num !== null) {
+    let loadedPageKind: PageKind = isNew
+      ? "blank"
+      : docId !== null
+        ? "document"
+        : "chapter";
+    let loadedDocumentKind: DocumentKind = "notes";
+    if (docId !== null) {
+      if (documentRes.status !== "fulfilled" || !documentRes.value) {
+        const reason =
+          documentRes.status === "rejected" ? documentRes.reason : null;
+        setLoadState(
+          reason instanceof ApiError && reason.status === 404
+            ? "notfound"
+            : "error",
+        );
+        return;
+      }
+      const doc = documentRes.value;
+      loadedTitle = doc.title;
+      loadedDocumentKind = doc.kind;
+      if (doc.kind === "outline" || doc.kind === "structure") {
+        const parsed = parseStructuredDoc(doc.kind, doc.body);
+        setStructuredDoc(parsed);
+        structuredDocRef.current = parsed;
+        body = "";
+      } else {
+        setStructuredDoc(null);
+        structuredDocRef.current = null;
+        body = doc.body;
+      }
+      loadedNumber =
+        chapterList.length > 0
+          ? Math.max(...chapterList.map((c) => c.number)) + 1
+          : 1;
+    } else if (num !== null) {
       if (chapterRes.status !== "fulfilled" || !chapterRes.value) {
         const reason = chapterRes.status === "rejected" ? chapterRes.reason : null;
         setLoadState(
@@ -508,8 +693,21 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           ? Math.max(...chapterList.map((c) => c.number)) + 1
           : 1;
     }
+    if (loadedPageKind !== "document") {
+      setStructuredDoc(null);
+      structuredDocRef.current = null;
+    }
     chapterNumberRef.current = num;
     setChapterNumber(num);
+    setPageKind(loadedPageKind);
+    pageKindRef.current = loadedPageKind;
+    setDocumentId(docId);
+    documentIdRef.current = docId;
+    setDocumentKind(loadedDocumentKind);
+    documentKindRef.current = loadedDocumentKind;
+    // Blank page: the type-picker popup appears immediately.
+    setPickerOpen(loadedPageKind === "blank");
+    setPickerError(null);
     setLabel(loadedLabel);
     setNumberInput(String(loadedNumber));
     setTitle(loadedTitle);
@@ -520,6 +718,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       title: loadedTitle,
       settings: loadedSettings,
       chapterNumber: num,
+      pageKind: loadedPageKind,
+      documentId: docId,
+      documentKind: loadedDocumentKind,
+      structuredDoc: structuredDocRef.current,
     };
     if (editorRef.current) {
       editorRef.current.innerHTML = bodyToHtml(body);
@@ -534,6 +736,11 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     setLongParagraph(longestLineLength(body) > MAX_PARAGRAPH_CHARS);
 
     // Local backup differing from the server copy = unsaved work.
+    // (Chapters only; documents autosave straight to the server.)
+    if (loadedPageKind !== "chapter") {
+      setLoadState("ready");
+      return;
+    }
     try {
       const raw = localStorage.getItem(backupKeyFor(num));
       if (raw) {
@@ -622,6 +829,53 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     }): Promise<boolean> => {
       if (loadState !== "ready") return false;
       const snap = snapshotRef.current;
+      if (snap.pageKind === "blank") return false;
+      if (snap.pageKind === "document") {
+        // Private document: same autosave rhythm, never publishable.
+        if (!snap.documentId) return false;
+        const rawDocBody = snap.structuredDoc
+          ? serializeStructuredDoc(snap.structuredDoc)
+          : serializeBody();
+        const docBody = snap.structuredDoc
+          ? rawDocBody
+          : splitLongParagraphs(rawDocBody);
+        const docTitle = snap.title.trim();
+        setSaveStatus("saving");
+        setSaveError(null);
+        try {
+          const savedDoc = await patchDocument(slug, snap.documentId, {
+            kind: snap.documentKind,
+            title: docTitle,
+            body: docBody,
+          });
+          setDocuments((prev) =>
+            prev.map((d) =>
+              d.id === savedDoc.id ? { ...savedDoc, body: "" } : d,
+            ),
+          );
+          setLastSavedAt(new Date());
+          const nowSnap = snapshotRef.current;
+          const currentBody = nowSnap.structuredDoc
+            ? serializeStructuredDoc(nowSnap.structuredDoc)
+            : serializeBody();
+          if (currentBody === rawDocBody && nowSnap.title === snap.title) {
+            dirtyRef.current = false;
+            setSaveStatus("saved");
+          } else {
+            setSaveStatus("dirty");
+            if (autosaveTimerRef.current)
+              window.clearTimeout(autosaveTimerRef.current);
+            autosaveTimerRef.current = window.setTimeout(() => {
+              void saveNowRef.current();
+            }, 1500);
+          }
+          return true;
+        } catch {
+          setSaveStatus("error");
+          setSaveError(t.wrSaveError);
+          return false;
+        }
+      }
       const number = Number.parseInt(snap.numberInput, 10);
       if (!Number.isInteger(number) || number < 1) {
         setSaveError(t.wrNumberInvalid);
@@ -781,6 +1035,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   saveNowRef.current = saveNow;
 
   const publishToggle = useCallback(async () => {
+    if (pageKindRef.current !== "chapter") return;
     if (settings.isPublished) {
       await saveNow({ unpublish: true, manual: true });
     } else {
@@ -806,15 +1061,49 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     [saveNow],
   );
 
-  const goToChapter = useCallback(
-    async (target: number | "new") => {
+  const openBibleForm = useCallback(
+    (preset?: { kind?: BibleKind; name?: string; entry?: BibleEntry }) => {
+      setBibleFormError(null);
+      if (preset?.entry) {
+        setBibleForm({
+          id: preset.entry.id,
+          kind: preset.entry.kind,
+          name: preset.entry.name,
+          summary: preset.entry.summary,
+          details: preset.entry.details,
+        });
+      } else {
+        setBibleForm({
+          id: null,
+          kind: preset?.kind ?? "character",
+          name: preset?.name ?? "",
+          summary: "",
+          details: "",
+        });
+      }
+      setRightPanel("bible");
+    },
+    [],
+  );
+
+  const goToPage = useCallback(
+    async (target: number | "new" | string) => {
       const current = chapterNumberRef.current;
-      if (target !== "new" && target === current) {
+      if (typeof target === "number" && target === current && pageKindRef.current === "chapter") {
         setSidebarOpen(false);
         return;
       }
-      if (target === "new" && current === null && !dirtyRef.current) {
+      if (
+        typeof target === "string" &&
+        target === `doc-${documentIdRef.current}` &&
+        pageKindRef.current === "document"
+      ) {
         setSidebarOpen(false);
+        return;
+      }
+      if (target === "new" && pageKindRef.current === "blank") {
+        setSidebarOpen(false);
+        setPickerOpen(true);
         return;
       }
       if (dirtyRef.current) {
@@ -826,6 +1115,298 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     },
     [router, saveNow, slug],
   );
+
+  const goToChapter = useCallback(
+    (target: number | "new") => goToPage(target),
+    [goToPage],
+  );
+
+  // "+ Tambah": immediately a new blank page; the popup asks what it
+  // becomes (Bab / Outline / Struktur Konflik / Catatan / Tokoh).
+  // Kata/Istilah deliberately absent — managed in Tokoh & Kata panel.
+  const chooseNewPage = useCallback(
+    async (choice: "chapter" | DocumentKind | "character") => {
+      if (pickerBusy) return;
+      if (choice === "chapter") {
+        setStructuredDoc(null);
+        structuredDocRef.current = null;
+        setPickerOpen(false);
+        setPageKind("chapter");
+        pageKindRef.current = "chapter";
+        window.setTimeout(() => titleInputRef.current?.focus(), 50);
+        return;
+      }
+      if (choice === "outline") {
+        // Guided setup first; blank outline stays one tap away
+        // inside the wizard (Maulana: fill needs, outline auto-fills).
+        setPickerOpen(false);
+        setWizardOpen(true);
+        return;
+      }
+      if (choice === "character") {
+        pickerBibleReturnRef.current = true;
+        setPickerOpen(false);
+        openBibleForm({ kind: choice });
+        return;
+      }
+      setPickerBusy(true);
+      setPickerError(null);
+      try {
+        // Outline goes through the guided wizard above; here only
+        // Struktur Konflik (starter graph) and Catatan (free text).
+        const template =
+          choice === "structure"
+            ? {
+                format: "structure-v1" as const,
+                graph: starterGraph({
+                  conflict: t.wrGraphStarterConflict,
+                  clue: t.wrGraphStarterClue,
+                  revelation: t.wrGraphStarterRevelation,
+                }),
+              }
+            : null;
+        const doc = await createDocument(slug, {
+          kind: choice,
+          title: documentKindLabel(t, choice),
+          body: template ? serializeStructuredDoc(template) : "",
+        });
+        setStructuredDoc(template);
+        structuredDocRef.current = template;
+        setDocuments((prev) => [{ ...doc, body: "" }, ...prev]);
+        setPageKind("document");
+        pageKindRef.current = "document";
+        setDocumentId(doc.id);
+        documentIdRef.current = doc.id;
+        setDocumentKind(doc.kind);
+        documentKindRef.current = doc.kind;
+        setTitle(doc.title);
+        setPickerOpen(false);
+        loadedKeyRef.current = `${slug}/doc-${doc.id}`;
+        router.replace(`/studio/write/${slug}/doc-${doc.id}`);
+        window.setTimeout(() => titleInputRef.current?.focus(), 50);
+      } catch {
+        setPickerError(t.wrDocCreateError);
+      } finally {
+        setPickerBusy(false);
+      }
+    },
+    [openBibleForm, pickerBusy, router, slug, t],
+  );
+
+  // Sources for outline auto-fill: novel metadata + Tokoh/Kata +
+  // Struktur Konflik graph (fetched fresh so re-sync sees latest).
+  const outlineSources = useCallback(
+    async (wizard?: WizardAnswers): Promise<OutlineSources> => {
+      const novel = myNovels.find((n) => n.slug === slug);
+      let graph: ConflictGraph | null = null;
+      const structureMeta = documents.find((d) => d.kind === "structure");
+      if (structureMeta) {
+        try {
+          const structureDoc = await fetchDocument(slug, structureMeta.id);
+          const parsed = parseStructuredDoc("structure", structureDoc.body);
+          if (parsed.format === "structure-v1") graph = parsed.graph;
+        } catch {
+          graph = null;
+        }
+      }
+      return {
+        novel: novel
+          ? { title: novel.title, genre: novel.genre, synopsis: novel.synopsis }
+          : undefined,
+        characters: bibleEntries
+          .filter((e) => e.kind === "character")
+          .map((e) => ({ name: e.name, summary: e.summary, details: e.details })),
+        terms: bibleEntries
+          .filter((e) => e.kind === "term")
+          .map((e) => ({ name: e.name })),
+        graph,
+        wizard,
+      };
+    },
+    [bibleEntries, documents, myNovels, slug],
+  );
+
+  const finishWizard = useCallback(
+    async (answers: WizardAnswers) => {
+      if (pickerBusy) return;
+      setPickerBusy(true);
+      setPickerError(null);
+      try {
+        // 1) Tokoh from the wizard become Tokoh entries (@-mentionable).
+        const known = new Set(
+          bibleEntries
+            .filter((e) => e.kind === "character")
+            .map((e) => e.name.trim().toLowerCase()),
+        );
+        for (const character of answers.characters) {
+          if (known.has(character.name.trim().toLowerCase())) continue;
+          const saved = await createBibleEntry(slug, {
+            kind: "character",
+            name: character.name,
+            summary: character.want,
+            details: character.arc,
+          });
+          setBibleEntries((prev) => [...prev, saved]);
+        }
+        // 2) Conflict nodes join (or create) the Struktur Konflik graph.
+        let graph: ConflictGraph | null = null;
+        if (answers.nodes.length > 0) {
+          const structureMeta = documents.find((d) => d.kind === "structure");
+          let existing: ConflictGraph = { nodes: [], edges: [] };
+          if (structureMeta) {
+            const structureDoc = await fetchDocument(slug, structureMeta.id);
+            const parsed = parseStructuredDoc("structure", structureDoc.body);
+            if (parsed.format === "structure-v1") existing = parsed.graph;
+          }
+          const fresh = answers.nodes.map((node, i) =>
+            emptyGraphNode(node.type, 40 + i * 266, 320, node.title),
+          );
+          const chain = fresh.slice(1).map((node, i) => ({
+            id: graphId("e"),
+            from: fresh[i].id,
+            to: node.id,
+            label: "leads" as const,
+          }));
+          graph = {
+            nodes: autoLayoutGraph({
+              nodes: [...existing.nodes, ...fresh],
+              edges: [...existing.edges, ...chain],
+            }),
+            edges: [...existing.edges, ...chain],
+          };
+          const body = serializeStructuredDoc({
+            format: "structure-v1",
+            graph,
+          });
+          if (structureMeta) {
+            await patchDocument(slug, structureMeta.id, { body });
+          } else {
+            const created = await createDocument(slug, {
+              kind: "structure",
+              title: documentKindLabel(t, "structure"),
+              body,
+            });
+            setDocuments((prev) => [{ ...created, body: "" }, ...prev]);
+          }
+        }
+        // 3) Outline auto-fills from everything; merge if already open.
+        const sources = await outlineSources(answers);
+        if (graph) sources.graph = graph;
+        const current = structuredDocRef.current;
+        if (
+          pageKindRef.current === "document" &&
+          documentKindRef.current === "outline" &&
+          current?.format === "outline-v1"
+        ) {
+          const merged = autofillOutline(current, sources);
+          setStructuredDoc(merged);
+          structuredDocRef.current = merged;
+          setWizardOpen(false);
+          markDirty();
+          return;
+        }
+        const template = templateForKind("outline");
+        if (template.format !== "outline-v1") return;
+        const filled = autofillOutline(template, sources);
+        const doc = await createDocument(slug, {
+          kind: "outline",
+          title: documentKindLabel(t, "outline"),
+          body: serializeStructuredDoc(filled),
+        });
+        setStructuredDoc(filled);
+        structuredDocRef.current = filled;
+        setDocuments((prev) => [{ ...doc, body: "" }, ...prev]);
+        setPageKind("document");
+        pageKindRef.current = "document";
+        setDocumentId(doc.id);
+        documentIdRef.current = doc.id;
+        setDocumentKind("outline");
+        documentKindRef.current = "outline";
+        setTitle(doc.title);
+        setWizardOpen(false);
+        loadedKeyRef.current = `${slug}/doc-${doc.id}`;
+        router.replace(`/studio/write/${slug}/doc-${doc.id}`);
+      } catch {
+        setPickerError(t.wrDocCreateError);
+      } finally {
+        setPickerBusy(false);
+      }
+    },
+    [bibleEntries, documents, markDirty, outlineSources, pickerBusy, router, slug, t],
+  );
+
+  const directOutline = useCallback(async () => {
+    if (pickerBusy) return;
+    setPickerBusy(true);
+    setPickerError(null);
+    try {
+      const template = templateForKind("outline");
+      const doc = await createDocument(slug, {
+        kind: "outline",
+        title: documentKindLabel(t, "outline"),
+        body: serializeStructuredDoc(template),
+      });
+      setStructuredDoc(template);
+      structuredDocRef.current = template;
+      setDocuments((prev) => [{ ...doc, body: "" }, ...prev]);
+      setPageKind("document");
+      pageKindRef.current = "document";
+      setDocumentId(doc.id);
+      documentIdRef.current = doc.id;
+      setDocumentKind("outline");
+      documentKindRef.current = "outline";
+      setTitle(doc.title);
+      setWizardOpen(false);
+      loadedKeyRef.current = `${slug}/doc-${doc.id}`;
+      router.replace(`/studio/write/${slug}/doc-${doc.id}`);
+    } catch {
+      setPickerError(t.wrDocCreateError);
+    } finally {
+      setPickerBusy(false);
+    }
+  }, [pickerBusy, router, slug, t]);
+
+  const resyncOutline = useCallback(async () => {
+    const current = structuredDocRef.current;
+    if (!current || current.format !== "outline-v1") return;
+    const merged = autofillOutline(current, await outlineSources());
+    setStructuredDoc(merged);
+    structuredDocRef.current = merged;
+    markDirty();
+  }, [markDirty, outlineSources]);
+
+  const cancelNewPage = useCallback(() => {
+    setPickerOpen(false);
+    if (chapters.length > 0) {
+      const latest = [...chapters].sort((a, b) => b.number - a.number)[0];
+      void goToPage(latest.number);
+    } else {
+      // Nothing to go back to: the blank page becomes a chapter draft.
+      setPageKind("chapter");
+      pageKindRef.current = "chapter";
+    }
+  }, [chapters, goToPage]);
+
+  const removeCurrentDocument = useCallback(async () => {
+    const id = documentIdRef.current;
+    if (!id) return;
+    const name = title.trim() || documentKindLabel(t, documentKindRef.current);
+    if (!window.confirm(t.wrDocDeleteConfirm.replace("{title}", name))) return;
+    try {
+      await deleteDocument(slug, id);
+      setDocuments((prev) => prev.filter((d) => d.id !== id));
+      dirtyRef.current = false;
+      if (chapters.length > 0) {
+        const latest = [...chapters].sort((a, b) => b.number - a.number)[0];
+        router.replace(`/studio/write/${slug}/${latest.number}`);
+      } else {
+        router.replace(`/studio/write/${slug}/new`);
+      }
+    } catch {
+      setSaveStatus("error");
+      setSaveError(t.wrSaveError);
+    }
+  }, [chapters, router, slug, t, title]);
 
   const applyRestore = useCallback(() => {
     if (!restoreBackup) return;
@@ -984,7 +1565,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               : "p";
       const next = document.createElement(tag);
       next.dataset.kind = kind;
-      if (kind === "center") next.className = "nv-center";
       if (kind === "divider") {
         next.className = "nv-divider";
         next.contentEditable = "false";
@@ -1182,8 +1762,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       if (cmd.labelKey.startsWith("tag:")) return cmd.labelKey.slice(4);
       const value = (t as unknown as Record<string, string>)[cmd.labelKey];
       const base = value ?? cmd.aliases[0];
-      // Bible-creation commands read clearer with their home named.
-      if (["character", "setting", "lore", "item", "faction"].includes(cmd.id)) {
+      // Tokoh/Kata creation commands read clearer with their home named.
+      if (["character", "term"].includes(cmd.id)) {
         return `${base} — ${t.wrBible}`;
       }
       return base;
@@ -1198,10 +1778,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     return filterCommands(tildeCommands(dialogueTags(lang)), menu.query);
   }, [lang, menu]);
 
-  const mentionOptions = useMemo((): ({ type: "entry"; entry: BibleEntry } | { type: "create"; name: string })[] => {
+  const mentionOptions = useMemo((): ({ type: "entry"; entry: BibleEntry } | { type: "create"; name: string; kind: BibleKind })[] => {
     if (!menu || menu.kind !== "mention") return [];
     const q = menu.query.toLowerCase();
-    const matches: ({ type: "entry"; entry: BibleEntry } | { type: "create"; name: string })[] =
+    const matches: ({ type: "entry"; entry: BibleEntry } | { type: "create"; name: string; kind: BibleKind })[] =
       bibleEntries
         .filter((entry) => !q || entry.name.toLowerCase().includes(q))
         .slice(0, 8)
@@ -1210,7 +1790,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       (entry) => entry.name.toLowerCase() === q && q.length > 0,
     );
     if (menu.query.trim() && !exact) {
-      matches.push({ type: "create", name: menu.query.trim() });
+      matches.push(
+        { type: "create", name: menu.query.trim(), kind: "character" },
+        { type: "create", name: menu.query.trim(), kind: "term" },
+      );
     }
     return matches;
   }, [bibleEntries, menu]);
@@ -1319,31 +1902,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     focusEditor();
   }, [focusEditor]);
 
-  const openBibleForm = useCallback(
-    (preset?: { kind?: BibleKind; name?: string; entry?: BibleEntry }) => {
-      setBibleFormError(null);
-      if (preset?.entry) {
-        setBibleForm({
-          id: preset.entry.id,
-          kind: preset.entry.kind,
-          name: preset.entry.name,
-          summary: preset.entry.summary,
-          details: preset.entry.details,
-        });
-      } else {
-        setBibleForm({
-          id: null,
-          kind: preset?.kind ?? "character",
-          name: preset?.name ?? "",
-          summary: "",
-          details: "",
-        });
-      }
-      setRightPanel("bible");
-    },
-    [],
-  );
-
   // Insert plain text at the caret (restoring the saved range when
   // focus was on a toolbar button, e.g. the mobile symbol bar).
   const insertTextAtCaret = useCallback(
@@ -1429,9 +1987,11 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   const insertOrnament = useCallback(() => {
     const block = ensureBlock();
     if (!block) return;
-    const ornament = document.createElement("p");
-    ornament.dataset.kind = "center";
-    ornament.className = "nv-center";
+    const ornament = document.createElement("div");
+    ornament.dataset.kind = "divider";
+    ornament.className = "nv-divider";
+    ornament.contentEditable = "false";
+    ornament.setAttribute("aria-hidden", "true");
     ornament.textContent = "❦";
     if ((block.textContent ?? "").trim().length === 0) {
       block.replaceWith(ornament);
@@ -1514,42 +2074,31 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         case "divider":
           insertDivider();
           break;
-        case "alignLeft":
-          setBlockKind("paragraph");
-          break;
-        case "alignCenter":
-          setBlockKind("center");
-          break;
         case "dialogue":
           insertDialogueTemplate();
           break;
         case "character":
           openBibleForm({ kind: "character" });
           break;
-        case "setting":
-          openBibleForm({ kind: "setting" });
-          break;
-        case "lore":
-          openBibleForm({ kind: "lore" });
-          break;
-        case "item":
-          openBibleForm({ kind: "item" });
-          break;
-        case "faction":
-          openBibleForm({ kind: "faction" });
+        case "term":
+          openBibleForm({ kind: "term" });
           break;
         case "bible":
           setRightPanel("bible");
           break;
         case "settings":
-          setRightPanel("settings");
+          if (pageKindRef.current === "chapter") setRightPanel("settings");
           break;
         case "target":
+          if (pageKindRef.current !== "chapter") break;
           setRightPanel("settings");
           window.setTimeout(() => wordTargetRef.current?.focus(), 350);
           break;
         case "publish":
-          if (!snapshotRef.current.settings.isPublished) {
+          if (
+            pageKindRef.current === "chapter" &&
+            !snapshotRef.current.settings.isPublished
+          ) {
             setShowPublish(true);
           }
           break;
@@ -1641,7 +2190,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   );
 
   const selectMention = useCallback(
-    (option: { type: "entry"; entry: BibleEntry } | { type: "create"; name: string }) => {
+    (option: { type: "entry"; entry: BibleEntry } | { type: "create"; name: string; kind: BibleKind }) => {
       if (!menu) return;
       const m = menu;
       setMenu(null);
@@ -1653,7 +2202,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         insertTokenAtRange(range, option.entry);
       } else {
         pendingMentionRef.current = m;
-        openBibleForm({ kind: "character", name: option.name });
+        openBibleForm({ kind: option.kind, name: option.name });
       }
     },
     [insertTokenAtRange, menu, openBibleForm],
@@ -1717,13 +2266,24 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             insertTokenAtRange(range, saved);
           }
         }
+        // Created from the new-page picker: leave the blank page.
+        if (pickerBibleReturnRef.current) {
+          pickerBibleReturnRef.current = false;
+          setRightPanel(null);
+          if (chapters.length > 0) {
+            const latest = [...chapters].sort((a, b) => b.number - a.number)[0];
+            void goToPage(latest.number);
+          } else {
+            setPickerOpen(true);
+          }
+        }
       } catch {
         setBibleFormError(t.wrBibleLoadError);
       } finally {
         setBibleSaving(false);
       }
     },
-    [bibleForm, bibleSaving, insertTokenAtRange, markDirty, slug, t],
+    [bibleForm, bibleSaving, chapters, goToPage, insertTokenAtRange, markDirty, slug, t],
   );
 
   const removeBibleEntry = useCallback(
@@ -1747,13 +2307,18 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     const number = Number.parseInt(snap.numberInput, 10) || chapterNumberRef.current || 1;
     const clean = stripChapterTitlePrefix(snap.title);
     setPreview({
-      body: serializeBody(),
-      heading: formatChapterTitle(
-        snap.label,
-        number,
-        clean && !PLACEHOLDER_TITLES.includes(clean) ? clean : t.wrUntitled,
-      ),
-      authorNote: snap.settings.authorNote,
+      body: snap.structuredDoc
+        ? structuredPreviewText(snap.structuredDoc)
+        : serializeBody(),
+      heading:
+        snap.pageKind === "document"
+          ? snap.title.trim() || documentKindLabel(t, snap.documentKind)
+          : formatChapterTitle(
+              snap.label,
+              number,
+              clean && !PLACEHOLDER_TITLES.includes(clean) ? clean : t.wrUntitled,
+            ),
+      authorNote: snap.pageKind === "chapter" ? snap.settings.authorNote : "",
     });
   }, [serializeBody, t]);
 
@@ -2048,7 +2613,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
 
   // beforeinput: the reliable typed-character channel on mobile.
   // Handles auto-pair, pair-backspace, and Enter leaving
-  // heading/quote/center blocks (mobile Enter may not keydown).
+  // heading/quote blocks (mobile Enter may not keydown).
   const onEditorBeforeInput = useCallback(
     (e: FormEvent<HTMLDivElement>) => {
       const native = e.nativeEvent as InputEvent;
@@ -2075,7 +2640,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         }
         const kind = block.dataset.kind;
         if (
-          (kind === "heading" || kind === "quote" || kind === "center") &&
+          (kind === "heading" || kind === "quote") &&
           atEnd
         ) {
           e.preventDefault();
@@ -2155,7 +2720,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             block !== null &&
             caretOffsetInBlock(block) >= (block.textContent ?? "").length;
           if (block && atEnd) {
-            if (blockText === "#" || blockText === "##") {
+            if (/^#{1,6}$/.test(blockText)) {
               block.innerHTML = "<br>";
               placeCaret(convertBlock(block, "heading"), 0);
             } else if (blockText === ">") {
@@ -2345,7 +2910,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       const atEnd = caretOffsetInBlock(block) >= (block.textContent ?? "").length;
 
       if (e.key === " " && atEnd) {
-        if (blockText === "#" || blockText === "##") {
+        if (/^#{1,6}$/.test(blockText)) {
           e.preventDefault();
           block.innerHTML = "<br>";
           const converted = convertBlock(block, "heading");
@@ -2383,7 +2948,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           return;
         }
         const kind = block.dataset.kind;
-        if ((kind === "heading" || kind === "quote" || kind === "center") && atEnd) {
+        if ((kind === "heading" || kind === "quote") && atEnd) {
           e.preventDefault();
           const next = document.createElement("p");
           next.dataset.kind = "paragraph";
@@ -2800,12 +3365,17 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               </p>
             )}
             <p className="truncate text-xs font-semibold leading-tight text-ink/60 dark:text-white/60">
-              {settings.isPublished
-                ? t.studioPublished
-                : lang === "id"
-                  ? "Draf"
-                  : "Draft"}
-              {settings.scheduledAt &&
+              {pageKind === "document"
+                ? `${documentKindLabel(t, documentKind)} · ${t.wrDocPrivate}`
+                : pageKind === "blank"
+                  ? t.wrNewPageTitle
+                  : settings.isPublished
+                    ? t.studioPublished
+                    : lang === "id"
+                      ? "Draf"
+                      : "Draft"}
+              {pageKind === "chapter" &&
+                settings.scheduledAt &&
                 ` · ${t.wrScheduledAt.replace("{date}", new Date(settings.scheduledAt).toLocaleString(lang === "id" ? "id-ID" : "en-US"))}`}
             </p>
           </div>
@@ -2828,7 +3398,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             {wordCount.toLocaleString(lang === "id" ? "id-ID" : "en-US")} {t.words} ·{" "}
             {t.wrReadMinutes.replace("{count}", String(readMinutes))}
           </span>
-          {settings.wordTarget > 0 && (
+          {pageKind === "chapter" && settings.wordTarget > 0 && (
             <span className="hidden shrink-0 items-center gap-2 text-xs font-semibold text-ink/60 dark:text-white/60 lg:flex">
               <span>
                 {t.wrTargetProgress
@@ -2858,13 +3428,25 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           >
             {t.wrPreview}
           </button>
-          <button
-            type="button"
-            onClick={() => setRightPanel("settings")}
-            className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-full border border-ice-deep/25 px-4 text-sm font-bold text-navy transition hover:border-ice hover:text-ice-deep active:scale-[0.98] dark:border-white/20 dark:text-white dark:hover:text-ice-bright max-[640px]:hidden"
-          >
-            {t.wrSettings}
-          </button>
+          {pageKind === "chapter" && (
+            <button
+              type="button"
+              onClick={() => setRightPanel("settings")}
+              className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-full border border-ice-deep/25 px-4 text-sm font-bold text-navy transition hover:border-ice hover:text-ice-deep active:scale-[0.98] dark:border-white/20 dark:text-white dark:hover:text-ice-bright max-[640px]:hidden"
+            >
+              {t.wrSettings}
+            </button>
+          )}
+          {pageKind === "document" && (
+            <button
+              type="button"
+              onClick={() => void removeCurrentDocument()}
+              className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-full border border-red-300 px-4 text-sm font-bold text-red-600 transition hover:bg-red-50 active:scale-[0.98] dark:border-red-400/40 dark:text-red-300 dark:hover:bg-red-500/10 max-[640px]:hidden"
+            >
+              {t.wrDocDelete}
+            </button>
+          )}
+          {pageKind === "chapter" && (
           <button
             type="button"
             onClick={() => void publishToggle()}
@@ -2876,6 +3458,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           >
             {settings.isPublished ? `✓ ${t.wrUnpublish}` : t.wrPublish}
           </button>
+          )}
         </header>
       )}
 
@@ -2891,7 +3474,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             {railButton(`${t.wrUnderline} (\`garis-bawah)`, <span className="underline underline-offset-4">U</span>, () => exec("underline"), marks.underline)}
             {railButton(`${t.wrStrike} (\`coret)`, <span className="line-through">S</span>, () => exec("strikeThrough"), marks.strike)}
             {railDivider}
-            {railButton(t.wrHeading, <span className="font-display font-extrabold">H</span>, () =>
+            {railButton(t.wrHeading, <span className="font-display font-extrabold">§</span>, () =>
               setBlockKind(marks.kind === "heading" ? "paragraph" : "heading"),
               marks.kind === "heading",
             )}
@@ -2900,11 +3483,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               marks.kind === "quote",
             )}
             {railButton(t.wrDivider, <span aria-hidden="true">❦</span>, insertDivider)}
-            {railDivider}
-            {railButton(t.wrAlignCenter, <RailIcon path={ICON.alignCenter} />, () =>
-              setBlockKind(marks.kind === "center" ? "paragraph" : "center"),
-              marks.kind === "center",
-            )}
             {railDivider}
             {railButton(`${t.wrDialogButton} (, di awal)`, <span aria-hidden="true" className="font-reader text-lg font-extrabold">❝</span>, openDialogueHelper, dialogueMenu !== null)}
             {railDivider}
@@ -2995,15 +3573,17 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             >
               <RailIcon path={ICON.redo} />
             </button>
-            <button
-              type="button"
-              aria-label={settings.isPublished ? t.wrUnpublish : t.wrPublish}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => void publishToggle()}
-              className="flex min-h-[48px] flex-1 items-center justify-center rounded-xl bg-ice px-2 text-sm font-extrabold text-navy-deeper transition active:scale-95"
-            >
-              {settings.isPublished ? "✓" : t.wrPublish}
-            </button>
+            {pageKind === "chapter" && (
+              <button
+                type="button"
+                aria-label={settings.isPublished ? t.wrUnpublish : t.wrPublish}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => void publishToggle()}
+                className="flex min-h-[48px] flex-1 items-center justify-center rounded-xl bg-ice px-2 text-sm font-extrabold text-navy-deeper transition active:scale-95"
+              >
+                {settings.isPublished ? "✓" : t.wrPublish}
+              </button>
+            )}
           </nav>
         )}
 
@@ -3041,7 +3621,48 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           }}
         >
           <div className="mx-auto w-full max-w-[720px] px-5 pb-[45vh] pt-8 max-sm:pb-[50vh] sm:px-8 sm:pt-12">
-            {/* Chapter naming: [label] [number] - [title] */}
+            {/* Heading: chapter = [label] [number] - [title];
+                document = kind chip + plain title; blank = picker. */}
+            {pageKind !== "chapter" ? (
+              <div>
+                {pageKind === "document" && (
+                  <span className="inline-flex items-center rounded-full bg-ice-soft px-3 py-1 text-xs font-extrabold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+                    {documentKindLabel(t, documentKind)} · {t.wrDocPrivate}
+                  </span>
+                )}
+                <input
+                  ref={titleInputRef}
+                  aria-label={t.wrDocTitlePlaceholder}
+                  value={title}
+                  placeholder={
+                    pageKind === "blank"
+                      ? t.wrNewPageTitle
+                      : t.wrDocTitlePlaceholder
+                  }
+                  maxLength={200}
+                  disabled={pageKind === "blank"}
+                  onChange={(e) => {
+                    setTitle(e.target.value);
+                    markDirty();
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      focusEditor();
+                    }
+                  }}
+                  className="mt-3 w-full border-b-2 border-transparent bg-transparent px-0 font-display text-[26px] font-extrabold leading-tight tracking-tight text-navy outline-none transition placeholder:text-ink/30 focus:border-ice dark:text-white dark:placeholder:text-white/30 sm:text-[32px]"
+                />
+                <p
+                  role="status"
+                  className="mt-2 hidden text-xs font-semibold text-ink/55 max-[560px]:block dark:text-white/55"
+                >
+                  {saveStatusText}
+                  {saveStatusText ? " · " : ""}
+                  {wordCount.toLocaleString(lang === "id" ? "id-ID" : "en-US")} {t.words}
+                </p>
+              </div>
+            ) : (
             <div
               key={shakeKey}
               className={shakeKey > 0 && titleError ? "aks-shake" : undefined}
@@ -3142,6 +3763,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   ` · ${t.wrTargetProgress.replace("{count}", String(wordCount)).replace("{target}", String(settings.wordTarget))}`}
               </p>
             </div>
+            )}
 
             {restoreBackup && (
               <div
@@ -3182,6 +3804,38 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               </p>
             )}
 
+            {structuredDoc && pageKind === "document" ? (
+              <div className="mt-8">
+                {structuredDoc.format === "outline-v1" && (
+                  <div className="mb-4 flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void resyncOutline()}
+                      title={t.wrOutlineResyncHint}
+                      className="inline-flex min-h-[40px] items-center justify-center rounded-full border border-ice-deep/25 px-4 text-sm font-extrabold text-ice-deep transition hover:border-ice hover:bg-ice-soft active:scale-[0.98] dark:border-white/20 dark:text-ice-bright dark:hover:bg-ice/10"
+                    >
+                      ↻ {t.wrOutlineResync}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setWizardOpen(true)}
+                      className="inline-flex min-h-[40px] items-center justify-center rounded-full px-4 text-sm font-extrabold text-ink/70 transition hover:bg-ice-soft hover:text-ice-deep active:scale-[0.98] dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+                    >
+                      {t.wrWizardOpen}
+                    </button>
+                  </div>
+                )}
+                <StructuredDocEditor
+                  doc={structuredDoc}
+                  t={t}
+                  onChange={(next) => {
+                    setStructuredDoc(next);
+                    structuredDocRef.current = next;
+                    markDirty();
+                  }}
+                />
+              </div>
+            ) : (
             <div
               ref={editorRef}
               contentEditable
@@ -3227,6 +3881,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               }}
               className="nv-editor mt-8 min-h-[50vh] font-reader text-[19px] leading-[1.85] text-ink/95 dark:text-white/95 sm:text-xl sm:leading-[1.9]"
             />
+            )}
           </div>
         </main>
 
@@ -3263,6 +3918,88 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           initialPrice={settings.unlockCostCoins}
           onCancel={() => setShowPublish(false)}
           onConfirm={confirmPublish}
+        />
+      )}
+
+      {/* New-page type picker: "+ Tambah" opened a blank page, this
+          popup asks what it becomes (Maulana, 2026-12-13). */}
+      {pickerOpen && pageKind === "blank" && (
+        <div
+          className="fixed inset-0 z-[70] flex items-end justify-center bg-navy-deeper/50 p-3 backdrop-blur-[2px] dark:bg-black/60 sm:items-center"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t.wrNewPageTitle}
+        >
+          <div className="aks-fade-in max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-3xl border border-ice-deep/15 bg-white p-5 shadow-lift dark:border-white/10 dark:bg-graphite sm:p-6">
+            <h2 className="font-display text-xl font-extrabold tracking-tight text-navy dark:text-white">
+              {t.wrNewPageTitle}
+            </h2>
+            <p className="mt-1.5 text-sm font-medium leading-relaxed text-ink/65 dark:text-white/65">
+              {t.wrNewPageHint}
+            </p>
+            {pickerError && (
+              <p role="alert" className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm font-bold text-red-700 dark:bg-red-500/10 dark:text-red-300">
+                {pickerError}
+              </p>
+            )}
+            <ul className="mt-4 space-y-2">
+              {(
+                [
+                  { choice: "chapter" as const, label: t.wrPageChapter, desc: t.wrPageChapterDesc },
+                  { choice: "outline" as const, label: t.wrDocOutline, desc: t.wrDocOutlineDesc },
+                  { choice: "structure" as const, label: t.wrDocStructure, desc: t.wrDocStructureDesc },
+                  { choice: "notes" as const, label: t.wrDocNotes, desc: t.wrDocNotesDesc },
+                  { choice: "character" as const, label: t.wrBibleKindCharacter, desc: t.wrDocCharacterDesc },
+                ]
+              ).map((option) => (
+                <li key={option.choice}>
+                  <button
+                    type="button"
+                    disabled={pickerBusy}
+                    onClick={() => void chooseNewPage(option.choice)}
+                    className="flex min-h-[56px] w-full items-center gap-3 rounded-2xl border border-ice-deep/20 px-4 py-3 text-left transition hover:border-ice hover:bg-ice-soft/60 active:scale-[0.99] disabled:opacity-60 dark:border-white/15 dark:hover:bg-ice/10"
+                  >
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ice-soft font-display text-base font-extrabold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+                      {option.label.charAt(0)}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-[15px] font-extrabold text-navy dark:text-white">
+                        {option.label}
+                      </span>
+                      <span className="block text-[13px] font-medium text-ink/60 dark:text-white/60">
+                        {option.desc}
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <button
+              type="button"
+              disabled={pickerBusy}
+              onClick={cancelNewPage}
+              className="mt-4 inline-flex min-h-[44px] w-full items-center justify-center rounded-full px-4 text-sm font-extrabold text-ink/70 transition hover:bg-ice-soft hover:text-ice-deep disabled:opacity-60 dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+            >
+              {t.wrNewPageCancel}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {wizardOpen && (
+        <OutlineWizard
+          t={t}
+          busy={pickerBusy}
+          error={pickerError}
+          initialPremise={
+            myNovels.find((n) => n.slug === slug)?.synopsis ?? ""
+          }
+          onFinish={(answers) => void finishWizard(answers)}
+          onDirect={() => void directOutline()}
+          onCancel={() => {
+            setWizardOpen(false);
+            if (pageKind === "blank") setPickerOpen(true);
+          }}
         />
       )}
 
@@ -3332,47 +4069,19 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             </div>
           )}
           <div className="shrink-0 px-4 pt-3">
+            {/* + Tambah opens a blank page; a popup asks what it
+                becomes (Bab/Outline/Struktur/Catatan/Tokoh). */}
             <button
               type="button"
-              aria-expanded={addMenuOpen}
-              onClick={() => setAddMenuOpen((v) => !v)}
+              onClick={() => void goToPage("new")}
               className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-ice px-4 text-sm font-extrabold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98]"
             >
               <RailIcon path={ICON.plus} />
               {t.wrAddMenu}
-              <span aria-hidden="true" className={`transition-transform ${addMenuOpen ? "rotate-180" : ""}`}>▾</span>
             </button>
-            {addMenuOpen && (
-              <ul className="aks-fade-in mt-2 space-y-0.5 rounded-2xl border border-ice-deep/15 p-1.5 dark:border-white/10">
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => { setAddMenuOpen(false); void goToChapter("new"); }}
-                    className="flex min-h-[40px] w-full items-center gap-2 rounded-xl px-3 text-left text-sm font-bold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright"
-                  >
-                    <RailIcon path={ICON.plus} /> {t.wrAddChapter}
-                  </button>
-                </li>
-                {BIBLE_KINDS.map((kind) => (
-                  <li key={kind}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAddMenuOpen(false);
-                        setSidebarOpen(false);
-                        openBibleForm({ kind });
-                      }}
-                      className="flex min-h-[40px] w-full items-center gap-2 rounded-xl px-3 text-left text-sm font-bold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright"
-                    >
-                      <RailIcon path={ICON.plus} /> {t.wrAddMenu} {bibleKindLabel(t, kind)}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
           </div>
           <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-3 py-4 [scroll-padding-block:1rem]">
-            {chapterNumber === null && (
+            {pageKind === "chapter" && chapterNumber === null && (
               <>
                 <p className="px-2 pb-1 text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
                   {t.wrDrafts}
@@ -3414,59 +4123,48 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 {t.studioNoChapters}
               </p>
             )}
-            <p className="px-2 pb-1 pt-5 text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
-              {t.wrBible}
-              {bibleEntries.length > 0 && ` · ${bibleEntries.length}`}
-            </p>
-            {bibleEntries.length === 0 ? (
-              <div className="px-2">
-                <p className="text-sm font-semibold leading-relaxed text-ink/55 dark:text-white/55">
-                  {t.wrBibleEmpty}
+            {documents.length > 0 && (
+              <>
+                <p className="px-2 pb-1 pt-5 text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
+                  {t.wrDocuments} · {t.wrDocPrivate}
                 </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSidebarOpen(false);
-                    openBibleForm();
-                  }}
-                  className="mt-2 inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-ice px-4 text-sm font-extrabold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98]"
-                >
-                  <RailIcon path={ICON.plus} />
-                  {t.wrBibleNew}
-                </button>
-              </div>
-            ) : (
-              <ul className="space-y-0.5">
-                {bibleEntries.slice(0, 12).map((entry) => (
-                  <li key={entry.id}>
-                    <button
-                      type="button"
-                      title={entry.name}
-                      onClick={() => {
-                        setSidebarOpen(false);
-                        openBibleForm({ entry });
-                      }}
-                      className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left font-semibold text-ink/80 transition hover:bg-ice-soft/60 hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-ice-bright"
-                    >
-                      <span className="min-w-0 flex-1 truncate text-[15px]">{entry.name}</span>
-                      <span className="shrink-0 rounded-full bg-ice-soft px-2 py-0.5 text-[11px] font-extrabold text-ice-deep dark:bg-white/10 dark:text-white/70">
-                        {bibleKindLabel(t, entry.kind)}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-                {bibleEntries.length > 12 && (
-                  <li>
-                    <button
-                      type="button"
-                      onClick={() => { setSidebarOpen(false); setRightPanel("bible"); }}
-                      className="px-3 py-2 text-sm font-extrabold text-ice-deep hover:underline dark:text-ice-bright"
-                    >
-                      +{bibleEntries.length - 12} · {t.wrBible}
-                    </button>
-                  </li>
-                )}
-              </ul>
+                {DOCUMENT_KINDS.map((kind) => {
+                  const docs = documents.filter((d) => d.kind === kind);
+                  if (docs.length === 0) return null;
+                  return (
+                    <div key={kind} className="mb-3">
+                      <p className="px-2 pb-0.5 text-xs font-extrabold text-ice-deep dark:text-ice-bright">
+                        {documentKindLabel(t, kind)}
+                      </p>
+                      <ul className="space-y-0.5">
+                        {docs.map((doc) => {
+                          const active =
+                            pageKind === "document" && doc.id === documentId;
+                          return (
+                            <li key={doc.id}>
+                              <button
+                                type="button"
+                                aria-current={active ? "true" : undefined}
+                                onClick={() => void goToPage(`doc-${doc.id}`)}
+                                className={`flex w-full items-start gap-2 rounded-xl px-3 py-2.5 text-left transition duration-150 ${
+                                  active
+                                    ? "bg-ice-soft font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+                                    : "font-semibold text-ink/80 hover:bg-ice-soft/60 hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+                                }`}
+                              >
+                                <span className="min-w-0 flex-1 break-words text-[15px] leading-snug">
+                                  {doc.title.trim() ||
+                                    documentKindLabel(t, doc.kind)}
+                                </span>
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  );
+                })}
+              </>
             )}
             <p className="px-2 pb-1 pt-5 text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
               {t.navStudio}
@@ -3541,7 +4239,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             </button>
           </div>
 
-          {rightPanel === "settings" && (
+          {rightPanel === "settings" && pageKind === "chapter" && (
             <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5">
               <fieldset>
                 <legend className={labelClass}>{t.wrAccess}</legend>
@@ -3697,6 +4395,11 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                     onClick={() => {
                       pendingMentionRef.current = null;
                       setBibleForm(null);
+                      if (pickerBibleReturnRef.current) {
+                        pickerBibleReturnRef.current = false;
+                        setRightPanel(null);
+                        setPickerOpen(true);
+                      }
                     }}
                     className="inline-flex min-h-[40px] items-center rounded-full px-2 text-sm font-extrabold text-ice-deep transition hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-ice/15"
                   >
@@ -3808,14 +4511,26 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                       aria-label={t.wrBibleSearch}
                       className={inputClass}
                     />
-                    <button
-                      type="button"
-                      onClick={() => openBibleForm()}
-                      className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-ice px-4 text-sm font-extrabold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98]"
-                    >
-                      <RailIcon path={ICON.plus} />
-                      {t.wrBibleNew}
-                    </button>
+                    {/* Kata/Istilah lives here, separate from the
+                        + Tambah page popup (Maulana, 2026-12-13). */}
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => openBibleForm({ kind: "character" })}
+                        className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-ice px-3 text-sm font-extrabold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98]"
+                      >
+                        <RailIcon path={ICON.plus} />
+                        {t.wrBibleNewCharacter}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openBibleForm({ kind: "term" })}
+                        className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full px-3 text-sm font-extrabold text-ice-deep ring-1 ring-ice-deep/30 transition hover:bg-ice-soft active:scale-[0.98] dark:text-ice-bright dark:ring-ice/40 dark:hover:bg-ice/10"
+                      >
+                        <RailIcon path={ICON.plus} />
+                        {t.wrBibleNewTerm}
+                      </button>
+                    </div>
                     {bibleError && (
                       <p role="alert" className="rounded-xl bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-700 dark:bg-red-500/10 dark:text-red-300">
                         {t.wrBibleLoadError}
@@ -3946,7 +4661,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             ) : (
               mentionOptions.map((option, i) => (
                 <button
-                  key={option.type === "entry" ? option.entry.id : `create-${option.name}`}
+                  key={option.type === "entry" ? option.entry.id : `create-${option.kind}-${option.name}`}
                   type="button"
                   role="option"
                   data-menu-index={i}
@@ -3978,7 +4693,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                     </>
                   ) : (
                     <span className="text-sm font-bold">
-                      + {t.wrBibleCreateNew.replace("{name}", option.name)}
+                      + {(option.kind === "character" ? t.wrBibleCreateCharacter : t.wrBibleCreateTerm).replace("{name}", option.name)}
                     </span>
                   )}
                 </button>
@@ -4159,12 +4874,18 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               {preview.heading}
             </h2>
             <div className="mt-10 space-y-6 font-reader text-lg leading-[1.85] text-ink/95 dark:text-white/95 sm:text-xl sm:leading-[1.9]">
-              {preview.body
-                .split("\n")
-                .filter((line) => line.trim().length > 0)
-                .map((line, i) => (
-                  <FormattedBlock key={i} line={line} />
-                ))}
+              {(() => {
+                const lines = preview.body
+                  .split("\n")
+                  .filter((line) => line.trim().length > 0);
+                return lines.map((line, i) => (
+                  <FormattedBlock
+                    key={i}
+                    line={line}
+                    indent={shouldIndentParagraph(i === 0 ? null : lines[i - 1])}
+                  />
+                ));
+              })()}
             </div>
             {preview.authorNote.trim() && (
               <aside className="mt-12 border-t border-ice-deep/15 pt-6 dark:border-white/10">
