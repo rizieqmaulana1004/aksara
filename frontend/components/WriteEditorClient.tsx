@@ -41,11 +41,12 @@ import { LoginPrompt } from "@/components/MarketplaceUi";
 import { PublishDialog } from "@/components/PublishDialog";
 import { autoPairDecision } from "@/lib/autoPair";
 import { createEditorHistory } from "@/lib/editorHistory";
+import { isMenuNavKey, nextMenuIndex } from "@/lib/menuNav";
 import {
-  characterInsertText,
   detectDialogueContext,
   dialogueTags,
   filterDialogueTags,
+  planDialogueTagInsert,
   tagInsertText,
   type DialogueStage,
 } from "@/lib/dialogueTags";
@@ -307,6 +308,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
 
   const editorRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLElement>(null);
+  const menuListRef = useRef<HTMLDivElement>(null);
+  const dialogueListRef = useRef<HTMLDivElement>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
   const wordTargetRef = useRef<HTMLInputElement>(null);
   const loadedKeyRef = useRef<string | null>(null);
@@ -1202,6 +1205,44 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     return matches;
   }, [bibleEntries, menu]);
 
+  const commandDesc = useCallback(
+    (cmd: SymbolCommand): string | null => {
+      if (!cmd.descKey) return null;
+      return (t as unknown as Record<string, string>)[cmd.descKey] ?? null;
+    },
+    [t],
+  );
+
+  const groupLabel = useCallback(
+    (group: SymbolCommand["group"]): string =>
+      ({
+        format: t.wrGroupFormat,
+        chapter: t.wrGroupChapter,
+        bible: t.wrGroupBible,
+        app: t.wrGroupApp,
+        dialog: t.wrGroupDialog,
+        tag: t.wrGroupTag,
+        insert: t.wrGroupInsert,
+      })[group],
+    [t],
+  );
+
+  // Keep the highlighted menu item scrolled into view (arrows, Page
+  // keys, Home/End) — the list is taller than the popover.
+  useEffect(() => {
+    if (!menu) return;
+    menuListRef.current
+      ?.querySelector<HTMLElement>(`[data-menu-index="${menu.index}"]`)
+      ?.scrollIntoView({ block: "nearest" });
+  }, [menu]);
+
+  useEffect(() => {
+    if (!dialogueMenu) return;
+    dialogueListRef.current
+      ?.querySelector<HTMLElement>(`[data-menu-index="${dialogueMenu.index}"]`)
+      ?.scrollIntoView({ block: "nearest" });
+  }, [dialogueMenu]);
+
   const openMenuAtCaret = useCallback(
     (kind: MenuState["kind"], query: string, node: Text, start: number, end: number) => {
       const range = document.createRange();
@@ -1409,7 +1450,38 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         if (command.id === "divider") insertDivider();
         else if (command.id === "ornament") insertOrnament();
         else if (command.id === "dialogue") insertDialogueTemplate();
-        else {
+        else if (command.id.startsWith("tag:")) {
+          // Ready-made `," {tag} ` format (Maulana): author only
+          // fills dialogue + name (name via @ if they want).
+          const block = currentBlock();
+          const before = block
+            ? (block.textContent ?? "").slice(0, caretOffsetInBlock(block))
+            : "";
+          const plan = planDialogueTagInsert(
+            before,
+            command.id.slice(4),
+            smartQuotes,
+          );
+          if (plan.deleteBefore > 0) {
+            const sel = window.getSelection();
+            const node = sel?.anchorNode;
+            if (node?.nodeType === 3 && sel) {
+              const range = document.createRange();
+              range.setStart(
+                node,
+                Math.max(0, sel.anchorOffset - plan.deleteBefore),
+              );
+              range.setEnd(node, sel.anchorOffset);
+              range.deleteContents();
+              const caret = document.createRange();
+              caret.setStart(node, Math.max(0, sel.anchorOffset - plan.deleteBefore));
+              caret.collapse(true);
+              sel.removeAllRanges();
+              sel.addRange(caret);
+            }
+          }
+          insertTextAtCaret(plan.text, plan.text.length - plan.caretOffset);
+        } else {
           const text = tildeInsertText(command.id, smartQuotes);
           if (text) insertTextAtCaret(text);
         }
@@ -1514,6 +1586,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       applyInlineFormat,
+      caretOffsetInBlock,
+      currentBlock,
       duplicateBlock,
       exec,
       goToChapter,
@@ -1743,17 +1817,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   );
 
   const dialogueOptions = dialogueMenu
-    ? dialogueMenu.stage === "tag"
-      ? filterDialogueTags(lang, dialogueMenu.query).slice(0, 8)
-      : bibleEntries
-          .filter(
-            (entry) =>
-              entry.kind === "character" &&
-              (!dialogueMenu.query ||
-                entry.name.toLowerCase().includes(dialogueMenu.query.toLowerCase())),
-          )
-          .slice(0, 8)
-          .map((entry) => entry.name)
+    ? filterDialogueTags(lang, dialogueMenu.query).slice(0, 8)
     : [];
 
   const detectDialogue = useCallback(() => {
@@ -1815,13 +1879,13 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       document.execCommand(
         "insertText",
         false,
-        stage === "tag" ? tagInsertText(value, hadSpace) : characterInsertText(value),
+        tagInsertText(value, hadSpace),
       );
       setDialogueMenu(null);
       markDirty();
-      if (stage === "tag") window.setTimeout(detectDialogue, 0);
+      void stage;
     },
-    [detectDialogue, dialogueMenu, markDirty],
+    [dialogueMenu, markDirty],
   );
 
   // Auto-pair (brackets/quotes) shared by keydown (desktop) and
@@ -1955,6 +2019,31 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     [caretOffsetInBlock, currentBlock, handleAutoPair, insertDivider, markDirty, placeCaret],
   );
 
+  // Keep the caret on screen while typing/arrowing: contentEditable
+  // inside its own scroll container does not reliably auto-scroll,
+  // especially at the bottom edge (Maulana: "gak bisa scroll
+  // otomatis pake keyboard").
+  const ensureCaretVisible = useCallback((margin = 96) => {
+    const editor = editorRef.current;
+    const scroller = scrollRef.current;
+    const sel = window.getSelection();
+    if (!editor || !scroller || !sel?.anchorNode) return;
+    if (!editor.contains(sel.anchorNode)) return;
+    const range = document.createRange();
+    range.setStart(sel.anchorNode, sel.anchorOffset);
+    range.collapse(true);
+    let rect = range.getBoundingClientRect();
+    if (rect.height === 0 && sel.anchorNode.parentElement) {
+      rect = sel.anchorNode.parentElement.getBoundingClientRect();
+    }
+    const view = scroller.getBoundingClientRect();
+    if (rect.bottom > view.bottom - margin) {
+      scroller.scrollBy({ top: rect.bottom - (view.bottom - margin) });
+    } else if (rect.top < view.top + margin) {
+      scroller.scrollBy({ top: rect.top - (view.top + margin) });
+    }
+  }, []);
+
   const onEditorInput = useCallback(
     (e: FormEvent<HTMLDivElement>) => {
       const native = e.nativeEvent as InputEvent;
@@ -1988,6 +2077,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       }
       detectMenu();
       detectDialogue();
+      ensureCaretVisible();
       setIsEmpty((editorRef.current?.textContent ?? "").trim().length === 0);
       markDirty();
       if (typewriter) {
@@ -2013,6 +2103,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       currentBlock,
       detectDialogue,
       detectMenu,
+      ensureCaretVisible,
       insertDivider,
       markDirty,
       placeCaret,
@@ -2026,18 +2117,12 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       if (menu) {
         const optionsCount =
           menu.kind === "mention" ? mentionOptions.length : menuCommands.length;
-        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        if (isMenuNavKey(e.key)) {
           e.preventDefault();
-          const delta = e.key === "ArrowDown" ? 1 : -1;
+          const key = e.key;
           setMenu((prev) =>
             prev
-              ? {
-                  ...prev,
-                  index:
-                    optionsCount === 0
-                      ? 0
-                      : (prev.index + delta + optionsCount) % optionsCount,
-                }
+              ? { ...prev, index: nextMenuIndex(prev.index, key, optionsCount) }
               : prev,
           );
           return;
@@ -2060,16 +2145,14 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       }
 
       if (dialogueMenu && dialogueOptions.length > 0) {
-        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        if (isMenuNavKey(e.key)) {
           e.preventDefault();
-          const delta = e.key === "ArrowDown" ? 1 : -1;
+          const key = e.key;
           setDialogueMenu((prev) =>
             prev
               ? {
                   ...prev,
-                  index:
-                    (prev.index + delta + dialogueOptions.length) %
-                    dialogueOptions.length,
+                  index: nextMenuIndex(prev.index, key, dialogueOptions.length),
                 }
               : prev,
           );
@@ -2095,6 +2178,19 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         }
       }
 
+      if (e.key === "PageDown" || e.key === "PageUp") {
+        const scroller = scrollRef.current;
+        if (scroller) {
+          e.preventDefault();
+          scroller.scrollBy({
+            top:
+              (e.key === "PageDown" ? 1 : -1) *
+              Math.max(240, scroller.clientHeight * 0.9),
+            behavior: "smooth",
+          });
+          return;
+        }
+      }
       if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
         e.preventDefault();
         moveBlock(e.key === "ArrowUp" ? -1 : 1);
@@ -2223,6 +2319,19 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       placeCaret,
       selectMention,
     ],
+  );
+
+  const onEditorKeyUp = useCallback(
+    (e: ReactKeyboardEvent<HTMLDivElement>) => {
+      if (
+        ["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Home", "End"].includes(
+          e.key,
+        )
+      ) {
+        ensureCaretVisible();
+      }
+    },
+    [ensureCaretVisible],
   );
 
   const onEditorPaste = useCallback(
@@ -2988,6 +3097,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               onBeforeInput={onEditorBeforeInput}
               onInput={onEditorInput}
               onKeyDown={onEditorKeyDown}
+              onKeyUp={onEditorKeyUp}
               onPaste={onEditorPaste}
               onClick={(e) => {
                 const token = (e.target as HTMLElement).closest<HTMLElement>(".nv-bible-token");
@@ -3705,6 +3815,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       {/* Symbol dropdown: @ mention · / commands · ` format · ~ dialogue */}
       {menu && (
         <div
+          ref={menuListRef}
           data-editor-menu
           role="listbox"
           aria-label={
@@ -3719,6 +3830,20 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           className="aks-popover fixed z-[60] max-h-[280px] w-[320px] max-w-[calc(100vw-16px)] overflow-y-auto rounded-2xl bg-white p-1.5 shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15"
           style={{ left: menu.x, top: menu.y }}
         >
+          <div className="px-3 pb-1.5 pt-2">
+            <p className="text-sm font-extrabold text-navy dark:text-white">
+              {menu.kind === "mention"
+                ? t.wrMenuMentionTitle
+                : menu.kind === "format"
+                  ? t.wrMenuFormatTitle
+                  : menu.kind === "tilde"
+                    ? t.wrMenuTildeTitle
+                    : t.wrMenuSlashTitle}
+            </p>
+            <p className="text-[11px] font-semibold text-ink/50 dark:text-white/50">
+              {t.wrMenuHint}
+            </p>
+          </div>
           {menu.kind === "mention" &&
             (mentionOptions.length === 0 ? (
               <p className="px-3 py-2.5 text-sm font-semibold text-ink/60 dark:text-white/60">
@@ -3730,6 +3855,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   key={option.type === "entry" ? option.entry.id : `create-${option.name}`}
                   type="button"
                   role="option"
+                  data-menu-index={i}
                   aria-selected={i === menu.index}
                   onMouseDown={(e) => e.preventDefault()}
                   onMouseEnter={() => setMenu((prev) => (prev ? { ...prev, index: i } : prev))}
@@ -3770,30 +3896,52 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 {t.wrBibleNoResults}
               </p>
             ) : (
-              menuCommands.map((command, i) => (
-                <button
-                  key={command.id}
-                  type="button"
-                  role="option"
-                  aria-selected={i === menu.index}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onMouseEnter={() => setMenu((prev) => (prev ? { ...prev, index: i } : prev))}
-                  onClick={() => executeCommand(command)}
-                  className={`flex min-h-[48px] w-full items-center gap-3 rounded-xl px-3 text-left transition ${
-                    i === menu.index
-                      ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
-                      : "text-ink/85 dark:text-white/85"
-                  }`}
-                >
-                  <code className="shrink-0 rounded-md bg-ice-soft px-1.5 py-0.5 font-mono text-xs font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
-                    {TRIGGER_CHAR[menu.kind]}
-                    {command.aliases[0]}
-                  </code>
-                  <span className="min-w-0 flex-1 truncate text-sm font-bold">
-                    {commandLabel(command)}
-                  </span>
-                </button>
-              ))
+              menuCommands.map((command, i) => {
+                const showGroup =
+                  !menu.query &&
+                  (i === 0 || menuCommands[i - 1].group !== command.group);
+                const desc = commandDesc(command);
+                return (
+                  <div key={command.id}>
+                    {showGroup && (
+                      <p className="px-3 pb-1 pt-2.5 text-[11px] font-extrabold uppercase tracking-[0.14em] text-ink/50 dark:text-white/50">
+                        {groupLabel(command.group)}
+                      </p>
+                    )}
+                    <button
+                      type="button"
+                      role="option"
+                      data-menu-index={i}
+                      aria-selected={i === menu.index}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onMouseEnter={() =>
+                        setMenu((prev) => (prev ? { ...prev, index: i } : prev))
+                      }
+                      onClick={() => executeCommand(command)}
+                      className={`flex min-h-[48px] w-full items-center gap-3 rounded-xl px-3 py-1.5 text-left transition ${
+                        i === menu.index
+                          ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+                          : "text-ink/85 dark:text-white/85"
+                      }`}
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-bold">
+                          {commandLabel(command)}
+                        </span>
+                        {desc && (
+                          <span className="block truncate text-xs font-medium opacity-70">
+                            {desc}
+                          </span>
+                        )}
+                      </span>
+                      <code className="shrink-0 font-mono text-[11px] font-semibold opacity-45">
+                        {TRIGGER_CHAR[menu.kind]}
+                        {command.aliases[0]}
+                      </code>
+                    </button>
+                  </div>
+                );
+              })
             ))}
         </div>
       )}
@@ -3801,6 +3949,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       {/* Dialogue tag suggestions (," / ." ) */}
       {dialogueMenu && dialogueOptions.length > 0 && !menu && (
         <div
+          ref={dialogueListRef}
           data-editor-menu
           role="listbox"
           aria-label={t.wrDialogueTags}
@@ -3808,13 +3957,14 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           style={{ left: dialogueMenu.x, top: dialogueMenu.y }}
         >
           <p className="px-3 pb-1 pt-2 text-[11px] font-extrabold uppercase tracking-[0.14em] text-ink/50 dark:text-white/50">
-            {dialogueMenu.stage === "tag" ? t.wrDialogueTags : t.wrBibleKindCharacter}
+            {t.wrDialogueTags}
           </p>
           {dialogueOptions.map((option, i) => (
             <button
               key={option}
               type="button"
               role="option"
+              data-menu-index={i}
               aria-selected={i === dialogueMenu.index}
               onMouseDown={(e) => e.preventDefault()}
               onMouseEnter={() =>

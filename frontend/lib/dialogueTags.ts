@@ -1,8 +1,9 @@
 // frontend/lib/dialogueTags.ts — dialogue-tag suggestions for the
 // writing editor. After a closing dialogue quote with comma/period
 // (," or ." — straight or smart quotes) the editor offers dialogue
-// tags (tanya, bisik, teriak… / asked, whispered…), then character
-// names from the story bible:  "Pergi!" ," tanya Raka.
+// tags (tanya, bisik, teriak… / asked, whispered…):
+// "Pergi sana," teriak Raka. No character-name suggestion follows —
+// the author calls a character themselves via @ mention if wanted.
 // Pure functions, unit tested in lib/dialogueTags.test.ts.
 
 export const DIALOGUE_TAGS_ID = [
@@ -51,7 +52,7 @@ export const DIALOGUE_TAGS_EN = [
   "continued",
 ] as const;
 
-export type DialogueStage = "tag" | "character";
+export type DialogueStage = "tag";
 
 export interface DialogueContext {
   stage: DialogueStage;
@@ -67,23 +68,14 @@ export function dialogueTags(lang: string): readonly string[] {
 
 /**
  * Inspect text before the caret. Returns a context when the caret is
- * right after `,"` / `."` (+ optional space + partial tag word), or
- * after a completed known tag + space + partial character name.
+ * right after `,"` / `."` (+ optional space + partial tag word).
+ * Once a tag is chosen the flow ends — no name suggestion.
  */
 export function detectDialogueContext(
   before: string,
   lang: string,
 ): DialogueContext | null {
-  const tags = dialogueTags(lang);
-  // Character stage: ," tanya Ra|
-  const charMatch = before.match(/[,.]["”]\s+([\p{L}-]+)\s+([\p{L}]*)$/u);
-  if (charMatch && tags.includes(charMatch[1].toLowerCase() as never)) {
-    return {
-      stage: "character",
-      query: charMatch[2],
-      replaceStart: before.length - charMatch[2].length,
-    };
-  }
+  void lang;
   // Tag stage: ,"|  ," |  ," ta|
   const tagMatch = before.match(/[,.]["”](\s+)([\p{L}-]*)$/u);
   if (tagMatch) {
@@ -114,7 +106,49 @@ export function tagInsertText(tag: string, hadSpaceBefore: boolean): string {
   return `${hadSpaceBefore ? "" : " "}${tag} `;
 }
 
-/** Text inserted when a character is chosen (replaces the query). */
-export function characterInsertText(name: string): string {
-  return `${name}.`;
+export interface DialogueTagInsertPlan {
+  /** Chars immediately before the caret to remove first. */
+  deleteBefore: number;
+  /** Text to insert. */
+  text: string;
+  /** Caret offset inside the inserted text after insertion. */
+  caretOffset: number;
+}
+
+/**
+ * Ready-made `," {tag} ` insertion for lazy writers (Maulana).
+ * - Empty/start: full template `"," {tag} ` (smart: `“,” {tag} `),
+ *   caret inside the quotes so the author just types the dialogue.
+ * - After dialogue text: appends `," {tag} `, caret at the end,
+ *   ready for the author to type/@mention a name themselves.
+ * - Already closed `,"` / `."`: only ` {tag} ` is added.
+ */
+export function planDialogueTagInsert(
+  before: string,
+  tag: string,
+  smartQuotes: boolean,
+): DialogueTagInsertPlan {
+  const open = smartQuotes ? "“" : '"';
+  const close = smartQuotes ? "”" : '"';
+  if (before.trim().length === 0) {
+    const text = `${open},${close} ${tag} `;
+    return { deleteBefore: 0, text, caretOffset: 1 };
+  }
+  const closed = before.match(/[,]["”](\s*)$/);
+  if (closed) {
+    const spaces = closed[1].length;
+    const text = spaces > 0 ? `${tag} ` : ` ${tag} `;
+    return { deleteBefore: 0, text, caretOffset: text.length };
+  }
+  if (/["”]$/.test(before)) {
+    const text = `,${close} ${tag} `;
+    return { deleteBefore: 1, text, caretOffset: text.length };
+  }
+  if (/,$/.test(before)) {
+    const text = `${close} ${tag} `;
+    return { deleteBefore: 0, text, caretOffset: text.length };
+  }
+  const trailingSpaces = before.match(/\s+$/)?.[0].length ?? 0;
+  const text = `,${close} ${tag} `;
+  return { deleteBefore: trailingSpaces, text, caretOffset: text.length };
 }

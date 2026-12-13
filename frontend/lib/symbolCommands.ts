@@ -27,12 +27,25 @@ export interface SymbolTrigger {
   start: number;
 }
 
+export type SymbolCommandGroup =
+  | "format"
+  | "chapter"
+  | "bible"
+  | "app"
+  | "dialog"
+  | "tag"
+  | "insert";
+
 export interface SymbolCommand {
   id: string;
-  /** First alias is shown in the menu; all aliases match filtering. */
+  /** Aliases match filtering; shown only as a small hint, never primary. */
   aliases: readonly string[];
   /** i18n dictionary key for the label, resolved by the component. */
   labelKey: string;
+  /** Menu section the command belongs to. */
+  group: SymbolCommandGroup;
+  /** Optional i18n key for a one-line plain-language description. */
+  descKey?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -109,44 +122,44 @@ export function wordBefore(
 
 /** `/` — every editor action, grouped format → chapter → app. */
 export const SLASH_COMMANDS: readonly SymbolCommand[] = [
-  { id: "bold", aliases: ["tebal", "bold"], labelKey: "wrBold" },
-  { id: "italic", aliases: ["miring", "italic"], labelKey: "wrItalic" },
-  { id: "underline", aliases: ["garis-bawah", "underline", "garisbawah"], labelKey: "wrUnderline" },
-  { id: "strike", aliases: ["coret", "strike", "strikethrough"], labelKey: "wrStrike" },
-  { id: "heading", aliases: ["judul", "heading"], labelKey: "wrHeading" },
-  { id: "quote", aliases: ["kutipan", "quote"], labelKey: "wrQuote" },
-  { id: "divider", aliases: ["pemisah", "divider"], labelKey: "wrDivider" },
-  { id: "alignLeft", aliases: ["rata-kiri", "align-left", "kiri"], labelKey: "wrAlignLeft" },
-  { id: "alignCenter", aliases: ["rata-tengah", "align-center", "tengah"], labelKey: "wrAlignCenter" },
-  { id: "dialogue", aliases: ["dialog", "dialogue"], labelKey: "wrInsertDialogue" },
-  { id: "save", aliases: ["simpan", "save"], labelKey: "wrSaveNow" },
-  { id: "publish", aliases: ["terbit", "publish"], labelKey: "wrPublish" },
-  { id: "preview", aliases: ["pratinjau", "preview"], labelKey: "wrPreview" },
-  { id: "newChapter", aliases: ["bab-baru", "new-chapter", "babbaru"], labelKey: "wrSlashNewChapter" },
-  { id: "target", aliases: ["target"], labelKey: "wrSlashTarget" },
-  { id: "settings", aliases: ["pengaturan", "settings"], labelKey: "wrSettingsTitle" },
-  { id: "character", aliases: ["karakter", "character", "tokoh"], labelKey: "wrBibleKindCharacter" },
-  { id: "setting", aliases: ["setting", "latar"], labelKey: "wrBibleKindSetting" },
-  { id: "lore", aliases: ["lore"], labelKey: "wrBibleKindLore" },
-  { id: "item", aliases: ["benda", "item"], labelKey: "wrBibleKindItem" },
-  { id: "faction", aliases: ["faksi", "faction"], labelKey: "wrBibleKindFaction" },
-  { id: "bible", aliases: ["dunia-cerita", "bible", "dunia"], labelKey: "wrBible" },
-  { id: "focus", aliases: ["fokus", "focus"], labelKey: "wrFocus" },
-  { id: "typewriter", aliases: ["mesin-tik", "typewriter"], labelKey: "wrTypewriter" },
-  { id: "undo", aliases: ["urungkan", "undo"], labelKey: "wrUndo" },
-  { id: "redo", aliases: ["ulangi", "redo"], labelKey: "wrRedo" },
-  { id: "duplicate", aliases: ["duplikat", "duplicate"], labelKey: "wrDuplicateParagraph" },
-  { id: "moveUp", aliases: ["naik", "move-up"], labelKey: "wrMoveUp" },
-  { id: "moveDown", aliases: ["turun", "move-down"], labelKey: "wrMoveDown" },
-  { id: "help", aliases: ["bantuan", "help"], labelKey: "wrHelpTitle" },
+  { id: "bold", aliases: ["tebal", "bold"], labelKey: "wrBold", group: "format" },
+  { id: "italic", aliases: ["miring", "italic"], labelKey: "wrItalic", group: "format" },
+  { id: "underline", aliases: ["garis-bawah", "underline", "garisbawah"], labelKey: "wrUnderline", group: "format" },
+  { id: "strike", aliases: ["coret", "strike", "strikethrough"], labelKey: "wrStrike", group: "format" },
+  { id: "heading", aliases: ["judul", "heading"], labelKey: "wrHeading", group: "format" },
+  { id: "quote", aliases: ["kutipan", "quote"], labelKey: "wrQuote", group: "format" },
+  { id: "divider", aliases: ["pemisah", "divider"], labelKey: "wrDivider", group: "format", descKey: "wrDividerDesc" },
+  { id: "alignLeft", aliases: ["rata-kiri", "align-left", "kiri"], labelKey: "wrAlignLeft", group: "format" },
+  { id: "alignCenter", aliases: ["rata-tengah", "align-center", "tengah"], labelKey: "wrAlignCenter", group: "format" },
+  { id: "dialogue", aliases: ["dialog", "dialogue"], labelKey: "wrInsertDialogue", group: "dialog", descKey: "wrDialogueTemplateDesc" },
+  { id: "save", aliases: ["simpan", "save"], labelKey: "wrSaveNow", group: "chapter" },
+  { id: "publish", aliases: ["terbit", "publish"], labelKey: "wrPublish", group: "chapter" },
+  { id: "preview", aliases: ["pratinjau", "preview"], labelKey: "wrPreview", group: "chapter" },
+  { id: "newChapter", aliases: ["bab-baru", "new-chapter", "babbaru"], labelKey: "wrSlashNewChapter", group: "chapter" },
+  { id: "target", aliases: ["target"], labelKey: "wrSlashTarget", group: "chapter", descKey: "wrTargetDesc" },
+  { id: "settings", aliases: ["pengaturan", "settings"], labelKey: "wrSettingsTitle", group: "chapter" },
+  { id: "character", aliases: ["karakter", "character", "tokoh"], labelKey: "wrBibleKindCharacter", group: "bible" },
+  { id: "setting", aliases: ["setting", "latar"], labelKey: "wrBibleKindSetting", group: "bible" },
+  { id: "lore", aliases: ["lore"], labelKey: "wrBibleKindLore", group: "bible" },
+  { id: "item", aliases: ["benda", "item"], labelKey: "wrBibleKindItem", group: "bible" },
+  { id: "faction", aliases: ["faksi", "faction"], labelKey: "wrBibleKindFaction", group: "bible" },
+  { id: "bible", aliases: ["dunia-cerita", "bible", "dunia"], labelKey: "wrBible", group: "bible" },
+  { id: "focus", aliases: ["fokus", "focus"], labelKey: "wrFocus", group: "app", descKey: "wrFocusDesc" },
+  { id: "typewriter", aliases: ["mesin-tik", "typewriter"], labelKey: "wrTypewriter", group: "app", descKey: "wrTypewriterDesc" },
+  { id: "undo", aliases: ["urungkan", "undo"], labelKey: "wrUndo", group: "app" },
+  { id: "redo", aliases: ["ulangi", "redo"], labelKey: "wrRedo", group: "app" },
+  { id: "duplicate", aliases: ["duplikat", "duplicate"], labelKey: "wrDuplicateParagraph", group: "app" },
+  { id: "moveUp", aliases: ["naik", "move-up"], labelKey: "wrMoveUp", group: "app" },
+  { id: "moveDown", aliases: ["turun", "move-down"], labelKey: "wrMoveDown", group: "app" },
+  { id: "help", aliases: ["bantuan", "help"], labelKey: "wrHelpTitle", group: "app" },
 ] as const;
 
 /** Backtick — inline formatting for word/selection/next typing. */
 export const FORMAT_COMMANDS: readonly SymbolCommand[] = [
-  { id: "bold", aliases: ["tebal", "bold"], labelKey: "wrBold" },
-  { id: "italic", aliases: ["miring", "italic"], labelKey: "wrItalic" },
-  { id: "underline", aliases: ["garis-bawah", "underline", "garisbawah"], labelKey: "wrUnderline" },
-  { id: "strike", aliases: ["coret", "strike", "strikethrough"], labelKey: "wrStrike" },
+  { id: "bold", aliases: ["tebal", "bold"], labelKey: "wrBold", group: "format" },
+  { id: "italic", aliases: ["miring", "italic"], labelKey: "wrItalic", group: "format" },
+  { id: "underline", aliases: ["garis-bawah", "underline", "garisbawah"], labelKey: "wrUnderline", group: "format" },
+  { id: "strike", aliases: ["coret", "strike", "strikethrough"], labelKey: "wrStrike", group: "format" },
 ] as const;
 
 /**
@@ -161,14 +174,15 @@ export function tildeCommands(
     id: `tag:${tag}`,
     aliases: [tag],
     labelKey: `tag:${tag}`,
+    group: "tag" as const,
   }));
   return [
-    { id: "dialogue", aliases: ["dialog", "dialogue"], labelKey: "wrInsertDialogue" },
+    { id: "dialogue", aliases: ["dialog", "dialogue"], labelKey: "wrInsertDialogue", group: "dialog", descKey: "wrDialogueTemplateDesc" },
     ...tags,
-    { id: "emdash", aliases: ["emdash", "dash", "strip"], labelKey: "wrInsertEmDash" },
-    { id: "ellipsis", aliases: ["ellipsis", "titik"], labelKey: "wrInsertEllipsis" },
-    { id: "divider", aliases: ["pemisah", "divider", "adegan"], labelKey: "wrDivider" },
-    { id: "ornament", aliases: ["ornamen", "ornament", "bintang"], labelKey: "wrInsertOrnament" },
+    { id: "emdash", aliases: ["emdash", "dash", "strip"], labelKey: "wrInsertEmDash", group: "insert", descKey: "wrEmDashDesc" },
+    { id: "ellipsis", aliases: ["ellipsis", "titik"], labelKey: "wrInsertEllipsis", group: "insert", descKey: "wrEllipsisDesc" },
+    { id: "divider", aliases: ["pemisah", "divider", "adegan"], labelKey: "wrDivider", group: "insert", descKey: "wrDividerDesc" },
+    { id: "ornament", aliases: ["ornamen", "ornament", "bintang"], labelKey: "wrInsertOrnament", group: "insert", descKey: "wrOrnamentDesc" },
   ];
 }
 

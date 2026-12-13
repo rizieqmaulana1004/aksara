@@ -133,3 +133,18 @@ test("tildeInsertText", () => {
   assert.equal(tildeInsertText("ellipsis", false), "…");
   assert.equal(tildeInsertText("divider", false), null);
 });
+
+test("tilde catalog groups are labeled sections, tags grouped together", () => {
+  const cmds = tildeCommands(["kata", "tanya", "sindir", "bujuk"]);
+  assert.equal(cmds[0].group, "dialog");
+  assert.ok(cmds.filter((c) => c.group === "tag").length === 4);
+  assert.ok(cmds.every((c) => c.group));
+  const insert = cmds.filter((c) => c.group === "insert").map((c) => c.id);
+  assert.deepEqual(insert, ["emdash", "ellipsis", "divider", "ornament"]);
+  assert.ok(cmds.find((c) => c.id === "emdash")?.descKey);
+});
+
+test("slash and format catalogs all carry a group", () => {
+  assert.ok(SLASH_COMMANDS.every((c) => c.group));
+  assert.ok(FORMAT_COMMANDS.every((c) => c.group === "format"));
+});

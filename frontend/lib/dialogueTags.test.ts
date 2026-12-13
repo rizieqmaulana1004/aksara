@@ -2,7 +2,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  characterInsertText,
   detectDialogueContext,
   filterDialogueTags,
   tagInsertText,
@@ -24,11 +23,9 @@ test("filters by partial tag word", () => {
   assert.ok(filterDialogueTags("en", "whis").includes("whispered"));
 });
 
-test("character stage after known tag", () => {
-  const ctx = detectDialogueContext('"Pergi," tanya Ra', "id");
-  assert.equal(ctx?.stage, "character");
-  assert.equal(ctx?.query, "Ra");
-  assert.equal(detectDialogueContext('"Go," asked ', "en")?.stage, "character");
+test("no character-name suggestion after a tag", () => {
+  assert.equal(detectDialogueContext('"Pergi," tanya Ra', "id"), null);
+  assert.equal(detectDialogueContext('"Go," asked ', "en"), null);
 });
 
 test("no trigger in normal prose", () => {
@@ -40,5 +37,26 @@ test("no trigger in normal prose", () => {
 test("insert text follows convention", () => {
   assert.equal(tagInsertText("tanya", false), " tanya ");
   assert.equal(tagInsertText("tanya", true), "tanya ");
-  assert.equal(characterInsertText("Raka"), "Raka.");
+});
+
+test("planDialogueTagInsert ready-made format", async () => {
+  const { planDialogueTagInsert } = await import("./dialogueTags.ts");
+  // empty/start: template, caret inside quotes
+  assert.deepEqual(planDialogueTagInsert("", "teriak", false), {
+    deleteBefore: 0, text: '"," teriak ', caretOffset: 1,
+  });
+  assert.equal(planDialogueTagInsert("  ", "asked", true).text, "“,” asked ");
+  // after dialogue text without closing
+  assert.deepEqual(planDialogueTagInsert('"Pergi sana', "teriak", false), {
+    deleteBefore: 0, text: '," teriak ', caretOffset: 10,
+  });
+  // already closed ,"
+  assert.equal(planDialogueTagInsert('"Pergi,"', "tanya", false).text, " tanya ");
+  assert.equal(planDialogueTagInsert('"Pergi," ', "tanya", false).text, "tanya ");
+  // closed quote without comma: quote replaced by ,"
+  assert.deepEqual(planDialogueTagInsert('"Pergi"', "teriak", false), {
+    deleteBefore: 1, text: '," teriak ', caretOffset: 10,
+  });
+  // trailing space removed
+  assert.equal(planDialogueTagInsert('"Pergi sana ', "teriak", false).deleteBefore, 1);
 });
