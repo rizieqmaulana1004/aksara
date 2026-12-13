@@ -1,0 +1,329 @@
+"use client";
+
+// Documentation page (/panduan, /docs redirects here) — Maulana:
+// shortcut documentation lives in docs, not an editor help modal.
+// Covers editor symbol commands, the comma dialogue trigger, @
+// story bible, markdown, always-on typewriter, and publishing.
+// Bilingual via the UI language toggle.
+
+import Link from "next/link";
+import { useI18n } from "@/lib/i18n";
+
+interface DocRow {
+  keys: string;
+  text: string;
+}
+interface DocSection {
+  id: string;
+  title: string;
+  intro?: string;
+  rows?: DocRow[];
+  bullets?: string[];
+}
+
+const CONTENT: Record<"id" | "en", { title: string; subtitle: string; sections: DocSection[] }> = {
+  id: {
+    title: "Panduan Novelovia",
+    subtitle:
+      "Cara menulis di Studio: perintah simbol, dialog sekali ketik, Dunia Cerita, dan menerbitkan bab. Semua bisa diketuk di HP — tidak perlu tombol Ctrl.",
+    sections: [
+      {
+        id: "mulai",
+        title: "Mulai menulis",
+        bullets: [
+          "Buka Studio dari sidebar — langsung masuk editor novel/bab terakhir kamu. Belum punya novel? Buat novel pertama dari sana.",
+          "Judul bab pakai kolom polos: [label] [nomor] - [judul]. Label bebas: Bab, Ch, Chapter, Episode, Part, Prolog… Nomor terisi otomatis, judul wajib untuk terbit.",
+          "Tulisan tersimpan otomatis (autosave) — statusnya kelihatan di bar atas editor. Target kata per bab bisa diatur di Pengaturan Bab.",
+          "Sidebar editor (logo/Daftar bab) berisi daftar bab, draf, menu + Tambah, Dunia Cerita, pengaturan novel, penghasilan, dan kontrak.",
+        ],
+      },
+      {
+        id: "simbol",
+        title: "Perintah simbol",
+        intro:
+          "Ketik simbolnya, menu muncul; saring sambil mengetik, pilih pakai panah + Enter atau ketuk. Salah ketik? Esc atau spasi membatalkan, simbolnya tetap jadi teks biasa.",
+        rows: [
+          { keys: ",", text: "Dialog: koma di awal paragraf (tanpa huruf di depannya) membuka pilihan tag dialog. Atau ketuk tombol Dialog di bar bawah HP / rel ikon desktop." },
+          { keys: "/", text: "Menu semua perintah: format, simpan, terbit, pratinjau, fokus, target, bab baru, Dunia Cerita, pengaturan…" },
+          { keys: "@", text: "Panggil tokoh / latar / lore dari Dunia Cerita; nama tertulis otomatis dan terhubung ke entrinya." },
+          { keys: "`", text: "Format kata terakhir atau teks terpilih: tebal, miring, garis bawah, coret." },
+          { keys: "~", text: "Dialog & ekspresi (enak di desktop): template dialog, tag dialog, strip panjang —, elipsis …, pemisah adegan, ornamen ❦." },
+          { keys: ',"', text: "Habis menutup dialog muncul saran tag: tanya, bisik, teriak…" },
+        ],
+      },
+      {
+        id: "dialog",
+        title: "Dialog sekali ketik koma",
+        intro:
+          "Dialog adalah yang paling sering dipakai, jadi pemicunya koma — ada di halaman pertama keyboard HP, tidak perlu mencari ~.",
+        bullets: [
+          "Di awal paragraf ketik koma saja: , lalu pilih tag (kata, tanya, jawab, sapa, seru, teriak, bisik, gumam, bentak, tukas, timpal, jerit, raung, rengek, mohon, ancam, ejek, gerutu, isak, dan 60 tag lainnya — ketik untuk menyaring).",
+          "Formatnya langsung jadi: \",\" teriak dengan kursor di dalam kutip. Kamu tinggal ketik dialognya, lalu nama tokohnya (atau panggil pakai @).",
+          "Sudah menulis dialognya? Tutup dengan ,\" dan saran tag muncul. Koma sesudah kutip penutup juga bisa: \"Pergi sana\", lalu pilih tag — komamu digeser masuk ke dalam kutip, tidak dobel.",
+          "Koma sesudah huruf adalah tanda baca biasa dan tidak pernah memicu menu: \"Dia pergi, lalu…\" aman.",
+          "Esc atau spasi membatalkan — koma tetap jadi tanda baca biasa.",
+        ],
+      },
+      {
+        id: "dunia-cerita",
+        title: "Dunia Cerita (@)",
+        bullets: [
+          "Simpan tokoh, latar/setting, lore, benda, dan faksi per novel di panel Dunia Cerita atau menu + Tambah di sidebar editor.",
+          "Ketik @ di editor, pilih entri, Enter — namanya tertulis dan terhubung; arahkan kursor ke nama untuk melihat ringkasannya.",
+          "@NamaBaru menawarkan membuat entri baru langsung dari editor.",
+          "Editor dan penerjemah yang terkontrak bisa membaca Dunia Cerita novelmu agar konsisten.",
+        ],
+      },
+      {
+        id: "markdown",
+        title: "Format cepat sambil mengetik",
+        rows: [
+          { keys: "# / ##", text: "Judul (heading)" },
+          { keys: ">", text: "Kutipan (quote)" },
+          { keys: "***", text: "Pemisah adegan" },
+          { keys: "**tebal**", text: "Tebal" },
+          { keys: "*miring*", text: "Miring" },
+          { keys: "__garis bawah__", text: "Garis bawah" },
+          { keys: "~~coret~~", text: "Coret" },
+          { keys: "( [ { \" '", text: "Kurung dan kutip tertutup otomatis; blok teks lalu ketik kurung untuk membungkusnya" },
+        ],
+      },
+      {
+        id: "mesin-tik",
+        title: "Mode mesin tik selalu aktif",
+        bullets: [
+          "Baris yang sedang kamu tulis selalu dijaga di tengah layar, bergeser mulus mengikuti kursor. Tidak ada tombol matiin — memang begitu cara Studio bekerja.",
+          "Mau membaca ke atas? Scroll manual (roda mouse, sentuhan, scrollbar, PageUp) atau pindahkan kursor ke teks lama — pemusatan berhenti sementara, kamu bebas membaca.",
+          "Mulai mengetik lagi, kembali ke posisi menulis (akhir bab), atau tekan End — pemusatan jalan lagi otomatis.",
+        ],
+      },
+      {
+        id: "terbit",
+        title: "Menerbitkan bab",
+        bullets: [
+          "Klik Terbitkan: pilih Gratis atau Terkunci. Kalau terkunci, kamu yang mengatur harga buka babnya dalam koin (1–1.000).",
+          "Jadwal terbit bisa diatur di Pengaturan Bab — bab terjadwal tidak tampil ke pembaca sebelum waktunya, lalu muncul sendiri.",
+          "Catatan penulis tampil di akhir bab. Pratinjau menunjukkan tampilan persis seperti yang dibaca pembaca.",
+          "Novel mencapai 20 bab terbit? Kamu ditawari membuka lisensi fanfic dan mengatur pembagian pendapatannya; pembuat fanfic bisa menawar balik kalau keberatan dengan rate-nya.",
+        ],
+      },
+      {
+        id: "hp",
+        title: "Menulis dari HP",
+        bullets: [
+          "Bar bawah: tombol Dialog, /, @, `, tebal, miring, undo, redo, Terbitkan — semua perintah bisa diketuk.",
+          "Koma untuk dialog dan @ untuk tokoh ada di halaman pertama keyboard; tidak perlu berburu simbol.",
+          "Mode fokus menyembunyikan bar dan rel ikon; Esc atau ketuk lagi untuk keluar.",
+        ],
+      },
+      {
+        id: "desktop",
+        title: "Bonus desktop (opsional)",
+        rows: [
+          { keys: "Ctrl/⌘ + B / I / U", text: "Tebal · miring · garis bawah" },
+          { keys: "Ctrl/⌘ + S", text: "Simpan sekarang" },
+          { keys: "Ctrl/⌘ + Shift + F", text: "Mode fokus" },
+          { keys: "Alt + ↑ / ↓", text: "Pindah paragraf" },
+          { keys: "Ctrl/⌘ + D", text: "Duplikat paragraf" },
+          { keys: "Ctrl/⌘ + / atau ?", text: "Buka halaman panduan ini" },
+          { keys: "Esc", text: "Tutup menu/panel, keluar mode fokus" },
+        ],
+      },
+    ],
+  },
+  en: {
+    title: "Novelovia Guide",
+    subtitle:
+      "Writing in the Studio: symbol commands, one-key dialogue, the story bible, and publishing chapters. Everything is tappable on a phone — no Ctrl key needed.",
+    sections: [
+      {
+        id: "mulai",
+        title: "Getting started",
+        bullets: [
+          "Open Studio from the sidebar — it goes straight to your last novel/chapter editor. No novel yet? Create your first one there.",
+          "Chapter titles use plain columns: [label] [number] - [title]. The label is free: Bab, Ch, Chapter, Episode, Part, Prologue… The number fills itself in; a title is required to publish.",
+          "Writing autosaves — the status shows in the editor top bar. Per-chapter word targets live in Chapter Settings.",
+          "The editor sidebar (logo / chapter list) holds chapters, drafts, the + Add menu, Story Bible, novel settings, earnings, and contracts.",
+        ],
+      },
+      {
+        id: "simbol",
+        title: "Symbol commands",
+        intro:
+          "Type the symbol and a menu opens; filter as you type, choose with arrows + Enter or tap. Typed one by accident? Esc or space cancels and it stays plain text.",
+        rows: [
+          { keys: ",", text: "Dialogue: a comma at paragraph start (no letter before it) opens dialogue-tag choices. Or tap the Dialogue button in the phone bottom bar / desktop rail." },
+          { keys: "/", text: "Every command menu: format, save, publish, preview, focus, target, new chapter, Story Bible, settings…" },
+          { keys: "@", text: "Mention a character / setting / lore from the Story Bible; the name is inserted and linked to its entry." },
+          { keys: "`", text: "Format the last word or selection: bold, italic, underline, strikethrough." },
+          { keys: "~", text: "Dialogue & expression (handy on desktop): dialogue template, dialogue tags, em dash —, ellipsis …, scene break, ornament ❦." },
+          { keys: ',"', text: "After closing dialogue, tag suggestions appear: asked, whispered, shouted…" },
+        ],
+      },
+      {
+        id: "dialog",
+        title: "Dialogue with one comma",
+        intro:
+          "Dialogue is the most-used helper, so its trigger is the comma — on the first page of phone keyboards, no hunting for ~.",
+        bullets: [
+          "At paragraph start type just a comma: , then pick a tag (said, asked, answered, greeted, exclaimed, shouted, whispered, murmured, snapped, retorted, screamed, wailed, begged, threatened, mocked, grumbled, sobbed, and 57 tags in all — type to filter).",
+          "The format is inserted ready-made: \",\" shouted with the caret inside the quotes. You just type the dialogue, then the character's name (or mention them with @).",
+          "Already wrote the dialogue? Close with ,\" and tag suggestions appear. A comma after the closing quote works too: \"Go away\", then pick a tag — your comma moves inside the quote, never duplicated.",
+          "A comma after a letter is ordinary punctuation and never triggers: \"She left, then…\" is safe.",
+          "Esc or space cancels — the comma stays plain punctuation.",
+        ],
+      },
+      {
+        id: "dunia-cerita",
+        title: "Story Bible (@)",
+        bullets: [
+          "Keep characters, settings, lore, items, and factions per novel in the Story Bible panel or the editor sidebar's + Add menu.",
+          "Type @ in the editor, pick an entry, Enter — the name is inserted and linked; hover it to see its summary.",
+          "@NewName offers to create the entry right from the editor.",
+          "Contracted editors and translators can read your novel's Story Bible to stay consistent.",
+        ],
+      },
+      {
+        id: "markdown",
+        title: "Quick format while typing",
+        rows: [
+          { keys: "# / ##", text: "Heading" },
+          { keys: ">", text: "Quote" },
+          { keys: "***", text: "Scene break" },
+          { keys: "**bold**", text: "Bold" },
+          { keys: "*italic*", text: "Italic" },
+          { keys: "__underline__", text: "Underline" },
+          { keys: "~~strike~~", text: "Strikethrough" },
+          { keys: "( [ { \" '", text: "Brackets and quotes auto-close; select text then type a bracket to wrap it" },
+        ],
+      },
+      {
+        id: "mesin-tik",
+        title: "Typewriter mode is always on",
+        bullets: [
+          "The line you are writing is kept at the center of the screen, gliding smoothly with your caret. There is no off switch — that is how the Studio works.",
+          "Want to read above? Scroll manually (wheel, touch, scrollbar, PageUp) or move the caret into earlier text — centering pauses so you can read freely.",
+          "Start typing again, return to the writing position (end of chapter), or press End — centering resumes automatically.",
+        ],
+      },
+      {
+        id: "terbit",
+        title: "Publishing chapters",
+        bullets: [
+          "Tap Publish: choose Free or Locked. If locked, you set the unlock price in coins (1–1,000).",
+          "Schedule publishing in Chapter Settings — a scheduled chapter stays hidden from readers until its time, then appears on its own.",
+          "Author notes show at the chapter's end. Preview shows exactly what readers see.",
+          "Reached 20 published chapters? You are offered fanfic licensing with your own revenue split; fanfic creators can counter-offer if they disagree with your rate.",
+        ],
+      },
+      {
+        id: "hp",
+        title: "Writing from a phone",
+        bullets: [
+          "Bottom bar: Dialogue button, /, @, `, bold, italic, undo, redo, Publish — every command is tappable.",
+          "Comma for dialogue and @ for characters sit on the keyboard's first page; no symbol hunting.",
+          "Focus mode hides the bars and rail; Esc or tap again to leave.",
+        ],
+      },
+      {
+        id: "desktop",
+        title: "Desktop bonus (optional)",
+        rows: [
+          { keys: "Ctrl/⌘ + B / I / U", text: "Bold · italic · underline" },
+          { keys: "Ctrl/⌘ + S", text: "Save now" },
+          { keys: "Ctrl/⌘ + Shift + F", text: "Focus mode" },
+          { keys: "Alt + ↑ / ↓", text: "Move paragraph" },
+          { keys: "Ctrl/⌘ + D", text: "Duplicate paragraph" },
+          { keys: "Ctrl/⌘ + / or ?", text: "Open this guide" },
+          { keys: "Esc", text: "Close menu/panel, leave focus mode" },
+        ],
+      },
+    ],
+  },
+};
+
+export function DocsClient() {
+  const { lang } = useI18n();
+  const content = CONTENT[lang === "en" ? "en" : "id"];
+  return (
+    <div className="mx-auto w-full max-w-3xl px-4 py-10 sm:px-6 sm:py-14">
+      <h1 className="font-display text-3xl font-extrabold tracking-tight text-navy dark:text-white sm:text-4xl">
+        {content.title}
+      </h1>
+      <p className="mt-3 text-base font-medium leading-relaxed text-ink/70 dark:text-white/70">
+        {content.subtitle}
+      </p>
+
+      <nav aria-label={content.title} className="mt-8 flex flex-wrap gap-2">
+        {content.sections.map((section) => (
+          <a
+            key={section.id}
+            href={`#${section.id}`}
+            className="inline-flex min-h-[40px] items-center rounded-full border border-ice-deep/20 px-4 text-sm font-bold text-ice-deep transition hover:border-ice hover:bg-ice-soft active:scale-[0.98] dark:border-white/15 dark:text-ice-bright dark:hover:bg-ice/10"
+          >
+            {section.title}
+          </a>
+        ))}
+      </nav>
+
+      {content.sections.map((section) => (
+        <section key={section.id} id={section.id} className="mt-12 scroll-mt-24">
+          <h2 className="font-display text-2xl font-extrabold tracking-tight text-navy dark:text-white">
+            {section.title}
+          </h2>
+          {section.intro && (
+            <p className="mt-2 leading-relaxed text-ink/75 dark:text-white/75">
+              {section.intro}
+            </p>
+          )}
+          {section.bullets && (
+            <ul className="mt-4 space-y-2.5">
+              {section.bullets.map((bullet) => (
+                <li
+                  key={bullet}
+                  className="flex gap-3 leading-relaxed text-ink/85 dark:text-white/85"
+                >
+                  <span aria-hidden="true" className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-ice" />
+                  <span>{bullet}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {section.rows && (
+            <dl className="mt-4 overflow-hidden rounded-2xl ring-1 ring-ice-deep/15 dark:ring-white/10">
+              {section.rows.map((row) => (
+                <div
+                  key={row.keys}
+                  className="flex items-center gap-4 px-4 py-3 odd:bg-ice-soft/50 dark:odd:bg-white/5"
+                >
+                  <dt className="w-36 shrink-0 max-sm:w-24">
+                    <kbd className="inline-block rounded-md bg-ice-soft px-2 py-1 font-mono text-sm font-extrabold text-ice-deep ring-1 ring-ice-deep/20 dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/30">
+                      {row.keys}
+                    </kbd>
+                  </dt>
+                  <dd className="min-w-0 flex-1 text-sm font-medium leading-relaxed text-ink/85 dark:text-white/85">
+                    {row.text}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </section>
+      ))}
+
+      <p className="mt-14 rounded-2xl bg-ice-soft/60 px-5 py-4 font-semibold text-ice-deep dark:bg-ice/10 dark:text-ice-bright">
+        {lang === "en" ? (
+          <>
+            Ready? Open the <Link href="/studio" className="underline underline-offset-4">Studio</Link> and
+            type a comma at a new paragraph.
+          </>
+        ) : (
+          <>
+            Siap? Buka <Link href="/studio" className="underline underline-offset-4">Studio</Link> dan ketik
+            koma di paragraf baru.
+          </>
+        )}
+      </p>
+    </div>
+  );
+}

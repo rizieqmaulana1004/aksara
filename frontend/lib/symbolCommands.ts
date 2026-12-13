@@ -4,7 +4,7 @@
 // phone writers have no Ctrl key.
 //
 //   /   command menu — every editor action (format, save, publish,
-//       preview, focus, typewriter, target, new chapter, bible,
+//       preview, focus, target, new chapter, bible,
 //       settings, help, undo/redo, paragraph moves, inserts)
 //   @   story-bible mention (existing)
 //   `   inline format menu — tebal/miring/garis bawah/coret applied
@@ -145,7 +145,6 @@ export const SLASH_COMMANDS: readonly SymbolCommand[] = [
   { id: "faction", aliases: ["faksi", "faction"], labelKey: "wrBibleKindFaction", group: "bible" },
   { id: "bible", aliases: ["dunia-cerita", "bible", "dunia"], labelKey: "wrBible", group: "bible" },
   { id: "focus", aliases: ["fokus", "focus"], labelKey: "wrFocus", group: "app", descKey: "wrFocusDesc" },
-  { id: "typewriter", aliases: ["mesin-tik", "typewriter"], labelKey: "wrTypewriter", group: "app", descKey: "wrTypewriterDesc" },
   { id: "undo", aliases: ["urungkan", "undo"], labelKey: "wrUndo", group: "app" },
   { id: "redo", aliases: ["ulangi", "redo"], labelKey: "wrRedo", group: "app" },
   { id: "duplicate", aliases: ["duplikat", "duplicate"], labelKey: "wrDuplicateParagraph", group: "app" },

@@ -73,6 +73,13 @@ const ICONS = {
   studio: (
     <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />
   ),
+  guide: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9.5 9.5a2.5 2.5 0 1 1 3.4 2.3c-.6.3-.9.8-.9 1.7" />
+      <path d="M12 17h.01" />
+    </>
+  ),
   logout: <path d="M9 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3M16 17l5-5-5-5M21 12H9" />,
   checkIn: (
     <>
@@ -137,6 +144,12 @@ function useNavItems(): NavItem[] {
       label: t.navStudio,
       icon: ICONS.studio,
       active: pathname.startsWith("/studio"),
+    },
+    {
+      href: "/panduan",
+      label: t.navGuide,
+      icon: ICONS.guide,
+      active: pathname.startsWith("/panduan"),
     },
     // Admin panel entry — only for admin/super_admin (API enforces too).
     ...(isAdminRole(user?.role)
@@ -223,6 +236,7 @@ function SlimFooter() {
     { href: "/library", label: t.navLibrary },
     { href: "/marketplace", label: t.navMarketplace },
     { href: "/contracts", label: t.navContracts },
+    { href: "/panduan", label: t.navGuide },
   ];
   return (
     <footer className="mt-20 border-t border-ice-deep/15 dark:border-white/10">

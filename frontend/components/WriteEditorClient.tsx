@@ -43,10 +43,17 @@ import { autoPairDecision } from "@/lib/autoPair";
 import { createEditorHistory } from "@/lib/editorHistory";
 import { isMenuNavKey, nextMenuIndex } from "@/lib/menuNav";
 import {
+  isManualScrollUp,
+  isWritingPosition,
+  nextTypewriterPaused,
+  type TypewriterPauseEvent,
+} from "@/lib/typewriterPause";
+import {
   detectDialogueContext,
   dialogueTags,
   filterDialogueTags,
   planDialogueTagInsert,
+  quoteCommaInsertText,
   tagInsertText,
   type DialogueStage,
 } from "@/lib/dialogueTags";
@@ -218,7 +225,6 @@ const ICON = {
   redo: <path d="m15 14 5-5-5-5M20 9h-9a7 7 0 0 0 0 14h3" />,
   bible: <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4a1 1 0 0 0-1-1H6.5A2.5 2.5 0 0 0 4 5.5zM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5" />,
   focus: <path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3" />,
-  typewriter: <path d="M4 5h16M4 9h16M8 13h8M12 17v4M9 21h6" />,
   close: <path d="M6 6l12 12M18 6L6 18" />,
   list: <path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" />,
   plus: <path d="M12 5v14M5 12h14" />,
@@ -259,14 +265,12 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [rightPanel, setRightPanel] = useState<RightPanel>(null);
   const [focusMode, setFocusMode] = useState(false);
-  const [typewriter, setTypewriter] = useState(false);
   const [smartQuotes, setSmartQuotes] = useState(false);
   const [preview, setPreview] = useState<{
     body: string;
     heading: string;
     authorNote: string;
   } | null>(null);
-  const [helpOpen, setHelpOpen] = useState(false);
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [dialogueMenu, setDialogueMenu] = useState<{
     stage: DialogueStage;
@@ -308,6 +312,12 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
 
   const editorRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLElement>(null);
+  // Always-on typewriter centering, smart-paused during manual
+  // review (lib/typewriterPause.ts). No toggle UI.
+  const typewriterPausedRef = useRef(false);
+  const lastScrollTopRef = useRef(0);
+  const programmaticScrollAtRef = useRef(0);
+  const touchStartYRef = useRef<number | null>(null);
   const menuListRef = useRef<HTMLDivElement>(null);
   const dialogueListRef = useRef<HTMLDivElement>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
@@ -553,13 +563,13 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     void load();
   }, [user, slug, chapterParam, load]);
 
-  // Editor preferences (typewriter / smart quotes).
+  // Editor preferences (smart quotes). Typewriter centering is
+  // always on (Maulana) — no toggle anywhere.
   useEffect(() => {
     try {
       const raw = localStorage.getItem(PREFS_KEY);
       if (raw) {
-        const prefs = JSON.parse(raw) as { typewriter?: boolean; smartQuotes?: boolean };
-        setTypewriter(Boolean(prefs.typewriter));
+        const prefs = JSON.parse(raw) as { smartQuotes?: boolean };
         setSmartQuotes(Boolean(prefs.smartQuotes));
       }
     } catch {
@@ -574,7 +584,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     }
   }, []);
 
-  const savePrefs = useCallback((next: { typewriter: boolean; smartQuotes: boolean }) => {
+  const savePrefs = useCallback((next: { smartQuotes: boolean }) => {
     try {
       localStorage.setItem(PREFS_KEY, JSON.stringify(next));
     } catch {
@@ -1546,12 +1556,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         case "focus":
           setFocusMode(true);
           break;
-        case "typewriter": {
-          const next = !typewriter;
-          setTypewriter(next);
-          savePrefs({ typewriter: next, smartQuotes });
-          break;
-        }
         case "preview":
           openPreview();
           break;
@@ -1577,7 +1581,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           moveBlock(1);
           break;
         case "help":
-          setHelpOpen(true);
+          router.push("/panduan");
           break;
       }
       markDirty();
@@ -1604,7 +1608,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       savePrefs,
       setBlockKind,
       smartQuotes,
-      typewriter,
     ],
   );
 
@@ -1873,20 +1876,89 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       const sel = window.getSelection();
       const range = document.createRange();
       range.setStart(node, Math.min(replaceStart, node.length));
-      range.setEnd(node, Math.min(replaceStart + dialogueMenu.query.length, node.length));
-      sel?.removeAllRanges();
-      sel?.addRange(range);
-      document.execCommand(
-        "insertText",
-        false,
-        tagInsertText(value, hadSpace),
-      );
+      if (stage === "comma") {
+        // Comma trigger: replace ",query" with the ready-made
+        // `"," {tag} ` format, caret inside the quotes so the
+        // author just types the dialogue (name via @ if wanted).
+        range.setEnd(
+          node,
+          Math.min(replaceStart + 1 + dialogueMenu.query.length, node.length),
+        );
+        sel?.removeAllRanges();
+        sel?.addRange(range);
+        const plan = planDialogueTagInsert("", value, smartQuotes);
+        document.execCommand("insertText", false, plan.text);
+        const caret = window.getSelection();
+        const caretBack = plan.text.length - plan.caretOffset;
+        if (
+          caret?.anchorNode?.nodeType === 3 &&
+          caret.anchorOffset >= caretBack
+        ) {
+          caret.collapse(caret.anchorNode, caret.anchorOffset - caretBack);
+        }
+      } else if (stage === "quoteComma") {
+        // Author typed the comma after the closing quote
+        // ("Pergi sana",): rewrite `",` (+ spaces/query) into
+        // `," {tag} ` — just the tag is added, their comma moves
+        // inside the quote, no duplicated `,"`.
+        const quoteChar = (node.textContent ?? "")[replaceStart] ?? '"';
+        range.setEnd(
+          node,
+          Math.min(
+            replaceStart + 2 + dialogueMenu.query.length +
+              ((node.textContent ?? "")
+                .slice(replaceStart + 2)
+                .match(/^\s*/)?.[0].length ?? 0),
+            node.length,
+          ),
+        );
+        sel?.removeAllRanges();
+        sel?.addRange(range);
+        document.execCommand(
+          "insertText",
+          false,
+          quoteCommaInsertText(quoteChar, value),
+        );
+      } else {
+        range.setEnd(node, Math.min(replaceStart + dialogueMenu.query.length, node.length));
+        sel?.removeAllRanges();
+        sel?.addRange(range);
+        document.execCommand(
+          "insertText",
+          false,
+          tagInsertText(value, hadSpace),
+        );
+      }
       setDialogueMenu(null);
       markDirty();
-      void stage;
     },
-    [dialogueMenu, markDirty],
+    [dialogueMenu, markDirty, smartQuotes],
   );
+
+  // Dialog button (mobile bar + desktop rail): type the comma
+  // trigger for the author — with a leading space when the caret
+  // sits right after a word — then let detection open the tag menu.
+  const openDialogueHelper = useCallback(() => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    editor.focus();
+    const sel = window.getSelection();
+    const inEditor = sel?.anchorNode && editor.contains(sel.anchorNode);
+    if (!inEditor) {
+      const saved = savedRangeRef.current;
+      if (saved && editor.contains(saved.startContainer)) {
+        sel?.removeAllRanges();
+        sel?.addRange(saved.cloneRange());
+      }
+    }
+    const node = window.getSelection()?.anchorNode;
+    const offset = window.getSelection()?.anchorOffset ?? 0;
+    const before =
+      node?.nodeType === 3 ? (node.textContent ?? "").slice(0, offset) : "";
+    const needsSpace = before.length > 0 && !/\s$/.test(before);
+    insertTextAtCaret(needsSpace ? " ," : ",");
+    window.setTimeout(detectDialogue, 0);
+  }, [detectDialogue, insertTextAtCaret]);
 
   // Auto-pair (brackets/quotes) shared by keydown (desktop) and
   // beforeinput (mobile virtual keyboards, where keydown reports
@@ -2019,11 +2091,35 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     [caretOffsetInBlock, currentBlock, handleAutoPair, insertDivider, markDirty, placeCaret],
   );
 
-  // Keep the caret on screen while typing/arrowing: contentEditable
-  // inside its own scroll container does not reliably auto-scroll,
-  // especially at the bottom edge (Maulana: "gak bisa scroll
-  // otomatis pake keyboard").
-  const ensureCaretVisible = useCallback((margin = 96) => {
+  const setTypewriterPause = useCallback((event: TypewriterPauseEvent) => {
+    typewriterPausedRef.current = nextTypewriterPaused(
+      typewriterPausedRef.current,
+      event,
+    );
+  }, []);
+
+  const caretAtWritingPosition = useCallback((): boolean => {
+    const editor = editorRef.current;
+    const block = currentBlock();
+    if (!editor || !block) return false;
+    const blocks = Array.from(editor.children);
+    return isWritingPosition(
+      blocks.indexOf(block),
+      blocks.length,
+      caretOffsetInBlock(block),
+      (block.textContent ?? "").length,
+    );
+  }, [caretOffsetInBlock, currentBlock]);
+
+  // Typewriter centering is ALWAYS on (Maulana: "itu mah wajib
+  // kali") — no toggle, icon, or command. The active caret LINE
+  // (not the whole paragraph) is kept at the vertical center of
+  // the writing area with a smooth scroll; a small deadzone keeps
+  // same-line typing from jittering. Smart pause: manual scroll
+  // up / caret into earlier text pauses it for review; typing,
+  // returning to the writing position, or End resumes it.
+  const centerCaretLine = useCallback(() => {
+    if (typewriterPausedRef.current) return;
     const editor = editorRef.current;
     const scroller = scrollRef.current;
     const sel = window.getSelection();
@@ -2037,10 +2133,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       rect = sel.anchorNode.parentElement.getBoundingClientRect();
     }
     const view = scroller.getBoundingClientRect();
-    if (rect.bottom > view.bottom - margin) {
-      scroller.scrollBy({ top: rect.bottom - (view.bottom - margin) });
-    } else if (rect.top < view.top + margin) {
-      scroller.scrollBy({ top: rect.top - (view.top + margin) });
+    const delta = rect.top + rect.height / 2 - (view.top + view.height / 2);
+    if (Math.abs(delta) > 18) {
+      programmaticScrollAtRef.current = Date.now();
+      scroller.scrollBy({ top: delta, behavior: "smooth" });
     }
   }, []);
 
@@ -2077,37 +2173,31 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       }
       detectMenu();
       detectDialogue();
-      ensureCaretVisible();
+      // Typing new text resumes centering after a review pause.
+      if (
+        native.inputType === "insertText" ||
+        native.inputType === "insertParagraph" ||
+        native.inputType === "insertFromPaste"
+      ) {
+        setTypewriterPause("type");
+      }
+      centerCaretLine();
       setIsEmpty((editorRef.current?.textContent ?? "").trim().length === 0);
       markDirty();
-      if (typewriter) {
-        const block = currentBlock();
-        const scroller = scrollRef.current;
-        if (block && scroller) {
-          const blockRect = block.getBoundingClientRect();
-          const scrollerRect = scroller.getBoundingClientRect();
-          const delta =
-            blockRect.top + blockRect.height / 2 -
-            (scrollerRect.top + scrollerRect.height / 2);
-          if (Math.abs(delta) > 90) {
-            scroller.scrollBy({ top: delta, behavior: "auto" });
-          }
-        }
-      }
     },
     [
       applyInlineAutoformat,
       applySmartQuotes,
       caretOffsetInBlock,
+      centerCaretLine,
       convertBlock,
       currentBlock,
       detectDialogue,
       detectMenu,
-      ensureCaretVisible,
       insertDivider,
       markDirty,
       placeCaret,
-      typewriter,
+      setTypewriterPause,
     ],
   );
 
@@ -2144,6 +2234,21 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         }
       }
 
+      if (dialogueMenu) {
+        // Esc always cancels (comma stays literal), even when the
+        // typed filter matches no tag.
+        if (e.key === "Escape") {
+          e.preventDefault();
+          const sel = window.getSelection();
+          if (sel?.anchorNode?.nodeType === 3) {
+            dialogueDismissedRef.current = (
+              sel.anchorNode.textContent ?? ""
+            ).slice(0, sel.anchorOffset);
+          }
+          setDialogueMenu(null);
+          return;
+        }
+      }
       if (dialogueMenu && dialogueOptions.length > 0) {
         if (isMenuNavKey(e.key)) {
           e.preventDefault();
@@ -2165,23 +2270,14 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           );
           return;
         }
-        if (e.key === "Escape") {
-          e.preventDefault();
-          const sel = window.getSelection();
-          if (sel?.anchorNode?.nodeType === 3) {
-            dialogueDismissedRef.current = (
-              sel.anchorNode.textContent ?? ""
-            ).slice(0, sel.anchorOffset);
-          }
-          setDialogueMenu(null);
-          return;
-        }
       }
 
       if (e.key === "PageDown" || e.key === "PageUp") {
         const scroller = scrollRef.current;
         if (scroller) {
           e.preventDefault();
+          if (e.key === "PageUp") setTypewriterPause("manualScrollUp");
+          programmaticScrollAtRef.current = Date.now();
           scroller.scrollBy({
             top:
               (e.key === "PageDown" ? 1 : -1) *
@@ -2318,20 +2414,30 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       handleAutoPair,
       placeCaret,
       selectMention,
+      setTypewriterPause,
     ],
   );
 
   const onEditorKeyUp = useCallback(
     (e: ReactKeyboardEvent<HTMLDivElement>) => {
-      if (
-        ["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Home", "End"].includes(
-          e.key,
-        )
-      ) {
-        ensureCaretVisible();
+      if (e.key === "ArrowUp" || e.key === "ArrowLeft" || e.key === "Home") {
+        // Caret into earlier text: pause, let them read/edit above.
+        setTypewriterPause("caretEarlier");
+        return;
+      }
+      if (e.key === "End") {
+        setTypewriterPause("pressEnd");
+        centerCaretLine();
+        return;
+      }
+      if (e.key === "ArrowDown" || e.key === "ArrowRight") {
+        if (caretAtWritingPosition()) {
+          setTypewriterPause("caretAtWritingPosition");
+        }
+        centerCaretLine();
       }
     },
-    [ensureCaretVisible],
+    [caretAtWritingPosition, centerCaretLine, setTypewriterPause],
   );
 
   const onEditorPaste = useCallback(
@@ -2426,19 +2532,18 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       }
       if ((e.ctrlKey || e.metaKey) && e.key === "/") {
         e.preventDefault();
-        setHelpOpen(true);
+        router.push("/panduan");
         return;
       }
       if (e.key === "?" && !inField) {
         e.preventDefault();
-        setHelpOpen(true);
+        router.push("/panduan");
         return;
       }
       if (e.key === "Escape") {
         if (menu) setMenu(null);
         else if (tokenPopover) setTokenPopover(null);
         else if (preview) setPreview(null);
-        else if (helpOpen) setHelpOpen(false);
         else if (rightPanel) setRightPanel(null);
         else if (sidebarOpen) setSidebarOpen(false);
         else if (focusMode) setFocusMode(false);
@@ -2446,7 +2551,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     }
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [focusMode, helpOpen, menu, preview, rightPanel, saveNow, sidebarOpen, tokenPopover]);
+  }, [focusMode, menu, preview, rightPanel, router, saveNow, sidebarOpen, tokenPopover]);
 
   // Click outside closes menu/popover.
   useEffect(() => {
@@ -2642,40 +2747,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     "mt-1.5 min-h-[44px] w-full rounded-xl border border-ice-deep/25 bg-white px-3.5 py-2.5 text-base text-ink outline-none transition placeholder:text-ink/40 focus:border-ice focus:ring-4 focus:ring-ice/20 dark:border-white/15 dark:bg-graphite dark:text-white dark:placeholder:text-white/40";
   const labelClass = "block text-sm font-bold tracking-wide text-navy dark:text-white";
 
-  // Help is symbol/tap first (Maulana: phone writers have no Ctrl);
-  // Ctrl combos are listed last as an optional desktop bonus.
-  const helpSections: { title: string; rows: [string, string][] }[] = [
-    {
-      title: t.wrHelpSymbols,
-      rows: [
-        ["/", t.wrSymbolSlashDesc],
-        ["@", t.wrMentionDesc],
-        ["`", t.wrSymbolFormatDesc],
-        ["~", t.wrSymbolTildeDesc],
-        [',"', t.wrSymbolDialogueDesc],
-      ],
-    },
-    {
-      title: t.wrHelpTap,
-      rows: [["☰  B  I  ↩  ✓", t.wrTapDesc]],
-    },
-    {
-      title: t.wrHelpMarkdown,
-      rows: [["#  >  ***  **  *  __  ~~", t.wrMarkdownDesc]],
-    },
-    {
-      title: t.wrHelpDesktopBonus,
-      rows: [
-        ["Ctrl/⌘ + B / I / U", `${t.wrBold} · ${t.wrItalic} · ${t.wrUnderline}`],
-        ["Ctrl/⌘ + S", t.wrSaveNow],
-        ["Ctrl/⌘ + Shift + F", t.wrFocus],
-        ["Alt + ↑ / ↓", t.wrMoveParagraph],
-        ["Ctrl/⌘ + D", t.wrDuplicateParagraph],
-        ["Esc", t.wrEscDesc],
-      ],
-    },
-  ];
-
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-white text-ink dark:bg-graphite dark:text-white">
       {/* Slim top bar */}
@@ -2835,31 +2906,14 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               marks.kind === "center",
             )}
             {railDivider}
+            {railButton(`${t.wrDialogButton} (, di awal)`, <span aria-hidden="true" className="font-reader text-lg font-extrabold">❝</span>, openDialogueHelper, dialogueMenu !== null)}
+            {railDivider}
             {railButton(`${t.wrUndo} (/urungkan)`, <RailIcon path={ICON.undo} />, () => exec("undo"), historyState.canUndo)}
             {railButton(`${t.wrRedo} (/ulangi)`, <RailIcon path={ICON.redo} />, () => exec("redo"), historyState.canRedo)}
             <span aria-hidden="true" className="min-h-2 flex-1 max-sm:hidden" />
             {railButton(t.wrBible, <RailIcon path={ICON.bible} />, () => setRightPanel("bible"), rightPanel === "bible")}
-            {railButton(`${t.wrTypewriter} (/mesin-tik)`, <RailIcon path={ICON.typewriter} />, () => {
-              const next = !typewriter;
-              setTypewriter(next);
-              savePrefs({ typewriter: next, smartQuotes });
-              if (next) {
-                // Immediate feedback: center the current paragraph now.
-                restoreSelection();
-                const block = currentBlock();
-                const scroller = scrollRef.current;
-                if (block && scroller) {
-                  const delta =
-                    block.getBoundingClientRect().top +
-                    block.getBoundingClientRect().height / 2 -
-                    (scroller.getBoundingClientRect().top +
-                      scroller.getBoundingClientRect().height / 2);
-                  scroller.scrollBy({ top: delta, behavior: "smooth" });
-                }
-              }
-            }, typewriter)}
             {railButton(`${t.wrFocus} (/fokus)`, <RailIcon path={ICON.focus} />, () => setFocusMode(true))}
-            {railButton(`${t.wrShortcuts} (/bantuan)`, <span className="font-extrabold">?</span>, () => setHelpOpen(true))}
+            {railButton(`${t.wrShortcuts} (/bantuan)`, <span className="font-extrabold">?</span>, () => router.push("/panduan"))}
           </nav>
         )}
 
@@ -2870,12 +2924,25 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             aria-label={t.wrMobileBarLabel}
             className="fixed inset-x-0 bottom-0 z-30 flex items-stretch gap-1 border-t border-ice-deep/15 bg-white/95 px-2 pt-1.5 backdrop-blur [padding-bottom:calc(0.375rem+env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-graphite/95 sm:hidden"
           >
+            {/* Dialog is the most-used helper and ~ is buried in
+                phone keyboards — prominent tap button instead
+                (Maulana). Typing , at paragraph start works too. */}
+            <button
+              type="button"
+              aria-label={`${t.wrDialogButton} — ${t.wrSymbolCommaDesc}`}
+              title={`${t.wrDialogButton} — ${t.wrSymbolCommaDesc}`}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={openDialogueHelper}
+              className="flex min-h-[48px] flex-1 items-center justify-center gap-1 rounded-xl bg-ice px-2 text-sm font-extrabold text-navy-deeper shadow-accent transition active:scale-95"
+            >
+              <span aria-hidden="true" className="font-reader text-lg leading-none">❝</span>
+              {t.wrDialogButton}
+            </button>
             {(
               [
                 { char: "/" as const, label: t.wrSymbolSlashDesc },
                 { char: "@" as const, label: t.wrMentionDesc },
                 { char: "`" as const, label: t.wrSymbolFormatDesc },
-                { char: "~" as const, label: t.wrSymbolTildeDesc },
               ]
             ).map((item) => (
               <button
@@ -2941,7 +3008,38 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         )}
 
         {/* Writing column */}
-        <main ref={scrollRef} className="min-w-0 flex-1 overflow-y-auto sm:pr-14">
+        <main
+          ref={scrollRef}
+          className="min-w-0 flex-1 overflow-y-auto sm:pr-14"
+          onWheel={(e) => {
+            if (e.deltaY < 0) setTypewriterPause("manualScrollUp");
+          }}
+          onTouchStart={(e) => {
+            touchStartYRef.current = e.touches[0]?.clientY ?? null;
+          }}
+          onTouchMove={(e) => {
+            const startY = touchStartYRef.current;
+            const y = e.touches[0]?.clientY;
+            // Finger dragging down = scrolling up to review.
+            if (startY !== null && y !== undefined && y - startY > 24) {
+              setTypewriterPause("manualScrollUp");
+            }
+          }}
+          onScroll={(e) => {
+            const top = e.currentTarget.scrollTop;
+            if (
+              isManualScrollUp(
+                top,
+                lastScrollTopRef.current,
+                Date.now(),
+                programmaticScrollAtRef.current,
+              )
+            ) {
+              setTypewriterPause("manualScrollUp");
+            }
+            lastScrollTopRef.current = top;
+          }}
+        >
           <div className="mx-auto w-full max-w-[720px] px-5 pb-[45vh] pt-8 max-sm:pb-[50vh] sm:px-8 sm:pt-12">
             {/* Chapter naming: [label] [number] - [title] */}
             <div
@@ -3102,6 +3200,16 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               onClick={(e) => {
                 const token = (e.target as HTMLElement).closest<HTMLElement>(".nv-bible-token");
                 if (token) openTokenPopover(token);
+                // Clicking into earlier text pauses centering for
+                // review; clicking back to the writing position
+                // (end of chapter) resumes it.
+                window.setTimeout(() => {
+                  if (caretAtWritingPosition()) {
+                    setTypewriterPause("caretAtWritingPosition");
+                  } else {
+                    setTypewriterPause("caretEarlier");
+                  }
+                }, 0);
               }}
               onMouseOver={(e) => {
                 const token = (e.target as HTMLElement).closest<HTMLElement>(".nv-bible-token");
@@ -3560,20 +3668,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               <div className="space-y-2 border-t border-ice-deep/10 pt-5 dark:border-white/10">
                 <label className="flex min-h-[48px] cursor-pointer items-center justify-between gap-3 rounded-xl border border-ice-deep/15 px-4 dark:border-white/10">
                   <span className="text-sm font-bold text-navy dark:text-white">
-                    {t.wrTypewriter}
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={typewriter}
-                    onChange={(e) => {
-                      setTypewriter(e.target.checked);
-                      savePrefs({ typewriter: e.target.checked, smartQuotes });
-                    }}
-                    className="h-5 w-5 accent-[#0369a1]"
-                  />
-                </label>
-                <label className="flex min-h-[48px] cursor-pointer items-center justify-between gap-3 rounded-xl border border-ice-deep/15 px-4 dark:border-white/10">
-                  <span className="text-sm font-bold text-navy dark:text-white">
                     {t.wrSmartQuotes}
                   </span>
                   <input
@@ -3581,7 +3675,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                     checked={smartQuotes}
                     onChange={(e) => {
                       setSmartQuotes(e.target.checked);
-                      savePrefs({ typewriter, smartQuotes: e.target.checked });
+                      savePrefs({ smartQuotes: e.target.checked });
                     }}
                     className="h-5 w-5 accent-[#0369a1]"
                   />
@@ -3946,7 +4040,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         </div>
       )}
 
-      {/* Dialogue tag suggestions (," / ." ) */}
+      {/* Dialogue tag suggestions (, at start / ," / ." ) */}
       {dialogueMenu && dialogueOptions.length > 0 && !menu && (
         <div
           ref={dialogueListRef}
@@ -3977,7 +4071,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   : "text-ink/85 dark:text-white/85"
               }`}
             >
-              {option}
+              {dialogueMenu.stage === "comma" ? `," ${option}` : option}
             </button>
           ))}
         </div>
@@ -4084,92 +4178,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         </div>
       )}
 
-      {/* Shortcuts help modal */}
-      {helpOpen && (
-        <div
-          className="aks-fade-in fixed inset-0 z-[70] flex items-end justify-center bg-navy-deeper/50 backdrop-blur-sm sm:items-center sm:p-6"
-          role="dialog"
-          aria-modal="true"
-          aria-label={t.wrHelpTitle}
-          onClick={() => setHelpOpen(false)}
-        >
-          <div
-            className="aks-modal-panel max-h-[85dvh] w-full overflow-y-auto rounded-t-3xl bg-white p-6 shadow-lift dark:bg-graphite-surface sm:max-w-lg sm:rounded-3xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-3">
-              <h2 className="font-display text-xl font-extrabold text-navy dark:text-white">
-                {t.wrHelpTitle}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setHelpOpen(false)}
-                aria-label={t.close}
-                className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full text-ink/60 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/60 dark:hover:bg-white/10 dark:hover:text-ice-bright"
-              >
-                <RailIcon path={ICON.close} />
-              </button>
-            </div>
-            {helpSections.map((section) => (
-              <section key={section.title} className="mt-5">
-                <h3 className="px-1 text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
-                  {section.title}
-                </h3>
-                <dl className="mt-2 space-y-1">
-                  {section.rows.map(([keys, description]) => (
-                    <div
-                      key={keys}
-                      className="flex items-center justify-between gap-4 rounded-xl px-3 py-2 odd:bg-ice-soft/50 dark:odd:bg-white/5"
-                    >
-                      <dt className="shrink-0">
-                        <kbd className="rounded-md bg-ice-soft px-2 py-1 font-mono text-sm font-extrabold text-ice-deep ring-1 ring-ice-deep/20 dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/30">
-                          {keys}
-                        </kbd>
-                      </dt>
-                      <dd className="min-w-0 flex-1 text-right text-sm font-semibold text-ink/80 dark:text-white/80">
-                        {description}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-              </section>
-            ))}
-            <p className="mt-4 rounded-xl bg-ice-soft/60 px-3 py-2.5 text-sm font-semibold text-ice-deep dark:bg-ice/10 dark:text-ice-bright">
-              {t.wrHelpCancelHint}
-            </p>
-            <div className="mt-5 space-y-2 border-t border-ice-deep/10 pt-4 dark:border-white/10">
-              <label className="flex min-h-[48px] cursor-pointer items-center justify-between gap-3 rounded-xl border border-ice-deep/15 px-4 dark:border-white/10">
-                <span className="text-sm font-bold text-navy dark:text-white">
-                  {t.wrTypewriter}
-                </span>
-                <input
-                  type="checkbox"
-                  checked={typewriter}
-                  onChange={(e) => {
-                    setTypewriter(e.target.checked);
-                    savePrefs({ typewriter: e.target.checked, smartQuotes });
-                  }}
-                  className="h-5 w-5 accent-[#0369a1]"
-                />
-              </label>
-              <label className="flex min-h-[48px] cursor-pointer items-center justify-between gap-3 rounded-xl border border-ice-deep/15 px-4 dark:border-white/10">
-                <span className="text-sm font-bold text-navy dark:text-white">
-                  {t.wrSmartQuotes}
-                </span>
-                <input
-                  type="checkbox"
-                  checked={smartQuotes}
-                  onChange={(e) => {
-                    setSmartQuotes(e.target.checked);
-                    savePrefs({ typewriter, smartQuotes: e.target.checked });
-                  }}
-                  className="h-5 w-5 accent-[#0369a1]"
-                />
-              </label>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

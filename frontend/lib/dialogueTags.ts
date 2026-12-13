@@ -1,11 +1,24 @@
 // frontend/lib/dialogueTags.ts — dialogue-tag suggestions for the
-// writing editor. After a closing dialogue quote with comma/period
-// (," or ." — straight or smart quotes) the editor offers dialogue
-// tags (tanya, bisik, teriak… / asked, whispered…):
-// "Pergi sana," teriak Raka. No character-name suggestion follows —
+// writing editor. Two entry points (Maulana, 2026-12-13):
+//   1. Comma alone with no letter before it (paragraph start or
+//      after a space) — dialogue is the most-used helper but ~ is
+//      buried in phone keyboards, while , sits on the first page.
+//      Opens the tag menu; choosing a tag inserts the ready-made
+//      `"," {tag} ` format with the caret inside the quotes.
+//      Esc/space cancels and leaves the literal comma.
+//   2. After a closing dialogue quote with comma/period (," or ."
+//      — straight or smart quotes): "Pergi sana," teriak Raka.
+//   3. Comma typed AFTER the closing quote ("Pergi sana",) — same
+//      tag menu, but insertion is just the tag: the author's own
+//      comma moves inside the quote, no duplicated `,"`.
+// A comma right after a letter/word is ordinary punctuation and
+// never triggers. No character-name suggestion follows a tag —
 // the author calls a character themselves via @ mention if wanted.
 // Pure functions, unit tested in lib/dialogueTags.test.ts.
 
+// Most common first; the menu is filterable, so a generous list is
+// fine (Maulana asked whether the tags were complete — now 60 ID /
+// 57 EN natural novel dialogue verbs).
 export const DIALOGUE_TAGS_ID = [
   "kata",
   "tanya",
@@ -27,6 +40,46 @@ export const DIALOGUE_TAGS_ID = [
   "protes",
   "sindir",
   "bujuk",
+  "tukas",
+  "timpal",
+  "sambung",
+  "lanjut",
+  "imbuh",
+  "potong",
+  "sela",
+  "jerit",
+  "pekik",
+  "raung",
+  "ratap",
+  "rengek",
+  "rintih",
+  "mohon",
+  "perintah",
+  "larang",
+  "ancam",
+  "bantah",
+  "sangkal",
+  "tuduh",
+  "ejek",
+  "ledek",
+  "puji",
+  "canda",
+  "gerutu",
+  "dengus",
+  "desis",
+  "isak",
+  "menangis",
+  "tertawa",
+  "papar",
+  "ungkap",
+  "akui",
+  "janji",
+  "ingatkan",
+  "desak",
+  "tegas",
+  "setuju",
+  "tolak",
+  "ragu",
 ] as const;
 
 export const DIALOGUE_TAGS_EN = [
@@ -50,9 +103,46 @@ export const DIALOGUE_TAGS_EN = [
   "warned",
   "added",
   "continued",
+  "retorted",
+  "chimed",
+  "resumed",
+  "interrupted",
+  "interjected",
+  "screamed",
+  "shrieked",
+  "roared",
+  "wailed",
+  "whined",
+  "groaned",
+  "begged",
+  "ordered",
+  "forbade",
+  "threatened",
+  "objected",
+  "denied",
+  "accused",
+  "mocked",
+  "taunted",
+  "praised",
+  "joked",
+  "grumbled",
+  "snorted",
+  "sobbed",
+  "cried",
+  "laughed",
+  "explained",
+  "revealed",
+  "admitted",
+  "promised",
+  "reminded",
+  "insisted",
+  "asserted",
+  "agreed",
+  "refused",
+  "hesitated",
 ] as const;
 
-export type DialogueStage = "tag";
+export type DialogueStage = "tag" | "comma" | "quoteComma";
 
 export interface DialogueContext {
   stage: DialogueStage;
@@ -67,8 +157,13 @@ export function dialogueTags(lang: string): readonly string[] {
 }
 
 /**
- * Inspect text before the caret. Returns a context when the caret is
- * right after `,"` / `."` (+ optional space + partial tag word).
+ * Inspect text before the caret. Returns a context when:
+ * - tag stage: right after `,"` / `."` (+ optional space + partial
+ *   tag word), or
+ * - comma stage: a comma with NO letter immediately before it
+ *   (paragraph start, or after space/newline) + optional partial
+ *   tag word typed to filter (,| ,ta|). A space right after the
+ *   comma cancels — it stays literal punctuation.
  * Once a tag is chosen the flow ends — no name suggestion.
  */
 export function detectDialogueContext(
@@ -89,6 +184,30 @@ export function detectDialogueContext(
   if (/[,.]["”]$/.test(before)) {
     return { stage: "tag", query: "", replaceStart: before.length };
   }
+  // Quote-comma stage: "Pergi sana",|  ", |  ",te| — comma typed
+  // after the closing quote. replaceStart points at the quote so
+  // choosing a tag rewrites `",` into `," {tag} ` (comma moves
+  // inside, never duplicated).
+  const quoteCommaMatch = before.match(/["”],(\s*)([\p{L}-]{0,24})$/u);
+  if (quoteCommaMatch) {
+    return {
+      stage: "quoteComma",
+      query: quoteCommaMatch[2],
+      replaceStart:
+        before.length - quoteCommaMatch[1].length - quoteCommaMatch[2].length - 2,
+    };
+  }
+  // Comma stage: ,| at start, or " ,|" / "\n,ta|" — the char before
+  // the comma must be start-of-text or whitespace, never a letter,
+  // so "kata," / "1,5" stay ordinary punctuation.
+  const commaMatch = before.match(/(^|\s),([\p{L}-]{0,24})$/u);
+  if (commaMatch) {
+    return {
+      stage: "comma",
+      query: commaMatch[2],
+      replaceStart: before.length - commaMatch[2].length - 1,
+    };
+  }
   return null;
 }
 
@@ -104,6 +223,16 @@ export function filterDialogueTags(lang: string, query: string): string[] {
 /** Text inserted when a tag is chosen (replaces the query). */
 export function tagInsertText(tag: string, hadSpaceBefore: boolean): string {
   return `${hadSpaceBefore ? "" : " "}${tag} `;
+}
+
+/**
+ * Replacement for `",` (+ spaces/query) when a tag is chosen in the
+ * quote-comma stage: the author's comma moves inside the quote and
+ * only the tag is added — `"Pergi sana",` + teriak becomes
+ * `"Pergi sana," teriak `, never a duplicated `,"`.
+ */
+export function quoteCommaInsertText(quoteChar: string, tag: string): string {
+  return `,${quoteChar} ${tag} `;
 }
 
 export interface DialogueTagInsertPlan {
