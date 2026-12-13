@@ -1,0 +1,135 @@
+// Unit tests for lib/symbolCommands.ts —
+// run: node --test lib/symbolCommands.test.ts
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  FORMAT_COMMANDS,
+  SLASH_COMMANDS,
+  detectSymbolTrigger,
+  filterCommands,
+  tildeCommands,
+  tildeInsertText,
+  wordBefore,
+} from "./symbolCommands.ts";
+
+test("slash trigger at block start and after space", () => {
+  assert.deepEqual(detectSymbolTrigger("/"), { kind: "slash", query: "", start: 0 });
+  assert.deepEqual(detectSymbolTrigger("Halo /ter"), {
+    kind: "slash",
+    query: "ter",
+    start: 5,
+  });
+  assert.deepEqual(detectSymbolTrigger('(" /bab-baru'), {
+    kind: "slash",
+    query: "bab-baru",
+    start: 3,
+  });
+});
+
+test("slash inside a word stays literal (dan/atau)", () => {
+  assert.equal(detectSymbolTrigger("dan/atau"), null);
+  assert.equal(detectSymbolTrigger("tanggal 12/13"), null);
+});
+
+test("space after trigger cancels, char stays literal", () => {
+  assert.equal(detectSymbolTrigger("/ "), null);
+  assert.equal(detectSymbolTrigger("~ "), null);
+  assert.equal(detectSymbolTrigger("kata` "), null);
+});
+
+test("tilde trigger needs a word boundary", () => {
+  assert.deepEqual(detectSymbolTrigger("~ta"), { kind: "tilde", query: "ta", start: 0 });
+  assert.deepEqual(detectSymbolTrigger("Halo ~dialog"), {
+    kind: "tilde",
+    query: "dialog",
+    start: 5,
+  });
+  assert.equal(detectSymbolTrigger("kira~5"), null);
+});
+
+test("backtick after a word formats that word", () => {
+  assert.deepEqual(detectSymbolTrigger("penting`"), {
+    kind: "format",
+    query: "",
+    start: 7,
+  });
+  assert.deepEqual(detectSymbolTrigger("penting`teb"), {
+    kind: "format",
+    query: "teb",
+    start: 7,
+  });
+  assert.deepEqual(detectSymbolTrigger("`"), { kind: "format", query: "", start: 0 });
+});
+
+test("double backtick stays literal", () => {
+  assert.equal(detectSymbolTrigger("``"), null);
+  assert.equal(detectSymbolTrigger("kata``"), null);
+});
+
+test("mention still detected and wins", () => {
+  assert.deepEqual(detectSymbolTrigger("@ra"), {
+    kind: "mention",
+    query: "ra",
+    start: 0,
+  });
+  assert.deepEqual(detectSymbolTrigger("Halo @Raka"), {
+    kind: "mention",
+    query: "Raka",
+    start: 5,
+  });
+});
+
+test("markdown autoformat chars do not trigger menus", () => {
+  assert.equal(detectSymbolTrigger("#"), null);
+  assert.equal(detectSymbolTrigger("## Judul"), null);
+  assert.equal(detectSymbolTrigger("> kutipan"), null);
+  assert.equal(detectSymbolTrigger("***"), null);
+  assert.equal(detectSymbolTrigger("**tebal**"), null);
+});
+
+test("wordBefore finds the word to format", () => {
+  assert.deepEqual(wordBefore("sangat penting", 14), { word: "penting", start: 7 });
+  assert.equal(wordBefore("halo ", 5), null);
+  assert.equal(wordBefore("", 0), null);
+});
+
+test("slash catalog covers every editor action", () => {
+  const ids = SLASH_COMMANDS.map((c) => c.id);
+  for (const id of [
+    "bold", "italic", "underline", "strike", "heading", "quote",
+    "divider", "alignLeft", "alignCenter", "save", "publish",
+    "preview", "focus", "typewriter", "target", "newChapter",
+    "character", "setting", "lore", "help",
+  ]) {
+    assert.ok(ids.includes(id), `missing /${id}`);
+  }
+});
+
+test("filterCommands: prefix first, both languages", () => {
+  assert.equal(filterCommands(SLASH_COMMANDS, "ter")[0].id, "publish");
+  assert.equal(filterCommands(SLASH_COMMANDS, "pub")[0].id, "publish");
+  assert.equal(filterCommands(FORMAT_COMMANDS, "cor")[0].id, "strike");
+  assert.equal(filterCommands(FORMAT_COMMANDS, "").length, 4);
+  assert.equal(filterCommands(SLASH_COMMANDS, "zzz").length, 0);
+});
+
+test("tilde catalog: dialogue, tags, punctuation, breaks", () => {
+  const id = tildeCommands(["kata", "tanya", "teriak"]);
+  assert.equal(id[0].id, "dialogue");
+  assert.ok(id.some((c) => c.id === "tag:tanya"));
+  assert.ok(id.some((c) => c.id === "tag:teriak"));
+  assert.ok(id.some((c) => c.id === "emdash"));
+  assert.ok(id.some((c) => c.id === "ellipsis"));
+  assert.ok(id.some((c) => c.id === "divider"));
+  const en = tildeCommands(["said", "asked"]);
+  assert.ok(en.some((c) => c.id === "tag:asked"));
+});
+
+test("tildeInsertText", () => {
+  assert.equal(tildeInsertText("dialogue", false), '""');
+  assert.equal(tildeInsertText("dialogue", true), "“”");
+  assert.equal(tildeInsertText("tag:tanya", false), "tanya ");
+  assert.equal(tildeInsertText("emdash", false), "—");
+  assert.equal(tildeInsertText("ellipsis", false), "…");
+  assert.equal(tildeInsertText("divider", false), null);
+});

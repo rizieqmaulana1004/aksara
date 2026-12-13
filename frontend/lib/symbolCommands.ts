@@ -1,0 +1,208 @@
+// frontend/lib/symbolCommands.ts — symbol-trigger editor commands
+// (Maulana, 2026-12-13): everything in the writing editor must be
+// reachable by typing a symbol or tapping, never Ctrl-only, because
+// phone writers have no Ctrl key.
+//
+//   /   command menu — every editor action (format, save, publish,
+//       preview, focus, typewriter, target, new chapter, bible,
+//       settings, help, undo/redo, paragraph moves, inserts)
+//   @   story-bible mention (existing)
+//   `   inline format menu — tebal/miring/garis bawah/coret applied
+//       to the word before the caret, the selection, or toggled for
+//       the text typed next
+//   ~   dialogue & expression helpers — dialogue template, dialogue
+//       tags (tanya/sapa/teriak…), em dash, ellipsis, scene breaks
+//   ,"  dialogue-tag suggestions after a closing quote (existing,
+//       lib/dialogueTags.ts)
+//
+// Pure functions, unit tested in lib/symbolCommands.test.ts.
+
+export type SymbolTriggerKind = "slash" | "mention" | "format" | "tilde";
+
+export interface SymbolTrigger {
+  kind: SymbolTriggerKind;
+  /** Filter text typed after the trigger char (may be ""). */
+  query: string;
+  /** Offset in the before-caret text where the trigger char sits. */
+  start: number;
+}
+
+export interface SymbolCommand {
+  id: string;
+  /** First alias is shown in the menu; all aliases match filtering. */
+  aliases: readonly string[];
+  /** i18n dictionary key for the label, resolved by the component. */
+  labelKey: string;
+}
+
+// ---------------------------------------------------------------------------
+// Trigger detection
+// ---------------------------------------------------------------------------
+
+// Slash/tilde must start a "word" (block start, after whitespace or an
+// opening punctuation) so prose like "dan/atau" or "~5 km" typed
+// mid-sentence after a word never opens a menu. A space after the
+// trigger closes the menu and leaves the char as literal text — that
+// is the cancel path, same as Esc.
+const SLASH_RE = /(^|[\s("“])\/([a-zA-Z-]{0,24})$/;
+const TILDE_RE = /(^|[\s("“])~([a-zA-Z-]{0,24})$/;
+// Backtick may sit right after a word (kata` → format "kata") or at a
+// word boundary (toggle typing style). Query is letters/dashes only.
+const BACKTICK_RE = /`([a-zA-Z-]{0,24})$/;
+const MENTION_RE = /(^|[\s("“])@([^\s@]{0,40})$/;
+
+/**
+ * Inspect text before the caret (single text node, as the editor
+ * calls it). Returns the active symbol trigger, if any. Mention wins
+ * over the others because its query may contain trigger chars.
+ */
+export function detectSymbolTrigger(before: string): SymbolTrigger | null {
+  const mention = before.match(MENTION_RE);
+  if (mention) {
+    return {
+      kind: "mention",
+      query: mention[2],
+      start: before.length - mention[2].length - 1,
+    };
+  }
+  const slash = before.match(SLASH_RE);
+  if (slash) {
+    return {
+      kind: "slash",
+      query: slash[2],
+      start: before.length - slash[2].length - 1,
+    };
+  }
+  const tilde = before.match(TILDE_RE);
+  if (tilde) {
+    return {
+      kind: "tilde",
+      query: tilde[2],
+      start: before.length - tilde[2].length - 1,
+    };
+  }
+  const backtick = before.match(BACKTICK_RE);
+  if (backtick) {
+    // A backtick that is part of a markdown-ish ``code`` run or sits
+    // after another backtick stays literal.
+    const start = before.length - backtick[1].length - 1;
+    if (start > 0 && before[start - 1] === "`") return null;
+    return { kind: "format", query: backtick[1], start };
+  }
+  return null;
+}
+
+/** Word immediately before `end` in `text` (for `format-word). */
+export function wordBefore(
+  text: string,
+  end: number,
+): { word: string; start: number } | null {
+  const slice = text.slice(0, end);
+  const match = slice.match(/[\p{L}\p{N}'’-]+$/u);
+  if (!match) return null;
+  return { word: match[0], start: end - match[0].length };
+}
+
+// ---------------------------------------------------------------------------
+// Command catalogs
+// ---------------------------------------------------------------------------
+
+/** `/` — every editor action, grouped format → chapter → app. */
+export const SLASH_COMMANDS: readonly SymbolCommand[] = [
+  { id: "bold", aliases: ["tebal", "bold"], labelKey: "wrBold" },
+  { id: "italic", aliases: ["miring", "italic"], labelKey: "wrItalic" },
+  { id: "underline", aliases: ["garis-bawah", "underline", "garisbawah"], labelKey: "wrUnderline" },
+  { id: "strike", aliases: ["coret", "strike", "strikethrough"], labelKey: "wrStrike" },
+  { id: "heading", aliases: ["judul", "heading"], labelKey: "wrHeading" },
+  { id: "quote", aliases: ["kutipan", "quote"], labelKey: "wrQuote" },
+  { id: "divider", aliases: ["pemisah", "divider"], labelKey: "wrDivider" },
+  { id: "alignLeft", aliases: ["rata-kiri", "align-left", "kiri"], labelKey: "wrAlignLeft" },
+  { id: "alignCenter", aliases: ["rata-tengah", "align-center", "tengah"], labelKey: "wrAlignCenter" },
+  { id: "dialogue", aliases: ["dialog", "dialogue"], labelKey: "wrInsertDialogue" },
+  { id: "save", aliases: ["simpan", "save"], labelKey: "wrSaveNow" },
+  { id: "publish", aliases: ["terbit", "publish"], labelKey: "wrPublish" },
+  { id: "preview", aliases: ["pratinjau", "preview"], labelKey: "wrPreview" },
+  { id: "newChapter", aliases: ["bab-baru", "new-chapter", "babbaru"], labelKey: "wrSlashNewChapter" },
+  { id: "target", aliases: ["target"], labelKey: "wrSlashTarget" },
+  { id: "settings", aliases: ["pengaturan", "settings"], labelKey: "wrSettingsTitle" },
+  { id: "character", aliases: ["karakter", "character", "tokoh"], labelKey: "wrBibleKindCharacter" },
+  { id: "setting", aliases: ["setting", "latar"], labelKey: "wrBibleKindSetting" },
+  { id: "lore", aliases: ["lore"], labelKey: "wrBibleKindLore" },
+  { id: "item", aliases: ["benda", "item"], labelKey: "wrBibleKindItem" },
+  { id: "faction", aliases: ["faksi", "faction"], labelKey: "wrBibleKindFaction" },
+  { id: "bible", aliases: ["dunia-cerita", "bible", "dunia"], labelKey: "wrBible" },
+  { id: "focus", aliases: ["fokus", "focus"], labelKey: "wrFocus" },
+  { id: "typewriter", aliases: ["mesin-tik", "typewriter"], labelKey: "wrTypewriter" },
+  { id: "undo", aliases: ["urungkan", "undo"], labelKey: "wrUndo" },
+  { id: "redo", aliases: ["ulangi", "redo"], labelKey: "wrRedo" },
+  { id: "duplicate", aliases: ["duplikat", "duplicate"], labelKey: "wrDuplicateParagraph" },
+  { id: "moveUp", aliases: ["naik", "move-up"], labelKey: "wrMoveUp" },
+  { id: "moveDown", aliases: ["turun", "move-down"], labelKey: "wrMoveDown" },
+  { id: "help", aliases: ["bantuan", "help"], labelKey: "wrHelpTitle" },
+] as const;
+
+/** Backtick — inline formatting for word/selection/next typing. */
+export const FORMAT_COMMANDS: readonly SymbolCommand[] = [
+  { id: "bold", aliases: ["tebal", "bold"], labelKey: "wrBold" },
+  { id: "italic", aliases: ["miring", "italic"], labelKey: "wrItalic" },
+  { id: "underline", aliases: ["garis-bawah", "underline", "garisbawah"], labelKey: "wrUnderline" },
+  { id: "strike", aliases: ["coret", "strike", "strikethrough"], labelKey: "wrStrike" },
+] as const;
+
+/**
+ * `~` — dialogue & expression helpers. Dialogue tags are passed in
+ * from lib/dialogueTags.ts so the list stays in one place; choosing
+ * a tag inserts `tag ` ready for a character name (or @mention).
+ */
+export function tildeCommands(
+  dialogueTagList: readonly string[],
+): SymbolCommand[] {
+  const tags = dialogueTagList.map((tag) => ({
+    id: `tag:${tag}`,
+    aliases: [tag],
+    labelKey: `tag:${tag}`,
+  }));
+  return [
+    { id: "dialogue", aliases: ["dialog", "dialogue"], labelKey: "wrInsertDialogue" },
+    ...tags,
+    { id: "emdash", aliases: ["emdash", "dash", "strip"], labelKey: "wrInsertEmDash" },
+    { id: "ellipsis", aliases: ["ellipsis", "titik"], labelKey: "wrInsertEllipsis" },
+    { id: "divider", aliases: ["pemisah", "divider", "adegan"], labelKey: "wrDivider" },
+    { id: "ornament", aliases: ["ornamen", "ornament", "bintang"], labelKey: "wrInsertOrnament" },
+  ];
+}
+
+/** Text a tilde command inserts (divider/ornament handled as blocks). */
+export function tildeInsertText(id: string, smartQuotes: boolean): string | null {
+  if (id === "dialogue") return smartQuotes ? "“”" : '""';
+  if (id === "emdash") return "—";
+  if (id === "ellipsis") return "…";
+  if (id.startsWith("tag:")) return `${id.slice(4)} `;
+  return null;
+}
+
+/** Filter a catalog by typed query (prefix matches first). */
+export function filterCommands(
+  commands: readonly SymbolCommand[],
+  query: string,
+): SymbolCommand[] {
+  const q = query.toLowerCase();
+  if (!q) return [...commands];
+  const starts = commands.filter((cmd) =>
+    cmd.aliases.some((alias) => alias.startsWith(q)),
+  );
+  const contains = commands.filter(
+    (cmd) =>
+      !starts.includes(cmd) &&
+      cmd.aliases.some((alias) => alias.includes(q)),
+  );
+  return [...starts, ...contains];
+}
+
+/** Trigger char shown in menus/help for each kind. */
+export const TRIGGER_CHAR: Record<SymbolTriggerKind, string> = {
+  slash: "/",
+  mention: "@",
+  format: "`",
+  tilde: "~",
+};

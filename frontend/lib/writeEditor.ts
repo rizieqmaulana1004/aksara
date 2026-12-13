@@ -1,7 +1,7 @@
 // frontend/lib/writeEditor.ts — DOM ⇄ stored-body conversion for the
 // dedicated writing editor. Storage format lives in lib/formatChapter.tsx
 // (one paragraph per line; ## heading, > quote, *** divider,
-// ::center:: centered, **bold**, *italic*, __underline__,
+// ::center:: centered, **bold**, *italic*, __underline__, ~~strike~~,
 // [[bible:ID|Name]] tokens).
 //
 // Editor DOM shape: the contentEditable root holds one block element per
@@ -54,6 +54,8 @@ function inlineNodesToHtml(nodes: InlineNode[]): string {
           return `<em>${inlineNodesToHtml(node.children)}</em>`;
         case "underline":
           return `<u>${inlineNodesToHtml(node.children)}</u>`;
+        case "strike":
+          return `<s>${inlineNodesToHtml(node.children)}</s>`;
       }
     })
     .join("");
@@ -113,6 +115,7 @@ interface Marks {
   bold: boolean;
   italic: boolean;
   underline: boolean;
+  strike: boolean;
 }
 
 type Run =
@@ -128,6 +131,7 @@ function styleMarks(node: DomNodeLike, marks: Marks): Marks {
     bold: marks.bold || /font-weight\s*:\s*(bold|[6-9]00)/i.test(style),
     italic: marks.italic || /font-style\s*:\s*italic/i.test(style),
     underline: marks.underline || /text-decoration[^;]*underline/i.test(style),
+    strike: marks.strike || /text-decoration[^;]*line-through/i.test(style),
   };
 }
 
@@ -159,6 +163,7 @@ function collectRuns(node: DomNodeLike, marks: Marks, runs: Run[]): void {
     bold: marks.bold || tag === "STRONG" || tag === "B",
     italic: marks.italic || tag === "EM" || tag === "I",
     underline: marks.underline || tag === "U",
+    strike: marks.strike || tag === "S" || tag === "DEL" || tag === "STRIKE",
   });
   const children = node.childNodes ?? [];
   for (let i = 0; i < children.length; i++) {
@@ -167,7 +172,12 @@ function collectRuns(node: DomNodeLike, marks: Marks, runs: Run[]): void {
 }
 
 function sameMarks(a: Marks, b: Marks): boolean {
-  return a.bold === b.bold && a.italic === b.italic && a.underline === b.underline;
+  return (
+    a.bold === b.bold &&
+    a.italic === b.italic &&
+    a.underline === b.underline &&
+    a.strike === b.strike
+  );
 }
 
 function emitRun(run: Run): string {
@@ -181,13 +191,14 @@ function emitRun(run: Run): string {
   else if (run.marks.bold) out = `**${out}**`;
   else if (run.marks.italic) out = `*${out}*`;
   if (run.marks.underline) out = `__${out}__`;
+  if (run.marks.strike) out = `~~${out}~~`;
   return out;
 }
 
 function serializeBlockInline(block: DomNodeLike): string {
   const runs: Run[] = [];
   const children = block.childNodes ?? [];
-  const base: Marks = { bold: false, italic: false, underline: false };
+  const base: Marks = { bold: false, italic: false, underline: false, strike: false };
   for (let i = 0; i < children.length; i++) {
     collectRuns(children[i], base, runs);
   }

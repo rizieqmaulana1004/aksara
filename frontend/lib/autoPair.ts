@@ -66,8 +66,18 @@ export function autoPairDecision(input: {
   if (CLOSERS.has(key) && after === key) return { kind: "overtype" };
   if (isQuote) {
     const pair = quotePair(key, smartQuotes);
-    if (after === pair.close && before === pair.open) return { kind: "overtype" };
-    if (after === key && before === key) return { kind: "overtype" };
+    // Typing the closing quote where the auto-paired closer already
+    // sits — after dialogue punctuation (," .") or a letter — moves
+    // past it instead of inserting a nested pair. (Previously this
+    // only overtyped when the opener was immediately before the
+    // caret, so closing dialogue inserted a fresh pair and the
+    // dialogue-tag suggestions never saw the ," sequence.)
+    if (
+      (after === pair.close || after === key) &&
+      (before === pair.open || before === key || /[,.!?…\p{L}\p{N}]/u.test(before))
+    ) {
+      return { kind: "overtype" };
+    }
     // Apostrophe inside a word (don't) or closing quote after text:
     // let the normal input + smart-quotes conversion handle it.
     if (/[\p{L}\p{N}]/u.test(before)) return { kind: "none" };

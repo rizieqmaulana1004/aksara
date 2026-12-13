@@ -5,6 +5,12 @@
 // book-like writing column, overlay chapter sidebar, right slide-over
 // panels for chapter settings and the story bible ("Dunia Cerita").
 //
+// Commands are symbol-first (Maulana: phone writers have no Ctrl):
+// / = every action, @ = story bible, ` = inline format,
+// ~ = dialogue/expression, ," = dialogue tags. Everything is also
+// tappable (desktop rail, mobile bottom bar). Ctrl combos remain
+// only as an optional desktop bonus. See lib/symbolCommands.ts.
+//
 // Chapter naming: [label][number] - [title], label free (default
 // "Bab", suggestions Ch/Chapter/Episode/Part/Prolog/Epilog), number
 // auto-filled and editable (renumber via PATCH, 409 on conflict),
@@ -32,13 +38,27 @@ import { Logo, LogoMark } from "@/components/Logo";
 import { LoginPrompt } from "@/components/MarketplaceUi";
 import { PublishDialog } from "@/components/PublishDialog";
 import { autoPairDecision } from "@/lib/autoPair";
+import { createEditorHistory } from "@/lib/editorHistory";
 import {
   characterInsertText,
   detectDialogueContext,
+  dialogueTags,
   filterDialogueTags,
   tagInsertText,
   type DialogueStage,
 } from "@/lib/dialogueTags";
+import {
+  FORMAT_COMMANDS,
+  SLASH_COMMANDS,
+  TRIGGER_CHAR,
+  detectSymbolTrigger,
+  filterCommands,
+  tildeCommands,
+  tildeInsertText,
+  wordBefore,
+  type SymbolCommand,
+  type SymbolTriggerKind,
+} from "@/lib/symbolCommands";
 import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import {
@@ -111,7 +131,7 @@ interface LocalBackup {
 }
 
 interface MenuState {
-  kind: "mention" | "slash";
+  kind: SymbolTriggerKind;
   query: string;
   x: number;
   y: number;
@@ -253,8 +273,15 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     bold: boolean;
     italic: boolean;
     underline: boolean;
+    strike: boolean;
     kind: BlockKind;
-  }>({ bold: false, italic: false, underline: false, kind: "paragraph" });
+  }>({
+    bold: false,
+    italic: false,
+    underline: false,
+    strike: false,
+    kind: "paragraph",
+  });
 
   const [bibleEntries, setBibleEntries] = useState<BibleEntry[]>([]);
   const [bibleError, setBibleError] = useState(false);
@@ -277,6 +304,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   const savedRangeRef = useRef<Range | null>(null);
   const pendingMentionRef = useRef<MenuState | null>(null);
   const hoverTimerRef = useRef<number | null>(null);
+  const historyRef = useRef(createEditorHistory());
+  const historyTimerRef = useRef<number | null>(null);
+  const restoringHistoryRef = useRef(false);
+  const [historyState, setHistoryState] = useState({ canUndo: false, canRedo: false });
 
   const parsedNumber = Number.parseInt(numberInput, 10);
   const displayNumber = Number.isFinite(parsedNumber) && parsedNumber > 0
@@ -345,11 +376,21 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     backupTimerRef.current = window.setTimeout(writeBackup, 400);
     if (statsTimerRef.current) window.clearTimeout(statsTimerRef.current);
     statsTimerRef.current = window.setTimeout(updateStats, 250);
+    if (!restoringHistoryRef.current) {
+      if (historyTimerRef.current) window.clearTimeout(historyTimerRef.current);
+      historyTimerRef.current = window.setTimeout(() => {
+        historyRef.current.push(serializeBody());
+        setHistoryState({
+          canUndo: historyRef.current.canUndo(),
+          canRedo: historyRef.current.canRedo(),
+        });
+      }, 700);
+    }
     if (autosaveTimerRef.current) window.clearTimeout(autosaveTimerRef.current);
     autosaveTimerRef.current = window.setTimeout(() => {
       void saveNowRef.current();
     }, 1500);
-  }, [updateStats, writeBackup]);
+  }, [serializeBody, updateStats, writeBackup]);
 
   // -------------------------------------------------------------------------
   // Load
@@ -445,6 +486,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     if (editorRef.current) {
       editorRef.current.innerHTML = bodyToHtml(body);
     }
+    historyRef.current.reset(body);
+    setHistoryState({ canUndo: false, canRedo: false });
     dirtyRef.current = false;
     setSaveStatus("idle");
     setLastSavedAt(null);
@@ -841,6 +884,55 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     editorRef.current?.focus();
   }, []);
 
+  // Bring the caret back into the editor before any toolbar command.
+  // Block commands used to silently no-op when the selection was
+  // outside the editor (title field focused, editor never focused,
+  // tap after blur) while inline exec() restored it — that is why
+  // only bold/italic/underline appeared to work. Every command now
+  // goes through here first. Returns true when a caret is in place.
+  const restoreSelection = useCallback((): boolean => {
+    const editor = editorRef.current;
+    if (!editor) return false;
+    editor.focus();
+    const sel = window.getSelection();
+    if (sel?.anchorNode && editor.contains(sel.anchorNode)) return true;
+    const saved = savedRangeRef.current;
+    if (saved && editor.contains(saved.startContainer)) {
+      sel?.removeAllRanges();
+      sel?.addRange(saved.cloneRange());
+      return true;
+    }
+    const last = editor.lastElementChild;
+    if (last instanceof HTMLElement && last.dataset.kind !== "divider") {
+      placeCaret(last, (last.textContent ?? "").length);
+      return true;
+    }
+    const p = document.createElement("p");
+    p.dataset.kind = "paragraph";
+    p.innerHTML = "<br>";
+    editor.appendChild(p);
+    placeCaret(p, 0);
+    return true;
+  }, [placeCaret]);
+
+  // Current block, restoring the selection first; never null while
+  // the editor exists, so toolbar commands always have a target.
+  const ensureBlock = useCallback((): HTMLElement | null => {
+    restoreSelection();
+    const block = currentBlock();
+    if (block) return block;
+    const editor = editorRef.current;
+    if (!editor) return null;
+    const last = editor.lastElementChild;
+    if (last instanceof HTMLElement) return last;
+    const p = document.createElement("p");
+    p.dataset.kind = "paragraph";
+    p.innerHTML = "<br>";
+    editor.appendChild(p);
+    placeCaret(p, 0);
+    return p;
+  }, [currentBlock, placeCaret, restoreSelection]);
+
   const convertBlock = useCallback(
     (block: HTMLElement, kind: BlockKind): HTMLElement => {
       if (block.dataset.kind === kind) return block;
@@ -875,14 +967,16 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   const setBlockKind = useCallback(
     (kind: BlockKind) => {
       const editor = editorRef.current;
+      if (!editor || !restoreSelection()) return;
       const sel = window.getSelection();
-      if (!editor || !sel?.rangeCount) return;
+      if (!sel?.rangeCount) return;
       const range = sel.getRangeAt(0);
       const blocks = Array.from(editor.children).filter(
         (child): child is HTMLElement =>
           child instanceof HTMLElement && range.intersectsNode(child),
       );
-      const targets = blocks.length > 0 ? blocks : [currentBlock()].filter(Boolean) as HTMLElement[];
+      const fallback = ensureBlock();
+      const targets = blocks.length > 0 ? blocks : fallback ? [fallback] : [];
       if (targets.length === 0) return;
       const first = targets[0];
       const offset = caretOffsetInBlock(first);
@@ -895,11 +989,11 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       if (convertedFirst && kind !== "divider") placeCaret(convertedFirst, offset);
       markDirty();
     },
-    [caretOffsetInBlock, convertBlock, currentBlock, markDirty, placeCaret],
+    [caretOffsetInBlock, convertBlock, ensureBlock, markDirty, placeCaret, restoreSelection],
   );
 
   const insertDivider = useCallback(() => {
-    const block = currentBlock();
+    const block = ensureBlock();
     if (!block) return;
     const isEmptyBlock = (block.textContent ?? "").trim().length === 0;
     const divider = isEmptyBlock
@@ -920,29 +1014,39 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     divider.after(next);
     placeCaret(next, 0);
     markDirty();
-  }, [convertBlock, currentBlock, markDirty, placeCaret]);
+  }, [convertBlock, ensureBlock, markDirty, placeCaret]);
 
   const exec = useCallback(
     (command: string) => {
-      const editor = editorRef.current;
-      if (!editor) return;
-      editor.focus();
-      const sel = window.getSelection();
-      const inEditor = sel?.anchorNode && editor.contains(sel.anchorNode);
-      if (!inEditor) {
-        // Editor was never focused (e.g. toolbar clicked first):
-        // restore the last known range, else caret at the end.
-        const saved = savedRangeRef.current;
-        if (saved && editor.contains(saved.startContainer)) {
-          sel?.removeAllRanges();
-          sel?.addRange(saved.cloneRange());
-        } else {
-          const last = editor.lastElementChild;
-          if (last instanceof HTMLElement && last.dataset.kind !== "divider") {
-            placeCaret(last, (last.textContent ?? "").length);
-          }
+      if (command === "undo" || command === "redo") {
+        // Own snapshot history: the native undo stack breaks after
+        // our DOM manipulations, which made the icons look dead.
+        if (historyTimerRef.current) {
+          window.clearTimeout(historyTimerRef.current);
+          historyTimerRef.current = null;
+          historyRef.current.push(serializeBody());
         }
+        const state =
+          command === "undo" ? historyRef.current.undo() : historyRef.current.redo();
+        setHistoryState({
+          canUndo: historyRef.current.canUndo(),
+          canRedo: historyRef.current.canRedo(),
+        });
+        if (state === null || !editorRef.current) return;
+        restoringHistoryRef.current = true;
+        editorRef.current.innerHTML = bodyToHtml(state);
+        const last = editorRef.current.lastElementChild;
+        if (last instanceof HTMLElement && last.dataset.kind !== "divider") {
+          placeCaret(last, (last.textContent ?? "").length);
+        } else {
+          focusEditor();
+        }
+        markDirty();
+        restoringHistoryRef.current = false;
+        updateStats();
+        return;
       }
+      if (!restoreSelection()) return;
       try {
         document.execCommand(command);
       } catch {
@@ -950,12 +1054,12 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       }
       markDirty();
     },
-    [markDirty, placeCaret],
+    [focusEditor, markDirty, placeCaret, restoreSelection, serializeBody, updateStats],
   );
 
   const moveBlock = useCallback(
     (direction: -1 | 1) => {
-      const block = currentBlock();
+      const block = ensureBlock();
       if (!block) return;
       const sibling =
         direction === -1 ? block.previousElementSibling : block.nextElementSibling;
@@ -966,11 +1070,11 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       placeCaret(block, offset);
       markDirty();
     },
-    [caretOffsetInBlock, currentBlock, markDirty, placeCaret],
+    [caretOffsetInBlock, ensureBlock, markDirty, placeCaret],
   );
 
   const duplicateBlock = useCallback(() => {
-    const block = currentBlock();
+    const block = ensureBlock();
     if (!block) return;
     const offset = caretOffsetInBlock(block);
     const clone = block.cloneNode(true) as HTMLElement;
@@ -1033,32 +1137,28 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   // @-mention + slash menus
   // -------------------------------------------------------------------------
 
-  const slashCommands = useMemo(
-    () => [
-      { id: "divider", aliases: ["pemisah", "divider"], label: t.wrDivider },
-      { id: "heading", aliases: ["judul", "heading"], label: t.wrHeading },
-      { id: "quote", aliases: ["kutipan", "quote"], label: t.wrQuote },
-      { id: "character", aliases: ["karakter", "character", "tokoh"], label: `${t.wrBibleKindCharacter} — ${t.wrBible}` },
-      { id: "setting", aliases: ["setting", "latar"], label: `${t.wrBibleKindSetting} — ${t.wrBible}` },
-      { id: "lore", aliases: ["lore"], label: `${t.wrBibleKindLore} — ${t.wrBible}` },
-      { id: "target", aliases: ["target"], label: t.wrSlashTarget },
-      { id: "publish", aliases: ["terbit", "publish"], label: t.wrPublish },
-      { id: "focus", aliases: ["fokus", "focus"], label: t.wrFocus },
-      { id: "preview", aliases: ["pratinjau", "preview"], label: t.wrPreview },
-      { id: "save", aliases: ["simpan", "save"], label: t.wrSaveNow },
-      { id: "newChapter", aliases: ["bab-baru", "new-chapter", "babbaru"], label: t.wrSlashNewChapter },
-    ],
+  // Symbol command catalogs (lib/symbolCommands.ts). Labels resolve
+  // through i18n; dialogue-tag labels are the tag word itself.
+  const commandLabel = useCallback(
+    (cmd: SymbolCommand): string => {
+      if (cmd.labelKey.startsWith("tag:")) return cmd.labelKey.slice(4);
+      const value = (t as unknown as Record<string, string>)[cmd.labelKey];
+      const base = value ?? cmd.aliases[0];
+      // Bible-creation commands read clearer with their home named.
+      if (["character", "setting", "lore", "item", "faction"].includes(cmd.id)) {
+        return `${base} — ${t.wrBible}`;
+      }
+      return base;
+    },
     [t],
   );
 
-  const filteredSlash = useMemo(() => {
-    if (!menu || menu.kind !== "slash") return [];
-    const q = menu.query.toLowerCase();
-    if (!q) return slashCommands;
-    return slashCommands.filter((cmd) =>
-      cmd.aliases.some((alias) => alias.startsWith(q) || alias.includes(q)),
-    );
-  }, [menu, slashCommands]);
+  const menuCommands = useMemo((): SymbolCommand[] => {
+    if (!menu || menu.kind === "mention") return [];
+    if (menu.kind === "slash") return filterCommands(SLASH_COMMANDS, menu.query);
+    if (menu.kind === "format") return filterCommands(FORMAT_COMMANDS, menu.query);
+    return filterCommands(tildeCommands(dialogueTags(lang)), menu.query);
+  }, [lang, menu]);
 
   const mentionOptions = useMemo((): ({ type: "entry"; entry: BibleEntry } | { type: "create"; name: string })[] => {
     if (!menu || menu.kind !== "mention") return [];
@@ -1120,17 +1220,12 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     }
     const offset = sel.anchorOffset;
     const before = (node.textContent ?? "").slice(0, offset);
-    const mention = before.match(/(^|[\s("“])@([^\s@]{0,40})$/);
-    if (mention) {
-      openMenuAtCaret("mention", mention[2], node as Text, offset - mention[2].length - 1, offset);
+    const trigger = detectSymbolTrigger(before);
+    if (!trigger) {
+      setMenu(null);
       return;
     }
-    const slash = before.match(/(^|\s)\/([a-zA-Z-]{0,24})$/);
-    if (slash) {
-      openMenuAtCaret("slash", slash[2], node as Text, offset - slash[2].length - 1, offset);
-      return;
-    }
-    setMenu(null);
+    openMenuAtCaret(trigger.kind, trigger.query, node as Text, trigger.start, offset);
   }, [openMenuAtCaret]);
 
   const removeMenuText = useCallback((m: MenuState) => {
@@ -1173,21 +1268,153 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     [],
   );
 
-  const executeSlash = useCallback(
-    (commandId: string) => {
+  // Insert plain text at the caret (restoring the saved range when
+  // focus was on a toolbar button, e.g. the mobile symbol bar).
+  const insertTextAtCaret = useCallback(
+    (text: string, caretBack = 0) => {
+      const editor = editorRef.current;
+      if (!editor) return;
+      editor.focus();
+      const sel = window.getSelection();
+      const inEditor = sel?.anchorNode && editor.contains(sel.anchorNode);
+      if (!inEditor) {
+        const saved = savedRangeRef.current;
+        if (saved && editor.contains(saved.startContainer)) {
+          sel?.removeAllRanges();
+          sel?.addRange(saved.cloneRange());
+        } else {
+          const last = editor.lastElementChild;
+          if (last instanceof HTMLElement && last.dataset.kind !== "divider") {
+            placeCaret(last, (last.textContent ?? "").length);
+          }
+        }
+      }
+      document.execCommand("insertText", false, text);
+      if (caretBack > 0) {
+        const caret = window.getSelection();
+        if (caret?.anchorNode?.nodeType === 3 && caret.anchorOffset >= caretBack) {
+          caret.collapse(caret.anchorNode, caret.anchorOffset - caretBack);
+        }
+      }
+      markDirty();
+    },
+    [markDirty, placeCaret],
+  );
+
+  const INLINE_EXEC: Record<string, string> = {
+    bold: "bold",
+    italic: "italic",
+    underline: "underline",
+    strike: "strikeThrough",
+  };
+
+  // Backtick menu: format the word right before the trigger when
+  // there is one (kata`tebal), otherwise toggle the typing style.
+  const applyInlineFormat = useCallback(
+    (commandId: string, m: MenuState) => {
+      const command = INLINE_EXEC[commandId];
+      if (!command) return;
+      const nodeText = m.node.isConnected ? (m.node.textContent ?? "") : "";
+      const word = wordBefore(nodeText, m.start);
+      removeMenuText(m);
+      if (word && m.node.isConnected) {
+        const range = document.createRange();
+        range.setStart(m.node, word.start);
+        range.setEnd(m.node, word.start + word.word.length);
+        const sel = window.getSelection();
+        sel?.removeAllRanges();
+        sel?.addRange(range);
+        try {
+          document.execCommand(command);
+        } catch {
+          // Unsupported: ignore.
+        }
+        const caret = window.getSelection();
+        if (caret?.rangeCount) {
+          const after = caret.getRangeAt(0).cloneRange();
+          after.collapse(false);
+          caret.removeAllRanges();
+          caret.addRange(after);
+        }
+      } else {
+        exec(command);
+      }
+      markDirty();
+    },
+    // INLINE_EXEC is a constant map.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [exec, markDirty, removeMenuText],
+  );
+
+  const insertDialogueTemplate = useCallback(() => {
+    insertTextAtCaret(smartQuotes ? "“”" : '""', 1);
+  }, [insertTextAtCaret, smartQuotes]);
+
+  const insertOrnament = useCallback(() => {
+    const block = ensureBlock();
+    if (!block) return;
+    const ornament = document.createElement("p");
+    ornament.dataset.kind = "center";
+    ornament.className = "nv-center";
+    ornament.textContent = "❦";
+    if ((block.textContent ?? "").trim().length === 0) {
+      block.replaceWith(ornament);
+    } else {
+      block.after(ornament);
+    }
+    const next = document.createElement("p");
+    next.dataset.kind = "paragraph";
+    next.innerHTML = "<br>";
+    ornament.after(next);
+    placeCaret(next, 0);
+    markDirty();
+  }, [ensureBlock, markDirty, placeCaret]);
+
+  const executeCommand = useCallback(
+    (command: SymbolCommand) => {
       if (!menu) return;
       const m = menu;
       setMenu(null);
+      if (m.kind === "format") {
+        applyInlineFormat(command.id, m);
+        return;
+      }
       removeMenuText(m);
-      switch (commandId) {
-        case "divider":
-          insertDivider();
+      if (m.kind === "tilde") {
+        if (command.id === "divider") insertDivider();
+        else if (command.id === "ornament") insertOrnament();
+        else if (command.id === "dialogue") insertDialogueTemplate();
+        else {
+          const text = tildeInsertText(command.id, smartQuotes);
+          if (text) insertTextAtCaret(text);
+        }
+        markDirty();
+        return;
+      }
+      switch (command.id) {
+        case "bold":
+        case "italic":
+        case "underline":
+        case "strike":
+          exec(INLINE_EXEC[command.id]);
           break;
         case "heading":
           setBlockKind("heading");
           break;
         case "quote":
           setBlockKind("quote");
+          break;
+        case "divider":
+          insertDivider();
+          break;
+        case "alignLeft":
+          setBlockKind("paragraph");
+          break;
+        case "alignCenter":
+          setBlockKind("center");
+          break;
+        case "dialogue":
+          insertDialogueTemplate();
           break;
         case "character":
           openBibleForm({ kind: "character" });
@@ -1197,6 +1424,18 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           break;
         case "lore":
           openBibleForm({ kind: "lore" });
+          break;
+        case "item":
+          openBibleForm({ kind: "item" });
+          break;
+        case "faction":
+          openBibleForm({ kind: "faction" });
+          break;
+        case "bible":
+          setRightPanel("bible");
+          break;
+        case "settings":
+          setRightPanel("settings");
           break;
         case "target":
           setRightPanel("settings");
@@ -1210,6 +1449,12 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         case "focus":
           setFocusMode(true);
           break;
+        case "typewriter": {
+          const next = !typewriter;
+          setTypewriter(next);
+          savePrefs({ typewriter: next, smartQuotes });
+          break;
+        }
         case "preview":
           openPreview();
           break;
@@ -1219,12 +1464,78 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         case "newChapter":
           void goToChapter("new");
           break;
+        case "undo":
+          exec("undo");
+          break;
+        case "redo":
+          exec("redo");
+          break;
+        case "duplicate":
+          duplicateBlock();
+          break;
+        case "moveUp":
+          moveBlock(-1);
+          break;
+        case "moveDown":
+          moveBlock(1);
+          break;
+        case "help":
+          setHelpOpen(true);
+          break;
       }
       markDirty();
     },
     // openPreview is defined below; referenced through closure at call time.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [goToChapter, insertDivider, markDirty, menu, openBibleForm, removeMenuText, saveNow, setBlockKind],
+    [
+      applyInlineFormat,
+      duplicateBlock,
+      exec,
+      goToChapter,
+      insertDialogueTemplate,
+      insertDivider,
+      insertOrnament,
+      insertTextAtCaret,
+      markDirty,
+      menu,
+      moveBlock,
+      openBibleForm,
+      removeMenuText,
+      saveNow,
+      savePrefs,
+      setBlockKind,
+      smartQuotes,
+      typewriter,
+    ],
+  );
+
+  // Mobile symbol bar: type the trigger for the author, then let the
+  // same detection open the menu. A leading space is added when the
+  // caret sits right after a word and the trigger needs a boundary.
+  const insertTrigger = useCallback(
+    (char: "/" | "@" | "`" | "~") => {
+      const editor = editorRef.current;
+      if (!editor) return;
+      editor.focus();
+      const sel = window.getSelection();
+      const inEditor = sel?.anchorNode && editor.contains(sel.anchorNode);
+      if (!inEditor) {
+        const saved = savedRangeRef.current;
+        if (saved && editor.contains(saved.startContainer)) {
+          sel?.removeAllRanges();
+          sel?.addRange(saved.cloneRange());
+        }
+      }
+      const node = window.getSelection()?.anchorNode;
+      const offset = window.getSelection()?.anchorOffset ?? 0;
+      const before =
+        node?.nodeType === 3 ? (node.textContent ?? "").slice(0, offset) : "";
+      const needsSpace =
+        char !== "`" && before.length > 0 && !/[\s("“]$/.test(before);
+      insertTextAtCaret(needsSpace ? ` ${char}` : char);
+      window.setTimeout(detectMenu, 0);
+    },
+    [detectMenu, insertTextAtCaret],
   );
 
   const selectMention = useCallback(
@@ -1357,6 +1668,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     const patterns: { regex: RegExp; tag: string }[] = [
       { regex: /\*\*([^\s*](?:[^*]*[^\s*])?)\*\*$/, tag: "strong" },
       { regex: /__([^\s_](?:[^_]*[^\s_])?)__$/, tag: "u" },
+      { regex: /~~([^\s~](?:[^~]*[^\s~])?)~~$/, tag: "s" },
       { regex: /\*([^\s*](?:[^*]*[^\s*])?)\*$/, tag: "em" },
     ];
     for (const { regex, tag } of patterns) {
@@ -1487,12 +1799,167 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     [detectDialogue, dialogueMenu, markDirty],
   );
 
+  // Auto-pair (brackets/quotes) shared by keydown (desktop) and
+  // beforeinput (mobile virtual keyboards, where keydown reports
+  // key="Unidentified" and only beforeinput/input carry the typed
+  // character). Desktop: keydown preventDefault stops beforeinput,
+  // so the pair is never inserted twice. Also works when the caret
+  // sits in an empty paragraph (anchor is the <p>, not a text node)
+  // — previously that silently skipped pairing at paragraph start.
+  const handleAutoPair = useCallback(
+    (key: string, preventDefault: () => void): boolean => {
+      const sel = window.getSelection();
+      const editor = editorRef.current;
+      if (!sel?.rangeCount || !editor || !sel.anchorNode) return false;
+      if (!editor.contains(sel.anchorNode)) return false;
+      const range = sel.getRangeAt(0);
+      const node = sel.anchorNode;
+      const inText = node.nodeType === 3;
+      const text = inText ? (node.textContent ?? "") : "";
+      const offset = inText ? sel.anchorOffset : 0;
+      const action = autoPairDecision({
+        key,
+        before: inText && offset > 0 ? text[offset - 1] : "",
+        after: inText && offset < text.length ? text[offset] : "",
+        hasSelection: !sel.isCollapsed,
+        smartQuotes,
+        unmatchedQuote: (() => {
+          const blockText = currentBlock()?.textContent ?? "";
+          const smartOpens = (blockText.match(/“/g) ?? []).length;
+          const smartCloses = (blockText.match(/”/g) ?? []).length;
+          const straight = (blockText.match(/"/g) ?? []).length;
+          return smartOpens > smartCloses || straight % 2 === 1;
+        })(),
+      });
+      if (action.kind === "insert-pair") {
+        preventDefault();
+        document.execCommand("insertText", false, action.open + action.close);
+        const caret = window.getSelection();
+        if (caret?.anchorNode?.nodeType === 3 && caret.anchorOffset > 0) {
+          caret.collapse(caret.anchorNode, caret.anchorOffset - 1);
+        }
+        markDirty();
+        return true;
+      }
+      if (action.kind === "overtype" && inText) {
+        preventDefault();
+        sel.collapse(node, offset + 1);
+        // No input event follows a preventDefault, so run the
+        // dialogue/menu detection manually — this is the ," moment.
+        window.setTimeout(() => {
+          detectMenu();
+          detectDialogue();
+        }, 0);
+        return true;
+      }
+      if (action.kind === "delete-pair" && inText) {
+        preventDefault();
+        const del = document.createRange();
+        del.setStart(node, offset - 1);
+        del.setEnd(node, offset + 1);
+        sel.removeAllRanges();
+        sel.addRange(del);
+        document.execCommand("delete");
+        markDirty();
+        return true;
+      }
+      if (action.kind === "wrap") {
+        preventDefault();
+        const endRange = range.cloneRange();
+        endRange.collapse(false);
+        endRange.insertNode(document.createTextNode(action.close));
+        const startRange = range.cloneRange();
+        startRange.collapse(true);
+        const openNode = document.createTextNode(action.open);
+        startRange.insertNode(openNode);
+        const inner = document.createRange();
+        inner.setStartAfter(openNode);
+        inner.setEndBefore(endRange.startContainer);
+        sel.removeAllRanges();
+        sel.addRange(inner);
+        markDirty();
+        return true;
+      }
+      return false;
+    },
+    [currentBlock, detectDialogue, detectMenu, markDirty, smartQuotes],
+  );
+
+  // beforeinput: the reliable typed-character channel on mobile.
+  // Handles auto-pair, pair-backspace, and Enter leaving
+  // heading/quote/center blocks (mobile Enter may not keydown).
+  const onEditorBeforeInput = useCallback(
+    (e: FormEvent<HTMLDivElement>) => {
+      const native = e.nativeEvent as InputEvent;
+      if (native.isComposing) return;
+      if (native.inputType === "insertText" && native.data?.length === 1) {
+        handleAutoPair(native.data, () => e.preventDefault());
+        return;
+      }
+      if (native.inputType === "deleteContentBackward") {
+        handleAutoPair("Backspace", () => e.preventDefault());
+        return;
+      }
+      if (native.inputType === "insertParagraph") {
+        const block = currentBlock();
+        if (!block) return;
+        const blockText = (block.textContent ?? "").trim();
+        const atEnd =
+          caretOffsetInBlock(block) >= (block.textContent ?? "").length;
+        if (blockText === "***") {
+          e.preventDefault();
+          block.innerHTML = "<br>";
+          insertDivider();
+          return;
+        }
+        const kind = block.dataset.kind;
+        if (
+          (kind === "heading" || kind === "quote" || kind === "center") &&
+          atEnd
+        ) {
+          e.preventDefault();
+          const next = document.createElement("p");
+          next.dataset.kind = "paragraph";
+          next.innerHTML = "<br>";
+          block.after(next);
+          placeCaret(next, 0);
+          markDirty();
+        }
+      }
+    },
+    [caretOffsetInBlock, currentBlock, handleAutoPair, insertDivider, markDirty, placeCaret],
+  );
+
   const onEditorInput = useCallback(
     (e: FormEvent<HTMLDivElement>) => {
       const native = e.nativeEvent as InputEvent;
       if (native.inputType === "insertText") {
         applySmartQuotes(native.data);
         applyInlineAutoformat();
+        // Block autoformat after space — desktop keydown handles it
+        // before the space lands; mobile keyboards only reach here.
+        if (native.data === " ") {
+          const block = currentBlock();
+          const blockText = (block?.textContent ?? "").trim();
+          const atEnd =
+            block !== null &&
+            caretOffsetInBlock(block) >= (block.textContent ?? "").length;
+          if (block && atEnd) {
+            if (blockText === "#" || blockText === "##") {
+              block.innerHTML = "<br>";
+              placeCaret(convertBlock(block, "heading"), 0);
+            } else if (blockText === ">") {
+              block.innerHTML = "<br>";
+              placeCaret(convertBlock(block, "quote"), 0);
+            } else if (blockText === "-") {
+              block.textContent = "• ";
+              placeCaret(block, 2);
+            } else if (blockText === "***") {
+              block.innerHTML = "<br>";
+              insertDivider();
+            }
+          }
+        }
       }
       detectMenu();
       detectDialogue();
@@ -1513,7 +1980,19 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         }
       }
     },
-    [applyInlineAutoformat, applySmartQuotes, currentBlock, detectDialogue, detectMenu, markDirty, typewriter],
+    [
+      applyInlineAutoformat,
+      applySmartQuotes,
+      caretOffsetInBlock,
+      convertBlock,
+      currentBlock,
+      detectDialogue,
+      detectMenu,
+      insertDivider,
+      markDirty,
+      placeCaret,
+      typewriter,
+    ],
   );
 
   const onEditorKeyDown = useCallback(
@@ -1521,7 +2000,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       // Menu navigation wins over everything else.
       if (menu) {
         const optionsCount =
-          menu.kind === "mention" ? mentionOptions.length : filteredSlash.length;
+          menu.kind === "mention" ? mentionOptions.length : menuCommands.length;
         if (e.key === "ArrowDown" || e.key === "ArrowUp") {
           e.preventDefault();
           const delta = e.key === "ArrowDown" ? 1 : -1;
@@ -1543,7 +2022,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             e.preventDefault();
             const index = Math.min(menu.index, optionsCount - 1);
             if (menu.kind === "mention") selectMention(mentionOptions[index]);
-            else executeSlash(filteredSlash[index].id);
+            else executeCommand(menuCommands[index]);
             return;
           }
           setMenu(null);
@@ -1596,6 +2075,16 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         moveBlock(e.key === "ArrowUp" ? -1 : 1);
         return;
       }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        exec(e.shiftKey ? "redo" : "undo");
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") {
+        e.preventDefault();
+        exec("redo");
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") {
         e.preventDefault();
         duplicateBlock();
@@ -1621,73 +2110,16 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         return;
       }
 
-      // Auto-pair brackets/quotes (lib/autoPair.ts).
-      if (!e.ctrlKey && !e.metaKey && !e.altKey) {
-        const sel = window.getSelection();
-        const editor = editorRef.current;
-        if (sel?.rangeCount && editor && sel.anchorNode && editor.contains(sel.anchorNode)) {
-          const range = sel.getRangeAt(0);
-          const node = sel.anchorNode;
-          const inText = node.nodeType === 3;
-          const text = inText ? (node.textContent ?? "") : "";
-          const offset = inText ? sel.anchorOffset : 0;
-          const action = autoPairDecision({
-            key: e.key,
-            before: inText && offset > 0 ? text[offset - 1] : "",
-            after: inText && offset < text.length ? text[offset] : "",
-            hasSelection: !sel.isCollapsed,
-            smartQuotes,
-            unmatchedQuote: (() => {
-              const blockText = currentBlock()?.textContent ?? "";
-              const opens = (blockText.match(/[“"]/g) ?? []).length;
-              const closes = (blockText.match(/”/g) ?? []).length;
-              return opens > closes;
-            })(),
-          });
-          if (action.kind === "insert-pair" && inText) {
-            e.preventDefault();
-            document.execCommand("insertText", false, action.open + action.close);
-            const caret = window.getSelection();
-            if (caret?.anchorNode?.nodeType === 3 && caret.anchorOffset > 0) {
-              caret.collapse(caret.anchorNode, caret.anchorOffset - 1);
-            }
-            markDirty();
-            return;
-          }
-          if (action.kind === "overtype" && inText) {
-            e.preventDefault();
-            sel.collapse(node, offset + 1);
-            return;
-          }
-          if (action.kind === "delete-pair" && inText) {
-            e.preventDefault();
-            const del = document.createRange();
-            del.setStart(node, offset - 1);
-            del.setEnd(node, offset + 1);
-            sel.removeAllRanges();
-            sel.addRange(del);
-            document.execCommand("delete");
-            markDirty();
-            return;
-          }
-          if (action.kind === "wrap") {
-            e.preventDefault();
-            const endRange = range.cloneRange();
-            endRange.collapse(false);
-            endRange.insertNode(document.createTextNode(action.close));
-            const startRange = range.cloneRange();
-            startRange.collapse(true);
-            const openNode = document.createTextNode(action.open);
-            startRange.insertNode(openNode);
-            const inner = document.createRange();
-            inner.setStartAfter(openNode);
-            inner.setEndBefore(endRange.startContainer);
-            sel.removeAllRanges();
-            sel.addRange(inner);
-            markDirty();
-            return;
-          }
-        }
+      // Auto-pair brackets/quotes (lib/autoPair.ts). Desktop path;
+      // mobile keyboards reach the same handler via beforeinput.
+      if (
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        !e.nativeEvent.isComposing &&
+        (e.key.length === 1 || e.key === "Backspace")
+      ) {
+        if (handleAutoPair(e.key, () => e.preventDefault())) return;
       }
 
       const block = currentBlock();
@@ -1754,16 +2186,17 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       dialogueOptions,
       currentBlock,
       duplicateBlock,
-      executeSlash,
-      filteredSlash,
+      exec,
+      executeCommand,
+      menuCommands,
       insertDivider,
       markDirty,
       mentionOptions,
       menu,
       moveBlock,
+      handleAutoPair,
       placeCaret,
       selectMention,
-      smartQuotes,
     ],
   );
 
@@ -1813,10 +2246,12 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         let bold = false;
         let italic = false;
         let underline = false;
+        let strike = false;
         try {
           bold = document.queryCommandState("bold");
           italic = document.queryCommandState("italic");
           underline = document.queryCommandState("underline");
+          strike = document.queryCommandState("strikeThrough");
         } catch {
           // queryCommandState unsupported: rail just shows inactive.
         }
@@ -1824,6 +2259,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           bold,
           italic,
           underline,
+          strike,
           kind: (block?.dataset.kind as BlockKind) || "paragraph",
         });
       });
@@ -2068,19 +2504,38 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     "mt-1.5 min-h-[44px] w-full rounded-xl border border-ice-deep/25 bg-white px-3.5 py-2.5 text-base text-ink outline-none transition placeholder:text-ink/40 focus:border-ice focus:ring-4 focus:ring-ice/20 dark:border-white/15 dark:bg-graphite dark:text-white dark:placeholder:text-white/40";
   const labelClass = "block text-sm font-bold tracking-wide text-navy dark:text-white";
 
-  const shortcutRows: [string, string][] = [
-    ["Ctrl/⌘ + B", t.wrBold],
-    ["Ctrl/⌘ + I", t.wrItalic],
-    ["Ctrl/⌘ + U", t.wrUnderline],
-    ["Ctrl/⌘ + S", t.wrSaveNow],
-    ["Ctrl/⌘ + Shift + F", t.wrFocus],
-    ["Ctrl/⌘ + /  ·  ?", t.wrShortcuts],
-    ["Alt + ↑ / ↓", t.wrMoveParagraph],
-    ["Ctrl/⌘ + D", t.wrDuplicateParagraph],
-    ["@", t.wrMentionDesc],
-    ["/", t.wrSlashDesc],
-    ["#  >  ***  **  *  __", t.wrMarkdownDesc],
-    ["Esc", t.wrEscDesc],
+  // Help is symbol/tap first (Maulana: phone writers have no Ctrl);
+  // Ctrl combos are listed last as an optional desktop bonus.
+  const helpSections: { title: string; rows: [string, string][] }[] = [
+    {
+      title: t.wrHelpSymbols,
+      rows: [
+        ["/", t.wrSymbolSlashDesc],
+        ["@", t.wrMentionDesc],
+        ["`", t.wrSymbolFormatDesc],
+        ["~", t.wrSymbolTildeDesc],
+        [',"', t.wrSymbolDialogueDesc],
+      ],
+    },
+    {
+      title: t.wrHelpTap,
+      rows: [["☰  B  I  ↩  ✓", t.wrTapDesc]],
+    },
+    {
+      title: t.wrHelpMarkdown,
+      rows: [["#  >  ***  **  *  __  ~~", t.wrMarkdownDesc]],
+    },
+    {
+      title: t.wrHelpDesktopBonus,
+      rows: [
+        ["Ctrl/⌘ + B / I / U", `${t.wrBold} · ${t.wrItalic} · ${t.wrUnderline}`],
+        ["Ctrl/⌘ + S", t.wrSaveNow],
+        ["Ctrl/⌘ + Shift + F", t.wrFocus],
+        ["Alt + ↑ / ↓", t.wrMoveParagraph],
+        ["Ctrl/⌘ + D", t.wrDuplicateParagraph],
+        ["Esc", t.wrEscDesc],
+      ],
+    },
   ];
 
   return (
@@ -2172,11 +2627,12 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         {!focusMode && (
           <nav
             aria-label={t.wrShortcuts}
-            className="z-30 flex w-14 shrink-0 flex-col items-center gap-0.5 overflow-hidden border-r border-ice-deep/15 bg-white py-2 dark:border-white/10 dark:bg-graphite max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:h-14 max-sm:w-auto max-sm:flex-row max-sm:overflow-x-auto max-sm:overflow-y-hidden max-sm:border-r-0 max-sm:border-t max-sm:bg-white/95 max-sm:px-2 max-sm:py-1 max-sm:backdrop-blur dark:max-sm:bg-graphite/95"
+            className="z-30 flex w-14 shrink-0 flex-col items-center gap-0.5 overflow-y-auto overflow-x-hidden border-r [scrollbar-width:none] [&::-webkit-scrollbar]:hidden border-ice-deep/15 bg-white py-2 dark:border-white/10 dark:bg-graphite max-sm:hidden"
           >
-            {railButton(`${t.wrBold} (Ctrl+B)`, <span className="font-extrabold">B</span>, () => exec("bold"), marks.bold)}
-            {railButton(`${t.wrItalic} (Ctrl+I)`, <span className="font-reader italic">I</span>, () => exec("italic"), marks.italic)}
-            {railButton(`${t.wrUnderline} (Ctrl+U)`, <span className="underline underline-offset-4">U</span>, () => exec("underline"), marks.underline)}
+            {railButton(`${t.wrBold} (\`tebal)`, <span className="font-extrabold">B</span>, () => exec("bold"), marks.bold)}
+            {railButton(`${t.wrItalic} (\`miring)`, <span className="font-reader italic">I</span>, () => exec("italic"), marks.italic)}
+            {railButton(`${t.wrUnderline} (\`garis-bawah)`, <span className="underline underline-offset-4">U</span>, () => exec("underline"), marks.underline)}
+            {railButton(`${t.wrStrike} (\`coret)`, <span className="line-through">S</span>, () => exec("strikeThrough"), marks.strike)}
             {railDivider}
             {railButton(t.wrHeading, <span className="font-display font-extrabold">H</span>, () =>
               setBlockKind(marks.kind === "heading" ? "paragraph" : "heading"),
@@ -2188,23 +2644,113 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             )}
             {railButton(t.wrDivider, <span aria-hidden="true">❦</span>, insertDivider)}
             {railDivider}
-            {railButton(t.wrAlignLeft, <RailIcon path={ICON.alignLeft} />, () => setBlockKind("paragraph"), marks.kind === "paragraph")}
             {railButton(t.wrAlignCenter, <RailIcon path={ICON.alignCenter} />, () =>
               setBlockKind(marks.kind === "center" ? "paragraph" : "center"),
               marks.kind === "center",
             )}
             {railDivider}
-            {railButton(t.wrUndo, <RailIcon path={ICON.undo} />, () => exec("undo"))}
-            {railButton(t.wrRedo, <RailIcon path={ICON.redo} />, () => exec("redo"))}
+            {railButton(`${t.wrUndo} (/urungkan)`, <RailIcon path={ICON.undo} />, () => exec("undo"), historyState.canUndo)}
+            {railButton(`${t.wrRedo} (/ulangi)`, <RailIcon path={ICON.redo} />, () => exec("redo"), historyState.canRedo)}
             <span className="flex-1 max-sm:hidden" />
             {railButton(t.wrBible, <RailIcon path={ICON.bible} />, () => setRightPanel("bible"), rightPanel === "bible")}
-            {railButton(t.wrTypewriter, <RailIcon path={ICON.typewriter} />, () => {
+            {railButton(`${t.wrTypewriter} (/mesin-tik)`, <RailIcon path={ICON.typewriter} />, () => {
               const next = !typewriter;
               setTypewriter(next);
               savePrefs({ typewriter: next, smartQuotes });
+              if (next) {
+                // Immediate feedback: center the current paragraph now.
+                restoreSelection();
+                const block = currentBlock();
+                const scroller = scrollRef.current;
+                if (block && scroller) {
+                  const delta =
+                    block.getBoundingClientRect().top +
+                    block.getBoundingClientRect().height / 2 -
+                    (scroller.getBoundingClientRect().top +
+                      scroller.getBoundingClientRect().height / 2);
+                  scroller.scrollBy({ top: delta, behavior: "smooth" });
+                }
+              }
             }, typewriter)}
-            {railButton(`${t.wrFocus} (Ctrl+Shift+F)`, <RailIcon path={ICON.focus} />, () => setFocusMode(true))}
-            {railButton(`${t.wrShortcuts} (?)`, <span className="font-extrabold">?</span>, () => setHelpOpen(true))}
+            {railButton(`${t.wrFocus} (/fokus)`, <RailIcon path={ICON.focus} />, () => setFocusMode(true))}
+            {railButton(`${t.wrShortcuts} (/bantuan)`, <span className="font-extrabold">?</span>, () => setHelpOpen(true))}
+          </nav>
+        )}
+
+        {/* Mobile symbol bar: every command reachable by tap, above
+            the keyboard area, safe-area aware. Desktop uses the rail. */}
+        {!focusMode && (
+          <nav
+            aria-label={t.wrMobileBarLabel}
+            className="fixed inset-x-0 bottom-0 z-30 flex items-stretch gap-1 border-t border-ice-deep/15 bg-white/95 px-2 pt-1.5 backdrop-blur [padding-bottom:calc(0.375rem+env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-graphite/95 sm:hidden"
+          >
+            {(
+              [
+                { char: "/" as const, label: t.wrSymbolSlashDesc },
+                { char: "@" as const, label: t.wrMentionDesc },
+                { char: "`" as const, label: t.wrSymbolFormatDesc },
+                { char: "~" as const, label: t.wrSymbolTildeDesc },
+              ]
+            ).map((item) => (
+              <button
+                key={item.char}
+                type="button"
+                aria-label={`${item.char} — ${item.label}`}
+                title={`${item.char} — ${item.label}`}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => insertTrigger(item.char)}
+                className="flex min-h-[48px] flex-1 items-center justify-center rounded-xl bg-ice-soft font-mono text-xl font-extrabold text-ice-deep transition active:scale-95 dark:bg-ice/15 dark:text-ice-bright"
+              >
+                {item.char}
+              </button>
+            ))}
+            <button
+              type="button"
+              aria-label={t.wrBold}
+              aria-pressed={marks.bold}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => exec("bold")}
+              className={`flex min-h-[48px] w-11 items-center justify-center rounded-xl text-lg font-extrabold transition active:scale-95 ${marks.bold ? "bg-ice-soft text-ice-deep dark:bg-ice/20 dark:text-ice-bright" : "text-ink/75 dark:text-white/75"}`}
+            >
+              B
+            </button>
+            <button
+              type="button"
+              aria-label={t.wrItalic}
+              aria-pressed={marks.italic}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => exec("italic")}
+              className={`flex min-h-[48px] w-11 items-center justify-center rounded-xl font-reader text-lg italic transition active:scale-95 ${marks.italic ? "bg-ice-soft text-ice-deep dark:bg-ice/20 dark:text-ice-bright" : "text-ink/75 dark:text-white/75"}`}
+            >
+              I
+            </button>
+            <button
+              type="button"
+              aria-label={t.wrUndo}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => exec("undo")}
+              className="flex min-h-[48px] w-11 items-center justify-center rounded-xl text-ink/75 transition active:scale-95 dark:text-white/75"
+            >
+              <RailIcon path={ICON.undo} />
+            </button>
+            <button
+              type="button"
+              aria-label={t.wrRedo}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => exec("redo")}
+              className="flex min-h-[48px] w-11 items-center justify-center rounded-xl text-ink/75 transition active:scale-95 dark:text-white/75"
+            >
+              <RailIcon path={ICON.redo} />
+            </button>
+            <button
+              type="button"
+              aria-label={settings.isPublished ? t.wrUnpublish : t.wrPublish}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => void publishToggle()}
+              className="flex min-h-[48px] flex-1 items-center justify-center rounded-xl bg-ice px-2 text-sm font-extrabold text-navy-deeper transition active:scale-95"
+            >
+              {settings.isPublished ? "✓" : t.wrPublish}
+            </button>
           </nav>
         )}
 
@@ -2362,6 +2908,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               data-placeholder={t.wrBodyPlaceholder}
               data-empty={isEmpty}
               spellCheck
+              onBeforeInput={onEditorBeforeInput}
               onInput={onEditorInput}
               onKeyDown={onEditorKeyDown}
               onPaste={onEditorPaste}
@@ -3002,12 +3549,20 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         </div>
       </div>
 
-      {/* @-mention / slash dropdown */}
+      {/* Symbol dropdown: @ mention · / commands · ` format · ~ dialogue */}
       {menu && (
         <div
           data-editor-menu
           role="listbox"
-          aria-label={menu.kind === "mention" ? t.wrMentionDesc : t.wrSlashDesc}
+          aria-label={
+            menu.kind === "mention"
+              ? t.wrMentionDesc
+              : menu.kind === "format"
+                ? t.wrSymbolFormatDesc
+                : menu.kind === "tilde"
+                  ? t.wrSymbolTildeDesc
+                  : t.wrSymbolSlashDesc
+          }
           className="aks-popover fixed z-[60] max-h-[280px] w-[320px] max-w-[calc(100vw-16px)] overflow-y-auto rounded-2xl bg-white p-1.5 shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15"
           style={{ left: menu.x, top: menu.y }}
         >
@@ -3056,13 +3611,13 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 </button>
               ))
             ))}
-          {menu.kind === "slash" &&
-            (filteredSlash.length === 0 ? (
+          {menu.kind !== "mention" &&
+            (menuCommands.length === 0 ? (
               <p className="px-3 py-2.5 text-sm font-semibold text-ink/60 dark:text-white/60">
                 {t.wrBibleNoResults}
               </p>
             ) : (
-              filteredSlash.map((command, i) => (
+              menuCommands.map((command, i) => (
                 <button
                   key={command.id}
                   type="button"
@@ -3070,18 +3625,19 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   aria-selected={i === menu.index}
                   onMouseDown={(e) => e.preventDefault()}
                   onMouseEnter={() => setMenu((prev) => (prev ? { ...prev, index: i } : prev))}
-                  onClick={() => executeSlash(command.id)}
-                  className={`flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3 text-left transition ${
+                  onClick={() => executeCommand(command)}
+                  className={`flex min-h-[48px] w-full items-center gap-3 rounded-xl px-3 text-left transition ${
                     i === menu.index
                       ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
                       : "text-ink/85 dark:text-white/85"
                   }`}
                 >
-                  <code className="shrink-0 rounded-md bg-ice-soft px-1.5 py-0.5 text-xs font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
-                    /{command.aliases[0]}
+                  <code className="shrink-0 rounded-md bg-ice-soft px-1.5 py-0.5 font-mono text-xs font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+                    {TRIGGER_CHAR[menu.kind]}
+                    {command.aliases[0]}
                   </code>
                   <span className="min-w-0 flex-1 truncate text-sm font-bold">
-                    {command.label}
+                    {commandLabel(command)}
                   </span>
                 </button>
               ))
@@ -3251,23 +3807,33 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 <RailIcon path={ICON.close} />
               </button>
             </div>
-            <dl className="mt-4 space-y-1">
-              {shortcutRows.map(([keys, description]) => (
-                <div
-                  key={keys}
-                  className="flex items-center justify-between gap-4 rounded-xl px-3 py-2 odd:bg-ice-soft/50 dark:odd:bg-white/5"
-                >
-                  <dt>
-                    <kbd className="rounded-md bg-ice-soft px-2 py-1 font-mono text-xs font-bold text-ice-deep ring-1 ring-ice-deep/20 dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/30">
-                      {keys}
-                    </kbd>
-                  </dt>
-                  <dd className="min-w-0 flex-1 text-right text-sm font-semibold text-ink/80 dark:text-white/80">
-                    {description}
-                  </dd>
-                </div>
-              ))}
-            </dl>
+            {helpSections.map((section) => (
+              <section key={section.title} className="mt-5">
+                <h3 className="px-1 text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
+                  {section.title}
+                </h3>
+                <dl className="mt-2 space-y-1">
+                  {section.rows.map(([keys, description]) => (
+                    <div
+                      key={keys}
+                      className="flex items-center justify-between gap-4 rounded-xl px-3 py-2 odd:bg-ice-soft/50 dark:odd:bg-white/5"
+                    >
+                      <dt className="shrink-0">
+                        <kbd className="rounded-md bg-ice-soft px-2 py-1 font-mono text-sm font-extrabold text-ice-deep ring-1 ring-ice-deep/20 dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/30">
+                          {keys}
+                        </kbd>
+                      </dt>
+                      <dd className="min-w-0 flex-1 text-right text-sm font-semibold text-ink/80 dark:text-white/80">
+                        {description}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            ))}
+            <p className="mt-4 rounded-xl bg-ice-soft/60 px-3 py-2.5 text-sm font-semibold text-ice-deep dark:bg-ice/10 dark:text-ice-bright">
+              {t.wrHelpCancelHint}
+            </p>
             <div className="mt-5 space-y-2 border-t border-ice-deep/10 pt-4 dark:border-white/10">
               <label className="flex min-h-[48px] cursor-pointer items-center justify-between gap-3 rounded-xl border border-ice-deep/15 px-4 dark:border-white/10">
                 <span className="text-sm font-bold text-navy dark:text-white">

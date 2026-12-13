@@ -14,7 +14,7 @@
 //   (none)         normal paragraph
 //
 // Inline markup:
-//   **bold**  *italic*  ***bold italic***  __underline__
+//   **bold**  *italic*  ***bold italic***  __underline__  ~~strike~~
 //   [[bible:ID|Name]]  story-bible mention token — readers see only
 //                       the plain Name; the ID links the editor token
 //                       back to its bible entry.
@@ -127,11 +127,11 @@ export function blockPrefix(kind: BlockKind): string {
 
 export type InlineNode =
   | { type: "text"; text: string }
-  | { type: "bold" | "italic" | "underline"; children: InlineNode[] }
+  | { type: "bold" | "italic" | "underline" | "strike"; children: InlineNode[] }
   | { type: "bible"; id: string; name: string };
 
 interface InlinePattern {
-  type: "boldItalic" | "bold" | "italic" | "underline" | "bible";
+  type: "boldItalic" | "bold" | "italic" | "underline" | "strike" | "bible";
   regex: RegExp;
 }
 
@@ -143,6 +143,7 @@ const INLINE_PATTERNS: InlinePattern[] = [
   { type: "boldItalic", regex: /\*\*\*([^\s*](?:[^*]*[^\s*])?)\*\*\*/ },
   { type: "bold", regex: /\*\*([^\s*](?:[^*]*[^\s*])?)\*\*/ },
   { type: "underline", regex: /__([^\s_](?:[^_]*[^\s_])?)__/ },
+  { type: "strike", regex: /~~([^\s~](?:[^~]*[^\s~])?)~~/ },
   { type: "italic", regex: /\*([^\s*](?:[^*]*[^\s*])?)\*/ },
 ];
 
@@ -253,7 +254,7 @@ export function splitLongParagraphs(body: string, max = MAX_PARAGRAPH_CHARS): st
       }
       let head = line.slice(0, cut).trimEnd();
       let tail = line.slice(cut).trimStart();
-      for (const marker of ["**", "__"]) {
+      for (const marker of ["**", "__", "~~"]) {
         const occurrences = head.split(marker).length - 1;
         if (occurrences % 2 === 1) {
           head += marker;
@@ -288,6 +289,8 @@ export function renderInline(text: string, keyPrefix = ""): ReactNode[] {
           return <em key={key}>{renderNodes(node.children, key)}</em>;
         case "underline":
           return <u key={key}>{renderNodes(node.children, key)}</u>;
+        case "strike":
+          return <s key={key}>{renderNodes(node.children, key)}</s>;
       }
     });
   return renderNodes(parseInline(text), keyPrefix);

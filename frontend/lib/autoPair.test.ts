@@ -87,3 +87,58 @@ test("closing dialogue quote is not paired", () => {
     "insert-pair",
   );
 });
+
+test("closing dialogue quote overtypes the auto-paired closer", () => {
+  // Straight quotes: "Pergi,"| then typing " — caret before the
+  // auto-closed quote, comma before the caret.
+  assert.equal(
+    autoPairDecision({ ...base, key: '"', before: ",", after: '"' }).kind,
+    "overtype",
+  );
+  // Smart quotes: “Pergi,”| then typing " — same, smart closer.
+  assert.equal(
+    autoPairDecision({
+      ...base,
+      key: '"',
+      before: ",",
+      after: "”",
+      smartQuotes: true,
+    }).kind,
+    "overtype",
+  );
+  assert.equal(
+    autoPairDecision({
+      ...base,
+      key: '"',
+      before: ".",
+      after: "”",
+      smartQuotes: true,
+    }).kind,
+    "overtype",
+  );
+  // Closing single quote after a letter overtypes too.
+  assert.equal(
+    autoPairDecision({ ...base, key: "'", before: "n", after: "’", smartQuotes: true }).kind,
+    "overtype",
+  );
+});
+
+test("dialogue sequence: pair, text, comma, close -> tag context", async () => {
+  const { detectDialogueContext } = await import("./dialogueTags.ts");
+  // Author types " at paragraph start: pair inserted, caret inside.
+  assert.deepEqual(autoPairDecision({ ...base, key: '"' }), {
+    kind: "insert-pair",
+    open: '"',
+    close: '"',
+  });
+  // Types Pergi, then the closing quote overtypes the pair closer…
+  assert.equal(
+    autoPairDecision({ ...base, key: '"', before: ",", after: '"' }).kind,
+    "overtype",
+  );
+  // …leaving ," before the caret, which the tag detector must see.
+  const ctx = detectDialogueContext('"Pergi,"', "id");
+  assert.equal(ctx?.stage, "tag");
+  const ctxSmart = detectDialogueContext("“Pergi,”", "id");
+  assert.equal(ctxSmart?.stage, "tag");
+});
