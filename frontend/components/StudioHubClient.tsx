@@ -1,24 +1,52 @@
 "use client";
 
-// Studio landing (all-in-one): with at least one novel this goes
-// straight into the editor workspace (last edited novel/chapter);
-// the hub below only shows for first-time writers (create-novel flow)
-// and ?view=earnings (earnings + fanfic offers). Roles are automatic
-// from activity — no activation, no "Peran Kamu" section.
+// Studio landing (all-in-one): authors with novels land on the
+// dashboard (continue writing, today's stats, recent documents,
+// quick actions, chapter stockpile, per-novel export); first-time
+// writers get the dashboard empty state + role studios below.
+// ?view=comments opens the reader-comments inbox, ?view=earnings
+// the earnings + fanfic offers view. Roles are automatic from
+// activity — no activation, no "Peran Kamu" section.
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
-import { ApiError } from "@/lib/api";
-import { useAuth } from "@/lib/auth";
-import { formatCount, useI18n } from "@/lib/i18n";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  ApiError,
+  downloadNovelExport,
+  fetchAuthorComments,
+  fetchAuthorStats,
+  markAuthorCommentRead,
+  replyToAuthorComment,
+  type AuthorInboxComment,
+  type AuthorStats,
+  type NovelExportFormat,
+} from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import { chapterStockpile } from "@/lib/authorHelpers";
+import { formatChapterTitle } from "@/lib/formatChapter";
+import { formatCount, useI18n } from "@/lib/i18n";
+import type { ImportedChapter } from "@/lib/manuscriptImport";
+import {
+  createChapter,
+  fetchDocuments,
   fetchEarningsBreakdown,
   fetchMyNovels,
+  fetchStudioChapters,
   type EarningsBreakdown,
+  type NovelDocument,
+  type StudioChapterMeta,
+  type StudioNovel,
 } from "@/lib/studio";
+import { CommentsInbox, type StudioInboxComment } from "./CommentsInbox";
+import { ImportManuscriptModal } from "./ImportManuscriptModal";
 import { ErrorBox, LoginPrompt } from "./MarketplaceUi";
 import { FanficOffersInbox } from "./FanficUi";
+import {
+  StudioDashboard,
+  type StudioDashboardDocument,
+} from "./StudioDashboard";
+import { StudioEmptyState, useStudio2Text } from "./StudioEmptyState";
 import {
   LoadingCards,
   StudioHeader,
@@ -38,17 +66,72 @@ interface RoleCard {
   openLabel: string;
 }
 
+interface NovelChapters {
+  novel: StudioNovel;
+  chapters: StudioChapterMeta[];
+}
+
+const DAILY_TARGET_KEY = "novelovia:dailyWordTarget";
+
+function toInboxComment(comment: AuthorInboxComment): StudioInboxComment {
+  return {
+    id: comment.id,
+    authorName: comment.author.displayName,
+    body: comment.body,
+    createdAt: comment.createdAt,
+    isRead: comment.isRead,
+    novelTitle: comment.novelTitle || undefined,
+    chapterLabel:
+      comment.chapterNumber !== null
+        ? `${comment.chapterLabel} ${comment.chapterNumber}`
+        : undefined,
+    chapterTitle: comment.chapterTitle || undefined,
+    replyCount: comment.replyCount,
+  };
+}
+
 export function StudioHubClient() {
   const { t, lang } = useI18n();
+  const s2 = useStudio2Text();
   const { user, loading: authLoading, setBalance } = useAuth();
   const router = useRouter();
-  const [entering, setEntering] = useState(true);
+  const [view, setView] = useState<"dashboard" | "earnings" | "comments">(
+    "dashboard",
+  );
+  const [novels, setNovels] = useState<StudioNovel[] | null>(null);
+  const [novelChapters, setNovelChapters] = useState<NovelChapters[]>([]);
+  const [documents, setDocuments] = useState<
+    { novel: StudioNovel; doc: NovelDocument }[]
+  >([]);
+  const [stats, setStats] = useState<AuthorStats | null>(null);
+  const [dailyTarget, setDailyTarget] = useState(500);
+  const [comments, setComments] = useState<AuthorInboxComment[]>([]);
+  const [unreadComments, setUnreadComments] = useState(0);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importSlug, setImportSlug] = useState<string>("");
+  const [importBusy, setImportBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [exporting, setExporting] = useState<string | null>(null);
   const [earnings, setEarnings] = useState<EarningsBreakdown | null>(null);
   const [earningsError, setEarningsError] = useState<string | null>(null);
   const [needsLogin, setNeedsLogin] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
-  const load = useCallback(async () => {
+  useEffect(() => {
+    const param = new URLSearchParams(window.location.search).get("view");
+    if (param === "earnings" || param === "comments") setView(param);
+    try {
+      const saved = Number.parseInt(
+        localStorage.getItem(DAILY_TARGET_KEY) ?? "",
+        10,
+      );
+      if (Number.isFinite(saved) && saved > 0) setDailyTarget(saved);
+    } catch {
+      // Default target stays.
+    }
+  }, []);
+
+  const loadEarnings = useCallback(async () => {
     setEarningsError(null);
     setNeedsLogin(false);
     try {
@@ -66,59 +149,257 @@ export function StudioHubClient() {
   }, [reloadKey, setBalance]);
 
   useEffect(() => {
-    if (user) void load();
-  }, [user, load]);
+    if (user) void loadEarnings();
+  }, [user, loadEarnings]);
 
-  // Studio = editor workspace: reopen the last edited novel/chapter.
-  useEffect(() => {
-    if (!user) return;
-    const view = new URLSearchParams(window.location.search).get("view");
-    if (view === "earnings") {
-      setEntering(false);
-      return;
+  const loadDashboard = useCallback(async () => {
+    try {
+      const mine = await fetchMyNovels();
+      setNovels(mine);
+      const recent = [...mine].sort((a, b) =>
+        (b.updatedAt || "").localeCompare(a.updatedAt || ""),
+      );
+      if (recent.length > 0) {
+        setImportSlug((prev) => prev || recent[0].slug);
+      }
+      const [chapterResults, docResults] = await Promise.all([
+        Promise.allSettled(mine.map((novel) => fetchStudioChapters(novel.slug))),
+        Promise.allSettled(
+          recent.slice(0, 3).map((novel) => fetchDocuments(novel.slug)),
+        ),
+      ]);
+      setNovelChapters(
+        mine.map((novel, i) => ({
+          novel,
+          chapters:
+            chapterResults[i].status === "fulfilled"
+              ? chapterResults[i].value
+              : [],
+        })),
+      );
+      setDocuments(
+        recent.slice(0, 3).flatMap((novel, i) =>
+          docResults[i].status === "fulfilled"
+            ? docResults[i].value.map((doc) => ({ novel, doc }))
+            : [],
+        ),
+      );
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) setNeedsLogin(true);
+      setNovels([]);
     }
-    let cancelled = false;
-    fetchMyNovels()
-      .then((novels) => {
-        if (cancelled) return;
-        if (novels.length === 0) {
-          setEntering(false);
-          return;
-        }
-        let target: { slug: string; chapter: string } | null = null;
-        try {
-          const raw = localStorage.getItem("novelovia:lastWrite");
-          if (raw) {
-            const parsed = JSON.parse(raw) as { slug?: string; chapter?: string };
-            if (parsed.slug && novels.some((n) => n.slug === parsed.slug)) {
-              target = { slug: parsed.slug, chapter: parsed.chapter || "new" };
-            }
-          }
-        } catch {
-          target = null;
-        }
-        if (!target) {
-          const recent = [...novels].sort((a, b) =>
-            (b.updatedAt || "").localeCompare(a.updatedAt || ""),
-          )[0];
-          target = {
-            slug: recent.slug,
-            chapter: recent.latestChapterNumber
-              ? String(recent.latestChapterNumber)
-              : "new",
-          };
-        }
-        router.replace(`/studio/write/${target.slug}/${target.chapter}`);
+    // Stats + inbox badge are best-effort: the dashboard still works
+    // (zeros / no badge) when an endpoint is unavailable.
+    fetchAuthorStats()
+      .then(setStats)
+      .catch(() => setStats(null));
+    fetchAuthorComments({ limit: 100 })
+      .then(({ comments: rows, unreadCount }) => {
+        setComments(rows);
+        setUnreadComments(unreadCount);
       })
-      .catch(() => {
-        if (!cancelled) setEntering(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [user, router]);
+      .catch(() => undefined);
+  }, [reloadKey]);
 
-  if (authLoading || (user && entering)) {
+  useEffect(() => {
+    if (user) void loadDashboard();
+  }, [user, loadDashboard]);
+
+  const continueTarget = useMemo(() => {
+    if (!novels || novels.length === 0) return null;
+    let slug: string | null = null;
+    let chapter: string | null = null;
+    try {
+      const raw = localStorage.getItem("novelovia:lastWrite");
+      if (raw) {
+        const parsed = JSON.parse(raw) as { slug?: string; chapter?: string };
+        if (parsed.slug && novels.some((n) => n.slug === parsed.slug)) {
+          slug = parsed.slug;
+          chapter = parsed.chapter || null;
+        }
+      }
+    } catch {
+      slug = null;
+    }
+    const novel =
+      novels.find((n) => n.slug === slug) ??
+      [...novels].sort((a, b) =>
+        (b.updatedAt || "").localeCompare(a.updatedAt || ""),
+      )[0];
+    const chapters =
+      novelChapters.find((entry) => entry.novel.slug === novel.slug)
+        ?.chapters ?? [];
+    const chapterNumber =
+      chapter && /^\d+$/.test(chapter)
+        ? Number.parseInt(chapter, 10)
+        : (novel.latestChapterNumber ?? null);
+    const meta =
+      chapters.find((c) => c.number === chapterNumber) ??
+      chapters[chapters.length - 1] ??
+      null;
+    return { novel, meta, chapter: chapter ?? (meta ? String(meta.number) : "new") };
+  }, [novels, novelChapters]);
+
+  const recentDocuments = useMemo<StudioDashboardDocument[]>(() => {
+    const chapterDocs: (StudioDashboardDocument & { slug: string; num: number })[] =
+      novelChapters.flatMap(({ novel, chapters }) =>
+        chapters.map((chapter) => ({
+          id: `chapter-${chapter.id}`,
+          title: formatChapterTitle(
+            chapter.chapterLabel,
+            chapter.number,
+            chapter.title,
+          ),
+          kind: "chapter",
+          novelTitle: novel.title,
+          wordCount: chapter.wordCount,
+          updatedAt: chapter.updatedAt || novel.updatedAt,
+          status:
+            chapter.scheduledAt &&
+            new Date(chapter.scheduledAt).getTime() > Date.now()
+              ? "scheduled"
+              : chapter.isPublished
+                ? "published"
+                : "draft",
+          slug: novel.slug,
+          num: chapter.number,
+        })),
+      );
+    const privateDocs: (StudioDashboardDocument & { slug: string; num: number })[] =
+      documents.map(({ novel, doc }) => ({
+        id: `doc-${doc.id}`,
+        title: doc.title,
+        kind: doc.kind,
+        novelTitle: novel.title,
+        updatedAt: doc.updatedAt,
+        slug: novel.slug,
+        num: -1,
+      }));
+    return [...chapterDocs, ...privateDocs]
+      .sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""))
+      .slice(0, 8);
+  }, [novelChapters, documents]);
+
+  // Scheduled chapters are is_published=true with a future
+  // scheduled_at server-side; chapterStockpile counts unpublished
+  // scheduled rows, so map future-scheduled chapters to unpublished.
+  const stockpile = useMemo(() => {
+    const now = Date.now();
+    return chapterStockpile(
+      novelChapters.flatMap(({ chapters }) =>
+        chapters.map((chapter) => ({
+          scheduledAt: chapter.scheduledAt,
+          isPublished:
+            chapter.isPublished &&
+            !(
+              chapter.scheduledAt &&
+              new Date(chapter.scheduledAt).getTime() > now
+            ),
+        })),
+      ),
+    );
+  }, [novelChapters]);
+
+  const importNovel = novels?.find((n) => n.slug === importSlug) ?? null;
+
+  async function handleImport(
+    imported: ImportedChapter[],
+    _fileName: string,
+  ) {
+    if (!importNovel) return;
+    setImportBusy(true);
+    setNotice(null);
+    try {
+      const existing = await fetchStudioChapters(importNovel.slug);
+      let nextNumber =
+        existing.length > 0
+          ? Math.max(...existing.map((c) => c.number)) + 1
+          : 1;
+      let created = 0;
+      let skipped = 0;
+      let firstCreated: number | null = null;
+      for (const chapter of imported) {
+        if (!chapter.body.trim()) {
+          skipped += 1;
+          continue;
+        }
+        const saved = await createChapter(importNovel.slug, {
+          number: nextNumber,
+          chapterLabel: chapter.label || "Bab",
+          title: chapter.title.trim() || t.wrUntitled,
+          body: chapter.body,
+          isLocked: false,
+          isPublished: false,
+        });
+        if (firstCreated === null) firstCreated = saved.number;
+        nextNumber = saved.number + 1;
+        created += 1;
+      }
+      setImportOpen(false);
+      setNotice(
+        s2(
+          "importDone",
+          "{count} bab terimpor ke {novel} sebagai draf.{skipped}",
+          "{count} chapters imported into {novel} as drafts.{skipped}",
+          {
+            count: created,
+            novel: importNovel.title,
+            skipped:
+              skipped > 0
+                ? s2(
+                    "importSkipped",
+                    " {count} bab kosong dilewati.",
+                    " {count} empty chapters skipped.",
+                    { count: skipped },
+                  )
+                : "",
+          },
+        ),
+      );
+      setReloadKey((k) => k + 1);
+      if (firstCreated !== null) {
+        router.push(`/studio/write/${importNovel.slug}/${firstCreated}`);
+      }
+    } finally {
+      setImportBusy(false);
+    }
+  }
+
+  async function handleExport(novel: StudioNovel, format: NovelExportFormat) {
+    setExporting(`${novel.slug}-${format}`);
+    setNotice(null);
+    try {
+      const { blob, filename } = await downloadNovelExport(novel.slug, format);
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = filename;
+      anchor.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setNotice(
+        s2(
+          "exportError",
+          "Ekspor gagal. Coba lagi sebentar lagi.",
+          "Export failed. Please try again in a moment.",
+        ),
+      );
+    } finally {
+      setExporting(null);
+    }
+  }
+
+  function updateDailyTarget(value: number) {
+    const next = Math.max(0, Math.min(100000, Math.round(value) || 0));
+    setDailyTarget(next);
+    try {
+      localStorage.setItem(DAILY_TARGET_KEY, String(next));
+    } catch {
+      // Session-only target.
+    }
+  }
+
+  if (authLoading || (user && novels === null && view === "dashboard")) {
     return (
       <div className="pb-4">
         <StudioHeader title={t.studioTitle} subtitle={t.studioSubtitle} />
@@ -174,8 +455,6 @@ export function StudioHubClient() {
     },
   ];
 
-
-
   const byRole = earnings
     ? [
         { label: t.studioRoleWriter, value: earnings.byRole.writer },
@@ -188,31 +467,297 @@ export function StudioHubClient() {
       ]
     : [];
 
+  if (view === "comments") {
+    return (
+      <div className="pb-4">
+        <StudioHeader
+          title={s2("quickComments", "Komentar Pembaca", "Reader Comments")}
+          subtitle={s2(
+            "commentsInboxHint",
+            "Komentar di bab-babmu, terbaru di atas. Balasanmu tampil di bab yang sama.",
+            "Comments on your chapters, newest first. Your reply lands on the same chapter.",
+          )}
+          actions={
+            <Link
+              href="/studio"
+              onClick={() => setView("dashboard")}
+              className={secondaryButtonClass}
+            >
+              {s2("backToDashboard", "← Dashboard", "← Dashboard")}
+            </Link>
+          }
+        />
+        <div className="mt-6">
+          <CommentsInbox
+            comments={comments.map(toInboxComment)}
+            onReply={async (comment, text) => {
+              await replyToAuthorComment(comment.id, text);
+              setComments((prev) =>
+                prev.map((c) =>
+                  c.id === comment.id ? { ...c, isRead: true } : c,
+                ),
+              );
+              setUnreadComments((n) => Math.max(0, n - 1));
+            }}
+            onMarkRead={async (comment) => {
+              await markAuthorCommentRead(comment.id);
+              setComments((prev) =>
+                prev.map((c) =>
+                  c.id === comment.id ? { ...c, isRead: true } : c,
+                ),
+              );
+              setUnreadComments((n) => Math.max(0, n - 1));
+            }}
+            onMarkAllRead={async () => {
+              const unread = comments.filter((c) => !c.isRead);
+              await Promise.all(
+                unread.map((c) => markAuthorCommentRead(c.id)),
+              );
+              setComments((prev) => prev.map((c) => ({ ...c, isRead: true })));
+              setUnreadComments(0);
+            }}
+            onOpenComment={(comment) => {
+              const full = comments.find((c) => c.id === comment.id);
+              if (full?.novelSlug && full.chapterNumber !== null) {
+                router.push(
+                  `/novel/${full.novelSlug}/chapter/${full.chapterNumber}`,
+                );
+              }
+            }}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  const hasNovels = (novels?.length ?? 0) > 0;
+  const chaptersPublished = (novels ?? []).reduce(
+    (sum, novel) => sum + novel.publishedChapters,
+    0,
+  );
+
   return (
     <div className="pb-4">
-      <StudioHeader
-        title={t.studioGreeting.replace("{name}", user.displayName)}
-        subtitle={t.studioSubtitle}
-        actions={
-          <Link href="/studio/novels/new" className={primaryButtonClass}>
-            {t.studioWriteNew}
-          </Link>
-        }
-      />
+      {view === "dashboard" ? (
+        <>
+          <StudioDashboard
+            authorName={user.displayName}
+            continueWriting={
+              continueTarget
+                ? {
+                    novelId: continueTarget.novel.id,
+                    novelTitle: continueTarget.novel.title,
+                    chapterLabel: continueTarget.meta
+                      ? `${continueTarget.meta.chapterLabel} ${continueTarget.meta.number}`
+                      : undefined,
+                    chapterTitle: continueTarget.meta?.title,
+                    wordCount: continueTarget.meta?.wordCount,
+                    updatedAt:
+                      continueTarget.meta?.updatedAt ||
+                      continueTarget.novel.updatedAt,
+                    coverUrl: continueTarget.novel.coverUrl,
+                    progressPercent:
+                      continueTarget.meta && continueTarget.meta.wordTarget > 0
+                        ? Math.min(
+                            100,
+                            (continueTarget.meta.wordCount /
+                              continueTarget.meta.wordTarget) *
+                              100,
+                          )
+                        : undefined,
+                  }
+                : null
+            }
+            stats={{
+              wordsToday: stats?.wordsToday ?? 0,
+              dailyTarget,
+              streakDays: stats?.currentStreak ?? 0,
+              totalWords: stats?.totalWords,
+              chaptersPublished,
+            }}
+            recentDocuments={recentDocuments}
+            unreadComments={unreadComments}
+            onContinue={() => {
+              if (continueTarget) {
+                router.push(
+                  `/studio/write/${continueTarget.novel.slug}/${continueTarget.chapter}`,
+                );
+              }
+            }}
+            onOpenDocument={(doc) => {
+              const chapterDoc = novelChapters
+                .flatMap(({ novel, chapters }) =>
+                  chapters.map((chapter) => ({ novel, chapter })),
+                )
+                .find(({ chapter }) => `chapter-${chapter.id}` === doc.id);
+              if (chapterDoc) {
+                router.push(
+                  `/studio/write/${chapterDoc.novel.slug}/${chapterDoc.chapter.number}`,
+                );
+                return;
+              }
+              const privateDoc = documents.find(
+                ({ doc: entry }) => `doc-${entry.id}` === doc.id,
+              );
+              if (privateDoc) {
+                router.push(
+                  `/studio/write/${privateDoc.novel.slug}/doc-${privateDoc.doc.id}`,
+                );
+              }
+            }}
+            onCreateNovel={() => router.push("/studio/novels/new")}
+            onImportManuscript={
+              hasNovels ? () => setImportOpen(true) : undefined
+            }
+            onOpenComments={() => setView("comments")}
+          />
 
+          {notice && (
+            <p
+              role="status"
+              className="mt-4 rounded-2xl border border-ice/40 bg-ice-soft px-4 py-3 text-sm font-semibold text-ice-deep dark:bg-ice/10 dark:text-ice-bright"
+            >
+              {notice}
+            </p>
+          )}
 
-      {/* Quick actions */}
-      <nav aria-label={t.studioQuickTitle} className="mt-6 flex flex-wrap gap-2">
-        <Link href="/studio/novels/new" className={secondaryButtonClass}>
-          {t.studioWriteNew}
-        </Link>
-        <Link href="/marketplace" className={secondaryButtonClass}>
-          {t.studioViewMarketplace}
-        </Link>
-        <Link href="/contracts" className={secondaryButtonClass}>
-          {t.studioMyContracts}
-        </Link>
-      </nav>
+          {hasNovels && (
+            <section className="aks-card mt-6 p-5 sm:p-6">
+              <div className="flex flex-wrap items-center gap-3">
+                <span
+                  className={`rounded-full px-3 py-1 text-xs font-extrabold ${
+                    stockpile.status === "healthy"
+                      ? "bg-ice text-navy-deeper"
+                      : stockpile.status === "low"
+                        ? "bg-ice-soft text-ice-deep dark:bg-white/10 dark:text-ice-bright"
+                        : "bg-white text-ink/60 ring-1 ring-ice-deep/25 dark:bg-graphite dark:text-white/60 dark:ring-white/20"
+                  }`}
+                >
+                  {stockpile.status === "empty"
+                    ? s2("insightsStockEmpty", "Stok bab kosong", "No chapter stock")
+                    : stockpile.status === "low"
+                      ? s2("insightsStockLow", "Stok bab menipis", "Chapter stock low")
+                      : s2(
+                          "insightsStockHealthy",
+                          "Stok bab aman",
+                          "Chapter stock healthy",
+                        )}
+                </span>
+                <p className="min-w-0 flex-1 text-sm leading-relaxed text-ink/75 dark:text-white/75">
+                  {stockpile.scheduledCount === 0
+                    ? s2(
+                        "insightsStockNone",
+                        "Belum ada bab terjadwal. Jadwalkan bab agar rilis tetap jalan saat kamu istirahat.",
+                        "No scheduled chapters yet. Schedule chapters so releases keep going while you rest.",
+                      )
+                    : s2(
+                        "insightsStockSummary",
+                        "{count} bab terjadwal, cukup untuk sekitar {days} hari rilis.",
+                        "{count} scheduled chapters, enough for about {days} days of releases.",
+                        {
+                          count: stockpile.scheduledCount,
+                          days: Math.round(stockpile.bufferDays),
+                        },
+                      )}
+                  {stockpile.nextScheduledAt &&
+                    ` ${s2("stockpileNext", "Berikutnya {date}.", "Next {date}.", {
+                      date: new Date(stockpile.nextScheduledAt).toLocaleString(
+                        lang === "id" ? "id-ID" : "en-US",
+                      ),
+                    })}`}
+                </p>
+                <label className="flex items-center gap-2 text-sm font-bold text-navy dark:text-white">
+                  {s2("dailyTarget", "Target harian (kata)", "Daily target (words)")}
+                  <input
+                    type="number"
+                    min={0}
+                    step={100}
+                    value={dailyTarget}
+                    onChange={(e) =>
+                      updateDailyTarget(Number.parseInt(e.target.value, 10) || 0)
+                    }
+                    className="min-h-[40px] w-24 rounded-xl border border-ice-deep/25 bg-white px-3 py-1.5 text-sm font-bold text-ink outline-none focus:border-ice dark:border-white/15 dark:bg-graphite dark:text-white"
+                  />
+                </label>
+              </div>
+
+              <h3 className="mt-6 text-sm font-extrabold uppercase tracking-wide text-ink/55 dark:text-white/55">
+                {s2("exportTitle", "Ekspor Naskah", "Export Manuscript")}
+              </h3>
+              <ul className="mt-2 divide-y divide-ice-deep/10 dark:divide-white/10">
+                {(novels ?? []).map((novel) => (
+                  <li
+                    key={novel.id}
+                    className="flex flex-wrap items-center gap-2 py-2.5"
+                  >
+                    <span className="min-w-0 flex-1 truncate text-[15px] font-bold text-navy dark:text-white">
+                      {novel.title}
+                    </span>
+                    {(["txt", "md"] as NovelExportFormat[]).map((format) => (
+                      <button
+                        key={format}
+                        type="button"
+                        disabled={exporting !== null}
+                        onClick={() => void handleExport(novel, format)}
+                        className="inline-flex min-h-[40px] items-center rounded-full px-3.5 text-sm font-extrabold text-ice-deep ring-1 ring-ice-deep/30 transition hover:bg-ice-soft disabled:opacity-60 dark:text-ice-bright dark:ring-ice/40 dark:hover:bg-ice/10"
+                      >
+                        {exporting === `${novel.slug}-${format}`
+                          ? "…"
+                          : `.${format}`}
+                      </button>
+                    ))}
+                    <Link
+                      href={`/studio/write/${novel.slug}/${novel.latestChapterNumber ?? "new"}`}
+                      className="inline-flex min-h-[40px] items-center rounded-full bg-ice-soft px-3.5 text-sm font-extrabold text-ice-deep transition hover:bg-ice/25 dark:bg-ice/15 dark:text-ice-bright"
+                    >
+                      {s2("openInEditor", "Buka di Editor", "Open in Editor")}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {/* Quick actions */}
+          <nav aria-label={t.studioQuickTitle} className="mt-6 flex flex-wrap gap-2">
+            <Link href="/studio/novels/new" className={secondaryButtonClass}>
+              {t.studioWriteNew}
+            </Link>
+            <Link href="/marketplace" className={secondaryButtonClass}>
+              {t.studioViewMarketplace}
+            </Link>
+            <Link href="/contracts" className={secondaryButtonClass}>
+              {t.studioMyContracts}
+            </Link>
+            <Link
+              href="/studio?view=earnings"
+              onClick={() => setView("earnings")}
+              className={secondaryButtonClass}
+            >
+              {t.studioEarningsTitle}
+            </Link>
+          </nav>
+        </>
+      ) : (
+        <StudioHeader
+          title={t.studioGreeting.replace("{name}", user.displayName)}
+          subtitle={t.studioSubtitle}
+          actions={
+            <>
+              <Link
+                href="/studio"
+                onClick={() => setView("dashboard")}
+                className={secondaryButtonClass}
+              >
+                {s2("backToDashboard", "← Dashboard", "← Dashboard")}
+              </Link>
+              <Link href="/studio/novels/new" className={primaryButtonClass}>
+                {t.studioWriteNew}
+              </Link>
+            </>
+          }
+        />
+      )}
 
       {/* Role studios — enter directly, roles derive from activity */}
       <StudioSection title={t.studioRolesTitle}>
@@ -295,9 +840,18 @@ export function StudioHubClient() {
               {t.ctRecentEntries}
             </h3>
             {earnings.entries.length === 0 ? (
-              <p className="mt-2 text-sm font-semibold text-ink/60 dark:text-white/60">
-                {t.studioNoEntries}
-              </p>
+              <div className="mt-3">
+                <StudioEmptyState
+                  compact
+                  variant="bookshelf"
+                  title={t.studioNoEntries}
+                  hint={s2(
+                    "earningsEmptyHint",
+                    "Koin dari bab berbayar dan kontrak akan muncul di sini.",
+                    "Coins from paid chapters and contracts will show up here.",
+                  )}
+                />
+              </div>
             ) : (
               <div className="mt-2 overflow-x-auto">
                 <table className="w-full min-w-[420px] text-left text-sm">
@@ -333,6 +887,36 @@ export function StudioHubClient() {
       <div className="mt-6">
         <FanficOffersInbox />
       </div>
+
+      {hasNovels && (
+        <>
+          {importOpen && (novels?.length ?? 0) > 1 && (
+            <div className="fixed inset-x-0 top-3 z-[90] mx-auto w-fit max-w-[92vw] rounded-full bg-white px-4 py-2 shadow-lift ring-1 ring-ice-deep/20 dark:bg-graphite-surface dark:ring-white/15">
+              <label className="flex items-center gap-2 text-sm font-bold text-navy dark:text-white">
+                {s2("importInto", "Impor ke novel", "Import into novel")}
+                <select
+                  value={importSlug}
+                  onChange={(e) => setImportSlug(e.target.value)}
+                  className="min-h-[36px] max-w-[220px] truncate rounded-full border border-ice-deep/25 bg-white px-2 text-sm font-bold text-ink outline-none focus:border-ice dark:border-white/15 dark:bg-graphite dark:text-white"
+                >
+                  {(novels ?? []).map((novel) => (
+                    <option key={novel.id} value={novel.slug}>
+                      {novel.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          )}
+          <ImportManuscriptModal
+            open={importOpen}
+            onClose={() => setImportOpen(false)}
+            onConfirmImport={handleImport}
+            novelTitle={importNovel?.title}
+            busy={importBusy}
+          />
+        </>
+      )}
     </div>
   );
 }

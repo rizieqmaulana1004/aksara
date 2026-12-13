@@ -44,6 +44,14 @@ func TestChunkBody(t *testing.T) {
 	if len(chunks) != 3 || chunks[1] != box {
 		t.Fatalf("box chunks = %d, want 3 with the box intact", len(chunks))
 	}
+	// Same exemption for a status sheet, however long its payload.
+	sheet := `::status:: {"n":"Raka","lv":12,"t":"` +
+		strings.Repeat("gelar panjang ", 200) +
+		`","s":[{"k":"HP","v":80,"m":100}]}`
+	chunks = chunkBody("Pembuka.\n" + sheet + "\nPenutup.")
+	if len(chunks) != 3 || chunks[1] != sheet {
+		t.Fatalf("status chunks = %d, want 3 with the sheet intact", len(chunks))
+	}
 }
 
 func TestSlugify(t *testing.T) {

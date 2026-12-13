@@ -28,10 +28,10 @@ import type { TagFacet } from "@/lib/tags";
 import { CoverJobForm } from "./CoverJobForm";
 import { FanficLicenseSection, FanficOffersInbox } from "./FanficUi";
 import { CoverUpload } from "./CoverUpload";
+import { StudioEmptyState } from "./StudioEmptyState";
 import { ErrorBox, LoginPrompt, StatusBadge, SuccessBox } from "./MarketplaceUi";
 import {
   ChapterEditorForm,
-  EmptyState,
   LoadingCards,
   NovelFormFields,
   NovelStatusBadge,
@@ -164,15 +164,17 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
       <div className="pb-4">
         {header}
         <div className="mt-6">
-          <EmptyState
+          <StudioEmptyState
+            variant="bookshelf"
             title={t.notFoundTitle}
             hint={t.errNovelNotFound}
-            action={
+          >
+            <div className="mt-5">
               <Link href="/studio/novels" className={primaryButtonClass}>
                 {t.studioOpenWriter}
               </Link>
-            }
-          />
+            </div>
+          </StudioEmptyState>
         </div>
       </div>
     );
@@ -362,7 +364,20 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
         {chapters === null ? (
           <LoadingCards count={2} />
         ) : chapters.length === 0 ? (
-          <EmptyState title={t.studioNoChapters} />
+          <StudioEmptyState
+            compact
+            variant="reading"
+            title={t.studioNoChapters}
+          >
+            <div className="mt-5">
+              <Link
+                href={`/studio/write/${encodeURIComponent(slug)}/new`}
+                className={primaryButtonClass}
+              >
+                {t.wrOpenEditor} — {t.wrAddChapter}
+              </Link>
+            </div>
+          </StudioEmptyState>
         ) : (
           <ul className="divide-y divide-ice-deep/10 dark:divide-white/10">
             {chapters.map((chapter) => (

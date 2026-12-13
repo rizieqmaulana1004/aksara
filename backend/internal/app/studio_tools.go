@@ -1,0 +1,1282 @@
+package app
+
+// Studio perfection APIs (Maulana, 2026-12-13; migration 000017):
+// chapter version history + restore, autosave conflict detection
+// (base_updated_at on editChapter, marketplace.go), manuscript
+// export, find & replace, chapter reorder, bulk chapter actions,
+// writing stats, and the author comments inbox.
+//
+// Authz: every endpoint here is AUTHOR-OWNER only — stricter than
+// the studio read/edit trio (owner/staff/active editor). Contracted
+// editors may edit chapter text but never see version history,
+// export the manuscript, reorder, bulk-publish, or read the inbox;
+// staff get no special pass either. Ownership is checked inside
+// every handler; a novel that exists but is not yours is 403, an
+// unknown slug 404 (same convention as studioNovel).
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+)
+
+// dbExec is satisfied by both *pgxpool.Pool and pgx.Tx, so snapshot /
+// stats helpers run inside the caller's transaction when there is one.
+type dbExec interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+const (
+	// chapterVersionCap bounds history per chapter; older snapshots
+	// are pruned on every insert.
+	chapterVersionCap = 50
+	// autosaveVersionInterval is the minimum age of the newest
+	// version before a plain chapter save snapshots again.
+	autosaveVersionInterval = 10 * time.Minute
+)
+
+// snapshotChapterVersion stores one (title, body) snapshot and prunes
+// history to the newest chapterVersionCap rows. Callers pass the
+// transaction that performs the chapter write so a version can never
+// exist for a save that rolled back (or vice versa).
+func snapshotChapterVersion(ctx context.Context, q dbExec,
+	chapterID, title, body, source, userID string) error {
+	if _, err := q.Exec(ctx,
+		`INSERT INTO chapter_versions
+		   (chapter_id, title, body, word_count, source, created_by)
+		 VALUES ($1, $2, $3, $4, $5, $6)`,
+		chapterID, title, body, countChapterWords(body), source, userID); err != nil {
+		return err
+	}
+	_, err := q.Exec(ctx,
+		`DELETE FROM chapter_versions
+		  WHERE chapter_id = $1
+		    AND seq NOT IN (SELECT seq FROM chapter_versions
+		                     WHERE chapter_id = $1
+		                     ORDER BY seq DESC LIMIT $2)`,
+		chapterID, chapterVersionCap)
+	return err
+}
+
+// maybeAutosaveSnapshot snapshots the just-saved state (source
+// 'autosave') when the chapter has no version yet or its newest
+// version is older than autosaveVersionInterval. Publish/restore
+// snapshots are unconditional and call snapshotChapterVersion
+// directly.
+func maybeAutosaveSnapshot(ctx context.Context, q dbExec,
+	chapterID, title, body, userID string) error {
+	var last *time.Time
+	if err := q.QueryRow(ctx,
+		`SELECT MAX(created_at) FROM chapter_versions WHERE chapter_id = $1`,
+		chapterID).Scan(&last); err != nil {
+		return err
+	}
+	if last != nil && time.Since(*last) < autosaveVersionInterval {
+		return nil
+	}
+	return snapshotChapterVersion(ctx, q, chapterID, title, body, "autosave", userID)
+}
+
+// recordWritingWords credits today's writing total (UTC day) with a
+// word delta from a chapter save. Non-positive deltas are ignored:
+// deleting words never makes a day (or a streak) go backwards. The
+// saver is credited, so an editor's edits count toward the editor.
+func recordWritingWords(ctx context.Context, q dbExec, userID string, delta int) error {
+	if delta <= 0 {
+		return nil
+	}
+	day := time.Now().UTC().Format("2006-01-02")
+	_, err := q.Exec(ctx,
+		`INSERT INTO writing_days (user_id, day, words) VALUES ($1, $2, $3)
+		 ON CONFLICT (user_id, day)
+		 DO UPDATE SET words = writing_days.words + EXCLUDED.words`,
+		userID, day, delta)
+	return err
+}
+
+// authorNovelOnly resolves a slug and enforces author-owner access.
+// Writes the error and returns ok=false when denied.
+func (s *server) authorNovelOnly(w http.ResponseWriter, r *http.Request, u user, slug string) (novelID, title, authorName string, ok bool) {
+	var authorID string
+	err := s.pool.QueryRow(r.Context(),
+		`SELECT n.id::text, n.author_id::text, n.title, usr.display_name
+		   FROM novels n JOIN users usr ON usr.id = n.author_id
+		  WHERE n.slug = $1`, slug).
+		Scan(&novelID, &authorID, &title, &authorName)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "novel_not_found")
+		return "", "", "", false
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return "", "", "", false
+	}
+	if authorID != u.ID {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return "", "", "", false
+	}
+	return novelID, title, authorName, true
+}
+
+// --- Chapter versions -------------------------------------------------------
+//
+// Route note: the chapter segment reuses the {number} wildcard name
+// (chi panics on two wildcard names at one position, and
+// GET/PATCH/DELETE /chapters/{number} already exist), but the value
+// on version routes is the chapter UUID, per the API contract:
+// /author/novels/{slug}/chapters/{chapterId}/versions.
+
+type chapterVersionMeta struct {
+	ID        string    `json:"id"`
+	Title     string    `json:"title"`
+	WordCount int       `json:"word_count"`
+	Source    string    `json:"source"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// authorChapterOnly resolves slug + chapter UUID under author-owner
+// access. A chapter id from another novel is a clean 404.
+func (s *server) authorChapterOnly(w http.ResponseWriter, r *http.Request, u user) (novelID, chapterID string, ok bool) {
+	novelID, _, _, ok = s.authorNovelOnly(w, r, u, chi.URLParam(r, "slug"))
+	if !ok {
+		return "", "", false
+	}
+	chapterID = chi.URLParam(r, "number") // chapter UUID, see route note
+	if !uuidRe.MatchString(chapterID) {
+		writeError(w, http.StatusNotFound, "chapter_not_found")
+		return "", "", false
+	}
+	var exists bool
+	err := s.pool.QueryRow(r.Context(),
+		`SELECT EXISTS (SELECT 1 FROM chapters WHERE id = $1 AND novel_id = $2)`,
+		chapterID, novelID).Scan(&exists)
+	if err != nil {
+		s.serverError(w, err)
+		return "", "", false
+	}
+	if !exists {
+		writeError(w, http.StatusNotFound, "chapter_not_found")
+		return "", "", false
+	}
+	return novelID, chapterID, true
+}
+
+// listChapterVersions: GET .../chapters/{id}/versions, newest first,
+// metadata only (no bodies — fetch one version for its body).
+func (s *server) listChapterVersions(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	_, chapterID, ok := s.authorChapterOnly(w, r, u)
+	if !ok {
+		return
+	}
+	rows, err := s.pool.Query(r.Context(),
+		`SELECT id::text, title, word_count, source, created_at
+		   FROM chapter_versions WHERE chapter_id = $1
+		  ORDER BY seq DESC LIMIT $2`, chapterID, chapterVersionCap)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer rows.Close()
+	versions := []chapterVersionMeta{}
+	for rows.Next() {
+		var v chapterVersionMeta
+		if err := rows.Scan(&v.ID, &v.Title, &v.WordCount, &v.Source,
+			&v.CreatedAt); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		versions = append(versions, v)
+	}
+	if err := rows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"versions": versions})
+}
+
+type chapterVersion struct {
+	chapterVersionMeta
+	ChapterID string `json:"chapter_id"`
+	Body      string `json:"body"`
+}
+
+// getChapterVersion: GET .../chapters/{id}/versions/{vid} with body.
+func (s *server) getChapterVersion(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	_, chapterID, ok := s.authorChapterOnly(w, r, u)
+	if !ok {
+		return
+	}
+	vid := chi.URLParam(r, "vid")
+	if !uuidRe.MatchString(vid) {
+		writeError(w, http.StatusNotFound, "version_not_found")
+		return
+	}
+	var v chapterVersion
+	err := s.pool.QueryRow(r.Context(),
+		`SELECT id::text, title, word_count, source, created_at,
+		        chapter_id::text, body
+		   FROM chapter_versions WHERE id = $1 AND chapter_id = $2`,
+		vid, chapterID).
+		Scan(&v.ID, &v.Title, &v.WordCount, &v.Source, &v.CreatedAt,
+			&v.ChapterID, &v.Body)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "version_not_found")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"version": v})
+}
+
+// restoreChapterVersion: POST .../chapters/{id}/versions/{vid}/restore.
+// The current state is snapshotted first (source 'restore'), so a
+// restore is itself undoable, then title/body/word_count are replaced
+// with the version's. Publish/lock/schedule state is untouched.
+func (s *server) restoreChapterVersion(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	_, chapterID, ok := s.authorChapterOnly(w, r, u)
+	if !ok {
+		return
+	}
+	var body struct{}
+	if !decodeStrict(w, r, &body, 1024, true) {
+		return
+	}
+	vid := chi.URLParam(r, "vid")
+	if !uuidRe.MatchString(vid) {
+		writeError(w, http.StatusNotFound, "version_not_found")
+		return
+	}
+	tx, err := s.pool.Begin(r.Context())
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer tx.Rollback(r.Context())
+	var curTitle, curBody string
+	err = tx.QueryRow(r.Context(),
+		`SELECT title, body FROM chapters WHERE id = $1 FOR UPDATE`,
+		chapterID).Scan(&curTitle, &curBody)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "chapter_not_found")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	var verTitle, verBody string
+	err = tx.QueryRow(r.Context(),
+		`SELECT title, body FROM chapter_versions
+		  WHERE id = $1 AND chapter_id = $2`, vid, chapterID).
+		Scan(&verTitle, &verBody)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "version_not_found")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := snapshotChapterVersion(r.Context(), tx, chapterID,
+		curTitle, curBody, "restore", u.ID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	chapter, err := scanChapterMeta(tx.QueryRow(r.Context(),
+		`UPDATE chapters
+		    SET title = $2, body = $3, word_count = $4, updated_at = now()
+		  WHERE id = $1 RETURNING `+chapterMetaCols,
+		chapterID, verTitle, verBody, countChapterWords(verBody)))
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := recordWritingWords(r.Context(), tx, u.ID,
+		countChapterWords(verBody)-countChapterWords(curBody)); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"chapter": studioChapter{chapterMeta: chapter, Body: verBody},
+	})
+}
+
+// --- Manuscript export ------------------------------------------------------
+
+// bibleTokenAnyRe captures id + optional display name of a bible token.
+var bibleTokenAnyRe = regexp.MustCompile(`\[\[bible:([^\]|]+)(?:\|([^\]]+))?\]\]`)
+
+// renderTextBoxPlain turns a boxed template line into readable text:
+// optional title, then document lines, then chat bubbles as
+// "Sender: text"; a status sheet becomes its head line ("Raka
+// Lv. 12 Ksatria Api") plus one "HP 80/100" line per stat.
+// Unparseable payloads render as the raw line.
+func renderTextBoxPlain(line string) string {
+	match := textBoxLineRe.FindStringSubmatch(strings.TrimSpace(line))
+	if match == nil {
+		return line
+	}
+	var payload map[string]any
+	if err := json.Unmarshal([]byte(match[2]), &payload); err != nil {
+		return line
+	}
+	if match[1] == "status" {
+		parts, ok := statusSheetParts(payload)
+		if !ok || len(parts) == 0 {
+			return line
+		}
+		return strings.Join(parts, "\n")
+	}
+	var parts []string
+	if title, ok := payload["t"].(string); ok && strings.TrimSpace(title) != "" {
+		parts = append(parts, title)
+	}
+	if lines, ok := payload["l"].([]any); ok {
+		for _, l := range lines {
+			if text, ok := l.(string); ok {
+				parts = append(parts, text)
+			}
+		}
+	}
+	if bubbles, ok := payload["b"].([]any); ok {
+		for _, raw := range bubbles {
+			bubble, ok := raw.(map[string]any)
+			if !ok {
+				continue
+			}
+			text, _ := bubble["t"].(string)
+			if from, ok := bubble["f"].(string); ok &&
+				strings.TrimSpace(from) != "" {
+				parts = append(parts, from+": "+text)
+			} else if text != "" {
+				parts = append(parts, text)
+			}
+		}
+	}
+	if len(parts) == 0 {
+		return line
+	}
+	return strings.Join(parts, "\n")
+}
+
+var (
+	mdHeadingRe = regexp.MustCompile(`^#{1,6}\s+`)
+	mdQuoteRe   = regexp.MustCompile(`^>\s?`)
+	mdBoldRe    = regexp.MustCompile(`(\*\*|__)(.+?)(\*\*|__)`)
+	mdItalicRe  = regexp.MustCompile(`\*([^*]+)\*`)
+	mdCodeRe    = regexp.MustCompile("`([^`]+)`")
+	mdLinkRe    = regexp.MustCompile(`!?\[([^\]]*)\]\([^)]*\)`)
+)
+
+// plainChapterBody renders a stored body for export: bible tokens
+// become their display name (bare tokens resolve through the novel's
+// bible entries, unknown ids vanish), text boxes become readable
+// lines, and for txt the light markdown the editor emits is stripped
+// (md keeps it).
+func plainChapterBody(body string, bibleNames map[string]string, markdown bool) string {
+	lines := strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n")
+	for i, line := range lines {
+		if isTextBoxLine(line) {
+			lines[i] = renderTextBoxPlain(line)
+			continue
+		}
+		line = bibleTokenAnyRe.ReplaceAllStringFunc(line, func(tok string) string {
+			m := bibleTokenAnyRe.FindStringSubmatch(tok)
+			if m[2] != "" {
+				return m[2]
+			}
+			return bibleNames[m[1]] // "" for unknown ids
+		})
+		if !markdown {
+			line = mdHeadingRe.ReplaceAllString(line, "")
+			line = mdQuoteRe.ReplaceAllString(line, "")
+			line = mdLinkRe.ReplaceAllString(line, "$1")
+			line = mdBoldRe.ReplaceAllString(line, "$2")
+			line = mdItalicRe.ReplaceAllString(line, "$1")
+			line = mdCodeRe.ReplaceAllString(line, "$1")
+		}
+		lines[i] = line
+	}
+	return strings.TrimSpace(strings.Join(lines, "\n"))
+}
+
+// exportManuscript: GET /author/novels/{slug}/export?format=txt|md
+// (default txt). All chapters in display order, drafts included and
+// marked "(draft)", as a file download.
+func (s *server) exportManuscript(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	slug := chi.URLParam(r, "slug")
+	novelID, title, authorName, ok := s.authorNovelOnly(w, r, u, slug)
+	if !ok {
+		return
+	}
+	format := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("format")))
+	if format == "" {
+		format = "txt"
+	}
+	if format != "txt" && format != "md" {
+		writeError(w, http.StatusBadRequest, "invalid_query")
+		return
+	}
+	markdown := format == "md"
+
+	bibleNames := map[string]string{}
+	nameRows, err := s.pool.Query(r.Context(),
+		`SELECT id::text, name FROM bible_entries WHERE novel_id = $1`, novelID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	for nameRows.Next() {
+		var id, name string
+		if err := nameRows.Scan(&id, &name); err != nil {
+			nameRows.Close()
+			s.serverError(w, err)
+			return
+		}
+		bibleNames[id] = name
+	}
+	nameRows.Close()
+	if err := nameRows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+
+	rows, err := s.pool.Query(r.Context(),
+		`SELECT number, chapter_label, title, body, is_published
+		   FROM chapters WHERE novel_id = $1
+		  ORDER BY sort_order ASC, number ASC`, novelID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer rows.Close()
+	type exportChapter struct {
+		number    int
+		label     string
+		title     string
+		body      string
+		published bool
+	}
+	var chapters []exportChapter
+	for rows.Next() {
+		var c exportChapter
+		if err := rows.Scan(&c.number, &c.label, &c.title, &c.body,
+			&c.published); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		chapters = append(chapters, c)
+	}
+	if err := rows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+
+	var b strings.Builder
+	if markdown {
+		fmt.Fprintf(&b, "# %s\n\noleh %s\n", title, authorName)
+	} else {
+		fmt.Fprintf(&b, "%s\noleh %s\n", title, authorName)
+	}
+	for _, c := range chapters {
+		heading := fmt.Sprintf("%s %d - %s", c.label, c.number, c.title)
+		if !c.published {
+			heading += " (draft)"
+		}
+		if markdown {
+			fmt.Fprintf(&b, "\n## %s\n\n", heading)
+		} else {
+			fmt.Fprintf(&b, "\n%s\n%s\n\n", heading,
+				strings.Repeat("=", utf8.RuneCountInString(heading)))
+		}
+		b.WriteString(plainChapterBody(c.body, bibleNames, markdown))
+		b.WriteString("\n")
+	}
+
+	contentType := "text/plain; charset=utf-8"
+	if markdown {
+		contentType = "text/markdown; charset=utf-8"
+	}
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Content-Disposition",
+		fmt.Sprintf(`attachment; filename="%s.%s"`, slug, format))
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write([]byte(b.String()))
+}
+
+// --- Find & replace ---------------------------------------------------------
+
+// findReplaceBody counts/replaces exact (case-sensitive) occurrences
+// of find in a chapter body, skipping bible tokens and text-box
+// lines entirely: a match that would touch those segments is not
+// counted and never rewritten, so tokens/payloads cannot corrupt.
+func findReplaceBody(body, find, replace string) (string, int) {
+	lines := strings.Split(body, "\n")
+	total := 0
+	for i, line := range lines {
+		if isTextBoxLine(line) {
+			continue
+		}
+		var out strings.Builder
+		last := 0
+		for _, loc := range bibleTokenAnyRe.FindAllStringIndex(line, -1) {
+			seg := line[last:loc[0]]
+			total += strings.Count(seg, find)
+			out.WriteString(strings.ReplaceAll(seg, find, replace))
+			out.WriteString(line[loc[0]:loc[1]]) // token untouched
+			last = loc[1]
+		}
+		seg := line[last:]
+		total += strings.Count(seg, find)
+		out.WriteString(strings.ReplaceAll(seg, find, replace))
+		lines[i] = out.String()
+	}
+	return strings.Join(lines, "\n"), total
+}
+
+type findReplaceBodyReq struct {
+	Find    string `json:"find"`
+	Replace string `json:"replace"`
+	DryRun  bool   `json:"dry_run"`
+}
+
+// findReplace: POST /author/novels/{slug}/find-replace. dry_run only
+// counts; a real run rewrites every affected chapter in one
+// transaction, snapshotting each chapter's pre-image first (source
+// 'autosave') so the sweep is undoable via version restore.
+func (s *server) findReplace(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	novelID, _, _, ok := s.authorNovelOnly(w, r, u, chi.URLParam(r, "slug"))
+	if !ok {
+		return
+	}
+	var body findReplaceBodyReq
+	if !decodeStrict(w, r, &body, 8192, false) {
+		return
+	}
+	if body.Find == "" || utf8.RuneCountInString(body.Find) > 500 ||
+		utf8.RuneCountInString(body.Replace) > 500 {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+
+	tx, err := s.pool.Begin(r.Context())
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer tx.Rollback(r.Context())
+	// Lock the novel's chapters so a concurrent autosave cannot be
+	// silently overwritten by the sweep (and vice versa).
+	rows, err := tx.Query(r.Context(),
+		`SELECT id::text, number, title, body FROM chapters
+		  WHERE novel_id = $1 ORDER BY sort_order ASC, number ASC
+		  FOR UPDATE`, novelID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	type frChapter struct {
+		id, title, body string
+		number          int
+	}
+	var chapters []frChapter
+	for rows.Next() {
+		var c frChapter
+		if err := rows.Scan(&c.id, &c.number, &c.title, &c.body); err != nil {
+			rows.Close()
+			s.serverError(w, err)
+			return
+		}
+		chapters = append(chapters, c)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+
+	type frHit struct {
+		ID     string `json:"id"`
+		Number int    `json:"number"`
+		Title  string `json:"title"`
+		Count  int    `json:"count"`
+	}
+	hits := []frHit{}
+	total := 0
+	for _, c := range chapters {
+		newBody, count := findReplaceBody(c.body, body.Find, body.Replace)
+		if count == 0 {
+			continue
+		}
+		hits = append(hits, frHit{ID: c.id, Number: c.number,
+			Title: c.title, Count: count})
+		total += count
+		if body.DryRun {
+			continue
+		}
+		// The replacement text is author input like any save: strip
+		// raw HTML it may have introduced.
+		newBody = sanitizeChapterBody(newBody)
+		if utf8.RuneCountInString(newBody) > 200000 {
+			writeError(w, http.StatusBadRequest, "invalid_body")
+			return
+		}
+		if err := snapshotChapterVersion(r.Context(), tx, c.id,
+			c.title, c.body, "autosave", u.ID); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if _, err := tx.Exec(r.Context(),
+			`UPDATE chapters SET body = $2, word_count = $3, updated_at = now()
+			  WHERE id = $1`,
+			c.id, newBody, countChapterWords(newBody)); err != nil {
+			s.serverError(w, err)
+			return
+		}
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"dry_run":           body.DryRun,
+		"total_occurrences": total,
+		"chapters_affected": len(hits),
+		"chapters_scanned":  len(chapters),
+		"chapters":          hits,
+	})
+}
+
+// --- Chapter reorder & bulk actions -----------------------------------------
+
+// validateChapterIDs checks a client id list: 1..1000 entries, all
+// UUIDs, no duplicates. Membership in the novel is checked by the
+// caller against locked rows.
+func validateChapterIDs(ids []string) bool {
+	if len(ids) < 1 || len(ids) > 1000 {
+		return false
+	}
+	seen := map[string]bool{}
+	for _, id := range ids {
+		if !uuidRe.MatchString(id) || seen[id] {
+			return false
+		}
+		seen[id] = true
+	}
+	return true
+}
+
+type reorderChaptersBody struct {
+	IDs []string `json:"ids"`
+}
+
+// reorderChapters: POST /author/novels/{slug}/chapters/reorder.
+// The listed chapters take the front in the given order; any
+// unlisted chapters follow in their current order, so a full-list
+// reorder (the normal drag-and-drop case) and a partial one both
+// end with a dense 1..N sort_order. Chapter numbers never change.
+func (s *server) reorderChapters(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	novelID, _, _, ok := s.authorNovelOnly(w, r, u, chi.URLParam(r, "slug"))
+	if !ok {
+		return
+	}
+	var body reorderChaptersBody
+	if !decodeStrict(w, r, &body, 65536, false) {
+		return
+	}
+	if !validateChapterIDs(body.IDs) {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	tx, err := s.pool.Begin(r.Context())
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer tx.Rollback(r.Context())
+	rows, err := tx.Query(r.Context(),
+		`SELECT id::text FROM chapters WHERE novel_id = $1
+		  ORDER BY sort_order ASC, number ASC FOR UPDATE`, novelID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	var current []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			s.serverError(w, err)
+			return
+		}
+		current = append(current, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	owned := map[string]bool{}
+	for _, id := range current {
+		owned[id] = true
+	}
+	listed := map[string]bool{}
+	for _, id := range body.IDs {
+		if !owned[id] {
+			writeError(w, http.StatusBadRequest, "invalid_body")
+			return
+		}
+		listed[id] = true
+	}
+	ordered := append([]string{}, body.IDs...)
+	for _, id := range current {
+		if !listed[id] {
+			ordered = append(ordered, id)
+		}
+	}
+	for i, id := range ordered {
+		if _, err := tx.Exec(r.Context(),
+			`UPDATE chapters SET sort_order = $2 WHERE id = $1`,
+			id, i+1); err != nil {
+			s.serverError(w, err)
+			return
+		}
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	s.writeAuthorChapterList(w, r, novelID)
+}
+
+// writeAuthorChapterList responds with the studio chapter list shape
+// ({"chapters": [...]}) in display order.
+func (s *server) writeAuthorChapterList(w http.ResponseWriter, r *http.Request, novelID string) {
+	rows, err := s.pool.Query(r.Context(),
+		`SELECT `+chapterMetaCols+` FROM chapters
+		  WHERE novel_id = $1 ORDER BY sort_order ASC, number ASC`, novelID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer rows.Close()
+	chapters := []chapterMeta{}
+	for rows.Next() {
+		c, err := scanChapterMeta(rows)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		chapters = append(chapters, c)
+	}
+	if err := rows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"chapters": chapters})
+}
+
+type bulkChaptersBody struct {
+	IDs         []string   `json:"ids"`
+	Action      string     `json:"action"`
+	ScheduledAt *time.Time `json:"scheduled_at"`
+}
+
+// bulkChapters: POST /author/novels/{slug}/chapters/bulk with
+// action publish | draft | schedule. All-or-nothing: every id must
+// belong to the novel, publish/schedule respect the fanfic-license
+// gate and the locked-price rule, and schedule requires a future
+// scheduled_at (rejected for the other actions). Chapters that
+// transition to published/scheduled get a 'publish' version snapshot.
+func (s *server) bulkChapters(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	novelID, _, _, ok := s.authorNovelOnly(w, r, u, chi.URLParam(r, "slug"))
+	if !ok {
+		return
+	}
+	var body bulkChaptersBody
+	if !decodeStrict(w, r, &body, 65536, false) {
+		return
+	}
+	body.Action = strings.ToLower(strings.TrimSpace(body.Action))
+	if !validateChapterIDs(body.IDs) {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	switch body.Action {
+	case "publish", "draft":
+		if body.ScheduledAt != nil {
+			writeError(w, http.StatusBadRequest, "invalid_body")
+			return
+		}
+	case "schedule":
+		if body.ScheduledAt == nil || !body.ScheduledAt.After(time.Now()) {
+			writeError(w, http.StatusBadRequest, "invalid_body")
+			return
+		}
+	default:
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	if body.Action != "draft" {
+		blocked, err := s.fanficPublishBlocked(r.Context(), novelID)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if blocked {
+			writeError(w, http.StatusForbidden, "fanfic_license_pending")
+			return
+		}
+	}
+
+	tx, err := s.pool.Begin(r.Context())
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer tx.Rollback(r.Context())
+	rows, err := tx.Query(r.Context(),
+		`SELECT id::text, title, body, is_published, is_locked, unlock_cost_coins
+		   FROM chapters WHERE novel_id = $1 AND id = ANY($2::uuid[])
+		  FOR UPDATE`, novelID, body.IDs)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	type bulkRow struct {
+		id, title, body   string
+		published, locked bool
+		cost              int
+	}
+	var targets []bulkRow
+	for rows.Next() {
+		var t bulkRow
+		if err := rows.Scan(&t.id, &t.title, &t.body, &t.published,
+			&t.locked, &t.cost); err != nil {
+			rows.Close()
+			s.serverError(w, err)
+			return
+		}
+		targets = append(targets, t)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if len(targets) != len(body.IDs) {
+		// Some id is not a chapter of this novel: reject the batch.
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	if body.Action != "draft" {
+		for _, t := range targets {
+			if t.locked && (t.cost < 1 || t.cost > 1000) {
+				writeError(w, http.StatusBadRequest, "invalid_unlock_price")
+				return
+			}
+		}
+	}
+
+	var update string
+	var args []any
+	switch body.Action {
+	case "publish":
+		update = `UPDATE chapters
+		     SET is_published = true,
+		         published_at = COALESCE(published_at, now()),
+		         scheduled_at = NULL, updated_at = now()
+		   WHERE novel_id = $1 AND id = ANY($2::uuid[])`
+		args = []any{novelID, body.IDs}
+	case "draft":
+		update = `UPDATE chapters
+		     SET is_published = false, published_at = NULL,
+		         scheduled_at = NULL, updated_at = now()
+		   WHERE novel_id = $1 AND id = ANY($2::uuid[])`
+		args = []any{novelID, body.IDs}
+	case "schedule":
+		update = `UPDATE chapters
+		     SET is_published = true,
+		         published_at = COALESCE(published_at, now()),
+		         scheduled_at = $3, updated_at = now()
+		   WHERE novel_id = $1 AND id = ANY($2::uuid[])`
+		args = []any{novelID, body.IDs, *body.ScheduledAt}
+	}
+	if _, err := tx.Exec(r.Context(), update, args...); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if body.Action != "draft" {
+		for _, t := range targets {
+			if t.published {
+				continue
+			}
+			if err := snapshotChapterVersion(r.Context(), tx, t.id,
+				t.title, t.body, "publish", u.ID); err != nil {
+				s.serverError(w, err)
+				return
+			}
+		}
+		if _, err := tx.Exec(r.Context(),
+			`UPDATE novels SET updated_at = now() WHERE id = $1`,
+			novelID); err != nil {
+			s.serverError(w, err)
+			return
+		}
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	s.writeAuthorChapterList(w, r, novelID)
+}
+
+// --- Writing stats ------------------------------------------------------------
+
+// streakDays counts consecutive writing days (words > 0) ending
+// today, or yesterday when today has no words yet (the streak is
+// not broken until a full day is missed). days must be sorted
+// newest-first, UTC dates at midnight.
+func streakDays(days []time.Time, today time.Time) int {
+	if len(days) == 0 {
+		return 0
+	}
+	expected := today
+	if !days[0].Equal(today) {
+		if !days[0].Equal(today.AddDate(0, 0, -1)) {
+			return 0
+		}
+		expected = days[0]
+	}
+	streak := 0
+	for _, d := range days {
+		if !d.Equal(expected) {
+			break
+		}
+		streak++
+		expected = expected.AddDate(0, 0, -1)
+	}
+	return streak
+}
+
+// authorStats: GET /author/stats — words_today + streak_days from
+// writing_days (UTC days), total_words + per-novel totals from the
+// manuscripts themselves (chapters.word_count over the author's
+// novels, drafts included), so per-novel sums to the total.
+func (s *server) authorStats(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	today := time.Now().UTC().Truncate(24 * time.Hour)
+
+	var wordsToday int64
+	if err := s.pool.QueryRow(r.Context(),
+		`SELECT COALESCE((SELECT words FROM writing_days
+		                   WHERE user_id = $1 AND day = $2), 0)`,
+		u.ID, today.Format("2006-01-02")).Scan(&wordsToday); err != nil {
+		s.serverError(w, err)
+		return
+	}
+
+	dayRows, err := s.pool.Query(r.Context(),
+		`SELECT day FROM writing_days
+		  WHERE user_id = $1 AND words > 0 AND day <= $2
+		  ORDER BY day DESC LIMIT 400`,
+		u.ID, today.Format("2006-01-02"))
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	var days []time.Time
+	for dayRows.Next() {
+		var d time.Time
+		if err := dayRows.Scan(&d); err != nil {
+			dayRows.Close()
+			s.serverError(w, err)
+			return
+		}
+		days = append(days, time.Date(d.Year(), d.Month(), d.Day(),
+			0, 0, 0, 0, time.UTC))
+	}
+	dayRows.Close()
+	if err := dayRows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+
+	type novelWords struct {
+		Slug       string `json:"slug"`
+		Title      string `json:"title"`
+		TotalWords int64  `json:"total_words"`
+		Chapters   int64  `json:"chapters"`
+	}
+	novelRows, err := s.pool.Query(r.Context(),
+		`SELECT n.slug, n.title,
+		        COALESCE(SUM(c.word_count), 0), COUNT(c.id)
+		   FROM novels n
+		   LEFT JOIN chapters c ON c.novel_id = n.id
+		  WHERE n.author_id = $1
+		  GROUP BY n.id, n.slug, n.title, n.updated_at
+		  ORDER BY n.updated_at DESC`, u.ID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer novelRows.Close()
+	novels := []novelWords{}
+	var totalWords int64
+	for novelRows.Next() {
+		var nw novelWords
+		if err := novelRows.Scan(&nw.Slug, &nw.Title, &nw.TotalWords,
+			&nw.Chapters); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		totalWords += nw.TotalWords
+		novels = append(novels, nw)
+	}
+	if err := novelRows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{"stats": map[string]any{
+		"words_today": wordsToday,
+		"streak_days": streakDays(days, today),
+		"total_words": totalWords,
+		"novels":      novels,
+	}})
+}
+
+// --- Author comments inbox ----------------------------------------------------
+
+type inboxComment struct {
+	commentJSON
+	Novel   inboxNovelRef   `json:"novel"`
+	Chapter inboxChapterRef `json:"chapter"`
+	Unread  bool            `json:"unread"`
+	ReadAt  *time.Time      `json:"read_at"`
+}
+
+type inboxNovelRef struct {
+	Slug  string `json:"slug"`
+	Title string `json:"title"`
+}
+
+type inboxChapterRef struct {
+	ID     string `json:"id"`
+	Number int    `json:"number"`
+	Title  string `json:"title"`
+	Label  string `json:"chapter_label"`
+}
+
+// authorComments: GET /author/comments — comments on the author's
+// novels (their own replies excluded), newest first, with novel /
+// chapter context and unread state. ?unread=1 filters to unread,
+// ?limit= caps the page (default 100, max 200).
+func (s *server) authorComments(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	q := r.URL.Query()
+	unreadOnly := false
+	switch q.Get("unread") {
+	case "", "0", "false":
+	case "1", "true":
+		unreadOnly = true
+	default:
+		writeError(w, http.StatusBadRequest, "invalid_query")
+		return
+	}
+	limit := 100
+	if v := q.Get("limit"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > 200 {
+			writeError(w, http.StatusBadRequest, "invalid_query")
+			return
+		}
+		limit = n
+	}
+	rows, err := s.pool.Query(r.Context(),
+		`SELECT c.id::text, c.chapter_id::text, c.paragraph_index,
+		        c.body, c.user_id::text, cu.display_name,
+		        c.created_at, c.updated_at,
+		        n.slug, n.title,
+		        ch.number, ch.title, ch.chapter_label,
+		        rd.read_at
+		   FROM comments c
+		   JOIN users cu ON cu.id = c.user_id
+		   JOIN chapters ch ON ch.id = c.chapter_id
+		   JOIN novels n ON n.id = ch.novel_id
+		   LEFT JOIN author_comment_reads rd
+		     ON rd.comment_id = c.id AND rd.user_id = $1
+		  WHERE n.author_id = $1 AND c.user_id <> $1
+		    AND (NOT $2 OR rd.read_at IS NULL)
+		  ORDER BY c.created_at DESC, c.id DESC
+		  LIMIT $3`, u.ID, unreadOnly, limit)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer rows.Close()
+	comments := []inboxComment{}
+	unreadCount := 0
+	for rows.Next() {
+		var ic inboxComment
+		if err := rows.Scan(&ic.ID, &ic.ChapterID, &ic.ParagraphIndex,
+			&ic.Body, &ic.Author.ID, &ic.Author.DisplayName,
+			&ic.CreatedAt, &ic.UpdatedAt,
+			&ic.Novel.Slug, &ic.Novel.Title,
+			&ic.Chapter.Number, &ic.Chapter.Title, &ic.Chapter.Label,
+			&ic.ReadAt); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		ic.Chapter.ID = ic.ChapterID
+		ic.Unread = ic.ReadAt == nil
+		if ic.Unread {
+			unreadCount++
+		}
+		comments = append(comments, ic)
+	}
+	if err := rows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	// unread_count is the page's unread tally, not a global total
+	// (with ?unread=1 it equals len(comments) up to the limit).
+	writeJSON(w, http.StatusOK, map[string]any{
+		"comments": comments, "unread_count": unreadCount,
+	})
+}
+
+// inboxCommentTarget resolves a comment id that sits on one of the
+// author's novels. Anything else (unknown id, someone else's novel)
+// is a clean 404 so the inbox never leaks other books' comments.
+func (s *server) inboxCommentTarget(w http.ResponseWriter, r *http.Request, u user) (commentID, chapterID string, paragraphIndex *int, ok bool) {
+	commentID = chi.URLParam(r, "id")
+	if !uuidRe.MatchString(commentID) {
+		writeError(w, http.StatusNotFound, "comment_not_found")
+		return "", "", nil, false
+	}
+	err := s.pool.QueryRow(r.Context(),
+		`SELECT c.chapter_id::text, c.paragraph_index
+		   FROM comments c
+		   JOIN chapters ch ON ch.id = c.chapter_id
+		   JOIN novels n ON n.id = ch.novel_id
+		  WHERE c.id = $1 AND n.author_id = $2`, commentID, u.ID).
+		Scan(&chapterID, &paragraphIndex)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "comment_not_found")
+		return "", "", nil, false
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return "", "", nil, false
+	}
+	return commentID, chapterID, paragraphIndex, true
+}
+
+type replyCommentBody struct {
+	Body string `json:"body"`
+}
+
+// replyToComment: POST /author/comments/{id}/reply — creates a
+// comment as the author on the same chapter, anchored to the same
+// paragraph as the original (comments have no thread column, so
+// same-anchor is how the reply lands next to what it answers), and
+// marks the original read.
+func (s *server) replyToComment(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	commentID, chapterID, paragraphIndex, ok := s.inboxCommentTarget(w, r, u)
+	if !ok {
+		return
+	}
+	var body replyCommentBody
+	if !decodeStrict(w, r, &body, 8192, false) {
+		return
+	}
+	body.Body = strings.TrimSpace(body.Body)
+	if n := utf8.RuneCountInString(body.Body); n < 1 || n > 1000 {
+		writeError(w, http.StatusBadRequest, "invalid_comment")
+		return
+	}
+	tx, err := s.pool.Begin(r.Context())
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer tx.Rollback(r.Context())
+	c, err := scanComment(tx.QueryRow(r.Context(),
+		`INSERT INTO comments (chapter_id, user_id, paragraph_index, body)
+		 VALUES ($1, $2, $3, $4)
+		 RETURNING id::text, chapter_id::text, paragraph_index, body,
+		           user_id::text, $5, created_at, updated_at`,
+		chapterID, u.ID, paragraphIndex, body.Body, u.DisplayName))
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if _, err := tx.Exec(r.Context(),
+		`INSERT INTO author_comment_reads (user_id, comment_id)
+		 VALUES ($1, $2) ON CONFLICT (user_id, comment_id) DO NOTHING`,
+		u.ID, commentID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"comment": c})
+}
+
+// markCommentRead: POST /author/comments/{id}/read — idempotent.
+func (s *server) markCommentRead(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	commentID, _, _, ok := s.inboxCommentTarget(w, r, u)
+	if !ok {
+		return
+	}
+	var body struct{}
+	if !decodeStrict(w, r, &body, 1024, true) {
+		return
+	}
+	var readAt time.Time
+	err := s.pool.QueryRow(r.Context(),
+		`INSERT INTO author_comment_reads (user_id, comment_id)
+		 VALUES ($1, $2)
+		 ON CONFLICT (user_id, comment_id)
+		 DO UPDATE SET read_at = author_comment_reads.read_at
+		 RETURNING read_at`, u.ID, commentID).Scan(&readAt)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok": true, "read_at": readAt,
+	})
+}

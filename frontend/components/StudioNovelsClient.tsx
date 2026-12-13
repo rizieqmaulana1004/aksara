@@ -19,8 +19,8 @@ import {
 import type { TagFacet } from "@/lib/tags";
 import { ErrorBox, LoginPrompt, SuccessBox, languageName } from "./MarketplaceUi";
 import { NovelCover } from "./NovelCover";
+import { StudioEmptyState } from "./StudioEmptyState";
 import {
-  EmptyState,
   LoadingCards,
   NovelFormFields,
   NovelStatusBadge,
@@ -37,6 +37,7 @@ import {
 const COVER_TONE = "bg-[#1D6FA5]";
 
 export function StudioNovelsClient() {
+  const router = useRouter();
   const { t, lang } = useI18n();
   const { user, loading: authLoading } = useAuth();
   const [novels, setNovels] = useState<StudioNovel[] | null>(null);
@@ -100,14 +101,12 @@ export function StudioNovelsClient() {
         <LoadingCards />
       ) : novels.length === 0 && !error ? (
         <div className="mt-6">
-          <EmptyState
+          <StudioEmptyState
+            variant="waving"
             title={t.studioNovelsEmpty}
             hint={t.studioNovelsEmptyHint}
-            action={
-              <Link href="/studio/novels/new" className={primaryButtonClass}>
-                {t.studioWriteNew}
-              </Link>
-            }
+            ctaLabel={t.studioWriteNew}
+            onCta={() => router.push("/studio/novels/new")}
           />
         </div>
       ) : (

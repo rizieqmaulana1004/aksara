@@ -398,17 +398,25 @@ type chapterMeta struct {
 	// Free-choice label rendered before the number ("Bab", "Episode",
 	// "Prolog", ...); title stores only the title part.
 	ChapterLabel string `json:"chapter_label"`
+	// Display order (000017): lists sort by sort_order, then number.
+	// Reordering rewrites sort_order, never number.
+	SortOrder int `json:"sort_order"`
+	// Last save time; the editor echoes it back as base_updated_at
+	// on PATCH so a stale autosave gets a 409 instead of clobbering.
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 const chapterMetaCols = `id::text, novel_id::text, number, title, is_locked,
 	unlock_cost_coins, is_published, published_at, word_count,
-	author_note, word_target, scheduled_at, chapter_label`
+	author_note, word_target, scheduled_at, chapter_label,
+	sort_order, updated_at`
 
 func scanChapterMeta(row pgx.Row) (chapterMeta, error) {
 	var c chapterMeta
 	err := row.Scan(&c.ID, &c.NovelID, &c.Number, &c.Title, &c.IsLocked,
 		&c.UnlockCostCoins, &c.IsPublished, &c.PublishedAt, &c.WordCount,
-		&c.AuthorNote, &c.WordTarget, &c.ScheduledAt, &c.ChapterLabel)
+		&c.AuthorNote, &c.WordTarget, &c.ScheduledAt, &c.ChapterLabel,
+		&c.SortOrder, &c.UpdatedAt)
 	return c, err
 }
 
@@ -434,7 +442,7 @@ func (s *server) listChapters(w http.ResponseWriter, r *http.Request) {
 		`SELECT `+chapterMetaCols+` FROM chapters
 		  WHERE novel_id = $1 AND is_published
 		    AND ($2 OR scheduled_at IS NULL OR scheduled_at <= now())
-		  ORDER BY number ASC`, novelID, preview)
+		  ORDER BY sort_order ASC, number ASC`, novelID, preview)
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -824,12 +832,22 @@ func (s *server) createChapter(w http.ResponseWriter, r *http.Request) {
 		now := time.Now()
 		publishedAt = &now
 	}
-	chapter, err := scanChapterMeta(s.pool.QueryRow(r.Context(),
-		`INSERT INTO chapters (novel_id, number, title, body, is_locked, unlock_cost_coins, is_published, published_at, word_count, author_note, word_target, scheduled_at, chapter_label)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+	words := countChapterWords(body.Body)
+	tx, err := s.pool.Begin(r.Context())
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer tx.Rollback(r.Context())
+	// New chapters append to the display order (sort_order max+1);
+	// number stays the author's chosen identity.
+	chapter, err := scanChapterMeta(tx.QueryRow(r.Context(),
+		`INSERT INTO chapters (novel_id, number, title, body, is_locked, unlock_cost_coins, is_published, published_at, word_count, author_note, word_target, scheduled_at, chapter_label, sort_order)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
+		         (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM chapters WHERE novel_id = $1))
 		 RETURNING `+chapterMetaCols,
 		novelID, body.Number, body.Title, body.Body, body.IsLocked, unlockCost,
-		body.IsPublished, publishedAt, countChapterWords(body.Body),
+		body.IsPublished, publishedAt, words,
 		body.AuthorNote, body.WordTarget, body.ScheduledAt, body.ChapterLabel))
 	if err != nil {
 		var pgErr *pgconn.PgError
@@ -841,8 +859,26 @@ func (s *server) createChapter(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if body.IsPublished {
-		_, _ = s.pool.Exec(r.Context(),
-			`UPDATE novels SET updated_at = now() WHERE id = $1`, novelID)
+		// Born published = a publish snapshot (000017), same as a
+		// draft flipping live in editChapter/bulk.
+		if err := snapshotChapterVersion(r.Context(), tx, chapter.ID,
+			body.Title, body.Body, "publish", u.ID); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if _, err := tx.Exec(r.Context(),
+			`UPDATE novels SET updated_at = now() WHERE id = $1`, novelID); err != nil {
+			s.serverError(w, err)
+			return
+		}
+	}
+	if err := recordWritingWords(r.Context(), tx, u.ID, words); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		s.serverError(w, err)
+		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"chapter": chapter})
 }

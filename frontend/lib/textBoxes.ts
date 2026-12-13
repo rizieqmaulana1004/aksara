@@ -13,6 +13,8 @@
 //   ::dokumen:: {"t":"Kontrak Sewa","l":["Pasal 1 …","Pasal 2 …"]}
 //   ::sistem:: {"t":"Notifikasi Sistem","l":["Level naik!"]}
 //   ::catatan:: {"t":"Catatan Harian","l":["Hari ini …"]}
+//   ::status:: {"n":"Raka","lv":12,"s":[{"k":"HP","v":80,"m":100}]}
+//              (status sheet, format in lib/statusSheet.ts)
 //
 // English marker aliases (::document::, ::system::, ::note::) parse
 // too; serialization always emits the canonical marker above.
@@ -25,7 +27,24 @@
 //
 // Pure functions, unit tested in lib/textBoxes.test.ts.
 
-export type TextBoxKind = "chat" | "document" | "system" | "note";
+import {
+  alignFromCode,
+  alignToCode,
+  defaultAlignForKind,
+  type TextAlign,
+} from "./alignment.ts";
+import {
+  parseStatusSheetLine,
+  serializeStatusSheet,
+  statusSheetPlainText,
+  statusSheetTemplate,
+  type StatusSheet,
+} from "./statusSheet.ts";
+
+export type { StatusSheet };
+export type { TextAlign };
+
+export type TextBoxKind = "chat" | "document" | "system" | "note" | "status";
 
 export interface ChatBubble {
   /** Sender name (may be ""). */
@@ -36,14 +55,21 @@ export interface ChatBubble {
 }
 
 export type TextBox =
-  | { kind: "chat"; bubbles: ChatBubble[] }
-  | { kind: "document" | "system" | "note"; title: string; lines: string[] };
+  | { kind: "chat"; bubbles: ChatBubble[]; align?: TextAlign }
+  | {
+      kind: "document" | "system" | "note";
+      title: string;
+      lines: string[];
+      align?: TextAlign;
+    }
+  | { kind: "status"; sheet: StatusSheet; align?: TextAlign };
 
 export const TEXT_BOX_KINDS: readonly TextBoxKind[] = [
   "chat",
   "document",
   "system",
   "note",
+  "status",
 ];
 
 const MARKERS: Record<string, TextBoxKind> = {
@@ -54,6 +80,7 @@ const MARKERS: Record<string, TextBoxKind> = {
   system: "system",
   catatan: "note",
   note: "note",
+  status: "status",
 };
 
 const CANONICAL_MARKER: Record<TextBoxKind, string> = {
@@ -61,6 +88,7 @@ const CANONICAL_MARKER: Record<TextBoxKind, string> = {
   document: "dokumen",
   system: "sistem",
   note: "catatan",
+  status: "status",
 };
 
 const MAX_BUBBLES = 100;
@@ -87,6 +115,18 @@ export function parseTextBoxLine(line: string): TextBox | null {
   if (!match) return null;
   const kind = MARKERS[match[1]];
   if (!kind) return null;
+  if (kind === "status") {
+    const sheet = parseStatusSheetLine(line);
+    if (!sheet) return null;
+    let align: TextAlign | undefined;
+    try {
+      const payload = JSON.parse(match[2]) as Record<string, unknown>;
+      align = alignFromCode(payload.a) ?? undefined;
+    } catch {
+      align = undefined;
+    }
+    return { kind, sheet, ...(align ? { align } : {}) };
+  }
   let payload: unknown;
   try {
     payload = JSON.parse(match[2]);
@@ -97,6 +137,7 @@ export function parseTextBoxLine(line: string): TextBox | null {
     return null;
   }
   const data = payload as Record<string, unknown>;
+  const align = alignFromCode(data.a) ?? undefined;
   if (kind === "chat") {
     if (!Array.isArray(data.b)) return null;
     const bubbles: ChatBubble[] = [];
@@ -112,7 +153,9 @@ export function parseTextBoxLine(line: string): TextBox | null {
         text,
       });
     }
-    return bubbles.length > 0 ? { kind, bubbles } : null;
+    return bubbles.length > 0
+      ? { kind, bubbles, ...(align ? { align } : {}) }
+      : null;
   }
   if (!Array.isArray(data.l)) return null;
   const lines = data.l
@@ -121,11 +164,20 @@ export function parseTextBoxLine(line: string): TextBox | null {
     .filter((value) => value.trim().length > 0);
   const title = cleanString(data.t, MAX_TITLE_CHARS);
   if (lines.length === 0 && !title.trim()) return null;
-  return { kind, title, lines };
+  return { kind, title, lines, ...(align ? { align } : {}) };
 }
 
 /** Serialize a text box to its one stored line. */
 export function serializeTextBox(box: TextBox): string {
+  // Alignment override rides in payload field "a", omitted when it
+  // equals the kind default so untouched boxes stay byte-identical.
+  const alignField =
+    box.align && box.align !== defaultAlignForKind(box.kind)
+      ? { a: alignToCode(box.align) }
+      : {};
+  if (box.kind === "status") {
+    return serializeStatusSheet(box.sheet, alignField.a);
+  }
   const marker = CANONICAL_MARKER[box.kind];
   if (box.kind === "chat") {
     const b = box.bubbles.map((bubble) => ({
@@ -133,9 +185,9 @@ export function serializeTextBox(box: TextBox): string {
       s: bubble.side === "right" ? "r" : "l",
       t: bubble.text,
     }));
-    return `::${marker}:: ${JSON.stringify({ b })}`;
+    return `::${marker}:: ${JSON.stringify({ ...alignField, b })}`;
   }
-  return `::${marker}:: ${JSON.stringify({ t: box.title, l: box.lines })}`;
+  return `::${marker}:: ${JSON.stringify({ ...alignField, t: box.title, l: box.lines })}`;
 }
 
 /**
@@ -143,6 +195,7 @@ export function serializeTextBox(box: TextBox): string {
  * are in the author's UI language; they edit inline from there.
  */
 export function textBoxTemplate(kind: TextBoxKind, lang: "id" | "en"): TextBox {
+  if (kind === "status") return { kind, sheet: statusSheetTemplate(lang) };
   if (kind === "chat") {
     return {
       kind,
@@ -177,6 +230,7 @@ export function textBoxTemplate(kind: TextBoxKind, lang: "id" | "en"): TextBox {
 
 /** Plain text of a box (word counts, comment excerpts, search). */
 export function textBoxPlainText(box: TextBox): string {
+  if (box.kind === "status") return statusSheetPlainText(box.sheet);
   if (box.kind === "chat") {
     return box.bubbles
       .map((bubble) => [bubble.from, bubble.text].filter(Boolean).join(": "))

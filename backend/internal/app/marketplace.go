@@ -1134,8 +1134,9 @@ func (s *server) deliverChapter(w http.ResponseWriter, r *http.Request) {
 	var chapterID string
 	err = tx.QueryRow(ctx,
 		`INSERT INTO chapters (novel_id, number, title, body, is_locked,
-		   unlock_cost_coins, is_published, word_count, chapter_label)
-		 VALUES ($1,$2,$3,$4,false,10,false,$5,$6)
+		   unlock_cost_coins, is_published, word_count, chapter_label, sort_order)
+		 VALUES ($1,$2,$3,$4,false,10,false,$5,$6,
+		         (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM chapters WHERE novel_id = $1))
 		 ON CONFLICT (novel_id, number) DO UPDATE
 		   SET title = EXCLUDED.title, body = EXCLUDED.body,
 		       word_count = EXCLUDED.word_count,
@@ -1846,6 +1847,11 @@ type editChapterBody struct {
 	// optional[T] distinguishes "absent" (keep) from explicit null
 	// (clear the schedule); a value must be RFC3339.
 	ScheduledAt optional[time.Time] `json:"scheduled_at"`
+	// Autosave conflict guard (000017): the updated_at the editor
+	// loaded. When present and no longer current, the save is a 409
+	// {error: "conflict", server_updated_at} instead of clobbering a
+	// newer save. Omitted = legacy last-write-wins.
+	BaseUpdatedAt *time.Time `json:"base_updated_at"`
 }
 
 // editChapter lets the author, an admin, or the editor holding an ACTIVE
@@ -1962,19 +1968,34 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	// Current publish state drives published_at / novels.updated_at.
+	// Current state drives published_at / novels.updated_at, the
+	// autosave conflict check, version snapshots, and word delta.
 	var wasPublished, curLocked bool
 	var curCost int
+	var chapterID, curTitle, curBody string
+	var curUpdatedAt time.Time
 	err = s.pool.QueryRow(r.Context(),
-		`SELECT is_published, is_locked, unlock_cost_coins
+		`SELECT id::text, title, body, is_published, is_locked,
+		        unlock_cost_coins, updated_at
 		   FROM chapters WHERE novel_id=$1 AND number=$2`,
-		novelID, number).Scan(&wasPublished, &curLocked, &curCost)
+		novelID, number).Scan(&chapterID, &curTitle, &curBody,
+		&wasPublished, &curLocked, &curCost, &curUpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "chapter_not_found")
 		return
 	}
 	if err != nil {
 		s.serverError(w, err)
+		return
+	}
+	// Autosave conflict: the editor based this save on a stale
+	// updated_at, so someone (another tab, the contracted editor)
+	// saved in between. Reject before touching anything; the UPDATE
+	// below repeats the guard atomically for the race window.
+	if body.BaseUpdatedAt != nil && !body.BaseUpdatedAt.Equal(curUpdatedAt) {
+		writeJSON(w, http.StatusConflict, map[string]any{
+			"error": "conflict", "server_updated_at": curUpdatedAt,
+		})
 		return
 	}
 	// Author-set lock + price: a locked chapter must carry a price in
@@ -2028,7 +2049,13 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 		wc := countChapterWords(*body.Body)
 		wordCount = &wc
 	}
-	chapter, err := scanChapterMeta(s.pool.QueryRow(r.Context(),
+	tx, err := s.pool.Begin(r.Context())
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer tx.Rollback(r.Context())
+	chapter, err := scanChapterMeta(tx.QueryRow(r.Context(),
 		`UPDATE chapters SET
 		   title = COALESCE($3, title),
 		   body = COALESCE($4, body),
@@ -2052,13 +2079,26 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 		   END,
 		   updated_at = now()
 		  WHERE novel_id=$1 AND number=$2
+		    AND ($15::timestamptz IS NULL OR updated_at = $15)
 		  RETURNING `+chapterMetaCols,
 		novelID, number, body.Title, body.Body, wordCount,
 		body.IsLocked, body.IsPublished, body.UnlockCostCoins,
 		body.AuthorNote, body.WordTarget,
 		body.ScheduledAt.Value, body.ScheduledAt.Set,
-		body.ChapterLabel, body.Number))
+		body.ChapterLabel, body.Number, body.BaseUpdatedAt))
 	if errors.Is(err, pgx.ErrNoRows) {
+		// Either the chapter vanished or the atomic conflict guard
+		// lost a race against a save that landed after the pre-check.
+		var serverUpdatedAt time.Time
+		lookupErr := s.pool.QueryRow(r.Context(),
+			`SELECT updated_at FROM chapters WHERE id = $1`,
+			chapterID).Scan(&serverUpdatedAt)
+		if lookupErr == nil && body.BaseUpdatedAt != nil {
+			writeJSON(w, http.StatusConflict, map[string]any{
+				"error": "conflict", "server_updated_at": serverUpdatedAt,
+			})
+			return
+		}
 		writeError(w, http.StatusNotFound, "chapter_not_found")
 		return
 	}
@@ -2071,9 +2111,47 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	if body.IsPublished != nil && *body.IsPublished && !wasPublished {
-		_, _ = s.pool.Exec(r.Context(),
-			`UPDATE novels SET updated_at = now() WHERE id = $1`, novelID)
+	// Version history (000017): going live snapshots unconditionally;
+	// a text/title save snapshots at most every 10 minutes.
+	newTitle, newBody := curTitle, curBody
+	if body.Title != nil {
+		newTitle = *body.Title
+	}
+	if body.Body != nil {
+		newBody = *body.Body
+	}
+	publishing := body.IsPublished != nil && *body.IsPublished && !wasPublished
+	switch {
+	case publishing:
+		if err := snapshotChapterVersion(r.Context(), tx, chapterID,
+			newTitle, newBody, "publish", u.ID); err != nil {
+			s.serverError(w, err)
+			return
+		}
+	case newTitle != curTitle || newBody != curBody:
+		if err := maybeAutosaveSnapshot(r.Context(), tx, chapterID,
+			newTitle, newBody, u.ID); err != nil {
+			s.serverError(w, err)
+			return
+		}
+	}
+	if body.Body != nil {
+		if err := recordWritingWords(r.Context(), tx, u.ID,
+			countChapterWords(newBody)-countChapterWords(curBody)); err != nil {
+			s.serverError(w, err)
+			return
+		}
+	}
+	if publishing {
+		if _, err := tx.Exec(r.Context(),
+			`UPDATE novels SET updated_at = now() WHERE id = $1`, novelID); err != nil {
+			s.serverError(w, err)
+			return
+		}
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		s.serverError(w, err)
+		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"chapter": chapter})
 }

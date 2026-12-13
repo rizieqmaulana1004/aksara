@@ -214,7 +214,7 @@ func (s *server) myAuthorChapters(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, err := s.pool.Query(r.Context(),
 		`SELECT `+chapterMetaCols+` FROM chapters
-		  WHERE novel_id = $1 ORDER BY number ASC`, novelID)
+		  WHERE novel_id = $1 ORDER BY sort_order ASC, number ASC`, novelID)
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -261,7 +261,7 @@ func (s *server) myAuthorChapter(w http.ResponseWriter, r *http.Request) {
 		Scan(&ch.ID, &ch.NovelID, &ch.Number, &ch.Title, &ch.IsLocked,
 			&ch.UnlockCostCoins, &ch.IsPublished, &ch.PublishedAt,
 			&ch.WordCount, &ch.AuthorNote, &ch.WordTarget, &ch.ScheduledAt,
-			&ch.ChapterLabel, &ch.Body)
+			&ch.ChapterLabel, &ch.SortOrder, &ch.UpdatedAt, &ch.Body)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "chapter_not_found")
 		return

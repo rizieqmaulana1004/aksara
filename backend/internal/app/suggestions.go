@@ -1,0 +1,1218 @@
+package app
+
+// Editor per-sentence suggestions (Maulana, 2026-12-13; migration
+// 000018): a contracted editor — or a translator, on the TRANSLATED
+// novel — proposes a replacement for one anchored span of a chapter
+// (or leaves an anchored comment) instead of editing the text
+// directly. The novel author accepts/rejects; accepting rewrites the
+// chapter body in the same transaction that snapshots the pre-image
+// into chapter_versions (source 'suggestion'), so an accepted batch
+// is undoable from version history.
+//
+// Authz (marketplace contract patterns, cf. bible.go / editChapter):
+//   - Create/list: the novel author, or a worker holding an ACTIVE
+//     editor contract on the novel (contracts.novel_id) or an ACTIVE
+//     translation contract whose translated_novel_id is this novel.
+//     A translator has no suggestion rights on the SOURCE novel, and
+//     a payment_failed editor contract pauses access (status must be
+//     exactly 'active', like editChapter). Staff get no special pass.
+//   - Decide / accept-all: the novel author ONLY (not the proposer,
+//     not staff).
+//   - Reply: the novel author or the proposer.
+// Everyone else is 403; unknown novel/chapter/suggestion is 404.
+//
+// Anchor contract: paragraph_index counts the body's non-empty lines
+// (0-based, blank lines skipped); start_offset/end_offset are RUNE
+// offsets [start, end) inside that paragraph's trimmed text.
+// quoted_text is the context the proposer saw; original_text is the
+// exact span an accept replaces (defaults to quoted_text);
+// replacement_text replaces it ('' deletes the span). Create
+// validates the anchor against the live body — exact anchor first,
+// then search in the named paragraph, then the whole body — and
+// stores the NORMALIZED anchor where the span was actually found.
+// Accept re-locates the same way (the body may have moved since the
+// proposal); a span that no longer exists marks the suggestion
+// 'orphaned' and the decide call returns 409. Fallback search picks
+// the occurrence closest to the stored anchor, so repeated sentences
+// resolve to the nearest one rather than always the first.
+
+import (
+	"errors"
+	"net/http"
+	"sort"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"novelovia/backend/internal/coins"
+)
+
+type suggestionReply struct {
+	ID           string    `json:"id"`
+	SuggestionID string    `json:"suggestion_id"`
+	UserID       string    `json:"user_id"`
+	Author       partyRef  `json:"author"`
+	Body         string    `json:"body"`
+	CreatedAt    time.Time `json:"created_at"`
+}
+
+type chapterSuggestion struct {
+	ID              string            `json:"id"`
+	ChapterID       string            `json:"chapter_id"`
+	NovelID         string            `json:"novel_id"`
+	AuthorID        string            `json:"author_id"` // the proposer
+	Author          partyRef          `json:"author"`
+	Kind            string            `json:"kind"` // suggestion | comment
+	ParagraphIndex  int               `json:"paragraph_index"`
+	StartOffset     int               `json:"start_offset"`
+	EndOffset       int               `json:"end_offset"`
+	QuotedText      string            `json:"quoted_text"`
+	OriginalText    string            `json:"original_text"`
+	ReplacementText string            `json:"replacement_text"`
+	Comment         string            `json:"comment"`
+	Status          string            `json:"status"` // pending|accepted|rejected|orphaned
+	DecidedBy       *string           `json:"decided_by"`
+	DecidedAt       *time.Time        `json:"decided_at"`
+	CreatedAt       time.Time         `json:"created_at"`
+	Replies         []suggestionReply `json:"replies"`
+}
+
+// suggestionCols expects the suggestion row aliased cs and the
+// proposer joined as pu.
+const suggestionCols = `cs.id::text, cs.chapter_id::text, cs.novel_id::text,
+	cs.author_id::text, pu.display_name, cs.kind, cs.paragraph_index,
+	cs.start_offset, cs.end_offset, cs.quoted_text, cs.original_text,
+	cs.replacement_text, cs.comment, cs.status, cs.decided_by::text,
+	cs.decided_at, cs.created_at`
+
+func (sg *chapterSuggestion) scanTargets() []any {
+	return []any{
+		&sg.ID, &sg.ChapterID, &sg.NovelID, &sg.AuthorID,
+		&sg.Author.DisplayName, &sg.Kind, &sg.ParagraphIndex,
+		&sg.StartOffset, &sg.EndOffset, &sg.QuotedText, &sg.OriginalText,
+		&sg.ReplacementText, &sg.Comment, &sg.Status, &sg.DecidedBy,
+		&sg.DecidedAt, &sg.CreatedAt,
+	}
+}
+
+func scanSuggestion(row pgx.Row) (chapterSuggestion, error) {
+	var sg chapterSuggestion
+	err := row.Scan(sg.scanTargets()...)
+	sg.Author.ID = sg.AuthorID
+	sg.Replies = []suggestionReply{}
+	return sg, err
+}
+
+// attachSuggestionReplies loads replies for a page of suggestions in
+// one query, oldest first.
+func attachSuggestionReplies(r *http.Request, q dbExec, suggestions []chapterSuggestion) error {
+	if len(suggestions) == 0 {
+		return nil
+	}
+	ids := make([]string, len(suggestions))
+	index := make(map[string]int, len(suggestions))
+	for i, sg := range suggestions {
+		ids[i] = sg.ID
+		index[sg.ID] = i
+	}
+	rows, err := q.Query(r.Context(),
+		`SELECT sr.id::text, sr.suggestion_id::text, sr.user_id::text,
+		        u.display_name, sr.body, sr.created_at
+		   FROM suggestion_replies sr
+		   JOIN users u ON u.id = sr.user_id
+		  WHERE sr.suggestion_id = ANY($1::uuid[])
+		  ORDER BY sr.seq ASC`, ids)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var rep suggestionReply
+		if err := rows.Scan(&rep.ID, &rep.SuggestionID, &rep.UserID,
+			&rep.Author.DisplayName, &rep.Body, &rep.CreatedAt); err != nil {
+			return err
+		}
+		rep.Author.ID = rep.UserID
+		if i, ok := index[rep.SuggestionID]; ok {
+			suggestions[i].Replies = append(suggestions[i].Replies, rep)
+		}
+	}
+	return rows.Err()
+}
+
+// --- Anchor location ---------------------------------------------------------
+
+type paragraphSpan struct {
+	index     int
+	text      string // trimmed line
+	byteStart int    // byte offset of text inside the body
+}
+
+// paragraphSpans splits a chapter body into its non-empty lines.
+// Blank lines are separators, not paragraphs, so indexes match what
+// an editor UI shows as paragraphs.
+func paragraphSpans(body string) []paragraphSpan {
+	spans := []paragraphSpan{}
+	offset := 0
+	for _, line := range strings.Split(body, "\n") {
+		trimmedLeft := strings.TrimLeft(line, " \t\r")
+		lead := len(line) - len(trimmedLeft)
+		text := strings.TrimRight(trimmedLeft, " \t\r")
+		if text != "" {
+			spans = append(spans, paragraphSpan{
+				index: len(spans), text: text, byteStart: offset + lead,
+			})
+		}
+		offset += len(line) + 1
+	}
+	return spans
+}
+
+func byteOffsetOfRune(s string, runeIdx int) int {
+	n := 0
+	for i := range s {
+		if n == runeIdx {
+			return i
+		}
+		n++
+	}
+	return len(s)
+}
+
+type suggestionLocation struct {
+	byteStart, byteEnd int
+	paragraphIndex     int
+	startOffset        int // rune offsets inside the paragraph
+	endOffset          int
+	anchored           bool // false when the span crosses paragraphs
+}
+
+func spanLocation(span paragraphSpan, byteInSpan int, needle string) suggestionLocation {
+	start := utf8.RuneCountInString(span.text[:byteInSpan])
+	return suggestionLocation{
+		byteStart:      span.byteStart + byteInSpan,
+		byteEnd:        span.byteStart + byteInSpan + len(needle),
+		paragraphIndex: span.index,
+		startOffset:    start,
+		endOffset:      start + utf8.RuneCountInString(needle),
+		anchored:       true,
+	}
+}
+
+// locateSuggestionText finds needle in body: exact anchor first, then
+// the named paragraph, then the whole body. Fallback occurrences are
+// scored by distance to the stored anchor so a repeated sentence
+// resolves to the nearest occurrence.
+func locateSuggestionText(body string, paragraphIndex, startOffset, endOffset int, needle string) (suggestionLocation, bool) {
+	if needle == "" {
+		return suggestionLocation{}, false
+	}
+	spans := paragraphSpans(body)
+	// 1. Exact anchor.
+	if paragraphIndex >= 0 && paragraphIndex < len(spans) {
+		span := spans[paragraphIndex]
+		runes := []rune(span.text)
+		if startOffset >= 0 && endOffset >= startOffset && endOffset <= len(runes) &&
+			string(runes[startOffset:endOffset]) == needle {
+			return spanLocation(span, byteOffsetOfRune(span.text, startOffset), needle), true
+		}
+		// 2. Search the named paragraph, nearest occurrence wins.
+		best, bestDist := -1, 0
+		for from := 0; from+len(needle) <= len(span.text); {
+			i := strings.Index(span.text[from:], needle)
+			if i < 0 {
+				break
+			}
+			at := from + i
+			dist := utf8.RuneCountInString(span.text[:at]) - startOffset
+			if dist < 0 {
+				dist = -dist
+			}
+			if best < 0 || dist < bestDist {
+				best, bestDist = at, dist
+			}
+			from = at + 1
+		}
+		if best >= 0 {
+			return spanLocation(span, best, needle), true
+		}
+	}
+	// 3. Whole body, scored by paragraph/offset distance to the anchor.
+	var best *suggestionLocation
+	bestScore := int64(0)
+	for from := 0; from+len(needle) <= len(body); {
+		i := strings.Index(body[from:], needle)
+		if i < 0 {
+			break
+		}
+		at := from + i
+		loc := suggestionLocation{byteStart: at, byteEnd: at + len(needle)}
+		score := int64(1) << 60 // crosses paragraphs: last resort, earliest wins
+		for _, span := range spans {
+			if at >= span.byteStart && at+len(needle) <= span.byteStart+len(span.text) {
+				loc = spanLocation(span, at-span.byteStart, needle)
+				paraDist := int64(loc.paragraphIndex - paragraphIndex)
+				if paraDist < 0 {
+					paraDist = -paraDist
+				}
+				offDist := int64(loc.startOffset - startOffset)
+				if offDist < 0 {
+					offDist = -offDist
+				}
+				score = paraDist*1000000 + offDist
+				break
+			}
+		}
+		if best == nil || score < bestScore {
+			candidate := loc
+			best, bestScore = &candidate, score
+		}
+		from = at + 1
+	}
+	if best == nil {
+		return suggestionLocation{}, false
+	}
+	return *best, true
+}
+
+// sanitizeReplacementText strips raw HTML from a proposed replacement
+// (same tag rules as sanitizeChapterBody) without trimming or
+// collapsing whitespace: surrounding spaces are part of the edit.
+func sanitizeReplacementText(s string) string {
+	s = strings.ReplaceAll(s, "\x00", "")
+	s = htmlCommentRe.ReplaceAllString(s, "")
+	for {
+		cleaned := s
+		for _, re := range dangerousElementRes {
+			cleaned = re.ReplaceAllString(cleaned, "")
+		}
+		cleaned = blockTagRe.ReplaceAllString(cleaned, "\n")
+		cleaned = htmlTagRe.ReplaceAllString(cleaned, "")
+		cleaned = htmlDeclRe.ReplaceAllString(cleaned, "")
+		if cleaned == s {
+			break
+		}
+		s = cleaned
+	}
+	return unsafeLinkRe.ReplaceAllString(s, "](#")
+}
+
+// --- Access ------------------------------------------------------------------
+
+type suggestionAccess struct {
+	novelID  string
+	authorID string // the novel's author
+	role     string // author | editor | translator
+}
+
+// suggestionNovel resolves the slug and the caller's suggestion
+// access. Writes the error and returns ok=false when denied.
+func (s *server) suggestionNovel(w http.ResponseWriter, r *http.Request, u user, slug string) (suggestionAccess, bool) {
+	var acc suggestionAccess
+	err := s.pool.QueryRow(r.Context(),
+		`SELECT id::text, author_id::text FROM novels WHERE slug = $1`, slug).
+		Scan(&acc.novelID, &acc.authorID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "novel_not_found")
+		return acc, false
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return acc, false
+	}
+	if acc.authorID == u.ID {
+		acc.role = "author"
+		return acc, true
+	}
+	var contractType string
+	err = s.pool.QueryRow(r.Context(),
+		`SELECT type FROM contracts
+		  WHERE worker_id = $2 AND status = 'active'
+		    AND ((type = 'editor' AND novel_id = $1)
+		      OR (type = 'translation' AND translated_novel_id = $1))
+		  ORDER BY created_at ASC LIMIT 1`,
+		acc.novelID, u.ID).Scan(&contractType)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return acc, false
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return acc, false
+	}
+	if contractType == "translation" {
+		acc.role = "translator"
+	} else {
+		acc.role = "editor"
+	}
+	return acc, true
+}
+
+// suggestionChapter resolves the chapter UUID (carried in the
+// {number} route segment, like the version routes) under the novel.
+func (s *server) suggestionChapter(w http.ResponseWriter, r *http.Request, novelID string) (chapterID, title, body string, ok bool) {
+	chapterID = chi.URLParam(r, "number")
+	if !uuidRe.MatchString(chapterID) {
+		writeError(w, http.StatusNotFound, "chapter_not_found")
+		return "", "", "", false
+	}
+	err := s.pool.QueryRow(r.Context(),
+		`SELECT title, body FROM chapters WHERE id = $1 AND novel_id = $2`,
+		chapterID, novelID).Scan(&title, &body)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "chapter_not_found")
+		return "", "", "", false
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return "", "", "", false
+	}
+	return chapterID, title, body, true
+}
+
+// --- Create / list -----------------------------------------------------------
+
+type createSuggestionBody struct {
+	Kind            string `json:"kind"`
+	ParagraphIndex  *int   `json:"paragraph_index"`
+	StartOffset     *int   `json:"start_offset"`
+	EndOffset       *int   `json:"end_offset"`
+	QuotedText      string `json:"quoted_text"`
+	OriginalText    string `json:"original_text"`
+	ReplacementText string `json:"replacement_text"`
+	Comment         string `json:"comment"`
+}
+
+// createSuggestion: POST /author/novels/{slug}/chapters/{id}/suggestions
+func (s *server) createSuggestion(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	var body createSuggestionBody
+	if !decodeStrict(w, r, &body, 65536, false) {
+		return
+	}
+	body.Kind = strings.ToLower(strings.TrimSpace(body.Kind))
+	if body.Kind == "" {
+		body.Kind = "suggestion"
+	}
+	body.Comment = strings.TrimSpace(body.Comment)
+	needle := body.OriginalText
+	if needle == "" {
+		needle = body.QuotedText
+	}
+	replacement := sanitizeReplacementText(body.ReplacementText)
+	paragraphIndex, startOffset := 0, 0
+	if body.ParagraphIndex != nil {
+		paragraphIndex = *body.ParagraphIndex
+	}
+	if body.StartOffset != nil {
+		startOffset = *body.StartOffset
+	}
+	endOffset := startOffset + utf8.RuneCountInString(needle)
+	if body.EndOffset != nil {
+		endOffset = *body.EndOffset
+	}
+	invalid := (body.Kind != "suggestion" && body.Kind != "comment") ||
+		strings.TrimSpace(body.QuotedText) == "" ||
+		utf8.RuneCountInString(body.QuotedText) > 10000 ||
+		utf8.RuneCountInString(body.OriginalText) > 10000 ||
+		utf8.RuneCountInString(replacement) > 10000 ||
+		utf8.RuneCountInString(body.Comment) > 2000 ||
+		paragraphIndex < 0 || paragraphIndex > 100000 ||
+		startOffset < 0 || startOffset > 1000000 ||
+		endOffset < startOffset || endOffset > 1000000
+	if body.Kind == "comment" {
+		// Anchored remark: a comment is required, a replacement is not
+		// allowed to sneak in.
+		invalid = invalid || body.Comment == "" ||
+			strings.TrimSpace(body.ReplacementText) != ""
+		replacement = ""
+	} else if replacement == needle {
+		invalid = true // no-op edit
+	}
+	if invalid {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	acc, ok := s.suggestionNovel(w, r, u, chi.URLParam(r, "slug"))
+	if !ok {
+		return
+	}
+	chapterID, _, chapterBody, ok := s.suggestionChapter(w, r, acc.novelID)
+	if !ok {
+		return
+	}
+	// Anchor validation: the replaced span (and the quoted context,
+	// when it differs) must exist in the live body.
+	loc, found := locateSuggestionText(chapterBody, paragraphIndex, startOffset, endOffset, needle)
+	if !found {
+		writeError(w, http.StatusBadRequest, "anchor_not_found")
+		return
+	}
+	if body.QuotedText != needle {
+		if _, ok := locateSuggestionText(chapterBody, paragraphIndex, startOffset, endOffset, body.QuotedText); !ok {
+			writeError(w, http.StatusBadRequest, "anchor_not_found")
+			return
+		}
+	}
+	if loc.anchored {
+		paragraphIndex, startOffset, endOffset = loc.paragraphIndex, loc.startOffset, loc.endOffset
+	}
+	sg, err := scanSuggestion(s.pool.QueryRow(r.Context(),
+		`WITH cs AS (
+		   INSERT INTO chapter_suggestions
+		     (chapter_id, novel_id, author_id, kind, paragraph_index,
+		      start_offset, end_offset, quoted_text, original_text,
+		      replacement_text, comment)
+		   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+		   RETURNING *)
+		 SELECT `+suggestionCols+`
+		   FROM cs JOIN users pu ON pu.id = cs.author_id`,
+		chapterID, acc.novelID, u.ID, body.Kind, paragraphIndex,
+		startOffset, endOffset, body.QuotedText, needle, replacement,
+		body.Comment))
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"suggestion": sg})
+}
+
+// listSuggestions: GET /author/novels/{slug}/chapters/{id}/suggestions
+// Optional ?status= and ?kind= filters; replies are embedded and
+// counts cover every status on the chapter (filter-independent).
+func (s *server) listSuggestions(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	status := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("status")))
+	kind := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("kind")))
+	if status != "" && status != "pending" && status != "accepted" &&
+		status != "rejected" && status != "orphaned" {
+		writeError(w, http.StatusBadRequest, "invalid_status")
+		return
+	}
+	if kind != "" && kind != "suggestion" && kind != "comment" {
+		writeError(w, http.StatusBadRequest, "invalid_kind")
+		return
+	}
+	acc, ok := s.suggestionNovel(w, r, u, chi.URLParam(r, "slug"))
+	if !ok {
+		return
+	}
+	chapterID, _, _, ok := s.suggestionChapter(w, r, acc.novelID)
+	if !ok {
+		return
+	}
+	rows, err := s.pool.Query(r.Context(),
+		`SELECT `+suggestionCols+`
+		   FROM chapter_suggestions cs
+		   JOIN users pu ON pu.id = cs.author_id
+		  WHERE cs.chapter_id = $1
+		    AND ($2 = '' OR cs.status = $2)
+		    AND ($3 = '' OR cs.kind = $3)
+		  ORDER BY cs.seq ASC LIMIT 500`,
+		chapterID, status, kind)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	suggestions := []chapterSuggestion{}
+	for rows.Next() {
+		sg, err := scanSuggestion(rows)
+		if err != nil {
+			rows.Close()
+			s.serverError(w, err)
+			return
+		}
+		suggestions = append(suggestions, sg)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := attachSuggestionReplies(r, s.pool, suggestions); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	counts := map[string]int64{"pending": 0, "accepted": 0, "rejected": 0, "orphaned": 0}
+	countRows, err := s.pool.Query(r.Context(),
+		`SELECT status, COUNT(*) FROM chapter_suggestions
+		  WHERE chapter_id = $1 GROUP BY status`, chapterID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer countRows.Close()
+	for countRows.Next() {
+		var st string
+		var n int64
+		if err := countRows.Scan(&st, &n); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		counts[st] = n
+	}
+	if err := countRows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"suggestions": suggestions, "counts": counts,
+	})
+}
+
+// --- Decide / reply / accept-all ---------------------------------------------
+
+// loadSuggestionTarget fetches one suggestion plus its novel's author
+// id. With forUpdate the suggestion row is locked (decide path).
+func loadSuggestionTarget(r *http.Request, q dbExec, id string, forUpdate bool) (chapterSuggestion, string, error) {
+	query := `SELECT ` + suggestionCols + `, n.author_id::text
+		   FROM chapter_suggestions cs
+		   JOIN users pu ON pu.id = cs.author_id
+		   JOIN novels n ON n.id = cs.novel_id
+		  WHERE cs.id = $1`
+	if forUpdate {
+		query += ` FOR UPDATE OF cs`
+	}
+	var sg chapterSuggestion
+	var novelAuthorID string
+	targets := append(sg.scanTargets(), &novelAuthorID)
+	err := q.QueryRow(r.Context(), query, id).Scan(targets...)
+	sg.Author.ID = sg.AuthorID
+	sg.Replies = []suggestionReply{}
+	return sg, novelAuthorID, err
+}
+
+// updateSuggestionStatus stamps a decision (and, when loc is given,
+// the anchor the span was actually applied at) inside the caller's
+// transaction.
+func updateSuggestionStatus(r *http.Request, tx pgx.Tx, id, status, decidedBy string, loc *suggestionLocation) (chapterSuggestion, error) {
+	var para, start, end *int
+	if loc != nil && loc.anchored {
+		para, start, end = &loc.paragraphIndex, &loc.startOffset, &loc.endOffset
+	}
+	return scanSuggestion(tx.QueryRow(r.Context(),
+		`WITH cs AS (
+		   UPDATE chapter_suggestions
+		      SET status = $2, decided_by = $3, decided_at = now(),
+		          paragraph_index = COALESCE($4, paragraph_index),
+		          start_offset = COALESCE($5, start_offset),
+		          end_offset = COALESCE($6, end_offset)
+		    WHERE id = $1
+		   RETURNING *)
+		 SELECT `+suggestionCols+`
+		   FROM cs JOIN users pu ON pu.id = cs.author_id`,
+		id, status, decidedBy, para, start, end))
+}
+
+type decideSuggestionBody struct {
+	Action string `json:"action"` // accept | reject
+}
+
+// decideSuggestion: POST /author/suggestions/{id}/decide — novel
+// author only. Accepting a comment acknowledges it (no body change);
+// accepting a suggestion rewrites the chapter (pre-image snapshot,
+// one transaction); a vanished span becomes 'orphaned' + 409.
+func (s *server) decideSuggestion(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	var body decideSuggestionBody
+	if !decodeStrict(w, r, &body, 4096, false) {
+		return
+	}
+	action := strings.ToLower(strings.TrimSpace(body.Action))
+	if action != "accept" && action != "reject" {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	id := chi.URLParam(r, "id")
+	if !uuidRe.MatchString(id) {
+		writeError(w, http.StatusNotFound, "suggestion_not_found")
+		return
+	}
+	tx, err := s.pool.Begin(r.Context())
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer tx.Rollback(r.Context())
+	sg, novelAuthorID, err := loadSuggestionTarget(r, tx, id, true)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "suggestion_not_found")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if novelAuthorID != u.ID {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	if sg.Status != "pending" {
+		writeError(w, http.StatusConflict, "suggestion_not_pending")
+		return
+	}
+	if action == "reject" || sg.Kind == "comment" {
+		status := "accepted"
+		if action == "reject" {
+			status = "rejected"
+		}
+		updated, err := updateSuggestionStatus(r, tx, id, status, u.ID, nil)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if err := tx.Commit(r.Context()); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"suggestion": updated})
+		return
+	}
+	// Accept a text suggestion: lock the chapter, re-locate the span.
+	var chapterTitle, chapterBody string
+	err = tx.QueryRow(r.Context(),
+		`SELECT title, body FROM chapters WHERE id = $1 FOR UPDATE`,
+		sg.ChapterID).Scan(&chapterTitle, &chapterBody)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "chapter_not_found")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	needle := sg.OriginalText
+	if needle == "" {
+		needle = sg.QuotedText
+	}
+	loc, found := locateSuggestionText(chapterBody,
+		sg.ParagraphIndex, sg.StartOffset, sg.EndOffset, needle)
+	if !found {
+		updated, err := updateSuggestionStatus(r, tx, id, "orphaned", u.ID, nil)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if err := tx.Commit(r.Context()); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusConflict, map[string]any{
+			"error": "suggestion_orphaned", "suggestion": updated,
+		})
+		return
+	}
+	newBody := chapterBody[:loc.byteStart] + sg.ReplacementText + chapterBody[loc.byteEnd:]
+	if err := snapshotChapterVersion(r.Context(), tx, sg.ChapterID,
+		chapterTitle, chapterBody, "suggestion", u.ID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	chapter, err := scanChapterMeta(tx.QueryRow(r.Context(),
+		`UPDATE chapters
+		    SET body = $2, word_count = $3, updated_at = now()
+		  WHERE id = $1 RETURNING `+chapterMetaCols,
+		sg.ChapterID, newBody, countChapterWords(newBody)))
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	updated, err := updateSuggestionStatus(r, tx, id, "accepted", u.ID, &loc)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if _, err := tx.Exec(r.Context(),
+		`UPDATE novels SET updated_at = now() WHERE id = $1`, sg.NovelID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"suggestion": updated,
+		"chapter":    studioChapter{chapterMeta: chapter, Body: newBody},
+	})
+}
+
+type replySuggestionBody struct {
+	Body    string `json:"body"`
+	Comment string `json:"comment"` // accepted alias, exactly one of the two
+}
+
+// replySuggestion: POST /author/suggestions/{id}/reply — the novel
+// author or the proposer may discuss a suggestion in any status.
+func (s *server) replySuggestion(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	var body replySuggestionBody
+	if !decodeStrict(w, r, &body, 8192, false) {
+		return
+	}
+	text := strings.TrimSpace(body.Body)
+	alias := strings.TrimSpace(body.Comment)
+	if text != "" && alias != "" {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	if text == "" {
+		text = alias
+	}
+	if n := utf8.RuneCountInString(text); n < 1 || n > 2000 {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	id := chi.URLParam(r, "id")
+	if !uuidRe.MatchString(id) {
+		writeError(w, http.StatusNotFound, "suggestion_not_found")
+		return
+	}
+	sg, novelAuthorID, err := loadSuggestionTarget(r, s.pool, id, false)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "suggestion_not_found")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if u.ID != novelAuthorID && u.ID != sg.AuthorID {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	var rep suggestionReply
+	err = s.pool.QueryRow(r.Context(),
+		`WITH ins AS (
+		   INSERT INTO suggestion_replies (suggestion_id, user_id, body)
+		   VALUES ($1, $2, $3) RETURNING *)
+		 SELECT ins.id::text, ins.suggestion_id::text, ins.user_id::text,
+		        usr.display_name, ins.body, ins.created_at
+		   FROM ins JOIN users usr ON usr.id = ins.user_id`,
+		id, u.ID, text).Scan(&rep.ID, &rep.SuggestionID, &rep.UserID,
+		&rep.Author.DisplayName, &rep.Body, &rep.CreatedAt)
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+			// Suggestion deleted between the check and the insert.
+			writeError(w, http.StatusNotFound, "suggestion_not_found")
+			return
+		}
+		s.serverError(w, err)
+		return
+	}
+	rep.Author.ID = rep.UserID
+	writeJSON(w, http.StatusCreated, map[string]any{"reply": rep})
+}
+
+// acceptAllSuggestions: POST /author/novels/{slug}/suggestions/accept-all
+// — novel author only. Pending text suggestions apply in proposal
+// order, each re-located against the body as left by the previous
+// ones; spans that vanished (or were overwritten by an earlier
+// accept) become 'orphaned'. Pending comments are left pending and
+// reported as skipped_comments. One transaction: each changed
+// chapter gets ONE pre-image snapshot for the whole batch.
+func (s *server) acceptAllSuggestions(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	var body struct{}
+	if !decodeStrict(w, r, &body, 1024, true) {
+		return
+	}
+	novelID, _, _, ok := s.authorNovelOnly(w, r, u, chi.URLParam(r, "slug"))
+	if !ok {
+		return
+	}
+	tx, err := s.pool.Begin(r.Context())
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer tx.Rollback(r.Context())
+
+	rows, err := tx.Query(r.Context(),
+		`SELECT `+suggestionCols+`
+		   FROM chapter_suggestions cs
+		   JOIN users pu ON pu.id = cs.author_id
+		  WHERE cs.novel_id = $1 AND cs.status = 'pending'
+		    AND cs.kind = 'suggestion'
+		  ORDER BY cs.seq ASC
+		  FOR UPDATE OF cs`, novelID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	pending := []chapterSuggestion{}
+	for rows.Next() {
+		sg, err := scanSuggestion(rows)
+		if err != nil {
+			rows.Close()
+			s.serverError(w, err)
+			return
+		}
+		pending = append(pending, sg)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	var skippedComments int64
+	if err := tx.QueryRow(r.Context(),
+		`SELECT COUNT(*) FROM chapter_suggestions
+		  WHERE novel_id = $1 AND status = 'pending' AND kind = 'comment'`,
+		novelID).Scan(&skippedComments); err != nil {
+		s.serverError(w, err)
+		return
+	}
+
+	// Lock every touched chapter in id order (stable lock ordering),
+	// keeping the original body for the batch snapshot.
+	type chapterState struct {
+		title, original, current string
+		changed                  bool
+	}
+	chapterIDs := []string{}
+	seen := map[string]bool{}
+	for _, sg := range pending {
+		if !seen[sg.ChapterID] {
+			seen[sg.ChapterID] = true
+			chapterIDs = append(chapterIDs, sg.ChapterID)
+		}
+	}
+	sort.Strings(chapterIDs)
+	chapters := map[string]*chapterState{}
+	for _, chapterID := range chapterIDs {
+		var st chapterState
+		err := tx.QueryRow(r.Context(),
+			`SELECT title, body FROM chapters WHERE id = $1 FOR UPDATE`,
+			chapterID).Scan(&st.title, &st.original)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		st.current = st.original
+		chapters[chapterID] = &st
+	}
+
+	applied, orphaned := 0, 0
+	results := []map[string]any{}
+	for _, sg := range pending {
+		st := chapters[sg.ChapterID]
+		needle := sg.OriginalText
+		if needle == "" {
+			needle = sg.QuotedText
+		}
+		loc, found := locateSuggestionText(st.current,
+			sg.ParagraphIndex, sg.StartOffset, sg.EndOffset, needle)
+		if !found {
+			if _, err := updateSuggestionStatus(r, tx, sg.ID, "orphaned", u.ID, nil); err != nil {
+				s.serverError(w, err)
+				return
+			}
+			orphaned++
+			results = append(results, map[string]any{
+				"id": sg.ID, "chapter_id": sg.ChapterID, "status": "orphaned",
+			})
+			continue
+		}
+		st.current = st.current[:loc.byteStart] + sg.ReplacementText + st.current[loc.byteEnd:]
+		st.changed = true
+		if _, err := updateSuggestionStatus(r, tx, sg.ID, "accepted", u.ID, &loc); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		applied++
+		results = append(results, map[string]any{
+			"id": sg.ID, "chapter_id": sg.ChapterID, "status": "accepted",
+		})
+	}
+	for _, chapterID := range chapterIDs {
+		st := chapters[chapterID]
+		if !st.changed {
+			continue
+		}
+		if err := snapshotChapterVersion(r.Context(), tx, chapterID,
+			st.title, st.original, "suggestion", u.ID); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if _, err := tx.Exec(r.Context(),
+			`UPDATE chapters SET body = $2, word_count = $3, updated_at = now()
+			  WHERE id = $1`,
+			chapterID, st.current, countChapterWords(st.current)); err != nil {
+			s.serverError(w, err)
+			return
+		}
+	}
+	if applied > 0 {
+		if _, err := tx.Exec(r.Context(),
+			`UPDATE novels SET updated_at = now() WHERE id = $1`, novelID); err != nil {
+			s.serverError(w, err)
+			return
+		}
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"applied":          applied,
+		"orphaned":         orphaned,
+		"skipped_comments": skippedComments,
+		"results":          results,
+	})
+}
+
+// --- Editor dashboard --------------------------------------------------------
+
+type dashboardStats struct {
+	Proposed int64 `json:"proposed"` // every suggestion the caller proposed
+	Accepted int64 `json:"accepted"`
+	Rejected int64 `json:"rejected"`
+	Pending  int64 `json:"pending"`
+	Orphaned int64 `json:"orphaned"`
+}
+
+type dashboardChapter struct {
+	ID                   string    `json:"id"`
+	Number               int       `json:"number"`
+	Title                string    `json:"title"`
+	IsPublished          bool      `json:"is_published"`
+	IsLocked             bool      `json:"is_locked"`
+	WordCount            int       `json:"word_count"`
+	PendingSuggestions   int64     `json:"pending_suggestions"`
+	MyPendingSuggestions int64     `json:"my_pending_suggestions"`
+	UpdatedAt            time.Time `json:"updated_at"`
+}
+
+type dashboardTerms struct {
+	Scheme                string     `json:"scheme"`
+	PricePer1000Words     *int       `json:"price_per_1000_words"`
+	RevenueSharePercent   *int       `json:"revenue_share_percent"`
+	RetainerCoinsPerMonth int        `json:"retainer_coins_per_month"`
+	ChaptersCount         int        `json:"chapters_count"`
+	SourceLanguage        string     `json:"source_language"`
+	TargetLanguage        *string    `json:"target_language"`
+	PlatformFeePercent    int        `json:"platform_fee_percent"`
+	Escrow                escrowView `json:"escrow"`
+	StartedAt             time.Time  `json:"started_at"`
+	EndedAt               *time.Time `json:"ended_at"`
+}
+
+type dashboardBook struct {
+	ContractID         string             `json:"contract_id"`
+	Role               string             `json:"role"` // editor | translator
+	ContractType       string             `json:"contract_type"`
+	Status             string             `json:"status"`
+	Novel              novelRef           `json:"novel"`
+	SourceNovel        *novelRef          `json:"source_novel,omitempty"`
+	Writer             partyRef           `json:"writer"`
+	Terms              dashboardTerms     `json:"terms"`
+	Chapters           []dashboardChapter `json:"chapters"`
+	PendingSuggestions int64              `json:"pending_suggestions"`
+	Stats              dashboardStats     `json:"stats"`
+	EarningsCoins      int64              `json:"earnings_coins"`
+}
+
+func scanDashboardStats(row pgx.Row) (dashboardStats, error) {
+	var st dashboardStats
+	err := row.Scan(&st.Proposed, &st.Accepted, &st.Rejected, &st.Pending, &st.Orphaned)
+	return st, err
+}
+
+const dashboardStatsSelect = `SELECT COUNT(*),
+	COUNT(*) FILTER (WHERE status = 'accepted'),
+	COUNT(*) FILTER (WHERE status = 'rejected'),
+	COUNT(*) FILTER (WHERE status = 'pending'),
+	COUNT(*) FILTER (WHERE status = 'orphaned')
+  FROM chapter_suggestions WHERE author_id = $1 AND kind = 'suggestion'`
+
+// editorDashboard: GET /author/editor-dashboard — the caller's
+// contracted books as editor and/or translator (role per book; a
+// translator's book is the translated novel, with source_novel
+// alongside), each with chapters + pending suggestion counts, the
+// caller's proposal stats on that book, contract terms, and ledger
+// earnings attributed to the contract. Cancelled contracts are
+// excluded; global stats/earnings cover all of the caller's work.
+//
+// Earnings attribution: escrow_release/retainer credits carry
+// ref_type='contract'; revenue_share credits carry ref_type='chapter'
+// and are attributed to the book whose novel that chapter belongs
+// to. Global earnings are the plain positive ledger sum of those
+// three kinds (free coins and refunds are not earnings).
+func (s *server) editorDashboard(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	ctx := r.Context()
+	rows, err := s.pool.Query(ctx,
+		`SELECT c.id::text, c.type, c.status,
+		        c.writer_id::text, w.display_name,
+		        CASE WHEN c.type = 'translation' AND tn.id IS NOT NULL
+		             THEN tn.id::text ELSE n.id::text END,
+		        CASE WHEN c.type = 'translation' AND tn.id IS NOT NULL
+		             THEN tn.slug ELSE n.slug END,
+		        CASE WHEN c.type = 'translation' AND tn.id IS NOT NULL
+		             THEN tn.title ELSE n.title END,
+		        CASE WHEN c.type = 'translation' AND tn.id IS NOT NULL
+		             THEN tn.language ELSE n.language END,
+		        CASE WHEN c.type = 'translation' AND tn.id IS NOT NULL
+		             THEN n.id::text END,
+		        CASE WHEN c.type = 'translation' AND tn.id IS NOT NULL
+		             THEN n.slug END,
+		        CASE WHEN c.type = 'translation' AND tn.id IS NOT NULL
+		             THEN n.title END,
+		        CASE WHEN c.type = 'translation' AND tn.id IS NOT NULL
+		             THEN n.language END,
+		        c.scheme, c.price_per_1000_words, c.revenue_share_percent,
+		        c.retainer_coins_per_month, c.chapters_count,
+		        c.source_language, c.target_language,
+		        c.escrow_total, c.escrow_released, c.escrow_refunded,
+		        c.started_at, c.ended_at
+		   FROM contracts c
+		   JOIN users w ON w.id = c.writer_id
+		   JOIN novels n ON n.id = c.novel_id
+		   LEFT JOIN novels tn ON tn.id = c.translated_novel_id
+		  WHERE c.worker_id = $1
+		    AND c.status IN ('active', 'payment_failed', 'disputed', 'completed')
+		  ORDER BY c.created_at DESC LIMIT 50`, u.ID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	books := []dashboardBook{}
+	for rows.Next() {
+		var b dashboardBook
+		var srcID, srcSlug, srcTitle, srcLang *string
+		if err := rows.Scan(&b.ContractID, &b.ContractType, &b.Status,
+			&b.Writer.ID, &b.Writer.DisplayName,
+			&b.Novel.ID, &b.Novel.Slug, &b.Novel.Title, &b.Novel.Language,
+			&srcID, &srcSlug, &srcTitle, &srcLang,
+			&b.Terms.Scheme, &b.Terms.PricePer1000Words,
+			&b.Terms.RevenueSharePercent, &b.Terms.RetainerCoinsPerMonth,
+			&b.Terms.ChaptersCount, &b.Terms.SourceLanguage,
+			&b.Terms.TargetLanguage, &b.Terms.Escrow.Total,
+			&b.Terms.Escrow.Released, &b.Terms.Escrow.Refunded,
+			&b.Terms.StartedAt, &b.Terms.EndedAt); err != nil {
+			rows.Close()
+			s.serverError(w, err)
+			return
+		}
+		if b.ContractType == "translation" {
+			b.Role = "translator"
+		} else {
+			b.Role = "editor"
+		}
+		if srcID != nil {
+			b.SourceNovel = &novelRef{
+				ID: *srcID, Slug: *srcSlug, Title: *srcTitle, Language: *srcLang,
+			}
+		}
+		b.Terms.Escrow.Held = b.Terms.Escrow.Total -
+			b.Terms.Escrow.Released - b.Terms.Escrow.Refunded
+		b.Terms.PlatformFeePercent = coins.DefaultPlatformFeePercent
+		b.Chapters = []dashboardChapter{}
+		books = append(books, b)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+
+	for i := range books {
+		b := &books[i]
+		chapterRows, err := s.pool.Query(ctx,
+			`SELECT c.id::text, c.number, c.title, c.is_published,
+			        c.is_locked, c.word_count, c.updated_at,
+			        (SELECT COUNT(*) FROM chapter_suggestions cs
+			          WHERE cs.chapter_id = c.id AND cs.status = 'pending'),
+			        (SELECT COUNT(*) FROM chapter_suggestions cs
+			          WHERE cs.chapter_id = c.id AND cs.status = 'pending'
+			            AND cs.author_id = $2)
+			   FROM chapters c WHERE c.novel_id = $1
+			  ORDER BY c.sort_order ASC, c.number ASC`,
+			b.Novel.ID, u.ID)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		for chapterRows.Next() {
+			var ch dashboardChapter
+			if err := chapterRows.Scan(&ch.ID, &ch.Number, &ch.Title,
+				&ch.IsPublished, &ch.IsLocked, &ch.WordCount, &ch.UpdatedAt,
+				&ch.PendingSuggestions, &ch.MyPendingSuggestions); err != nil {
+				chapterRows.Close()
+				s.serverError(w, err)
+				return
+			}
+			b.PendingSuggestions += ch.PendingSuggestions
+			b.Chapters = append(b.Chapters, ch)
+		}
+		chapterRows.Close()
+		if err := chapterRows.Err(); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		b.Stats, err = scanDashboardStats(s.pool.QueryRow(ctx,
+			dashboardStatsSelect+` AND novel_id = $2`, u.ID, b.Novel.ID))
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if err := s.pool.QueryRow(ctx,
+			`SELECT COALESCE(SUM(amount), 0) FROM coin_ledger l
+			  WHERE l.user_id = $1 AND l.amount > 0
+			    AND ((l.ref_type = 'contract' AND l.ref_id = $2
+			          AND l.kind IN ('escrow_release', 'retainer'))
+			      OR (l.kind = 'revenue_share' AND l.ref_type = 'chapter'
+			          AND EXISTS (SELECT 1 FROM chapters ch
+			                       WHERE ch.id::text = l.ref_id
+			                         AND ch.novel_id = $3)))`,
+			u.ID, b.ContractID, b.Novel.ID).Scan(&b.EarningsCoins); err != nil {
+			s.serverError(w, err)
+			return
+		}
+	}
+
+	stats, err := scanDashboardStats(s.pool.QueryRow(ctx, dashboardStatsSelect, u.ID))
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	byKind := map[string]int64{"escrow_release": 0, "revenue_share": 0, "retainer": 0}
+	var totalEarned int64
+	earnRows, err := s.pool.Query(ctx,
+		`SELECT kind, COALESCE(SUM(amount), 0) FROM coin_ledger
+		  WHERE user_id = $1 AND amount > 0
+		    AND kind IN ('escrow_release', 'revenue_share', 'retainer')
+		  GROUP BY kind`, u.ID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer earnRows.Close()
+	for earnRows.Next() {
+		var kind string
+		var sum int64
+		if err := earnRows.Scan(&kind, &sum); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		byKind[kind] = sum
+		totalEarned += sum
+	}
+	if err := earnRows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"dashboard": map[string]any{
+		"books": books,
+		"stats": stats,
+		"earnings": map[string]any{
+			"total_earned": totalEarned, "by_kind": byKind,
+		},
+	}})
+}

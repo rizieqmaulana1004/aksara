@@ -1424,3 +1424,936 @@ export async function postReadingProgress(input: {
     }),
   });
 }
+
+// ---------------------------------------------------------------------------
+// Studio author tools (2026-12-13): chapter version history, manuscript
+// export, find & replace, chapter reorder/bulk, writing stats, comments
+// inbox. Contract paths (all under /api/v1, JWT via authFetch):
+//   GET  /author/novels/{slug}/chapters/{id}/versions
+//   GET  /author/novels/{slug}/chapters/{id}/versions/{vid}
+//   POST /author/novels/{slug}/chapters/{id}/versions/{vid}/restore
+//   GET  /author/novels/{slug}/export?format=
+//   POST /author/novels/{slug}/find-replace        {find, replace, dry_run}
+//   POST /author/novels/{slug}/chapters/reorder    {ids}
+//   POST /author/novels/{slug}/chapters/bulk       {ids, action, scheduled_at}
+//   GET  /author/stats
+//   GET  /author/comments
+//   POST /author/comments/{id}/reply               {body}
+//   POST /author/comments/{id}/read
+// Response mapping is defensive (alternate field names tolerated) because
+// these endpoints landed in parallel with this client.
+// ---------------------------------------------------------------------------
+
+/**
+ * Distinct 409 for optimistic-concurrency chapter saves: the chapter
+ * changed on the server since `base_updated_at`. Callers must surface a
+ * conflict choice, never retry blindly (that would clobber the other
+ * edit). Other 409s (renumber clash, chapter_has_unlocks) stay ApiError.
+ */
+export class ChapterConflictError extends ApiError {
+  /** Server's current updated_at, when the API reports it. */
+  serverUpdatedAt: string | null;
+  constructor(data: Record<string, unknown>) {
+    super(409, data, "chapter_conflict");
+    this.name = "ChapterConflictError";
+    const raw =
+      data.server_updated_at ?? data.current_updated_at ?? data.updated_at;
+    this.serverUpdatedAt = typeof raw === "string" ? raw : null;
+  }
+}
+
+const CHAPTER_CONFLICT_CODES = new Set([
+  "chapter_conflict",
+  "version_conflict",
+  "stale_chapter",
+  "stale_version",
+  "conflict",
+]);
+
+/**
+ * Convert a 409 ApiError to ChapterConflictError when it is a
+ * base_updated_at conflict; null for any other error. `baseWasSent`
+ * covers backends that return a bare 409 for stale saves: a 409 that is
+ * not a known non-conflict code counts as a conflict only then.
+ */
+export function toChapterConflictError(
+  err: unknown,
+  baseWasSent = false,
+): ChapterConflictError | null {
+  if (err instanceof ChapterConflictError) return err;
+  if (!(err instanceof ApiError) || err.status !== 409) return null;
+  const code = typeof err.data.error === "string" ? err.data.error : "";
+  if (CHAPTER_CONFLICT_CODES.has(code)) return new ChapterConflictError(err.data);
+  const knownOther = code === "chapter_has_unlocks" || code.includes("number");
+  if (baseWasSent && !knownOther) return new ChapterConflictError(err.data);
+  return null;
+}
+
+export function isChapterConflictError(err: unknown): err is ChapterConflictError {
+  return err instanceof ChapterConflictError;
+}
+
+// --- Chapter version history ------------------------------------------------
+
+export interface ChapterVersion {
+  id: string;
+  chapterId: string;
+  /** 1-based version number when the API numbers versions, else null. */
+  versionNumber: number | null;
+  title: string;
+  /** Present on the detail endpoint; list rows may omit it (null). */
+  body: string | null;
+  wordCount: number;
+  /** How the version came to be ("save" | "restore" | …), "" if unknown. */
+  source: string;
+  createdBy: string | null;
+  createdAt: string;
+}
+
+interface ApiChapterVersion {
+  id: string;
+  chapter_id?: string;
+  version_number?: number | null;
+  version?: number | null;
+  title?: string | null;
+  body?: string | null;
+  word_count?: number | null;
+  source?: string | null;
+  reason?: string | null;
+  created_by?: string | { id?: string; display_name?: string } | null;
+  created_at?: string | null;
+}
+
+function toChapterVersion(api: ApiChapterVersion, chapterId: string): ChapterVersion {
+  return {
+    id: api.id,
+    chapterId: api.chapter_id ?? chapterId,
+    versionNumber: api.version_number ?? api.version ?? null,
+    title: api.title ?? "",
+    body: api.body ?? null,
+    wordCount: api.word_count ?? 0,
+    source: api.source ?? api.reason ?? "",
+    createdBy:
+      typeof api.created_by === "string"
+        ? api.created_by
+        : (api.created_by?.display_name ?? api.created_by?.id ?? null),
+    createdAt: api.created_at ?? "",
+  };
+}
+
+function chapterVersionsPath(slug: string, chapterId: string): string {
+  return `/api/v1/author/novels/${encodeURIComponent(slug)}/chapters/${encodeURIComponent(chapterId)}/versions`;
+}
+
+/** Version list, newest first as returned by the API. */
+export async function fetchChapterVersions(
+  slug: string,
+  chapterId: string,
+): Promise<ChapterVersion[]> {
+  const data = await authFetch<{ versions?: ApiChapterVersion[] } | ApiChapterVersion[]>(
+    chapterVersionsPath(slug, chapterId),
+  );
+  const rows = Array.isArray(data) ? data : (data.versions ?? []);
+  return rows.map((v) => toChapterVersion(v, chapterId));
+}
+
+export async function fetchChapterVersion(
+  slug: string,
+  chapterId: string,
+  versionId: string,
+): Promise<ChapterVersion> {
+  const data = await authFetch<{ version?: ApiChapterVersion } | ApiChapterVersion>(
+    `${chapterVersionsPath(slug, chapterId)}/${encodeURIComponent(versionId)}`,
+  );
+  const row =
+    "version" in data && data.version && typeof data.version === "object"
+      ? data.version
+      : (data as ApiChapterVersion);
+  return toChapterVersion(row, chapterId);
+}
+
+export interface RestoreChapterVersionResult {
+  /** Chapter updated_at after the restore (new base for later saves). */
+  updatedAt: string | null;
+  version: ChapterVersion | null;
+}
+
+/** Restore a version as the chapter's current content. */
+export async function restoreChapterVersion(
+  slug: string,
+  chapterId: string,
+  versionId: string,
+): Promise<RestoreChapterVersionResult> {
+  const data = await authFetch<{
+    chapter?: { updated_at?: string | null };
+    version?: ApiChapterVersion;
+    updated_at?: string | null;
+  }>(
+    `${chapterVersionsPath(slug, chapterId)}/${encodeURIComponent(versionId)}/restore`,
+    { method: "POST", body: JSON.stringify({}) },
+  );
+  return {
+    updatedAt: data.chapter?.updated_at ?? data.updated_at ?? null,
+    version: data.version ? toChapterVersion(data.version, chapterId) : null,
+  };
+}
+
+// --- Manuscript export --------------------------------------------------------
+
+export type NovelExportFormat = "txt" | "md" | "docx" | "epub" | "pdf";
+
+/**
+ * Absolute export URL. NOTE: the endpoint needs the JWT, so this URL
+ * alone will 401 in a plain <a href> — use downloadNovelExport() for the
+ * actual download; the helper exists for display/copy purposes.
+ */
+export function novelExportUrl(slug: string, format: NovelExportFormat = "txt"): string {
+  return `${API_URL}/api/v1/author/novels/${encodeURIComponent(slug)}/export?format=${encodeURIComponent(format)}`;
+}
+
+/** Authenticated export download (refresh-on-401 once, like authFetch). */
+export async function downloadNovelExport(
+  slug: string,
+  format: NovelExportFormat = "txt",
+): Promise<{ blob: Blob; filename: string }> {
+  const attempt = (token: string | null) =>
+    fetch(novelExportUrl(slug, format), {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+  let res = await attempt(getAccessToken());
+  if (res.status === 401 && getRefreshToken()) {
+    const auth = await refreshTokens();
+    res = await attempt(auth.accessToken);
+  }
+  if (!res.ok) {
+    const data: unknown = await res.json().catch(() => ({}));
+    throw new ApiError(res.status, (data ?? {}) as Record<string, unknown>);
+  }
+  const disposition = res.headers.get("Content-Disposition") ?? "";
+  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition);
+  const filename = match
+    ? decodeURIComponent(match[1])
+    : `${slug}.${format === "md" ? "md" : format}`;
+  return { blob: await res.blob(), filename };
+}
+
+// --- Find & replace across a novel -------------------------------------------
+
+export interface FindReplaceChapterResult {
+  chapterId: string;
+  number: number | null;
+  title: string;
+  /** Matches found (dry run) / replacements made (applied). */
+  matches: number;
+}
+
+export interface FindReplaceResult {
+  dryRun: boolean;
+  totalMatches: number;
+  chapters: FindReplaceChapterResult[];
+}
+
+/** dryRun=true previews match counts without changing any chapter. */
+export async function findReplaceInNovel(
+  slug: string,
+  input: { find: string; replace: string; dryRun: boolean },
+): Promise<FindReplaceResult> {
+  const data = await authFetch<{
+    dry_run?: boolean;
+    total_matches?: number;
+    total_replacements?: number;
+    total_occurrences?: number;
+    total?: number;
+    chapters?: {
+      chapter_id?: string;
+      id?: string;
+      number?: number | null;
+      title?: string | null;
+      matches?: number;
+      count?: number;
+      match_count?: number;
+      occurrences?: number;
+      replacements?: number;
+      replaced?: number;
+    }[];
+  }>(`/api/v1/author/novels/${encodeURIComponent(slug)}/find-replace`, {
+    method: "POST",
+    body: JSON.stringify({
+      find: input.find,
+      replace: input.replace,
+      dry_run: input.dryRun,
+    }),
+  });
+  const chapters = (data.chapters ?? []).map((c) => ({
+    chapterId: c.chapter_id ?? c.id ?? "",
+    number: c.number ?? null,
+    title: c.title ?? "",
+    matches: c.matches ?? c.count ?? c.match_count ?? c.occurrences ?? c.replacements ?? c.replaced ?? 0,
+  }));
+  return {
+    dryRun: data.dry_run ?? input.dryRun,
+    totalMatches:
+      data.total_matches ??
+      data.total_replacements ??
+      data.total_occurrences ??
+      data.total ??
+      chapters.reduce((sum, c) => sum + c.matches, 0),
+    chapters,
+  };
+}
+
+// --- Chapter reorder + bulk actions -------------------------------------------
+
+/** Persist a new chapter order; `ids` is the full ordered id list. */
+export async function reorderChapters(
+  slug: string,
+  ids: string[],
+): Promise<{ ids: string[] }> {
+  const data = await authFetch<{ ids?: string[]; chapters?: { id: string }[] }>(
+    `/api/v1/author/novels/${encodeURIComponent(slug)}/chapters/reorder`,
+    { method: "POST", body: JSON.stringify({ ids }) },
+  );
+  return { ids: data.ids ?? data.chapters?.map((c) => c.id) ?? ids };
+}
+
+/** Backend accepts exactly publish | draft | schedule. */
+export type ChapterBulkAction = "publish" | "draft" | "schedule";
+
+/** Apply one action to many chapters; scheduledAt only for "schedule". */
+export async function bulkChapterAction(
+  slug: string,
+  input: { ids: string[]; action: ChapterBulkAction; scheduledAt?: string | null },
+): Promise<{ updated: number; ids: string[] }> {
+  const data = await authFetch<{ updated?: number; count?: number; ids?: string[] }>(
+    `/api/v1/author/novels/${encodeURIComponent(slug)}/chapters/bulk`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        ids: input.ids,
+        action: input.action,
+        ...(input.scheduledAt !== undefined
+          ? { scheduled_at: input.scheduledAt }
+          : {}),
+      }),
+    },
+  );
+  return {
+    updated: data.updated ?? data.count ?? input.ids.length,
+    ids: data.ids ?? input.ids,
+  };
+}
+
+// --- Writing stats --------------------------------------------------------------
+
+export interface AuthorStats {
+  totalNovels: number;
+  totalChapters: number;
+  publishedChapters: number;
+  draftChapters: number;
+  totalWords: number;
+  wordsToday: number;
+  dailyTarget: number;
+  currentStreak: number;
+  longestStreak: number;
+  totalReads: number;
+  earningsCoins: number;
+  /** Per-day words for streak/chart helpers (lib/studioStats). */
+  daily: { date: string; words: number }[];
+}
+
+export async function fetchAuthorStats(): Promise<AuthorStats> {
+  const data = await authFetch<{
+    stats?: Record<string, unknown>;
+    [key: string]: unknown;
+  }>("/api/v1/author/stats");
+  const s = (data.stats ?? data) as Record<string, unknown>;
+  const num = (...keys: string[]): number => {
+    for (const key of keys) {
+      if (typeof s[key] === "number") return s[key] as number;
+    }
+    return 0;
+  };
+  const rawDaily = (s.daily ?? s.daily_words ?? s.days ?? []) as {
+    date?: string;
+    day?: string;
+    words?: number;
+    word_count?: number;
+  }[];
+  return {
+    totalNovels: num("total_novels", "novels"),
+    totalChapters: num("total_chapters", "chapters"),
+    publishedChapters: num("published_chapters"),
+    draftChapters: num("draft_chapters"),
+    totalWords: num("total_words", "words"),
+    wordsToday: num("words_today", "today_words"),
+    dailyTarget: num("daily_target", "daily_word_target", "target_words"),
+    currentStreak: num("current_streak", "streak_days", "streak"),
+    longestStreak: num("longest_streak"),
+    totalReads: num("total_reads", "reads"),
+    earningsCoins: num("earnings_coins", "earnings"),
+    daily: (Array.isArray(rawDaily) ? rawDaily : [])
+      .map((d) => ({
+        date: d.date ?? d.day ?? "",
+        words: d.words ?? d.word_count ?? 0,
+      }))
+      .filter((d) => d.date),
+  };
+}
+
+// --- Comments inbox -------------------------------------------------------------
+
+export interface AuthorInboxComment extends ChapterComment {
+  novelSlug: string;
+  novelTitle: string;
+  chapterNumber: number | null;
+  chapterTitle: string;
+  chapterLabel: string;
+  isRead: boolean;
+  replyCount: number;
+}
+
+interface ApiInboxComment extends ApiComment {
+  novel_slug?: string | null;
+  novel_title?: string | null;
+  novel?: { slug?: string; title?: string } | null;
+  chapter?: {
+    id?: string;
+    number?: number | null;
+    title?: string | null;
+    chapter_label?: string | null;
+  } | null;
+  chapter_number?: number | null;
+  chapter_title?: string | null;
+  chapter_label?: string | null;
+  unread?: boolean | null;
+  is_read?: boolean | null;
+  read_at?: string | null;
+  reply_count?: number | null;
+}
+
+function toInboxComment(c: ApiInboxComment): AuthorInboxComment {
+  return {
+    ...toComment(c),
+    novelSlug: c.novel_slug ?? c.novel?.slug ?? "",
+    novelTitle: c.novel_title ?? c.novel?.title ?? "",
+    chapterNumber: c.chapter_number ?? c.chapter?.number ?? null,
+    chapterTitle: c.chapter_title ?? c.chapter?.title ?? "",
+    chapterLabel: c.chapter_label ?? c.chapter?.chapter_label ?? "Bab",
+    isRead:
+      c.unread !== null && c.unread !== undefined
+        ? !c.unread
+        : Boolean(c.is_read ?? c.read_at),
+    replyCount: c.reply_count ?? 0,
+  };
+}
+
+/** Comments on the author's chapters, newest first as returned. */
+export async function fetchAuthorComments(
+  options: { unreadOnly?: boolean; limit?: number } = {},
+): Promise<{ comments: AuthorInboxComment[]; unreadCount: number }> {
+  const params = new URLSearchParams();
+  if (options.unreadOnly) params.set("unread", "1");
+  if (options.limit) params.set("limit", String(options.limit));
+  const qs = params.toString();
+  const data = await authFetch<{
+    comments?: ApiInboxComment[];
+    unread_count?: number;
+  }>(`/api/v1/author/comments${qs ? `?${qs}` : ""}`);
+  const comments = (data.comments ?? []).map(toInboxComment);
+  return {
+    comments,
+    unreadCount: data.unread_count ?? comments.filter((c) => !c.isRead).length,
+  };
+}
+
+/** Reply as the author; returns the created reply comment. */
+export async function replyToAuthorComment(
+  commentId: string,
+  body: string,
+): Promise<ChapterComment> {
+  const data = await authFetch<{ comment?: ApiComment; reply?: ApiComment }>(
+    `/api/v1/author/comments/${encodeURIComponent(commentId)}/reply`,
+    { method: "POST", body: JSON.stringify({ body }) },
+  );
+  const row = data.comment ?? data.reply;
+  if (!row) throw new ApiError(502, { error: "empty_reply_response" });
+  return toComment(row);
+}
+
+export async function markAuthorCommentRead(commentId: string): Promise<void> {
+  await authFetch(
+    `/api/v1/author/comments/${encodeURIComponent(commentId)}/read`,
+    { method: "POST", body: JSON.stringify({}) },
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Editor suggestions + editor dashboard (2026-12-13, migration 000018).
+// Contract (all under /api/v1, JWT via authFetch):
+//   POST /author/novels/{slug}/chapters/{chapterId}/suggestions
+//   GET  /author/novels/{slug}/chapters/{chapterId}/suggestions?status=&kind=
+//   POST /author/suggestions/{id}/decide        {action: accept|reject}
+//   POST /author/suggestions/{id}/reply         {body}
+//   POST /author/novels/{slug}/suggestions/accept-all
+//   GET  /author/editor-dashboard
+// The {chapterId} segment carries the chapter UUID (not its number).
+// Anchor contract: paragraphIndex counts the body's non-empty lines
+// (0-based, blank lines skipped); start/endOffset are RUNE offsets
+// [start, end) inside that paragraph's trimmed text. Create/decide are
+// validated server-side against the live body; a vanished span on
+// accept returns 409 {error:"suggestion_orphaned", suggestion}.
+// Authz: create/list = novel author or active contracted editor (on
+// the novel) / translator (on the translated novel); decide/accept-all
+// = novel author only; reply = novel author or proposer.
+// ---------------------------------------------------------------------------
+
+export type SuggestionKind = "suggestion" | "comment";
+export type SuggestionStatus = "pending" | "accepted" | "rejected" | "orphaned";
+
+export interface SuggestionReply {
+  id: string;
+  suggestionId: string;
+  userId: string;
+  authorName: string;
+  body: string;
+  createdAt: string;
+}
+
+export interface ChapterSuggestion {
+  id: string;
+  chapterId: string;
+  novelId: string;
+  /** The proposer (editor/translator/author). */
+  authorId: string;
+  authorName: string;
+  kind: SuggestionKind;
+  paragraphIndex: number;
+  /** Rune offsets [start, end) inside the trimmed paragraph. */
+  startOffset: number;
+  endOffset: number;
+  quotedText: string;
+  originalText: string;
+  replacementText: string;
+  comment: string;
+  status: SuggestionStatus;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  createdAt: string;
+  replies: SuggestionReply[];
+}
+
+export interface SuggestionCounts {
+  pending: number;
+  accepted: number;
+  rejected: number;
+  orphaned: number;
+}
+
+interface ApiSuggestionReply {
+  id: string;
+  suggestion_id: string;
+  user_id: string;
+  author?: { id?: string; display_name?: string } | null;
+  body: string;
+  created_at?: string | null;
+}
+
+interface ApiChapterSuggestion {
+  id: string;
+  chapter_id: string;
+  novel_id: string;
+  author_id: string;
+  author?: { id?: string; display_name?: string } | null;
+  kind: string;
+  paragraph_index: number;
+  start_offset: number;
+  end_offset: number;
+  quoted_text: string;
+  original_text: string;
+  replacement_text: string;
+  comment: string;
+  status: string;
+  decided_by?: string | null;
+  decided_at?: string | null;
+  created_at?: string | null;
+  replies?: ApiSuggestionReply[] | null;
+}
+
+function toSuggestionReply(api: ApiSuggestionReply): SuggestionReply {
+  return {
+    id: api.id,
+    suggestionId: api.suggestion_id,
+    userId: api.user_id,
+    authorName: api.author?.display_name ?? "",
+    body: api.body ?? "",
+    createdAt: api.created_at ?? "",
+  };
+}
+
+function toChapterSuggestion(api: ApiChapterSuggestion): ChapterSuggestion {
+  const status: SuggestionStatus =
+    api.status === "accepted" ||
+    api.status === "rejected" ||
+    api.status === "orphaned"
+      ? api.status
+      : "pending";
+  return {
+    id: api.id,
+    chapterId: api.chapter_id,
+    novelId: api.novel_id,
+    authorId: api.author_id,
+    authorName: api.author?.display_name ?? "",
+    kind: api.kind === "comment" ? "comment" : "suggestion",
+    paragraphIndex: api.paragraph_index ?? 0,
+    startOffset: api.start_offset ?? 0,
+    endOffset: api.end_offset ?? 0,
+    quotedText: api.quoted_text ?? "",
+    originalText: api.original_text ?? "",
+    replacementText: api.replacement_text ?? "",
+    comment: api.comment ?? "",
+    status,
+    decidedBy: api.decided_by ?? null,
+    decidedAt: api.decided_at ?? null,
+    createdAt: api.created_at ?? "",
+    replies: (api.replies ?? []).map(toSuggestionReply),
+  };
+}
+
+function suggestionsPath(slug: string, chapterId: string): string {
+  return `/api/v1/author/novels/${encodeURIComponent(slug)}/chapters/${encodeURIComponent(chapterId)}/suggestions`;
+}
+
+export interface CreateSuggestionInput {
+  kind: SuggestionKind;
+  paragraphIndex: number;
+  startOffset: number;
+  endOffset: number;
+  quotedText: string;
+  /** Exact span an accept replaces; defaults server-side to quotedText. */
+  originalText?: string;
+  /** Replacement for originalText ("" deletes the span). Suggestion kind only. */
+  replacementText?: string;
+  comment?: string;
+}
+
+/** Propose a replacement or anchored comment on one chapter span. */
+export async function createSuggestion(
+  slug: string,
+  chapterId: string,
+  input: CreateSuggestionInput,
+): Promise<ChapterSuggestion> {
+  const data = await authFetch<{ suggestion: ApiChapterSuggestion }>(
+    suggestionsPath(slug, chapterId),
+    {
+      method: "POST",
+      body: JSON.stringify({
+        kind: input.kind,
+        paragraph_index: input.paragraphIndex,
+        start_offset: input.startOffset,
+        end_offset: input.endOffset,
+        quoted_text: input.quotedText,
+        ...(input.originalText !== undefined
+          ? { original_text: input.originalText }
+          : {}),
+        ...(input.kind === "suggestion"
+          ? { replacement_text: input.replacementText ?? "" }
+          : {}),
+        ...(input.comment ? { comment: input.comment } : {}),
+      }),
+    },
+  );
+  return toChapterSuggestion(data.suggestion);
+}
+
+/** Suggestions on one chapter (replies embedded) + per-status counts. */
+export async function fetchSuggestions(
+  slug: string,
+  chapterId: string,
+  filter: { status?: SuggestionStatus; kind?: SuggestionKind } = {},
+): Promise<{ suggestions: ChapterSuggestion[]; counts: SuggestionCounts }> {
+  const params = new URLSearchParams();
+  if (filter.status) params.set("status", filter.status);
+  if (filter.kind) params.set("kind", filter.kind);
+  const qs = params.toString();
+  const data = await authFetch<{
+    suggestions?: ApiChapterSuggestion[];
+    counts?: Partial<Record<SuggestionStatus, number>>;
+  }>(`${suggestionsPath(slug, chapterId)}${qs ? `?${qs}` : ""}`);
+  return {
+    suggestions: (data.suggestions ?? []).map(toChapterSuggestion),
+    counts: {
+      pending: data.counts?.pending ?? 0,
+      accepted: data.counts?.accepted ?? 0,
+      rejected: data.counts?.rejected ?? 0,
+      orphaned: data.counts?.orphaned ?? 0,
+    },
+  };
+}
+
+export interface DecideSuggestionResult {
+  suggestion: ChapterSuggestion;
+  /** New chapter body when a text suggestion was accepted, else null. */
+  chapterBody: string | null;
+}
+
+/**
+ * Novel author only. Accepting a comment resolves/acknowledges it (no
+ * body change); accepting a suggestion rewrites the chapter. Throws
+ * ApiError 409 suggestion_orphaned (data.suggestion carries the row)
+ * when the anchored span no longer exists.
+ */
+export async function decideSuggestion(
+  suggestionId: string,
+  action: "accept" | "reject",
+): Promise<DecideSuggestionResult> {
+  const data = await authFetch<{
+    suggestion: ApiChapterSuggestion;
+    chapter?: { body?: string | null } | null;
+  }>(`/api/v1/author/suggestions/${encodeURIComponent(suggestionId)}/decide`, {
+    method: "POST",
+    body: JSON.stringify({ action }),
+  });
+  return {
+    suggestion: toChapterSuggestion(data.suggestion),
+    chapterBody: data.chapter?.body ?? null,
+  };
+}
+
+/** Reply in a suggestion thread (novel author or proposer). */
+export async function replyToSuggestion(
+  suggestionId: string,
+  body: string,
+): Promise<SuggestionReply> {
+  const data = await authFetch<{ reply: ApiSuggestionReply }>(
+    `/api/v1/author/suggestions/${encodeURIComponent(suggestionId)}/reply`,
+    { method: "POST", body: JSON.stringify({ body }) },
+  );
+  return toSuggestionReply(data.reply);
+}
+
+export interface AcceptAllSuggestionsResult {
+  applied: number;
+  orphaned: number;
+  /** Pending comments are left pending by accept-all. */
+  skippedComments: number;
+  results: { id: string; chapterId: string; status: SuggestionStatus }[];
+}
+
+/** Novel author only: apply every pending text suggestion on the novel. */
+export async function acceptAllSuggestions(
+  slug: string,
+): Promise<AcceptAllSuggestionsResult> {
+  const data = await authFetch<{
+    applied?: number;
+    orphaned?: number;
+    skipped_comments?: number;
+    results?: { id: string; chapter_id: string; status: string }[];
+  }>(
+    `/api/v1/author/novels/${encodeURIComponent(slug)}/suggestions/accept-all`,
+    { method: "POST", body: JSON.stringify({}) },
+  );
+  return {
+    applied: data.applied ?? 0,
+    orphaned: data.orphaned ?? 0,
+    skippedComments: data.skipped_comments ?? 0,
+    results: (data.results ?? []).map((r) => ({
+      id: r.id,
+      chapterId: r.chapter_id,
+      status:
+        r.status === "accepted" || r.status === "orphaned"
+          ? r.status
+          : "pending",
+    })),
+  };
+}
+
+// --- Editor dashboard ---------------------------------------------------------
+
+export interface EditorDashboardStats {
+  proposed: number;
+  accepted: number;
+  rejected: number;
+  pending: number;
+  orphaned: number;
+}
+
+export interface EditorDashboardChapter {
+  id: string;
+  number: number;
+  title: string;
+  isPublished: boolean;
+  isLocked: boolean;
+  wordCount: number;
+  pendingSuggestions: number;
+  myPendingSuggestions: number;
+  updatedAt: string;
+}
+
+export interface EditorDashboardTerms {
+  scheme: string;
+  pricePer1000Words: number | null;
+  revenueSharePercent: number | null;
+  retainerCoinsPerMonth: number;
+  chaptersCount: number;
+  sourceLanguage: string;
+  targetLanguage: string | null;
+  platformFeePercent: number;
+  escrow: { total: number; released: number; refunded: number; held: number };
+  startedAt: string;
+  endedAt: string | null;
+}
+
+export interface EditorDashboardBook {
+  contractId: string;
+  role: "editor" | "translator";
+  contractType: string;
+  status: string;
+  novel: { id: string; slug: string; title: string; language: string };
+  /** For translator books: the source novel (novel = translated novel). */
+  sourceNovel: { id: string; slug: string; title: string; language: string } | null;
+  writer: { id: string; displayName: string };
+  terms: EditorDashboardTerms;
+  chapters: EditorDashboardChapter[];
+  pendingSuggestions: number;
+  stats: EditorDashboardStats;
+  earningsCoins: number;
+}
+
+export interface EditorDashboard {
+  books: EditorDashboardBook[];
+  stats: EditorDashboardStats;
+  earnings: {
+    totalEarned: number;
+    byKind: { escrowRelease: number; revenueShare: number; retainer: number };
+  };
+}
+
+interface ApiDashboardStats {
+  proposed?: number;
+  accepted?: number;
+  rejected?: number;
+  pending?: number;
+  orphaned?: number;
+}
+
+function toDashboardStats(api: ApiDashboardStats | undefined): EditorDashboardStats {
+  return {
+    proposed: api?.proposed ?? 0,
+    accepted: api?.accepted ?? 0,
+    rejected: api?.rejected ?? 0,
+    pending: api?.pending ?? 0,
+    orphaned: api?.orphaned ?? 0,
+  };
+}
+
+/** Contracted books (editor + translator) with pending counts/terms/earnings. */
+export async function fetchEditorDashboard(): Promise<EditorDashboard> {
+  const data = await authFetch<{
+    dashboard: {
+      books?: {
+        contract_id: string;
+        role: string;
+        contract_type: string;
+        status: string;
+        novel: { id: string; slug: string; title: string; language: string };
+        source_novel?: {
+          id: string;
+          slug: string;
+          title: string;
+          language: string;
+        } | null;
+        writer: { id: string; display_name: string };
+        terms: {
+          scheme: string;
+          price_per_1000_words?: number | null;
+          revenue_share_percent?: number | null;
+          retainer_coins_per_month?: number;
+          chapters_count?: number;
+          source_language: string;
+          target_language?: string | null;
+          platform_fee_percent?: number;
+          escrow?: {
+            total?: number;
+            released?: number;
+            refunded?: number;
+            held?: number;
+          };
+          started_at?: string | null;
+          ended_at?: string | null;
+        };
+        chapters?: {
+          id: string;
+          number: number;
+          title: string;
+          is_published: boolean;
+          is_locked: boolean;
+          word_count: number;
+          pending_suggestions: number;
+          my_pending_suggestions: number;
+          updated_at?: string | null;
+        }[];
+        pending_suggestions?: number;
+        stats?: ApiDashboardStats;
+        earnings_coins?: number;
+      }[];
+      stats?: ApiDashboardStats;
+      earnings?: {
+        total_earned?: number;
+        by_kind?: Record<string, number>;
+      };
+    };
+  }>("/api/v1/author/editor-dashboard");
+  const dash = data.dashboard;
+  return {
+    books: (dash.books ?? []).map((b) => ({
+      contractId: b.contract_id,
+      role: b.role === "translator" ? "translator" : "editor",
+      contractType: b.contract_type,
+      status: b.status,
+      novel: b.novel,
+      sourceNovel: b.source_novel ?? null,
+      writer: { id: b.writer.id, displayName: b.writer.display_name },
+      terms: {
+        scheme: b.terms.scheme,
+        pricePer1000Words: b.terms.price_per_1000_words ?? null,
+        revenueSharePercent: b.terms.revenue_share_percent ?? null,
+        retainerCoinsPerMonth: b.terms.retainer_coins_per_month ?? 0,
+        chaptersCount: b.terms.chapters_count ?? 0,
+        sourceLanguage: b.terms.source_language,
+        targetLanguage: b.terms.target_language ?? null,
+        platformFeePercent: b.terms.platform_fee_percent ?? 0,
+        escrow: {
+          total: b.terms.escrow?.total ?? 0,
+          released: b.terms.escrow?.released ?? 0,
+          refunded: b.terms.escrow?.refunded ?? 0,
+          held: b.terms.escrow?.held ?? 0,
+        },
+        startedAt: b.terms.started_at ?? "",
+        endedAt: b.terms.ended_at ?? null,
+      },
+      chapters: (b.chapters ?? []).map((c) => ({
+        id: c.id,
+        number: c.number,
+        title: c.title,
+        isPublished: Boolean(c.is_published),
+        isLocked: Boolean(c.is_locked),
+        wordCount: c.word_count ?? 0,
+        pendingSuggestions: c.pending_suggestions ?? 0,
+        myPendingSuggestions: c.my_pending_suggestions ?? 0,
+        updatedAt: c.updated_at ?? "",
+      })),
+      pendingSuggestions: b.pending_suggestions ?? 0,
+      stats: toDashboardStats(b.stats),
+      earningsCoins: b.earnings_coins ?? 0,
+    })),
+    stats: toDashboardStats(dash.stats),
+    earnings: {
+      totalEarned: dash.earnings?.total_earned ?? 0,
+      byKind: {
+        escrowRelease: dash.earnings?.by_kind?.escrow_release ?? 0,
+        revenueShare: dash.earnings?.by_kind?.revenue_share ?? 0,
+        retainer: dash.earnings?.by_kind?.retainer ?? 0,
+      },
+    },
+  };
+}

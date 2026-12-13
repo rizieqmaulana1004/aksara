@@ -32,6 +32,8 @@ func TestSanitizeChapterBody(t *testing.T) {
 			`::chat:: {"b":[{"f":"Raka","s":"l","t":"Halo"}]}`},
 		{`::dokumen:: {"t":"Kontrak","l":["<b>Pasal</b> 1"]}`,
 			`::dokumen:: {"t":"Kontrak","l":["Pasal 1"]}`},
+		{`::status:: {"n":"<b>Raka</b>","lv":12,"s":[{"k":"HP","v":80,"m":100}]}`,
+			`::status:: {"n":"Raka","lv":12,"s":[{"k":"HP","v":80,"m":100}]}`},
 		// Scriptable markdown link targets are neutralized.
 		{`[klik](javascript:alert(1))`, `[klik](#alert(1))`},
 		{`[klik](https://example.com)`, `[klik](https://example.com)`},
@@ -76,6 +78,15 @@ func TestCountChapterWords(t *testing.T) {
 		// Boxed templates count inner text, not JSON keys/punctuation.
 		{`::chat:: {"b":[{"f":"Raka","s":"l","t":"Halo dunia"},{"f":"Sinta","s":"r","t":"Hai"}]}`, 5},
 		{`::sistem:: {"t":"Level Naik","l":["Kamu sekarang level lima"]}`, 6},
+		// Status sheet counts head + stats as rendered ("Raka Lv. 12
+		// Ksatria Api HP 80/100 STR 45"), not the JSON payload.
+		{`::status:: {"n":"Raka","lv":12,"t":"Ksatria Api","s":[{"k":"HP","v":80,"m":100},{"k":"STR","v":45}]}`, 9},
+		// Long keys parse too; no level/title when absent.
+		{`::status:: {"name":"Sinta","level":5,"title":"Penyihir","stats":[{"label":"HP","value":40,"max":60}]}`, 6},
+		{`::status:: {"n":"Raka","s":[{"k":"HP","v":80.5}]}`, 3},
+		// Invalid stats (blank label, non-numeric value, max <= 0)
+		// drop like the frontend parser; level clamps/floors.
+		{`::status:: {"n":"Raka","lv":12.9,"s":[{"k":"","v":5},{"k":"STR","v":"kuat"},{"k":"AGI","v":7,"m":0}]}`, 5},
 		{"", 0},
 	}
 	for _, c := range cases {

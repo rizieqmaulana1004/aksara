@@ -142,3 +142,33 @@ test("dialogue sequence: pair, text, comma, close -> tag context", async () => {
   const ctxSmart = detectDialogueContext("“Pergi,”", "id");
   assert.equal(ctxSmart?.stage, "tag");
 });
+
+test("closing quote after em dash / bracket closes unmatched dialogue", () => {
+  assert.equal(
+    autoPairDecision({ ...base, key: '"', before: "—", unmatchedQuote: true }).kind,
+    "none",
+  );
+  assert.equal(
+    autoPairDecision({ ...base, key: '"', before: ")", unmatchedQuote: true }).kind,
+    "none",
+  );
+  assert.equal(
+    autoPairDecision({ ...base, key: '"', before: "—", unmatchedQuote: false }).kind,
+    "insert-pair",
+  );
+});
+
+test("mixed straight/smart closer overtypes in both directions", () => {
+  assert.equal(
+    autoPairDecision({ ...base, key: '"', before: "i", after: "”", smartQuotes: false }).kind,
+    "overtype",
+  );
+  assert.equal(
+    autoPairDecision({ ...base, key: '"', before: "i", after: '"', smartQuotes: true }).kind,
+    "overtype",
+  );
+  assert.equal(
+    autoPairDecision({ ...base, key: "'", before: "n", after: "’", smartQuotes: false }).kind,
+    "overtype",
+  );
+});

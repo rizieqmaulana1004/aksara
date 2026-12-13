@@ -1,5 +1,5 @@
-import { StudioEditorClient } from "@/components/StudioContractsClient";
+import { EditorStudioClient } from "@/components/EditorStudioClient";
 
 export default function StudioEditorPage() {
-  return <StudioEditorClient />;
+  return <EditorStudioClient roleFilter="all" />;
 }

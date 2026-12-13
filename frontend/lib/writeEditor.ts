@@ -8,7 +8,8 @@
 // paragraph — <p data-kind="paragraph">, <h2 data-kind="heading">,
 // <blockquote data-kind="quote">,
 // <div data-kind="divider" contenteditable="false">❦</div>, and boxed
-// templates <div data-kind="chat|document|system|note" class="nv-box">
+// templates <div data-kind="chat|document|system|note|status"
+// class="nv-box">
 // with editable name/title/line spans plus contenteditable="false"
 // action buttons (add row, switch side, remove row) that the
 // serializer ignores. Inline:
@@ -29,9 +30,16 @@ import {
 import {
   serializeTextBox,
   type ChatBubble,
+  type StatusSheet,
   type TextBox,
   type TextBoxKind,
 } from "./textBoxes";
+import { statusSheetRenderData } from "./statusSheet";
+import {
+  defaultAlignForKind,
+  isTextAlign,
+  type TextAlign,
+} from "./alignment";
 
 export function escapeHtml(text: string): string {
   return text
@@ -87,6 +95,7 @@ export interface TextBoxLabels {
   toggleSide: string;
   removeRow: string;
   senderPlaceholder: string;
+  addStat: string;
 }
 
 export const TEXT_BOX_LABELS: Record<"id" | "en", TextBoxLabels> = {
@@ -96,6 +105,7 @@ export const TEXT_BOX_LABELS: Record<"id" | "en", TextBoxLabels> = {
     toggleSide: "Pindah sisi kiri/kanan",
     removeRow: "Hapus baris ini",
     senderPlaceholder: "Nama pengirim",
+    addStat: "+ Stat",
   },
   en: {
     addBubble: "+ Message",
@@ -103,6 +113,7 @@ export const TEXT_BOX_LABELS: Record<"id" | "en", TextBoxLabels> = {
     toggleSide: "Switch left/right side",
     removeRow: "Remove this row",
     senderPlaceholder: "Sender name",
+    addStat: "+ Stat",
   },
 };
 
@@ -136,18 +147,53 @@ export function boxLineHtml(text: string, labels: TextBoxLabels): string {
   );
 }
 
+/** One status-sheet stat row (also used by the editor's add-stat). */
+export function statusRowHtml(
+  stat: { label: string; value: number; max?: number | null },
+  labels: TextBoxLabels,
+): string {
+  const max = stat.max !== null && stat.max !== undefined && stat.max > 0 ? stat.max : null;
+  const percent =
+    max !== null ? Math.min(100, Math.max(0, (stat.value / max) * 100)) : null;
+  const display = max !== null ? `${stat.value}/${max}` : `${stat.value}`;
+  return (
+    `<div class="nv-status-row">` +
+    `<span class="nv-status-label">${inlineToHtml(stat.label) || "<br>"}</span>` +
+    (percent !== null
+      ? `<span class="nv-status-bar" contenteditable="false" aria-hidden="true"><span class="nv-status-fill" style="width:${percent}%"></span></span>`
+      : `<span class="nv-status-bar nv-status-bar-empty" contenteditable="false" aria-hidden="true"></span>`) +
+    `<span class="nv-status-value">${escapeHtml(display)}</span>` +
+    boxActionButton("remove-row", labels.removeRow, "×") +
+    `</div>`
+  );
+}
+
 /** Boxed template → editable editor block HTML. */
 export function textBoxToHtml(box: TextBox, labels: TextBoxLabels): string {
+  const alignAttr = ` data-align="${box.align ?? defaultAlignForKind(box.kind)}"`;
+  if (box.kind === "status") {
+    const data = statusSheetRenderData(box.sheet);
+    const rows = box.sheet.stats.map((stat) => statusRowHtml(stat, labels)).join("");
+    return (
+      `<div data-kind="status"${alignAttr} class="nv-box nv-box-status">` +
+      `<div class="nv-status-head">` +
+      `<span class="nv-box-name nv-status-name" data-placeholder="${escapeHtml(labels.senderPlaceholder)}">${inlineToHtml(box.sheet.name)}</span>` +
+      `<span class="nv-status-level">${escapeHtml(data.levelLabel ?? "")}</span></div>` +
+      `<div class="nv-box-title nv-status-title">${inlineToHtml(box.sheet.title) || "<br>"}</div>` +
+      `${rows}` +
+      `<button type="button" class="nv-box-add" contenteditable="false" data-box-action="add">${escapeHtml(labels.addStat)}</button></div>`
+    );
+  }
   if (box.kind === "chat") {
     const rows = box.bubbles.map((bubble) => chatBubbleHtml(bubble, labels)).join("");
     return (
-      `<div data-kind="chat" class="nv-box nv-box-chat">${rows}` +
+      `<div data-kind="chat"${alignAttr} class="nv-box nv-box-chat">${rows}` +
       `<button type="button" class="nv-box-add" contenteditable="false" data-box-action="add">${escapeHtml(labels.addBubble)}</button></div>`
     );
   }
   const lines = box.lines.map((line) => boxLineHtml(line, labels)).join("");
   return (
-    `<div data-kind="${box.kind}" class="nv-box nv-box-${box.kind}">` +
+    `<div data-kind="${box.kind}"${alignAttr} class="nv-box nv-box-${box.kind}">` +
     `<div class="nv-box-title">${inlineToHtml(box.title) || "<br>"}</div>${lines}` +
     `<button type="button" class="nv-box-add" contenteditable="false" data-box-action="add">${escapeHtml(labels.addLine)}</button></div>`
   );
@@ -162,15 +208,17 @@ export function blockToHtml(line: string, lang: "id" | "en" = "id"): string {
     return '<div data-kind="divider" contenteditable="false" class="nv-divider" aria-hidden="true">❦</div>';
   }
   const inner = inlineToHtml(block.text) || "<br>";
+  const align = block.align ?? defaultAlignForKind(block.kind);
+  const alignAttr = ` data-align="${align}"`;
   switch (block.kind) {
     case "heading":
-      return `<h2 data-kind="heading">${inner}</h2>`;
+      return `<h2 data-kind="heading"${alignAttr}>${inner}</h2>`;
     case "quote":
-      return `<blockquote data-kind="quote">${inner}</blockquote>`;
-    case "center": // legacy, standardized
-      return `<p data-kind="paragraph">${inner}</p>`;
+      return `<blockquote data-kind="quote"${alignAttr}>${inner}</blockquote>`;
+    case "center": // legacy kind → centered paragraph
+      return `<p data-kind="paragraph" data-align="center">${inner}</p>`;
     default:
-      return `<p data-kind="paragraph">${inner}</p>`;
+      return `<p data-kind="paragraph"${alignAttr}>${inner}</p>`;
   }
 }
 
@@ -318,7 +366,8 @@ function blockKindOf(node: DomNodeLike): BlockKind {
     declared === "chat" ||
     declared === "document" ||
     declared === "system" ||
-    declared === "note"
+    declared === "note" ||
+    declared === "status"
   ) {
     return declared;
   }
@@ -332,7 +381,7 @@ function blockKindOf(node: DomNodeLike): BlockKind {
 }
 
 
-const BOX_KINDS: readonly string[] = ["chat", "document", "system", "note"];
+const BOX_KINDS: readonly string[] = ["chat", "document", "system", "note", "status"];
 
 function hasClass(node: DomNodeLike, className: string): boolean {
   return (node.getAttribute?.("class") ?? "").split(/\s+/).includes(className);
@@ -351,9 +400,51 @@ function inlineOf(node: DomNodeLike | null): string {
   return node ? serializeBlockInline(node) : "";
 }
 
+function blockAlignOf(node: DomNodeLike, kind: string): TextAlign {
+  const raw =
+    node.dataset?.align ?? node.getAttribute?.("data-align") ?? undefined;
+  return isTextAlign(raw) ? raw : defaultAlignForKind(kind);
+}
+
 /** Editor box block → its one stored line ("" when completely empty). */
 function serializeBoxBlock(block: DomNodeLike, kind: TextBoxKind): string {
+  const align = blockAlignOf(block, kind);
   const children = block.childNodes ?? [];
+  if (kind === "status") {
+    let name = "";
+    let level: number | null = null;
+    let sheetTitle = "";
+    const stats: StatusSheet["stats"] = [];
+    const walk = (node: DomNodeLike) => {
+      const kids = node.childNodes ?? [];
+      for (let i = 0; i < kids.length; i++) {
+        const child = kids[i];
+        if (child.nodeType !== 1) continue;
+        if (hasClass(child, "nv-status-name")) name = inlineOf(child);
+        else if (hasClass(child, "nv-status-level")) {
+          const digits = (child.textContent ?? "").replace(/[^0-9]/g, "");
+          level = digits ? Number.parseInt(digits, 10) : null;
+        } else if (hasClass(child, "nv-status-title")) sheetTitle = inlineOf(child);
+        else if (hasClass(child, "nv-status-row")) {
+          const label = inlineOf(findByClass(child, "nv-status-label")).trim();
+          const raw = inlineOf(findByClass(child, "nv-status-value")).trim();
+          const match = raw.match(/^(-?[0-9]+(?:[.,][0-9]+)?)\s*(?:\/\s*([0-9]+(?:[.,][0-9]+)?))?$/);
+          if (label && match) {
+            const value = Number(match[1].replace(",", "."));
+            const max = match[2] ? Number(match[2].replace(",", ".")) : null;
+            stats.push({ label, value, max: max !== null && max > 0 ? max : null });
+          }
+        } else walk(child);
+      }
+    };
+    walk(block);
+    if (!name && stats.length === 0) return "";
+    return serializeTextBox({
+      kind,
+      align,
+      sheet: { name, level, title: sheetTitle, stats },
+    });
+  }
   if (kind === "chat") {
     const bubbles: ChatBubble[] = [];
     for (let i = 0; i < children.length; i++) {
@@ -367,7 +458,7 @@ function serializeBoxBlock(block: DomNodeLike, kind: TextBoxKind): string {
       bubbles.push({ from, side: side === "right" ? "right" : "left", text });
     }
     if (bubbles.length === 0) return "";
-    return serializeTextBox({ kind, bubbles });
+    return serializeTextBox({ kind, align, bubbles });
   }
   let title = "";
   const lines: string[] = [];
@@ -384,7 +475,7 @@ function serializeBoxBlock(block: DomNodeLike, kind: TextBoxKind): string {
     }
   }
   if (!title && lines.length === 0) return "";
-  return serializeTextBox({ kind, title, lines });
+  return serializeTextBox({ kind, align, title, lines });
 }
 
 /**
@@ -419,7 +510,7 @@ export function serializeEditor(root: {
     }
     const inline = serializeBlockInline(node);
     if (!inline) continue;
-    lines.push(blockPrefix(kind) + inline);
+    lines.push(blockPrefix(kind, blockAlignOf(node, kind)) + inline);
   }
   return lines.join("\n");
 }

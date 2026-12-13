@@ -7,7 +7,13 @@
 // defensive enum fallbacks, errors as ApiError with {"error":"code"}.
 // No mock fallback here — studio shows honest error/empty states.
 
-import { authFetch, resolveCoverUrl, toRole, type User } from "./api";
+import {
+  authFetch,
+  resolveCoverUrl,
+  toChapterConflictError,
+  toRole,
+  type User,
+} from "./api";
 import type { NovelTag } from "./tags";
 
 // ---------------------------------------------------------------------------
@@ -122,6 +128,10 @@ export interface StudioChapterMeta {
   authorNote: string;
   wordTarget: number;
   scheduledAt: string | null;
+  /** Server updated_at; send back as baseUpdatedAt on save ("" if absent). */
+  updatedAt: string;
+  /** Display order (drag reorder); lists sort by this, then number. */
+  sortOrder: number;
 }
 
 export interface StudioChapter extends StudioChapterMeta {
@@ -152,6 +162,12 @@ export interface PatchChapterInput {
   wordTarget?: number;
   /** ISO timestamp, or null to clear the schedule. */
   scheduledAt?: string | null;
+  /**
+   * Optimistic concurrency: the chapter updated_at this edit started
+   * from. Sent as base_updated_at; a stale base throws
+   * ChapterConflictError (409) instead of overwriting the newer edit.
+   */
+  baseUpdatedAt?: string;
 }
 
 export interface EarningsEntry {
@@ -316,6 +332,8 @@ interface ApiChapterMeta {
   author_note?: string | null;
   word_target?: number | null;
   scheduled_at?: string | null;
+  updated_at?: string | null;
+  sort_order?: number | null;
 }
 
 interface ApiAudiobookJob {
@@ -447,6 +465,8 @@ function toChapterMeta(api: ApiChapterMeta): StudioChapterMeta {
     authorNote: api.author_note ?? "",
     wordTarget: api.word_target ?? 0,
     scheduledAt: api.scheduled_at ?? null,
+    updatedAt: api.updated_at ?? "",
+    sortOrder: api.sort_order ?? api.number,
   };
 }
 
@@ -624,7 +644,7 @@ export async function fetchStudioChapters(slug: string): Promise<StudioChapterMe
   const data = await authFetch<{ chapters: ApiChapterMeta[] }>(chaptersPath(slug));
   return (data.chapters ?? [])
     .map(toChapterMeta)
-    .sort((a, b) => a.number - b.number);
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.number - b.number);
 }
 
 export async function fetchStudioChapter(
@@ -660,7 +680,10 @@ export async function createChapter(
   return toChapterMeta(data.chapter);
 }
 
-/** Lock/publish/price fields are owner-only server-side (editors: title/body). */
+/**
+ * Lock/publish/price fields are owner-only server-side (editors: title/body).
+ * Throws ChapterConflictError on a stale baseUpdatedAt (409).
+ */
 export async function patchChapter(
   slug: string,
   number: number,
@@ -681,11 +704,18 @@ export async function patchChapter(
   if (input.authorNote !== undefined) body.author_note = input.authorNote;
   if (input.wordTarget !== undefined) body.word_target = input.wordTarget;
   if (input.scheduledAt !== undefined) body.scheduled_at = input.scheduledAt;
-  const data = await authFetch<{ chapter: ApiChapterMeta }>(
-    chaptersPath(slug, number),
-    { method: "PATCH", body: JSON.stringify(body) },
-  );
-  return toChapterMeta(data.chapter);
+  if (input.baseUpdatedAt) body.base_updated_at = input.baseUpdatedAt;
+  try {
+    const data = await authFetch<{ chapter: ApiChapterMeta }>(
+      chaptersPath(slug, number),
+      { method: "PATCH", body: JSON.stringify(body) },
+    );
+    return toChapterMeta(data.chapter);
+  } catch (err) {
+    // Surface a stale-base 409 distinctly (ChapterConflictError) so the
+    // editor can offer a choice instead of clobbering the newer edit.
+    throw toChapterConflictError(err, Boolean(input.baseUpdatedAt)) ?? err;
+  }
 }
 
 /** Throws ApiError 409 {error:"chapter_has_unlocks"} when readers paid for it. */

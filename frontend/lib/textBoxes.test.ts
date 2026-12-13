@@ -125,3 +125,24 @@ test("plain text for word counts and excerpts", () => {
     "Level Naik Kamu level 5",
   );
 });
+
+test("status sheet roundtrip through text-box line", () => {
+  const box = textBoxTemplate("status", "id");
+  assert.equal(box.kind, "status");
+  const line = serializeTextBox(box);
+  assert.ok(line.startsWith("::status:: "));
+  assert.equal(isTextBoxLine(line), true);
+  const parsed = parseTextBoxLine(line);
+  assert.deepEqual(parsed, box);
+  assert.ok(textBoxPlainText(box).includes("HP"));
+  const custom = parseTextBoxLine(
+    '::status:: {"n":"Raka","lv":12,"t":"Ksatria Api","s":[{"k":"HP","v":80,"m":100},{"k":"STR","v":45}]}',
+  );
+  assert.equal(custom?.kind, "status");
+  if (custom?.kind === "status") {
+    assert.equal(custom.sheet.name, "Raka");
+    assert.equal(custom.sheet.stats[0].max, 100);
+    assert.equal(custom.sheet.stats[1].max, null);
+  }
+  assert.equal(parseTextBoxLine("::status:: {bukan json}"), null);
+});

@@ -165,9 +165,10 @@
   .nv-editor blockquote {
     @apply border-l-4 border-ice pl-5 italic text-ink/85 dark:text-white/85;
   }
-  /* Standard novel typesetting (Maulana, 2026-12-13): no alignment
-     options — justified, first-line indent except first paragraph
-     and after heading/scene break/quote. Dialogue indents as prose. */
+  /* Standard novel typesetting (Maulana, 2026-12-13): justified by
+     default, first-line indent except first paragraph and after
+     heading/scene break/quote. One cycling alignment icon can
+     override per paragraph/box (data-align, lib/alignment.ts). */
   .nv-editor > p {
     text-align: justify;
     hyphens: auto;
@@ -180,6 +181,23 @@
   .nv-editor > .nv-box + p {
     text-indent: 0;
   }
+  /* Per-paragraph/box alignment override (cycling icon). */
+  .nv-editor > [data-align="left"] { text-align: left; text-indent: 0; }
+  .nv-editor > [data-align="center"] { text-align: center; text-indent: 0; }
+  .nv-editor > [data-align="right"] { text-align: right; text-indent: 0; }
+  .nv-editor > [data-align="justify"] { text-align: justify; }
+  .nv-editor .nv-box[data-align="left"] .nv-box-line,
+  .nv-editor .nv-box[data-align="left"] .nv-box-title,
+  .nv-editor .nv-box[data-align="left"] .nv-chat-bubble { text-align: left; }
+  .nv-editor .nv-box[data-align="center"] .nv-box-line,
+  .nv-editor .nv-box[data-align="center"] .nv-box-title,
+  .nv-editor .nv-box[data-align="center"] .nv-chat-bubble { text-align: center; }
+  .nv-editor .nv-box[data-align="right"] .nv-box-line,
+  .nv-editor .nv-box[data-align="right"] .nv-box-title,
+  .nv-editor .nv-box[data-align="right"] .nv-chat-bubble { text-align: right; }
+  .nv-editor .nv-box[data-align="justify"] .nv-box-line,
+  .nv-editor .nv-box[data-align="justify"] .nv-box-title,
+  .nv-editor .nv-box[data-align="justify"] .nv-chat-bubble { text-align: justify; }
   .nv-editor .nv-divider {
     @apply select-none text-center text-ice-deep/70 dark:text-ice-bright/70;
     letter-spacing: 0.5em;
@@ -209,6 +227,43 @@
   }
   .nv-editor .nv-box-note {
     @apply rounded-2xl border-dashed border-ice-deep/30 bg-ice-soft/40 dark:border-ice/40 dark:bg-ice/5;
+  }
+  .nv-editor .nv-box-status {
+    @apply rounded-2xl border-2 border-ice bg-ice-soft/60 dark:bg-ice/10;
+    box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.12);
+  }
+  .nv-editor .nv-status-head {
+    @apply flex flex-wrap items-baseline gap-x-3 gap-y-1;
+  }
+  .nv-editor .nv-status-name {
+    @apply px-0 font-display text-lg font-extrabold text-navy dark:text-white;
+  }
+  .nv-editor .nv-status-level {
+    @apply rounded-full bg-ice px-2.5 py-0.5 text-xs font-extrabold text-navy-deeper;
+  }
+  .nv-editor .nv-status-level:empty {
+    @apply hidden;
+  }
+  .nv-editor .nv-box-status .nv-box-title {
+    @apply mb-3 text-left font-sans text-sm font-bold normal-case tracking-normal text-ice-deep dark:text-ice-bright;
+  }
+  .nv-editor .nv-status-row {
+    @apply relative mb-2 flex items-center gap-3 pr-8;
+  }
+  .nv-editor .nv-status-label {
+    @apply w-14 shrink-0 text-sm font-extrabold uppercase tracking-wide text-ice-deep dark:text-ice-bright;
+  }
+  .nv-editor .nv-status-bar {
+    @apply block h-2.5 min-w-0 flex-1 overflow-hidden rounded-full bg-white/80 ring-1 ring-ice-deep/15 dark:bg-graphite dark:ring-white/15;
+  }
+  .nv-editor .nv-status-bar-empty {
+    @apply bg-transparent ring-0 dark:bg-transparent;
+  }
+  .nv-editor .nv-status-fill {
+    @apply block h-full rounded-full bg-ice;
+  }
+  .nv-editor .nv-status-value {
+    @apply shrink-0 text-sm font-extrabold tabular-nums text-navy dark:text-white;
   }
   .nv-editor .nv-box-title {
     @apply mb-3 text-center font-display text-base font-extrabold uppercase tracking-[0.14em] text-navy dark:text-white;

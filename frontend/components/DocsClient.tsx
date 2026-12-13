@@ -79,7 +79,7 @@ const CONTENT: Record<"id" | "en", { title: string; subtitle: string; sections: 
         title: "Format cepat sambil mengetik",
         rows: [
           { keys: "#", text: "Judul Bagian — satu-satunya gaya judul di dalam bab (rata tengah, huruf kapital kecil berjarak). Semua level # jadi gaya yang sama." },
-          { keys: "—", text: "Tidak ada pilihan rata kiri/tengah/kanan: teks distandardisasi gaya novel — rata kanan-kiri, baris pertama menjorok (kecuali paragraf pertama dan sesudah judul bagian/pemisah/kutipan)." },
+          { keys: "☰", text: "Satu ikon perataan di rel editor & bar bawah HP: klik untuk berganti rata kiri → tengah → kanan → rata kanan-kiri pada paragraf terpilih atau isi kotak teks (chat/dokumen/sistem/catatan/status). Default prosa tetap gaya novel: rata kanan-kiri, baris pertama menjorok (kecuali paragraf pertama dan sesudah judul bagian/pemisah/kutipan)." },
           { keys: ">", text: "Kutipan (quote)" },
           { keys: "***", text: "Pemisah adegan" },
           { keys: "**tebal**", text: "Tebal" },
@@ -206,7 +206,7 @@ const CONTENT: Record<"id" | "en", { title: string; subtitle: string; sections: 
         title: "Quick format while typing",
         rows: [
           { keys: "#", text: "Section heading — the one in-chapter heading style (centered, letterspaced small caps). Every # level maps to it." },
-          { keys: "—", text: "No alignment options: text is standardized novel style — justified, first-line indent (except the first paragraph and after a section heading/scene break/quote)." },
+          { keys: "☰", text: "One alignment icon in the editor rail & phone bottom bar: click to cycle left → center → right → justify on the selected paragraph or text-box content (chat/document/system/note/status). Prose defaults to novel style: justified, first-line indent (except the first paragraph and after a section heading/scene break/quote)." },
           { keys: ">", text: "Quote" },
           { keys: "***", text: "Scene break" },
           { keys: "**bold**", text: "Bold" },

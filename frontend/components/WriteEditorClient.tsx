@@ -27,6 +27,13 @@
 // is uncontrolled contentEditable; lib/writeEditor.ts converts DOM ⇄
 // stored text. Autosave debounces ~1.5s; a localStorage backup guards
 // unsaved work and offers restore when it differs from the server.
+//
+// Editor comfort (2026-12-13): split view pins a private document or
+// Tokoh & Kata beside the chapter (desktop side panel, mobile swipe
+// overlay), comfort settings (font/spacing/column/warm tint/focus
+// dimming) persist per author (lib/comfortSettings.ts), Ctrl/Cmd+P
+// quick-jumps chapters/documents/novels/actions (lib/quickJump.ts),
+// and caret+scroll resume per page (lib/resumePosition.ts).
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -47,11 +54,40 @@ import { StructuredDocEditor } from "@/components/StructuredDocEditor";
 import { OutlineWizard, type WizardAnswers } from "@/components/OutlineWizard";
 import { autofillOutline, type OutlineSources } from "@/lib/outlineAutofill";
 import {
+  NODE_H,
+  NODE_W,
   autoLayoutGraph,
   emptyGraphNode,
   graphId,
   type ConflictGraph,
+  type GraphEdgeLabel,
+  type GraphNodeType,
 } from "@/lib/conflictGraph";
+import {
+  COMFORT_RANGES,
+  DEFAULT_COMFORT,
+  comfortColumnStyle,
+  comfortEditorStyle,
+  comfortStorageKey,
+  comfortStrings,
+  parseComfortSettings,
+  patchComfortSettings,
+  serializeComfortSettings,
+  type ComfortSettings,
+  type ComfortStrings,
+} from "@/lib/comfortSettings";
+import {
+  clampResumePosition,
+  parsePinSelection,
+  parseResumePosition,
+  pinStorageKey,
+  resumeStorageKey,
+  sameResumePosition,
+  serializeResumePosition,
+  type PinSelection,
+  type ResumePosition,
+} from "@/lib/resumePosition";
+import { rankQuickJump } from "@/lib/quickJump";
 import { starterGraph } from "@/lib/conflictGraph";
 import {
   parseStructuredDoc,
@@ -90,7 +126,69 @@ import {
   type SymbolCommand,
   type SymbolTriggerKind,
 } from "@/lib/symbolCommands";
-import { ApiError } from "@/lib/api";
+import {
+  ApiError,
+  ChapterConflictError,
+  bulkChapterAction,
+  fetchAuthorComments,
+  fetchChapterVersion,
+  fetchChapterVersions,
+  fetchSuggestions,
+  findReplaceInNovel,
+  markAuthorCommentRead,
+  reorderChapters,
+  replyToAuthorComment,
+  restoreChapterVersion,
+  type AuthorInboxComment,
+  type ChapterBulkAction,
+  type ChapterVersion as ApiChapterVersion,
+} from "@/lib/api";
+import {
+  characterLastAppearances,
+  chapterStockpile,
+  emptySceneGoal,
+  unresolvedPlotThreads,
+  type LastAppearance,
+  type SceneGoal,
+  type UnresolvedThread,
+} from "@/lib/authorHelpers";
+import {
+  clearDraftBackup,
+  decideDraftConflict,
+  loadDraftBackup,
+  saveDraftBackup,
+  type DraftConflictDecision,
+} from "@/lib/draftBackup";
+import {
+  DEFAULT_MICRO_HELPERS,
+  applyMicroHelpers,
+  detectWritingHints,
+  normalizeMicroHelperSettings,
+  quickTemplatesFor,
+  suggestCharacterNamesAtCaret,
+  type CharacterSuggestion,
+  type MicroHelperSettings,
+  type QuickTemplate,
+  type WritingHints,
+} from "@/lib/microHelpers";
+import { lookupSynonyms } from "@/lib/thesaurus";
+import {
+  ALIGN_LABELS,
+  defaultAlignForKind,
+  isTextAlign,
+  nextAlign,
+  type TextAlign,
+} from "@/lib/alignment";
+import { SuggestionModePanel } from "@/components/SuggestionModePanel";
+import type { GeneratedName } from "@/lib/nameGenerator";
+import { AuthorInsightsPanel } from "@/components/AuthorInsightsPanel";
+import { CommentsInbox, type StudioInboxComment } from "@/components/CommentsInbox";
+import { FindReplacePanel } from "@/components/FindReplacePanel";
+import { NameGeneratorPanel } from "@/components/NameGeneratorPanel";
+import { SceneGoalCard } from "@/components/SceneGoalCard";
+import { SprintTimer } from "@/components/SprintTimer";
+import { StudioEmptyState, useStudio2Text } from "@/components/StudioEmptyState";
+import { VersionHistoryPanel } from "@/components/VersionHistoryPanel";
 import { useAuth } from "@/lib/auth";
 import {
   DEFAULT_CHAPTER_LABEL,
@@ -139,6 +237,7 @@ import {
   chatBubbleHtml,
   inlineToHtml,
   serializeEditor,
+  statusRowHtml,
 } from "@/lib/writeEditor";
 import {
   serializeTextBox,
@@ -206,7 +305,27 @@ interface BibleFormState {
 
 type LoadState = "loading" | "ready" | "error" | "notfound" | "login";
 type SaveStatus = "idle" | "dirty" | "saving" | "saved" | "error";
-type RightPanel = "settings" | "bible" | null;
+type RightPanel =
+  | "settings"
+  | "bible"
+  | "comfort"
+  | "versions"
+  | "findReplace"
+  | "names"
+  | "sprint"
+  | "scene"
+  | "insights"
+  | "comments"
+  | null;
+
+interface QuickJumpItem {
+  id: string;
+  group: string;
+  label: string;
+  hint?: string;
+  keywords: string;
+  run: () => void | Promise<void>;
+}
 
 const PLACEHOLDER_TITLES = ["Tanpa Judul", "Untitled"];
 const PREFS_KEY = "novelovia-write-prefs";
@@ -261,6 +380,23 @@ function RailIcon({ path }: { path: ReactNode }) {
   );
 }
 
+/** One cycling alignment icon: bars show the current mode. */
+function AlignIcon({ align }: { align: TextAlign }) {
+  const rows: Record<TextAlign, [number, number][]> = {
+    left: [[3, 18], [3, 12], [3, 18], [3, 12]],
+    center: [[3, 18], [6, 12], [3, 18], [6, 12]],
+    right: [[3, 18], [9, 12], [3, 18], [9, 12]],
+    justify: [[3, 18], [3, 18], [3, 18], [3, 18]],
+  };
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+      {rows[align].map(([x, w], i) => (
+        <line key={i} x1={x} x2={x + w} y1={5 + i * 4.7} y2={5 + i * 4.7} />
+      ))}
+    </svg>
+  );
+}
+
 const ICON = {
   quote: <path d="M10 8c-3 1-5 3.5-5 7v1h5v-6H7.5C8 9 9 8.5 10 8.2zM21 8c-3 1-5 3.5-5 7v1h5v-6h-2.5c.5-1 1.5-1.5 2.5-1.8z" />,
   undo: <path d="M9 14 4 9l5-5M4 9h9a7 7 0 0 1 0 14h-3" />,
@@ -282,6 +418,14 @@ const ICON = {
       <path d="M8 11V8a4 4 0 0 1 8 0v3" />
     </>
   ),
+  pin: <path d="M12 21s-6.5-5.3-6.5-10.2A6.5 6.5 0 0 1 12 4a6.5 6.5 0 0 1 6.5 6.8C18.5 15.7 12 21 12 21zM12 12.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4z" />,
+  search: (
+    <>
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.8-3.8" />
+    </>
+  ),
+  refresh: <path d="M20 12a8 8 0 1 1-2.3-5.6M20 3v4h-4" />,
 } as const;
 
 /** Plain-text rendering of a structured doc for the preview pane. */
@@ -334,6 +478,334 @@ function structuredPreviewText(doc: StructuredDoc): string {
   return lines.join("\n");
 }
 
+/** One labeled section of a pinned read-only document summary. */
+function PinnedSection({
+  label,
+  children,
+  highlight = false,
+}: {
+  label: string;
+  children: ReactNode;
+  highlight?: boolean;
+}) {
+  return (
+    <section
+      className={`rounded-2xl border p-3.5 ${
+        highlight
+          ? "border-ice bg-ice-soft/70 dark:bg-ice/10"
+          : "border-ice-deep/12 dark:border-white/10"
+      }`}
+    >
+      <h3 className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-ice-deep dark:text-ice-bright">
+        {label}
+      </h3>
+      <div className="mt-1.5 text-sm leading-relaxed text-ink/85 dark:text-white/85">
+        {children}
+      </div>
+    </section>
+  );
+}
+
+/** Read-only structured outline summary for the split-view panel.
+ *  The beat for the chapter being written is pulled to the top. */
+function PinnedOutline({
+  doc,
+  t,
+  cs,
+  currentChapter,
+}: {
+  doc: Extract<StructuredDoc, { format: "outline-v1" }>;
+  t: Dict;
+  cs: ComfortStrings;
+  currentChapter: number | null;
+}) {
+  const beatText = (b: (typeof doc.chapterBeats)[number]) =>
+    [
+      b.goal && `${t.wrBeatGoal}: ${b.goal}`,
+      b.conflict && `${t.wrBeatConflict}: ${b.conflict}`,
+      b.change && `${t.wrBeatChange}: ${b.change}`,
+      b.closingHook && `${t.wrBeatHook}: ${b.closingHook}`,
+    ]
+      .filter(Boolean)
+      .join("\n");
+  const currentBeat =
+    currentChapter !== null
+      ? doc.chapterBeats.find(
+          (b) => Number.parseInt(b.chapter, 10) === currentChapter,
+        )
+      : undefined;
+  const scalars: [string, string][] = [
+    [t.wrOutlineLogline, doc.logline],
+    [t.wrOutlinePremise, doc.premise],
+    [t.wrOutlineTheme, doc.theme],
+    [t.wrOutlineGenrePromise, doc.genrePromise],
+    [t.wrOutlineEnding, doc.ending],
+  ];
+  return (
+    <div className="space-y-3">
+      {currentBeat && beatText(currentBeat) && (
+        <PinnedSection label={cs.currentChapterBeat} highlight>
+          <p className="whitespace-pre-wrap">{beatText(currentBeat)}</p>
+        </PinnedSection>
+      )}
+      {scalars
+        .filter(([, value]) => value.trim())
+        .map(([label, value]) => (
+          <PinnedSection key={label} label={label}>
+            <p className="whitespace-pre-wrap">{value.trim()}</p>
+          </PinnedSection>
+        ))}
+      {doc.characters.some((c) => c.name.trim()) && (
+        <PinnedSection label={t.wrOutlineCharacters}>
+          <ul className="space-y-2">
+            {doc.characters
+              .filter((c) => c.name.trim())
+              .map((c, i) => (
+                <li key={i}>
+                  <strong className="font-display text-navy dark:text-white">
+                    {c.name}
+                  </strong>
+                  {[c.want, c.need, c.wound, c.arc]
+                    .filter((v) => v.trim())
+                    .map((v, j) => (
+                      <span key={j} className="block text-ink/70 dark:text-white/70">
+                        {v.trim()}
+                      </span>
+                    ))}
+                </li>
+              ))}
+          </ul>
+        </PinnedSection>
+      )}
+      {doc.volumes.some((v) =>
+        [v.title, v.act1Inciting, v.climax, v.resolution].some((x) => x.trim()),
+      ) &&
+        doc.volumes.map((v, i) => {
+          const lines = [
+            v.act1Inciting,
+            v.turningPoint1,
+            v.act2RaisingStakes,
+            v.lowestPoint,
+            v.climax,
+            v.resolution,
+          ].filter((x) => x.trim());
+          if (!v.title.trim() && lines.length === 0) return null;
+          return (
+            <PinnedSection key={i} label={v.title.trim() || `Volume ${i + 1}`}>
+              <p className="whitespace-pre-wrap">{lines.join("\n")}</p>
+            </PinnedSection>
+          );
+        })}
+      {doc.chapterBeats.some((b) => beatText(b)) && (
+        <PinnedSection label={t.wrOutlineChapterBeats}>
+          <ul className="space-y-2.5">
+            {doc.chapterBeats
+              .filter((b) => beatText(b))
+              .map((b, i) => (
+                <li
+                  key={i}
+                  className={
+                    currentBeat === b
+                      ? "rounded-xl bg-ice-soft px-2.5 py-2 dark:bg-ice/15"
+                      : undefined
+                  }
+                >
+                  <strong className="text-navy dark:text-white">
+                    {b.chapter || i + 1}
+                  </strong>
+                  <span className="block whitespace-pre-wrap text-ink/75 dark:text-white/75">
+                    {beatText(b)}
+                  </span>
+                </li>
+              ))}
+          </ul>
+        </PinnedSection>
+      )}
+    </div>
+  );
+}
+
+const GRAPH_NODE_FILL: Record<GraphNodeType, string> = {
+  conflict: "#fde68a",
+  clue: "#bae6fd",
+  event: "#e2e8f0",
+  character: "#bbf7d0",
+  revelation: "#fbcfe8",
+  chapter: "#ddd6fe",
+};
+
+function graphNodeTypeLabel(t: Dict, type: GraphNodeType): string {
+  switch (type) {
+    case "conflict":
+      return t.wrNodeConflict;
+    case "clue":
+      return t.wrNodeClue;
+    case "event":
+      return t.wrNodeEvent;
+    case "character":
+      return t.wrNodeCharacter;
+    case "revelation":
+      return t.wrNodeRevelation;
+    case "chapter":
+      return t.wrNodeChapter;
+  }
+}
+
+function graphEdgeLabel(t: Dict, label: GraphEdgeLabel): string {
+  switch (label) {
+    case "causes":
+      return t.wrEdgeCauses;
+    case "leads":
+      return t.wrEdgeLeads;
+    case "reveals":
+      return t.wrEdgeReveals;
+    case "related":
+      return t.wrEdgeRelated;
+  }
+}
+
+/** Static mini rendering of the Struktur Konflik graph (read-only):
+ *  scaled SVG of nodes/edges + a plain list for small screens. */
+function PinnedGraph({
+  doc,
+  t,
+  cs,
+}: {
+  doc: Extract<StructuredDoc, { format: "structure-v1" }>;
+  t: Dict;
+  cs: ComfortStrings;
+}) {
+  const { nodes, edges } = doc.graph;
+  if (nodes.length === 0) {
+    return (
+      <p className="text-sm font-semibold text-ink/60 dark:text-white/60">
+        {t.wrGraphEmpty}
+      </p>
+    );
+  }
+  const pad = 24;
+  const minX = Math.min(...nodes.map((n) => n.x)) - pad;
+  const minY = Math.min(...nodes.map((n) => n.y)) - pad;
+  const width = Math.max(...nodes.map((n) => n.x + NODE_W)) - minX + pad;
+  const height = Math.max(...nodes.map((n) => n.y + NODE_H)) - minY + pad;
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const titleOf = (id: string) => {
+    const node = byId.get(id);
+    return node ? node.title.trim() || graphNodeTypeLabel(t, node.type) : "?";
+  };
+  return (
+    <div className="space-y-3">
+      <div className="overflow-hidden rounded-2xl border border-ice-deep/12 bg-ice-soft/40 dark:border-white/10 dark:bg-white/5">
+        <svg
+          viewBox={`${minX} ${minY} ${width} ${height}`}
+          className="block h-auto max-h-[320px] w-full"
+          role="img"
+          aria-label={t.wrDocStructure}
+        >
+          {edges.map((edge) => {
+            const from = byId.get(edge.from);
+            const to = byId.get(edge.to);
+            if (!from || !to) return null;
+            const x1 = from.x + NODE_W / 2;
+            const y1 = from.y + NODE_H / 2;
+            const x2 = to.x + NODE_W / 2;
+            const y2 = to.y + NODE_H / 2;
+            return (
+              <g key={edge.id}>
+                <line
+                  x1={x1}
+                  y1={y1}
+                  x2={x2}
+                  y2={y2}
+                  stroke="#38bdf8"
+                  strokeWidth={3}
+                />
+                <text
+                  x={(x1 + x2) / 2}
+                  y={(y1 + y2) / 2 - 6}
+                  textAnchor="middle"
+                  fontSize={20}
+                  fill="#0369a1"
+                >
+                  {graphEdgeLabel(t, edge.label)}
+                </text>
+              </g>
+            );
+          })}
+          {nodes.map((node) => (
+            <g key={node.id}>
+              <rect
+                x={node.x}
+                y={node.y}
+                width={NODE_W}
+                height={NODE_H}
+                rx={14}
+                fill={GRAPH_NODE_FILL[node.type]}
+                stroke="#0369a1"
+                strokeOpacity={0.35}
+                strokeWidth={2}
+              />
+              <text
+                x={node.x + NODE_W / 2}
+                y={node.y + 28}
+                textAnchor="middle"
+                fontSize={17}
+                fontWeight={700}
+                fill="#0f2a43"
+              >
+                {(node.title.trim() || graphNodeTypeLabel(t, node.type)).slice(0, 24)}
+              </text>
+              <text
+                x={node.x + NODE_W / 2}
+                y={node.y + 52}
+                textAnchor="middle"
+                fontSize={15}
+                fill="#0369a1"
+              >
+                {graphNodeTypeLabel(t, node.type)}
+              </text>
+            </g>
+          ))}
+        </svg>
+      </div>
+      <PinnedSection label={cs.graphNodes}>
+        <ul className="space-y-2">
+          {nodes.map((node) => (
+            <li key={node.id}>
+              <strong className="font-display text-navy dark:text-white">
+                {node.title.trim() || graphNodeTypeLabel(t, node.type)}
+              </strong>
+              <span className="ml-2 rounded-full bg-ice-soft px-2 py-0.5 text-[11px] font-extrabold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+                {graphNodeTypeLabel(t, node.type)}
+              </span>
+              {node.note.trim() && (
+                <span className="block whitespace-pre-wrap text-ink/70 dark:text-white/70">
+                  {node.note.trim()}
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      </PinnedSection>
+      {edges.length > 0 && (
+        <PinnedSection label={cs.graphEdges}>
+          <ul className="space-y-1">
+            {edges.map((edge) => (
+              <li key={edge.id}>
+                {titleOf(edge.from)}{" "}
+                <em className="text-ice-deep dark:text-ice-bright">
+                  {graphEdgeLabel(t, edge.label)}
+                </em>{" "}
+                {titleOf(edge.to)}
+              </li>
+            ))}
+          </ul>
+        </PinnedSection>
+      )}
+    </div>
+  );
+}
+
 export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps) {
   const { t, lang } = useI18n();
   const { user, loading: authLoading } = useAuth();
@@ -380,6 +852,23 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   const [rightPanel, setRightPanel] = useState<RightPanel>(null);
   const [focusMode, setFocusMode] = useState(false);
   const [smartQuotes, setSmartQuotes] = useState(false);
+  // Writing comfort (lib/comfortSettings.ts), split-view pin
+  // (lib/resumePosition.ts PinSelection), quick jump (Ctrl/Cmd+P),
+  // and the active block for focus-mode paragraph dimming.
+  const cs = comfortStrings(lang);
+  const userId = user?.id ?? null;
+  const [comfort, setComfort] = useState<ComfortSettings>(DEFAULT_COMFORT);
+  const [pin, setPin] = useState<PinSelection | null>(null);
+  const [pinnedDoc, setPinnedDoc] = useState<NovelDocument | null>(null);
+  const [pinState, setPinState] = useState<"idle" | "loading" | "ready" | "error">(
+    "idle",
+  );
+  const [pinPickerOpen, setPinPickerOpen] = useState(false);
+  const [pinnedMobileOpen, setPinnedMobileOpen] = useState(false);
+  const [quickJumpOpen, setQuickJumpOpen] = useState(false);
+  const [quickJumpQuery, setQuickJumpQuery] = useState("");
+  const [quickJumpIndex, setQuickJumpIndex] = useState(0);
+  const [activeBlockIndex, setActiveBlockIndex] = useState(0);
   const [preview, setPreview] = useState<{
     body: string;
     heading: string;
@@ -409,12 +898,14 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     underline: boolean;
     strike: boolean;
     kind: BlockKind;
+    align: TextAlign;
   }>({
     bold: false,
     italic: false,
     underline: false,
     strike: false,
     kind: "paragraph",
+    align: "justify",
   });
 
   const [bibleEntries, setBibleEntries] = useState<BibleEntry[]>([]);
@@ -423,6 +914,67 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   const [bibleForm, setBibleForm] = useState<BibleFormState | null>(null);
   const [bibleSaving, setBibleSaving] = useState(false);
   const [bibleFormError, setBibleFormError] = useState<string | null>(null);
+
+  // Studio tools (2026-12-13 wiring): version history, find & replace,
+  // name generator, sprint, scene goal, insights, comments inbox,
+  // bulk chapter actions, drag reorder, autosave conflict, and the
+  // writing micro-helpers (autocorrect / hints / name autocomplete /
+  // synonyms). Panel components are props-driven; this client owns
+  // the API calls and persistence.
+  const s2 = useStudio2Text();
+  const [conflict, setConflict] = useState<{ serverUpdatedAt: string | null } | null>(null);
+  const [draftDecision, setDraftDecision] = useState<DraftConflictDecision | null>(null);
+  const [toolsNotice, setToolsNotice] = useState<string | null>(null);
+  const [bulkMode, setBulkMode] = useState(false);
+  const [bulkSelected, setBulkSelected] = useState<string[]>([]);
+  const [bulkSchedule, setBulkSchedule] = useState("");
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [reorderMode, setReorderMode] = useState(false);
+  const [dragChapterId, setDragChapterId] = useState<string | null>(null);
+  const [dragOverId, setDragOverId] = useState<string | null>(null);
+  const [versions, setVersions] = useState<ApiChapterVersion[]>([]);
+  const [versionsLoading, setVersionsLoading] = useState(false);
+  const [versionsError, setVersionsError] = useState<string | null>(null);
+  const [restoringVersionId, setRestoringVersionId] = useState<string | null>(null);
+  const [frCounts, setFrCounts] = useState<Record<string, number>>({});
+  const [frBusy, setFrBusy] = useState(false);
+  const [sceneGoal, setSceneGoal] = useState<SceneGoal>(() => emptySceneGoal());
+  const [insights, setInsights] = useState<{
+    lastAppearances: LastAppearance[];
+    unresolvedThreads: UnresolvedThread[];
+  } | null>(null);
+  const [insightsLoading, setInsightsLoading] = useState(false);
+  const [inboxComments, setInboxComments] = useState<AuthorInboxComment[]>([]);
+  const [suggestionMode, setSuggestionMode] = useState<{
+    chapterId: string;
+    body: string;
+  } | null>(null);
+  const [pendingSuggestions, setPendingSuggestions] = useState<number | null>(null);
+  const [unreadComments, setUnreadComments] = useState(0);
+  const [microSettings, setMicroSettings] =
+    useState<MicroHelperSettings>(DEFAULT_MICRO_HELPERS);
+  const [hintsEnabled, setHintsEnabled] = useState(true);
+  const [nameSuggestEnabled, setNameSuggestEnabled] = useState(true);
+  const [writingHints, setWritingHints] = useState<WritingHints | null>(null);
+  const [hintsOpen, setHintsOpen] = useState(false);
+  const [nameSuggest, setNameSuggest] = useState<{
+    suggestions: CharacterSuggestion[];
+    index: number;
+    node: Text;
+    start: number;
+    end: number;
+    x: number;
+    y: number;
+  } | null>(null);
+  const [synonymPopup, setSynonymPopup] = useState<{
+    word: string;
+    synonyms: string[];
+    node: Text;
+    start: number;
+    end: number;
+    x: number;
+    y: number;
+  } | null>(null);
 
   const editorRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLElement>(null);
@@ -458,6 +1010,32 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   const restoringHistoryRef = useRef(false);
   const [historyState, setHistoryState] = useState({ canUndo: false, canRedo: false });
   const [boxMenuOpen, setBoxMenuOpen] = useState(false);
+  const comfortRef = useRef(comfort);
+  comfortRef.current = comfort;
+  const userIdRef = useRef<string | null>(userId);
+  userIdRef.current = userId;
+  const pinRef = useRef<PinSelection | null>(pin);
+  pinRef.current = pin;
+  const pinnedDocCacheRef = useRef(new Map<string, NovelDocument>());
+  const pinTouchXRef = useRef<number | null>(null);
+  const activeBlockRef = useRef(0);
+  const resumeTimerRef = useRef<number | null>(null);
+  const lastResumeRef = useRef<{ key: string; position: ResumePosition } | null>(
+    null,
+  );
+  const resumedKeyRef = useRef<string | null>(null);
+  const chapterIdRef = useRef<string | null>(null);
+  const baseUpdatedAtRef = useRef<string | null>(null);
+  const conflictRef = useRef(false);
+  const microSettingsRef = useRef(microSettings);
+  microSettingsRef.current = microSettings;
+  const hintsEnabledRef = useRef(hintsEnabled);
+  hintsEnabledRef.current = hintsEnabled;
+  const nameSuggestEnabledRef = useRef(nameSuggestEnabled);
+  nameSuggestEnabledRef.current = nameSuggestEnabled;
+  const nameSuggestDismissedRef = useRef<string | null>(null);
+  const bibleEntriesRef = useRef<BibleEntry[]>([]);
+  bibleEntriesRef.current = bibleEntries;
 
   const parsedNumber = Number.parseInt(numberInput, 10);
   const displayNumber = Number.isFinite(parsedNumber) && parsedNumber > 0
@@ -501,7 +1079,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     );
     setIsEmpty(body.trim().length === 0);
     setLongParagraph(longestLineLength(body) > MAX_PARAGRAPH_CHARS);
-  }, [serializeBody]);
+    setWritingHints(
+      hintsEnabledRef.current ? detectWritingHints(body, lang) : null,
+    );
+  }, [lang, serializeBody]);
 
   // Latest-state snapshot for timers/async saves (avoids stale closures).
   const snapshotRef = useRef({
@@ -544,13 +1125,25 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         savedAt: new Date().toISOString(),
       };
       localStorage.setItem(backupKeyFor(chapterNumberRef.current), JSON.stringify(backup));
+      saveDraftBackup({
+        novelSlug: slug,
+        chapterKey: chapterNumberRef.current ?? "new",
+        title: backup.title,
+        body: backup.body,
+        baseUpdatedAt: baseUpdatedAtRef.current,
+      });
     } catch {
       // Storage unavailable/full: server autosave still protects work.
     }
-  }, [backupKeyFor, serializeBody]);
+  }, [backupKeyFor, serializeBody, slug]);
 
   const saveNowRef = useRef<
-    (opts?: { publish?: boolean; unpublish?: boolean; manual?: boolean }) => Promise<boolean>
+    (opts?: {
+      publish?: boolean;
+      unpublish?: boolean;
+      manual?: boolean;
+      force?: boolean;
+    }) => Promise<boolean>
   >(async () => false);
 
   const markDirty = useCallback(() => {
@@ -585,6 +1178,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     setMenu(null);
     setTokenPopover(null);
     setRestoreBackup(null);
+    setDraftDecision(null);
+    setConflict(null);
+    conflictRef.current = false;
     setSaveError(null);
     setTitleError(false);
     const isNew = chapterParam === "new";
@@ -689,6 +1285,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         return;
       }
       const chapter = chapterRes.value;
+      chapterIdRef.current = chapter.id;
+      baseUpdatedAtRef.current = chapter.updatedAt || null;
       body = chapter.body;
       loadedLabel = chapter.chapterLabel || DEFAULT_CHAPTER_LABEL;
       const stripped = stripChapterTitlePrefix(chapter.title);
@@ -703,6 +1301,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       };
       loadedNumber = chapter.number;
     } else {
+      chapterIdRef.current = null;
+      baseUpdatedAtRef.current = null;
       loadedNumber =
         chapterList.length > 0
           ? Math.max(...chapterList.map((c) => c.number)) + 1
@@ -758,15 +1358,45 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     }
     try {
       const raw = localStorage.getItem(backupKeyFor(num));
-      if (raw) {
-        const backup = JSON.parse(raw) as LocalBackup;
+      const legacy = raw ? (JSON.parse(raw) as LocalBackup) : null;
+      const draft = loadDraftBackup(slug, num ?? "new");
+      const decision = decideDraftConflict({
+        local: draft,
+        serverUpdatedAt: baseUpdatedAtRef.current,
+        serverBody: body,
+      });
+      if (
+        draft &&
+        (decision === "restore-local" || decision === "conflict-both-changed") &&
+        (draft.body.trim() || draft.title.trim())
+      ) {
+        setDraftDecision(decision);
+        setRestoreBackup(
+          legacy && legacy.body === draft.body
+            ? legacy
+            : {
+                label: loadedLabel,
+                number: loadedNumber,
+                title: draft.title,
+                body: draft.body,
+                settings: loadedSettings,
+                savedAt: draft.savedAt,
+              },
+        );
+      } else if (draft) {
+        // Server copy is newer (or identical): the local backup is
+        // stale and must not be offered over it.
+        clearDraftBackup(slug, num ?? "new");
+        if (legacy) localStorage.removeItem(backupKeyFor(num));
+      } else if (legacy) {
         const differs =
-          backup.body !== body ||
-          stripChapterTitlePrefix(backup.title ?? "") !== loadedTitle ||
-          (backup.label ?? DEFAULT_CHAPTER_LABEL) !== loadedLabel ||
-          backup.number !== loadedNumber;
-        if (differs && (backup.body.trim() || backup.title.trim())) {
-          setRestoreBackup(backup);
+          legacy.body !== body ||
+          stripChapterTitlePrefix(legacy.title ?? "") !== loadedTitle ||
+          (legacy.label ?? DEFAULT_CHAPTER_LABEL) !== loadedLabel ||
+          legacy.number !== loadedNumber;
+        if (differs && (legacy.body.trim() || legacy.title.trim())) {
+          setDraftDecision("restore-local");
+          setRestoreBackup(legacy);
         } else {
           localStorage.removeItem(backupKeyFor(num));
         }
@@ -814,6 +1444,128 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     }
   }, []);
 
+  // Writing comfort: loaded per author (device fallback before the
+  // session resolves), saved on every change.
+  useEffect(() => {
+    try {
+      setComfort(
+        parseComfortSettings(localStorage.getItem(comfortStorageKey(userId))),
+      );
+    } catch {
+      // Defaults stay.
+    }
+  }, [userId]);
+
+  const updateComfort = useCallback(
+    (patch: Partial<ComfortSettings>) => {
+      const next = patchComfortSettings(comfortRef.current, patch);
+      comfortRef.current = next;
+      setComfort(next);
+      try {
+        localStorage.setItem(
+          comfortStorageKey(userIdRef.current),
+          serializeComfortSettings(next),
+        );
+      } catch {
+        // Storage unavailable: settings still apply for this session.
+      }
+    },
+    [],
+  );
+
+  // Split-view pin: remembered per author + novel. The sidebar list
+  // is metadata-only, so a pinned document's body is fetched on pin
+  // (and cached; the panel's refresh button re-fetches).
+  useEffect(() => {
+    try {
+      setPin(parsePinSelection(localStorage.getItem(pinStorageKey(userId, slug))));
+    } catch {
+      setPin(null);
+    }
+  }, [userId, slug]);
+
+  const choosePin = useCallback(
+    (next: PinSelection | null) => {
+      setPin(next);
+      pinRef.current = next;
+      setPinPickerOpen(false);
+      try {
+        if (next) {
+          localStorage.setItem(pinStorageKey(userIdRef.current, slug), JSON.stringify(next));
+        } else {
+          localStorage.removeItem(pinStorageKey(userIdRef.current, slug));
+        }
+      } catch {
+        // Ignore.
+      }
+      // Desktop shows the side panel immediately; on smaller screens
+      // open the overlay so the choice is visible right away.
+      if (next && window.innerWidth < 1024) setPinnedMobileOpen(true);
+      if (!next) setPinnedMobileOpen(false);
+    },
+    [slug],
+  );
+
+  const loadPinnedDoc = useCallback(
+    async (force = false) => {
+      const current = pinRef.current;
+      if (current?.kind !== "document") return;
+      const id = current.documentId;
+      const cached = pinnedDocCacheRef.current.get(id);
+      if (cached && !force) {
+        setPinnedDoc(cached);
+        setPinState("ready");
+        return;
+      }
+      setPinState("loading");
+      try {
+        const doc = await fetchDocument(slug, id);
+        pinnedDocCacheRef.current.set(id, doc);
+        // Ignore a late response if the pin changed meanwhile.
+        if (pinRef.current?.kind === "document" && pinRef.current.documentId === id) {
+          setPinnedDoc(doc);
+          setPinState("ready");
+        }
+      } catch {
+        if (pinRef.current?.kind === "document" && pinRef.current.documentId === id) {
+          setPinState("error");
+        }
+      }
+    },
+    [slug],
+  );
+
+  useEffect(() => {
+    if (pin?.kind === "document") {
+      void loadPinnedDoc();
+    } else {
+      setPinnedDoc(null);
+      setPinState("idle");
+    }
+  }, [pin, loadPinnedDoc]);
+
+  // Drag the split panel's left edge (desktop); width persists via
+  // comfort settings. Arrow keys on the separator do the same.
+  const startSplitDrag = useCallback(
+    (e: React.PointerEvent) => {
+      e.preventDefault();
+      const startX = e.clientX;
+      const startWidth = comfortRef.current.splitWidthPx;
+      const onMove = (event: PointerEvent) => {
+        updateComfort({
+          splitWidthPx: startWidth - (event.clientX - startX),
+        });
+      };
+      const onUp = () => {
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onUp);
+      };
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onUp);
+    },
+    [updateComfort],
+  );
+
   // Warn before leaving with unsaved changes.
   useEffect(() => {
     function onBeforeUnload(e: BeforeUnloadEvent) {
@@ -841,8 +1593,12 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       publish?: boolean;
       unpublish?: boolean;
       manual?: boolean;
+      force?: boolean;
     }): Promise<boolean> => {
       if (loadState !== "ready") return false;
+      // Unresolved autosave conflict: never retry blindly — the
+      // author picks "load server" or "keep mine" (force) first.
+      if (conflictRef.current && !opts?.force) return false;
       const snap = snapshotRef.current;
       if (snap.pageKind === "blank") return false;
       if (snap.pageKind === "document") {
@@ -868,6 +1624,15 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               d.id === savedDoc.id ? { ...savedDoc, body: "" } : d,
             ),
           );
+          // Keep a pinned copy of this document fresh after edits.
+          pinnedDocCacheRef.current.set(savedDoc.id, savedDoc);
+          if (
+            pinRef.current?.kind === "document" &&
+            pinRef.current.documentId === savedDoc.id
+          ) {
+            setPinnedDoc(savedDoc);
+            setPinState("ready");
+          }
           setLastSavedAt(new Date());
           const nowSnap = snapshotRef.current;
           const currentBody = nowSnap.structuredDoc
@@ -937,10 +1702,13 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             unlockCostCoins: snap.settings.unlockCostCoins,
           });
           chapterNumberRef.current = created.number;
+          chapterIdRef.current = created.id;
+          baseUpdatedAtRef.current = created.updatedAt || null;
           setChapterNumber(created.number);
           loadedKeyRef.current = `${slug}/${created.number}`;
           try {
             localStorage.removeItem(backupKeyFor(null));
+            clearDraftBackup(slug, "new");
           } catch {
             // Ignore.
           }
@@ -956,6 +1724,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             authorNote: snap.settings.authorNote,
             wordTarget: snap.settings.wordTarget,
             scheduledAt: snap.settings.scheduledAt,
+            baseUpdatedAt: baseUpdatedAtRef.current ?? undefined,
           });
         } else {
           saved = await patchChapter(slug, currentNumber, {
@@ -969,6 +1738,12 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             authorNote: snap.settings.authorNote,
             wordTarget: snap.settings.wordTarget,
             scheduledAt: snap.settings.scheduledAt,
+            // Optimistic concurrency: stale base -> ChapterConflictError
+            // instead of clobbering a newer edit. Force = author chose
+            // "keep mine" in the conflict banner.
+            baseUpdatedAt: opts?.force
+              ? undefined
+              : (baseUpdatedAtRef.current ?? undefined),
           });
           if (saved.number !== currentNumber) {
             chapterNumberRef.current = saved.number;
@@ -977,11 +1752,19 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             router.replace(`/studio/write/${slug}/${saved.number}`);
           }
         }
+        chapterIdRef.current = saved.id;
+        baseUpdatedAtRef.current = saved.updatedAt || baseUpdatedAtRef.current;
+        if (opts?.force) {
+          conflictRef.current = false;
+          setConflict(null);
+        }
         setChapters((prev) => {
           const rest = prev.filter(
             (c) => c.number !== currentNumber && c.number !== saved.number,
           );
-          return [...rest, saved].sort((a, b) => a.number - b.number);
+          return [...rest, saved].sort(
+            (a, b) => a.sortOrder - b.sortOrder || a.number - b.number,
+          );
         });
         if (wantPublish !== snap.settings.isPublished) {
           setSettings((prev) => ({ ...prev, isPublished: wantPublish }));
@@ -1001,6 +1784,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           setSaveStatus("saved");
           try {
             localStorage.removeItem(backupKeyFor(chapterNumberRef.current));
+            clearDraftBackup(slug, chapterNumberRef.current ?? "new");
           } catch {
             // Ignore.
           }
@@ -1013,6 +1797,20 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         }
         return true;
       } catch (err) {
+        if (err instanceof ChapterConflictError) {
+          conflictRef.current = true;
+          setConflict({ serverUpdatedAt: err.serverUpdatedAt });
+          setSaveStatus("error");
+          setSaveError(
+            s2(
+              "conflictSaveError",
+              "Bab ini berubah di tempat lain. Pilih versi yang dipakai di banner di atas editor.",
+              "This chapter changed elsewhere. Pick which version to keep in the banner above the editor.",
+            ),
+          );
+          writeBackup();
+          return false;
+        }
         setSaveStatus("error");
         setSaveError(
           err instanceof ApiError && err.status === 409
@@ -1023,7 +1821,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         return false;
       }
     },
-    [backupKeyFor, blockPublishForTitle, loadState, router, serializeBody, slug, t, writeBackup],
+    [backupKeyFor, blockPublishForTitle, loadState, router, s2, serializeBody, slug, t, writeBackup],
   );
 
   const saveNow = useCallback(
@@ -1031,6 +1829,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       publish?: boolean;
       unpublish?: boolean;
       manual?: boolean;
+      force?: boolean;
     }): Promise<boolean> => {
       if (saveInFlightRef.current) {
         const ok = await saveInFlightRef.current;
@@ -1048,6 +1847,601 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     [doSave],
   );
   saveNowRef.current = saveNow;
+
+  // Replace the editor with the server's current chapter (conflict
+  // "load server", version restore, find & replace sweep).
+  const reloadCurrentChapter = useCallback(async (): Promise<boolean> => {
+    const num = chapterNumberRef.current;
+    if (num === null) return false;
+    try {
+      const chapter = await fetchStudioChapter(slug, num);
+      chapterIdRef.current = chapter.id;
+      baseUpdatedAtRef.current = chapter.updatedAt || null;
+      const stripped = stripChapterTitlePrefix(chapter.title);
+      setLabel(chapter.chapterLabel || DEFAULT_CHAPTER_LABEL);
+      setNumberInput(String(chapter.number));
+      setTitle(PLACEHOLDER_TITLES.includes(stripped) ? "" : stripped);
+      setSettings({
+        isLocked: chapter.isLocked,
+        unlockCostCoins: chapter.unlockCostCoins,
+        isPublished: chapter.isPublished,
+        scheduledAt: chapter.scheduledAt,
+        authorNote: chapter.authorNote,
+        wordTarget: chapter.wordTarget,
+      });
+      if (editorRef.current) {
+        editorRef.current.innerHTML = bodyToHtml(chapter.body, lang);
+      }
+      historyRef.current.reset(chapter.body);
+      setHistoryState({ canUndo: false, canRedo: false });
+      dirtyRef.current = false;
+      conflictRef.current = false;
+      setConflict(null);
+      setSaveStatus("saved");
+      setSaveError(null);
+      setLastSavedAt(new Date());
+      try {
+        localStorage.removeItem(backupKeyFor(num));
+        clearDraftBackup(slug, num);
+      } catch {
+        // Ignore.
+      }
+      setChapters((prev) =>
+        prev.map((c) => (c.id === chapter.id ? { ...chapter } : c)),
+      );
+      updateStats();
+      return true;
+    } catch {
+      setSaveStatus("error");
+      setSaveError(t.wrSaveError);
+      return false;
+    }
+  }, [backupKeyFor, lang, slug, t, updateStats]);
+
+  const resolveConflictKeepMine = useCallback(async () => {
+    conflictRef.current = false;
+    const ok = await saveNow({ manual: true, force: true });
+    if (!ok) conflictRef.current = true;
+  }, [saveNow]);
+
+  // -------------------------------------------------------------------------
+  // Studio tools wiring
+  // -------------------------------------------------------------------------
+
+  // Micro-helper settings persist per author (device fallback).
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(
+        `novelovia:microHelpers:${userId ?? "device"}`,
+      );
+      if (raw) {
+        const parsed = JSON.parse(raw) as {
+          helpers?: unknown;
+          hints?: boolean;
+          nameSuggest?: boolean;
+        };
+        setMicroSettings(normalizeMicroHelperSettings(parsed.helpers));
+        if (typeof parsed.hints === "boolean") setHintsEnabled(parsed.hints);
+        if (typeof parsed.nameSuggest === "boolean") {
+          setNameSuggestEnabled(parsed.nameSuggest);
+        }
+      }
+    } catch {
+      // Defaults stay.
+    }
+  }, [userId]);
+
+  const persistMicro = useCallback(
+    (next: {
+      helpers: MicroHelperSettings;
+      hints: boolean;
+      nameSuggest: boolean;
+    }) => {
+      try {
+        localStorage.setItem(
+          `novelovia:microHelpers:${userIdRef.current ?? "device"}`,
+          JSON.stringify(next),
+        );
+      } catch {
+        // Session-only settings.
+      }
+    },
+    [],
+  );
+
+  const updateMicroSetting = useCallback(
+    (key: keyof MicroHelperSettings, value: boolean) => {
+      setMicroSettings((prev) => {
+        const next = { ...prev, [key]: value };
+        microSettingsRef.current = next;
+        persistMicro({
+          helpers: next,
+          hints: hintsEnabledRef.current,
+          nameSuggest: nameSuggestEnabledRef.current,
+        });
+        return next;
+      });
+    },
+    [persistMicro],
+  );
+
+  // Scene goal persists per chapter in localStorage.
+  const sceneGoalKey =
+    pageKind === "chapter" && chapterNumber !== null
+      ? `novelovia:sceneGoal:${slug}:${chapterNumber}`
+      : null;
+  useEffect(() => {
+    if (!sceneGoalKey) {
+      setSceneGoal(emptySceneGoal());
+      return;
+    }
+    try {
+      const raw = localStorage.getItem(sceneGoalKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<SceneGoal>;
+        setSceneGoal({
+          goal: typeof parsed.goal === "string" ? parsed.goal : "",
+          conflict: typeof parsed.conflict === "string" ? parsed.conflict : "",
+          hook: typeof parsed.hook === "string" ? parsed.hook : "",
+          checklist: Array.isArray(parsed.checklist)
+            ? parsed.checklist.filter(
+                (item) =>
+                  item &&
+                  typeof item.id === "string" &&
+                  typeof item.label === "string",
+              )
+            : [],
+        });
+        return;
+      }
+    } catch {
+      // Fall through to empty.
+    }
+    setSceneGoal(emptySceneGoal());
+  }, [sceneGoalKey]);
+
+  const updateSceneGoal = useCallback(
+    (next: SceneGoal) => {
+      setSceneGoal(next);
+      if (!sceneGoalKey) return;
+      try {
+        localStorage.setItem(sceneGoalKey, JSON.stringify(next));
+      } catch {
+        // Session-only.
+      }
+    },
+    [sceneGoalKey],
+  );
+
+  // Comments inbox badge (best-effort; owner-only endpoint).
+  useEffect(() => {
+    if (!user) return;
+    fetchAuthorComments({ limit: 100 })
+      .then(({ comments: rows, unreadCount }) => {
+        setInboxComments(rows);
+        setUnreadComments(unreadCount);
+      })
+      .catch(() => undefined);
+  }, [user]);
+
+  const loadVersions = useCallback(async () => {
+    const chapterId = chapterIdRef.current;
+    if (!chapterId) {
+      setVersions([]);
+      setVersionsError(
+        s2(
+          "versionsNeedSave",
+          "Simpan bab ini dulu — riwayat versi muncul setelah bab tersimpan di server.",
+          "Save this chapter first — version history appears once it exists on the server.",
+        ),
+      );
+      return;
+    }
+    setVersionsLoading(true);
+    setVersionsError(null);
+    try {
+      setVersions(await fetchChapterVersions(slug, chapterId));
+    } catch {
+      setVersionsError(
+        s2(
+          "versionsLoadError",
+          "Riwayat versi gagal dimuat (khusus penulis pemilik novel).",
+          "Could not load version history (novel owner only).",
+        ),
+      );
+    } finally {
+      setVersionsLoading(false);
+    }
+  }, [s2, slug]);
+
+  const loadInsights = useCallback(async () => {
+    setInsightsLoading(true);
+    try {
+      const characters = bibleEntriesRef.current.filter(
+        (entry) => entry.kind === "character",
+      );
+      // Last appearance scans chapter bodies; cap the sweep so a huge
+      // novel does not fire hundreds of requests at once.
+      const metas = chapters.slice(-300);
+      const bodies = await Promise.allSettled(
+        metas.map((meta) => fetchStudioChapter(slug, meta.number)),
+      );
+      const chapterBodies = bodies.flatMap((result, i) =>
+        result.status === "fulfilled"
+          ? [
+              {
+                id: metas[i].id,
+                number: metas[i].number,
+                title: metas[i].title,
+                body:
+                  metas[i].number === chapterNumberRef.current
+                    ? serializeBody()
+                    : result.value.body,
+              },
+            ]
+          : [],
+      );
+      let threads: UnresolvedThread[] = [];
+      const structureMeta = documents.find((d) => d.kind === "structure");
+      if (structureMeta) {
+        try {
+          const doc = await fetchDocument(slug, structureMeta.id);
+          const parsed = parseStructuredDoc("structure", doc.body);
+          if (parsed.format === "structure-v1") {
+            threads = unresolvedPlotThreads(parsed.graph);
+          }
+        } catch {
+          threads = [];
+        }
+      }
+      setInsights({
+        lastAppearances: characterLastAppearances(
+          characters.map((entry) => ({ id: entry.id, name: entry.name })),
+          chapterBodies,
+        ),
+        unresolvedThreads: threads,
+      });
+    } finally {
+      setInsightsLoading(false);
+    }
+  }, [chapters, documents, serializeBody, slug]);
+
+  // Suggestion mode (editor/translator/author): save first so anchors
+  // match the server body, then open the stabilo panel overlay.
+  const openSuggestionMode = useCallback(async () => {
+    const chapterId = chapterIdRef.current;
+    if (!chapterId || pageKindRef.current !== "chapter") return;
+    if (dirtyRef.current) {
+      const ok = await saveNow({ manual: true });
+      if (!ok) return;
+    }
+    setSuggestionMode({ chapterId, body: serializeBody() });
+    setSidebarOpen(false);
+  }, [saveNow, serializeBody]);
+
+  // Pending-suggestion badge (best effort; 403 = no access, hide count).
+  useEffect(() => {
+    if (loadState !== "ready" || pageKind !== "chapter" || chapterNumber === null) {
+      setPendingSuggestions(null);
+      return;
+    }
+    const chapterId =
+      chapterIdRef.current ??
+      chapters.find((c) => c.number === chapterNumber)?.id ??
+      null;
+    if (!chapterId) return;
+    let cancelled = false;
+    fetchSuggestions(slug, chapterId)
+      .then(({ counts }) => {
+        if (!cancelled) setPendingSuggestions(counts.pending);
+      })
+      .catch(() => {
+        if (!cancelled) setPendingSuggestions(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [chapterNumber, chapters, loadState, pageKind, slug]);
+
+  const openToolsPanel = useCallback(
+    (panel: RightPanel) => {
+      setRightPanel(panel);
+      setSidebarOpen(false);
+      if (panel === "versions") void loadVersions();
+      if (panel === "insights") void loadInsights();
+      if (panel === "comments") {
+        fetchAuthorComments({ limit: 100 })
+          .then(({ comments: rows, unreadCount }) => {
+            setInboxComments(rows);
+            setUnreadComments(unreadCount);
+          })
+          .catch(() => undefined);
+      }
+    },
+    [loadInsights, loadVersions],
+  );
+
+  const restoreVersion = useCallback(
+    async (versionId: string) => {
+      const chapterId = chapterIdRef.current;
+      if (!chapterId) return;
+      if (dirtyRef.current) {
+        const ok = await saveNow({ manual: true });
+        if (!ok) throw new Error("save_failed");
+      }
+      setRestoringVersionId(versionId);
+      try {
+        await restoreChapterVersion(slug, chapterId, versionId);
+        await reloadCurrentChapter();
+        await loadVersions();
+        setToolsNotice(
+          s2("versionRestored", "Versi dipulihkan.", "Version restored."),
+        );
+      } finally {
+        setRestoringVersionId(null);
+      }
+    },
+    [loadVersions, reloadCurrentChapter, s2, saveNow, slug],
+  );
+
+  const previewVersion = useCallback(
+    async (versionId: string) => {
+      const chapterId = chapterIdRef.current;
+      if (!chapterId) return;
+      try {
+        const version = await fetchChapterVersion(slug, chapterId, versionId);
+        setPreview({
+          body: version.body ?? "",
+          heading: version.title || headingPreview,
+          authorNote: "",
+        });
+      } catch {
+        setVersionsError(
+          s2(
+            "versionPreviewError",
+            "Pratinjau versi gagal dimuat.",
+            "Could not load the version preview.",
+          ),
+        );
+      }
+    },
+    [headingPreview, s2, slug],
+  );
+
+  // Find & replace runs server-side, case-sensitive, whole novel.
+  const searchFindReplace = useCallback(
+    async (query: string) => {
+      if (!query) {
+        setFrCounts({});
+        return;
+      }
+      try {
+        const result = await findReplaceInNovel(slug, {
+          find: query,
+          replace: "",
+          dryRun: true,
+        });
+        setFrCounts(
+          Object.fromEntries(
+            result.chapters.map((row) => [row.chapterId, row.matches]),
+          ),
+        );
+      } catch {
+        setFrCounts({});
+      }
+    },
+    [slug],
+  );
+
+  const applyFindReplace = useCallback(
+    async (query: string, replacement: string) => {
+      setFrBusy(true);
+      try {
+        if (dirtyRef.current) {
+          const ok = await saveNow({ manual: true });
+          if (!ok) throw new Error("save_failed");
+        }
+        const result = await findReplaceInNovel(slug, {
+          find: query,
+          replace: replacement,
+          dryRun: false,
+        });
+        setFrCounts(
+          Object.fromEntries(
+            result.chapters.map((row) => [row.chapterId, row.matches]),
+          ),
+        );
+        const fresh = await fetchStudioChapters(slug).catch(() => null);
+        if (fresh) setChapters(fresh);
+        // The open chapter may have been rewritten by the sweep.
+        await reloadCurrentChapter();
+        setToolsNotice(
+          s2(
+            "findReplaceApplied",
+            "{count} kemunculan diganti di seluruh novel.",
+            "{count} occurrences replaced across the novel.",
+            { count: result.totalMatches },
+          ),
+        );
+      } finally {
+        setFrBusy(false);
+      }
+    },
+    [reloadCurrentChapter, s2, saveNow, slug],
+  );
+
+  const insertGeneratedCharacter = useCallback(
+    async (name: GeneratedName) => {
+      try {
+        const saved = await createBibleEntry(slug, {
+          kind: "character",
+          name: name.full,
+          summary: "",
+          details: "",
+        });
+        setBibleEntries((prev) =>
+          [...prev, saved].sort((a, b) => a.name.localeCompare(b.name)),
+        );
+        setToolsNotice(
+          s2(
+            "nameInserted",
+            "{name} sekarang jadi Tokoh — panggil dengan @ di teks.",
+            "{name} is now a character — mention them with @ in the text.",
+            { name: saved.name },
+          ),
+        );
+      } catch {
+        setToolsNotice(
+          s2(
+            "nameInsertError",
+            "Gagal menyimpan Tokoh. Coba lagi.",
+            "Could not save the character. Try again.",
+          ),
+        );
+      }
+    },
+    [s2, slug],
+  );
+
+  const applyChapterOrder = useCallback(
+    async (ordered: StudioChapterMeta[]) => {
+      const previous = chapters;
+      const renumbered = ordered.map((chapter, i) => ({
+        ...chapter,
+        sortOrder: i + 1,
+      }));
+      setChapters(renumbered);
+      try {
+        await reorderChapters(
+          slug,
+          renumbered.map((chapter) => chapter.id),
+        );
+        setToolsNotice(
+          s2("reorderDone", "Urutan bab disimpan.", "Chapter order saved."),
+        );
+      } catch {
+        setChapters(previous);
+        setToolsNotice(
+          s2(
+            "reorderError",
+            "Urutan gagal disimpan (khusus penulis pemilik novel).",
+            "Could not save the order (novel owner only).",
+          ),
+        );
+      }
+    },
+    [chapters, s2, slug],
+  );
+
+  const moveChapterInList = useCallback(
+    (chapterId: string, direction: -1 | 1) => {
+      const index = chapters.findIndex((c) => c.id === chapterId);
+      const target = index + direction;
+      if (index < 0 || target < 0 || target >= chapters.length) return;
+      const ordered = [...chapters];
+      const [moved] = ordered.splice(index, 1);
+      ordered.splice(target, 0, moved);
+      void applyChapterOrder(ordered);
+    },
+    [applyChapterOrder, chapters],
+  );
+
+  const runBulkAction = useCallback(
+    async (action: ChapterBulkAction) => {
+      if (bulkSelected.length === 0 || bulkBusy) return;
+      if (action === "schedule") {
+        if (!bulkSchedule || new Date(bulkSchedule).getTime() <= Date.now()) {
+          setToolsNotice(
+            s2(
+              "bulkScheduleFuture",
+              "Pilih waktu jadwal di masa depan dulu.",
+              "Pick a future schedule time first.",
+            ),
+          );
+          return;
+        }
+      }
+      setBulkBusy(true);
+      try {
+        if (dirtyRef.current) {
+          const ok = await saveNow({ manual: true });
+          if (!ok) return;
+        }
+        await bulkChapterAction(slug, {
+          ids: bulkSelected,
+          action,
+          scheduledAt:
+            action === "schedule"
+              ? new Date(bulkSchedule).toISOString()
+              : undefined,
+        });
+        const fresh = await fetchStudioChapters(slug).catch(() => null);
+        if (fresh) {
+          setChapters(fresh);
+          const current = fresh.find(
+            (c) => c.number === chapterNumberRef.current,
+          );
+          if (current && bulkSelected.includes(current.id)) {
+            setSettings((prev) => ({
+              ...prev,
+              isPublished: current.isPublished,
+              scheduledAt: current.scheduledAt,
+            }));
+            baseUpdatedAtRef.current = current.updatedAt || baseUpdatedAtRef.current;
+          }
+        }
+        setToolsNotice(
+          s2(
+            "bulkDone",
+            "{count} bab diperbarui.",
+            "{count} chapters updated.",
+            { count: bulkSelected.length },
+          ),
+        );
+        setBulkSelected([]);
+        setBulkMode(false);
+      } catch {
+        setToolsNotice(
+          s2(
+            "bulkError",
+            "Aksi massal gagal (khusus penulis pemilik novel; bab terkunci butuh harga 1–1000 koin).",
+            "Bulk action failed (novel owner only; locked chapters need a 1–1000 coin price).",
+          ),
+        );
+      } finally {
+        setBulkBusy(false);
+      }
+    },
+    [bulkBusy, bulkSchedule, bulkSelected, s2, saveNow, slug],
+  );
+
+  const stockpile = chapterStockpile(
+    chapters.map((chapter) => ({
+      scheduledAt: chapter.scheduledAt,
+      isPublished:
+        chapter.isPublished &&
+        !(
+          chapter.scheduledAt &&
+          new Date(chapter.scheduledAt).getTime() > Date.now()
+        ),
+    })),
+  );
+
+  const toInboxItem = (comment: AuthorInboxComment): StudioInboxComment => ({
+    id: comment.id,
+    authorName: comment.author.displayName,
+    body: comment.body,
+    createdAt: comment.createdAt,
+    isRead: comment.isRead,
+    novelTitle: comment.novelTitle || undefined,
+    chapterLabel:
+      comment.chapterNumber !== null
+        ? `${comment.chapterLabel} ${comment.chapterNumber}`
+        : undefined,
+    chapterTitle: comment.chapterTitle || undefined,
+    replyCount: comment.replyCount,
+  });
+
 
   const publishToggle = useCallback(async () => {
     if (pageKindRef.current !== "chapter") return;
@@ -1134,6 +2528,22 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   const goToChapter = useCallback(
     (target: number | "new") => goToPage(target),
     [goToPage],
+  );
+
+  // Quick-jump novel switch: save first, like goToPage (the top-bar
+  // select does not, but jumping by keyboard should not lose work).
+  const goToNovel = useCallback(
+    async (novel: StudioNovel) => {
+      if (novel.slug === slug) return;
+      if (dirtyRef.current) {
+        const ok = await saveNow({ manual: true });
+        if (!ok) return;
+      }
+      router.push(
+        `/studio/write/${novel.slug}/${novel.latestChapterNumber ?? "new"}`,
+      );
+    },
+    [router, saveNow, slug],
   );
 
   // "+ Tambah": immediately a new blank page; the popup asks what it
@@ -1433,6 +2843,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       editorRef.current.innerHTML = bodyToHtml(restoreBackup.body, lang);
     }
     setRestoreBackup(null);
+    setDraftDecision(null);
     updateStats();
     markDirty();
   }, [displayNumber, markDirty, restoreBackup, updateStats]);
@@ -1440,11 +2851,13 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   const discardRestore = useCallback(() => {
     try {
       localStorage.removeItem(backupKeyFor(chapterNumberRef.current));
+      clearDraftBackup(slug, chapterNumberRef.current ?? "new");
     } catch {
       // Ignore.
     }
     setRestoreBackup(null);
-  }, [backupKeyFor]);
+    setDraftDecision(null);
+  }, [backupKeyFor, slug]);
 
   // -------------------------------------------------------------------------
   // Editor DOM helpers
@@ -1518,6 +2931,129 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     editorRef.current?.focus();
   }, []);
 
+  // Resume exactly where the author left: caret (block + offset) and
+  // scroll, per author + novel + page (lib/resumePosition.ts). Saved
+  // throttled on selection/scroll, flushed on pagehide; restored
+  // once per page after load. Structured docs keep scroll only.
+  const resumePageKey = useCallback((): string | null => {
+    if (pageKindRef.current === "chapter" && chapterNumberRef.current !== null) {
+      return String(chapterNumberRef.current);
+    }
+    if (pageKindRef.current === "document" && documentIdRef.current) {
+      return `doc-${documentIdRef.current}`;
+    }
+    return null;
+  }, []);
+
+  const saveResumeNow = useCallback(() => {
+    const pageKey = resumePageKey();
+    if (!pageKey) return;
+    const key = resumeStorageKey(userIdRef.current, slug, pageKey);
+    const editor = editorRef.current;
+    const block = editor ? currentBlock() : null;
+    let blockIndex = 0;
+    let caretOffset = 0;
+    let hasCaret = false;
+    if (editor && block) {
+      blockIndex = Math.max(0, Array.from(editor.children).indexOf(block));
+      caretOffset = caretOffsetInBlock(block);
+      hasCaret = true;
+    } else if (lastResumeRef.current?.key === key) {
+      // Scroll-only save (title focused, structured doc): keep the
+      // last known caret instead of resetting it to the top.
+      ({ blockIndex, caretOffset, hasCaret } = lastResumeRef.current.position);
+    }
+    const position: ResumePosition = {
+      blockIndex,
+      caretOffset,
+      scrollTop: scrollRef.current?.scrollTop ?? 0,
+      hasCaret,
+      updatedAt: Date.now(),
+    };
+    if (
+      lastResumeRef.current?.key === key &&
+      sameResumePosition(lastResumeRef.current.position, position)
+    ) {
+      return;
+    }
+    lastResumeRef.current = { key, position };
+    try {
+      localStorage.setItem(key, serializeResumePosition(position));
+    } catch {
+      // Storage unavailable: resume just won't persist.
+    }
+  }, [caretOffsetInBlock, currentBlock, resumePageKey, slug]);
+
+  const scheduleResumeSave = useCallback(() => {
+    if (resumeTimerRef.current) return;
+    resumeTimerRef.current = window.setTimeout(() => {
+      resumeTimerRef.current = null;
+      saveResumeNow();
+    }, 350);
+  }, [saveResumeNow]);
+
+  useEffect(() => {
+    const flush = () => saveResumeNow();
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") saveResumeNow();
+    };
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", onVisibility);
+      if (resumeTimerRef.current) window.clearTimeout(resumeTimerRef.current);
+      saveResumeNow();
+    };
+  }, [saveResumeNow]);
+
+  useEffect(() => {
+    if (loadState !== "ready") return;
+    const pageKey =
+      pageKind === "chapter" && chapterNumber !== null
+        ? String(chapterNumber)
+        : pageKind === "document" && documentId
+          ? `doc-${documentId}`
+          : null;
+    if (!pageKey) return;
+    const key = resumeStorageKey(userId, slug, pageKey);
+    if (resumedKeyRef.current === key) return;
+    resumedKeyRef.current = key;
+    let position: ResumePosition | null = null;
+    try {
+      position = parseResumePosition(localStorage.getItem(key));
+    } catch {
+      position = null;
+    }
+    if (!position) return;
+    lastResumeRef.current = { key, position };
+    const saved = position;
+    const raf = requestAnimationFrame(() => {
+      const scroller = scrollRef.current;
+      if (scroller) scroller.scrollTop = saved.scrollTop;
+      const editor = editorRef.current;
+      if (saved.hasCaret && editor && editor.children.length > 0) {
+        const clamped = clampResumePosition(
+          saved,
+          editor.children.length,
+          (i) => (editor.children[i]?.textContent ?? "").length,
+        );
+        if (clamped) {
+          const block = editor.children[clamped.blockIndex] as HTMLElement;
+          activeBlockRef.current = clamped.blockIndex;
+          setActiveBlockIndex(clamped.blockIndex);
+          placeCaret(block, clamped.caretOffset);
+          // Touch devices: caret is placed but don't pop the
+          // keyboard open just for opening the chapter.
+          if (!window.matchMedia("(pointer: fine)").matches) editor.blur();
+          // Focusing must not steal the restored scroll position.
+          if (scroller) scroller.scrollTop = saved.scrollTop;
+        }
+      }
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [chapterNumber, documentId, loadState, pageKind, placeCaret, slug, userId]);
+
   // Bring the caret back into the editor before any toolbar command.
   // Block commands used to silently no-op when the selection was
   // outside the editor (title field focused, editor never focused,
@@ -1580,6 +3116,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               : "p";
       const next = document.createElement(tag);
       next.dataset.kind = kind;
+      if (kind !== "divider" && block.dataset.align) {
+        next.dataset.align = block.dataset.align;
+      }
       if (kind === "divider") {
         next.className = "nv-divider";
         next.contentEditable = "false";
@@ -1625,6 +3164,40 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     },
     [caretOffsetInBlock, convertBlock, ensureBlock, markDirty, placeCaret, restoreSelection],
   );
+
+  // ONE cycling alignment icon (Maulana, 2026-12-13): click cycles
+  // kiri → tengah → kanan → rata kanan-kiri → kiri on the selected
+  // paragraph(s) and especially text-box content; the override is
+  // stored per paragraph (marker prefix) / per box (payload "a")
+  // by the serializer. Default prose stays justified.
+  const cycleAlign = useCallback(() => {
+    const editor = editorRef.current;
+    if (!editor || !restoreSelection()) return;
+    const sel = window.getSelection();
+    const range = sel?.rangeCount ? sel.getRangeAt(0) : null;
+    const selected = range
+      ? Array.from(editor.children).filter(
+          (child): child is HTMLElement =>
+            child instanceof HTMLElement &&
+            child.dataset.kind !== "divider" &&
+            range.intersectsNode(child),
+        )
+      : [];
+    const fallback = ensureBlock();
+    const targets = selected.length > 0 ? selected : fallback ? [fallback] : [];
+    const first = targets.find((b) => b.dataset.kind !== "divider");
+    if (!first) return;
+    const current: TextAlign = isTextAlign(first.dataset.align)
+      ? first.dataset.align
+      : defaultAlignForKind(first.dataset.kind ?? "paragraph");
+    const next = nextAlign(current);
+    for (const block of targets) {
+      if (block.dataset.kind === "divider") continue;
+      block.dataset.align = next;
+    }
+    setMarks((prev) => ({ ...prev, align: next }));
+    markDirty();
+  }, [ensureBlock, markDirty, restoreSelection]);
 
   const insertDivider = useCallback(() => {
     const block = ensureBlock();
@@ -1776,6 +3349,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   const commandLabel = useCallback(
     (cmd: SymbolCommand): string => {
       if (cmd.labelKey.startsWith("tag:")) return cmd.labelKey.slice(4);
+      if (cmd.labelKey.startsWith("lit:")) return cmd.labelKey.slice(4);
       const value = (t as unknown as Record<string, string>)[cmd.labelKey];
       const base = value ?? cmd.aliases[0];
       // Tokoh/Kata creation commands read clearer with their home named.
@@ -1787,12 +3361,95 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     [t],
   );
 
+  const extraSlashCommands = useMemo((): SymbolCommand[] => {
+    const id = lang === "id";
+    const lit = (labelId: string, labelEn: string) =>
+      `lit:${id ? labelId : labelEn}`;
+    const templates: SymbolCommand[] = quickTemplatesFor(lang).map(
+      (template) => ({
+        id: `template:${template.id}`,
+        aliases: [
+          template.id.replace(/-(id|en)$/, ""),
+          template.category,
+          "template",
+          "cepat",
+        ],
+        labelKey: `lit:${template.label[lang]}`,
+        group: "insert" as const,
+        descKey: lit("Template cepat", "Quick template"),
+      }),
+    );
+    return [
+      {
+        id: "boxStatus",
+        aliases: ["status", "stat", "level", "hp"],
+        labelKey: lit("Kotak Status (stat tokoh)", "Status Box (character stats)"),
+        group: "box",
+        descKey: lit(
+          "Kartu HP/MP/STR gaya LitRPG dengan bar",
+          "LitRPG HP/MP/STR card with bars",
+        ),
+      },
+      {
+        id: "synonym",
+        aliases: ["sinonim", "synonym", "tesaurus", "thesaurus"],
+        labelKey: lit("Sinonim kata terpilih", "Synonym for selected word"),
+        group: "insert",
+      },
+      {
+        id: "versions",
+        aliases: ["riwayat", "versi", "history", "versions"],
+        labelKey: lit("Riwayat Versi", "Version History"),
+        group: "chapter",
+      },
+      {
+        id: "findReplace",
+        aliases: ["cari-ganti", "find-replace", "ganti", "replace"],
+        labelKey: lit("Cari & Ganti (seluruh novel)", "Find & Replace (whole novel)"),
+        group: "chapter",
+      },
+      {
+        id: "names",
+        aliases: ["nama", "generator-nama", "name-generator"],
+        labelKey: lit("Generator Nama Tokoh", "Character Name Generator"),
+        group: "bible",
+      },
+      {
+        id: "sprint",
+        aliases: ["sprint", "timer", "menulis-cepat"],
+        labelKey: lit("Sprint Menulis", "Writing Sprint"),
+        group: "app",
+      },
+      {
+        id: "sceneGoal",
+        aliases: ["tujuan-adegan", "scene-goal", "adegan"],
+        labelKey: lit("Tujuan Adegan", "Scene Goal"),
+        group: "chapter",
+      },
+      {
+        id: "insights",
+        aliases: ["wawasan", "insights", "stok-bab"],
+        labelKey: lit("Wawasan Penulis", "Author Insights"),
+        group: "app",
+      },
+      {
+        id: "commentsPanel",
+        aliases: ["komentar", "comments", "inbox"],
+        labelKey: lit("Komentar Pembaca", "Reader Comments"),
+        group: "app",
+      },
+      ...templates,
+    ];
+  }, [lang]);
+
   const menuCommands = useMemo((): SymbolCommand[] => {
     if (!menu || menu.kind === "mention") return [];
-    if (menu.kind === "slash") return filterCommands(SLASH_COMMANDS, menu.query);
+    if (menu.kind === "slash") {
+      return filterCommands([...SLASH_COMMANDS, ...extraSlashCommands], menu.query);
+    }
     if (menu.kind === "format") return filterCommands(FORMAT_COMMANDS, menu.query);
     return filterCommands(tildeCommands(dialogueTags(lang)), menu.query);
-  }, [lang, menu]);
+  }, [extraSlashCommands, lang, menu]);
 
   const mentionOptions = useMemo((): ({ type: "entry"; entry: BibleEntry } | { type: "create"; name: string; kind: BibleKind })[] => {
     if (!menu || menu.kind !== "mention") return [];
@@ -1817,6 +3474,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   const commandDesc = useCallback(
     (cmd: SymbolCommand): string | null => {
       if (!cmd.descKey) return null;
+      if (cmd.descKey.startsWith("lit:")) return cmd.descKey.slice(4);
       return (t as unknown as Record<string, string>)[cmd.descKey] ?? null;
     },
     [t],
@@ -2055,7 +3713,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         box.after(p);
       }
       const first = box.querySelector<HTMLElement>(
-        ".nv-box-name, .nv-box-title",
+        ".nv-status-name, .nv-box-name, .nv-box-title",
       );
       if (first) {
         editorRef.current?.focus();
@@ -2087,7 +3745,12 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     (box: HTMLElement, afterRow?: HTMLElement | null) => {
       const labels = TEXT_BOX_LABELS[lang];
       const holder = document.createElement("div");
-      if (box.dataset.kind === "chat") {
+      if (box.dataset.kind === "status") {
+        holder.innerHTML = statusRowHtml(
+          { label: "", value: 0, max: null },
+          labels,
+        );
+      } else if (box.dataset.kind === "chat") {
         const rows = box.querySelectorAll<HTMLElement>(".nv-chat-row");
         const prev = afterRow ?? rows[rows.length - 1] ?? null;
         const side = prev?.dataset.side === "right" ? "left" : "right";
@@ -2105,7 +3768,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       else if (addButton) addButton.before(row);
       else box.appendChild(row);
       focusBoxField(
-        row.querySelector<HTMLElement>(".nv-box-name, .nv-box-line"),
+        row.querySelector<HTMLElement>(
+          ".nv-status-label, .nv-box-name, .nv-box-line",
+        ),
       );
       markDirty();
     },
@@ -2122,18 +3787,24 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         addBoxRow(box);
         return true;
       }
-      const row = button.closest<HTMLElement>(".nv-chat-row, .nv-box-line-row");
+      const row = button.closest<HTMLElement>(
+        ".nv-chat-row, .nv-box-line-row, .nv-status-row",
+      );
       if (action === "side" && row) {
         row.dataset.side = row.dataset.side === "right" ? "left" : "right";
         markDirty();
         return true;
       }
       if (action === "remove-row" && row) {
-        const rows = box.querySelectorAll(".nv-chat-row, .nv-box-line-row");
+        const rows = box.querySelectorAll(
+          ".nv-chat-row, .nv-box-line-row, .nv-status-row",
+        );
         if (rows.length <= 1) {
           // Last row: clear it instead of leaving a broken box.
           row
-            .querySelectorAll<HTMLElement>(".nv-box-name, .nv-chat-bubble, .nv-box-line")
+            .querySelectorAll<HTMLElement>(
+              ".nv-box-name, .nv-chat-bubble, .nv-box-line, .nv-status-label, .nv-status-value",
+            )
             .forEach((field) => {
               field.innerHTML = "<br>";
             });
@@ -2142,7 +3813,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           row.remove();
           if (prev instanceof HTMLElement) {
             focusBoxField(
-              prev.querySelector<HTMLElement>(".nv-chat-bubble, .nv-box-line"),
+              prev.querySelector<HTMLElement>(
+                ".nv-chat-bubble, .nv-box-line, .nv-status-label",
+              ),
             );
           }
         }
@@ -2165,6 +3838,23 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         ? sel.anchorNode
         : sel?.anchorNode?.parentElement;
     if (!anchor) return false;
+    if (anchor.closest(".nv-status-name") || anchor.closest(".nv-status-level")) {
+      focusBoxField(block.querySelector<HTMLElement>(".nv-status-title"));
+      return true;
+    }
+    if (anchor.closest(".nv-status-title")) {
+      focusBoxField(block.querySelector<HTMLElement>(".nv-status-label"));
+      return true;
+    }
+    const statusRow = anchor.closest<HTMLElement>(".nv-status-row");
+    if (statusRow) {
+      if (anchor.closest(".nv-status-label")) {
+        focusBoxField(statusRow.querySelector<HTMLElement>(".nv-status-value"));
+      } else {
+        addBoxRow(block, statusRow);
+      }
+      return true;
+    }
     if (anchor.closest(".nv-box-title")) {
       focusBoxField(block.querySelector<HTMLElement>(".nv-box-line"));
       return true;
@@ -2181,6 +3871,127 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     }
     return false;
   }, [addBoxRow, currentBlock, focusBoxField]);
+
+  // Quick templates (lib/microHelpers.ts) from the / menu: inline
+  // ones type at the caret; multi-line ones become blocks.
+  const insertQuickTemplate = useCallback(
+    (template: QuickTemplate) => {
+      if (!template.insertText.includes("\n")) {
+        insertTextAtCaret(
+          template.insertText,
+          template.insertText.length - template.caretOffset,
+        );
+        return;
+      }
+      const block = ensureBlock();
+      if (!block) return;
+      const lines = template.insertText
+        .split("\n")
+        .filter((line) => line.trim().length > 0);
+      const holder = document.createElement("div");
+      holder.innerHTML = lines.map((line) => blockToHtml(line, lang)).join("");
+      const blocks = Array.from(holder.children) as HTMLElement[];
+      if (blocks.length === 0) return;
+      let anchor: HTMLElement;
+      if (
+        block.dataset.kind === "paragraph" &&
+        (block.textContent ?? "").trim().length === 0
+      ) {
+        block.replaceWith(blocks[0]);
+        anchor = blocks[0];
+        for (const next of blocks.slice(1)) {
+          anchor.after(next);
+          anchor = next;
+        }
+      } else {
+        anchor = block;
+        for (const next of blocks) {
+          anchor.after(next);
+          anchor = next;
+        }
+      }
+      const trailing = template.insertText.endsWith("\n");
+      if (trailing || anchor.dataset.kind === "divider") {
+        const next = document.createElement("p");
+        next.dataset.kind = "paragraph";
+        next.innerHTML = "<br>";
+        anchor.after(next);
+        placeCaret(next, 0);
+      } else {
+        placeCaret(anchor, (anchor.textContent ?? "").length);
+      }
+      markDirty();
+    },
+    [ensureBlock, insertTextAtCaret, lang, markDirty, placeCaret],
+  );
+
+  // Synonym popup for the selected word (or the word before the
+  // caret when invoked from the / menu).
+  const openSynonyms = useCallback((): boolean => {
+    const editor = editorRef.current;
+    const sel = window.getSelection();
+    if (!editor || !sel?.rangeCount || !sel.anchorNode) return false;
+    if (!editor.contains(sel.anchorNode)) return false;
+    let node: Text | null = null;
+    let start = 0;
+    let end = 0;
+    if (!sel.isCollapsed && sel.anchorNode.nodeType === 3) {
+      const range = sel.getRangeAt(0);
+      if (range.startContainer === range.endContainer) {
+        node = range.startContainer as Text;
+        start = range.startOffset;
+        end = range.endOffset;
+      }
+    }
+    if (!node && sel.anchorNode.nodeType === 3) {
+      node = sel.anchorNode as Text;
+      const text = node.textContent ?? "";
+      start = sel.anchorOffset;
+      while (start > 0 && /[\p{L}'’-]/u.test(text[start - 1])) start--;
+      end = sel.anchorOffset;
+      while (end < text.length && /[\p{L}'’-]/u.test(text[end])) end++;
+    }
+    if (!node || end <= start) return false;
+    const word = (node.textContent ?? "").slice(start, end);
+    const result = lookupSynonyms(word, lang);
+    if (!result || result.synonyms.length === 0) return false;
+    const range = document.createRange();
+    range.setStart(node, start);
+    range.setEnd(node, end);
+    const rect = range.getBoundingClientRect();
+    setSynonymPopup({
+      word,
+      synonyms: result.synonyms.slice(0, 8),
+      node,
+      start,
+      end,
+      x: Math.max(8, Math.min(rect.left, window.innerWidth - 328)),
+      y: Math.min(rect.bottom + 8, window.innerHeight - 220),
+    });
+    return true;
+  }, [lang]);
+
+  const applySynonym = useCallback(
+    (synonym: string) => {
+      if (!synonymPopup || !synonymPopup.node.isConnected) return;
+      const { node, start, end, word } = synonymPopup;
+      const capitalized =
+        word.charAt(0) === word.charAt(0).toUpperCase() &&
+        word.charAt(0) !== word.charAt(0).toLowerCase()
+          ? synonym.charAt(0).toUpperCase() + synonym.slice(1)
+          : synonym;
+      const range = document.createRange();
+      range.setStart(node, Math.min(start, node.length));
+      range.setEnd(node, Math.min(end, node.length));
+      const sel = window.getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(range);
+      document.execCommand("insertText", false, capitalized);
+      setSynonymPopup(null);
+      markDirty();
+    },
+    [markDirty, synonymPopup],
+  );
 
   const executeCommand = useCallback(
     (command: SymbolCommand) => {
@@ -2265,6 +4076,50 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         case "boxNote":
           insertTextBox("note");
           break;
+        case "boxStatus":
+          insertTextBox("status");
+          break;
+        case "synonym":
+          if (!openSynonyms()) {
+            setToolsNotice(
+              s2(
+                "synonymNone",
+                "Pilih satu kata dulu — sinonimnya belum ada di tesaurus mini.",
+                "Select one word first — no synonyms in the mini thesaurus for it.",
+              ),
+            );
+          }
+          break;
+        case "versions":
+          openToolsPanel("versions");
+          break;
+        case "findReplace":
+          openToolsPanel("findReplace");
+          break;
+        case "names":
+          openToolsPanel("names");
+          break;
+        case "sprint":
+          openToolsPanel("sprint");
+          break;
+        case "sceneGoal":
+          openToolsPanel("scene");
+          break;
+        case "insights":
+          openToolsPanel("insights");
+          break;
+        case "commentsPanel":
+          openToolsPanel("comments");
+          break;
+        default: {
+          if (command.id.startsWith("template:")) {
+            const template = quickTemplatesFor(lang).find(
+              (entry) => entry.id === command.id.slice("template:".length),
+            );
+            if (template) insertQuickTemplate(template);
+          }
+          break;
+        }
         case "character":
           openBibleForm({ kind: "character" });
           break;
@@ -2338,10 +4193,15 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       insertOrnament,
       insertTextAtCaret,
       markDirty,
+      insertQuickTemplate,
+      lang,
       menu,
       moveBlock,
       openBibleForm,
+      openSynonyms,
+      openToolsPanel,
       removeMenuText,
+      s2,
       saveNow,
       savePrefs,
       setBlockKind,
@@ -2898,12 +4758,132 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     }
   }, []);
 
+  // Writing micro-helpers (lib/microHelpers.ts): autocorrect-style
+  // transforms on space/punctuation, inside the current text node
+  // only so markup and bible tokens are never rewritten. The
+  // pre-transform body is pushed to history first, so one undo
+  // reverts just the transform.
+  const applyMicroAtCaret = useCallback((typed: string) => {
+    if (!/^[ .,!?;:%]$/.test(typed)) return;
+    const sel = window.getSelection();
+    if (!sel?.isCollapsed || !sel.anchorNode || sel.anchorNode.nodeType !== 3) {
+      return;
+    }
+    const node = sel.anchorNode as Text;
+    const block = currentBlock();
+    if (!block || block.classList.contains("nv-box")) return;
+    const text = node.textContent ?? "";
+    const caret = sel.anchorOffset;
+    // The dialogue comma trigger (" ," after a word) must keep its
+    // space or detectDialogueContext never sees it.
+    if (typed === "," && /(^|\s),$/.test(text.slice(0, caret))) return;
+    const fixed = applyMicroHelpers(text, caret, microSettingsRef.current);
+    if (!fixed || fixed.text === text) return;
+    historyRef.current.push(serializeBody());
+    node.textContent = fixed.text;
+    const range = document.createRange();
+    range.setStart(node, Math.min(fixed.caret, node.length));
+    range.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(range);
+    setHistoryState({
+      canUndo: historyRef.current.canUndo(),
+      canRedo: historyRef.current.canRedo(),
+    });
+  }, [currentBlock, serializeBody]);
+
+  // Character-name autocomplete: typing a Tokoh prefix offers to
+  // link it as a bible token (Tab/click accepts, Esc dismisses).
+  const detectNameSuggest = useCallback(() => {
+    if (!nameSuggestEnabledRef.current) {
+      setNameSuggest(null);
+      return;
+    }
+    const editor = editorRef.current;
+    const sel = window.getSelection();
+    if (!editor || !sel?.isCollapsed || !sel.anchorNode || sel.anchorNode.nodeType !== 3) {
+      setNameSuggest(null);
+      return;
+    }
+    const node = sel.anchorNode as Text;
+    if (!editor.contains(node)) {
+      setNameSuggest(null);
+      return;
+    }
+    const block = currentBlock();
+    if (!block || block.classList.contains("nv-box")) {
+      setNameSuggest(null);
+      return;
+    }
+    const text = node.textContent ?? "";
+    const caret = sel.anchorOffset;
+    const characters = bibleEntriesRef.current.filter(
+      (entry) => entry.kind === "character",
+    );
+    const suggestions = suggestCharacterNamesAtCaret(
+      text,
+      caret,
+      characters.map((entry) => ({ id: entry.id, name: entry.name })),
+    ).filter((suggestion) => !suggestion.exactMatch);
+    if (suggestions.length === 0) {
+      setNameSuggest(null);
+      return;
+    }
+    const prefix = suggestions[0].matchedPrefix;
+    if (nameSuggestDismissedRef.current === `${prefix}@${caret}`) {
+      setNameSuggest(null);
+      return;
+    }
+    const range = document.createRange();
+    range.setStart(node, caret);
+    range.collapse(true);
+    let rect = range.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0 && node.parentElement) {
+      rect = node.parentElement.getBoundingClientRect();
+    }
+    setNameSuggest((prev) => ({
+      suggestions,
+      index:
+        prev && prev.node === node && prev.end === caret
+          ? Math.min(prev.index, suggestions.length - 1)
+          : 0,
+      node,
+      start: caret - prefix.length,
+      end: caret,
+      x: Math.max(8, Math.min(rect.left, window.innerWidth - 288)),
+      y:
+        rect.bottom + 6 > window.innerHeight - 260
+          ? Math.max(8, rect.top - 250)
+          : rect.bottom + 6,
+    }));
+  }, [currentBlock]);
+
+  const acceptNameSuggest = useCallback(
+    (suggestion: CharacterSuggestion) => {
+      if (!nameSuggest || !nameSuggest.node.isConnected) return;
+      const entry = bibleEntriesRef.current.find(
+        (candidate) => candidate.id === suggestion.id,
+      );
+      const { node, start, end } = nameSuggest;
+      setNameSuggest(null);
+      if (!entry) return;
+      const range = document.createRange();
+      range.setStart(node, Math.min(start, node.length));
+      range.setEnd(node, Math.min(end, node.length));
+      insertTokenAtRange(range, entry);
+    },
+    [insertTokenAtRange, nameSuggest],
+  );
+
   const onEditorInput = useCallback(
     (e: FormEvent<HTMLDivElement>) => {
       const native = e.nativeEvent as InputEvent;
       if (native.inputType === "insertText") {
         applySmartQuotes(native.data);
         applyInlineAutoformat();
+        if (native.data && native.data.length === 1) {
+          applyMicroAtCaret(native.data);
+        }
         // Block autoformat after space — desktop keydown handles it
         // before the space lands; mobile keyboards only reach here.
         if (native.data === " ") {
@@ -2931,6 +4911,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       }
       detectMenu();
       detectDialogue();
+      detectNameSuggest();
       // Typing new text resumes centering after a review pause.
       if (
         native.inputType === "insertText" ||
@@ -2945,6 +4926,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     },
     [
       applyInlineAutoformat,
+      applyMicroAtCaret,
       applySmartQuotes,
       caretOffsetInBlock,
       centerCaretLine,
@@ -2952,6 +4934,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       currentBlock,
       detectDialogue,
       detectMenu,
+      detectNameSuggest,
       insertDivider,
       markDirty,
       placeCaret,
@@ -2961,6 +4944,41 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
 
   const onEditorKeyDown = useCallback(
     (e: ReactKeyboardEvent<HTMLDivElement>) => {
+      // Character-name autocomplete: Tab accepts, arrows pick, Esc
+      // dismisses (Enter stays a paragraph break).
+      if (nameSuggest && !menu && !dialogueMenu) {
+        if (e.key === "Tab") {
+          e.preventDefault();
+          acceptNameSuggest(
+            nameSuggest.suggestions[
+              Math.min(nameSuggest.index, nameSuggest.suggestions.length - 1)
+            ],
+          );
+          return;
+        }
+        if (e.key === "Escape") {
+          e.preventDefault();
+          nameSuggestDismissedRef.current = `${nameSuggest.suggestions[0]?.matchedPrefix ?? ""}@${nameSuggest.end}`;
+          setNameSuggest(null);
+          return;
+        }
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault();
+          setNameSuggest((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  index:
+                    (prev.index +
+                      (e.key === "ArrowDown" ? 1 : -1) +
+                      prev.suggestions.length) %
+                    prev.suggestions.length,
+                }
+              : prev,
+          );
+          return;
+        }
+      }
       // Menu navigation wins over everything else.
       if (menu) {
         const optionsCount =
@@ -3174,7 +5192,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       mentionOptions,
       menu,
       moveBlock,
+      acceptNameSuggest,
       handleAutoPair,
+      nameSuggest,
       placeCaret,
       selectMention,
       setTypewriterPause,
@@ -3266,6 +5286,14 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         if (!editor.contains(sel.anchorNode)) return;
         savedRangeRef.current = sel.getRangeAt(0).cloneRange();
         const block = currentBlock();
+        if (block) {
+          const index = Array.from(editor.children).indexOf(block);
+          if (index >= 0 && index !== activeBlockRef.current) {
+            activeBlockRef.current = index;
+            setActiveBlockIndex(index);
+          }
+        }
+        scheduleResumeSave();
         let bold = false;
         let italic = false;
         let underline = false;
@@ -3284,7 +5312,51 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           underline,
           strike,
           kind: (block?.dataset.kind as BlockKind) || "paragraph",
+          align: isTextAlign(block?.dataset.align)
+            ? block.dataset.align
+            : defaultAlignForKind(block?.dataset.kind ?? "paragraph"),
         });
+        // Synonym toolbar: a single selected word with thesaurus
+        // hits offers replacements right at the selection.
+        if (
+          !sel.isCollapsed &&
+          sel.anchorNode.nodeType === 3 &&
+          sel.focusNode === sel.anchorNode
+        ) {
+          const range = sel.getRangeAt(0);
+          const word = range.toString().trim();
+          if (/^[\p{L}'’-]+$/u.test(word)) {
+            const result = lookupSynonyms(word, lang);
+            if (result && result.synonyms.length > 0) {
+              const rect = range.getBoundingClientRect();
+              setSynonymPopup((prev) =>
+                prev &&
+                prev.word === word &&
+                prev.node === (range.startContainer as Text) &&
+                prev.start === range.startOffset
+                  ? prev
+                  : {
+                      word,
+                      synonyms: result.synonyms.slice(0, 8),
+                      node: range.startContainer as Text,
+                      start: range.startOffset,
+                      end: range.endOffset,
+                      x: Math.max(
+                        8,
+                        Math.min(rect.left, window.innerWidth - 328),
+                      ),
+                      y: Math.min(rect.bottom + 8, window.innerHeight - 220),
+                    },
+              );
+            } else {
+              setSynonymPopup(null);
+            }
+          } else {
+            setSynonymPopup(null);
+          }
+        } else if (sel.isCollapsed) {
+          setSynonymPopup(null);
+        }
       });
     }
     document.addEventListener("selectionchange", onSelectionChange);
@@ -3292,7 +5364,22 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       cancelAnimationFrame(raf);
       document.removeEventListener("selectionchange", onSelectionChange);
     };
-  }, [currentBlock]);
+  }, [currentBlock, lang, scheduleResumeSave]);
+
+  // Focus mode polish: optionally dim every paragraph except the
+  // active one, with a smooth opacity transition. The editor DOM is
+  // uncontrolled, so this paints inline styles on its block children
+  // and clears them when dimming turns off.
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    const dim = focusMode && comfort.dimInactiveParagraphs;
+    Array.from(editor.children).forEach((child, i) => {
+      const el = child as HTMLElement;
+      el.style.transition = "opacity 350ms ease";
+      el.style.opacity = dim && i !== activeBlockIndex ? "0.32" : "";
+    });
+  }, [activeBlockIndex, comfort.dimInactiveParagraphs, focusMode, loadState, pageKind]);
 
   // Global shortcuts for the editor page.
   useEffect(() => {
@@ -3306,6 +5393,16 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
         void saveNow({ manual: true });
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "p") {
+        // Quick jump (chapters/documents/novels/actions) instead of
+        // the browser print dialog.
+        e.preventDefault();
+        setMenu(null);
+        setQuickJumpQuery("");
+        setQuickJumpIndex(0);
+        setQuickJumpOpen(true);
         return;
       }
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "f") {
@@ -3324,31 +5421,48 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         return;
       }
       if (e.key === "Escape") {
-        if (menu) setMenu(null);
+        if (quickJumpOpen) setQuickJumpOpen(false);
+        else if (pinPickerOpen) setPinPickerOpen(false);
+        else if (menu) setMenu(null);
         else if (tokenPopover) setTokenPopover(null);
         else if (preview) setPreview(null);
         else if (rightPanel) setRightPanel(null);
+        else if (pinnedMobileOpen) setPinnedMobileOpen(false);
         else if (sidebarOpen) setSidebarOpen(false);
         else if (focusMode) setFocusMode(false);
       }
     }
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [focusMode, menu, preview, rightPanel, router, saveNow, sidebarOpen, tokenPopover]);
+  }, [
+    focusMode,
+    menu,
+    pinPickerOpen,
+    pinnedMobileOpen,
+    preview,
+    quickJumpOpen,
+    rightPanel,
+    router,
+    saveNow,
+    sidebarOpen,
+    tokenPopover,
+  ]);
 
   // Click outside closes menu/popover.
   useEffect(() => {
-    if (!menu && !tokenPopover) return;
+    if (!menu && !tokenPopover && !synonymPopup && !nameSuggest) return;
     function onDown(e: MouseEvent) {
       const target = e.target as HTMLElement;
       if (target.closest("[data-editor-menu]")) return;
       if (target.closest(".nv-bible-token")) return;
       setMenu(null);
       setTokenPopover(null);
+      setSynonymPopup(null);
+      setNameSuggest(null);
     }
     document.addEventListener("mousedown", onDown);
     return () => document.removeEventListener("mousedown", onDown);
-  }, [menu, tokenPopover]);
+  }, [menu, nameSuggest, synonymPopup, tokenPopover]);
 
   const openTokenPopover = useCallback(
     (token: HTMLElement) => {
@@ -3473,46 +5587,161 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     <span aria-hidden="true" className="my-0.5 h-px w-6 shrink-0 bg-ice-deep/15 max-sm:mx-1 max-sm:h-6 max-sm:w-px dark:bg-white/15" />
   );
 
-  const publishedChapters = chapters.filter((c) => c.isPublished);
-  const draftChapters = chapters.filter((c) => !c.isPublished);
-
   const chapterListItem = (chapter: StudioChapterMeta) => {
     const active = chapter.number === chapterNumber;
+    const scheduled =
+      chapter.scheduledAt &&
+      new Date(chapter.scheduledAt).getTime() > Date.now();
+    const selected = bulkSelected.includes(chapter.id);
     return (
-      <li key={chapter.id}>
-        <button
-          type="button"
-          aria-current={active ? "true" : undefined}
-          onClick={() => void goToChapter(chapter.number)}
-          title={formatChapterTitle(chapter.chapterLabel, chapter.number, chapter.title)}
-          className={`flex w-full items-start gap-2 rounded-xl px-3 py-2.5 text-left transition duration-150 ${
+      <li
+        key={chapter.id}
+        onDragOver={(e) => {
+          if (!dragChapterId || dragChapterId === chapter.id) return;
+          e.preventDefault();
+          setDragOverId(chapter.id);
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          const draggedId = dragChapterId;
+          setDragChapterId(null);
+          setDragOverId(null);
+          if (!draggedId || draggedId === chapter.id) return;
+          const from = chapters.findIndex((c) => c.id === draggedId);
+          const to = chapters.findIndex((c) => c.id === chapter.id);
+          if (from < 0 || to < 0) return;
+          const ordered = [...chapters];
+          const [moved] = ordered.splice(from, 1);
+          ordered.splice(to, 0, moved);
+          void applyChapterOrder(ordered);
+        }}
+        className={
+          dragOverId === chapter.id && dragChapterId !== chapter.id
+            ? "rounded-xl ring-2 ring-ice"
+            : undefined
+        }
+      >
+        <div
+          className={`flex w-full items-start gap-1.5 rounded-xl px-2 py-1 transition duration-150 ${
             active
               ? "bg-ice-soft font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
               : "font-semibold text-ink/80 hover:bg-ice-soft/60 hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-ice-bright"
           }`}
         >
-          <span className="min-w-0 flex-1 break-words text-[15px] leading-snug [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] overflow-hidden">
-            {formatChapterTitle(chapter.chapterLabel, chapter.number, chapter.title)}
-          </span>
-          {chapter.isLocked && (
-            <span className="shrink-0 text-ice-deep dark:text-ice-bright" title={t.locked}>
-              <RailIcon path={ICON.lock} />
+          {bulkMode ? (
+            <input
+              type="checkbox"
+              checked={selected}
+              aria-label={formatChapterTitle(
+                chapter.chapterLabel,
+                chapter.number,
+                chapter.title,
+              )}
+              onChange={(e) =>
+                setBulkSelected((prev) =>
+                  e.target.checked
+                    ? [...prev, chapter.id]
+                    : prev.filter((id) => id !== chapter.id),
+                )
+              }
+              className="mt-3 h-5 w-5 shrink-0 accent-[#0369a1]"
+            />
+          ) : (
+            <span
+              draggable
+              role="button"
+              aria-label={s2(
+                "dragChapter",
+                "Seret untuk mengurutkan",
+                "Drag to reorder",
+              )}
+              title={s2("dragChapter", "Seret untuk mengurutkan", "Drag to reorder")}
+              onDragStart={(e) => {
+                setDragChapterId(chapter.id);
+                e.dataTransfer.effectAllowed = "move";
+                e.dataTransfer.setData("text/plain", chapter.id);
+              }}
+              onDragEnd={() => {
+                setDragChapterId(null);
+                setDragOverId(null);
+              }}
+              className="mt-1 flex h-9 w-6 shrink-0 cursor-grab items-center justify-center rounded-lg text-ink/40 active:cursor-grabbing dark:text-white/40"
+            >
+              ⠿
             </span>
           )}
-          {chapter.isPublished && (
-            <span className="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-extrabold text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200">
-              {chapter.scheduledAt &&
-              new Date(chapter.scheduledAt).getTime() > Date.now()
-                ? t.wrScheduledAt.replace(
-                    "{date}",
-                    new Date(chapter.scheduledAt).toLocaleString(
-                      lang === "id" ? "id-ID" : "en-US",
-                    ),
+          <button
+            type="button"
+            aria-current={active ? "true" : undefined}
+            onClick={() =>
+              bulkMode
+                ? setBulkSelected((prev) =>
+                    selected
+                      ? prev.filter((id) => id !== chapter.id)
+                      : [...prev, chapter.id],
                   )
-                : t.studioPublished}
+                : void goToChapter(chapter.number)
+            }
+            title={formatChapterTitle(chapter.chapterLabel, chapter.number, chapter.title)}
+            className="flex min-w-0 flex-1 items-start gap-2 rounded-lg px-1 py-1.5 text-left"
+          >
+            <span className="min-w-0 flex-1 break-words text-[15px] leading-snug [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] overflow-hidden">
+              {formatChapterTitle(chapter.chapterLabel, chapter.number, chapter.title)}
+            </span>
+            {chapter.isLocked && (
+              <span className="shrink-0 text-ice-deep dark:text-ice-bright" title={t.locked}>
+                <RailIcon path={ICON.lock} />
+              </span>
+            )}
+            <span
+              className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-extrabold ${
+                scheduled
+                  ? "bg-ice text-navy-deeper"
+                  : chapter.isPublished
+                    ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200"
+                    : "bg-ice-soft text-ice-deep dark:bg-white/10 dark:text-white/70"
+              }`}
+              title={
+                scheduled
+                  ? t.wrScheduledAt.replace(
+                      "{date}",
+                      new Date(chapter.scheduledAt as string).toLocaleString(
+                        lang === "id" ? "id-ID" : "en-US",
+                      ),
+                    )
+                  : undefined
+              }
+            >
+              {scheduled
+                ? s2("scheduledBadge", "Terjadwal", "Scheduled")
+                : chapter.isPublished
+                  ? t.studioPublished
+                  : lang === "id"
+                    ? "Draf"
+                    : "Draft"}
+            </span>
+          </button>
+          {reorderMode && !bulkMode && (
+            <span className="flex shrink-0 flex-col">
+              <button
+                type="button"
+                aria-label={s2("moveChapterUp", "Naikkan bab", "Move chapter up")}
+                onClick={() => moveChapterInList(chapter.id, -1)}
+                className="flex h-6 w-8 items-center justify-center rounded-md text-sm font-extrabold text-ice-deep transition hover:bg-ice-soft active:scale-95 dark:text-ice-bright dark:hover:bg-ice/15"
+              >
+                ↑
+              </button>
+              <button
+                type="button"
+                aria-label={s2("moveChapterDown", "Turunkan bab", "Move chapter down")}
+                onClick={() => moveChapterInList(chapter.id, 1)}
+                className="flex h-6 w-8 items-center justify-center rounded-md text-sm font-extrabold text-ice-deep transition hover:bg-ice-soft active:scale-95 dark:text-ice-bright dark:hover:bg-ice/15"
+              >
+                ↓
+              </button>
             </span>
           )}
-        </button>
+        </div>
       </li>
     );
   };
@@ -3526,12 +5755,389 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     );
   });
 
+  // ---- Split view (pinned private document / Tokoh beside editor) ----
+  const pinnedMeta =
+    pin?.kind === "document"
+      ? documents.find((d) => d.id === pin.documentId)
+      : undefined;
+  const pinnedTitle =
+    pin?.kind === "bible"
+      ? t.wrBible
+      : pinnedDoc?.title.trim() ||
+        pinnedMeta?.title.trim() ||
+        (pinnedDoc
+          ? documentKindLabel(t, pinnedDoc.kind)
+          : pinnedMeta
+            ? documentKindLabel(t, pinnedMeta.kind)
+            : cs.splitView);
+  const pinnedKindLabel =
+    pin?.kind === "bible"
+      ? t.wrBibleKindCharacter
+      : pinnedDoc
+        ? documentKindLabel(t, pinnedDoc.kind)
+        : pinnedMeta
+          ? documentKindLabel(t, pinnedMeta.kind)
+          : cs.splitView;
+
+  const pinnedContent = (() => {
+    if (!pin) return null;
+    if (pin.kind === "bible") {
+      const characters = bibleEntries.filter((e) => e.kind === "character");
+      const terms = bibleEntries.filter((e) => e.kind === "term");
+      if (bibleEntries.length === 0) {
+        return (
+          <p className="text-sm font-semibold leading-relaxed text-ink/60 dark:text-white/60">
+            {t.wrBibleEmpty}
+          </p>
+        );
+      }
+      return (
+        <div className="space-y-4">
+          {characters.length > 0 && (
+            <div className="space-y-3">
+              {characters.map((entry) => (
+                <PinnedSection key={entry.id} label={entry.name}>
+                  {entry.summary && <p>{entry.summary}</p>}
+                  {entry.details && (
+                    <p className="mt-1 whitespace-pre-wrap text-ink/70 dark:text-white/70">
+                      {entry.details}
+                    </p>
+                  )}
+                </PinnedSection>
+              ))}
+            </div>
+          )}
+          {terms.length > 0 && (
+            <PinnedSection label={t.wrBibleKindTerm}>
+              <ul className="space-y-1.5">
+                {terms.map((entry) => (
+                  <li key={entry.id}>
+                    <strong className="text-navy dark:text-white">{entry.name}</strong>
+                    {entry.summary && (
+                      <span className="text-ink/70 dark:text-white/70">
+                        {" "}
+                        — {entry.summary}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </PinnedSection>
+          )}
+        </div>
+      );
+    }
+    if (pinState === "loading" && !pinnedDoc) {
+      return (
+        <p role="status" className="text-sm font-semibold text-ink/60 dark:text-white/60">
+          {cs.pinLoading}
+        </p>
+      );
+    }
+    if (pinState === "error" && !pinnedDoc) {
+      return (
+        <div>
+          <p role="alert" className="text-sm font-bold text-red-600 dark:text-red-400">
+            {cs.pinError}
+          </p>
+          <button
+            type="button"
+            onClick={() => void loadPinnedDoc(true)}
+            className="mt-3 inline-flex min-h-[40px] items-center rounded-full bg-ice px-4 text-sm font-extrabold text-navy-deeper transition hover:bg-ice-bright active:scale-[0.98]"
+          >
+            {cs.pinRetry}
+          </button>
+        </div>
+      );
+    }
+    if (!pinnedDoc) return null;
+    if (pinnedDoc.kind === "outline" || pinnedDoc.kind === "structure") {
+      const parsed = parseStructuredDoc(pinnedDoc.kind, pinnedDoc.body);
+      return parsed.format === "outline-v1" ? (
+        <PinnedOutline doc={parsed} t={t} cs={cs} currentChapter={chapterNumber} />
+      ) : (
+        <PinnedGraph doc={parsed} t={t} cs={cs} />
+      );
+    }
+    const lines = pinnedDoc.body
+      .split("\n")
+      .filter((line) => line.trim().length > 0);
+    if (lines.length === 0) {
+      return (
+        <p className="text-sm font-semibold text-ink/60 dark:text-white/60">
+          {cs.emptyDocument}
+        </p>
+      );
+    }
+    return (
+      <div className="space-y-4 font-reader text-[17px] leading-[1.8] text-ink/90 dark:text-white/90">
+        {lines.map((line, i) => (
+          <FormattedBlock
+            key={i}
+            line={line}
+            lang={lang}
+            indent={shouldIndentParagraph(i === 0 ? null : lines[i - 1])}
+          />
+        ))}
+      </div>
+    );
+  })();
+
+  const pinnedHeader = (onClose?: () => void) => (
+    <div className="flex shrink-0 items-start gap-2 border-b border-ice-deep/12 px-4 py-3 dark:border-white/10">
+      <span className="mt-0.5 shrink-0 text-ice-deep dark:text-ice-bright">
+        <RailIcon path={ICON.pin} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="truncate font-display text-[16px] font-extrabold leading-tight text-navy dark:text-white" title={pinnedTitle}>
+          {pinnedTitle}
+        </p>
+        <p className="text-xs font-semibold text-ink/55 dark:text-white/55">
+          {pinnedKindLabel} · {cs.pinReadOnly}
+        </p>
+      </div>
+      {pin?.kind === "document" && (
+        <>
+          <button
+            type="button"
+            title={cs.pinRefresh}
+            aria-label={cs.pinRefresh}
+            onClick={() => void loadPinnedDoc(true)}
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-ink/70 transition hover:bg-ice-soft hover:text-ice-deep active:scale-95 dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+          >
+            <RailIcon path={ICON.refresh} />
+          </button>
+          <button
+            type="button"
+            title={cs.openDocument}
+            onClick={() => {
+              setPinnedMobileOpen(false);
+              void goToPage(`doc-${pin.documentId}`);
+            }}
+            className="inline-flex min-h-[40px] shrink-0 items-center rounded-full px-3 text-[13px] font-extrabold text-ice-deep transition hover:bg-ice-soft active:scale-[0.98] dark:text-ice-bright dark:hover:bg-ice/15"
+          >
+            {cs.openDocument}
+          </button>
+        </>
+      )}
+      <button
+        type="button"
+        title={cs.unpin}
+        aria-label={cs.unpin}
+        onClick={() => choosePin(null)}
+        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-ink/70 transition hover:bg-red-50 hover:text-red-600 active:scale-95 dark:text-white/70 dark:hover:bg-red-500/10 dark:hover:text-red-300"
+      >
+        <RailIcon path={ICON.close} />
+      </button>
+      {onClose && (
+        <button
+          type="button"
+          title={cs.closePanel}
+          aria-label={cs.closePanel}
+          onClick={onClose}
+          className="inline-flex min-h-[40px] shrink-0 items-center rounded-full bg-ice-soft px-3 text-[13px] font-extrabold text-ice-deep transition active:scale-[0.98] dark:bg-ice/15 dark:text-ice-bright"
+        >
+          {cs.closePanel}
+        </button>
+      )}
+    </div>
+  );
+
+  // ---- Quick jump (Ctrl/Cmd+P) ----
+  const quickJumpItems: QuickJumpItem[] = [
+    ...chapters.map((chapter) => ({
+      id: `chapter-${chapter.id}`,
+      group: cs.groupChapters,
+      label: formatChapterTitle(chapter.chapterLabel, chapter.number, chapter.title),
+      hint:
+        pageKind === "chapter" && chapter.number === chapterNumber
+          ? cs.currentPage
+          : chapter.isPublished
+            ? t.studioPublished
+            : cs.draft,
+      keywords: `bab chapter episode ${chapter.number} ${chapter.title}`,
+      run: () => goToChapter(chapter.number),
+    })),
+    ...documents.map((doc) => ({
+      id: `document-${doc.id}`,
+      group: cs.groupDocuments,
+      label: doc.title.trim() || documentKindLabel(t, doc.kind),
+      hint: `${documentKindLabel(t, doc.kind)} · ${t.wrDocPrivate}`,
+      keywords: `outline struktur konflik catatan notes document ${doc.kind}`,
+      run: () => goToPage(`doc-${doc.id}`),
+    })),
+    ...myNovels
+      .filter((novel) => novel.slug !== slug)
+      .map((novel) => ({
+        id: `novel-${novel.id}`,
+        group: cs.groupNovels,
+        label: novel.title,
+        hint: novel.genre,
+        keywords: `novel ${novel.slug} ${novel.genre}`,
+        run: () => goToNovel(novel),
+      })),
+    {
+      id: "action-new",
+      group: cs.groupActions,
+      label: cs.actionNewPage,
+      keywords: "tambah new page bab outline catatan",
+      run: () => goToPage("new"),
+    },
+    {
+      id: "action-pin",
+      group: cs.groupActions,
+      label: cs.actionPin,
+      keywords: "pin semat split samping outline tokoh",
+      run: () => setPinPickerOpen(true),
+    },
+    {
+      id: "action-comfort",
+      group: cs.groupActions,
+      label: cs.actionComfort,
+      keywords: "font ukuran huruf spasi lebar kolom tint malam comfort",
+      run: () => setRightPanel("comfort"),
+    },
+    {
+      id: "action-focus",
+      group: cs.groupActions,
+      label: t.wrFocus,
+      keywords: "focus fokus mode",
+      run: () => setFocusMode(true),
+    },
+    {
+      id: "action-bible",
+      group: cs.groupActions,
+      label: t.wrBible,
+      keywords: "tokoh kata karakter characters terms bible",
+      run: () => setRightPanel("bible"),
+    },
+    ...(pageKind === "chapter"
+      ? [
+          {
+            id: "action-settings",
+            group: cs.groupActions,
+            label: t.wrSettingsTitle,
+            keywords: "pengaturan bab settings publish jadwal target",
+            run: () => setRightPanel("settings" as RightPanel),
+          },
+        ]
+      : []),
+    {
+      id: "action-preview",
+      group: cs.groupActions,
+      label: t.wrPreview,
+      keywords: "pratinjau preview reader",
+      run: () => openPreview(),
+    },
+    {
+      id: "action-versions",
+      group: cs.groupActions,
+      label: s2("versionHistoryTitle", "Riwayat Versi", "Version History"),
+      keywords: "riwayat versi history versions restore pulihkan",
+      run: () => openToolsPanel("versions"),
+    },
+    {
+      id: "action-find-replace",
+      group: cs.groupActions,
+      label: s2("findReplaceTitle", "Cari & Ganti", "Find & Replace"),
+      keywords: "cari ganti find replace seluruh novel",
+      run: () => openToolsPanel("findReplace"),
+    },
+    {
+      id: "action-names",
+      group: cs.groupActions,
+      label: s2("nameGenTitle", "Generator Nama Tokoh", "Character Name Generator"),
+      keywords: "nama tokoh generator name character",
+      run: () => openToolsPanel("names"),
+    },
+    {
+      id: "action-sprint",
+      group: cs.groupActions,
+      label: s2("sprintTitle", "Sprint Menulis", "Writing Sprint"),
+      keywords: "sprint timer menulis cepat target",
+      run: () => openToolsPanel("sprint"),
+    },
+    {
+      id: "action-scene",
+      group: cs.groupActions,
+      label: s2("sceneGoalTitle", "Tujuan Adegan", "Scene Goal"),
+      keywords: "tujuan adegan scene goal konflik hook",
+      run: () => openToolsPanel("scene"),
+    },
+    {
+      id: "action-insights",
+      group: cs.groupActions,
+      label: s2("insightsTitle", "Wawasan Penulis", "Author Insights"),
+      keywords: "wawasan insights stok bab tokoh terakhir muncul plot",
+      run: () => openToolsPanel("insights"),
+    },
+    {
+      id: "action-comments",
+      group: cs.groupActions,
+      label: s2("quickComments", "Komentar Pembaca", "Reader Comments"),
+      keywords: "komentar pembaca comments inbox balas",
+      hint:
+        unreadComments > 0
+          ? s2("quickCommentsUnread", "{count} belum dibaca", "{count} unread", {
+              count: unreadComments,
+            })
+          : undefined,
+      run: () => openToolsPanel("comments"),
+    },
+  ];
+  const quickJumpRanked = quickJumpOpen
+    ? rankQuickJump(
+        quickJumpItems,
+        quickJumpQuery,
+        (item) => `${item.label} ${item.hint ?? ""} ${item.keywords}`,
+      ).map((ranked) => ranked.item)
+    : [];
+  const quickJumpActive = Math.min(
+    quickJumpIndex,
+    Math.max(0, quickJumpRanked.length - 1),
+  );
+  const runQuickJumpItem = (item: QuickJumpItem | undefined) => {
+    if (!item) return;
+    setQuickJumpOpen(false);
+    void item.run();
+  };
+
+  const comfortSlider = (
+    idKey: string,
+    label: string,
+    value: number,
+    range: { min: number; max: number; step: number },
+    format: (value: number) => string,
+    onChange: (value: number) => void,
+  ) => (
+    <div>
+      <div className="flex items-baseline justify-between gap-3">
+        <label className="text-sm font-bold text-navy dark:text-white" htmlFor={`wr-comfort-${idKey}`}>
+          {label}
+        </label>
+        <span className="text-sm font-extrabold tabular-nums text-ice-deep dark:text-ice-bright">
+          {format(value)}
+        </span>
+      </div>
+      <input
+        id={`wr-comfort-${idKey}`}
+        type="range"
+        min={range.min}
+        max={range.max}
+        step={range.step}
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+        className="mt-2 min-h-[44px] w-full accent-[#0369a1]"
+      />
+    </div>
+  );
+
   const inputClass =
     "mt-1.5 min-h-[44px] w-full rounded-xl border border-ice-deep/25 bg-white px-3.5 py-2.5 text-base text-ink outline-none transition placeholder:text-ink/40 focus:border-ice focus:ring-4 focus:ring-ice/20 dark:border-white/15 dark:bg-graphite dark:text-white dark:placeholder:text-white/40";
   const labelClass = "block text-sm font-bold tracking-wide text-navy dark:text-white";
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-white text-ink dark:bg-graphite dark:text-white">
+    <div className="flex h-dvh flex-col overflow-hidden bg-white text-ink transition-colors duration-300 dark:bg-graphite dark:text-white">
       {/* Slim top bar */}
       {!focusMode && (
         <header className="z-30 flex h-14 shrink-0 items-center gap-2 border-b border-ice-deep/15 bg-white/95 px-3 backdrop-blur dark:border-white/10 dark:bg-graphite/95 sm:gap-3 sm:px-4">
@@ -3641,6 +6247,15 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           {/* Consistent top-bar pills: same height/padding/radius */}
           <button
             type="button"
+            onClick={() => setRightPanel("comfort")}
+            title={cs.comfort}
+            aria-label={cs.comfort}
+            className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-full border border-ice-deep/25 px-3 text-sm font-extrabold text-navy transition hover:border-ice hover:text-ice-deep active:scale-[0.98] dark:border-white/20 dark:text-white dark:hover:text-ice-bright"
+          >
+            Aa
+          </button>
+          <button
+            type="button"
             onClick={openPreview}
             className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-full border border-ice-deep/25 px-4 text-sm font-bold text-navy transition hover:border-ice hover:text-ice-deep active:scale-[0.98] dark:border-white/20 dark:text-white dark:hover:text-ice-bright max-[640px]:hidden"
           >
@@ -3662,6 +6277,22 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-full border border-red-300 px-4 text-sm font-bold text-red-600 transition hover:bg-red-50 active:scale-[0.98] dark:border-red-400/40 dark:text-red-300 dark:hover:bg-red-500/10 max-[640px]:hidden"
             >
               {t.wrDocDelete}
+            </button>
+          )}
+          {pageKind === "chapter" && chapterNumber !== null && (
+            <button
+              type="button"
+              onClick={() => void openSuggestionMode()}
+              title={s2("suggestionModeHint", "Saran editor per kalimat (stabilo)", "Per-sentence editor suggestions (highlights)")}
+              className="relative inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-full border border-ice-deep/25 px-4 text-sm font-bold text-navy transition hover:border-ice hover:text-ice-deep active:scale-[0.98] dark:border-white/20 dark:text-white dark:hover:text-ice-bright max-[640px]:hidden"
+            >
+              <span aria-hidden="true" className="rounded-[3px] bg-[#fde047]/80 px-1 text-xs font-extrabold text-navy-deeper">Aa</span>
+              {s2("suggestionMode", "Mode Saran", "Suggestions")}
+              {pendingSuggestions !== null && pendingSuggestions > 0 && (
+                <span className="rounded-full bg-[#fde047] px-2 py-0.5 text-xs font-extrabold text-navy-deeper">
+                  {pendingSuggestions}
+                </span>
+              )}
             </button>
           )}
           {pageKind === "chapter" && (
@@ -3704,11 +6335,15 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             {railDivider}
             {railButton(`${t.wrDialogButton} (, di awal)`, <span aria-hidden="true" className="font-reader text-lg font-extrabold">❝</span>, openDialogueHelper, dialogueMenu !== null)}
             {railButton(t.wrBox, <RailIcon path={ICON.box} />, () => setBoxMenuOpen((open) => !open), boxMenuOpen)}
+            {railButton(`${ALIGN_LABELS[marks.align][lang]} — ${lang === "id" ? "klik untuk ganti: kiri → tengah → kanan → rata kanan-kiri" : "click to cycle: left → center → right → justify"}`, <AlignIcon align={marks.align} />, cycleAlign, marks.align !== defaultAlignForKind(marks.kind))}
             {railDivider}
             {railButton(`${t.wrUndo} (/urungkan)`, <RailIcon path={ICON.undo} />, () => exec("undo"), historyState.canUndo)}
             {railButton(`${t.wrRedo} (/ulangi)`, <RailIcon path={ICON.redo} />, () => exec("redo"), historyState.canRedo)}
             <span aria-hidden="true" className="min-h-2 flex-1 max-sm:hidden" />
             {railButton(t.wrBible, <RailIcon path={ICON.bible} />, () => setRightPanel("bible"), rightPanel === "bible")}
+            {railButton(cs.pinDocument, <RailIcon path={ICON.pin} />, () => setPinPickerOpen(true), pin !== null)}
+            {railButton(cs.comfort, <span className="font-display text-[13px] font-extrabold">Aa</span>, () => setRightPanel("comfort"), rightPanel === "comfort")}
+            {railButton(`${cs.quickJump} (Ctrl+P)`, <RailIcon path={ICON.search} />, () => { setQuickJumpQuery(""); setQuickJumpIndex(0); setQuickJumpOpen(true); })}
             {railButton(`${t.wrFocus} (/fokus)`, <RailIcon path={ICON.focus} />, () => setFocusMode(true))}
             {railButton(`${t.wrShortcuts} (/bantuan)`, <span className="font-extrabold">?</span>, () => router.push("/panduan"))}
           </nav>
@@ -3786,6 +6421,16 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             </button>
             <button
               type="button"
+              aria-label={`${ALIGN_LABELS[marks.align][lang]} — ${lang === "id" ? "klik untuk ganti: kiri → tengah → kanan → rata kanan-kiri" : "click to cycle: left → center → right → justify"}`}
+              title={`${ALIGN_LABELS[marks.align][lang]} — ${lang === "id" ? "klik untuk ganti: kiri → tengah → kanan → rata kanan-kiri" : "click to cycle: left → center → right → justify"}`}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={cycleAlign}
+              className={`flex min-h-[48px] w-11 items-center justify-center rounded-xl transition active:scale-95 ${marks.align !== defaultAlignForKind(marks.kind) ? "bg-ice-soft text-ice-deep dark:bg-ice/20 dark:text-ice-bright" : "text-ink/75 dark:text-white/75"}`}
+            >
+              <AlignIcon align={marks.align} />
+            </button>
+            <button
+              type="button"
               aria-label={t.wrUndo}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => exec("undo")}
@@ -3832,6 +6477,15 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 { kind: "document" as const, label: t.wrBoxDocument, desc: t.wrBoxDocumentDesc },
                 { kind: "system" as const, label: t.wrBoxSystem, desc: t.wrBoxSystemDesc },
                 { kind: "note" as const, label: t.wrBoxNote, desc: t.wrBoxNoteDesc },
+                {
+                  kind: "status" as const,
+                  label: s2("boxStatus", "Kotak Status", "Status Box"),
+                  desc: s2(
+                    "boxStatusDesc",
+                    "Kartu stat tokoh gaya LitRPG: HP/MP dengan bar, STR/AGI angka",
+                    "LitRPG character stat card: HP/MP bars, STR/AGI numbers",
+                  ),
+                },
               ]
             ).map((item) => (
               <button
@@ -3880,9 +6534,13 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               setTypewriterPause("manualScrollUp");
             }
             lastScrollTopRef.current = top;
+            scheduleResumeSave();
           }}
         >
-          <div className="mx-auto w-full max-w-[720px] px-5 pb-[45vh] pt-8 max-sm:pb-[50vh] sm:px-8 sm:pt-12">
+          <div
+            style={comfortColumnStyle(comfort)}
+            className="mx-auto w-full px-5 pb-[45vh] pt-8 transition-[max-width] duration-300 max-sm:pb-[50vh] sm:px-8 sm:pt-12"
+          >
             {/* Heading: chapter = [label] [number] - [title];
                 document = kind chip + plain title; blank = picker. */}
             {pageKind !== "chapter" ? (
@@ -4027,18 +6685,75 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             </div>
             )}
 
+            {conflict && (
+              <div
+                role="alert"
+                className="aks-fade-in mt-6 rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800 dark:border-red-400/40 dark:bg-red-500/10 dark:text-red-200"
+              >
+                <p>
+                  {s2(
+                    "conflictBanner",
+                    "Bab ini baru saja berubah di tempat lain (tab/perangkat lain atau editor). Simpan otomatis berhenti supaya tidak menimpa versi itu. Versi kamu aman di sini.",
+                    "This chapter just changed elsewhere (another tab/device or an editor). Autosave paused so it does not overwrite that version. Your text is safe here.",
+                  )}
+                  {conflict.serverUpdatedAt &&
+                    ` ${s2("conflictServerAt", "Versi server: {time}.", "Server version: {time}.", {
+                      time: new Date(conflict.serverUpdatedAt).toLocaleString(
+                        lang === "id" ? "id-ID" : "en-US",
+                      ),
+                    })}`}
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void reloadCurrentChapter()}
+                    className="inline-flex min-h-[40px] items-center rounded-full bg-ice px-4 font-extrabold text-navy-deeper transition hover:bg-ice-bright active:scale-[0.98]"
+                  >
+                    {s2("conflictLoadServer", "Muat Versi Server", "Load Server Version")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void resolveConflictKeepMine()}
+                    className="inline-flex min-h-[40px] items-center rounded-full px-4 font-extrabold text-red-700 ring-1 ring-red-300 transition hover:bg-white/60 active:scale-[0.98] dark:text-red-200 dark:hover:bg-white/10"
+                  >
+                    {s2("conflictKeepMine", "Timpa dengan Punyaku", "Overwrite with Mine")}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {toolsNotice && !sidebarOpen && (
+              <p
+                role="status"
+                className="aks-fade-in mt-6 rounded-2xl border border-ice/40 bg-ice-soft px-4 py-3 text-sm font-semibold text-ice-deep dark:bg-ice/10 dark:text-ice-bright"
+              >
+                {toolsNotice}
+              </p>
+            )}
+
             {restoreBackup && (
               <div
                 role="status"
                 className="aks-fade-in mt-6 flex flex-wrap items-center gap-3 rounded-2xl border border-ice/40 bg-ice-soft px-4 py-3 text-sm font-semibold text-ice-deep dark:bg-ice/10 dark:text-ice-bright"
               >
                 <span className="min-w-0 flex-1">
-                  {t.wrRestoreBanner.replace(
-                    "{time}",
-                    new Date(restoreBackup.savedAt).toLocaleString(
-                      lang === "id" ? "id-ID" : "en-US",
-                    ),
-                  )}
+                  {draftDecision === "conflict-both-changed"
+                    ? s2(
+                        "draftConflictBanner",
+                        "Draf lokal ({time}) dan versi server sama-sama berubah sejak terakhir kamu buka. Pulihkan draf lokal, atau buang dan tetap pakai versi server?",
+                        "Your local draft ({time}) and the server version both changed since you last opened this. Restore the local draft, or discard it and keep the server version?",
+                        {
+                          time: new Date(restoreBackup.savedAt).toLocaleString(
+                            lang === "id" ? "id-ID" : "en-US",
+                          ),
+                        },
+                      )
+                    : t.wrRestoreBanner.replace(
+                        "{time}",
+                        new Date(restoreBackup.savedAt).toLocaleString(
+                          lang === "id" ? "id-ID" : "en-US",
+                        ),
+                      )}
                 </span>
                 <button
                   type="button"
@@ -4065,6 +6780,86 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 {t.wrLongParagraph}
               </p>
             )}
+
+            {hintsEnabled &&
+              writingHints &&
+              (writingHints.repeated.length > 0 ||
+                writingHints.fillers.length > 0 ||
+                writingHints.longParagraphs.length > 0 ||
+                writingHints.longSentences.length > 0) && (
+                <div className="mt-4 rounded-2xl border border-ice-deep/15 bg-ice-soft/40 px-4 py-2.5 text-sm dark:border-white/10 dark:bg-white/5">
+                  <button
+                    type="button"
+                    aria-expanded={hintsOpen}
+                    onClick={() => setHintsOpen((prev) => !prev)}
+                    className="flex min-h-[36px] w-full items-center gap-2 text-left font-bold text-ice-deep dark:text-ice-bright"
+                  >
+                    <span className="min-w-0 flex-1">
+                      {s2("hintsTitle", "Petunjuk menulis", "Writing hints")}
+                    </span>
+                    <span className="shrink-0 rounded-full bg-ice px-2 py-0.5 text-xs font-extrabold text-navy-deeper">
+                      {writingHints.repeated.length +
+                        writingHints.fillers.length +
+                        writingHints.longParagraphs.length +
+                        writingHints.longSentences.length}
+                    </span>
+                    <span aria-hidden="true">{hintsOpen ? "▾" : "▸"}</span>
+                  </button>
+                  {hintsOpen && (
+                    <ul className="space-y-1.5 pb-2 pt-1 font-medium leading-relaxed text-ink/75 dark:text-white/75">
+                      {writingHints.repeated.slice(0, 5).map((hint, i) => (
+                        <li key={`rep-${i}`}>
+                          {s2(
+                            "hintRepeated",
+                            "Kata berulang berurutan: “{word} {word}”",
+                            "Repeated word in a row: “{word} {word}”",
+                            { word: hint.word },
+                          )}
+                        </li>
+                      ))}
+                      {writingHints.fillers.length > 0 && (
+                        <li>
+                          {s2(
+                            "hintFillers",
+                            "Kata pengisi ({count}): {words}",
+                            "Filler words ({count}): {words}",
+                            {
+                              count: writingHints.fillers.length,
+                              words: [
+                                ...new Set(
+                                  writingHints.fillers.map((f) => f.word),
+                                ),
+                              ]
+                                .slice(0, 8)
+                                .join(", "),
+                            },
+                          )}
+                        </li>
+                      )}
+                      {writingHints.longParagraphs.length > 0 && (
+                        <li>
+                          {s2(
+                            "hintLongParagraphs",
+                            "{count} paragraf sangat panjang — pertimbangkan memecahnya.",
+                            "{count} very long paragraphs — consider splitting them.",
+                            { count: writingHints.longParagraphs.length },
+                          )}
+                        </li>
+                      )}
+                      {writingHints.longSentences.length > 0 && (
+                        <li>
+                          {s2(
+                            "hintLongSentences",
+                            "{count} kalimat sangat panjang — pembaca bisa kehabisan napas.",
+                            "{count} very long sentences — readers may run out of breath.",
+                            { count: writingHints.longSentences.length },
+                          )}
+                        </li>
+                      )}
+                    </ul>
+                  )}
+                </div>
+              )}
 
             {structuredDoc && pageKind === "document" ? (
               <div className="mt-8">
@@ -4149,11 +6944,65 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   if (hoverTimerRef.current) window.clearTimeout(hoverTimerRef.current);
                 }
               }}
-              className="nv-editor mt-8 min-h-[50vh] font-reader text-[19px] leading-[1.85] text-ink/95 dark:text-white/95 sm:text-xl sm:leading-[1.9]"
+              style={comfortEditorStyle(comfort)}
+              className="nv-editor mt-8 min-h-[50vh] font-reader text-ink/95 transition-[font-size,line-height] duration-200 dark:text-white/95"
             />
             )}
           </div>
         </main>
+
+        {/* Warm night tint over the writing area only (not the rail
+            or pinned panel); pointer-events-none so writing is
+            unaffected. */}
+        {comfort.warmTint && (
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none absolute inset-y-0 right-0 z-10 bg-[#f2b544]/10 mix-blend-multiply transition-opacity duration-300 dark:bg-[#d97706]/15 ${
+              focusMode ? "left-0" : "left-0 sm:left-14"
+            } ${pin && !focusMode ? "lg:right-[var(--split-w)]" : ""}`}
+            style={
+              pin && !focusMode
+                ? ({ "--split-w": `${comfort.splitWidthPx}px` } as React.CSSProperties)
+                : undefined
+            }
+          />
+        )}
+
+        {/* Split view: pinned private document / Tokoh beside the
+            chapter (desktop). Drag the left edge or use arrow keys
+            on it to resize; width persists in comfort settings. */}
+        {pin && !focusMode && (
+          <aside
+            aria-label={`${cs.splitView}: ${pinnedTitle}`}
+            style={{ width: comfort.splitWidthPx }}
+            className="aks-fade-in relative z-20 hidden shrink-0 flex-col border-l border-ice-deep/15 bg-white dark:border-white/10 dark:bg-graphite lg:flex"
+          >
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label={cs.splitWidth}
+              aria-valuenow={comfort.splitWidthPx}
+              aria-valuemin={COMFORT_RANGES.splitWidthPx.min}
+              aria-valuemax={COMFORT_RANGES.splitWidthPx.max}
+              tabIndex={0}
+              onPointerDown={startSplitDrag}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+                  e.preventDefault();
+                  updateComfort({
+                    splitWidthPx:
+                      comfort.splitWidthPx + (e.key === "ArrowLeft" ? 20 : -20),
+                  });
+                }
+              }}
+              className="absolute inset-y-0 left-0 z-10 w-2 -translate-x-1/2 cursor-col-resize touch-none outline-none transition hover:bg-ice/30 focus-visible:bg-ice/40"
+            />
+            {pinnedHeader()}
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4">
+              {pinnedContent}
+            </div>
+          </aside>
+        )}
 
         {loadState === "loading" && (
           <div className="absolute inset-0 z-40 flex items-center justify-center bg-white/80 backdrop-blur-sm dark:bg-graphite/80">
@@ -4179,6 +7028,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         >
           <RailIcon path={ICON.focus} />
           {t.wrExitFocus}
+          <kbd className="rounded-md bg-navy-deeper/15 px-1.5 py-0.5 font-mono text-[11px] font-extrabold">
+            Esc
+          </kbd>
         </button>
       )}
 
@@ -4370,27 +7222,155 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 </ul>
               </>
             )}
-            {publishedChapters.length > 0 && (
+            {chapters.length > 0 && (
               <>
-                <p className="px-2 pb-1 text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
-                  {t.studioPublished}
-                </p>
-                <ul className="mb-4 space-y-0.5">
-                  {publishedChapters.map(chapterListItem)}
-                </ul>
-              </>
-            )}
-            {draftChapters.length > 0 && (
-              <>
-                <p className="px-2 pb-1 text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
-                  {t.wrDrafts}
-                </p>
-                <ul className="space-y-0.5">{draftChapters.map(chapterListItem)}</ul>
+                <div className="flex items-center gap-1.5 px-2 pb-1.5">
+                  <p className="min-w-0 flex-1 text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
+                    {s2("chapterListTitle", "Daftar Bab", "Chapters")}
+                  </p>
+                  <button
+                    type="button"
+                    aria-pressed={reorderMode}
+                    onClick={() => setReorderMode((prev) => !prev)}
+                    className={`inline-flex min-h-[36px] items-center rounded-full px-2.5 text-xs font-extrabold transition active:scale-[0.98] ${
+                      reorderMode
+                        ? "bg-ice text-navy-deeper"
+                        : "text-ice-deep ring-1 ring-ice-deep/30 hover:bg-ice-soft dark:text-ice-bright dark:ring-ice/40 dark:hover:bg-ice/10"
+                    }`}
+                  >
+                    {s2("reorderMode", "Urutkan", "Reorder")}
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={bulkMode}
+                    onClick={() => {
+                      setBulkMode((prev) => !prev);
+                      setBulkSelected([]);
+                    }}
+                    className={`inline-flex min-h-[36px] items-center rounded-full px-2.5 text-xs font-extrabold transition active:scale-[0.98] ${
+                      bulkMode
+                        ? "bg-ice text-navy-deeper"
+                        : "text-ice-deep ring-1 ring-ice-deep/30 hover:bg-ice-soft dark:text-ice-bright dark:ring-ice/40 dark:hover:bg-ice/10"
+                    }`}
+                  >
+                    {s2("bulkMode", "Pilih", "Select")}
+                  </button>
+                </div>
+                {bulkMode && (
+                  <div className="mb-3 rounded-2xl border border-ice-deep/15 bg-ice-soft/50 p-3 dark:border-white/10 dark:bg-white/5">
+                    <p className="text-sm font-bold text-navy dark:text-white">
+                      {s2(
+                        "bulkSelectedCount",
+                        "{count} bab dipilih",
+                        "{count} chapters selected",
+                        { count: bulkSelected.length },
+                      )}
+                    </p>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        disabled={bulkBusy || bulkSelected.length === 0}
+                        onClick={() => void runBulkAction("publish")}
+                        className="inline-flex min-h-[40px] items-center rounded-full bg-ice px-3.5 text-sm font-extrabold text-navy-deeper transition hover:bg-ice-bright active:scale-[0.98] disabled:opacity-50"
+                      >
+                        {t.wrPublish}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={bulkBusy || bulkSelected.length === 0}
+                        onClick={() => void runBulkAction("draft")}
+                        className="inline-flex min-h-[40px] items-center rounded-full px-3.5 text-sm font-extrabold text-ice-deep ring-1 ring-ice-deep/30 transition hover:bg-ice-soft active:scale-[0.98] disabled:opacity-50 dark:text-ice-bright dark:ring-ice/40 dark:hover:bg-ice/10"
+                      >
+                        {s2("bulkDraft", "Jadikan Draf", "Move to Draft")}
+                      </button>
+                    </div>
+                    <label className="mt-3 block text-xs font-extrabold uppercase tracking-wide text-ink/55 dark:text-white/55">
+                      {s2("bulkScheduleLabel", "Jadwalkan terbit", "Schedule release")}
+                      <input
+                        type="datetime-local"
+                        value={bulkSchedule}
+                        onChange={(e) => setBulkSchedule(e.target.value)}
+                        className="mt-1.5 min-h-[44px] w-full rounded-xl border border-ice-deep/25 bg-white px-3 py-2 text-sm font-semibold text-ink outline-none focus:border-ice dark:border-white/15 dark:bg-graphite dark:text-white"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      disabled={bulkBusy || bulkSelected.length === 0}
+                      onClick={() => void runBulkAction("schedule")}
+                      className="mt-2 inline-flex min-h-[40px] w-full items-center justify-center rounded-full bg-ice px-3.5 text-sm font-extrabold text-navy-deeper transition hover:bg-ice-bright active:scale-[0.98] disabled:opacity-50"
+                    >
+                      {s2("bulkSchedule", "Jadwalkan", "Schedule")}
+                    </button>
+                  </div>
+                )}
+                <ul className="mb-4 space-y-0.5">{chapters.map(chapterListItem)}</ul>
               </>
             )}
             {chapters.length === 0 && chapterNumber !== null && (
-              <p className="px-2 text-sm font-semibold text-ink/55 dark:text-white/55">
-                {t.studioNoChapters}
+              <StudioEmptyState
+                compact
+                variant="bookshelf"
+                title={t.studioNoChapters}
+                hint={s2(
+                  "noChaptersHint",
+                  "Bab pertamamu akan muncul di sini.",
+                  "Your first chapter will appear here.",
+                )}
+              />
+            )}
+            {/* Author tools */}
+            <p className="px-2 pb-1 pt-5 text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
+              {s2("authorTools", "Alat Penulis", "Author Tools")}
+            </p>
+            <ul className="space-y-0.5">
+              {(
+                [
+                  { panel: "versions" as RightPanel, label: s2("versionHistoryTitle", "Riwayat Versi", "Version History") },
+                  { panel: "findReplace" as RightPanel, label: s2("findReplaceTitle", "Cari & Ganti", "Find & Replace") },
+                  { panel: "names" as RightPanel, label: s2("nameGenTitle", "Generator Nama Tokoh", "Character Name Generator") },
+                  { panel: "sprint" as RightPanel, label: s2("sprintTitle", "Sprint Menulis", "Writing Sprint") },
+                  { panel: "scene" as RightPanel, label: s2("sceneGoalTitle", "Tujuan Adegan", "Scene Goal") },
+                  { panel: "insights" as RightPanel, label: s2("insightsTitle", "Wawasan Penulis", "Author Insights") },
+                  { panel: "comments" as RightPanel, label: s2("quickComments", "Komentar Pembaca", "Reader Comments") },
+                ]
+              ).map((tool) => (
+                <li key={tool.panel}>
+                  <button
+                    type="button"
+                    onClick={() => openToolsPanel(tool.panel)}
+                    className="flex min-h-[44px] w-full items-center gap-2 rounded-xl px-3 text-left text-[15px] font-semibold text-ink/80 transition hover:bg-ice-soft/60 hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+                  >
+                    <span className="min-w-0 flex-1">{tool.label}</span>
+                    {tool.panel === "comments" && unreadComments > 0 && (
+                      <span className="shrink-0 rounded-full bg-ice px-2 py-0.5 text-xs font-extrabold text-navy-deeper">
+                        {unreadComments}
+                      </span>
+                    )}
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {pageKind === "chapter" && chapterNumber !== null && (
+              <button
+                type="button"
+                onClick={() => void openSuggestionMode()}
+                className="flex min-h-[44px] w-full items-center gap-2 rounded-xl px-3 text-left text-[15px] font-semibold text-ink/80 transition hover:bg-ice-soft/60 hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+              >
+                <span aria-hidden="true" className="rounded-[3px] bg-[#fde047]/80 px-1 text-xs font-extrabold text-navy-deeper">Aa</span>
+                <span className="min-w-0 flex-1">{s2("suggestionMode", "Mode Saran", "Suggestions")}</span>
+                {pendingSuggestions !== null && pendingSuggestions > 0 && (
+                  <span className="shrink-0 rounded-full bg-[#fde047] px-2 py-0.5 text-xs font-extrabold text-navy-deeper">
+                    {pendingSuggestions}
+                  </span>
+                )}
+              </button>
+            )}
+            {toolsNotice && (
+              <p
+                role="status"
+                className="mx-2 mt-3 rounded-xl bg-ice-soft px-3 py-2.5 text-sm font-semibold text-ice-deep dark:bg-ice/10 dark:text-ice-bright"
+              >
+                {toolsNotice}
               </p>
             )}
             {documents.length > 0 && (
@@ -4410,13 +7390,15 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                         {docs.map((doc) => {
                           const active =
                             pageKind === "document" && doc.id === documentId;
+                          const isPinned =
+                            pin?.kind === "document" && pin.documentId === doc.id;
                           return (
-                            <li key={doc.id}>
+                            <li key={doc.id} className="flex items-stretch gap-1">
                               <button
                                 type="button"
                                 aria-current={active ? "true" : undefined}
                                 onClick={() => void goToPage(`doc-${doc.id}`)}
-                                className={`flex w-full items-start gap-2 rounded-xl px-3 py-2.5 text-left transition duration-150 ${
+                                className={`flex min-w-0 flex-1 items-start gap-2 rounded-xl px-3 py-2.5 text-left transition duration-150 ${
                                   active
                                     ? "bg-ice-soft font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
                                     : "font-semibold text-ink/80 hover:bg-ice-soft/60 hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-ice-bright"
@@ -4426,6 +7408,27 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                                   {doc.title.trim() ||
                                     documentKindLabel(t, doc.kind)}
                                 </span>
+                              </button>
+                              <button
+                                type="button"
+                                aria-pressed={isPinned}
+                                title={isPinned ? cs.unpin : cs.pinDocument}
+                                aria-label={`${isPinned ? cs.unpin : cs.pinDocument}: ${doc.title.trim() || documentKindLabel(t, doc.kind)}`}
+                                onClick={() => {
+                                  setSidebarOpen(false);
+                                  choosePin(
+                                    isPinned
+                                      ? null
+                                      : { kind: "document", documentId: doc.id },
+                                  );
+                                }}
+                                className={`flex w-10 shrink-0 items-center justify-center rounded-xl transition active:scale-95 ${
+                                  isPinned
+                                    ? "bg-ice-soft text-ice-deep dark:bg-ice/20 dark:text-ice-bright"
+                                    : "text-ink/50 hover:bg-ice-soft/60 hover:text-ice-deep dark:text-white/50 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+                                }`}
+                              >
+                                <RailIcon path={ICON.pin} />
                               </button>
                             </li>
                           );
@@ -4490,14 +7493,52 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         <div
           role="dialog"
           aria-modal="true"
-          aria-label={rightPanel === "bible" ? t.wrBible : t.wrSettingsTitle}
+          aria-label={
+            rightPanel === "bible"
+              ? t.wrBible
+              : rightPanel === "comfort"
+                ? cs.comfort
+                : rightPanel === "versions"
+                  ? s2("versionHistoryTitle", "Riwayat Versi", "Version History")
+                  : rightPanel === "findReplace"
+                    ? s2("findReplaceTitle", "Cari & Ganti", "Find & Replace")
+                    : rightPanel === "names"
+                      ? s2("nameGenTitle", "Generator Nama Tokoh", "Character Name Generator")
+                      : rightPanel === "sprint"
+                        ? s2("sprintTitle", "Sprint Menulis", "Writing Sprint")
+                        : rightPanel === "scene"
+                          ? s2("sceneGoalTitle", "Tujuan Adegan", "Scene Goal")
+                          : rightPanel === "insights"
+                            ? s2("insightsTitle", "Wawasan Penulis", "Author Insights")
+                            : rightPanel === "comments"
+                              ? s2("quickComments", "Komentar Pembaca", "Reader Comments")
+                              : t.wrSettingsTitle
+          }
           inert={!rightPanel}
           data-open={Boolean(rightPanel)}
           className="aks-drawer-panel-right absolute inset-y-0 right-0 flex h-dvh w-[380px] max-w-[92vw] flex-col overflow-hidden border-l border-ice-deep/15 bg-white text-ink shadow-lift dark:border-white/10 dark:bg-graphite dark:text-white"
         >
           <div className="flex shrink-0 items-center justify-between px-5 pt-4">
             <h2 className="font-display text-xl font-extrabold text-navy dark:text-white">
-              {rightPanel === "bible" ? t.wrBible : t.wrSettingsTitle}
+              {rightPanel === "bible"
+                ? t.wrBible
+                : rightPanel === "comfort"
+                  ? cs.comfort
+                  : rightPanel === "versions"
+                    ? s2("versionHistoryTitle", "Riwayat Versi", "Version History")
+                    : rightPanel === "findReplace"
+                      ? s2("findReplaceTitle", "Cari & Ganti", "Find & Replace")
+                      : rightPanel === "names"
+                        ? s2("nameGenTitle", "Generator Nama Tokoh", "Character Name Generator")
+                        : rightPanel === "sprint"
+                          ? s2("sprintTitle", "Sprint Menulis", "Writing Sprint")
+                          : rightPanel === "scene"
+                            ? s2("sceneGoalTitle", "Tujuan Adegan", "Scene Goal")
+                            : rightPanel === "insights"
+                              ? s2("insightsTitle", "Wawasan Penulis", "Author Insights")
+                              : rightPanel === "comments"
+                                ? s2("quickComments", "Komentar Pembaca", "Reader Comments")
+                                : t.wrSettingsTitle}
             </h2>
             <button
               type="button"
@@ -4648,7 +7689,206 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                     className="h-5 w-5 accent-[#0369a1]"
                   />
                 </label>
+                <button
+                  type="button"
+                  onClick={() => setRightPanel("comfort")}
+                  className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-ice-deep/15 px-4 text-sm font-extrabold text-ice-deep transition hover:bg-ice-soft active:scale-[0.98] dark:border-white/10 dark:text-ice-bright dark:hover:bg-ice/10"
+                >
+                  <span className="font-display">Aa</span>
+                  {cs.comfort}
+                </button>
               </div>
+            </div>
+          )}
+
+          {rightPanel === "comfort" && (
+            <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5">
+              <p className="text-sm font-medium leading-relaxed text-ink/65 dark:text-white/65">
+                {cs.comfortHint}
+              </p>
+              {comfortSlider(
+                "font-size",
+                cs.fontSize,
+                comfort.fontSizePx,
+                COMFORT_RANGES.fontSizePx,
+                (v) => `${v}px`,
+                (v) => updateComfort({ fontSizePx: v }),
+              )}
+              {comfortSlider(
+                "line-spacing",
+                cs.lineSpacing,
+                comfort.lineHeight,
+                COMFORT_RANGES.lineHeight,
+                (v) => v.toFixed(2),
+                (v) => updateComfort({ lineHeight: v }),
+              )}
+              {comfortSlider(
+                "column-width",
+                cs.columnWidth,
+                comfort.columnWidthPx,
+                COMFORT_RANGES.columnWidthPx,
+                (v) => `${v}px`,
+                (v) => updateComfort({ columnWidthPx: v }),
+              )}
+              {comfortSlider(
+                "split-width",
+                cs.splitWidth,
+                comfort.splitWidthPx,
+                COMFORT_RANGES.splitWidthPx,
+                (v) => `${v}px`,
+                (v) => updateComfort({ splitWidthPx: v }),
+              )}
+              <div
+                aria-hidden="true"
+                style={comfortEditorStyle(comfort)}
+                className={`rounded-2xl border border-ice-deep/12 px-4 py-3 font-reader text-ink/90 transition-colors duration-300 dark:border-white/10 dark:text-white/90 ${
+                  comfort.warmTint
+                    ? "bg-[#fdf3d8] dark:bg-[#33270f]"
+                    : "bg-ice-soft/40 dark:bg-white/5"
+                }`}
+              >
+                {cs.sampleText}
+              </div>
+              <label className="flex min-h-[48px] cursor-pointer items-center justify-between gap-3 rounded-xl border border-ice-deep/15 px-4 py-2 dark:border-white/10">
+                <span>
+                  <span className="block text-sm font-bold text-navy dark:text-white">
+                    {cs.warmTint}
+                  </span>
+                  <span className="block text-[13px] font-medium text-ink/55 dark:text-white/55">
+                    {cs.warmTintHint}
+                  </span>
+                </span>
+                <input
+                  type="checkbox"
+                  checked={comfort.warmTint}
+                  onChange={(e) => updateComfort({ warmTint: e.target.checked })}
+                  className="h-5 w-5 shrink-0 accent-[#0369a1]"
+                />
+              </label>
+              <label className="flex min-h-[48px] cursor-pointer items-center justify-between gap-3 rounded-xl border border-ice-deep/15 px-4 py-2 dark:border-white/10">
+                <span>
+                  <span className="block text-sm font-bold text-navy dark:text-white">
+                    {cs.dimParagraphs}
+                  </span>
+                  <span className="block text-[13px] font-medium text-ink/55 dark:text-white/55">
+                    {cs.dimParagraphsHint}
+                  </span>
+                </span>
+                <input
+                  type="checkbox"
+                  checked={comfort.dimInactiveParagraphs}
+                  onChange={(e) =>
+                    updateComfort({ dimInactiveParagraphs: e.target.checked })
+                  }
+                  className="h-5 w-5 shrink-0 accent-[#0369a1]"
+                />
+              </label>
+              <button
+                type="button"
+                onClick={() => setPinPickerOpen(true)}
+                className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full px-4 text-sm font-extrabold text-ice-deep ring-1 ring-ice-deep/30 transition hover:bg-ice-soft active:scale-[0.98] dark:text-ice-bright dark:ring-ice/40 dark:hover:bg-ice/10"
+              >
+                <RailIcon path={ICON.pin} />
+                {cs.pinDocument}
+              </button>
+              <div className="space-y-2 border-t border-ice-deep/10 pt-5 dark:border-white/10">
+                <h3 className="text-sm font-extrabold uppercase tracking-wide text-ink/55 dark:text-white/55">
+                  {s2("microTitle", "Bantuan Menulis Otomatis", "Writing Helpers")}
+                </h3>
+                <p className="text-[13px] font-medium leading-relaxed text-ink/55 dark:text-white/55">
+                  {s2(
+                    "microHint",
+                    "Berlaku saat kamu mengetik spasi/tanda baca. Satu kali urungkan (undo) membatalkan perbaikannya.",
+                    "Applies as you type space/punctuation. One undo reverts the fix.",
+                  )}
+                </p>
+                {(
+                  [
+                    {
+                      key: "autoCapitalize" as const,
+                      label: s2("microCapitalize", "Huruf besar awal kalimat", "Capitalize sentence starts"),
+                    },
+                    {
+                      key: "spaceBeforePunctuation" as const,
+                      label: s2("microSpacePunct", "Hapus spasi sebelum tanda baca", "Remove space before punctuation"),
+                    },
+                    {
+                      key: "collapseDoubleSpaces" as const,
+                      label: s2("microDoubleSpace", "Rapikan spasi ganda", "Collapse double spaces"),
+                    },
+                    {
+                      key: "emDash" as const,
+                      label: s2("microEmDash", "-- menjadi — (em dash)", "-- becomes — (em dash)"),
+                    },
+                    {
+                      key: "ellipsis" as const,
+                      label: s2("microEllipsis", "... menjadi … (elipsis)", "... becomes … (ellipsis)"),
+                    },
+                  ]
+                ).map((row) => (
+                  <label
+                    key={row.key}
+                    className="flex min-h-[48px] cursor-pointer items-center justify-between gap-3 rounded-xl border border-ice-deep/15 px-4 py-2 dark:border-white/10"
+                  >
+                    <span className="text-sm font-bold text-navy dark:text-white">
+                      {row.label}
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={microSettings[row.key]}
+                      onChange={(e) => updateMicroSetting(row.key, e.target.checked)}
+                      className="h-5 w-5 shrink-0 accent-[#0369a1]"
+                    />
+                  </label>
+                ))}
+                <label className="flex min-h-[48px] cursor-pointer items-center justify-between gap-3 rounded-xl border border-ice-deep/15 px-4 py-2 dark:border-white/10">
+                  <span className="text-sm font-bold text-navy dark:text-white">
+                    {s2("microHints", "Petunjuk menulis (kata berulang, pengisi, kalimat panjang)", "Writing hints (repeated/filler/long)")}
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={hintsEnabled}
+                    onChange={(e) => {
+                      setHintsEnabled(e.target.checked);
+                      hintsEnabledRef.current = e.target.checked;
+                      if (!e.target.checked) setWritingHints(null);
+                      persistMicro({
+                        helpers: microSettingsRef.current,
+                        hints: e.target.checked,
+                        nameSuggest: nameSuggestEnabledRef.current,
+                      });
+                    }}
+                    className="h-5 w-5 shrink-0 accent-[#0369a1]"
+                  />
+                </label>
+                <label className="flex min-h-[48px] cursor-pointer items-center justify-between gap-3 rounded-xl border border-ice-deep/15 px-4 py-2 dark:border-white/10">
+                  <span className="text-sm font-bold text-navy dark:text-white">
+                    {s2("microNameSuggest", "Saran nama Tokoh saat mengetik", "Character name suggestions while typing")}
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={nameSuggestEnabled}
+                    onChange={(e) => {
+                      setNameSuggestEnabled(e.target.checked);
+                      nameSuggestEnabledRef.current = e.target.checked;
+                      if (!e.target.checked) setNameSuggest(null);
+                      persistMicro({
+                        helpers: microSettingsRef.current,
+                        hints: hintsEnabledRef.current,
+                        nameSuggest: e.target.checked,
+                      });
+                    }}
+                    className="h-5 w-5 shrink-0 accent-[#0369a1]"
+                  />
+                </label>
+              </div>
+              <button
+                type="button"
+                onClick={() => updateComfort(DEFAULT_COMFORT)}
+                className="inline-flex min-h-[44px] w-full items-center justify-center rounded-full px-4 text-sm font-extrabold text-ink/70 transition hover:bg-ice-soft hover:text-ice-deep active:scale-[0.98] dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+              >
+                {cs.resetComfort}
+              </button>
             </div>
           )}
 
@@ -4801,6 +8041,22 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                         {t.wrBibleNewTerm}
                       </button>
                     </div>
+                    <button
+                      type="button"
+                      aria-pressed={pin?.kind === "bible"}
+                      onClick={() => {
+                        setRightPanel(null);
+                        choosePin(pin?.kind === "bible" ? null : { kind: "bible" });
+                      }}
+                      className={`inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full px-3 text-sm font-extrabold transition active:scale-[0.98] ${
+                        pin?.kind === "bible"
+                          ? "bg-ice-soft text-ice-deep ring-1 ring-ice dark:bg-ice/15 dark:text-ice-bright"
+                          : "text-ice-deep ring-1 ring-ice-deep/30 hover:bg-ice-soft dark:text-ice-bright dark:ring-ice/40 dark:hover:bg-ice/10"
+                      }`}
+                    >
+                      <RailIcon path={ICON.pin} />
+                      {pin?.kind === "bible" ? cs.unpin : `${cs.pinDocument}: ${t.wrBible}`}
+                    </button>
                     {bibleError && (
                       <p role="alert" className="rounded-xl bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-700 dark:bg-red-500/10 dark:text-red-300">
                         {t.wrBibleLoadError}
@@ -4809,19 +8065,14 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   </div>
                   <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
                     {bibleEntries.length === 0 && !bibleError ? (
-                      <div className="rounded-2xl border border-dashed border-ice-deep/25 px-4 py-8 text-center dark:border-white/20">
-                        <p className="text-sm font-semibold leading-relaxed text-ink/60 dark:text-white/60">
-                          {t.wrBibleEmpty}
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() => openBibleForm()}
-                          className="mt-4 inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-ice px-5 text-sm font-extrabold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98]"
-                        >
-                          <RailIcon path={ICON.plus} />
-                          {t.wrBibleNew}
-                        </button>
-                      </div>
+                      <StudioEmptyState
+                        compact
+                        variant="reading"
+                        title={t.wrBible}
+                        hint={t.wrBibleEmpty}
+                        ctaLabel={t.wrBibleNew}
+                        onCta={() => openBibleForm()}
+                      />
                     ) : filteredBible.length === 0 ? (
                       <p className="text-sm font-semibold text-ink/60 dark:text-white/60">
                         {t.wrBibleNoResults}
@@ -4886,6 +8137,204 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   </div>
                 </>
               )}
+            </div>
+          )}
+
+          {rightPanel === "versions" && (
+            <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+              {versionsLoading ? (
+                <p role="status" className="text-sm font-semibold text-ink/60 dark:text-white/60">
+                  {t.wrLoading}
+                </p>
+              ) : versionsError ? (
+                <div>
+                  <p role="alert" className="rounded-xl bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-700 dark:bg-red-500/10 dark:text-red-300">
+                    {versionsError}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void loadVersions()}
+                    className="mt-3 inline-flex min-h-[40px] items-center rounded-full bg-ice px-4 text-sm font-extrabold text-navy-deeper transition hover:bg-ice-bright active:scale-[0.98]"
+                  >
+                    {t.retry}
+                  </button>
+                </div>
+              ) : (
+                <VersionHistoryPanel
+                  versions={versions.map((version) => ({
+                    id: version.id,
+                    createdAt: version.createdAt,
+                    source: version.source,
+                    wordCount: version.wordCount,
+                    title: version.title,
+                  }))}
+                  currentWordCount={wordCount}
+                  restoringId={restoringVersionId}
+                  onRestore={(version) => restoreVersion(version.id)}
+                  onPreview={(version) => void previewVersion(version.id)}
+                />
+              )}
+            </div>
+          )}
+
+          {rightPanel === "findReplace" && (
+            <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+              <p className="mb-3 text-[13px] font-medium leading-relaxed text-ink/60 dark:text-white/60">
+                {s2(
+                  "findReplaceServerNote",
+                  "Penggantian berjalan di server untuk seluruh novel, selalu peka huruf besar/kecil (case-sensitive) dan mencocokkan potongan kata — dua opsi di bawah tidak mengubah perilaku server, hitungan pratinjau mengikuti server. Bab yang berubah disimpan sebagai versi dulu, jadi bisa dipulihkan.",
+                  "Replacement runs server-side across the whole novel, always case-sensitive and substring-based — the two options below do not change server behavior, and preview counts follow the server. Changed chapters are snapshotted first, so they can be restored.",
+                )}
+              </p>
+              <FindReplacePanel
+                chapters={chapters.map((chapter) => ({
+                  id: chapter.id,
+                  label: `${chapter.chapterLabel} ${chapter.number}`,
+                  title: chapter.title,
+                  matchCount: frCounts[chapter.id] ?? 0,
+                }))}
+                busy={frBusy}
+                onSearch={(query) => void searchFindReplace(query)}
+                onReplaceAll={(query, replacement) =>
+                  applyFindReplace(query, replacement)
+                }
+              />
+            </div>
+          )}
+
+          {rightPanel === "names" && (
+            <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+              <NameGeneratorPanel
+                excludeNames={bibleEntries
+                  .filter((entry) => entry.kind === "character")
+                  .map((entry) => entry.name)}
+                onInsertCharacter={(name) => void insertGeneratedCharacter(name)}
+              />
+              {toolsNotice && (
+                <p role="status" className="mt-3 rounded-xl bg-ice-soft px-3 py-2.5 text-sm font-semibold text-ice-deep dark:bg-ice/10 dark:text-ice-bright">
+                  {toolsNotice}
+                </p>
+              )}
+            </div>
+          )}
+
+          {rightPanel === "sprint" && (
+            <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+              <SprintTimer
+                getWordCount={() => countWords(serializeBody())}
+                targetWords={settings.wordTarget > 0 ? settings.wordTarget : undefined}
+              />
+              <p className="mt-3 text-[13px] font-medium leading-relaxed text-ink/60 dark:text-white/60">
+                {s2(
+                  "sprintHint",
+                  "Kata dihitung dari bab yang sedang terbuka. Panel boleh ditutup — timer berhenti, jadi biarkan terbuka selama sprint.",
+                  "Words count from the open chapter. Closing the panel stops the timer, so keep it open during the sprint.",
+                )}
+              </p>
+            </div>
+          )}
+
+          {rightPanel === "scene" && (
+            <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+              {pageKind === "chapter" && chapterNumber !== null ? (
+                <SceneGoalCard value={sceneGoal} onChange={updateSceneGoal} />
+              ) : (
+                <StudioEmptyState
+                  compact
+                  variant="reading"
+                  title={s2("sceneGoalTitle", "Tujuan Adegan", "Scene Goal")}
+                  hint={s2(
+                    "sceneGoalNeedChapter",
+                    "Buka satu bab dulu — tujuan adegan disimpan per bab di perangkat ini.",
+                    "Open a chapter first — scene goals are stored per chapter on this device.",
+                  )}
+                />
+              )}
+            </div>
+          )}
+
+          {rightPanel === "insights" && (
+            <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+              {insightsLoading && !insights ? (
+                <p role="status" className="text-sm font-semibold text-ink/60 dark:text-white/60">
+                  {t.wrLoading}
+                </p>
+              ) : (
+                <AuthorInsightsPanel
+                  lastAppearances={insights?.lastAppearances ?? []}
+                  unresolvedThreads={insights?.unresolvedThreads ?? []}
+                  stockpile={stockpile}
+                  onSelectCharacter={(appearance) => {
+                    if (appearance.lastChapterNumber !== null) {
+                      setRightPanel(null);
+                      void goToChapter(appearance.lastChapterNumber);
+                    }
+                  }}
+                  onSelectThread={() => {
+                    const structure = documents.find(
+                      (d) => d.kind === "structure",
+                    );
+                    if (structure) {
+                      setRightPanel(null);
+                      void goToPage(`doc-${structure.id}`);
+                    }
+                  }}
+                />
+              )}
+              <button
+                type="button"
+                onClick={() => void loadInsights()}
+                className="mt-3 inline-flex min-h-[40px] items-center rounded-full px-4 text-sm font-extrabold text-ice-deep ring-1 ring-ice-deep/30 transition hover:bg-ice-soft active:scale-[0.98] dark:text-ice-bright dark:ring-ice/40 dark:hover:bg-ice/10"
+              >
+                {s2("insightsRefresh", "Muat Ulang", "Refresh")}
+              </button>
+            </div>
+          )}
+
+          {rightPanel === "comments" && (
+            <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+              <CommentsInbox
+                comments={inboxComments.map(toInboxItem)}
+                onReply={async (comment, text) => {
+                  await replyToAuthorComment(comment.id, text);
+                  setInboxComments((prev) =>
+                    prev.map((c) =>
+                      c.id === comment.id ? { ...c, isRead: true } : c,
+                    ),
+                  );
+                  setUnreadComments((n) => Math.max(0, n - 1));
+                }}
+                onMarkRead={async (comment) => {
+                  await markAuthorCommentRead(comment.id);
+                  setInboxComments((prev) =>
+                    prev.map((c) =>
+                      c.id === comment.id ? { ...c, isRead: true } : c,
+                    ),
+                  );
+                  setUnreadComments((n) => Math.max(0, n - 1));
+                }}
+                onMarkAllRead={async () => {
+                  const unread = inboxComments.filter((c) => !c.isRead);
+                  await Promise.all(
+                    unread.map((c) => markAuthorCommentRead(c.id)),
+                  );
+                  setInboxComments((prev) =>
+                    prev.map((c) => ({ ...c, isRead: true })),
+                  );
+                  setUnreadComments(0);
+                }}
+                onOpenComment={(comment) => {
+                  const full = inboxComments.find((c) => c.id === comment.id);
+                  if (full && full.novelSlug === slug && full.chapterNumber !== null) {
+                    setRightPanel(null);
+                    void goToChapter(full.chapterNumber);
+                  } else if (full?.novelSlug && full.chapterNumber !== null) {
+                    router.push(
+                      `/novel/${full.novelSlug}/chapter/${full.chapterNumber}`,
+                    );
+                  }
+                }}
+              />
             </div>
           )}
         </div>
@@ -5025,6 +8474,78 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         </div>
       )}
 
+      {/* Character-name autocomplete (Tab accepts) */}
+      {nameSuggest && !menu && !dialogueMenu && (
+        <div
+          data-editor-menu
+          role="listbox"
+          aria-label={s2("nameSuggestTitle", "Saran Tokoh", "Character suggestions")}
+          className="aks-popover fixed z-[60] max-h-[260px] w-[280px] max-w-[calc(100vw-16px)] overflow-y-auto rounded-2xl bg-white p-1.5 shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15"
+          style={{ left: nameSuggest.x, top: nameSuggest.y }}
+        >
+          <p className="px-3 pb-1 pt-2 text-[11px] font-extrabold uppercase tracking-[0.14em] text-ink/50 dark:text-white/50">
+            {s2("nameSuggestTitle", "Saran Tokoh", "Character suggestions")} · Tab
+          </p>
+          {nameSuggest.suggestions.map((suggestion, i) => (
+            <button
+              key={suggestion.id ?? suggestion.name}
+              type="button"
+              role="option"
+              aria-selected={i === nameSuggest.index}
+              onMouseDown={(e) => e.preventDefault()}
+              onMouseEnter={() =>
+                setNameSuggest((prev) => (prev ? { ...prev, index: i } : prev))
+              }
+              onClick={() => acceptNameSuggest(suggestion)}
+              className={`flex min-h-[44px] w-full items-center gap-2 rounded-xl px-3 text-left transition ${
+                i === nameSuggest.index
+                  ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+                  : "text-ink/85 dark:text-white/85"
+              }`}
+            >
+              <span className="min-w-0 flex-1 truncate text-sm font-bold">
+                {suggestion.name}
+              </span>
+              <span className="shrink-0 rounded-full bg-ice/20 px-2 py-0.5 text-[11px] font-extrabold">
+                {t.wrBibleKindCharacter}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Synonym toolbar for the selected word */}
+      {synonymPopup && (
+        <div
+          data-editor-menu
+          role="dialog"
+          aria-label={s2("synonymTitle", "Sinonim {word}", "Synonyms for {word}", {
+            word: synonymPopup.word,
+          })}
+          className="aks-popover fixed z-[60] w-[320px] max-w-[calc(100vw-16px)] rounded-2xl bg-white p-3 shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15"
+          style={{ left: synonymPopup.x, top: synonymPopup.y }}
+        >
+          <p className="px-1 text-[11px] font-extrabold uppercase tracking-[0.14em] text-ink/50 dark:text-white/50">
+            {s2("synonymTitle", "Sinonim {word}", "Synonyms for {word}", {
+              word: synonymPopup.word,
+            })}
+          </p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {synonymPopup.synonyms.map((synonym) => (
+              <button
+                key={synonym}
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => applySynonym(synonym)}
+                className="inline-flex min-h-[40px] items-center rounded-full bg-ice-soft px-3.5 text-sm font-extrabold text-ice-deep transition hover:bg-ice/25 active:scale-[0.98] dark:bg-ice/15 dark:text-ice-bright"
+              >
+                {synonym}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Dialogue tag suggestions (, at start / ," / ." ) */}
       {dialogueMenu && dialogueOptions.length > 0 && !menu && (
         <div
@@ -5110,6 +8631,327 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               <span className="mt-1 block">{t.wrTokenMissing}</span>
             </p>
           )}
+        </div>
+      )}
+
+      {/* Split-view pin picker: private documents + Tokoh & Kata */}
+      {pinPickerOpen && (
+        <div
+          className="aks-fade-in fixed inset-0 z-[70] flex items-end justify-center bg-navy-deeper/50 p-3 backdrop-blur-[2px] dark:bg-black/60 sm:items-center"
+          role="dialog"
+          aria-modal="true"
+          aria-label={cs.pinDocument}
+          onClick={() => setPinPickerOpen(false)}
+        >
+          <div
+            className="aks-modal-panel max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-3xl border border-ice-deep/15 bg-white p-5 shadow-lift dark:border-white/10 dark:bg-graphite sm:p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 className="font-display text-xl font-extrabold tracking-tight text-navy dark:text-white">
+              {cs.pinDocument}
+            </h2>
+            <p className="mt-1.5 text-sm font-medium leading-relaxed text-ink/65 dark:text-white/65">
+              {cs.pinHint}
+            </p>
+            <ul className="mt-4 space-y-2">
+              <li>
+                <button
+                  type="button"
+                  aria-pressed={pin?.kind === "bible"}
+                  onClick={() => choosePin({ kind: "bible" })}
+                  className={`flex min-h-[56px] w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left transition active:scale-[0.99] ${
+                    pin?.kind === "bible"
+                      ? "border-ice bg-ice-soft dark:bg-ice/15"
+                      : "border-ice-deep/20 hover:border-ice hover:bg-ice-soft/60 dark:border-white/15 dark:hover:bg-ice/10"
+                  }`}
+                >
+                  <span className="shrink-0 text-ice-deep dark:text-ice-bright">
+                    <RailIcon path={ICON.bible} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[15px] font-extrabold text-navy dark:text-white">
+                      {t.wrBible}
+                    </span>
+                    <span className="block text-[13px] font-medium text-ink/60 dark:text-white/60">
+                      {t.wrBibleKindCharacter} · {t.wrBibleKindTerm}
+                    </span>
+                  </span>
+                  {pin?.kind === "bible" && (
+                    <span className="shrink-0 rounded-full bg-ice px-2.5 py-1 text-[11px] font-extrabold text-navy-deeper">
+                      {cs.pinned}
+                    </span>
+                  )}
+                </button>
+              </li>
+              {DOCUMENT_KINDS.map((kind) =>
+                documents
+                  .filter((doc) => doc.kind === kind)
+                  .map((doc) => {
+                    const isPinned =
+                      pin?.kind === "document" && pin.documentId === doc.id;
+                    return (
+                      <li key={doc.id}>
+                        <button
+                          type="button"
+                          aria-pressed={isPinned}
+                          onClick={() =>
+                            choosePin({ kind: "document", documentId: doc.id })
+                          }
+                          className={`flex min-h-[56px] w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left transition active:scale-[0.99] ${
+                            isPinned
+                              ? "border-ice bg-ice-soft dark:bg-ice/15"
+                              : "border-ice-deep/20 hover:border-ice hover:bg-ice-soft/60 dark:border-white/15 dark:hover:bg-ice/10"
+                          }`}
+                        >
+                          <span className="shrink-0 text-ice-deep dark:text-ice-bright">
+                            <RailIcon path={ICON.pin} />
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-[15px] font-extrabold text-navy dark:text-white">
+                              {doc.title.trim() || documentKindLabel(t, doc.kind)}
+                            </span>
+                            <span className="block text-[13px] font-medium text-ink/60 dark:text-white/60">
+                              {documentKindLabel(t, doc.kind)} · {t.wrDocPrivate}
+                            </span>
+                          </span>
+                          {isPinned && (
+                            <span className="shrink-0 rounded-full bg-ice px-2.5 py-1 text-[11px] font-extrabold text-navy-deeper">
+                              {cs.pinned}
+                            </span>
+                          )}
+                        </button>
+                      </li>
+                    );
+                  }),
+              )}
+            </ul>
+            {documents.length === 0 && (
+              <p className="mt-3 text-sm font-semibold leading-relaxed text-ink/60 dark:text-white/60">
+                {cs.pinEmpty}
+              </p>
+            )}
+            {pin && (
+              <button
+                type="button"
+                onClick={() => choosePin(null)}
+                className="mt-4 inline-flex min-h-[44px] w-full items-center justify-center rounded-full border border-red-300 px-4 text-sm font-extrabold text-red-600 transition hover:bg-red-50 active:scale-[0.98] dark:border-red-400/40 dark:text-red-300 dark:hover:bg-red-500/10"
+              >
+                {cs.unpin}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setPinPickerOpen(false)}
+              className="mt-2 inline-flex min-h-[44px] w-full items-center justify-center rounded-full px-4 text-sm font-extrabold text-ink/70 transition hover:bg-ice-soft hover:text-ice-deep active:scale-[0.98] dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+            >
+              {t.wrNewPageCancel}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Quick jump (Ctrl/Cmd+P): fuzzy chapters/documents/novels/actions */}
+      {quickJumpOpen && (
+        <div
+          className="aks-fade-in fixed inset-0 z-[80] flex items-start justify-center bg-navy-deeper/50 p-3 pt-[10dvh] backdrop-blur-[2px] dark:bg-black/60"
+          role="dialog"
+          aria-modal="true"
+          aria-label={cs.quickJump}
+          onClick={() => setQuickJumpOpen(false)}
+        >
+          <div
+            className="aks-modal-panel w-full max-w-xl overflow-hidden rounded-3xl border border-ice-deep/15 bg-white shadow-lift dark:border-white/10 dark:bg-graphite"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-2 border-b border-ice-deep/12 px-4 dark:border-white/10">
+              <span className="shrink-0 text-ice-deep dark:text-ice-bright">
+                <RailIcon path={ICON.search} />
+              </span>
+              <input
+                autoFocus
+                type="text"
+                value={quickJumpQuery}
+                placeholder={cs.quickJumpPlaceholder}
+                aria-label={cs.quickJump}
+                aria-activedescendant={
+                  quickJumpRanked[quickJumpActive]
+                    ? `wr-quickjump-${quickJumpRanked[quickJumpActive].id}`
+                    : undefined
+                }
+                onChange={(e) => {
+                  setQuickJumpQuery(e.target.value);
+                  setQuickJumpIndex(0);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setQuickJumpOpen(false);
+                    return;
+                  }
+                  if (isMenuNavKey(e.key)) {
+                    e.preventDefault();
+                    const next = nextMenuIndex(
+                      quickJumpActive,
+                      e.key,
+                      quickJumpRanked.length,
+                    );
+                    setQuickJumpIndex(next);
+                    requestAnimationFrame(() => {
+                      document
+                        .getElementById(
+                          `wr-quickjump-${quickJumpRanked[next]?.id ?? ""}`,
+                        )
+                        ?.scrollIntoView({ block: "nearest" });
+                    });
+                    return;
+                  }
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    runQuickJumpItem(quickJumpRanked[quickJumpActive]);
+                  }
+                }}
+                className="min-h-[56px] min-w-0 flex-1 bg-transparent text-base font-semibold text-ink outline-none placeholder:text-ink/40 dark:text-white dark:placeholder:text-white/40"
+              />
+              <kbd className="shrink-0 rounded-md bg-ice-soft px-2 py-1 font-mono text-[11px] font-extrabold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+                Ctrl+P
+              </kbd>
+            </div>
+            <div
+              role="listbox"
+              aria-label={cs.quickJump}
+              className="max-h-[55dvh] overflow-y-auto overscroll-contain p-2"
+            >
+              {quickJumpRanked.length === 0 ? (
+                <p className="px-3 py-6 text-center text-sm font-semibold text-ink/60 dark:text-white/60">
+                  {cs.quickJumpEmpty}
+                </p>
+              ) : (
+                quickJumpRanked.map((item, i) => (
+                  <div key={item.id}>
+                    {!quickJumpQuery &&
+                      (i === 0 || quickJumpRanked[i - 1].group !== item.group) && (
+                        <p className="px-3 pb-1 pt-2.5 text-[11px] font-extrabold uppercase tracking-[0.14em] text-ink/50 dark:text-white/50">
+                          {item.group}
+                        </p>
+                      )}
+                    <button
+                      type="button"
+                      role="option"
+                      id={`wr-quickjump-${item.id}`}
+                      aria-selected={i === quickJumpActive}
+                      onMouseEnter={() => setQuickJumpIndex(i)}
+                      onClick={() => runQuickJumpItem(item)}
+                      className={`flex min-h-[48px] w-full items-center gap-3 rounded-xl px-3 py-1.5 text-left transition ${
+                        i === quickJumpActive
+                          ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+                          : "text-ink/85 dark:text-white/85"
+                      }`}
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-bold">
+                          {item.label}
+                        </span>
+                        {item.hint && (
+                          <span className="block truncate text-xs font-medium opacity-70">
+                            {item.hint}
+                          </span>
+                        )}
+                      </span>
+                      {quickJumpQuery && (
+                        <span className="shrink-0 rounded-full bg-ice/20 px-2 py-0.5 text-[11px] font-extrabold">
+                          {item.group}
+                        </span>
+                      )}
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+            <p className="border-t border-ice-deep/12 px-4 py-2.5 text-xs font-semibold text-ink/50 dark:border-white/10 dark:text-white/50">
+              {cs.quickJumpHint}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Split view on small screens: overlay panel, swipe right or
+          tap outside / close button to dismiss; floating toggle
+          reopens it. Desktop uses the side panel instead. */}
+      {pin && !focusMode && !pinnedMobileOpen && (
+        <button
+          type="button"
+          onClick={() => setPinnedMobileOpen(true)}
+          aria-label={`${cs.openPinned}: ${pinnedTitle}`}
+          title={`${cs.openPinned}: ${pinnedTitle}`}
+          className="aks-fade-in fixed bottom-24 right-4 z-40 inline-flex min-h-[48px] max-w-[70vw] items-center gap-2 rounded-full bg-ice px-4 text-sm font-extrabold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98] lg:hidden"
+        >
+          <RailIcon path={ICON.pin} />
+          <span className="truncate">{pinnedTitle}</span>
+        </button>
+      )}
+      {pin && pinnedMobileOpen && !focusMode && (
+        <div className="fixed inset-0 z-50 lg:hidden">
+          <button
+            type="button"
+            aria-label={cs.closePanel}
+            onClick={() => setPinnedMobileOpen(false)}
+            className="aks-fade-in absolute inset-0 h-full w-full cursor-default bg-navy-deeper/50 backdrop-blur-[2px] dark:bg-black/60"
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${cs.splitView}: ${pinnedTitle}`}
+            onTouchStart={(e) => {
+              pinTouchXRef.current = e.touches[0]?.clientX ?? null;
+            }}
+            onTouchEnd={(e) => {
+              const startX = pinTouchXRef.current;
+              const endX = e.changedTouches[0]?.clientX;
+              pinTouchXRef.current = null;
+              // Swipe right dismisses the overlay panel.
+              if (startX !== null && endX !== undefined && endX - startX > 64) {
+                setPinnedMobileOpen(false);
+              }
+            }}
+            className="aks-drawer-panel-right absolute inset-y-0 right-0 flex h-dvh w-[min(88vw,380px)] flex-col overflow-hidden border-l border-ice-deep/15 bg-white text-ink shadow-lift dark:border-white/10 dark:bg-graphite dark:text-white"
+            data-open="true"
+          >
+            {pinnedHeader(() => setPinnedMobileOpen(false))}
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 [padding-bottom:calc(1rem+env(safe-area-inset-bottom))]">
+              {pinnedContent}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Suggestion mode overlay (stabilo highlights + right list) */}
+      {suggestionMode && (
+        <div
+          className="aks-fade-in fixed inset-0 z-[85] flex flex-col bg-white dark:bg-graphite"
+          role="dialog"
+          aria-modal="true"
+          aria-label={s2("suggestionMode", "Mode Saran", "Suggestions")}
+        >
+          <SuggestionModePanel
+            slug={slug}
+            chapterId={suggestionMode.chapterId}
+            chapterTitle={headingPreview}
+            initialBody={suggestionMode.body}
+            currentUserId={userId}
+            isNovelAuthor={myNovels.some((n) => n.slug === slug)}
+            onClose={() => setSuggestionMode(null)}
+            onPendingChange={setPendingSuggestions}
+            fetchBody={async () => {
+              const num = chapterNumberRef.current;
+              if (num === null) return null;
+              const chapter = await fetchStudioChapter(slug, num);
+              return chapter.body;
+            }}
+            onBodyChanged={() => {
+              void reloadCurrentChapter();
+            }}
+          />
         </div>
       )}
 

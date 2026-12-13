@@ -183,6 +183,37 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Get("/author/novels/{slug}/chapters", s.myAuthorChapters)
 			r.Get("/author/novels/{slug}/chapters/{number}", s.myAuthorChapter)
 			r.Delete("/author/novels/{slug}/chapters/{number}", s.deleteAuthorChapter)
+			// Studio perfection (000017): author-owner only, checked
+			// in handlers. Version routes carry the chapter UUID in
+			// the {number} segment (chi wildcard-name constraint).
+			r.Get("/author/novels/{slug}/chapters/{number}/versions",
+				s.listChapterVersions)
+			r.Get("/author/novels/{slug}/chapters/{number}/versions/{vid}",
+				s.getChapterVersion)
+			r.Post("/author/novels/{slug}/chapters/{number}/versions/{vid}/restore",
+				s.restoreChapterVersion)
+			r.Get("/author/novels/{slug}/export", s.exportManuscript)
+			r.Post("/author/novels/{slug}/find-replace", s.findReplace)
+			r.Post("/author/novels/{slug}/chapters/reorder", s.reorderChapters)
+			r.Post("/author/novels/{slug}/chapters/bulk", s.bulkChapters)
+			r.Get("/author/stats", s.authorStats)
+			// Editor per-sentence suggestions (000018): author or
+			// actively contracted editor/translator propose + list
+			// (chapter UUID in the {number} segment, like versions);
+			// decide/accept-all are novel-author only, replies are
+			// author-or-proposer — all checked in handlers.
+			r.Post("/author/novels/{slug}/chapters/{number}/suggestions",
+				s.createSuggestion)
+			r.Get("/author/novels/{slug}/chapters/{number}/suggestions",
+				s.listSuggestions)
+			r.Post("/author/novels/{slug}/suggestions/accept-all",
+				s.acceptAllSuggestions)
+			r.Post("/author/suggestions/{id}/decide", s.decideSuggestion)
+			r.Post("/author/suggestions/{id}/reply", s.replySuggestion)
+			r.Get("/author/editor-dashboard", s.editorDashboard)
+			r.Get("/author/comments", s.authorComments)
+			r.Post("/author/comments/{id}/reply", s.replyToComment)
+			r.Post("/author/comments/{id}/read", s.markCommentRead)
 			// Tokoh & Kata: owner/staff CRUD; actively contracted
 			// editors/translators read-only (checked in handlers).
 			r.Get("/author/novels/{slug}/bible", s.listBibleEntries)

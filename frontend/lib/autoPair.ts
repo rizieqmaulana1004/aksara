@@ -72,19 +72,29 @@ export function autoPairDecision(input: {
     // only overtyped when the opener was immediately before the
     // caret, so closing dialogue inserted a fresh pair and the
     // dialogue-tag suggestions never saw the ," sequence.)
+    // Any closer variant of this quote family counts, even when the
+    // existing closer came from the other smart-quotes setting
+    // (straight key over a smart ”, or vice versa).
+    const closers = key === '"' ? ['"', "”"] : ["'", "’"];
     if (
-      (after === pair.close || after === key) &&
-      (before === pair.open || before === key || /[,.!?…\p{L}\p{N}]/u.test(before))
+      closers.includes(after) &&
+      (before === pair.open ||
+        before === key ||
+        /[,.!?…—–)\]}\p{L}\p{N}]/u.test(before))
     ) {
       return { kind: "overtype" };
     }
     // Apostrophe inside a word (don't) or closing quote after text:
     // let the normal input + smart-quotes conversion handle it.
     if (/[\p{L}\p{N}]/u.test(before)) return { kind: "none" };
-    // Closing dialogue quote: ," ." !" ?" with an unmatched opener
-    // earlier in the block — insert a single quote, no pair, so the
+    // Closing dialogue quote: ," ." !" ?" — and interrupted
+    // dialogue ending in an em/en dash or a closing bracket
+    // (“Pergi—" / “(pergi)") — with an unmatched opener earlier in
+    // the block: insert a single quote, no pair, so the
     // dialogue-tag suggestions can trigger right after.
-    if (unmatchedQuote && /[,.!?…]/.test(before)) return { kind: "none" };
+    if (unmatchedQuote && /[,.!?…—–)\]}]/.test(before)) {
+      return { kind: "none" };
+    }
     return { kind: "insert-pair", open: pair.open, close: pair.close };
   }
 

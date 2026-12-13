@@ -2,7 +2,9 @@ package app
 
 import (
 	"encoding/json"
+	"math"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -13,8 +15,8 @@ import (
 // can never carry script/iframe/event-handler payloads into any future
 // renderer. Markdown (**bold**, *italic*, ## headings, > quotes, ***
 // scene breaks), bible tokens ([[bible:<uuid>|Name]]), and boxed text
-// templates (::chat::/::dokumen::/::sistem::/::catatan:: + JSON,
-// lib/textBoxes.ts) are untouched: none of them look like an HTML
+// templates (::chat::/::dokumen::/::sistem::/::catatan::/::status::
+// + JSON, lib/textBoxes.ts) are untouched: none of them look like an HTML
 // tag, and raw HTML inside a box payload is stripped like prose.
 
 var (
@@ -58,7 +60,7 @@ var (
 	markupOnlyRe = regexp.MustCompile(`^[#>*\-_=~` + "`" + `]+$`)
 	// Boxed text template line: marker + compact JSON payload.
 	textBoxLineRe = regexp.MustCompile(
-		`^::(chat|dokumen|document|sistem|system|catatan|note)::\s*(\{.*\})$`)
+		`^::(chat|dokumen|document|sistem|system|catatan|note|status)::\s*(\{.*\})$`)
 )
 
 // isTextBoxLine reports whether a stored line is a boxed template.
@@ -68,9 +70,88 @@ func isTextBoxLine(line string) bool {
 	return textBoxLineRe.MatchString(strings.TrimSpace(line))
 }
 
+// statusSheetParts renders a ::status:: payload (lib/statusSheet.ts:
+// {"n":"Raka","lv":12,"t":"Ksatria Api","s":[{"k":"HP","v":80,
+// "m":100},{"k":"STR","v":45}]}; long keys name/level/title/stats
+// with label/value/max parse too) as readable parts: a head line
+// ("Raka Lv. 12 Ksatria Api", mirroring statusSheetPlainText) then
+// one "HP 80/100" / "STR 45" part per stat. ok=false when the
+// payload is not a sheet the frontend would render (no stats array,
+// or neither a name nor a valid stat), so callers fall back to the
+// raw line like any other unparseable box.
+func statusSheetParts(payload map[string]any) ([]string, bool) {
+	// First present non-nil key wins, mirroring the frontend's
+	// compact ?? long-key fallback.
+	pick := func(m map[string]any, keys ...string) any {
+		for _, key := range keys {
+			if v, ok := m[key]; ok && v != nil {
+				return v
+			}
+		}
+		return nil
+	}
+	str := func(v any) string {
+		s, _ := v.(string)
+		return strings.TrimSpace(s)
+	}
+	num := func(v any) (float64, bool) {
+		f, ok := v.(float64)
+		return f, ok && !math.IsNaN(f) && !math.IsInf(f, 0)
+	}
+	format := func(f float64) string {
+		return strconv.FormatFloat(f, 'f', -1, 64)
+	}
+
+	rawStats, ok := pick(payload, "s", "stats").([]any)
+	if !ok {
+		return nil, false
+	}
+	if len(rawStats) > 30 { // frontend MAX_STATS cap
+		rawStats = rawStats[:30]
+	}
+	var rows []string
+	for _, raw := range rawStats {
+		stat, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		label := str(pick(stat, "k", "label"))
+		value, ok := num(pick(stat, "v", "value"))
+		if label == "" || !ok {
+			continue
+		}
+		display := format(value)
+		if max, ok := num(pick(stat, "m", "max")); ok && max > 0 {
+			display += "/" + format(max)
+		}
+		rows = append(rows, label+" "+display)
+	}
+	name := str(pick(payload, "n", "name"))
+	if name == "" && len(rows) == 0 {
+		return nil, false
+	}
+	var head []string
+	if name != "" {
+		head = append(head, name)
+	}
+	if level, ok := num(pick(payload, "lv", "level")); ok {
+		level = math.Min(999999, math.Max(0, math.Floor(level)))
+		head = append(head, "Lv. "+format(level))
+	}
+	if title := str(pick(payload, "t", "title")); title != "" {
+		head = append(head, title)
+	}
+	parts := rows
+	if len(head) > 0 {
+		parts = append([]string{strings.Join(head, " ")}, rows...)
+	}
+	return parts, true
+}
+
 // textBoxPlainText extracts the human text (sender names, titles,
-// bubble/line bodies) from a box payload for word counting. The
-// JSON keys and punctuation are markup, not words.
+// bubble/line bodies, status-sheet head/stats) from a box payload
+// for word counting. The JSON keys and punctuation are markup, not
+// words.
 func textBoxPlainText(line string) (string, bool) {
 	match := textBoxLineRe.FindStringSubmatch(strings.TrimSpace(line))
 	if match == nil {
@@ -79,6 +160,13 @@ func textBoxPlainText(line string) (string, bool) {
 	var payload map[string]any
 	if err := json.Unmarshal([]byte(match[2]), &payload); err != nil {
 		return "", false
+	}
+	if match[1] == "status" {
+		parts, ok := statusSheetParts(payload)
+		if !ok {
+			return "", false
+		}
+		return strings.Join(parts, " "), true
 	}
 	var parts []string
 	if title, ok := payload["t"].(string); ok {

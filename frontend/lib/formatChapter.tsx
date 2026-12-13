@@ -11,12 +11,14 @@
 //                  (any # level maps to it; centered small caps)
 //   "> "           quote
 //   "***"          scene divider  (whole line)
-//   "::center:: "  legacy centered paragraph — alignment options were
-//                  removed (Maulana, 2026-12-13); renders standardized
-//                  as a normal novel paragraph, prefix stripped.
+//   "::align-left:: " per-paragraph alignment override (Maulana,
+//                  2026-12-13, one cycling icon kiri→tengah→kanan→
+//                  rata kanan-kiri); absent = justified novel
+//                  standard. Legacy "::center:: " = align-center.
+//                  Text boxes store the override in payload "a".
 //   "::chat:: {…}" boxed text templates (chat bubbles, document,
-//                  system notification, note) — one line per box,
-//                  format in lib/textBoxes.ts.
+//                  system notification, note, status sheet) — one
+//                  line per box, format in lib/textBoxes.ts.
 //   (none)         normal paragraph
 //
 // Inline markup:
@@ -38,6 +40,16 @@ import {
   type TextBox,
   type TextBoxKind,
 } from "./textBoxes";
+import { statusSheetRenderData } from "./statusSheet";
+import {
+  alignClass,
+  alignPrefix,
+  defaultAlignForKind,
+  parseAlignPrefix,
+  type TextAlign,
+} from "./alignment";
+
+export type { TextAlign };
 
 // ---------------------------------------------------------------------------
 // Chapter naming (Maulana, 2026-12-13): the author picks a free label
@@ -104,6 +116,8 @@ export interface ParsedBlock {
   text: string;
   /** Parsed payload when kind is a text-box kind. */
   box?: TextBox;
+  /** Alignment override; absent = the kind default (prose justified). */
+  align?: TextAlign;
 }
 
 export const CENTER_PREFIX = "::center:: ";
@@ -117,31 +131,43 @@ export const MAX_PARAGRAPH_CHARS = 1000;
 export function parseBlock(line: string): ParsedBlock {
   const trimmed = line.trim();
   const box = parseTextBoxLine(trimmed);
-  if (box) return { kind: box.kind, text: textBoxPlainText(box), box };
+  if (box)
+    return {
+      kind: box.kind,
+      text: textBoxPlainText(box),
+      box,
+      ...(box.align ? { align: box.align } : {}),
+    };
   if (trimmed === DIVIDER_LINE) return { kind: "divider", text: "" };
-  if (trimmed.startsWith("::center::")) {
-    // Legacy alignment standardized away: plain novel paragraph.
-    return { kind: "paragraph", text: trimmed.slice("::center::".length).trimStart() };
-  }
-  const heading = trimmed.match(/^#{1,6}\s+(.*)$/);
-  if (heading) return { kind: "heading", text: heading[1] };
-  if (trimmed.startsWith("> ")) return { kind: "quote", text: trimmed.slice(2) };
-  if (trimmed === ">") return { kind: "quote", text: "" };
-  return { kind: "paragraph", text: trimmed };
+  // Per-paragraph alignment override marker (incl. legacy ::center::);
+  // it may precede a heading/quote prefix too.
+  const { align, rest } = parseAlignPrefix(trimmed);
+  const alignField = align ? { align } : {};
+  const heading = rest.match(/^#{1,6}\s+(.*)$/);
+  if (heading) return { kind: "heading", text: heading[1], ...alignField };
+  if (rest.startsWith("> ")) return { kind: "quote", text: rest.slice(2), ...alignField };
+  if (rest === ">") return { kind: "quote", text: "", ...alignField };
+  return { kind: "paragraph", text: rest, ...alignField };
 }
 
-export function blockPrefix(kind: BlockKind): string {
+/** Effective alignment of a parsed block (override or kind default). */
+export function blockAlign(block: ParsedBlock): TextAlign {
+  return block.align ?? defaultAlignForKind(block.kind);
+}
+
+export function blockPrefix(kind: BlockKind, align?: TextAlign | null): string {
+  const marker = alignPrefix(align, defaultAlignForKind(kind));
   switch (kind) {
     case "heading":
-      return HEADING_PREFIX;
+      return marker + HEADING_PREFIX;
     case "quote":
-      return QUOTE_PREFIX;
+      return marker + QUOTE_PREFIX;
     case "center":
-      return ""; // legacy kind, never re-emitted
+      return marker; // legacy kind; alignment marker only
     case "divider":
       return DIVIDER_LINE;
     default:
-      return "";
+      return marker;
   }
 }
 
@@ -269,6 +295,10 @@ export function splitLongParagraphs(body: string, max = MAX_PARAGRAPH_CHARS): st
       out.push(line);
       continue;
     }
+    // Alignment marker rides on every split part, not just the first.
+    const { align: lineAlign, rest: lineRest } = parseAlignPrefix(line);
+    const lineMarker = alignPrefix(lineAlign, defaultAlignForKind("paragraph"));
+    if (lineMarker) line = lineRest;
     while (line.length > max) {
       const window = line.slice(0, max);
       let cut = -1;
@@ -298,10 +328,10 @@ export function splitLongParagraphs(body: string, max = MAX_PARAGRAPH_CHARS): st
           tail = marker + tail;
         }
       }
-      out.push(head);
+      out.push(lineMarker + head);
       line = tail;
     }
-    if (line) out.push(line);
+    if (line) out.push(lineMarker + line);
   }
   return out.join("\n");
 }
@@ -354,6 +384,7 @@ const BOX_LABELS: Record<TextBoxKind, { id: string; en: string }> = {
   document: { id: "Dokumen", en: "Document" },
   system: { id: "Notifikasi Sistem", en: "System Notification" },
   note: { id: "Catatan", en: "Note" },
+  status: { id: "Status", en: "Status" },
 };
 
 /**
@@ -370,6 +401,9 @@ export function TextBoxCard({
   lang?: "id" | "en";
   className?: string;
 }) {
+  // Per-box alignment override (payload "a"); default per kind.
+  const align = box.align ?? defaultAlignForKind(box.kind);
+  const alignCls = alignClass(align);
   if (box.kind === "chat") {
     return (
       <div
@@ -391,7 +425,7 @@ export function TextBoxCard({
                   </span>
                 )}
                 <span
-                  className={`whitespace-pre-wrap rounded-2xl px-3.5 py-2 text-[15px] leading-relaxed sm:text-base ${
+                  className={`whitespace-pre-wrap rounded-2xl px-3.5 py-2 text-[15px] leading-relaxed sm:text-base ${alignCls} ${
                     right
                       ? "rounded-br-md bg-ice text-navy-deeper"
                       : "rounded-bl-md border border-ice-deep/10 bg-white text-ink dark:border-white/10 dark:bg-graphite-surface dark:text-white"
@@ -406,13 +440,68 @@ export function TextBoxCard({
       </div>
     );
   }
+  if (box.kind === "status") {
+    const data = statusSheetRenderData(box.sheet);
+    return (
+      <div
+        role="group"
+        aria-label={BOX_LABELS.status[lang]}
+        className={`rounded-2xl border-2 border-ice bg-ice-soft/60 px-5 py-4 font-sans shadow-[0_0_0_4px_rgba(56,189,248,0.12)] dark:bg-ice/10 sm:px-6 ${alignCls} ${className}`}
+      >
+        <div className={`flex flex-wrap items-baseline gap-x-3 gap-y-1 ${align === "center" ? "justify-center" : align === "right" ? "justify-end" : "justify-between"}`}>
+          <p className="font-display text-lg font-extrabold text-navy dark:text-white">
+            {data.name || BOX_LABELS.status[lang]}
+            {data.levelLabel && (
+              <span className="ml-2 rounded-full bg-ice px-2.5 py-0.5 align-middle text-xs font-extrabold text-navy-deeper">
+                {data.levelLabel}
+              </span>
+            )}
+          </p>
+          {data.title && (
+            <p className="text-sm font-bold text-ice-deep dark:text-ice-bright">
+              {data.title}
+            </p>
+          )}
+        </div>
+        <dl className="mt-3 space-y-2">
+          {data.rows.map((row, i) => (
+            <div key={i} className="flex items-center gap-3">
+              <dt className="w-14 shrink-0 text-sm font-extrabold uppercase tracking-wide text-ice-deep dark:text-ice-bright">
+                {row.label}
+              </dt>
+              {row.percent !== null ? (
+                <span
+                  className="h-2.5 min-w-0 flex-1 overflow-hidden rounded-full bg-white/80 ring-1 ring-ice-deep/15 dark:bg-graphite dark:ring-white/15"
+                  role="progressbar"
+                  aria-valuenow={Math.round(row.percent)}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-label={`${row.label} ${row.display}`}
+                >
+                  <span
+                    className="block h-full rounded-full bg-ice"
+                    style={{ width: `${row.percent}%` }}
+                  />
+                </span>
+              ) : (
+                <span className="min-w-0 flex-1" aria-hidden="true" />
+              )}
+              <dd className="shrink-0 text-sm font-extrabold tabular-nums text-navy dark:text-white">
+                {row.display}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    );
+  }
   const title = box.title.trim() || BOX_LABELS[box.kind][lang];
   if (box.kind === "system") {
     return (
       <div
         role="group"
         aria-label={BOX_LABELS.system[lang]}
-        className={`rounded-2xl border-2 border-ice bg-ice-soft/60 px-5 py-4 text-center font-sans shadow-[0_0_0_4px_rgba(56,189,248,0.12)] dark:bg-ice/10 ${className}`}
+        className={`rounded-2xl border-2 border-ice bg-ice-soft/60 px-5 py-4 font-sans shadow-[0_0_0_4px_rgba(56,189,248,0.12)] dark:bg-ice/10 ${alignCls} ${className}`}
       >
         <p className="text-xs font-extrabold uppercase tracking-[0.22em] text-ice-deep dark:text-ice-bright">
           {renderInline(title, "st")}
@@ -434,12 +523,12 @@ export function TextBoxCard({
         aria-label={BOX_LABELS.note[lang]}
         className={`rounded-2xl border border-dashed border-ice-deep/30 bg-ice-soft/40 px-5 py-4 dark:border-ice/40 dark:bg-ice/5 ${className}`}
       >
-        <p className="font-sans text-xs font-extrabold uppercase tracking-[0.18em] text-ice-deep dark:text-ice-bright">
+        <p className={`font-sans text-xs font-extrabold uppercase tracking-[0.18em] text-ice-deep dark:text-ice-bright ${alignCls}`}>
           {renderInline(title, "nt")}
         </p>
         <div className="mt-2 space-y-2">
           {box.lines.map((line, i) => (
-            <p key={i} className="whitespace-pre-wrap italic leading-relaxed">
+            <p key={i} className={`whitespace-pre-wrap italic leading-relaxed ${alignCls}`}>
               {renderInline(line, `nl${i}`)}
             </p>
           ))}
@@ -454,12 +543,12 @@ export function TextBoxCard({
       aria-label={BOX_LABELS.document[lang]}
       className={`rounded-xl border border-ice-deep/25 bg-white px-5 py-5 shadow-sm dark:border-white/15 dark:bg-graphite-surface sm:px-7 ${className}`}
     >
-      <p className="border-b border-ice-deep/15 pb-3 text-center font-display text-base font-extrabold uppercase tracking-[0.14em] text-navy dark:border-white/10 dark:text-white sm:text-lg">
+      <p className={`border-b border-ice-deep/15 pb-3 font-display text-base font-extrabold uppercase tracking-[0.14em] text-navy dark:border-white/10 dark:text-white sm:text-lg ${box.align ? alignCls : "text-center"}`}>
         {renderInline(title, "dt")}
       </p>
       <div className="mt-3 space-y-2.5">
         {box.lines.map((line, i) => (
-          <p key={i} className="whitespace-pre-wrap text-justify leading-relaxed [hyphens:auto]">
+          <p key={i} className={`whitespace-pre-wrap leading-relaxed [hyphens:auto] ${alignCls}`}>
             {renderInline(line, `dl${i}`)}
           </p>
         ))}
@@ -496,7 +585,7 @@ export function FormattedBlock({
     case "heading":
       return (
         <h2
-          className={`text-center font-display text-lg font-bold uppercase leading-snug tracking-[0.18em] text-navy [font-variant-caps:small-caps] dark:text-white sm:text-xl ${className}`}
+          className={`${alignClass(blockAlign(block))} font-display text-lg font-bold uppercase leading-snug tracking-[0.18em] text-navy [font-variant-caps:small-caps] dark:text-white sm:text-xl ${className}`}
         >
           {renderInline(block.text, "h")}
         </h2>
@@ -504,7 +593,7 @@ export function FormattedBlock({
     case "quote":
       return (
         <blockquote
-          className={`border-l-4 border-ice pl-5 italic text-ink/85 dark:text-white/85 ${className}`}
+          className={`border-l-4 border-ice pl-5 italic text-ink/85 dark:text-white/85 ${alignClass(blockAlign(block))} ${className}`}
         >
           {renderInline(block.text, "q")}
         </blockquote>
@@ -512,7 +601,7 @@ export function FormattedBlock({
     default:
       return (
         <p
-          className={`whitespace-pre-wrap text-justify [hyphens:auto] ${indent ? "[text-indent:1.5em]" : ""} ${className}`}
+          className={`whitespace-pre-wrap [hyphens:auto] ${alignClass(blockAlign(block))} ${indent && blockAlign(block) === "justify" ? "[text-indent:1.5em]" : ""} ${className}`}
         >
           {renderInline(block.text, "p")}
         </p>
@@ -542,7 +631,10 @@ export function FormattedParagraph({
   if (lines.length <= 1) {
     return <FormattedBlock line={lines[0] ?? ""} className={className} indent={indent} lang={lang} />;
   }
-  const hasBlockLine = lines.some((line) => parseBlock(line).kind !== "paragraph");
+  const hasBlockLine = lines.some((line) => {
+    const parsed = parseBlock(line);
+    return parsed.kind !== "paragraph" || parsed.align !== undefined;
+  });
   if (hasBlockLine) {
     return (
       <div className={`space-y-4 ${className}`}>
