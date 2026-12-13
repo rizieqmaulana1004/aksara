@@ -17,7 +17,7 @@ import {
 } from "react";
 import { HeartIcon, formatLikeRating } from "@/components/LikeButton";
 import { NovelCover } from "@/components/NovelCover";
-import { formatCount, genreLabel, useI18n } from "@/lib/i18n";
+import { formatCount, genreLabel, novelStatusLabel, useI18n } from "@/lib/i18n";
 import type { PromoSlide } from "@/lib/heroSlides";
 import type { Novel } from "@/lib/mock";
 
@@ -74,7 +74,7 @@ function NovelSlide({ novel }: { novel: Novel }) {
             {novel.language === "en" ? t.languageEn : t.languageId}
           </span>
         </p>
-        <h2 className="mt-4 font-display text-[32px] font-extrabold leading-[1.08] tracking-tight text-balance sm:text-5xl lg:text-6xl">
+        <h2 className="mt-4 break-words font-display text-[32px] font-extrabold leading-[1.08] tracking-tight text-balance sm:text-5xl lg:text-6xl">
           {novel.title}
         </h2>
         <p className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1 font-semibold text-ink/85 dark:text-white/85">
@@ -83,14 +83,14 @@ function NovelSlide({ novel }: { novel: Novel }) {
           </span>
           <span aria-hidden="true" className="text-ice">·</span>
           <span>
-            {formatCount(novel.readsCount, lang)} {t.reads}
+            {formatCount(novel.readsCount, lang)} {t.readersLabel}
           </span>
           <span aria-hidden="true" className="text-ice">·</span>
           <span>
             {novel.totalChapters} {t.chapters}
           </span>
           <span aria-hidden="true" className="text-ice">·</span>
-          <span>{novel.status === "completed" ? t.completed : t.ongoing}</span>
+          <span>{novelStatusLabel(t, novel.status)}</span>
         </p>
         <p className="mt-4 line-clamp-3 max-w-3xl text-base leading-relaxed text-ink/85 dark:text-white/85 sm:text-[17px]">
           {novel.synopsis}
@@ -133,12 +133,14 @@ function NovelSlide({ novel }: { novel: Novel }) {
           ))}
         </dl>
         <div className="mt-7 flex flex-wrap gap-3">
+          {(novel.totalChapters > 0 || novel.latestChapterNumber !== null) && (
           <Link
             href={`/novel/${novel.slug}/chapter/1`}
             className="inline-flex min-h-[48px] flex-1 items-center justify-center rounded-full bg-ice px-6 font-bold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98] sm:flex-none"
           >
             {t.readNow} →
           </Link>
+          )}
           <Link
             href={`/novel/${novel.slug}`}
             className="inline-flex min-h-[48px] flex-1 items-center justify-center rounded-full bg-ice-soft px-6 font-bold ring-1 ring-ice-deep/20 transition hover:bg-ice/25 active:scale-[0.98] dark:bg-white/10 dark:ring-white/35 dark:hover:bg-white/20 sm:flex-none"
@@ -216,7 +218,7 @@ function PromoSlideView({ slide }: { slide: PromoSlide }) {
 }
 
 export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
@@ -293,7 +295,7 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
   };
 
   const slideLabel = (slide: HeroSlide, i: number) =>
-    `${i + 1} / ${count}: ${slide.kind === "novel" ? slide.novel.title : slide.title.id}`;
+    `${i + 1} / ${count}: ${slide.kind === "novel" ? slide.novel.title : slide.title[lang]}`;
 
   return (
     <section
@@ -369,7 +371,7 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
                 aria-label={`${t.heroGoToSlide} ${i + 1}`}
                 aria-current={i === index}
                 onClick={() => goTo(i)}
-                className="flex h-9 w-8 items-center justify-center"
+                className="flex h-11 w-10 items-center justify-center"
               >
                 <span
                   aria-hidden="true"

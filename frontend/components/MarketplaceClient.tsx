@@ -6,7 +6,7 @@
 // shows a login prompt.
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { relativeTime, useI18n } from "@/lib/i18n";
@@ -85,7 +85,9 @@ export function MarketplaceClient() {
   const [needsLogin, setNeedsLogin] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
+  const loadSeqRef = useRef(0);
   const load = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     setError(null);
     setNeedsLogin(false);
     try {
@@ -96,8 +98,10 @@ export function MarketplaceClient() {
         targetLanguage: targetLanguage || undefined,
         status: "open",
       });
+      if (loadSeqRef.current !== seq) return; // stale filter response
       setJobs(result);
     } catch (err) {
+      if (loadSeqRef.current !== seq) return;
       if (err instanceof ApiError && err.status === 401) {
         setNeedsLogin(true);
         setJobs([]);

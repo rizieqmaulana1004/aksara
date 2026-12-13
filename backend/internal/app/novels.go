@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
-	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -178,6 +178,12 @@ func scanNovel(row pgx.Row) (novel, error) {
 	}
 	n.RatingPercent = ratingPercent(n.LikesCount, n.ReadsCount)
 	n.LikeRating = likeRating(n.LikesCount, n.ReadsCount)
+	if n.LikeRating != nil {
+		// One rating number everywhere: rating_avg mirrors the
+		// computed likes/reads*5 instead of the stale stored seed
+		// value, which contradicted like_rating on the same card.
+		n.RatingAvg = *n.LikeRating
+	}
 	n.Tags = []novelTag{}
 	if len(tagsJSON) > 0 {
 		if err := json.Unmarshal(tagsJSON, &n.Tags); err != nil {
@@ -221,7 +227,7 @@ func (s *server) listNovels(w http.ResponseWriter, r *http.Request) {
 	}
 	if v := q.Get("offset"); v != "" {
 		n, err := strconv.Atoi(v)
-		if err != nil || n < 0 {
+		if err != nil || n < 0 || n > 100000 {
 			writeError(w, http.StatusBadRequest, "invalid_query")
 			return
 		}
@@ -477,16 +483,16 @@ func (s *server) getChapterContent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var (
-		novelTitle, novelLanguage, authorID string
-		chapterID, title, body, authorNote  string
-		chapterLabel                        string
-		isLocked                            bool
-		unlockCost, wordCount               int
-		publishedAt                         *time.Time
-		entitled                            bool
+		novelID, novelTitle, novelLanguage, authorID string
+		chapterID, title, body, authorNote           string
+		chapterLabel                                 string
+		isLocked                                     bool
+		unlockCost, wordCount                        int
+		publishedAt                                  *time.Time
+		entitled                                     bool
 	)
 	err = s.pool.QueryRow(r.Context(),
-		`SELECT n.title, n.language, n.author_id::text,
+		`SELECT n.id::text, n.title, n.language, n.author_id::text,
 		        c.id::text, c.title, c.body, c.is_locked,
 		        c.unlock_cost_coins, c.word_count, c.published_at,
 		        c.author_note, c.chapter_label,
@@ -507,7 +513,7 @@ func (s *server) getChapterContent(w http.ResponseWriter, r *http.Request) {
 		                     WHERE su.id = $3
 		                       AND su.role IN ('admin', 'super_admin')))`,
 		slug, number, u.ID).
-		Scan(&novelTitle, &novelLanguage, &authorID, &chapterID, &title, &body,
+		Scan(&novelID, &novelTitle, &novelLanguage, &authorID, &chapterID, &title, &body,
 			&isLocked, &unlockCost, &wordCount, &publishedAt, &authorNote, &chapterLabel, &entitled)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "chapter_not_found")
@@ -523,6 +529,23 @@ func (s *server) getChapterContent(w http.ResponseWriter, r *http.Request) {
 			"unlock_cost_coins": unlockCost,
 		})
 		return
+	}
+	// Count the read once per reader per novel (000020): the first
+	// chapter actually served to a non-author, non-staff reader bumps
+	// reads_count, which drives popularity ordering and the
+	// likes/reads rating. Best-effort: a counting failure must never
+	// block reading, so it is logged, not returned.
+	if authorID != u.ID && !isAdmin(u) {
+		if _, err := s.pool.Exec(r.Context(),
+			`WITH ins AS (
+			   INSERT INTO novel_reads (user_id, novel_id) VALUES ($1, $2)
+			   ON CONFLICT (user_id, novel_id) DO NOTHING
+			   RETURNING novel_id)
+			 UPDATE novels SET reads_count = reads_count + 1
+			  WHERE id = (SELECT novel_id FROM ins)`,
+			u.ID, novelID); err != nil {
+			log.Printf("novelovia: count read: %v", err)
+		}
 	}
 	if wordCount <= 0 {
 		wordCount = countChapterWords(body)
@@ -675,14 +698,11 @@ func (s *server) createNovel(w http.ResponseWriter, r *http.Request) {
 			body.CoverURL = nil
 		} else if validCoverURL(cover) {
 			body.CoverURL = &cover
-		} else {
-			parsed, err := url.Parse(cover)
-			if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") ||
-				parsed.Host == "" || len(cover) > 2048 {
-				writeError(w, http.StatusBadRequest, "invalid_body")
-				return
-			}
+		} else if validExternalCoverURL(cover) {
 			body.CoverURL = &cover
+		} else {
+			writeError(w, http.StatusBadRequest, "invalid_body")
+			return
 		}
 	}
 	tagSlugs, ok := normalizeTagSlugs(body.Tags)

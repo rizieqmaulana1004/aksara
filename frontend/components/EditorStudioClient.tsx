@@ -570,7 +570,21 @@ export function EditorStudioClient({
     );
   }
 
-  const stats = dashboard?.stats;
+  // Stats scoped to the books this studio actually shows: the raw
+  // dashboard totals mix editor+translator, which contradicted the
+  // translator-only book list (and showed progress with 0 books).
+  const stats = dashboard
+    ? books.reduce(
+        (acc, b) => ({
+          proposed: acc.proposed + b.stats.proposed,
+          accepted: acc.accepted + b.stats.accepted,
+          rejected: acc.rejected + b.stats.rejected,
+          pending: acc.pending + b.stats.pending,
+          orphaned: acc.orphaned + b.stats.orphaned,
+        }),
+        { proposed: 0, accepted: 0, rejected: 0, pending: 0, orphaned: 0 },
+      )
+    : null;
   const overallProgress = stats
     ? reviewProgress({
         total: stats.proposed,
@@ -632,10 +646,17 @@ export function EditorStudioClient({
             ? L("Studio Translator", "Translator Studio")
             : L("Studio Editor", "Editor Studio")
         }
-        subtitle={L(
-          "Buku kontrak, antrian review, saran per kalimat (stabilo), pemeriksa naskah, dan penghasilanmu.",
-          "Contract books, review queue, per-sentence suggestions (highlights), manuscript checkers, and your earnings.",
-        )}
+        subtitle={
+          roleFilter === "translator"
+            ? L(
+                "Novel terjemahan kontrakmu, antrian review, saran per kalimat (stabilo), dan penghasilan translator-mu.",
+                "Your contracted translated novels, review queue, per-sentence suggestions (highlights), and translator earnings.",
+              )
+            : L(
+                "Buku kontrak, antrian review, saran per kalimat (stabilo), pemeriksa naskah, dan penghasilanmu.",
+                "Contract books, review queue, per-sentence suggestions (highlights), manuscript checkers, and your earnings.",
+              )
+        }
         actions={
           <>
             <PendingLink href="/studio" className={secondaryButtonClass}>
@@ -868,7 +889,7 @@ export function EditorStudioClient({
                               setDeadlines(next);
                               if (user) writeLocal(`novelovia:editorDeadlines:${user.id}`, next);
                             }}
-                            className="min-h-[40px] rounded-xl border border-ice-deep/25 bg-white px-2 text-sm font-semibold text-ink outline-none focus:border-ice dark:border-white/20 dark:bg-graphite dark:text-white"
+                            className="min-h-[44px] rounded-xl border border-ice-deep/25 bg-white px-2 text-sm font-semibold text-ink outline-none focus:border-ice dark:border-white/20 dark:bg-graphite dark:text-white"
                           />
                         </label>
                         <button type="button" onClick={() => openChecklist(c.id)} className={secondaryButtonClass}>
@@ -991,7 +1012,7 @@ export function EditorStudioClient({
                                   onChange={(e) => persistChecklist(setReviewItemNote(checklist, item.id, e.target.value))}
                                   placeholder={L("Catatan…", "Note…")}
                                   aria-label={L("Catatan checklist", "Checklist note")}
-                                  className="mt-2 min-h-[38px] w-full rounded-xl border border-ice-deep/20 bg-white px-3 text-sm font-medium text-ink outline-none focus:border-ice dark:border-white/15 dark:bg-graphite dark:text-white"
+                                  className="mt-2 min-h-[44px] w-full rounded-xl border border-ice-deep/20 bg-white px-3 text-sm font-medium text-ink outline-none focus:border-ice dark:border-white/15 dark:bg-graphite dark:text-white"
                                 />
                               </li>
                             ))}
@@ -1112,7 +1133,7 @@ export function EditorStudioClient({
                               type="button"
                               aria-label={L("Hapus", "Remove")}
                               onClick={() => setGuide({ ...guide, spellingChoices: guide.spellingChoices.filter((c) => c.preferred !== choice.preferred) })}
-                              className="min-h-[36px] shrink-0 rounded-full px-2.5 font-extrabold text-red-600 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-500/10"
+                              className="min-h-[44px] shrink-0 rounded-full px-2.5 font-extrabold text-red-600 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-500/10"
                             >
                               ×
                             </button>
@@ -1160,7 +1181,7 @@ export function EditorStudioClient({
                               }
                               placeholder={L("Definisi…", "Definition…")}
                               aria-label={`${L("Definisi", "Definition")} ${term.term}`}
-                              className="mt-1 min-h-[36px] w-full rounded-lg border border-ice-deep/20 bg-white px-2.5 text-sm font-medium text-ink outline-none focus:border-ice dark:border-white/15 dark:bg-graphite dark:text-white"
+                              className="mt-1 min-h-[44px] w-full rounded-lg border border-ice-deep/20 bg-white px-2.5 text-sm font-medium text-ink outline-none focus:border-ice dark:border-white/15 dark:bg-graphite dark:text-white"
                             />
                           </li>
                         ))}
@@ -1285,7 +1306,7 @@ export function EditorStudioClient({
                         type="button"
                         title={L("Klik untuk hapus", "Click to remove")}
                         onClick={() => persistDictionary(removeDictionaryWords(dictionary, [word], new Date().toISOString()))}
-                        className="min-h-[34px] rounded-full bg-ice-soft px-2.5 text-[13px] font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+                        className="min-h-[44px] rounded-full bg-ice-soft px-2.5 text-[13px] font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
                       >
                         {word} ×
                       </button>
@@ -1303,7 +1324,7 @@ export function EditorStudioClient({
                             key={unknown.normalized}
                             type="button"
                             onClick={() => persistDictionary(addDictionaryWords(dictionary, [unknown.word], new Date().toISOString()))}
-                            className="min-h-[34px] rounded-full border border-ice-deep/25 px-2.5 text-[13px] font-bold text-ink/75 transition hover:border-ice hover:text-ice-deep dark:border-white/20 dark:text-white/75 dark:hover:text-ice-bright"
+                            className="min-h-[44px] rounded-full border border-ice-deep/25 px-2.5 text-[13px] font-bold text-ink/75 transition hover:border-ice hover:text-ice-deep dark:border-white/20 dark:text-white/75 dark:hover:text-ice-bright"
                           >
                             + {unknown.word} · {unknown.count}×
                           </button>
@@ -1318,10 +1339,14 @@ export function EditorStudioClient({
 
           {/* Portfolio / sample edit (local-only, honest) */}
           <StudioSection
-            title={L("Portofolio & Contoh Edit", "Portfolio & Sample Edit")}
+            title={
+              roleFilter === "translator"
+                ? L("Portofolio & Contoh Terjemahan", "Portfolio & Translation Sample")
+                : L("Portofolio & Contoh Edit", "Portfolio & Sample Edit")
+            }
             subtitle={L(
-              "Belum ada endpoint profil editor di server — ini tersimpan lokal di perangkat ini saja dan belum tampil ke penulis. Salin untuk dibagikan manual.",
-              "There is no editor-profile endpoint yet — this is stored locally on this device only and is not shown to writers. Copy it to share manually.",
+              "Tersimpan lokal di perangkat ini saja (belum ada profil publik di server) dan belum tampil ke penulis. Salin untuk dibagikan manual.",
+              "Stored locally on this device only (no public profile on the server yet) and not shown to writers. Copy it to share manually.",
             )}
             actions={
               <button

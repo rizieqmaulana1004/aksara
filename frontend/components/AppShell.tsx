@@ -230,11 +230,12 @@ const menuItemClass =
 
 function SlimFooter() {
   const { t, lang } = useI18n();
+  const { user } = useAuth();
   const links = [
     { href: "/", label: t.navHome },
     { href: "/#popular", label: t.navPopular },
     { href: "/#updated", label: t.navUpdated },
-    { href: "/library", label: t.navLibrary },
+    { href: user ? "/library" : "/login?next=%2Flibrary", label: t.navLibrary },
     { href: "/marketplace", label: t.navMarketplace },
     { href: "/contracts", label: t.navContracts },
     { href: "/panduan", label: t.navGuide },
@@ -268,7 +269,7 @@ type OpenMenu = "notif" | "profile" | null;
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { t, lang, setLang } = useI18n();
-  const { user, loading, balance, logout, checkIn } = useAuth();
+  const { user, loading, balance, logout, checkIn, checkedInToday } = useAuth();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -352,6 +353,23 @@ export function AppShell({ children }: { children: ReactNode }) {
     document.body.style.overflow = "hidden";
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") closeDrawer();
+      if (e.key !== "Tab") return;
+      // Keep Tab inside the modal drawer.
+      const panel = closeRef.current?.closest('[role="dialog"]');
+      if (!panel) return;
+      const focusables = panel.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      );
+      if (focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
     }
     document.addEventListener("keydown", onKeyDown);
     return () => {
@@ -388,7 +406,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         result.granted > 0 ? `${t.checkInDone}: +${formatCount(result.granted, lang)} ${t.coins}` : t.checkInAlready,
       );
     } catch {
-      setCheckInMsg(t.authError);
+      setCheckInMsg(t.checkInError);
     } finally {
       setCheckingIn(false);
     }
@@ -405,6 +423,12 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div>
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-[80] focus:inline-flex focus:min-h-[44px] focus:items-center focus:rounded-full focus:bg-ice focus:px-5 focus:font-bold focus:text-navy-deeper"
+      >
+        {lang === "id" ? "Lewati ke konten" : "Skip to content"}
+      </a>
       <div className="flex min-h-screen min-w-0 flex-col">
         {/* Top bar: logo toggle + name, search, notifications, profile */}
         <header className="sticky top-0 z-40 border-b border-ice-deep/15 bg-white/95 backdrop-blur dark:border-white/10 dark:bg-graphite/95">
@@ -423,7 +447,8 @@ export function AppShell({ children }: { children: ReactNode }) {
             </button>
             <Link
               href="/"
-              className="inline-flex min-h-[44px] shrink-0 items-center"
+              aria-label="Novelovia"
+              className="hidden min-h-[44px] shrink-0 items-center min-[420px]:inline-flex"
             >
               <LogoWordmark className="text-[18px] min-[420px]:text-[22px]" />
             </Link>
@@ -446,6 +471,12 @@ export function AppShell({ children }: { children: ReactNode }) {
             >
               <NavIcon path={ICONS.search} />
             </button>
+
+            {/* Session still resolving: reserve the space instead of
+                flashing logged-out buttons then swapping (flicker). */}
+            {loading && (
+              <span aria-hidden="true" className="aks-skeleton h-11 w-24 shrink-0 rounded-full" />
+            )}
 
             {/* Coin balance: always visible in the header when signed in */}
             {!loading && user && (
@@ -581,11 +612,11 @@ export function AppShell({ children }: { children: ReactNode }) {
                       <button
                         type="button"
                         onClick={onCheckIn}
-                        disabled={checkingIn}
+                        disabled={checkingIn || checkedInToday}
                         className="mt-2 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-ice px-4 text-sm font-bold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98] disabled:opacity-60"
                       >
                         <NavIcon path={ICONS.checkIn} className="h-[18px] w-[18px]" />
-                        {checkingIn ? t.submitting : t.checkIn}
+                        {checkingIn ? t.submitting : checkedInToday ? t.checkInAlready : t.checkIn}
                       </button>
                       {checkInMsg && (
                         <p
@@ -684,7 +715,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         </header>
 
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 sm:px-6 lg:px-8">
+        <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-7xl flex-1 px-4 outline-none sm:px-6 lg:px-8">
           <div key={pathname} className="aks-page-in">
             {children}
           </div>

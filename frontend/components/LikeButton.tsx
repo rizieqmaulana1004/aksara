@@ -11,7 +11,7 @@
 // (92% -> 4.6), supplied as like_rating / rating_percent on novels.
 
 import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { setNovelLike } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatCount, useI18n } from "@/lib/i18n";
@@ -73,9 +73,20 @@ export function LikeButton({
   const { user, loading } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
-  const cached = likeCache.get(slug);
+  // Cache is per-user: likedByMe must never leak across accounts
+  // sharing one browser session.
+  const cacheKey = `${user?.id ?? "anon"}:${slug}`;
+  const cached = likeCache.get(cacheKey);
   const [likes, setLikes] = useState(cached?.likesCount ?? initialLikes);
   const [liked, setLiked] = useState(cached?.likedByMe ?? initialLiked);
+  useEffect(() => {
+    const entry = likeCache.get(cacheKey);
+    setLikes(entry?.likesCount ?? initialLikes);
+    setLiked(entry?.likedByMe ?? initialLiked);
+    // Only re-sync when the account (or novel) changes, not on every
+    // stale list-data re-render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cacheKey]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const [popKey, setPopKey] = useState(0);
@@ -99,7 +110,7 @@ export function LikeButton({
       const result = await setNovelLike(slug, nextLiked);
       setLikes(result.likesCount);
       setLiked(result.likedByMe);
-      likeCache.set(slug, result);
+      likeCache.set(cacheKey, result);
     } catch {
       setLikes(prevLikes);
       setLiked(prevLiked);
@@ -114,10 +125,11 @@ export function LikeButton({
       <button
         type="button"
         onClick={() => void onToggle()}
+        disabled={busy}
         aria-pressed={liked}
         aria-label={`${liked ? t.likedNovel : t.likeNovel} — ${t.likesCount.replace("{count}", String(likes))}`}
         title={!user && !loading ? t.likeLoginPrompt : liked ? t.likedNovel : t.likeNovel}
-        className={`inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 text-sm font-extrabold ring-1 transition duration-200 active:scale-[0.97] ${
+        className={`inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 text-sm font-extrabold ring-1 transition duration-200 active:scale-[0.97] disabled:opacity-60 ${
           liked
             ? "bg-rose-50 text-rose-600 ring-rose-300 dark:bg-rose-500/15 dark:text-rose-300 dark:ring-rose-400/40"
             : "bg-white text-ink/75 ring-ice-deep/25 hover:text-rose-600 hover:ring-rose-300 dark:bg-graphite-surface dark:text-white/75 dark:ring-white/20 dark:hover:text-rose-300"

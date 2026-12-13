@@ -1,3 +1,5 @@
+export const metadata = { title: "Library — Novelovia" };
+
 import { LibraryClient } from "@/components/LibraryClient";
 
 // Saved books + last-read positions. Client component fetches via

@@ -33,14 +33,16 @@ test("next chapter skips gaps, null at the end", () => {
 
 test("segment scroll percent clamps 0..100", () => {
   assert.equal(segmentScrollPercent(900, 1000, 800), 0);
+  assert.equal(segmentScrollPercent(0, 5000, 800), 0); // pre-scroll: no credit
   assert.equal(segmentScrollPercent(-200, 1000, 800), 100);
-  assert.equal(segmentScrollPercent(300, 1000, 800), 50);
-  assert.equal(segmentScrollPercent(0, 0, 800), 100);
+  assert.equal(segmentScrollPercent(-100, 1000, 800), 50);
+  assert.equal(segmentScrollPercent(0, 0, 800), 0);
 });
 
 test("current segment follows the reading line", () => {
   assert.equal(currentSegmentIndex([100, 900, 2000], 900), 0);
-  assert.equal(currentSegmentIndex([-800, 200, 1500], 900), 1);
+  assert.equal(currentSegmentIndex([-800, 200, 1500], 900), 0); // next title not at top yet
+  assert.equal(currentSegmentIndex([-800, 120, 1500], 900), 1);
   assert.equal(currentSegmentIndex([-2000, -900, 100], 900), 2);
   assert.equal(currentSegmentIndex([], 900), 0);
 });

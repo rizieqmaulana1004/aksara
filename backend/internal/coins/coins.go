@@ -166,9 +166,20 @@ func grantCoinsTx(ctx context.Context, tx *sql.Tx, g Grant) (balanceAfter int64,
 		 ON CONFLICT (user_id) DO NOTHING`, g.UserID); err != nil {
 		return 0, false, err
 	}
-	var balance int64
+	// Lock the cache row (serialises grants per user), but derive
+	// the balance from the LEDGER, the single source of truth: if
+	// the coin_balances cache ever diverges (manual edits, partial
+	// restores, seed data), spends/grants self-heal instead of the
+	// header showing one number while unlock judges another.
+	var cached int64
 	if err := tx.QueryRowContext(ctx,
 		`SELECT balance FROM coin_balances WHERE user_id = $1 FOR UPDATE`,
+		g.UserID).Scan(&cached); err != nil {
+		return 0, false, err
+	}
+	var balance int64
+	if err := tx.QueryRowContext(ctx,
+		`SELECT COALESCE(SUM(amount), 0) FROM coin_ledger WHERE user_id = $1`,
 		g.UserID).Scan(&balance); err != nil {
 		return 0, false, err
 	}
@@ -207,6 +218,12 @@ func grantCoinsTx(ctx context.Context, tx *sql.Tx, g Grant) (balanceAfter int64,
 	//    replay (same key inserted between step 2 and here) return zero
 	//    rows instead of an error.
 	newBalance := balance + g.Amount
+	if newBalance < 0 {
+		// Checked BEFORE the insert: the ledger CHECK constraint
+		// would otherwise turn an ordinary insufficient-balance
+		// into a 500.
+		return 0, false, ErrInsufficientBalance
+	}
 	var insertedAfter int64
 	metadata := g.Metadata
 	if metadata == "" {
@@ -253,8 +270,8 @@ func grantCoinsTx(ctx context.Context, tx *sql.Tx, g Grant) (balanceAfter int64,
 	//    gets ErrInsufficientBalance.
 	res, err := tx.ExecContext(ctx,
 		`UPDATE coin_balances SET balance = $1, updated_at = now()
-		  WHERE user_id = $2 AND balance + $3 >= 0`,
-		insertedAfter, g.UserID, g.Amount)
+		  WHERE user_id = $2`,
+		insertedAfter, g.UserID)
 	if err != nil {
 		return 0, false, err
 	}
@@ -428,13 +445,14 @@ func UnlockChapterWithEntitlement(ctx context.Context, db *sql.DB, userID, chapt
 		return UnlockResult{}, err
 	}
 	if err := tx.QueryRowContext(ctx,
-		`SELECT balance FROM coin_balances WHERE user_id = $1`, userID).
+		`SELECT COALESCE(SUM(amount), 0) FROM coin_ledger WHERE user_id = $1`, userID).
 		Scan(&res.Balance); err != nil {
 		return UnlockResult{}, err
 	}
 
 	if !locked || entitled || authorID == userID || (role == "admin" || role == "super_admin") {
 		res.AlreadyUnlocked = true
+		res.Cost = 0 // nothing is charged on this path
 		if err := tx.Commit(); err != nil {
 			return UnlockResult{}, err
 		}

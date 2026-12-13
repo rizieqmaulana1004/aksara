@@ -66,11 +66,16 @@ func (s *server) setNovelLike(w http.ResponseWriter, r *http.Request, like bool)
 	u, _ := userFromContext(r.Context())
 	slug := chi.URLParam(r, "slug")
 	// Unaccepted fanfic cannot be liked by the public (clean 404).
-	if _, _, visible, found, err := s.novelVisibility(r, slug); err != nil {
+	if _, authorID, visible, found, err := s.novelVisibility(r, slug); err != nil {
 		s.serverError(w, err)
 		return
 	} else if !found || !visible {
 		writeError(w, http.StatusNotFound, "novel_not_found")
+		return
+	} else if like && authorID == u.ID {
+		// The rating is likes/readers: an author liking their own
+		// novel inflates it without a reader behind it.
+		writeError(w, http.StatusForbidden, "own_novel")
 		return
 	}
 	// The CTE resolves the novel (no row => 404) and applies the

@@ -31,16 +31,25 @@ var documentKinds = map[string]bool{
 // send (Indonesian labels, format markers) so creating a page never
 // fails on spelling alone (P0-5).
 func normalizeDocumentKind(raw string) string {
-	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "outline", "outline-v1", "kerangka":
+	// Accept the UI labels themselves ("Struktur Konflik", "Catatan")
+	// and separator variants: creation must never fail because a
+	// client sent the display label instead of the slug.
+	k := strings.ToLower(strings.TrimSpace(raw))
+	k = strings.NewReplacer("_", "-", " ", "-").Replace(k)
+	for strings.Contains(k, "--") {
+		k = strings.ReplaceAll(k, "--", "-")
+	}
+	switch k {
+	case "outline", "outline-v1", "kerangka", "kerangka-cerita":
 		return "outline"
 	case "structure", "structure-v1", "struktur", "struktur-konflik",
-		"conflict", "conflict-graph":
+		"struktur-novel", "conflict", "conflict-graph", "konflik",
+		"conflict-structure", "peta-konflik":
 		return "structure"
-	case "notes", "note", "catatan":
+	case "notes", "note", "catatan", "catatan-harian":
 		return "notes"
 	default:
-		return strings.ToLower(strings.TrimSpace(raw))
+		return k
 	}
 }
 

@@ -1,3 +1,5 @@
+export const metadata = { title: "Translator Studio — Novelovia" };
+
 import { EditorStudioClient } from "@/components/EditorStudioClient";
 
 // Translator studio shares the Editor Studio dashboard + suggestion

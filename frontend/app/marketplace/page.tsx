@@ -1,3 +1,5 @@
+export const metadata = { title: "Marketplace — Novelovia" };
+
 import { MarketplaceClient } from "@/components/MarketplaceClient";
 
 // Client component fetches after mount, so this renders/builds with the

@@ -27,7 +27,7 @@ import {
 import { LibraryToggleButton } from "@/components/LibraryToggleButton";
 import { NovelCover } from "@/components/NovelCover";
 import { formatChapterTitle } from "@/lib/formatChapter";
-import { formatCount, genreLabel, useI18n } from "@/lib/i18n";
+import { formatCount, genreLabel, novelStatusLabel, useI18n } from "@/lib/i18n";
 import { useLibrary } from "@/lib/library";
 import type { Novel } from "@/lib/mock";
 import { tagLabel } from "@/lib/tags";
@@ -233,7 +233,7 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
         role="dialog"
         aria-modal="true"
         aria-labelledby="aks-quickview-title"
-        className="aks-modal-panel relative max-h-[92dvh] w-full max-w-2xl overflow-y-auto rounded-t-3xl bg-white p-5 text-ink shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:text-white dark:ring-white/10 sm:rounded-3xl sm:p-7"
+        className="aks-modal-panel relative max-h-[92dvh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-ink shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:text-white dark:ring-white/10 sm:rounded-3xl sm:p-7"
       >
         <button
           ref={closeRef}
@@ -271,7 +271,7 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
             <p className="flex flex-wrap gap-1.5">
               <span className={chipClass}>{genreLabel(t, novel.genre)}</span>
               <span className={chipClass}>
-                {novel.status === "completed" ? t.completed : t.ongoing}
+                {novelStatusLabel(t, novel.status)}
               </span>
               <span className={chipClass}>
                 {novel.language === "en" ? t.languageEn : t.languageId}
@@ -279,7 +279,7 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
             </p>
             <h2
               id="aks-quickview-title"
-              className="mt-3 font-display text-2xl font-extrabold leading-tight tracking-tight text-navy dark:text-white sm:text-3xl"
+              className="mt-3 break-words font-display text-2xl font-extrabold leading-tight tracking-tight text-navy dark:text-white sm:text-3xl"
             >
               {novel.title}
             </h2>
@@ -328,16 +328,6 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
                 <dd className="font-display text-lg font-extrabold">{chapterCount}</dd>
               </div>
             </dl>
-
-            {novel.ratingPercent !== null && formatLikeRating(novel) !== null && (
-              <p className="mt-2 text-[13px] font-semibold text-ink/60 dark:text-white/60">
-                {t.ratingFormula
-                  .replace("{likes}", formatCount(novel.likesCount, lang))
-                  .replace("{readers}", formatCount(novel.readsCount, lang))
-                  .replace("{percent}", formatRatingPercent(novel.ratingPercent))
-                  .replace("{rating}", formatLikeRating(novel) ?? "")}
-              </p>
-            )}
             {lastRead && (
               <p className="mt-3 text-sm font-bold text-ice-deep dark:text-ice-bright">
                 {t.lastRead}:{" "}
@@ -366,7 +356,7 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
         )}
 
         {novel.synopsis && (
-          <p className="mt-4 line-clamp-4 text-[15px] leading-relaxed text-ink/80 dark:text-white/80">
+          <p className="mt-4 line-clamp-4 whitespace-pre-line break-words text-[15px] leading-relaxed text-ink/80 dark:text-white/80">
             {novel.synopsis}
           </p>
         )}

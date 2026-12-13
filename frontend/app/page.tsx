@@ -19,6 +19,7 @@ interface HomePageProps {
     country?: string;
     tags?: string;
     sort?: string;
+    browse?: string;
   }>;
 }
 
@@ -50,6 +51,7 @@ function parseFilters(params: Awaited<HomePageProps["searchParams"]>): BrowseFil
       .filter((s) => /^[a-z0-9]+(-[a-z0-9]+)*$/.test(s))
       .slice(0, 30);
   }
+  if (params.browse === "1") filters.browseAll = true;
   if (
     params.sort === "popular" ||
     params.sort === "latest" ||

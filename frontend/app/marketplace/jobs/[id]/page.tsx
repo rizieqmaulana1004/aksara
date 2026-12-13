@@ -1,3 +1,5 @@
+export const metadata = { title: "Marketplace Job — Novelovia" };
+
 import { JobDetailClient } from "@/components/JobDetailClient";
 
 interface JobPageProps {

@@ -29,7 +29,7 @@ export interface NameGeneratorPanelProps {
 }
 
 const selectClass =
-  "min-h-[44px] w-full rounded-xl border border-ice-deep/25 bg-white px-3 py-2 text-sm font-semibold text-ink dark:border-white/15 dark:bg-graphite dark:text-white";
+  "min-h-[44px] w-full rounded-xl border border-ice-deep/25 bg-white px-3 py-2 text-base font-semibold text-ink dark:border-white/15 dark:bg-graphite dark:text-white";
 
 export function NameGeneratorPanel({
   onInsertCharacter,

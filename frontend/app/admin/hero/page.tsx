@@ -600,7 +600,7 @@ function HeroAdmin() {
                     aria-pressed={slide.isActive}
                     disabled={busy}
                     onClick={() => void toggleActive(slide)}
-                    className={`inline-flex min-h-[40px] items-center gap-2 rounded-full px-3.5 text-sm font-extrabold transition active:scale-[0.97] disabled:opacity-60 ${
+                    className={`inline-flex min-h-[44px] items-center gap-2 rounded-full px-3.5 text-sm font-extrabold transition active:scale-[0.97] disabled:opacity-60 ${
                       slide.isActive
                         ? "bg-ice text-navy-deeper shadow-accent"
                         : "bg-ink/10 text-ink/60 ring-1 ring-ink/15 dark:bg-white/10 dark:text-white/60 dark:ring-white/15"
@@ -621,7 +621,7 @@ function HeroAdmin() {
                     title={t.adminMoveUp}
                     disabled={busy || index === 0}
                     onClick={() => void move(slide, "up")}
-                    className="inline-flex h-10 w-10 items-center justify-center rounded-full font-extrabold text-ice-deep ring-1 ring-ice-deep/25 transition hover:bg-ice-soft active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 dark:text-ice-bright dark:ring-white/20 dark:hover:bg-white/10"
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-full font-extrabold text-ice-deep ring-1 ring-ice-deep/25 transition hover:bg-ice-soft active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 dark:text-ice-bright dark:ring-white/20 dark:hover:bg-white/10"
                   >
                     ↑
                   </button>
@@ -631,7 +631,7 @@ function HeroAdmin() {
                     title={t.adminMoveDown}
                     disabled={busy || index === slides.length - 1}
                     onClick={() => void move(slide, "down")}
-                    className="inline-flex h-10 w-10 items-center justify-center rounded-full font-extrabold text-ice-deep ring-1 ring-ice-deep/25 transition hover:bg-ice-soft active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 dark:text-ice-bright dark:ring-white/20 dark:hover:bg-white/10"
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-full font-extrabold text-ice-deep ring-1 ring-ice-deep/25 transition hover:bg-ice-soft active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 dark:text-ice-bright dark:ring-white/20 dark:hover:bg-white/10"
                   >
                     ↓
                   </button>
@@ -642,7 +642,7 @@ function HeroAdmin() {
                     type="button"
                     disabled={busy}
                     onClick={() => openEdit(slide)}
-                    className="inline-flex min-h-[40px] items-center rounded-full px-3.5 text-sm font-extrabold text-ice-deep ring-1 ring-ice-deep/25 transition hover:bg-ice-soft active:scale-[0.97] disabled:opacity-60 dark:text-ice-bright dark:ring-white/20 dark:hover:bg-white/10"
+                    className="inline-flex min-h-[44px] items-center rounded-full px-3.5 text-sm font-extrabold text-ice-deep ring-1 ring-ice-deep/25 transition hover:bg-ice-soft active:scale-[0.97] disabled:opacity-60 dark:text-ice-bright dark:ring-white/20 dark:hover:bg-white/10"
                   >
                     {t.adminEdit}
                   </button>
@@ -650,7 +650,7 @@ function HeroAdmin() {
                     type="button"
                     disabled={busy}
                     onClick={() => remove(slide)}
-                    className="inline-flex min-h-[40px] items-center rounded-full px-3.5 text-sm font-extrabold text-red-700 ring-1 ring-red-600/30 transition hover:bg-red-50 active:scale-[0.97] disabled:opacity-60 dark:text-red-300 dark:ring-red-400/30 dark:hover:bg-red-500/10"
+                    className="inline-flex min-h-[44px] items-center rounded-full px-3.5 text-sm font-extrabold text-red-700 ring-1 ring-red-600/30 transition hover:bg-red-50 active:scale-[0.97] disabled:opacity-60 dark:text-red-300 dark:ring-red-400/30 dark:hover:bg-red-500/10"
                   >
                     {t.adminDelete}
                   </button>

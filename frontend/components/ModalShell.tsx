@@ -32,11 +32,28 @@ export function ModalShell({
   closeDisabledRef.current = closeDisabled;
 
   useEffect(() => {
+    const previouslyFocused = document.activeElement as HTMLElement | null;
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape" && !closeDisabledRef.current) {
         e.preventDefault();
         e.stopPropagation();
         onCloseRef.current();
+        return;
+      }
+      if (e.key !== "Tab" || !panelRef.current) return;
+      // Focus trap: aria-modal dialogs must keep Tab inside.
+      const focusables = panelRef.current.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      );
+      if (focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
       }
     }
     // Capture phase: Esc must close the modal even when focus sits
@@ -48,6 +65,7 @@ export function ModalShell({
     return () => {
       window.removeEventListener("keydown", onKeyDown, true);
       document.body.style.overflow = prevOverflow;
+      previouslyFocused?.focus?.();
     };
   }, []);
 
@@ -65,7 +83,7 @@ export function ModalShell({
       <div
         ref={panelRef}
         tabIndex={-1}
-        className={`aks-modal-panel max-h-[92dvh] w-full overflow-y-auto overscroll-contain rounded-t-3xl bg-white p-6 shadow-lift outline-none dark:bg-graphite sm:rounded-3xl ${panelClassName}`}
+        className={`aks-modal-panel max-h-[92dvh] w-full overflow-y-auto overscroll-contain rounded-t-3xl bg-white p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-lift outline-none dark:bg-graphite sm:rounded-3xl ${panelClassName}`}
         onClick={(e) => e.stopPropagation()}
       >
         {children}

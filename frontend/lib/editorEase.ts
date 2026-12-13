@@ -1025,14 +1025,14 @@ export function reviewProgress(input: {
 }): ReviewProgress {
   const total = clampNonNegative(input.total);
   const reviewed = Math.min(clampNonNegative(input.reviewed), total);
-  const fraction = total === 0 ? 1 : reviewed / total;
+  const fraction = total === 0 ? 0 : reviewed / total;
   return {
     total,
     reviewed,
     remaining: total - reviewed,
     percent: round1(fraction * 100),
     fraction,
-    complete: reviewed >= total,
+    complete: total > 0 && reviewed >= total,
   };
 }
 

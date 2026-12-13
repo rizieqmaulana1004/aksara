@@ -1,3 +1,5 @@
+export const metadata = { title: "Contracts — Novelovia" };
+
 import { ContractsClient } from "@/components/ContractsClient";
 
 // Client component fetches after mount, so this renders/builds with the

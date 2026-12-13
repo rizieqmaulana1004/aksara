@@ -63,10 +63,11 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed")
 	})
 
-	r.Get("/health", s.health)
+	r.With(s.rateLimit("health", 120, time.Minute, ipKey)).Get("/health", s.health)
 
 	// Uploaded novel covers (public, immutable, random names only).
-	r.Get("/uploads/covers/{name}", s.serveCover)
+	r.With(s.rateLimit("cover-serve", 600, time.Minute, ipKey)).
+		Get("/uploads/covers/{name}", s.serveCover)
 
 	r.Route("/api/v1", func(r chi.Router) {
 		// Auth: credential endpoints rate limited per IP (stuffing /
@@ -90,10 +91,17 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		// Public catalogue reads (metadata only, never chapter bodies).
 		// optionalAuth: anonymous is fine, a token attributes
 		// liked_by_me on list/detail (incl. search results via ?q=).
-		r.With(s.optionalAuth).Get("/novels", s.listNovels)
-		r.Get("/tags", s.listTags)
-		r.With(s.optionalAuth).Get("/novels/{slug}", s.getNovel)
-		r.With(s.optionalAuth).Get("/novels/{slug}/chapters", s.listChapters)
+		// Public catalogue reads are rate limited per IP too: they
+		// were the one unauthenticated, unlimited surface (metadata
+		// scraping / DB load). The ceiling is generous for browsing.
+		r.Group(func(r chi.Router) {
+			r.Use(s.rateLimit("public", 600, time.Minute, ipKey))
+			r.With(s.optionalAuth).Get("/novels", s.listNovels)
+			r.Get("/tags", s.listTags)
+			r.With(s.optionalAuth).Get("/novels/{slug}", s.getNovel)
+			r.With(s.optionalAuth).Get("/novels/{slug}/chapters", s.listChapters)
+			r.Get("/hero-slides", s.listPublicHeroSlides)
+		})
 
 		// Novel likes: idempotent like/unlike, rate limited per user
 		// like comments/coins.
@@ -109,7 +117,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		// per IP so the ranking cannot be flooded cheaply.
 		r.With(s.rateLimit("search", 120, time.Minute, ipKey)).
 			Get("/search/popular", s.popularSearches)
-		r.With(s.optionalAuth, s.rateLimit("search-log", 60, time.Minute, ipKey)).
+		r.With(s.optionalAuth, s.rateLimit("search-log", 10, time.Minute, ipKey)).
 			Post("/search/log", s.logSearch)
 
 		// Chapter content: authenticated, rate limited per user+IP.
@@ -136,12 +144,19 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Post("/author/novels", s.createNovel)
 			r.Patch("/author/novels/{slug}", s.patchNovel)
 			r.Post("/author/novels/{slug}/chapters", s.createChapter)
-			// Manual cover upload (writer already has a cover):
-			// upload-then-attach for create, direct attach/remove for
-			// the novel manager. Ownership checked in handlers.
+			r.Delete("/author/novels/{slug}/cover", s.removeNovelCover)
+		})
+		// Manual cover upload (writer already has a cover):
+		// upload-then-attach for create, direct attach for the novel
+		// manager. Ownership checked in handlers. Tight per-user
+		// limit: each upload is up to 5MB of disk, and orphan files
+		// are not cleaned up yet, so this must not be a disk-fill
+		// vector at the generic author rate.
+		r.Group(func(r chi.Router) {
+			r.Use(s.requireAuth)
+			r.Use(s.rateLimit("cover-upload", 30, time.Hour, userKey))
 			r.Post("/author/cover-upload", s.uploadCover)
 			r.Post("/author/novels/{slug}/cover", s.uploadNovelCover)
-			r.Delete("/author/novels/{slug}/cover", s.removeNovelCover)
 		})
 
 		// Fase 2 marketplace: capabilities, jobs, bids, contracts,
@@ -165,6 +180,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Post("/marketplace/contracts/{id}/complete", s.completeContract)
 			r.Post("/marketplace/contracts/{id}/cancel", s.cancelContract)
 			r.Post("/marketplace/contracts/{id}/dispute", s.disputeContract)
+			r.Post("/marketplace/contracts/{id}/resolve", s.resolveDispute)
 			r.Post("/marketplace/contracts/{id}/retainer/charge", s.chargeRetainerHandler)
 			r.Post("/marketplace/contracts/{id}/ratings", s.rateContract)
 			// Editor chapter editing (author/admin/active editor checked
@@ -243,6 +259,8 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Get("/audiobook/jobs", s.listAudiobookJobs)
 			r.Get("/audiobook/jobs/{id}", s.getAudiobookJob)
 			r.Post("/audiobook/jobs/{id}/apply", s.applyAudiobookJob)
+			r.Post("/audiobook/jobs/{id}/cancel", s.cancelAudiobookJob)
+			r.Post("/audiobook/projects/{id}/cancel", s.cancelAudiobookProject)
 			r.Post("/audiobook/jobs/{id}/applications/{appId}/accept",
 				s.acceptAudiobookApplication)
 			r.Get("/me/audiobook-projects", s.myAudiobookProjects)
@@ -260,6 +278,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Get("/cover-jobs", s.listCoverJobs)
 			r.Get("/cover-jobs/{id}", s.getCoverJob)
 			r.Post("/cover-jobs/{id}/bids", s.createCoverBid)
+			r.Post("/cover-jobs/{id}/cancel", s.cancelCoverJob)
 			r.Post("/cover-jobs/{id}/bids/{bidId}/accept", s.acceptCoverBid)
 			r.Get("/me/cover-contracts", s.myCoverContracts)
 			r.Post("/cover-contracts/{id}/deliver", s.deliverCover)
@@ -282,10 +301,6 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		r.With(s.requireAuth, requireRole("admin")).
 			Post("/marketplace/retainers/process", s.processRetainers)
 
-		// Dynamic hero slides: public read (active + in schedule window
-		// only); admin-managed promos, novel slides stay feed-driven.
-		r.Get("/hero-slides", s.listPublicHeroSlides)
-
 		// Admin: hero-slide management (admin + super_admin).
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
@@ -296,6 +311,9 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Patch("/admin/hero-slides/{id}", s.patchHeroSlide)
 			r.Delete("/admin/hero-slides/{id}", s.deleteHeroSlide)
 			r.Post("/admin/hero-slides/{id}/move", s.moveHeroSlide)
+			r.Get("/admin/coin-abuse-flags", s.listAbuseFlags)
+			r.Post("/admin/coin-abuse-flags/{id}/resolve", s.resolveAbuseFlag)
+			r.Post("/admin/coins/adjust", s.adjustCoins)
 		})
 
 		// Super admin only: user listing + role management. No API path

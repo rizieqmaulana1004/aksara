@@ -49,6 +49,7 @@ import {
 } from "react";
 import { Logo, LogoMark } from "@/components/Logo";
 import { LoginPrompt } from "@/components/MarketplaceUi";
+import { studioErrorMessage } from "@/components/StudioUi";
 import { PublishDialog } from "@/components/PublishDialog";
 import { StructuredDocEditor } from "@/components/StructuredDocEditor";
 import { OutlineWizard, type WizardAnswers } from "@/components/OutlineWizard";
@@ -1049,6 +1050,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   );
   const chapterIdRef = useRef<string | null>(null);
   const baseUpdatedAtRef = useRef<string | null>(null);
+  // Last body/title known to be on the server (load or own save), used
+  // to recognize a false conflict against our own previous save.
+  const lastSavedRef = useRef<{ body: string; title: string } | null>(null);
   const conflictRef = useRef(false);
   const microSettingsRef = useRef(microSettings);
   microSettingsRef.current = microSettings;
@@ -1160,14 +1164,19 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     }
   }, [backupKeyFor, serializeBody, slug]);
 
-  const saveNowRef = useRef<
-    (opts?: {
-      publish?: boolean;
-      unpublish?: boolean;
-      manual?: boolean;
-      force?: boolean;
-    }) => Promise<boolean>
-  >(async () => false);
+  type SaveOpts = {
+    publish?: boolean;
+    unpublish?: boolean;
+    manual?: boolean;
+    force?: boolean;
+    recovered?: boolean;
+  };
+  const saveNowRef = useRef<(opts?: SaveOpts) => Promise<boolean>>(
+    async () => false,
+  );
+  const doSaveRef = useRef<(opts?: SaveOpts) => Promise<boolean>>(
+    async () => false,
+  );
 
   const markDirty = useCallback(() => {
     dirtyRef.current = true;
@@ -1320,6 +1329,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       const chapter = chapterRes.value;
       chapterIdRef.current = chapter.id;
       baseUpdatedAtRef.current = chapter.updatedAt || null;
+      lastSavedRef.current = { body: chapter.body, title: chapter.title };
       body = chapter.body;
       loadedLabel = chapter.chapterLabel || DEFAULT_CHAPTER_LABEL;
       const stripped = stripChapterTitlePrefix(chapter.title);
@@ -1677,6 +1687,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       unpublish?: boolean;
       manual?: boolean;
       force?: boolean;
+      recovered?: boolean;
     }): Promise<boolean> => {
       if (loadState !== "ready") return false;
       // Unresolved autosave conflict: never retry blindly — the
@@ -1848,6 +1859,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         }
         chapterIdRef.current = saved.id;
         baseUpdatedAtRef.current = saved.updatedAt || baseUpdatedAtRef.current;
+        lastSavedRef.current = { body: bodyToSave, title: titleToSave };
         if (opts?.force) {
           conflictRef.current = false;
           setConflict(null);
@@ -1891,6 +1903,28 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         }
         return true;
       } catch (err) {
+        if (err instanceof ChapterConflictError && !opts?.recovered && currentNumber !== null) {
+          // False conflict check: if the server copy is exactly our
+          // own last save (or the body we just sent), nobody else
+          // edited — adopt its updated_at and retry once instead of
+          // banner + lost text.
+          try {
+            const server = await fetchStudioChapter(slug, currentNumber);
+            const norm = (v: string) =>
+              v.split("\n").map((l) => l.trim()).filter(Boolean).join("\n");
+            const own =
+              norm(server.body) === norm(bodyToSave) ||
+              (lastSavedRef.current !== null &&
+                norm(server.body) === norm(lastSavedRef.current.body));
+            if (own) {
+              baseUpdatedAtRef.current = server.updatedAt || null;
+              lastSavedRef.current = { body: server.body, title: server.title };
+              return doSaveRef.current({ ...opts, recovered: true });
+            }
+          } catch {
+            // Fall through to the real conflict banner.
+          }
+        }
         if (err instanceof ChapterConflictError) {
           conflictRef.current = true;
           setConflict({ serverUpdatedAt: err.serverUpdatedAt });
@@ -1917,6 +1951,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     },
     [backupKeyFor, blockPublishForTitle, loadState, router, s2, serializeBody, slug, t, writeBackup],
   );
+
+  doSaveRef.current = doSave;
 
   const saveNow = useCallback(
     async (opts?: {
@@ -1951,6 +1987,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       const chapter = await fetchStudioChapter(slug, num);
       chapterIdRef.current = chapter.id;
       baseUpdatedAtRef.current = chapter.updatedAt || null;
+      lastSavedRef.current = { body: chapter.body, title: chapter.title };
       const stripped = stripChapterTitlePrefix(chapter.title);
       setLabel(chapter.chapterLabel || DEFAULT_CHAPTER_LABEL);
       setNumberInput(String(chapter.number));
@@ -2303,10 +2340,12 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   );
 
   // Find & replace runs server-side, case-sensitive, whole novel.
+  const [frError, setFrError] = useState<string | null>(null);
   const searchFindReplace = useCallback(
     async (query: string) => {
       if (!query) {
         setFrCounts({});
+        setFrError(null);
         return;
       }
       try {
@@ -2315,16 +2354,25 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           replace: "",
           dryRun: true,
         });
+        setFrError(null);
         setFrCounts(
           Object.fromEntries(
             result.chapters.map((row) => [row.chapterId, row.matches]),
           ),
         );
       } catch {
+        // Never present failed counts as "0 matches everywhere".
         setFrCounts({});
+        setFrError(
+          s2(
+            "findReplaceCountError",
+            "Jumlah kemunculan di bab lain gagal dihitung. Bab yang sedang dibuka tetap dihitung dari editor. Coba ketik ulang kata carinya.",
+            "Match counts for other chapters failed to load. The open chapter is still counted from the editor. Retype the search term to retry.",
+          ),
+        );
       }
     },
-    [slug],
+    [s2, slug],
   );
 
   const applyFindReplace = useCallback(
@@ -2736,15 +2784,24 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         openBibleForm({ kind: choice });
         return;
       }
+      setPickerBusy(true);
+      setPickerError(null);
       if (pickerOverlay && dirtyRef.current) {
         const ok = await saveNow({ manual: true });
         if (!ok) {
-          setPickerError(t.wrSaveError);
+          setPickerBusy(false);
+          setPickerError(
+            conflictRef.current
+              ? s2(
+                  "docCreateBlockedConflict",
+                  "Bab saat ini belum tersimpan karena konflik versi. Selesaikan banner konflik di editor dulu, lalu buat dokumen lagi — teksmu aman di cadangan lokal.",
+                  "The current chapter is unsaved due to a version conflict. Resolve the conflict banner in the editor first, then create the document again — your text is safe in the local backup.",
+                )
+              : t.wrSaveError,
+          );
           return;
         }
       }
-      setPickerBusy(true);
-      setPickerError(null);
       try {
         // Outline goes through the guided wizard above; here only
         // Struktur Konflik (starter graph) and Catatan (free text).
@@ -2779,13 +2836,20 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         loadedKeyRef.current = `${slug}/doc-${doc.id}`;
         router.replace(`/studio/write/${slug}/doc-${doc.id}`);
         window.setTimeout(() => titleInputRef.current?.focus(), 50);
-      } catch {
-        setPickerError(t.wrDocCreateError);
+      } catch (err) {
+        // Surface the real reason (validation/auth/network), not a
+        // generic failure the author cannot act on.
+        const detail = studioErrorMessage(t, err);
+        setPickerError(
+          detail && detail !== t.errGeneric
+            ? `${t.wrDocCreateError} ${detail}`
+            : t.wrDocCreateError,
+        );
       } finally {
         setPickerBusy(false);
       }
     },
-    [chapterParam, openBibleForm, pickerBusy, pickerOverlay, router, saveNow, slug, t],
+    [chapterParam, openBibleForm, pickerBusy, pickerOverlay, router, s2, saveNow, slug, t],
   );
 
   // Sources for outline auto-fill: novel metadata + Tokoh/Kata +
@@ -7182,8 +7246,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         {pin && !focusMode && (
           <aside
             aria-label={`${cs.splitView}: ${pinnedTitle}`}
-            style={{ width: `min(${comfort.splitWidthPx}px, 92vw)` }}
-            className="aks-fade-in absolute inset-y-0 right-0 z-30 hidden flex-col border-l border-ice-deep/15 bg-white shadow-lift dark:border-white/10 dark:bg-graphite lg:flex"
+            style={{ width: `min(${comfort.splitWidthPx}px, 42vw)` }}
+            className="aks-fade-in relative z-30 hidden shrink-0 flex-col border-l border-ice-deep/15 bg-white dark:border-white/10 dark:bg-graphite lg:flex"
           >
             <div
               role="separator"
@@ -8429,6 +8493,11 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   "Whole novel, always case-sensitive and substring-based. The chapter you are editing is counted from its current editor content (including unsaved text) and saved first before replacing. Changed chapters are snapshotted, so they can be restored.",
                 )}
               </p>
+              {frError && (
+                <p role="alert" className="mb-3 rounded-2xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-800 dark:bg-red-500/10 dark:text-red-200">
+                  {frError}
+                </p>
+              )}
               <FindReplacePanel
                 embedded
                 chapters={[
@@ -8462,7 +8531,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   ),
                 ]}
                 busy={frBusy}
-                onSearch={(query) => void searchFindReplace(query)}
+                onSearch={searchFindReplace}
                 onReplaceAll={(query, replacement) =>
                   applyFindReplace(query, replacement)
                 }

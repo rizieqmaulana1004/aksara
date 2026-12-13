@@ -34,7 +34,7 @@ const sectionTitleClass =
 const addButtonClass =
   "inline-flex min-h-[44px] items-center justify-center rounded-full border border-ice-deep/25 px-4 text-sm font-extrabold text-ice-deep transition hover:border-ice hover:bg-ice-soft active:scale-[0.98] dark:border-white/20 dark:text-ice-bright dark:hover:bg-ice/10";
 const removeButtonClass =
-  "inline-flex min-h-[36px] items-center rounded-full px-3 text-[13px] font-bold text-red-600 transition hover:bg-red-50 active:scale-95 dark:text-red-300 dark:hover:bg-red-500/10";
+  "inline-flex min-h-[44px] items-center rounded-full px-3 text-[13px] font-bold text-red-600 transition hover:bg-red-50 active:scale-95 dark:text-red-300 dark:hover:bg-red-500/10";
 
 function AutoBadge({ t }: { t: Dict }) {
   return (

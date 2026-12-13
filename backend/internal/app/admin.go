@@ -339,6 +339,26 @@ func validHref(href string) bool {
 		parsed.Host != "" && parsed.User == nil
 }
 
+// heroNovelExists rejects kind='novel' slides pointing at a slug
+// that does not exist (a typo would otherwise ship a dead slide).
+func (s *server) heroNovelExists(w http.ResponseWriter, r *http.Request, sl *adminHeroSlide) bool {
+	if sl.Kind != "novel" || sl.NovelSlug == nil {
+		return true
+	}
+	var exists bool
+	if err := s.pool.QueryRow(r.Context(),
+		`SELECT EXISTS (SELECT 1 FROM novels WHERE slug = $1)`, *sl.NovelSlug).
+		Scan(&exists); err != nil {
+		s.serverError(w, err)
+		return false
+	}
+	if !exists {
+		writeError(w, http.StatusBadRequest, "novel_not_found")
+		return false
+	}
+	return true
+}
+
 func (s *server) createHeroSlide(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	var body heroSlideBody
@@ -353,6 +373,9 @@ func (s *server) createHeroSlide(w http.ResponseWriter, r *http.Request) {
 	}
 	if code := validateHeroSlide(&sl); code != "" {
 		writeError(w, http.StatusBadRequest, code)
+		return
+	}
+	if !s.heroNovelExists(w, r, &sl) {
 		return
 	}
 	// Default position: end of the rotation (max + 10) when the client
@@ -416,6 +439,9 @@ func (s *server) patchHeroSlide(w http.ResponseWriter, r *http.Request) {
 	}
 	if code := validateHeroSlide(&sl); code != "" {
 		writeError(w, http.StatusBadRequest, code)
+		return
+	}
+	if !s.heroNovelExists(w, r, &sl) {
 		return
 	}
 	updated, err := scanAdminSlide(s.pool.QueryRow(r.Context(),
@@ -693,4 +719,169 @@ func (s *server) patchUserRole(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"user": usr})
+}
+
+// --- Coin abuse flags & manual adjustment ------------------------------------
+//
+// The abuse-flag queue (coin_abuse_flags) and dispute state used to be
+// write-only: flags were created by the heartbeat velocity check but
+// no endpoint could review them, and a confirmed flag (which holds
+// free-coin rewards) could never be set or cleared. These admin
+// endpoints close that loop, plus the manual coin adjustment from
+// COIN_SPEC §5 (support refunds / penalties), always through the
+// ledger with a caller-supplied idempotency key.
+
+type abuseFlag struct {
+	ID          string     `json:"id"`
+	UserID      string     `json:"user_id"`
+	DisplayName string     `json:"display_name"`
+	Reason      string     `json:"reason"`
+	Evidence    string     `json:"evidence"`
+	Status      string     `json:"status"`
+	CreatedAt   time.Time  `json:"created_at"`
+	ResolvedAt  *time.Time `json:"resolved_at"`
+}
+
+func (s *server) listAbuseFlags(w http.ResponseWriter, r *http.Request) {
+	status := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("status")))
+	if status == "" {
+		status = "open"
+	}
+	if status != "open" && status != "reviewed" && status != "dismissed" &&
+		status != "confirmed" && status != "all" {
+		writeError(w, http.StatusBadRequest, "invalid_query")
+		return
+	}
+	rows, err := s.pool.Query(r.Context(),
+		`SELECT f.id::text, f.user_id::text, u.display_name, f.reason,
+		        f.evidence::text, f.status, f.created_at, f.resolved_at
+		   FROM coin_abuse_flags f
+		   JOIN users u ON u.id = f.user_id
+		  WHERE ($1 = 'all' OR f.status = $1)
+		  ORDER BY f.created_at DESC LIMIT 100`, status)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer rows.Close()
+	flags := []abuseFlag{}
+	for rows.Next() {
+		var f abuseFlag
+		if err := rows.Scan(&f.ID, &f.UserID, &f.DisplayName, &f.Reason,
+			&f.Evidence, &f.Status, &f.CreatedAt, &f.ResolvedAt); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		flags = append(flags, f)
+	}
+	if err := rows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"flags": flags})
+}
+
+type resolveAbuseFlagBody struct {
+	Status string `json:"status"` // reviewed | dismissed | confirmed
+}
+
+func (s *server) resolveAbuseFlag(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	if !uuidRe.MatchString(id) {
+		writeError(w, http.StatusNotFound, "flag_not_found")
+		return
+	}
+	var body resolveAbuseFlagBody
+	if !decodeStrict(w, r, &body, 4096, false) {
+		return
+	}
+	status := strings.ToLower(strings.TrimSpace(body.Status))
+	if status != "reviewed" && status != "dismissed" && status != "confirmed" {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	tag, err := s.pool.Exec(r.Context(),
+		`UPDATE coin_abuse_flags
+		    SET status = $2, resolved_at = now()
+		  WHERE id = $1 AND status IN ('open', 'reviewed')`, id, status)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "status": status})
+}
+
+type adjustCoinsBody struct {
+	UserID         string `json:"user_id"`
+	Amount         int64  `json:"amount"`
+	Reason         string `json:"reason"`
+	IdempotencyKey string `json:"idempotency_key"`
+}
+
+// adjustCoins: POST /admin/coins/adjust (staff). The one endpoint
+// where an amount comes from the client — because the client is an
+// admin making a deliberate, audited correction. Bounded, reason
+// required, idempotency key required so a retried request cannot
+// adjust twice.
+func (s *server) adjustCoins(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	var body adjustCoinsBody
+	if !decodeStrict(w, r, &body, 4096, false) {
+		return
+	}
+	body.Reason = strings.TrimSpace(body.Reason)
+	if !uuidRe.MatchString(body.UserID) ||
+		strings.EqualFold(body.UserID, coins.PlatformUserID) ||
+		body.Amount == 0 || body.Amount > 1000000 || body.Amount < -1000000 ||
+		body.Reason == "" || utf8.RuneCountInString(body.Reason) > 500 ||
+		len(body.IdempotencyKey) < 8 || len(body.IdempotencyKey) > 128 {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	var exists bool
+	if err := s.pool.QueryRow(r.Context(),
+		`SELECT EXISTS (SELECT 1 FROM users WHERE id = $1)`, body.UserID).
+		Scan(&exists); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if !exists {
+		writeError(w, http.StatusNotFound, "user_not_found")
+		return
+	}
+	meta, _ := json.Marshal(map[string]any{
+		"reason": body.Reason, "admin_id": u.ID,
+	})
+	kind := coins.KindAdjustment
+	if body.Amount < 0 {
+		kind = coins.KindPenalty
+	}
+	balance, granted, err := coins.GrantCoins(r.Context(), s.sqlDB, coins.Grant{
+		UserID:         body.UserID,
+		Amount:         body.Amount,
+		Kind:           kind,
+		IdempotencyKey: "admin-adjust:" + body.IdempotencyKey,
+		RefType:        "admin_adjustment",
+		RefID:          u.ID,
+		Metadata:       string(meta),
+	})
+	if errors.Is(err, coins.ErrInsufficientBalance) {
+		writeError(w, http.StatusConflict, "insufficient_balance")
+		return
+	}
+	if errors.Is(err, coins.ErrIdempotencyMismatch) {
+		writeError(w, http.StatusConflict, "idempotency_mismatch")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"balance": balance, "granted": granted,
+	})
 }

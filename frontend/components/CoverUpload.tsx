@@ -133,7 +133,7 @@ export function CoverUpload({
                 type="button"
                 disabled={busy}
                 onClick={() => inputRef.current?.click()}
-                className="inline-flex min-h-[40px] items-center rounded-full border border-ice-deep/25 px-4 text-sm font-bold text-navy transition hover:border-ice hover:text-ice-deep disabled:opacity-50 dark:border-white/20 dark:text-white dark:hover:text-ice-bright"
+                className="inline-flex min-h-[44px] items-center rounded-full border border-ice-deep/25 px-4 text-sm font-bold text-navy transition hover:border-ice hover:text-ice-deep disabled:opacity-50 dark:border-white/20 dark:text-white dark:hover:text-ice-bright"
               >
                 {t.studioCoverReplace}
               </button>
@@ -142,7 +142,7 @@ export function CoverUpload({
                   type="button"
                   disabled={busy}
                   onClick={() => void handleRemove()}
-                  className="inline-flex min-h-[40px] items-center rounded-full border border-red-300 px-4 text-sm font-bold text-red-700 transition hover:bg-red-50 disabled:opacity-50 dark:border-red-400/40 dark:text-red-300 dark:hover:bg-red-500/10"
+                  className="inline-flex min-h-[44px] items-center rounded-full border border-red-300 px-4 text-sm font-bold text-red-700 transition hover:bg-red-50 disabled:opacity-50 dark:border-red-400/40 dark:text-red-300 dark:hover:bg-red-500/10"
                 >
                   {t.studioCoverRemove}
                 </button>

@@ -236,7 +236,7 @@ export function CreateFanficButton({ novel }: { novel: Novel }) {
   if (!novel.fanficLicenseEnabled) return null;
   if (!user) {
     return (
-      <Link href="/login" className="aks-btn-secondary">
+      <Link href={`/login?next=${encodeURIComponent(`/novel/${novel.slug}`)}`} className="aks-btn-secondary">
         {t.fanficCreate}
       </Link>
     );

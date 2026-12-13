@@ -307,7 +307,7 @@ export function ImportManuscriptModal({
                     onClick={() =>
                       setRows((prev) => prev.map((r) => ({ ...r, included: true })))
                     }
-                    className="aks-btn-secondary !min-h-[40px] !px-3.5 !py-1.5 text-sm"
+                    className="aks-btn-secondary !min-h-[44px] !px-3.5 !py-1.5 text-sm"
                   >
                     {s2("importSelectAll", "Pilih Semua", "Select All")}
                   </button>
@@ -316,7 +316,7 @@ export function ImportManuscriptModal({
                     onClick={() =>
                       setRows((prev) => prev.map((r) => ({ ...r, included: false })))
                     }
-                    className="aks-btn-secondary !min-h-[40px] !px-3.5 !py-1.5 text-sm"
+                    className="aks-btn-secondary !min-h-[44px] !px-3.5 !py-1.5 text-sm"
                   >
                     {s2("importSelectNone", "Kosongkan", "Select None")}
                   </button>
@@ -376,7 +376,7 @@ export function ImportManuscriptModal({
                             ),
                           )
                         }
-                        className="aks-input !mt-0 min-w-0 flex-1 !min-h-[40px] !py-1.5"
+                        className="aks-input !mt-0 min-w-0 flex-1 !min-h-[44px] !py-1.5"
                       />
                       <span className="shrink-0 text-sm font-bold text-ink/55 dark:text-white/55">
                         {formatCount(row.chapter.wordCount, lang)} {t.words}

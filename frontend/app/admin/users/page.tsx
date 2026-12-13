@@ -207,7 +207,7 @@ function UsersAdmin() {
                       ) : (
                         <select
                           aria-label={`${t.adminChangeRole}: ${target.displayName}`}
-                          className="min-h-[40px] rounded-full border border-ice-deep/25 bg-white px-3.5 font-bold text-navy shadow-sm transition hover:border-ice focus:border-ice focus:outline-none focus:ring-4 focus:ring-ice/20 disabled:opacity-60 dark:border-white/20 dark:bg-graphite dark:text-white"
+                          className="min-h-[44px] rounded-full border border-ice-deep/25 bg-white px-3.5 font-bold text-navy shadow-sm transition hover:border-ice focus:border-ice focus:outline-none focus:ring-4 focus:ring-ice/20 disabled:opacity-60 dark:border-white/20 dark:bg-graphite dark:text-white"
                           value={target.role}
                           disabled={busyId === target.id}
                           onChange={(e) =>

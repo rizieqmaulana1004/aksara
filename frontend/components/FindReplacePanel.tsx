@@ -79,7 +79,12 @@ export function FindReplacePanel({
   const [query, setQuery] = useState(initialQuery);
   const [replacement, setReplacement] = useState(initialReplacement);
   // Fixed to server semantics; kept in the callback signature.
-  const options: FindReplaceOptions = { caseSensitive: true, wholeWord: false };
+  // Stable identity: a fresh object every render retriggered the
+  // debounced onSearch effect forever (counts never settled).
+  const options = useMemo<FindReplaceOptions>(
+    () => ({ caseSensitive: true, wholeWord: false }),
+    [],
+  );
   const [confirming, setConfirming] = useState(false);
   const [replacing, setReplacing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -164,7 +169,7 @@ export function FindReplacePanel({
           </p>
         </div>
         {onClose && (
-          <button type="button" onClick={onClose} className="aks-btn-secondary !min-h-[40px] !px-4">
+          <button type="button" onClick={onClose} className="aks-btn-secondary !min-h-[44px] !px-4">
             {t.close}
           </button>
         )}
@@ -304,7 +309,7 @@ export function FindReplacePanel({
               type="button"
               disabled={!canReplace}
               onClick={() => void handleReplaceAll()}
-              className="aks-btn-primary !min-h-[40px] !px-4 !py-1.5 text-sm"
+              className="aks-btn-primary !min-h-[44px] !px-4 !py-1.5 text-sm"
             >
               {replacing
                 ? s2("findReplacing", "Mengganti…", "Replacing…")
@@ -314,7 +319,7 @@ export function FindReplacePanel({
               type="button"
               disabled={replacing}
               onClick={() => setConfirming(false)}
-              className="aks-btn-secondary !min-h-[40px] !px-4 !py-1.5 text-sm"
+              className="aks-btn-secondary !min-h-[44px] !px-4 !py-1.5 text-sm"
             >
               {t.studioCancel}
             </button>

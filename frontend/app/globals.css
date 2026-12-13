@@ -12,6 +12,8 @@
 @layer base {
   html {
     scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
     color-scheme: light;
     /* Anchor targets land below the sticky h-14 header. */
     scroll-padding-top: 4.5rem;

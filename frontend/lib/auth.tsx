@@ -48,6 +48,8 @@ interface AuthContextValue {
   }) => Promise<User>;
   logout: () => Promise<void>;
   checkIn: () => Promise<{ balance: number; granted: number }>;
+  /** True once today's check-in is done (persisted per user/day). */
+  checkedInToday: boolean;
   /** Replace the current user and persist it. */
   updateUser: (user: User) => void;
 }
@@ -58,21 +60,53 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [balance, setBalanceState] = useState<number | null>(null);
-  const balanceInFlight = useRef(false);
+  const [checkedInToday, setCheckedInToday] = useState(false);
+  const balanceInFlight = useRef<Promise<void> | null>(null);
+  const balanceQueued = useRef(false);
 
+  // Single source of truth for the header balance. A refresh asked for
+  // while one is in flight is QUEUED, not dropped — dropping it left
+  // the header stuck on the pre-action value after check-in / unlock /
+  // rewards landed during the earlier fetch.
   const refreshBalance = useCallback(async () => {
-    if (!getAccessToken() || balanceInFlight.current) return;
-    balanceInFlight.current = true;
-    try {
-      const coins = await getCoins();
-      setBalanceState(coins.balance);
-    } catch {
-      // Balance is best-effort UI state; a failed fetch (e.g. API down)
-      // leaves the previous value instead of breaking the header.
-    } finally {
-      balanceInFlight.current = false;
+    if (!getAccessToken()) return;
+    if (balanceInFlight.current) {
+      balanceQueued.current = true;
+      return balanceInFlight.current;
     }
+    const run = (async () => {
+      try {
+        const coins = await getCoins();
+        setBalanceState(coins.balance);
+      } catch {
+        // Best-effort: keep previous value on failure.
+      } finally {
+        balanceInFlight.current = null;
+        if (balanceQueued.current) {
+          balanceQueued.current = false;
+          void refreshBalance();
+        }
+      }
+    })();
+    balanceInFlight.current = run;
+    return run;
   }, []);
+
+  // Restore today's check-in state for the signed-in user so the
+  // button stays disabled across pages/reloads.
+  useEffect(() => {
+    if (!user) {
+      setCheckedInToday(false);
+      return;
+    }
+    try {
+      setCheckedInToday(
+        window.localStorage.getItem(checkInKey(user.id)) === todayKey(),
+      );
+    } catch {
+      setCheckedInToday(false);
+    }
+  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const stored = getStoredUser();
@@ -84,7 +118,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Refresh activity-derived roles (writer/translator/...).
       fetchMe()
         .then((fresh) => {
-          setUser(fresh);
+          // Keep object identity when nothing changed: a fresh object
+          // re-ran every user-keyed effect (session flicker/reloads).
+          setUser((prev) =>
+            prev && JSON.stringify(prev) === JSON.stringify(fresh) ? prev : fresh,
+          );
           updateStoredUser(fresh);
         })
         .catch((err) => {
@@ -161,8 +199,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const checkIn = useCallback(async () => {
     const result = await apiCheckIn();
     setBalanceState(result.balance);
+    // granted 0 = already checked in today; either way it is done.
+    setCheckedInToday(true);
+    const stored = getStoredUser();
+    if (stored) {
+      try {
+        window.localStorage.setItem(checkInKey(stored.id), todayKey());
+      } catch {
+        // Private mode etc.: in-memory state still disables the button.
+      }
+    }
+    // Reconcile with the server ledger (single source).
+    void refreshBalance();
     return result;
-  }, []);
+  }, [refreshBalance]);
 
   const setBalance = useCallback((next: number) => setBalanceState(next), []);
 
@@ -183,12 +233,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         register,
         logout,
         checkIn,
+        checkedInToday,
         updateUser,
       }}
     >
       {children}
     </AuthContext.Provider>
   );
+}
+
+function todayKey(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
+}
+
+function checkInKey(userId: string): string {
+  return `novelovia:checkin:${userId}`;
 }
 
 export function useAuth(): AuthContextValue {

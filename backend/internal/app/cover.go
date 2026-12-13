@@ -276,7 +276,7 @@ func (s *server) createCoverJob(w http.ResponseWriter, r *http.Request) {
 	err = s.pool.QueryRow(r.Context(),
 		`INSERT INTO cover_jobs (writer_id, novel_id, brief, style_notes, budget_coins)
 		 VALUES ($1,$2,$3,$4,$5) RETURNING id::text`,
-		u.ID, novelID, body.Brief, body.StyleNotes, body.BudgetCoins).Scan(&jobID)
+		authorID, novelID, body.Brief, body.StyleNotes, body.BudgetCoins).Scan(&jobID)
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -424,8 +424,15 @@ func (s *server) createCoverBid(w http.ResponseWriter, r *http.Request) {
 	var bidID string
 	err := s.pool.QueryRow(r.Context(),
 		`INSERT INTO cover_bids (job_id, bidder_id, price_coins, message)
-		 VALUES ($1, $2, $3, $4) RETURNING id::text`,
+		 SELECT $1, $2, $3, $4
+		  WHERE EXISTS (SELECT 1 FROM cover_jobs
+		                 WHERE id = $1 AND status = 'open')
+		 RETURNING id::text`,
 		j.ID, u.ID, body.PriceCoins, body.Message).Scan(&bidID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
 	if isUniqueViolation(err) {
 		writeError(w, http.StatusConflict, "already_applied")
 		return
@@ -677,7 +684,7 @@ func (s *server) deliverCover(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body.CoverURL = strings.TrimSpace(body.CoverURL)
-	if !validHTTPSURL(body.CoverURL) {
+	if !validHTTPSURL(body.CoverURL) && !validCoverURL(body.CoverURL) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
@@ -847,6 +854,7 @@ func (s *server) rejectCoverDelivery(w http.ResponseWriter, r *http.Request) {
 // accepted (active or delivered); held escrow is refunded to the
 // writer in the same transaction.
 func (s *server) cancelCoverContract(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
 	var body struct{}
 	if !decodeStrict(w, r, &body, 1024, true) {
 		return
@@ -873,6 +881,13 @@ func (s *server) cancelCoverContract(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if status != "active" && status != "delivered" {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+	// The writer may not cancel after delivery and reclaim escrow
+	// while keeping the delivered cover: accept or reject first.
+	// The illustrator may still walk away.
+	if status == "delivered" && u.ID == c.Writer.ID {
 		writeError(w, http.StatusConflict, "invalid_state")
 		return
 	}
@@ -907,4 +922,51 @@ func (s *server) cancelCoverContract(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"contract": updated})
+}
+
+// cancelCoverJob: the writer withdraws an open cover job (no escrow
+// exists until a bid is accepted). Pending bids are rejected with it.
+func (s *server) cancelCoverJob(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	var body struct{}
+	if !decodeStrict(w, r, &body, 1024, true) {
+		return
+	}
+	j, ok := s.loadCoverJob(w, r, chi.URLParam(r, "id"))
+	if !ok {
+		return
+	}
+	if j.Writer.ID != u.ID && !isAdmin(u) {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	tx, err := s.pool.Begin(r.Context())
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer tx.Rollback(r.Context())
+	tag, err := tx.Exec(r.Context(),
+		`UPDATE cover_jobs SET status='cancelled', updated_at=now()
+		  WHERE id=$1 AND status='open'`, j.ID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+	if _, err := tx.Exec(r.Context(),
+		`UPDATE cover_bids SET status='rejected', updated_at=now()
+		  WHERE job_id=$1 AND status='pending'`, j.ID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	j.Status = "cancelled"
+	writeJSON(w, http.StatusOK, map[string]any{"job": j})
 }

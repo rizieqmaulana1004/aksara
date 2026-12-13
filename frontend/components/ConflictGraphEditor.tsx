@@ -85,7 +85,7 @@ export function edgeLabelText(t: Dict, label: GraphEdgeLabel): string {
 }
 
 const toolbarButton =
-  "inline-flex min-h-[40px] items-center justify-center rounded-full border border-ice-deep/25 px-3.5 text-sm font-extrabold text-ice-deep transition hover:border-ice hover:bg-ice-soft active:scale-[0.97] dark:border-white/20 dark:text-ice-bright dark:hover:bg-ice/10";
+  "inline-flex min-h-[44px] items-center justify-center rounded-full border border-ice-deep/25 px-3.5 text-sm font-extrabold text-ice-deep transition hover:border-ice hover:bg-ice-soft active:scale-[0.97] dark:border-white/20 dark:text-ice-bright dark:hover:bg-ice/10";
 const fieldClass =
   "mt-1 w-full rounded-xl border border-ice-deep/25 bg-white px-3 py-2 text-base text-ink outline-none transition focus:border-ice focus:ring-4 focus:ring-ice/20 dark:border-white/15 dark:bg-graphite dark:text-white";
 const labelClass = "block text-[13px] font-extrabold text-navy dark:text-white";
@@ -496,7 +496,7 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
             <button
               type="button"
               onClick={() => deleteNode(selectedNode.id)}
-              className="inline-flex min-h-[40px] items-center justify-center rounded-full border border-red-300 px-3.5 text-sm font-extrabold text-red-600 transition hover:bg-red-50 active:scale-[0.97] dark:border-red-400/40 dark:text-red-300 dark:hover:bg-red-500/10"
+              className="inline-flex min-h-[44px] items-center justify-center rounded-full border border-red-300 px-3.5 text-sm font-extrabold text-red-600 transition hover:bg-red-50 active:scale-[0.97] dark:border-red-400/40 dark:text-red-300 dark:hover:bg-red-500/10"
             >
               {t.wrGraphDeleteNode}
             </button>

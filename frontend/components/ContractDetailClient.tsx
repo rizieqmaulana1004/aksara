@@ -488,7 +488,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
                 type="button"
                 onClick={onCancel}
                 disabled={busy !== null}
-                className="inline-flex items-center justify-center rounded-full bg-white dark:bg-graphite-surface px-5 py-2.5 font-bold text-red-700 dark:text-red-300 ring-1 ring-red-300 dark:ring-red-400/40 transition hover:bg-red-50 dark:hover:bg-red-500/10 active:scale-[0.98] disabled:opacity-60"
+                className="inline-flex min-h-[44px] items-center justify-center rounded-full bg-white dark:bg-graphite-surface px-5 py-2.5 font-bold text-red-700 dark:text-red-300 ring-1 ring-red-300 dark:ring-red-400/40 transition hover:bg-red-50 dark:hover:bg-red-500/10 active:scale-[0.98] disabled:opacity-60"
               >
                 {busy === "cancel" ? t.submitting : t.ctCancelContract}
               </button>
@@ -497,7 +497,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
               type="button"
               onClick={onDispute}
               disabled={busy !== null}
-              className="inline-flex items-center justify-center rounded-full bg-white dark:bg-graphite-surface px-5 py-2.5 font-bold text-red-700 dark:text-red-300 ring-1 ring-red-300 dark:ring-red-400/40 transition hover:bg-red-50 dark:hover:bg-red-500/10 active:scale-[0.98] disabled:opacity-60"
+              className="inline-flex min-h-[44px] items-center justify-center rounded-full bg-white dark:bg-graphite-surface px-5 py-2.5 font-bold text-red-700 dark:text-red-300 ring-1 ring-red-300 dark:ring-red-400/40 transition hover:bg-red-50 dark:hover:bg-red-500/10 active:scale-[0.98] disabled:opacity-60"
             >
               {busy === "dispute" ? t.submitting : t.ctDispute}
             </button>

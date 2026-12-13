@@ -103,6 +103,7 @@ type authorNovel struct {
 	novel
 	DraftChapters     int64 `json:"draft_chapters"`
 	PublishedChapters int64 `json:"published_chapters"`
+	ScheduledChapters int64 `json:"scheduled_chapters"`
 	EarningsCoins     int64 `json:"earnings_coins"`
 }
 
@@ -116,14 +117,18 @@ func (s *server) myAuthorNovels(w http.ResponseWriter, r *http.Request) {
 	// 1+N: the illustrator/writer studios call this on every load
 	// to detect the caller's novels, and a slow/failing per-novel
 	// lookup used to blank the whole list. No novels = 200 [].
-	type stats struct{ draft, published, earned int64 }
+	type stats struct{ draft, published, scheduled, earned int64 }
 	byID := map[string]stats{}
 	rows, err := s.pool.Query(r.Context(),
 		`SELECT n.id::text,
 		        (SELECT COUNT(*) FROM chapters c
 		          WHERE c.novel_id = n.id AND NOT c.is_published),
 		        (SELECT COUNT(*) FROM chapters c
-		          WHERE c.novel_id = n.id AND c.is_published),
+		          WHERE c.novel_id = n.id AND c.is_published
+		            AND (c.scheduled_at IS NULL OR c.scheduled_at <= now())),
+		        (SELECT COUNT(*) FROM chapters c
+		          WHERE c.novel_id = n.id AND c.is_published
+		            AND c.scheduled_at > now()),
 		        COALESCE((SELECT SUM(l.amount) FROM coin_ledger l
 		                   JOIN chapters c ON c.id::text = l.ref_id
 		                  WHERE l.user_id = $1 AND l.kind = 'revenue_share'
@@ -138,7 +143,7 @@ func (s *server) myAuthorNovels(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var id string
 		var st stats
-		if err := rows.Scan(&id, &st.draft, &st.published, &st.earned); err != nil {
+		if err := rows.Scan(&id, &st.draft, &st.published, &st.scheduled, &st.earned); err != nil {
 			rows.Close()
 			s.serverError(w, err)
 			return
@@ -168,7 +173,8 @@ func (s *server) myAuthorNovels(w http.ResponseWriter, r *http.Request) {
 		st := byID[n.ID]
 		novels = append(novels, authorNovel{
 			novel: n, DraftChapters: st.draft,
-			PublishedChapters: st.published, EarningsCoins: st.earned,
+			PublishedChapters: st.published, ScheduledChapters: st.scheduled,
+			EarningsCoins: st.earned,
 		})
 	}
 	if err := novelRows.Err(); err != nil {
@@ -390,7 +396,7 @@ func (s *server) myEarningsBreakdown(w http.ResponseWriter, r *http.Request) {
 
 	var balance int64
 	if err := s.pool.QueryRow(ctx,
-		`SELECT COALESCE((SELECT balance FROM coin_balances WHERE user_id = $1), 0)`,
+		`SELECT COALESCE((SELECT SUM(amount) FROM coin_ledger WHERE user_id = $1), 0)`,
 		u.ID).Scan(&balance); err != nil {
 		s.serverError(w, err)
 		return
@@ -511,13 +517,25 @@ func (s *server) myEarningsBreakdown(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// All-ledger credit total, so the page reconciles with
+	// /me/coins activity: total_earned is creator earnings only
+	// (escrow/revenue/retainer); check-in/read rewards are credits
+	// too and previously made totals look like 0 against activity.
+	var totalCredits int64
+	if err := s.pool.QueryRow(ctx,
+		`SELECT COALESCE(SUM(amount), 0) FROM coin_ledger
+		  WHERE user_id = $1 AND amount > 0`, u.ID).Scan(&totalCredits); err != nil {
+		s.serverError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"breakdown": map[string]any{
-		"balance":      balance,
-		"total_earned": totalEarned,
-		"total_spent":  totalSpent,
-		"by_role":      byRole,
-		"by_kind":      byKind,
-		"entries":      entries,
+		"balance":       balance,
+		"total_earned":  totalEarned,
+		"total_credits": totalCredits,
+		"total_spent":   totalSpent,
+		"by_role":       byRole,
+		"by_kind":       byKind,
+		"entries":       entries,
 	}})
 }
 
@@ -767,7 +785,7 @@ func (s *server) createAudiobookJob(w http.ResponseWriter, r *http.Request) {
 		   (writer_id, novel_id, scheme, price_coins, revenue_share_percent,
 		    chapters_count, language, description)
 		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id::text`,
-		u.ID, novelID, body.Scheme, body.PriceCoins, body.RevenueSharePercent,
+		authorID, novelID, body.Scheme, body.PriceCoins, body.RevenueSharePercent,
 		body.ChaptersCount, body.Language, body.Description).Scan(&jobID)
 	if err != nil {
 		s.serverError(w, err)
@@ -914,8 +932,15 @@ func (s *server) applyAudiobookJob(w http.ResponseWriter, r *http.Request) {
 	var appID string
 	err := s.pool.QueryRow(r.Context(),
 		`INSERT INTO audiobook_applications (job_id, applicant_id, message)
-		 VALUES ($1, $2, $3) RETURNING id::text`,
+		 SELECT $1, $2, $3
+		  WHERE EXISTS (SELECT 1 FROM audiobook_jobs
+		                 WHERE id = $1 AND status = 'open')
+		 RETURNING id::text`,
 		j.ID, u.ID, body.Message).Scan(&appID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
 	if isUniqueViolation(err) {
 		writeError(w, http.StatusConflict, "already_applied")
 		return
@@ -1168,12 +1193,17 @@ func (s *server) audiobookProgress(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "invalid_state")
 		return
 	}
-	if _, err := s.pool.Exec(r.Context(),
+	tag, err := s.pool.Exec(r.Context(),
 		`UPDATE audiobook_projects
 		    SET delivered_chapters = $2, updated_at = now()
 		  WHERE id = $1 AND status = 'active'`,
-		p.ID, *body.DeliveredChapters); err != nil {
+		p.ID, *body.DeliveredChapters)
+	if err != nil {
 		s.serverError(w, err)
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		writeError(w, http.StatusConflict, "invalid_state")
 		return
 	}
 	p.DeliveredChapters = *body.DeliveredChapters
@@ -1211,5 +1241,85 @@ func (s *server) completeAudiobookProject(w http.ResponseWriter, r *http.Request
 		return
 	}
 	p.Status = "completed"
+	writeJSON(w, http.StatusOK, map[string]any{"project": p})
+}
+
+// cancelAudiobookJob: the writer withdraws an open audiobook job;
+// pending applications are rejected with it. (No coins move in the
+// audiobook slice yet, so there is no escrow to refund.)
+func (s *server) cancelAudiobookJob(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	var body struct{}
+	if !decodeStrict(w, r, &body, 1024, true) {
+		return
+	}
+	j, ok := s.loadAudiobookJob(w, r, chi.URLParam(r, "id"))
+	if !ok {
+		return
+	}
+	if j.Writer.ID != u.ID && !isAdmin(u) {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	tx, err := s.pool.Begin(r.Context())
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer tx.Rollback(r.Context())
+	tag, err := tx.Exec(r.Context(),
+		`UPDATE audiobook_jobs SET status='cancelled', updated_at=now()
+		  WHERE id=$1 AND status='open'`, j.ID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+	if _, err := tx.Exec(r.Context(),
+		`UPDATE audiobook_applications SET status='rejected', updated_at=now()
+		  WHERE job_id=$1 AND status='pending'`, j.ID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	j.Status = "cancelled"
+	writeJSON(w, http.StatusOK, map[string]any{"job": j})
+}
+
+// cancelAudiobookProject: either party may end an active project
+// (e.g. the voice actor goes silent). Without this a project could
+// only ever sit 'active' or be marked completed by the writer.
+func (s *server) cancelAudiobookProject(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	var body struct{}
+	if !decodeStrict(w, r, &body, 1024, true) {
+		return
+	}
+	p, ok := s.loadAudiobookProject(w, r, chi.URLParam(r, "id"))
+	if !ok {
+		return
+	}
+	if p.Writer.ID != u.ID && p.VoiceActor.ID != u.ID && !isAdmin(u) {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	tag, err := s.pool.Exec(r.Context(),
+		`UPDATE audiobook_projects SET status='cancelled', updated_at=now()
+		  WHERE id=$1 AND status='active'`, p.ID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+	p.Status = "cancelled"
 	writeJSON(w, http.StatusOK, map[string]any{"project": p})
 }

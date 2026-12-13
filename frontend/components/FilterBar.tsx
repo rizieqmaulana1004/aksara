@@ -21,6 +21,9 @@ export interface BrowseFilters {
   country?: string;
   tags: string[];
   sort: NovelSort;
+  /** Explicit "view all" browse mode (?browse=1): shows the results
+      grid even with the default sort and no active filters. */
+  browseAll?: boolean;
 }
 
 export const EMPTY_FILTERS: BrowseFilters = { tags: [], sort: "popular" };
@@ -62,7 +65,7 @@ function countryName(code: string, lang: "id" | "en"): string {
 }
 
 const pillClass = (active: boolean) =>
-  `inline-flex min-h-[40px] items-center rounded-full px-3.5 text-sm font-semibold transition active:scale-[0.97] ${
+  `inline-flex min-h-[44px] items-center rounded-full px-3.5 text-sm font-semibold transition active:scale-[0.97] ${
     active
       ? "bg-ice font-bold text-navy-deeper shadow-accent ring-1 ring-ice"
       : "bg-white text-ink/80 ring-1 ring-ice-deep/20 hover:text-ice-deep hover:ring-ice/60 dark:bg-graphite-surface dark:text-white/80 dark:ring-white/20 dark:hover:text-ice-bright"
@@ -89,11 +92,14 @@ export function FilterBar({
   filters,
   facets,
   resultCount,
+  resultCapped = false,
   onChange,
 }: {
   filters: BrowseFilters;
   facets: TagFacet[];
   resultCount: number;
+  /** True when the API page cap was hit, so the count is a floor. */
+  resultCapped?: boolean;
   onChange: (next: BrowseFilters) => void;
 }) {
   const { t, lang } = useI18n();
@@ -181,7 +187,7 @@ export function FilterBar({
     <div
       role="dialog"
       aria-label={t.filterTitle}
-      className="aks-modal-panel fixed inset-x-0 bottom-0 z-50 max-h-[85vh] overflow-y-auto rounded-t-3xl bg-white p-5 shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15 sm:absolute sm:inset-x-0 sm:bottom-auto sm:top-[calc(100%+8px)] sm:max-h-[70vh] sm:rounded-3xl sm:p-6"
+      className="aks-modal-panel fixed inset-x-0 bottom-0 z-50 max-h-[85dvh] overflow-y-auto overscroll-contain rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15 sm:absolute sm:inset-x-0 sm:bottom-auto sm:top-[calc(100%+8px)] sm:max-h-[70dvh] sm:rounded-3xl sm:p-6"
     >
       <div className="flex items-center justify-between gap-3">
         <h3 className="font-display text-lg font-extrabold text-ink dark:text-white">
@@ -192,7 +198,7 @@ export function FilterBar({
             <button
               type="button"
               onClick={() => onChange({ ...EMPTY_FILTERS, sort: filters.sort })}
-              className="inline-flex min-h-[40px] items-center rounded-full px-3 text-sm font-bold text-ice-deep transition hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-white/10"
+              className="inline-flex min-h-[44px] items-center rounded-full px-3 text-sm font-bold text-ice-deep transition hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-white/10"
             >
               {t.filterClear}
             </button>
@@ -201,7 +207,7 @@ export function FilterBar({
             type="button"
             onClick={() => setOpen(false)}
             aria-label={t.filterClose}
-            className="inline-flex h-10 w-10 items-center justify-center rounded-full text-ink/70 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-full text-ink/70 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright"
           >
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="h-5 w-5">
               <path d="M6 6l12 12M18 6L6 18" />
@@ -322,7 +328,7 @@ export function FilterBar({
         {facets.map((facet) => (
           <Section
             key={facet.facet}
-            title={FACET_LABEL_KEY[facet.facet] ? String(t[FACET_LABEL_KEY[facet.facet]]) : facet.facet}
+            title={FACET_LABEL_KEY[facet.facet] ? String(t[FACET_LABEL_KEY[facet.facet]]) : facet.facet.replace(/_/g, " ")}
           >
             {facet.tags.map((tag) => (
               <button
@@ -368,7 +374,10 @@ export function FilterBar({
         </button>
 
         <p className="min-w-0 flex-1 truncate text-sm font-semibold text-ink/55 dark:text-white/55">
-          {t.filterResults.replace("{count}", String(resultCount))}
+          {t.filterResults.replace(
+            "{count}",
+            resultCapped ? `${resultCount}+` : String(resultCount),
+          )}
         </p>
 
         <label className="flex shrink-0 items-center gap-2 text-sm font-semibold text-ink/70 dark:text-white/70">
@@ -385,6 +394,7 @@ export function FilterBar({
               className="min-h-[44px] cursor-pointer appearance-none rounded-full bg-white py-2 pl-4 pr-10 text-sm font-bold text-ink shadow-card ring-1 ring-ice-deep/20 outline-none transition hover:text-ice-deep hover:ring-ice/60 focus:ring-2 focus:ring-ice active:scale-[0.98] dark:bg-graphite-surface dark:text-white dark:ring-white/20 dark:hover:text-ice-bright [&>option]:bg-white [&>option]:text-ink dark:[&>option]:bg-graphite-surface dark:[&>option]:text-white"
             >
               <option value="popular">{t.sortPopular}</option>
+              <option value="updated">{t.sortUpdated}</option>
               <option value="latest">{t.sortLatest}</option>
               <option value="rating">{t.sortRating}</option>
             </select>
@@ -413,16 +423,16 @@ export function FilterBar({
               type="button"
               onClick={pill.clear}
               aria-label={`${t.filterClear}: ${pill.label}`}
-              className="aks-fade-in inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-ice-soft px-3 text-[13px] font-bold text-ice-deep ring-1 ring-ice/40 transition hover:bg-ice/25 active:scale-[0.97] dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/30"
+              className="aks-fade-in inline-flex min-h-[44px] max-w-full items-center gap-1.5 rounded-full bg-ice-soft px-3 text-[13px] font-bold text-ice-deep ring-1 ring-ice/40 transition hover:bg-ice/25 active:scale-[0.97] dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/30"
             >
-              {pill.label}
-              <span aria-hidden="true" className="text-base leading-none">×</span>
+              <span className="min-w-0 truncate">{pill.label}</span>
+              <span aria-hidden="true" className="shrink-0 text-base leading-none">×</span>
             </button>
           ))}
           <button
             type="button"
             onClick={() => onChange({ ...EMPTY_FILTERS, sort: filters.sort })}
-            className="inline-flex min-h-[36px] items-center rounded-full px-2.5 text-[13px] font-bold text-ink/60 underline-offset-2 transition hover:text-ice-deep hover:underline dark:text-white/60 dark:hover:text-ice-bright"
+            className="inline-flex min-h-[44px] items-center rounded-full px-2.5 text-[13px] font-bold text-ink/60 underline-offset-2 transition hover:text-ice-deep hover:underline dark:text-white/60 dark:hover:text-ice-bright"
           >
             {t.filterClear}
           </button>

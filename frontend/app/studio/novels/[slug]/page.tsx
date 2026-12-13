@@ -1,3 +1,5 @@
+export const metadata = { title: "Manage Novel — Novelovia" };
+
 import { StudioNovelManagerClient } from "@/components/StudioNovelManagerClient";
 
 interface StudioNovelPageProps {

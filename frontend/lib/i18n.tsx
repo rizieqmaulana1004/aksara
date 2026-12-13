@@ -31,6 +31,9 @@ const id = {
   searchLabel: "Cari novel",
   searchPlaceholder: "Cari judul atau penulis…",
   searchEmpty: "Tidak ada novel yang cocok.",
+  searchSearching: "Mencari…",
+  searchError: "Pencarian gagal. Periksa koneksimu lalu coba lagi.",
+  searchClear: "Hapus pencarian",
   searchHint: "Ketik untuk mencari novel.",
   searchHistory: "Riwayat Pencarian",
   searchHistoryClear: "Hapus semua",
@@ -81,6 +84,7 @@ const id = {
   unlockFor: "Buka dengan",
   words: "kata",
   emptyFeed: "Belum ada novel yang cocok dengan filter ini.",
+  noChaptersYet: "Belum ada bab yang diterbitkan untuk novel ini.",
   browseTitle: "Jelajahi Novel",
   browseResults: "Hasil Filter",
   filter: "Filter",
@@ -90,7 +94,8 @@ const id = {
   filterResults: "{count} novel",
   sortLabel: "Urutkan",
   sortPopular: "Terpopuler",
-  sortLatest: "Terbaru Diperbarui",
+  sortLatest: "Terbaru",
+  sortUpdated: "Terbaru Diperbarui",
   sortRating: "Rating Tertinggi",
   statusLabel: "Status",
   statusAll: "Semua Status",
@@ -121,6 +126,10 @@ const id = {
   marketplaceCtaBody: "Temukan penerjemah dan editor profesional, atau tawarkan jasamu — semua dengan bagi hasil yang tercatat transparan.",
   marketplaceCtaButton: "Buka Marketplace",
   mockNotice: "Mode contoh: API belum terhubung, menampilkan data dummy.",
+  pageNotFoundTitle: "Halaman tidak ditemukan",
+  pageNotFoundBody: "Halaman yang kamu cari tidak ada atau sudah dipindahkan.",
+  errorTitle: "Ada yang bermasalah",
+  errorBody: "Halaman ini gagal dimuat. Coba lagi, atau kembali ke Beranda.",
   notFoundTitle: "Novel tidak ditemukan",
   notFoundBody: "Novel yang kamu cari tidak ada atau sudah dipindahkan.",
   backHome: "Kembali ke Beranda",
@@ -139,6 +148,7 @@ const id = {
   authError: "Gagal. Periksa kembali isianmu lalu coba lagi.",
   invalidEmail: "Format email tidak valid.",
   passwordTooShort: "Kata sandi minimal 8 karakter.",
+  passwordRequired: "Kata sandi wajib diisi.",
   nameTooShort: "Nama tampilan minimal 2 karakter.",
   submitting: "Memproses…",
   // Reader
@@ -154,6 +164,7 @@ const id = {
   checkInHint: "Check-in harian untuk menambah koin gratis.",
   checkInDone: "Check-in berhasil",
   checkInAlready: "Sudah check-in hari ini",
+  checkInError: "Check-in gagal. Coba lagi sebentar lagi.",
   prevChapter: "Bab Sebelumnya",
   nextChapter: "Bab Berikutnya",
   backToNovel: "Kembali ke Novel",
@@ -297,7 +308,7 @@ const id = {
   ctStatusDisputed: "Sengketa",
   ctStatusPaymentFailed: "Pembayaran Gagal",
   ctEarnings: "Ringkasan Koin",
-  ctTotalEarned: "Total diperoleh",
+  ctTotalEarned: "Pendapatan kreator",
   ctTotalSpent: "Total dikeluarkan",
   ctRecentEntries: "Aktivitas Terakhir",
   ctNoEntries: "Belum ada aktivitas koin dari marketplace.",
@@ -499,7 +510,7 @@ const id = {
   studioGenre: "Genre",
   studioCoverUrl: "URL sampul",
   studioCoverUrlHint: "Opsional. Kosongkan untuk sampul bawaan Novelovia.",
-  studioCoverUpload: "Upload cover",
+  studioCoverUpload: "Unggah cover",
   studioCoverUploadHint: "Klik atau seret gambar ke sini. JPG, PNG, atau WebP, maks 5MB. Rasio 3:4 disarankan (mis. 600×800).",
   studioCoverUploading: "Mengupload…",
   studioCoverReplace: "Ganti cover",
@@ -1149,6 +1160,9 @@ const en: Dict = {
   searchLabel: "Search novels",
   searchPlaceholder: "Search title or author…",
   searchEmpty: "No novels match your search.",
+  searchSearching: "Searching…",
+  searchError: "Search failed. Check your connection and try again.",
+  searchClear: "Clear search",
   searchHint: "Type to search novels.",
   searchHistory: "Recent Searches",
   searchHistoryClear: "Clear all",
@@ -1199,6 +1213,7 @@ const en: Dict = {
   unlockFor: "Unlock for",
   words: "words",
   emptyFeed: "No novels match this filter yet.",
+  noChaptersYet: "No chapters have been published for this novel yet.",
   browseTitle: "Browse Novels",
   browseResults: "Filter Results",
   filter: "Filter",
@@ -1208,7 +1223,8 @@ const en: Dict = {
   filterResults: "{count} novels",
   sortLabel: "Sort by",
   sortPopular: "Most Popular",
-  sortLatest: "Recently Updated",
+  sortLatest: "Newest",
+  sortUpdated: "Recently Updated",
   sortRating: "Highest Rated",
   statusLabel: "Status",
   statusAll: "All Statuses",
@@ -1239,6 +1255,10 @@ const en: Dict = {
   marketplaceCtaBody: "Find professional translators and editors, or offer your services — all with transparent revenue sharing.",
   marketplaceCtaButton: "Open Marketplace",
   mockNotice: "Demo mode: API not connected, showing sample data.",
+  pageNotFoundTitle: "Page not found",
+  pageNotFoundBody: "The page you are looking for does not exist or has moved.",
+  errorTitle: "Something went wrong",
+  errorBody: "This page failed to load. Try again, or head back home.",
   notFoundTitle: "Novel not found",
   notFoundBody: "The novel you are looking for does not exist or has moved.",
   backHome: "Back to Home",
@@ -1256,6 +1276,7 @@ const en: Dict = {
   authError: "Something went wrong. Check your details and try again.",
   invalidEmail: "That email format is not valid.",
   passwordTooShort: "Password must be at least 8 characters.",
+  passwordRequired: "Password is required.",
   nameTooShort: "Display name must be at least 2 characters.",
   submitting: "Working…",
   loginRequired: "Log in first to read this chapter.",
@@ -1270,6 +1291,7 @@ const en: Dict = {
   checkInHint: "Check in daily to earn free coins.",
   checkInDone: "Check-in successful",
   checkInAlready: "Already checked in today",
+  checkInError: "Check-in failed. Please try again in a moment.",
   prevChapter: "Previous Chapter",
   nextChapter: "Next Chapter",
   backToNovel: "Back to Novel",
@@ -1411,7 +1433,7 @@ const en: Dict = {
   ctStatusDisputed: "Disputed",
   ctStatusPaymentFailed: "Payment Failed",
   ctEarnings: "Coin Summary",
-  ctTotalEarned: "Total earned",
+  ctTotalEarned: "Creator earnings",
   ctTotalSpent: "Total spent",
   ctRecentEntries: "Recent Activity",
   ctNoEntries: "No marketplace coin activity yet.",
@@ -2261,6 +2283,33 @@ export function genreLabel(t: Dict, genre: Genre): string {
       return t.genreHistorical;
     case "contemporary":
       return t.genreContemporary;
+    case "fantasy":
+      return t.genreFantasy;
+    case "science-fiction":
+      return t.genreScienceFiction;
+    case "thriller":
+      return t.genreThriller;
+    case "horror":
+      return t.genreHorror;
+    case "comedy":
+      return t.genreComedy;
+    case "drama":
+      return t.genreDrama;
+  }
+}
+
+/** Novel status label — hiatus must never render as "ongoing". */
+export function novelStatusLabel(
+  t: Dict,
+  status: "ongoing" | "completed" | "hiatus",
+): string {
+  switch (status) {
+    case "completed":
+      return t.completed;
+    case "hiatus":
+      return t.statusHiatus;
+    default:
+      return t.ongoing;
   }
 }
 
@@ -2284,7 +2333,10 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       const stored =
         window.localStorage.getItem(STORAGE_KEY) ??
         window.localStorage.getItem(LEGACY_STORAGE_KEY);
-      if (stored === "en" || stored === "id") setLangState(stored);
+      if (stored === "en" || stored === "id") {
+        setLangState(stored);
+        document.documentElement.lang = stored;
+      }
     } catch {
       // storage unavailable — keep default ID
     }

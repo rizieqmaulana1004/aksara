@@ -952,6 +952,11 @@ export function StudioHubClient() {
               ))}
             </dl>
 
+            <p className="mt-3 text-[13px] font-medium leading-relaxed text-ink/60 dark:text-white/60">
+              {lang === "id"
+                ? "Pendapatan kreator hanya menghitung koin dari karya & kontrak. Aktivitas di bawah mencakup semua koin (check-in, hadiah baca, buka bab), jadi totalnya memang berbeda."
+                : "Creator earnings only count coins from your work and contracts. The activity below covers every coin (check-ins, reading rewards, unlocks), so the totals differ on purpose."}
+            </p>
             <h3 className="mt-6 text-sm font-extrabold uppercase tracking-wide text-ink/55 dark:text-white/55">
               {t.ctRecentEntries}
             </h3>

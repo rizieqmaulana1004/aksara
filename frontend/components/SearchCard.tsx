@@ -109,6 +109,8 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Novel[]>([]);
+  const [resultsMock, setResultsMock] = useState(false);
+  const [searchError, setSearchError] = useState(false);
   const [loading, setLoading] = useState(false);
   const [active, setActive] = useState(-1);
   const [history, setHistory] = useState<string[]>([]);
@@ -148,21 +150,28 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
     const q = query.trim();
     if (!q) {
       setResults([]);
+      setResultsMock(false);
+      setSearchError(false);
       setLoading(false);
       setActive(-1);
       return;
     }
     setLoading(true);
+    setSearchError(false);
     const seq = ++seqRef.current;
     const timer = setTimeout(() => {
       searchNovels(q)
-        .then((novels) => {
+        .then(({ novels, mock }) => {
           if (seqRef.current !== seq) return;
           setResults(novels);
+          setResultsMock(mock);
           setActive(novels.length > 0 ? 0 : -1);
         })
         .catch(() => {
-          if (seqRef.current === seq) setResults([]);
+          if (seqRef.current !== seq) return;
+          setResults([]);
+          setResultsMock(false);
+          setSearchError(true);
         })
         .finally(() => {
           if (seqRef.current === seq) setLoading(false);
@@ -269,9 +278,9 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
             {query && (
               <button
                 type="button"
-                aria-label={t.searchClose}
+                aria-label={t.searchClear}
                 onClick={() => setQuery("")}
-                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink/60 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/60 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink/60 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/60 dark:hover:bg-white/10 dark:hover:text-ice-bright"
               >
                 <Icon path={ICON.close} className="h-4 w-4" />
               </button>
@@ -289,8 +298,12 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
             {typing ? (
               <div id="novelovia-search-results" role="listbox" aria-label={t.searchLabel}>
                 {loading && results.length === 0 ? (
-                  <p className="px-3 py-3 text-sm font-semibold text-ink/60 dark:text-white/60">
-                    {t.searchHint}
+                  <p role="status" className="px-3 py-3 text-sm font-semibold text-ink/60 dark:text-white/60">
+                    {t.searchSearching}
+                  </p>
+                ) : searchError ? (
+                  <p role="alert" className="px-3 py-3 text-sm font-semibold text-red-700 dark:text-red-300">
+                    {t.searchError}
                   </p>
                 ) : results.length === 0 ? (
                   <p className="px-3 py-3 text-sm font-semibold text-ink/60 dark:text-white/60">
@@ -298,6 +311,11 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                   </p>
                 ) : (
                   <>
+                    {resultsMock && (
+                      <p role="status" className="mx-1 mb-2 rounded-xl bg-ice-soft px-3 py-2 text-[13px] font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+                        {t.mockNotice}
+                      </p>
+                    )}
                     {results.map((novel, i) => (
                       <button
                         key={novel.id}
@@ -353,7 +371,7 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                         <button
                           type="button"
                           onClick={clearHistory}
-                          className="min-h-[32px] rounded-full px-2 text-[12px] font-bold text-ink/55 transition hover:text-ice-deep dark:text-white/55 dark:hover:text-ice-bright"
+                          className="min-h-[44px] rounded-full px-2 text-[12px] font-bold text-ink/55 transition hover:text-ice-deep dark:text-white/55 dark:hover:text-ice-bright"
                         >
                           {t.searchHistoryClear}
                         </button>
@@ -378,7 +396,7 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                             type="button"
                             aria-label={`${t.searchHistoryRemove}: ${term}`}
                             onClick={() => removeHistory(term)}
-                            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink/45 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/45 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+                            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink/45 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/45 dark:hover:bg-white/10 dark:hover:text-ice-bright"
                           >
                             <Icon path={ICON.close} className="h-4 w-4" />
                           </button>
@@ -473,7 +491,7 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                           onClose();
                           router.push(`/?genre=${genre}`);
                         }}
-                        className="inline-flex min-h-[40px] items-center rounded-full bg-ice-soft px-3.5 text-sm font-semibold text-ice-deep ring-1 ring-ice-deep/15 transition hover:bg-ice hover:text-navy-deeper active:scale-[0.97] dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/25 dark:hover:bg-ice dark:hover:text-navy-deeper"
+                        className="inline-flex min-h-[44px] items-center rounded-full bg-ice-soft px-3.5 text-sm font-semibold text-ice-deep ring-1 ring-ice-deep/15 transition hover:bg-ice hover:text-navy-deeper active:scale-[0.97] dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/25 dark:hover:bg-ice dark:hover:text-navy-deeper"
                       >
                         {genreLabel(t, genre)}
                       </button>

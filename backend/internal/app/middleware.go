@@ -162,8 +162,9 @@ func (s *server) cors(next http.Handler) http.Handler {
 // deliberately not trusted until a trusted-proxy config exists.
 
 type rateLimiter struct {
-	mu      sync.Mutex
-	buckets map[string]*bucket
+	mu        sync.Mutex
+	buckets   map[string]*bucket
+	lastSweep time.Time
 }
 
 type bucket struct {
@@ -181,7 +182,11 @@ func (l *rateLimiter) allow(key string, limit int, window time.Duration) (bool, 
 	now := time.Now()
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if len(l.buckets) > 10000 {
+	// Sweep expired buckets at most once a minute: sweeping on
+	// every request once the map is large would make the limiter
+	// itself the DoS (full-map scan per request under the mutex).
+	if len(l.buckets) > 10000 && now.Sub(l.lastSweep) > time.Minute {
+		l.lastSweep = now
 		for k, b := range l.buckets {
 			if now.After(b.reset) {
 				delete(l.buckets, k)

@@ -12,8 +12,18 @@ import { useI18n } from "@/lib/i18n";
 import type { Language } from "@/lib/mock";
 
 function safeNext(raw: string | null): string {
-  // Only allow internal return paths.
-  if (raw && raw.startsWith("/") && !raw.startsWith("//")) return raw;
+  // Only allow internal return paths. Reject protocol-relative and
+  // backslash variants ("/\\evil.example" normalizes off-site in
+  // some browsers) and anything with a scheme or whitespace.
+  if (
+    raw &&
+    raw.startsWith("/") &&
+    !raw.startsWith("//") &&
+    !raw.startsWith("/\\") &&
+    !/[\\\s]/.test(raw)
+  ) {
+    return raw;
+  }
   return "/";
 }
 
@@ -48,7 +58,7 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
       return;
     }
     if (password.length === 0) {
-      setError(t.passwordTooShort);
+      setError(t.passwordRequired);
       return;
     }
     setSubmitting(true);

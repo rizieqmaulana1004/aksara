@@ -1,3 +1,5 @@
+export const metadata = { title: "Contract — Novelovia" };
+
 import { ContractDetailClient } from "@/components/ContractDetailClient";
 
 interface ContractPageProps {

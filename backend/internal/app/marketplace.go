@@ -317,7 +317,7 @@ func (s *server) createJob(w http.ResponseWriter, r *http.Request) {
 		    price_per_1000_words, revenue_share_percent, retainer_coins_per_month,
 		    chapters_count, description)
 		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id::text`,
-		u.ID, novelID, body.Type, body.Scheme, novelLanguage, body.TargetLanguage,
+		authorID, novelID, body.Type, body.Scheme, novelLanguage, body.TargetLanguage,
 		body.PricePer1000Words, body.RevenueSharePercent, retainer,
 		body.ChaptersCount, body.Description).Scan(&jobID)
 	if err != nil {
@@ -541,9 +541,16 @@ func (s *server) createBid(w http.ResponseWriter, r *http.Request) {
 	err = s.pool.QueryRow(r.Context(),
 		`INSERT INTO job_bids (job_id, bidder_id, price_per_1000_words,
 		   revenue_share_percent, retainer_coins_per_month, message)
-		 VALUES ($1,$2,$3,$4,$5,$6) RETURNING id::text`,
+		 SELECT $1,$2,$3,$4,$5,$6
+		  WHERE EXISTS (SELECT 1 FROM marketplace_jobs
+		                 WHERE id = $1 AND status = 'open')
+		 RETURNING id::text`,
 		j.ID, u.ID, body.PricePer1000Words, body.RevenueSharePercent,
 		body.RetainerCoinsPerMonth, body.Message).Scan(&bidID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
 	if isUniqueViolation(err) {
 		writeError(w, http.StatusConflict, "invalid_state")
 		return
@@ -580,10 +587,15 @@ func (s *server) cancelJob(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "invalid_state")
 		return
 	}
-	if _, err := s.pool.Exec(r.Context(),
+	tag, err := s.pool.Exec(r.Context(),
 		`UPDATE marketplace_jobs SET status='cancelled', updated_at=now()
-		  WHERE id=$1 AND status='open'`, j.ID); err != nil {
+		  WHERE id=$1 AND status='open'`, j.ID)
+	if err != nil {
 		s.serverError(w, err)
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		writeError(w, http.StatusConflict, "invalid_state")
 		return
 	}
 	j.Status = "cancelled"
@@ -771,6 +783,27 @@ func chapterUnits(wordCount int) int64 {
 	return int64((wordCount + 999) / 1000)
 }
 
+// fanficSharePercent returns the agreed original-author share of a
+// licensed fanfic novel (0 for non-fanfic), for split-capacity checks:
+// translator/editor percents negotiated without it would silently
+// scale down at unlock time instead of being rejected up front.
+func fanficSharePercent(ctx context.Context, tx *sql.Tx, novelID any) (int, error) {
+	var share sql.NullInt64
+	err := tx.QueryRowContext(ctx,
+		`SELECT fanfic_author_share_percent FROM novels
+		  WHERE id = $1 AND fanfic_status = 'accepted'`, novelID).Scan(&share)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	if share.Valid {
+		return int(share.Int64), nil
+	}
+	return 0, nil
+}
+
 // acceptBid turns a pending bid into a contract. For direct/bidding
 // translation the full escrow is held from the writer's balance in the
 // same transaction that creates the contract — if the writer cannot
@@ -822,9 +855,17 @@ func (s *server) acceptBid(w http.ResponseWriter, r *http.Request) {
 	// Escrow total for direct/bidding: sum over the first chapters_count
 	// published chapters of the original, ceil(words/1000) * price each.
 	var escrowTotal int64
+	// Snapshot the per-chapter amount at acceptance: the milestone
+	// amount must come from this snapshot, never from the chapter's
+	// word_count at delivery time (the author could edit the chapter
+	// longer after escrow was held and mint coins beyond the hold,
+	// or shorter and short-change the translator). Keyed by chapter
+	// NUMBER, so non-1-based numbering (5,6,7) contracts those exact
+	// chapters instead of impossible 1..N deliveries.
+	chapterAmounts := map[string]int64{}
 	if j.Type == "translation" && (j.Scheme == "direct" || j.Scheme == "bidding") {
 		rows, err := s.pool.Query(ctx,
-			`SELECT word_count FROM chapters
+			`SELECT number, word_count FROM chapters
 			  WHERE novel_id = $1 AND is_published
 			    AND (scheduled_at IS NULL OR scheduled_at <= now())
 			  ORDER BY number ASC LIMIT $2`, j.Novel.ID, j.ChaptersCount)
@@ -834,13 +875,15 @@ func (s *server) acceptBid(w http.ResponseWriter, r *http.Request) {
 		}
 		count := 0
 		for rows.Next() {
-			var words int
-			if err := rows.Scan(&words); err != nil {
+			var number, words int
+			if err := rows.Scan(&number, &words); err != nil {
 				rows.Close()
 				s.serverError(w, err)
 				return
 			}
-			escrowTotal += chapterUnits(words) * int64(*price)
+			amount := chapterUnits(words) * int64(*price)
+			chapterAmounts[strconv.Itoa(number)] = amount
+			escrowTotal += amount
 			count++
 		}
 		rows.Close()
@@ -859,6 +902,7 @@ func (s *server) acceptBid(w http.ResponseWriter, r *http.Request) {
 		"price_per_1000_words": price, "revenue_share_percent": percent,
 		"retainer_coins_per_month": retainer, "chapters_count": j.ChaptersCount,
 		"escrow_total": escrowTotal, "platform_fee_percent": coins.DefaultPlatformFeePercent,
+		"chapter_amounts": chapterAmounts,
 	})
 
 	tx, err := s.sqlDB.BeginTx(ctx, nil)
@@ -867,6 +911,38 @@ func (s *server) acceptBid(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = tx.Rollback() }()
+
+	// Lock job + bid + novel and re-verify state inside the
+	// transaction: two concurrent accepts (or accept vs cancel)
+	// must not both create contracts / hold escrow twice. The novel
+	// lock also serialises the one-editor / one-translator checks
+	// below against concurrent accepts on the same book.
+	var jobStatus, bidStatus string
+	if err := tx.QueryRowContext(ctx,
+		`SELECT status FROM marketplace_jobs WHERE id = $1 FOR UPDATE`,
+		j.ID).Scan(&jobStatus); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if jobStatus != "open" {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+	if err := tx.QueryRowContext(ctx,
+		`SELECT status FROM job_bids WHERE id = $1 AND job_id = $2 FOR UPDATE`,
+		b.ID, j.ID).Scan(&bidStatus); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if bidStatus != "pending" {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+	if _, err := tx.ExecContext(ctx,
+		`SELECT id FROM novels WHERE id = $1 FOR UPDATE`, j.Novel.ID); err != nil {
+		s.serverError(w, err)
+		return
+	}
 
 	// Split capacity: translator% + editor% + platform fee must stay
 	// <= 100 on the novel whose unlocks will be split. Editor contracts
@@ -933,6 +1009,21 @@ func (s *server) acceptBid(w http.ResponseWriter, r *http.Request) {
 			s.serverError(w, err)
 			return
 		}
+		// One live translator per translated novel: a second contract
+		// would deliver into the same chapters and fight over splits.
+		var liveTranslators int
+		if err := tx.QueryRowContext(ctx,
+			`SELECT COUNT(*) FROM contracts
+			  WHERE translated_novel_id = $1 AND type = 'translation'
+			    AND status IN ('active','payment_failed','disputed')`,
+			translatedNovelID).Scan(&liveTranslators); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if liveTranslators > 0 {
+			writeError(w, http.StatusConflict, "invalid_state")
+			return
+		}
 		// An active editor on the translated novel already takes a cut;
 		// the translator's percent must still fit.
 		if percent != nil {
@@ -946,7 +1037,12 @@ func (s *server) acceptBid(w http.ResponseWriter, r *http.Request) {
 				s.serverError(w, err)
 				return
 			}
-			if *percent+editorPercent+coins.DefaultPlatformFeePercent > 100 {
+			fanficShare, err := fanficSharePercent(ctx, tx, translatedNovelID)
+			if err != nil {
+				s.serverError(w, err)
+				return
+			}
+			if *percent+editorPercent+fanficShare+coins.DefaultPlatformFeePercent > 100 {
 				writeError(w, http.StatusBadRequest, "split_exceeds_100")
 				return
 			}
@@ -965,7 +1061,12 @@ func (s *server) acceptBid(w http.ResponseWriter, r *http.Request) {
 			s.serverError(w, err)
 			return
 		}
-		if *percent+translatorPercent+coins.DefaultPlatformFeePercent > 100 {
+		fanficShare, err := fanficSharePercent(ctx, tx, j.Novel.ID)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if *percent+translatorPercent+fanficShare+coins.DefaultPlatformFeePercent > 100 {
 			writeError(w, http.StatusBadRequest, "split_exceeds_100")
 			return
 		}
@@ -974,7 +1075,7 @@ func (s *server) acceptBid(w http.ResponseWriter, r *http.Request) {
 		if err := tx.QueryRowContext(ctx,
 			`SELECT COUNT(*) FROM contracts
 			  WHERE novel_id = $1 AND type='editor'
-			    AND status IN ('active','payment_failed')`,
+			    AND status IN ('active','payment_failed','disputed')`,
 			j.Novel.ID).Scan(&existing); err != nil {
 			s.serverError(w, err)
 			return
@@ -1078,12 +1179,19 @@ func (s *server) deliverChapter(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}
-	if c.Status != "active" || body.ChapterNumber > c.ChaptersCount {
+	if c.Status != "active" {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+	// Direct/bidding contracts snapshot their chapter numbers at
+	// acceptance (terms.chapter_amounts, checked in the tx below);
+	// other schemes deliver chapters 1..chapters_count.
+	if c.Scheme == "revenue_share" && body.ChapterNumber > c.ChaptersCount {
 		writeError(w, http.StatusConflict, "invalid_state")
 		return
 	}
 	ctx := r.Context()
-	// Original chapter: word count drives the milestone amount; the
+	// Original chapter: word count is recorded on the milestone; the
 	// chapter label is inherited by the translation.
 	var origWords int
 	var origLabel string
@@ -1100,10 +1208,6 @@ func (s *server) deliverChapter(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	var amount int64
-	if (c.Scheme == "direct" || c.Scheme == "bidding") && c.PricePer1000Words != nil {
-		amount = chapterUnits(origWords) * int64(*c.PricePer1000Words)
-	}
 	words := countChapterWords(body.Body)
 
 	tx, err := s.pool.Begin(ctx)
@@ -1112,6 +1216,58 @@ func (s *server) deliverChapter(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+
+	// Lock the contract and re-verify it is still active, so a
+	// delivery cannot land on a contract cancelled/completed in the
+	// meantime. Terms + escrow totals come from the locked row.
+	var contractStatus string
+	var termsRaw []byte
+	var escrowTotal, escrowReleased, escrowRefunded int64
+	if err := tx.QueryRow(ctx,
+		`SELECT status, terms, escrow_total, escrow_released, escrow_refunded
+		   FROM contracts WHERE id = $1 FOR UPDATE`, c.ID).
+		Scan(&contractStatus, &termsRaw, &escrowTotal, &escrowReleased, &escrowRefunded); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if contractStatus != "active" {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+	// Milestone amount: the acceptance-time snapshot when present
+	// (the contracted chapter numbers are exactly its keys). Legacy
+	// contracts without a snapshot compute from the original chapter
+	// but are capped at the escrow still held, so a release can
+	// never exceed the hold.
+	var amount int64
+	if c.Scheme == "direct" || c.Scheme == "bidding" {
+		var terms struct {
+			ChapterAmounts map[string]int64 `json:"chapter_amounts"`
+		}
+		_ = json.Unmarshal(termsRaw, &terms)
+		if len(terms.ChapterAmounts) > 0 {
+			snap, ok := terms.ChapterAmounts[strconv.Itoa(body.ChapterNumber)]
+			if !ok {
+				writeError(w, http.StatusConflict, "invalid_state")
+				return
+			}
+			amount = snap
+		} else {
+			if body.ChapterNumber > c.ChaptersCount {
+				writeError(w, http.StatusConflict, "invalid_state")
+				return
+			}
+			if c.PricePer1000Words != nil {
+				amount = chapterUnits(origWords) * int64(*c.PricePer1000Words)
+			}
+			if held := escrowTotal - escrowReleased - escrowRefunded; amount > held {
+				amount = held
+			}
+			if amount < 0 {
+				amount = 0
+			}
+		}
+	}
 
 	// An accepted milestone is final; a rejected/delivered one can be
 	// redelivered with new text.
@@ -1127,6 +1283,27 @@ func (s *server) deliverChapter(w http.ResponseWriter, r *http.Request) {
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		s.serverError(w, err)
 		return
+	}
+
+	// Never overwrite a live translated chapter: if this number is
+	// already published (accepted under an earlier contract, or
+	// published by the author) and this contract has no
+	// delivered/rejected milestone for it, delivery is a conflict —
+	// the upsert below would otherwise replace published text
+	// before the writer accepts anything.
+	if existingStatus == "" {
+		var liveExists bool
+		if err := tx.QueryRow(ctx,
+			`SELECT EXISTS (SELECT 1 FROM chapters
+			                 WHERE novel_id = $1 AND number = $2 AND is_published)`,
+			c.TranslatedNovel.ID, body.ChapterNumber).Scan(&liveExists); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if liveExists {
+			writeError(w, http.StatusConflict, "invalid_state")
+			return
+		}
 	}
 
 	// Upsert the translated chapter as a draft; publishing happens on
@@ -1205,6 +1382,26 @@ func (s *server) acceptMilestone(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = tx.Rollback() }()
+	if status, err := lockContractStatus(ctx, tx, c.ID); err != nil {
+		s.serverError(w, err)
+		return
+	} else if status != "active" {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+	// Publishing the translation must respect the fanfic gate when
+	// the translated novel is itself an unlicensed fanfic.
+	if c.TranslatedNovel != nil {
+		blocked, err := s.fanficPublishBlocked(ctx, c.TranslatedNovel.ID)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if blocked {
+			writeError(w, http.StatusForbidden, "fanfic_license_pending")
+			return
+		}
+	}
 
 	var (
 		milestoneID, chapterID, mStatus string
@@ -1248,6 +1445,20 @@ func (s *server) acceptMilestone(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if amount > 0 {
+		// Never release more than the escrow still held.
+		var eTotal, eReleased, eRefunded int64
+		if err := tx.QueryRowContext(ctx,
+			`SELECT escrow_total, escrow_released, escrow_refunded
+			   FROM contracts WHERE id = $1`, c.ID).
+			Scan(&eTotal, &eReleased, &eRefunded); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if held := eTotal - eReleased - eRefunded; amount > held {
+			amount = held
+		}
+	}
 	if amount > 0 {
 		workerAmt := amount * int64(100-coins.DefaultPlatformFeePercent) / 100
 		feeAmt := amount - workerAmt
@@ -1360,6 +1571,19 @@ func (s *server) rejectMilestone(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"milestone": m})
 }
 
+// lockContractStatus locks the contract row inside tx and returns its
+// current status. Every lifecycle transition (accept milestone,
+// complete, cancel, dispute, retainer) takes this lock first so
+// concurrent transitions serialise instead of both acting on a stale
+// status read before the transaction (e.g. cancel refunding escrow
+// while accept releases it).
+func lockContractStatus(ctx context.Context, tx *sql.Tx, contractID string) (string, error) {
+	var status string
+	err := tx.QueryRowContext(ctx,
+		`SELECT status FROM contracts WHERE id = $1 FOR UPDATE`, contractID).Scan(&status)
+	return status, err
+}
+
 // refundHeldEscrow returns unreleased escrow to the writer inside tx.
 // Idempotent per contract via the ledger key.
 func refundHeldEscrow(ctx context.Context, tx *sql.Tx, c contract) error {
@@ -1427,6 +1651,13 @@ func (s *server) completeContract(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = tx.Rollback() }()
+	if status, err := lockContractStatus(ctx, tx, c.ID); err != nil {
+		s.serverError(w, err)
+		return
+	} else if status != "active" && status != "payment_failed" {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
 	if err := refundHeldEscrow(ctx, tx, c); err != nil {
 		s.serverError(w, err)
 		return
@@ -1452,6 +1683,7 @@ func (s *server) completeContract(w http.ResponseWriter, r *http.Request) {
 // refunded to the writer; revenue share stops for future unlocks (past
 // splits already in the ledger stay).
 func (s *server) cancelContract(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
 	var body struct{}
 	if !decodeStrict(w, r, &body, 1024, true) {
 		return
@@ -1461,7 +1693,8 @@ func (s *server) cancelContract(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if c.Status != "active" && c.Status != "payment_failed" {
-		// Disputed contracts wait for admin review (placeholder in Fase 2).
+		// Disputed contracts wait for admin resolution
+		// (POST /marketplace/contracts/{id}/resolve).
 		writeError(w, http.StatusConflict, "invalid_state")
 		return
 	}
@@ -1472,6 +1705,29 @@ func (s *server) cancelContract(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = tx.Rollback() }()
+	if status, err := lockContractStatus(ctx, tx, c.ID); err != nil {
+		s.serverError(w, err)
+		return
+	} else if status != "active" && status != "payment_failed" {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+	// The writer may not cancel out from under a delivered,
+	// unreviewed milestone and take the escrow back: accept or
+	// reject the delivery first. The worker (or staff) may cancel.
+	if u.ID == c.Writer.ID && !isAdmin(u) {
+		var delivered int
+		if err := tx.QueryRowContext(ctx,
+			`SELECT COUNT(*) FROM contract_milestones
+			  WHERE contract_id = $1 AND status = 'delivered'`, c.ID).Scan(&delivered); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if delivered > 0 {
+			writeError(w, http.StatusConflict, "invalid_state")
+			return
+		}
+	}
 	if err := refundHeldEscrow(ctx, tx, c); err != nil {
 		s.serverError(w, err)
 		return
@@ -1493,9 +1749,10 @@ func (s *server) cancelContract(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"contract": updated})
 }
 
-// disputeContract flags a contract for admin review. Fase 2 has no admin
-// resolution UI; escrow stays held and shares keep flowing until an
-// admin intervenes (documented assumption).
+// disputeContract flags a contract for admin review. Escrow stays
+// held and revenue shares pause (split lookups only pay active /
+// payment_failed contracts) until an admin resolves it via
+// POST /marketplace/contracts/{id}/resolve.
 func (s *server) disputeContract(w http.ResponseWriter, r *http.Request) {
 	var body struct{}
 	if !decodeStrict(w, r, &body, 1024, true) {
@@ -1509,10 +1766,15 @@ func (s *server) disputeContract(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "invalid_state")
 		return
 	}
-	if _, err := s.pool.Exec(r.Context(),
-		`UPDATE contracts SET status='disputed', updated_at=now() WHERE id=$1`,
-		c.ID); err != nil {
+	tag, err := s.pool.Exec(r.Context(),
+		`UPDATE contracts SET status='disputed', updated_at=now()
+		  WHERE id=$1 AND status IN ('active','payment_failed')`, c.ID)
+	if err != nil {
 		s.serverError(w, err)
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		writeError(w, http.StatusConflict, "invalid_state")
 		return
 	}
 	updated, ok := s.loadContract(w, r, c.ID)
@@ -1523,6 +1785,8 @@ func (s *server) disputeContract(w http.ResponseWriter, r *http.Request) {
 }
 
 // --- Editor retainer --------------------------------------------------------
+
+var errInvalidContractState = errors.New("contract not in a chargeable state")
 
 func retainerPeriodStart(now time.Time) time.Time {
 	loc, err := time.LoadLocation(coins.WIB)
@@ -1548,6 +1812,24 @@ func (s *server) chargeRetainer(ctx context.Context, c contract) (charged, alrea
 		return false, false, err
 	}
 	defer func() { _ = tx.Rollback() }()
+
+	// Lock the contract row first: concurrent charges for the same
+	// month serialise (the loser then sees the paid row instead of
+	// dying on the unique index), and a contract cancelled after the
+	// caller listed it is never charged.
+	var status, typ string
+	var retainer int
+	if err := tx.QueryRowContext(ctx,
+		`SELECT status, type, retainer_coins_per_month
+		   FROM contracts WHERE id = $1 FOR UPDATE`, c.ID).
+		Scan(&status, &typ, &retainer); err != nil {
+		return false, false, err
+	}
+	if typ != "editor" || retainer <= 0 ||
+		(status != "active" && status != "payment_failed") {
+		return false, false, errInvalidContractState
+	}
+	c.RetainerCoinsPerMonth = retainer
 
 	var paidCount int
 	if err := tx.QueryRowContext(ctx,
@@ -1654,6 +1936,10 @@ func (s *server) chargeRetainerHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	charged, alreadyPaid, err := s.chargeRetainer(r.Context(), c)
+	if errors.Is(err, errInvalidContractState) {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
 	if errors.Is(err, coins.ErrInsufficientBalance) {
 		updated, ok := s.loadContract(w, r, c.ID)
 		if !ok {
@@ -1717,6 +2003,8 @@ func (s *server) processRetainers(w http.ResponseWriter, r *http.Request) {
 			skipped++
 		case errors.Is(err, coins.ErrInsufficientBalance):
 			failed++
+		case errors.Is(err, errInvalidContractState):
+			skipped++
 		default:
 			s.serverError(w, err)
 			return
@@ -1748,6 +2036,11 @@ func (s *server) rateContract(w http.ResponseWriter, r *http.Request) {
 	}
 	c, ok := s.loadContract(w, r, chi.URLParam(r, "id"))
 	if !ok {
+		return
+	}
+	if u.ID != c.Writer.ID && u.ID != c.Worker.ID {
+		// Staff can view contracts, but only the parties rate them.
+		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}
 	// Rateable after completion/cancellation; editor contracts can also
@@ -2006,15 +2299,40 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 	// updated_at, so someone (another tab, the contracted editor)
 	// saved in between. Reject before touching anything; the UPDATE
 	// below repeats the guard atomically for the race window.
-	if body.BaseUpdatedAt != nil && !body.BaseUpdatedAt.Equal(curUpdatedAt) {
+	// Compare at millisecond precision: browsers round-trip
+	// timestamps through JS Date (ms), while Postgres stores
+	// microseconds — an exact compare made every second autosave
+	// a false conflict against the author's own previous save,
+	// and the rejected save silently lost the newest text.
+	if body.BaseUpdatedAt != nil &&
+		!body.BaseUpdatedAt.Truncate(time.Millisecond).
+			Equal(curUpdatedAt.Truncate(time.Millisecond)) {
 		writeJSON(w, http.StatusConflict, map[string]any{
 			"error": "conflict", "server_updated_at": curUpdatedAt,
 		})
 		return
 	}
+	// A live chapter may not be emptied by autosave either: readers
+	// (some who paid) would be served a blank chapter.
+	if wasPublished && (body.IsPublished == nil || *body.IsPublished) {
+		resultTitle, resultBody := curTitle, curBody
+		if body.Title != nil {
+			resultTitle = *body.Title
+		}
+		if body.Body != nil {
+			resultBody = *body.Body
+		}
+		if strings.TrimSpace(resultTitle) == "" {
+			writeError(w, http.StatusBadRequest, "title_required")
+			return
+		}
+		if strings.TrimSpace(resultBody) == "" {
+			writeError(w, http.StatusBadRequest, "body_required")
+			return
+		}
+	}
 	// Publish transition (draft -> live) requires a real title and
-	// body; plain autosaves of an already-live or draft chapter
-	// may be empty without failing.
+	// body; plain autosaves of a draft chapter may be empty.
 	if body.IsPublished != nil && *body.IsPublished && !wasPublished {
 		resultTitle, resultBody := curTitle, curBody
 		if body.Title != nil {
@@ -2124,7 +2442,9 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 		   END,
 		   updated_at = now()
 		  WHERE novel_id=$1 AND number=$2
-		    AND ($15::timestamptz IS NULL OR updated_at = $15)
+		    AND ($15::timestamptz IS NULL
+		         OR date_trunc('milliseconds', updated_at) =
+		            date_trunc('milliseconds', $15::timestamptz))
 		  RETURNING `+chapterMetaCols,
 		novelID, number, body.Title, body.Body, wordCount,
 		body.IsLocked, body.IsPublished, body.UnlockCostCoins,
@@ -2199,4 +2519,77 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"chapter": chapter})
+}
+
+type resolveDisputeBody struct {
+	Action string `json:"action"` // resume | cancel
+}
+
+// resolveDispute: POST /marketplace/contracts/{id}/resolve (staff).
+// A disputed contract used to be a dead end — cancel/complete were
+// blocked and no admin path existed, so escrow stayed held forever.
+// resume returns it to active (shares flow again); cancel ends it
+// and refunds held escrow to the writer.
+func (s *server) resolveDispute(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	if !isAdmin(u) {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	var body resolveDisputeBody
+	if !decodeStrict(w, r, &body, 4096, false) {
+		return
+	}
+	if body.Action != "resume" && body.Action != "cancel" {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	c, ok := s.loadContract(w, r, chi.URLParam(r, "id"))
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	tx, err := s.sqlDB.BeginTx(ctx, nil)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer func() { _ = tx.Rollback() }()
+	status, err := lockContractStatus(ctx, tx, c.ID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if status != "disputed" {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+	if body.Action == "resume" {
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE contracts SET status='active', updated_at=now() WHERE id=$1`,
+			c.ID); err != nil {
+			s.serverError(w, err)
+			return
+		}
+	} else {
+		if err := refundHeldEscrow(ctx, tx, c); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE contracts SET status='cancelled', ended_at=now(), updated_at=now()
+			  WHERE id=$1`, c.ID); err != nil {
+			s.serverError(w, err)
+			return
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	updated, ok := s.loadContract(w, r, c.ID)
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"contract": updated})
 }

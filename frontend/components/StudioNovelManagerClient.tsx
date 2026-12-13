@@ -266,7 +266,7 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <NovelStatusBadge status={novel.status} />
           <span className="text-sm font-semibold text-ink/60 dark:text-white/60">
-            {formatCount(novel.readsCount, lang)} {t.reads} ·{" "}
+            {formatCount(novel.readsCount, lang)} {t.readersLabel} ·{" "}
             <HeartIcon filled className="inline h-4 w-4 align-[-2px] text-rose-500" />{" "}
             {formatLikeRating(novel) ?? "—"} ·{" "}
             {formatCount(novel.earningsCoins, lang)} {t.coins} {t.studioEarnings.toLowerCase()}

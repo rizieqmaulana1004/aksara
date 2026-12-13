@@ -12,7 +12,7 @@ import { CreateFanficButton } from "@/components/FanficUi";
 import { NovelCover } from "@/components/NovelCover";
 import type { NovelDetail } from "@/lib/api";
 import { formatChapterTitle } from "@/lib/formatChapter";
-import { formatCount, genreLabel, relativeTime, useI18n, type Dict } from "@/lib/i18n";
+import { formatCount, genreLabel, novelStatusLabel, relativeTime, useI18n, type Dict } from "@/lib/i18n";
 import { FACET_ORDER, tagLabel } from "@/lib/tags";
 
 const FACET_LABEL_KEY: Record<string, keyof Dict> = {
@@ -124,10 +124,10 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                     : "bg-emerald-400/15 text-emerald-700 dark:text-emerald-300 ring-1 ring-emerald-300/40"
                 }`}
               >
-                {novel.status === "completed" ? t.completed : t.ongoing}
+                {novelStatusLabel(t, novel.status)}
               </span>
             </p>
-            <h1 className="mt-4 font-display text-[32px] font-extrabold leading-[1.08] tracking-tight text-balance sm:text-5xl">
+            <h1 className="mt-4 break-words font-display text-[32px] font-extrabold leading-[1.08] tracking-tight text-balance sm:text-5xl">
               {novel.title}
             </h1>
             <p className="mt-3 text-ink/80 dark:text-white/80">
@@ -206,16 +206,6 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
               </p>
             )}
 
-            {novel.ratingPercent !== null && formatLikeRating(novel) !== null && (
-              <p className="mt-3 text-sm font-semibold text-ink/60 dark:text-white/60">
-                {t.ratingFormula
-                  .replace("{likes}", formatCount(novel.likesCount, lang))
-                  .replace("{readers}", formatCount(novel.readsCount, lang))
-                  .replace("{percent}", formatRatingPercent(novel.ratingPercent))
-                  .replace("{rating}", formatLikeRating(novel) ?? "")}
-              </p>
-            )}
-
             <div className="mt-7 flex flex-wrap items-start gap-2.5 [&>*]:min-w-0 [&>*]:flex-1 [&>*]:basis-[calc(50%-5px)] sm:[&>*]:flex-none sm:[&>*]:basis-auto">
               {chapters.length > 0 && (
                 <Link
@@ -231,21 +221,24 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                 initialLikes={novel.likesCount}
                 initialLiked={novel.likedByMe}
               />
-              <CreateFanficButton novel={novel} />
+              {/* Fanfic CTA lives in the license section below (one
+                  clear action, not a duplicate in the header). */}
             </div>
           </div>
         </div>
       </section>
 
       {/* Synopsis */}
+      {novel.synopsis.trim() !== "" && (
       <section aria-label={t.synopsis} className="mt-10 max-w-3xl">
         <h2 className="aks-section-title">{t.synopsis}</h2>
         <span
           aria-hidden="true"
           className="mt-3 block h-1 w-14 rounded-full bg-ice"
         />
-        <p className="mt-4 font-reader text-[19px] leading-[1.85] text-ink/90 dark:text-white/90">{novel.synopsis}</p>
+        <p className="mt-4 whitespace-pre-line break-words font-reader text-[19px] leading-[1.85] text-ink/90 dark:text-white/90">{novel.synopsis}</p>
       </section>
+      )}
 
       {/* Fanfic license (Fase 3) */}
       {novel.fanficLicenseEnabled && (
@@ -256,12 +249,15 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
           <h2 className="font-display text-xl font-extrabold text-ice-deep dark:text-ice-bright">
             {t.fanficLicenseOpen}
           </h2>
-          <p className="mt-2 font-semibold text-ink/75 dark:text-white/75">
-            {t.fanficListedRate.replace(
-              "{percent}",
-              String(novel.fanficAuthorSharePercent ?? 20),
+          {novel.fanficAuthorSharePercent !== null &&
+            novel.fanficAuthorSharePercent !== undefined && (
+              <p className="mt-2 font-semibold text-ink/75 dark:text-white/75">
+                {t.fanficListedRate.replace(
+                  "{percent}",
+                  String(novel.fanficAuthorSharePercent),
+                )}
+              </p>
             )}
-          </p>
           {novel.fanficLicenseTerms && (
             <p className="mt-2 text-sm font-semibold italic text-ink/60 dark:text-white/60">
               {novel.fanficLicenseTerms}
@@ -288,14 +284,14 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                   className="rounded-2xl bg-ice-soft/60 p-4 ring-1 ring-ice-deep/10 transition duration-300 hover:bg-ice-soft dark:bg-white/5 dark:ring-white/10 dark:hover:bg-ice/10"
                 >
                   <dt className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-ink/50 dark:text-white/50">
-                    {FACET_LABEL_KEY[facet] ? String(t[FACET_LABEL_KEY[facet]]) : facet}
+                    {FACET_LABEL_KEY[facet] ? String(t[FACET_LABEL_KEY[facet]]) : facet.replace(/_/g, " ")}
                   </dt>
                   <dd className="mt-2.5 flex flex-wrap gap-1.5">
                     {tags.map((tag) => (
                       <Link
                         key={tag.slug}
                         href={`/?tags=${tag.slug}`}
-                        className="inline-flex min-h-[36px] items-center rounded-full bg-ice-soft px-3 text-[13px] font-bold text-ice-deep ring-1 ring-ice/30 transition hover:bg-ice/25 active:scale-[0.97] dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/25 dark:hover:bg-ice/25"
+                        className="inline-flex min-h-[44px] items-center rounded-full bg-ice-soft px-3 text-[13px] font-bold text-ice-deep ring-1 ring-ice/30 transition hover:bg-ice/25 active:scale-[0.97] dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/25 dark:hover:bg-ice/25"
                       >
                         {tagLabel(tag, lang)}
                       </Link>
@@ -325,7 +321,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
             <p aria-hidden="true" className="font-display text-4xl text-navy/25 dark:text-white/25">
               ❦
             </p>
-            <p className="mt-2 font-semibold text-ink/60 dark:text-white/60">{t.emptyFeed}</p>
+            <p className="mt-2 font-semibold text-ink/60 dark:text-white/60">{t.noChaptersYet}</p>
           </div>
         ) : (
           <ul className="aks-card mt-6 divide-y divide-ice-deep/15 dark:divide-white/10 overflow-hidden !rounded-3xl">

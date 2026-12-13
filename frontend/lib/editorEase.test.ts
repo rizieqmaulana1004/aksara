@@ -365,14 +365,14 @@ test("progress: percent, rounding, empty, clamping", () => {
     total: 0,
     reviewed: 0,
     remaining: 0,
-    percent: 100,
-    fraction: 1,
-    complete: true,
+    percent: 0,
+    fraction: 0,
+    complete: false,
   });
   const clamped = reviewProgress({ total: 5, reviewed: 99 });
   assert.equal(clamped.reviewed, 5);
   assert.equal(clamped.percent, 100);
-  assert.equal(reviewProgress({ total: -1, reviewed: -2 }).percent, 100);
+  assert.equal(reviewProgress({ total: -1, reviewed: -2 }).percent, 0);
 });
 
 test("progress: from statuses and weighted items", () => {

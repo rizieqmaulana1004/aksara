@@ -157,12 +157,12 @@ export function StudioNovelsClient() {
                       </dd>
                     </span>
                     <span>
-                      <dt className="sr-only">{t.reads}</dt>
+                      <dt className="sr-only">{t.readersLabel}</dt>
                       <dd>
                         <strong className="text-navy dark:text-white">
                           {formatCount(novel.readsCount, lang)}
                         </strong>{" "}
-                        {t.reads}
+                        {t.readersLabel}
                       </dd>
                     </span>
                     <span>

@@ -136,7 +136,7 @@ export function LibraryClient() {
                       {entry.lastRead && (
                         <Link
                           href={`/novel/${entry.novel.slug}/chapter/${entry.lastRead.chapterNumber}`}
-                          className="inline-flex min-h-[36px] items-center text-sm font-extrabold text-ice-deep transition hover:underline dark:text-ice-bright"
+                          className="inline-flex min-h-[44px] items-center text-sm font-extrabold text-ice-deep transition hover:underline dark:text-ice-bright"
                         >
                           {t.continueReading} →
                         </Link>
@@ -149,7 +149,7 @@ export function LibraryClient() {
                           setRemoveError(false);
                           toggle(entry.novel).catch(() => setRemoveError(true));
                         }}
-                        className="inline-flex min-h-[36px] items-center text-sm font-bold text-ink/55 transition hover:text-red-600 hover:underline disabled:opacity-50 dark:text-white/55 dark:hover:text-red-400"
+                        className="inline-flex min-h-[44px] items-center text-sm font-bold text-ink/55 transition hover:text-red-600 hover:underline disabled:opacity-50 dark:text-white/55 dark:hover:text-red-400"
                       >
                         {lang === "id" ? "Hapus" : "Remove"}
                       </button>

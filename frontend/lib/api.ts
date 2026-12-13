@@ -173,6 +173,12 @@ const TONE_BY_GENRE: Record<Genre, string> = {
   romance: "bg-[#1D6FA5]",
   mystery: "bg-[#06203F]",
   contemporary: "bg-[#2A5A84]",
+  fantasy: "bg-[#155E75]",
+  "science-fiction": "bg-[#0C4A6E]",
+  thriller: "bg-[#082F49]",
+  horror: "bg-[#111827]",
+  comedy: "bg-[#0369A1]",
+  drama: "bg-[#164E63]",
 };
 
 function toGenre(raw: string | undefined): Genre {
@@ -187,6 +193,13 @@ function toGenre(raw: string | undefined): Genre {
     case "historical":
     case "sejarah":
       return "historical";
+    case "fantasy":
+    case "science-fiction":
+    case "thriller":
+    case "horror":
+    case "comedy":
+    case "drama":
+      return raw;
     default:
       return "contemporary";
   }
@@ -228,7 +241,10 @@ function toNovel(api: ApiNovel): Novel {
         ? resolveCoverUrl(api.cover_url)
         : (SEED_COVERS[api.slug] ?? api.cover_url ?? null),
     coverTone: TONE_BY_GENRE[genre],
-    status: api.status === "completed" ? "completed" : "ongoing",
+    status:
+      api.status === "completed" || api.status === "hiatus"
+        ? api.status
+        : "ongoing",
     readsCount: api.reads_count ?? 0,
     ratingAvg: api.rating_avg ?? 0,
     likesCount: api.likes_count ?? 0,
@@ -644,45 +660,39 @@ export async function fetchNovels(
  * failure falls back to filtering the mock seed novels client-side, so
  * search still works with the API down; a live empty result stays empty.
  */
-export async function searchNovels(query: string): Promise<Novel[]> {
+export async function searchNovels(
+  query: string,
+): Promise<{ novels: Novel[]; mock: boolean }> {
   const q = query.trim();
-  if (!q) return [];
+  if (!q) return { novels: [], mock: false };
   try {
-    return (await fetchNovels({ q })).slice(0, 8);
+    return { novels: (await fetchNovels({ q })).slice(0, 8), mock: false };
   } catch (err) {
     if (err instanceof ApiError && err.status < 500) throw err;
     const needle = q.toLowerCase();
-    return mockNovels
-      .filter(
-        (n) =>
-          n.title.toLowerCase().includes(needle) ||
-          n.author.displayName.toLowerCase().includes(needle),
-      )
-      .slice(0, 8);
+    return {
+      novels: mockNovels
+        .filter(
+          (n) =>
+            n.title.toLowerCase().includes(needle) ||
+            n.author.displayName.toLowerCase().includes(needle),
+        )
+        .slice(0, 8),
+      mock: true,
+    };
   }
 }
 
 /**
  * Search card sections (Maulana, 2026-12-13): most-searched terms from
  * the backend aggregation, recommendations from the popular catalogue.
- * Both degrade gracefully when the API is unreachable — popular terms
- * fall back to a built-in starter list, recommendations to mock novels.
+ * When the API is unreachable or has no data yet, both sections hide —
+ * never fabricate "most searched" terms or recommendations.
  */
 export interface PopularSearch {
   query: string;
   count: number;
 }
-
-const FALLBACK_POPULAR_SEARCHES: PopularSearch[] = [
-  "senja",
-  "romansa",
-  "balas dendam",
-  "ceo",
-  "reinkarnasi",
-  "misteri",
-  "mc badass",
-  "happy ending",
-].map((query, i) => ({ query, count: 24 - i * 2 }));
 
 export async function fetchPopularSearches(limit = 8): Promise<PopularSearch[]> {
   try {
@@ -690,9 +700,9 @@ export async function fetchPopularSearches(limit = 8): Promise<PopularSearch[]> 
       `/api/v1/search/popular?limit=${limit}`,
       { cache: "no-store" },
     );
-    return data.queries?.length ? data.queries : FALLBACK_POPULAR_SEARCHES;
+    return data.queries ?? [];
   } catch {
-    return FALLBACK_POPULAR_SEARCHES;
+    return [];
   }
 }
 
@@ -721,9 +731,7 @@ export async function fetchRecommendedNovels(limit = 5): Promise<Novel[]> {
   try {
     return await fetchNovels({ sort: "popular", limit });
   } catch {
-    return [...mockNovels]
-      .sort((a, b) => b.readsCount - a.readsCount)
-      .slice(0, limit);
+    return [];
   }
 }
 

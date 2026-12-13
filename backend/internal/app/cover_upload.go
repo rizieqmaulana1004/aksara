@@ -21,6 +21,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -43,6 +44,18 @@ var coverNameRe = regexp.MustCompile(`^[a-f0-9]{32}\.(jpg|png|webp)$`)
 
 // validCoverURL accepts external http(s) covers plus our own uploaded
 // cover paths (create-novel flow attaches an upload by path).
+// validExternalCoverURL accepts an external http(s) cover URL, the
+// same rule createNovel applies; fanfic creation shares it so the
+// two flows cannot drift apart.
+func validExternalCoverURL(cover string) bool {
+	if len(cover) > 2048 {
+		return false
+	}
+	parsed, err := url.Parse(cover)
+	return err == nil && (parsed.Scheme == "http" || parsed.Scheme == "https") &&
+		parsed.Host != ""
+}
+
 func validCoverURL(cover string) bool {
 	if strings.HasPrefix(cover, "/uploads/covers/") {
 		return coverNameRe.MatchString(strings.TrimPrefix(cover, "/uploads/covers/"))

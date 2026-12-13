@@ -674,9 +674,10 @@ func (s *server) decideSuggestion(w http.ResponseWriter, r *http.Request) {
 	}
 	// Accept a text suggestion: lock the chapter, re-locate the span.
 	var chapterTitle, chapterBody string
+	var chapterPublished bool
 	err = tx.QueryRow(r.Context(),
-		`SELECT title, body FROM chapters WHERE id = $1 FOR UPDATE`,
-		sg.ChapterID).Scan(&chapterTitle, &chapterBody)
+		`SELECT title, body, is_published FROM chapters WHERE id = $1 FOR UPDATE`,
+		sg.ChapterID).Scan(&chapterTitle, &chapterBody, &chapterPublished)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "chapter_not_found")
 		return
@@ -707,6 +708,10 @@ func (s *server) decideSuggestion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	newBody := chapterBody[:loc.byteStart] + sg.ReplacementText + chapterBody[loc.byteEnd:]
+	if chapterPublished && strings.TrimSpace(newBody) == "" {
+		writeError(w, http.StatusBadRequest, "body_required")
+		return
+	}
 	if err := snapshotChapterVersion(r.Context(), tx, sg.ChapterID,
 		chapterTitle, chapterBody, "suggestion", u.ID); err != nil {
 		s.serverError(w, err)
@@ -873,6 +878,7 @@ func (s *server) acceptAllSuggestions(w http.ResponseWriter, r *http.Request) {
 	// keeping the original body for the batch snapshot.
 	type chapterState struct {
 		title, original, current string
+		published                bool
 		changed                  bool
 	}
 	chapterIDs := []string{}
@@ -888,8 +894,8 @@ func (s *server) acceptAllSuggestions(w http.ResponseWriter, r *http.Request) {
 	for _, chapterID := range chapterIDs {
 		var st chapterState
 		err := tx.QueryRow(r.Context(),
-			`SELECT title, body FROM chapters WHERE id = $1 FOR UPDATE`,
-			chapterID).Scan(&st.title, &st.original)
+			`SELECT title, body, is_published FROM chapters WHERE id = $1 FOR UPDATE`,
+			chapterID).Scan(&st.title, &st.original, &st.published)
 		if err != nil {
 			s.serverError(w, err)
 			return
@@ -919,7 +925,16 @@ func (s *server) acceptAllSuggestions(w http.ResponseWriter, r *http.Request) {
 			})
 			continue
 		}
-		st.current = st.current[:loc.byteStart] + sg.ReplacementText + st.current[loc.byteEnd:]
+		candidate := st.current[:loc.byteStart] + sg.ReplacementText + st.current[loc.byteEnd:]
+		if st.published && strings.TrimSpace(candidate) == "" {
+			// Applying would blank a live chapter: leave this one
+			// pending for the author to decide individually.
+			results = append(results, map[string]any{
+				"id": sg.ID, "chapter_id": sg.ChapterID, "status": "skipped",
+			})
+			continue
+		}
+		st.current = candidate
 		st.changed = true
 		if _, err := updateSuggestionStatus(r, tx, sg.ID, "accepted", u.ID, &loc); err != nil {
 			s.serverError(w, err)

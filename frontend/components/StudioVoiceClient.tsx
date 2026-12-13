@@ -111,7 +111,7 @@ function JobMeta({ job }: { job: AudiobookJob }) {
 
 export function StudioVoiceClient() {
   const { t, lang } = useI18n();
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, refreshBalance } = useAuth();
 
   const [profile, setProfile] = useState<VoiceProfile | null>(null);
   const [profileLoaded, setProfileLoaded] = useState(false);
@@ -409,6 +409,7 @@ export function StudioVoiceClient() {
     setNotice(null);
     try {
       const project = await acceptAudiobookApplication(job.id, application.id);
+      void refreshBalance();
       setMyJobs((prev) =>
         (prev ?? []).map((j) => (j.id === job.id ? { ...j, status: "filled" } : j)),
       );

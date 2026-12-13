@@ -186,10 +186,10 @@ func (s *server) recordReadingProgress(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
-	var novelID string
+	var novelID, authorID string
 	err := s.pool.QueryRow(r.Context(),
-		`SELECT id::text FROM novels WHERE slug = $1`, body.NovelSlug).
-		Scan(&novelID)
+		`SELECT id::text, author_id::text FROM novels WHERE slug = $1`, body.NovelSlug).
+		Scan(&novelID, &authorID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "novel_not_found")
 		return
@@ -198,12 +198,30 @@ func (s *server) recordReadingProgress(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	// Visibility follows chapter content: an unaccepted-fanfic or
+	// future-scheduled chapter is a 404 for non-privileged callers,
+	// so progress cannot leak its existence. A locked-but-visible
+	// chapter may take progress (opening it shows the paywall and
+	// the library last-read points there by design).
 	var chapterID string
+	var isLocked, entitled bool
 	err = s.pool.QueryRow(r.Context(),
-		`SELECT id::text FROM chapters
-		  WHERE novel_id = $1 AND number = $2 AND is_published
-		    AND (scheduled_at IS NULL OR scheduled_at <= now())`,
-		novelID, body.ChapterNumber).Scan(&chapterID)
+		`SELECT c.id::text, c.is_locked,
+		        EXISTS (SELECT 1 FROM chapter_unlocks cu
+		                 WHERE cu.user_id = $3 AND cu.chapter_id = c.id)
+		   FROM chapters c
+		   JOIN novels n ON n.id = c.novel_id
+		   LEFT JOIN novels fo ON fo.id = n.fanfic_of_novel_id
+		  WHERE c.novel_id = $1 AND c.number = $2 AND c.is_published
+		    AND (c.scheduled_at IS NULL OR c.scheduled_at <= now()
+		         OR n.author_id = $3
+		         OR EXISTS (SELECT 1 FROM users su WHERE su.id = $3
+		                      AND su.role IN ('admin', 'super_admin')))
+		    AND (n.fanfic_of_novel_id IS NULL OR n.fanfic_status = 'accepted'
+		         OR n.author_id = $3 OR fo.author_id = $3
+		         OR EXISTS (SELECT 1 FROM users su WHERE su.id = $3
+		                      AND su.role IN ('admin', 'super_admin')))`,
+		novelID, body.ChapterNumber, u.ID).Scan(&chapterID, &isLocked, &entitled)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "chapter_not_found")
 		return

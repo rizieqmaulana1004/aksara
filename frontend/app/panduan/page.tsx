@@ -1,3 +1,5 @@
+export const metadata = { title: "Guide — Novelovia" };
+
 import { DocsClient } from "@/components/DocsClient";
 
 // Documentation: editor shortcuts, symbol commands, dialogue comma

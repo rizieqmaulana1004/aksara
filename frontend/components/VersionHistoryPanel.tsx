@@ -110,7 +110,7 @@ export function VersionHistoryPanel({
           </p>
         </div>
         {onClose && (
-          <button type="button" onClick={onClose} className="aks-btn-secondary !min-h-[40px] !px-4">
+          <button type="button" onClick={onClose} className="aks-btn-secondary !min-h-[44px] !px-4">
             {t.close}
           </button>
         )}
@@ -224,7 +224,7 @@ export function VersionHistoryPanel({
                           setPreviewId(version.id);
                           onPreview(version);
                         }}
-                        className="aks-btn-secondary !min-h-[40px] !px-4 !py-1.5 text-sm"
+                        className="aks-btn-secondary !min-h-[44px] !px-4 !py-1.5 text-sm"
                       >
                         {t.wrPreview}
                       </button>
@@ -234,7 +234,7 @@ export function VersionHistoryPanel({
                         type="button"
                         disabled={busy}
                         onClick={() => setConfirmId(version.id)}
-                        className="aks-btn-secondary !min-h-[40px] !px-4 !py-1.5 text-sm"
+                        className="aks-btn-secondary !min-h-[44px] !px-4 !py-1.5 text-sm"
                       >
                         {s2("versionRestore", "Pulihkan", "Restore")}
                       </button>
@@ -256,7 +256,7 @@ export function VersionHistoryPanel({
                         type="button"
                         disabled={busy}
                         onClick={() => void handleRestore(version)}
-                        className="aks-btn-primary !min-h-[40px] !px-4 !py-1.5 text-sm"
+                        className="aks-btn-primary !min-h-[44px] !px-4 !py-1.5 text-sm"
                       >
                         {busy
                           ? s2("versionRestoring", "Memulihkan…", "Restoring…")
@@ -266,7 +266,7 @@ export function VersionHistoryPanel({
                         type="button"
                         disabled={busy}
                         onClick={() => setConfirmId(null)}
-                        className="aks-btn-secondary !min-h-[40px] !px-4 !py-1.5 text-sm"
+                        className="aks-btn-secondary !min-h-[44px] !px-4 !py-1.5 text-sm"
                       >
                         {t.studioCancel}
                       </button>

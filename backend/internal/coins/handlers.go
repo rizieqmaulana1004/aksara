@@ -159,10 +159,32 @@ func (h Handler) serverError(w http.ResponseWriter) {
 	writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal"})
 }
 
+// rewardHeld reports whether an admin-confirmed abuse flag holds this
+// user's free-coin rewards (check-in + read reward). Open flags are
+// only a review queue — one fast heartbeat must not silently ban a
+// user from rewards before a human looks at it.
+func (h Handler) rewardHeld(ctx context.Context, userID string) bool {
+	var held bool
+	err := h.DB.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM coin_abuse_flags
+		                 WHERE user_id = $1 AND status = 'confirmed')`,
+		userID).Scan(&held)
+	return err == nil && held
+}
+
 // POST /api/v1/coins/check-in — idempotent per WIB day, no body.
 func (h Handler) checkIn(w http.ResponseWriter, r *http.Request, userID string) {
 	var body struct{}
 	if !decodeStrict(w, r, &body, true) {
+		return
+	}
+	if h.rewardHeld(r.Context(), userID) {
+		var balance int64
+		_ = h.DB.QueryRowContext(r.Context(),
+			`SELECT COALESCE(SUM(amount),0) FROM coin_ledger WHERE user_id = $1`, userID).Scan(&balance)
+		writeJSON(w, http.StatusOK, map[string]any{
+			"balance": balance, "granted": false, "reason": "account_flagged",
+		})
 		return
 	}
 	balance, granted, err := CheckIn(r.Context(), h.DB, userID, h.checkinAmount())
@@ -170,9 +192,11 @@ func (h Handler) checkIn(w http.ResponseWriter, r *http.Request, userID string) 
 		h.serverError(w)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"balance": balance, "granted": granted,
-	})
+	resp := map[string]any{"balance": balance, "granted": granted}
+	if !granted {
+		resp["reason"] = "already_checked_in"
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 // GET /api/v1/me/coins?limit=&offset= — balance + own ledger page.
@@ -182,14 +206,29 @@ func (h Handler) meCoins(w http.ResponseWriter, r *http.Request, userID string) 
 		limit = 20
 	}
 	offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
-	if offset < 0 {
+	if offset < 0 || offset > 100000 {
 		offset = 0
 	}
 	ctx := r.Context()
-	var balance int64
+	// Balance from the ledger (single source of truth), plus the
+	// state the header/check-in UI needs so it never has to guess:
+	// whether today's check-in already landed and how much of the
+	// daily read-reward cap is used.
+	var balance, readEarnedToday int64
+	var checkedInToday bool
+	loc, locErr := time.LoadLocation(WIB)
+	if locErr != nil {
+		loc = time.UTC
+	}
+	dayKey := "checkin:" + userID + ":" + h.now().In(loc).Format("2006-01-02")
 	err := h.DB.QueryRowContext(ctx,
-		`SELECT balance FROM coin_balances WHERE user_id = $1`, userID).Scan(&balance)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		`SELECT COALESCE((SELECT SUM(amount) FROM coin_ledger WHERE user_id = $1), 0),
+		        EXISTS (SELECT 1 FROM coin_ledger WHERE idempotency_key = $2),
+		        COALESCE((SELECT SUM(amount) FROM coin_ledger
+		                   WHERE user_id = $1 AND kind = 'read_reward'
+		                     AND created_at >= $3), 0)`,
+		userID, dayKey, dayStartWIB()).Scan(&balance, &checkedInToday, &readEarnedToday)
+	if err != nil {
 		h.serverError(w)
 		return
 	}
@@ -223,6 +262,11 @@ func (h Handler) meCoins(w http.ResponseWriter, r *http.Request, userID string) 
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"balance": balance, "ledger": ledger,
+		"checked_in_today":   checkedInToday,
+		"checkin_amount":     h.checkinAmount(),
+		"read_reward_amount": h.readReward(),
+		"read_earned_today":  readEarnedToday,
+		"daily_read_cap":     h.dailyReadCap(),
 	})
 }
 
@@ -242,6 +286,7 @@ func (h Handler) unlock(w http.ResponseWriter, r *http.Request, userID string) {
 	if errors.Is(err, ErrInsufficientBalance) {
 		writeJSON(w, http.StatusPaymentRequired, map[string]any{
 			"error": "insufficient_balance", "cost": res.Cost,
+			"balance": res.Balance, "shortfall": res.Cost - res.Balance,
 		})
 		return
 	}
@@ -252,6 +297,7 @@ func (h Handler) unlock(w http.ResponseWriter, r *http.Request, userID string) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"balance": res.Balance, "unlocked": true,
 		"already_unlocked": res.AlreadyUnlocked, "cost": res.Cost,
+		"charged": res.Charged,
 	})
 }
 
@@ -265,8 +311,14 @@ type rowQuerier interface {
 // entitlement, the novel's author, or an admin. Unpublished chapters count
 // as not found. A malformed chapter ID also counts as not found.
 func chapterAccess(ctx context.Context, q rowQuerier, userID, chapterID string) (exists, allowed bool) {
+	exists, allowed, _, _ = chapterAccessInfo(ctx, q, userID, chapterID)
+	return exists, allowed
+}
+
+// chapterAccessInfo is chapterAccess plus the novel author and the
+// caller's role, so reward crediting can refuse self-reads.
+func chapterAccessInfo(ctx context.Context, q rowQuerier, userID, chapterID string) (exists, allowed bool, authorID, role string) {
 	var locked, published, entitled bool
-	var authorID, role string
 	err := q.QueryRowContext(ctx,
 		`SELECT c.is_locked,
 		        c.is_published
@@ -288,9 +340,9 @@ func chapterAccess(ctx context.Context, q rowQuerier, userID, chapterID string) 
 		  WHERE c.id = $1`, chapterID, userID).
 		Scan(&locked, &published, &authorID, &role, &entitled)
 	if err != nil || !published {
-		return false, false
+		return false, false, "", ""
 	}
-	return true, !locked || entitled || authorID == userID || (role == "admin" || role == "super_admin")
+	return true, !locked || entitled || authorID == userID || (role == "admin" || role == "super_admin"), authorID, role
 }
 
 // requireChapterAccess writes 404/403 and returns false when the user may
@@ -492,7 +544,8 @@ func (h Handler) complete(w http.ResponseWriter, r *http.Request, userID string)
 
 	// Re-verify access before crediting: the entitlement may have been
 	// revoked (or never existed) since the session was opened.
-	if exists, allowed := chapterAccess(ctx, tx, userID, chapterID); !exists || !allowed {
+	exists, allowed, authorID, role := chapterAccessInfo(ctx, tx, userID, chapterID)
+	if !exists || !allowed {
 		_ = tx.Rollback()
 		writeJSON(w, http.StatusForbidden, map[string]any{"error": "chapter_locked"})
 		return
@@ -506,6 +559,21 @@ func (h Handler) complete(w http.ResponseWriter, r *http.Request, userID string)
 	}
 	if rewardedAt.Valid {
 		reject("already_rewarded")
+		return
+	}
+	// No farming your own book: the author (and staff previewing)
+	// can read, but the read reward is for readers. Without this an
+	// author could mint the daily cap from chapters they wrote.
+	if authorID == userID || role == "admin" || role == "super_admin" {
+		reject("own_chapter")
+		return
+	}
+	if now.Sub(startedAt) > 4*time.Hour {
+		reject("session_expired")
+		return
+	}
+	if h.rewardHeld(ctx, userID) {
+		reject("account_flagged")
 		return
 	}
 	if count < 2 {

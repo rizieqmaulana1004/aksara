@@ -261,7 +261,7 @@ type FetchResult =
 
 export function ReaderClient({ slug, number }: ReaderClientProps) {
   const { t, lang } = useI18n();
-  const { user, loading: authLoading, balance, setBalance, refreshBalance, checkIn } = useAuth();
+  const { user, loading: authLoading, balance, setBalance, refreshBalance, checkIn, checkedInToday } = useAuth();
   const { noteProgress } = useLibrary();
   const router = useRouter();
 
@@ -485,12 +485,14 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
   // Library progress for the chapter first opened.
   const progressNotedRef = useRef<string | null>(null);
   useEffect(() => {
-    if (authLoading || !user) return;
+    // Only a chapter that actually opened counts as progress: landing
+    // on a locked chapter must not overwrite the last-read position.
+    if (authLoading || !user || initial.kind !== "ready") return;
     const key = `${slug}/${number}`;
     if (progressNotedRef.current === key) return;
     progressNotedRef.current = key;
     noteProgress(slug, number);
-  }, [authLoading, user, slug, number, noteProgress]);
+  }, [authLoading, user, slug, number, noteProgress, initial.kind]);
 
   const nextNumber = useCallback((): number | null => {
     const loaded = segmentsRef.current;
@@ -990,6 +992,13 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
         <p className="relative mt-1 font-semibold text-ink/80 dark:text-white/80">
           {t.yourBalance}: {balance ?? "–"} {t.coins}
         </p>
+        {insufficientBalance && balance !== null && (
+          <p role="status" className="relative mt-2 text-sm font-bold text-red-700 dark:text-red-300">
+            {lang === "id"
+              ? `Kurang ${cost - balance} koin lagi. Check-in harian atau baca bab gratis untuk dapat koin, lalu kembali ke sini.`
+              : `You need ${cost - balance} more coins. Daily check-in or reading free chapters earns coins, then come back here.`}
+          </p>
+        )}
         {mock && (
           <p role="status" className="relative mt-4 rounded-2xl border border-ice/30 bg-ice-soft px-4 py-2.5 text-sm font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
             {t.mockNotice}
@@ -1004,7 +1013,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
           <button
             type="button"
             onClick={() => void onUnlock(chapterId, chapterNumber, isInitial)}
-            disabled={unlocking || !chapterId}
+            disabled={unlocking || !chapterId || insufficientBalance}
             className="aks-btn-primary w-full !px-6 sm:w-auto"
           >
             {unlocking ? t.unlocking : t.unlock}
@@ -1012,14 +1021,14 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
           <button
             type="button"
             onClick={() => void onCheckIn()}
-            disabled={checkingIn}
+            disabled={checkingIn || checkedInToday}
             className={
               insufficientBalance
                 ? "aks-btn-primary w-full !px-6 sm:w-auto"
                 : "inline-flex min-h-[44px] w-full items-center justify-center rounded-full bg-ice-soft px-6 font-bold ring-1 ring-ice-deep/20 transition hover:bg-ice/25 active:scale-[0.98] disabled:opacity-60 dark:bg-white/10 dark:ring-white/40 dark:hover:bg-white/20 sm:w-auto"
             }
           >
-            {checkingIn ? t.submitting : t.checkIn}
+            {checkingIn ? t.submitting : checkedInToday ? t.checkInAlready : t.checkIn}
           </button>
         </div>
         <p className="relative mt-5 text-xs font-semibold text-ink/60 dark:text-white/60">{t.checkInHint}</p>
@@ -1104,9 +1113,9 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
           >
             ☰ {t.chapterList}
           </button>
-          <span className="inline-flex shrink-0 items-center overflow-hidden rounded-full bg-ice-soft dark:bg-ice/15" role="group" aria-label="Ukuran huruf / Font size">
-            <button type="button" aria-label="Perkecil huruf" onClick={() => changeFont(-1)} className="flex min-h-[44px] min-w-[44px] items-center justify-center text-sm font-extrabold text-ice-deep dark:text-ice-bright">A−</button>
-            <button type="button" aria-label="Perbesar huruf" onClick={() => changeFont(1)} className="flex min-h-[44px] min-w-[44px] items-center justify-center text-base font-extrabold text-ice-deep dark:text-ice-bright">A+</button>
+          <span className="inline-flex shrink-0 items-center overflow-hidden rounded-full bg-ice-soft dark:bg-ice/15" role="group" aria-label={lang === "id" ? "Ukuran huruf" : "Font size"}>
+            <button type="button" aria-label={lang === "id" ? "Perkecil huruf" : "Decrease font size"} onClick={() => changeFont(-1)} className="flex min-h-[44px] min-w-[44px] items-center justify-center text-sm font-extrabold text-ice-deep dark:text-ice-bright">A−</button>
+            <button type="button" aria-label={lang === "id" ? "Perbesar huruf" : "Increase font size"} onClick={() => changeFont(1)} className="flex min-h-[44px] min-w-[44px] items-center justify-center text-base font-extrabold text-ice-deep dark:text-ice-bright">A+</button>
           </span>
         </div>
         {chapterListOpen && (

@@ -42,30 +42,33 @@ export function nextChapterNumber(
 }
 
 /**
- * How far through one chapter segment the reader is, 0..100, from the
- * segment's viewport-relative rect. 0 before it enters, 100 once its
- * end reaches the viewport bottom.
+ * How far through one chapter segment the reader has scrolled, 0..100.
+ * 0 while the segment top is at/below the viewport top (no pre-scroll
+ * credit for the visible first screen), 100 once its end reaches the
+ * viewport bottom.
  */
 export function segmentScrollPercent(
   rectTop: number,
   rectHeight: number,
   viewportHeight: number,
 ): number {
-  if (rectHeight <= 0) return 100;
-  const read = viewportHeight - rectTop;
-  return Math.min(100, Math.max(0, (read / rectHeight) * 100));
+  if (rectHeight <= 0) return 0;
+  const scrollable = rectHeight - viewportHeight;
+  if (scrollable <= 0) return rectTop < 0 ? 100 : 0;
+  return Math.min(100, Math.max(0, (-rectTop / scrollable) * 100));
 }
 
 /**
  * Index of the chapter currently being read: the last segment whose
- * top has passed the reading line (1/3 down the viewport). Falls back
- * to the first segment.
+ * top has passed the reading line just under the reader header, so the
+ * URL/title only switch once the new chapter actually reaches the top
+ * (not while the previous chapter still fills most of the screen).
  */
 export function currentSegmentIndex(
   segmentTops: readonly number[],
   viewportHeight: number,
 ): number {
-  const line = viewportHeight / 3;
+  const line = Math.min(160, viewportHeight / 4);
   let current = 0;
   for (let i = 0; i < segmentTops.length; i++) {
     if (segmentTops[i] <= line) current = i;

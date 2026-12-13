@@ -110,7 +110,7 @@ const isHttpUrl = (value: string) => /^https?:\/\//i.test(value.trim());
 
 export function StudioIllustratorClient() {
   const { t, lang } = useI18n();
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, refreshBalance } = useAuth();
 
   const [urls, setUrls] = useState<string[]>([""]);
   const [stylesText, setStylesText] = useState("");
@@ -311,6 +311,7 @@ export function StudioIllustratorClient() {
     setBusyKey(`accept-bid-${bid.id}`);
     try {
       await acceptCoverBid(job.id, bid.id);
+      void refreshBalance(); // escrow held: header must move
       setNotice(t.illBidAcceptedMsg);
       setExpandedJobId(null);
       setBidsByJob((prev) => {
@@ -357,6 +358,7 @@ export function StudioIllustratorClient() {
               ? await rejectCoverContract(contract.id)
               : await cancelCoverContract(contract.id);
       replaceContract(updated);
+      void refreshBalance(); // accept/cancel moves escrow
       setNotice(
         action === "deliver"
           ? t.illDeliveredMsg

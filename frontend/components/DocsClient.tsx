@@ -57,7 +57,7 @@ const CONTENT: Record<"id" | "en", { title: string; subtitle: string; sections: 
         intro:
           "Dialog adalah yang paling sering dipakai, jadi pemicunya koma — ada di halaman pertama keyboard HP, tidak perlu mencari ~.",
         bullets: [
-          "Di awal paragraf ketik koma saja: , lalu pilih tag (kata, tanya, jawab, sapa, seru, teriak, bisik, gumam, bentak, tukas, timpal, jerit, raung, rengek, mohon, ancam, ejek, gerutu, isak, dan 60 tag lainnya — ketik untuk menyaring).",
+          "Di awal paragraf ketik koma saja: , lalu pilih tag (kata, tanya, jawab, sapa, seru, teriak, bisik, gumam, bentak, tukas, timpal, jerit, raung, rengek, mohon, ancam, ejek, gerutu, isak, dengan total 60 tag — ketik untuk menyaring).",
           "Formatnya langsung jadi: \",\" teriak dengan kursor di dalam kutip. Kamu tinggal ketik dialognya, lalu nama tokohnya (atau panggil pakai @).",
           "Sudah menulis dialognya? Tutup dengan ,\" dan saran tag muncul. Koma sesudah kutip penutup juga bisa: \"Pergi sana\", lalu pilih tag — komamu digeser masuk ke dalam kutip, tidak dobel.",
           "Koma sesudah huruf adalah tanda baca biasa dan tidak pernah memicu menu: \"Dia pergi, lalu…\" aman.",
@@ -295,7 +295,7 @@ export function DocsClient() {
           <a
             key={section.id}
             href={`#${section.id}`}
-            className="inline-flex min-h-[40px] items-center rounded-full border border-ice-deep/20 px-4 text-sm font-bold text-ice-deep transition hover:border-ice hover:bg-ice-soft active:scale-[0.98] dark:border-white/15 dark:text-ice-bright dark:hover:bg-ice/10"
+            className="inline-flex min-h-[44px] items-center rounded-full border border-ice-deep/20 px-4 text-sm font-bold text-ice-deep transition hover:border-ice hover:bg-ice-soft active:scale-[0.98] dark:border-white/15 dark:text-ice-bright dark:hover:bg-ice/10"
           >
             {section.title}
           </a>

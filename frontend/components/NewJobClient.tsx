@@ -1,12 +1,12 @@
 "use client";
 
-// Post-a-job form. Novel is picked by slug (text input — Fase 2 MVP has no
-// "my novels" picker endpoint yet). Editor jobs force revenue_share.
+// Post-a-job form. Novel is picked from the author's own novels
+// (dropdown, never a hand-typed slug). Editor jobs force revenue_share.
 // Client validation mirrors the server contract; server error codes are
 // shown readably via marketplaceErrorMessage.
 
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import {
@@ -24,6 +24,7 @@ import {
   primaryButtonClass,
 } from "./MarketplaceUi";
 import { PendingLink } from "./PendingLink";
+import { fetchMyNovels, type StudioNovel } from "@/lib/studio";
 
 export function NewJobClient() {
   const { t, lang } = useI18n();
@@ -41,6 +42,33 @@ export function NewJobClient() {
   const [description, setDescription] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [myNovels, setMyNovels] = useState<StudioNovel[] | null>(null);
+  const [novelsError, setNovelsError] = useState(false);
+  const [novelsReload, setNovelsReload] = useState(0);
+
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    setNovelsError(false);
+    fetchMyNovels()
+      .then((novels) => {
+        if (cancelled) return;
+        setMyNovels(novels);
+        // Preselect ?novel=<slug> when it is one of mine, else the first.
+        const wanted = new URLSearchParams(window.location.search).get("novel");
+        setNovelSlug((prev) =>
+          prev && novels.some((n) => n.slug === prev)
+            ? prev
+            : (novels.find((n) => n.slug === wanted)?.slug ?? novels[0]?.slug ?? ""),
+        );
+      })
+      .catch(() => {
+        if (!cancelled) setNovelsError(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user, novelsReload]);
 
   if (authLoading) {
     return (
@@ -144,17 +172,41 @@ export function NewJobClient() {
       <form onSubmit={onSubmit} className="mt-6 space-y-5 aks-card p-6 sm:p-7" noValidate>
         <div>
           <label htmlFor="novel-slug" className={labelClass}>
-            {t.mpNovelSlug}
+            {lang === "id" ? "Novel kamu" : "Your novel"}
           </label>
-          <input
-            id="novel-slug"
-            value={novelSlug}
-            onChange={(e) => setNovelSlug(e.target.value)}
-            placeholder="senja-di-peron-tua"
-            className={inputClass}
-            required
-          />
-          <p className="mt-1 text-xs text-ink/60 dark:text-white/60">{t.mpNovelSlugHint}</p>
+          {novelsError ? (
+            <div role="alert" className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-800 dark:bg-red-500/10 dark:text-red-200">
+              {lang === "id" ? "Daftar novelmu gagal dimuat." : "Your novel list failed to load."}{" "}
+              <button type="button" onClick={() => setNovelsReload((k) => k + 1)} className="font-extrabold underline">
+                {t.retry}
+              </button>
+            </div>
+          ) : myNovels === null ? (
+            <p className="text-sm font-semibold text-ink/60 dark:text-white/60">{t.mpLoading}</p>
+          ) : myNovels.length === 0 ? (
+            <p className="rounded-2xl bg-ice-soft px-4 py-3 text-sm font-semibold text-ice-deep dark:bg-ice/10 dark:text-ice-bright">
+              {lang === "id"
+                ? "Kamu belum punya novel. Buat novel dulu di Studio, lalu pasang lowongan untuk novel itu."
+                : "You have no novels yet. Create one in Studio first, then post a job for it."}{" "}
+              <PendingLink href="/studio/novels/new" className="font-extrabold underline">
+                {lang === "id" ? "Buat novel" : "Create a novel"}
+              </PendingLink>
+            </p>
+          ) : (
+            <select
+              id="novel-slug"
+              value={novelSlug}
+              onChange={(e) => setNovelSlug(e.target.value)}
+              className={inputClass}
+              required
+            >
+              {myNovels.map((novel) => (
+                <option key={novel.slug} value={novel.slug}>
+                  {novel.title}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
 
         <fieldset>

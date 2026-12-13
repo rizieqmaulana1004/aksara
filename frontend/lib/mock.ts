@@ -19,10 +19,33 @@ import { tagsOf, type NovelTag } from "./tags";
 
 export type { NovelTag };
 
-export type Genre = "romance" | "mystery" | "historical" | "contemporary";
+export type Genre =
+  | "romance"
+  | "mystery"
+  | "historical"
+  | "contemporary"
+  | "fantasy"
+  | "science-fiction"
+  | "thriller"
+  | "horror"
+  | "comedy"
+  | "drama";
 export type Language = "id" | "en";
 
-export const GENRES: Genre[] = ["romance", "mystery", "historical", "contemporary"];
+// Same canonical list the backend/studio accept (STUDIO_GENRES) — the
+// public catalogue must not relabel fantasy/thriller/etc. as contemporary.
+export const GENRES: Genre[] = [
+  "romance",
+  "mystery",
+  "historical",
+  "contemporary",
+  "fantasy",
+  "science-fiction",
+  "thriller",
+  "horror",
+  "comedy",
+  "drama",
+];
 export const LANGUAGES: Language[] = ["id", "en"];
 
 export interface Author {
@@ -46,7 +69,7 @@ export interface Novel {
   coverUrl: string | null;
   /** Literal Tailwind flat-tone class (written out so Tailwind finds them). */
   coverTone: string;
-  status: "ongoing" | "completed";
+  status: "ongoing" | "completed" | "hiatus";
   readsCount: number;
   /** Legacy star average (kept as data; UI shows like-based rating). */
   ratingAvg: number;

@@ -271,9 +271,10 @@ func (s *server) restoreChapterVersion(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(r.Context())
 	var curTitle, curBody string
+	var curPublished bool
 	err = tx.QueryRow(r.Context(),
-		`SELECT title, body FROM chapters WHERE id = $1 FOR UPDATE`,
-		chapterID).Scan(&curTitle, &curBody)
+		`SELECT title, body, is_published FROM chapters WHERE id = $1 FOR UPDATE`,
+		chapterID).Scan(&curTitle, &curBody, &curPublished)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "chapter_not_found")
 		return
@@ -293,6 +294,14 @@ func (s *server) restoreChapterVersion(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		s.serverError(w, err)
+		return
+	}
+	if curPublished && strings.TrimSpace(verTitle) == "" {
+		writeError(w, http.StatusBadRequest, "title_required")
+		return
+	}
+	if curPublished && strings.TrimSpace(verBody) == "" {
+		writeError(w, http.StatusBadRequest, "body_required")
 		return
 	}
 	if err := snapshotChapterVersion(r.Context(), tx, chapterID,
@@ -591,7 +600,10 @@ func (s *server) findReplace(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body findReplaceBodyReq
-	if !decodeStrict(w, r, &body, 8192, false) {
+	// 512KB like chapter saves: current_body alone may be 200k
+	// runes, so the old 8KB cap made find & replace fail on any
+	// real open chapter.
+	if !decodeStrict(w, r, &body, 512*1024, false) {
 		return
 	}
 	if body.Find == "" || utf8.RuneCountInString(body.Find) > 500 ||
@@ -970,6 +982,14 @@ func (s *server) bulkChapters(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.Action != "draft" {
 		for _, t := range targets {
+			if strings.TrimSpace(t.title) == "" {
+				writeError(w, http.StatusBadRequest, "title_required")
+				return
+			}
+			if strings.TrimSpace(t.body) == "" {
+				writeError(w, http.StatusBadRequest, "body_required")
+				return
+			}
 			if t.locked && (t.cost < 1 || t.cost > 1000) {
 				writeError(w, http.StatusBadRequest, "invalid_unlock_price")
 				return
@@ -1160,24 +1180,29 @@ func (s *server) authorStats(w http.ResponseWriter, r *http.Request) {
 	// shows the same number; previously these fields were missing
 	// and the UI silently rendered zeros.
 	var totalNovels, totalChapters, publishedChapters, draftChapters,
-		totalReads, earningsCoins int64
+		scheduledChapters, totalReads, earningsCoins int64
 	if err := s.pool.QueryRow(r.Context(),
 		`SELECT (SELECT COUNT(*) FROM novels WHERE author_id = $1),
 		        (SELECT COUNT(*) FROM chapters c JOIN novels n
 		           ON n.id = c.novel_id WHERE n.author_id = $1),
 		        (SELECT COUNT(*) FROM chapters c JOIN novels n
 		           ON n.id = c.novel_id
-		          WHERE n.author_id = $1 AND c.is_published),
+		          WHERE n.author_id = $1 AND c.is_published
+		            AND (c.scheduled_at IS NULL OR c.scheduled_at <= now())),
 		        (SELECT COUNT(*) FROM chapters c JOIN novels n
 		           ON n.id = c.novel_id
 		          WHERE n.author_id = $1 AND NOT c.is_published),
+		        (SELECT COUNT(*) FROM chapters c JOIN novels n
+		           ON n.id = c.novel_id
+		          WHERE n.author_id = $1 AND c.is_published
+		            AND c.scheduled_at > now()),
 		        (SELECT COALESCE(SUM(reads_count), 0) FROM novels
 		          WHERE author_id = $1),
 		        (SELECT COALESCE(SUM(amount), 0) FROM coin_ledger
 		          WHERE user_id = $1 AND amount > 0 AND kind IN
 		            ('escrow_release', 'revenue_share', 'retainer'))`,
 		u.ID).Scan(&totalNovels, &totalChapters, &publishedChapters,
-		&draftChapters, &totalReads, &earningsCoins); err != nil {
+		&draftChapters, &scheduledChapters, &totalReads, &earningsCoins); err != nil {
 		s.serverError(w, err)
 		return
 	}
@@ -1219,6 +1244,7 @@ func (s *server) authorStats(w http.ResponseWriter, r *http.Request) {
 		"total_chapters":     totalChapters,
 		"published_chapters": publishedChapters,
 		"draft_chapters":     draftChapters,
+		"scheduled_chapters": scheduledChapters,
 		"total_reads":        totalReads,
 		"earnings_coins":     earningsCoins,
 		"daily":              daily,
@@ -1319,10 +1345,24 @@ func (s *server) authorComments(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	// unread_count is the page's unread tally, not a global total
-	// (with ?unread=1 it equals len(comments) up to the limit).
+	// unread_count is the GLOBAL unread total (the badge number),
+	// not the page tally — with more unread than the page limit
+	// the two differ.
+	var totalUnread int64
+	if err := s.pool.QueryRow(r.Context(),
+		`SELECT COUNT(*) FROM comments c
+		   JOIN chapters ch ON ch.id = c.chapter_id
+		   JOIN novels n ON n.id = ch.novel_id
+		   LEFT JOIN author_comment_reads rd
+		     ON rd.comment_id = c.id AND rd.user_id = $1
+		  WHERE n.author_id = $1 AND c.user_id <> $1
+		    AND rd.read_at IS NULL`, u.ID).Scan(&totalUnread); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	_ = unreadCount
 	writeJSON(w, http.StatusOK, map[string]any{
-		"comments": comments, "unread_count": unreadCount,
+		"comments": comments, "unread_count": totalUnread,
 	})
 }
 

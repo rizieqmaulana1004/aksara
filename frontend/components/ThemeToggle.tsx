@@ -7,7 +7,10 @@
 // so this button only flips the class and persists the choice. Icons swap
 // via CSS `dark:` variants — no state, no hydration mismatch.
 
+import { useI18n } from "@/lib/i18n";
+
 export function ThemeToggle() {
+  const { t } = useI18n();
   function toggle() {
     const root = document.documentElement;
     const nextDark = !root.classList.contains("dark");
@@ -24,9 +27,9 @@ export function ThemeToggle() {
     <button
       type="button"
       onClick={toggle}
-      aria-label="Toggle dark mode / Ganti mode gelap-terang"
-      title="Dark mode / Mode gelap"
-      className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ice-soft text-ice-deep ring-1 ring-ice-deep/20 transition hover:bg-ice/25 active:scale-[0.97] dark:bg-white/10 dark:text-ice-bright dark:ring-white/20 dark:hover:bg-white/20"
+      aria-label={t.themeLabel}
+      title={t.themeLabel}
+      className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ice-soft text-ice-deep ring-1 ring-ice-deep/20 transition hover:bg-ice/25 active:scale-[0.97] dark:bg-white/10 dark:text-ice-bright dark:ring-white/20 dark:hover:bg-white/20"
     >
       {/* Moon: shown in light mode (tap for dark) */}
       <svg

@@ -37,6 +37,7 @@ function filtersToQuery(f: BrowseFilters): string {
   if (f.country) params.set("country", f.country);
   if (f.tags.length > 0) params.set("tags", f.tags.join(","));
   if (f.sort !== "popular") params.set("sort", f.sort);
+  if (f.browseAll) params.set("browse", "1");
   const qs = params.toString();
   return qs ? `/?${qs}` : "/";
 }
@@ -64,7 +65,7 @@ function SectionHeading({
       {viewAllHref && (
         <Link
           href={viewAllHref}
-          className="mb-0.5 inline-flex min-h-[40px] shrink-0 items-center text-sm font-bold text-ice-deep transition hover:underline dark:text-ice-bright"
+          className="mb-0.5 inline-flex min-h-[44px] shrink-0 items-center text-sm font-bold text-ice-deep transition hover:underline dark:text-ice-bright"
         >
           {t.viewAll} →
         </Link>
@@ -114,6 +115,13 @@ const GENRE_ICON_PATHS: Record<Genre, string> = {
   mystery: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm10 17-4.3-4.3M11 8v4l2.5 2.5",
   historical: "M4 21h16M6 21V10m4 11V10m4 11V10m4 11V10M3 10l9-6 9 6z",
   contemporary: "M4 21V8l6-4v17M10 21V12l6-3v12m-12 0h16M7 8h.01M7 12h.01M13 13h.01M13 17h.01",
+  fantasy: "M12 3l1.8 4.6L18 9l-4.2 1.4L12 15l-1.8-4.6L6 9l4.2-1.4zM19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9zM5 16l.7 1.8L7.5 18.5l-1.8.7L5 21l-.7-1.8L2.5 18.5l1.8-.7z",
+  "science-fiction":
+    "M5 15c-1.5 1.2-2 5-2 5s3.8-.5 5-2M14 4c3-2 7-2 7-2s0 4-2 7l-7 7-5-5zM9 12l3 3M15 9h.01",
+  thriller: "M13 2 4.5 13.5H11L9.5 22 19 10h-6.5z",
+  horror: "M12 3a7 7 0 0 1 7 7v9l-2.3-1.8L14.4 19l-2.4-1.8L9.6 19l-2.3-1.8L5 19v-9a7 7 0 0 1 7-7zM9.5 11h.01M14.5 11h.01",
+  comedy: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8.5 10h.01M15.5 10h.01M8 15c1 1.5 2.4 2.2 4 2.2S15 16.5 16 15",
+  drama: "M4 5h16v6a8 8 0 0 1-16 0zM8.5 9h.01M15.5 9h.01M9 14.5c1.8 1.2 4.2 1.2 6 0",
 };
 
 function GenreIcon({ genre }: { genre: Genre }) {
@@ -182,7 +190,8 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
   const { t } = useI18n();
   const router = useRouter();
   const featured = feed.featured;
-  const filtering = activeFilterCount(filters) > 0 || filters.sort !== "popular";
+  const filtering =
+    activeFilterCount(filters) > 0 || filters.sort !== "popular" || Boolean(filters.browseAll);
 
   // Homepage sections derived from the unfiltered catalog, 10 each
   // (2 tidy rows of 5 on desktop). Catalog arrives popularity-sorted.
@@ -207,10 +216,9 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
     )
     .slice(0, 10);
   const top10 = [...catalog].sort((a, b) => b.readsCount - a.readsCount).slice(0, 10);
-  const genreCounts = GENRES.map((genre) => ({
-    genre,
-    count: catalog.filter((n) => n.genre === genre).length,
-  })).filter((g) => g.count > 0);
+  // Genre tiles list every canonical genre. No per-genre counts: the
+  // catalogue fetch is capped (limit 60), so counts derived from it
+  // would understate the real totals.
 
   // Hero carousel = promo space: top novels interleaved with promo slides
   // (event, marketplace, custom). Promos are admin-managed via the API
@@ -259,6 +267,7 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
             filters={filters}
             facets={facets}
             resultCount={browse.length}
+            resultCapped={browse.length >= 60}
             onChange={(next) => router.push(filtersToQuery(next), { scroll: false })}
           />
         </div>
@@ -284,11 +293,13 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
           <CategorySection
             id="popular"
             title={t.popular}
-            viewAllHref="/?sort=popular"
+            viewAllHref="/?browse=1"
             novels={popularPicks}
             ranked
           />
-          <CategorySection title={t.editorPick} viewAllHref="/?sort=rating" novels={editorPicks} />
+          {/* No view-all: editor picks are a curated subset, and the
+              rating-sorted grid is already Top Rated below. */}
+          <CategorySection title={t.editorPick} novels={editorPicks} />
           <CategorySection
             title={t.completedPicks}
             viewAllHref="/?status=completed&sort=rating"
@@ -296,11 +307,11 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
           />
           <CategorySection title={t.topRated} viewAllHref="/?sort=rating" novels={topRated} />
 
-          {genreCounts.length > 0 && (
+          {(
             <Reveal ariaLabel={t.exploreGenres} className="mt-14">
               <SectionHeading title={t.exploreGenres} />
-              <div className="aks-stagger mt-6 grid grid-cols-2 gap-4 lg:grid-cols-4 lg:gap-5">
-                {genreCounts.map(({ genre, count }) => (
+              <div className="aks-stagger mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5 lg:gap-5">
+                {GENRES.map((genre) => (
                   <Link
                     key={genre}
                     href={`/?genre=${genre}`}
@@ -325,9 +336,6 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
                       <span className="block font-display text-[17px] font-bold text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
                         {genreLabel(t, genre)}
                       </span>
-                      <span className="mt-1 inline-block rounded-full bg-white/80 px-2 py-0.5 text-[12px] font-bold text-ice-deep ring-1 ring-ice-deep/10 dark:bg-white/10 dark:text-ice-bright dark:ring-white/10">
-                        {t.genreNovelCount.replace("{count}", String(count))}
-                      </span>
                     </span>
                   </Link>
                 ))}
@@ -337,7 +345,7 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
 
           {top10.length > 0 && (
             <Reveal ariaLabel={t.top10Ranking} className="mt-14">
-              <SectionHeading title={t.top10Ranking} viewAllHref="/?sort=popular" />
+              <SectionHeading title={t.top10Ranking} viewAllHref="/?browse=1" />
               <div className="aks-card aks-stagger mt-6 grid gap-x-8 p-2 sm:p-3 lg:grid-cols-2">
                 {[top10.slice(0, 5), top10.slice(5, 10)].map((column, col) =>
                   column.length === 0 ? null : (

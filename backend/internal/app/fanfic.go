@@ -265,7 +265,7 @@ func (s *server) createFanfic(w http.ResponseWriter, r *http.Request) {
 		cover := strings.TrimSpace(*body.CoverURL)
 		if cover == "" {
 			body.CoverURL = nil
-		} else if validCoverURL(cover) {
+		} else if validCoverURL(cover) || validExternalCoverURL(cover) {
 			body.CoverURL = &cover
 		} else {
 			writeError(w, http.StatusBadRequest, "invalid_body")
