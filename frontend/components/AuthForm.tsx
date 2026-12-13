@@ -1,6 +1,7 @@
 "use client";
 
 import { Logo } from "@/components/Logo";
+import { MascotAnimation } from "@/components/MascotAnimation";
 import { PageLoader } from "@/components/LogoLoader";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -92,9 +93,12 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-0 top-0 h-1.5 bg-ice"
         />
-        <p aria-hidden="true">
-          <Logo markClassName="h-10 w-10" wordmarkClassName="text-3xl" />
-        </p>
+        <div className="flex items-start justify-between gap-4">
+          <p aria-hidden="true">
+            <Logo markClassName="h-10 w-10" wordmarkClassName="text-3xl" />
+          </p>
+          <MascotAnimation variant="waving" className="-mt-2 h-24 w-24" />
+        </div>
         <h1 className="mt-3 font-display text-3xl font-extrabold tracking-tight text-navy dark:text-white">
           {mode === "login" ? t.loginTitle : t.registerTitle}
         </h1>

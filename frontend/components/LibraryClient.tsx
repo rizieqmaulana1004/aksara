@@ -6,6 +6,7 @@
 // Each entry with progress shows "Bab X • Y%" + Lanjut Baca.
 
 import Link from "next/link";
+import { MascotAnimation } from "@/components/MascotAnimation";
 import { NovelCard } from "@/components/NovelQuickView";
 import { useAuth } from "@/lib/auth";
 import { formatChapterTitle } from "@/lib/formatChapter";
@@ -43,9 +44,7 @@ export function LibraryClient() {
         </div>
       ) : !user ? (
         <div className="aks-card mt-10 px-6 py-16 text-center">
-          <p aria-hidden="true" className="font-display text-5xl text-navy/25 dark:text-white/25">
-            ❦
-          </p>
+          <MascotAnimation variant="waving" className="h-40 w-40" />
           <p className="mx-auto mt-3 max-w-md font-semibold text-ink/70 dark:text-white/70">
             {t.libraryLoginBody}
           </p>
@@ -68,9 +67,7 @@ export function LibraryClient() {
         </div>
       ) : entries !== null && entries.length === 0 ? (
         <div className="aks-card mt-10 px-6 py-16 text-center">
-          <p aria-hidden="true" className="font-display text-5xl text-navy/25 dark:text-white/25">
-            ❦
-          </p>
+          <MascotAnimation variant="waving" className="h-40 w-40" />
           <h2 className="mt-3 font-display text-2xl font-extrabold text-navy dark:text-white">
             {t.libraryEmpty}
           </h2>
