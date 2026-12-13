@@ -409,7 +409,7 @@ export function TextBoxCard({
       <div
         role="group"
         aria-label={BOX_LABELS.chat[lang]}
-        className={`rounded-3xl border border-ice-deep/15 bg-ice-soft/50 px-4 py-4 font-sans dark:border-white/10 dark:bg-white/5 sm:px-5 ${className}`}
+        className={`max-w-full min-w-0 break-words rounded-3xl border border-ice-deep/15 bg-ice-soft/50 px-3 py-4 font-sans min-[375px]:px-4 dark:border-white/10 dark:bg-white/5 sm:px-5 ${className}`}
       >
         <div className="flex flex-col gap-3">
           {box.bubbles.map((bubble, i) => {
@@ -417,7 +417,7 @@ export function TextBoxCard({
             return (
               <div
                 key={i}
-                className={`flex max-w-[85%] flex-col ${right ? "self-end items-end" : "self-start items-start"}`}
+                className={`flex min-w-0 max-w-[88%] flex-col sm:max-w-[85%] ${right ? "self-end items-end" : "self-start items-start"}`}
               >
                 {bubble.from.trim() && (
                   <span className="mb-1 px-1 text-xs font-extrabold text-ice-deep dark:text-ice-bright">
@@ -425,7 +425,7 @@ export function TextBoxCard({
                   </span>
                 )}
                 <span
-                  className={`whitespace-pre-wrap rounded-2xl px-3.5 py-2 text-[15px] leading-relaxed sm:text-base ${alignCls} ${
+                  className={`whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-[15px] leading-relaxed sm:text-base ${alignCls} ${
                     right
                       ? "rounded-br-md bg-ice text-navy-deeper"
                       : "rounded-bl-md border border-ice-deep/10 bg-white text-ink dark:border-white/10 dark:bg-graphite-surface dark:text-white"
@@ -446,7 +446,7 @@ export function TextBoxCard({
       <div
         role="group"
         aria-label={BOX_LABELS.status[lang]}
-        className={`rounded-2xl border-2 border-ice bg-ice-soft/60 px-5 py-4 font-sans shadow-[0_0_0_4px_rgba(56,189,248,0.12)] dark:bg-ice/10 sm:px-6 ${alignCls} ${className}`}
+        className={`max-w-full min-w-0 break-words rounded-2xl border-2 border-ice bg-ice-soft/60 px-4 py-4 font-sans shadow-[0_0_0_4px_rgba(56,189,248,0.12)] dark:bg-ice/10 sm:px-6 ${alignCls} ${className}`}
       >
         <div className={`flex flex-wrap items-baseline gap-x-3 gap-y-1 ${align === "center" ? "justify-center" : align === "right" ? "justify-end" : "justify-between"}`}>
           <p className="font-display text-lg font-extrabold text-navy dark:text-white">
@@ -466,7 +466,7 @@ export function TextBoxCard({
         <dl className="mt-3 space-y-2">
           {data.rows.map((row, i) => (
             <div key={i} className="flex items-center gap-3">
-              <dt className="w-14 shrink-0 text-sm font-extrabold uppercase tracking-wide text-ice-deep dark:text-ice-bright">
+              <dt className="w-11 shrink-0 break-words text-xs font-extrabold uppercase min-[375px]:w-14 min-[375px]:text-sm tracking-wide text-ice-deep dark:text-ice-bright">
                 {row.label}
               </dt>
               {row.percent !== null ? (
@@ -501,14 +501,14 @@ export function TextBoxCard({
       <div
         role="group"
         aria-label={BOX_LABELS.system[lang]}
-        className={`rounded-2xl border-2 border-ice bg-ice-soft/60 px-5 py-4 font-sans shadow-[0_0_0_4px_rgba(56,189,248,0.12)] dark:bg-ice/10 ${alignCls} ${className}`}
+        className={`max-w-full min-w-0 break-words rounded-2xl border-2 border-ice bg-ice-soft/60 px-4 py-4 font-sans shadow-[0_0_0_4px_rgba(56,189,248,0.12)] dark:bg-ice/10 ${alignCls} ${className}`}
       >
         <p className="text-xs font-extrabold uppercase tracking-[0.22em] text-ice-deep dark:text-ice-bright">
           {renderInline(title, "st")}
         </p>
         <div className="mt-2 space-y-1.5">
           {box.lines.map((line, i) => (
-            <p key={i} className="whitespace-pre-wrap text-[15px] font-semibold leading-relaxed text-ink dark:text-white sm:text-base">
+            <p key={i} className="whitespace-pre-wrap break-words text-[15px] font-semibold leading-relaxed text-ink dark:text-white sm:text-base">
               {renderInline(line, `sl${i}`)}
             </p>
           ))}
@@ -521,14 +521,14 @@ export function TextBoxCard({
       <div
         role="group"
         aria-label={BOX_LABELS.note[lang]}
-        className={`rounded-2xl border border-dashed border-ice-deep/30 bg-ice-soft/40 px-5 py-4 dark:border-ice/40 dark:bg-ice/5 ${className}`}
+        className={`max-w-full min-w-0 break-words rounded-2xl border border-dashed border-ice-deep/30 bg-ice-soft/40 px-4 py-4 dark:border-ice/40 dark:bg-ice/5 ${className}`}
       >
         <p className={`font-sans text-xs font-extrabold uppercase tracking-[0.18em] text-ice-deep dark:text-ice-bright ${alignCls}`}>
           {renderInline(title, "nt")}
         </p>
         <div className="mt-2 space-y-2">
           {box.lines.map((line, i) => (
-            <p key={i} className={`whitespace-pre-wrap italic leading-relaxed ${alignCls}`}>
+            <p key={i} className={`whitespace-pre-wrap break-words italic leading-relaxed ${alignCls}`}>
               {renderInline(line, `nl${i}`)}
             </p>
           ))}
@@ -541,14 +541,14 @@ export function TextBoxCard({
     <div
       role="group"
       aria-label={BOX_LABELS.document[lang]}
-      className={`rounded-xl border border-ice-deep/25 bg-white px-5 py-5 shadow-sm dark:border-white/15 dark:bg-graphite-surface sm:px-7 ${className}`}
+      className={`max-w-full min-w-0 break-words rounded-xl border border-ice-deep/25 bg-white px-4 py-5 shadow-sm min-[375px]:px-5 dark:border-white/15 dark:bg-graphite-surface sm:px-7 ${className}`}
     >
       <p className={`border-b border-ice-deep/15 pb-3 font-display text-base font-extrabold uppercase tracking-[0.14em] text-navy dark:border-white/10 dark:text-white sm:text-lg ${box.align ? alignCls : "text-center"}`}>
         {renderInline(title, "dt")}
       </p>
       <div className="mt-3 space-y-2.5">
         {box.lines.map((line, i) => (
-          <p key={i} className={`whitespace-pre-wrap leading-relaxed [hyphens:auto] ${alignCls}`}>
+          <p key={i} className={`whitespace-pre-wrap break-words leading-relaxed [hyphens:auto] ${alignCls}`}>
             {renderInline(line, `dl${i}`)}
           </p>
         ))}
@@ -593,7 +593,7 @@ export function FormattedBlock({
     case "quote":
       return (
         <blockquote
-          className={`border-l-4 border-ice pl-5 italic text-ink/85 dark:text-white/85 ${alignClass(blockAlign(block))} ${className}`}
+          className={`break-words border-l-4 border-ice pl-4 italic sm:pl-5 text-ink/85 dark:text-white/85 ${alignClass(blockAlign(block))} ${className}`}
         >
           {renderInline(block.text, "q")}
         </blockquote>
@@ -601,7 +601,7 @@ export function FormattedBlock({
     default:
       return (
         <p
-          className={`whitespace-pre-wrap [hyphens:auto] ${alignClass(blockAlign(block))} ${indent && blockAlign(block) === "justify" ? "[text-indent:1.5em]" : ""} ${className}`}
+          className={`whitespace-pre-wrap break-words [hyphens:auto] ${alignClass(blockAlign(block))} ${indent && blockAlign(block) === "justify" ? "[text-indent:1.5em]" : ""} ${className}`}
         >
           {renderInline(block.text, "p")}
         </p>
@@ -645,7 +645,7 @@ export function FormattedParagraph({
     );
   }
   return (
-    <p className={`whitespace-pre-wrap text-justify [hyphens:auto] ${indent ? "[text-indent:1.5em]" : ""} ${className}`}>
+    <p className={`whitespace-pre-wrap break-words text-justify [hyphens:auto] ${indent ? "[text-indent:1.5em]" : ""} ${className}`}>
       {lines.map((line, i) => (
         <span key={i}>
           {i > 0 && <br />}

@@ -161,7 +161,7 @@ function CommentList({
                 <button
                   type="button"
                   onClick={() => onDelete(c)}
-                  className="ml-auto min-h-[32px] rounded-full px-2 text-xs font-extrabold text-red-600 transition hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/10"
+                  className="ml-auto inline-flex min-h-[44px] items-center rounded-full px-3 text-xs font-extrabold text-red-600 transition hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/10"
                 >
                   {deleteLabel}
                 </button>
@@ -215,7 +215,7 @@ function CommentComposer({
           type="button"
           onClick={() => void submit()}
           disabled={sending || draft.trim().length === 0}
-          className="aks-btn-primary !min-h-[40px] !px-5 text-sm disabled:opacity-50"
+          className="aks-btn-primary !min-h-[44px] !px-5 text-sm disabled:opacity-50"
         >
           {sending ? submittingLabel : submitLabel}
         </button>
@@ -282,6 +282,18 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
   const paraPanelRef = useRef<HTMLDivElement | null>(null);
   const [paraPlacement, setParaPlacement] = useState<Placement | null>(null);
   const [paraIsSheet, setParaIsSheet] = useState(false);
+  // Reader font scale (persisted): 0.9 / 1 / 1.1 / 1.25 steps.
+  const [fontScale, setFontScale] = useState(1);
+  useEffect(() => {
+    const saved = Number(localStorage.getItem("novelovia-reader-font"));
+    if ([0.9, 1, 1.1, 1.25].includes(saved)) setFontScale(saved);
+  }, []);
+  function changeFont(delta: number) {
+    const steps = [0.9, 1, 1.1, 1.25];
+    const i = Math.min(steps.length - 1, Math.max(0, steps.indexOf(fontScale) + delta));
+    setFontScale(steps[i]);
+    localStorage.setItem("novelovia-reader-font", String(steps[i]));
+  }
 
   const segmentRefs = useRef(new Map<number, HTMLElement>());
   const sentinelRef = useRef<HTMLDivElement | null>(null);
@@ -877,16 +889,16 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     const summary = chapters.find((c) => c.number === chapterNumber);
     const insufficientBalance = balance !== null && balance < cost;
     return (
-      <div className="relative overflow-hidden rounded-3xl bg-white p-6 text-center text-ink shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite dark:text-white dark:ring-white/10 sm:p-10">
+      <div className="relative overflow-hidden rounded-3xl bg-white p-4 text-center min-[375px]:p-6 text-ink shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite dark:text-white dark:ring-white/10 sm:p-10">
         {/* Mascot paywall: static grumpy-cute Velo still. No coin jar. */}
         <span className="relative mx-auto block w-fit">
           <MascotStill
             variant="locked"
-            className="h-44 w-44 sm:h-52 sm:w-52"
+            className="h-36 w-36 max-w-full min-[375px]:h-44 min-[375px]:w-44 sm:h-52 sm:w-52"
           />
         </span>
         {summary && (
-          <p className="relative mt-1 text-[11px] font-extrabold uppercase tracking-[0.18em] text-ice-deep dark:text-ice-bright">
+          <p className="relative mt-1 break-words text-[11px] font-extrabold uppercase leading-relaxed tracking-[0.12em] text-ice-deep dark:text-ice-bright sm:tracking-[0.18em]">
             {formatChapterTitle(summary.chapterLabel, summary.number, summary.title)}
           </p>
         )}
@@ -968,7 +980,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
 
   if (initial.kind === "error") {
     return (
-      <div className="aks-card mx-auto my-16 max-w-lg px-6 py-14 text-center">
+      <div className="aks-card mx-auto my-10 max-w-lg px-4 py-10 text-center sm:my-16 sm:px-6 sm:py-14">
         <p aria-hidden="true" className="font-display text-5xl text-navy/20 dark:text-white/20">❦</p>
         <p role="alert" className="mt-4 font-semibold text-ink/80 dark:text-white/80">{t.readerError}</p>
         <button type="button" onClick={() => void loadInitial()} className="aks-btn-primary mt-5">
@@ -980,7 +992,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
 
   if (initial.kind === "locked") {
     return (
-      <div className="mx-auto max-w-xl py-14">
+      <div className="mx-auto w-full max-w-xl px-1 py-8 sm:py-14">
         {lockedCard(number, initial.chapterId, initial.cost, initial.mock, true)}
       </div>
     );
@@ -991,15 +1003,15 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
   const currentSegment = segments.find((s) => s.number === currentNumber);
 
   return (
-    <article className="mx-auto max-w-2xl py-10 sm:py-14">
+    <article className="mx-auto w-full min-w-0 max-w-[42rem] px-1 py-6 min-[375px]:px-2 sm:py-12 lg:max-w-[44rem]">
       {/* Minimal header: novel, current chapter, chapter list, progress. */}
       <header>
-        <p className="text-center text-[11px] font-extrabold uppercase tracking-[0.18em] text-ice-deep dark:text-ice-bright">
+        <p className="break-words px-2 text-center text-[11px] font-extrabold uppercase leading-relaxed tracking-[0.14em] text-ice-deep dark:text-ice-bright sm:tracking-[0.18em]">
           <Link href={`/novel/${slug}`} className="hover:underline">
             {novelTitle}
           </Link>
         </p>
-        <div className="mt-3 flex items-center justify-center gap-3">
+        <div className="mt-3 flex flex-wrap items-center justify-center gap-2 sm:gap-3">
           <p className="min-w-0 truncate text-sm font-bold text-ink/60 dark:text-white/60">
             {currentSegment
               ? formatChapterTitle(
@@ -1015,10 +1027,14 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
             type="button"
             aria-expanded={chapterListOpen}
             onClick={() => setChapterListOpen((open) => !open)}
-            className="shrink-0 rounded-full bg-ice-soft px-3.5 py-1.5 text-xs font-extrabold text-ice-deep transition hover:bg-ice/25 dark:bg-ice/15 dark:text-ice-bright dark:hover:bg-ice/25"
+            className="inline-flex min-h-[44px] shrink-0 items-center rounded-full bg-ice-soft px-3.5 text-xs font-extrabold text-ice-deep transition hover:bg-ice/25 dark:bg-ice/15 dark:text-ice-bright dark:hover:bg-ice/25"
           >
             ☰ {t.chapterList}
           </button>
+          <span className="inline-flex shrink-0 items-center overflow-hidden rounded-full bg-ice-soft dark:bg-ice/15" role="group" aria-label="Ukuran huruf / Font size">
+            <button type="button" aria-label="Perkecil huruf" onClick={() => changeFont(-1)} className="flex min-h-[44px] min-w-[44px] items-center justify-center text-sm font-extrabold text-ice-deep dark:text-ice-bright">A−</button>
+            <button type="button" aria-label="Perbesar huruf" onClick={() => changeFont(1)} className="flex min-h-[44px] min-w-[44px] items-center justify-center text-base font-extrabold text-ice-deep dark:text-ice-bright">A+</button>
+          </span>
         </div>
         {chapterListOpen && (
           <nav
@@ -1072,7 +1088,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
               <div className="sticky top-24 flex justify-center py-6">
                 <Link
                   href={`/novel/${slug}/chapter/${segment.number}`}
-                  className="rounded-full bg-white/90 px-4 py-2 text-sm font-extrabold text-ice-deep shadow-lift ring-1 ring-ice-deep/15 backdrop-blur transition hover:bg-ice-soft dark:bg-graphite-surface/90 dark:text-ice-bright dark:ring-white/10"
+                  className="mx-2 inline-flex min-h-[44px] max-w-full items-center break-words rounded-full bg-white/90 px-4 py-2 text-center text-sm font-extrabold text-ice-deep shadow-lift ring-1 ring-ice-deep/15 backdrop-blur transition hover:bg-ice-soft dark:bg-graphite-surface/90 dark:text-ice-bright dark:ring-white/10"
                 >
                   {formatChapterTitle(
                     segment.content.chapter.chapterLabel,
@@ -1113,8 +1129,8 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                 </div>
               )}
               <h2
-                className={`text-center font-display font-extrabold leading-[1.15] tracking-tight text-navy text-balance dark:text-white ${
-                  segmentIndex === 0 ? "text-[28px] sm:text-4xl" : "text-2xl sm:text-3xl"
+                className={`break-words px-1 text-center font-display font-extrabold leading-[1.15] tracking-tight text-navy text-balance dark:text-white ${
+                  segmentIndex === 0 ? "text-[clamp(1.5rem,7vw,2.25rem)]" : "text-[clamp(1.35rem,6vw,1.875rem)]"
                 }`}
               >
                 {formatChapterTitle(
@@ -1130,7 +1146,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
               )}
             </div>
 
-            <div className="mt-10 space-y-6 font-reader text-lg leading-[1.85] text-ink/92 dark:text-white/92 sm:text-xl sm:leading-[1.9]">
+            <div className="mt-8 space-y-5 break-words font-reader leading-[1.8] text-ink/92 dark:text-white/92 sm:mt-10 sm:space-y-6 sm:leading-[1.9]" style={{ fontSize: `calc(clamp(1.02rem, 4.6vw, 1.22rem) * ${fontScale})` }} >
               {paragraphs.map((paragraph, index) => {
                 const count = segment.paragraphCounts[index] ?? 0;
                 const paraKey = `${segment.number}:${index}`;
@@ -1153,7 +1169,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                       <FormattedParagraph
                         text={paragraph}
                         lang={lang}
-                        className="pr-10"
+                        className="pr-11 sm:pr-12"
                         indent={shouldIndentParagraph(
                           index === 0 ? null : paragraphs[index - 1],
                         )}
@@ -1171,7 +1187,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                             e.currentTarget.closest<HTMLElement>("[data-para]"),
                           )
                         }
-                        className={`absolute right-0 top-1 flex min-h-[40px] min-w-[40px] items-center justify-center gap-1 rounded-full px-2 font-sans text-xs font-extrabold transition duration-200 hover:bg-ice-soft hover:text-ice-deep focus-visible:opacity-100 dark:hover:bg-ice/15 dark:hover:text-ice-bright ${
+                        className={`absolute right-0 top-1 flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-full px-2 font-sans text-xs font-extrabold transition duration-200 hover:bg-ice-soft hover:text-ice-deep focus-visible:opacity-100 dark:hover:bg-ice/15 dark:hover:text-ice-bright ${
                           revealed
                             ? "text-ice-deep opacity-100 dark:text-ice-bright"
                             : "text-ink/40 opacity-0 group-hover:opacity-100 dark:text-white/40"
@@ -1225,7 +1241,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
             </div>
 
             {!segment.mock && segment.commentsOpen && (
-              <section aria-label={t.commentsTitle} className="aks-card mt-6 p-6 sm:p-8">
+              <section aria-label={t.commentsTitle} className="aks-card mt-6 p-4 min-[375px]:p-5 sm:p-8">
                 <h3 className="flex items-center gap-2 font-display text-xl font-extrabold text-navy dark:text-white">
                   <CommentIcon className="h-5 w-5 text-ice-deep dark:text-ice-bright" />
                   {t.commentsTitle}
@@ -1320,7 +1336,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
               <h3 className="font-display text-xl font-extrabold text-navy dark:text-white">
                 {t.recommendedNovels}
               </h3>
-              <ul className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
+              <ul className="mt-4 grid grid-cols-2 gap-3 min-[375px]:gap-4 sm:grid-cols-4">
                 {recommendations.map((novel) => (
                   <li key={novel.slug}>
                     <Link href={`/novel/${novel.slug}`} className="group block">
@@ -1347,7 +1363,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
       {rewardMsg && (
         <div
           role="status"
-          className="aks-fade-in fixed bottom-6 left-1/2 z-[72] -translate-x-1/2 rounded-full bg-navy px-5 py-2.5 text-sm font-extrabold text-white shadow-lift dark:bg-ice dark:text-navy-deeper"
+          className="aks-fade-in fixed bottom-[max(1.5rem,env(safe-area-inset-bottom))] left-1/2 z-[72] w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 break-words rounded-full bg-navy px-5 py-2.5 text-center text-sm font-extrabold text-white shadow-lift dark:bg-ice dark:text-navy-deeper"
         >
           🪙 {rewardMsg}
         </div>
@@ -1373,7 +1389,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
               }
               className={
                 paraIsSheet
-                  ? "aks-modal-panel fixed inset-x-0 bottom-0 z-[71] max-h-[85dvh] overflow-y-auto rounded-t-3xl bg-white p-6 shadow-lift dark:bg-graphite-surface"
+                  ? "aks-modal-panel fixed inset-x-0 bottom-0 z-[71] max-h-[85dvh] overflow-y-auto overscroll-contain rounded-t-3xl bg-white p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-lift min-[375px]:p-6 dark:bg-graphite-surface"
                   : "aks-modal-panel fixed z-[71] max-h-[calc(100dvh-24px)] overflow-y-auto rounded-3xl border border-ice-deep/10 bg-white p-6 shadow-lift dark:border-white/10 dark:bg-graphite-surface"
               }
             >
@@ -1403,7 +1419,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                   type="button"
                   aria-label={t.closeComments}
                   onClick={() => setActivePara(null)}
-                  className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full text-xl font-bold text-ink/60 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/60 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+                  className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-full text-xl font-bold text-ink/60 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/60 dark:hover:bg-white/10 dark:hover:text-ice-bright"
                 >
                   ×
                 </button>
