@@ -17,6 +17,9 @@ type Config struct {
 	// CORSOrigins is the exact allowlist for browser origins.
 	CORSOrigins []string
 	AutoMigrate bool
+	// UploadDir holds user uploads (novel covers) on disk. Full-VPS
+	// deployment mounts a volume here; object storage (R2) later.
+	UploadDir string
 	// RateLimitDisabled turns off the in-memory rate limiter.
 	// Test-only: never set from the environment.
 	RateLimitDisabled bool
@@ -68,6 +71,10 @@ func Load() (Config, error) {
 			return cfg, fmt.Errorf("AUTO_MIGRATE must be true or false, got %q", v)
 		}
 		cfg.AutoMigrate = b
+	}
+	cfg.UploadDir = "uploads"
+	if v := strings.TrimSpace(os.Getenv("UPLOAD_DIR")); v != "" {
+		cfg.UploadDir = v
 	}
 	return cfg, nil
 }

@@ -48,19 +48,47 @@ export interface Novel {
   coverTone: string;
   status: "ongoing" | "completed";
   readsCount: number;
+  /** Legacy star average (kept as data; UI shows like-based rating). */
   ratingAvg: number;
+  /** Likes (2026-12-13): count, whether the viewer liked it, and the
+      like percentage / 5-point rating ((likes/readers)*5). Null when
+      the novel has no readers yet. */
+  likesCount: number;
+  likedByMe: boolean;
+  ratingPercent: number | null;
+  likeRating: number | null;
   totalChapters: number;
   latestChapterNumber: number | null;
   latestChapterTitle: string | null;
+  latestChapterLabel?: string | null;
   latestChapterPublishedAt: string | null; // ISO 8601
   createdAt: string; // ISO 8601
   updatedAt: string; // ISO 8601
+}
+
+/**
+ * 5-point like rating: backend `like_rating`, falling back to
+ * ratingPercent/20 (92% -> 4.6). Null hides rating badges.
+ */
+export function likeRatingOf(novel: {
+  likeRating: number | null;
+  ratingPercent: number | null;
+}): number | null {
+  if (novel.likeRating !== null && Number.isFinite(novel.likeRating)) {
+    return novel.likeRating;
+  }
+  if (novel.ratingPercent !== null && Number.isFinite(novel.ratingPercent)) {
+    return novel.ratingPercent / 20;
+  }
+  return null;
 }
 
 export interface ChapterSummary {
   id: string;
   novelId: string;
   number: number;
+  /** Author-chosen chapter label ("Bab", "Episode", "Prolog", …). */
+  chapterLabel?: string;
   title: string;
   isLocked: boolean;
   unlockCostCoins: number;
@@ -114,6 +142,10 @@ const senja: Novel = {
   status: "ongoing",
   readsCount: 142000,
   ratingAvg: 4.9,
+  likesCount: 0,
+  likedByMe: false,
+  ratingPercent: null,
+  likeRating: null,
   totalChapters: 3,
   latestChapterNumber: 3,
   latestChapterTitle: "Juru Arsip",
@@ -138,6 +170,10 @@ const nirmala: Novel = {
   status: "completed",
   readsCount: 98000,
   ratingAvg: 4.9,
+  likesCount: 0,
+  likedByMe: false,
+  ratingPercent: null,
+  likeRating: null,
   totalChapters: 3,
   latestChapterNumber: 3,
   latestChapterTitle: "Yang Tak Pernah Terkirim",
@@ -162,6 +198,10 @@ const arsitek: Novel = {
   status: "ongoing",
   readsCount: 76000,
   ratingAvg: 4.8,
+  likesCount: 0,
+  likedByMe: false,
+  ratingPercent: null,
+  likeRating: null,
   totalChapters: 3,
   latestChapterNumber: 3,
   latestChapterTitle: "Fondasi",
@@ -186,6 +226,10 @@ const menara: Novel = {
   status: "ongoing",
   readsCount: 64000,
   ratingAvg: 4.7,
+  likesCount: 0,
+  likedByMe: false,
+  ratingPercent: null,
+  likeRating: null,
   totalChapters: 3,
   latestChapterNumber: 3,
   latestChapterTitle: "Tangga yang Berputar",
@@ -210,6 +254,10 @@ const gema: Novel = {
   status: "completed",
   readsCount: 59000,
   ratingAvg: 4.9,
+  likesCount: 0,
+  likedByMe: false,
+  ratingPercent: null,
+  likeRating: null,
   totalChapters: 3,
   latestChapterNumber: 3,
   latestChapterTitle: "Gema",
@@ -234,6 +282,10 @@ const peron: Novel = {
   status: "ongoing",
   readsCount: 34000,
   ratingAvg: 4.8,
+  likesCount: 0,
+  likedByMe: false,
+  ratingPercent: null,
+  likeRating: null,
   totalChapters: 3,
   latestChapterNumber: 3,
   latestChapterTitle: "Pertemuan Tak Terduga",
@@ -258,6 +310,10 @@ const tinta: Novel = {
   status: "ongoing",
   readsCount: 51000,
   ratingAvg: 4.8,
+  likesCount: 0,
+  likedByMe: false,
+  ratingPercent: null,
+  likeRating: null,
   totalChapters: 3,
   latestChapterNumber: 3,
   latestChapterTitle: "Kota Kecil",
@@ -303,7 +359,9 @@ export function mockFilterNovels(filters: MockNovelFilters = {}): Novel[] {
       );
     case "rating":
       return [...filtered].sort(
-        (a, b) => b.ratingAvg - a.ratingAvg || b.readsCount - a.readsCount,
+        (a, b) =>
+          (likeRatingOf(b) ?? b.ratingAvg) - (likeRatingOf(a) ?? a.ratingAvg) ||
+          b.readsCount - a.readsCount,
       );
     default:
       return [...filtered].sort((a, b) => b.readsCount - a.readsCount);

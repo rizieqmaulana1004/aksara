@@ -556,3 +556,30 @@ ternormalisasi, user id opsional (NULL untuk anonim), dan timestamp.
 Tidak ada IP address, user agent, atau hasil yang diklik. Riwayat
 pencarian pribadi tidak pernah dikirim ke server sebagai daftar —
 hanya query yang disubmit yang tercatat, untuk agregasi populer.
+
+## Komentar bab & paragraf + upload cover (2026-12-13)
+
+- **Drop cap dihapus**: huruf pertama bab tidak lagi dihias; teks
+  dirender persis format penulisnya.
+- **Komentar per bab dan per paragraf** (migrasi `000011_comments`):
+  `GET/POST /api/v1/chapters/{id}/comments` (tanpa query = komentar
+  level bab + `paragraph_counts`; `?paragraph=N` = komentar paragraf
+  itu), `DELETE /api/v1/chapters/{id}/comments/{commentId}` (pemilik
+  atau staff). Indeks paragraf = urutan paragraf yang dirender
+  reader. Bab terkunci: komentar hanya untuk yang boleh membaca
+  babnya (403, tanpa data), jadi tidak ada kebocoran isi. Di reader,
+  hover/klik paragraf memunculkan ikon komentar (+ badge jumlah),
+  klik ikon membuka popup card berisi kutipan paragraf, daftar
+  komentar, dan composer; komentar bab ada di akhir bab.
+- **Upload cover manual** di studio penulis: penulis yang sudah punya
+  cover bisa upload sendiri (klik/drag-drop, preview, ganti/hapus;
+  JPG/PNG/WebP maks 5MB, rasio 3:4 disarankan). Endpoint
+  `POST /api/v1/author/cover-upload` (upload-lalu-attach untuk form
+  buat novel), `POST/DELETE /api/v1/author/novels/{slug}/cover`
+  (manager, cek kepemilikan). File disimpan di disk
+  `<UPLOAD_DIR>/covers/` (default `uploads/`, gitignored) dengan nama
+  acak, tipe divalidasi dari isi file (sniffing), disajikan di
+  `/uploads/covers/<nama>`. Di deployment full-VPS folder ini volume
+  `uploads-data` supaya awet; pindah ke object storage (R2) nanti.
+  Di bawah widget ada link **"Belum punya cover?"** ke marketplace
+  ilustrator (form Pesan Cover, novel terisi otomatis di manager).

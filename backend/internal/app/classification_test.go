@@ -6,6 +6,7 @@ package app_test
 
 import (
 	"fmt"
+	"math"
 	"net/http"
 	"strings"
 	"testing"
@@ -127,16 +128,27 @@ func TestClassificationTaxonomyAndFilters(t *testing.T) {
 		}
 	}
 
-	// Sorts: rating descending; latest is accepted.
+	// Sorts: rating = Wilson lower bound of likes/reads descending
+	// (000013, no longer legacy rating_avg); latest is accepted.
 	got = novelsOf(t, do(t, "GET", "/api/v1/novels?sort=rating&country=ID", "", nil))
 	if len(got) < 2 {
 		t.Fatalf("sort=rating: %d novels", len(got))
 	}
+	wilson := func(n map[string]any) float64 {
+		reads, _ := n["reads_count"].(float64)
+		likes, _ := n["likes_count"].(float64)
+		if reads == 0 {
+			return -1
+		}
+		p := math.Min(1, likes/reads)
+		z := 1.96
+		return (p + z*z/(2*reads) -
+			z*math.Sqrt((p*(1-p)+z*z/(4*reads))/reads)) / (1 + z*z/reads)
+	}
 	for i := 1; i < len(got); i++ {
-		prev, _ := got[i-1]["rating_avg"].(float64)
-		cur, _ := got[i]["rating_avg"].(float64)
-		if cur > prev {
-			t.Fatalf("sort=rating not descending at %d: %v > %v", i, cur, prev)
+		if wilson(got[i]) > wilson(got[i-1])+1e-9 {
+			t.Fatalf("sort=rating not Wilson-descending at %d: %v > %v",
+				i, wilson(got[i]), wilson(got[i-1]))
 		}
 	}
 	if res := do(t, "GET", "/api/v1/novels?sort=latest", "", nil); res.status != 200 {

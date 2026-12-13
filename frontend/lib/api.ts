@@ -99,9 +99,14 @@ interface ApiNovel {
   status?: string;
   reads_count?: number;
   rating_avg?: number;
+  likes_count?: number | null;
+  liked_by_me?: boolean | null;
+  rating_percent?: number | null;
+  like_rating?: number | null;
   total_chapters?: number;
   latest_chapter_number?: number | null;
   latest_chapter_title?: string | null;
+  latest_chapter_label?: string | null;
   latest_chapter_published_at?: string | null;
   created_at?: string;
   updated_at?: string;
@@ -111,6 +116,7 @@ interface ApiChapter {
   id: string;
   novel_id: string;
   number: number;
+  chapter_label?: string | null;
   title: string;
   is_locked: boolean;
   unlock_cost_coins: number;
@@ -162,6 +168,12 @@ function toGenre(raw: string | undefined): Genre {
 // cover_url yet (older DBs seeded before covers existed).
 const SEED_COVERS: Record<string, string> = SEED_COVER_DATA;
 
+/** Uploaded covers are served by the API origin, not the frontend. */
+export function resolveCoverUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  return url.startsWith("/uploads/") ? `${API_URL}${url}` : url;
+}
+
 function toNovel(api: ApiNovel): Novel {
   const genre = toGenre(api.genre);
   const now = new Date().toISOString();
@@ -185,17 +197,24 @@ function toNovel(api: ApiNovel): Novel {
     synopsis: api.synopsis ?? "",
     coverUrl:
       api.cover_url && !api.cover_url.startsWith("/covers/")
-        ? api.cover_url
+        ? resolveCoverUrl(api.cover_url)
         : (SEED_COVERS[api.slug] ?? api.cover_url ?? null),
     coverTone: TONE_BY_GENRE[genre],
     status: api.status === "completed" ? "completed" : "ongoing",
     readsCount: api.reads_count ?? 0,
     ratingAvg: api.rating_avg ?? 0,
+    likesCount: api.likes_count ?? 0,
+    likedByMe: Boolean(api.liked_by_me),
+    ratingPercent: api.rating_percent ?? null,
+    likeRating:
+      api.like_rating ??
+      (api.rating_percent != null ? api.rating_percent / 20 : null),
     totalChapters: api.total_chapters ?? 0,
     // Real latest-chapter fields from the API — never derived from
     // total_chapters (that was the old seed limitation).
     latestChapterNumber: api.latest_chapter_number ?? null,
     latestChapterTitle: api.latest_chapter_title ?? null,
+    latestChapterLabel: api.latest_chapter_label ?? null,
     latestChapterPublishedAt: api.latest_chapter_published_at ?? null,
     createdAt: api.created_at ?? now,
     updatedAt: api.updated_at ?? api.latest_chapter_published_at ?? now,
@@ -207,6 +226,7 @@ function toChapter(api: ApiChapter): ChapterSummary {
     id: api.id,
     novelId: api.novel_id,
     number: api.number,
+    chapterLabel: api.chapter_label ?? undefined,
     title: api.title,
     isLocked: Boolean(api.is_locked),
     unlockCostCoins: api.unlock_cost_coins ?? 0,
@@ -247,7 +267,11 @@ async function fetchJson<T>(
     const res = await fetch(`${API_URL}${path}`, {
       ...init,
       signal: controller.signal,
-      headers: { "Content-Type": "application/json", ...(init.headers ?? {}) },
+      // FormData sets its own multipart Content-Type with boundary.
+      headers:
+        init.body instanceof FormData
+          ? { ...(init.headers ?? {}) }
+          : { "Content-Type": "application/json", ...(init.headers ?? {}) },
     });
     if (res.status === 204) return undefined as T;
     const data: unknown = await res.json().catch(() => ({}));
@@ -688,11 +712,21 @@ export async function checkIn(): Promise<{ balance: number; granted: number }> {
 }
 
 export interface ChapterContent {
-  novel: { slug: string; title: string; language: Language };
+  novel: {
+    slug: string;
+    title: string;
+    language: Language;
+    likesCount: number;
+    likedByMe: boolean;
+    ratingPercent: number | null;
+    likeRating: number | null;
+  };
   chapter: {
     id: string;
     number: number;
+    chapterLabel?: string;
     title: string;
+    authorNote?: string;
     isLocked: boolean;
     unlockCostCoins: number;
     wordCount: number;
@@ -708,11 +742,21 @@ export async function fetchChapterContent(
   number: number,
 ): Promise<ChapterContent> {
   const data = await authFetch<{
-    novel: { slug: string; title: string; language: string };
+    novel: {
+      slug: string;
+      title: string;
+      language: string;
+      likes_count?: number | null;
+      liked_by_me?: boolean | null;
+      rating_percent?: number | null;
+      like_rating?: number | null;
+    };
     chapter: {
       id: string;
       number: number;
+      chapter_label?: string | null;
       title: string;
+      author_note?: string | null;
       is_locked: boolean;
       unlock_cost_coins: number;
       word_count?: number;
@@ -726,6 +770,12 @@ export async function fetchChapterContent(
       slug: data.novel.slug,
       title: data.novel.title,
       language: data.novel.language === "en" ? "en" : "id",
+      likesCount: data.novel.likes_count ?? 0,
+      likedByMe: Boolean(data.novel.liked_by_me),
+      ratingPercent: data.novel.rating_percent ?? null,
+      likeRating:
+        data.novel.like_rating ??
+        (data.novel.rating_percent != null ? data.novel.rating_percent / 20 : null),
     },
     chapter: {
       id: data.chapter.id,
@@ -807,6 +857,118 @@ export async function unlockChapter(chapterId: string): Promise<UnlockResult> {
     unlocked: Boolean(data.unlocked),
     alreadyUnlocked: Boolean(data.already_unlocked),
   };
+}
+
+// ---------------------------------------------------------------------------
+// Novel likes (2026-12-13): POST likes, DELETE unlikes. Rating shown in
+// the UI is (likes/readers)*5, supplied as rating_percent/like_rating
+// on novel objects.
+// ---------------------------------------------------------------------------
+
+export interface LikeResult {
+  likesCount: number;
+  likedByMe: boolean;
+}
+
+export async function setNovelLike(slug: string, like: boolean): Promise<LikeResult> {
+  const data = await authFetch<{ likes_count?: number; liked_by_me?: boolean }>(
+    `/api/v1/novels/${encodeURIComponent(slug)}/like`,
+    { method: like ? "POST" : "DELETE", ...(like ? { body: JSON.stringify({}) } : {}) },
+  );
+  return {
+    likesCount: data.likes_count ?? 0,
+    likedByMe: Boolean(data.liked_by_me),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Chapter + paragraph comments (authenticated; locked chapters 403)
+// ---------------------------------------------------------------------------
+
+export interface ChapterComment {
+  id: string;
+  chapterId: string;
+  /** null = chapter-level; otherwise 0-based rendered paragraph index. */
+  paragraphIndex: number | null;
+  body: string;
+  author: { id: string; displayName: string };
+  createdAt: string;
+}
+
+interface ApiComment {
+  id: string;
+  chapter_id: string;
+  paragraph_index: number | null;
+  body: string;
+  author: { id: string; display_name: string };
+  created_at: string;
+}
+
+function toComment(c: ApiComment): ChapterComment {
+  return {
+    id: c.id,
+    chapterId: c.chapter_id,
+    paragraphIndex: c.paragraph_index ?? null,
+    body: c.body,
+    author: { id: c.author.id, displayName: c.author.display_name },
+    createdAt: c.created_at,
+  };
+}
+
+/** Chapter-level comments + per-paragraph counts for icon badges. */
+export async function fetchChapterComments(chapterId: string): Promise<{
+  comments: ChapterComment[];
+  paragraphCounts: Record<number, number>;
+}> {
+  const data = await authFetch<{
+    comments: ApiComment[];
+    paragraph_counts?: Record<string, number>;
+  }>(`/api/v1/chapters/${encodeURIComponent(chapterId)}/comments`);
+  const paragraphCounts: Record<number, number> = {};
+  for (const [k, v] of Object.entries(data.paragraph_counts ?? {})) {
+    paragraphCounts[Number(k)] = v;
+  }
+  return { comments: (data.comments ?? []).map(toComment), paragraphCounts };
+}
+
+export async function fetchParagraphComments(
+  chapterId: string,
+  paragraphIndex: number,
+): Promise<ChapterComment[]> {
+  const data = await authFetch<{ comments: ApiComment[] }>(
+    `/api/v1/chapters/${encodeURIComponent(chapterId)}/comments?paragraph=${paragraphIndex}`,
+  );
+  return (data.comments ?? []).map(toComment);
+}
+
+export async function postComment(input: {
+  chapterId: string;
+  body: string;
+  paragraphIndex?: number | null;
+}): Promise<ChapterComment> {
+  const data = await authFetch<{ comment: ApiComment }>(
+    `/api/v1/chapters/${encodeURIComponent(input.chapterId)}/comments`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        body: input.body,
+        ...(input.paragraphIndex != null
+          ? { paragraph_index: input.paragraphIndex }
+          : {}),
+      }),
+    },
+  );
+  return toComment(data.comment);
+}
+
+export async function deleteComment(
+  chapterId: string,
+  commentId: string,
+): Promise<void> {
+  await authFetch(
+    `/api/v1/chapters/${encodeURIComponent(chapterId)}/comments/${encodeURIComponent(commentId)}`,
+    { method: "DELETE" },
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -1130,6 +1292,7 @@ export async function adminSetUserRole(
 
 export interface LastRead {
   chapterNumber: number;
+  chapterLabel?: string | null;
   chapterTitle: string | null;
   /** 0-100 within the chapter. */
   percent: number;
@@ -1144,6 +1307,7 @@ export interface LibraryEntry {
 
 interface ApiLastRead {
   chapter_number?: number | null;
+  chapter_label?: string | null;
   chapter_title?: string | null;
   percent?: number | null;
   updated_at?: string | null;
@@ -1153,6 +1317,7 @@ function toLastRead(api: ApiLastRead | null | undefined): LastRead | null {
   if (!api || typeof api.chapter_number !== "number") return null;
   return {
     chapterNumber: api.chapter_number,
+    chapterLabel: api.chapter_label ?? null,
     chapterTitle: api.chapter_title ?? null,
     percent: Math.min(100, Math.max(0, api.percent ?? 0)),
     updatedAt: api.updated_at ?? null,

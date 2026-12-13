@@ -1064,10 +1064,11 @@ func (s *server) deliverChapter(w http.ResponseWriter, r *http.Request) {
 	if !decodeStrict(w, r, &body, 512*1024, false) {
 		return
 	}
-	body.Title = strings.TrimSpace(body.Title)
+	body.Title = stripChapterTitlePrefix(body.Title)
+	body.Body = sanitizeChapterBody(body.Body)
 	if body.ChapterNumber < 1 || utf8.RuneCountInString(body.Title) < 1 ||
 		utf8.RuneCountInString(body.Title) > 200 ||
-		strings.TrimSpace(body.Body) == "" ||
+		body.Body == "" ||
 		utf8.RuneCountInString(body.Body) > 200000 {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
@@ -1085,12 +1086,14 @@ func (s *server) deliverChapter(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	// Original chapter: word count drives the milestone amount.
+	// Original chapter: word count drives the milestone amount; the
+	// chapter label is inherited by the translation.
 	var origWords int
+	var origLabel string
 	err := s.pool.QueryRow(ctx,
-		`SELECT word_count FROM chapters
+		`SELECT word_count, chapter_label FROM chapters
 		  WHERE novel_id = $1 AND number = $2 AND is_published`,
-		c.Novel.ID, body.ChapterNumber).Scan(&origWords)
+		c.Novel.ID, body.ChapterNumber).Scan(&origWords, &origLabel)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusBadRequest, "not_enough_chapters")
 		return
@@ -1103,7 +1106,7 @@ func (s *server) deliverChapter(w http.ResponseWriter, r *http.Request) {
 	if (c.Scheme == "direct" || c.Scheme == "bidding") && c.PricePer1000Words != nil {
 		amount = chapterUnits(origWords) * int64(*c.PricePer1000Words)
 	}
-	words := len(strings.Fields(body.Body))
+	words := countChapterWords(body.Body)
 
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -1133,13 +1136,15 @@ func (s *server) deliverChapter(w http.ResponseWriter, r *http.Request) {
 	var chapterID string
 	err = tx.QueryRow(ctx,
 		`INSERT INTO chapters (novel_id, number, title, body, is_locked,
-		   unlock_cost_coins, is_published, word_count)
-		 VALUES ($1,$2,$3,$4,false,10,false,$5)
+		   unlock_cost_coins, is_published, word_count, chapter_label)
+		 VALUES ($1,$2,$3,$4,false,10,false,$5,$6)
 		 ON CONFLICT (novel_id, number) DO UPDATE
 		   SET title = EXCLUDED.title, body = EXCLUDED.body,
-		       word_count = EXCLUDED.word_count, updated_at = now()
+		       word_count = EXCLUDED.word_count,
+		       chapter_label = EXCLUDED.chapter_label, updated_at = now()
 		 RETURNING id::text`,
-		c.TranslatedNovel.ID, body.ChapterNumber, body.Title, body.Body, words).
+		c.TranslatedNovel.ID, body.ChapterNumber, body.Title, body.Body, words,
+		origLabel).
 		Scan(&chapterID)
 	if err != nil {
 		s.serverError(w, err)
@@ -1835,6 +1840,14 @@ type editChapterBody struct {
 	IsLocked        *bool   `json:"is_locked"`
 	IsPublished     *bool   `json:"is_published"`
 	UnlockCostCoins *int    `json:"unlock_cost_coins"`
+	AuthorNote      *string `json:"author_note"`
+	WordTarget      *int    `json:"word_target"`
+	ChapterLabel    *string `json:"chapter_label"`
+	// Renumbering is owner-only and 409s on a (novel, number) clash.
+	Number *int `json:"number"`
+	// optional[T] distinguishes "absent" (keep) from explicit null
+	// (clear the schedule); a value must be RFC3339.
+	ScheduledAt optional[time.Time] `json:"scheduled_at"`
 }
 
 // editChapter lets the author, an admin, or the editor holding an ACTIVE
@@ -1843,8 +1856,11 @@ type editChapterBody struct {
 // extension: is_locked / is_published / unlock_cost_coins are the
 // owner's commercial controls — only the author or staff may change
 // them; an editor attempting to (even to the same value) gets 403.
-// Publishing stamps published_at (when it was null) and bumps the
-// novel's updated_at; unpublishing clears published_at.
+// The chapter-editor fields author_note / word_target / scheduled_at
+// and chapter_label / number are owner controls too; renumbering onto
+// an existing (novel, number) is a 409. Publishing stamps published_at (when it was
+// null) and bumps the novel's updated_at; unpublishing clears
+// published_at. Raw HTML is stripped from the body server-side.
 func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	var body editChapterBody
@@ -1852,7 +1868,10 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if body.Title == nil && body.Body == nil && body.IsLocked == nil &&
-		body.IsPublished == nil && body.UnlockCostCoins == nil {
+		body.IsPublished == nil && body.UnlockCostCoins == nil &&
+		body.AuthorNote == nil && body.WordTarget == nil &&
+		body.ChapterLabel == nil && body.Number == nil &&
+		!body.ScheduledAt.Set {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
@@ -1861,18 +1880,46 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
+	if body.WordTarget != nil &&
+		(*body.WordTarget < 0 || *body.WordTarget > 100000) {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	if body.AuthorNote != nil {
+		note := strings.TrimSpace(*body.AuthorNote)
+		if utf8.RuneCountInString(note) > 2000 {
+			writeError(w, http.StatusBadRequest, "invalid_body")
+			return
+		}
+		body.AuthorNote = &note
+	}
+	if body.ChapterLabel != nil {
+		label, ok := normalizeChapterLabel(*body.ChapterLabel)
+		if !ok {
+			writeError(w, http.StatusBadRequest, "invalid_body")
+			return
+		}
+		body.ChapterLabel = &label
+	}
+	if body.Number != nil && (*body.Number < 1 || *body.Number > 100000) {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
 	if body.Title != nil {
-		t := strings.TrimSpace(*body.Title)
+		t := stripChapterTitlePrefix(*body.Title)
 		if utf8.RuneCountInString(t) < 1 || utf8.RuneCountInString(t) > 200 {
 			writeError(w, http.StatusBadRequest, "invalid_body")
 			return
 		}
 		body.Title = &t
 	}
-	if body.Body != nil && (strings.TrimSpace(*body.Body) == "" ||
-		utf8.RuneCountInString(*body.Body) > 200000) {
-		writeError(w, http.StatusBadRequest, "invalid_body")
-		return
+	if body.Body != nil {
+		cleaned := sanitizeChapterBody(*body.Body)
+		if cleaned == "" || utf8.RuneCountInString(cleaned) > 200000 {
+			writeError(w, http.StatusBadRequest, "invalid_body")
+			return
+		}
+		body.Body = &cleaned
 	}
 	number, err := strconv.Atoi(chi.URLParam(r, "number"))
 	if err != nil || number < 1 {
@@ -1907,9 +1954,12 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusForbidden, "forbidden")
 			return
 		}
-		// Editors edit text only: lock/publish/price are owner controls.
+		// Editors edit text only: lock/publish/price and the
+		// chapter-editor fields are owner controls.
 		if body.IsLocked != nil || body.IsPublished != nil ||
-			body.UnlockCostCoins != nil {
+			body.UnlockCostCoins != nil || body.AuthorNote != nil ||
+			body.WordTarget != nil || body.ScheduledAt.Set ||
+			body.ChapterLabel != nil || body.Number != nil {
 			writeError(w, http.StatusForbidden, "forbidden")
 			return
 		}
@@ -1927,9 +1977,26 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	// Renumber clash pre-check (the UNIQUE(novel_id, number) constraint
+	// is the race-proof backstop, mapped to 409 below).
+	if body.Number != nil && *body.Number != number {
+		var clash bool
+		err := s.pool.QueryRow(r.Context(),
+			`SELECT EXISTS (SELECT 1 FROM chapters
+			                 WHERE novel_id=$1 AND number=$2)`,
+			novelID, *body.Number).Scan(&clash)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if clash {
+			writeError(w, http.StatusConflict, "chapter_exists")
+			return
+		}
+	}
 	var wordCount *int
 	if body.Body != nil {
-		wc := len(strings.Fields(*body.Body))
+		wc := countChapterWords(*body.Body)
 		wordCount = &wc
 	}
 	chapter, err := scanChapterMeta(s.pool.QueryRow(r.Context(),
@@ -1940,6 +2007,14 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 		   is_locked = COALESCE($6, is_locked),
 		   is_published = COALESCE($7, is_published),
 		   unlock_cost_coins = COALESCE($8, unlock_cost_coins),
+		   author_note = COALESCE($9, author_note),
+		   word_target = COALESCE($10, word_target),
+		   chapter_label = COALESCE($13, chapter_label),
+		   number = COALESCE($14, number),
+		   scheduled_at = CASE
+		     WHEN $12 THEN $11::timestamptz
+		     ELSE scheduled_at
+		   END,
 		   published_at = CASE
 		     WHEN $7 IS NULL THEN published_at
 		     WHEN $7 AND published_at IS NULL THEN now()
@@ -1950,12 +2025,20 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 		  WHERE novel_id=$1 AND number=$2
 		  RETURNING `+chapterMetaCols,
 		novelID, number, body.Title, body.Body, wordCount,
-		body.IsLocked, body.IsPublished, body.UnlockCostCoins))
+		body.IsLocked, body.IsPublished, body.UnlockCostCoins,
+		body.AuthorNote, body.WordTarget,
+		body.ScheduledAt.Value, body.ScheduledAt.Set,
+		body.ChapterLabel, body.Number))
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "chapter_not_found")
 		return
 	}
 	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			writeError(w, http.StatusConflict, "chapter_exists")
+			return
+		}
 		s.serverError(w, err)
 		return
 	}

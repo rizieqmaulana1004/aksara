@@ -28,3 +28,7 @@ dist/
 
 # Database backups (deploy/scripts/backup.sh) — never commit dumps
 backups/
+
+# Uploaded novel covers (disk storage; volume in production)
+uploads/
+backend/uploads/

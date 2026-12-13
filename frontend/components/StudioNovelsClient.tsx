@@ -6,7 +6,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { HeartIcon, formatLikeRating } from "@/components/LikeButton";
 import { ApiError, fetchTags } from "@/lib/api";
+import { formatChapterTitle } from "@/lib/formatChapter";
 import { useAuth } from "@/lib/auth";
 import { formatCount, useI18n } from "@/lib/i18n";
 import {
@@ -208,9 +210,9 @@ export function StudioNovelsClient() {
                     <span>
                       <dt className="sr-only">{t.studioRating}</dt>
                       <dd>
-                        ★{" "}
+                        <HeartIcon filled className="inline h-4 w-4 align-[-2px] text-rose-500" />{" "}
                         <strong className="text-navy dark:text-white">
-                          {novel.ratingAvg > 0 ? novel.ratingAvg.toFixed(1) : "—"}
+                          {formatLikeRating(novel) ?? "—"}
                         </strong>
                       </dd>
                     </span>
@@ -227,8 +229,13 @@ export function StudioNovelsClient() {
                   <p className="mt-1.5 text-[13px] font-medium text-ink/55 dark:text-white/55">
                     {novel.latestChapterNumber !== null && (
                       <>
-                        {t.studioLatestChapter}: {t.chapter} {novel.latestChapterNumber}
-                        {novel.latestChapterTitle ? ` — ${novel.latestChapterTitle}` : ""} ·{" "}
+                        {t.studioLatestChapter}:{" "}
+                        {formatChapterTitle(
+                          novel.latestChapterLabel,
+                          novel.latestChapterNumber,
+                          novel.latestChapterTitle,
+                        )}{" "}
+                        ·{" "}
                       </>
                     )}
                     {t.studioUpdatedAt} {formatDate(novel.updatedAt, lang)}

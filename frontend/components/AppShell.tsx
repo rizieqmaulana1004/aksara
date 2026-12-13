@@ -277,6 +277,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   // Ctrl/Cmd+K opens the search card from anywhere.
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
+      // The writing editor is outside the shell; leave Ctrl+K alone there.
+      if (pathname?.startsWith("/studio/write")) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setOpenMenu(null);
@@ -285,7 +287,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     }
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [pathname]);
 
   function persistDrawer(open: boolean) {
     try {
@@ -365,6 +367,12 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const iconBtn =
     "inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink/80 transition duration-200 hover:bg-ice-soft active:scale-95 hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-ice-bright";
+
+  // Dedicated writing editor: full-screen page outside the normal
+  // shell (no top bar / sidebar / footer). Hooks above run regardless.
+  if (pathname?.startsWith("/studio/write")) {
+    return <>{children}</>;
+  }
 
   return (
     <div>

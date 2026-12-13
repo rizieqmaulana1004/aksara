@@ -6,13 +6,24 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ApiError,
   completeReading,
+  deleteComment,
+  fetchChapterComments,
   fetchChapterContent,
   fetchChapterList,
+  fetchParagraphComments,
+  postComment,
   sendHeartbeat,
   unlockChapter,
+  type ChapterComment,
   type ChapterContent,
 } from "@/lib/api";
+import { LikeButton } from "@/components/LikeButton";
 import { useAuth } from "@/lib/auth";
+import {
+  FormattedParagraph,
+  formatChapterTitle,
+  stripMarkup,
+} from "@/lib/formatChapter";
 import { useI18n } from "@/lib/i18n";
 import { useLibrary } from "@/lib/library";
 import { mockChapterBody, mockChapters, mockNovelBySlug, type ChapterSummary } from "@/lib/mock";
@@ -39,8 +50,130 @@ function currentScrollPercent(): number {
   return Math.min(100, Math.max(0, ((window.scrollY + window.innerHeight) / doc.scrollHeight) * 100));
 }
 
+function CommentIcon({ className = "h-4 w-4" }: { className?: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+    >
+      <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z" />
+    </svg>
+  );
+}
+
+function CommentList({
+  comments,
+  currentUserId,
+  lang,
+  deleteLabel,
+  onDelete,
+}: {
+  comments: ChapterComment[];
+  currentUserId?: string;
+  lang: string;
+  deleteLabel: string;
+  onDelete: (comment: ChapterComment) => void;
+}) {
+  const fmt = new Intl.DateTimeFormat(lang === "id" ? "id-ID" : "en-US", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  return (
+    <ul className="space-y-4">
+      {comments.map((c) => (
+        <li key={c.id} className="flex gap-3">
+          <span
+            aria-hidden="true"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ice-soft font-display text-sm font-extrabold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+          >
+            {(c.author.displayName.trim()[0] ?? "?").toUpperCase()}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
+              <strong className="font-extrabold text-navy dark:text-white">
+                {c.author.displayName}
+              </strong>
+              <time className="text-xs font-semibold text-ink/50 dark:text-white/50">
+                {fmt.format(new Date(c.createdAt))}
+              </time>
+              {currentUserId === c.author.id && (
+                <button
+                  type="button"
+                  onClick={() => onDelete(c)}
+                  className="ml-auto min-h-[32px] rounded-full px-2 text-xs font-extrabold text-red-600 transition hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/10"
+                >
+                  {deleteLabel}
+                </button>
+              )}
+            </p>
+            <p className="mt-0.5 whitespace-pre-wrap break-words text-[15px] leading-relaxed text-ink/85 dark:text-white/85">
+              {c.body}
+            </p>
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function CommentComposer({
+  placeholder,
+  submitLabel,
+  submittingLabel,
+  onSubmit,
+}: {
+  placeholder: string;
+  submitLabel: string;
+  submittingLabel: string;
+  onSubmit: (body: string) => Promise<boolean>;
+}) {
+  const [draft, setDraft] = useState("");
+  const [sending, setSending] = useState(false);
+  async function submit() {
+    const body = draft.trim();
+    if (!body || sending) return;
+    setSending(true);
+    const ok = await onSubmit(body);
+    setSending(false);
+    if (ok) setDraft("");
+  }
+  return (
+    <div className="mt-4">
+      <textarea
+        value={draft}
+        onChange={(e) => setDraft(e.target.value.slice(0, 1000))}
+        placeholder={placeholder}
+        rows={3}
+        className="w-full resize-y rounded-2xl border border-ice-deep/15 bg-white px-4 py-3 text-base text-ink outline-none transition focus:border-ice focus:ring-2 focus:ring-ice/30 dark:border-white/15 dark:bg-graphite-raised dark:text-white"
+      />
+      <div className="mt-2 flex items-center justify-between">
+        <span className="text-xs font-semibold text-ink/45 dark:text-white/45">
+          {draft.length}/1000
+        </span>
+        <button
+          type="button"
+          onClick={() => void submit()}
+          disabled={sending || draft.trim().length === 0}
+          className="aks-btn-primary !min-h-[40px] !px-5 text-sm disabled:opacity-50"
+        >
+          {sending ? submittingLabel : submitLabel}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function ReaderClient({ slug, number }: ReaderClientProps) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { user, loading: authLoading, balance, setBalance, refreshBalance, checkIn } = useAuth();
   const { noteProgress } = useLibrary();
   const router = useRouter();
@@ -52,6 +185,15 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
   const [checkingIn, setCheckingIn] = useState(false);
   const [rewardMsg, setRewardMsg] = useState<string | null>(null);
   const [scrollPercent, setScrollPercent] = useState(0);
+  // Comments: chapter-level list + per-paragraph counts (icon badges),
+  // and the paragraph popup card.
+  const [chapterComments, setChapterComments] = useState<ChapterComment[]>([]);
+  const [paragraphCounts, setParagraphCounts] = useState<Record<number, number>>({});
+  const [commentsError, setCommentsError] = useState(false);
+  const [activePara, setActivePara] = useState<{ index: number; text: string } | null>(null);
+  const [paraComments, setParaComments] = useState<ChapterComment[]>([]);
+  const [paraLoading, setParaLoading] = useState(false);
+  const [tappedPara, setTappedPara] = useState<number | null>(null);
 
   // Reading-session refs (not state: heartbeat must not re-render the page).
   const sessionIdRef = useRef<string | undefined>(undefined);
@@ -111,10 +253,19 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
             kind: "ready",
             mock: true,
             content: {
-              novel: { slug: novel.slug, title: novel.title, language: novel.language },
+              novel: {
+                slug: novel.slug,
+                title: novel.title,
+                language: novel.language,
+                likesCount: novel.likesCount,
+                likedByMe: novel.likedByMe,
+                ratingPercent: novel.ratingPercent,
+                likeRating: novel.likeRating,
+              },
               chapter: {
                 id: summary.id,
                 number: summary.number,
+                chapterLabel: summary.chapterLabel,
                 title: summary.title,
                 isLocked: false,
                 unlockCostCoins: 0,
@@ -253,6 +404,99 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
       window.clearInterval(completeTimer);
     };
   }, [readyChapterId, tryComplete]);
+
+  // Load chapter comments + paragraph counts once content is ready
+  // (real API only; mock mode has no comment backend).
+  const commentsChapterId =
+    state.kind === "ready" && !state.mock ? state.content.chapter.id : null;
+  useEffect(() => {
+    if (!commentsChapterId) return;
+    let cancelled = false;
+    fetchChapterComments(commentsChapterId)
+      .then(({ comments, paragraphCounts: counts }) => {
+        if (cancelled) return;
+        setChapterComments(comments);
+        setParagraphCounts(counts);
+        setCommentsError(false);
+      })
+      .catch(() => {
+        if (!cancelled) setCommentsError(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [commentsChapterId]);
+
+  // Esc closes the paragraph comment popup.
+  useEffect(() => {
+    if (!activePara) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setActivePara(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [activePara]);
+
+  async function openParagraphComments(index: number, text: string) {
+    if (!commentsChapterId) return;
+    setActivePara({ index, text });
+    setParaComments([]);
+    setParaLoading(true);
+    try {
+      setParaComments(await fetchParagraphComments(commentsChapterId, index));
+    } catch {
+      setCommentsError(true);
+    } finally {
+      setParaLoading(false);
+    }
+  }
+
+  async function submitComment(
+    body: string,
+    paragraphIndex: number | null,
+  ): Promise<boolean> {
+    if (!commentsChapterId) return false;
+    try {
+      const created = await postComment({
+        chapterId: commentsChapterId,
+        body,
+        paragraphIndex,
+      });
+      if (paragraphIndex == null) {
+        setChapterComments((prev) => [...prev, created]);
+      } else {
+        setParaComments((prev) => [...prev, created]);
+        setParagraphCounts((prev) => ({
+          ...prev,
+          [paragraphIndex]: (prev[paragraphIndex] ?? 0) + 1,
+        }));
+      }
+      setCommentsError(false);
+      return true;
+    } catch {
+      setCommentsError(true);
+      return false;
+    }
+  }
+
+  async function removeComment(comment: ChapterComment) {
+    if (!commentsChapterId) return;
+    try {
+      await deleteComment(commentsChapterId, comment.id);
+      if (comment.paragraphIndex == null) {
+        setChapterComments((prev) => prev.filter((c) => c.id !== comment.id));
+      } else {
+        const idx = comment.paragraphIndex;
+        setParaComments((prev) => prev.filter((c) => c.id !== comment.id));
+        setParagraphCounts((prev) => ({
+          ...prev,
+          [idx]: Math.max(0, (prev[idx] ?? 1) - 1),
+        }));
+      }
+    } catch {
+      setCommentsError(true);
+    }
+  }
 
   async function onUnlock(chapterId: string) {
     setUnlocking(true);
@@ -423,6 +667,11 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
   }
 
   const { content } = state;
+  // Flattened rendered paragraphs; the index is the paragraph anchor
+  // comments attach to (backend validates against the same split).
+  const paragraphs = content.chunks.flatMap((chunk) =>
+    chunk.split(/\n{2,}/).filter((p) => p.trim().length > 0),
+  );
   return (
     <article className="mx-auto max-w-2xl py-10 sm:py-14">
       {state.mock && (
@@ -436,7 +685,11 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
         </Link>
       </p>
       <h1 className="mt-3 text-center font-display text-[28px] font-extrabold leading-[1.15] tracking-tight text-navy dark:text-white text-balance sm:text-4xl">
-        {t.chapter} {content.chapter.number} — {content.chapter.title}
+        {formatChapterTitle(
+          content.chapter.chapterLabel,
+          content.chapter.number,
+          content.chapter.title,
+        )}
       </h1>
       <div
         className="mx-auto mt-7 h-1.5 max-w-sm overflow-hidden rounded-full bg-ice-soft dark:bg-white/10"
@@ -449,18 +702,51 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
         <div className="h-full rounded-full bg-ice transition-all" style={{ width: `${scrollPercent}%` }} />
       </div>
 
+      {/* Paragraphs render exactly as the author wrote them — no drop
+          cap, line breaks preserved (Maulana, 2026-12-13). Hover/tap a
+          paragraph to reveal its comment icon; the badge counts that
+          paragraph's comments. */}
       <div className="mt-10 space-y-6 font-reader text-lg leading-[1.85] text-ink/92 dark:text-white/92 sm:text-xl sm:leading-[1.9]">
-        {content.chunks.map((chunk, i) =>
-          chunk
-            .split(/\n{2,}/)
-            .filter((p) => p.trim().length > 0)
-            .map((paragraph, j) => (
-              <p key={`${i}-${j}`} className={i === 0 && j === 0 ? "reader-dropcap" : undefined}>
-                {paragraph.trim()}
-              </p>
-            )),
-        )}
+        {paragraphs.map((paragraph, index) => {
+          const count = paragraphCounts[index] ?? 0;
+          const revealed = tappedPara === index || count > 0;
+          return (
+            <div key={index} className="group relative">
+              <div
+                onClick={() =>
+                  setTappedPara((prev) => (prev === index ? null : index))
+                }
+              >
+                <FormattedParagraph text={paragraph} className="pr-10" />
+              </div>
+              {!state.mock && (
+                <button
+                  type="button"
+                  aria-label={`${t.commentOnParagraph}${count > 0 ? ` (${count} ${t.commentsCount})` : ""}`}
+                  onClick={() => void openParagraphComments(index, paragraph)}
+                  className={`absolute right-0 top-1 flex min-h-[40px] min-w-[40px] items-center justify-center gap-1 rounded-full px-2 font-sans text-xs font-extrabold transition duration-200 hover:bg-ice-soft hover:text-ice-deep focus-visible:opacity-100 dark:hover:bg-ice/15 dark:hover:text-ice-bright ${
+                    revealed
+                      ? "text-ice-deep opacity-100 dark:text-ice-bright"
+                      : "text-ink/40 opacity-0 group-hover:opacity-100 dark:text-white/40"
+                  }`}
+                >
+                  <CommentIcon />
+                  {count > 0 && <span>{count}</span>}
+                </button>
+              )}
+            </div>
+          );
+        })}
       </div>
+
+      {content.chapter.authorNote?.trim() && (
+        <aside className="mt-12 border-t border-ice-deep/15 pt-6 dark:border-white/10">
+          <p className="aks-kicker">{t.wrAuthorNote}</p>
+          <p className="mt-2 whitespace-pre-wrap font-reader text-[17px] italic leading-relaxed text-ink/85 dark:text-white/85">
+            {content.chapter.authorNote}
+          </p>
+        </aside>
+      )}
 
       <div className="aks-card mt-14 p-6 text-center sm:p-8">
         <p aria-hidden="true" className="font-display text-2xl text-ice">❦</p>
@@ -468,16 +754,152 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
         {rewardMsg && (
           <p role="status" className="mt-3 font-extrabold text-ice-deep dark:text-ice-bright">{rewardMsg}</p>
         )}
-        <button
-          type="button"
-          onClick={() => void tryComplete(true)}
-          className="aks-btn-primary mt-5 !px-6"
-        >
-          {t.finishReading}
-        </button>
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+          <button
+            type="button"
+            onClick={() => void tryComplete(true)}
+            className="aks-btn-primary !px-6"
+          >
+            {t.finishReading}
+          </button>
+          <LikeButton
+            slug={content.novel.slug}
+            initialLikes={content.novel.likesCount}
+            initialLiked={content.novel.likedByMe}
+          />
+        </div>
       </div>
 
+      {!state.mock && (
+        <section aria-label={t.commentsTitle} className="aks-card mt-8 p-6 sm:p-8">
+          <h2 className="flex items-center gap-2 font-display text-xl font-extrabold text-navy dark:text-white">
+            <CommentIcon className="h-5 w-5 text-ice-deep dark:text-ice-bright" />
+            {t.commentsTitle}
+            <span className="text-sm font-bold text-ink/50 dark:text-white/50">
+              ({chapterComments.length})
+            </span>
+          </h2>
+          {commentsError && (
+            <p role="alert" className="mt-3 rounded-2xl bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-700 dark:bg-red-500/10 dark:text-red-300">
+              {t.commentError}
+            </p>
+          )}
+          <div className="mt-5">
+            {chapterComments.length === 0 ? (
+              <p className="text-sm font-semibold text-ink/55 dark:text-white/55">
+                {t.noComments}
+              </p>
+            ) : (
+              <CommentList
+                comments={chapterComments}
+                currentUserId={user?.id}
+                lang={lang}
+                deleteLabel={t.deleteComment}
+                onDelete={(c) => void removeComment(c)}
+              />
+            )}
+          </div>
+          {user ? (
+            <CommentComposer
+              placeholder={t.writeComment}
+              submitLabel={t.postComment}
+              submittingLabel={t.postingComment}
+              onSubmit={(body) => submitComment(body, null)}
+            />
+          ) : (
+            <p className="mt-4 text-sm font-semibold text-ink/60 dark:text-white/60">
+              {t.loginToComment}{" "}
+              <Link
+                href={`/login?next=${encodeURIComponent(returnPath)}`}
+                className="font-extrabold text-ice-deep hover:underline dark:text-ice-bright"
+              >
+                {t.loginToRead}
+              </Link>
+            </p>
+          )}
+        </section>
+      )}
+
       {nav}
+
+      {activePara && (
+        <div
+          className="aks-fade-in fixed inset-0 z-50 flex items-end justify-center bg-navy-deeper/50 backdrop-blur-sm sm:items-center sm:p-6"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t.paragraphComments}
+          onClick={() => setActivePara(null)}
+        >
+          <div
+            className="aks-modal-panel max-h-[85dvh] w-full overflow-y-auto rounded-t-3xl bg-white p-6 shadow-lift dark:bg-graphite-surface sm:max-w-lg sm:rounded-3xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <h2 className="flex items-center gap-2 font-display text-lg font-extrabold text-navy dark:text-white">
+                <CommentIcon className="h-5 w-5 text-ice-deep dark:text-ice-bright" />
+                {t.paragraphComments}
+                <span className="text-sm font-bold text-ink/50 dark:text-white/50">
+                  ({paragraphCounts[activePara.index] ?? paraComments.length})
+                </span>
+              </h2>
+              <button
+                type="button"
+                aria-label={t.closeComments}
+                onClick={() => setActivePara(null)}
+                className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full text-xl font-bold text-ink/60 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/60 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+              >
+                ×
+              </button>
+            </div>
+            <blockquote className="mt-4 line-clamp-3 border-l-4 border-ice bg-ice-soft/60 px-4 py-3 font-reader text-[15px] italic leading-relaxed text-ink/80 dark:bg-ice/10 dark:text-white/80">
+              {stripMarkup(activePara.text.trim())}
+            </blockquote>
+            {commentsError && (
+              <p role="alert" className="mt-3 rounded-2xl bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-700 dark:bg-red-500/10 dark:text-red-300">
+                {t.commentError}
+              </p>
+            )}
+            <div className="mt-5">
+              {paraLoading ? (
+                <div aria-hidden="true" className="space-y-3">
+                  <div className="aks-skeleton h-4 w-2/3" />
+                  <div className="aks-skeleton h-4 w-1/2" />
+                </div>
+              ) : paraComments.length === 0 ? (
+                <p className="text-sm font-semibold text-ink/55 dark:text-white/55">
+                  {t.noComments}
+                </p>
+              ) : (
+                <CommentList
+                  comments={paraComments}
+                  currentUserId={user?.id}
+                  lang={lang}
+                  deleteLabel={t.deleteComment}
+                  onDelete={(c) => void removeComment(c)}
+                />
+              )}
+            </div>
+            {user ? (
+              <CommentComposer
+                placeholder={t.writeComment}
+                submitLabel={t.postComment}
+                submittingLabel={t.postingComment}
+                onSubmit={(body) => submitComment(body, activePara.index)}
+              />
+            ) : (
+              <p className="mt-4 text-sm font-semibold text-ink/60 dark:text-white/60">
+                {t.loginToComment}{" "}
+                <Link
+                  href={`/login?next=${encodeURIComponent(returnPath)}`}
+                  className="font-extrabold text-ice-deep hover:underline dark:text-ice-bright"
+                >
+                  {t.loginToRead}
+                </Link>
+              </p>
+            )}
+          </div>
+        </div>
+      )}
     </article>
   );
 }

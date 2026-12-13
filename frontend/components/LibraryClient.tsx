@@ -8,6 +8,7 @@
 import Link from "next/link";
 import { NovelCard } from "@/components/NovelQuickView";
 import { useAuth } from "@/lib/auth";
+import { formatChapterTitle } from "@/lib/formatChapter";
 import { useI18n } from "@/lib/i18n";
 import { useLibrary } from "@/lib/library";
 
@@ -94,8 +95,12 @@ export function LibraryClient() {
                   entry.lastRead ? (
                     <div className="mt-2">
                       <p className="text-[13px] font-bold text-ink/60 dark:text-white/60">
-                        {t.chapter} {entry.lastRead.chapterNumber} ·{" "}
-                        {Math.round(entry.lastRead.percent)}%
+                        {formatChapterTitle(
+                          entry.lastRead.chapterLabel,
+                          entry.lastRead.chapterNumber,
+                          entry.lastRead.chapterTitle,
+                        )}{" "}
+                        · {Math.round(entry.lastRead.percent)}%
                       </p>
                       <Link
                         href={`/novel/${entry.novel.slug}/chapter/${entry.lastRead.chapterNumber}`}

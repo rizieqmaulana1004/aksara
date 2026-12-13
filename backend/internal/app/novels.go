@@ -35,19 +35,28 @@ type authorRef struct {
 }
 
 type novel struct {
-	ID                       string     `json:"id"`
-	Slug                     string     `json:"slug"`
-	Title                    string     `json:"title"`
-	Author                   authorRef  `json:"author"`
-	Genre                    string     `json:"genre"`
-	Language                 string     `json:"language"`
-	Country                  string     `json:"country"`
-	Tags                     []novelTag `json:"tags"`
-	Synopsis                 string     `json:"synopsis"`
-	CoverURL                 *string    `json:"cover_url"`
-	Status                   string     `json:"status"`
-	ReadsCount               int64      `json:"reads_count"`
-	RatingAvg                float64    `json:"rating_avg"`
+	ID         string     `json:"id"`
+	Slug       string     `json:"slug"`
+	Title      string     `json:"title"`
+	Author     authorRef  `json:"author"`
+	Genre      string     `json:"genre"`
+	Language   string     `json:"language"`
+	Country    string     `json:"country"`
+	Tags       []novelTag `json:"tags"`
+	Synopsis   string     `json:"synopsis"`
+	CoverURL   *string    `json:"cover_url"`
+	Status     string     `json:"status"`
+	ReadsCount int64      `json:"reads_count"`
+	RatingAvg  float64    `json:"rating_avg"`
+	// Likes + rating (000013): likes_count is base_likes
+	// (legacy/imported) + real novel_likes rows; like_rating is
+	// likes/reads*5 (5-point scale, cap 5) and rating_percent the
+	// same ratio as a percentage (cap 100), both null when reads = 0;
+	// liked_by_me is false for anonymous requests.
+	LikesCount               int64      `json:"likes_count"`
+	LikedByMe                bool       `json:"liked_by_me"`
+	RatingPercent            *float64   `json:"rating_percent"`
+	LikeRating               *float64   `json:"like_rating"`
 	TotalChapters            int64      `json:"total_chapters"`
 	LatestChapterNumber      *int       `json:"latest_chapter_number"`
 	LatestChapterTitle       *string    `json:"latest_chapter_title"`
@@ -56,9 +65,16 @@ type novel struct {
 	UpdatedAt                time.Time  `json:"updated_at"`
 }
 
+// likesCountExpr is a novel's total likes: base_likes (legacy/imported,
+// migration 000013) plus real novel_likes rows. Assumes alias n = novels.
+const likesCountExpr = `(n.base_likes + (SELECT COUNT(*) FROM novel_likes nl
+                                          WHERE nl.novel_id = n.id))`
+
 // novelSelect is the shared projection. The latest chapter is the highest
 // PUBLISHED chapter number (lateral join), with its real title — not a
 // hardcoded "Bab 3" and not merely the most recently touched row.
+// $1 is always the viewer user id (uuid) or NULL when anonymous, used
+// only for liked_by_me; every caller must pass it as the first arg.
 const novelSelect = `
 SELECT n.id::text, n.slug, n.title, u.id::text, u.display_name,
        n.genre, n.language, n.country,
@@ -70,6 +86,9 @@ SELECT n.id::text, n.slug, n.title, u.id::text, u.display_name,
                  WHERE nt.novel_id = n.id), '[]'::jsonb),
        n.synopsis, n.cover_url, n.status,
        n.reads_count, n.rating_avg::float8, n.created_at, n.updated_at,
+       ` + likesCountExpr + `::bigint AS likes_count,
+       EXISTS (SELECT 1 FROM novel_likes nl
+                WHERE nl.novel_id = n.id AND nl.user_id = $1::uuid) AS liked_by_me,
        (SELECT COUNT(*) FROM chapters c
          WHERE c.novel_id = n.id AND c.is_published) AS total_chapters,
        lc.number, lc.title, lc.published_at
@@ -81,6 +100,31 @@ SELECT n.id::text, n.slug, n.title, u.id::text, u.display_name,
          ORDER BY number DESC LIMIT 1
        ) lc ON true`
 
+// wilsonRatingOrder ranks sort=rating by the Wilson score lower bound
+// (z = 1.96, ~95% confidence) of the likes/reads proportion, so a
+// novel with 9,000/10,000 likes outranks one with 1/1 (100% but no
+// evidence). p is capped at 1 (likes can exceed reads); reads = 0
+// sorts last (-1). The output alias likes_count cannot be referenced
+// inside an ORDER BY expression, so the count expression is inlined.
+const wilsonP = `LEAST(` + likesCountExpr + `::float8 / n.reads_count, 1.0)`
+const wilsonRatingOrder = `(CASE WHEN n.reads_count = 0 THEN -1 ELSE
+	(` + wilsonP + ` + 1.96*1.96/(2*n.reads_count)
+	 - 1.96*sqrt((` + wilsonP + ` * (1 - ` + wilsonP + `)
+	              + 1.96*1.96/(4*n.reads_count)) / n.reads_count))
+	/ (1 + 1.96*1.96/n.reads_count)
+END) DESC, n.reads_count DESC, n.updated_at DESC`
+
+// viewerArg is the $1 for novelSelect: the authenticated user's id, or
+// nil (SQL NULL => liked_by_me false) for anonymous requests. Public
+// list/detail routes run optionalAuth so a token, when present,
+// attributes liked_by_me without requiring login.
+func viewerArg(r *http.Request) any {
+	if u, ok := userFromContext(r.Context()); ok {
+		return u.ID
+	}
+	return nil
+}
+
 func scanNovel(row pgx.Row) (novel, error) {
 	var n novel
 	var tagsJSON []byte
@@ -88,11 +132,14 @@ func scanNovel(row pgx.Row) (novel, error) {
 		&n.Genre, &n.Language, &n.Country, &tagsJSON,
 		&n.Synopsis, &n.CoverURL, &n.Status,
 		&n.ReadsCount, &n.RatingAvg, &n.CreatedAt, &n.UpdatedAt,
+		&n.LikesCount, &n.LikedByMe,
 		&n.TotalChapters, &n.LatestChapterNumber, &n.LatestChapterTitle,
 		&n.LatestChapterPublishedAt)
 	if err != nil {
 		return n, err
 	}
+	n.RatingPercent = ratingPercent(n.LikesCount, n.ReadsCount)
+	n.LikeRating = likeRating(n.LikesCount, n.ReadsCount)
 	n.Tags = []novelTag{}
 	if len(tagsJSON) > 0 {
 		if err := json.Unmarshal(tagsJSON, &n.Tags); err != nil {
@@ -150,7 +197,9 @@ func (s *server) listNovels(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var where []string
-	var args []any
+	// $1 is the viewer for liked_by_me (see novelSelect); filters
+	// number from $2 via add() below.
+	args := []any{viewerArg(r)}
 	add := func(cond string, val any) {
 		args = append(args, val)
 		where = append(where, fmt.Sprintf(cond, len(args)))
@@ -188,7 +237,7 @@ func (s *server) listNovels(w http.ResponseWriter, r *http.Request) {
 	case "updated", "latest":
 		order = "n.updated_at DESC, n.reads_count DESC"
 	case "rating":
-		order = "n.rating_avg DESC, n.reads_count DESC, n.updated_at DESC"
+		order = wilsonRatingOrder
 	}
 	query := novelSelect
 	if len(where) > 0 {
@@ -220,7 +269,10 @@ func (s *server) listNovels(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) novelBySlug(r *http.Request, slug string) (novel, error) {
-	return scanNovel(s.pool.QueryRow(r.Context(), novelSelect+" WHERE n.slug = $1", slug))
+	// $1 viewer (liked_by_me), $2 slug. Authenticated callers (studio,
+	// library, create/patch responses) get their own liked_by_me.
+	return scanNovel(s.pool.QueryRow(r.Context(),
+		novelSelect+" WHERE n.slug = $2", viewerArg(r), slug))
 }
 
 func (s *server) getNovel(w http.ResponseWriter, r *http.Request) {
@@ -246,15 +298,26 @@ type chapterMeta struct {
 	IsPublished     bool       `json:"is_published"`
 	PublishedAt     *time.Time `json:"published_at"`
 	WordCount       int        `json:"word_count"`
+	// Chapter editor fields (000012): author's note shown with the
+	// chapter, the writing word target, and the optional scheduled
+	// publish time (RFC3339 or null).
+	AuthorNote  string     `json:"author_note"`
+	WordTarget  int        `json:"word_target"`
+	ScheduledAt *time.Time `json:"scheduled_at"`
+	// Free-choice label rendered before the number ("Bab", "Episode",
+	// "Prolog", ...); title stores only the title part.
+	ChapterLabel string `json:"chapter_label"`
 }
 
 const chapterMetaCols = `id::text, novel_id::text, number, title, is_locked,
-	unlock_cost_coins, is_published, published_at, word_count`
+	unlock_cost_coins, is_published, published_at, word_count,
+	author_note, word_target, scheduled_at, chapter_label`
 
 func scanChapterMeta(row pgx.Row) (chapterMeta, error) {
 	var c chapterMeta
 	err := row.Scan(&c.ID, &c.NovelID, &c.Number, &c.Title, &c.IsLocked,
-		&c.UnlockCostCoins, &c.IsPublished, &c.PublishedAt, &c.WordCount)
+		&c.UnlockCostCoins, &c.IsPublished, &c.PublishedAt, &c.WordCount,
+		&c.AuthorNote, &c.WordTarget, &c.ScheduledAt, &c.ChapterLabel)
 	return c, err
 }
 
@@ -310,7 +373,8 @@ func (s *server) getChapterContent(w http.ResponseWriter, r *http.Request) {
 	}
 	var (
 		novelTitle, novelLanguage, authorID string
-		chapterID, title, body              string
+		chapterID, title, body, authorNote  string
+		chapterLabel                        string
 		isLocked                            bool
 		unlockCost, wordCount               int
 		publishedAt                         *time.Time
@@ -320,6 +384,7 @@ func (s *server) getChapterContent(w http.ResponseWriter, r *http.Request) {
 		`SELECT n.title, n.language, n.author_id::text,
 		        c.id::text, c.title, c.body, c.is_locked,
 		        c.unlock_cost_coins, c.word_count, c.published_at,
+		        c.author_note, c.chapter_label,
 		        EXISTS (SELECT 1 FROM chapter_unlocks cu
 		                 WHERE cu.user_id = $3 AND cu.chapter_id = c.id)
 		   FROM novels n
@@ -327,7 +392,7 @@ func (s *server) getChapterContent(w http.ResponseWriter, r *http.Request) {
 		  WHERE n.slug = $1 AND c.number = $2 AND c.is_published`,
 		slug, number, u.ID).
 		Scan(&novelTitle, &novelLanguage, &authorID, &chapterID, &title, &body,
-			&isLocked, &unlockCost, &wordCount, &publishedAt, &entitled)
+			&isLocked, &unlockCost, &wordCount, &publishedAt, &authorNote, &chapterLabel, &entitled)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "chapter_not_found")
 		return
@@ -344,7 +409,7 @@ func (s *server) getChapterContent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if wordCount <= 0 {
-		wordCount = len(strings.Fields(body))
+		wordCount = countChapterWords(body)
 	}
 	chunks := chunkBody(body)
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -355,6 +420,7 @@ func (s *server) getChapterContent(w http.ResponseWriter, r *http.Request) {
 			"id": chapterID, "number": number, "title": title,
 			"is_locked": isLocked, "unlock_cost_coins": unlockCost,
 			"word_count": wordCount, "published_at": publishedAt,
+			"author_note": authorNote, "chapter_label": chapterLabel,
 		},
 		"chunks":      chunks,
 		"chunk_count": len(chunks),
@@ -486,6 +552,8 @@ func (s *server) createNovel(w http.ResponseWriter, r *http.Request) {
 		cover := strings.TrimSpace(*body.CoverURL)
 		if cover == "" {
 			body.CoverURL = nil
+		} else if validCoverURL(cover) {
+			body.CoverURL = &cover
 		} else {
 			parsed, err := url.Parse(cover)
 			if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") ||
@@ -549,16 +617,22 @@ func (s *server) createNovel(w http.ResponseWriter, r *http.Request) {
 }
 
 type createChapterBody struct {
-	Number      int    `json:"number"`
-	Title       string `json:"title"`
-	Body        string `json:"body"`
-	IsLocked    bool   `json:"is_locked"`
-	IsPublished bool   `json:"is_published"`
+	Number      int        `json:"number"`
+	Title       string     `json:"title"`
+	Body        string     `json:"body"`
+	IsLocked    bool       `json:"is_locked"`
+	IsPublished bool       `json:"is_published"`
+	AuthorNote  string     `json:"author_note"`
+	WordTarget  int        `json:"word_target"`
+	ScheduledAt *time.Time `json:"scheduled_at"`
+	// Optional; defaults to "Bab" when omitted/empty.
+	ChapterLabel string `json:"chapter_label"`
 }
 
 // createChapter adds a chapter to the author's own novel (admins may add
 // to any). is_published defaults to false (draft); unlock price is the
-// server default (10 coins), never client-supplied.
+// server default (10 coins), never client-supplied. The body is
+// markdown-ish plain text: raw HTML is stripped server-side.
 func (s *server) createChapter(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	slug := chi.URLParam(r, "slug")
@@ -566,10 +640,20 @@ func (s *server) createChapter(w http.ResponseWriter, r *http.Request) {
 	if !decodeStrict(w, r, &body, 512*1024, false) {
 		return
 	}
-	body.Title = strings.TrimSpace(body.Title)
-	if body.Number < 1 || body.Number > 100000 ||
+	// Store only the title part; the UI adds the "{label} N -" prefix.
+	body.Title = stripChapterTitlePrefix(body.Title)
+	body.Body = sanitizeChapterBody(body.Body)
+	body.AuthorNote = strings.TrimSpace(body.AuthorNote)
+	if strings.TrimSpace(body.ChapterLabel) == "" {
+		body.ChapterLabel = "Bab"
+	}
+	label, labelOK := normalizeChapterLabel(body.ChapterLabel)
+	body.ChapterLabel = label
+	if body.Number < 1 || body.Number > 100000 || !labelOK ||
 		utf8.RuneCountInString(body.Title) < 1 || utf8.RuneCountInString(body.Title) > 200 ||
-		strings.TrimSpace(body.Body) == "" || utf8.RuneCountInString(body.Body) > 200000 {
+		body.Body == "" || utf8.RuneCountInString(body.Body) > 200000 ||
+		utf8.RuneCountInString(body.AuthorNote) > 2000 ||
+		body.WordTarget < 0 || body.WordTarget > 100000 {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
@@ -595,11 +679,12 @@ func (s *server) createChapter(w http.ResponseWriter, r *http.Request) {
 		publishedAt = &now
 	}
 	chapter, err := scanChapterMeta(s.pool.QueryRow(r.Context(),
-		`INSERT INTO chapters (novel_id, number, title, body, is_locked, is_published, published_at, word_count)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		`INSERT INTO chapters (novel_id, number, title, body, is_locked, is_published, published_at, word_count, author_note, word_target, scheduled_at, chapter_label)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 		 RETURNING `+chapterMetaCols,
 		novelID, body.Number, body.Title, body.Body, body.IsLocked,
-		body.IsPublished, publishedAt, len(strings.Fields(body.Body))))
+		body.IsPublished, publishedAt, countChapterWords(body.Body),
+		body.AuthorNote, body.WordTarget, body.ScheduledAt, body.ChapterLabel))
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {

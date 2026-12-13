@@ -276,7 +276,8 @@ func (s *server) myAuthorChapter(w http.ResponseWriter, r *http.Request) {
 		  WHERE novel_id = $1 AND number = $2`, novelID, number).
 		Scan(&ch.ID, &ch.NovelID, &ch.Number, &ch.Title, &ch.IsLocked,
 			&ch.UnlockCostCoins, &ch.IsPublished, &ch.PublishedAt,
-			&ch.WordCount, &ch.Body)
+			&ch.WordCount, &ch.AuthorNote, &ch.WordTarget, &ch.ScheduledAt,
+			&ch.ChapterLabel, &ch.Body)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "chapter_not_found")
 		return

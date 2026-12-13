@@ -1,9 +1,16 @@
 "use client";
 
 import Link from "next/link";
+import {
+  HeartIcon,
+  LikeButton,
+  formatLikeRating,
+  formatRatingPercent,
+} from "@/components/LikeButton";
 import { LibraryToggleButton } from "@/components/LibraryToggleButton";
 import { NovelCover } from "@/components/NovelCover";
 import type { NovelDetail } from "@/lib/api";
+import { formatChapterTitle } from "@/lib/formatChapter";
 import { formatCount, genreLabel, relativeTime, useI18n, type Dict } from "@/lib/i18n";
 import { FACET_ORDER, tagLabel } from "@/lib/tags";
 
@@ -106,15 +113,24 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
             <dl className="mt-6 flex flex-wrap gap-x-8 gap-y-3">
               <div>
                 <dt className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-ink/55 dark:text-white/55">
-                  ★
+                  {t.mpRating}
                 </dt>
-                <dd className="font-display text-2xl font-extrabold text-ice-deep dark:text-ice-bright">
-                  {novel.ratingAvg.toFixed(1)}
+                <dd className="flex items-center gap-1.5 font-display text-2xl font-extrabold text-ice-deep dark:text-ice-bright">
+                  <HeartIcon filled className="h-5 w-5 text-rose-500" />
+                  {formatLikeRating(novel) ?? "—"}
                 </dd>
               </div>
               <div>
                 <dt className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-ink/55 dark:text-white/55">
-                  {t.reads}
+                  {t.likesLabel}
+                </dt>
+                <dd className="font-display text-2xl font-extrabold">
+                  {formatCount(novel.likesCount, lang)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-ink/55 dark:text-white/55">
+                  {t.readersLabel}
                 </dt>
                 <dd className="font-display text-2xl font-extrabold">
                   {formatCount(novel.readsCount, lang)}
@@ -129,10 +145,14 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
               {novel.latestChapterNumber !== null && (
                 <div>
                   <dt className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-ink/55 dark:text-white/55">
-                    {t.chapter} {novel.latestChapterNumber}
+                    {t.studioLatestChapter}
                   </dt>
                   <dd className="max-w-[14rem] truncate pt-1 font-semibold text-ink/90 dark:text-white/90">
-                    {novel.latestChapterTitle ?? ""}
+                    {formatChapterTitle(
+                      novel.latestChapterLabel,
+                      novel.latestChapterNumber,
+                      novel.latestChapterTitle,
+                    )}
                     <span className="block text-xs font-semibold text-ink/60 dark:text-white/60">
                       {relativeTime(novel.latestChapterPublishedAt ?? novel.updatedAt, lang)}
                     </span>
@@ -140,6 +160,16 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                 </div>
               )}
             </dl>
+
+            {novel.ratingPercent !== null && formatLikeRating(novel) !== null && (
+              <p className="mt-3 text-sm font-semibold text-ink/60 dark:text-white/60">
+                {t.ratingFormula
+                  .replace("{likes}", formatCount(novel.likesCount, lang))
+                  .replace("{readers}", formatCount(novel.readsCount, lang))
+                  .replace("{percent}", formatRatingPercent(novel.ratingPercent))
+                  .replace("{rating}", formatLikeRating(novel) ?? "")}
+              </p>
+            )}
 
             <div className="mt-7 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-start">
               {chapters.length > 0 && (
@@ -151,6 +181,11 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                 </Link>
               )}
               <LibraryToggleButton novel={novel} className="w-full sm:w-auto" />
+              <LikeButton
+                slug={novel.slug}
+                initialLikes={novel.likesCount}
+                initialLiked={novel.likedByMe}
+              />
             </div>
           </div>
         </div>
@@ -230,13 +265,13 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-display text-[17px] font-bold text-navy dark:text-white transition group-hover:text-ice-deep dark:group-hover:text-ice-bright">
-                      {chapter.title}
+                      {formatChapterTitle(chapter.chapterLabel, chapter.number, chapter.title)}
                     </span>
-                    <span className="block text-xs font-semibold text-ink/50 dark:text-white/50">
-                      {t.chapter} {chapter.number}
-                      {chapter.wordCount > 0 &&
-                        ` · ${formatCount(chapter.wordCount, lang)} ${t.words}`}
-                    </span>
+                    {chapter.wordCount > 0 && (
+                      <span className="block text-xs font-semibold text-ink/50 dark:text-white/50">
+                        {formatCount(chapter.wordCount, lang)} {t.words}
+                      </span>
+                    )}
                   </span>
                   {chapter.isLocked ? (
                     <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-ice-soft px-3 py-1 text-xs font-extrabold text-ice-deep shadow-card ring-1 ring-ice/40 dark:bg-graphite-raised dark:text-ice-bright dark:ring-ice/30">

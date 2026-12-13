@@ -8,6 +8,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ApiError, fetchTags } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { HeartIcon, formatLikeRating } from "@/components/LikeButton";
+import { formatChapterTitle } from "@/lib/formatChapter";
 import { formatCount, useI18n } from "@/lib/i18n";
 import {
   createChapter,
@@ -17,11 +19,14 @@ import {
   fetchStudioChapters,
   patchChapter,
   patchNovel,
+  removeNovelCover,
+  uploadNovelCover,
   type StudioChapterMeta,
   type StudioNovel,
 } from "@/lib/studio";
 import type { TagFacet } from "@/lib/tags";
 import { CoverJobForm } from "./CoverJobForm";
+import { CoverUpload } from "./CoverUpload";
 import { ErrorBox, LoginPrompt, StatusBadge, SuccessBox } from "./MarketplaceUi";
 import {
   ChapterEditorForm,
@@ -54,6 +59,7 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
   const [editing, setEditing] = useState<ChapterFormValue | null>(null);
   const [editingNumber, setEditingNumber] = useState<number | null>(null);
   const [showNewChapter, setShowNewChapter] = useState(false);
+  const [showCoverJob, setShowCoverJob] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
   const load = useCallback(async () => {
@@ -253,8 +259,9 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <NovelStatusBadge status={novel.status} />
           <span className="text-sm font-semibold text-ink/60 dark:text-white/60">
-            {formatCount(novel.readsCount, lang)} {t.reads} · ★{" "}
-            {novel.ratingAvg > 0 ? novel.ratingAvg.toFixed(1) : "—"} ·{" "}
+            {formatCount(novel.readsCount, lang)} {t.reads} ·{" "}
+            <HeartIcon filled className="inline h-4 w-4 align-[-2px] text-rose-500" />{" "}
+            {formatLikeRating(novel) ?? "—"} ·{" "}
             {formatCount(novel.earningsCoins, lang)} {t.coins} {t.studioEarnings.toLowerCase()}
           </span>
         </div>
@@ -282,23 +289,61 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
       )}
 
       {novel && (
-        <StudioSection title={t.illPostJob} subtitle={t.illPostJobHint}>
-          <CoverJobForm novelSlug={novel.slug} />
+        <StudioSection title={t.studioCoverUpload}>
+          <CoverUpload
+            currentUrl={novel.coverUrl}
+            onUpload={async (file) => {
+              const url = await uploadNovelCover(novel.slug, file);
+              setNovel((prev) => (prev ? { ...prev, coverUrl: url } : prev));
+              setNotice(t.studioSaved);
+              return url;
+            }}
+            onRemove={
+              novel.coverUrl
+                ? async () => {
+                    await removeNovelCover(novel.slug);
+                    setNovel((prev) =>
+                      prev ? { ...prev, coverUrl: null } : prev,
+                    );
+                  }
+                : undefined
+            }
+            onNoCover={() => setShowCoverJob((v) => !v)}
+          />
+          {showCoverJob && (
+            <div className="mt-6 border-t border-ice-deep/10 pt-6 dark:border-white/10">
+              <h3 className="mb-1 font-display text-lg font-bold text-navy dark:text-white">
+                {t.illPostJob}
+              </h3>
+              <p className="mb-4 text-sm text-ink/65 dark:text-white/65">
+                {t.illPostJobHint}
+              </p>
+              <CoverJobForm novelSlug={novel.slug} />
+            </div>
+          )}
         </StudioSection>
       )}
 
       <StudioSection
         title={t.studioChaptersTitle}
         actions={
-          !showNewChapter && editing === null ? (
-            <button
-              type="button"
-              onClick={() => setShowNewChapter(true)}
+          <span className="flex flex-wrap gap-2">
+            <Link
+              href={`/studio/write/${encodeURIComponent(slug)}/new`}
               className={primaryButtonClass}
             >
-              {t.studioNewChapter}
-            </button>
-          ) : undefined
+              {t.wrOpenEditor} — {t.wrAddChapter}
+            </Link>
+            {!showNewChapter && editing === null && (
+              <button
+                type="button"
+                onClick={() => setShowNewChapter(true)}
+                className={secondaryButtonClass}
+              >
+                {t.studioNewChapter}
+              </button>
+            )}
+          </span>
         }
       >
         {chapters === null ? (
@@ -317,7 +362,7 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-bold text-navy dark:text-white">
-                    {chapter.title}
+                    {formatChapterTitle(chapter.chapterLabel, chapter.number, chapter.title)}
                   </span>
                   <span className="block text-[13px] font-medium text-ink/55 dark:text-white/55">
                     {formatCount(chapter.wordCount, lang)} {t.words}
@@ -336,6 +381,12 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
                   />
                 </span>
                 <span className="flex gap-2">
+                  <Link
+                    href={`/studio/write/${encodeURIComponent(slug)}/${chapter.number}`}
+                    className="inline-flex min-h-[44px] items-center rounded-full bg-ice px-4 text-sm font-extrabold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98]"
+                  >
+                    {t.wrOpenEditor}
+                  </Link>
                   <button
                     type="button"
                     onClick={() => void onEditChapter(chapter)}

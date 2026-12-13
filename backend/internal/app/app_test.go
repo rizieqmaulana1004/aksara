@@ -86,10 +86,16 @@ func setup(t *testing.T) {
 			return
 		}
 		testPool = pool
+		uploadDir, err := os.MkdirTemp("", "novelovia-test-uploads")
+		if err != nil {
+			testSkip = fmt.Sprintf("upload temp dir: %v", err)
+			return
+		}
 		testServer = httptest.NewServer(app.New(pool, sqlDB, config.Config{
 			JWTSecret:         "test-only-jwt-secret-at-least-32-chars",
 			CORSOrigins:       []string{"http://localhost:3000"},
 			RateLimitDisabled: true,
+			UploadDir:         uploadDir,
 		}))
 	})
 	if testSkip != "" {

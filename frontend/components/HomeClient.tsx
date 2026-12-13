@@ -13,7 +13,7 @@ import { NovelCard, useQuickView } from "@/components/NovelQuickView";
 import { Reveal } from "@/components/Reveal";
 import type { PromoSlide } from "@/lib/heroSlides";
 import { genreLabel, useI18n } from "@/lib/i18n";
-import { GENRES, type HomeFeed, type Novel } from "@/lib/mock";
+import { GENRES, likeRatingOf, type HomeFeed, type Novel } from "@/lib/mock";
 import type { TagFacet } from "@/lib/tags";
 
 interface HomeClientProps {
@@ -152,16 +152,17 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
   // Homepage sections derived from the unfiltered catalog, 10 each
   // (2 tidy rows of 5 on desktop). Catalog arrives popularity-sorted.
   const popularPicks = catalog.slice(0, 10);
+  const ratingOf = (n: Novel) => likeRatingOf(n) ?? n.ratingAvg;
   const editorPicks = [...catalog]
-    .filter((n) => n.ratingAvg >= 4.8)
+    .filter((n) => ratingOf(n) >= 4.8)
     .sort((a, b) => b.readsCount - a.readsCount)
     .slice(0, 10);
   const completedPicks = catalog
     .filter((n) => n.status === "completed")
-    .sort((a, b) => b.ratingAvg - a.ratingAvg || b.readsCount - a.readsCount)
+    .sort((a, b) => ratingOf(b) - ratingOf(a) || b.readsCount - a.readsCount)
     .slice(0, 10);
   const topRated = [...catalog]
-    .sort((a, b) => b.ratingAvg - a.ratingAvg || b.readsCount - a.readsCount)
+    .sort((a, b) => ratingOf(b) - ratingOf(a) || b.readsCount - a.readsCount)
     .slice(0, 10);
   const recentlyUpdatedPicks = [...catalog]
     .sort(

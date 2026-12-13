@@ -50,6 +50,11 @@ services:
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in deploy/.env}
       CORS_ALLOWED_ORIGINS: https://${DOMAIN:?set DOMAIN in deploy/.env},https://www.${DOMAIN:?set DOMAIN in deploy/.env}
       AUTO_MIGRATE: "true"
+      UPLOAD_DIR: /data/uploads
+    volumes:
+      # Uploaded novel covers survive redeploys (disk storage for now;
+      # object storage/R2 later).
+      - uploads-data:/data/uploads
     depends_on:
       postgres:
         condition: service_healthy
@@ -90,3 +95,4 @@ volumes:
   caddy-config:
   postgres-data:
   redis-data:
+  uploads-data:

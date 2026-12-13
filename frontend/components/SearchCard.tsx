@@ -10,6 +10,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { HeartIcon, formatLikeRating } from "@/components/LikeButton";
 import { NovelCover } from "@/components/NovelCover";
 import {
   fetchPopularSearches,
@@ -323,12 +324,10 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                             {novel.author.displayName} · {genreLabel(t, novel.genre)}
                           </span>
                         </span>
-                        {novel.ratingAvg > 0 && (
+                        {formatLikeRating(novel) !== null && (
                           <span className="flex shrink-0 items-center gap-1 text-[13px] font-bold text-ink/70 dark:text-white/70">
-                            <span className="text-amber-500">
-                              <Icon path={ICON.star} className="h-3.5 w-3.5" />
-                            </span>
-                            {novel.ratingAvg.toFixed(1)}
+                            <HeartIcon filled className="h-3.5 w-3.5 text-rose-500" />
+                            {formatLikeRating(novel)}
                           </span>
                         )}
                       </button>
@@ -450,12 +449,10 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                               {novel.author.displayName} · {genreLabel(t, novel.genre)}
                             </span>
                           </span>
-                          {novel.ratingAvg > 0 && (
+                          {formatLikeRating(novel) !== null && (
                             <span className="flex shrink-0 items-center gap-1 text-[13px] font-bold text-ink/70 dark:text-white/70">
-                              <span className="text-amber-500">
-                                <Icon path={ICON.star} className="h-3.5 w-3.5" />
-                              </span>
-                              {novel.ratingAvg.toFixed(1)}
+                              <HeartIcon filled className="h-3.5 w-3.5 text-rose-500" />
+                              {formatLikeRating(novel)}
                             </span>
                           )}
                         </button>

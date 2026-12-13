@@ -15,6 +15,7 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from "react";
+import { HeartIcon, formatLikeRating } from "@/components/LikeButton";
 import { NovelCover } from "@/components/NovelCover";
 import { formatCount, genreLabel, useI18n } from "@/lib/i18n";
 import type { PromoSlide } from "@/lib/heroSlides";
@@ -70,7 +71,12 @@ function NovelSlide({ novel }: { novel: Novel }) {
           <span>
             {t.by} <span className="text-ink dark:text-white">{novel.author.displayName}</span>
           </span>
-          <span className="text-ice-deep dark:text-ice-bright">★ {novel.ratingAvg.toFixed(1)}</span>
+          {formatLikeRating(novel) !== null && (
+            <span className="flex items-center gap-1 text-ice-deep dark:text-ice-bright">
+              <HeartIcon filled className="h-4 w-4 text-rose-500" />
+              {formatLikeRating(novel)}
+            </span>
+          )}
           <span>
             {formatCount(novel.readsCount, lang)} {t.reads}
           </span>

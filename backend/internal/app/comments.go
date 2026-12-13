@@ -1,0 +1,242 @@
+package app
+
+// Chapter + paragraph comments (Maulana, 2026-12-13).
+//
+// A comment is either chapter-level (paragraph_index NULL) or anchored
+// to one rendered paragraph (paragraph_index = 0-based index into
+// chunkBody's split of the chapter body — the exact order the reader
+// renders, so frontend and backend always agree on which paragraph a
+// comment belongs to).
+//
+// Access rule mirrors getChapterContent: comments are only visible /
+// postable by users who may read the chapter (free chapter, unlocked,
+// the novel's author, or staff). A locked chapter returns 403 with no
+// comment data, so comments can never leak locked content.
+
+import (
+	"errors"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
+)
+
+type commentJSON struct {
+	ID             string    `json:"id"`
+	ChapterID      string    `json:"chapter_id"`
+	ParagraphIndex *int      `json:"paragraph_index"`
+	Body           string    `json:"body"`
+	Author         userRef   `json:"author"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
+}
+
+type userRef struct {
+	ID          string `json:"id"`
+	DisplayName string `json:"display_name"`
+}
+
+const commentCols = `c.id::text, c.chapter_id::text, c.paragraph_index,
+	c.body, c.user_id::text, u.display_name, c.created_at, c.updated_at`
+
+func scanComment(row pgx.Row) (commentJSON, error) {
+	var c commentJSON
+	var para *int
+	err := row.Scan(&c.ID, &c.ChapterID, &para, &c.Body,
+		&c.Author.ID, &c.Author.DisplayName, &c.CreatedAt, &c.UpdatedAt)
+	c.ParagraphIndex = para
+	return c, err
+}
+
+// chapterForComments resolves a chapter id and enforces read access.
+// It returns the chapter body (for paragraph-count validation) and
+// false after writing the error response when access is denied:
+// 404 unknown/unpublished chapter, 403 locked and not entitled.
+func (s *server) chapterForComments(w http.ResponseWriter, r *http.Request, u user) (chapterID, body string, ok bool) {
+	chapterID = chi.URLParam(r, "id")
+	var authorID string
+	var isLocked, entitled bool
+	err := s.pool.QueryRow(r.Context(),
+		`SELECT c.body, c.is_locked, n.author_id::text,
+		        EXISTS (SELECT 1 FROM chapter_unlocks cu
+		                 WHERE cu.user_id = $2 AND cu.chapter_id = c.id)
+		   FROM chapters c
+		   JOIN novels n ON n.id = c.novel_id
+		  WHERE c.id = $1 AND c.is_published`,
+		chapterID, u.ID).Scan(&body, &isLocked, &authorID, &entitled)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "chapter_not_found")
+		return "", "", false
+	}
+	if err != nil {
+		// Malformed UUID etc.: treat as not found, leak nothing.
+		writeError(w, http.StatusNotFound, "chapter_not_found")
+		return "", "", false
+	}
+	if isLocked && !entitled && authorID != u.ID && !isAdmin(u) {
+		writeError(w, http.StatusForbidden, "chapter_locked")
+		return "", "", false
+	}
+	return chapterID, body, true
+}
+
+// listComments: GET /chapters/{id}/comments
+//   - no query: chapter-level comments + paragraph_counts map
+//     ({"0": 3, "5": 1}) so the reader can badge paragraph icons.
+//   - ?paragraph=N: comments anchored to paragraph N.
+func (s *server) listComments(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	chapterID, _, ok := s.chapterForComments(w, r, u)
+	if !ok {
+		return
+	}
+
+	paraParam := r.URL.Query().Get("paragraph")
+	if paraParam != "" {
+		para, err := strconv.Atoi(paraParam)
+		if err != nil || para < 0 {
+			writeError(w, http.StatusBadRequest, "invalid_paragraph")
+			return
+		}
+		comments, err := s.queryComments(r, chapterID, &para)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"comments": comments, "paragraph_index": para,
+		})
+		return
+	}
+
+	comments, err := s.queryComments(r, chapterID, nil)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	counts := map[string]int{}
+	rows, err := s.pool.Query(r.Context(),
+		`SELECT paragraph_index, count(*) FROM comments
+		  WHERE chapter_id = $1 AND paragraph_index IS NOT NULL
+		  GROUP BY paragraph_index`, chapterID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var idx, n int
+		if err := rows.Scan(&idx, &n); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		counts[strconv.Itoa(idx)] = n
+	}
+	if err := rows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"comments": comments, "paragraph_counts": counts,
+	})
+}
+
+func (s *server) queryComments(r *http.Request, chapterID string, para *int) ([]commentJSON, error) {
+	rows, err := s.pool.Query(r.Context(),
+		`SELECT `+commentCols+`
+		   FROM comments c
+		   JOIN users u ON u.id = c.user_id
+		  WHERE c.chapter_id = $1
+		    AND c.paragraph_index IS NOT DISTINCT FROM $2
+		  ORDER BY c.created_at ASC, c.id ASC
+		  LIMIT 500`, chapterID, para)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	comments := []commentJSON{}
+	for rows.Next() {
+		c, err := scanComment(rows)
+		if err != nil {
+			return nil, err
+		}
+		comments = append(comments, c)
+	}
+	return comments, rows.Err()
+}
+
+type createCommentBody struct {
+	Body           string `json:"body"`
+	ParagraphIndex *int   `json:"paragraph_index"`
+}
+
+// createComment: POST /chapters/{id}/comments (auth).
+func (s *server) createComment(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	chapterID, chapterBody, ok := s.chapterForComments(w, r, u)
+	if !ok {
+		return
+	}
+	var body createCommentBody
+	if !decodeStrict(w, r, &body, 8192, false) {
+		return
+	}
+	body.Body = strings.TrimSpace(body.Body)
+	if n := utf8.RuneCountInString(body.Body); n < 1 || n > 1000 {
+		writeError(w, http.StatusBadRequest, "invalid_comment")
+		return
+	}
+	if body.ParagraphIndex != nil {
+		if *body.ParagraphIndex < 0 ||
+			*body.ParagraphIndex >= len(chunkBody(chapterBody)) {
+			writeError(w, http.StatusBadRequest, "invalid_paragraph")
+			return
+		}
+	}
+	row := s.pool.QueryRow(r.Context(),
+		`INSERT INTO comments (chapter_id, user_id, paragraph_index, body)
+		 VALUES ($1, $2, $3, $4)
+		 RETURNING id::text, chapter_id::text, paragraph_index, body,
+		           user_id::text, $5, created_at, updated_at`,
+		chapterID, u.ID, body.ParagraphIndex, body.Body, u.DisplayName)
+	c, err := scanComment(row)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"comment": c})
+}
+
+// deleteComment: DELETE /chapters/{id}/comments/{commentId}
+// Only the comment's author or staff may delete.
+func (s *server) deleteComment(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	chapterID, _, ok := s.chapterForComments(w, r, u)
+	if !ok {
+		return
+	}
+	commentID := chi.URLParam(r, "commentId")
+	var ownerID string
+	err := s.pool.QueryRow(r.Context(),
+		`SELECT user_id::text FROM comments
+		  WHERE id = $1 AND chapter_id = $2`,
+		commentID, chapterID).Scan(&ownerID)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "comment_not_found")
+		return
+	}
+	if ownerID != u.ID && !isAdmin(u) {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	if _, err := s.pool.Exec(r.Context(),
+		`DELETE FROM comments WHERE id = $1`, commentID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}

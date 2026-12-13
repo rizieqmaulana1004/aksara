@@ -7,7 +7,7 @@
 // defensive enum fallbacks, errors as ApiError with {"error":"code"}.
 // No mock fallback here — studio shows honest error/empty states.
 
-import { authFetch, toRole, type User } from "./api";
+import { authFetch, resolveCoverUrl, toRole, type User } from "./api";
 import type { NovelTag } from "./tags";
 
 // ---------------------------------------------------------------------------
@@ -66,9 +66,13 @@ export interface StudioNovel {
   status: NovelStatus;
   readsCount: number;
   ratingAvg: number;
+  likesCount: number;
+  ratingPercent: number | null;
+  likeRating: number | null;
   totalChapters: number;
   latestChapterNumber: number | null;
   latestChapterTitle: string | null;
+  latestChapterLabel: string | null;
   tags: NovelTag[];
   draftChapters: number;
   publishedChapters: number;
@@ -99,12 +103,19 @@ export type PatchNovelInput = Partial<
 export interface StudioChapterMeta {
   id: string;
   number: number;
+  /** Author-chosen label ("Bab", "Episode", "Prolog", …); default "Bab". */
+  chapterLabel: string;
+  /** Title part only — display assembles "{label} {number} - {title}". */
   title: string;
   isLocked: boolean;
   unlockCostCoins: number;
   isPublished: boolean;
   publishedAt: string | null;
   wordCount: number;
+  /** Writing-editor fields (2026-12-13); absent on older API responses. */
+  authorNote: string;
+  wordTarget: number;
+  scheduledAt: string | null;
 }
 
 export interface StudioChapter extends StudioChapterMeta {
@@ -113,6 +124,7 @@ export interface StudioChapter extends StudioChapterMeta {
 
 export interface CreateChapterInput {
   number: number;
+  chapterLabel?: string;
   title: string;
   body: string;
   isLocked: boolean;
@@ -120,11 +132,18 @@ export interface CreateChapterInput {
 }
 
 export interface PatchChapterInput {
+  /** Renumber (409 on conflict with another chapter's number). */
+  number?: number;
+  chapterLabel?: string;
   title?: string;
   body?: string;
   isLocked?: boolean;
   isPublished?: boolean;
   unlockCostCoins?: number;
+  authorNote?: string;
+  wordTarget?: number;
+  /** ISO timestamp, or null to clear the schedule. */
+  scheduledAt?: string | null;
 }
 
 export interface EarningsEntry {
@@ -254,9 +273,13 @@ interface ApiStudioNovel {
   status?: string | null;
   reads_count?: number | null;
   rating_avg?: number | null;
+  likes_count?: number | null;
+  rating_percent?: number | null;
+  like_rating?: number | null;
   total_chapters?: number | null;
   latest_chapter_number?: number | null;
   latest_chapter_title?: string | null;
+  latest_chapter_label?: string | null;
   tags?: { slug: string; facet: string; label_id: string; label_en: string }[] | null;
   draft_chapters?: number | null;
   published_chapters?: number | null;
@@ -268,12 +291,16 @@ interface ApiStudioNovel {
 interface ApiChapterMeta {
   id: string;
   number: number;
+  chapter_label?: string | null;
   title: string;
   is_locked: boolean;
   unlock_cost_coins?: number | null;
   is_published: boolean;
   published_at?: string | null;
   word_count?: number | null;
+  author_note?: string | null;
+  word_target?: number | null;
+  scheduled_at?: string | null;
 }
 
 interface ApiAudiobookJob {
@@ -356,13 +383,19 @@ function toStudioNovel(api: ApiStudioNovel): StudioNovel {
     language: api.language,
     country: api.country ?? "ID",
     synopsis: api.synopsis ?? "",
-    coverUrl: api.cover_url ?? null,
+    coverUrl: resolveCoverUrl(api.cover_url),
     status: toNovelStatus(api.status),
     readsCount: api.reads_count ?? 0,
     ratingAvg: api.rating_avg ?? 0,
+    likesCount: api.likes_count ?? 0,
+    ratingPercent: api.rating_percent ?? null,
+    likeRating:
+      api.like_rating ??
+      (api.rating_percent != null ? api.rating_percent / 20 : null),
     totalChapters: api.total_chapters ?? 0,
     latestChapterNumber: api.latest_chapter_number ?? null,
     latestChapterTitle: api.latest_chapter_title ?? null,
+    latestChapterLabel: api.latest_chapter_label ?? null,
     tags: (api.tags ?? []).map((t) => ({
       slug: t.slug,
       facet: t.facet,
@@ -381,12 +414,16 @@ function toChapterMeta(api: ApiChapterMeta): StudioChapterMeta {
   return {
     id: api.id,
     number: api.number,
+    chapterLabel: api.chapter_label?.trim() || "Bab",
     title: api.title,
     isLocked: Boolean(api.is_locked),
     unlockCostCoins: api.unlock_cost_coins ?? 0,
     isPublished: Boolean(api.is_published),
     publishedAt: api.published_at ?? null,
     wordCount: api.word_count ?? 0,
+    authorNote: api.author_note ?? "",
+    wordTarget: api.word_target ?? 0,
+    scheduledAt: api.scheduled_at ?? null,
   };
 }
 
@@ -562,6 +599,36 @@ export async function patchNovel(
   return toStudioNovel(data.novel);
 }
 
+function coverFormData(file: File): FormData {
+  const form = new FormData();
+  form.append("cover", file);
+  return form;
+}
+
+/** Upload-then-attach (create flow): returns the stored cover path. */
+export async function uploadCover(file: File): Promise<string> {
+  const data = await authFetch<{ cover_url: string }>("/api/v1/author/cover-upload", {
+    method: "POST",
+    body: coverFormData(file),
+  });
+  return data.cover_url;
+}
+
+/** Upload + set as the novel's cover (manager). Returns display URL. */
+export async function uploadNovelCover(slug: string, file: File): Promise<string> {
+  const data = await authFetch<{ cover_url: string }>(
+    `/api/v1/author/novels/${encodeURIComponent(slug)}/cover`,
+    { method: "POST", body: coverFormData(file) },
+  );
+  return resolveCoverUrl(data.cover_url) ?? data.cover_url;
+}
+
+export async function removeNovelCover(slug: string): Promise<void> {
+  await authFetch(`/api/v1/author/novels/${encodeURIComponent(slug)}/cover`, {
+    method: "DELETE",
+  });
+}
+
 function chaptersPath(slug: string, number?: number): string {
   const base = `/api/v1/author/novels/${encodeURIComponent(slug)}/chapters`;
   return number === undefined ? base : `${base}/${number}`;
@@ -593,6 +660,9 @@ export async function createChapter(
     method: "POST",
     body: JSON.stringify({
       number: input.number,
+      ...(input.chapterLabel?.trim()
+        ? { chapter_label: input.chapterLabel.trim() }
+        : {}),
       title: input.title.trim(),
       body: input.body,
       is_locked: input.isLocked,
@@ -609,6 +679,10 @@ export async function patchChapter(
   input: PatchChapterInput,
 ): Promise<StudioChapterMeta> {
   const body: Record<string, unknown> = {};
+  if (input.number !== undefined) body.number = input.number;
+  if (input.chapterLabel !== undefined) {
+    body.chapter_label = input.chapterLabel.trim() || "Bab";
+  }
   if (input.title !== undefined) body.title = input.title.trim();
   if (input.body !== undefined) body.body = input.body;
   if (input.isLocked !== undefined) body.is_locked = input.isLocked;
@@ -616,6 +690,9 @@ export async function patchChapter(
   if (input.unlockCostCoins !== undefined) {
     body.unlock_cost_coins = input.unlockCostCoins;
   }
+  if (input.authorNote !== undefined) body.author_note = input.authorNote;
+  if (input.wordTarget !== undefined) body.word_target = input.wordTarget;
+  if (input.scheduledAt !== undefined) body.scheduled_at = input.scheduledAt;
   const data = await authFetch<{ chapter: ApiChapterMeta }>(
     chaptersPath(slug, number),
     { method: "PATCH", body: JSON.stringify(body) },
@@ -626,6 +703,117 @@ export async function patchChapter(
 /** Throws ApiError 409 {error:"chapter_has_unlocks"} when readers paid for it. */
 export async function deleteChapter(slug: string, number: number): Promise<void> {
   await authFetch<void>(chaptersPath(slug, number), { method: "DELETE" });
+}
+
+// ---------------------------------------------------------------------------
+// Story bible ("Dunia Cerita", writing editor 2026-12-13)
+//   GET/POST   /api/v1/author/novels/{slug}/bible        -> {entries} / 201 {entry}
+//   PATCH/DELETE /api/v1/author/novels/{slug}/bible/{id}
+// Chapter bodies reference entries with [[bible:ID|Name]] tokens.
+// ---------------------------------------------------------------------------
+
+export type BibleKind = "character" | "setting" | "lore" | "item" | "faction";
+
+export const BIBLE_KINDS: BibleKind[] = [
+  "character",
+  "setting",
+  "lore",
+  "item",
+  "faction",
+];
+
+export interface BibleEntry {
+  id: string;
+  novelId: string;
+  kind: BibleKind;
+  name: string;
+  summary: string;
+  details: string;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BibleEntryInput {
+  kind: BibleKind;
+  name: string;
+  summary: string;
+  details: string;
+}
+
+interface ApiBibleEntry {
+  id: string;
+  novel_id: string;
+  kind: string;
+  name: string;
+  summary?: string | null;
+  details?: string | null;
+  created_by?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
+function toBibleEntry(api: ApiBibleEntry): BibleEntry {
+  return {
+    id: api.id,
+    novelId: api.novel_id,
+    kind: (BIBLE_KINDS as string[]).includes(api.kind)
+      ? (api.kind as BibleKind)
+      : "lore",
+    name: api.name,
+    summary: api.summary ?? "",
+    details: api.details ?? "",
+    createdBy: api.created_by ?? "",
+    createdAt: api.created_at ?? "",
+    updatedAt: api.updated_at ?? "",
+  };
+}
+
+function biblePath(slug: string, id?: string): string {
+  const base = `/api/v1/author/novels/${encodeURIComponent(slug)}/bible`;
+  return id === undefined ? base : `${base}/${encodeURIComponent(id)}`;
+}
+
+export async function fetchBible(slug: string): Promise<BibleEntry[]> {
+  const data = await authFetch<{ entries: ApiBibleEntry[] }>(biblePath(slug));
+  return (data.entries ?? []).map(toBibleEntry);
+}
+
+export async function createBibleEntry(
+  slug: string,
+  input: BibleEntryInput,
+): Promise<BibleEntry> {
+  const data = await authFetch<{ entry: ApiBibleEntry }>(biblePath(slug), {
+    method: "POST",
+    body: JSON.stringify({
+      kind: input.kind,
+      name: input.name.trim(),
+      summary: input.summary.trim(),
+      details: input.details.trim(),
+    }),
+  });
+  return toBibleEntry(data.entry);
+}
+
+export async function patchBibleEntry(
+  slug: string,
+  id: string,
+  input: Partial<BibleEntryInput>,
+): Promise<BibleEntry> {
+  const body: Record<string, unknown> = {};
+  if (input.kind !== undefined) body.kind = input.kind;
+  if (input.name !== undefined) body.name = input.name.trim();
+  if (input.summary !== undefined) body.summary = input.summary.trim();
+  if (input.details !== undefined) body.details = input.details.trim();
+  const data = await authFetch<{ entry: ApiBibleEntry }>(biblePath(slug, id), {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+  return toBibleEntry(data.entry);
+}
+
+export async function deleteBibleEntry(slug: string, id: string): Promise<void> {
+  await authFetch<void>(biblePath(slug, id), { method: "DELETE" });
 }
 
 // ---------------------------------------------------------------------------
@@ -965,7 +1153,7 @@ function toIllustratorProfile(api: ApiIllustratorProfile): IllustratorProfile {
 }
 
 function toCoverNovelRef(api: ApiCoverNovelRef): CoverNovelRef {
-  return { ...toNovelRef(api), coverUrl: api.cover_url ?? null };
+  return { ...toNovelRef(api), coverUrl: resolveCoverUrl(api.cover_url) };
 }
 
 function toCoverJob(api: ApiCoverJob): CoverJob {

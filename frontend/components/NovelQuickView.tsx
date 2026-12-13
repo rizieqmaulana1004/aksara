@@ -18,8 +18,15 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import {
+  HeartIcon,
+  LikeButton,
+  formatLikeRating,
+  formatRatingPercent,
+} from "@/components/LikeButton";
 import { LibraryToggleButton } from "@/components/LibraryToggleButton";
 import { NovelCover } from "@/components/NovelCover";
+import { formatChapterTitle } from "@/lib/formatChapter";
 import { formatCount, genreLabel, useI18n } from "@/lib/i18n";
 import { useLibrary } from "@/lib/library";
 import type { Novel } from "@/lib/mock";
@@ -57,14 +64,6 @@ function EyeIcon() {
     >
       <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
       <circle cx="12" cy="12" r="3" />
-    </svg>
-  );
-}
-
-function StarIcon() {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" className="h-3 w-3 shrink-0">
-      <path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9 2.9-6Z" />
     </svg>
   );
 }
@@ -114,12 +113,10 @@ export function NovelCard({
                 {formatCount(novel.readsCount, lang)}
               </span>
             </span>
-            {novel.ratingAvg > 0 && (
+            {formatLikeRating(novel) !== null && (
               <span className="absolute right-2 top-2 flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-xs font-extrabold text-white backdrop-blur-sm">
-                <span className="text-amber-300">
-                  <StarIcon />
-                </span>
-                {novel.ratingAvg.toFixed(1)}
+                <HeartIcon filled className="h-3 w-3 shrink-0 text-rose-300" />
+                {formatLikeRating(novel)}
               </span>
             )}
           </span>
@@ -265,13 +262,22 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
                 <dt className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
                   {t.mpRating}
                 </dt>
-                <dd className="font-display text-lg font-extrabold text-ice-deep dark:text-ice-bright">
-                  {novel.ratingAvg > 0 ? `★ ${novel.ratingAvg.toFixed(1)}` : "—"}
+                <dd className="flex items-center gap-1.5 font-display text-lg font-extrabold text-ice-deep dark:text-ice-bright">
+                  <HeartIcon filled className="h-4 w-4 text-rose-500" />
+                  {formatLikeRating(novel) ?? "—"}
                 </dd>
               </div>
               <div>
                 <dt className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
-                  {t.reads}
+                  {t.likesLabel}
+                </dt>
+                <dd className="font-display text-lg font-extrabold">
+                  {formatCount(novel.likesCount, lang)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
+                  {t.readersLabel}
                 </dt>
                 <dd className="font-display text-lg font-extrabold">
                   {formatCount(novel.readsCount, lang)}
@@ -285,10 +291,24 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
               </div>
             </dl>
 
+            {novel.ratingPercent !== null && formatLikeRating(novel) !== null && (
+              <p className="mt-2 text-[13px] font-semibold text-ink/60 dark:text-white/60">
+                {t.ratingFormula
+                  .replace("{likes}", formatCount(novel.likesCount, lang))
+                  .replace("{readers}", formatCount(novel.readsCount, lang))
+                  .replace("{percent}", formatRatingPercent(novel.ratingPercent))
+                  .replace("{rating}", formatLikeRating(novel) ?? "")}
+              </p>
+            )}
             {lastRead && (
               <p className="mt-3 text-sm font-bold text-ice-deep dark:text-ice-bright">
-                {t.lastRead}: {t.chapter} {lastRead.chapterNumber} ·{" "}
-                {Math.round(lastRead.percent)}%
+                {t.lastRead}:{" "}
+                {formatChapterTitle(
+                  lastRead.chapterLabel,
+                  lastRead.chapterNumber,
+                  lastRead.chapterTitle,
+                )}{" "}
+                · {Math.round(lastRead.percent)}%
               </p>
             )}
           </div>
@@ -331,6 +351,11 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
             {t.viewDetail}
           </Link>
           <LibraryToggleButton novel={novel} className="w-full sm:w-auto" onNavigate={onClose} />
+          <LikeButton
+            slug={novel.slug}
+            initialLikes={novel.likesCount}
+            initialLiked={novel.likedByMe}
+          />
         </div>
       </div>
     </div>

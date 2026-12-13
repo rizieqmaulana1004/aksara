@@ -82,6 +82,7 @@ type devNovel struct {
 	authorIdx                                                         int
 	reads                                                             int64
 	rating                                                            float64
+	baseLikes                                                         int64
 	createdAt, updatedAt                                              time.Time
 	chapters                                                          []devChapter
 	tagSlugs                                                          []string
@@ -173,6 +174,15 @@ func generate(now time.Time, tagsByFacet map[string][]string) []devNovel {
 				rating = 5
 			}
 		}
+		// base_likes (000013): legacy likes at 55-95% of reads, tied to
+		// the generated rating (rating/5, capped) so like_rating and
+		// rating_avg roughly agree; unrated novels sit at the floor.
+		// Derived, not drawn from r, so the dataset stays stable.
+		likeFrac := 0.55
+		if rating > 0 {
+			likeFrac = math.Min(0.95, math.Max(0.55, rating/5))
+		}
+		baseLikes := int64(math.Round(float64(reads) * likeFrac))
 
 		chapterTotal := 5 + r.Intn(18) // 5..22
 		if status == "completed" && chapterTotal < 10 {
@@ -223,6 +233,7 @@ func generate(now time.Time, tagsByFacet map[string][]string) []devNovel {
 			authorIdx: r.Intn(authorCount),
 			reads:     reads,
 			rating:    rating,
+			baseLikes: baseLikes,
 			createdAt: created,
 			updatedAt: latest,
 			chapters:  chapters,
@@ -340,16 +351,17 @@ func seedDev(ctx context.Context, pool *pgxpool.Pool) error {
 		var novelID string
 		err := tx.QueryRow(ctx, `
 			INSERT INTO novels (slug, title, author_id, genre, language, country,
-				synopsis, cover_url, status, reads_count, rating_avg, created_at, updated_at)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+				synopsis, cover_url, status, reads_count, rating_avg, base_likes, created_at, updated_at)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
 			ON CONFLICT (slug) DO UPDATE SET
 				title = EXCLUDED.title, synopsis = EXCLUDED.synopsis,
 				cover_url = EXCLUDED.cover_url, status = EXCLUDED.status,
 				reads_count = EXCLUDED.reads_count, rating_avg = EXCLUDED.rating_avg,
+				base_likes = EXCLUDED.base_likes,
 				updated_at = EXCLUDED.updated_at
 			RETURNING id`,
 			n.slug, n.title, authorIDs[n.authorIdx], n.genre, n.language, n.country,
-			n.synopsis, n.coverURL, n.status, n.reads, n.rating, n.createdAt, n.updatedAt,
+			n.synopsis, n.coverURL, n.status, n.reads, n.rating, n.baseLikes, n.createdAt, n.updatedAt,
 		).Scan(&novelID)
 		if err != nil {
 			return fmt.Errorf("novel %s: %w", n.slug, err)

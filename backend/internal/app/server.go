@@ -67,6 +67,9 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		writeJSON(w, http.StatusOK, map[string]any{"status": "ok"})
 	})
 
+	// Uploaded novel covers (public, immutable, random names only).
+	r.Get("/uploads/covers/{name}", s.serveCover)
+
 	r.Route("/api/v1", func(r chi.Router) {
 		// Auth: rate limited per IP (credential stuffing / signup spam).
 		r.Group(func(r chi.Router) {
@@ -80,10 +83,21 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		r.With(s.requireAuth).Get("/me", s.me)
 
 		// Public catalogue reads (metadata only, never chapter bodies).
-		r.Get("/novels", s.listNovels)
+		// optionalAuth: anonymous is fine, a token attributes
+		// liked_by_me on list/detail (incl. search results via ?q=).
+		r.With(s.optionalAuth).Get("/novels", s.listNovels)
 		r.Get("/tags", s.listTags)
-		r.Get("/novels/{slug}", s.getNovel)
+		r.With(s.optionalAuth).Get("/novels/{slug}", s.getNovel)
 		r.Get("/novels/{slug}/chapters", s.listChapters)
+
+		// Novel likes: idempotent like/unlike, rate limited per user
+		// like comments/coins.
+		r.Group(func(r chi.Router) {
+			r.Use(s.requireAuth)
+			r.Use(s.rateLimit("likes", 120, time.Minute, userKey))
+			r.Post("/novels/{slug}/like", s.likeNovel)
+			r.Delete("/novels/{slug}/like", s.unlikeNovel)
+		})
 
 		// Search card: popular terms (public) + query logging
 		// (anonymous allowed, attributed when logged in). Rate limited
@@ -97,6 +111,17 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		r.With(s.requireAuth, s.rateLimit("content", 180, time.Minute, userIPKey)).
 			Get("/novels/{slug}/chapters/{number}", s.getChapterContent)
 
+		// Chapter + paragraph comments (reader). Same read-access rule
+		// as chapter content, enforced inside the handlers: locked
+		// chapters leak no comments.
+		r.Group(func(r chi.Router) {
+			r.Use(s.requireAuth)
+			r.Use(s.rateLimit("comments", 120, time.Minute, userKey))
+			r.Get("/chapters/{id}/comments", s.listComments)
+			r.Post("/chapters/{id}/comments", s.createComment)
+			r.Delete("/chapters/{id}/comments/{commentId}", s.deleteComment)
+		})
+
 		// Author writes.
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
@@ -105,6 +130,12 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Post("/author/novels", s.createNovel)
 			r.Patch("/author/novels/{slug}", s.patchNovel)
 			r.Post("/author/novels/{slug}/chapters", s.createChapter)
+			// Manual cover upload (writer already has a cover):
+			// upload-then-attach for create, direct attach/remove for
+			// the novel manager. Ownership checked in handlers.
+			r.Post("/author/cover-upload", s.uploadCover)
+			r.Post("/author/novels/{slug}/cover", s.uploadNovelCover)
+			r.Delete("/author/novels/{slug}/cover", s.removeNovelCover)
 		})
 
 		// Fase 2 marketplace: capabilities, jobs, bids, contracts,
@@ -151,6 +182,12 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Get("/author/novels/{slug}/chapters", s.myAuthorChapters)
 			r.Get("/author/novels/{slug}/chapters/{number}", s.myAuthorChapter)
 			r.Delete("/author/novels/{slug}/chapters/{number}", s.deleteAuthorChapter)
+			// Story bible: owner/staff CRUD; actively contracted
+			// editors/translators read-only (checked in handlers).
+			r.Get("/author/novels/{slug}/bible", s.listBibleEntries)
+			r.Post("/author/novels/{slug}/bible", s.createBibleEntry)
+			r.Patch("/author/novels/{slug}/bible/{id}", s.patchBibleEntry)
+			r.Delete("/author/novels/{slug}/bible/{id}", s.deleteBibleEntry)
 			r.Get("/me/voice-profile", s.myVoiceProfile)
 			r.Put("/me/voice-profile", s.putVoiceProfile)
 			r.Get("/audiobook/jobs", s.listAudiobookJobs)

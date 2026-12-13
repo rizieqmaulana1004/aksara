@@ -123,6 +123,81 @@
   .aks-drawer-panel[data-open="true"] {
     transform: translateX(0);
   }
+  /* Right slide-over panel (writing editor settings / story bible). */
+  .aks-drawer-panel-right {
+    transform: translateX(105%);
+    transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: transform;
+  }
+  .aks-drawer-panel-right[data-open="true"] {
+    transform: translateX(0);
+  }
+
+  /* ---- Writing editor (2026-12-13): book-like column, no box look.
+     Blocks are direct children of .nv-editor; bible tokens are atomic
+     spans with a dotted ice-blue underline. ---- */
+  .nv-editor {
+    outline: none;
+    caret-color: #0369a1;
+    word-break: break-word;
+  }
+  .dark .nv-editor {
+    caret-color: #38bdf8;
+  }
+  .nv-editor > * {
+    margin: 0 0 1.35em;
+  }
+  .nv-editor > *:last-child {
+    margin-bottom: 0;
+  }
+  .nv-editor h2 {
+    @apply font-display text-[26px] font-extrabold leading-snug tracking-tight text-navy dark:text-white;
+    margin-top: 1.2em;
+  }
+  .nv-editor blockquote {
+    @apply border-l-4 border-ice pl-5 italic text-ink/85 dark:text-white/85;
+  }
+  .nv-editor .nv-center {
+    text-align: center;
+  }
+  .nv-editor .nv-divider {
+    @apply select-none text-center text-ice-deep/70 dark:text-ice-bright/70;
+    letter-spacing: 0.5em;
+  }
+  .nv-bible-token {
+    border-bottom: 2px dotted #38bdf8;
+    background: rgba(56, 189, 248, 0.1);
+    border-radius: 4px;
+    padding: 0 2px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .nv-bible-token:hover {
+    background: rgba(56, 189, 248, 0.22);
+  }
+  /* Empty-editor placeholder (data-empty toggled by the component). */
+  .nv-editor[data-empty="true"]::before {
+    content: attr(data-placeholder);
+    float: left;
+    height: 0;
+    pointer-events: none;
+    color: rgba(10, 37, 71, 0.4);
+  }
+  .dark .nv-editor[data-empty="true"]::before {
+    color: rgba(255, 255, 255, 0.4);
+  }
+  /* Title-required shake on blocked publish. */
+  @keyframes aks-shake {
+    0%, 100% { transform: translateX(0); }
+    20% { transform: translateX(-6px); }
+    40% { transform: translateX(6px); }
+    60% { transform: translateX(-4px); }
+    80% { transform: translateX(4px); }
+  }
+  .aks-shake {
+    animation: aks-shake 0.4s ease-in-out;
+  }
+
   /* Nav links cascade in when the drawer opens. */
   @keyframes aks-nav-in {
     from {
@@ -278,6 +353,7 @@
       scroll-behavior: auto;
     }
     .aks-drawer-panel,
+    .aks-drawer-panel-right,
     .aks-drawer-backdrop,
     .aks-reveal {
       transition: none;
@@ -288,6 +364,7 @@
     .aks-popover,
     .aks-modal-panel,
     .aks-fade-in,
+    .aks-shake,
     .aks-coin-pop,
     .aks-skeleton::after,
     .aks-reveal.aks-revealed .aks-stagger > *,
@@ -307,8 +384,6 @@
   .text-balance {
     text-wrap: balance;
   }
-  /* Reader drop cap for the first paragraph of a chapter. */
-  .reader-dropcap::first-letter {
-    @apply float-left mr-3 mt-1 font-reader text-6xl font-semibold leading-[0.85] text-ice-deep dark:text-ice-bright;
-  }
+  /* No drop cap (Maulana, 2026-12-13): chapter text renders exactly
+     in the author's format, first letter included. */
 }

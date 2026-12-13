@@ -10,12 +10,14 @@ import { useI18n, type Dict, type UiLanguage } from "@/lib/i18n";
 import { MARKET_LANGUAGES } from "@/lib/marketplace";
 import {
   activateCapability,
+  uploadCover,
   STUDIO_GENRES,
   type MyCapability,
   type NovelStatus,
   type StudioCapability,
 } from "@/lib/studio";
 import { tagLabel, type TagFacet } from "@/lib/tags";
+import { CoverUpload } from "./CoverUpload";
 import {
   ErrorBox,
   StatusBadge,
@@ -494,22 +496,26 @@ export function NovelFormFields({
       </div>
       {showCover && (
         <div>
-          <label className={labelClass} htmlFor={`${idPrefix}-cover`}>
-            {t.studioCoverUrl}{" "}
+          <span className={labelClass}>
+            {t.studioCoverUpload}{" "}
             <span className="font-semibold text-ink/50 dark:text-white/50">
               ({t.mpOptional})
             </span>
-          </label>
-          <input
-            id={`${idPrefix}-cover`}
-            type="url"
-            inputMode="url"
-            className={inputClass}
-            value={value.coverUrl}
-            placeholder="https://…"
-            onChange={(e) => onChange({ coverUrl: e.target.value })}
+          </span>
+          <CoverUpload
+            currentUrl={value.coverUrl || null}
+            onUpload={async (file) => {
+              const path = await uploadCover(file);
+              onChange({ coverUrl: path });
+              return path;
+            }}
+            onRemove={
+              value.coverUrl
+                ? async () => onChange({ coverUrl: "" })
+                : undefined
+            }
+            noCoverHref="/studio/illustrator"
           />
-          <p className="mt-1 text-sm text-ink/60 dark:text-white/60">{t.studioCoverUrlHint}</p>
         </div>
       )}
       <TagPicker
@@ -525,7 +531,13 @@ export function NovelFormFields({
 export function validateNovelForm(t: Dict, value: NovelFormValue): string | null {
   if (!value.title.trim() || value.title.trim().length > 200) return t.studioErrTitle;
   const cover = value.coverUrl.trim();
-  if (cover && !/^https?:\/\/\S+$/.test(cover)) return t.studioErrCoverUrl;
+  if (
+    cover &&
+    !/^https?:\/\/\S+$/.test(cover) &&
+    !/^\/uploads\/covers\/[a-f0-9]{32}\.(jpg|png|webp)$/.test(cover)
+  ) {
+    return t.studioErrCoverUrl;
+  }
   return null;
 }
 
