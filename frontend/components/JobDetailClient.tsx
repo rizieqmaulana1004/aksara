@@ -142,7 +142,7 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
   }
   if (loadError || !job) {
     return (
-      <div className="animate-fade-up py-8 sm:py-10">
+      <div className="py-8 sm:py-10">
         <ErrorBox
           message={loadError ?? t.mpLoadError}
           onRetry={() => setReloadKey((k) => k + 1)}
@@ -260,7 +260,7 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
   }
 
   return (
-    <div className="animate-fade-up py-8 sm:py-10">
+    <div className="py-8 sm:py-10">
       <Link href="/marketplace" className="text-sm font-semibold text-ice-deep dark:text-ice-bright hover:underline">
         ← {t.mpBackToMarketplace}
       </Link>

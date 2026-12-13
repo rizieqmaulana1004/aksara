@@ -127,7 +127,7 @@ export function NewJobClient() {
   ];
 
   return (
-    <div className="animate-fade-up mx-auto max-w-2xl py-8 sm:py-10">
+    <div className="mx-auto max-w-2xl py-8 sm:py-10">
       <Link href="/marketplace" className="text-sm font-semibold text-ice-deep dark:text-ice-bright hover:underline">
         ← {t.mpBackToMarketplace}
       </Link>

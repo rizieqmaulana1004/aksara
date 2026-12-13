@@ -102,7 +102,7 @@ function UsersAdmin() {
   }
 
   return (
-    <div className="animate-fade-up pb-4">
+    <div className="pb-4">
       <AdminPageHeading title={t.adminUsersTitle} subtitle={t.adminUsersSubtitle} backHref="/admin" />
 
       <form onSubmit={onSearchSubmit} className="mt-6 flex flex-wrap items-end gap-3" role="search">

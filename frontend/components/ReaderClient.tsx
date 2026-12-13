@@ -424,7 +424,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
 
   const { content } = state;
   return (
-    <article className="animate-fade-up mx-auto max-w-2xl py-10 sm:py-14">
+    <article className="mx-auto max-w-2xl py-10 sm:py-14">
       {state.mock && (
         <p role="status" className="mb-5 rounded-2xl border border-ice/30 bg-ice-soft dark:bg-ice/15 px-4 py-2.5 text-sm font-semibold text-ice-deep dark:text-ice-bright">
           {t.mockNotice}

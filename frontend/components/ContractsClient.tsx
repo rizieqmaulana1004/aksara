@@ -143,7 +143,7 @@ export function ContractsClient() {
   }
 
   return (
-    <div className="animate-fade-up py-8 sm:py-10">
+    <div className="py-8 sm:py-10">
       <h1 className="font-display text-[32px] font-extrabold tracking-tight text-navy dark:text-white text-balance sm:text-5xl">{t.ctTitle}</h1>
       <p className="mt-2 max-w-2xl text-ink/75 dark:text-white/75">{t.ctSubtitle}</p>
 

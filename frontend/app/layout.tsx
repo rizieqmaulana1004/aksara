@@ -65,6 +65,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+        {/* Scroll-reveal starts hidden; keep content visible without JS. */}
+        <noscript>
+          <style>{`.aks-reveal,.aks-reveal .aks-stagger>*{opacity:1!important;transform:none!important}`}</style>
+        </noscript>
       </head>
       <body>
         <I18nProvider>

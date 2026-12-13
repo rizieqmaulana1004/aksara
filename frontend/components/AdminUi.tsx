@@ -62,7 +62,7 @@ export function adminErrorMessage(t: Dict, err: unknown): string {
 function AdminLoading() {
   const { t } = useI18n();
   return (
-    <div className="animate-fade-up py-10" aria-busy="true">
+    <div className="py-10" aria-busy="true">
       <p className="aks-kicker">{t.navAdmin}</p>
       <p className="mt-2 font-semibold text-ink/65 dark:text-white/65">{t.adminLoading}</p>
       <div className="mt-6 grid gap-4 sm:grid-cols-2">

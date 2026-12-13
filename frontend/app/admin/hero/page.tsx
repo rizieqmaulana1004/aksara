@@ -332,7 +332,7 @@ function HeroAdmin() {
   };
 
   return (
-    <div className="animate-fade-up pb-4">
+    <div className="pb-4">
       <AdminPageHeading title={t.adminHeroTitle} subtitle={t.adminHeroSubtitle} backHref="/admin" />
 
       <div className="mt-6 flex flex-wrap items-center gap-3">

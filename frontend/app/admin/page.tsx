@@ -33,7 +33,7 @@ function AdminDashboard() {
   ];
 
   return (
-    <div className="animate-fade-up pb-4">
+    <div className="pb-4">
       <AdminPageHeading title={t.adminTitle} subtitle={t.adminSubtitle} />
       <p className="mt-5 flex flex-wrap items-center gap-2.5 text-sm font-semibold text-ink/75 dark:text-white/75">
         <span>

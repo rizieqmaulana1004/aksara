@@ -29,7 +29,7 @@ export function NovelCover({
 
   return (
     <span
-      className={`group/cover relative block overflow-hidden rounded-r-xl rounded-l-[4px] shadow-cover ring-1 ring-black/10 dark:ring-white/10 ${className}`}
+      className={`group/cover relative block overflow-hidden rounded-r-xl rounded-l-[4px] shadow-cover ring-1 ring-black/10 transition-shadow duration-300 group-hover:shadow-lift dark:ring-white/10 ${className}`}
     >
       {coverUrl ? (
         // Plain <img>: cover_url host is unknown ahead of time, so next/image
@@ -38,7 +38,7 @@ export function NovelCover({
         <img
           src={coverUrl}
           alt={alt ?? title}
-          className="absolute inset-0 h-full w-full object-cover transition duration-500 ease-out group-hover/cover:scale-[1.02]"
+          className="absolute inset-0 h-full w-full object-cover transition duration-500 ease-out group-hover/cover:scale-[1.05]"
           loading="lazy"
         />
       ) : (

@@ -17,7 +17,7 @@ export function LibraryClient() {
   const { entries, loading, loadError, refresh } = useLibrary();
 
   return (
-    <div className="animate-fade-up pb-4 pt-8">
+    <div className="pb-4 pt-8">
       <p className="aks-kicker">{t.navLibrary}</p>
       <h1 className="mt-1 font-display text-3xl font-extrabold tracking-tight text-navy dark:text-white sm:text-4xl">
         {t.libraryTitle}

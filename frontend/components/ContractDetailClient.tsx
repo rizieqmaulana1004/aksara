@@ -112,7 +112,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
   }
   if (loadError || !contract) {
     return (
-      <div className="animate-fade-up py-8 sm:py-10">
+      <div className="py-8 sm:py-10">
         <ErrorBox message={loadError ?? t.mpLoadError} onRetry={() => setReloadKey((k) => k + 1)} />
       </div>
     );
@@ -234,7 +234,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
   }
 
   return (
-    <div className="animate-fade-up py-8 sm:py-10">
+    <div className="py-8 sm:py-10">
       <Link href="/contracts" className="text-sm font-semibold text-ice-deep dark:text-ice-bright hover:underline">
         ← {t.ctBackToContracts}
       </Link>

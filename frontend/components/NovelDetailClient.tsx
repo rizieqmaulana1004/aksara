@@ -34,7 +34,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
   const { novel, chapters } = detail;
 
   return (
-    <div className="animate-fade-up pb-4 pt-6">
+    <div className="pb-4 pt-6">
       {detail.source === "mock" && (
         <p
           role="status"

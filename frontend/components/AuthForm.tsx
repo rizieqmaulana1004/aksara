@@ -85,7 +85,7 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
   const labelClass = "aks-label";
 
   return (
-    <div className="animate-fade-up mx-auto max-w-md py-12 sm:py-16">
+    <div className="mx-auto max-w-md py-12 sm:py-16">
       <div className="aks-card relative overflow-hidden p-6 sm:p-9">
         <div
           aria-hidden="true"

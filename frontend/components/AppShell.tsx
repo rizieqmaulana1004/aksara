@@ -1,16 +1,15 @@
 "use client";
 
-// App shell (Maulana, 2026-12-13): slim top bar + hideable sidebar.
+// App shell (Maulana, 2026-12-13): slim top bar + overlay sidebar.
 //   Top bar (sticky) contains ONLY: logo button (toggles the sidebar),
 //   platform name, search, notification bell, profile avatar.
-//   Sidebar contains navigation only. Desktop: shown/hidden via the logo
-//   toggle with a width transition, persisted in localStorage. Mobile:
-//   overlay drawer toggled from the same logo button.
+//   Sidebar contains navigation only and is an OVERLAY drawer at every
+//   breakpoint: it slides in on top of the page with a dimmed/blurred
+//   backdrop and never shifts or resizes the main content. Logo toggle,
+//   backdrop click, Esc, and nav clicks close it. Default closed.
 //   Coins/check-in, theme, language, account settings live in the
 //   profile dropdown. Flat ice blue / graphite, no gradients.
-//   Maulana tweaks (2026-12-13): clicking outside the sidebar closes it
-//   (desktop too); search is compact and grouped with bell + avatar on
-//   the right; top-bar left keeps logo toggle + platform name only.
+//   Search is compact and grouped with bell + avatar on the right.
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -29,8 +28,9 @@ import { useAuth } from "@/lib/auth";
 import { genreLabel, useI18n } from "@/lib/i18n";
 import type { Language, Novel } from "@/lib/mock";
 
-const SIDEBAR_KEY = "novelovia-sidebar";
-const LEGACY_SIDEBAR_KEY = "aksara-sidebar"; // pre-rebrand fallback
+// Overlay drawer state; fresh key so the old always-open desktop
+// sidebar preference does not auto-open the overlay on first visit.
+const SIDEBAR_KEY = "novelovia-sidebar-overlay";
 
 /* ---------- flat stroke icons (20px, currentColor) ---------- */
 
@@ -159,18 +159,25 @@ const navLinkClass = (active: boolean) =>
 
 /* ---------- sidebar: navigation only ---------- */
 
-function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
+function SidebarNav({
+  onNavigate,
+  animate = false,
+}: {
+  onNavigate?: () => void;
+  animate?: boolean;
+}) {
   const { t } = useI18n();
   const navItems = useNavItems();
   return (
     <nav aria-label={t.navLabel} className="flex flex-col gap-1 px-3 py-4">
-      {navItems.map((item) => (
+      {navItems.map((item, i) => (
         <Link
           key={item.href}
           href={item.href}
           onClick={onNavigate}
           aria-current={item.active ? "page" : undefined}
-          className={`flex min-h-[44px] items-center gap-3 rounded-xl px-3 text-[15px] transition ${navLinkClass(item.active)}`}
+          style={animate ? { animationDelay: `${60 + i * 35}ms` } : undefined}
+          className={`flex min-h-[44px] items-center gap-3 rounded-xl px-3 text-[15px] transition duration-200 hover:translate-x-0.5 active:scale-[0.99] ${animate ? "aks-nav-item" : ""} ${navLinkClass(item.active)}`}
         >
           <NavIcon path={item.icon} />
           {item.label}
@@ -291,7 +298,7 @@ function SearchBox({ autoFocus = false, onDone }: { autoFocus?: boolean; onDone?
           id="aks-search-results"
           role="listbox"
           aria-label={t.searchLabel}
-          className="absolute inset-x-0 top-[calc(100%+8px)] z-50 max-h-[70vh] overflow-y-auto rounded-2xl bg-white p-2 shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15"
+          className="aks-popover absolute inset-x-0 top-[calc(100%+8px)] z-50 max-h-[70vh] overflow-y-auto rounded-2xl bg-white p-2 shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15"
         >
           {loading && results.length === 0 ? (
             <p className="px-3 py-3 text-sm font-semibold text-ink/60 dark:text-white/60">
@@ -354,7 +361,7 @@ function DropdownPanel({
     <div
       role="menu"
       aria-label={label}
-      className={`absolute right-0 top-[calc(100%+8px)] z-50 max-w-[calc(100vw-32px)] rounded-2xl bg-white p-2 shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15 ${className}`}
+      className={`aks-dropdown absolute right-0 top-[calc(100%+8px)] z-50 max-w-[calc(100vw-32px)] rounded-2xl bg-white p-2 shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15 ${className}`}
     >
       {children}
     </div>
@@ -362,7 +369,7 @@ function DropdownPanel({
 }
 
 const menuItemClass =
-  "flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3 text-[15px] font-semibold text-ink/85 transition hover:bg-ice-soft/70 hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright";
+  "flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3 text-[15px] font-semibold text-ink/85 transition duration-200 hover:translate-x-0.5 hover:bg-ice-soft/70 hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright";
 
 /* ---------- slim footer inside main ---------- */
 
@@ -406,74 +413,53 @@ type OpenMenu = "notif" | "profile" | null;
 export function AppShell({ children }: { children: ReactNode }) {
   const { t, lang, setLang } = useI18n();
   const { user, loading, balance, logout, checkIn } = useAuth();
-  const [sidebarOpen, setSidebarOpen] = useState(true);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
   const [mobileSearch, setMobileSearch] = useState(false);
   const [checkInMsg, setCheckInMsg] = useState<string | null>(null);
   const [checkingIn, setCheckingIn] = useState(false);
   const logoRef = useRef<HTMLButtonElement>(null);
-  const sidebarRef = useRef<HTMLElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const pathname = usePathname();
   const notifRef = useRef<HTMLDivElement>(null);
   const profileRef = useRef<HTMLDivElement>(null);
 
-  // Restore persisted desktop sidebar state after mount (SSR renders open).
+  // Restore persisted drawer state (default closed on first visit).
   useEffect(() => {
     try {
-      const stored =
-        localStorage.getItem(SIDEBAR_KEY) ??
-        localStorage.getItem(LEGACY_SIDEBAR_KEY);
-      if (stored === "closed") setSidebarOpen(false);
+      if (localStorage.getItem(SIDEBAR_KEY) === "open") setDrawerOpen(true);
     } catch {
-      // Storage unavailable: sidebar simply starts open.
+      // Storage unavailable: drawer simply starts closed.
     }
   }, []);
 
-  // Logo toggles the sidebar: overlay drawer on mobile, persisted
-  // show/hide with width transition on desktop.
-  function toggleSidebar() {
-    if (window.matchMedia("(min-width: 1024px)").matches) {
-      setSidebarOpen((open) => {
-        try {
-          localStorage.setItem(SIDEBAR_KEY, open ? "closed" : "open");
-        } catch {
-          // Ignore storage failures.
-        }
-        return !open;
-      });
-    } else {
-      setDrawerOpen((open) => !open);
+  function persistDrawer(open: boolean) {
+    try {
+      localStorage.setItem(SIDEBAR_KEY, open ? "open" : "closed");
+    } catch {
+      // Ignore storage failures.
     }
   }
 
-  // Clicking outside the sidebar closes it (desktop too, Maulana
-  // 2026-12-13). Logo toggle is exempt (it handles its own toggle);
-  // persisted state updates to match.
-  useEffect(() => {
-    if (!sidebarOpen) return;
-    function onDown(e: MouseEvent) {
-      if (!window.matchMedia("(min-width: 1024px)").matches) return;
-      const target = e.target as Node;
-      if (sidebarRef.current?.contains(target)) return;
-      if (logoRef.current?.contains(target)) return;
-      setSidebarOpen(false);
-      try {
-        localStorage.setItem(SIDEBAR_KEY, "closed");
-      } catch {
-        // Ignore storage failures.
-      }
-    }
-    document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
-  }, [sidebarOpen]);
+  function openDrawer() {
+    setDrawerOpen(true);
+    persistDrawer(true);
+  }
 
-  function closeDrawer() {
+  // Close the overlay. Focus returns to the logo toggle except when a
+  // nav link was clicked (navigation owns focus then).
+  function closeDrawer(returnFocus = true) {
     setDrawerOpen(false);
-    logoRef.current?.focus();
+    persistDrawer(false);
+    if (returnFocus) logoRef.current?.focus();
   }
 
-  // Drawer: focus close button, lock scroll, Escape closes.
+  function toggleSidebar() {
+    if (drawerOpen) closeDrawer(false);
+    else openDrawer();
+  }
+
+  // Drawer open: focus close button, lock scroll, Escape closes.
   useEffect(() => {
     if (!drawerOpen) return;
     closeRef.current?.focus();
@@ -524,25 +510,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
   const iconBtn =
-    "inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink/80 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-ice-bright";
+    "inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink/80 transition duration-200 hover:bg-ice-soft active:scale-95 hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-ice-bright";
 
   return (
-    <div className="flex">
-      {/* Sidebar (desktop): nav only, hideable with width transition */}
-      <aside
-        ref={sidebarRef}
-        aria-hidden={!sidebarOpen}
-        inert={!sidebarOpen}
-        className={`sticky top-0 hidden h-screen shrink-0 overflow-hidden bg-white text-ink transition-[width] duration-300 ease-out dark:bg-graphite dark:text-white lg:block ${
-          sidebarOpen ? "w-[248px] border-r border-ice-deep/15 dark:border-white/10" : "w-0"
-        }`}
-      >
-        <div className="h-full w-[248px] overflow-y-auto pt-14">
-          <SidebarNav />
-        </div>
-      </aside>
-
-      <div className="flex min-h-screen min-w-0 flex-1 flex-col">
+    <div>
+      <div className="flex min-h-screen min-w-0 flex-col">
         {/* Top bar: logo toggle + name, search, notifications, profile */}
         <header className="sticky top-0 z-40 border-b border-ice-deep/15 bg-white/95 backdrop-blur dark:border-white/10 dark:bg-graphite/95">
           <div className="flex h-14 items-center gap-2 px-3 sm:gap-3 sm:px-4">
@@ -550,9 +522,10 @@ export function AppShell({ children }: { children: ReactNode }) {
               ref={logoRef}
               type="button"
               onClick={toggleSidebar}
-              aria-label={sidebarOpen ? t.sidebarHide : t.sidebarShow}
-              aria-expanded={sidebarOpen || drawerOpen}
-              title={sidebarOpen ? t.sidebarHide : t.sidebarShow}
+              aria-label={drawerOpen ? t.sidebarHide : t.sidebarShow}
+              aria-expanded={drawerOpen}
+              aria-haspopup="dialog"
+              title={drawerOpen ? t.sidebarHide : t.sidebarShow}
               className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition hover:bg-ice-soft active:scale-[0.97] dark:hover:bg-white/10"
             >
               <LogoMark className="h-8 w-8" />
@@ -675,7 +648,10 @@ export function AppShell({ children }: { children: ReactNode }) {
                         <span className="text-sm font-semibold text-ink/75 dark:text-white/75">
                           {t.yourBalance}
                         </span>
-                        <span className="text-sm font-extrabold text-ice-deep dark:text-ice-bright">
+                        <span
+                          key={balance ?? "none"}
+                          className="aks-coin-pop text-sm font-extrabold text-ice-deep dark:text-ice-bright"
+                        >
                           <span aria-hidden="true">◉</span> {balance ?? "–"} {t.coins}
                         </span>
                       </div>
@@ -691,7 +667,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       {checkInMsg && (
                         <p
                           role="status"
-                          className="mt-2 rounded-xl bg-ice-soft px-3 py-2 text-center text-[13px] font-semibold text-ice-deep dark:bg-graphite dark:text-ice-bright"
+                          className="aks-fade-in mt-2 rounded-xl bg-ice-soft px-3 py-2 text-center text-[13px] font-semibold text-ice-deep dark:bg-graphite dark:text-ice-bright"
                         >
                           {checkInMsg}
                         </p>
@@ -782,47 +758,58 @@ export function AppShell({ children }: { children: ReactNode }) {
 
           {/* Mobile search row */}
           {mobileSearch && (
-            <div className="border-t border-ice-deep/10 px-3 py-2 dark:border-white/10 md:hidden">
+            <div className="aks-fade-in border-t border-ice-deep/10 px-3 py-2 dark:border-white/10 md:hidden">
               <SearchBox autoFocus onDone={() => setMobileSearch(false)} />
             </div>
           )}
         </header>
 
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 sm:px-6 lg:px-8">{children}</main>
+        <main className="mx-auto w-full max-w-7xl flex-1 px-4 sm:px-6 lg:px-8">
+          <div key={pathname} className="aks-page-in">
+            {children}
+          </div>
+        </main>
         <SlimFooter />
       </div>
 
-      {/* Sidebar as overlay drawer (mobile), toggled from the logo */}
-      {drawerOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden">
-          <button
-            type="button"
-            aria-label={t.menuClose}
-            onClick={closeDrawer}
-            className="aks-drawer-backdrop absolute inset-0 h-full w-full cursor-default bg-navy-deeper/50 dark:bg-black/60"
-          />
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={t.navLabel}
-            className="aks-drawer-panel absolute inset-y-0 left-0 w-[280px] max-w-[85vw] overflow-y-auto border-r border-ice-deep/15 bg-white text-ink shadow-lift dark:border-white/10 dark:bg-graphite dark:text-white"
-          >
-            <div className="flex items-center justify-between px-4 pt-4">
-              <Logo />
-              <button
-                ref={closeRef}
-                type="button"
-                onClick={closeDrawer}
-                aria-label={t.menuClose}
-                className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-ink/75 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/75 dark:hover:bg-white/10 dark:hover:text-ice-bright"
-              >
-                <NavIcon path={ICONS.close} />
-              </button>
-            </div>
-            <SidebarNav onNavigate={() => setDrawerOpen(false)} />
+      {/* Sidebar: overlay drawer at ALL breakpoints. It slides in on
+          top of the page (backdrop dims/blurs) and never shifts the
+          main content. Always mounted so open/close both animate. */}
+      <div
+        aria-hidden={!drawerOpen}
+        className={`fixed inset-0 z-50 ${drawerOpen ? "" : "pointer-events-none"}`}
+      >
+        <button
+          type="button"
+          aria-label={t.menuClose}
+          tabIndex={drawerOpen ? 0 : -1}
+          onClick={() => closeDrawer()}
+          data-open={drawerOpen}
+          className="aks-drawer-backdrop absolute inset-0 h-full w-full cursor-default bg-navy-deeper/50 backdrop-blur-[2px] dark:bg-black/60"
+        />
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={t.navLabel}
+          inert={!drawerOpen}
+          data-open={drawerOpen}
+          className="aks-drawer-panel absolute inset-y-0 left-0 w-[280px] max-w-[85vw] overflow-y-auto border-r border-ice-deep/15 bg-white text-ink shadow-lift dark:border-white/10 dark:bg-graphite dark:text-white"
+        >
+          <div className="flex items-center justify-between px-4 pt-4">
+            <Logo />
+            <button
+              ref={closeRef}
+              type="button"
+              onClick={() => closeDrawer()}
+              aria-label={t.menuClose}
+              className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-ink/75 transition duration-200 hover:rotate-90 hover:bg-ice-soft hover:text-ice-deep active:scale-95 dark:text-white/75 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+            >
+              <NavIcon path={ICONS.close} />
+            </button>
           </div>
+          <SidebarNav animate={drawerOpen} onNavigate={() => closeDrawer(false)} />
         </div>
-      )}
+      </div>
     </div>
   );
 }

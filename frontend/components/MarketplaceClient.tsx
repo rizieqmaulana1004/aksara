@@ -126,7 +126,7 @@ export function MarketplaceClient() {
   );
 
   return (
-    <div className="animate-fade-up py-8 sm:py-10">
+    <div className="py-8 sm:py-10">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="font-display text-[32px] font-extrabold tracking-tight text-navy dark:text-white text-balance sm:text-5xl">{t.mpTitle}</h1>

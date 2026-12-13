@@ -82,7 +82,7 @@
     @apply block text-sm font-bold tracking-wide text-navy dark:text-white;
   }
   .aks-btn-primary {
-    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-ice px-5 py-2.5 font-bold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 disabled:shadow-none;
+    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-ice px-5 py-2.5 font-bold text-navy-deeper shadow-accent transition duration-200 hover:-translate-y-px hover:bg-ice-bright active:translate-y-0 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 disabled:shadow-none;
   }
   .aks-btn-secondary {
     @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-ice-deep/25 bg-white px-5 py-2.5 font-bold text-navy shadow-card transition hover:border-ice hover:text-ice-deep active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/20 dark:bg-graphite-surface dark:text-white dark:hover:text-ice-bright;
@@ -94,7 +94,7 @@
     @apply font-display text-[22px] font-bold tracking-tight text-navy dark:text-white sm:text-[26px];
   }
   .aks-skeleton {
-    @apply animate-pulse rounded-2xl bg-ice-soft dark:bg-white/10;
+    @apply rounded-2xl bg-ice-soft dark:bg-white/10;
   }
   /* Faint ruled lines for cover placeholders — flat SVG pattern. */
   .aks-manuscript-lines {
@@ -108,35 +108,116 @@
   .aks-rail::-webkit-scrollbar {
     display: none;
   }
-  /* Mobile drawer entrance (AppShell). */
-  @keyframes aks-drawer-in {
-    from {
-      transform: translateX(-100%);
-    }
-    to {
-      transform: translateX(0);
-    }
+  /* ---- Motion system (Maulana, 2026-12-13): tasteful, professional.
+     Sidebar overlays the page (never shifts it); entrances are a short
+     fade + rise; dropdowns/modal pop gently. No bounce, no gradients.
+     Everything below is disabled under prefers-reduced-motion. ---- */
+
+  /* Overlay drawer: panel slides over content, backdrop dims + blurs. */
+  .aks-drawer-backdrop {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.28s ease-out;
   }
-  @keyframes aks-backdrop-in {
+  .aks-drawer-backdrop[data-open="true"] {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .aks-drawer-panel {
+    transform: translateX(-105%);
+    transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: transform;
+  }
+  .aks-drawer-panel[data-open="true"] {
+    transform: translateX(0);
+  }
+  /* Nav links cascade in when the drawer opens. */
+  @keyframes aks-nav-in {
     from {
       opacity: 0;
+      transform: translateX(-10px);
     }
     to {
       opacity: 1;
+      transform: translateX(0);
     }
   }
-  .aks-drawer-panel {
-    animation: aks-drawer-in 0.22s ease-out both;
+  .aks-nav-item {
+    animation: aks-nav-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
-  .aks-drawer-backdrop {
-    animation: aks-backdrop-in 0.22s ease-out both;
+
+  /* Route content entrance. */
+  @keyframes aks-page-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
   }
-  /* Quick-view modal entrance: bottom sheet rises on mobile,
-     gentle scale/fade as a centered dialog on desktop. */
+  .aks-page-in {
+    animation: aks-page-in 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  /* Scroll reveal for homepage sections (Reveal component adds
+     .aks-revealed via IntersectionObserver). */
+  .aks-reveal {
+    opacity: 0;
+    transform: translateY(16px);
+    transition:
+      opacity 0.55s ease-out,
+      transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .aks-reveal.aks-revealed {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  /* Staggered children (cards in rails/grids, genre tiles). */
+  .aks-reveal .aks-stagger > *,
+  .aks-stagger.aks-stagger-in > * {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  .aks-reveal.aks-revealed .aks-stagger > *,
+  .aks-stagger.aks-stagger-in > * {
+    animation: aks-page-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .aks-stagger > *:nth-child(2) { animation-delay: 0.05s; }
+  .aks-stagger > *:nth-child(3) { animation-delay: 0.1s; }
+  .aks-stagger > *:nth-child(4) { animation-delay: 0.15s; }
+  .aks-stagger > *:nth-child(5) { animation-delay: 0.2s; }
+  .aks-stagger > *:nth-child(6) { animation-delay: 0.25s; }
+  .aks-stagger > *:nth-child(7) { animation-delay: 0.3s; }
+  .aks-stagger > *:nth-child(8) { animation-delay: 0.35s; }
+  .aks-stagger > *:nth-child(n + 9) { animation-delay: 0.4s; }
+
+  /* Dropdowns / popovers / search results: fade + small drop. */
+  @keyframes aks-dropdown-in {
+    from {
+      opacity: 0;
+      transform: translateY(-6px) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+  .aks-dropdown {
+    transform-origin: top right;
+    animation: aks-dropdown-in 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .aks-popover {
+    transform-origin: top left;
+    animation: aks-dropdown-in 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  /* Quick-view modal + filter sheet: rise on mobile, pop on desktop. */
   @keyframes aks-modal-in {
     from {
       opacity: 0;
-      transform: translateY(24px);
+      transform: translateY(32px);
     }
     to {
       opacity: 1;
@@ -144,13 +225,88 @@
     }
   }
   .aks-modal-panel {
-    animation: aks-modal-in 0.22s ease-out both;
+    animation: aks-modal-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
+  @media (min-width: 640px) {
+    @keyframes aks-modal-in {
+      from {
+        opacity: 0;
+        transform: translateY(10px) scale(0.97);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+  }
+  @keyframes aks-fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  .aks-fade-in {
+    animation: aks-fade-in 0.22s ease-out both;
+  }
+
+  /* Check-in coin feedback: balance + message pop once. */
+  @keyframes aks-coin-pop {
+    0% { transform: scale(1); }
+    40% { transform: scale(1.14); }
+    100% { transform: scale(1); }
+  }
+  .aks-coin-pop {
+    display: inline-block;
+    animation: aks-coin-pop 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  /* Skeleton shimmer: a soft flat highlight sweeping across (no
+     gradient fills in the design itself). */
+  .aks-skeleton {
+    position: relative;
+    overflow: hidden;
+  }
+  .aks-skeleton::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: rgba(255, 255, 255, 0.45);
+    transform: translateX(-100%);
+    animation: aks-shimmer 1.4s ease-in-out infinite;
+  }
+  .dark .aks-skeleton::after {
+    background: rgba(255, 255, 255, 0.08);
+  }
+  @keyframes aks-shimmer {
+    to {
+      transform: translateX(100%);
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
     .aks-drawer-panel,
     .aks-drawer-backdrop,
-    .aks-modal-panel {
+    .aks-reveal {
+      transition: none;
+    }
+    .aks-nav-item,
+    .aks-page-in,
+    .aks-dropdown,
+    .aks-popover,
+    .aks-modal-panel,
+    .aks-fade-in,
+    .aks-coin-pop,
+    .aks-skeleton::after,
+    .aks-reveal.aks-revealed .aks-stagger > *,
+    .aks-stagger.aks-stagger-in > * {
       animation: none;
+    }
+    .aks-reveal,
+    .aks-reveal .aks-stagger > *,
+    .aks-stagger.aks-stagger-in > * {
+      opacity: 1;
+      transform: none;
     }
   }
 }

@@ -1,0 +1,17 @@
+# Novelovia — Caddy reverse proxy with automatic HTTPS (Let's Encrypt).
+# {$DOMAIN} comes from deploy/.env via the caddy service environment.
+# DNS needed: A records for DOMAIN, www.DOMAIN and api.DOMAIN -> VPS IP.
+
+{$DOMAIN} {
+	encode zstd gzip
+	reverse_proxy frontend:3000
+}
+
+www.{$DOMAIN} {
+	redir https://{$DOMAIN}{uri} permanent
+}
+
+api.{$DOMAIN} {
+	encode zstd gzip
+	reverse_proxy backend:8080
+}

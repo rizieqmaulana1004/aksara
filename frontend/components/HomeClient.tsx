@@ -10,6 +10,7 @@ import {
 import { HeroCarousel, type HeroSlide } from "@/components/HeroCarousel";
 import { NovelCover } from "@/components/NovelCover";
 import { NovelCard, useQuickView } from "@/components/NovelQuickView";
+import { Reveal } from "@/components/Reveal";
 import type { PromoSlide } from "@/lib/heroSlides";
 import { genreLabel, useI18n } from "@/lib/i18n";
 import { GENRES, type HomeFeed, type Novel } from "@/lib/mock";
@@ -86,9 +87,9 @@ function RailSection({
 }) {
   if (novels.length === 0) return null;
   return (
-    <section id={id} aria-label={title} className="mt-14 scroll-mt-28">
+    <Reveal id={id} ariaLabel={title} className="mt-14 scroll-mt-28">
       <SectionHeading title={title} viewAllHref={viewAllHref} />
-      <div className="aks-rail -mx-4 mt-6 flex gap-4 overflow-x-auto px-4 pb-3 pt-2 sm:-mx-6 sm:gap-6 sm:px-6 lg:-mx-8 lg:px-8">
+      <div className="aks-rail aks-stagger -mx-4 mt-6 flex gap-4 overflow-x-auto px-4 pb-4 pt-3 sm:-mx-6 sm:gap-6 sm:px-6 lg:-mx-8 lg:px-8">
         {novels.map((novel, i) => (
           <NovelCard
             key={novel.id}
@@ -98,7 +99,7 @@ function RailSection({
           />
         ))}
       </div>
-    </section>
+    </Reveal>
   );
 }
 
@@ -113,7 +114,7 @@ function RankingRow({ novel, rank }: { novel: Novel; rank: number }) {
       onClick={() => open(novel)}
       aria-haspopup="dialog"
       aria-label={`${novel.title} — ${t.quickView}`}
-      className="group flex min-h-[64px] w-full items-center gap-3.5 rounded-2xl px-3 py-2 text-left transition hover:bg-ice-soft/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice dark:hover:bg-white/5"
+      className="group flex min-h-[64px] w-full items-center gap-3.5 rounded-2xl px-3 py-2 text-left transition duration-200 hover:translate-x-1 hover:bg-ice-soft/70 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice dark:hover:bg-white/5"
     >
       <span
         aria-hidden="true"
@@ -180,7 +181,7 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
   for (const promo of promoSlides.slice(heroNovels.length)) heroSlides.push(promo);
 
   return (
-    <div className="animate-fade-up pb-4">
+    <div className="pb-4">
       {feed.source === "mock" && (
         <p
           role="status"
@@ -202,7 +203,7 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
       {featured && <HeroCarousel slides={heroSlides} />}
 
       {/* Classification browse: one clean filter bar + results grid */}
-      <section aria-label={t.browseTitle} className="mt-12">
+      <Reveal ariaLabel={t.browseTitle} className="mt-12">
         <SectionHeading title={filtering ? t.browseResults : t.browseTitle} />
         <div className="mt-5">
           <FilterBar
@@ -221,13 +222,13 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
               <p className="mt-3 font-semibold text-ink/60 dark:text-white/60">{t.emptyFeed}</p>
             </div>
           ) : (
-            <div className="mt-8 grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 sm:gap-x-6 lg:grid-cols-4 xl:grid-cols-5">
+            <div className="aks-stagger mt-8 grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 sm:gap-x-6 lg:grid-cols-4 xl:grid-cols-5">
               {browse.map((novel) => (
                 <NovelCard key={novel.id} novel={novel} />
               ))}
             </div>
           ))}
-      </section>
+      </Reveal>
 
       {!filtering && (
         <>
@@ -247,14 +248,14 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
           <RailSection title={t.topRated} viewAllHref="/?sort=rating" novels={topRated} />
 
           {genreCounts.length > 0 && (
-            <section aria-label={t.exploreGenres} className="mt-14">
+            <Reveal ariaLabel={t.exploreGenres} className="mt-14">
               <SectionHeading title={t.exploreGenres} />
-              <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="aks-stagger mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
                 {genreCounts.map(({ genre, count }) => (
                   <Link
                     key={genre}
                     href={`/?genre=${genre}`}
-                    className="group flex min-h-[72px] flex-col justify-center rounded-2xl bg-ice-soft px-4 py-3 ring-1 ring-ice-deep/10 transition hover:bg-ice/25 hover:ring-ice/40 active:scale-[0.99] dark:bg-graphite-surface dark:ring-white/10 dark:hover:bg-ice/15"
+                    className="group flex min-h-[72px] flex-col justify-center rounded-2xl bg-ice-soft px-4 py-3 ring-1 ring-ice-deep/10 transition duration-300 hover:-translate-y-1 hover:bg-ice/25 hover:shadow-lift hover:ring-ice/40 active:scale-[0.99] dark:bg-graphite-surface dark:ring-white/10 dark:hover:bg-ice/15"
                   >
                     <span className="font-display text-[17px] font-bold text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
                       {genreLabel(t, genre)}
@@ -265,20 +266,20 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
                   </Link>
                 ))}
               </div>
-            </section>
+            </Reveal>
           )}
 
           {top10.length > 0 && (
-            <section aria-label={t.top10Ranking} className="mt-14">
+            <Reveal ariaLabel={t.top10Ranking} className="mt-14">
               <SectionHeading title={t.top10Ranking} viewAllHref="/?sort=popular" />
-              <ol className="aks-card mt-6 grid gap-x-8 p-2 sm:p-3 lg:grid-cols-2">
+              <ol className="aks-card aks-stagger mt-6 grid gap-x-8 p-2 sm:p-3 lg:grid-cols-2">
                 {top10.map((novel, i) => (
                   <li key={novel.id}>
                     <RankingRow novel={novel} rank={i + 1} />
                   </li>
                 ))}
               </ol>
-            </section>
+            </Reveal>
           )}
         </>
       )}
@@ -288,8 +289,8 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
       )}
 
       {!filtering && (
-        <section
-          aria-label={t.marketplaceCtaTitle}
+        <Reveal
+          ariaLabel={t.marketplaceCtaTitle}
           className="mt-16 overflow-hidden rounded-3xl bg-ice-soft px-6 py-10 ring-1 ring-ice-deep/10 dark:bg-graphite-surface dark:ring-white/10 sm:px-10"
         >
           <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center sm:justify-between">
@@ -308,7 +309,7 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
               {t.marketplaceCtaButton} →
             </Link>
           </div>
-        </section>
+        </Reveal>
       )}
     </div>
   );

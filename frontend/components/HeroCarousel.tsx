@@ -44,7 +44,7 @@ function NovelSlide({ novel }: { novel: Novel }) {
       <div aria-hidden="true" className="absolute inset-0 bg-white dark:bg-graphite/85" />
       <Link
         href={`/novel/${novel.slug}`}
-        className="relative w-32 shrink-0 transition duration-300 hover:-translate-y-0.5 sm:w-52"
+        className="group relative w-32 shrink-0 transition duration-300 hover:-translate-y-1.5 sm:w-52"
       >
         <NovelCover
           title={novel.title}
@@ -282,7 +282,9 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
               aria-label={slideLabel(slide, i)}
               aria-hidden={i !== index}
               inert={i !== index}
-              className="w-full shrink-0"
+              className={`w-full shrink-0 transition-opacity duration-700 ease-out ${
+                i === index ? "opacity-100" : "opacity-40"
+              }`}
             >
               {slide.kind === "novel" ? (
                 <NovelSlide novel={slide.novel} />

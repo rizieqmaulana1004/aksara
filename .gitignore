@@ -25,3 +25,6 @@ dist/
 
 # Logs / misc
 *.log
+
+# Database backups (deploy/scripts/backup.sh) — never commit dumps
+backups/

@@ -37,7 +37,37 @@ export function useQuickView(): QuickViewContextValue {
   return ctx;
 }
 
-/* ---------- simplified card: cover + title only ---------- */
+// Movie-site style cards (Maulana, 2026-12-13): pure cover, title
+// overlaid inside the image over a bottom scrim, eye + reader count
+// under the title, rating pill top-right, rank badge top-left in
+// rankings. Click opens the quick-view modal. The bottom scrim is the
+// one allowed gradient (legibility only).
+
+function EyeIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-3.5 w-3.5 shrink-0"
+    >
+      <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  );
+}
+
+function StarIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" className="h-3 w-3 shrink-0">
+      <path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9 2.9-6Z" />
+    </svg>
+  );
+}
 
 export function NovelCard({
   novel,
@@ -48,10 +78,10 @@ export function NovelCard({
   novel: Novel;
   rank?: number;
   rail?: boolean;
-  /** Optional extra under the title (e.g. library last-read line). */
+  /** Optional extra under the card (e.g. library last-read line). */
   footer?: ReactNode;
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { open } = useQuickView();
   return (
     <article className={`group ${rail ? "w-36 shrink-0 snap-start sm:w-48" : "min-w-0"}`}>
@@ -60,9 +90,9 @@ export function NovelCard({
         onClick={() => open(novel)}
         aria-haspopup="dialog"
         aria-label={`${novel.title} — ${t.quickView}`}
-        className="block w-full rounded-2xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+        className="block w-full rounded-2xl text-left transition duration-200 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
       >
-        <span className="relative block transition duration-300 ease-out group-hover:-translate-y-0.5">
+        <span className="relative block transition duration-300 ease-out group-hover:-translate-y-1.5">
           <NovelCover
             title={novel.title}
             coverUrl={novel.coverUrl}
@@ -71,6 +101,30 @@ export function NovelCard({
             alt=""
             className="aspect-[3/4] w-full"
           />
+          {/* Overlay: scrim + title + readers, clipped to cover shape */}
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 overflow-hidden rounded-r-xl rounded-l-[4px]"
+          >
+            <span className="absolute inset-x-0 bottom-0 h-[58%] bg-gradient-to-t from-black/85 via-black/45 to-transparent" />
+            <span className="absolute inset-x-0 bottom-0 block p-3 pl-4">
+              <span className="line-clamp-2 font-display text-[15px] font-bold leading-snug text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.7)] sm:text-base">
+                {novel.title}
+              </span>
+              <span className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-white/85">
+                <EyeIcon />
+                {formatCount(novel.readsCount, lang)}
+              </span>
+            </span>
+            {novel.ratingAvg > 0 && (
+              <span className="absolute right-2 top-2 flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-xs font-extrabold text-white backdrop-blur-sm">
+                <span className="text-amber-300">
+                  <StarIcon />
+                </span>
+                {novel.ratingAvg.toFixed(1)}
+              </span>
+            )}
+          </span>
           {rank !== undefined && (
             <span
               aria-hidden="true"
@@ -79,9 +133,6 @@ export function NovelCard({
               {rank}
             </span>
           )}
-        </span>
-        <span className="mt-3 line-clamp-2 block font-display text-[17px] font-bold leading-snug text-navy transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
-          {novel.title}
         </span>
       </button>
       {footer}
@@ -149,7 +200,7 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
         type="button"
         aria-label={t.close}
         onClick={onClose}
-        className="aks-drawer-backdrop absolute inset-0 h-full w-full cursor-default bg-navy-deeper/55 dark:bg-black/65"
+        className="aks-fade-in absolute inset-0 h-full w-full cursor-default bg-navy-deeper/55 backdrop-blur-[2px] dark:bg-black/65"
       />
       <div
         ref={panelRef}
@@ -163,7 +214,7 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
           type="button"
           onClick={onClose}
           aria-label={t.close}
-          className="absolute right-3 top-3 inline-flex h-11 w-11 items-center justify-center rounded-full text-ink/70 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+          className="absolute right-3 top-3 inline-flex h-11 w-11 items-center justify-center rounded-full text-ink/70 transition duration-200 hover:rotate-90 hover:bg-ice-soft active:scale-95 hover:text-ice-deep dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright"
         >
           <svg
             aria-hidden="true"

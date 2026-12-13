@@ -171,7 +171,7 @@ export function FilterBar({
     <div
       role="dialog"
       aria-label={t.filterTitle}
-      className="fixed inset-x-0 bottom-0 z-50 max-h-[85vh] overflow-y-auto rounded-t-3xl bg-white p-5 shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15 sm:absolute sm:inset-x-0 sm:bottom-auto sm:top-[calc(100%+8px)] sm:max-h-[70vh] sm:rounded-3xl sm:p-6"
+      className="aks-modal-panel fixed inset-x-0 bottom-0 z-50 max-h-[85vh] overflow-y-auto rounded-t-3xl bg-white p-5 shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15 sm:absolute sm:inset-x-0 sm:bottom-auto sm:top-[calc(100%+8px)] sm:max-h-[70vh] sm:rounded-3xl sm:p-6"
     >
       <div className="flex items-center justify-between gap-3">
         <h3 className="font-display text-lg font-extrabold text-ink dark:text-white">
@@ -387,7 +387,7 @@ export function FilterBar({
               type="button"
               onClick={pill.clear}
               aria-label={`${t.filterClear}: ${pill.label}`}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-ice-soft px-3 text-[13px] font-bold text-ice-deep ring-1 ring-ice/40 transition hover:bg-ice/25 active:scale-[0.97] dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/30"
+              className="aks-fade-in inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-ice-soft px-3 text-[13px] font-bold text-ice-deep ring-1 ring-ice/40 transition hover:bg-ice/25 active:scale-[0.97] dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/30"
             >
               {pill.label}
               <span aria-hidden="true" className="text-base leading-none">×</span>
@@ -410,7 +410,7 @@ export function FilterBar({
             type="button"
             aria-label={t.filterClose}
             onClick={() => setOpen(false)}
-            className="fixed inset-0 z-40 cursor-default bg-navy-deeper/50 dark:bg-black/60 sm:hidden"
+            className="aks-fade-in fixed inset-0 z-40 cursor-default bg-navy-deeper/50 backdrop-blur-[2px] dark:bg-black/60 sm:hidden"
           />
           {panel}
         </>
