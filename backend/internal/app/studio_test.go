@@ -141,9 +141,9 @@ func TestBecomeAuthorAndCapabilities(t *testing.T) {
 	if user["role"] != "reader" {
 		t.Fatalf("initial role = %v", user["role"])
 	}
-	// Reader cannot use the author studio list yet.
-	if res := do(t, "GET", "/api/v1/author/novels", token, nil); res.status != 403 {
-		t.Fatalf("reader author novels: %d, want 403 (%s)", res.status, res.raw)
+	// No activation: a reader's studio list is simply empty.
+	if res := do(t, "GET", "/api/v1/author/novels", token, nil); res.status != 200 {
+		t.Fatalf("reader author novels: %d, want 200 empty (%s)", res.status, res.raw)
 	}
 	// Capabilities start empty, then reflect POST /me/capabilities.
 	if caps := itemsOf(t, do(t, "GET", "/api/v1/me/capabilities", token, nil),
@@ -588,11 +588,11 @@ func TestAudiobookFlow(t *testing.T) {
 		}
 	}
 
-	// Apply guards: capability, own job, duplicate.
+	// No activation: first application auto-grants voice_over.
 	res = do(t, "POST", "/api/v1/audiobook/jobs/"+jobID+"/apply", plainReaderToken,
 		map[string]any{"message": "saya bisa"})
-	if res.status != 403 || res.body["error"] != "capability_required" {
-		t.Fatalf("apply without capability: %d %s", res.status, res.raw)
+	if res.status != 201 {
+		t.Fatalf("plain user first apply (auto role): %d %s", res.status, res.raw)
 	}
 	if res := do(t, "POST", "/api/v1/audiobook/jobs/"+jobID+"/apply", authorToken,
 		map[string]any{"message": "job sendiri"}); res.status != 403 {
@@ -617,7 +617,8 @@ func TestAudiobookFlow(t *testing.T) {
 	}
 
 	// Application privacy: outsider none, applicant own, writer all.
-	res = do(t, "GET", "/api/v1/audiobook/jobs/"+jobID, plainReaderToken, nil)
+	outsiderToken, _, _ := register(t, "reader", "id")
+	res = do(t, "GET", "/api/v1/audiobook/jobs/"+jobID, outsiderToken, nil)
 	if apps := itemsOf(t, res, "applications"); len(apps) != 0 {
 		t.Fatalf("outsider sees applications: %v", apps)
 	}
@@ -626,11 +627,11 @@ func TestAudiobookFlow(t *testing.T) {
 		t.Fatalf("applicant applications = %v", apps)
 	}
 	res = do(t, "GET", "/api/v1/audiobook/jobs/"+jobID, authorToken, nil)
-	if apps := itemsOf(t, res, "applications"); len(apps) != 2 {
-		t.Fatalf("writer applications = %v, want 2", apps)
+	if apps := itemsOf(t, res, "applications"); len(apps) != 3 {
+		t.Fatalf("writer applications = %v, want 3", apps)
 	}
-	if res.body["job"].(map[string]any)["application_count"] != float64(2) {
-		t.Fatalf("application_count = %v, want 2",
+	if res.body["job"].(map[string]any)["application_count"] != float64(3) {
+		t.Fatalf("application_count = %v, want 3",
 			res.body["job"].(map[string]any)["application_count"])
 	}
 

@@ -1,8 +1,10 @@
 "use client";
 
-// Search card (Maulana, 2026-12-13): the top bar keeps only a magnifier
-// icon; clicking it (or Ctrl/Cmd+K) opens this panel — a centered card
-// on desktop, a full-screen sheet on mobile. Empty query shows search
+// Search dropdown (Maulana, 2026-12-13): the top bar keeps only a
+// magnifier icon; clicking it (or Ctrl/Cmd+K) opens this compact
+// panel anchored under the top bar, same family as the notification
+// and profile dropdowns (~400px, internal scroll, click-outside/Esc
+// closes). Empty query shows search
 // history (localStorage), most-searched terms (backend aggregation),
 // recommendations (popular novels), and popular genres. Typing swaps
 // the sections for live results; Enter opens the full results grid on
@@ -130,8 +132,6 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
       if (!cancelled) setRecommended(n);
     });
     const focusTimer = setTimeout(() => inputRef.current?.focus(), 60);
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") onClose();
     }
@@ -139,7 +139,6 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
     return () => {
       cancelled = true;
       clearTimeout(focusTimer);
-      document.body.style.overflow = prevOverflow;
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [open, onClose]);
@@ -234,15 +233,16 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
     }`;
 
   return (
-    <div className="fixed inset-0 z-[60]" role="dialog" aria-modal="true" aria-label={t.searchLabel}>
+    <div className="fixed inset-0 z-[60]" role="dialog" aria-label={t.searchLabel}>
+      {/* Click-outside layer: transparent, like the other dropdowns. */}
       <button
         type="button"
         aria-label={t.searchClose}
         onClick={onClose}
-        className="aks-fade-in absolute inset-0 h-full w-full cursor-default bg-navy-deeper/50 backdrop-blur-[2px] dark:bg-black/60"
+        className="absolute inset-0 h-full w-full cursor-default"
       />
-      <div className="pointer-events-none relative flex h-full items-start justify-center sm:px-4">
-        <div className="aks-modal-panel pointer-events-auto flex h-full w-full flex-col bg-white shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15 sm:mt-[8vh] sm:h-auto sm:max-h-[78vh] sm:max-w-[640px] sm:rounded-3xl">
+      <div className="pointer-events-none relative flex justify-end px-3 sm:px-4">
+        <div className="aks-dropdown pointer-events-auto mt-[60px] flex max-h-[min(70dvh,560px)] w-[min(400px,calc(100vw-24px))] flex-col overflow-hidden rounded-2xl bg-white shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15">
           {/* Input row */}
           <div className="flex items-center gap-2 border-b border-ice-deep/10 px-4 py-3 dark:border-white/10">
             <span className="text-ice-deep dark:text-ice-bright">

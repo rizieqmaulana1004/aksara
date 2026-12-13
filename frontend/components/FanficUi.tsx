@@ -12,7 +12,6 @@ import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import type { Novel } from "@/lib/mock";
 import {
-  becomeAuthor,
   createFanfic,
   fetchFanficLicense,
   fetchMyFanficOffers,
@@ -201,7 +200,6 @@ export function CreateFanficButton({ novel }: { novel: Novel }) {
     setBusy(true);
     setErr(null);
     try {
-      if (user.role === "reader") await becomeAuthor();
       const res = await createFanfic(novel.slug, {
         title,
         genre,

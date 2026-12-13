@@ -1,9 +1,11 @@
 import { WriteEditorClient } from "@/components/WriteEditorClient";
 
-// Dedicated writing editor: /studio/write/{slug}/{chapter|new}.
+// Studio workspace (all-in-one editor): /studio/write/{slug}/{chapter|new}.
 // Renders outside the app shell (AppShell renders it bare); the client
 // component fetches after mount, so this builds with the backend down
 // and logged-out visitors get a login prompt.
+export const metadata = { title: "Studio — Novelovia" };
+
 interface WritePageProps {
   params: Promise<{ slug: string; chapter: string }>;
 }

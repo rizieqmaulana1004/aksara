@@ -2,14 +2,13 @@
 
 // Shared Creator Studio UI pieces: page header, empty/loading states,
 // tag picker (collapsible facet sections, no chip soup), novel form
-// fields, chapter editor form, capability activation, error mapping.
+// fields, chapter editor form, error mapping.
 // Style: white + ice blue light, graphite + ice blue dark, flat.
 
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useI18n, type Dict, type UiLanguage } from "@/lib/i18n";
 import { MARKET_LANGUAGES } from "@/lib/marketplace";
 import {
-  activateCapability,
   uploadCover,
   STUDIO_GENRES,
   type MyCapability,
@@ -18,6 +17,7 @@ import {
 } from "@/lib/studio";
 import { tagLabel, type TagFacet } from "@/lib/tags";
 import { CoverUpload } from "./CoverUpload";
+import { LogoLoader } from "@/components/LogoLoader";
 import { PublishDialog } from "./PublishDialog";
 import {
   ErrorBox,
@@ -250,10 +250,15 @@ export function EmptyState({
 export function LoadingCards({ count = 3 }: { count?: number }) {
   const { t } = useI18n();
   return (
-    <div role="status" aria-label={t.mpLoading} className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {Array.from({ length: count }, (_, i) => (
-        <div key={i} aria-hidden="true" className="aks-skeleton h-40" />
-      ))}
+    <div role="status" aria-label={t.mpLoading} className="mt-6">
+      <div className="flex justify-center py-4">
+        <LogoLoader className="h-28 w-28" />
+      </div>
+      <div aria-hidden="true" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {Array.from({ length: count }, (_, i) => (
+          <div key={i} className="aks-skeleton h-40" />
+        ))}
+      </div>
     </div>
   );
 }
@@ -753,52 +758,3 @@ export function ChapterEditorForm({
   );
 }
 
-// ---------------------------------------------------------------------------
-// Capability activation button (editor/translator; voice goes via profile)
-// ---------------------------------------------------------------------------
-
-export function ActivateCapabilityButton({
-  capability,
-  label,
-  onActivated,
-  className,
-}: {
-  capability: StudioCapability;
-  label: string;
-  onActivated: (capability: MyCapability) => void;
-  className?: string;
-}) {
-  const { t } = useI18n();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function activate() {
-    setBusy(true);
-    setError(null);
-    try {
-      onActivated(await activateCapability(capability));
-    } catch (err) {
-      setError(studioErrorMessage(t, err));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <span className="inline-flex flex-col items-start gap-2">
-      <button
-        type="button"
-        disabled={busy}
-        onClick={activate}
-        className={className ?? primaryButtonClass}
-      >
-        {busy ? t.studioActivating : label}
-      </button>
-      {error && (
-        <span role="alert" className="text-sm font-semibold text-red-700 dark:text-red-300">
-          {error}
-        </span>
-      )}
-    </span>
-  );
-}

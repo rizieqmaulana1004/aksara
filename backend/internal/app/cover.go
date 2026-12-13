@@ -413,13 +413,8 @@ func (s *server) createCoverBid(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}
-	hasIllustrator, err := s.hasCapability(r.Context(), u.ID, "illustrator")
-	if err != nil {
+	if err := s.ensureCapability(r.Context(), u.ID, "illustrator"); err != nil {
 		s.serverError(w, err)
-		return
-	}
-	if !hasIllustrator {
-		writeError(w, http.StatusForbidden, "capability_required")
 		return
 	}
 	if j.Status != "open" {
@@ -427,7 +422,7 @@ func (s *server) createCoverBid(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var bidID string
-	err = s.pool.QueryRow(r.Context(),
+	err := s.pool.QueryRow(r.Context(),
 		`INSERT INTO cover_bids (job_id, bidder_id, price_coins, message)
 		 VALUES ($1, $2, $3, $4) RETURNING id::text`,
 		j.ID, u.ID, body.PriceCoins, body.Message).Scan(&bidID)

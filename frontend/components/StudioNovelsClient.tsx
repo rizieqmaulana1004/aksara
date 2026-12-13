@@ -1,7 +1,7 @@
 "use client";
 
 // Studio novels: my-novels list/table and the create-novel form.
-// Reader-role users get the become-author path first (server enforces too).
+// Writing a first book makes you a writer automatically.
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -12,7 +12,6 @@ import { formatChapterTitle } from "@/lib/formatChapter";
 import { useAuth } from "@/lib/auth";
 import { formatCount, useI18n } from "@/lib/i18n";
 import {
-  becomeAuthor,
   createNovel,
   fetchMyNovels,
   type StudioNovel,
@@ -37,44 +36,6 @@ import {
 
 const COVER_TONE = "bg-[#1D6FA5]";
 
-function BecomeAuthorGate({ next }: { next: string }) {
-  const { t } = useI18n();
-  const { user, updateUser } = useAuth();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  if (!user) return <LoginPrompt next={next} />;
-
-  async function onBecomeAuthor() {
-    setBusy(true);
-    setError(null);
-    try {
-      updateUser(await becomeAuthor());
-    } catch (err) {
-      setError(studioErrorMessage(t, err));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div className="aks-card mx-auto my-10 max-w-md px-6 py-12 text-center">
-      <p aria-hidden="true" className="font-display text-4xl text-navy/20 dark:text-white/20">
-        ❦
-      </p>
-      <p className="aks-section-title mt-3">{t.studioRoleWriterDesc}</p>
-      <button
-        type="button"
-        disabled={busy}
-        onClick={onBecomeAuthor}
-        className={`${primaryButtonClass} mt-5`}
-      >
-        {busy ? t.studioActivating : t.studioBecomeAuthor}
-      </button>
-      {error && <ErrorBox message={error} />}
-    </div>
-  );
-}
-
 export function StudioNovelsClient() {
   const { t, lang } = useI18n();
   const { user, loading: authLoading } = useAuth();
@@ -97,7 +58,7 @@ export function StudioNovelsClient() {
   }, [reloadKey]);
 
   useEffect(() => {
-    if (user && user.role !== "reader") void load();
+    if (user) void load();
   }, [user, load]);
 
   const header = (
@@ -105,7 +66,7 @@ export function StudioNovelsClient() {
       title={t.studioNovelsTitle}
       subtitle={t.studioNovelsSubtitle}
       actions={
-        user && user.role !== "reader" ? (
+        user ? (
           <Link href="/studio/novels/new" className={primaryButtonClass}>
             {t.studioNewNovel}
           </Link>
@@ -127,14 +88,6 @@ export function StudioNovelsClient() {
       <div className="pb-4">
         {header}
         <LoginPrompt next="/studio/novels" />
-      </div>
-    );
-  }
-  if (user.role === "reader") {
-    return (
-      <div className="pb-4">
-        {header}
-        <BecomeAuthorGate next="/studio/novels" />
       </div>
     );
   }
@@ -310,14 +263,6 @@ export function StudioNewNovelClient() {
       <div className="pb-4">
         {header}
         <LoginPrompt next="/studio/novels/new" />
-      </div>
-    );
-  }
-  if (user.role === "reader") {
-    return (
-      <div className="pb-4">
-        {header}
-        <BecomeAuthorGate next="/studio/novels/new" />
       </div>
     );
   }

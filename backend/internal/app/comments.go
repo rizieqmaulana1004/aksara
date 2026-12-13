@@ -66,7 +66,16 @@ func (s *server) chapterForComments(w http.ResponseWriter, r *http.Request, u us
 		                 WHERE cu.user_id = $2 AND cu.chapter_id = c.id)
 		   FROM chapters c
 		   JOIN novels n ON n.id = c.novel_id
-		  WHERE c.id = $1 AND c.is_published`,
+		   LEFT JOIN novels fo ON fo.id = n.fanfic_of_novel_id
+		  WHERE c.id = $1 AND c.is_published
+		    AND (c.scheduled_at IS NULL OR c.scheduled_at <= now()
+		         OR n.author_id = $2
+		         OR EXISTS (SELECT 1 FROM users su WHERE su.id = $2
+		                      AND su.role IN ('admin', 'super_admin')))
+		    AND (n.fanfic_of_novel_id IS NULL OR n.fanfic_status = 'accepted'
+		         OR n.author_id = $2 OR fo.author_id = $2
+		         OR EXISTS (SELECT 1 FROM users su WHERE su.id = $2
+		                      AND su.role IN ('admin', 'super_admin')))`,
 		chapterID, u.ID).Scan(&body, &isLocked, &authorID, &entitled)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "chapter_not_found")

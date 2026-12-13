@@ -497,7 +497,21 @@ export function AppShell({ children }: { children: ReactNode }) {
                           {user.displayName}
                         </span>
                         <span className="block text-xs font-semibold text-ink/60 dark:text-white/60">
-                          {roleLabel(t, user.role)}
+                          {(user.roles && user.roles.length > 0 ? user.roles : [user.role])
+                            .map((r) =>
+                              r === "translator"
+                                ? t.mpTranslator
+                                : r === "editor"
+                                  ? t.mpTypeEditor
+                                  : r === "illustrator"
+                                    ? t.studioRoleIllustrator
+                                    : r === "voice_over"
+                                      ? t.studioRoleVoice
+                                      : r === "partner"
+                                        ? "Partner"
+                                        : roleLabel(t, r as typeof user.role),
+                            )
+                            .join(" · ")}
                         </span>
                       </span>
                     </div>

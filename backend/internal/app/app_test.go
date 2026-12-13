@@ -507,12 +507,13 @@ func TestAuthorFlowAndForbidden(t *testing.T) {
 	authorAccess, _, author := register(t, "author", "en")
 	otherAuthorAccess, _, _ := register(t, "author", "id")
 
-	// Readers cannot use author endpoints.
+	// Roles are automatic: a reader writing a first book succeeds and
+	// becomes a writer (ownership checks still guard others' books).
 	res := do(t, "POST", "/api/v1/author/novels", readerAccess, map[string]any{
 		"title": "Reader Novel", "genre": "fantasy", "language": "en", "synopsis": "x",
 	})
-	if res.status != 403 {
-		t.Fatalf("reader create novel: %d, want 403", res.status)
+	if res.status != 201 {
+		t.Fatalf("reader first novel (auto writer): %d %s", res.status, res.raw)
 	}
 
 	// Author creates an English fantasy novel (slug auto-generated).

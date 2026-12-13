@@ -478,21 +478,18 @@ func TestMarketplaceGuards(t *testing.T) {
 		t.Fatalf("amount smuggling: %d, want 400", res.status)
 	}
 
-	// Bid without capability → 403 capability_required.
+	// No activation: first bid auto-grants the translator role.
 	job := postJob(t, authorToken, map[string]any{
 		"novel_slug": slug, "type": "translation", "scheme": "direct",
 		"target_language": "en", "price_per_1000_words": 50, "chapters_count": 1,
 	})
 	res = do(t, "POST", "/api/v1/marketplace/jobs/"+job["id"].(string)+"/bids",
 		workerToken, map[string]any{"message": "hi"})
-	if res.status != http.StatusForbidden || res.body["error"] != "capability_required" {
-		t.Fatalf("bid without capability: %d %s", res.status, res.raw)
+	if res.status != http.StatusCreated {
+		t.Fatalf("first bid auto role: %d %s", res.status, res.raw)
 	}
 
 	// Accept with insufficient escrow → 409, job stays open, no contract.
-	setCapability(t, workerToken, "translator")
-	res = do(t, "POST", "/api/v1/marketplace/jobs/"+job["id"].(string)+"/bids",
-		workerToken, map[string]any{"message": "hi"})
 	bid, _ := res.body["bid"].(map[string]any)
 	res = do(t, "POST", fmt.Sprintf("/api/v1/marketplace/jobs/%s/bids/%s/accept",
 		job["id"], bid["id"]), authorToken, map[string]any{})

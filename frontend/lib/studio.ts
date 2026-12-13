@@ -1,7 +1,7 @@
 // frontend/lib/studio.ts — Creator Studio API client.
 //
 // Typed client for the studio contract (all /api/v1, JWT via authFetch):
-// capabilities, become-author, author novels/chapters, earnings breakdown,
+// derived roles, author novels/chapters, earnings breakdown,
 // voice profile, and audiobook jobs/projects. Follows lib/api.ts +
 // lib/marketplace.ts patterns: snake_case wire shapes mapped to camelCase,
 // defensive enum fallbacks, errors as ApiError with {"error":"code"}.
@@ -517,7 +517,7 @@ function toAudiobookProject(api: ApiAudiobookProject): AudiobookProject {
 }
 
 // ---------------------------------------------------------------------------
-// Capabilities & become-author
+// Derived roles (automatic from activity; no activation)
 // ---------------------------------------------------------------------------
 
 export async function fetchMyCapabilities(): Promise<MyCapability[]> {
@@ -536,45 +536,7 @@ export async function fetchMyCapabilities(): Promise<MyCapability[]> {
   });
 }
 
-export async function activateCapability(
-  capability: StudioCapability,
-  bio?: string,
-): Promise<MyCapability> {
-  const data = await authFetch<{
-    capability: { capability: string; bio?: string | null; created_at?: string | null };
-  }>("/api/v1/me/capabilities", {
-    method: "POST",
-    body: JSON.stringify({
-      capability,
-      ...(bio?.trim() ? { bio: bio.trim() } : {}),
-    }),
-  });
-  return {
-    capability: toCapability(data.capability.capability) ?? capability,
-    bio: data.capability.bio ?? bio ?? "",
-    createdAt: data.capability.created_at ?? null,
-  };
-}
 
-/** Reader → author self-upgrade (idempotent). Returns the refreshed user. */
-export async function becomeAuthor(): Promise<User> {
-  const data = await authFetch<{
-    user: {
-      id: string;
-      display_name: string;
-      email: string;
-      role: string;
-      preferred_language: string;
-    };
-  }>("/api/v1/me/become-author", { method: "POST", body: JSON.stringify({}) });
-  return {
-    id: data.user.id,
-    displayName: data.user.display_name,
-    email: data.user.email,
-    role: toRole(data.user.role),
-    preferredLanguage: data.user.preferred_language === "en" ? "en" : "id",
-  };
-}
 
 // ---------------------------------------------------------------------------
 // Author novels & chapters

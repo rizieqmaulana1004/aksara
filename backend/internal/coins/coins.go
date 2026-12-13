@@ -390,11 +390,22 @@ func UnlockChapterWithEntitlement(ctx context.Context, db *sql.DB, userID, chapt
 		authorID, role, novelID     string
 	)
 	err = tx.QueryRowContext(ctx,
-		`SELECT c.is_locked, c.unlock_cost_coins, c.is_published, n.author_id, u.role, n.id::text,
+		`SELECT c.is_locked, c.unlock_cost_coins,
+		        c.is_published
+		          AND (c.scheduled_at IS NULL OR c.scheduled_at <= now()
+		               OR n.author_id = $2
+		               OR u.role IN ('admin', 'super_admin'))
+		          AND (n.fanfic_of_novel_id IS NULL
+		               OR n.fanfic_status = 'accepted'
+		               OR n.author_id = $2
+		               OR fo.author_id = $2
+		               OR u.role IN ('admin', 'super_admin')),
+		        n.author_id, u.role, n.id::text,
 		        EXISTS (SELECT 1 FROM chapter_unlocks cu
 		                 WHERE cu.user_id = $2 AND cu.chapter_id = c.id)
 		   FROM chapters c
 		   JOIN novels n ON n.id = c.novel_id
+		   LEFT JOIN novels fo ON fo.id = n.fanfic_of_novel_id
 		   JOIN users u ON u.id = $2
 		  WHERE c.id = $1`, chapterID, userID).
 		Scan(&locked, &cost, &published, &authorID, &role, &novelID, &entitled)

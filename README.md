@@ -14,7 +14,22 @@ lisensi fanfic dengan persentase bagian penulis asli (0–80% dari harga
 buka bab fanfic); pembuat fanfic menerima rate terdaftar atau menawar
 balik, negosiasi di inbox studio, kesepakatan tersnapshot dan tidak
 berubah walau lisensi diedit/dimatikan. Fanfic yang belum sepakat hanya
-bisa draf. Split buka bab fanfic: penulis fanfic + penulis asli +
+bisa draf dan tersembunyi dari katalog/pencarian/detail publik (hanya
+penulis fanfic, penulis asli, dan staf yang bisa melihatnya). Bab yang
+diterbitkan dengan jadwal masa depan (`scheduled_at`) tersembunyi dari
+pembaca — daftar bab, baca, unlock, komentar, hitungan bab, dan ambang
+20 bab lisensi fanfic hanya menghitung bab yang sudah tayang — lalu
+tampil otomatis saat waktunya tiba tanpa cron; penulis/staf tetap
+melihatnya di studio/editor dengan badge Terjadwal.
+Peran otomatis dari aktivitas (tidak ada seksi aktivasi "Peran Kamu"):
+menulis buku = Penulis, ambil job/kontrak = Penerjemah/Editor,
+portofolio/bid cover = Ilustrator, profil/apply audiobook = Voice
+Over; Partner tetap verifikasi staf. Navigasi Studio langsung masuk
+workspace editor all-in-one (novel/bab terakhir; sidebar berisi ganti
+novel, bab/draf, Dunia Cerita, menu tambah, pengaturan novel,
+penghasilan, marketplace/kontrak, studio peran lain). Pencarian
+adalah dropdown kompak di bawah ikon top bar. Loading memakai maskot
+Novelovia membaca buku (data URI `frontend/lib/mascot.ts`). Split buka bab fanfic: penulis fanfic + penulis asli +
 translator/editor (bila ada) + fee platform 10%. Fanfic-dari-fanfic
 diblokir. Saat menerbitkan bab, penulis memilih Gratis/Terkunci dan
 mengatur sendiri harga buka bab (1–1.000 koin, default 10) lewat dialog

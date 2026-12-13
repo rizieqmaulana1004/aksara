@@ -401,5 +401,8 @@ func (s *server) logout(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) me(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
+	if roles, err := s.derivedRoles(r.Context(), u); err == nil {
+		u.Roles = roles
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"user": u})
 }

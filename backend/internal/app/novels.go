@@ -111,7 +111,8 @@ SELECT n.id::text, n.slug, n.title, u.id::text, u.display_name,
        EXISTS (SELECT 1 FROM novel_likes nl
                 WHERE nl.novel_id = n.id AND nl.user_id = $1::uuid) AS liked_by_me,
        (SELECT COUNT(*) FROM chapters c
-         WHERE c.novel_id = n.id AND c.is_published) AS total_chapters,
+         WHERE c.novel_id = n.id AND c.is_published
+           AND (c.scheduled_at IS NULL OR c.scheduled_at <= now())) AS total_chapters,
        lc.number, lc.title, lc.published_at,
        COALESCE(fl.enabled, false), fl.author_share_percent,
        COALESCE(fl.terms, ''),
@@ -125,6 +126,7 @@ SELECT n.id::text, n.slug, n.title, u.id::text, u.display_name,
   LEFT JOIN LATERAL (
         SELECT number, title, published_at FROM chapters
          WHERE novel_id = n.id AND is_published
+           AND (scheduled_at IS NULL OR scheduled_at <= now())
          ORDER BY number DESC LIMIT 1
        ) lc ON true`
 
@@ -236,7 +238,9 @@ func (s *server) listNovels(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var where []string
+	// Unaccepted fanfic is not public yet: hidden from catalogue/search
+	// until the original author agrees (studio/inbox still see it).
+	where := []string{`(n.fanfic_of_novel_id IS NULL OR n.fanfic_status = 'accepted')`}
 	// $1 is the viewer for liked_by_me (see novelSelect); filters
 	// number from $2 via add() below.
 	args := []any{viewerArg(r)}
@@ -322,7 +326,47 @@ func (s *server) novelBySlug(r *http.Request, slug string) (novel, error) {
 		novelSelect+" WHERE n.slug = $2", viewerArg(r), slug))
 }
 
+// novelVisibility resolves who may see a novel publicly. A fanfic whose
+// license is not yet accepted (pending/countered/rejected) is hidden
+// from the public catalogue, search, detail and likes; only its own
+// author, the original author, and staff may see it (studio/inbox).
+// Returns found=false for an unknown slug.
+func (s *server) novelVisibility(r *http.Request, slug string) (novelID, authorID string, visible, found bool, err error) {
+	var fanficOf, originalAuthorID *string
+	var fanficStatus string
+	err = s.pool.QueryRow(r.Context(),
+		`SELECT n.id::text, n.author_id::text, n.fanfic_of_novel_id::text,
+		        n.fanfic_status, fo.author_id::text
+		   FROM novels n
+		   LEFT JOIN novels fo ON fo.id = n.fanfic_of_novel_id
+		  WHERE n.slug = $1`, slug).
+		Scan(&novelID, &authorID, &fanficOf, &fanficStatus, &originalAuthorID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", "", false, false, nil
+	}
+	if err != nil {
+		return "", "", false, false, err
+	}
+	if fanficOf == nil || fanficStatus == "accepted" {
+		return novelID, authorID, true, true, nil
+	}
+	if u, ok := userFromContext(r.Context()); ok &&
+		(u.ID == authorID || isAdmin(u) ||
+			(originalAuthorID != nil && u.ID == *originalAuthorID)) {
+		return novelID, authorID, true, true, nil
+	}
+	return novelID, authorID, false, true, nil
+}
+
 func (s *server) getNovel(w http.ResponseWriter, r *http.Request) {
+	// Unaccepted fanfic detail is a clean 404 for the public.
+	if _, _, visible, found, err := s.novelVisibility(r, chi.URLParam(r, "slug")); err != nil {
+		s.serverError(w, err)
+		return
+	} else if !found || !visible {
+		writeError(w, http.StatusNotFound, "novel_not_found")
+		return
+	}
 	n, err := s.novelBySlug(r, chi.URLParam(r, "slug"))
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "novel_not_found")
@@ -371,20 +415,26 @@ func scanChapterMeta(row pgx.Row) (chapterMeta, error) {
 // listChapters returns published chapter METADATA only — never bodies.
 func (s *server) listChapters(w http.ResponseWriter, r *http.Request) {
 	slug := chi.URLParam(r, "slug")
-	var novelID string
-	err := s.pool.QueryRow(r.Context(),
-		`SELECT id::text FROM novels WHERE slug = $1`, slug).Scan(&novelID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		writeError(w, http.StatusNotFound, "novel_not_found")
-		return
-	}
+	novelID, authorID, visible, found, err := s.novelVisibility(r, slug)
 	if err != nil {
 		s.serverError(w, err)
 		return
 	}
+	if !found || !visible {
+		writeError(w, http.StatusNotFound, "novel_not_found")
+		return
+	}
+	// Scheduled chapters stay hidden until their time; the author and
+	// staff preview them here (badge via scheduled_at) and in studio.
+	preview := false
+	if u, ok := userFromContext(r.Context()); ok && (u.ID == authorID || isAdmin(u)) {
+		preview = true
+	}
 	rows, err := s.pool.Query(r.Context(),
 		`SELECT `+chapterMetaCols+` FROM chapters
-		  WHERE novel_id = $1 AND is_published ORDER BY number ASC`, novelID)
+		  WHERE novel_id = $1 AND is_published
+		    AND ($2 OR scheduled_at IS NULL OR scheduled_at <= now())
+		  ORDER BY number ASC`, novelID, preview)
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -436,7 +486,18 @@ func (s *server) getChapterContent(w http.ResponseWriter, r *http.Request) {
 		                 WHERE cu.user_id = $3 AND cu.chapter_id = c.id)
 		   FROM novels n
 		   JOIN chapters c ON c.novel_id = n.id
-		  WHERE n.slug = $1 AND c.number = $2 AND c.is_published`,
+		   LEFT JOIN novels fo ON fo.id = n.fanfic_of_novel_id
+		  WHERE n.slug = $1 AND c.number = $2 AND c.is_published
+		    AND (c.scheduled_at IS NULL OR c.scheduled_at <= now()
+		         OR n.author_id = $3
+		         OR EXISTS (SELECT 1 FROM users su
+		                     WHERE su.id = $3
+		                       AND su.role IN ('admin', 'super_admin')))
+		    AND (n.fanfic_of_novel_id IS NULL OR n.fanfic_status = 'accepted'
+		         OR n.author_id = $3 OR fo.author_id = $3
+		         OR EXISTS (SELECT 1 FROM users su
+		                     WHERE su.id = $3
+		                       AND su.role IN ('admin', 'super_admin')))`,
 		slug, number, u.ID).
 		Scan(&novelTitle, &novelLanguage, &authorID, &chapterID, &title, &body,
 			&isLocked, &unlockCost, &wordCount, &publishedAt, &authorNote, &chapterLabel, &entitled)
@@ -648,6 +709,13 @@ func (s *server) createNovel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := setNovelTags(r.Context(), tx, novelID, tagSlugs); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	// Writing a first book makes you a writer — no activation step.
+	if _, err := tx.Exec(r.Context(),
+		`UPDATE users SET role = 'author', updated_at = now()
+		  WHERE id = $1 AND role = 'reader'`, u.ID); err != nil {
 		s.serverError(w, err)
 		return
 	}

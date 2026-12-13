@@ -1,6 +1,7 @@
 "use client";
 
 import { Logo } from "@/components/Logo";
+import { PageLoader } from "@/components/LogoLoader";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState, type FormEvent } from "react";
@@ -231,7 +232,7 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
 
 export function AuthForm({ mode }: { mode: "login" | "register" }) {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<PageLoader />}>
       <AuthFormInner mode={mode} />
     </Suspense>
   );

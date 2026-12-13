@@ -88,7 +88,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		r.With(s.optionalAuth).Get("/novels", s.listNovels)
 		r.Get("/tags", s.listTags)
 		r.With(s.optionalAuth).Get("/novels/{slug}", s.getNovel)
-		r.Get("/novels/{slug}/chapters", s.listChapters)
+		r.With(s.optionalAuth).Get("/novels/{slug}/chapters", s.listChapters)
 
 		// Novel likes: idempotent like/unlike, rate limited per user
 		// like comments/coins.
@@ -122,10 +122,11 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Delete("/chapters/{id}/comments/{commentId}", s.deleteComment)
 		})
 
-		// Author writes.
+		// Author writes. Roles are automatic: writing a first book
+		// makes you a writer, so no role gate — ownership is checked
+		// inside every handler.
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
-			r.Use(requireRole("author", "admin"))
 			r.Use(s.rateLimit("author", 60, time.Minute, userKey))
 			r.Post("/author/novels", s.createNovel)
 			r.Patch("/author/novels/{slug}", s.patchNovel)
@@ -165,12 +166,12 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			// inside the handler, so no role middleware here).
 			r.Patch("/author/novels/{slug}/chapters/{number}", s.editChapter)
 		})
-		// Posting a job needs an author account (own novel checked inside).
-		r.With(s.requireAuth, requireRole("author", "admin"),
+		// Posting a job: own novel checked inside the handler.
+		r.With(s.requireAuth,
 			s.rateLimit("marketplace", 120, time.Minute, userKey)).
 			Post("/marketplace/jobs", s.createJob)
 
-		// Creator Studio: become-author, own novels/chapters (drafts
+		// Creator Studio: own novels/chapters (drafts
 		// included), earnings breakdown, voice profile + audiobook
 		// hiring. Ownership/editor authz is checked inside handlers.
 		r.Group(func(r chi.Router) {
@@ -223,17 +224,15 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Post("/cover-contracts/{id}/reject", s.rejectCoverDelivery)
 			r.Post("/cover-contracts/{id}/cancel", s.cancelCoverContract)
 		})
-		// Studio novel list + posting an audiobook job need an author
-		// account (own-novel check inside the handlers).
+		// Studio novel list + posting jobs/fanfic: no role gate
+		// (roles derive from activity); own-novel checks in handlers.
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
-			r.Use(requireRole("author", "admin"))
 			r.Use(s.rateLimit("studio", 120, time.Minute, userKey))
 			r.Get("/author/novels", s.myAuthorNovels)
 			r.Post("/audiobook/jobs", s.createAudiobookJob)
 			r.Post("/cover-jobs", s.createCoverJob)
-			// Creating a fanfic needs an author account; license
-			// state is checked inside the handler.
+			// Creating a fanfic; license state checked in handler.
 			r.Post("/author/novels/{slug}/fanfic", s.createFanfic)
 		})
 		// Retainer batch processing is admin/cron only.

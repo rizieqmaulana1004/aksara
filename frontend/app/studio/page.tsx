@@ -1,7 +1,9 @@
+export const metadata = { title: "Studio — Novelovia" };
+
 import { StudioHubClient } from "@/components/StudioHubClient";
 
-// Client component fetches after mount, so this renders/builds with the
-// backend down (Fase 1 pattern); logged-out state is a login CTA.
+// Studio landing: goes straight into the editor workspace when the
+// user has a novel; first-time writers get the create flow.
 export default function StudioPage() {
   return <StudioHubClient />;
 }

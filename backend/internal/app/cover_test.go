@@ -136,11 +136,11 @@ func TestCoverCommissionFlow(t *testing.T) {
 		t.Fatalf("open cover jobs missing %s", jobID)
 	}
 
-	// Bid guards: capability, own job, duplicate.
+	// No activation: a plain user's first bid auto-grants illustrator.
 	res := do(t, "POST", "/api/v1/cover-jobs/"+jobID+"/bids", plainToken,
-		map[string]any{"price_coins": 250, "message": "saya bisa"})
-	if res.status != 403 || res.body["error"] != "capability_required" {
-		t.Fatalf("bid without capability: %d %s", res.status, res.raw)
+		map[string]any{"price_coins": 260, "message": "saya bisa"})
+	if res.status != 201 {
+		t.Fatalf("plain user first bid (auto role): %d %s", res.status, res.raw)
 	}
 	if res := do(t, "POST", "/api/v1/cover-jobs/"+jobID+"/bids", authorToken,
 		map[string]any{"price_coins": 250}); res.status != 403 {
@@ -166,7 +166,8 @@ func TestCoverCommissionFlow(t *testing.T) {
 	}
 
 	// Bid privacy: outsider none, bidder own, writer all.
-	res = do(t, "GET", "/api/v1/cover-jobs/"+jobID, plainToken, nil)
+	outsiderToken, _, _ := register(t, "reader", "id")
+	res = do(t, "GET", "/api/v1/cover-jobs/"+jobID, outsiderToken, nil)
 	if bids := itemsOf(t, res, "bids"); len(bids) != 0 {
 		t.Fatalf("outsider sees bids: %v", bids)
 	}
@@ -175,8 +176,8 @@ func TestCoverCommissionFlow(t *testing.T) {
 		t.Fatalf("bidder bids = %v", bids)
 	}
 	res = do(t, "GET", "/api/v1/cover-jobs/"+jobID, authorToken, nil)
-	if bids := itemsOf(t, res, "bids"); len(bids) != 2 ||
-		res.body["job"].(map[string]any)["bid_count"] != float64(2) {
+	if bids := itemsOf(t, res, "bids"); len(bids) != 3 ||
+		res.body["job"].(map[string]any)["bid_count"] != float64(3) {
 		t.Fatalf("writer bids = %s", res.raw)
 	}
 

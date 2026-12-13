@@ -15,12 +15,9 @@ import {
   type Contract,
 } from "@/lib/marketplace";
 import {
-  fetchMyCapabilities,
   fetchStudioChapter,
   fetchStudioChapters,
-  hasCapability,
   patchChapter,
-  type MyCapability,
   type StudioChapterMeta,
 } from "@/lib/studio";
 import {
@@ -35,7 +32,6 @@ import {
   termsText,
 } from "./MarketplaceUi";
 import {
-  ActivateCapabilityButton,
   ChapterEditorForm,
   EmptyState,
   LoadingCards,
@@ -51,7 +47,6 @@ function useWorkerContracts(type: "editor" | "translation") {
   const { t } = useI18n();
   const { user } = useAuth();
   const [contracts, setContracts] = useState<Contract[] | null>(null);
-  const [capabilities, setCapabilities] = useState<MyCapability[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [needsLogin, setNeedsLogin] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
@@ -60,12 +55,7 @@ function useWorkerContracts(type: "editor" | "translation") {
     if (!user) return;
     setError(null);
     setNeedsLogin(false);
-    const [contractsResult, capsResult] = await Promise.allSettled([
-      fetchMyContracts(),
-      fetchMyCapabilities(),
-    ]);
-    if (capsResult.status === "fulfilled") setCapabilities(capsResult.value);
-    else setCapabilities([]);
+    const [contractsResult] = await Promise.allSettled([fetchMyContracts()]);
     if (contractsResult.status === "fulfilled") {
       const mine = contractsResult.value.filter(
         (c) => c.type === type && c.worker.id === user.id,
@@ -102,8 +92,6 @@ function useWorkerContracts(type: "editor" | "translation") {
 
   return {
     contracts,
-    capabilities,
-    setCapabilities,
     error,
     needsLogin,
     retry: () => setReloadKey((k) => k + 1),
@@ -146,7 +134,7 @@ function ContractMeta({ contract }: { contract: Contract }) {
 export function StudioEditorClient() {
   const { t, lang } = useI18n();
   const { user, loading: authLoading } = useAuth();
-  const { contracts, capabilities, setCapabilities, error, needsLogin, retry } =
+  const { contracts, error, needsLogin, retry } =
     useWorkerContracts("editor");
   const [selected, setSelected] = useState<Contract | null>(null);
   const [chapters, setChapters] = useState<StudioChapterMeta[] | null>(null);
@@ -183,7 +171,6 @@ export function StudioEditorClient() {
     );
   }
 
-  const isEditor = capabilities !== null && hasCapability(capabilities, "editor");
 
   async function openChapters(contract: Contract) {
     setSelected(contract);
@@ -223,18 +210,6 @@ export function StudioEditorClient() {
       {notice && <SuccessBox message={notice} />}
       {error && <ErrorBox message={error} onRetry={retry} />}
 
-      {capabilities !== null && !isEditor && (
-        <StudioSection title={t.mpTypeEditor} subtitle={t.studioRoleEditorDesc}>
-          <ActivateCapabilityButton
-            capability="editor"
-            label={t.studioActivateEditor}
-            onActivated={(cap) => {
-              setCapabilities((prev) => [...(prev ?? []), cap]);
-              setNotice(t.studioActivatedMsg.replace("{role}", t.mpTypeEditor));
-            }}
-          />
-        </StudioSection>
-      )}
 
       <StudioSection title={t.studioEditorContracts}>
         {contracts === null ? (
@@ -386,7 +361,7 @@ export function StudioEditorClient() {
 export function StudioTranslatorClient() {
   const { t, lang } = useI18n();
   const { user, loading: authLoading } = useAuth();
-  const { contracts, capabilities, setCapabilities, error, needsLogin, retry } =
+  const { contracts, error, needsLogin, retry } =
     useWorkerContracts("translation");
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -419,8 +394,6 @@ export function StudioTranslatorClient() {
     );
   }
 
-  const isTranslator =
-    capabilities !== null && hasCapability(capabilities, "translator");
 
   return (
     <div className="pb-4">
@@ -428,18 +401,6 @@ export function StudioTranslatorClient() {
       {notice && <SuccessBox message={notice} />}
       {error && <ErrorBox message={error} onRetry={retry} />}
 
-      {capabilities !== null && !isTranslator && (
-        <StudioSection title={t.mpTranslator} subtitle={t.studioRoleTranslatorDesc}>
-          <ActivateCapabilityButton
-            capability="translator"
-            label={t.studioActivateTranslator}
-            onActivated={(cap) => {
-              setCapabilities((prev) => [...(prev ?? []), cap]);
-              setNotice(t.studioActivatedMsg.replace("{role}", t.mpTranslator));
-            }}
-          />
-        </StudioSection>
-      )}
 
       <StudioSection title={t.studioTranslatorContracts}>
         {contracts === null ? (

@@ -1,7 +1,7 @@
 "use client";
 
-// Illustrator Studio (Maulana, 2026-12-13): portfolio profile (saving
-// activates the illustrator capability), open cover jobs with bidding,
+// Illustrator Studio (Maulana, 2026-12-13): portfolio profile, open
+// cover jobs with bidding (role is automatic from activity),
 // cover contracts for both sides (deliver / accept / reject / cancel,
 // direct coin escrow), and the writer side — my cover jobs with bids to
 // accept, plus posting a new cover job. Honest states only.
@@ -21,16 +21,13 @@ import {
   fetchCoverJobs,
   fetchEarningsBreakdown,
   fetchIllustratorProfile,
-  fetchMyCapabilities,
   fetchMyCoverContracts,
   fetchMyNovels,
-  hasCapability,
   rejectCoverContract,
   saveIllustratorProfile,
   type CoverBid,
   type CoverContract,
   type CoverJob,
-  type MyCapability,
   type StudioNovel,
 } from "@/lib/studio";
 import { CoverJobForm } from "./CoverJobForm";
@@ -43,7 +40,6 @@ import {
   bidStatusTone,
 } from "./MarketplaceUi";
 import {
-  ActivateCapabilityButton,
   EmptyState,
   LoadingCards,
   StudioHeader,
@@ -115,7 +111,6 @@ export function StudioIllustratorClient() {
   const { t, lang } = useI18n();
   const { user, loading: authLoading } = useAuth();
 
-  const [capabilities, setCapabilities] = useState<MyCapability[] | null>(null);
   const [urls, setUrls] = useState<string[]>([""]);
   const [stylesText, setStylesText] = useState("");
   const [bio, setBio] = useState("");
@@ -147,7 +142,6 @@ export function StudioIllustratorClient() {
     setError(null);
     setNeedsLogin(false);
     const results = await Promise.allSettled([
-      fetchMyCapabilities(),
       fetchIllustratorProfile(),
       fetchCoverJobs(false),
       fetchCoverJobs(true),
@@ -155,11 +149,11 @@ export function StudioIllustratorClient() {
       fetchEarningsBreakdown(),
       fetchMyNovels(),
     ]);
-    const [caps, profile, open, mine, coverContracts, earnings, novels] = results;
+    const [profile, open, mine, coverContracts, earnings, novels] = results;
     // Earnings + my-novels are optional extras (a pure illustrator may
     // have no novels); their failure must not error the whole page.
     const firstError = results
-      .slice(0, 5)
+      .slice(0, 4)
       .find((r): r is PromiseRejectedResult => r.status === "rejected");
     if (
       firstError &&
@@ -170,8 +164,6 @@ export function StudioIllustratorClient() {
     } else if (firstError) {
       setError(studioErrorMessage(t, firstError.reason));
     }
-    if (caps.status === "fulfilled") setCapabilities(caps.value);
-    else setCapabilities([]);
     if (profile.status === "fulfilled") {
       const p = profile.value;
       setUrls(p && p.portfolioUrls.length > 0 ? p.portfolioUrls : [""]);
@@ -209,7 +201,7 @@ export function StudioIllustratorClient() {
     />
   );
 
-  if (authLoading || (user && capabilities === null && !needsLogin)) {
+  if (authLoading) {
     return (
       <div className="pb-4">
         {header}
@@ -226,14 +218,7 @@ export function StudioIllustratorClient() {
     );
   }
 
-  const illustratorActive = hasCapability(capabilities ?? [], "illustrator");
 
-  function markCapabilityActive(capability: MyCapability) {
-    setCapabilities((prev) => [
-      ...(prev ?? []).filter((c) => c.capability !== capability.capability),
-      capability,
-    ]);
-  }
 
   async function onSaveProfile(e: FormEvent) {
     e.preventDefault();
@@ -255,11 +240,6 @@ export function StudioIllustratorClient() {
       setUrls(saved.portfolioUrls.length > 0 ? saved.portfolioUrls : [""]);
       setStylesText(saved.styles.join(", "));
       setBio(saved.bio);
-      markCapabilityActive({
-        capability: "illustrator",
-        bio: saved.bio,
-        createdAt: null,
-      });
       setNotice(t.illProfileSaved);
     } catch (err) {
       setError(studioErrorMessage(t, err));
@@ -431,20 +411,6 @@ export function StudioIllustratorClient() {
       {notice && <SuccessBox message={notice} />}
       {error && <ErrorBox message={error} onRetry={() => setReloadKey((k) => k + 1)} />}
 
-      {!illustratorActive && (
-        <StudioSection title={t.illActivateTitle} subtitle={t.illActivateBody}>
-          <ActivateCapabilityButton
-            capability="illustrator"
-            label={`${t.studioActivate} ${t.studioRoleIllustrator}`}
-            onActivated={(cap) => {
-              markCapabilityActive(cap);
-              setNotice(
-                t.studioActivatedMsg.replace("{role}", t.studioRoleIllustrator),
-              );
-            }}
-          />
-        </StudioSection>
-      )}
 
       {/* Profile & portfolio */}
       <StudioSection title={t.illProfileTitle} subtitle={t.illProfileHint}>
@@ -595,10 +561,6 @@ export function StudioIllustratorClient() {
                     {own ? (
                       <p className="text-sm font-semibold text-ink/60 dark:text-white/60">
                         {t.illOwnJob}
-                      </p>
-                    ) : !illustratorActive ? (
-                      <p className="text-sm font-semibold text-ink/60 dark:text-white/60">
-                        {t.illNeedCapability}
                       </p>
                     ) : placed ? (
                       <p className="text-sm font-bold text-ice-deep dark:text-ice-bright">

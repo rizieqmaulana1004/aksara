@@ -65,6 +65,14 @@ func (s *server) unlikeNovel(w http.ResponseWriter, r *http.Request) {
 func (s *server) setNovelLike(w http.ResponseWriter, r *http.Request, like bool) {
 	u, _ := userFromContext(r.Context())
 	slug := chi.URLParam(r, "slug")
+	// Unaccepted fanfic cannot be liked by the public (clean 404).
+	if _, _, visible, found, err := s.novelVisibility(r, slug); err != nil {
+		s.serverError(w, err)
+		return
+	} else if !found || !visible {
+		writeError(w, http.StatusNotFound, "novel_not_found")
+		return
+	}
 	// The CTE resolves the novel (no row => 404) and applies the
 	// insert/delete. The main SELECT shares the statement snapshot, so
 	// it does NOT see the CTE's change in novel_likes — the count is

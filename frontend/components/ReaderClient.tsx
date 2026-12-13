@@ -3,6 +3,12 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import {
+  placePopover,
+  POPOVER_WIDTH,
+  type Placement,
+} from "@/lib/popoverPlacement";
 import {
   ApiError,
   completeReading,
@@ -194,6 +200,28 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
   const [paraComments, setParaComments] = useState<ChapterComment[]>([]);
   const [paraLoading, setParaLoading] = useState(false);
   const [tappedPara, setTappedPara] = useState<number | null>(null);
+  // Paragraph-comment popover anchor: the clicked paragraph element and
+  // its computed fixed placement (desktop side popover; mobile sheet).
+  const paraAnchorRef = useRef<HTMLElement | null>(null);
+  const paraPanelRef = useRef<HTMLDivElement | null>(null);
+  const [paraPlacement, setParaPlacement] = useState<Placement | null>(null);
+  const [paraIsSheet, setParaIsSheet] = useState(false);
+
+  const recomputeParaPlacement = useCallback(() => {
+    const anchor = paraAnchorRef.current;
+    if (!anchor) return;
+    const sheet = window.innerWidth < 640;
+    setParaIsSheet(sheet);
+    if (sheet) {
+      setParaPlacement(null);
+      return;
+    }
+    const rect = anchor.getBoundingClientRect();
+    const panelHeight = paraPanelRef.current?.offsetHeight ?? 440;
+    setParaPlacement(
+      placePopover(rect, panelHeight, window.innerWidth, window.innerHeight),
+    );
+  }, []);
 
   // Reading-session refs (not state: heartbeat must not re-render the page).
   const sessionIdRef = useRef<string | undefined>(undefined);
@@ -427,18 +455,58 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     };
   }, [commentsChapterId]);
 
-  // Esc closes the paragraph comment popup.
+  // Esc closes the paragraph comment popup; scroll/resize keep the
+  // popover glued to its paragraph (fixed positioning + live rect).
   useEffect(() => {
     if (!activePara) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setActivePara(null);
     };
+    let raf = 0;
+    const onMove = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(recomputeParaPlacement);
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [activePara]);
+    window.addEventListener("scroll", onMove, { passive: true });
+    window.addEventListener("resize", onMove);
+    recomputeParaPlacement();
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("scroll", onMove);
+      window.removeEventListener("resize", onMove);
+    };
+  }, [activePara, recomputeParaPlacement]);
 
-  async function openParagraphComments(index: number, text: string) {
+  // Panel height changes as comments load: re-clamp once rendered.
+  useEffect(() => {
+    if (activePara) recomputeParaPlacement();
+  }, [activePara, paraComments, paraLoading, recomputeParaPlacement]);
+
+  async function openParagraphComments(
+    index: number,
+    text: string,
+    anchorEl: HTMLElement | null,
+  ) {
     if (!commentsChapterId) return;
+    paraAnchorRef.current = anchorEl;
+    // Compute placement synchronously so the first paint is already
+    // anchored (no flash at a default position).
+    if (anchorEl && window.innerWidth >= 640) {
+      setParaIsSheet(false);
+      setParaPlacement(
+        placePopover(
+          anchorEl.getBoundingClientRect(),
+          440,
+          window.innerWidth,
+          window.innerHeight,
+        ),
+      );
+    } else {
+      setParaIsSheet(true);
+      setParaPlacement(null);
+    }
     setActivePara({ index, text });
     setParaComments([]);
     setParaLoading(true);
@@ -711,7 +779,15 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
           const count = paragraphCounts[index] ?? 0;
           const revealed = tappedPara === index || count > 0;
           return (
-            <div key={index} className="group relative">
+            <div
+              key={index}
+              data-para={index}
+              className={`group relative rounded-2xl transition-colors duration-200 ${
+                activePara?.index === index
+                  ? "bg-ice-soft/70 dark:bg-ice/10"
+                  : ""
+              }`}
+            >
               <div
                 onClick={() =>
                   setTappedPara((prev) => (prev === index ? null : index))
@@ -723,7 +799,13 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                 <button
                   type="button"
                   aria-label={`${t.commentOnParagraph}${count > 0 ? ` (${count} ${t.commentsCount})` : ""}`}
-                  onClick={() => void openParagraphComments(index, paragraph)}
+                  onClick={(e) =>
+                    void openParagraphComments(
+                      index,
+                      paragraph,
+                      e.currentTarget.closest<HTMLElement>("[data-para]"),
+                    )
+                  }
                   className={`absolute right-0 top-1 flex min-h-[40px] min-w-[40px] items-center justify-center gap-1 rounded-full px-2 font-sans text-xs font-extrabold transition duration-200 hover:bg-ice-soft hover:text-ice-deep focus-visible:opacity-100 dark:hover:bg-ice/15 dark:hover:text-ice-bright ${
                     revealed
                       ? "text-ice-deep opacity-100 dark:text-ice-bright"
@@ -822,18 +904,49 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
 
       {nav}
 
-      {activePara && (
-        <div
-          className="aks-fade-in fixed inset-0 z-50 flex items-end justify-center bg-navy-deeper/50 backdrop-blur-sm sm:items-center sm:p-6"
-          role="dialog"
-          aria-modal="true"
-          aria-label={t.paragraphComments}
-          onClick={() => setActivePara(null)}
-        >
-          <div
-            className="aks-modal-panel max-h-[85dvh] w-full overflow-y-auto rounded-t-3xl bg-white p-6 shadow-lift dark:bg-graphite-surface sm:max-w-lg sm:rounded-3xl"
-            onClick={(e) => e.stopPropagation()}
-          >
+      {activePara &&
+        createPortal(
+          <>
+            {/* Click-catcher: dim only for the mobile sheet; desktop
+                popover keeps the paragraph visible beside it. */}
+            <div
+              aria-hidden="true"
+              className={`fixed inset-0 z-[70] ${
+                paraIsSheet ? "bg-navy-deeper/50 backdrop-blur-sm" : ""
+              }`}
+              onClick={() => setActivePara(null)}
+            />
+            <div
+              ref={paraPanelRef}
+              role="dialog"
+              aria-modal="true"
+              aria-label={t.paragraphComments}
+              style={
+                paraIsSheet || !paraPlacement
+                  ? undefined
+                  : {
+                      top: paraPlacement.top,
+                      left: paraPlacement.left,
+                      width: POPOVER_WIDTH,
+                    }
+              }
+              className={
+                paraIsSheet
+                  ? "aks-modal-panel fixed inset-x-0 bottom-0 z-[71] max-h-[85dvh] overflow-y-auto rounded-t-3xl bg-white p-6 shadow-lift dark:bg-graphite-surface"
+                  : "aks-modal-panel fixed z-[71] max-h-[calc(100dvh-24px)] overflow-y-auto rounded-3xl border border-ice-deep/10 bg-white p-6 shadow-lift dark:border-white/10 dark:bg-graphite-surface"
+              }
+            >
+              {!paraIsSheet && paraPlacement && paraPlacement.side !== "below" && (
+                <span
+                  aria-hidden="true"
+                  style={{ top: paraPlacement.arrowTop }}
+                  className={`absolute h-3.5 w-3.5 rotate-45 border-ice-deep/10 bg-white dark:border-white/10 dark:bg-graphite-surface ${
+                    paraPlacement.side === "right"
+                      ? "-left-[7px] border-b border-l"
+                      : "-right-[7px] border-r border-t"
+                  }`}
+                />
+              )}
             <div className="flex items-start justify-between gap-3">
               <h2 className="flex items-center gap-2 font-display text-lg font-extrabold text-navy dark:text-white">
                 <CommentIcon className="h-5 w-5 text-ice-deep dark:text-ice-bright" />
@@ -897,9 +1010,10 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                 </Link>
               </p>
             )}
-          </div>
-        </div>
-      )}
+            </div>
+          </>,
+          document.body,
+        )}
     </article>
   );
 }

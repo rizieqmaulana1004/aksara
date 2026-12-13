@@ -505,13 +505,9 @@ func (s *server) createBid(w http.ResponseWriter, r *http.Request) {
 	if j.Type == "editor" {
 		capability = "editor"
 	}
-	ok, err := s.hasCapability(r.Context(), u.ID, capability)
-	if err != nil {
+	// No activation step: bidding auto-grants the role capability.
+	if err := s.ensureCapability(r.Context(), u.ID, capability); err != nil {
 		s.serverError(w, err)
-		return
-	}
-	if !ok {
-		writeError(w, http.StatusForbidden, "capability_required")
 		return
 	}
 	invalid := func() { writeError(w, http.StatusBadRequest, "invalid_body") }
@@ -830,6 +826,7 @@ func (s *server) acceptBid(w http.ResponseWriter, r *http.Request) {
 		rows, err := s.pool.Query(ctx,
 			`SELECT word_count FROM chapters
 			  WHERE novel_id = $1 AND is_published
+			    AND (scheduled_at IS NULL OR scheduled_at <= now())
 			  ORDER BY number ASC LIMIT $2`, j.Novel.ID, j.ChaptersCount)
 		if err != nil {
 			s.serverError(w, err)
@@ -1092,7 +1089,8 @@ func (s *server) deliverChapter(w http.ResponseWriter, r *http.Request) {
 	var origLabel string
 	err := s.pool.QueryRow(ctx,
 		`SELECT word_count, chapter_label FROM chapters
-		  WHERE novel_id = $1 AND number = $2 AND is_published`,
+		  WHERE novel_id = $1 AND number = $2 AND is_published
+		    AND (scheduled_at IS NULL OR scheduled_at <= now())`,
 		c.Novel.ID, body.ChapterNumber).Scan(&origWords, &origLabel)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusBadRequest, "not_enough_chapters")

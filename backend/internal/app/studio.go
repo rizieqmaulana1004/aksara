@@ -51,24 +51,8 @@ type capability struct {
 // voice_over, partner). POST /me/capabilities (setCapability) writes them.
 func (s *server) myCapabilities(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	rows, err := s.pool.Query(r.Context(),
-		`SELECT capability, bio, created_at FROM user_capabilities
-		  WHERE user_id = $1 ORDER BY capability`, u.ID)
+	caps, err := s.derivedCapabilities(r.Context(), u.ID)
 	if err != nil {
-		s.serverError(w, err)
-		return
-	}
-	defer rows.Close()
-	caps := []capability{}
-	for rows.Next() {
-		var c capability
-		if err := rows.Scan(&c.Capability, &c.Bio, &c.CreatedAt); err != nil {
-			s.serverError(w, err)
-			return
-		}
-		caps = append(caps, c)
-	}
-	if err := rows.Err(); err != nil {
 		s.serverError(w, err)
 		return
 	}
@@ -903,13 +887,8 @@ func (s *server) applyAudiobookJob(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}
-	hasVoice, err := s.hasCapability(r.Context(), u.ID, "voice_over")
-	if err != nil {
+	if err := s.ensureCapability(r.Context(), u.ID, "voice_over"); err != nil {
 		s.serverError(w, err)
-		return
-	}
-	if !hasVoice {
-		writeError(w, http.StatusForbidden, "capability_required")
 		return
 	}
 	if j.Status != "open" {
@@ -917,7 +896,7 @@ func (s *server) applyAudiobookJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var appID string
-	err = s.pool.QueryRow(r.Context(),
+	err := s.pool.QueryRow(r.Context(),
 		`INSERT INTO audiobook_applications (job_id, applicant_id, message)
 		 VALUES ($1, $2, $3) RETURNING id::text`,
 		j.ID, u.ID, body.Message).Scan(&appID)

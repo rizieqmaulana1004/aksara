@@ -89,7 +89,8 @@ func (s *server) loadFanficLicense(ctx context.Context, novelID string) (fanficL
 		        COALESCE(fl.author_share_percent, 20),
 		        COALESCE(fl.terms, ''), fl.updated_at,
 		        (SELECT COUNT(*) FROM chapters c
-		          WHERE c.novel_id = n.id AND c.is_published)
+		          WHERE c.novel_id = n.id AND c.is_published
+		            AND (c.scheduled_at IS NULL OR c.scheduled_at <= now()))
 		   FROM novels n
 		   LEFT JOIN fanfic_licenses fl ON fl.novel_id = n.id
 		  WHERE n.id = $1`, novelID).
@@ -146,7 +147,8 @@ func (s *server) putFanficLicense(w http.ResponseWriter, r *http.Request) {
 		var isFanfic bool
 		err := s.pool.QueryRow(r.Context(),
 			`SELECT (SELECT COUNT(*) FROM chapters
-			          WHERE novel_id = n.id AND is_published),
+			          WHERE novel_id = n.id AND is_published
+			            AND (scheduled_at IS NULL OR scheduled_at <= now())),
 			        n.fanfic_of_novel_id IS NOT NULL
 			   FROM novels n WHERE n.id = $1`, novelID).
 			Scan(&published, &isFanfic)
@@ -356,6 +358,12 @@ func (s *server) createFanfic(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := setNovelTags(r.Context(), tx, fanficID, tagSlugs); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if _, err := tx.Exec(r.Context(),
+		`UPDATE users SET role = 'author', updated_at = now()
+		  WHERE id = $1 AND role = 'reader'`, u.ID); err != nil {
 		s.serverError(w, err)
 		return
 	}

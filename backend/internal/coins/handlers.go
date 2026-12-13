@@ -268,11 +268,22 @@ func chapterAccess(ctx context.Context, q rowQuerier, userID, chapterID string) 
 	var locked, published, entitled bool
 	var authorID, role string
 	err := q.QueryRowContext(ctx,
-		`SELECT c.is_locked, c.is_published, n.author_id, u.role,
+		`SELECT c.is_locked,
+		        c.is_published
+		          AND (c.scheduled_at IS NULL OR c.scheduled_at <= now()
+		               OR n.author_id = $2
+		               OR u.role IN ('admin', 'super_admin'))
+		          AND (n.fanfic_of_novel_id IS NULL
+		               OR n.fanfic_status = 'accepted'
+		               OR n.author_id = $2
+		               OR fo.author_id = $2
+		               OR u.role IN ('admin', 'super_admin')),
+		        n.author_id, u.role,
 		        EXISTS (SELECT 1 FROM chapter_unlocks cu
 		                 WHERE cu.user_id = $2 AND cu.chapter_id = c.id)
 		   FROM chapters c
 		   JOIN novels n ON n.id = c.novel_id
+		   LEFT JOIN novels fo ON fo.id = n.fanfic_of_novel_id
 		   JOIN users u ON u.id = $2
 		  WHERE c.id = $1`, chapterID, userID).
 		Scan(&locked, &published, &authorID, &role, &entitled)

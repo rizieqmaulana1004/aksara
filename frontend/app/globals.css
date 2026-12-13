@@ -348,6 +348,44 @@
     }
   }
 
+  /* Mascot loader: gentle bob/sway, twinkling sparkles, dots. */
+  @keyframes aks-mascot-bob {
+    0%, 100% { transform: translateY(0) rotate(-1.2deg); }
+    50% { transform: translateY(-7px) rotate(1.2deg); }
+  }
+  .aks-mascot-bob {
+    animation: aks-mascot-bob 2.2s ease-in-out infinite;
+  }
+  @keyframes aks-mascot-sparkle {
+    0%, 100% { opacity: 0; transform: scale(0.5) rotate(0deg); }
+    50% { opacity: 1; transform: scale(1.15) rotate(25deg); }
+  }
+  .aks-mascot-sparkle {
+    position: absolute;
+    z-index: 1;
+    font-size: 15px;
+    line-height: 1;
+    color: #38bdf8;
+    pointer-events: none;
+    animation: aks-mascot-sparkle 1.8s ease-in-out infinite;
+  }
+  .aks-mascot-sparkle-late { animation-delay: 0.6s; }
+  .aks-mascot-sparkle-later { animation-delay: 1.2s; }
+  @keyframes aks-loading-dot {
+    0%, 60%, 100% { opacity: 0.25; transform: translateY(0); }
+    30% { opacity: 1; transform: translateY(-3px); }
+  }
+  .aks-loading-dot {
+    display: inline-block;
+    width: 5px;
+    height: 5px;
+    border-radius: 9999px;
+    background: #38bdf8;
+    animation: aks-loading-dot 1.2s ease-in-out infinite;
+  }
+  .aks-loading-dot-late { animation-delay: 0.18s; }
+  .aks-loading-dot-later { animation-delay: 0.36s; }
+
   @media (prefers-reduced-motion: reduce) {
     html {
       scroll-behavior: auto;
@@ -366,6 +404,9 @@
     .aks-fade-in,
     .aks-shake,
     .aks-coin-pop,
+    .aks-mascot-bob,
+    .aks-mascot-sparkle,
+    .aks-loading-dot,
     .aks-skeleton::after,
     .aks-reveal.aks-revealed .aks-stagger > *,
     .aks-stagger.aks-stagger-in > * {

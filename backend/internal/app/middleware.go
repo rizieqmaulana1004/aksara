@@ -20,6 +20,8 @@ type user struct {
 	Email             string `json:"email"`
 	Role              string `json:"role"`
 	PreferredLanguage string `json:"preferred_language"`
+	// Roles is the activity-derived display list, populated by /me.
+	Roles []string `json:"roles,omitempty"`
 }
 
 func userFromContext(ctx context.Context) (user, bool) {

@@ -1,6 +1,8 @@
 "use client";
 
-// Dedicated writing editor (Maulana, 2026-12-13): full-screen page
+// Studio (Maulana, 2026-12-13): the all-in-one workspace — full-screen
+// writing editor page; the sidebar also carries novel switching, novel
+// settings, earnings, marketplace/contracts and the other role studios.
 // outside the app shell — slim top bar, left icon rail, centered
 // book-like writing column, overlay chapter sidebar, right slide-over
 // panels for chapter settings and the story bible ("Dunia Cerita").
@@ -88,6 +90,7 @@ import {
   type BibleEntry,
   type BibleKind,
   type StudioChapterMeta,
+  type StudioNovel,
 } from "@/lib/studio";
 import {
   EMPTY_BLOCK_HTML,
@@ -222,6 +225,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
 
   const [loadState, setLoadState] = useState<LoadState>("loading");
   const [novelTitle, setNovelTitle] = useState(slug);
+  const [myNovels, setMyNovels] = useState<StudioNovel[]>([]);
   const [chapters, setChapters] = useState<StudioChapterMeta[]>([]);
   const [chapterNumber, setChapterNumber] = useState<number | null>(null);
   const [label, setLabel] = useState(DEFAULT_CHAPTER_LABEL);
@@ -426,8 +430,18 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     const chapterList = chaptersRes.status === "fulfilled" ? chaptersRes.value : [];
     setChapters(chapterList);
     if (novelsRes.status === "fulfilled") {
+      setMyNovels(novelsRes.value);
       const novel = novelsRes.value.find((n) => n.slug === slug);
       if (novel) setNovelTitle(novel.title);
+    }
+    // Studio landing reopens the last edited novel/chapter.
+    try {
+      localStorage.setItem(
+        "novelovia:lastWrite",
+        JSON.stringify({ slug, chapter: chapterParam }),
+      );
+    } catch {
+      // Private mode etc.: landing falls back to most recent novel.
     }
     if (bibleRes.status === "fulfilled") {
       setBibleEntries(bibleRes.value);
@@ -2484,7 +2498,18 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 : "bg-ice-soft text-ice-deep dark:bg-white/10 dark:text-white/70"
             }`}
           >
-            {chapter.isPublished ? t.studioPublished : t.studioDraft}
+            {chapter.isPublished &&
+            chapter.scheduledAt &&
+            new Date(chapter.scheduledAt).getTime() > Date.now()
+              ? t.wrScheduledAt.replace(
+                  "{date}",
+                  new Date(chapter.scheduledAt).toLocaleString(
+                    lang === "id" ? "id-ID" : "en-US",
+                  ),
+                )
+              : chapter.isPublished
+                ? t.studioPublished
+                : t.studioDraft}
           </span>
         </button>
       </li>
@@ -2554,7 +2579,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           </button>
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-extrabold leading-tight text-navy dark:text-white">
-              {novelTitle}
+              {t.navStudio} · {novelTitle}
             </p>
             <p className="truncate text-xs font-semibold leading-tight text-ink/60 dark:text-white/60">
               {headingPreview}
@@ -3003,9 +3028,39 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               <RailIcon path={ICON.close} />
             </button>
           </div>
-          <p className="shrink-0 truncate px-4 pt-2 text-sm font-extrabold text-navy dark:text-white" title={novelTitle}>
+          <p className="shrink-0 px-4 pt-2 text-[11px] font-extrabold uppercase tracking-[0.16em] text-ice-deep dark:text-ice-bright">
+            {t.navStudio}
+          </p>
+          <p className="shrink-0 truncate px-4 pt-0.5 text-sm font-extrabold text-navy dark:text-white" title={novelTitle}>
             {novelTitle}
           </p>
+          {myNovels.length > 1 && (
+            <div className="shrink-0 px-4 pt-2">
+              <label className="sr-only" htmlFor="wr-novel-switcher">
+                {t.studioSwitchNovel}
+              </label>
+              <select
+                id="wr-novel-switcher"
+                value={slug}
+                onChange={(e) => {
+                  const next = myNovels.find((n) => n.slug === e.target.value);
+                  if (next) {
+                    setSidebarOpen(false);
+                    router.push(
+                      `/studio/write/${next.slug}/${next.latestChapterNumber ?? "new"}`,
+                    );
+                  }
+                }}
+                className="min-h-[44px] w-full rounded-xl border border-ice-deep/25 bg-white px-3 text-sm font-bold text-navy outline-none focus:border-ice dark:border-white/20 dark:bg-graphite dark:text-white"
+              >
+                {myNovels.map((n) => (
+                  <option key={n.id} value={n.slug}>
+                    {n.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <div className="shrink-0 px-4 pt-3">
             <button
               type="button"
@@ -3133,13 +3188,39 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 )}
               </ul>
             )}
+            <p className="px-2 pb-1 pt-5 text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
+              {t.navStudio}
+            </p>
+            <ul className="space-y-0.5">
+              {[
+                { href: "/studio/novels/new", label: t.studioNewNovel },
+                { href: `/studio/novels/${slug}`, label: t.studioNovelSettings },
+                { href: "/studio?view=earnings", label: t.studioEarningsTitle },
+                { href: "/studio?view=earnings", label: t.fanficOffersTitle },
+                { href: "/marketplace", label: t.studioViewMarketplace },
+                { href: "/contracts", label: t.studioMyContracts },
+                { href: "/studio/editor", label: t.mpTypeEditor },
+                { href: "/studio/translator", label: t.mpTranslator },
+                { href: "/studio/illustrator", label: t.studioRoleIllustrator },
+                { href: "/studio/voice", label: t.studioRoleVoice },
+              ].map((item) => (
+                <li key={item.label}>
+                  <Link
+                    href={item.href}
+                    className="flex min-h-[40px] items-center rounded-xl px-3 text-[15px] font-semibold text-ink/80 transition hover:bg-ice-soft/60 hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+                  >
+                    {item.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
           </div>
           <div className="shrink-0 border-t border-ice-deep/10 px-4 py-3 dark:border-white/10">
             <Link
-              href={`/studio/novels/${slug}`}
+              href="/"
               className="inline-flex min-h-[44px] items-center rounded-full px-2 text-sm font-extrabold text-ice-deep transition hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-ice/15"
             >
-              ← {t.wrBackToStudio}
+              ← {t.navHome}
             </Link>
           </div>
         </div>

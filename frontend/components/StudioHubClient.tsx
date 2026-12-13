@@ -1,27 +1,25 @@
 "use client";
 
-// Creator Studio hub: greeting, role overview cards with activation,
-// earnings summary (balance, by-role breakdown, recent entries), and
-// quick actions. Honest states only — no fake data when the API is down.
+// Studio landing (all-in-one): with at least one novel this goes
+// straight into the editor workspace (last edited novel/chapter);
+// the hub below only shows for first-time writers (create-novel flow)
+// and ?view=earnings (earnings + fanfic offers). Roles are automatic
+// from activity — no activation, no "Peran Kamu" section.
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatCount, useI18n } from "@/lib/i18n";
 import {
-  becomeAuthor,
   fetchEarningsBreakdown,
-  fetchMyCapabilities,
-  hasCapability,
+  fetchMyNovels,
   type EarningsBreakdown,
-  type MyCapability,
-  type StudioCapability,
 } from "@/lib/studio";
-import { ErrorBox, LoginPrompt, StatusBadge, SuccessBox } from "./MarketplaceUi";
+import { ErrorBox, LoginPrompt } from "./MarketplaceUi";
 import { FanficOffersInbox } from "./FanficUi";
 import {
-  ActivateCapabilityButton,
   LoadingCards,
   StudioHeader,
   StudioSection,
@@ -36,50 +34,34 @@ interface RoleCard {
   key: string;
   title: string;
   description: string;
-  active: boolean;
   openHref: string;
   openLabel: string;
-  capability?: StudioCapability;
 }
 
 export function StudioHubClient() {
   const { t, lang } = useI18n();
-  const { user, loading: authLoading, updateUser, setBalance } = useAuth();
-  const [capabilities, setCapabilities] = useState<MyCapability[] | null>(null);
+  const { user, loading: authLoading, setBalance } = useAuth();
+  const router = useRouter();
+  const [entering, setEntering] = useState(true);
   const [earnings, setEarnings] = useState<EarningsBreakdown | null>(null);
-  const [capsError, setCapsError] = useState<string | null>(null);
   const [earningsError, setEarningsError] = useState<string | null>(null);
   const [needsLogin, setNeedsLogin] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [becomingAuthor, setBecomingAuthor] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
   const load = useCallback(async () => {
-    setCapsError(null);
     setEarningsError(null);
     setNeedsLogin(false);
-    const [capsResult, earningsResult] = await Promise.allSettled([
-      fetchMyCapabilities(),
-      fetchEarningsBreakdown(),
-    ]);
-    if (capsResult.status === "fulfilled") {
-      setCapabilities(capsResult.value);
-    } else if (capsResult.reason instanceof ApiError && capsResult.reason.status === 401) {
-      setNeedsLogin(true);
-      setCapabilities([]);
-    } else {
-      setCapabilities([]);
-      setCapsError(studioErrorMessage(t, capsResult.reason));
+    try {
+      const value = await fetchEarningsBreakdown();
+      setEarnings(value);
+      setBalance(value.balance);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        setNeedsLogin(true);
+      } else {
+        setEarningsError(studioErrorMessage(t, err));
+      }
     }
-    if (earningsResult.status === "fulfilled") {
-      setEarnings(earningsResult.value);
-      setBalance(earningsResult.value.balance);
-    } else if (
-      !(earningsResult.reason instanceof ApiError && earningsResult.reason.status === 401)
-    ) {
-      setEarningsError(studioErrorMessage(t, earningsResult.reason));
-    }
-    // t identity changes with language; reloadKey drives manual retries.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reloadKey, setBalance]);
 
@@ -87,7 +69,56 @@ export function StudioHubClient() {
     if (user) void load();
   }, [user, load]);
 
-  if (authLoading) {
+  // Studio = editor workspace: reopen the last edited novel/chapter.
+  useEffect(() => {
+    if (!user) return;
+    const view = new URLSearchParams(window.location.search).get("view");
+    if (view === "earnings") {
+      setEntering(false);
+      return;
+    }
+    let cancelled = false;
+    fetchMyNovels()
+      .then((novels) => {
+        if (cancelled) return;
+        if (novels.length === 0) {
+          setEntering(false);
+          return;
+        }
+        let target: { slug: string; chapter: string } | null = null;
+        try {
+          const raw = localStorage.getItem("novelovia:lastWrite");
+          if (raw) {
+            const parsed = JSON.parse(raw) as { slug?: string; chapter?: string };
+            if (parsed.slug && novels.some((n) => n.slug === parsed.slug)) {
+              target = { slug: parsed.slug, chapter: parsed.chapter || "new" };
+            }
+          }
+        } catch {
+          target = null;
+        }
+        if (!target) {
+          const recent = [...novels].sort((a, b) =>
+            (b.updatedAt || "").localeCompare(a.updatedAt || ""),
+          )[0];
+          target = {
+            slug: recent.slug,
+            chapter: recent.latestChapterNumber
+              ? String(recent.latestChapterNumber)
+              : "new",
+          };
+        }
+        router.replace(`/studio/write/${target.slug}/${target.chapter}`);
+      })
+      .catch(() => {
+        if (!cancelled) setEntering(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user, router]);
+
+  if (authLoading || (user && entering)) {
     return (
       <div className="pb-4">
         <StudioHeader title={t.studioTitle} subtitle={t.studioSubtitle} />
@@ -105,14 +136,11 @@ export function StudioHubClient() {
     );
   }
 
-  const caps = capabilities ?? [];
-  const isWriter = user.role !== "reader";
   const roleCards: RoleCard[] = [
     {
       key: "writer",
       title: t.studioRoleWriter,
       description: t.studioRoleWriterDesc,
-      active: isWriter,
       openHref: "/studio/novels",
       openLabel: t.studioOpenWriter,
     },
@@ -120,60 +148,33 @@ export function StudioHubClient() {
       key: "editor",
       title: t.mpTypeEditor,
       description: t.studioRoleEditorDesc,
-      active: hasCapability(caps, "editor"),
       openHref: "/studio/editor",
       openLabel: t.studioOpenEditor,
-      capability: "editor",
     },
     {
       key: "translator",
       title: t.mpTranslator,
       description: t.studioRoleTranslatorDesc,
-      active: hasCapability(caps, "translator"),
       openHref: "/studio/translator",
       openLabel: t.studioOpenTranslator,
-      capability: "translator",
     },
     {
       key: "illustrator",
       title: t.studioRoleIllustrator,
       description: t.studioRoleIllustratorDesc,
-      active: hasCapability(caps, "illustrator"),
       openHref: "/studio/illustrator",
       openLabel: t.studioOpenIllustrator,
-      capability: "illustrator",
     },
     {
       key: "voice_over",
       title: t.studioRoleVoice,
       description: t.studioRoleVoiceDesc,
-      active: hasCapability(caps, "voice_over"),
       openHref: "/studio/voice",
       openLabel: t.studioOpenVoice,
     },
   ];
 
-  async function onBecomeAuthor() {
-    setBecomingAuthor(true);
-    setNotice(null);
-    try {
-      const refreshed = await becomeAuthor();
-      updateUser(refreshed);
-      setNotice(t.studioActivatedMsg.replace("{role}", t.studioRoleWriter));
-    } catch (err) {
-      setCapsError(studioErrorMessage(t, err));
-    } finally {
-      setBecomingAuthor(false);
-    }
-  }
 
-  function onCapabilityActivated(capability: MyCapability, roleTitle: string) {
-    setCapabilities((prev) => [
-      ...(prev ?? []).filter((c) => c.capability !== capability.capability),
-      capability,
-    ]);
-    setNotice(t.studioActivatedMsg.replace("{role}", roleTitle));
-  }
 
   const byRole = earnings
     ? [
@@ -199,10 +200,6 @@ export function StudioHubClient() {
         }
       />
 
-      {notice && <SuccessBox message={notice} />}
-      {capsError && (
-        <ErrorBox message={capsError} onRetry={() => setReloadKey((k) => k + 1)} />
-      )}
 
       {/* Quick actions */}
       <nav aria-label={t.studioQuickTitle} className="mt-6 flex flex-wrap gap-2">
@@ -217,59 +214,28 @@ export function StudioHubClient() {
         </Link>
       </nav>
 
-      {/* Role overview */}
+      {/* Role studios — enter directly, roles derive from activity */}
       <StudioSection title={t.studioRolesTitle}>
-        {capabilities === null ? (
-          <LoadingCards count={5} />
-        ) : (
-          <div className="grid gap-4 sm:grid-cols-2">
-            {roleCards.map((card) => (
-              <article
-                key={card.key}
-                className="flex flex-col rounded-2xl border border-ice-deep/15 p-5 dark:border-white/10"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <h3 className="font-display text-lg font-bold text-navy dark:text-white">
-                    {card.title}
-                  </h3>
-                  <StatusBadge
-                    label={card.active ? t.studioActive : t.studioInactive}
-                    tone={card.active ? "green" : "muted"}
-                  />
-                </div>
-                <p className="mt-1.5 flex-1 text-sm leading-relaxed text-ink/65 dark:text-white/65">
-                  {card.description}
-                </p>
-                <div className="mt-4">
-                  {card.active ? (
-                    <Link href={card.openHref} className={secondaryButtonClass}>
-                      {card.openLabel}
-                    </Link>
-                  ) : card.key === "writer" ? (
-                    <button
-                      type="button"
-                      disabled={becomingAuthor}
-                      onClick={onBecomeAuthor}
-                      className={primaryButtonClass}
-                    >
-                      {becomingAuthor ? t.studioActivating : t.studioBecomeAuthor}
-                    </button>
-                  ) : card.capability ? (
-                    <ActivateCapabilityButton
-                      capability={card.capability}
-                      label={`${t.studioActivate} ${card.title}`}
-                      onActivated={(cap) => onCapabilityActivated(cap, card.title)}
-                    />
-                  ) : (
-                    <Link href="/studio/voice" className={primaryButtonClass}>
-                      {t.studioSetupVoice}
-                    </Link>
-                  )}
-                </div>
-              </article>
-            ))}
-          </div>
-        )}
+        <div className="grid gap-4 sm:grid-cols-2">
+          {roleCards.map((card) => (
+            <article
+              key={card.key}
+              className="flex flex-col rounded-2xl border border-ice-deep/15 p-5 dark:border-white/10"
+            >
+              <h3 className="font-display text-lg font-bold text-navy dark:text-white">
+                {card.title}
+              </h3>
+              <p className="mt-1.5 flex-1 text-sm leading-relaxed text-ink/65 dark:text-white/65">
+                {card.description}
+              </p>
+              <div className="mt-4">
+                <Link href={card.openHref} className={secondaryButtonClass}>
+                  {card.openLabel}
+                </Link>
+              </div>
+            </article>
+          ))}
+        </div>
       </StudioSection>
 
       {/* Earnings */}

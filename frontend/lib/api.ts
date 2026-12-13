@@ -55,6 +55,8 @@ export interface User {
   displayName: string;
   email: string;
   role: Role;
+  /** Activity-derived roles from /me (author/translator/editor/...). */
+  roles?: string[];
   preferredLanguage: Language;
 }
 
@@ -143,6 +145,7 @@ interface ApiAuth {
     display_name: string;
     email: string;
     role: string;
+    roles?: string[];
     preferred_language: string;
   };
   access_token: string;
@@ -269,6 +272,7 @@ function toAuth(api: ApiAuth): AuthResponse {
       displayName: api.user.display_name,
       email: api.user.email,
       role: toRole(api.user.role),
+      roles: api.user.roles,
       preferredLanguage: api.user.preferred_language === "en" ? "en" : "id",
     },
     accessToken: api.access_token,
@@ -379,6 +383,28 @@ export function getStoredUser(): User | null {
   } catch {
     return null;
   }
+}
+
+/** Current user with activity-derived roles (GET /me). */
+export async function fetchMe(): Promise<User> {
+  const data = await authFetch<{
+    user: {
+      id: string;
+      display_name: string;
+      email: string;
+      role: string;
+      roles?: string[];
+      preferred_language: string;
+    };
+  }>("/api/v1/me");
+  return {
+    id: data.user.id,
+    displayName: data.user.display_name,
+    email: data.user.email,
+    role: toRole(data.user.role),
+    roles: data.user.roles,
+    preferredLanguage: data.user.preferred_language === "en" ? "en" : "id",
+  };
 }
 
 // ---------------------------------------------------------------------------

@@ -26,15 +26,13 @@ func (s *server) saveToLibrary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	slug := chi.URLParam(r, "slug")
-	var novelID string
-	err := s.pool.QueryRow(r.Context(),
-		`SELECT id::text FROM novels WHERE slug = $1`, slug).Scan(&novelID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		writeError(w, http.StatusNotFound, "novel_not_found")
-		return
-	}
+	novelID, _, visible, found, err := s.novelVisibility(r, slug)
 	if err != nil {
 		s.serverError(w, err)
+		return
+	}
+	if !found || !visible {
+		writeError(w, http.StatusNotFound, "novel_not_found")
 		return
 	}
 	if _, err := s.pool.Exec(r.Context(),
@@ -97,10 +95,19 @@ func (s *server) myLibrary(w http.ResponseWriter, r *http.Request) {
 		           FROM reading_progress rp
 		           JOIN chapters c ON c.id = rp.chapter_id
 		          WHERE rp.user_id = le.user_id AND c.novel_id = le.novel_id
+		           AND c.is_published
+		           AND (c.scheduled_at IS NULL OR c.scheduled_at <= now())
 		          ORDER BY rp.updated_at DESC
 		          LIMIT 1
 		        ) lr ON true
 		  WHERE le.user_id = $1
+		    AND (n.fanfic_of_novel_id IS NULL OR n.fanfic_status = 'accepted'
+		         OR n.author_id = $1
+		         OR EXISTS (SELECT 1 FROM novels fo
+		                     WHERE fo.id = n.fanfic_of_novel_id
+		                       AND fo.author_id = $1)
+		         OR EXISTS (SELECT 1 FROM users su WHERE su.id = $1
+		                      AND su.role IN ('admin', 'super_admin')))
 		  ORDER BY le.created_at DESC`, u.ID)
 	if err != nil {
 		s.serverError(w, err)
@@ -194,7 +201,8 @@ func (s *server) recordReadingProgress(w http.ResponseWriter, r *http.Request) {
 	var chapterID string
 	err = s.pool.QueryRow(r.Context(),
 		`SELECT id::text FROM chapters
-		  WHERE novel_id = $1 AND number = $2 AND is_published`,
+		  WHERE novel_id = $1 AND number = $2 AND is_published
+		    AND (scheduled_at IS NULL OR scheduled_at <= now())`,
 		novelID, body.ChapterNumber).Scan(&chapterID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "chapter_not_found")

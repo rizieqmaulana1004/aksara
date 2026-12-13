@@ -15,6 +15,7 @@ import {
 } from "react";
 import {
   checkIn as apiCheckIn,
+  fetchMe,
   getAccessToken,
   getCoins,
   getStoredUser,
@@ -44,7 +45,7 @@ interface AuthContextValue {
   }) => Promise<User>;
   logout: () => Promise<void>;
   checkIn: () => Promise<{ balance: number; granted: number }>;
-  /** Replace the current user (e.g. after become-author) and persist it. */
+  /** Replace the current user and persist it. */
   updateUser: (user: User) => void;
 }
 
@@ -75,6 +76,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (stored && getAccessToken()) {
       setUser(stored);
       void refreshBalance();
+      // Refresh activity-derived roles (writer/translator/...).
+      fetchMe()
+        .then((fresh) => {
+          setUser(fresh);
+          updateStoredUser(fresh);
+        })
+        .catch(() => undefined);
     }
     setLoading(false);
   }, [refreshBalance]);

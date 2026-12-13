@@ -385,7 +385,20 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
                 </span>
                 <span className="flex flex-wrap gap-1.5">
                   <StatusBadge
-                    label={chapter.isPublished ? t.studioPublished : t.studioDraft}
+                    label={
+                      chapter.isPublished &&
+                      chapter.scheduledAt &&
+                      new Date(chapter.scheduledAt).getTime() > Date.now()
+                        ? t.wrScheduledAt.replace(
+                            "{date}",
+                            new Date(chapter.scheduledAt).toLocaleString(
+                              lang === "id" ? "id-ID" : "en-US",
+                            ),
+                          )
+                        : chapter.isPublished
+                          ? t.studioPublished
+                          : t.studioDraft
+                    }
                     tone={chapter.isPublished ? "green" : "muted"}
                   />
                   <StatusBadge
