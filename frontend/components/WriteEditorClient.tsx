@@ -379,10 +379,10 @@ function RailIcon({ path }: { path: ReactNode }) {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="2"
+      strokeWidth="2.1"
       strokeLinecap="round"
       strokeLinejoin="round"
-      className="h-5 w-5"
+      className="h-[22px] w-[22px]"
     >
       {path}
     </svg>
@@ -400,7 +400,7 @@ function AlignIcon({ align }: { align: TextAlign }) {
     justify: [[3, 18], [3, 18], [3, 18], [3, 18]],
   };
   return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+    <svg aria-hidden="true" viewBox="0 0 24 24" className="h-[22px] w-[22px]" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
       {rows[align].map(([x, w], i) => (
         <line key={i} x1={x} x2={x + w} y1={5 + i * 4.7} y2={5 + i * 4.7} />
       ))}
@@ -5800,7 +5800,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       disabled={disabled}
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
-      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[16px] transition duration-150 active:scale-95 disabled:cursor-not-allowed disabled:opacity-30 disabled:saturate-0 [@media(max-height:760px)]:h-8 [@media(max-height:760px)]:w-8 [@media(max-height:640px)]:h-[30px] [@media(max-height:640px)]:w-[30px] max-sm:h-10 max-sm:w-10 ${
+      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[17px] leading-none transition duration-150 active:scale-95 disabled:cursor-not-allowed disabled:opacity-30 disabled:saturate-0 [@media(max-height:760px)]:h-9 [@media(max-height:760px)]:w-9 [@media(max-height:640px)]:h-8 [@media(max-height:640px)]:w-8 ${
         active && !disabled
           ? "bg-ice-soft font-extrabold text-ice-deep dark:bg-ice/20 dark:text-ice-bright"
           : "text-ink/80 hover:bg-ice-soft/70 hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-ice-bright"
@@ -6567,14 +6567,14 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         {!focusMode && (
           <nav
             aria-label={t.wrShortcuts}
-            className="z-30 flex min-h-0 w-14 shrink-0 flex-col items-center gap-0.5 overflow-y-auto overflow-x-hidden overscroll-contain border-r border-ice-deep/15 bg-white px-1 py-2 shadow-[inset_0_-14px_10px_-10px_rgba(3,105,161,0.35)] [scroll-padding-block:0.5rem] dark:border-white/10 dark:bg-graphite max-sm:hidden [@media(max-height:640px)]:gap-0 [@media(max-height:640px)]:py-1"
+            className="z-30 flex min-h-0 w-14 shrink-0 flex-col items-center gap-0.5 overflow-y-auto overflow-x-hidden overscroll-contain border-r border-ice-deep/15 bg-white px-2 py-2 shadow-[inset_0_-14px_10px_-10px_rgba(3,105,161,0.35)] [scroll-padding-block:0.5rem] dark:border-white/10 dark:bg-graphite max-sm:hidden [@media(max-height:640px)]:gap-0 [@media(max-height:640px)]:py-1"
           >
-            {railButton(`${t.wrBold} (\`tebal)`, <span className="font-extrabold">B</span>, () => exec("bold"), marks.bold)}
-            {railButton(`${t.wrItalic} (\`miring)`, <span className="font-reader italic">I</span>, () => exec("italic"), marks.italic)}
-            {railButton(`${t.wrUnderline} (\`garis-bawah)`, <span className="underline underline-offset-4">U</span>, () => exec("underline"), marks.underline)}
-            {railButton(`${t.wrStrike} (\`coret)`, <span className="line-through">S</span>, () => exec("strikeThrough"), marks.strike)}
+            {railButton(`${t.wrBold} (\`tebal)`, <span className="text-[17px] font-extrabold leading-none">B</span>, () => exec("bold"), marks.bold)}
+            {railButton(`${t.wrItalic} (\`miring)`, <span className="font-reader text-[18px] italic leading-none">I</span>, () => exec("italic"), marks.italic)}
+            {railButton(`${t.wrUnderline} (\`garis-bawah)`, <span className="text-[17px] leading-none underline decoration-2 underline-offset-4">U</span>, () => exec("underline"), marks.underline)}
+            {railButton(`${t.wrStrike} (\`coret)`, <span className="text-[17px] leading-none line-through decoration-2">S</span>, () => exec("strikeThrough"), marks.strike)}
             {railDivider}
-            {railButton(t.wrHeading, <span className="font-display font-extrabold">§</span>, () =>
+            {railButton(t.wrHeading, <span className="font-display text-[18px] font-extrabold leading-none">§</span>, () =>
               setBlockKind(marks.kind === "heading" ? "paragraph" : "heading"),
               marks.kind === "heading",
             )}
@@ -6582,7 +6582,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               setBlockKind(marks.kind === "quote" ? "paragraph" : "quote"),
               marks.kind === "quote",
             )}
-            {railButton(t.wrDivider, <span aria-hidden="true">❦</span>, insertDivider)}
+            {railButton(t.wrDivider, <span aria-hidden="true" className="text-[18px] leading-none">❦</span>, insertDivider)}
             {railDivider}
             {railButton(`${t.wrDialogButton} (, di awal)`, <span aria-hidden="true" className="font-reader text-lg font-extrabold">❝</span>, openDialogueHelper, dialogueMenu !== null)}
             {railButton(t.wrBox, <RailIcon path={ICON.box} />, () => setBoxMenuOpen((open) => !open), boxMenuOpen)}
@@ -6595,7 +6595,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             {railButton(cs.pinDocument, <RailIcon path={ICON.pin} />, () => setPinPickerOpen(true), pin !== null)}
             {railButton(`${cs.quickJump} (Ctrl+P)`, <RailIcon path={ICON.search} />, () => { setQuickJumpQuery(""); setQuickJumpIndex(0); setQuickJumpOpen(true); })}
             {railButton(`${t.wrFocus} (/fokus)`, <RailIcon path={ICON.focus} />, () => setFocusMode(true))}
-            {railButton(`${t.wrShortcuts} (/bantuan)`, <span className="font-extrabold">?</span>, () => router.push("/panduan"))}
+            {railButton(`${t.wrShortcuts} (/bantuan)`, <span className="text-[17px] font-extrabold leading-none">?</span>, () => router.push("/panduan"))}
           </nav>
         )}
 
@@ -6615,7 +6615,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               title={`${t.wrDialogButton} — ${lang === "id" ? ", di awal paragraf" : ", at paragraph start"}`}
               onMouseDown={(e) => e.preventDefault()}
               onClick={openDialogueHelper}
-              className="flex min-h-[48px] flex-1 items-center justify-center gap-1 rounded-xl bg-ice px-2 text-sm font-extrabold text-navy-deeper shadow-accent transition active:scale-95"
+              className="flex min-h-[48px] flex-1 items-center justify-center gap-1 rounded-xl bg-ice-calm px-2 text-sm font-extrabold text-white shadow-accent transition active:scale-95 dark:bg-ice-calmDark"
             >
               <span aria-hidden="true" className="font-reader text-lg leading-none">❝</span>
               {t.wrDialogButton}
@@ -6705,7 +6705,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 aria-label={settings.isPublished ? t.wrUnpublish : t.wrPublish}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => void publishToggle()}
-                className="flex min-h-[48px] flex-1 items-center justify-center rounded-xl bg-ice px-2 text-sm font-extrabold text-navy-deeper transition active:scale-95"
+                className="flex min-h-[48px] flex-1 items-center justify-center rounded-xl bg-ice-calm px-2 text-sm font-extrabold text-white transition active:scale-95 dark:bg-ice-calmDark"
               >
                 {settings.isPublished ? "✓" : t.wrPublish}
               </button>
@@ -6718,7 +6718,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           <div
             role="menu"
             aria-label={t.wrBox}
-            className="aks-fade-in fixed bottom-24 left-2 right-2 z-40 rounded-3xl border border-ice-deep/15 bg-white p-2 shadow-xl dark:border-white/10 dark:bg-graphite-surface sm:bottom-6 sm:left-16 sm:right-auto sm:w-80"
+            className="aks-fade-in aks-menu-panel fixed bottom-24 left-2 right-2 z-40 rounded-2xl border border-ice-deep/15 bg-white p-2 shadow-xl dark:border-white/10 dark:bg-graphite-surface sm:bottom-6 sm:left-16 sm:right-auto sm:w-80 [@media(max-height:600px)]:bottom-20"
           >
             <p className="px-3 pb-1 pt-2 text-xs font-extrabold uppercase tracking-[0.16em] text-ice-deep dark:text-ice-bright">
               {t.wrBox}
@@ -7327,7 +7327,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           popup asks what it becomes (Maulana, 2026-12-13). */}
       {pickerOpen && (
         <div
-          className="fixed inset-0 z-[70] flex items-end justify-center bg-navy-deeper/50 p-3 backdrop-blur-[2px] dark:bg-black/60 sm:items-center"
+          className="fixed inset-0 z-[70] flex items-end justify-center bg-navy-deeper/50 p-2 backdrop-blur-[2px] dark:bg-black/60 sm:items-center sm:p-3"
           role="dialog"
           aria-modal="true"
           aria-label={t.wrNewPageTitle}
@@ -7336,14 +7336,14 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           }}
         >
           <div
-            className="aks-fade-in flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-3xl border border-ice-deep/15 bg-white shadow-lift dark:border-white/10 dark:bg-graphite"
+            className="aks-fade-in flex max-h-[calc(100dvh-1rem)] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-ice-deep/15 bg-white shadow-lift dark:border-white/10 dark:bg-graphite sm:max-h-[92dvh] [@media(max-height:600px)]:max-h-[calc(100dvh-1rem)]"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5 pb-3 sm:p-6 sm:pb-3">
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5 pb-3 sm:p-6 sm:pb-3 [@media(max-height:600px)]:p-4 [@media(max-height:600px)]:pb-2">
             <h2 className="font-display text-xl font-extrabold tracking-tight text-navy dark:text-white">
               {t.wrNewPageTitle}
             </h2>
-            <p className="mt-1.5 text-sm font-medium leading-relaxed text-ink/65 dark:text-white/65">
+            <p className="mt-1.5 text-sm font-medium leading-relaxed text-ink/65 dark:text-white/65 [@media(max-height:600px)]:hidden">
               {t.wrNewPageHint}
             </p>
             {pickerError && (
@@ -7351,7 +7351,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 {pickerError}
               </p>
             )}
-            <ul className="mt-4 space-y-2">
+            <ul className="mt-4 grid gap-2 min-[560px]:grid-cols-2 [@media(max-height:600px)]:mt-3">
               {(
                 [
                   { choice: "chapter" as const, label: t.wrPageChapter, desc: t.wrPageChapterDesc },
@@ -7360,22 +7360,22 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   { choice: "notes" as const, label: t.wrDocNotes, desc: t.wrDocNotesDesc },
                   { choice: "character" as const, label: t.wrBibleKindCharacter, desc: t.wrDocCharacterDesc },
                 ]
-              ).map((option) => (
-                <li key={option.choice}>
+              ).map((option, optionIndex) => (
+                <li key={option.choice} className={optionIndex === 4 ? "min-[560px]:col-span-2" : undefined}>
                   <button
                     type="button"
                     disabled={pickerBusy}
                     onClick={() => void chooseNewPage(option.choice)}
-                    className="flex min-h-[56px] w-full items-center gap-3 rounded-2xl border border-ice-deep/20 px-4 py-3 text-left transition hover:border-ice hover:bg-ice-soft/60 active:scale-[0.99] disabled:opacity-60 dark:border-white/15 dark:hover:bg-ice/10"
+                    className="flex min-h-[52px] w-full items-center gap-3 rounded-2xl border border-ice-deep/20 px-4 py-3 text-left transition hover:border-ice-calm/60 hover:bg-ice-soft/60 active:scale-[0.99] disabled:opacity-60 dark:border-white/15 dark:hover:bg-ice/10 [@media(max-height:600px)]:min-h-[44px] [@media(max-height:600px)]:px-3 [@media(max-height:600px)]:py-2"
                   >
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ice-soft font-display text-base font-extrabold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ice-soft font-display text-base font-extrabold text-ice-deep dark:bg-ice/15 dark:text-ice-bright [@media(max-height:600px)]:h-8 [@media(max-height:600px)]:w-8">
                       {option.label.charAt(0)}
                     </span>
                     <span className="min-w-0">
                       <span className="block text-[15px] font-extrabold text-navy dark:text-white">
                         {option.label}
                       </span>
-                      <span className="block text-[13px] font-medium text-ink/60 dark:text-white/60">
+                      <span className="block text-[13px] font-medium leading-snug text-ink/60 dark:text-white/60 [@media(max-height:600px)]:hidden">
                         {option.desc}
                       </span>
                     </span>
@@ -7390,7 +7390,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 type="button"
                 disabled={pickerBusy}
                 onClick={cancelNewPage}
-                className="inline-flex min-h-[44px] w-full items-center justify-center rounded-full px-4 text-sm font-extrabold text-ink/70 ring-1 ring-ice-deep/20 transition hover:bg-ice-soft hover:text-ice-deep disabled:opacity-60 dark:text-white/70 dark:ring-white/20 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+                className="aks-btn-ghost w-full font-extrabold ring-1 ring-ice-deep/20 dark:ring-white/20"
               >
                 {t.wrNewPageCancel}
               </button>
@@ -8868,7 +8868,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           aria-label={s2("synonymTitle", "Sinonim {word}", "Synonyms for {word}", {
             word: synonymPopup.word,
           })}
-          className="aks-popover fixed z-[60] w-[320px] max-w-[calc(100vw-16px)] rounded-2xl bg-white p-3 shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15"
+          className="aks-popover aks-menu-panel fixed z-[60] w-[320px] max-w-[calc(100vw-16px)] rounded-2xl bg-white p-3 shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15"
           style={{ left: synonymPopup.x, top: synonymPopup.y }}
         >
           <p className="px-1 text-[11px] font-extrabold uppercase tracking-[0.14em] text-ink/50 dark:text-white/50">
@@ -8935,7 +8935,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           data-editor-menu
           role="dialog"
           aria-label={tokenPopover.name}
-          className="aks-popover fixed z-[60] w-[320px] max-w-[calc(100vw-16px)] rounded-2xl bg-white p-4 shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15"
+          className="aks-popover aks-menu-panel fixed z-[60] w-[320px] max-w-[calc(100vw-16px)] rounded-2xl bg-white p-4 shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15"
           style={{ left: tokenPopover.x, top: tokenPopover.y }}
           onMouseLeave={() => setTokenPopover(null)}
         >
@@ -8990,7 +8990,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           onClick={() => setPinPickerOpen(false)}
         >
           <div
-            className="aks-modal-panel max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-3xl border border-ice-deep/15 bg-white p-5 shadow-lift dark:border-white/10 dark:bg-graphite sm:p-6"
+            className="aks-modal-panel max-h-[calc(100dvh-1rem)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-ice-deep/15 bg-white p-5 shadow-lift dark:border-white/10 dark:bg-graphite sm:max-h-[92dvh] sm:p-6 [@media(max-height:600px)]:p-4"
             onClick={(e) => e.stopPropagation()}
           >
             <h2 className="font-display text-xl font-extrabold tracking-tight text-navy dark:text-white">
@@ -9005,7 +9005,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   type="button"
                   aria-pressed={pin?.kind === "bible"}
                   onClick={() => choosePin({ kind: "bible" })}
-                  className={`flex min-h-[56px] w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left transition active:scale-[0.99] ${
+                  className={`flex min-h-[52px] w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left transition active:scale-[0.99] ${
                     pin?.kind === "bible"
                       ? "border-ice bg-ice-soft dark:bg-ice/15"
                       : "border-ice-deep/20 hover:border-ice hover:bg-ice-soft/60 dark:border-white/15 dark:hover:bg-ice/10"
@@ -9023,7 +9023,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                     </span>
                   </span>
                   {pin?.kind === "bible" && (
-                    <span className="shrink-0 rounded-full bg-ice px-2.5 py-1 text-[11px] font-extrabold text-navy-deeper">
+                    <span className="shrink-0 rounded-full bg-ice-calm px-2.5 py-1 text-[11px] font-extrabold text-white dark:bg-ice-calmDark">
                       {cs.pinned}
                     </span>
                   )}
@@ -9043,7 +9043,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                           onClick={() =>
                             choosePin({ kind: "document", documentId: doc.id })
                           }
-                          className={`flex min-h-[56px] w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left transition active:scale-[0.99] ${
+                          className={`flex min-h-[52px] w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left transition active:scale-[0.99] ${
                             isPinned
                               ? "border-ice bg-ice-soft dark:bg-ice/15"
                               : "border-ice-deep/20 hover:border-ice hover:bg-ice-soft/60 dark:border-white/15 dark:hover:bg-ice/10"
@@ -9061,7 +9061,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                             </span>
                           </span>
                           {isPinned && (
-                            <span className="shrink-0 rounded-full bg-ice px-2.5 py-1 text-[11px] font-extrabold text-navy-deeper">
+                            <span className="shrink-0 rounded-full bg-ice-calm px-2.5 py-1 text-[11px] font-extrabold text-white dark:bg-ice-calmDark">
                               {cs.pinned}
                             </span>
                           )}
@@ -9080,7 +9080,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               <button
                 type="button"
                 onClick={() => choosePin(null)}
-                className="mt-4 inline-flex min-h-[44px] w-full items-center justify-center rounded-full border border-red-300 px-4 text-sm font-extrabold text-red-600 transition hover:bg-red-50 active:scale-[0.98] dark:border-red-400/40 dark:text-red-300 dark:hover:bg-red-500/10"
+                className="aks-btn-danger mt-4 w-full px-4 text-sm font-extrabold"
               >
                 {cs.unpin}
               </button>
@@ -9088,7 +9088,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             <button
               type="button"
               onClick={() => setPinPickerOpen(false)}
-              className="mt-2 inline-flex min-h-[44px] w-full items-center justify-center rounded-full px-4 text-sm font-extrabold text-ink/70 transition hover:bg-ice-soft hover:text-ice-deep active:scale-[0.98] dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+              className="aks-btn-ghost mt-2 w-full font-extrabold"
             >
               {t.wrNewPageCancel}
             </button>
@@ -9099,14 +9099,14 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       {/* Quick jump (Ctrl/Cmd+P): fuzzy chapters/documents/novels/actions */}
       {quickJumpOpen && (
         <div
-          className="aks-fade-in fixed inset-0 z-[80] flex items-start justify-center bg-navy-deeper/50 p-3 pt-[10dvh] backdrop-blur-[2px] dark:bg-black/60"
+          className="aks-fade-in fixed inset-0 z-[80] flex items-start justify-center bg-navy-deeper/50 p-2 pt-[10dvh] backdrop-blur-[2px] dark:bg-black/60 sm:p-3 [@media(max-height:600px)]:pt-2"
           role="dialog"
           aria-modal="true"
           aria-label={cs.quickJump}
           onClick={() => setQuickJumpOpen(false)}
         >
           <div
-            className="aks-modal-panel w-full max-w-xl overflow-hidden rounded-3xl border border-ice-deep/15 bg-white shadow-lift dark:border-white/10 dark:bg-graphite"
+            className="aks-modal-panel flex max-h-[calc(100dvh-1rem)] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-ice-deep/15 bg-white shadow-lift dark:border-white/10 dark:bg-graphite"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center gap-2 border-b border-ice-deep/12 px-4 dark:border-white/10">
@@ -9166,7 +9166,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             <div
               role="listbox"
               aria-label={cs.quickJump}
-              className="max-h-[55dvh] overflow-y-auto overscroll-contain p-2"
+              className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2"
             >
               {quickJumpRanked.length === 0 ? (
                 <p className="px-3 py-6 text-center text-sm font-semibold text-ink/60 dark:text-white/60">

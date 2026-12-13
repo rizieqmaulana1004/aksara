@@ -168,7 +168,7 @@ export function StudioNovelsClient() {
                     <span>
                       <dt className="sr-only">{t.studioRating}</dt>
                       <dd>
-                        <HeartIcon filled className="inline h-4 w-4 align-[-2px] text-rose-500" />{" "}
+                        <HeartIcon filled className="inline h-4 w-4 align-[-2px] text-ice-deep dark:text-ice-bright" />{" "}
                         <strong className="text-navy dark:text-white">
                           {formatLikeRating(novel) ?? "—"}
                         </strong>

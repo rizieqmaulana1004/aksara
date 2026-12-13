@@ -80,8 +80,10 @@ const ICON = {
       <path d="M12 7v5l3.5 2" />
     </>
   ),
+  // Lucide "flame": outer flame with the inner tongue — the previous
+  // single smooth outline read as a water droplet at small sizes.
   flame: (
-    <path d="M12 22c4.4 0 7-2.8 7-6.5 0-3-1.8-5.2-3.2-7C14.3 6.7 13 5 13 2c-3 2-5 4.6-5 7.5 0 1 .2 1.9.6 2.7C7.7 11.4 7 10.2 6.6 8.8 5.6 10.2 5 11.8 5 13.7 5 18.2 7.6 22 12 22z" />
+    <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z" />
   ),
   star: (
     <path
@@ -345,7 +347,7 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                         </span>
                         {formatLikeRating(novel) !== null && (
                           <span className="flex shrink-0 items-center gap-1 text-[13px] font-bold text-ink/70 dark:text-white/70">
-                            <HeartIcon filled className="h-3.5 w-3.5 text-rose-500" />
+                            <HeartIcon filled className="h-3.5 w-3.5 text-ice-deep dark:text-ice-bright" />
                             {formatLikeRating(novel)}
                           </span>
                         )}
@@ -431,7 +433,7 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                               {item.query}
                             </span>
                             {i < 3 && (
-                              <span className="text-ice dark:text-ice-bright">
+                              <span className="text-ice-deep dark:text-ice-bright">
                                 <Icon path={ICON.flame} className="h-4 w-4" />
                               </span>
                             )}
@@ -470,7 +472,7 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                           </span>
                           {formatLikeRating(novel) !== null && (
                             <span className="flex shrink-0 items-center gap-1 text-[13px] font-bold text-ink/70 dark:text-white/70">
-                              <HeartIcon filled className="h-3.5 w-3.5 text-rose-500" />
+                              <HeartIcon filled className="h-3.5 w-3.5 text-ice-deep dark:text-ice-bright" />
                               {formatLikeRating(novel)}
                             </span>
                           )}
@@ -491,7 +493,7 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                           onClose();
                           router.push(`/?genre=${genre}`);
                         }}
-                        className="inline-flex min-h-[44px] items-center rounded-full bg-ice-soft px-3.5 text-sm font-semibold text-ice-deep ring-1 ring-ice-deep/15 transition hover:bg-ice hover:text-navy-deeper active:scale-[0.97] dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/25 dark:hover:bg-ice dark:hover:text-navy-deeper"
+                        className="inline-flex min-h-[44px] items-center rounded-full bg-ice-soft px-3.5 text-sm font-semibold text-ice-deep ring-1 ring-ice-deep/15 transition hover:bg-ice-deep hover:text-white active:scale-[0.97] dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/25 dark:hover:bg-ice-deep dark:hover:text-white"
                       >
                         {genreLabel(t, genre)}
                       </button>

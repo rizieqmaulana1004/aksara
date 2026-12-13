@@ -876,20 +876,28 @@ export function StudioHubClient() {
 
       {/* Role studios — enter directly, roles derive from activity */}
       <StudioSection title={t.studioRolesTitle}>
-        <div className="grid gap-4 sm:grid-cols-2">
-          {roleCards.map((card) => (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
+          {roleCards.map((card, i) => (
             <article
               key={card.key}
-              className="flex flex-col rounded-2xl border border-ice-deep/15 p-5 dark:border-white/10"
+              className={`flex min-w-0 flex-col rounded-2xl border border-ice-deep/15 bg-white p-5 dark:border-white/10 dark:bg-graphite-surface ${
+                // 5 cards: lg rows of 3 + 2 wide; sm last card spans both.
+                i >= roleCards.length - 2
+                  ? `lg:col-span-3${i === roleCards.length - 1 ? " sm:col-span-2" : ""}`
+                  : "lg:col-span-2"
+              }`}
             >
-              <h3 className="font-display text-lg font-bold text-navy dark:text-white">
+              <h3 className="break-words font-display text-lg font-bold leading-snug text-navy dark:text-white">
                 {card.title}
               </h3>
-              <p className="mt-1.5 flex-1 text-sm leading-relaxed text-ink/65 dark:text-white/65">
+              <p className="mt-1.5 flex-1 break-words text-sm leading-relaxed text-ink/65 dark:text-white/65">
                 {card.description}
               </p>
               <div className="mt-4">
-                <PendingLink href={card.openHref} className={secondaryButtonClass}>
+                <PendingLink
+                  href={card.openHref}
+                  className={`${secondaryButtonClass} max-w-full whitespace-normal text-center`}
+                >
                   {card.openLabel}
                 </PendingLink>
               </div>
@@ -935,11 +943,11 @@ export function StudioHubClient() {
             <h3 className="mt-6 text-sm font-extrabold uppercase tracking-wide text-ink/55 dark:text-white/55">
               {t.studioByRole}
             </h3>
-            <dl className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 xl:grid-cols-6">
+            <dl className="mt-2 flex flex-wrap gap-2 sm:gap-3">
               {byRole.map((row) => (
                 <div
                   key={row.label}
-                  className="min-w-0 rounded-xl border border-ice-deep/15 px-3 py-2.5 dark:border-white/10"
+                  className="min-w-[132px] flex-1 rounded-xl border border-ice-deep/15 px-3 py-2.5 dark:border-white/10"
                 >
                   <dt className="break-words text-xs font-semibold leading-snug text-ink/60 dark:text-white/60">
                     {row.label}

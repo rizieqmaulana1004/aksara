@@ -72,7 +72,7 @@ export function ModalShell({
   if (typeof document === "undefined") return null;
   return createPortal(
     <div
-      className="aks-modal-backdrop fixed inset-0 z-[90] flex items-end justify-center bg-graphite/50 backdrop-blur-sm sm:items-center sm:p-6"
+      className="aks-modal-backdrop fixed inset-0 z-[90] flex items-end justify-center bg-graphite/50 p-2 backdrop-blur-sm sm:items-center sm:p-6 [@media(max-height:600px)]:p-2"
       role="dialog"
       aria-modal="true"
       aria-label={label}
@@ -83,7 +83,7 @@ export function ModalShell({
       <div
         ref={panelRef}
         tabIndex={-1}
-        className={`aks-modal-panel max-h-[92dvh] w-full overflow-y-auto overscroll-contain rounded-t-3xl bg-white p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-lift outline-none dark:bg-graphite sm:rounded-3xl ${panelClassName}`}
+        className={`aks-modal-panel max-h-[calc(100dvh-1rem)] w-full overflow-y-auto overscroll-contain rounded-2xl bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-lift outline-none dark:bg-graphite sm:max-h-[92dvh] sm:p-6 sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] [@media(max-height:600px)]:max-h-[calc(100dvh-1rem)] [@media(max-height:600px)]:p-4 ${panelClassName}`}
         onClick={(e) => e.stopPropagation()}
       >
         {children}

@@ -482,7 +482,7 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
               onChange={(e) =>
                 updateNode(selectedNode.id, { note: e.target.value })
               }
-              className={`${fieldClass} font-reader leading-relaxed`}
+              className={`${fieldClass} leading-relaxed`}
             />
           </label>
           <div className="flex flex-wrap gap-2">

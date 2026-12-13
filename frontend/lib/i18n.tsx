@@ -2381,7 +2381,31 @@ export function relativeTime(iso: string | null, lang: UiLanguage): string {
 
 export function formatCount(n: number, lang: UiLanguage): string {
   return new Intl.NumberFormat(lang === "id" ? "id-ID" : "en-US", {
-    notation: n >= 10000 ? "compact" : "standard",
+    notation: Math.abs(n) >= 10000 ? "compact" : "standard",
     maximumFractionDigits: 1,
   }).format(n);
+}
+
+/** Decimal with locale separator: "4,6" (id) / "4.6" (en). Ratings use this. */
+export function formatDecimal(
+  value: number,
+  lang: UiLanguage,
+  fractionDigits = 1,
+): string {
+  return new Intl.NumberFormat(lang === "id" ? "id-ID" : "en-US", {
+    minimumFractionDigits: fractionDigits,
+    maximumFractionDigits: fractionDigits,
+  }).format(value);
+}
+
+/**
+ * Word-count + read-time metadata, always " · "-separated with spaces:
+ * "0 kata · ±1 mnt" (id) / "0 words · ±1 min" (en). ~200 wpm, min 1.
+ */
+export function wordReadMeta(words: number, lang: UiLanguage): string {
+  const count = Math.max(0, Math.round(words || 0));
+  const minutes = Math.max(1, Math.round(count / 200));
+  return lang === "id"
+    ? `${formatCount(count, lang)} kata · ±${formatCount(minutes, lang)} mnt`
+    : `${formatCount(count, lang)} words · ±${formatCount(minutes, lang)} min`;
 }

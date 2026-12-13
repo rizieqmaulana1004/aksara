@@ -7,7 +7,7 @@
 // via the existing aks-* classes and font-display.
 
 import { useState, type ReactNode } from "react";
-import { formatCount, relativeTime, useI18n } from "@/lib/i18n";
+import { formatCount, relativeTime, useI18n, wordReadMeta } from "@/lib/i18n";
 import { StudioEmptyState, useStudio2Text } from "./StudioEmptyState";
 
 export interface StudioDashboardContinue {
@@ -288,7 +288,7 @@ export function StudioDashboard({
                 <p className="mt-1 text-sm font-semibold text-ink/55 dark:text-white/55">
                   {[
                     continueWriting.wordCount != null
-                      ? `${formatCount(continueWriting.wordCount, lang)} ${t.words}`
+                      ? wordReadMeta(continueWriting.wordCount, lang)
                       : null,
                     continueWriting.updatedAt
                       ? relativeTime(continueWriting.updatedAt, lang)
@@ -299,7 +299,7 @@ export function StudioDashboard({
                 </p>
                 {continueWriting.progressPercent != null && (
                   <div
-                    className="mt-3 h-2 max-w-sm overflow-hidden rounded-full bg-ice-soft dark:bg-white/10"
+                    className="mt-3 h-2 w-full max-w-xl overflow-hidden rounded-full bg-ice-soft dark:bg-white/10"
                     role="progressbar"
                     aria-valuenow={Math.round(
                       Math.max(0, Math.min(100, continueWriting.progressPercent)),
@@ -337,7 +337,11 @@ export function StudioDashboard({
         )
       )}
 
-      <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+      <div
+        className={`grid min-w-0 gap-6 ${
+          actions.length > 0 ? "lg:grid-cols-[minmax(0,1fr)_360px]" : ""
+        }`}
+      >
         <section className="aks-card min-w-0 p-5 sm:p-6">
           <h2 className="aks-section-title !text-[20px] sm:!text-[22px]">
             {s2("statsTitle", "Statistik Hari Ini", "Today's Stats")}
@@ -366,7 +370,15 @@ export function StudioDashboard({
                     )
               }
             />
-            <dl className="grid flex-1 grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-3">
+            <dl
+              className={`grid min-w-0 flex-1 grid-cols-2 gap-x-4 gap-y-4 ${
+                stats.totalWords != null && stats.chaptersPublished != null
+                  ? "sm:grid-cols-4"
+                  : stats.totalWords != null || stats.chaptersPublished != null
+                    ? "sm:grid-cols-3"
+                    : ""
+              }`}
+            >
               <div>
                 <dt className="text-xs font-bold uppercase tracking-wide text-ink/55 dark:text-white/55">
                   {s2("wordsToday", "Kata Hari Ini", "Words Today")}
@@ -480,7 +492,7 @@ export function StudioDashboard({
             {s2("recentDocuments", "Dokumen Terbaru", "Recent Documents")}
           </h2>
           {recentDocuments.length === 0 ? (
-            <p className="mt-3 text-sm font-semibold text-ink/60 dark:text-white/60">
+            <p className="mt-3 rounded-2xl bg-ice-soft/70 px-4 py-5 text-center text-sm font-semibold text-ink/60 ring-1 ring-ice-deep/10 dark:bg-white/5 dark:text-white/60 dark:ring-white/10">
               {s2(
                 "recentDocumentsEmpty",
                 "Belum ada dokumen yang baru diubah.",
@@ -511,7 +523,7 @@ export function StudioDashboard({
                           {[
                             doc.novelTitle,
                             doc.wordCount != null
-                              ? `${formatCount(doc.wordCount, lang)} ${t.words}`
+                              ? wordReadMeta(doc.wordCount, lang)
                               : null,
                             relativeTime(doc.updatedAt, lang),
                           ]

@@ -53,7 +53,7 @@ function NovelSlide({ novel }: { novel: Novel }) {
       <div aria-hidden="true" className="absolute inset-0 bg-white dark:bg-graphite/85" />
       <Link
         href={`/novel/${novel.slug}`}
-        className="group relative w-32 shrink-0 transition duration-300 hover:-translate-y-1.5 sm:w-56 lg:w-64"
+        className="group relative w-32 shrink-0 self-center transition duration-300 hover:-translate-y-1.5 sm:w-56 lg:w-64"
       >
         <NovelCover
           title={novel.title}
@@ -64,7 +64,7 @@ function NovelSlide({ novel }: { novel: Novel }) {
           className="aspect-[3/4] w-full"
         />
       </Link>
-      <div className="relative min-w-0 flex-1">
+      <div className="relative flex min-w-0 flex-1 flex-col justify-center">
         <p className="flex flex-wrap items-center gap-2 text-[11px] font-extrabold uppercase tracking-[0.18em] text-ice-deep dark:text-ice-bright">
           <span className="rounded-full bg-ice px-2.5 py-1 text-navy-deeper shadow-accent">
             {t.heroKicker}
@@ -87,25 +87,25 @@ function NovelSlide({ novel }: { novel: Novel }) {
           </span>
           <span aria-hidden="true" className="text-ice">·</span>
           <span>
-            {novel.totalChapters} {t.chapters}
+            {formatCount(novel.totalChapters, lang)} {t.chapters}
           </span>
           <span aria-hidden="true" className="text-ice">·</span>
           <span>{novelStatusLabel(t, novel.status)}</span>
         </p>
-        <p className="mt-4 line-clamp-3 max-w-3xl text-base leading-relaxed text-ink/85 dark:text-white/85 sm:text-[17px]">
+        <p className="mt-4 line-clamp-3 text-base leading-relaxed text-ink/85 dark:text-white/85 sm:text-[17px]">
           {novel.synopsis}
         </p>
-        <dl className="mt-6 grid max-w-2xl grid-cols-2 gap-2.5 sm:grid-cols-4">
+        <dl className="mt-6 grid w-full grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
           {[
             {
               label: t.mpRating,
-              value: formatLikeRating(novel) ?? t.mpNoRating,
+              value: formatLikeRating(novel, lang) ?? t.mpNoRating,
               icon: <StarIcon className="h-4 w-4 shrink-0 text-ice" />,
             },
             {
               label: t.likesLabel,
               value: formatCount(novel.likesCount, lang),
-              icon: <HeartIcon filled className="h-4 w-4 shrink-0 text-rose-500" />,
+              icon: <HeartIcon filled className="h-4 w-4 shrink-0 text-ice-deep dark:text-ice-bright" />,
             },
             {
               label: t.readersLabel,
@@ -114,18 +114,18 @@ function NovelSlide({ novel }: { novel: Novel }) {
             },
             {
               label: t.chapters,
-              value: String(novel.totalChapters),
+              value: formatCount(novel.totalChapters, lang),
               icon: null,
             },
           ].map((stat) => (
             <div
               key={stat.label}
-              className="rounded-2xl bg-ice-soft px-3.5 py-2.5 ring-1 ring-ice-deep/10 dark:bg-white/5 dark:ring-white/10"
+              className="min-w-0 rounded-2xl bg-ice-soft px-4 py-3.5 ring-1 ring-ice-deep/10 dark:bg-white/5 dark:ring-white/10"
             >
               <dt className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-ink/55 dark:text-white/55">
                 {stat.label}
               </dt>
-              <dd className="mt-0.5 flex items-center gap-1.5 font-display text-[15px] font-extrabold text-ink dark:text-white">
+              <dd className="mt-1 flex items-center gap-1.5 font-display text-lg font-extrabold text-ink dark:text-white">
                 {stat.icon}
                 <span className="truncate">{stat.value}</span>
               </dd>
@@ -172,8 +172,8 @@ function PromoSlideView({ slide }: { slide: PromoSlide }) {
       >
         {slide.glyph}
       </span>
-      <div className="relative grid items-center gap-8 lg:grid-cols-[minmax(0,1fr)_300px]">
-        <div className="min-w-0">
+      <div className="relative grid items-stretch gap-8 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="flex min-w-0 flex-col justify-center">
         <p className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-ice-deep dark:text-ice-bright">
           <span className="rounded-full bg-ice px-2.5 py-1 text-navy-deeper shadow-accent">
             {slide.kicker[lang]}
@@ -204,11 +204,11 @@ function PromoSlideView({ slide }: { slide: PromoSlide }) {
         </div>
         <div
           aria-hidden="true"
-          className="relative hidden min-h-[220px] overflow-hidden rounded-3xl bg-white/70 ring-1 ring-ice-deep/15 dark:bg-white/5 dark:ring-white/10 lg:flex lg:items-center lg:justify-center"
+          className="relative hidden min-h-[300px] overflow-hidden rounded-3xl bg-white/70 ring-1 ring-ice-deep/15 dark:bg-white/5 dark:ring-white/10 lg:flex lg:items-center lg:justify-center"
         >
           <span className="absolute -right-10 -top-10 h-40 w-40 rounded-full border-[20px] border-ice/30 dark:border-ice/20" />
           <span className="absolute -bottom-12 -left-8 h-36 w-36 rounded-full border-[16px] border-ice/25 dark:border-ice/15" />
-          <span className="relative select-none font-display text-[104px] font-extrabold leading-none text-ice">
+          <span className="relative select-none font-display text-[128px] font-extrabold leading-none text-ice">
             {slide.glyph}
           </span>
         </div>

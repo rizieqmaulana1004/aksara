@@ -183,7 +183,7 @@ function SidebarNav({
   const { t } = useI18n();
   const navItems = useNavItems();
   return (
-    <nav aria-label={t.navLabel} className="flex flex-col gap-1 px-3 py-4">
+    <nav aria-label={t.navLabel} className="flex flex-col gap-1 px-3 py-4 [@media(max-height:600px)]:gap-0.5 [@media(max-height:600px)]:py-2">
       {navItems.map((item, i) => (
         <PendingLink
           key={item.href}
@@ -191,7 +191,7 @@ function SidebarNav({
           onClick={onNavigate}
           aria-current={item.active ? "page" : undefined}
           style={animate ? { animationDelay: `${60 + i * 35}ms` } : undefined}
-          className={`flex min-h-[44px] items-center gap-3 rounded-xl px-3 text-[15px] transition duration-200 hover:translate-x-0.5 active:scale-[0.99] ${animate ? "aks-nav-item" : ""} ${navLinkClass(item.active)}`}
+          className={`flex min-h-[44px] items-center gap-3 rounded-xl px-3 text-[15px] transition duration-200 hover:translate-x-0.5 active:scale-[0.99] [@media(max-height:600px)]:min-h-[40px] ${animate ? "aks-nav-item" : ""} ${navLinkClass(item.active)}`}
         >
           <NavIcon path={item.icon} />
           <span className="min-w-0 flex-1 break-words">{item.label}</span>
@@ -216,10 +216,23 @@ function DropdownPanel({
     <div
       role="menu"
       aria-label={label}
-      className={`aks-dropdown absolute right-0 top-[calc(100%+8px)] z-50 max-w-[calc(100vw-32px)] rounded-2xl bg-white p-2 shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15 ${className}`}
+      className={`aks-dropdown aks-menu-panel absolute right-0 top-[calc(100%+8px)] z-50 max-w-[calc(100vw-32px)] rounded-2xl bg-white p-2 shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15 ${className}`}
     >
       {children}
     </div>
+  );
+}
+
+/* Muted gold coin mark: small only, the balance text itself stays
+   navy/ice so gold never becomes a surface color. */
+function CoinMark() {
+  return (
+    <span
+      aria-hidden="true"
+      className="grid h-4 w-4 shrink-0 place-items-center rounded-full bg-coin-soft text-[8px] font-extrabold leading-none text-coin ring-1 ring-coin/45 dark:bg-coin/15 dark:text-coin-bright dark:ring-coin-bright/40"
+    >
+      ◉
+    </span>
   );
 }
 
@@ -231,33 +244,84 @@ const menuItemClass =
 function SlimFooter() {
   const { t, lang } = useI18n();
   const { user } = useAuth();
-  const links = [
-    { href: "/", label: t.navHome },
-    { href: "/#popular", label: t.navPopular },
-    { href: "/#updated", label: t.navUpdated },
-    { href: user ? "/library" : "/login?next=%2Flibrary", label: t.navLibrary },
-    { href: "/marketplace", label: t.navMarketplace },
-    { href: "/contracts", label: t.navContracts },
-    { href: "/panduan", label: t.navGuide },
+  const year = new Date().getFullYear();
+  const columns: { title: string; links: { href: string; label: string }[] }[] = [
+    {
+      title: lang === "id" ? "Jelajahi" : "Explore",
+      links: [
+        { href: "/", label: t.navHome },
+        { href: "/#popular", label: t.navPopular },
+        { href: "/#updated", label: t.navUpdated },
+        { href: user ? "/library" : "/login?next=%2Flibrary", label: t.navLibrary },
+      ],
+    },
+    {
+      title: t.navStudio,
+      links: [
+        { href: user ? "/studio" : "/login?next=%2Fstudio", label: t.studioRolesTitle },
+        { href: "/marketplace", label: t.navMarketplace },
+        { href: "/contracts", label: t.navContracts },
+      ],
+    },
+    {
+      title: lang === "id" ? "Bantuan" : "Help",
+      links: [
+        { href: "/panduan", label: t.navGuide },
+        {
+          href: "/panduan#mulai",
+          label: lang === "id" ? "Mulai menulis" : "Getting started",
+        },
+        {
+          href: lang === "id" ? "/panduan#simbol" : "/panduan#symbol",
+          label: lang === "id" ? "Simbol editor" : "Editor symbols",
+        },
+      ],
+    },
   ];
   return (
     <footer className="mt-20 border-t border-ice-deep/15 dark:border-white/10">
-      <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 px-4 py-8 sm:px-6 lg:px-8">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 overflow-visible">
-          <Logo markClassName="h-7 w-7" wordmarkClassName="text-xl" />
-          <p className="text-sm text-ink/65 dark:text-white/65">{t.footerTagline}</p>
-        </div>
-        <nav aria-label={lang === "id" ? "Tautan bawah" : "Footer"} className="flex flex-wrap gap-x-5 gap-y-1 text-sm font-semibold">
-          {links.map((link) => (
-            <PendingLink
-              key={link.href}
-              href={link.href}
-              className="inline-flex min-h-[44px] items-center rounded-full px-1 text-ink/75 transition hover:text-ice-deep dark:text-white/75 dark:hover:text-ice-bright"
+      <div className="mx-auto w-full max-w-7xl px-4 pb-8 pt-10 sm:px-6 lg:px-8">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-8 md:grid-cols-[1.7fr_1fr_1fr_1fr]">
+          {/* Brand: overflow visible + shrink-0 so the mark/wordmark
+              can never be clipped by the grid cell. */}
+          <div className="col-span-2 min-w-0 overflow-visible md:col-span-1">
+            <Logo markClassName="h-8 w-8" wordmarkClassName="text-[22px]" />
+            <p className="mt-3 max-w-xs text-sm leading-relaxed text-ink/65 dark:text-white/65">
+              {t.footerTagline}
+            </p>
+          </div>
+          {columns.map((column) => (
+            <nav
+              key={column.title}
+              aria-label={column.title}
+              className="min-w-0"
             >
-              {link.label}
-            </PendingLink>
+              <h2 className="text-xs font-extrabold uppercase tracking-[0.16em] text-ice-deep dark:text-ice-bright">
+                {column.title}
+              </h2>
+              <ul className="mt-2">
+                {column.links.map((link) => (
+                  <li key={`${link.href}-${link.label}`}>
+                    <PendingLink
+                      href={link.href}
+                      className="inline-flex min-h-[36px] items-center rounded-full pr-2 text-sm font-semibold text-ink/75 transition hover:text-ice-deep dark:text-white/75 dark:hover:text-ice-bright"
+                    >
+                      {link.label}
+                    </PendingLink>
+                  </li>
+                ))}
+              </ul>
+            </nav>
           ))}
-        </nav>
+        </div>
+        <div className="mt-8 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-ice-deep/10 pt-5 text-[13px] font-medium text-ink/55 dark:border-white/10 dark:text-white/55">
+          <p>
+            © {year} Novelovia.{" "}
+            {lang === "id"
+              ? "Seluruh hak cipta dilindungi."
+              : "All rights reserved."}
+          </p>
+        </div>
       </div>
     </footer>
   );
@@ -412,8 +476,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     }
   }
 
-  const iconBtn =
-    "inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink/80 transition duration-200 hover:bg-ice-soft active:scale-95 hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-ice-bright";
+  const iconBtn = "aks-icon-btn";
 
   // Dedicated writing editor: full-screen page outside the normal
   // shell (no top bar / sidebar / footer). Hooks above run regardless.
@@ -425,14 +488,14 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div>
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-[80] focus:inline-flex focus:min-h-[44px] focus:items-center focus:rounded-full focus:bg-ice focus:px-5 focus:font-bold focus:text-navy-deeper"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-[80] focus:inline-flex focus:min-h-[44px] focus:items-center focus:rounded-full focus:bg-ice-calm focus:px-5 focus:font-bold focus:text-white"
       >
         {lang === "id" ? "Lewati ke konten" : "Skip to content"}
       </a>
       <div className="flex min-h-screen min-w-0 flex-col">
         {/* Top bar: logo toggle + name, search, notifications, profile */}
         <header className="sticky top-0 z-40 border-b border-ice-deep/15 bg-white/95 backdrop-blur dark:border-white/10 dark:bg-graphite/95">
-          <div className="flex h-14 min-w-0 items-center gap-1 px-2 min-[420px]:gap-2 min-[420px]:px-3 sm:gap-3 sm:px-4">
+          <div className="flex h-14 min-w-0 items-center gap-2 px-3 sm:px-4">
             <button
               ref={logoRef}
               type="button"
@@ -441,7 +504,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               aria-expanded={drawerOpen}
               aria-haspopup="dialog"
               title={drawerOpen ? t.sidebarHide : t.sidebarShow}
-              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition hover:bg-ice-soft active:scale-[0.97] dark:hover:bg-white/10"
+              className="aks-icon-btn rounded-xl"
             >
               <LogoMark className="h-8 w-8" />
             </button>
@@ -485,9 +548,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                 onClick={() => setOpenMenu(openMenu === "profile" ? null : "profile")}
                 aria-label={`${t.yourBalance}: ${balance === null || balance === undefined ? "–" : formatCount(balance, lang)} ${t.coins}`}
                 title={`${t.yourBalance}: ${balance === null || balance === undefined ? "–" : formatCount(balance, lang)} ${t.coins}`}
-                className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full bg-ice/15 px-2.5 min-[420px]:px-3 text-sm font-extrabold text-ice-deep ring-1 ring-ice/40 transition hover:bg-ice/25 active:scale-[0.98] dark:text-ice-bright"
+                className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full bg-ice/15 px-3 text-sm font-extrabold text-ice-deep ring-1 ring-ice/40 transition hover:bg-ice/25 active:scale-[0.98] dark:text-ice-bright"
               >
-                <span aria-hidden="true">◉</span>
+                <CoinMark />
                 <span key={balance ?? "none"} className="aks-coin-pop">
                   {balance === null || balance === undefined ? "–" : formatCount(balance, lang)}
                 </span>
@@ -534,13 +597,13 @@ export function AppShell({ children }: { children: ReactNode }) {
               <div className="flex shrink-0 items-center gap-2">
                 <Link
                   href="/login"
-                  className="inline-flex min-h-[44px] items-center rounded-full px-3 text-sm font-bold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright sm:px-4"
+                  className="aks-btn-ghost px-3 sm:px-4"
                 >
                   {t.login}
                 </Link>
                 <Link
                   href="/register"
-                  className="inline-flex min-h-[44px] items-center rounded-full bg-ice px-3 text-sm font-bold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98] sm:px-4"
+                  className="aks-btn-primary px-4 sm:px-6"
                 >
                   {t.register}
                 </Link>
@@ -606,14 +669,14 @@ export function AppShell({ children }: { children: ReactNode }) {
                           key={balance ?? "none"}
                           className="aks-coin-pop text-sm font-extrabold text-ice-deep dark:text-ice-bright"
                         >
-                          <span aria-hidden="true">◉</span> {balance === null || balance === undefined ? "–" : formatCount(balance, lang)} {t.coins}
+<span className="inline-flex items-center gap-1.5"><CoinMark /> {balance === null || balance === undefined ? "–" : formatCount(balance, lang)} {t.coins}</span>
                         </span>
                       </div>
                       <button
                         type="button"
                         onClick={onCheckIn}
                         disabled={checkingIn || checkedInToday}
-                        className="mt-2 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-ice px-4 text-sm font-bold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98] disabled:opacity-60"
+                        className="aks-btn-primary mt-2 w-full"
                       >
                         <NavIcon path={ICONS.checkIn} className="h-[18px] w-[18px]" />
                         {checkingIn ? t.submitting : checkedInToday ? t.checkInAlready : t.checkIn}
@@ -646,7 +709,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                         <div
                           role="group"
                           aria-label={t.languageLabel}
-                          className="flex rounded-full bg-ice-soft p-0.5 text-xs font-extrabold ring-1 ring-ice-deep/20 dark:bg-white/10 dark:ring-white/20"
+                          className="flex rounded-full bg-ice-soft p-1 text-xs font-extrabold ring-1 ring-ice-deep/20 dark:bg-white/10 dark:ring-white/20"
                         >
                           {(["id", "en"] as Language[]).map((code) => (
                             <button
@@ -654,9 +717,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                               type="button"
                               aria-pressed={lang === code}
                               onClick={() => setLang(code)}
-                              className={`inline-flex min-h-[44px] items-center justify-center rounded-full px-3 uppercase transition ${
+                              className={`inline-flex min-h-[36px] items-center justify-center rounded-full px-4 uppercase transition ${
                                 lang === code
-                                  ? "bg-ice text-navy-deeper shadow-accent"
+                                  ? "bg-ice-calm text-white dark:bg-ice-calmDark"
                                   : "text-ink/70 hover:text-ice-deep dark:text-white/70 dark:hover:text-white"
                               }`}
                             >
@@ -746,14 +809,14 @@ export function AppShell({ children }: { children: ReactNode }) {
           data-open={drawerOpen}
           className="aks-drawer-panel absolute inset-y-0 left-0 flex h-dvh w-[280px] max-w-[85vw] flex-col overflow-hidden border-r border-ice-deep/15 bg-white text-ink shadow-lift dark:border-white/10 dark:bg-graphite dark:text-white"
         >
-          <div className="flex shrink-0 items-center justify-between px-4 pt-4">
+          <div className="flex shrink-0 items-center justify-between px-3 pt-3 [@media(max-height:600px)]:pt-2">
             <Logo />
             <button
               ref={closeRef}
               type="button"
               onClick={() => closeDrawer()}
               aria-label={t.menuClose}
-              className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-ink/75 transition duration-200 hover:rotate-90 hover:bg-ice-soft hover:text-ice-deep active:scale-95 dark:text-white/75 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+              className="aks-icon-btn rounded-xl duration-200 hover:rotate-90"
             >
               <NavIcon path={ICONS.close} />
             </button>
@@ -762,8 +825,8 @@ export function AppShell({ children }: { children: ReactNode }) {
             <SidebarNav animate={drawerOpen} onNavigate={() => closeDrawer(false)} />
           </div>
           {/* Bottom: theme + language only. Profile lives in the top bar. */}
-          <div className="shrink-0 border-t border-ice-deep/10 px-3 py-3 [padding-bottom:calc(0.75rem+env(safe-area-inset-bottom))] dark:border-white/10">
-            <div className="flex min-h-[44px] items-center justify-between px-2">
+          <div className="shrink-0 border-t border-ice-deep/10 px-3 py-3 [padding-bottom:calc(0.75rem+env(safe-area-inset-bottom))] dark:border-white/10 [@media(max-height:600px)]:py-1.5">
+            <div className="flex min-h-[44px] items-center justify-between px-3">
               <span className="text-[15px] font-semibold text-ink/85 dark:text-white/85">
                 {t.themeLabel}
                 <span className="ml-2 rounded-full bg-ice-soft px-2 py-0.5 text-xs font-extrabold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
@@ -772,14 +835,14 @@ export function AppShell({ children }: { children: ReactNode }) {
               </span>
               <ThemeToggle />
             </div>
-            <div className="flex min-h-[44px] items-center justify-between gap-3 px-2">
+            <div className="flex min-h-[44px] items-center justify-between gap-3 px-3">
               <span className="text-[15px] font-semibold text-ink/85 dark:text-white/85">
                 {t.languageLabel}
               </span>
               <div
                 role="group"
                 aria-label={t.languageLabel}
-                className="flex rounded-full bg-ice-soft p-0.5 text-xs font-extrabold ring-1 ring-ice-deep/20 dark:bg-white/10 dark:ring-white/20"
+                className="flex rounded-full bg-ice-soft p-1 text-xs font-extrabold ring-1 ring-ice-deep/20 dark:bg-white/10 dark:ring-white/20"
               >
                 {(["id", "en"] as Language[]).map((code) => (
                   <button
@@ -787,9 +850,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                     type="button"
                     aria-pressed={lang === code}
                     onClick={() => setLang(code)}
-                    className={`inline-flex min-h-[44px] items-center justify-center rounded-full px-3 uppercase transition ${
+                    className={`inline-flex min-h-[36px] items-center justify-center rounded-full px-4 uppercase transition ${
                       lang === code
-                        ? "bg-ice text-navy-deeper shadow-accent"
+                        ? "bg-ice-calm text-white dark:bg-ice-calmDark"
                         : "text-ink/70 hover:text-ice-deep dark:text-white/70 dark:hover:text-white"
                     }`}
                   >

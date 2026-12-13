@@ -622,6 +622,10 @@ export function ChapterEditorForm({
 
   const toggleRow =
     "flex min-h-[48px] cursor-pointer items-center justify-between gap-3 rounded-xl border border-ice-deep/15 px-4 py-2 dark:border-white/10";
+  // Proper switch shape for the publish/locked toggles: pill track +
+  // sliding knob (native checkbox semantics kept for a11y/forms).
+  const switchClass =
+    "relative h-7 w-12 shrink-0 cursor-pointer appearance-none rounded-full bg-ice-soft ring-1 ring-ice-deep/25 transition-colors duration-300 after:absolute after:left-1 after:top-1 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow-card after:ring-1 after:ring-ice-deep/20 after:transition-transform after:duration-300 checked:bg-ice-deep checked:after:translate-x-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice-deep/60 dark:bg-graphite-raised dark:ring-white/20 dark:after:bg-graphite-muted dark:after:ring-white/25 dark:checked:bg-ice-deep dark:checked:after:bg-ice-bright";
 
   return (
     <form onSubmit={handleSubmit} className="grid gap-5" noValidate>
@@ -682,7 +686,7 @@ export function ChapterEditorForm({
               type="checkbox"
               checked={value.isPublished}
               onChange={(e) => setValue((v) => ({ ...v, isPublished: e.target.checked }))}
-              className="h-6 w-6 shrink-0 accent-ice-deep"
+              className={switchClass}
             />
           </label>
           <label className={toggleRow}>
@@ -693,7 +697,7 @@ export function ChapterEditorForm({
               type="checkbox"
               checked={value.isLocked}
               onChange={(e) => setValue((v) => ({ ...v, isLocked: e.target.checked }))}
-              className="h-6 w-6 shrink-0 accent-ice-deep"
+              className={switchClass}
             />
           </label>
           {value.isLocked && (

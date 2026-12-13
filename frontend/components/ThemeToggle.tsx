@@ -29,35 +29,43 @@ export function ThemeToggle() {
       onClick={toggle}
       aria-label={t.themeLabel}
       title={t.themeLabel}
-      className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ice-soft text-ice-deep ring-1 ring-ice-deep/20 transition hover:bg-ice/25 active:scale-[0.97] dark:bg-white/10 dark:text-ice-bright dark:ring-white/20 dark:hover:bg-white/20"
+      className="inline-flex h-11 w-14 shrink-0 items-center justify-center rounded-full transition active:scale-[0.97]"
     >
-      {/* Moon: shown in light mode (tap for dark) */}
-      <svg
+      {/* Proper switch shape: pill track + sliding knob. Knob rests
+          left in light mode, slides right in dark mode (CSS `dark:`
+          only, so no state / hydration mismatch). */}
+      <span
         aria-hidden="true"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        className="h-[18px] w-[18px] dark:hidden"
+        className="flex h-7 w-12 items-center rounded-full bg-ice-soft px-1 ring-1 ring-ice-deep/25 transition-colors duration-300 dark:bg-graphite-raised dark:ring-white/20"
       >
-        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-      </svg>
-      {/* Sun: shown in dark mode (tap for light) */}
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        className="hidden h-[18px] w-[18px] dark:block"
-      >
-        <circle cx="12" cy="12" r="4" />
-        <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
-      </svg>
+        <span className="flex h-5 w-5 items-center justify-center rounded-full bg-white text-ice-deep shadow-card ring-1 ring-ice-deep/20 transition-transform duration-300 dark:translate-x-5 dark:bg-ice-bright dark:text-graphite dark:ring-ice-bright/40">
+          {/* Moon: shown in light mode (tap for dark) */}
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="h-3 w-3 dark:hidden"
+          >
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+          </svg>
+          {/* Sun: shown in dark mode (tap for light) */}
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="hidden h-3 w-3 dark:block"
+          >
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+          </svg>
+        </span>
+      </span>
     </button>
   );
 }

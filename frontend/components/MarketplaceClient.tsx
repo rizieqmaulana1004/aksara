@@ -37,14 +37,14 @@ function JobCard({ job }: { job: Job }) {
   const { t, lang } = useI18n();
   const terms = termsText(t, job, lang);
   return (
-    <article className="aks-card group flex flex-col p-5 transition duration-300 hover:-translate-y-1 hover:shadow-lift sm:p-6">
+    <article className="aks-card group flex flex-col p-4 transition duration-300 hover:-translate-y-1 hover:shadow-lift sm:p-5">
       <div className="flex flex-wrap items-center gap-2">
         <StatusBadge label={typeLabel(t, job.type)} tone="navy" />
         <StatusBadge label={schemeLabel(t, job.scheme)} tone="ice" />
         <StatusBadge label={jobStatusLabel(t, job.status)} tone={jobStatusTone(job.status)} />
       </div>
       <Link href={`/marketplace/jobs/${job.id}`}>
-        <h2 className="mt-3 break-words font-display text-[22px] font-bold leading-snug text-navy dark:text-white transition hover:text-ice-deep dark:hover:text-ice-bright">
+        <h2 className="mt-3 break-words font-display text-xl font-bold leading-snug text-navy dark:text-white transition hover:text-ice-deep dark:hover:text-ice-bright">
           {job.novel.title}
         </h2>
       </Link>
@@ -64,7 +64,7 @@ function JobCard({ job }: { job: Job }) {
         </p>
         <PendingLink
           href={`/marketplace/jobs/${job.id}`}
-          className="mt-3 aks-btn-secondary !px-4 text-sm"
+          className="aks-btn-secondary aks-btn-sm mt-3"
         >
           {t.mpViewJob}
         </PendingLink>
@@ -145,7 +145,7 @@ export function MarketplaceClient() {
           <h1 className="font-display text-3xl font-extrabold tracking-tight text-navy dark:text-white text-balance sm:text-4xl">{t.mpTitle}</h1>
           <p className="mt-2 max-w-2xl leading-relaxed text-ink/70 dark:text-white/70">{t.mpSubtitle}</p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <PendingLink href="/studio" className="aks-btn-secondary">
             {t.studioBackToStudio}
           </PendingLink>
@@ -156,7 +156,7 @@ export function MarketplaceClient() {
       </div>
 
       {!authLoading && !user && (
-        <p role="status" className="mt-5 rounded-2xl border border-ice/30 bg-ice-soft dark:bg-ice/15 px-4 py-3 text-sm font-semibold text-ice-deep dark:text-ice-bright">
+        <p role="status" className="mt-4 rounded-2xl border border-ice/30 bg-ice-soft dark:bg-ice/15 px-4 py-3 text-sm font-semibold text-ice-deep dark:text-ice-bright">
           {t.mpLoginPrompt}{" "}
           <Link
             href="/login?next=%2Fmarketplace"
@@ -167,7 +167,7 @@ export function MarketplaceClient() {
         </p>
       )}
 
-      <div className="mt-6 grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 lg:grid-cols-4 [&>*]:min-w-0" aria-label={lang === "id" ? "Filter lowongan" : "Job filters"}>
+      <div className="mt-6 flex flex-wrap gap-x-3 gap-y-4" aria-label={lang === "id" ? "Filter lowongan" : "Job filters"}>
         <div>
           <label htmlFor="filter-type" className={labelClass}>
             {t.mpFilterType}
@@ -176,7 +176,7 @@ export function MarketplaceClient() {
             id="filter-type"
             value={type}
             onChange={(e) => setType(e.target.value as "" | JobType)}
-            className={filterSelectClass}
+            className={`${filterSelectClass} !h-10 !w-auto max-w-full min-w-[168px]`}
           >
             <option value="">{t.mpAllTypes}</option>
             <option value="translation">{t.mpTypeTranslation}</option>
@@ -191,7 +191,7 @@ export function MarketplaceClient() {
             id="filter-scheme"
             value={scheme}
             onChange={(e) => setScheme(e.target.value as "" | Scheme)}
-            className={filterSelectClass}
+            className={`${filterSelectClass} !h-10 !w-auto max-w-full min-w-[184px]`}
           >
             <option value="">{t.mpAllSchemes}</option>
             <option value="direct">{t.mpSchemeDirect}</option>
@@ -207,7 +207,7 @@ export function MarketplaceClient() {
             id="filter-source"
             value={sourceLanguage}
             onChange={(e) => setSourceLanguage(e.target.value)}
-            className={filterSelectClass}
+            className={`${filterSelectClass} !h-10 !w-auto max-w-full min-w-[160px]`}
           >
             {languageOptions(t.allLanguages)}
           </select>
@@ -220,7 +220,7 @@ export function MarketplaceClient() {
             id="filter-target"
             value={targetLanguage}
             onChange={(e) => setTargetLanguage(e.target.value)}
-            className={filterSelectClass}
+            className={`${filterSelectClass} !h-10 !w-auto max-w-full min-w-[160px]`}
           >
             {languageOptions(t.allLanguages)}
           </select>
@@ -228,7 +228,7 @@ export function MarketplaceClient() {
       </div>
 
       {needsLogin && (
-        <div className="mt-10 text-center">
+        <div className="mt-8 text-center">
           <p className="aks-section-title">{t.mpLoginRequired}</p>
           <Link href="/login?next=%2Fmarketplace" className={`mt-5 inline-block ${primaryButtonClass}`}>
             {t.login}
@@ -239,13 +239,13 @@ export function MarketplaceClient() {
       {error && <ErrorBox message={error} onRetry={() => setReloadKey((k) => k + 1)} />}
 
       {!needsLogin && !error && jobs === null && (
-        <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-label={t.mpLoading}>
+        <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-label={t.mpLoading}>
           {[0,1,2].map((i)=>(<div key={i} aria-hidden="true" className="aks-skeleton h-52" />))}
         </div>
       )}
 
       {!needsLogin && !error && jobs !== null && jobs.length === 0 && (
-        <div className="aks-card mt-10 px-6 py-16 text-center">
+        <div className="aks-card mt-8 px-5 py-12 text-center">
           <p aria-hidden="true" className="font-display text-5xl text-navy/20 dark:text-white/20">❦</p>
           {hasFilters ? (
             <>

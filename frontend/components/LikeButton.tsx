@@ -14,7 +14,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { setNovelLike } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { formatCount, useI18n } from "@/lib/i18n";
+import { formatCount, formatDecimal, useI18n, type UiLanguage } from "@/lib/i18n";
 import { likeRatingOf } from "@/lib/mock";
 
 export { likeRatingOf };
@@ -42,18 +42,35 @@ export function HeartIcon({
   );
 }
 
-/** "4.6" for the like rating, or null when it should be hidden. */
-export function formatLikeRating(novel: {
-  likeRating: number | null;
-  ratingPercent: number | null;
-}): string | null {
-  const rating = likeRatingOf(novel);
-  return rating === null ? null : rating.toFixed(1);
+// Callers that have `lang` should pass it; the document-lang fallback
+// (kept in sync by I18nProvider) keeps older call sites locale-correct:
+// ID shows a decimal comma ("4,6"), EN a decimal point ("4.6").
+function resolveLang(lang?: UiLanguage): UiLanguage {
+  if (lang) return lang;
+  if (typeof document !== "undefined" && document.documentElement.lang === "en") {
+    return "en";
+  }
+  return "id";
 }
 
-/** "92" / "91.7" — percent with at most one decimal. */
-export function formatRatingPercent(percent: number): string {
-  return String(Number.parseFloat(percent.toFixed(1)));
+/** "4,6" (id) / "4.6" (en) like rating, or null when it should be hidden. */
+export function formatLikeRating(
+  novel: {
+    likeRating: number | null;
+    ratingPercent: number | null;
+  },
+  lang?: UiLanguage,
+): string | null {
+  const rating = likeRatingOf(novel);
+  return rating === null ? null : formatDecimal(rating, resolveLang(lang));
+}
+
+/** "92" / "91,7" (id) / "91.7" (en) — percent, at most one decimal. */
+export function formatRatingPercent(percent: number, lang?: UiLanguage): string {
+  const trimmed = Number.parseFloat(percent.toFixed(1));
+  return Number.isInteger(trimmed)
+    ? String(trimmed)
+    : formatDecimal(trimmed, resolveLang(lang));
 }
 
 const likeCache = new Map<string, { likesCount: number; likedByMe: boolean }>();
@@ -131,8 +148,8 @@ export function LikeButton({
         title={!user && !loading ? t.likeLoginPrompt : liked ? t.likedNovel : t.likeNovel}
         className={`inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 text-sm font-extrabold ring-1 transition duration-200 active:scale-[0.97] disabled:opacity-60 ${
           liked
-            ? "bg-rose-50 text-rose-600 ring-rose-300 dark:bg-rose-500/15 dark:text-rose-300 dark:ring-rose-400/40"
-            : "bg-white text-ink/75 ring-ice-deep/25 hover:text-rose-600 hover:ring-rose-300 dark:bg-graphite-surface dark:text-white/75 dark:ring-white/20 dark:hover:text-rose-300"
+            ? "bg-ice-soft text-ice-deep ring-ice-deep/40 dark:bg-ice/15 dark:text-ice-bright dark:ring-ice-bright/40"
+            : "bg-white text-ink/75 ring-ice-deep/25 hover:text-ice-deep hover:ring-ice-deep/50 dark:bg-graphite-surface dark:text-white/75 dark:ring-white/20 dark:hover:text-ice-bright dark:hover:ring-ice-bright/50"
         }`}
       >
         <span key={popKey} className={popKey > 0 && liked ? "aks-coin-pop inline-flex" : "inline-flex"}>

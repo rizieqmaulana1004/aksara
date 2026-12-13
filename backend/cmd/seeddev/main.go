@@ -281,34 +281,104 @@ func slugify(s string) string {
 	return strings.Trim(s, "-")
 }
 
-// makeCoverSVG builds a small unique SVG cover as a data URI stored in
-// cover_url: zero bundle cost, no external files, varied per novel.
+// makeCoverSVG builds a small SVG cover as a data URI stored in
+// cover_url: zero bundle cost, no external files. Flat typographic
+// design in the platform's ice/graphite family only — no saturated
+// per-genre palettes, bokeh circles, or giant initial. The seed picks
+// one of four calm ice/graphite shade variants deterministically, so
+// a grid of dev novels still has quiet variety. Layout mirrors the
+// NovelCover placeholder: thin spine, genre small caps, one thin ice
+// rule, wrapped title.
 func makeCoverSVG(title, genre string, seed int) string {
-	palettes := map[string][2]string{
-		"romance":         {"#f9a8d4", "#9d174d"},
-		"mystery":         {"#334155", "#0f172a"},
-		"historical":      {"#d6b25e", "#713f12"},
-		"contemporary":    {"#38bdf8", "#075985"},
-		"fantasy":         {"#a78bfa", "#4c1d95"},
-		"science-fiction": {"#22d3ee", "#164e63"},
-		"thriller":        {"#f87171", "#450a0a"},
-		"horror":          {"#525252", "#0a0a0a"},
-		"comedy":          {"#facc15", "#a16207"},
-		"drama":           {"#94a3b8", "#1e293b"},
+	// bg, spine, hinge, genre/rule accent, title, footer
+	variants := [][6]string{
+		{"#E0F2FE", "#B9DFF2", "#0369A1", "#0369A1", "#26262B", "#0369A1"}, // ice-soft
+		{"#26262B", "#1C1C1F", "#A5F3FC", "#A5F3FC", "#F4F4F5", "#A5F3FC"}, // graphite
+		{"#EFF9FF", "#D8EDF8", "#0369A1", "#0369A1", "#26262B", "#5B7A8C"}, // paper ice
+		{"#1C2B36", "#141F27", "#A5F3FC", "#A5F3FC", "#F4F4F5", "#A5F3FC"}, // deep graphite-ice
 	}
-	p := palettes[genre]
-	initial := strings.ToUpper(title[:1])
-	r := rand.New(rand.NewSource(int64(seed*7919 + 13)))
-	var shapes strings.Builder
-	for i := 0; i < 5; i++ {
-		fmt.Fprintf(&shapes, `<circle cx="%d" cy="%d" r="%d" fill="#ffffff" opacity="0.%02d"/>`,
-			r.Intn(600), r.Intn(800), 40+r.Intn(160), 8+r.Intn(20))
+	v := variants[((seed%len(variants))+len(variants))%len(variants)]
+
+	label := strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(genre), "-", " "))
+	if label == "" {
+		label = "NOVEL"
 	}
-	svg := fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800">`+
-		`<rect width="600" height="800" fill="%s"/><rect y="520" width="600" height="280" fill="%s"/>%s`+
-		`<text x="300" y="430" font-family="Georgia,serif" font-size="340" fill="#ffffff" opacity="0.85" text-anchor="middle">%s</text></svg>`,
-		p[0], p[1], shapes.String(), initial)
-	return "data:image/svg+xml," + url.PathEscape(svg)
+	lines := wrapCoverTitle(title, 13, 5)
+	fontSize := 48
+	switch {
+	case len(lines) <= 2:
+		fontSize = 60
+	case len(lines) == 3:
+		fontSize = 54
+	}
+	lineHeight := fontSize * 118 / 100
+	// Title block optically centered between the genre label and footer.
+	firstBaseline := 430 - (len(lines)-1)*lineHeight/2
+
+	var b strings.Builder
+	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800" viewBox="0 0 600 800">`)
+	fmt.Fprintf(&b, `<rect width="600" height="800" fill="%s"/>`, v[0])
+	// Thin spine + hinge line.
+	fmt.Fprintf(&b, `<rect width="30" height="800" fill="%s"/>`, v[1])
+	fmt.Fprintf(&b, `<rect x="66" width="2" height="800" fill="%s" opacity="0.35"/>`, v[2])
+	// Genre small caps + one thin ice rule.
+	fmt.Fprintf(&b, `<text x="96" y="112" font-family="'Plus Jakarta Sans',Helvetica,Arial,sans-serif" font-size="25" font-weight="700" letter-spacing="6" fill="%s">%s</text>`,
+		v[3], escapeXML(label))
+	fmt.Fprintf(&b, `<rect x="98" y="138" width="64" height="3" fill="%s"/>`, v[3])
+	for i, line := range lines {
+		fmt.Fprintf(&b, `<text x="96" y="%d" font-family="'Plus Jakarta Sans',Helvetica,Arial,sans-serif" font-size="%d" font-weight="700" fill="%s">%s</text>`,
+			firstBaseline+i*lineHeight, fontSize, v[4], escapeXML(line))
+	}
+	fmt.Fprintf(&b, `<text x="96" y="722" font-family="'Plus Jakarta Sans',Helvetica,Arial,sans-serif" font-size="21" font-weight="700" letter-spacing="8" fill="%s" opacity="0.75">NOVELOVIA</text>`, v[5])
+	b.WriteString(`</svg>`)
+	return "data:image/svg+xml," + url.PathEscape(b.String())
+}
+
+var xmlEscaper = strings.NewReplacer(
+	"&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;", "'", "&apos;",
+)
+
+func escapeXML(s string) string { return xmlEscaper.Replace(s) }
+
+// wrapCoverTitle word-wraps a title to at most maxLines lines of about
+// maxRunes runes; overlong single words are hard-broken, and overflow
+// past maxLines ends with an ellipsis.
+func wrapCoverTitle(title string, maxRunes, maxLines int) []string {
+	words := strings.Fields(title)
+	if len(words) == 0 {
+		return []string{"Untitled"}
+	}
+	var lines []string
+	cur := ""
+	flush := func() {
+		if cur != "" {
+			lines = append(lines, cur)
+			cur = ""
+		}
+	}
+	for _, word := range words {
+		for len([]rune(word)) > maxRunes {
+			flush()
+			runes := []rune(word)
+			lines = append(lines, string(runes[:maxRunes]))
+			word = string(runes[maxRunes:])
+		}
+		switch {
+		case cur == "":
+			cur = word
+		case len([]rune(cur))+1+len([]rune(word)) <= maxRunes:
+			cur += " " + word
+		default:
+			flush()
+			cur = word
+		}
+	}
+	flush()
+	if len(lines) > maxLines {
+		lines = lines[:maxLines]
+		lines[maxLines-1] = strings.TrimRight(lines[maxLines-1], " .") + "…"
+	}
+	return lines
 }
 
 // --- database --------------------------------------------------------------

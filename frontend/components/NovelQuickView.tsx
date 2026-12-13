@@ -97,7 +97,7 @@ export function NovelCard({
         aria-label={`${novel.title} — ${t.quickView}`}
         className="block w-full rounded-2xl text-left transition duration-200 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
       >
-        <span className="relative block transition duration-300 ease-out group-hover:-translate-y-1.5">
+        <span className="relative block transition duration-300 ease-out group-hover:-translate-y-1">
           <NovelCover
             title={novel.title}
             author={novel.author.displayName}
@@ -154,7 +154,7 @@ export function NovelCard({
           {rank !== undefined && (
             <span
               aria-hidden="true"
-              className="absolute -left-1.5 -top-1.5 flex h-8 w-8 items-center justify-center rounded-full bg-ice font-display text-sm font-extrabold text-navy-deeper shadow-accent ring-2 ring-white dark:ring-graphite"
+              className="absolute left-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-ice font-display text-sm font-extrabold text-navy-deeper shadow-accent ring-1 ring-black/10"
             >
               {rank}
             </span>
@@ -233,14 +233,14 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
         role="dialog"
         aria-modal="true"
         aria-labelledby="aks-quickview-title"
-        className="aks-modal-panel relative max-h-[92dvh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-ink shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:text-white dark:ring-white/10 sm:rounded-3xl sm:p-7"
+        className="aks-modal-panel relative max-h-[92dvh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-t-2xl bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-ink shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:text-white dark:ring-white/10 sm:rounded-2xl sm:p-6 sm:pb-[max(1.5rem,env(safe-area-inset-bottom))]"
       >
         <button
           ref={closeRef}
           type="button"
           onClick={onClose}
           aria-label={t.close}
-          className="absolute right-3 top-3 inline-flex h-11 w-11 items-center justify-center rounded-full text-ink/70 transition duration-200 hover:rotate-90 hover:bg-ice-soft active:scale-95 hover:text-ice-deep dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+          className="aks-icon-btn absolute right-2 top-2 hover:rotate-90 sm:right-3 sm:top-3"
         >
           <svg
             aria-hidden="true"
@@ -255,8 +255,8 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
           </svg>
         </button>
 
-        <div className="flex gap-5">
-          <div className="w-28 shrink-0 sm:w-44">
+        <div className="flex gap-4 sm:gap-6">
+          <div className="w-24 shrink-0 sm:w-44">
             <NovelCover
               title={novel.title}
               author={novel.author.displayName}
@@ -267,7 +267,7 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
               className="aspect-[3/4] w-full"
             />
           </div>
-          <div className="min-w-0 flex-1 pr-8 sm:pr-10">
+          <div className="min-w-0 flex-1 pr-10 sm:pr-12">
             <p className="flex flex-wrap gap-1.5">
               <span className={chipClass}>{genreLabel(t, novel.genre)}</span>
               <span className={chipClass}>
@@ -290,7 +290,7 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
               </span>
             </p>
 
-            <dl className="mt-4 flex flex-wrap gap-x-6 gap-y-2">
+            <dl className="mt-4 flex flex-wrap gap-x-4 gap-y-3 sm:gap-x-6">
               <div>
                 <dt className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
                   {t.mpRating}
@@ -309,7 +309,7 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
                   {t.likesLabel}
                 </dt>
                 <dd className="flex items-center gap-1.5 font-display text-lg font-extrabold">
-                  <HeartIcon filled className="h-4 w-4 shrink-0 text-rose-500" />
+                  <HeartIcon filled className="h-4 w-4 shrink-0 text-ice-deep dark:text-ice-bright" />
                   {formatCount(novel.likesCount, lang)}
                 </dd>
               </div>
@@ -343,7 +343,7 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
         </div>
 
         {novel.tags.length > 0 && (
-          <p className="mt-5 flex flex-wrap gap-1.5">
+          <p className="mt-4 flex flex-wrap gap-2">
             {novel.tags.slice(0, 6).map((tag) => (
               <span
                 key={tag.slug}
@@ -361,12 +361,12 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
           </p>
         )}
 
-        <div className="mt-6 flex flex-wrap gap-2.5 [&>*]:min-w-0 [&>*]:flex-1 [&>*]:basis-[calc(50%-5px)] sm:[&>*]:flex-none sm:[&>*]:basis-auto">
+        <div className="mt-6 flex flex-wrap items-stretch gap-2 [&>*]:min-w-0 [&>*]:flex-1 [&>*]:basis-[calc(50%-4px)] sm:[&>*]:flex-none sm:[&>*]:basis-auto">
           {hasChapters && (
             <Link
               href={`/novel/${novel.slug}/chapter/${readChapter}`}
               onClick={onClose}
-              className="aks-btn-primary min-h-[48px] whitespace-nowrap px-4"
+              className="aks-btn-primary whitespace-nowrap px-4"
             >
               {lastRead ? t.continueReading : t.read} →
             </Link>
@@ -374,15 +374,16 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
           <Link
             href={`/novel/${novel.slug}`}
             onClick={onClose}
-            className="aks-btn-secondary min-h-[48px] whitespace-nowrap px-4"
+            className="aks-btn-secondary min-h-[44px] whitespace-nowrap px-4"
           >
             {t.viewDetail}
           </Link>
-          <LibraryToggleButton novel={novel} onNavigate={onClose} />
+          <LibraryToggleButton novel={novel} onNavigate={onClose} className="min-h-[44px] w-full whitespace-nowrap px-4" />
           <LikeButton
             slug={novel.slug}
             initialLikes={novel.likesCount}
             initialLiked={novel.likedByMe}
+            className="w-full [&>button]:w-full [&>button]:justify-center"
           />
         </div>
       </div>

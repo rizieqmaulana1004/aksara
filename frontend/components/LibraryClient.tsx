@@ -14,6 +14,12 @@ import { formatChapterTitle } from "@/lib/formatChapter";
 import { useI18n } from "@/lib/i18n";
 import { useLibrary } from "@/lib/library";
 
+// Cover tracks capped at 176px (132px floor on phones so 320px still
+// gets 2 columns, 148px from sm up): never oversized on desktop,
+// never tiny on phones; leftover space centers evenly.
+const gridClass =
+  "grid grid-cols-[repeat(auto-fill,minmax(132px,176px))] justify-center gap-x-4 gap-y-6 sm:grid-cols-[repeat(auto-fill,minmax(148px,176px))]";
+
 export function LibraryClient() {
   const { t, lang } = useI18n();
   const { user, loading: authLoading } = useAuth();
@@ -30,8 +36,8 @@ export function LibraryClient() {
       </p>
 
       {authLoading || (user && entries === null && loading) ? (
-        <div aria-label={t.libraryLoading} className="mt-10">
-          <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 sm:gap-x-6 lg:grid-cols-4 xl:grid-cols-5">
+        <div aria-label={t.libraryLoading} className="mt-8">
+          <div className={gridClass}>
             {Array.from({ length: 5 }).map((_, i) => (
               <div key={i} aria-hidden="true">
                 <div className="aks-skeleton aspect-[3/4] w-full" />
@@ -44,7 +50,7 @@ export function LibraryClient() {
           </p>
         </div>
       ) : !user ? (
-        <div className="aks-card mt-10 px-6 py-16 text-center">
+        <div className="aks-card mt-8 px-5 py-12 text-center">
           <MascotStill variant="waving" className="h-40 w-40" />
           <p className="mx-auto mt-3 max-w-md font-semibold text-ink/70 dark:text-white/70">
             {t.libraryLoginBody}
@@ -54,7 +60,7 @@ export function LibraryClient() {
           </Link>
         </div>
       ) : entries === null && loadError ? (
-        <div className="aks-card mt-10 px-6 py-16 text-center">
+        <div className="aks-card mt-8 px-5 py-12 text-center">
           <p role="alert" className="mx-auto max-w-md font-semibold text-ink/80 dark:text-white/80">
             {t.libraryLoadError}
           </p>
@@ -67,7 +73,7 @@ export function LibraryClient() {
           </button>
         </div>
       ) : entries !== null && entries.length === 0 ? (
-        <div className="aks-card mt-10 px-6 py-16 text-center">
+        <div className="aks-card mt-8 px-5 py-12 text-center">
           <MascotStill variant="waving" className="h-40 w-40" />
           <h2 className="mt-3 font-display text-2xl font-extrabold text-navy dark:text-white">
             {t.libraryEmpty}
@@ -91,56 +97,59 @@ export function LibraryClient() {
                 : "Could not remove from Library. Please try again."}
             </p>
           )}
-          <div className="mt-5 grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 sm:gap-x-6 lg:grid-cols-4 xl:grid-cols-5">
+          <div className={`mt-4 ${gridClass}`}>
             {entries.map((entry) => (
               <NovelCard
                 key={entry.novel.id}
                 novel={entry.novel}
                 footer={
-                  <div className="mt-2">
-                    {entry.lastRead ? (
-                      <>
-                        <p className="flex flex-wrap items-baseline gap-x-1.5 text-[13px] font-bold text-ink/60 dark:text-white/60">
-                          <span>
-                            {formatChapterTitle(
-                              entry.lastRead.chapterLabel,
-                              entry.lastRead.chapterNumber,
-                              entry.lastRead.chapterTitle,
-                            )}
-                          </span>
-                          <span aria-hidden="true" className="text-ink/35 dark:text-white/35">·</span>
-                          <span>{Math.round(entry.lastRead.percent)}%</span>
-                        </p>
-                        <div
-                          role="progressbar"
-                          aria-valuenow={Math.round(entry.lastRead.percent)}
-                          aria-valuemin={0}
-                          aria-valuemax={100}
-                          aria-label={`${t.continueReading}: ${Math.round(entry.lastRead.percent)}%`}
-                          className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-ice-soft dark:bg-white/10"
-                        >
-                          <div
-                            className="h-full rounded-full bg-ice"
-                            style={{
-                              width: `${Math.min(100, Math.max(0, entry.lastRead.percent))}%`,
-                            }}
-                          />
-                        </div>
-                      </>
-                    ) : (
-                      <p className="text-[13px] font-bold text-ink/50 dark:text-white/50">
-                        {lang === "id" ? "Belum dibaca" : "Not started yet"}
-                      </p>
-                    )}
-                    <div className="mt-0.5 flex flex-wrap items-center gap-x-3">
-                      {entry.lastRead && (
-                        <Link
-                          href={`/novel/${entry.novel.slug}/chapter/${entry.lastRead.chapterNumber}`}
-                          className="inline-flex min-h-[44px] items-center text-sm font-extrabold text-ice-deep transition hover:underline dark:text-ice-bright"
-                        >
-                          {t.continueReading} →
-                        </Link>
+                  // Fixed-height metadata rows so every card in a row
+                  // lines up: 2-line label slot, progress track (empty
+                  // when unread), then full-width stacked actions.
+                  <div className="mt-3">
+                    <p className="line-clamp-2 min-h-10 text-[13px] font-bold leading-5 text-ink/60 dark:text-white/60">
+                      {entry.lastRead ? (
+                        <>
+                          {formatChapterTitle(
+                            entry.lastRead.chapterLabel,
+                            entry.lastRead.chapterNumber,
+                            entry.lastRead.chapterTitle,
+                          )}{" "}
+                          <span aria-hidden="true" className="text-ink/35 dark:text-white/35">·</span>{" "}
+                          {Math.round(entry.lastRead.percent)}%
+                        </>
+                      ) : (
+                        <span className="text-ink/50 dark:text-white/50">
+                          {lang === "id" ? "Belum dibaca" : "Not started yet"}
+                        </span>
                       )}
+                    </p>
+                    <div
+                      role="progressbar"
+                      aria-valuenow={Math.round(entry.lastRead?.percent ?? 0)}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-label={`${t.continueReading}: ${Math.round(entry.lastRead?.percent ?? 0)}%`}
+                      className="mt-2 h-1.5 overflow-hidden rounded-full bg-ice-soft dark:bg-white/10"
+                    >
+                      <div
+                        className="h-full rounded-full bg-ice"
+                        style={{
+                          width: `${Math.min(100, Math.max(0, entry.lastRead?.percent ?? 0))}%`,
+                        }}
+                      />
+                    </div>
+                    <div className="mt-3 flex flex-col gap-2">
+                      <Link
+                        href={`/novel/${entry.novel.slug}/chapter/${entry.lastRead?.chapterNumber ?? 1}`}
+                        className="aks-btn-primary aks-btn-sm w-full"
+                      >
+                        {entry.lastRead
+                          ? `${t.continueReading} →`
+                          : lang === "id"
+                            ? "Mulai Baca →"
+                            : "Start Reading →"}
+                      </Link>
                       <button
                         type="button"
                         disabled={pending.has(entry.novel.slug)}
@@ -149,7 +158,7 @@ export function LibraryClient() {
                           setRemoveError(false);
                           toggle(entry.novel).catch(() => setRemoveError(true));
                         }}
-                        className="inline-flex min-h-[44px] items-center text-sm font-bold text-ink/55 transition hover:text-red-600 hover:underline disabled:opacity-50 dark:text-white/55 dark:hover:text-red-400"
+                        className="aks-btn-danger aks-btn-sm w-full"
                       >
                         {lang === "id" ? "Hapus" : "Remove"}
                       </button>

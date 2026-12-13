@@ -65,7 +65,7 @@ function SectionHeading({
       {viewAllHref && (
         <Link
           href={viewAllHref}
-          className="mb-0.5 inline-flex min-h-[44px] shrink-0 items-center text-sm font-bold text-ice-deep transition hover:underline dark:text-ice-bright"
+          className="inline-flex min-h-[44px] shrink-0 items-center text-sm font-bold text-ice-deep transition hover:underline dark:text-ice-bright"
         >
           {t.viewAll} →
         </Link>
@@ -96,7 +96,7 @@ function CategorySection({
   return (
     <Reveal id={id} ariaLabel={title} className="mt-14 scroll-mt-28">
       <SectionHeading title={title} viewAllHref={viewAllHref} />
-      <div className="aks-stagger mt-6 grid grid-cols-3 gap-x-4 gap-y-6 sm:grid-cols-4 sm:gap-x-5 lg:grid-cols-5 lg:gap-x-6">
+      <div className="aks-stagger mt-6 grid grid-cols-3 gap-x-4 gap-y-6 sm:grid-cols-4 sm:gap-x-6 lg:grid-cols-5">
         {novels.slice(0, 10).map((novel, i) => (
           <NovelCard
             key={novel.id}
@@ -151,7 +151,7 @@ function RankingRow({ novel, rank }: { novel: Novel; rank: number }) {
       onClick={() => open(novel)}
       aria-haspopup="dialog"
       aria-label={`${novel.title} — ${t.quickView}`}
-      className="group flex min-h-[64px] w-full items-center gap-3.5 rounded-2xl px-3 py-2 text-left transition duration-200 hover:translate-x-1 hover:bg-ice-soft/70 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice dark:hover:bg-white/5"
+      className="group flex w-full items-center gap-4 rounded-2xl px-3 py-2 text-left transition duration-200 hover:translate-x-1 hover:bg-ice-soft/70 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice dark:hover:bg-white/5"
     >
       <span
         aria-hidden="true"
@@ -170,7 +170,7 @@ function RankingRow({ novel, rank }: { novel: Novel; rank: number }) {
         bare
         compact
         alt=""
-        className="aspect-[3/4] w-11 shrink-0"
+        className="aspect-[3/4] w-12 shrink-0"
       />
       <span className="min-w-0 flex-1">
         <span className="line-clamp-2 font-display text-[16px] font-bold leading-snug text-navy transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
@@ -242,14 +242,14 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
       {feed.source === "mock" && (
         <p
           role="status"
-          className="mt-5 rounded-2xl border border-ice/30 bg-ice-soft dark:bg-ice/15 px-4 py-2.5 text-sm font-semibold text-ice-deep dark:text-ice-bright"
+          className="mt-4 rounded-2xl border border-ice/30 bg-ice-soft dark:bg-ice/15 px-4 py-3 text-sm font-semibold text-ice-deep dark:text-ice-bright"
         >
           {t.mockNotice}
         </p>
       )}
 
       {!featured && (
-        <div className="aks-card mt-14 px-6 py-16 text-center">
+        <div className="aks-card mt-12 px-5 py-12 text-center">
           <p aria-hidden="true" className="font-display text-5xl text-navy/25 dark:text-white/25">
             ❦
           </p>
@@ -273,14 +273,14 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
         </div>
         {filtering &&
           (browse.length === 0 ? (
-            <div className="aks-card mt-6 px-6 py-16 text-center">
+            <div className="aks-card mt-6 px-5 py-12 text-center">
               <p aria-hidden="true" className="font-display text-5xl text-navy/25 dark:text-white/25">
                 ❦
               </p>
               <p className="mt-3 font-semibold text-ink/60 dark:text-white/60">{t.emptyFeed}</p>
             </div>
           ) : (
-            <div className="aks-stagger mt-6 grid grid-cols-3 gap-x-4 gap-y-6 sm:grid-cols-4 sm:gap-x-5 lg:grid-cols-5 lg:gap-x-6">
+            <div className="aks-stagger mt-6 grid grid-cols-3 gap-x-4 gap-y-6 sm:grid-cols-4 sm:gap-x-6 lg:grid-cols-5">
               {browse.map((novel) => (
                 <NovelCard key={novel.id} novel={novel} />
               ))}
@@ -310,12 +310,12 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
           {(
             <Reveal ariaLabel={t.exploreGenres} className="mt-14">
               <SectionHeading title={t.exploreGenres} />
-              <div className="aks-stagger mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5 lg:gap-5">
+              <div className="aks-stagger mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
                 {GENRES.map((genre) => (
                   <Link
                     key={genre}
                     href={`/?genre=${genre}`}
-                    className="group relative flex min-h-[118px] flex-col justify-between overflow-hidden rounded-3xl bg-ice-soft p-4 ring-1 ring-ice-deep/10 transition duration-300 hover:-translate-y-1 hover:bg-ice/25 hover:shadow-lift hover:ring-ice/40 active:scale-[0.99] dark:bg-graphite-surface dark:ring-white/10 dark:hover:bg-ice/15 sm:p-5"
+                    className="group relative flex min-h-[120px] flex-col justify-between overflow-hidden rounded-2xl bg-ice-soft p-4 ring-1 ring-ice-deep/10 transition duration-300 hover:-translate-y-1 hover:bg-ice/25 hover:shadow-lift hover:ring-ice/40 active:scale-[0.99] dark:bg-graphite-surface dark:ring-white/10 dark:hover:bg-ice/15 sm:p-5"
                   >
                     <span
                       aria-hidden="true"
@@ -333,7 +333,7 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
                       </span>
                     </span>
                     <span className="relative mt-3 block">
-                      <span className="block font-display text-[17px] font-bold text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
+                      <span className="block break-words font-display text-[17px] font-bold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
                         {genreLabel(t, genre)}
                       </span>
                     </span>
@@ -346,7 +346,7 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
           {top10.length > 0 && (
             <Reveal ariaLabel={t.top10Ranking} className="mt-14">
               <SectionHeading title={t.top10Ranking} viewAllHref="/?browse=1" />
-              <div className="aks-card aks-stagger mt-6 grid gap-x-8 p-2 sm:p-3 lg:grid-cols-2">
+              <div className="aks-card aks-stagger mt-6 grid gap-x-6 p-2 sm:p-4 lg:grid-cols-2">
                 {[top10.slice(0, 5), top10.slice(5, 10)].map((column, col) =>
                   column.length === 0 ? null : (
                     <ol key={col} start={col * 5 + 1} className="min-w-0">
@@ -376,7 +376,7 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
       {!filtering && (
         <Reveal
           ariaLabel={t.marketplaceCtaTitle}
-          className="relative mt-14 overflow-hidden rounded-3xl bg-ice-soft px-6 py-10 ring-1 ring-ice-deep/10 dark:bg-graphite-surface dark:ring-white/10 sm:px-10"
+          className="relative mt-14 overflow-hidden rounded-2xl bg-ice-soft p-5 ring-1 ring-ice-deep/10 dark:bg-graphite-surface dark:ring-white/10 sm:p-6"
         >
           <span
             aria-hidden="true"
@@ -386,7 +386,7 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
             aria-hidden="true"
             className="pointer-events-none absolute -bottom-16 left-1/3 h-40 w-40 rounded-full border-[18px] border-ice/20 dark:border-ice/10"
           />
-          <div className="relative grid items-center gap-7 lg:grid-cols-[minmax(0,1fr)_340px]">
+          <div className="relative grid items-center gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
             <div className="min-w-0">
               <h2 className="font-display text-2xl font-extrabold tracking-tight text-ink dark:text-white sm:text-3xl">
                 {t.marketplaceCtaTitle}
@@ -396,12 +396,12 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
               </p>
               <Link
                 href="/marketplace"
-                className="mt-6 inline-flex min-h-[48px] items-center justify-center rounded-full bg-ice px-6 font-bold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98]"
+                className="aks-btn-primary mt-6"
               >
                 {t.marketplaceCtaButton} →
               </Link>
             </div>
-            <ul className="grid gap-2.5">
+            <ul className="grid gap-2">
               {[
                 { label: t.mpTranslator, desc: t.studioRoleTranslatorDesc },
                 { label: t.mpTypeEditor, desc: t.studioRoleEditorDesc },
@@ -416,7 +416,7 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
                     <span className="block font-display text-[15px] font-extrabold text-ink dark:text-white">
                       {role.label}
                     </span>
-                    <span className="block truncate text-[13px] font-semibold text-ink/60 dark:text-white/60">
+                    <span className="block break-words text-[13px] font-semibold leading-snug text-ink/60 dark:text-white/60">
                       {role.desc}
                     </span>
                   </span>

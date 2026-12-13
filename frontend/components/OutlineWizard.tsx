@@ -39,10 +39,10 @@ interface Props {
 const fieldClass =
   "mt-1.5 w-full rounded-xl border border-ice-deep/25 bg-white px-3.5 py-2.5 text-base leading-relaxed text-ink outline-none transition placeholder:text-ink/35 focus:border-ice focus:ring-4 focus:ring-ice/20 dark:border-white/15 dark:bg-graphite dark:text-white dark:placeholder:text-white/35";
 const labelClass = "block text-sm font-extrabold text-navy dark:text-white";
-const primaryButton =
-  "inline-flex min-h-[44px] items-center justify-center rounded-full bg-ice px-5 text-sm font-extrabold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98] disabled:opacity-60";
-const ghostButton =
-  "inline-flex min-h-[44px] items-center justify-center rounded-full px-4 text-sm font-extrabold text-ink/70 transition hover:bg-ice-soft hover:text-ice-deep active:scale-[0.98] disabled:opacity-60 dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright";
+// Sizing system: primary 44 / secondary+ghost 40 / small links 36.
+const primaryButton = "aks-btn-primary font-extrabold";
+const secondaryButton = "aks-btn-secondary font-extrabold";
+const ghostButton = "aks-btn-ghost font-extrabold";
 
 export function OutlineWizard({
   t,
@@ -54,6 +54,7 @@ export function OutlineWizard({
   onCancel,
 }: Props) {
   const [step, setStep] = useState(0);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [logline, setLogline] = useState("");
   const [premise, setPremise] = useState(initialPremise);
   const [theme, setTheme] = useState("");
@@ -107,7 +108,7 @@ export function OutlineWizard({
 
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-end justify-center bg-navy-deeper/50 p-3 backdrop-blur-[2px] dark:bg-black/60 sm:items-center"
+      className="fixed inset-0 z-[70] flex items-end justify-center bg-navy-deeper/50 p-2 backdrop-blur-[2px] dark:bg-black/60 sm:items-center sm:p-3"
       role="dialog"
       aria-modal="true"
       aria-label={t.wrWizardTitle}
@@ -116,25 +117,25 @@ export function OutlineWizard({
       }}
     >
       <div
-        className="aks-fade-in flex max-h-[92dvh] w-full max-w-xl flex-col overflow-hidden rounded-3xl border border-ice-deep/15 bg-white shadow-lift dark:border-white/10 dark:bg-graphite"
+        className="aks-fade-in flex max-h-[calc(100dvh-1rem)] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-ice-deep/15 bg-white shadow-lift dark:border-white/10 dark:bg-graphite sm:max-h-[92dvh] [@media(max-height:600px)]:max-h-[calc(100dvh-1rem)]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Sticky header: title + steps never scroll away. */}
-        <div className="shrink-0 border-b border-ice-deep/10 px-5 pb-3 pt-5 dark:border-white/10 sm:px-6">
+        <div className="shrink-0 border-b border-ice-deep/10 px-4 pb-3 pt-4 dark:border-white/10 sm:px-6 [@media(max-height:600px)]:px-4 [@media(max-height:600px)]:pb-2 [@media(max-height:600px)]:pt-3">
         <h2 className="font-display text-xl font-extrabold tracking-tight text-navy dark:text-white">
           {t.wrWizardTitle}
         </h2>
-        <p className="mt-1.5 text-sm font-medium leading-relaxed text-ink/65 dark:text-white/65">
+        <p className="mt-1.5 text-sm font-medium leading-relaxed text-ink/65 dark:text-white/65 [@media(max-height:600px)]:hidden">
           {t.wrWizardHint}
         </p>
-        <ol className="mt-4 flex flex-wrap gap-1.5" aria-label={t.wrWizardTitle}>
+        <ol className="mt-4 flex flex-wrap gap-1.5 [@media(max-height:600px)]:mt-2" aria-label={t.wrWizardTitle}>
           {steps.map((label, i) => (
             <li
               key={label}
               aria-current={i === step ? "step" : undefined}
               className={`rounded-full px-3 py-1 text-xs font-extrabold ${
                 i === step
-                  ? "bg-ice text-navy-deeper"
+                  ? "bg-ice-calm text-white dark:bg-ice-calmDark"
                   : i < step
                     ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
                     : "bg-ice-soft/50 text-ink/50 dark:bg-white/5 dark:text-white/50"
@@ -145,32 +146,32 @@ export function OutlineWizard({
           ))}
         </ol>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4 sm:px-6">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 [@media(max-height:600px)]:px-4 [@media(max-height:600px)]:py-2">
         {error && (
-          <p role="alert" className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm font-bold text-red-700 dark:bg-red-500/10 dark:text-red-300">
+          <p role="alert" className="mt-3 rounded-xl bg-danger-soft px-3 py-2 text-sm font-bold text-danger dark:bg-danger/10 dark:text-danger-bright">
             {error}
           </p>
         )}
 
-        <div className="mt-5 space-y-4">
+        <div className="mt-4 space-y-4 [@media(max-height:600px)]:mt-2 [@media(max-height:600px)]:space-y-3">
           {step === 0 && (
             <>
               <label className={labelClass}>
                 {t.wrOutlineLogline}
-                <textarea value={logline} rows={2} onChange={(e) => setLogline(e.target.value)} className={`${fieldClass} font-reader`} />
+                <textarea value={logline} rows={2} onChange={(e) => setLogline(e.target.value)} className={`${fieldClass}`} />
               </label>
               <label className={labelClass}>
                 {t.wrOutlinePremise}
-                <textarea value={premise} rows={4} onChange={(e) => setPremise(e.target.value)} className={`${fieldClass} font-reader`} />
+                <textarea value={premise} rows={4} onChange={(e) => setPremise(e.target.value)} className={`${fieldClass}`} />
               </label>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className={labelClass}>
                   {t.wrOutlineTheme}
-                  <textarea value={theme} rows={2} onChange={(e) => setTheme(e.target.value)} className={`${fieldClass} font-reader`} />
+                  <textarea value={theme} rows={2} onChange={(e) => setTheme(e.target.value)} className={`${fieldClass}`} />
                 </label>
                 <label className={labelClass}>
                   {t.wrOutlineGenrePromise}
-                  <textarea value={genrePromise} rows={2} onChange={(e) => setGenrePromise(e.target.value)} className={`${fieldClass} font-reader`} />
+                  <textarea value={genrePromise} rows={2} onChange={(e) => setGenrePromise(e.target.value)} className={`${fieldClass}`} />
                 </label>
               </div>
             </>
@@ -207,7 +208,7 @@ export function OutlineWizard({
                             value={character[key]}
                             rows={2}
                             onChange={(e) => update({ [key]: e.target.value })}
-                            className={`${fieldClass} font-reader`}
+                            className={`${fieldClass}`}
                           />
                         </label>
                       ))}
@@ -257,7 +258,7 @@ export function OutlineWizard({
                       onClick={() =>
                         setNodes((prev) => prev.filter((_, j) => j !== i))
                       }
-                      className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full font-bold text-red-600 transition hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-500/10"
+                      className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-danger/35 font-bold text-danger transition hover:bg-danger-soft dark:border-danger-bright/35 dark:text-danger-bright dark:hover:bg-danger/10"
                     >
                       ✕
                     </button>
@@ -294,7 +295,7 @@ export function OutlineWizard({
                 value={ending}
                 rows={5}
                 onChange={(e) => setEnding(e.target.value)}
-                className={`${fieldClass} font-reader`}
+                className={`${fieldClass}`}
               />
               <span className="mt-1 block text-[13px] font-medium text-ink/55 dark:text-white/55">
                 {t.wrOutlineEndingHint}
@@ -304,21 +305,24 @@ export function OutlineWizard({
         </div>
 
         </div>
-        {/* Sticky footer: Batal/Lanjut always visible at 587px. */}
-        <div className="shrink-0 border-t border-ice-deep/10 bg-white px-5 py-3 [padding-bottom:calc(0.75rem+env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-graphite sm:px-6">
+        {/* Sticky footer exits, one hierarchy: Lanjut primary,
+            Lewati secondary, Batal ghost. Skip-all / blank outline
+            used to be a second full row of exits competing with
+            these; they now live behind one small "Cara lain" link. */}
+        <div className="shrink-0 border-t border-ice-deep/10 bg-white px-4 py-3 sm:px-6 [padding-bottom:calc(0.75rem+env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-graphite [@media(max-height:600px)]:px-4 [@media(max-height:600px)]:py-2">
         <div className="flex flex-wrap items-center gap-2">
+          <button type="button" disabled={busy} onClick={onCancel} className={ghostButton}>
+            {t.wrNewPageCancel}
+          </button>
           {step > 0 && (
             <button type="button" disabled={busy} onClick={() => setStep(step - 1)} className={ghostButton}>
               ← {t.wrWizardBack}
             </button>
           )}
-          <button type="button" disabled={busy} onClick={onCancel} className={`${ghostButton} ring-1 ring-ice-deep/25 dark:ring-white/25`}>
-            {t.wrNewPageCancel}
-          </button>
           <span className="flex-1" />
           {step < steps.length - 1 ? (
             <>
-              <button type="button" disabled={busy} onClick={() => setStep(step + 1)} className={ghostButton}>
+              <button type="button" disabled={busy} onClick={() => setStep(step + 1)} className={secondaryButton}>
                 {t.wrWizardSkip}
               </button>
               <button type="button" disabled={busy} onClick={() => setStep(step + 1)} className={primaryButton}>
@@ -331,12 +335,27 @@ export function OutlineWizard({
             </button>
           )}
         </div>
-        <div className="mt-2 flex flex-wrap gap-2 border-t border-ice-deep/10 pt-3 dark:border-white/10">
-          <button type="button" disabled={busy} onClick={finish} className={ghostButton}>
-            {t.wrWizardSkipAll}
-          </button>
-          <button type="button" disabled={busy} onClick={onDirect} className={ghostButton}>
-            {t.wrWizardDirect}
+        <div className="mt-1 flex flex-wrap items-center justify-end gap-x-4 gap-y-1">
+          {moreOpen && (
+            <>
+              <button type="button" disabled={busy} onClick={finish} className="inline-flex min-h-[36px] items-center text-[13px] font-bold text-ink/60 underline decoration-ice-deep/30 underline-offset-4 transition hover:text-ice-deep disabled:opacity-60 dark:text-white/60 dark:hover:text-ice-bright">
+                {t.wrWizardSkipAll}
+              </button>
+              <button type="button" disabled={busy} onClick={onDirect} className="inline-flex min-h-[36px] items-center text-[13px] font-bold text-ink/60 underline decoration-ice-deep/30 underline-offset-4 transition hover:text-ice-deep disabled:opacity-60 dark:text-white/60 dark:hover:text-ice-bright">
+                {t.wrWizardDirect}
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            disabled={busy}
+            aria-expanded={moreOpen}
+            onClick={() => setMoreOpen((open) => !open)}
+            className="inline-flex min-h-[36px] items-center gap-1 text-[13px] font-bold text-ink/50 transition hover:text-ice-deep disabled:opacity-60 dark:text-white/50 dark:hover:text-ice-bright"
+          >
+            {/* No i18n key for this yet; infer from the Next label. */}
+            {t.wrWizardNext === "Lanjut" ? "Cara lain" : "Other ways"}{" "}
+            <span aria-hidden="true">{moreOpen ? "▴" : "▾"}</span>
           </button>
         </div>
         </div>

@@ -24,15 +24,16 @@ function BookmarkIcon({ filled }: { filled: boolean }) {
       strokeWidth="2"
       strokeLinecap="round"
       strokeLinejoin="round"
-      className="h-[18px] w-[18px] shrink-0"
+      className="h-4 w-4 shrink-0"
     >
       <path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4.5L5 21V4a1 1 0 0 1 1-1z" />
     </svg>
   );
 }
 
-const baseClass =
-  "inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full px-5 font-bold transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60";
+// Secondary height (40) from the sizing system; the modal overrides
+// to 44 via className so its footer buttons share one height.
+const baseClass = "aks-btn-secondary";
 
 export function LibraryToggleButton({
   novel,
@@ -55,7 +56,7 @@ export function LibraryToggleButton({
       <Link
         href={`/login?next=${encodeURIComponent(pathname)}`}
         onClick={onNavigate}
-        className={`${baseClass} border border-ice-deep/25 bg-white text-navy shadow-card hover:border-ice hover:text-ice-deep dark:border-white/20 dark:bg-graphite-surface dark:text-white dark:hover:text-ice-bright ${className}`}
+        className={`${baseClass} ${className}`}
       >
         <BookmarkIcon filled={false} />
         {t.libraryLoginPrompt}
@@ -76,7 +77,7 @@ export function LibraryToggleButton({
   }
 
   return (
-    <span className="inline-flex flex-col items-stretch gap-1.5">
+    <span className="inline-flex flex-col items-stretch gap-2">
       <button
         type="button"
         onClick={() => void onToggle()}
@@ -84,8 +85,8 @@ export function LibraryToggleButton({
         aria-pressed={saved}
         className={`${baseClass} ${
           saved
-            ? "bg-ice text-navy-deeper shadow-accent hover:bg-ice-bright"
-            : "border border-ice-deep/25 bg-white text-navy shadow-card hover:border-ice hover:text-ice-deep dark:border-white/20 dark:bg-graphite-surface dark:text-white dark:hover:text-ice-bright"
+            ? "border-ice bg-ice-soft text-ice-deep hover:text-ice-deep dark:border-ice/60 dark:bg-ice/15 dark:text-ice-bright dark:hover:text-ice-bright"
+            : ""
         } ${className}`}
       >
         <BookmarkIcon filled={saved} />

@@ -18,10 +18,29 @@ const config: Config = {
           mist: "#DCE6F5",
         },
         ice: {
+          // DEFAULT stays the bright accent (highlights, logo, small
+          // marks). Filled primary buttons use `calm` instead: the
+          // saturated cyan read as neon at button size, while the
+          // deeper calm blue pairs with white text in both modes.
           DEFAULT: "#38BDF8",
           bright: "#A5F3FC",
           deep: "#0369A1",
           soft: "#E0F2FE",
+          calm: "#0369A1",
+          calmHover: "#075985",
+          calmDark: "#0284C7",
+        },
+        // Muted gold, small coin marks only — never a surface fill.
+        coin: {
+          DEFAULT: "#A97B24",
+          soft: "#F6EBCB",
+          bright: "#D9B36A",
+        },
+        // Muted destructive red (outline style, see .aks-btn-danger).
+        danger: {
+          DEFAULT: "#B42318",
+          soft: "#FEF3F2",
+          bright: "#F97066",
         },
         // Dark-mode neutrals: graphite grays that pair with ice blue.
         graphite: {
@@ -48,7 +67,7 @@ const config: Config = {
         card: "0 1px 2px rgba(16,24,40,0.04), 0 4px 16px -6px rgba(16,24,40,0.08)",
         lift: "0 2px 4px rgba(16,24,40,0.05), 0 12px 32px -12px rgba(16,24,40,0.14)",
         cover: "0 1px 3px rgba(16,24,40,0.18), 0 12px 28px -10px rgba(16,24,40,0.35)",
-        accent: "0 4px 16px -6px rgba(56,189,248,0.35)",
+        accent: "0 4px 14px -6px rgba(3,105,161,0.28)",
         inset: "inset 0 1px 0 rgba(255,255,255,0.14)",
       },
       borderRadius: {

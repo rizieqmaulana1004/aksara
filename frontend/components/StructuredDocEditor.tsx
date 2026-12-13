@@ -70,7 +70,7 @@ function Field({
           value={value}
           rows={rows}
           onChange={(e) => onChange(e.target.value)}
-          className={`${fieldClass} font-reader`}
+          className={fieldClass}
         />
       </label>
       {hint && <p className={hintClass}>{hint}</p>}
