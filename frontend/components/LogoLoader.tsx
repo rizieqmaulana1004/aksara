@@ -1,13 +1,14 @@
 "use client";
 
 // Novelovia loading animation (Maulana, 2026-12-13): the chubby anime
-// mascot sitting cross-legged reading a big ice-blue book — gentle
-// bob/sway, twinkling sparkles, and loading dots. The mascot image is
-// embedded as a base64 data URI (lib/mascot.ts, covers.ts pattern)
-// because binary files cannot travel through the GitHub snapshot push.
-// prefers-reduced-motion stills everything (globals.css).
+// mascot sitting cross-legged reading a big ice-blue book — frame-by-
+// frame poses (reading -> blink -> reading -> page turn), twinkling
+// sparkles, and loading dots. Poses are embedded base64 webp frames
+// (lib/mascotFrames/, covers.ts pattern) because binary files cannot
+// travel through the GitHub snapshot push; they lazy-load per variant.
+// prefers-reduced-motion stills everything.
 
-import { MASCOT_READING_DATA_URI } from "@/lib/mascot";
+import { MascotAnimation } from "@/components/MascotAnimation";
 import { useI18n } from "@/lib/i18n";
 
 export function LogoLoader({
@@ -42,14 +43,7 @@ export function LogoLoader({
         >
           ✧
         </span>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={MASCOT_READING_DATA_URI}
-          alt=""
-          aria-hidden="true"
-          draggable={false}
-          className={`aks-mascot-bob shrink-0 select-none object-contain ${className}`}
-        />
+        <MascotAnimation variant="reading" className={className} />
       </span>
       {label !== "" && (
         <span className="flex items-baseline gap-1 text-sm font-bold text-ink/60 dark:text-white/60">

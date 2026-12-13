@@ -41,7 +41,7 @@ import {
 } from "@/lib/formatChapter";
 import { useI18n } from "@/lib/i18n";
 import { useLibrary } from "@/lib/library";
-import { MASCOT_BOOKSHELF_DATA_URI, MASCOT_LOCKED_DATA_URI } from "@/lib/mascot";
+import { MascotAnimation } from "@/components/MascotAnimation";
 import {
   mockChapterBody,
   mockChapters,
@@ -223,7 +223,7 @@ function CommentComposer({
   );
 }
 
-/** Mascot tiptoe-stretching to pull a glowing book off the shelf. */
+/** Mascot frame animation: tiptoe reach for glowing book -> hugs it. */
 function MascotShelfTransition({ label, small = false }: { label: string; small?: boolean }) {
   return (
     <div role="status" aria-label={label} className="flex flex-col items-center py-8 text-center">
@@ -235,13 +235,9 @@ function MascotShelfTransition({ label, small = false }: { label: string; small?
         <span aria-hidden="true" className="aks-mascot-sparkle left-[2%] top-[8%]">✦</span>
         <span aria-hidden="true" className="aks-mascot-sparkle aks-mascot-sparkle-late right-[0%] top-[20%]">✧</span>
         <span aria-hidden="true" className="aks-mascot-sparkle aks-mascot-sparkle-later left-[16%] top-[2%]">✦</span>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={MASCOT_BOOKSHELF_DATA_URI}
-          alt=""
-          aria-hidden="true"
-          draggable={false}
-          className={`aks-mascot-reach relative select-none object-contain ${small ? "h-28 w-28" : "h-40 w-40"}`}
+        <MascotAnimation
+          variant="bookshelf"
+          className={`relative ${small ? "h-28 w-28" : "h-40 w-40"}`}
         />
       </span>
       {label !== "" && (
@@ -893,18 +889,14 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     const insufficientBalance = balance !== null && balance < cost;
     return (
       <div className="relative overflow-hidden rounded-3xl bg-white p-6 text-center text-ink shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite dark:text-white dark:ring-white/10 sm:p-10">
-        {/* Mascot paywall (Maulana, 2026-12-13): she stops the reader
-            with an empty coin jar and pleads for coins. */}
+        {/* Mascot paywall (Maulana, 2026-12-13): grumpy-cute — stop
+            hand, then both palms up demanding coins. No coin jar. */}
         <span className="relative mx-auto block w-fit">
           <span aria-hidden="true" className="aks-mascot-sparkle left-[0%] top-[10%]">✦</span>
           <span aria-hidden="true" className="aks-mascot-sparkle aks-mascot-sparkle-late right-[0%] top-[24%]">✧</span>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={MASCOT_LOCKED_DATA_URI}
-            alt=""
-            aria-hidden="true"
-            draggable={false}
-            className="aks-mascot-plead h-44 w-44 select-none object-contain sm:h-52 sm:w-52"
+          <MascotAnimation
+            variant="locked"
+            className="h-44 w-44 sm:h-52 sm:w-52"
           />
         </span>
         {summary && (
@@ -1130,13 +1122,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
               {segmentIndex > 0 && (
                 <div aria-hidden="true" className="mb-2 flex flex-col items-center">
                   <span className="h-10 w-px bg-ice/50" />
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={MASCOT_BOOKSHELF_DATA_URI}
-                    alt=""
-                    draggable={false}
-                    className="h-20 w-20 select-none object-contain"
-                  />
+                  <MascotAnimation variant="bookshelf" className="h-20 w-20" />
                   <span className="font-display text-xl text-ice">❦</span>
                 </div>
               )}

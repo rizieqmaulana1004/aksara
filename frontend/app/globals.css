@@ -348,13 +348,10 @@
     }
   }
 
-  /* Mascot loader: gentle bob/sway, twinkling sparkles, dots. */
-  @keyframes aks-mascot-bob {
-    0%, 100% { transform: translateY(0) rotate(-1.2deg); }
-    50% { transform: translateY(-7px) rotate(1.2deg); }
-  }
-  .aks-mascot-bob {
-    animation: aks-mascot-bob 2.2s ease-in-out infinite;
+  /* Mascot frame-by-frame poses crossfade (MascotAnimation.tsx);
+     sparkles + dots stay as secondary decoration. */
+  .aks-mascot-frame {
+    transition: opacity 220ms ease-in-out;
   }
   @keyframes aks-mascot-sparkle {
     0%, 100% { opacity: 0; transform: scale(0.5) rotate(0deg); }
@@ -386,18 +383,7 @@
   .aks-loading-dot-late { animation-delay: 0.18s; }
   .aks-loading-dot-later { animation-delay: 0.36s; }
 
-  /* Reader next-chapter transition: mascot tiptoe-stretching to pull a
-     glowing book off the shelf (Maulana, 2026-12-13). */
-  @keyframes aks-mascot-reach {
-    0%, 100% { transform: translateY(0) scaleY(1) rotate(0deg); }
-    35% { transform: translateY(-6px) scaleY(1.045) rotate(-1.5deg); }
-    55% { transform: translateY(-9px) scaleY(1.06) rotate(1deg); }
-    75% { transform: translateY(-2px) scaleY(1.01) rotate(0deg); }
-  }
-  .aks-mascot-reach {
-    transform-origin: 50% 100%;
-    animation: aks-mascot-reach 1.9s ease-in-out infinite;
-  }
+  /* Reader next-chapter transition glow behind the mascot poses. */
   @keyframes aks-book-glow {
     0%, 100% { opacity: 0.25; transform: scale(0.85); }
     50% { opacity: 0.85; transform: scale(1.12); }
@@ -407,16 +393,6 @@
     animation: aks-book-glow 1.9s ease-in-out infinite;
   }
 
-  /* Locked-chapter paywall: mascot pleading bob (gentle sway + bow). */
-  @keyframes aks-mascot-plead {
-    0%, 100% { transform: translateY(0) rotate(-1.6deg); }
-    50% { transform: translateY(-5px) rotate(1.6deg); }
-  }
-  .aks-mascot-plead {
-    transform-origin: 50% 100%;
-    animation: aks-mascot-plead 2.4s ease-in-out infinite;
-  }
-
   @media (prefers-reduced-motion: reduce) {
     html {
       scroll-behavior: auto;
@@ -424,6 +400,7 @@
     .aks-drawer-panel,
     .aks-drawer-panel-right,
     .aks-drawer-backdrop,
+    .aks-mascot-frame,
     .aks-reveal {
       transition: none;
     }
@@ -435,10 +412,7 @@
     .aks-fade-in,
     .aks-shake,
     .aks-coin-pop,
-    .aks-mascot-bob,
     .aks-mascot-sparkle,
-    .aks-mascot-reach,
-    .aks-mascot-plead,
     .aks-book-glow,
     .aks-loading-dot,
     .aks-skeleton::after,
