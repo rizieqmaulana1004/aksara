@@ -1,5 +1,12 @@
 "use client";
 
+// Reader (Maulana, 2026-12-13): infinite scroll — scrolling near the
+// bottom auto-loads and appends the next chapter, with the mascot
+// taking a book from the shelf as the transition. No "Bab Berikutnya"
+// / "Kembali ke Novel" bottom buttons anymore; chapter access lives in
+// the header chapter list. Locked next chapter stops the scroll with
+// an unlock card; the last chapter ends with mascot + recommendations.
+
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -16,6 +23,7 @@ import {
   fetchChapterComments,
   fetchChapterContent,
   fetchChapterList,
+  fetchHomeFeed,
   fetchParagraphComments,
   postComment,
   sendHeartbeat,
@@ -24,6 +32,7 @@ import {
   type ChapterContent,
 } from "@/lib/api";
 import { LikeButton } from "@/components/LikeButton";
+import { NovelCover } from "@/components/NovelCover";
 import { useAuth } from "@/lib/auth";
 import {
   FormattedParagraph,
@@ -32,29 +41,65 @@ import {
 } from "@/lib/formatChapter";
 import { useI18n } from "@/lib/i18n";
 import { useLibrary } from "@/lib/library";
-import { mockChapterBody, mockChapters, mockNovelBySlug, type ChapterSummary } from "@/lib/mock";
+import { MASCOT_BOOKSHELF_DATA_URI, MASCOT_LOCKED_DATA_URI } from "@/lib/mascot";
+import {
+  mockChapterBody,
+  mockChapters,
+  mockNovelBySlug,
+  type ChapterSummary,
+  type Novel,
+} from "@/lib/mock";
+import {
+  currentSegmentIndex,
+  nextChapterNumber,
+  segmentScrollPercent,
+  segmentsToCollapse,
+  shouldLoadNext,
+} from "@/lib/readerScroll";
 
 interface ReaderClientProps {
   slug: string;
   number: number;
 }
 
-type ReaderState =
+interface Segment {
+  number: number;
+  content: ChapterContent;
+  mock: boolean;
+  comments: ChapterComment[] | null;
+  paragraphCounts: Record<number, number>;
+  commentsOpen: boolean;
+  collapsed: boolean;
+  collapsedHeight: number;
+}
+
+type TailState =
+  | { kind: "idle" }
+  | { kind: "loading"; number: number }
+  | { kind: "locked"; number: number; chapterId: string; cost: number; mock: boolean }
+  | { kind: "error"; number: number }
+  | { kind: "end" };
+
+type InitialState =
   | { kind: "loading" }
   | { kind: "locked"; chapterId: string; cost: number; mock: boolean }
-  | { kind: "ready"; content: ChapterContent; mock: boolean }
+  | { kind: "ready" }
   | { kind: "error" };
+
+interface ReadSession {
+  sessionId?: string;
+  heartbeatCount: number;
+  maxScroll: number;
+  startedAt: number;
+  lastHeartbeatAt: number;
+  backoff: boolean;
+  completeAttempted: boolean;
+  completeInFlight: boolean;
+}
 
 const HEARTBEAT_INTERVAL_MS = 30_000;
 const MIN_READ_SECONDS = 60;
 const MIN_SCROLL_PERCENT = 80;
-
-function currentScrollPercent(): number {
-  const doc = document.documentElement;
-  const total = doc.scrollHeight - window.innerHeight;
-  if (total <= 0) return 100;
-  return Math.min(100, Math.max(0, ((window.scrollY + window.innerHeight) / doc.scrollHeight) * 100));
-}
 
 function CommentIcon({ className = "h-4 w-4" }: { className?: string }) {
   return (
@@ -178,34 +223,93 @@ function CommentComposer({
   );
 }
 
+/** Mascot tiptoe-stretching to pull a glowing book off the shelf. */
+function MascotShelfTransition({ label, small = false }: { label: string; small?: boolean }) {
+  return (
+    <div role="status" aria-label={label} className="flex flex-col items-center py-8 text-center">
+      <span className="relative inline-block">
+        <span
+          aria-hidden="true"
+          className="aks-book-glow absolute left-1/2 top-[16%] h-24 w-24 -translate-x-1/2 rounded-full"
+        />
+        <span aria-hidden="true" className="aks-mascot-sparkle left-[2%] top-[8%]">✦</span>
+        <span aria-hidden="true" className="aks-mascot-sparkle aks-mascot-sparkle-late right-[0%] top-[20%]">✧</span>
+        <span aria-hidden="true" className="aks-mascot-sparkle aks-mascot-sparkle-later left-[16%] top-[2%]">✦</span>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={MASCOT_BOOKSHELF_DATA_URI}
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+          className={`aks-mascot-reach relative select-none object-contain ${small ? "h-28 w-28" : "h-40 w-40"}`}
+        />
+      </span>
+      {label !== "" && (
+      <p className="mt-2 flex items-baseline gap-1 text-sm font-bold text-ink/60 dark:text-white/60">
+        {label.replace(/…|\.\.\./g, "")}
+        <span aria-hidden="true" className="flex gap-0.5">
+          <span className="aks-loading-dot" />
+          <span className="aks-loading-dot aks-loading-dot-late" />
+          <span className="aks-loading-dot aks-loading-dot-later" />
+        </span>
+      </p>
+      )}
+    </div>
+  );
+}
+
+type FetchResult =
+  | { kind: "ready"; segment: Segment }
+  | { kind: "locked"; chapterId: string; cost: number; mock: boolean }
+  | { kind: "error" }
+  | { kind: "unauthorized" };
+
 export function ReaderClient({ slug, number }: ReaderClientProps) {
   const { t, lang } = useI18n();
   const { user, loading: authLoading, balance, setBalance, refreshBalance, checkIn } = useAuth();
   const { noteProgress } = useLibrary();
   const router = useRouter();
 
-  const [state, setState] = useState<ReaderState>({ kind: "loading" });
+  const [initial, setInitial] = useState<InitialState>({ kind: "loading" });
+  const [segments, setSegments] = useState<Segment[]>([]);
+  const [tail, setTail] = useState<TailState>({ kind: "idle" });
   const [chapters, setChapters] = useState<ChapterSummary[]>([]);
+  const [chaptersLoaded, setChaptersLoaded] = useState(false);
+  const [currentNumber, setCurrentNumber] = useState(number);
+  const [scrollPercent, setScrollPercent] = useState(0);
+  const [chapterListOpen, setChapterListOpen] = useState(false);
+  const [recommendations, setRecommendations] = useState<Novel[]>([]);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
   const [unlocking, setUnlocking] = useState(false);
   const [checkingIn, setCheckingIn] = useState(false);
   const [rewardMsg, setRewardMsg] = useState<string | null>(null);
-  const [scrollPercent, setScrollPercent] = useState(0);
-  // Comments: chapter-level list + per-paragraph counts (icon badges),
-  // and the paragraph popup card.
-  const [chapterComments, setChapterComments] = useState<ChapterComment[]>([]);
-  const [paragraphCounts, setParagraphCounts] = useState<Record<number, number>>({});
   const [commentsError, setCommentsError] = useState(false);
-  const [activePara, setActivePara] = useState<{ index: number; text: string } | null>(null);
+  const [activePara, setActivePara] = useState<{
+    chapterId: string;
+    chapterNumber: number;
+    index: number;
+    text: string;
+  } | null>(null);
   const [paraComments, setParaComments] = useState<ChapterComment[]>([]);
   const [paraLoading, setParaLoading] = useState(false);
-  const [tappedPara, setTappedPara] = useState<number | null>(null);
-  // Paragraph-comment popover anchor: the clicked paragraph element and
-  // its computed fixed placement (desktop side popover; mobile sheet).
+  const [tappedPara, setTappedPara] = useState<string | null>(null);
   const paraAnchorRef = useRef<HTMLElement | null>(null);
   const paraPanelRef = useRef<HTMLDivElement | null>(null);
   const [paraPlacement, setParaPlacement] = useState<Placement | null>(null);
   const [paraIsSheet, setParaIsSheet] = useState(false);
+
+  const segmentRefs = useRef(new Map<number, HTMLElement>());
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
+  const sessionsRef = useRef(new Map<number, ReadSession>());
+  const loadingNextRef = useRef(false);
+  const segmentsRef = useRef<Segment[]>([]);
+  segmentsRef.current = segments;
+  const chaptersRef = useRef<ChapterSummary[]>([]);
+  chaptersRef.current = chapters;
+  const currentRef = useRef(number);
+  const progressMarkRef = useRef<{ number: number; mark: number }>({ number, mark: 0 });
+
+  const returnPath = `/novel/${slug}/chapter/${currentNumber}`;
 
   const recomputeParaPlacement = useCallback(() => {
     const anchor = paraAnchorRef.current;
@@ -218,107 +322,142 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     }
     const rect = anchor.getBoundingClientRect();
     const panelHeight = paraPanelRef.current?.offsetHeight ?? 440;
-    setParaPlacement(
-      placePopover(rect, panelHeight, window.innerWidth, window.innerHeight),
-    );
+    setParaPlacement(placePopover(rect, panelHeight, window.innerWidth, window.innerHeight));
   }, []);
 
-  // Reading-session refs (not state: heartbeat must not re-render the page).
-  const sessionIdRef = useRef<string | undefined>(undefined);
-  const heartbeatCountRef = useRef(0);
-  const maxScrollRef = useRef(0);
-  const startedAtRef = useRef<number>(0);
-  const lastHeartbeatAtRef = useRef(0);
-  const heartbeatBackoffRef = useRef(false);
-  const completeAttemptedRef = useRef(false);
-  const completeInFlightRef = useRef(false);
-
-  const returnPath = `/novel/${slug}/chapter/${number}`;
-
-  // Require login.
   useEffect(() => {
     if (!authLoading && !user) {
-      router.replace(`/login?next=${encodeURIComponent(returnPath)}`);
+      router.replace(`/login?next=${encodeURIComponent(`/novel/${slug}/chapter/${number}`)}`);
     }
-  }, [authLoading, user, router, returnPath]);
+  }, [authLoading, user, router, slug, number]);
 
-  const loadContent = useCallback(async () => {
-    setState({ kind: "loading" });
-    try {
-      const content = await fetchChapterContent(slug, number);
-      setState({ kind: "ready", content, mock: false });
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 403 && err.data.error === "chapter_locked") {
-        setState({
-          kind: "locked",
-          chapterId: String(err.data.chapter_id ?? ""),
-          cost: Number(err.data.unlock_cost_coins ?? 0),
-          mock: false,
-        });
-        void refreshBalance();
-        return;
-      }
-      if (err instanceof ApiError && err.status === 401) {
-        router.replace(`/login?next=${encodeURIComponent(returnPath)}`);
-        return;
-      }
-      if (err instanceof ApiError) {
-        setState({ kind: "error" });
-        return;
-      }
-      // Network failure (API down): mock fallback for seed chapters so the
-      // reader UI still renders offline. Locked mock chapters show the
-      // unlock panel; unlock/heartbeat will fail gracefully until the API
-      // is back.
-      const novel = mockNovelBySlug(slug);
-      const body = mockChapterBody(slug, number);
-      const summary = mockChapters(slug).find((c) => c.number === number);
-      if (novel && body && summary) {
-        if (summary.isLocked) {
-          setState({ kind: "locked", chapterId: summary.id, cost: summary.unlockCostCoins, mock: true });
-        } else {
-          setState({
-            kind: "ready",
-            mock: true,
-            content: {
-              novel: {
-                slug: novel.slug,
-                title: novel.title,
-                language: novel.language,
-                likesCount: novel.likesCount,
-                likedByMe: novel.likedByMe,
-                ratingPercent: novel.ratingPercent,
-                likeRating: novel.likeRating,
-              },
-              chapter: {
-                id: summary.id,
-                number: summary.number,
-                chapterLabel: summary.chapterLabel,
-                title: summary.title,
-                isLocked: false,
-                unlockCostCoins: 0,
-                wordCount: summary.wordCount,
-                publishedAt: summary.publishedAt,
-              },
-              chunks: [body],
-              chunkCount: 1,
-            },
-          });
+  const fetchSegment = useCallback(
+    async (chapterNumber: number): Promise<FetchResult> => {
+      try {
+        const content = await fetchChapterContent(slug, chapterNumber);
+        return {
+          kind: "ready",
+          segment: {
+            number: chapterNumber,
+            content,
+            mock: false,
+            comments: null,
+            paragraphCounts: {},
+            commentsOpen: false,
+            collapsed: false,
+            collapsedHeight: 0,
+          },
+        };
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 403 && err.data.error === "chapter_locked") {
+          void refreshBalance();
+          return {
+            kind: "locked",
+            chapterId: String(err.data.chapter_id ?? ""),
+            cost: Number(err.data.unlock_cost_coins ?? 0),
+            mock: false,
+          };
         }
-        return;
+        if (err instanceof ApiError && err.status === 401) return { kind: "unauthorized" };
+        if (err instanceof ApiError) return { kind: "error" };
+        // Network failure: mock fallback for seed chapters (offline UI).
+        const novel = mockNovelBySlug(slug);
+        const body = mockChapterBody(slug, chapterNumber);
+        const summary = mockChapters(slug).find((c) => c.number === chapterNumber);
+        if (novel && body && summary) {
+          if (summary.isLocked) {
+            return { kind: "locked", chapterId: summary.id, cost: summary.unlockCostCoins, mock: true };
+          }
+          return {
+            kind: "ready",
+            segment: {
+              number: chapterNumber,
+              mock: true,
+              comments: null,
+              paragraphCounts: {},
+              commentsOpen: false,
+              collapsed: false,
+              collapsedHeight: 0,
+              content: {
+                novel: {
+                  slug: novel.slug,
+                  title: novel.title,
+                  language: novel.language,
+                  likesCount: novel.likesCount,
+                  likedByMe: novel.likedByMe,
+                  ratingPercent: novel.ratingPercent,
+                  likeRating: novel.likeRating,
+                },
+                chapter: {
+                  id: summary.id,
+                  number: summary.number,
+                  chapterLabel: summary.chapterLabel,
+                  title: summary.title,
+                  isLocked: false,
+                  unlockCostCoins: 0,
+                  wordCount: summary.wordCount,
+                  publishedAt: summary.publishedAt,
+                },
+                chunks: [body],
+                chunkCount: 1,
+              },
+            },
+          };
+        }
+        return { kind: "error" };
       }
-      setState({ kind: "error" });
+    },
+    [slug, refreshBalance],
+  );
+
+  const loadSegmentComments = useCallback((segment: Segment) => {
+    if (segment.mock) return;
+    const chapterId = segment.content.chapter.id;
+    fetchChapterComments(chapterId)
+      .then(({ comments, paragraphCounts }) => {
+        setSegments((prev) =>
+          prev.map((s) =>
+            s.number === segment.number ? { ...s, comments, paragraphCounts } : s,
+          ),
+        );
+      })
+      .catch(() => setCommentsError(true));
+  }, []);
+
+  const loadInitial = useCallback(async () => {
+    setInitial({ kind: "loading" });
+    const result = await fetchSegment(number);
+    if (result.kind === "ready") {
+      setSegments([result.segment]);
+      setTail({ kind: "idle" });
+      setInitial({ kind: "ready" });
+      loadSegmentComments(result.segment);
+    } else if (result.kind === "locked") {
+      setInitial({ kind: "locked", chapterId: result.chapterId, cost: result.cost, mock: result.mock });
+    } else if (result.kind === "unauthorized") {
+      router.replace(`/login?next=${encodeURIComponent(`/novel/${slug}/chapter/${number}`)}`);
+    } else {
+      setInitial({ kind: "error" });
     }
-  }, [slug, number, refreshBalance, router, returnPath]);
+  }, [fetchSegment, loadSegmentComments, number, router, slug]);
 
   useEffect(() => {
-    if (!authLoading && user) void loadContent();
-  }, [authLoading, user, loadContent]);
+    if (!authLoading && user) void loadInitial();
+  }, [authLoading, user, loadInitial]);
 
-  // Reading progress (Maulana, 2026-12-13): opening a chapter records it
-  // as the last-read position for Library. Fire-and-forget, once per
-  // chapter, only when logged in; percent omitted so reopening a chapter
-  // never resets recorded progress.
+  useEffect(() => {
+    let cancelled = false;
+    void fetchChapterList(slug).then((list) => {
+      if (cancelled) return;
+      setChapters(list);
+      setChaptersLoaded(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [slug]);
+
+  // Library progress for the chapter first opened.
   const progressNotedRef = useRef<string | null>(null);
   useEffect(() => {
     if (authLoading || !user) return;
@@ -328,135 +467,264 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     noteProgress(slug, number);
   }, [authLoading, user, slug, number, noteProgress]);
 
+  const nextNumber = useCallback((): number | null => {
+    const loaded = segmentsRef.current;
+    if (loaded.length === 0) return null;
+    const last = Math.max(...loaded.map((s) => s.number));
+    return nextChapterNumber(
+      chaptersRef.current.map((c) => c.number),
+      last,
+    );
+  }, []);
+
+  const loadNext = useCallback(
+    async (forceNumber?: number) => {
+      if (loadingNextRef.current) return;
+      const target = forceNumber ?? nextNumber();
+      if (target === null) {
+        setTail({ kind: "end" });
+        return;
+      }
+      if (segmentsRef.current.some((s) => s.number === target)) return;
+      loadingNextRef.current = true;
+      setTail({ kind: "loading", number: target });
+      // Let the mascot transition be seen even on fast networks.
+      const [result] = await Promise.all([
+        fetchSegment(target),
+        new Promise((r) => window.setTimeout(r, 650)),
+      ]);
+      loadingNextRef.current = false;
+      if (result.kind === "ready") {
+        setSegments((prev) =>
+          prev.some((s) => s.number === target) ? prev : [...prev, result.segment],
+        );
+        setTail({ kind: "idle" });
+        loadSegmentComments(result.segment);
+      } else if (result.kind === "locked") {
+        setTail({
+          kind: "locked",
+          number: target,
+          chapterId: result.chapterId,
+          cost: result.cost,
+          mock: result.mock,
+        });
+      } else if (result.kind === "unauthorized") {
+        router.replace(`/login?next=${encodeURIComponent(`/novel/${slug}/chapter/${target}`)}`);
+      } else {
+        setTail({ kind: "error", number: target });
+      }
+    },
+    [fetchSegment, loadSegmentComments, nextNumber, router, slug],
+  );
+
+  // End-of-novel detection once the chapter list is known.
   useEffect(() => {
+    if (initial.kind !== "ready" || !chaptersLoaded || segments.length === 0) return;
+    if (tail.kind === "idle" && nextNumber() === null) setTail({ kind: "end" });
+  }, [initial.kind, chaptersLoaded, segments.length, tail.kind, nextNumber]);
+
+  // Recommendations for the end-of-novel state.
+  useEffect(() => {
+    if (tail.kind !== "end" || recommendations.length > 0) return;
     let cancelled = false;
-    void fetchChapterList(slug).then((list) => {
-      if (!cancelled) setChapters(list);
-    });
+    void fetchHomeFeed()
+      .then((feed) => {
+        if (!cancelled) {
+          setRecommendations(feed.popular.filter((n) => n.slug !== slug).slice(0, 4));
+        }
+      })
+      .catch(() => undefined);
     return () => {
       cancelled = true;
     };
-  }, [slug]);
+  }, [tail.kind, recommendations.length, slug]);
+
+  // Infinite-scroll trigger: sentinel near the bottom of the last
+  // segment. IntersectionObserver with prefetch margin + pure guard.
+  useEffect(() => {
+    if (initial.kind !== "ready") return;
+    const sentinel = sentinelRef.current;
+    if (!sentinel) return;
+    const check = () => {
+      const rect = sentinel.getBoundingClientRect();
+      const distance = rect.top - window.innerHeight;
+      if (
+        shouldLoadNext({
+          distanceToSentinelPx: distance,
+          loading: loadingNextRef.current,
+          hasNext: nextNumber() !== null,
+          locked: tail.kind === "locked",
+          failed: tail.kind === "error",
+        })
+      ) {
+        void loadNext();
+      }
+    };
+    const observer = new IntersectionObserver(check, { rootMargin: "900px 0px" });
+    observer.observe(sentinel);
+    check();
+    return () => observer.disconnect();
+  }, [initial.kind, segments.length, tail.kind, chaptersLoaded, loadNext, nextNumber]);
+
+  // Cap DOM: collapse oldest chapters into height-preserving spacers.
+  useEffect(() => {
+    const toCollapse = segmentsToCollapse(segments);
+    if (toCollapse.length === 0) return;
+    const heights = new Map<number, number>();
+    for (const n of toCollapse) {
+      const el = segmentRefs.current.get(n);
+      if (el) heights.set(n, el.offsetHeight);
+    }
+    if (heights.size === 0) return;
+    setSegments((prev) =>
+      prev.map((s) =>
+        heights.has(s.number)
+          ? { ...s, collapsed: true, collapsedHeight: heights.get(s.number) ?? 0 }
+          : s,
+      ),
+    );
+  }, [segments]);
+
+  const sessionFor = useCallback((chapterNumber: number): ReadSession => {
+    let session = sessionsRef.current.get(chapterNumber);
+    if (!session) {
+      session = {
+        heartbeatCount: 0,
+        maxScroll: 0,
+        startedAt: Date.now(),
+        lastHeartbeatAt: 0,
+        backoff: false,
+        completeAttempted: false,
+        completeInFlight: false,
+      };
+      sessionsRef.current.set(chapterNumber, session);
+    }
+    return session;
+  }, []);
 
   const tryComplete = useCallback(
-    async (manual: boolean) => {
-      const sessionId = sessionIdRef.current;
-      if (!sessionId || completeInFlightRef.current) return;
-      const elapsedSeconds = (Date.now() - startedAtRef.current) / 1000;
-      const eligible =
-        maxScrollRef.current >= MIN_SCROLL_PERCENT &&
-        elapsedSeconds >= MIN_READ_SECONDS &&
-        heartbeatCountRef.current >= 2;
-      if (!eligible) {
-        if (manual) setRewardMsg(t.finishHint);
+    async (chapterNumber: number) => {
+      const session = sessionsRef.current.get(chapterNumber);
+      if (!session?.sessionId || session.completeInFlight || session.completeAttempted) return;
+      const elapsed = (Date.now() - session.startedAt) / 1000;
+      if (
+        session.maxScroll < MIN_SCROLL_PERCENT ||
+        elapsed < MIN_READ_SECONDS ||
+        session.heartbeatCount < 2
+      ) {
         return;
       }
-      if (!manual && completeAttemptedRef.current) return;
-      completeAttemptedRef.current = true;
-      completeInFlightRef.current = true;
+      session.completeAttempted = true;
+      session.completeInFlight = true;
       try {
-        const result = await completeReading(sessionId);
+        const result = await completeReading(session.sessionId);
         if (typeof result.balance === "number") setBalance(result.balance);
-        setRewardMsg(
-          result.rewarded
-            ? `${t.rewardEarned}: +${result.amount ?? 0} ${t.coins}`
-            : `${t.rewardNone}${result.reason ? ` (${result.reason})` : ""}`,
-        );
+        if (result.rewarded) {
+          setRewardMsg(`${t.rewardEarned}: +${result.amount ?? 0} ${t.coins}`);
+          window.setTimeout(() => setRewardMsg(null), 6000);
+        }
       } catch {
-        if (manual) setRewardMsg(t.readerError);
-        // Auto-complete failure: allow a later manual retry via Finish.
-        completeAttemptedRef.current = false;
+        session.completeAttempted = false;
       } finally {
-        completeInFlightRef.current = false;
+        session.completeInFlight = false;
       }
     },
     [setBalance, t],
   );
 
-  // Heartbeat + scroll tracking while content is on screen.
-  const readyChapterId = state.kind === "ready" ? state.content.chapter.id : null;
-  useEffect(() => {
-    if (!readyChapterId) return;
-    if (startedAtRef.current === 0) startedAtRef.current = Date.now();
-
-    const updateScroll = () => {
-      const pct = currentScrollPercent();
-      if (pct > maxScrollRef.current) {
-        maxScrollRef.current = pct;
-        setScrollPercent(Math.round(pct));
-      }
-    };
-    updateScroll();
-    window.addEventListener("scroll", updateScroll, { passive: true });
-
-    let cancelled = false;
-    const heartbeat = async () => {
-      if (cancelled || heartbeatBackoffRef.current) return;
-      // Never send more often than the 30s cadence (initial call excepted
-      // by lastHeartbeatAtRef starting at 0); avoids self-inflicted 429s
-      // on remounts/refetches.
-      if (Date.now() - lastHeartbeatAtRef.current < HEARTBEAT_INTERVAL_MS - 5_000) return;
-      lastHeartbeatAtRef.current = Date.now();
+  const sendBeat = useCallback(
+    async (chapterNumber: number) => {
+      const segment = segmentsRef.current.find((s) => s.number === chapterNumber);
+      if (!segment || segment.mock) return;
+      const session = sessionFor(chapterNumber);
+      if (session.backoff) return;
+      if (Date.now() - session.lastHeartbeatAt < HEARTBEAT_INTERVAL_MS - 5_000) return;
+      session.lastHeartbeatAt = Date.now();
       try {
         const result = await sendHeartbeat({
-          sessionId: sessionIdRef.current,
-          chapterId: readyChapterId,
-          scrollPercent: maxScrollRef.current,
+          sessionId: session.sessionId,
+          chapterId: segment.content.chapter.id,
+          scrollPercent: session.maxScroll,
         });
-        sessionIdRef.current = result.sessionId;
-        heartbeatCountRef.current = result.heartbeatCount;
-        if (result.maxScrollPercent > maxScrollRef.current) {
-          maxScrollRef.current = result.maxScrollPercent;
+        session.sessionId = result.sessionId;
+        session.heartbeatCount = result.heartbeatCount;
+        if (result.maxScrollPercent > session.maxScroll) {
+          session.maxScroll = result.maxScrollPercent;
         }
       } catch (err) {
         if (err instanceof ApiError && err.status === 429) {
-          // Too fast: skip the next beat entirely instead of spamming.
-          heartbeatBackoffRef.current = true;
+          session.backoff = true;
           window.setTimeout(() => {
-            heartbeatBackoffRef.current = false;
+            session.backoff = false;
           }, HEARTBEAT_INTERVAL_MS);
         }
-        // Other failures (e.g. API down in mock mode) are non-fatal:
-        // reading continues, next interval retries.
       }
+    },
+    [sessionFor],
+  );
+
+  // Scroll tracking: current chapter, URL, library progress, heartbeat
+  // scroll depth, and completion checks — all per segment.
+  useEffect(() => {
+    if (initial.kind !== "ready") return;
+    let raf = 0;
+    const onScroll = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const rendered = segmentsRef.current;
+        if (rendered.length === 0) return;
+        const tops: number[] = [];
+        const rects = new Map<number, DOMRect>();
+        for (const s of rendered) {
+          const el = segmentRefs.current.get(s.number);
+          const rect = el?.getBoundingClientRect();
+          tops.push(rect?.top ?? Number.POSITIVE_INFINITY);
+          if (rect) rects.set(s.number, rect);
+        }
+        const idx = currentSegmentIndex(tops, window.innerHeight);
+        const current = rendered[idx];
+        const rect = rects.get(current.number);
+        const pct = rect
+          ? segmentScrollPercent(rect.top, rect.height, window.innerHeight)
+          : 0;
+        setScrollPercent(Math.round(pct));
+        const session = sessionFor(current.number);
+        if (pct > session.maxScroll) session.maxScroll = pct;
+
+        if (current.number !== currentRef.current) {
+          const previous = currentRef.current;
+          currentRef.current = current.number;
+          setCurrentNumber(current.number);
+          window.history.replaceState(null, "", `/novel/${slug}/chapter/${current.number}`);
+          noteProgress(slug, current.number, Math.round(pct));
+          progressMarkRef.current = { number: current.number, mark: Math.floor(pct / 25) };
+          void tryComplete(previous);
+          void sendBeat(current.number);
+        } else {
+          const mark = Math.floor(pct / 25);
+          if (mark > progressMarkRef.current.mark) {
+            progressMarkRef.current = { number: current.number, mark };
+            noteProgress(slug, current.number, Math.round(pct));
+          }
+        }
+      });
     };
-
-    void heartbeat(); // initial heartbeat on content load
-    const heartbeatTimer = window.setInterval(() => void heartbeat(), HEARTBEAT_INTERVAL_MS);
-    const completeTimer = window.setInterval(() => void tryComplete(false), 5_000);
-
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    const heartbeatTimer = window.setInterval(() => void sendBeat(currentRef.current), HEARTBEAT_INTERVAL_MS);
+    const completeTimer = window.setInterval(() => void tryComplete(currentRef.current), 5_000);
+    void sendBeat(currentRef.current);
     return () => {
-      cancelled = true;
-      window.removeEventListener("scroll", updateScroll);
+      cancelAnimationFrame(raf);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
       window.clearInterval(heartbeatTimer);
       window.clearInterval(completeTimer);
     };
-  }, [readyChapterId, tryComplete]);
+  }, [initial.kind, slug, noteProgress, sendBeat, sessionFor, tryComplete]);
 
-  // Load chapter comments + paragraph counts once content is ready
-  // (real API only; mock mode has no comment backend).
-  const commentsChapterId =
-    state.kind === "ready" && !state.mock ? state.content.chapter.id : null;
-  useEffect(() => {
-    if (!commentsChapterId) return;
-    let cancelled = false;
-    fetchChapterComments(commentsChapterId)
-      .then(({ comments, paragraphCounts: counts }) => {
-        if (cancelled) return;
-        setChapterComments(comments);
-        setParagraphCounts(counts);
-        setCommentsError(false);
-      })
-      .catch(() => {
-        if (!cancelled) setCommentsError(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [commentsChapterId]);
-
-  // Esc closes the paragraph comment popup; scroll/resize keep the
-  // popover glued to its paragraph (fixed positioning + live rect).
+  // Paragraph comment popover: Esc + glued to its paragraph.
   useEffect(() => {
     if (!activePara) return;
     const onKey = (e: KeyboardEvent) => {
@@ -479,39 +747,32 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     };
   }, [activePara, recomputeParaPlacement]);
 
-  // Panel height changes as comments load: re-clamp once rendered.
   useEffect(() => {
     if (activePara) recomputeParaPlacement();
   }, [activePara, paraComments, paraLoading, recomputeParaPlacement]);
 
   async function openParagraphComments(
+    segment: Segment,
     index: number,
     text: string,
     anchorEl: HTMLElement | null,
   ) {
-    if (!commentsChapterId) return;
+    const chapterId = segment.content.chapter.id;
     paraAnchorRef.current = anchorEl;
-    // Compute placement synchronously so the first paint is already
-    // anchored (no flash at a default position).
     if (anchorEl && window.innerWidth >= 640) {
       setParaIsSheet(false);
       setParaPlacement(
-        placePopover(
-          anchorEl.getBoundingClientRect(),
-          440,
-          window.innerWidth,
-          window.innerHeight,
-        ),
+        placePopover(anchorEl.getBoundingClientRect(), 440, window.innerWidth, window.innerHeight),
       );
     } else {
       setParaIsSheet(true);
       setParaPlacement(null);
     }
-    setActivePara({ index, text });
+    setActivePara({ chapterId, chapterNumber: segment.number, index, text });
     setParaComments([]);
     setParaLoading(true);
     try {
-      setParaComments(await fetchParagraphComments(commentsChapterId, index));
+      setParaComments(await fetchParagraphComments(chapterId, index));
     } catch {
       setCommentsError(true);
     } finally {
@@ -520,25 +781,32 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
   }
 
   async function submitComment(
+    segment: Segment,
     body: string,
     paragraphIndex: number | null,
   ): Promise<boolean> {
-    if (!commentsChapterId) return false;
     try {
       const created = await postComment({
-        chapterId: commentsChapterId,
+        chapterId: segment.content.chapter.id,
         body,
         paragraphIndex,
       });
-      if (paragraphIndex == null) {
-        setChapterComments((prev) => [...prev, created]);
-      } else {
-        setParaComments((prev) => [...prev, created]);
-        setParagraphCounts((prev) => ({
-          ...prev,
-          [paragraphIndex]: (prev[paragraphIndex] ?? 0) + 1,
-        }));
-      }
+      setSegments((prev) =>
+        prev.map((s) => {
+          if (s.number !== segment.number) return s;
+          if (paragraphIndex == null) {
+            return { ...s, comments: [...(s.comments ?? []), created] };
+          }
+          return {
+            ...s,
+            paragraphCounts: {
+              ...s.paragraphCounts,
+              [paragraphIndex]: (s.paragraphCounts[paragraphIndex] ?? 0) + 1,
+            },
+          };
+        }),
+      );
+      if (paragraphIndex != null) setParaComments((prev) => [...prev, created]);
       setCommentsError(false);
       return true;
     } catch {
@@ -547,39 +815,46 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     }
   }
 
-  async function removeComment(comment: ChapterComment) {
-    if (!commentsChapterId) return;
+  async function removeComment(segment: Segment, comment: ChapterComment) {
     try {
-      await deleteComment(commentsChapterId, comment.id);
-      if (comment.paragraphIndex == null) {
-        setChapterComments((prev) => prev.filter((c) => c.id !== comment.id));
-      } else {
-        const idx = comment.paragraphIndex;
+      await deleteComment(segment.content.chapter.id, comment.id);
+      setSegments((prev) =>
+        prev.map((s) => {
+          if (s.number !== segment.number) return s;
+          if (comment.paragraphIndex == null) {
+            return { ...s, comments: (s.comments ?? []).filter((c) => c.id !== comment.id) };
+          }
+          const idx = comment.paragraphIndex;
+          return {
+            ...s,
+            paragraphCounts: {
+              ...s.paragraphCounts,
+              [idx]: Math.max(0, (s.paragraphCounts[idx] ?? 1) - 1),
+            },
+          };
+        }),
+      );
+      if (comment.paragraphIndex != null) {
         setParaComments((prev) => prev.filter((c) => c.id !== comment.id));
-        setParagraphCounts((prev) => ({
-          ...prev,
-          [idx]: Math.max(0, (prev[idx] ?? 1) - 1),
-        }));
       }
     } catch {
       setCommentsError(true);
     }
   }
 
-  async function onUnlock(chapterId: string) {
+  async function onUnlock(chapterId: string, chapterNumber: number, isInitial: boolean) {
     setUnlocking(true);
     setActionMsg(null);
     try {
       const result = await unlockChapter(chapterId);
       setBalance(result.balance);
-      // Reset reading session for the freshly unlocked chapter.
-      sessionIdRef.current = undefined;
-      heartbeatCountRef.current = 0;
-      maxScrollRef.current = 0;
-      startedAtRef.current = 0;
-      lastHeartbeatAtRef.current = 0;
-      completeAttemptedRef.current = false;
-      await loadContent();
+      sessionsRef.current.delete(chapterNumber);
+      if (isInitial) {
+        await loadInitial();
+      } else {
+        setTail({ kind: "idle" });
+        await loadNext(chapterNumber);
+      }
     } catch (err) {
       if (err instanceof ApiError && err.status === 402) {
         setActionMsg(`${t.insufficient} (${Number(err.data.cost ?? 0)} ${t.coins})`);
@@ -607,50 +882,96 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     }
   }
 
-  const prev = chapters.filter((c) => c.number < number).at(-1);
-  const next = chapters.find((c) => c.number > number);
+  function lockedCard(
+    chapterNumber: number,
+    chapterId: string,
+    cost: number,
+    mock: boolean,
+    isInitial: boolean,
+  ) {
+    const summary = chapters.find((c) => c.number === chapterNumber);
+    const insufficientBalance = balance !== null && balance < cost;
+    return (
+      <div className="relative overflow-hidden rounded-3xl bg-white p-6 text-center text-ink shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite dark:text-white dark:ring-white/10 sm:p-10">
+        {/* Mascot paywall (Maulana, 2026-12-13): she stops the reader
+            with an empty coin jar and pleads for coins. */}
+        <span className="relative mx-auto block w-fit">
+          <span aria-hidden="true" className="aks-mascot-sparkle left-[0%] top-[10%]">✦</span>
+          <span aria-hidden="true" className="aks-mascot-sparkle aks-mascot-sparkle-late right-[0%] top-[24%]">✧</span>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={MASCOT_LOCKED_DATA_URI}
+            alt=""
+            aria-hidden="true"
+            draggable={false}
+            className="aks-mascot-plead h-44 w-44 select-none object-contain sm:h-52 sm:w-52"
+          />
+        </span>
+        {summary && (
+          <p className="relative mt-1 text-[11px] font-extrabold uppercase tracking-[0.18em] text-ice-deep dark:text-ice-bright">
+            {formatChapterTitle(summary.chapterLabel, summary.number, summary.title)}
+          </p>
+        )}
+        <h2 className="relative mt-2 font-display text-2xl font-extrabold sm:text-3xl">
+          {t.mascotLockedTitle}
+        </h2>
+        <p className="relative mx-auto mt-2 max-w-sm leading-relaxed text-ink/80 dark:text-white/80">
+          {insufficientBalance ? t.mascotLockedInsufficient : t.mascotLockedBody}
+        </p>
+        <p className="relative mt-6 text-lg">
+          {t.unlockFor}{" "}
+          <strong className="font-display text-2xl font-extrabold text-ice-deep dark:text-ice-bright">
+            {cost} {t.coins}
+          </strong>
+        </p>
+        <p className="relative mt-1 font-semibold text-ink/80 dark:text-white/80">
+          {t.yourBalance}: {balance ?? "–"} {t.coins}
+        </p>
+        {mock && (
+          <p role="status" className="relative mt-4 rounded-2xl border border-ice/30 bg-ice-soft px-4 py-2.5 text-sm font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+            {t.mockNotice}
+          </p>
+        )}
+        {actionMsg && (
+          <p role="alert" className="relative mt-4 rounded-2xl bg-ice-soft px-4 py-2.5 text-sm font-semibold text-ice-deep ring-1 ring-ice-deep/20 dark:bg-white/10 dark:text-ice-bright dark:ring-white/15">
+            {actionMsg}
+          </p>
+        )}
+        <div className="relative mt-7 flex flex-col justify-center gap-3 sm:flex-row sm:flex-wrap">
+          <button
+            type="button"
+            onClick={() => void onUnlock(chapterId, chapterNumber, isInitial)}
+            disabled={unlocking || !chapterId}
+            className="aks-btn-primary w-full !px-6 sm:w-auto"
+          >
+            {unlocking ? t.unlocking : t.unlock}
+          </button>
+          <button
+            type="button"
+            onClick={() => void onCheckIn()}
+            disabled={checkingIn}
+            className={
+              insufficientBalance
+                ? "aks-btn-primary w-full !px-6 sm:w-auto"
+                : "inline-flex min-h-[44px] w-full items-center justify-center rounded-full bg-ice-soft px-6 font-bold ring-1 ring-ice-deep/20 transition hover:bg-ice/25 active:scale-[0.98] disabled:opacity-60 dark:bg-white/10 dark:ring-white/40 dark:hover:bg-white/20 sm:w-auto"
+            }
+          >
+            {checkingIn ? t.submitting : t.checkIn}
+          </button>
+        </div>
+        <p className="relative mt-5 text-xs font-semibold text-ink/60 dark:text-white/60">{t.checkInHint}</p>
+      </div>
+    );
+  }
 
-  const nav = (
-    <nav aria-label="Chapter" className="mt-10 flex flex-wrap items-center justify-between gap-3">
-      {prev ? (
-        <Link
-          href={`/novel/${slug}/chapter/${prev.number}`}
-          className="aks-btn-secondary !px-4 text-sm"
-        >
-          ← {t.prevChapter}
-        </Link>
-      ) : (
-        <span />
-      )}
-      <Link href={`/novel/${slug}`} className="inline-flex min-h-[44px] items-center rounded-full px-3 text-sm font-extrabold text-ice-deep dark:text-ice-bright transition hover:bg-ice-soft dark:hover:bg-ice/15">
-        {t.backToNovel}
-      </Link>
-      {next ? (
-        <Link
-          href={`/novel/${slug}/chapter/${next.number}`}
-          className="aks-btn-secondary !px-4 text-sm"
-        >
-          {t.nextChapter} →
-        </Link>
-      ) : (
-        <span />
-      )}
-    </nav>
-  );
-
-  if (authLoading || (!user && state.kind === "loading")) {
+  if (authLoading || (!user && initial.kind === "loading")) {
     return (
       <div className="mx-auto max-w-md py-20 text-center">
-        <div aria-hidden="true" className="aks-skeleton mx-auto h-3 w-40" />
-        <div aria-hidden="true" className="aks-skeleton mx-auto mt-4 h-3 w-64" />
-        <p className="mt-6 font-semibold text-ink/65 dark:text-white/65">{t.loadingChapter}</p>
+        <MascotShelfTransition label={t.loadingChapter} />
         {!authLoading && !user && (
           <>
             <p className="mt-2 text-ink/70 dark:text-white/70">{t.loginRequired}</p>
-            <Link
-              href={`/login?next=${encodeURIComponent(returnPath)}`}
-              className="aks-btn-primary mt-5"
-            >
+            <Link href={`/login?next=${encodeURIComponent(returnPath)}`} className="aks-btn-primary mt-5">
               {t.loginToRead}
             </Link>
           </>
@@ -659,261 +980,406 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     );
   }
 
-  if (state.kind === "loading") {
+  if (initial.kind === "loading") {
     return (
-      <div className="mx-auto max-w-md py-20 text-center">
-        <div aria-hidden="true" className="aks-skeleton mx-auto h-3 w-40" />
-        <div aria-hidden="true" className="aks-skeleton mx-auto mt-4 h-3 w-64" />
-        <p className="mt-6 font-semibold text-ink/65 dark:text-white/65">{t.loadingChapter}</p>
+      <div className="mx-auto max-w-md py-16">
+        <MascotShelfTransition label={t.loadingChapter} />
       </div>
     );
   }
 
-  if (state.kind === "error") {
+  if (initial.kind === "error") {
     return (
       <div className="aks-card mx-auto my-16 max-w-lg px-6 py-14 text-center">
         <p aria-hidden="true" className="font-display text-5xl text-navy/20 dark:text-white/20">❦</p>
         <p role="alert" className="mt-4 font-semibold text-ink/80 dark:text-white/80">{t.readerError}</p>
-        <button
-          type="button"
-          onClick={() => void loadContent()}
-          className="aks-btn-primary mt-5"
-        >
+        <button type="button" onClick={() => void loadInitial()} className="aks-btn-primary mt-5">
           {t.retry}
         </button>
-        {nav}
       </div>
     );
   }
 
-  if (state.kind === "locked") {
+  if (initial.kind === "locked") {
     return (
       <div className="mx-auto max-w-xl py-14">
-        {state.mock && (
-          <p role="status" className="mb-5 rounded-2xl border border-ice/30 bg-ice-soft dark:bg-ice/15 px-4 py-2.5 text-sm font-semibold text-ice-deep dark:text-ice-bright">
-            {t.mockNotice}
-          </p>
-        )}
-        <div className="relative overflow-hidden rounded-3xl bg-white ring-1 ring-ice-deep/15 dark:bg-graphite dark:ring-white/10 p-6 text-center text-ink dark:text-white shadow-lift sm:p-10">
-          <p aria-hidden="true" className="relative mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-ice-soft dark:bg-white/10 text-3xl ring-1 ring-ice-deep/20 dark:ring-white/25">🔒</p>
-          <h1 className="relative mt-4 font-display text-3xl font-extrabold">{t.chapterLockedTitle}</h1>
-          <p className="relative mt-2 leading-relaxed text-ink/80 dark:text-white/80">{t.chapterLockedBody}</p>
-          <p className="relative mt-6 text-lg">
-            {t.unlockFor} <strong className="font-display text-2xl font-extrabold text-ice-deep dark:text-ice-bright">{state.cost} {t.coins}</strong>
-          </p>
-          <p className="relative mt-1 font-semibold text-ink/80 dark:text-white/80">
-            {t.yourBalance}: {balance ?? "–"} {t.coins}
-          </p>
-          {actionMsg && (
-            <p role="alert" className="relative mt-4 rounded-2xl bg-ice-soft dark:bg-white/10 px-4 py-2.5 text-sm font-semibold text-ice-deep dark:text-ice-bright ring-1 ring-ice-deep/20 dark:ring-white/15">
-              {actionMsg}
-            </p>
-          )}
-          <div className="relative mt-7 flex flex-col justify-center gap-3 sm:flex-row sm:flex-wrap">
-            <button
-              type="button"
-              onClick={() => void onUnlock(state.chapterId)}
-              disabled={unlocking || !state.chapterId}
-              className="aks-btn-primary w-full !px-6 sm:w-auto"
-            >
-              {unlocking ? t.unlocking : t.unlock}
-            </button>
-            <button
-              type="button"
-              onClick={() => void onCheckIn()}
-              disabled={checkingIn}
-              className="inline-flex min-h-[44px] w-full items-center justify-center rounded-full bg-ice-soft dark:bg-white/10 px-6 font-bold ring-1 ring-ice-deep/20 dark:ring-white/40 transition hover:bg-ice/25 dark:hover:bg-white/20 active:scale-[0.98] disabled:opacity-60 sm:w-auto"
-            >
-              {checkingIn ? t.submitting : t.checkIn}
-            </button>
-          </div>
-          <p className="relative mt-5 text-xs font-semibold text-ink/60 dark:text-white/60">{t.checkInHint}</p>
-        </div>
-        {nav}
+        {lockedCard(number, initial.chapterId, initial.cost, initial.mock, true)}
       </div>
     );
   }
 
-  const { content } = state;
-  // Flattened rendered paragraphs; the index is the paragraph anchor
-  // comments attach to (backend validates against the same split).
-  const paragraphs = content.chunks.flatMap((chunk) =>
-    chunk.split(/\n{2,}/).filter((p) => p.trim().length > 0),
-  );
+  const novelTitle = segments[0]?.content.novel.title ?? "";
+  const currentSummary = chapters.find((c) => c.number === currentNumber);
+  const currentSegment = segments.find((s) => s.number === currentNumber);
+
   return (
     <article className="mx-auto max-w-2xl py-10 sm:py-14">
-      {state.mock && (
-        <p role="status" className="mb-5 rounded-2xl border border-ice/30 bg-ice-soft dark:bg-ice/15 px-4 py-2.5 text-sm font-semibold text-ice-deep dark:text-ice-bright">
-          {t.mockNotice}
+      {/* Minimal header: novel, current chapter, chapter list, progress. */}
+      <header>
+        <p className="text-center text-[11px] font-extrabold uppercase tracking-[0.18em] text-ice-deep dark:text-ice-bright">
+          <Link href={`/novel/${slug}`} className="hover:underline">
+            {novelTitle}
+          </Link>
         </p>
-      )}
-      <p className="text-center text-[11px] font-extrabold uppercase tracking-[0.18em] text-ice-deep dark:text-ice-bright">
-        <Link href={`/novel/${content.novel.slug}`} className="hover:underline">
-          {content.novel.title}
-        </Link>
-      </p>
-      <h1 className="mt-3 text-center font-display text-[28px] font-extrabold leading-[1.15] tracking-tight text-navy dark:text-white text-balance sm:text-4xl">
-        {formatChapterTitle(
-          content.chapter.chapterLabel,
-          content.chapter.number,
-          content.chapter.title,
+        <div className="mt-3 flex items-center justify-center gap-3">
+          <p className="min-w-0 truncate text-sm font-bold text-ink/60 dark:text-white/60">
+            {currentSegment
+              ? formatChapterTitle(
+                  currentSegment.content.chapter.chapterLabel,
+                  currentSegment.number,
+                  currentSegment.content.chapter.title,
+                )
+              : currentSummary
+                ? formatChapterTitle(currentSummary.chapterLabel, currentSummary.number, currentSummary.title)
+                : ""}
+          </p>
+          <button
+            type="button"
+            aria-expanded={chapterListOpen}
+            onClick={() => setChapterListOpen((open) => !open)}
+            className="shrink-0 rounded-full bg-ice-soft px-3.5 py-1.5 text-xs font-extrabold text-ice-deep transition hover:bg-ice/25 dark:bg-ice/15 dark:text-ice-bright dark:hover:bg-ice/25"
+          >
+            ☰ {t.chapterList}
+          </button>
+        </div>
+        {chapterListOpen && (
+          <nav
+            aria-label={t.chapterList}
+            className="aks-dropdown mx-auto mt-4 max-h-72 max-w-md overflow-y-auto rounded-3xl border border-ice-deep/10 bg-white p-2 shadow-lift dark:border-white/10 dark:bg-graphite-surface"
+          >
+            {chapters.map((c) => (
+              <Link
+                key={c.id}
+                href={`/novel/${slug}/chapter/${c.number}`}
+                aria-current={c.number === currentNumber ? "page" : undefined}
+                className={`flex min-h-[44px] items-center justify-between gap-3 rounded-2xl px-4 py-2 text-sm font-semibold transition hover:bg-ice-soft dark:hover:bg-ice/10 ${
+                  c.number === currentNumber
+                    ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+                    : "text-ink/80 dark:text-white/80"
+                }`}
+              >
+                <span className="min-w-0 truncate">
+                  {formatChapterTitle(c.chapterLabel, c.number, c.title)}
+                </span>
+                {c.isLocked && <span aria-hidden="true" className="shrink-0">🔒</span>}
+              </Link>
+            ))}
+          </nav>
         )}
-      </h1>
-      <div
-        className="mx-auto mt-7 h-1.5 max-w-sm overflow-hidden rounded-full bg-ice-soft dark:bg-white/10"
-        role="progressbar"
-        aria-valuenow={scrollPercent}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-label={`${scrollPercent}%`}
-      >
-        <div className="h-full rounded-full bg-ice transition-all" style={{ width: `${scrollPercent}%` }} />
-      </div>
+        <div
+          className="mx-auto mt-6 h-1.5 max-w-sm overflow-hidden rounded-full bg-ice-soft dark:bg-white/10"
+          role="progressbar"
+          aria-valuenow={scrollPercent}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-label={`${scrollPercent}%`}
+        >
+          <div className="h-full rounded-full bg-ice transition-all" style={{ width: `${scrollPercent}%` }} />
+        </div>
+      </header>
 
-      {/* Paragraphs render exactly as the author wrote them — no drop
-          cap, line breaks preserved (Maulana, 2026-12-13). Hover/tap a
-          paragraph to reveal its comment icon; the badge counts that
-          paragraph's comments. */}
-      <div className="mt-10 space-y-6 font-reader text-lg leading-[1.85] text-ink/92 dark:text-white/92 sm:text-xl sm:leading-[1.9]">
-        {paragraphs.map((paragraph, index) => {
-          const count = paragraphCounts[index] ?? 0;
-          const revealed = tappedPara === index || count > 0;
+      {segments.map((segment, segmentIndex) => {
+        if (segment.collapsed) {
           return (
             <div
-              key={index}
-              data-para={index}
-              className={`group relative rounded-2xl transition-colors duration-200 ${
-                activePara?.index === index
-                  ? "bg-ice-soft/70 dark:bg-ice/10"
-                  : ""
-              }`}
+              key={segment.number}
+              ref={(el) => {
+                if (el) segmentRefs.current.set(segment.number, el);
+                else segmentRefs.current.delete(segment.number);
+              }}
+              style={{ height: segment.collapsedHeight }}
+              className="relative"
+              aria-hidden="false"
             >
-              <div
-                onClick={() =>
-                  setTappedPara((prev) => (prev === index ? null : index))
-                }
-              >
-                <FormattedParagraph text={paragraph} className="pr-10" />
+              <div className="sticky top-24 flex justify-center py-6">
+                <Link
+                  href={`/novel/${slug}/chapter/${segment.number}`}
+                  className="rounded-full bg-white/90 px-4 py-2 text-sm font-extrabold text-ice-deep shadow-lift ring-1 ring-ice-deep/15 backdrop-blur transition hover:bg-ice-soft dark:bg-graphite-surface/90 dark:text-ice-bright dark:ring-white/10"
+                >
+                  {formatChapterTitle(
+                    segment.content.chapter.chapterLabel,
+                    segment.number,
+                    segment.content.chapter.title,
+                  )}{" "}
+                  · {t.reopenChapter}
+                </Link>
               </div>
-              {!state.mock && (
+            </div>
+          );
+        }
+        const { content } = segment;
+        const paragraphs = content.chunks.flatMap((chunk) =>
+          chunk.split(/\n{2,}/).filter((p) => p.trim().length > 0),
+        );
+        return (
+          <section
+            key={segment.number}
+            ref={(el) => {
+              if (el) segmentRefs.current.set(segment.number, el);
+              else segmentRefs.current.delete(segment.number);
+            }}
+            data-chapter={segment.number}
+            aria-label={formatChapterTitle(
+              content.chapter.chapterLabel,
+              segment.number,
+              content.chapter.title,
+            )}
+          >
+            {/* Chapter divider header (mascot moment for appended ones). */}
+            <div className={segmentIndex === 0 ? "mt-8" : "mt-16"}>
+              {segmentIndex > 0 && (
+                <div aria-hidden="true" className="mb-2 flex flex-col items-center">
+                  <span className="h-10 w-px bg-ice/50" />
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={MASCOT_BOOKSHELF_DATA_URI}
+                    alt=""
+                    draggable={false}
+                    className="h-20 w-20 select-none object-contain"
+                  />
+                  <span className="font-display text-xl text-ice">❦</span>
+                </div>
+              )}
+              <h2
+                className={`text-center font-display font-extrabold leading-[1.15] tracking-tight text-navy text-balance dark:text-white ${
+                  segmentIndex === 0 ? "text-[28px] sm:text-4xl" : "text-2xl sm:text-3xl"
+                }`}
+              >
+                {formatChapterTitle(
+                  content.chapter.chapterLabel,
+                  segment.number,
+                  content.chapter.title,
+                )}
+              </h2>
+              {segment.mock && (
+                <p role="status" className="mx-auto mt-4 max-w-md rounded-2xl border border-ice/30 bg-ice-soft px-4 py-2.5 text-center text-sm font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+                  {t.mockNotice}
+                </p>
+              )}
+            </div>
+
+            <div className="mt-10 space-y-6 font-reader text-lg leading-[1.85] text-ink/92 dark:text-white/92 sm:text-xl sm:leading-[1.9]">
+              {paragraphs.map((paragraph, index) => {
+                const count = segment.paragraphCounts[index] ?? 0;
+                const paraKey = `${segment.number}:${index}`;
+                const revealed = tappedPara === paraKey || count > 0;
+                const isActive =
+                  activePara?.chapterNumber === segment.number && activePara.index === index;
+                return (
+                  <div
+                    key={index}
+                    data-para={index}
+                    className={`group relative rounded-2xl transition-colors duration-200 ${
+                      isActive ? "bg-ice-soft/70 dark:bg-ice/10" : ""
+                    }`}
+                  >
+                    <div
+                      onClick={() =>
+                        setTappedPara((prev) => (prev === paraKey ? null : paraKey))
+                      }
+                    >
+                      <FormattedParagraph text={paragraph} className="pr-10" />
+                    </div>
+                    {!segment.mock && (
+                      <button
+                        type="button"
+                        aria-label={`${t.commentOnParagraph}${count > 0 ? ` (${count} ${t.commentsCount})` : ""}`}
+                        onClick={(e) =>
+                          void openParagraphComments(
+                            segment,
+                            index,
+                            paragraph,
+                            e.currentTarget.closest<HTMLElement>("[data-para]"),
+                          )
+                        }
+                        className={`absolute right-0 top-1 flex min-h-[40px] min-w-[40px] items-center justify-center gap-1 rounded-full px-2 font-sans text-xs font-extrabold transition duration-200 hover:bg-ice-soft hover:text-ice-deep focus-visible:opacity-100 dark:hover:bg-ice/15 dark:hover:text-ice-bright ${
+                          revealed
+                            ? "text-ice-deep opacity-100 dark:text-ice-bright"
+                            : "text-ink/40 opacity-0 group-hover:opacity-100 dark:text-white/40"
+                        }`}
+                      >
+                        <CommentIcon />
+                        {count > 0 && <span>{count}</span>}
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {content.chapter.authorNote?.trim() && (
+              <aside className="mt-12 border-t border-ice-deep/15 pt-6 dark:border-white/10">
+                <p className="aks-kicker">{t.wrAuthorNote}</p>
+                <p className="mt-2 whitespace-pre-wrap font-reader text-[17px] italic leading-relaxed text-ink/85 dark:text-white/85">
+                  {content.chapter.authorNote}
+                </p>
+              </aside>
+            )}
+
+            {/* Compact chapter-end row: like + comments toggle. */}
+            <div className="mt-10 flex flex-wrap items-center justify-center gap-3">
+              <LikeButton
+                slug={content.novel.slug}
+                initialLikes={content.novel.likesCount}
+                initialLiked={content.novel.likedByMe}
+              />
+              {!segment.mock && (
                 <button
                   type="button"
-                  aria-label={`${t.commentOnParagraph}${count > 0 ? ` (${count} ${t.commentsCount})` : ""}`}
-                  onClick={(e) =>
-                    void openParagraphComments(
-                      index,
-                      paragraph,
-                      e.currentTarget.closest<HTMLElement>("[data-para]"),
+                  aria-expanded={segment.commentsOpen}
+                  onClick={() =>
+                    setSegments((prev) =>
+                      prev.map((s) =>
+                        s.number === segment.number
+                          ? { ...s, commentsOpen: !s.commentsOpen }
+                          : s,
+                      ),
                     )
                   }
-                  className={`absolute right-0 top-1 flex min-h-[40px] min-w-[40px] items-center justify-center gap-1 rounded-full px-2 font-sans text-xs font-extrabold transition duration-200 hover:bg-ice-soft hover:text-ice-deep focus-visible:opacity-100 dark:hover:bg-ice/15 dark:hover:text-ice-bright ${
-                    revealed
-                      ? "text-ice-deep opacity-100 dark:text-ice-bright"
-                      : "text-ink/40 opacity-0 group-hover:opacity-100 dark:text-white/40"
-                  }`}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-ice-soft px-5 text-sm font-extrabold text-ice-deep transition hover:bg-ice/25 dark:bg-ice/15 dark:text-ice-bright dark:hover:bg-ice/25"
                 >
-                  <CommentIcon />
-                  {count > 0 && <span>{count}</span>}
+                  <CommentIcon className="h-5 w-5" />
+                  {t.commentsTitle}
+                  {segment.comments !== null && <span>({segment.comments.length})</span>}
                 </button>
               )}
             </div>
-          );
-        })}
-      </div>
 
-      {content.chapter.authorNote?.trim() && (
-        <aside className="mt-12 border-t border-ice-deep/15 pt-6 dark:border-white/10">
-          <p className="aks-kicker">{t.wrAuthorNote}</p>
-          <p className="mt-2 whitespace-pre-wrap font-reader text-[17px] italic leading-relaxed text-ink/85 dark:text-white/85">
-            {content.chapter.authorNote}
-          </p>
-        </aside>
+            {!segment.mock && segment.commentsOpen && (
+              <section aria-label={t.commentsTitle} className="aks-card mt-6 p-6 sm:p-8">
+                <h3 className="flex items-center gap-2 font-display text-xl font-extrabold text-navy dark:text-white">
+                  <CommentIcon className="h-5 w-5 text-ice-deep dark:text-ice-bright" />
+                  {t.commentsTitle}
+                  <span className="text-sm font-bold text-ink/50 dark:text-white/50">
+                    ({segment.comments?.length ?? 0})
+                  </span>
+                </h3>
+                {commentsError && (
+                  <p role="alert" className="mt-3 rounded-2xl bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-700 dark:bg-red-500/10 dark:text-red-300">
+                    {t.commentError}
+                  </p>
+                )}
+                <div className="mt-5">
+                  {segment.comments === null ? (
+                    <div aria-hidden="true" className="space-y-3">
+                      <div className="aks-skeleton h-4 w-2/3" />
+                      <div className="aks-skeleton h-4 w-1/2" />
+                    </div>
+                  ) : segment.comments.length === 0 ? (
+                    <p className="text-sm font-semibold text-ink/55 dark:text-white/55">{t.noComments}</p>
+                  ) : (
+                    <CommentList
+                      comments={segment.comments}
+                      currentUserId={user?.id}
+                      lang={lang}
+                      deleteLabel={t.deleteComment}
+                      onDelete={(c) => void removeComment(segment, c)}
+                    />
+                  )}
+                </div>
+                {user ? (
+                  <CommentComposer
+                    placeholder={t.writeComment}
+                    submitLabel={t.postComment}
+                    submittingLabel={t.postingComment}
+                    onSubmit={(body) => submitComment(segment, body, null)}
+                  />
+                ) : (
+                  <p className="mt-4 text-sm font-semibold text-ink/60 dark:text-white/60">
+                    {t.loginToComment}{" "}
+                    <Link
+                      href={`/login?next=${encodeURIComponent(returnPath)}`}
+                      className="font-extrabold text-ice-deep hover:underline dark:text-ice-bright"
+                    >
+                      {t.loginToRead}
+                    </Link>
+                  </p>
+                )}
+              </section>
+            )}
+          </section>
+        );
+      })}
+
+      {/* Infinite-scroll sentinel + tail states. */}
+      <div ref={sentinelRef} aria-hidden="true" className="h-2" />
+      {tail.kind === "loading" && <MascotShelfTransition label={t.loadingNextChapter} />}
+      {tail.kind === "locked" && (
+        <div className="mt-10">
+          {lockedCard(tail.number, tail.chapterId, tail.cost, tail.mock, false)}
+        </div>
       )}
-
-      <div className="aks-card mt-14 p-6 text-center sm:p-8">
-        <p aria-hidden="true" className="font-display text-2xl text-ice">❦</p>
-        <p className="mt-2 text-sm font-semibold text-ink/65 dark:text-white/65">{t.finishHint}</p>
-        {rewardMsg && (
-          <p role="status" className="mt-3 font-extrabold text-ice-deep dark:text-ice-bright">{rewardMsg}</p>
-        )}
-        <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+      {tail.kind === "error" && (
+        <div className="aks-card mt-10 px-6 py-10 text-center">
+          <p role="alert" className="font-semibold text-ink/80 dark:text-white/80">{t.readerError}</p>
           <button
             type="button"
-            onClick={() => void tryComplete(true)}
-            className="aks-btn-primary !px-6"
+            onClick={() => {
+              setTail({ kind: "idle" });
+              void loadNext(tail.number);
+            }}
+            className="aks-btn-primary mt-5"
           >
-            {t.finishReading}
+            {t.retry}
           </button>
-          <LikeButton
-            slug={content.novel.slug}
-            initialLikes={content.novel.likesCount}
-            initialLiked={content.novel.likedByMe}
-          />
         </div>
-      </div>
-
-      {!state.mock && (
-        <section aria-label={t.commentsTitle} className="aks-card mt-8 p-6 sm:p-8">
-          <h2 className="flex items-center gap-2 font-display text-xl font-extrabold text-navy dark:text-white">
-            <CommentIcon className="h-5 w-5 text-ice-deep dark:text-ice-bright" />
-            {t.commentsTitle}
-            <span className="text-sm font-bold text-ink/50 dark:text-white/50">
-              ({chapterComments.length})
-            </span>
+      )}
+      {tail.kind === "end" && (
+        <section className="mt-14 text-center">
+          <MascotShelfTransition label="" small />
+          <h2 className="font-display text-2xl font-extrabold text-navy dark:text-white">
+            {t.endOfNovelTitle}
           </h2>
-          {commentsError && (
-            <p role="alert" className="mt-3 rounded-2xl bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-700 dark:bg-red-500/10 dark:text-red-300">
-              {t.commentError}
-            </p>
-          )}
-          <div className="mt-5">
-            {chapterComments.length === 0 ? (
-              <p className="text-sm font-semibold text-ink/55 dark:text-white/55">
-                {t.noComments}
-              </p>
-            ) : (
-              <CommentList
-                comments={chapterComments}
-                currentUserId={user?.id}
-                lang={lang}
-                deleteLabel={t.deleteComment}
-                onDelete={(c) => void removeComment(c)}
-              />
-            )}
-          </div>
-          {user ? (
-            <CommentComposer
-              placeholder={t.writeComment}
-              submitLabel={t.postComment}
-              submittingLabel={t.postingComment}
-              onSubmit={(body) => submitComment(body, null)}
-            />
-          ) : (
-            <p className="mt-4 text-sm font-semibold text-ink/60 dark:text-white/60">
-              {t.loginToComment}{" "}
-              <Link
-                href={`/login?next=${encodeURIComponent(returnPath)}`}
-                className="font-extrabold text-ice-deep hover:underline dark:text-ice-bright"
-              >
-                {t.loginToRead}
-              </Link>
-            </p>
+          <p className="mx-auto mt-2 max-w-md leading-relaxed text-ink/70 dark:text-white/70">
+            {t.endOfNovelBody}
+          </p>
+          <Link href="/library" className="aks-btn-primary mt-6">
+            {t.openLibrary}
+          </Link>
+          {recommendations.length > 0 && (
+            <div className="mt-12 text-left">
+              <h3 className="font-display text-xl font-extrabold text-navy dark:text-white">
+                {t.recommendedNovels}
+              </h3>
+              <ul className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
+                {recommendations.map((novel) => (
+                  <li key={novel.slug}>
+                    <Link href={`/novel/${novel.slug}`} className="group block">
+                      <span className="block overflow-hidden rounded-2xl ring-1 ring-ice-deep/10 transition group-hover:ring-ice/50 dark:ring-white/10">
+                        <NovelCover
+                          title={novel.title}
+                          author={novel.author.displayName}
+                          coverUrl={novel.coverUrl}
+                          coverTone={novel.coverTone}
+                        />
+                      </span>
+                      <span className="mt-2 line-clamp-2 block text-sm font-extrabold text-navy group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
+                        {novel.title}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
         </section>
       )}
 
-      {nav}
+      {rewardMsg && (
+        <div
+          role="status"
+          className="aks-fade-in fixed bottom-6 left-1/2 z-[72] -translate-x-1/2 rounded-full bg-navy px-5 py-2.5 text-sm font-extrabold text-white shadow-lift dark:bg-ice dark:text-navy-deeper"
+        >
+          🪙 {rewardMsg}
+        </div>
+      )}
 
       {activePara &&
         createPortal(
           <>
-            {/* Click-catcher: dim only for the mobile sheet; desktop
-                popover keeps the paragraph visible beside it. */}
             <div
               aria-hidden="true"
-              className={`fixed inset-0 z-[70] ${
-                paraIsSheet ? "bg-navy-deeper/50 backdrop-blur-sm" : ""
-              }`}
+              className={`fixed inset-0 z-[70] ${paraIsSheet ? "bg-navy-deeper/50 backdrop-blur-sm" : ""}`}
               onClick={() => setActivePara(null)}
             />
             <div
@@ -924,11 +1390,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
               style={
                 paraIsSheet || !paraPlacement
                   ? undefined
-                  : {
-                      top: paraPlacement.top,
-                      left: paraPlacement.left,
-                      width: POPOVER_WIDTH,
-                    }
+                  : { top: paraPlacement.top, left: paraPlacement.left, width: POPOVER_WIDTH }
               }
               className={
                 paraIsSheet
@@ -947,69 +1409,78 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                   }`}
                 />
               )}
-            <div className="flex items-start justify-between gap-3">
-              <h2 className="flex items-center gap-2 font-display text-lg font-extrabold text-navy dark:text-white">
-                <CommentIcon className="h-5 w-5 text-ice-deep dark:text-ice-bright" />
-                {t.paragraphComments}
-                <span className="text-sm font-bold text-ink/50 dark:text-white/50">
-                  ({paragraphCounts[activePara.index] ?? paraComments.length})
-                </span>
-              </h2>
-              <button
-                type="button"
-                aria-label={t.closeComments}
-                onClick={() => setActivePara(null)}
-                className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full text-xl font-bold text-ink/60 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/60 dark:hover:bg-white/10 dark:hover:text-ice-bright"
-              >
-                ×
-              </button>
-            </div>
-            <blockquote className="mt-4 line-clamp-3 border-l-4 border-ice bg-ice-soft/60 px-4 py-3 font-reader text-[15px] italic leading-relaxed text-ink/80 dark:bg-ice/10 dark:text-white/80">
-              {stripMarkup(activePara.text.trim())}
-            </blockquote>
-            {commentsError && (
-              <p role="alert" className="mt-3 rounded-2xl bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-700 dark:bg-red-500/10 dark:text-red-300">
-                {t.commentError}
-              </p>
-            )}
-            <div className="mt-5">
-              {paraLoading ? (
-                <div aria-hidden="true" className="space-y-3">
-                  <div className="aks-skeleton h-4 w-2/3" />
-                  <div className="aks-skeleton h-4 w-1/2" />
-                </div>
-              ) : paraComments.length === 0 ? (
-                <p className="text-sm font-semibold text-ink/55 dark:text-white/55">
-                  {t.noComments}
-                </p>
-              ) : (
-                <CommentList
-                  comments={paraComments}
-                  currentUserId={user?.id}
-                  lang={lang}
-                  deleteLabel={t.deleteComment}
-                  onDelete={(c) => void removeComment(c)}
-                />
-              )}
-            </div>
-            {user ? (
-              <CommentComposer
-                placeholder={t.writeComment}
-                submitLabel={t.postComment}
-                submittingLabel={t.postingComment}
-                onSubmit={(body) => submitComment(body, activePara.index)}
-              />
-            ) : (
-              <p className="mt-4 text-sm font-semibold text-ink/60 dark:text-white/60">
-                {t.loginToComment}{" "}
-                <Link
-                  href={`/login?next=${encodeURIComponent(returnPath)}`}
-                  className="font-extrabold text-ice-deep hover:underline dark:text-ice-bright"
+              <div className="flex items-start justify-between gap-3">
+                <h2 className="flex items-center gap-2 font-display text-lg font-extrabold text-navy dark:text-white">
+                  <CommentIcon className="h-5 w-5 text-ice-deep dark:text-ice-bright" />
+                  {t.paragraphComments}
+                  <span className="text-sm font-bold text-ink/50 dark:text-white/50">
+                    (
+                    {segments.find((s) => s.number === activePara.chapterNumber)
+                      ?.paragraphCounts[activePara.index] ?? paraComments.length}
+                    )
+                  </span>
+                </h2>
+                <button
+                  type="button"
+                  aria-label={t.closeComments}
+                  onClick={() => setActivePara(null)}
+                  className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full text-xl font-bold text-ink/60 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/60 dark:hover:bg-white/10 dark:hover:text-ice-bright"
                 >
-                  {t.loginToRead}
-                </Link>
-              </p>
-            )}
+                  ×
+                </button>
+              </div>
+              <blockquote className="mt-4 line-clamp-3 border-l-4 border-ice bg-ice-soft/60 px-4 py-3 font-reader text-[15px] italic leading-relaxed text-ink/80 dark:bg-ice/10 dark:text-white/80">
+                {stripMarkup(activePara.text.trim())}
+              </blockquote>
+              {commentsError && (
+                <p role="alert" className="mt-3 rounded-2xl bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-700 dark:bg-red-500/10 dark:text-red-300">
+                  {t.commentError}
+                </p>
+              )}
+              <div className="mt-5">
+                {paraLoading ? (
+                  <div aria-hidden="true" className="space-y-3">
+                    <div className="aks-skeleton h-4 w-2/3" />
+                    <div className="aks-skeleton h-4 w-1/2" />
+                  </div>
+                ) : paraComments.length === 0 ? (
+                  <p className="text-sm font-semibold text-ink/55 dark:text-white/55">{t.noComments}</p>
+                ) : (
+                  <CommentList
+                    comments={paraComments}
+                    currentUserId={user?.id}
+                    lang={lang}
+                    deleteLabel={t.deleteComment}
+                    onDelete={(c) => {
+                      const segment = segments.find((s) => s.number === activePara.chapterNumber);
+                      if (segment) void removeComment(segment, c);
+                    }}
+                  />
+                )}
+              </div>
+              {user ? (
+                <CommentComposer
+                  placeholder={t.writeComment}
+                  submitLabel={t.postComment}
+                  submittingLabel={t.postingComment}
+                  onSubmit={(body) => {
+                    const segment = segments.find((s) => s.number === activePara.chapterNumber);
+                    return segment
+                      ? submitComment(segment, body, activePara.index)
+                      : Promise.resolve(false);
+                  }}
+                />
+              ) : (
+                <p className="mt-4 text-sm font-semibold text-ink/60 dark:text-white/60">
+                  {t.loginToComment}{" "}
+                  <Link
+                    href={`/login?next=${encodeURIComponent(returnPath)}`}
+                    className="font-extrabold text-ice-deep hover:underline dark:text-ice-bright"
+                  >
+                    {t.loginToRead}
+                  </Link>
+                </p>
+              )}
             </div>
           </>,
           document.body,

@@ -1,0 +1,57 @@
+// Unit tests for lib/readerScroll.ts — run: node --test lib/readerScroll.test.ts
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  shouldLoadNext,
+  nextChapterNumber,
+  segmentScrollPercent,
+  currentSegmentIndex,
+  segmentsToCollapse,
+  NEXT_CHAPTER_PREFETCH_PX,
+} from "./readerScroll.ts";
+
+const base = { loading: false, hasNext: true, locked: false, failed: false };
+
+test("loads when sentinel within prefetch distance", () => {
+  assert.equal(shouldLoadNext({ ...base, distanceToSentinelPx: NEXT_CHAPTER_PREFETCH_PX }), true);
+  assert.equal(shouldLoadNext({ ...base, distanceToSentinelPx: -50 }), true);
+  assert.equal(shouldLoadNext({ ...base, distanceToSentinelPx: NEXT_CHAPTER_PREFETCH_PX + 1 }), false);
+});
+
+test("never double-loads, loads locked, or auto-retries failures", () => {
+  assert.equal(shouldLoadNext({ ...base, distanceToSentinelPx: 0, loading: true }), false);
+  assert.equal(shouldLoadNext({ ...base, distanceToSentinelPx: 0, locked: true }), false);
+  assert.equal(shouldLoadNext({ ...base, distanceToSentinelPx: 0, failed: true }), false);
+  assert.equal(shouldLoadNext({ ...base, distanceToSentinelPx: 0, hasNext: false }), false);
+});
+
+test("next chapter skips gaps, null at the end", () => {
+  assert.equal(nextChapterNumber([1, 2, 5, 9], 2), 5);
+  assert.equal(nextChapterNumber([1, 2, 5], 5), null);
+  assert.equal(nextChapterNumber([], 1), null);
+});
+
+test("segment scroll percent clamps 0..100", () => {
+  assert.equal(segmentScrollPercent(900, 1000, 800), 0);
+  assert.equal(segmentScrollPercent(-200, 1000, 800), 100);
+  assert.equal(segmentScrollPercent(300, 1000, 800), 50);
+  assert.equal(segmentScrollPercent(0, 0, 800), 100);
+});
+
+test("current segment follows the reading line", () => {
+  assert.equal(currentSegmentIndex([100, 900, 2000], 900), 0);
+  assert.equal(currentSegmentIndex([-800, 200, 1500], 900), 1);
+  assert.equal(currentSegmentIndex([-2000, -900, 100], 900), 2);
+  assert.equal(currentSegmentIndex([], 900), 0);
+});
+
+test("collapse keeps newest segments rendered", () => {
+  const segs = [1, 2, 3, 4, 5, 6, 7, 8].map((number) => ({ number }));
+  assert.deepEqual(segmentsToCollapse(segs, 6), [1, 2]);
+  assert.deepEqual(segmentsToCollapse(segs.slice(0, 6), 6), []);
+  const mixed = [
+    { number: 1, collapsed: true },
+    ...[2, 3, 4, 5, 6, 7].map((number) => ({ number })),
+  ];
+  assert.deepEqual(segmentsToCollapse(mixed, 6), []);
+});

@@ -832,7 +832,9 @@ export async function fetchChapterContent(
     chapter: {
       id: data.chapter.id,
       number: data.chapter.number,
+      chapterLabel: data.chapter.chapter_label ?? undefined,
       title: data.chapter.title,
+      authorNote: data.chapter.author_note ?? undefined,
       isLocked: Boolean(data.chapter.is_locked),
       unlockCostCoins: data.chapter.unlock_cost_coins ?? 0,
       wordCount: data.chapter.word_count ?? 0,
