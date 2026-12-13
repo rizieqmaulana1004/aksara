@@ -1152,6 +1152,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                     >
                       <FormattedParagraph
                         text={paragraph}
+                        lang={lang}
                         className="pr-10"
                         indent={shouldIndentParagraph(
                           index === 0 ? null : paragraphs[index - 1],

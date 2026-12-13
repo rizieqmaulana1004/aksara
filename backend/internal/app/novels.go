@@ -546,6 +546,11 @@ func chunkBody(body string) []string {
 		if para == "" {
 			continue
 		}
+		if isTextBoxLine(para) {
+			// Boxed template: one chunk, however long the payload.
+			chunks = append(chunks, para)
+			continue
+		}
 		chunks = append(chunks, splitLong(para, 1000)...)
 	}
 	if len(chunks) == 0 {

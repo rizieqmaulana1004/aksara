@@ -132,11 +132,19 @@ import {
 } from "@/lib/studio";
 import {
   EMPTY_BLOCK_HTML,
+  TEXT_BOX_LABELS,
   blockToHtml,
   bodyToHtml,
+  boxLineHtml,
+  chatBubbleHtml,
   inlineToHtml,
   serializeEditor,
 } from "@/lib/writeEditor";
+import {
+  serializeTextBox,
+  textBoxTemplate,
+  type TextBoxKind,
+} from "@/lib/textBoxes";
 
 interface WriteEditorClientProps {
   slug: string;
@@ -262,6 +270,12 @@ const ICON = {
   close: <path d="M6 6l12 12M18 6L6 18" />,
   list: <path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" />,
   plus: <path d="M12 5v14M5 12h14" />,
+  box: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="3" />
+      <path d="M7 10h7M7 14h10" />
+    </>
+  ),
   lock: (
     <>
       <rect x="5" y="11" width="14" height="9" rx="2" />
@@ -443,6 +457,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   const historyTimerRef = useRef<number | null>(null);
   const restoringHistoryRef = useRef(false);
   const [historyState, setHistoryState] = useState({ canUndo: false, canRedo: false });
+  const [boxMenuOpen, setBoxMenuOpen] = useState(false);
 
   const parsedNumber = Number.parseInt(numberInput, 10);
   const displayNumber = Number.isFinite(parsedNumber) && parsedNumber > 0
@@ -724,7 +739,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       structuredDoc: structuredDocRef.current,
     };
     if (editorRef.current) {
-      editorRef.current.innerHTML = bodyToHtml(body);
+      editorRef.current.innerHTML = bodyToHtml(body, lang);
     }
     historyRef.current.reset(body);
     setHistoryState({ canUndo: false, canRedo: false });
@@ -1415,7 +1430,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     setTitle(stripChapterTitlePrefix(restoreBackup.title ?? ""));
     setSettings({ ...DEFAULT_SETTINGS, ...restoreBackup.settings });
     if (editorRef.current) {
-      editorRef.current.innerHTML = bodyToHtml(restoreBackup.body);
+      editorRef.current.innerHTML = bodyToHtml(restoreBackup.body, lang);
     }
     setRestoreBackup(null);
     updateStats();
@@ -1600,6 +1615,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       const offset = caretOffsetInBlock(first);
       let convertedFirst: HTMLElement | null = null;
       for (const block of targets) {
+        if (block.classList.contains("nv-box")) continue;
         if (block.dataset.kind === "divider" && kind !== "paragraph") continue;
         const converted = convertBlock(block, kind);
         if (!convertedFirst) convertedFirst = converted;
@@ -1652,7 +1668,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         });
         if (state === null || !editorRef.current) return;
         restoringHistoryRef.current = true;
-        editorRef.current.innerHTML = bodyToHtml(state);
+        editorRef.current.innerHTML = bodyToHtml(state, lang);
         const last = editorRef.current.lastElementChild;
         if (last instanceof HTMLElement && last.dataset.kind !== "divider") {
           placeCaret(last, (last.textContent ?? "").length);
@@ -1816,6 +1832,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         dialog: t.wrGroupDialog,
         tag: t.wrGroupTag,
         insert: t.wrGroupInsert,
+        box: t.wrGroupBox,
       })[group],
     [t],
   );
@@ -2006,6 +2023,165 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     markDirty();
   }, [ensureBlock, markDirty, placeCaret]);
 
+  // Boxed text templates (chat/document/system/note): insert the
+  // card after the current block (replacing it when empty), keep a
+  // trailing paragraph to write on, focus the first editable field
+  // with its placeholder selected.
+  const insertTextBox = useCallback(
+    (kind: TextBoxKind) => {
+      setBoxMenuOpen(false);
+      const block = ensureBlock();
+      if (!block) return;
+      const holder = document.createElement("div");
+      holder.innerHTML = blockToHtml(
+        serializeTextBox(textBoxTemplate(kind, lang)),
+        lang,
+      );
+      const box = holder.firstElementChild as HTMLElement | null;
+      if (!box) return;
+      if (
+        block.dataset.kind === "paragraph" &&
+        (block.textContent ?? "").trim().length === 0
+      ) {
+        block.replaceWith(box);
+      } else {
+        block.after(box);
+      }
+      const next = box.nextElementSibling;
+      if (!(next instanceof HTMLElement) || next.dataset.kind === "divider") {
+        const p = document.createElement("p");
+        p.dataset.kind = "paragraph";
+        p.innerHTML = "<br>";
+        box.after(p);
+      }
+      const first = box.querySelector<HTMLElement>(
+        ".nv-box-name, .nv-box-title",
+      );
+      if (first) {
+        editorRef.current?.focus();
+        const range = document.createRange();
+        range.selectNodeContents(first);
+        const sel = window.getSelection();
+        sel?.removeAllRanges();
+        sel?.addRange(range);
+      }
+      markDirty();
+    },
+    [ensureBlock, lang, markDirty],
+  );
+
+  const focusBoxField = useCallback((el: HTMLElement | null) => {
+    if (!el) return;
+    editorRef.current?.focus();
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    range.collapse(false);
+    const sel = window.getSelection();
+    sel?.removeAllRanges();
+    sel?.addRange(range);
+  }, []);
+
+  // Add a bubble/line inside a box (after `afterRow`, else at the
+  // end). Chat bubbles alternate side; sender name starts empty.
+  const addBoxRow = useCallback(
+    (box: HTMLElement, afterRow?: HTMLElement | null) => {
+      const labels = TEXT_BOX_LABELS[lang];
+      const holder = document.createElement("div");
+      if (box.dataset.kind === "chat") {
+        const rows = box.querySelectorAll<HTMLElement>(".nv-chat-row");
+        const prev = afterRow ?? rows[rows.length - 1] ?? null;
+        const side = prev?.dataset.side === "right" ? "left" : "right";
+        holder.innerHTML = chatBubbleHtml(
+          { from: "", side: rows.length === 0 ? "left" : side, text: "" },
+          labels,
+        );
+      } else {
+        holder.innerHTML = boxLineHtml("", labels);
+      }
+      const row = holder.firstElementChild as HTMLElement | null;
+      if (!row) return;
+      const addButton = box.querySelector("[data-box-action='add']");
+      if (afterRow) afterRow.after(row);
+      else if (addButton) addButton.before(row);
+      else box.appendChild(row);
+      focusBoxField(
+        row.querySelector<HTMLElement>(".nv-box-name, .nv-box-line"),
+      );
+      markDirty();
+    },
+    [focusBoxField, lang, markDirty],
+  );
+
+  // Clicks on the in-box action buttons (add / switch side / remove).
+  const handleBoxAction = useCallback(
+    (button: HTMLElement): boolean => {
+      const box = button.closest<HTMLElement>(".nv-box");
+      if (!box) return false;
+      const action = button.dataset.boxAction;
+      if (action === "add") {
+        addBoxRow(box);
+        return true;
+      }
+      const row = button.closest<HTMLElement>(".nv-chat-row, .nv-box-line-row");
+      if (action === "side" && row) {
+        row.dataset.side = row.dataset.side === "right" ? "left" : "right";
+        markDirty();
+        return true;
+      }
+      if (action === "remove-row" && row) {
+        const rows = box.querySelectorAll(".nv-chat-row, .nv-box-line-row");
+        if (rows.length <= 1) {
+          // Last row: clear it instead of leaving a broken box.
+          row
+            .querySelectorAll<HTMLElement>(".nv-box-name, .nv-chat-bubble, .nv-box-line")
+            .forEach((field) => {
+              field.innerHTML = "<br>";
+            });
+        } else {
+          const prev = row.previousElementSibling;
+          row.remove();
+          if (prev instanceof HTMLElement) {
+            focusBoxField(
+              prev.querySelector<HTMLElement>(".nv-chat-bubble, .nv-box-line"),
+            );
+          }
+        }
+        markDirty();
+        return true;
+      }
+      return false;
+    },
+    [addBoxRow, focusBoxField, markDirty],
+  );
+
+  // Enter inside a box: title/name → first body field; bubble/line →
+  // new bubble/line below. Returns true when handled.
+  const handleBoxEnter = useCallback((): boolean => {
+    const block = currentBlock();
+    if (!block || !block.classList.contains("nv-box")) return false;
+    const sel = window.getSelection();
+    const anchor =
+      sel?.anchorNode instanceof HTMLElement
+        ? sel.anchorNode
+        : sel?.anchorNode?.parentElement;
+    if (!anchor) return false;
+    if (anchor.closest(".nv-box-title")) {
+      focusBoxField(block.querySelector<HTMLElement>(".nv-box-line"));
+      return true;
+    }
+    if (anchor.closest(".nv-box-name")) {
+      const row = anchor.closest<HTMLElement>(".nv-chat-row");
+      focusBoxField(row?.querySelector<HTMLElement>(".nv-chat-bubble") ?? null);
+      return true;
+    }
+    const row = anchor.closest<HTMLElement>(".nv-chat-row, .nv-box-line-row");
+    if (row) {
+      addBoxRow(block, row);
+      return true;
+    }
+    return false;
+  }, [addBoxRow, currentBlock, focusBoxField]);
+
   const executeCommand = useCallback(
     (command: SymbolCommand) => {
       if (!menu) return;
@@ -2077,6 +2253,18 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         case "dialogue":
           insertDialogueTemplate();
           break;
+        case "boxChat":
+          insertTextBox("chat");
+          break;
+        case "boxDocument":
+          insertTextBox("document");
+          break;
+        case "boxSystem":
+          insertTextBox("system");
+          break;
+        case "boxNote":
+          insertTextBox("note");
+          break;
         case "character":
           openBibleForm({ kind: "character" });
           break;
@@ -2146,6 +2334,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       goToChapter,
       insertDialogueTemplate,
       insertDivider,
+      insertTextBox,
       insertOrnament,
       insertTextAtCaret,
       markDirty,
@@ -2627,6 +2816,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         return;
       }
       if (native.inputType === "insertParagraph") {
+        if (handleBoxEnter()) {
+          e.preventDefault();
+          return;
+        }
         const block = currentBlock();
         if (!block) return;
         const blockText = (block.textContent ?? "").trim();
@@ -2653,7 +2846,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         }
       }
     },
-    [caretOffsetInBlock, currentBlock, handleAutoPair, insertDivider, markDirty, placeCaret],
+    [caretOffsetInBlock, currentBlock, handleAutoPair, handleBoxEnter, insertDivider, markDirty, placeCaret],
   );
 
   const setTypewriterPause = useCallback((event: TypewriterPauseEvent) => {
@@ -2941,6 +3134,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         }
       }
       if (e.key === "Enter" && !e.shiftKey) {
+        if (handleBoxEnter()) {
+          e.preventDefault();
+          return;
+        }
         if (blockText === "***") {
           e.preventDefault();
           block.innerHTML = "<br>";
@@ -2970,6 +3167,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       duplicateBlock,
       exec,
       executeCommand,
+      handleBoxEnter,
       menuCommands,
       insertDivider,
       markDirty,
@@ -3019,12 +3217,32 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       const block = currentBlock();
       // First line goes in at the caret (markup parsed, HTML escaped);
       // remaining lines become new blocks after the current one.
+      if (lines[0].startsWith("::") && block) {
+        const holder = document.createElement("div");
+        holder.innerHTML = blockToHtml(lines[0], lang);
+        const el = holder.firstElementChild as HTMLElement;
+        if (el.classList.contains("nv-box")) {
+          if ((block.textContent ?? "").trim().length === 0) block.replaceWith(el);
+          else block.after(el);
+          let anchor: HTMLElement = el;
+          for (const line of lines.slice(1)) {
+            const h = document.createElement("div");
+            h.innerHTML = blockToHtml(line, lang);
+            const next = h.firstElementChild as HTMLElement;
+            anchor.after(next);
+            anchor = next;
+          }
+          placeCaret(anchor, (anchor.textContent ?? "").length);
+          markDirty();
+          return;
+        }
+      }
       document.execCommand("insertHTML", false, inlineToHtml(lines[0].replace(/^(##?|>|::center::)\s+/, "")));
       if (lines.length > 1 && block) {
         let anchor: HTMLElement = block;
         for (const line of lines.slice(1)) {
           const holder = document.createElement("div");
-          holder.innerHTML = blockToHtml(line);
+          holder.innerHTML = blockToHtml(line, lang);
           const el = holder.firstElementChild as HTMLElement;
           anchor.after(el);
           anchor = el;
@@ -3033,7 +3251,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       }
       markDirty();
     },
-    [currentBlock, markDirty, placeCaret],
+    [currentBlock, lang, markDirty, placeCaret],
   );
 
   // Selection tracking: rail active states + saved range for inserts.
@@ -3485,6 +3703,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             {railButton(t.wrDivider, <span aria-hidden="true">❦</span>, insertDivider)}
             {railDivider}
             {railButton(`${t.wrDialogButton} (, di awal)`, <span aria-hidden="true" className="font-reader text-lg font-extrabold">❝</span>, openDialogueHelper, dialogueMenu !== null)}
+            {railButton(t.wrBox, <RailIcon path={ICON.box} />, () => setBoxMenuOpen((open) => !open), boxMenuOpen)}
             {railDivider}
             {railButton(`${t.wrUndo} (/urungkan)`, <RailIcon path={ICON.undo} />, () => exec("undo"), historyState.canUndo)}
             {railButton(`${t.wrRedo} (/ulangi)`, <RailIcon path={ICON.redo} />, () => exec("redo"), historyState.canRedo)}
@@ -3537,6 +3756,16 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             ))}
             <button
               type="button"
+              aria-label={t.wrBox}
+              aria-pressed={boxMenuOpen}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => setBoxMenuOpen((open) => !open)}
+              className={`flex min-h-[48px] w-11 items-center justify-center rounded-xl transition active:scale-95 ${boxMenuOpen ? "bg-ice-soft text-ice-deep dark:bg-ice/20 dark:text-ice-bright" : "text-ink/75 dark:text-white/75"}`}
+            >
+              <RailIcon path={ICON.box} />
+            </button>
+            <button
+              type="button"
               aria-label={t.wrBold}
               aria-pressed={marks.bold}
               onMouseDown={(e) => e.preventDefault()}
@@ -3585,6 +3814,39 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               </button>
             )}
           </nav>
+        )}
+
+        {/* Boxed-template picker (rail desktop / bottom bar phone) */}
+        {boxMenuOpen && !focusMode && (
+          <div
+            role="menu"
+            aria-label={t.wrBox}
+            className="aks-fade-in fixed bottom-24 left-2 right-2 z-40 rounded-3xl border border-ice-deep/15 bg-white p-2 shadow-xl dark:border-white/10 dark:bg-graphite-surface sm:bottom-6 sm:left-16 sm:right-auto sm:w-80"
+          >
+            <p className="px-3 pb-1 pt-2 text-xs font-extrabold uppercase tracking-[0.16em] text-ice-deep dark:text-ice-bright">
+              {t.wrBox}
+            </p>
+            {(
+              [
+                { kind: "chat" as const, label: t.wrBoxChat, desc: t.wrBoxChatDesc },
+                { kind: "document" as const, label: t.wrBoxDocument, desc: t.wrBoxDocumentDesc },
+                { kind: "system" as const, label: t.wrBoxSystem, desc: t.wrBoxSystemDesc },
+                { kind: "note" as const, label: t.wrBoxNote, desc: t.wrBoxNoteDesc },
+              ]
+            ).map((item) => (
+              <button
+                key={item.kind}
+                type="button"
+                role="menuitem"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => insertTextBox(item.kind)}
+                className="flex min-h-[48px] w-full flex-col items-start justify-center rounded-2xl px-3 py-2 text-left transition hover:bg-ice-soft active:scale-[0.99] dark:hover:bg-ice/10"
+              >
+                <span className="text-sm font-extrabold text-ink dark:text-white">{item.label}</span>
+                <span className="text-xs font-semibold text-ink/60 dark:text-white/60">{item.desc}</span>
+              </button>
+            ))}
+          </div>
         )}
 
         {/* Writing column */}
@@ -3851,7 +4113,15 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               onKeyDown={onEditorKeyDown}
               onKeyUp={onEditorKeyUp}
               onPaste={onEditorPaste}
+              onMouseDown={(e) => {
+                // Keep the caret where it is when tapping box buttons.
+                if ((e.target as HTMLElement).closest("[data-box-action]")) {
+                  e.preventDefault();
+                }
+              }}
               onClick={(e) => {
+                const boxButton = (e.target as HTMLElement).closest<HTMLElement>("[data-box-action]");
+                if (boxButton && handleBoxAction(boxButton)) return;
                 const token = (e.target as HTMLElement).closest<HTMLElement>(".nv-bible-token");
                 if (token) openTokenPopover(token);
                 // Clicking into earlier text pauses centering for
@@ -4882,6 +5152,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   <FormattedBlock
                     key={i}
                     line={line}
+                    lang={lang}
                     indent={shouldIndentParagraph(i === 0 ? null : lines[i - 1])}
                   />
                 ));

@@ -26,6 +26,12 @@ func TestSanitizeChapterBody(t *testing.T) {
 			"## Judul\n\n**tebal** *miring* > kutip\n\n***\n\n[[bible:123e4567-e89b-12d3-a456-426614174000|Nirmala]] pergi."},
 		// Comparisons and hearts are prose, not tags.
 		{`a < b dan c > d, <3`, `a < b dan c > d, <3`},
+		// Boxed text templates survive; raw HTML inside the payload
+		// is stripped like prose.
+		{`::chat:: {"b":[{"f":"Raka","s":"l","t":"Halo"}]}`,
+			`::chat:: {"b":[{"f":"Raka","s":"l","t":"Halo"}]}`},
+		{`::dokumen:: {"t":"Kontrak","l":["<b>Pasal</b> 1"]}`,
+			`::dokumen:: {"t":"Kontrak","l":["Pasal 1"]}`},
 		// Scriptable markdown link targets are neutralized.
 		{`[klik](javascript:alert(1))`, `[klik](#alert(1))`},
 		{`[klik](https://example.com)`, `[klik](https://example.com)`},
@@ -67,6 +73,9 @@ func TestCountChapterWords(t *testing.T) {
 		{"**tebal** dan *miring*", 3},
 		{"[[bible:123e4567-e89b-12d3-a456-426614174000|Nirmala]] pergi", 2},
 		{"[[bible:123e4567-e89b-12d3-a456-426614174000]] pergi", 1},
+		// Boxed templates count inner text, not JSON keys/punctuation.
+		{`::chat:: {"b":[{"f":"Raka","s":"l","t":"Halo dunia"},{"f":"Sinta","s":"r","t":"Hai"}]}`, 5},
+		{`::sistem:: {"t":"Level Naik","l":["Kamu sekarang level lima"]}`, 6},
 		{"", 0},
 	}
 	for _, c := range cases {

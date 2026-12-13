@@ -36,6 +36,14 @@ func TestChunkBody(t *testing.T) {
 			t.Fatalf("chunk too long: %d runes", len([]rune(c)))
 		}
 	}
+	// A boxed template is one chunk however long its payload is, so
+	// paragraph-comment indexes stay stable.
+	box := `::chat:: {"b":[{"f":"Raka","s":"l","t":"` +
+		strings.Repeat("pesan panjang ", 200) + `"}]}`
+	chunks = chunkBody("Pembuka.\n" + box + "\nPenutup.")
+	if len(chunks) != 3 || chunks[1] != box {
+		t.Fatalf("box chunks = %d, want 3 with the box intact", len(chunks))
+	}
 }
 
 func TestSlugify(t *testing.T) {

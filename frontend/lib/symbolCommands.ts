@@ -34,7 +34,8 @@ export type SymbolCommandGroup =
   | "app"
   | "dialog"
   | "tag"
-  | "insert";
+  | "insert"
+  | "box";
 
 export interface SymbolCommand {
   id: string;
@@ -130,6 +131,10 @@ export const SLASH_COMMANDS: readonly SymbolCommand[] = [
   { id: "quote", aliases: ["kutipan", "quote"], labelKey: "wrQuote", group: "format" },
   { id: "divider", aliases: ["pemisah", "divider"], labelKey: "wrDivider", group: "format", descKey: "wrDividerDesc" },
   { id: "dialogue", aliases: ["dialog", "dialogue"], labelKey: "wrInsertDialogue", group: "dialog", descKey: "wrDialogueTemplateDesc" },
+  { id: "boxChat", aliases: ["chat", "pesan", "message"], labelKey: "wrBoxChat", group: "box", descKey: "wrBoxChatDesc" },
+  { id: "boxDocument", aliases: ["dokumen", "surat", "kontrak", "document", "letter", "contract"], labelKey: "wrBoxDocument", group: "box", descKey: "wrBoxDocumentDesc" },
+  { id: "boxSystem", aliases: ["sistem", "notifikasi", "system", "notification"], labelKey: "wrBoxSystem", group: "box", descKey: "wrBoxSystemDesc" },
+  { id: "boxNote", aliases: ["catatan", "diari", "note", "diary"], labelKey: "wrBoxNote", group: "box", descKey: "wrBoxNoteDesc" },
   { id: "save", aliases: ["simpan", "save"], labelKey: "wrSaveNow", group: "chapter" },
   { id: "publish", aliases: ["terbit", "publish"], labelKey: "wrPublish", group: "chapter" },
   { id: "preview", aliases: ["pratinjau", "preview"], labelKey: "wrPreview", group: "chapter" },

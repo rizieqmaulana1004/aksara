@@ -6,8 +6,12 @@
 //
 // Editor DOM shape: the contentEditable root holds one block element per
 // paragraph — <p data-kind="paragraph">, <h2 data-kind="heading">,
-// <blockquote data-kind="quote">, and
-// <div data-kind="divider" contenteditable="false">❦</div>. Inline:
+// <blockquote data-kind="quote">,
+// <div data-kind="divider" contenteditable="false">❦</div>, and boxed
+// templates <div data-kind="chat|document|system|note" class="nv-box">
+// with editable name/title/line spans plus contenteditable="false"
+// action buttons (add row, switch side, remove row) that the
+// serializer ignores. Inline:
 // <strong>/<em>/<u> and bible token spans
 // <span class="nv-bible-token" contenteditable="false"
 //       data-bible-id="…" data-bible-name="…">Name</span>.
@@ -22,6 +26,12 @@ import {
   type BlockKind,
   type InlineNode,
 } from "./formatChapter";
+import {
+  serializeTextBox,
+  type ChatBubble,
+  type TextBox,
+  type TextBoxKind,
+} from "./textBoxes";
 
 export function escapeHtml(text: string): string {
   return text
@@ -66,10 +76,88 @@ export function inlineToHtml(text: string): string {
   return inlineNodesToHtml(parseInline(text));
 }
 
+
+// ---------------------------------------------------------------------------
+// Boxed text templates (lib/textBoxes.ts) — editor DOM
+// ---------------------------------------------------------------------------
+
+export interface TextBoxLabels {
+  addBubble: string;
+  addLine: string;
+  toggleSide: string;
+  removeRow: string;
+  senderPlaceholder: string;
+}
+
+export const TEXT_BOX_LABELS: Record<"id" | "en", TextBoxLabels> = {
+  id: {
+    addBubble: "+ Pesan",
+    addLine: "+ Baris",
+    toggleSide: "Pindah sisi kiri/kanan",
+    removeRow: "Hapus baris ini",
+    senderPlaceholder: "Nama pengirim",
+  },
+  en: {
+    addBubble: "+ Message",
+    addLine: "+ Line",
+    toggleSide: "Switch left/right side",
+    removeRow: "Remove this row",
+    senderPlaceholder: "Sender name",
+  },
+};
+
+function boxActionButton(action: string, label: string, glyph: string): string {
+  return (
+    `<button type="button" class="nv-box-btn" contenteditable="false" ` +
+    `data-box-action="${action}" title="${escapeHtml(label)}" ` +
+    `aria-label="${escapeHtml(label)}">${escapeHtml(glyph)}</button>`
+  );
+}
+
+/** One chat bubble row (also used by the editor's add-bubble action). */
+export function chatBubbleHtml(bubble: ChatBubble, labels: TextBoxLabels): string {
+  return (
+    `<div class="nv-chat-row" data-side="${bubble.side}">` +
+    `<span class="nv-box-name" data-placeholder="${escapeHtml(labels.senderPlaceholder)}">${inlineToHtml(bubble.from)}</span>` +
+    `<span class="nv-chat-bubble">${inlineToHtml(bubble.text) || "<br>"}</span>` +
+    boxActionButton("side", labels.toggleSide, "⇄") +
+    boxActionButton("remove-row", labels.removeRow, "×") +
+    `</div>`
+  );
+}
+
+/** One document/system/note body line. */
+export function boxLineHtml(text: string, labels: TextBoxLabels): string {
+  return (
+    `<div class="nv-box-line-row">` +
+    `<span class="nv-box-line">${inlineToHtml(text) || "<br>"}</span>` +
+    boxActionButton("remove-row", labels.removeRow, "×") +
+    `</div>`
+  );
+}
+
+/** Boxed template → editable editor block HTML. */
+export function textBoxToHtml(box: TextBox, labels: TextBoxLabels): string {
+  if (box.kind === "chat") {
+    const rows = box.bubbles.map((bubble) => chatBubbleHtml(bubble, labels)).join("");
+    return (
+      `<div data-kind="chat" class="nv-box nv-box-chat">${rows}` +
+      `<button type="button" class="nv-box-add" contenteditable="false" data-box-action="add">${escapeHtml(labels.addBubble)}</button></div>`
+    );
+  }
+  const lines = box.lines.map((line) => boxLineHtml(line, labels)).join("");
+  return (
+    `<div data-kind="${box.kind}" class="nv-box nv-box-${box.kind}">` +
+    `<div class="nv-box-title">${inlineToHtml(box.title) || "<br>"}</div>${lines}` +
+    `<button type="button" class="nv-box-add" contenteditable="false" data-box-action="add">${escapeHtml(labels.addLine)}</button></div>`
+  );
+}
+
 export const EMPTY_BLOCK_HTML = '<p data-kind="paragraph"><br></p>';
 
-export function blockToHtml(line: string): string {
+export function blockToHtml(line: string, lang: "id" | "en" = "id"): string {
   const block = parseBlock(line);
+  if (block.box) return textBoxToHtml(block.box, TEXT_BOX_LABELS[lang]);
   if (block.kind === "divider") {
     return '<div data-kind="divider" contenteditable="false" class="nv-divider" aria-hidden="true">❦</div>';
   }
@@ -91,10 +179,10 @@ export function blockToHtml(line: string): string {
  * ignores them too, so paragraph indexes are unchanged). An empty body
  * yields one empty paragraph block to type into.
  */
-export function bodyToHtml(body: string): string {
+export function bodyToHtml(body: string, lang: "id" | "en" = "id"): string {
   const lines = body.split("\n").filter((line) => line.trim().length > 0);
   if (lines.length === 0) return EMPTY_BLOCK_HTML;
-  return lines.map(blockToHtml).join("");
+  return lines.map((line) => blockToHtml(line, lang)).join("");
 }
 
 // ---------------------------------------------------------------------------
@@ -226,7 +314,11 @@ function blockKindOf(node: DomNodeLike): BlockKind {
     declared === "heading" ||
     declared === "quote" ||
     declared === "divider" ||
-    declared === "paragraph"
+    declared === "paragraph" ||
+    declared === "chat" ||
+    declared === "document" ||
+    declared === "system" ||
+    declared === "note"
   ) {
     return declared;
   }
@@ -237,6 +329,62 @@ function blockKindOf(node: DomNodeLike): BlockKind {
   // Pasted alignment styles are standardized away (novel typesetting).
   if (className.includes("nv-divider")) return "divider";
   return "paragraph";
+}
+
+
+const BOX_KINDS: readonly string[] = ["chat", "document", "system", "note"];
+
+function hasClass(node: DomNodeLike, className: string): boolean {
+  return (node.getAttribute?.("class") ?? "").split(/\s+/).includes(className);
+}
+
+function findByClass(node: DomNodeLike, className: string): DomNodeLike | null {
+  const children = node.childNodes ?? [];
+  for (let i = 0; i < children.length; i++) {
+    const child = children[i];
+    if (child.nodeType === 1 && hasClass(child, className)) return child;
+  }
+  return null;
+}
+
+function inlineOf(node: DomNodeLike | null): string {
+  return node ? serializeBlockInline(node) : "";
+}
+
+/** Editor box block → its one stored line ("" when completely empty). */
+function serializeBoxBlock(block: DomNodeLike, kind: TextBoxKind): string {
+  const children = block.childNodes ?? [];
+  if (kind === "chat") {
+    const bubbles: ChatBubble[] = [];
+    for (let i = 0; i < children.length; i++) {
+      const row = children[i];
+      if (row.nodeType !== 1 || !hasClass(row, "nv-chat-row")) continue;
+      const from = inlineOf(findByClass(row, "nv-box-name"));
+      const text = inlineOf(findByClass(row, "nv-chat-bubble"));
+      if (!from && !text) continue;
+      const side =
+        row.dataset?.side ?? row.getAttribute?.("data-side") ?? "left";
+      bubbles.push({ from, side: side === "right" ? "right" : "left", text });
+    }
+    if (bubbles.length === 0) return "";
+    return serializeTextBox({ kind, bubbles });
+  }
+  let title = "";
+  const lines: string[] = [];
+  for (let i = 0; i < children.length; i++) {
+    const child = children[i];
+    if (child.nodeType !== 1) continue;
+    if (hasClass(child, "nv-box-title")) title = inlineOf(child);
+    else if (hasClass(child, "nv-box-line-row")) {
+      const line = inlineOf(findByClass(child, "nv-box-line"));
+      if (line) lines.push(line);
+    } else if (hasClass(child, "nv-box-line")) {
+      const line = inlineOf(child);
+      if (line) lines.push(line);
+    }
+  }
+  if (!title && lines.length === 0) return "";
+  return serializeTextBox({ kind, title, lines });
 }
 
 /**
@@ -262,6 +410,11 @@ export function serializeEditor(root: {
     const kind = blockKindOf(node);
     if (kind === "divider") {
       lines.push("***");
+      continue;
+    }
+    if ((BOX_KINDS as readonly string[]).includes(kind)) {
+      const line = serializeBoxBlock(node, kind as TextBoxKind);
+      if (line) lines.push(line);
       continue;
     }
     const inline = serializeBlockInline(node);

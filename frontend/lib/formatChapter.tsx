@@ -14,6 +14,9 @@
 //   "::center:: "  legacy centered paragraph — alignment options were
 //                  removed (Maulana, 2026-12-13); renders standardized
 //                  as a normal novel paragraph, prefix stripped.
+//   "::chat:: {…}" boxed text templates (chat bubbles, document,
+//                  system notification, note) — one line per box,
+//                  format in lib/textBoxes.ts.
 //   (none)         normal paragraph
 //
 // Inline markup:
@@ -28,6 +31,13 @@
 // chapters (no markup) render unchanged.
 
 import type { ReactNode } from "react";
+import {
+  isTextBoxLine,
+  parseTextBoxLine,
+  textBoxPlainText,
+  type TextBox,
+  type TextBoxKind,
+} from "./textBoxes";
 
 // ---------------------------------------------------------------------------
 // Chapter naming (Maulana, 2026-12-13): the author picks a free label
@@ -80,12 +90,20 @@ export function formatChapterTitle(
   return part ? `${head} - ${part}` : head;
 }
 
-export type BlockKind = "paragraph" | "heading" | "quote" | "divider" | "center";
+export type BlockKind =
+  | "paragraph"
+  | "heading"
+  | "quote"
+  | "divider"
+  | "center"
+  | TextBoxKind;
 
 export interface ParsedBlock {
   kind: BlockKind;
   /** Line content with the block prefix removed ("" for a divider). */
   text: string;
+  /** Parsed payload when kind is a text-box kind. */
+  box?: TextBox;
 }
 
 export const CENTER_PREFIX = "::center:: ";
@@ -98,6 +116,8 @@ export const MAX_PARAGRAPH_CHARS = 1000;
 
 export function parseBlock(line: string): ParsedBlock {
   const trimmed = line.trim();
+  const box = parseTextBoxLine(trimmed);
+  if (box) return { kind: box.kind, text: textBoxPlainText(box), box };
   if (trimmed === DIVIDER_LINE) return { kind: "divider", text: "" };
   if (trimmed.startsWith("::center::")) {
     // Legacy alignment standardized away: plain novel paragraph.
@@ -205,6 +225,10 @@ export function inlinePlainText(text: string): string {
 export function stripMarkup(line: string): string {
   const block = parseBlock(line);
   if (block.kind === "divider") return "";
+  if (block.box) {
+    // Box text keeps inline markup per bubble/line; strip it all.
+    return inlinePlainText(block.text);
+  }
   return inlinePlainText(block.text);
 }
 
@@ -218,9 +242,13 @@ export function countWords(body: string): number {
   return count;
 }
 
-/** Longest stored line length — >MAX_PARAGRAPH_CHARS splits server-side. */
+/** Longest stored line length — >MAX_PARAGRAPH_CHARS splits server-side.
+ *  Text-box lines are exempt: a box is one chunk however long it is. */
 export function longestLineLength(body: string): number {
-  return body.split("\n").reduce((max, line) => Math.max(max, line.trim().length), 0);
+  return body
+    .split("\n")
+    .filter((line) => !isTextBoxLine(line))
+    .reduce((max, line) => Math.max(max, line.trim().length), 0);
 }
 
 /**
@@ -236,6 +264,11 @@ export function splitLongParagraphs(body: string, max = MAX_PARAGRAPH_CHARS): st
   for (const rawLine of body.split("\n")) {
     let line = rawLine.trim();
     if (!line) continue;
+    // A text box is one paragraph chunk; never split its payload.
+    if (isTextBoxLine(line)) {
+      out.push(line);
+      continue;
+    }
     while (line.length > max) {
       const window = line.slice(0, max);
       let cut = -1;
@@ -315,16 +348,141 @@ export function shouldIndentParagraph(previousLine: string | null): boolean {
   return prev === "paragraph";
 }
 
+
+const BOX_LABELS: Record<TextBoxKind, { id: string; en: string }> = {
+  chat: { id: "Chat", en: "Chat" },
+  document: { id: "Dokumen", en: "Document" },
+  system: { id: "Notifikasi Sistem", en: "System Notification" },
+  note: { id: "Catatan", en: "Note" },
+};
+
+/**
+ * Boxed text template card (chat / document / system / note) —
+ * shared by the reader and the editor preview. Flat ice blue,
+ * light = white + ice blue, dark = graphite + ice blue.
+ */
+export function TextBoxCard({
+  box,
+  lang = "id",
+  className = "",
+}: {
+  box: TextBox;
+  lang?: "id" | "en";
+  className?: string;
+}) {
+  if (box.kind === "chat") {
+    return (
+      <div
+        role="group"
+        aria-label={BOX_LABELS.chat[lang]}
+        className={`rounded-3xl border border-ice-deep/15 bg-ice-soft/50 px-4 py-4 font-sans dark:border-white/10 dark:bg-white/5 sm:px-5 ${className}`}
+      >
+        <div className="flex flex-col gap-3">
+          {box.bubbles.map((bubble, i) => {
+            const right = bubble.side === "right";
+            return (
+              <div
+                key={i}
+                className={`flex max-w-[85%] flex-col ${right ? "self-end items-end" : "self-start items-start"}`}
+              >
+                {bubble.from.trim() && (
+                  <span className="mb-1 px-1 text-xs font-extrabold text-ice-deep dark:text-ice-bright">
+                    {renderInline(bubble.from, `cf${i}`)}
+                  </span>
+                )}
+                <span
+                  className={`whitespace-pre-wrap rounded-2xl px-3.5 py-2 text-[15px] leading-relaxed sm:text-base ${
+                    right
+                      ? "rounded-br-md bg-ice text-navy-deeper"
+                      : "rounded-bl-md border border-ice-deep/10 bg-white text-ink dark:border-white/10 dark:bg-graphite-surface dark:text-white"
+                  }`}
+                >
+                  {renderInline(bubble.text, `ct${i}`)}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+  const title = box.title.trim() || BOX_LABELS[box.kind][lang];
+  if (box.kind === "system") {
+    return (
+      <div
+        role="group"
+        aria-label={BOX_LABELS.system[lang]}
+        className={`rounded-2xl border-2 border-ice bg-ice-soft/60 px-5 py-4 text-center font-sans shadow-[0_0_0_4px_rgba(56,189,248,0.12)] dark:bg-ice/10 ${className}`}
+      >
+        <p className="text-xs font-extrabold uppercase tracking-[0.22em] text-ice-deep dark:text-ice-bright">
+          {renderInline(title, "st")}
+        </p>
+        <div className="mt-2 space-y-1.5">
+          {box.lines.map((line, i) => (
+            <p key={i} className="whitespace-pre-wrap text-[15px] font-semibold leading-relaxed text-ink dark:text-white sm:text-base">
+              {renderInline(line, `sl${i}`)}
+            </p>
+          ))}
+        </div>
+      </div>
+    );
+  }
+  if (box.kind === "note") {
+    return (
+      <div
+        role="group"
+        aria-label={BOX_LABELS.note[lang]}
+        className={`rounded-2xl border border-dashed border-ice-deep/30 bg-ice-soft/40 px-5 py-4 dark:border-ice/40 dark:bg-ice/5 ${className}`}
+      >
+        <p className="font-sans text-xs font-extrabold uppercase tracking-[0.18em] text-ice-deep dark:text-ice-bright">
+          {renderInline(title, "nt")}
+        </p>
+        <div className="mt-2 space-y-2">
+          {box.lines.map((line, i) => (
+            <p key={i} className="whitespace-pre-wrap italic leading-relaxed">
+              {renderInline(line, `nl${i}`)}
+            </p>
+          ))}
+        </div>
+      </div>
+    );
+  }
+  // document / letter / contract — formal card.
+  return (
+    <div
+      role="group"
+      aria-label={BOX_LABELS.document[lang]}
+      className={`rounded-xl border border-ice-deep/25 bg-white px-5 py-5 shadow-sm dark:border-white/15 dark:bg-graphite-surface sm:px-7 ${className}`}
+    >
+      <p className="border-b border-ice-deep/15 pb-3 text-center font-display text-base font-extrabold uppercase tracking-[0.14em] text-navy dark:border-white/10 dark:text-white sm:text-lg">
+        {renderInline(title, "dt")}
+      </p>
+      <div className="mt-3 space-y-2.5">
+        {box.lines.map((line, i) => (
+          <p key={i} className="whitespace-pre-wrap text-justify leading-relaxed [hyphens:auto]">
+            {renderInline(line, `dl${i}`)}
+          </p>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function FormattedBlock({
   line,
   className = "",
   indent = false,
+  lang = "id",
 }: {
   line: string;
   className?: string;
   indent?: boolean;
+  lang?: "id" | "en";
 }) {
   const block = parseBlock(line);
+  if (block.box) {
+    return <TextBoxCard box={block.box} lang={lang} className={className} />;
+  }
   switch (block.kind) {
     case "divider":
       return (
@@ -373,21 +531,23 @@ export function FormattedParagraph({
   text,
   className = "",
   indent = false,
+  lang = "id",
 }: {
   text: string;
   className?: string;
   indent?: boolean;
+  lang?: "id" | "en";
 }) {
   const lines = text.split("\n").filter((line) => line.trim().length > 0);
   if (lines.length <= 1) {
-    return <FormattedBlock line={lines[0] ?? ""} className={className} indent={indent} />;
+    return <FormattedBlock line={lines[0] ?? ""} className={className} indent={indent} lang={lang} />;
   }
   const hasBlockLine = lines.some((line) => parseBlock(line).kind !== "paragraph");
   if (hasBlockLine) {
     return (
       <div className={`space-y-4 ${className}`}>
         {lines.map((line, i) => (
-          <FormattedBlock key={i} line={line} />
+          <FormattedBlock key={i} line={line} lang={lang} />
         ))}
       </div>
     );

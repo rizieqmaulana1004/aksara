@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"regexp"
 	"strings"
 	"unicode/utf8"
@@ -11,8 +12,10 @@ import (
 // write (createChapter, editChapter, deliverChapter) so stored content
 // can never carry script/iframe/event-handler payloads into any future
 // renderer. Markdown (**bold**, *italic*, ## headings, > quotes, ***
-// scene breaks) and bible tokens ([[bible:<uuid>|Name]]) are untouched:
-// none of them look like an HTML tag.
+// scene breaks), bible tokens ([[bible:<uuid>|Name]]), and boxed text
+// templates (::chat::/::dokumen::/::sistem::/::catatan:: + JSON,
+// lib/textBoxes.ts) are untouched: none of them look like an HTML
+// tag, and raw HTML inside a box payload is stripped like prose.
 
 var (
 	// HTML comments, including conditional-comment payloads.
@@ -53,7 +56,57 @@ var (
 	// A whitespace-delimited token that is pure markdown punctuation
 	// (##, >, ***, ---, ...) is markup, not a word.
 	markupOnlyRe = regexp.MustCompile(`^[#>*\-_=~` + "`" + `]+$`)
+	// Boxed text template line: marker + compact JSON payload.
+	textBoxLineRe = regexp.MustCompile(
+		`^::(chat|dokumen|document|sistem|system|catatan|note)::\s*(\{.*\})$`)
 )
+
+// isTextBoxLine reports whether a stored line is a boxed template.
+// A box is exactly one paragraph chunk however long its payload is,
+// so chunkBody never splits it (paragraph-comment indexes stable).
+func isTextBoxLine(line string) bool {
+	return textBoxLineRe.MatchString(strings.TrimSpace(line))
+}
+
+// textBoxPlainText extracts the human text (sender names, titles,
+// bubble/line bodies) from a box payload for word counting. The
+// JSON keys and punctuation are markup, not words.
+func textBoxPlainText(line string) (string, bool) {
+	match := textBoxLineRe.FindStringSubmatch(strings.TrimSpace(line))
+	if match == nil {
+		return "", false
+	}
+	var payload map[string]any
+	if err := json.Unmarshal([]byte(match[2]), &payload); err != nil {
+		return "", false
+	}
+	var parts []string
+	if title, ok := payload["t"].(string); ok {
+		parts = append(parts, title)
+	}
+	if lines, ok := payload["l"].([]any); ok {
+		for _, line := range lines {
+			if text, ok := line.(string); ok {
+				parts = append(parts, text)
+			}
+		}
+	}
+	if bubbles, ok := payload["b"].([]any); ok {
+		for _, raw := range bubbles {
+			bubble, ok := raw.(map[string]any)
+			if !ok {
+				continue
+			}
+			if from, ok := bubble["f"].(string); ok {
+				parts = append(parts, from)
+			}
+			if text, ok := bubble["t"].(string); ok {
+				parts = append(parts, text)
+			}
+		}
+	}
+	return strings.Join(parts, " "), true
+}
 
 // sanitizeChapterBody strips raw HTML from a chapter body while keeping
 // the prose and the markdown/bible markup intact.
@@ -117,6 +170,14 @@ func normalizeChapterLabel(label string) (string, bool) {
 // display name (a bare token counts as nothing) and standalone markdown
 // punctuation (##, >, ***) is not a word.
 func countChapterWords(body string) int {
+	// Boxed templates count their inner text, not the JSON payload.
+	lines := strings.Split(body, "\n")
+	for i, line := range lines {
+		if plain, ok := textBoxPlainText(line); ok {
+			lines[i] = plain
+		}
+	}
+	body = strings.Join(lines, "\n")
 	body = bibleTokenNamedRe.ReplaceAllString(body, "$1")
 	body = bibleTokenBareRe.ReplaceAllString(body, "")
 	count := 0

@@ -90,6 +90,23 @@ const CONTENT: Record<"id" | "en", { title: string; subtitle: string; sections: 
         ],
       },
       {
+        id: "kotak-teks",
+        title: "Kotak teks: chat, dokumen, sistem, catatan",
+        intro:
+          "Buat isi yang bukan narasi dan bukan dialog — pesan chat, isi kontrak/surat, notifikasi sistem, catatan tokoh — pakai template kotak teks biar rapi dan gampang dibaca.",
+        rows: [
+          { keys: "/chat", text: "Kotak Chat — gelembung pesan dengan nama pengirim, kiri-kanan bergantian. Enter menambah pesan, tombol ⇄ memindah sisi, × menghapus pesan." },
+          { keys: "/dokumen", text: "Kotak Dokumen — surat/kontrak/dokumen resmi: judul + isi per baris dalam kartu formal. Enter menambah baris." },
+          { keys: "/sistem", text: "Kotak Notifikasi Sistem — gaya LitRPG: judul + baris notifikasi dalam kotak ice blue." },
+          { keys: "/catatan", text: "Kotak Catatan — catatan/diari tokoh dalam kartu garis putus-putus." },
+        ],
+        bullets: [
+          "Selain menu /, kotak teks bisa disisipkan dari ikon kotak di rel editor (desktop) atau bar bawah HP.",
+          "Isi kotak diedit langsung di tempatnya; format tebal/miring dan @tokoh tetap bisa dipakai di dalam kotak.",
+          "Pembaca melihat kartu yang sama persis seperti pratinjau, di mode terang maupun gelap.",
+        ],
+      },
+      {
         id: "mesin-tik",
         title: "Mode mesin tik selalu aktif",
         bullets: [
@@ -112,7 +129,7 @@ const CONTENT: Record<"id" | "en", { title: string; subtitle: string; sections: 
         id: "hp",
         title: "Menulis dari HP",
         bullets: [
-          "Bar bawah: tombol Dialog, /, @, `, tebal, miring, undo, redo, Terbitkan — semua perintah bisa diketuk.",
+          "Bar bawah: tombol Dialog, /, @, `, kotak teks, tebal, miring, undo, redo, Terbitkan — semua perintah bisa diketuk.",
           "Koma untuk dialog dan @ untuk tokoh ada di halaman pertama keyboard; tidak perlu berburu simbol.",
           "Mode fokus menyembunyikan bar dan rel ikon; Esc atau ketuk lagi untuk keluar.",
         ],
@@ -200,6 +217,23 @@ const CONTENT: Record<"id" | "en", { title: string; subtitle: string; sections: 
         ],
       },
       {
+        id: "text-boxes",
+        title: "Text boxes: chat, document, system, note",
+        intro:
+          "For content that is neither narration nor dialogue — chat messages, contract/letter contents, system notifications, character notes — use a boxed template so it stays tidy and easy to read.",
+        rows: [
+          { keys: "/chat", text: "Chat Box — message bubbles with sender names, alternating left-right. Enter adds a message, ⇄ switches side, × removes a message." },
+          { keys: "/dokumen", text: "Document Box — letter/contract/official document: title + body lines in a formal card. Enter adds a line." },
+          { keys: "/sistem", text: "System Notification Box — LitRPG style: title + notification lines in an ice-blue box." },
+          { keys: "/catatan", text: "Note Box — character note/diary in a dashed card." },
+        ],
+        bullets: [
+          "Besides the / menu, text boxes insert from the box icon in the editor rail (desktop) or the phone bottom bar.",
+          "Box contents edit inline; bold/italic and @mentions work inside boxes too.",
+          "Readers see the exact same card as the preview, in light and dark mode.",
+        ],
+      },
+      {
         id: "mesin-tik",
         title: "Typewriter mode is always on",
         bullets: [
@@ -222,7 +256,7 @@ const CONTENT: Record<"id" | "en", { title: string; subtitle: string; sections: 
         id: "hp",
         title: "Writing from a phone",
         bullets: [
-          "Bottom bar: Dialogue button, /, @, `, bold, italic, undo, redo, Publish — every command is tappable.",
+          "Bottom bar: Dialogue button, /, @, `, text box, bold, italic, undo, redo, Publish — every command is tappable.",
           "Comma for dialogue and @ for characters sit on the keyboard's first page; no symbol hunting.",
           "Focus mode hides the bars and rail; Esc or tap again to leave.",
         ],

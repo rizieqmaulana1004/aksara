@@ -1,0 +1,127 @@
+// Unit tests for lib/textBoxes.ts —
+// run: node --test lib/textBoxes.test.ts
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  isTextBoxLine,
+  parseTextBoxLine,
+  serializeTextBox,
+  textBoxPlainText,
+  textBoxTemplate,
+  type TextBox,
+} from "./textBoxes.ts";
+
+test("chat roundtrip: bubbles, sender, sides", () => {
+  const box: TextBox = {
+    kind: "chat",
+    bubbles: [
+      { from: "Raka", side: "left", text: "Halo, sudah sampai?" },
+      { from: "Sinta", side: "right", text: "Sudah! **Cepat** ke sini." },
+      { from: "", side: "left", text: "…" },
+    ],
+  };
+  const line = serializeTextBox(box);
+  assert.ok(line.startsWith("::chat:: "));
+  assert.equal(line.includes("\n"), false);
+  assert.deepEqual(parseTextBoxLine(line), box);
+});
+
+test("document/system/note roundtrip with canonical markers", () => {
+  for (const [kind, marker] of [
+    ["document", "::dokumen::"],
+    ["system", "::sistem::"],
+    ["note", "::catatan::"],
+  ] as const) {
+    const box: TextBox = { kind, title: "Judul", lines: ["Baris satu", "Baris *dua*"] };
+    const line = serializeTextBox(box);
+    assert.ok(line.startsWith(`${marker} `), line);
+    assert.deepEqual(parseTextBoxLine(line), box);
+  }
+});
+
+test("english marker aliases parse, serialize canonical", () => {
+  const parsed = parseTextBoxLine('::document:: {"t":"Contract","l":["Clause 1"]}');
+  assert.deepEqual(parsed, { kind: "document", title: "Contract", lines: ["Clause 1"] });
+  assert.ok(serializeTextBox(parsed!).startsWith("::dokumen::"));
+  assert.equal(parseTextBoxLine('::system:: {"t":"Quest","l":["Done"]}').kind, "system");
+  assert.equal(parseTextBoxLine('::note:: {"t":"Diary","l":["Today"]}').kind, "note");
+});
+
+test("special characters survive JSON payload", () => {
+  const box: TextBox = {
+    kind: "chat",
+    bubbles: [{ from: 'Raka "Si Cepat"', side: "left", text: "Harga: 1|2 ;; 50% — “oke” \\o/" }],
+  };
+  assert.deepEqual(parseTextBoxLine(serializeTextBox(box)), box);
+});
+
+test("malformed payloads fall back to null (plain paragraph)", () => {
+  assert.equal(parseTextBoxLine("::chat:: bukan json"), null);
+  assert.equal(parseTextBoxLine('::chat:: {"b":"nope"}'), null);
+  assert.equal(parseTextBoxLine('::chat:: {"b":[]}'), null);
+  assert.equal(parseTextBoxLine('::dokumen:: {"t":"","l":[]}'), null);
+  assert.equal(parseTextBoxLine('::asing:: {"t":"x","l":["y"]}'), null);
+  assert.equal(parseTextBoxLine("Paragraf biasa ::chat:: di tengah"), null);
+  assert.equal(parseTextBoxLine("::center:: tengah"), null);
+});
+
+test("defensive parse drops junk fields and caps counts", () => {
+  const parsed = parseTextBoxLine(
+    '::chat:: {"b":[{"f":"Raka","s":"right","t":"Hai","x":1},{"f":5,"t":null},42,{"f":"","t":""}],"evil":"<script>"}',
+  );
+  assert.deepEqual(parsed, {
+    kind: "chat",
+    bubbles: [{ from: "Raka", side: "right", text: "Hai" }],
+  });
+  const many = JSON.stringify({
+    l: Array.from({ length: 150 }, (_, i) => `baris ${i}`),
+    t: "x".repeat(500),
+  });
+  const capped = parseTextBoxLine(`::catatan:: ${many}`);
+  assert.equal(capped?.kind, "note");
+  if (capped?.kind === "note") {
+    assert.equal(capped.lines.length, 100);
+    assert.equal(capped.title.length, 200);
+  }
+});
+
+test("isTextBoxLine recognizes markers only at line start", () => {
+  assert.equal(isTextBoxLine('::chat:: {"b":[]}'), true);
+  assert.equal(isTextBoxLine('  ::sistem:: {"t":"x","l":[]}'), true);
+  assert.equal(isTextBoxLine("::center:: halo"), false);
+  assert.equal(isTextBoxLine("halo ::chat::"), false);
+});
+
+test("templates are bilingual and parse back", () => {
+  for (const kind of ["chat", "document", "system", "note"] as const) {
+    for (const lang of ["id", "en"] as const) {
+      const box = textBoxTemplate(kind, lang);
+      assert.deepEqual(parseTextBoxLine(serializeTextBox(box)), box);
+    }
+  }
+  const chat = textBoxTemplate("chat", "id");
+  assert.equal(chat.kind, "chat");
+  if (chat.kind === "chat") {
+    assert.deepEqual(
+      chat.bubbles.map((b) => b.side),
+      ["left", "right"],
+    );
+  }
+});
+
+test("plain text for word counts and excerpts", () => {
+  assert.equal(
+    textBoxPlainText({
+      kind: "chat",
+      bubbles: [
+        { from: "Raka", side: "left", text: "Halo dunia" },
+        { from: "", side: "right", text: "Hai" },
+      ],
+    }),
+    "Raka: Halo dunia Hai",
+  );
+  assert.equal(
+    textBoxPlainText({ kind: "system", title: "Level Naik", lines: ["Kamu level 5"] }),
+    "Level Naik Kamu level 5",
+  );
+});

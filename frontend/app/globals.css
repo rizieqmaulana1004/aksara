@@ -176,7 +176,8 @@
   .nv-editor > p:first-child,
   .nv-editor > h2 + p,
   .nv-editor > blockquote + p,
-  .nv-editor > .nv-divider + p {
+  .nv-editor > .nv-divider + p,
+  .nv-editor > .nv-box + p {
     text-indent: 0;
   }
   .nv-editor .nv-divider {
@@ -193,6 +194,80 @@
   }
   .nv-bible-token:hover {
     background: rgba(56, 189, 248, 0.22);
+  }
+  /* Boxed text templates in the editor (chat/document/system/note):
+     same cards as the reader, plus small action buttons. */
+  .nv-editor .nv-box {
+    @apply rounded-3xl border border-ice-deep/15 bg-ice-soft/50 px-4 py-4 font-sans text-base leading-relaxed dark:border-white/10 dark:bg-white/5;
+  }
+  .nv-editor .nv-box-document {
+    @apply rounded-xl border-ice-deep/25 bg-white shadow-sm dark:border-white/15 dark:bg-graphite-surface;
+  }
+  .nv-editor .nv-box-system {
+    @apply rounded-2xl border-2 border-ice bg-ice-soft/60 text-center dark:bg-ice/10;
+    box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.12);
+  }
+  .nv-editor .nv-box-note {
+    @apply rounded-2xl border-dashed border-ice-deep/30 bg-ice-soft/40 dark:border-ice/40 dark:bg-ice/5;
+  }
+  .nv-editor .nv-box-title {
+    @apply mb-3 text-center font-display text-base font-extrabold uppercase tracking-[0.14em] text-navy dark:text-white;
+  }
+  .nv-editor .nv-box-system .nv-box-title {
+    @apply text-xs tracking-[0.22em] text-ice-deep dark:text-ice-bright;
+  }
+  .nv-editor .nv-box-note .nv-box-title {
+    @apply text-left font-sans text-xs tracking-[0.18em] text-ice-deep dark:text-ice-bright;
+  }
+  .nv-editor .nv-box-document .nv-box-title {
+    @apply border-b border-ice-deep/15 pb-3 dark:border-white/10;
+  }
+  .nv-editor .nv-box-line-row {
+    @apply relative mb-2 flex items-start gap-1;
+  }
+  .nv-editor .nv-box-line {
+    @apply min-w-0 flex-1 whitespace-pre-wrap;
+  }
+  .nv-editor .nv-box-note .nv-box-line {
+    @apply italic;
+  }
+  .nv-editor .nv-box-system .nv-box-line {
+    @apply text-center font-semibold;
+  }
+  .nv-editor .nv-chat-row {
+    @apply relative mb-3 flex max-w-[92%] flex-col items-start gap-1;
+  }
+  .nv-editor .nv-chat-row[data-side="right"] {
+    @apply ml-auto items-end;
+  }
+  .nv-editor .nv-box-name {
+    @apply min-w-[3rem] px-1 text-xs font-extrabold text-ice-deep dark:text-ice-bright;
+  }
+  .nv-editor .nv-box-name:empty::before {
+    content: attr(data-placeholder);
+    @apply font-semibold text-ink/35 dark:text-white/35;
+  }
+  .nv-editor .nv-chat-bubble {
+    @apply whitespace-pre-wrap rounded-2xl rounded-bl-md border border-ice-deep/10 bg-white px-3.5 py-2 text-ink dark:border-white/10 dark:bg-graphite-surface dark:text-white;
+  }
+  .nv-editor .nv-chat-row[data-side="right"] .nv-chat-bubble {
+    @apply rounded-bl-2xl rounded-br-md border-transparent bg-ice text-navy-deeper;
+  }
+  .nv-editor .nv-box-btn {
+    @apply absolute -right-1 top-0 flex h-7 w-7 items-center justify-center rounded-full text-sm font-extrabold text-ice-deep/60 transition hover:bg-ice-soft hover:text-ice-deep dark:text-ice-bright/60 dark:hover:bg-ice/15 dark:hover:text-ice-bright;
+  }
+  .nv-editor .nv-chat-row .nv-box-btn[data-box-action="side"] {
+    right: 1.75rem;
+  }
+  .nv-editor .nv-chat-row[data-side="right"] .nv-box-btn {
+    right: auto;
+    left: -0.25rem;
+  }
+  .nv-editor .nv-chat-row[data-side="right"] .nv-box-btn[data-box-action="side"] {
+    left: 1.75rem;
+  }
+  .nv-editor .nv-box-add {
+    @apply mt-1 inline-flex min-h-[36px] items-center rounded-full border border-dashed border-ice-deep/30 px-3.5 text-sm font-extrabold text-ice-deep transition hover:border-ice hover:bg-ice-soft dark:border-ice/40 dark:text-ice-bright dark:hover:bg-ice/10;
   }
   /* Empty-editor placeholder (data-empty toggled by the component). */
   .nv-editor[data-empty="true"]::before {
