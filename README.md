@@ -138,6 +138,46 @@ email penulis `@dev.novelovia.local`) dan terhapus bersih dengan
 hasil generate buat debugging — **jangan** dipakai sebagai katalog
 launch.
 
+### Akun audit semua role (opsional, khusus lokal)
+
+Buat audit per role tanpa daftar manual satu-satu, `cmd/seedaudit`
+membuat/menyegarkan 9 akun berlabel jelas — `audit.superadmin@`,
+`audit.admin@`, `audit.author@`, `audit.translator@`, `audit.editor@`,
+`audit.illustrator@`, `audit.voice@`, `audit.partner@`, dan
+`audit.reader@` (domain `@novelovia.test`) — lengkap dengan
+kapabilitas, profil worker/voice/illustrator, email terverifikasi,
+saldo koin lewat ledger, satu novel audit (bab 1–2 gratis, bab 3
+terkunci 10 koin), dan job terbuka translator/cover/audiobook.
+
+Password **tidak** ada di repo: pilih sendiri lewat
+`AUDIT_SEED_PASSWORD` (min. 12 karakter) dan jangan pakai password
+akun asli. Semua akun memakai password yang sama dari env itu;
+jalankan ulang dengan password baru untuk menggantinya.
+
+```bash
+cd backend
+go run ./cmd/migrate up   # skema terbaru dulu
+APP_ENV=dev AUDIT_SEED_PASSWORD='<pilih sendiri, min 12 karakter>' go run ./cmd/seedaudit
+```
+
+PowerShell (Windows):
+
+```powershell
+cd backend
+go run ./cmd/migrate up
+$env:APP_ENV = "dev"; $env:AUDIT_SEED_PASSWORD = "<pilih sendiri, min 12 karakter>"
+go run ./cmd/seedaudit
+```
+
+Pengaman keras (semuanya wajib, gagal = menolak jalan): `APP_ENV`
+eksplisit dev/development/local/test, `DATABASE_URL` menunjuk
+`localhost`/`127.0.0.1`/`::1`, dan `AUDIT_SEED_PASSWORD` terisi cukup
+kuat — akun ini termasuk super_admin, jadi perintahnya memang tidak
+bisa diarahkan ke database remote/produksi. Idempoten: jalan dua kali
+tidak menduplikasi akun/novel/job dan tidak mencetak koin dua kali.
+Baris audit bertanda `is_dev_seed`, jadi `seeddev -clean` ikut
+menghapusnya; jalankan lagi `seedaudit` untuk memulihkan.
+
 #### Cover/statistik dev masih versi lama? Reseed
 
 Cover dan statistik novel dev tersimpan di database (`cover_url`,
