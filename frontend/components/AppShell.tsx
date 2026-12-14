@@ -73,6 +73,12 @@ const ICONS = {
   contracts: (
     <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h6" />
   ),
+  coins: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v10M15 9.2c-.6-.8-1.7-1.2-3-1.2-1.7 0-3 .9-3 2s1.2 1.8 3 2 3 .9 3 2-1.3 2-3 2c-1.3 0-2.4-.4-3-1.2" />
+    </>
+  ),
   admin: <path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6zM9.5 12l2 2 3.5-4" />,
   studio: (
     <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />
@@ -156,6 +162,13 @@ function useNavItems(): NavItem[] {
       icon: ICONS.contracts,
       active: pathname.startsWith("/contracts"),
     },
+    // Coins hub: balance, packages, events, streak, invites.
+    {
+      href: user ? "/coins" : "/login?next=%2Fcoins",
+      label: t.navCoins,
+      icon: ICONS.coins,
+      active: pathname.startsWith("/coins"),
+    },
     // Creator Studio: logged-in goes to the /studio hub (never the
     // editor or create-novel form), logged-out to login first.
     // Role studios hang under it as sub-links so editor/translator/
@@ -175,7 +188,7 @@ function useNavItems(): NavItem[] {
         : undefined,
     },
     // Sidebar: Beranda, Populer, Baru Diperbarui, Library,
-    // Marketplace, Kontrak, Studio (+ role studios). Panduan,
+    // Marketplace, Kontrak, Koin, Studio (+ role studios). Panduan,
     // Admin, theme and language live in the profile dropdown.
   ];
 }
@@ -422,6 +435,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       "/marketplace": t.navMarketplace,
       "/marketplace/new": t.mpPostJob,
       "/contracts": t.navContracts,
+      "/coins": t.navCoins,
       "/library": t.libraryTitle,
       "/panduan": t.navGuide,
       "/pengaturan": t.tabSettings,

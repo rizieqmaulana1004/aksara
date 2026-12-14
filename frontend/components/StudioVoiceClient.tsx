@@ -58,6 +58,7 @@ import { VoiceRecorder } from "./VoiceRecorder";
 import { vt } from "@/lib/voiceText";
 import { takeFileName } from "@/lib/voiceTakes";
 import { StudioDealActions } from "./StudioDealActions";
+import { VoiceRolePanel } from "./StudioRolePanels";
 
 function jobTerms(t: Dict, job: AudiobookJob, lang: "id" | "en"): string {
   if (job.scheme === "revenue_share") {
@@ -1171,6 +1172,9 @@ export function StudioVoiceClient() {
           </div>
         )}
       </StudioSection>
+
+      {/* Role extras: session log, voice stats, pronunciation. */}
+      <VoiceRolePanel />
     </div>
   );
 }

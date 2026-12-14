@@ -267,6 +267,27 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Put("/me/notification-preferences/{category}", s.updateNotificationPreference)
 			r.Get("/me/studio-tools/{kind}", s.getStudioTool)
 			r.Put("/me/studio-tools/{kind}", s.putStudioTool)
+			// Role-studio extras (000043): editor queue/notes/stats,
+			// translator stats/glossary, illustrator portfolio/stats,
+			// voice sessions/stats/pronunciation. Own data only.
+			r.Get("/me/editor/queue", s.editorQueue)
+			r.Get("/me/editor/notes", s.listEditorNotes)
+			r.Post("/me/editor/notes", s.createEditorNote)
+			r.Get("/me/editor/stats", s.editorStatsHandler)
+			r.Get("/me/translator/stats", s.translatorStatsHandler)
+			r.Get("/me/translator/glossary", s.listTranslatorGlossary)
+			r.Post("/me/translator/glossary", s.upsertTranslatorGlossary)
+			r.Delete("/me/translator/glossary/{id}", s.deleteTranslatorGlossary)
+			r.Get("/me/illustrator/portfolio", s.listIllustratorPortfolio)
+			r.Post("/me/illustrator/portfolio", s.createIllustratorPortfolio)
+			r.Delete("/me/illustrator/portfolio/{id}", s.deleteIllustratorPortfolio)
+			r.Get("/me/illustrator/stats", s.illustratorStatsHandler)
+			r.Get("/me/voice/sessions", s.listVoiceSessions)
+			r.Post("/me/voice/sessions", s.createVoiceSession)
+			r.Get("/me/voice/stats", s.voiceStatsHandler)
+			r.Get("/me/voice/pronunciation", s.listVoicePronunciation)
+			r.Post("/me/voice/pronunciation", s.upsertVoicePronunciation)
+			r.Delete("/me/voice/pronunciation/{id}", s.deleteVoicePronunciation)
 			r.Get("/author/novels/{slug}/chapters", s.myAuthorChapters)
 			r.Get("/author/novels/{slug}/chapters/{number}", s.myAuthorChapter)
 			r.Delete("/author/novels/{slug}/chapters/{number}", s.deleteAuthorChapter)
@@ -426,6 +447,52 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Post("/admin/users/{id}/unsuspend", s.unsuspendUser)
 		})
 
+		// Economy (000042): coin packages/orders (Midtrans Snap or
+		// local sandbox), events, referral, streak/timezone. The
+		// package catalogue is public; everything else needs auth.
+		// The payment webhook is session-less by design — provider
+		// signature verification inside the handler is the auth —
+		// and rate limited per IP.
+		r.With(s.rateLimit("public", 600, time.Minute, ipKey)).
+			Get("/coins/packages", s.listCoinPackages)
+		r.With(s.rateLimit("payment-webhook", 300, time.Minute, ipKey)).
+			Post("/payments/webhook/{provider}", s.paymentWebhook)
+		r.Group(func(r chi.Router) {
+			r.Use(s.requireAuth)
+			r.Use(s.rateLimit("coins", 120, time.Minute, userKey))
+			r.Post("/coins/orders", s.createCoinOrder)
+			r.Post("/coins/orders/{id}/sandbox-pay", s.sandboxPayCoinOrder)
+			r.Get("/me/coin-orders", s.myCoinOrders)
+			r.Get("/coins/events", s.listCoinEvents)
+			r.Post("/coins/events/{id}/claim", s.claimCoinEvent)
+			r.Get("/me/referral", s.myReferral)
+			r.Get("/me/streak", s.myStreak)
+			r.Post("/me/streak/check-in", s.streakCheckIn)
+			r.Patch("/me/timezone", s.patchMyTimezone)
+		})
+
+		// Admin economy + dashboard (000042): employee admin +
+		// owner super_admin. Balance-touching refund and the full
+		// ledger trail are owner-only (handler-enforced, like the
+		// coin adjust group above).
+		r.Group(func(r chi.Router) {
+			r.Use(s.requireAuth)
+			r.Use(requireRole("admin"))
+			r.Use(s.rateLimit("admin", 120, time.Minute, userKey))
+			r.Get("/admin/dashboard", s.adminDashboard)
+			r.Get("/admin/coin-events", s.listAdminCoinEvents)
+			r.Post("/admin/coin-events", s.createAdminCoinEvent)
+			r.Patch("/admin/coin-events/{id}", s.patchAdminCoinEvent)
+			r.Get("/admin/coin-orders", s.listAdminCoinOrders)
+			r.Post("/admin/coin-orders/{id}/refund", s.refundAdminCoinOrder)
+			r.Get("/admin/coin-ledger", s.listAdminCoinLedger)
+			r.Get("/admin/novels", s.listAdminNovels)
+			r.Post("/admin/novels/{slug}/takedown", s.adminNovelTakedown)
+			r.Post("/admin/novels/{slug}/restore", s.adminNovelRestore)
+			r.Get("/admin/comments", s.listAdminComments)
+			r.Delete("/admin/comments/{id}", s.deleteAdminComment)
+		})
+
 		// Coin endpoints (internal/coins), authenticated + rate limited.
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
@@ -518,6 +585,27 @@ var errorMessagesID = map[string]string{
 	"invalid_license_share":       "Bagian penulis asli harus 0–70%.",
 	"chapter_locked":              "Bab ini terkunci.",
 	"invalid_reset_token":         "Tautan atur ulang kata sandi tidak valid atau sudah kedaluwarsa. Minta tautan baru ya.",
+	"amount_mismatch": "Jumlah pembayaran tidak cocok. Hubungi admin ya.",
+	"comment_not_found": "Komentar tidak ditemukan.",
+	"entry_not_found": "Data tidak ditemukan.",
+	"event_already_claimed": "Hadiah event ini sudah kamu klaim.",
+	"event_ended": "Event ini sudah berakhir.",
+	"event_fully_claimed": "Kuota hadiah event ini sudah habis.",
+	"event_inactive": "Event ini sedang tidak aktif.",
+	"event_not_found": "Event tidak ditemukan.",
+	"event_not_started": "Event ini belum mulai.",
+	"invalid_signature": "Tanda tangan pembayaran tidak valid.",
+	"invalid_timezone": "Zona waktu tidak valid.",
+	"limit_reached": "Batas jumlah data tercapai. Hapus yang lama dulu ya.",
+	"order_not_found": "Pesanan tidak ditemukan.",
+	"order_not_payable": "Pesanan ini tidak bisa dibayar lagi.",
+	"package_not_found": "Paket koin tidak ditemukan.",
+	"payment_not_configured": "Pembayaran belum dikonfigurasi. Coba lagi nanti ya.",
+	"payment_provider_error": "Penyedia pembayaran sedang bermasalah. Coba lagi sebentar ya.",
+	"sandbox_disabled": "Mode sandbox tidak aktif.",
+	"invalid_referral_code": "Kode undangan tidak valid.",
+	"referral_not_found": "Kode undangan tidak ditemukan.",
+	"event_not_eligible": "Syarat event belum terpenuhi.",
 	"account_suspended":           "Akun kamu sedang ditangguhkan. Hubungi dukungan untuk bantuan.",
 	"invalid_report":              "Laporan tidak valid. Periksa lagi isinya ya.",
 	"target_not_found":            "Konten yang dilaporkan tidak ditemukan.",

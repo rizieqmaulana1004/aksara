@@ -46,6 +46,7 @@ interface AuthContextValue {
     password: string;
     preferredLanguage: Language;
     role: Role;
+    referralCode?: string;
   }) => Promise<User>;
   logout: () => Promise<void>;
   checkIn: () => Promise<{ balance: number; granted: number }>;
@@ -236,6 +237,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       password: string;
       preferredLanguage: Language;
       role: Role;
+      referralCode?: string;
     }) => {
       const auth = await apiRegister(input);
       if (getStoredUser()?.id !== auth.user.id) return auth.user;

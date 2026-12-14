@@ -104,6 +104,7 @@ import { SuggestionModePanel } from "./SuggestionModePanel";
 import type { ContractStatus } from "@/lib/marketplace";
 import { mirrorStudioTool, syncStudioTool } from "@/lib/studioToolsSync";
 import { WorkerProfileForm } from "./WorkerProfileForm";
+import { EditorRolePanel, TranslatorRolePanel } from "./StudioRolePanels";
 import { ManuscriptCheck } from "./ManuscriptCheck";
 import { TermbaseManager } from "./TermbaseManager";
 
@@ -1696,6 +1697,14 @@ export function EditorStudioClient({
           </div>
           </div>
         </div>
+      )}
+
+      {/* Role extras: editor queue/notes/stats, or translator
+          stats/glossary on the translator-filtered studio. */}
+      {roleFilter === "translator" ? (
+        <TranslatorRolePanel />
+      ) : (
+        <EditorRolePanel />
       )}
 
       {/* Worker profile + tools stay reachable with no contracts

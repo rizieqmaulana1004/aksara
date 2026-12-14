@@ -33,6 +33,12 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const next = safeNext(searchParams.get("next"));
+  // Invite link (/register?ref=CODE): forwarded to the register API
+  // as referral_code. Trimmed/capped; the server validates it.
+  const referralCode =
+    mode === "register"
+      ? (searchParams.get("ref") ?? "").trim().slice(0, 64)
+      : "";
 
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
@@ -46,6 +52,7 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
     | "authEmailTaken"
     | "authInvalidCredentials"
     | "authRateLimited"
+    | "authInvalidReferral"
     | "authError"
     | null
   >(null);
@@ -105,6 +112,7 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
           password,
           preferredLanguage,
           role,
+          ...(referralCode ? { referralCode } : {}),
         });
         if (user.emailVerified === false) {
           setVerifyNotice(user.email);
@@ -123,6 +131,8 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
           invalid_credentials: "authInvalidCredentials",
           invalid_body: "authError",
           invalid_role: "authError",
+          invalid_referral_code: "authInvalidReferral",
+          referral_not_found: "authInvalidReferral",
           rate_limited: "authRateLimited",
         };
         setError(byCode[err.code] ?? "authError");
@@ -209,6 +219,14 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
           </div>
         ) : (
         <form onSubmit={onSubmit} className="mt-7 space-y-5" noValidate>
+        {mode === "register" && referralCode && (
+          <p
+            role="note"
+            className="rounded-2xl border border-ice/30 bg-ice-soft px-4 py-3 text-sm font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+          >
+            {t["cn.registerReferralNote"].replace("{code}", referralCode)}
+          </p>
+        )}
         {mode === "register" && (
           <div>
             <label htmlFor="display-name" className={labelClass}>

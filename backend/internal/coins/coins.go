@@ -104,6 +104,7 @@ var validKinds = map[string]bool{
 	KindEscrowRefund: true, KindRevenueShare: true,
 	KindPlatformFee: true, KindRetainer: true,
 	KindDisputeHold: true, KindDisputeRelease: true,
+	"event_reward": true, "referral_reward": true, "streak_bonus": true,
 }
 
 // Grant is one coin movement. Amount > 0 grants, Amount < 0 spends.

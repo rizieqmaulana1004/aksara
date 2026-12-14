@@ -32,6 +32,33 @@ type Config struct {
 	// are never pulled back. Load() sets the default; only tests
 	// lower it (short fixture chapters), never the environment.
 	MinChapterWords int
+	// PaymentProvider selects the coin-purchase provider:
+	// "sandbox" (local, no real money — checkout is a frontend
+	// page that calls the sandbox-pay endpoint), "midtrans"
+	// (Snap), or "xendit" (stub). Default: midtrans when
+	// MIDTRANS_SERVER_KEY is set, otherwise the clearly-labelled
+	// local sandbox. PAYMENT_PROVIDER overrides either way; a
+	// provider selected without its key fails loudly at order
+	// time instead of pretending to charge (payments.go).
+	PaymentProvider string
+	// Midtrans keys come ONLY from the environment, never from
+	// code or the repo. ServerKey authenticates Snap transaction
+	// creation + webhook signature verification; ClientKey is
+	// the public key the frontend needs for Snap.js.
+	// MidtransIsProduction picks app.midtrans.com (true) vs
+	// app.sandbox.midtrans.com (false).
+	MidtransServerKey    string
+	MidtransClientKey    string
+	MidtransIsProduction bool
+	// XenditSecretKey: empty = Xendit not configured (stub).
+	XenditSecretKey string
+	// PaymentWebhookSecret verifies provider webhooks
+	// (HMAC-SHA256 hex of the raw body, X-Webhook-Signature).
+	// Empty = webhooks are refused (fail closed), never trusted.
+	PaymentWebhookSecret string
+	// FrontendBaseURL prefixes relative checkout paths when set
+	// (e.g. https://novelovia.com); empty keeps them relative.
+	FrontendBaseURL string
 }
 
 // DefaultMinChapterWords is the publish/schedule word floor.
@@ -95,5 +122,30 @@ func Load() (Config, error) {
 	if v := strings.TrimSpace(os.Getenv("UPLOAD_DIR")); v != "" {
 		cfg.UploadDir = v
 	}
+	cfg.MidtransServerKey = strings.TrimSpace(os.Getenv("MIDTRANS_SERVER_KEY"))
+	cfg.MidtransClientKey = strings.TrimSpace(os.Getenv("MIDTRANS_CLIENT_KEY"))
+	if v := strings.TrimSpace(os.Getenv("MIDTRANS_IS_PRODUCTION")); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return cfg, fmt.Errorf("MIDTRANS_IS_PRODUCTION must be true or false, got %q", v)
+		}
+		cfg.MidtransIsProduction = b
+	}
+	cfg.PaymentProvider = "sandbox"
+	if cfg.MidtransServerKey != "" {
+		cfg.PaymentProvider = "midtrans"
+	}
+	if v := strings.ToLower(strings.TrimSpace(os.Getenv("PAYMENT_PROVIDER"))); v != "" {
+		switch v {
+		case "sandbox", "midtrans", "xendit":
+			cfg.PaymentProvider = v
+		default:
+			return cfg, fmt.Errorf("PAYMENT_PROVIDER must be sandbox, midtrans, or xendit, got %q", v)
+		}
+	}
+	cfg.XenditSecretKey = strings.TrimSpace(os.Getenv("XENDIT_SECRET_KEY"))
+	cfg.PaymentWebhookSecret = strings.TrimSpace(os.Getenv("PAYMENT_WEBHOOK_SECRET"))
+	cfg.FrontendBaseURL = strings.TrimSuffix(
+		strings.TrimSpace(os.Getenv("FRONTEND_BASE_URL")), "/")
 	return cfg, nil
 }

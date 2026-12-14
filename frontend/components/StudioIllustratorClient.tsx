@@ -44,6 +44,7 @@ import {
   type CoverContract,
   type StudioNovel,
 } from "@/lib/studio";
+import { IllustratorRolePanel } from "./StudioRolePanels";
 import { CoverJobForm } from "./CoverJobForm";
 import { IllustratorUpload } from "./IllustratorUpload";
 import { PendingLink } from "./PendingLink";
@@ -1300,6 +1301,9 @@ export function StudioIllustratorClient() {
           )}
         </div>
       </div>
+
+      {/* Role extras: portfolio + illustrator stats. */}
+      <IllustratorRolePanel />
     </div>
   );
 }

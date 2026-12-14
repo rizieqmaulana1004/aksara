@@ -546,6 +546,8 @@ export async function register(input: {
   password: string;
   preferredLanguage: Language;
   role: Role;
+  /** Invite code from /register?ref=CODE, forwarded when present. */
+  referralCode?: string;
 }): Promise<AuthResponse> {
   const data = await fetchJson<ApiAuth>("/api/v1/auth/register", {
     method: "POST",
@@ -555,6 +557,9 @@ export async function register(input: {
       password: input.password,
       preferred_language: input.preferredLanguage,
       role: input.role,
+      ...(input.referralCode
+        ? { referral_code: input.referralCode }
+        : {}),
     }),
   });
   const auth = toAuth(data);

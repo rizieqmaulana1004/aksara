@@ -26,6 +26,36 @@ fail fast; `PORT` (default 8080), `CORS_ALLOWED_ORIGINS` (comma-separated
 exact origins, default `http://localhost:3000`), `AUTO_MIGRATE`
 (true/false). See `.env.example` (placeholders only).
 
+### Payments (coin purchase, migration 000042)
+
+Provider is **Midtrans Snap**. Keys come ONLY from `backend/.env`
+(never commit real values):
+
+```dotenv
+# Midtrans dashboard -> Settings -> Access Keys.
+# Sandbox keys (SB-Mid-...) with MIDTRANS_IS_PRODUCTION=false,
+# production keys with MIDTRANS_IS_PRODUCTION=true. Never mix.
+MIDTRANS_SERVER_KEY=
+MIDTRANS_CLIENT_KEY=
+MIDTRANS_IS_PRODUCTION=false
+# Optional: force a provider (sandbox|midtrans|xendit).
+# Default: midtrans when MIDTRANS_SERVER_KEY is set, otherwise the
+# clearly-labelled local sandbox (no real money; checkout page calls
+# POST /api/v1/coins/orders/{id}/sandbox-pay).
+PAYMENT_PROVIDER=
+# Optional: prefix for relative checkout paths, e.g. https://novelovia.com
+FRONTEND_BASE_URL=
+# Xendit stub only (not integrated): XENDIT_SECRET_KEY, PAYMENT_WEBHOOK_SECRET
+```
+
+In the Midtrans dashboard set the payment notification URL to
+`https://<api-host>/api/v1/payments/webhook/midtrans`. Notifications
+are signature-verified (SHA512) and coins are granted only on
+`settlement`, or `capture` with `fraud_status=accept`; replays are
+idempotent per order. Without a server key the API stays in local
+sandbox mode (`provider:"sandbox"`, `mode:"sandbox"` in responses)
+so the purchase flow can be tested end-to-end with no real money.
+
 Migrations live in `migrations/` (`000001_init` … `000004_marketplace`,
 each with a `.down.sql`) and are embedded in the binary;
 applied versions are tracked in `schema_migrations`, each migration runs
@@ -88,6 +118,44 @@ Novel `language` is a lowercase language tag (`id`, `en`, `ja`, …);
 - Strict CORS allowlist, security headers, body size limits, request
   timeouts, generic error messages (DB errors are logged, never returned).
 
+## Economy + admin (000042)
+
+Coin packages/orders (Midtrans Snap or local sandbox), coin events,
+referrals, daily streaks, and the admin dashboard/moderation queues
+(`internal/app/economy.go`, `internal/app/payments.go`). Amounts are
+always server-chosen; every grant is a `coin_ledger` row +
+`coin_balances` update in one transaction with a deterministic
+idempotency key. Platform fee stays 30%.
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| GET | `/api/v1/coins/packages` | – | active IDR packages + provider/mode (+ Midtrans client key) |
+| POST | `/api/v1/coins/orders` | Bearer | `{package_id, idempotency_key?}` → order + `checkout_url`/`snap_token` |
+| POST | `/api/v1/coins/orders/{id}/sandbox-pay` | Bearer | local sandbox mode only, owner only, idempotent |
+| POST | `/api/v1/payments/webhook/{provider}` | signature | Midtrans SHA512-verified; grant only settlement / capture+accept |
+| GET | `/api/v1/me/coin-orders` | Bearer | own purchase history |
+| GET | `/api/v1/coins/events` | Bearer | live events + own progress/claimed |
+| POST | `/api/v1/coins/events/{id}/claim` | Bearer | progress recomputed server-side; once per user |
+| GET | `/api/v1/me/referral` | Bearer | code/link/stats/history; lazy qualification |
+| POST | `/api/v1/auth/register` | – | optional `referral_code` (pending until referee qualifies) |
+| GET | `/api/v1/me/streak` | Bearer | streak + 35-day calendar + next bonus (own timezone) |
+| POST | `/api/v1/me/streak/check-in` | Bearer | daily check-in + streak bonus (day 7: +20, ×30: +100) |
+| PATCH | `/api/v1/me/timezone` | Bearer | `{timezone}` IANA name |
+| GET | `/api/v1/admin/dashboard` | admin+ | totals, 14-day series, newest queues |
+| GET/POST/PATCH | `/api/v1/admin/coin-events[/{id}]` | admin+ | event CRUD, audited |
+| GET | `/api/v1/admin/coin-orders` | admin+ | `?status=&user_id=` |
+| POST | `/api/v1/admin/coin-orders/{id}/refund` | super_admin | clawback only if balance covers it, audited |
+| GET | `/api/v1/admin/coin-ledger` | super_admin | `?user_id=&kind=`; the read itself is audited |
+| GET | `/api/v1/admin/novels` | admin+ | `?q=&status=` (ongoing/completed/hiatus/public/private/taken_down) |
+| POST | `/api/v1/admin/novels/{slug}/takedown` · `/restore` | admin+ | sticky takedown + undo, audited |
+| GET | `/api/v1/admin/comments` | admin+ | `?q=&hidden=` |
+| DELETE | `/api/v1/admin/comments/{id}` | admin+ | soft-hide, audited |
+
+Referral rewards: inviter +30 / friend +20, paid once the friend's
+email is verified, the account is ≥24h old, and they finished ≥3
+chapters or checked in on ≥2 days; inviter caps 5/day and 50 total
+(over-cap qualifications are marked `capped`, neither side paid).
+
 ## Tests
 
 Integration tests need a real PostgreSQL and are gated on
@@ -105,8 +173,7 @@ hashing is ~250 ms.
 
 ## Not in Fase 1
 
-Payment webhook / coin purchase (provider undecided), admin endpoints,
-library/reading-progress endpoints (tables exist), translator/editor
+Library/reading-progress endpoints (tables exist), translator/editor
 marketplace, fanfic licensing, publisher/adaptation bridges (later phases).
 
 ## Fase 2 marketplace

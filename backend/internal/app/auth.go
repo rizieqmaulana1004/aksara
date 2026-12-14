@@ -250,6 +250,10 @@ type registerBody struct {
 	Password          string `json:"password"`
 	PreferredLanguage string `json:"preferred_language"`
 	Role              string `json:"role"`
+	// ReferralCode is optional (000042): a valid code records a
+	// pending referral in the register transaction; rewards pay
+	// out later, after qualification (economy.go), never at signup.
+	ReferralCode string `json:"referral_code"`
 }
 
 func (s *server) register(w http.ResponseWriter, r *http.Request) {
@@ -276,6 +280,15 @@ func (s *server) register(w http.ResponseWriter, r *http.Request) {
 		(body.PreferredLanguage != "id" && body.PreferredLanguage != "en") {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
+	}
+	referralCode := ""
+	if body.ReferralCode != "" {
+		code, ok := normalizeReferralCode(body.ReferralCode)
+		if !ok {
+			writeError(w, http.StatusBadRequest, "invalid_referral_code")
+			return
+		}
+		referralCode = code
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(body.Password), bcryptCost)
 	if err != nil {
@@ -304,6 +317,33 @@ func (s *server) register(w http.ResponseWriter, r *http.Request) {
 		}
 		s.serverError(w, err)
 		return
+	}
+	// Referral (000042): resolve the inviter inside the register
+	// transaction. An unknown code rejects the registration (the
+	// client can retry without it) rather than silently dropping
+	// the invite; the platform system user can never be a referrer.
+	// Self-referral is impossible here (the account did not exist
+	// a moment ago) and the referrals CHECK enforces it anyway.
+	if referralCode != "" {
+		var referrerID string
+		err := tx.QueryRow(ctx,
+			`SELECT id::text FROM users
+			  WHERE referral_code = $1 AND id <> $2`,
+			referralCode, u.ID).Scan(&referrerID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			writeError(w, http.StatusBadRequest, "invalid_referral_code")
+			return
+		}
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if _, err := tx.Exec(ctx,
+			`INSERT INTO referrals (referrer_id, referee_id, code)
+			 VALUES ($1, $2, $3)`, referrerID, u.ID, referralCode); err != nil {
+			s.serverError(w, err)
+			return
+		}
 	}
 	// New accounts start email-unverified (000021 sybil gate): the
 	// verification token is issued in the same transaction as the

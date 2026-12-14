@@ -1,0 +1,283 @@
+// frontend/lib/coinsApi.ts — coin packages/orders, coin events,
+// referral, and check-in streak. Kept beside lib/api.ts (same
+// authFetch / token discipline) like lib/platformApi.ts.
+//
+// Contract (backend, parallel batch — all under /api/v1):
+//   GET  /coins/packages
+//   POST /coins/orders {package_id}
+//   GET  /me/coin-orders
+//   POST /coins/orders/{id}/sandbox-pay
+//   GET  /coins/events
+//   POST /coins/events/{id}/claim
+//   GET  /me/referral
+//   GET  /me/streak
+//   POST /me/streak/check-in {timezone}
+//
+// Money rule: the client never decides prices or rewards; it renders
+// what the server returns. Payment provider is Midtrans Snap: the
+// order response may carry snap_token + client_key (loaded into
+// Snap.js, sandbox vs production by `mode`) and/or a redirect_url.
+// No key is ever hardcoded in the frontend — client_key comes only
+// from the API response. Without backend keys the provider stays in
+// sandbox mode and the UI labels it clearly.
+
+import { authFetch } from "./api";
+import {
+  asRecord,
+  pickBool,
+  pickNumber,
+  pickObject,
+  pickRows,
+  pickString,
+  type ApiRecord,
+} from "./apiShape";
+
+export interface CoinPackage {
+  id: string;
+  coins: number;
+  priceIdr: number;
+  bonusCoins: number;
+  active: boolean;
+}
+
+export interface CoinPackagesResult {
+  packages: CoinPackage[];
+  /** Payment provider/mode when the API reports it (e.g. midtrans/live). */
+  provider: string;
+  mode: string;
+}
+
+export async function fetchCoinPackages(): Promise<CoinPackagesResult> {
+  const data = await authFetch<unknown>("/api/v1/coins/packages");
+  const envelope = asRecord(data);
+  const packages = pickRows(data, "packages", "items")
+    .map((row) => ({
+      id: pickString(row, "id"),
+      coins: pickNumber(row, "coins"),
+      priceIdr: pickNumber(row, "price_idr"),
+      bonusCoins: pickNumber(row, "bonus_coins"),
+      // Contract sends `active`; a missing flag means sellable.
+      active: row.active === undefined ? true : pickBool(row, "active"),
+    }))
+    .filter((pkg) => pkg.id && pkg.active);
+  return {
+    packages,
+    provider: pickString(envelope, "provider"),
+    mode: pickString(envelope, "mode"),
+  };
+}
+
+export interface CoinOrderCreated {
+  orderId: string;
+  /** e.g. "midtrans" for Snap, or the internal sandbox provider. */
+  provider: string;
+  /** "live" | "sandbox" — the UI labels anything sandbox clearly. */
+  mode: string;
+  checkoutUrl: string;
+  instructions: string;
+  /** Midtrans Snap token + client key, only ever from the API. */
+  snapToken: string;
+  redirectUrl: string;
+  clientKey: string;
+}
+
+export async function createCoinOrder(
+  packageId: string,
+): Promise<CoinOrderCreated> {
+  const data = asRecord(
+    await authFetch<unknown>("/api/v1/coins/orders", {
+      method: "POST",
+      body: JSON.stringify({ package_id: packageId }),
+    }),
+  );
+  const order = pickObject(data, "order");
+  // Midtrans fields may sit on the envelope or inside `order`.
+  const field = (...keys: string[]) =>
+    pickString(order, ...keys) || pickString(data, ...keys);
+  return {
+    orderId: field("order_id", "id"),
+    provider: field("provider"),
+    mode: field("mode"),
+    checkoutUrl: field("checkout_url"),
+    instructions: field("instructions"),
+    snapToken: field("snap_token"),
+    redirectUrl: field("redirect_url"),
+    clientKey: field("client_key"),
+  };
+}
+
+export interface CoinOrder {
+  id: string;
+  coins: number;
+  priceIdr: number;
+  status: string;
+  provider: string;
+  createdAt: string;
+}
+
+function toCoinOrder(row: ApiRecord): CoinOrder {
+  return {
+    id: pickString(row, "id", "order_id"),
+    coins: pickNumber(row, "coins"),
+    priceIdr: pickNumber(row, "price_idr"),
+    status: pickString(row, "status") || "pending",
+    provider: pickString(row, "provider"),
+    createdAt: pickString(row, "created_at"),
+  };
+}
+
+export async function fetchMyCoinOrders(): Promise<CoinOrder[]> {
+  const data = await authFetch<unknown>("/api/v1/me/coin-orders");
+  return pickRows(data, "orders", "items").map(toCoinOrder);
+}
+
+export async function sandboxPayCoinOrder(
+  orderId: string,
+): Promise<{ status: string; balance: number }> {
+  const data = asRecord(
+    await authFetch<unknown>(
+      `/api/v1/coins/orders/${encodeURIComponent(orderId)}/sandbox-pay`,
+      { method: "POST", body: JSON.stringify({}) },
+    ),
+  );
+  return {
+    status: pickString(data, "status") || "paid",
+    balance: pickNumber(data, "balance"),
+  };
+}
+
+export interface CoinEvent {
+  id: string;
+  titleId: string;
+  titleEn: string;
+  descriptionId: string;
+  descriptionEn: string;
+  type: string;
+  target: number;
+  rewardCoins: number;
+  endsAt: string;
+  progress: number;
+  claimed: boolean;
+  claimable: boolean;
+}
+
+export function toCoinEvent(row: ApiRecord): CoinEvent {
+  return {
+    id: pickString(row, "id"),
+    titleId: pickString(row, "title_id", "title"),
+    titleEn: pickString(row, "title_en", "title"),
+    descriptionId: pickString(row, "description_id", "description"),
+    descriptionEn: pickString(row, "description_en", "description"),
+    type: pickString(row, "type", "kind"),
+    target: pickNumber(row, "target"),
+    rewardCoins: pickNumber(row, "reward_coins"),
+    endsAt: pickString(row, "ends_at"),
+    progress: pickNumber(row, "progress"),
+    claimed: pickBool(row, "claimed"),
+    claimable: pickBool(row, "claimable"),
+  };
+}
+
+export async function fetchCoinEvents(): Promise<CoinEvent[]> {
+  const data = await authFetch<unknown>("/api/v1/coins/events");
+  return pickRows(data, "events", "items").map(toCoinEvent);
+}
+
+export async function claimCoinEvent(
+  eventId: string,
+): Promise<{ rewardCoins: number; balance: number }> {
+  const data = asRecord(
+    await authFetch<unknown>(
+      `/api/v1/coins/events/${encodeURIComponent(eventId)}/claim`,
+      { method: "POST", body: JSON.stringify({}) },
+    ),
+  );
+  return {
+    rewardCoins: pickNumber(data, "reward_coins"),
+    balance: pickNumber(data, "balance"),
+  };
+}
+
+export interface ReferralInfo {
+  code: string;
+  linkPath: string;
+  stats: {
+    invited: number;
+    qualified: number;
+    rewarded: number;
+    coinsEarned: number;
+  };
+  history: {
+    displayName: string;
+    status: string;
+    createdAt: string;
+    rewardCoins: number;
+  }[];
+}
+
+export async function fetchReferral(): Promise<ReferralInfo> {
+  const data = asRecord(await authFetch<unknown>("/api/v1/me/referral"));
+  const stats = asRecord(data.stats);
+  return {
+    code: pickString(data, "code"),
+    linkPath: pickString(data, "link_path", "link"),
+    stats: {
+      invited: pickNumber(stats, "invited"),
+      qualified: pickNumber(stats, "qualified"),
+      rewarded: pickNumber(stats, "rewarded"),
+      coinsEarned: pickNumber(stats, "coins_earned"),
+    },
+    history: pickRows(data, "history", "invites").map((row) => ({
+      displayName: pickString(row, "display_name", "name"),
+      status: pickString(row, "status"),
+      createdAt: pickString(row, "created_at"),
+      rewardCoins: pickNumber(row, "reward_coins"),
+    })),
+  };
+}
+
+export interface StreakInfo {
+  currentStreak: number;
+  longestStreak: number;
+  todayCheckedIn: boolean;
+  calendar: { date: string; checked: boolean }[];
+  nextBonus: { atDay: number; coins: number } | null;
+  timezone: string;
+}
+
+export async function fetchStreak(): Promise<StreakInfo> {
+  const data = asRecord(await authFetch<unknown>("/api/v1/me/streak"));
+  const bonus = asRecord(data.next_bonus);
+  const atDay = pickNumber(bonus, "at_day");
+  return {
+    currentStreak: pickNumber(data, "current_streak"),
+    longestStreak: pickNumber(data, "longest_streak"),
+    todayCheckedIn: pickBool(data, "today_checked_in"),
+    calendar: pickRows(data, "calendar", "days").map((row) => ({
+      date: pickString(row, "date"),
+      checked: pickBool(row, "checked", "checked_in"),
+    })),
+    nextBonus: atDay > 0 ? { atDay, coins: pickNumber(bonus, "coins") } : null,
+    timezone: pickString(data, "timezone"),
+  };
+}
+
+export async function streakCheckIn(timezone: string): Promise<{
+  amount: number;
+  streak: number;
+  bonusCoins: number;
+  balance: number;
+}> {
+  const data = asRecord(
+    await authFetch<unknown>("/api/v1/me/streak/check-in", {
+      method: "POST",
+      body: JSON.stringify({ timezone }),
+    }),
+  );
+  return {
+    amount: pickNumber(data, "amount"),
+    streak: pickNumber(data, "streak", "current_streak"),
+    bonusCoins: pickNumber(data, "bonus_coins"),
+    balance: pickNumber(data, "balance"),
+  };
+}

@@ -155,10 +155,15 @@ export function AdminGuard({
 }
 
 export type AdminSection =
+  | "dashboard"
   | "overview"
   | "reports"
   | "disputes"
   | "holds"
+  | "coin-events"
+  | "moderation"
+  | "coin-orders"
+  | "ledger"
   | "users"
   | "hero"
   | "audit";
@@ -184,10 +189,25 @@ export function AdminShell({
   const { user } = useAuth();
   const isOwner = user?.role === "super_admin";
   const items: { section: AdminSection; href: string; label: string }[] = [
+    { section: "dashboard", href: "/admin", label: t["admx.dashboard"] },
     { section: "overview", href: "/admin/operations?section=overview", label: t.admOverview },
     { section: "reports", href: "/admin/operations?section=reports", label: t.admNavReports },
     { section: "disputes", href: "/admin/operations?section=disputes", label: t.admDisputes },
     { section: "holds", href: "/admin/operations?section=holds", label: t.admNavHoldsFlags },
+    { section: "coin-events", href: "/admin?section=coin-events", label: t["admx.navEvents"] },
+    { section: "moderation", href: "/admin?section=moderation", label: t["admx.navModeration"] },
+    { section: "coin-orders", href: "/admin?section=coin-orders", label: t["admx.navOrders"] },
+    // Ledger is owner-only: employees never see the entry, and the
+    // API refuses them regardless (403 handled on the section).
+    ...(isOwner
+      ? [
+          {
+            section: "ledger" as AdminSection,
+            href: "/admin?section=ledger",
+            label: t["admx.navLedger"],
+          },
+        ]
+      : []),
     ...(isOwner
       ? [
           {
