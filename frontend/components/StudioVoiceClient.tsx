@@ -240,7 +240,7 @@ export function StudioVoiceClient() {
       title={t.studioVoiceTitle}
       subtitle={t.studioVoiceSubtitle}
       actions={
-        <PendingLink href="/studio" className={secondaryButtonClass}>
+        <PendingLink href="/studio?section=voice" className={secondaryButtonClass}>
           {t.studioBackToStudio}
         </PendingLink>
       }
@@ -593,11 +593,18 @@ export function StudioVoiceClient() {
                 }}
               />
             </label>
-            <audio
-              controls
-              src={`/api/v1/voice-samples/${user.id}`}
-              className="mt-3 w-full max-w-md"
-            />
+            {profile?.hasSample ? (
+              <audio
+                controls
+                preload="none"
+                src={`/api/v1/voice-samples/${user.id}`}
+                className="mt-3 min-h-[44px] w-full max-w-md"
+              />
+            ) : (
+              <p className="mt-3 text-sm text-ink/60 dark:text-white/60">
+                {t.profVoiceNoSample}
+              </p>
+            )}
           </div>
           </>
         )}

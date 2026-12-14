@@ -140,7 +140,7 @@ export function NovelCover({
                 </span>
               ) : (
                 <span aria-hidden="true" />
-              )}
+              )}{" "}
               <span className="block">
                 <span
                   aria-hidden="true"
@@ -150,7 +150,7 @@ export function NovelCover({
                   className={`line-clamp-3 break-words font-reader text-[10px] font-semibold leading-tight [overflow-wrap:anywhere] ${variant.title}`}
                 >
                   {title}
-                </span>
+                </span>{" "}
                 {author && (
                   <span
                     className={`mt-1 line-clamp-2 break-words text-[6px] font-bold uppercase leading-tight tracking-[0.14em] ${variant.meta}`}
@@ -170,7 +170,7 @@ export function NovelCover({
                 </span>
               ) : (
                 <span aria-hidden="true" />
-              )}
+              )}{" "}
               <span className="block">
                 <span
                   aria-hidden="true"
@@ -180,7 +180,7 @@ export function NovelCover({
                   className={`line-clamp-4 break-words font-reader text-[17px] font-semibold leading-snug [overflow-wrap:anywhere] sm:text-[19px] ${variant.title}`}
                 >
                   {title}
-                </span>
+                </span>{" "}
                 {author && (
                   <span
                     className={`mt-2 line-clamp-2 break-words text-[10px] font-bold uppercase leading-snug tracking-[0.18em] ${variant.meta}`}
@@ -206,7 +206,7 @@ export function NovelCover({
         <span className="absolute inset-x-0 bottom-0 block bg-graphite/70 py-3 pl-[12%] pr-3 text-left">
           <span className="line-clamp-2 break-words font-reader text-[16px] font-semibold leading-snug text-white [overflow-wrap:anywhere]">
             {title}
-          </span>
+          </span>{" "}
           {author && (
             <span className="mt-1 line-clamp-1 break-words text-[10px] font-bold uppercase leading-snug tracking-[0.14em] text-ice-bright">
               {author}

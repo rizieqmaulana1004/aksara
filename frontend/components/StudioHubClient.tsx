@@ -1,18 +1,27 @@
 "use client";
 
-// Studio landing (all-in-one): plain /studio goes DIRECTLY into the
-// editor workspace — last edited novel/chapter, else the most
-// recent novel's latest chapter (or a new chapter), else the
-// create-novel flow. The dashboard (continue writing, stats, recent
-// documents, stockpile, export, role studios) lives at
-// ?view=dashboard and is never the default landing; ?view=comments
-// opens the reader-comments inbox, ?view=earnings the earnings +
-// fanfic offers view. Roles are automatic from activity — no
-// activation, no "Peran Kamu" section.
+// Studio hub (/studio): the landing for EVERY signed-in account —
+// writer, editor, translator, illustrator, voice over, and pure
+// readers alike. It never redirects into the editor or the
+// create-novel form; those open only from explicit actions
+// ("Lanjutkan menulis", "Buat Novel"). Layout is a side panel:
+// section navigation pinned left, one section at a time on the
+// right (horizontal scroll bar on mobile). The active section
+// lives in the URL (?section=writer|editor|...) so refresh and
+// the back button land where the user left off. Legacy
+// ?view=dashboard|earnings|comments links still resolve.
+// Roles are automatic from activity — sections show what is
+// active and, for the rest, the first action that activates it.
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
 import {
   ApiError,
   downloadNovelExport,
@@ -45,7 +54,6 @@ import { ImportManuscriptModal } from "./ImportManuscriptModal";
 import { ErrorBox, LoginPrompt, filterSelectClass } from "./MarketplaceUi";
 import { PendingLink } from "./PendingLink";
 import { FanficOffersInbox } from "./FanficUi";
-import { MascotStill } from "./MascotAnimation";
 import {
   StudioDashboard,
   type StudioDashboardDocument,
@@ -58,7 +66,6 @@ import { StudioEmptyState, useStudio2Text } from "./StudioEmptyState";
 import {
   LoadingCards,
   StudioHeader,
-  StudioSection,
   formatDate,
   kindLabel,
   primaryButtonClass,
@@ -66,11 +73,32 @@ import {
   studioErrorMessage,
 } from "./StudioUi";
 
-interface RoleCard {
-  key: string;
+type HubSection =
+  | "summary"
+  | "writer"
+  | "editor"
+  | "translator"
+  | "illustrator"
+  | "voice"
+  | "earnings";
+
+const HUB_SECTIONS: HubSection[] = [
+  "summary",
+  "writer",
+  "editor",
+  "translator",
+  "illustrator",
+  "voice",
+  "earnings",
+];
+
+interface HubRole {
+  section: Exclude<HubSection, "summary" | "earnings">;
   title: string;
   description: string;
-  openHref: string;
+  activateHint: string;
+  active: boolean;
+  studioHref: string;
   openLabel: string;
 }
 
@@ -102,10 +130,10 @@ function toInboxComment(comment: AuthorInboxComment): StudioInboxComment {
   };
 }
 
-
 /** Last-edited novel/chapter for THIS account (editor writes
  *  novelovia:lastWrite:<userId>; the old unscoped key is ignored so
- *  another account on this device is never routed into it). */
+ *  another account on this device is never routed into it). Used
+ *  only for the explicit "continue writing" action. */
 function readLastWrite(userId: string | undefined): {
   slug: string | null;
   chapter: string | null;
@@ -124,17 +152,36 @@ function readLastWrite(userId: string | undefined): {
   }
 }
 
+/** Section (+ comments inbox) from the URL. Legacy ?view= links
+ *  map onto their section so old bookmarks keep working. */
+function sectionFromUrl(): { section: HubSection; comments: boolean } {
+  const query = new URLSearchParams(window.location.search);
+  const section = query.get("section");
+  if (section && HUB_SECTIONS.includes(section as HubSection)) {
+    return {
+      section: section as HubSection,
+      comments: query.get("view") === "comments",
+    };
+  }
+  switch (query.get("view")) {
+    case "earnings":
+      return { section: "earnings", comments: false };
+    case "comments":
+      return { section: "writer", comments: true };
+    case "dashboard":
+      return { section: "writer", comments: false };
+    default:
+      return { section: "summary", comments: false };
+  }
+}
+
 export function StudioHubClient() {
   const { t, lang } = useI18n();
   const s2 = useStudio2Text();
   const { user, loading: authLoading, setBalance } = useAuth();
   const router = useRouter();
-  // "redirect" = plain /studio: resolve the editor target and go
-  // straight there. Explicit ?view=... opens that view instead.
-  const [view, setView] = useState<
-    "redirect" | "dashboard" | "earnings" | "comments"
-  >("redirect");
-  const [redirectFailed, setRedirectFailed] = useState(false);
+  const [section, setSection] = useState<HubSection>("summary");
+  const [commentsOpen, setCommentsOpen] = useState(false);
   const [novels, setNovels] = useState<StudioNovel[] | null>(null);
   const [novelChapters, setNovelChapters] = useState<NovelChapters[]>([]);
   const [documents, setDocuments] = useState<
@@ -160,36 +207,44 @@ export function StudioHubClient() {
   const [earningsError, setEarningsError] = useState<string | null>(null);
   const [needsLogin, setNeedsLogin] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const navButtonRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
-  const openView = useCallback(
-    (next: "dashboard" | "earnings" | "comments") => {
-      setView(next);
-      window.history.replaceState(
+  const selectSection = useCallback(
+    (next: HubSection, comments = false) => {
+      setSection(next);
+      setCommentsOpen(comments);
+      window.history.pushState(
         null,
         "",
-        `/studio?view=${next}`,
+        `/studio?section=${next}${comments ? "&view=comments" : ""}`,
       );
-      // Inbox/earnings open at the top, not wherever the dashboard
-      // happened to be scrolled to.
       window.scrollTo({ top: 0, behavior: "auto" });
     },
     [],
   );
 
+  // Initial section from the URL + back/forward support.
   useEffect(() => {
-    const param = new URLSearchParams(window.location.search).get("view");
-    if (param === "earnings" || param === "comments" || param === "dashboard") {
-      setView(param);
-    }
+    const apply = () => {
+      const { section: next, comments } = sectionFromUrl();
+      setSection(next);
+      setCommentsOpen(comments);
+    };
+    apply();
+    window.addEventListener("popstate", apply);
     try {
       const saved = Number.parseInt(
         localStorage.getItem(DAILY_TARGET_KEY) ?? "",
         10,
       );
-      if (Number.isFinite(saved) && saved > 0) { setDailyTarget(saved); setDraftTarget(String(saved)); }
+      if (Number.isFinite(saved) && saved > 0) {
+        setDailyTarget(saved);
+        setDraftTarget(String(saved));
+      }
     } catch {
       // Default target stays.
     }
+    return () => window.removeEventListener("popstate", apply);
   }, []);
 
   const loadEarnings = useCallback(async () => {
@@ -210,17 +265,16 @@ export function StudioHubClient() {
   }, [reloadKey, setBalance]);
 
   // Keyed by user id, not the user object: a /me roles refresh for
-  // the same account must not refetch the whole dashboard.
+  // the same account must not refetch the whole hub.
   const userId = user?.id ?? null;
   useEffect(() => {
-    if (userId && view !== "redirect") void loadEarnings();
-  }, [userId, view, loadEarnings]);
+    if (userId) void loadEarnings();
+  }, [userId, loadEarnings]);
 
   const loadDashboard = useCallback(async () => {
     // Stats + inbox are best-effort and independent of the novel
     // list: fire them NOW, in parallel, instead of after the
-    // novels -> chapters/documents chain (they used to start only
-    // once that whole waterfall finished).
+    // novels -> chapters/documents chain.
     fetchAuthorStats()
       .then(setStats)
       .catch(() => setStats(null));
@@ -273,102 +327,8 @@ export function StudioHubClient() {
   }, [reloadKey]);
 
   useEffect(() => {
-    if (userId && view !== "redirect") void loadDashboard();
-  }, [userId, view, loadDashboard]);
-
-  // Plain /studio: straight into the editor. Last edited
-  // novel/chapter (localStorage, written by the editor) wins; else
-  // the most recently updated novel at its most recently edited
-  // chapter (or "new" when it has none); no novels at all goes to
-  // the create-novel flow.
-  useEffect(() => {
-    if (view !== "redirect" || authLoading || !userId) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        // The last-edited slug is known before any fetch: start its
-        // chapter list IN PARALLEL with the novel list instead of
-        // waterfalling novels -> chapters (two serial RTTs before
-        // the editor even starts loading).
-        const lastEarly = readLastWrite(userId);
-        const earlyChapters = lastEarly.slug
-          ? fetchStudioChapters(lastEarly.slug).catch(
-              () => null as StudioChapterMeta[] | null,
-            )
-          : null;
-        const mine = await fetchMyNovels();
-        if (cancelled) return;
-        if (mine.length === 0) {
-          router.replace("/studio/novels/new");
-          return;
-        }
-        let slug: string | null = null;
-        let chapter: string | null = null;
-        const last = lastEarly;
-        if (last.slug && mine.some((n) => n.slug === last.slug)) {
-          slug = last.slug;
-          chapter =
-            last.chapter && /^(\d+|new|doc-.+)$/.test(last.chapter)
-              ? last.chapter
-              : null;
-        }
-        const novel =
-          mine.find((n) => n.slug === slug) ??
-          [...mine].sort((a, b) =>
-            (b.updatedAt || "").localeCompare(a.updatedAt || ""),
-          )[0];
-        if (chapter && chapter.startsWith("doc-")) {
-          router.replace(
-            `/studio/write/${encodeURIComponent(novel.slug)}/${chapter}`,
-          );
-          return;
-        }
-        const chapters =
-          (novel.slug === lastEarly.slug && earlyChapters
-            ? await earlyChapters
-            : null) ??
-          (await fetchStudioChapters(novel.slug).catch(
-            () => [] as StudioChapterMeta[],
-          ));
-        if (cancelled) return;
-        const wanted =
-          chapter && /^\d+$/.test(chapter)
-            ? Number.parseInt(chapter, 10)
-            : null;
-        const target =
-          (wanted !== null &&
-            chapters.some((c) => c.number === wanted) &&
-            String(wanted)) ||
-          ([...chapters].sort((a, b) =>
-            (b.updatedAt || "").localeCompare(a.updatedAt || ""),
-          )[0]
-            ? String(
-                [...chapters].sort((a, b) =>
-                  (b.updatedAt || "").localeCompare(a.updatedAt || ""),
-                )[0].number,
-              )
-            : null) ||
-          (novel.latestChapterNumber
-            ? String(novel.latestChapterNumber)
-            : "new");
-        router.replace(
-          `/studio/write/${encodeURIComponent(novel.slug)}/${target}`,
-        );
-      } catch (err) {
-        if (cancelled) return;
-        if (err instanceof ApiError && err.status === 401) {
-          setNeedsLogin(true);
-        } else {
-          // Never strand the writer on a spinner: offer the
-          // dashboard / create flow explicitly.
-          setRedirectFailed(true);
-        }
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [view, authLoading, userId, router, reloadKey]);
+    if (userId) void loadDashboard();
+  }, [userId, loadDashboard]);
 
   const continueTarget = useMemo(() => {
     if (!novels || novels.length === 0) return null;
@@ -520,8 +480,8 @@ export function StudioHubClient() {
       }
     } catch (err) {
       // Partial import: chapters before the failure exist. Refresh
-      // the dashboard and report the count so the modal can warn
-      // against re-importing (duplicates) instead of guessing.
+      // and report the count so the modal can warn against
+      // re-importing (duplicates) instead of guessing.
       if (created > 0) setReloadKey((k) => k + 1);
       throw Object.assign(
         err instanceof Error ? err : new Error("import failed"),
@@ -591,49 +551,7 @@ export function StudioHubClient() {
     setTargetSaved(true);
   }
 
-  if (view === "redirect" && !needsLogin && user) {
-    return (
-      <div className="flex flex-col items-center px-4 py-16 text-center">
-        <MascotStill variant="bookshelf" className="h-32 w-32" />
-        {redirectFailed ? (
-          <>
-            <p role="alert" className="mt-4 max-w-sm text-sm font-semibold text-ink/75 dark:text-white/75">
-              {s2(
-                "studioRedirectFailed",
-                "Studio gagal dibuka. Coba lagi, atau masuk lewat dashboard.",
-                "Studio failed to open. Try again, or enter via the dashboard.",
-              )}
-            </p>
-            <div className="mt-5 flex flex-wrap justify-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setRedirectFailed(false);
-                  setReloadKey((k) => k + 1);
-                }}
-                className={primaryButtonClass}
-              >
-                {s2("retry", "Coba Lagi", "Try Again")}
-              </button>
-              <Link
-                href="/studio?view=dashboard"
-                onClick={() => openView("dashboard")}
-                className={secondaryButtonClass}
-              >
-                {s2("openDashboard", "Buka Dashboard", "Open Dashboard")}
-              </Link>
-            </div>
-          </>
-        ) : (
-          <p role="status" className="mt-4 text-sm font-bold text-ink/65 dark:text-white/65">
-            {s2("openingStudio", "Membuka Studio…", "Opening Studio…")}
-          </p>
-        )}
-      </div>
-    );
-  }
-
-  if (authLoading || (user && novels === null && view === "dashboard")) {
+  if (authLoading) {
     return (
       <div className="pb-4">
         <StudioHeader title={t.studioTitle} subtitle={t.studioSubtitle} />
@@ -651,43 +569,88 @@ export function StudioHubClient() {
     );
   }
 
-  const roleCards: RoleCard[] = [
+  const hasNovels = (novels?.length ?? 0) > 0;
+  const chaptersPublished = (novels ?? []).reduce(
+    (sum, novel) => sum + novel.publishedChapters,
+    0,
+  );
+  // Activity-derived roles from /me; writer also counts once a
+  // novel exists even if the roles list has not refreshed yet.
+  const roles = user.roles ?? [user.role];
+  const hubRoles: HubRole[] = [
     {
-      key: "writer",
+      section: "writer",
       title: t.studioRoleWriter,
       description: t.studioRoleWriterDesc,
-      openHref: "/studio/novels",
+      activateHint: t.hubActivateWriter,
+      active: roles.includes("author") || hasNovels,
+      studioHref: "/studio/novels",
       openLabel: t.studioOpenWriter,
     },
     {
-      key: "editor",
+      section: "editor",
       title: t.mpTypeEditor,
       description: t.studioRoleEditorDesc,
-      openHref: "/studio/editor",
+      activateHint: t.hubActivateEditor,
+      active: roles.includes("editor"),
+      studioHref: "/studio/editor",
       openLabel: t.studioOpenEditor,
     },
     {
-      key: "translator",
+      section: "translator",
       title: t.mpTranslator,
       description: t.studioRoleTranslatorDesc,
-      openHref: "/studio/translator",
+      activateHint: t.hubActivateTranslator,
+      active: roles.includes("translator"),
+      studioHref: "/studio/translator",
       openLabel: t.studioOpenTranslator,
     },
     {
-      key: "illustrator",
+      section: "illustrator",
       title: t.studioRoleIllustrator,
       description: t.studioRoleIllustratorDesc,
-      openHref: "/studio/illustrator",
+      activateHint: t.hubActivateIllustrator,
+      active: roles.includes("illustrator"),
+      studioHref: "/studio/illustrator",
       openLabel: t.studioOpenIllustrator,
     },
     {
-      key: "voice_over",
+      section: "voice",
       title: t.studioRoleVoice,
       description: t.studioRoleVoiceDesc,
-      openHref: "/studio/voice",
+      activateHint: t.hubActivateVoice,
+      active: roles.includes("voice_over"),
+      studioHref: "/studio/voice",
       openLabel: t.studioOpenVoice,
     },
   ];
+  const isPureReader =
+    novels !== null && !hubRoles.some((role) => role.active);
+  const activeRole = hubRoles.find((role) => role.section === section);
+
+  const navItems: { section: HubSection; label: string; active?: boolean }[] = [
+    { section: "summary", label: t.hubSummary },
+    ...hubRoles.map((role) => ({
+      section: role.section as HubSection,
+      label: role.title,
+      active: role.active,
+    })),
+    { section: "earnings", label: t.studioEarningsTitle },
+  ];
+
+  function onNavKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const delta =
+      event.key === "ArrowDown" || event.key === "ArrowRight"
+        ? 1
+        : event.key === "ArrowUp" || event.key === "ArrowLeft"
+          ? -1
+          : 0;
+    if (delta === 0) return;
+    event.preventDefault();
+    const next =
+      (index + delta + navItems.length) % navItems.length;
+    navButtonRefs.current[next]?.focus();
+  }
 
   const byRole = earnings
     ? [
@@ -701,42 +664,139 @@ export function StudioHubClient() {
       ]
     : [];
 
-  if (view === "comments") {
-    return (
-      <div className="pb-4">
-        <StudioHeader
-          title={s2("quickComments", "Komentar Pembaca", "Reader Comments")}
-          subtitle={s2(
-            "commentsInboxHint",
-            "Komentar di bab-babmu, terbaru di atas. Balasanmu tampil di bab yang sama.",
-            "Comments on your chapters, newest first. Your reply lands on the same chapter.",
-          )}
-          actions={
-            <Link
-              href="/studio?view=dashboard"
-              onClick={() => openView("dashboard")}
-              className={secondaryButtonClass}
+  const roleStatusLine = (role: HubRole) => (
+    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-ink/70 dark:text-white/70">
+      <span
+        className={
+          role.active
+            ? "font-extrabold text-ice-deep dark:text-ice-bright"
+            : "font-extrabold text-ink/50 dark:text-white/50"
+        }
+      >
+        {role.active ? t.studioActive : t.studioInactive}
+      </span>
+      <span aria-hidden="true">{" · "}</span>
+      <span className="min-w-0">
+        {role.active ? role.description : role.activateHint}
+      </span>
+    </p>
+  );
+
+  const summaryContent = (
+    <div>
+      <h2 className="font-display text-xl font-extrabold leading-tight tracking-tight text-navy dark:text-white sm:text-[22px]">
+        {isPureReader
+          ? t.hubCreatorPathTitle
+          : t.studioGreeting.replace("{name}", user.displayName)}
+      </h2>
+      {isPureReader && (
+        <p className="mt-2 max-w-2xl text-[15px] leading-relaxed text-ink/75 dark:text-white/75">
+          {t.hubCreatorPathBody}
+        </p>
+      )}
+
+      {continueTarget && (
+        <p className="mt-4">
+          <PendingLink
+            href={`/studio/write/${continueTarget.novel.slug}/${continueTarget.chapter}`}
+            className={primaryButtonClass}
+          >
+            {`${t.hubContinueWriting}: ${continueTarget.novel.title}`}
+          </PendingLink>
+        </p>
+      )}
+
+      <ul className="mt-6 border-t border-ice-deep/15 dark:border-white/10">
+        {hubRoles.map((role) => (
+          <li
+            key={role.section}
+            className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-ice-deep/10 py-4 dark:border-white/[0.07]"
+          >
+            <div className="min-w-0 flex-1 basis-64">
+              <h3 className="font-display text-[17px] font-bold leading-snug text-navy dark:text-white">
+                {role.title}
+              </h3>
+              <div className="mt-1">{roleStatusLine(role)}</div>
+            </div>
+            <button
+              type="button"
+              onClick={() => selectSection(role.section)}
+              className={
+                role.active ? secondaryButtonClass : primaryButtonClass
+              }
             >
-              {s2("backToDashboard", "← Dashboard", "← Dashboard")}
-            </Link>
-          }
-        />
-        <div className="mt-6">
-          {!commentsLoaded ? (
-            <LoadingCards count={2} />
-          ) : commentsError && comments.length === 0 ? (
-            <ErrorBox
-              message={s2(
-                "commentsLoadError",
-                "Komentar gagal dimuat. Coba lagi sebentar lagi.",
-                "Comments failed to load. Please try again in a moment.",
-              )}
-              onRetry={() => {
-                setCommentsLoaded(false);
-                setReloadKey((k) => k + 1);
-              }}
-            />
-          ) : (
+              {role.section === "writer" && !role.active
+                ? t.studioBecomeAuthor
+                : role.openLabel}
+            </button>
+          </li>
+        ))}
+      </ul>
+
+      <div className="mt-6 flex flex-wrap items-baseline gap-x-8 gap-y-3">
+        <p className="text-sm font-semibold text-ink/70 dark:text-white/70">
+          {t.yourBalance}:{" "}
+          <strong className="font-display text-lg font-extrabold tabular-nums text-navy dark:text-white">
+            {earnings
+              ? `${formatCount(earnings.balance, lang)} ${t.coins}`
+              : "…"}
+          </strong>
+        </p>
+        {earnings && earnings.totalEarned === 0 && (
+          <p className="max-w-xl text-sm leading-relaxed text-ink/65 dark:text-white/65">
+            {t.hubNoEarningsYet}
+          </p>
+        )}
+        <button
+          type="button"
+          onClick={() => selectSection("earnings")}
+          className="inline-flex min-h-[44px] items-center text-sm font-bold text-ice-deep underline-offset-4 transition hover:underline dark:text-ice-bright"
+        >
+          {`${t.hubEarningsLink} →`}
+        </button>
+      </div>
+    </div>
+  );
+
+  const commentsContent = (
+    <div>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="font-display text-xl font-extrabold leading-tight tracking-tight text-navy dark:text-white sm:text-[22px]">
+            {s2("quickComments", "Komentar Pembaca", "Reader Comments")}
+          </h2>
+          <p className="mt-1 max-w-2xl text-sm leading-relaxed text-ink/65 dark:text-white/65">
+            {s2(
+              "commentsInboxHint",
+              "Komentar di bab-babmu, terbaru di atas. Balasanmu tampil di bab yang sama.",
+              "Comments on your chapters, newest first. Your reply lands on the same chapter.",
+            )}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => selectSection("writer")}
+          className={secondaryButtonClass}
+        >
+          {s2("backToDashboard", "← Dashboard", "← Dashboard")}
+        </button>
+      </div>
+      <div className="mt-6">
+        {!commentsLoaded ? (
+          <LoadingCards count={2} />
+        ) : commentsError && comments.length === 0 ? (
+          <ErrorBox
+            message={s2(
+              "commentsLoadError",
+              "Komentar gagal dimuat. Coba lagi sebentar lagi.",
+              "Comments failed to load. Please try again in a moment.",
+            )}
+            onRetry={() => {
+              setCommentsLoaded(false);
+              setReloadKey((k) => k + 1);
+            }}
+          />
+        ) : (
           <CommentsInbox
             comments={comments.map(toInboxComment)}
             onReply={async (comment, text) => {
@@ -775,316 +835,307 @@ export function StudioHubClient() {
               }
             }}
           />
-          )}
-        </div>
+        )}
       </div>
-    );
-  }
-
-  const hasNovels = (novels?.length ?? 0) > 0;
-  const chaptersPublished = (novels ?? []).reduce(
-    (sum, novel) => sum + novel.publishedChapters,
-    0,
+    </div>
   );
 
-  return (
-    <div className="pb-4">
-      {view === "dashboard" ? (
-        <>
-          <StudioDashboard
-            authorName={user.displayName}
-            continueWriting={
-              continueTarget
-                ? {
-                    novelId: continueTarget.novel.id,
-                    novelTitle: continueTarget.novel.title,
-                    chapterLabel: continueTarget.meta
-                      ? `${continueTarget.meta.chapterLabel} ${continueTarget.meta.number}`
-                      : undefined,
-                    chapterTitle: continueTarget.meta?.title,
-                    wordCount: continueTarget.meta?.wordCount,
-                    updatedAt:
-                      continueTarget.meta?.updatedAt ||
-                      continueTarget.novel.updatedAt,
-                    coverUrl: continueTarget.novel.coverUrl,
-                    progressPercent:
-                      continueTarget.meta && continueTarget.meta.wordTarget > 0
-                        ? Math.min(
-                            100,
-                            (continueTarget.meta.wordCount /
-                              continueTarget.meta.wordTarget) *
-                              100,
-                          )
-                        : undefined,
-                  }
-                : null
-            }
-            stats={{
-              wordsToday: stats?.wordsToday ?? 0,
-              dailyTarget,
-              streakDays: stats?.currentStreak ?? 0,
-              totalWords: stats?.totalWords,
-              chaptersPublished,
-            }}
-            recentDocuments={recentDocuments}
-            unreadComments={unreadComments}
-            onContinue={() => {
-              if (continueTarget) {
-                router.push(
-                  `/studio/write/${continueTarget.novel.slug}/${continueTarget.chapter}`,
-                );
-              }
-            }}
-            onOpenDocument={(doc) => {
-              const chapterDoc = novelChapters
-                .flatMap(({ novel, chapters }) =>
-                  chapters.map((chapter) => ({ novel, chapter })),
-                )
-                .find(({ chapter }) => `chapter-${chapter.id}` === doc.id);
-              if (chapterDoc) {
-                router.push(
-                  `/studio/write/${chapterDoc.novel.slug}/${chapterDoc.chapter.number}`,
-                );
-                return;
-              }
-              const privateDoc = documents.find(
-                ({ doc: entry }) => `doc-${entry.id}` === doc.id,
-              );
-              if (privateDoc) {
-                router.push(
-                  `/studio/write/${privateDoc.novel.slug}/doc-${privateDoc.doc.id}`,
-                );
-              }
-            }}
-            onCreateNovel={() => router.push("/studio/novels/new")}
-            onImportManuscript={
-              hasNovels ? () => setImportOpen(true) : undefined
-            }
-            onOpenComments={() => openView("comments")}
-          />
-
-          {notice && (
-            <p
-              role="status"
-              className="mt-4 rounded-lg border border-ice/40 bg-ice-soft px-4 py-3 text-sm font-semibold text-ice-deep dark:bg-ice/10 dark:text-ice-bright"
-            >
-              {notice}
-            </p>
-          )}
-
-          {hasNovels && (
-            <section className="mt-10 border-t border-ice-deep/15 pt-5 dark:border-white/10">
-              <div className="flex flex-wrap items-center gap-3">
-                <span className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-ice-deep dark:text-ice-bright">
-                  {stockpile.status === "empty"
-                    ? s2("insightsStockEmpty", "Stok bab kosong", "No chapter stock")
-                    : stockpile.status === "low"
-                      ? s2("insightsStockLow", "Stok bab menipis", "Chapter stock low")
-                      : s2(
-                          "insightsStockHealthy",
-                          "Stok bab aman",
-                          "Chapter stock healthy",
-                        )}
-                </span>
-                <p className="min-w-0 flex-1 text-sm leading-relaxed text-ink/75 dark:text-white/75">
-                  {stockpile.scheduledCount === 0
-                    ? s2(
-                        "insightsStockNone",
-                        "Belum ada bab terjadwal. Jadwalkan bab agar rilis tetap jalan saat kamu istirahat.",
-                        "No scheduled chapters yet. Schedule chapters so releases keep going while you rest.",
+  const writerContent = commentsOpen ? (
+    commentsContent
+  ) : (
+    <div>
+      <StudioDashboard
+        authorName={user.displayName}
+        continueWriting={
+          continueTarget
+            ? {
+                novelId: continueTarget.novel.id,
+                novelTitle: continueTarget.novel.title,
+                chapterLabel: continueTarget.meta
+                  ? `${continueTarget.meta.chapterLabel} ${continueTarget.meta.number}`
+                  : undefined,
+                chapterTitle: continueTarget.meta?.title,
+                wordCount: continueTarget.meta?.wordCount,
+                updatedAt:
+                  continueTarget.meta?.updatedAt ||
+                  continueTarget.novel.updatedAt,
+                coverUrl: continueTarget.novel.coverUrl,
+                progressPercent:
+                  continueTarget.meta && continueTarget.meta.wordTarget > 0
+                    ? Math.min(
+                        100,
+                        (continueTarget.meta.wordCount /
+                          continueTarget.meta.wordTarget) *
+                          100,
                       )
-                    : s2(
-                        "insightsStockSummary",
-                        "{count} bab terjadwal, cukup untuk sekitar {days} hari rilis.",
-                        "{count} scheduled chapters, enough for about {days} days of releases.",
-                        {
-                          count: stockpile.scheduledCount,
-                          days: Math.round(stockpile.bufferDays),
-                        },
-                      )}
-                  {stockpile.nextScheduledAt &&
-                    ` ${s2("stockpileNext", "Berikutnya {date}.", "Next {date}.", {
-                      date: new Date(stockpile.nextScheduledAt).toLocaleString(
-                        lang === "id" ? "id-ID" : "en-US",
-                      ),
-                    })}`}
-                </p>
-                <div className="flex flex-wrap items-center gap-2">
-                  <label className="flex items-center gap-2 text-sm font-bold text-navy dark:text-white">
-                    {s2("dailyTarget", "Target harian (kata)", "Daily target (words)")}
-                    <input
-                      type="number"
-                      min={0}
-                      step={100}
-                      inputMode="numeric"
-                      value={draftTarget}
-                      onChange={(e) => {
-                        setDraftTarget(e.target.value);
-                        setTargetSaved(false);
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") saveDailyTarget();
-                      }}
-                      className="min-h-[44px] w-24 rounded-lg border border-ice-deep/25 bg-white px-3 py-1.5 text-base font-bold text-ink outline-none focus:border-ice dark:border-white/15 dark:bg-graphite dark:text-white"
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    onClick={saveDailyTarget}
-                    disabled={draftTarget.trim() === String(dailyTarget)}
-                    className="aks-btn-primary aks-btn-sm min-h-[44px]"
-                  >
-                    {s2("saveTarget", "Simpan Target", "Save Target")}
-                  </button>
-                  <span role="status" className="text-sm font-bold text-ice-deep dark:text-ice-bright">
-                    {targetSaved
-                      ? s2("targetSaved", "✓ Tersimpan", "✓ Saved")
-                      : draftTarget.trim() !== String(dailyTarget)
-                        ? s2("targetUnsaved", "Belum disimpan", "Not saved yet")
-                        : ""}
-                  </span>
-                </div>
-              </div>
-
-              <h3 className="mt-6 text-sm font-extrabold uppercase tracking-wide text-ink/55 dark:text-white/55">
-                {s2("exportTitle", "Ekspor Naskah", "Export Manuscript")}
-              </h3>
-              <ul className="mt-2 divide-y divide-ice-deep/10 dark:divide-white/10">
-                {(novels ?? []).map((novel) => (
-                  <li
-                    key={novel.id}
-                    className="flex flex-wrap items-center gap-2 py-2.5"
-                  >
-                    <span className="min-w-0 flex-1 truncate text-[15px] font-bold text-navy dark:text-white">
-                      {novel.title}
-                    </span>
-                    {(["txt", "md"] as NovelExportFormat[]).map((format) => (
-                      <button
-                        key={format}
-                        type="button"
-                        disabled={exporting !== null}
-                        aria-busy={exporting === `${novel.slug}-${format}`}
-                        onClick={() => void handleExport(novel, format)}
-                        className="aks-btn-secondary aks-btn-sm min-h-[44px]"
-                      >
-                        {exporting === `${novel.slug}-${format}` ? (
-                          <>
-                            <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
-                            {s2("exporting", "Mengunduh…", "Downloading…")}
-                          </>
-                        ) : (
-                          `.${format}`
-                        )}
-                      </button>
-                    ))}
-                    <PendingLink
-                      href={`/studio/write/${novel.slug}/${novel.latestChapterNumber ?? "new"}`}
-                      className="inline-flex min-h-[44px] items-center text-sm font-bold text-ice-deep underline-offset-4 transition hover:underline dark:text-ice-bright"
-                    >
-                      {s2("openInEditor", "Buka di Editor", "Open in Editor")}
-                    </PendingLink>
-                    {exportStatus[novel.slug] && (
-                      <span
-                        role={exportStatus[novel.slug].kind === "error" ? "alert" : "status"}
-                        className={`basis-full text-sm font-bold ${
-                          exportStatus[novel.slug].kind === "error"
-                            ? "text-red-700 dark:text-red-300"
-                            : "text-emerald-700 dark:text-emerald-300"
-                        }`}
-                      >
-                        {exportStatus[novel.slug].kind === "success" ? "✓ " : ""}
-                        {exportStatus[novel.slug].message}
-                      </span>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-
-          {/* Quick actions */}
-          <nav aria-label={t.studioQuickTitle} className="mt-6 flex flex-wrap gap-2">
-            <PendingLink href="/studio/novels/new" className={secondaryButtonClass}>
-              {t.studioWriteNew}
-            </PendingLink>
-            <PendingLink href="/marketplace" className={secondaryButtonClass}>
-              {t.studioViewMarketplace}
-            </PendingLink>
-            <PendingLink href="/contracts" className={secondaryButtonClass}>
-              {t.studioMyContracts}
-            </PendingLink>
-            <PendingLink
-              href="/studio?view=earnings"
-              onClick={() => openView("earnings")}
-              className={secondaryButtonClass}
-            >
-              {t.studioEarningsTitle}
-            </PendingLink>
-          </nav>
-        </>
-      ) : (
-        <StudioHeader
-          title={t.studioGreeting.replace("{name}", user.displayName)}
-          subtitle={t.studioSubtitle}
-          actions={
-            <>
-              <Link
-                href="/studio?view=dashboard"
-                onClick={() => openView("dashboard")}
-                className={secondaryButtonClass}
-              >
-                {s2("backToDashboard", "← Dashboard", "← Dashboard")}
-              </Link>
-              <PendingLink href="/studio/novels/new" className={primaryButtonClass}>
-                {t.studioWriteNew}
-              </PendingLink>
-            </>
+                    : undefined,
+              }
+            : null
+        }
+        stats={{
+          wordsToday: stats?.wordsToday ?? 0,
+          dailyTarget,
+          streakDays: stats?.currentStreak ?? 0,
+          totalWords: stats?.totalWords,
+          chaptersPublished,
+        }}
+        recentDocuments={recentDocuments}
+        unreadComments={unreadComments}
+        onContinue={() => {
+          if (continueTarget) {
+            router.push(
+              `/studio/write/${continueTarget.novel.slug}/${continueTarget.chapter}`,
+            );
           }
-        />
+        }}
+        onOpenDocument={(doc) => {
+          const chapterDoc = novelChapters
+            .flatMap(({ novel, chapters }) =>
+              chapters.map((chapter) => ({ novel, chapter })),
+            )
+            .find(({ chapter }) => `chapter-${chapter.id}` === doc.id);
+          if (chapterDoc) {
+            router.push(
+              `/studio/write/${chapterDoc.novel.slug}/${chapterDoc.chapter.number}`,
+            );
+            return;
+          }
+          const privateDoc = documents.find(
+            ({ doc: entry }) => `doc-${entry.id}` === doc.id,
+          );
+          if (privateDoc) {
+            router.push(
+              `/studio/write/${privateDoc.novel.slug}/doc-${privateDoc.doc.id}`,
+            );
+          }
+        }}
+        onCreateNovel={() => router.push("/studio/novels/new")}
+        onImportManuscript={
+          hasNovels ? () => setImportOpen(true) : undefined
+        }
+        onOpenComments={() => selectSection("writer", true)}
+      />
+
+      {notice && (
+        <p
+          role="status"
+          className="mt-4 rounded-lg border border-ice/40 bg-ice-soft px-4 py-3 text-sm font-semibold text-ice-deep dark:bg-ice/10 dark:text-ice-bright"
+        >
+          {notice}
+        </p>
       )}
 
-      {/* Role studios — enter directly, roles derive from activity */}
-      <StudioSection title={t.studioRolesTitle}>
-        <ul className="grid border-t border-ice-deep/15 dark:border-white/10 sm:grid-cols-2 sm:gap-x-10">
-          {roleCards.map((card, i) => (
-            <li
-              key={card.key}
-              className={`border-b border-ice-deep/10 dark:border-white/[0.07] ${i === 0 ? "sm:col-span-2" : ""}`}
-            >
-              <PendingLink
-                href={card.openHref}
-                className="group flex min-h-[44px] items-start gap-4 py-4"
+      {hasNovels && (
+        <section className="mt-10 border-t border-ice-deep/15 pt-5 dark:border-white/10">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-ice-deep dark:text-ice-bright">
+              {stockpile.status === "empty"
+                ? s2("insightsStockEmpty", "Stok bab kosong", "No chapter stock")
+                : stockpile.status === "low"
+                  ? s2("insightsStockLow", "Stok bab menipis", "Chapter stock low")
+                  : s2(
+                      "insightsStockHealthy",
+                      "Stok bab aman",
+                      "Chapter stock healthy",
+                    )}
+            </span>
+            <p className="min-w-0 flex-1 text-sm leading-relaxed text-ink/75 dark:text-white/75">
+              {stockpile.scheduledCount === 0
+                ? s2(
+                    "insightsStockNone",
+                    "Belum ada bab terjadwal. Jadwalkan bab agar rilis tetap jalan saat kamu istirahat.",
+                    "No scheduled chapters yet. Schedule chapters so releases keep going while you rest.",
+                  )
+                : s2(
+                    "insightsStockSummary",
+                    "{count} bab terjadwal, cukup untuk sekitar {days} hari rilis.",
+                    "{count} scheduled chapters, enough for about {days} days of releases.",
+                    {
+                      count: stockpile.scheduledCount,
+                      days: Math.round(stockpile.bufferDays),
+                    },
+                  )}
+              {stockpile.nextScheduledAt &&
+                ` ${s2("stockpileNext", "Berikutnya {date}.", "Next {date}.", {
+                  date: new Date(stockpile.nextScheduledAt).toLocaleString(
+                    lang === "id" ? "id-ID" : "en-US",
+                  ),
+                })}`}
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="flex items-center gap-2 text-sm font-bold text-navy dark:text-white">
+                {s2("dailyTarget", "Target harian (kata)", "Daily target (words)")}
+                <input
+                  type="number"
+                  min={0}
+                  step={100}
+                  inputMode="numeric"
+                  value={draftTarget}
+                  onChange={(e) => {
+                    setDraftTarget(e.target.value);
+                    setTargetSaved(false);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") saveDailyTarget();
+                  }}
+                  className="min-h-[44px] w-24 rounded-lg border border-ice-deep/25 bg-white px-3 py-1.5 text-base font-bold text-ink outline-none focus:border-ice dark:border-white/15 dark:bg-graphite dark:text-white"
+                />
+              </label>
+              <button
+                type="button"
+                onClick={saveDailyTarget}
+                disabled={draftTarget.trim() === String(dailyTarget)}
+                className="aks-btn-primary aks-btn-sm min-h-[44px]"
               >
-                <span className="min-w-0 flex-1">
+                {s2("saveTarget", "Simpan Target", "Save Target")}
+              </button>
+              <span role="status" className="text-sm font-bold text-ice-deep dark:text-ice-bright">
+                {targetSaved
+                  ? s2("targetSaved", "✓ Tersimpan", "✓ Saved")
+                  : draftTarget.trim() !== String(dailyTarget)
+                    ? s2("targetUnsaved", "Belum disimpan", "Not saved yet")
+                    : ""}
+              </span>
+            </div>
+          </div>
+
+          <h3 className="mt-6 text-sm font-extrabold uppercase tracking-wide text-ink/55 dark:text-white/55">
+            {s2("exportTitle", "Ekspor Naskah", "Export Manuscript")}
+          </h3>
+          <ul className="mt-2 divide-y divide-ice-deep/10 dark:divide-white/10">
+            {(novels ?? []).map((novel) => (
+              <li
+                key={novel.id}
+                className="flex flex-wrap items-center gap-2 py-2.5"
+              >
+                <span className="min-w-0 flex-1 truncate text-[15px] font-bold text-navy dark:text-white">
+                  {novel.title}
+                </span>
+                {(["txt", "md"] as NovelExportFormat[]).map((format) => (
+                  <button
+                    key={format}
+                    type="button"
+                    disabled={exporting !== null}
+                    aria-busy={exporting === `${novel.slug}-${format}`}
+                    onClick={() => void handleExport(novel, format)}
+                    className="aks-btn-secondary aks-btn-sm min-h-[44px]"
+                  >
+                    {exporting === `${novel.slug}-${format}` ? (
+                      <>
+                        <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                        {s2("exporting", "Mengunduh…", "Downloading…")}
+                      </>
+                    ) : (
+                      `.${format}`
+                    )}
+                  </button>
+                ))}
+                <PendingLink
+                  href={`/studio/write/${novel.slug}/${novel.latestChapterNumber ?? "new"}`}
+                  className="inline-flex min-h-[44px] items-center text-sm font-bold text-ice-deep underline-offset-4 transition hover:underline dark:text-ice-bright"
+                >
+                  {s2("openInEditor", "Buka di Editor", "Open in Editor")}
+                </PendingLink>
+                {exportStatus[novel.slug] && (
                   <span
-                    className={`block break-words font-display font-bold leading-snug text-navy transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright ${
-                      i === 0 ? "text-[22px]" : "text-[17px]"
+                    role={exportStatus[novel.slug].kind === "error" ? "alert" : "status"}
+                    className={`basis-full text-sm font-bold ${
+                      exportStatus[novel.slug].kind === "error"
+                        ? "text-red-700 dark:text-red-300"
+                        : "text-emerald-700 dark:text-emerald-300"
                     }`}
                   >
-                    {card.title}
+                    {exportStatus[novel.slug].kind === "success" ? "✓ " : ""}
+                    {exportStatus[novel.slug].message}
                   </span>
-                  <span className="mt-1 block max-w-xl break-words text-sm leading-relaxed text-ink/65 dark:text-white/65">
-                    {card.description}
-                  </span>
-                  <span className="mt-2 block text-sm font-bold text-ice-deep underline-offset-4 group-hover:underline dark:text-ice-bright">
-                    {`${card.openLabel} →`}
-                  </span>
-                </span>
-                <span aria-hidden="true" className="pt-1 font-bold text-ink/30 transition group-hover:translate-x-0.5 group-hover:text-ice-deep dark:text-white/30 dark:group-hover:text-ice-bright">{" →"}</span>
-              </PendingLink>
-            </li>
-          ))}
-        </ul>
-      </StudioSection>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
-      {/* Reader analytics: real aggregates, per novel + chapter funnel */}
+      {/* Quick actions */}
+      <nav aria-label={t.studioQuickTitle} className="mt-6 flex flex-wrap gap-2">
+        <PendingLink href="/studio/novels/new" className={secondaryButtonClass}>
+          {t.studioWriteNew}
+        </PendingLink>
+        <PendingLink href="/marketplace" className={secondaryButtonClass}>
+          {t.studioViewMarketplace}
+        </PendingLink>
+        <PendingLink href="/contracts" className={secondaryButtonClass}>
+          {t.studioMyContracts}
+        </PendingLink>
+        <button
+          type="button"
+          onClick={() => selectSection("earnings")}
+          className={secondaryButtonClass}
+        >
+          {t.studioEarningsTitle}
+        </button>
+      </nav>
+
+      {/* Reader analytics, release calendar, manuscript tools */}
       <StudioAnalytics />
       <StudioReleaseCalendar />
       <ManuscriptCheck />
       <TermbaseManager />
 
-      {/* Earnings */}
-      <StudioSection title={t.studioEarningsTitle}>
+      <div className="mt-6">
+        <FanficOffersInbox />
+      </div>
+    </div>
+  );
+
+  // Editor / translator / illustrator / voice sections: status,
+  // how to activate when inactive, and direct links into their
+  // studio (profile editing lives there), Marketplace jobs, and
+  // earnings. Editor/translator also get the manuscript checker
+  // and termbase right here.
+  const workerContent = (role: HubRole) => (
+    <div>
+      <h2 className="font-display text-xl font-extrabold leading-tight tracking-tight text-navy dark:text-white sm:text-[22px]">
+        {role.title}
+      </h2>
+      <div className="mt-2 max-w-2xl">{roleStatusLine(role)}</div>
+      <div className="mt-5 flex flex-wrap gap-2">
+        <PendingLink href={role.studioHref} className={primaryButtonClass}>
+          {role.openLabel}
+        </PendingLink>
+        {(role.section === "editor" || role.section === "translator") && (
+          <PendingLink
+            href={`${role.studioHref}#worker-profile`}
+            className={secondaryButtonClass}
+          >
+            {t.hubEditWorkerProfile}
+          </PendingLink>
+        )}
+        <PendingLink href="/marketplace" className={secondaryButtonClass}>
+          {t.hubFindJobs}
+        </PendingLink>
+        <button
+          type="button"
+          onClick={() => selectSection("earnings")}
+          className={secondaryButtonClass}
+        >
+          {t.hubEarningsLink}
+        </button>
+      </div>
+      {(role.section === "editor" || role.section === "translator") && (
+        <>
+          <ManuscriptCheck />
+          <TermbaseManager />
+        </>
+      )}
+    </div>
+  );
+
+  const earningsContent = (
+    <div>
+      <h2 className="font-display text-xl font-extrabold leading-tight tracking-tight text-navy dark:text-white sm:text-[22px]">
+        {t.studioEarningsTitle}
+      </h2>
+      <div className="mt-4">
         <button
           type="button"
           onClick={async () => {
@@ -1103,20 +1154,22 @@ export function StudioHubClient() {
             link.click();
             URL.revokeObjectURL(url);
           }}
-          className="aks-btn-secondary mb-4"
+          className="aks-btn-secondary min-h-[44px]"
         >
           {t.studioExportEarnings}
         </button>
         {earningsError ? (
-          <ErrorBox
-            message={earningsError}
-            onRetry={() => setReloadKey((k) => k + 1)}
-          />
+          <div className="mt-4">
+            <ErrorBox
+              message={earningsError}
+              onRetry={() => setReloadKey((k) => k + 1)}
+            />
+          </div>
         ) : earnings === null ? (
           <LoadingCards count={3} />
         ) : (
           <>
-            <dl className="flex flex-wrap gap-x-10 gap-y-4">
+            <dl className="mt-5 flex flex-wrap gap-x-10 gap-y-4">
               {[
                 { label: t.yourBalance, value: earnings.balance },
                 { label: t.ctTotalEarned, value: earnings.totalEarned },
@@ -1224,10 +1277,79 @@ export function StudioHubClient() {
             )}
           </>
         )}
-      </StudioSection>
+      </div>
+    </div>
+  );
 
-      <div className="mt-6">
-        <FanficOffersInbox />
+  return (
+    <div className="pb-4">
+      <StudioHeader
+        title={t.studioTitle}
+        subtitle={t.studioSubtitle}
+        actions={
+          <PendingLink href="/studio/novels/new" className={secondaryButtonClass}>
+            {t.studioWriteNew}
+          </PendingLink>
+        }
+      />
+
+      <div className="mt-6 flex flex-col gap-6 lg:flex-row lg:gap-10">
+        {/* Side panel: pinned section nav on desktop, horizontal
+            scroll bar on mobile. */}
+        <aside className="shrink-0 lg:sticky lg:top-20 lg:w-56 lg:self-start">
+          <nav
+            aria-label={t.hubSectionNavLabel}
+            className="-mx-4 flex gap-1 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6 lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0 lg:pb-0"
+          >
+            {navItems.map((item, index) => {
+              const isActive = section === item.section;
+              return (
+                <button
+                  key={item.section}
+                  ref={(el) => {
+                    navButtonRefs.current[index] = el;
+                  }}
+                  type="button"
+                  aria-current={isActive ? "page" : undefined}
+                  onClick={() => selectSection(item.section)}
+                  onKeyDown={(event) => onNavKeyDown(event, index)}
+                  className={`flex min-h-[44px] shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3.5 text-left text-[15px] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice lg:w-full ${
+                    isActive
+                      ? "bg-ice-soft font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+                      : "font-semibold text-ink/75 hover:bg-ice-soft/70 hover:text-ice-deep dark:text-white/75 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+                  }`}
+                >
+                  <span className="min-w-0 flex-1">{item.label}</span>
+                  {item.active && (
+                    <>
+                      <span
+                        aria-hidden="true"
+                        className="h-1.5 w-1.5 shrink-0 rounded-full bg-ice-deep dark:bg-ice-bright"
+                      />
+                      <span className="sr-only">{t.studioActive}</span>
+                    </>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        </aside>
+
+        <div className="min-w-0 flex-1">
+          {novels === null && section !== "earnings" ? (
+            <LoadingCards />
+          ) : section === "summary" ? (
+            summaryContent
+          ) : section === "writer" ? (
+            writerContent
+          ) : section === "earnings" ? (
+            earningsContent
+          ) : activeRole ? (
+            workerContent(activeRole)
+          ) : (
+            summaryContent
+          )}
+        </div>
       </div>
 
       {hasNovels && (

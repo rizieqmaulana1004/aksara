@@ -213,6 +213,47 @@ export interface PublicWorkerProfile {
   samples: PublicWorkerSample[];
 }
 
+export interface PublicVoiceProfile {
+  languages: string[];
+  sampleNote: string;
+  bio: string;
+  vocalRange: string;
+  accent: string;
+  equipment: string;
+  rateNote: string;
+  acceptingJobs: boolean;
+  turnaroundDays: number | null;
+  hasSample: boolean;
+}
+
+export interface PublicIllustratorProfile {
+  portfolioUrls: string[];
+  styles: string[];
+  bio: string;
+  rateNote: string;
+  acceptingJobs: boolean;
+  turnaroundDays: number | null;
+}
+
+export interface PublicReview {
+  raterName: string;
+  stars: number;
+  comment: string;
+  createdAt: string;
+}
+
+export interface PublicNovel {
+  id: string;
+  slug: string;
+  title: string;
+  synopsis: string;
+  coverUrl: string | null;
+  genre: string;
+  language: string;
+  status: string;
+  chapterCount: number;
+}
+
 export interface PublicProfile {
   id: string;
   displayName: string;
@@ -221,7 +262,12 @@ export interface PublicProfile {
   capabilities: { capability: string; bio: string }[];
   ratingAverage: number;
   ratingCount: number;
+  reviews: PublicReview[];
   workerProfiles: PublicWorkerProfile[];
+  voiceProfile: PublicVoiceProfile | null;
+  illustratorProfile: PublicIllustratorProfile | null;
+  novels: PublicNovel[];
+  joinedAt: string | null;
 }
 
 interface ApiPublicProfile {
@@ -231,6 +277,12 @@ interface ApiPublicProfile {
   roles?: string[];
   capabilities?: { capability: string; bio: string }[];
   rating?: { average?: number; count?: number };
+  reviews?: {
+    rater_name?: string;
+    stars?: number;
+    comment?: string;
+    created_at?: string;
+  }[];
   worker_profiles?: {
     capability: string;
     headline?: string;
@@ -241,6 +293,38 @@ interface ApiPublicProfile {
     turnaround_days?: number | null;
     samples?: PublicWorkerSample[];
   }[];
+  voice_profile?: {
+    languages?: string[];
+    sample_note?: string;
+    bio?: string;
+    vocal_range?: string;
+    accent?: string;
+    equipment?: string;
+    rate_note?: string;
+    accepting_jobs?: boolean;
+    turnaround_days?: number | null;
+    has_sample?: boolean;
+  } | null;
+  illustrator_profile?: {
+    portfolio_urls?: string[];
+    styles?: string[];
+    bio?: string;
+    rate_note?: string;
+    accepting_jobs?: boolean;
+    turnaround_days?: number | null;
+  } | null;
+  novels?: {
+    id: string;
+    slug: string;
+    title: string;
+    synopsis?: string;
+    cover_url?: string | null;
+    genre?: string;
+    language?: string;
+    status?: string;
+    chapter_count?: number;
+  }[];
+  joined_at?: string | null;
 }
 
 export async function fetchPublicProfile(id: string): Promise<PublicProfile> {
@@ -256,6 +340,12 @@ export async function fetchPublicProfile(id: string): Promise<PublicProfile> {
     capabilities: p.capabilities ?? [],
     ratingAverage: p.rating?.average ?? 0,
     ratingCount: p.rating?.count ?? 0,
+    reviews: (p.reviews ?? []).map((review) => ({
+      raterName: review.rater_name ?? "",
+      stars: review.stars ?? 0,
+      comment: review.comment ?? "",
+      createdAt: review.created_at ?? "",
+    })),
     workerProfiles: (p.worker_profiles ?? []).map((w) => ({
       capability: w.capability,
       headline: w.headline ?? "",
@@ -266,6 +356,42 @@ export async function fetchPublicProfile(id: string): Promise<PublicProfile> {
       turnaroundDays: w.turnaround_days ?? null,
       samples: w.samples ?? [],
     })),
+    voiceProfile: p.voice_profile
+      ? {
+          languages: p.voice_profile.languages ?? [],
+          sampleNote: p.voice_profile.sample_note ?? "",
+          bio: p.voice_profile.bio ?? "",
+          vocalRange: p.voice_profile.vocal_range ?? "",
+          accent: p.voice_profile.accent ?? "",
+          equipment: p.voice_profile.equipment ?? "",
+          rateNote: p.voice_profile.rate_note ?? "",
+          acceptingJobs: Boolean(p.voice_profile.accepting_jobs),
+          turnaroundDays: p.voice_profile.turnaround_days ?? null,
+          hasSample: Boolean(p.voice_profile.has_sample),
+        }
+      : null,
+    illustratorProfile: p.illustrator_profile
+      ? {
+          portfolioUrls: p.illustrator_profile.portfolio_urls ?? [],
+          styles: p.illustrator_profile.styles ?? [],
+          bio: p.illustrator_profile.bio ?? "",
+          rateNote: p.illustrator_profile.rate_note ?? "",
+          acceptingJobs: Boolean(p.illustrator_profile.accepting_jobs),
+          turnaroundDays: p.illustrator_profile.turnaround_days ?? null,
+        }
+      : null,
+    novels: (p.novels ?? []).map((novel) => ({
+      id: novel.id,
+      slug: novel.slug,
+      title: novel.title,
+      synopsis: novel.synopsis ?? "",
+      coverUrl: novel.cover_url ?? null,
+      genre: novel.genre ?? "",
+      language: novel.language ?? "",
+      status: novel.status ?? "",
+      chapterCount: novel.chapter_count ?? 0,
+    })),
+    joinedAt: p.joined_at ?? null,
   };
 }
 

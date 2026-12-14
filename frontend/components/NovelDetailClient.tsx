@@ -146,14 +146,9 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
           </div>
           <div className="min-w-0 flex-1">
             <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-ice-deep dark:text-ice-bright">
-              {genreLabel(t, novel.genre)}
-              <span aria-hidden="true" className="mx-2 text-ink/30 dark:text-white/30">{" · "}</span>
+              {`${genreLabel(t, novel.genre)} · `}
               <span className="font-semibold normal-case tracking-normal text-ink/60 dark:text-white/60">
-                {novel.language === "id" && novel.country === "ID"
-                  ? countryName(novel.country, lang)
-                  : `${novel.language === "en" ? t.languageEn : t.languageId} · ${countryName(novel.country, lang)}`}
-                {" · "}
-                {novelStatusLabel(t, novel.status)}
+                {`${novel.language === "id" && novel.country === "ID" ? countryName(novel.country, lang) : `${novel.language === "en" ? t.languageEn : t.languageId} · ${countryName(novel.country, lang)}`} · ${novelStatusLabel(t, novel.status)}`}
               </span>
             </p>
             <h1 className="mt-4 break-words font-reader text-[36px] font-semibold leading-[1.08] text-balance sm:text-[52px]">
@@ -393,7 +388,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
           />
           {!detail.chaptersError && (
             <span className="mb-1 text-sm font-bold text-ink/50 dark:text-white/50">
-              {chapters.length} {t.chapters}
+              {`${chapters.length} ${t.chapters}`}
             </span>
           )}
         </div>
@@ -436,7 +431,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                       <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs font-semibold text-ink/50 dark:text-white/50">
                         {chapter.wordCount > 0 && (
                           <span>
-                            {formatCount(chapter.wordCount, lang)} {t.words}
+                            {`${formatCount(chapter.wordCount, lang)} ${t.words}`}
                           </span>
                         )}
                         {chapter.wordCount > 0 && chapter.publishedAt && (

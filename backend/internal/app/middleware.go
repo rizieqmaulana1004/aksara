@@ -100,10 +100,90 @@ func (s *server) optionalAuth(next http.Handler) http.Handler {
 	})
 }
 
-// isAdmin reports staff status: admin or super_admin (the top staff
-// role; for now it simply passes every admin check, platform-level
-// powers like fee/config changes come later).
+// isAdmin reports staff status: admin (employee) or super_admin
+// (platform owner). Employee powers are a strict subset of the
+// owner's — see staffCan. Clara's hierarchy (2026-12-14):
+// super_admin owns the website, admin is staff.
 func isAdmin(u user) bool { return u.Role == "admin" || u.Role == "super_admin" }
+
+func isSuperAdmin(u user) bool { return u.Role == "super_admin" }
+
+// adminAction names one staff capability for the permission matrix.
+// Route guards (server.go) are the first line; handlers re-check via
+// requireStaffAction so a mis-wired route cannot widen access.
+type adminAction string
+
+const (
+	// Employee (admin) + owner.
+	actionAdminOverview   adminAction = "overview"
+	actionReportsRead     adminAction = "reports_read"
+	actionReportsResolve  adminAction = "reports_resolve"
+	actionDisputesResolve adminAction = "disputes_resolve"
+	actionHoldsRelease    adminAction = "holds_release"
+	actionFlagsResolve    adminAction = "flags_resolve"
+	actionHeroManage      adminAction = "hero_manage"
+	actionAuditLogRead    adminAction = "audit_log_read"
+	// Owner (super_admin) only.
+	actionUsersList      adminAction = "users_list"
+	actionRoleChange     adminAction = "role_change"
+	actionPartnerChange  adminAction = "partner_change"
+	actionCoinAdjust     adminAction = "coin_adjust"
+	actionSuspendUser    adminAction = "suspend_user"
+	actionRetainersBatch adminAction = "retainers_batch"
+)
+
+// staffCan is the pure permission matrix (unit-tested without a DB).
+// Employees run day-to-day operations; anything that touches an
+// account's role, partner status, coin balance, or suspension — or
+// lists accounts at all — is owner-only.
+func staffCan(actorRole string, action adminAction) bool {
+	switch actorRole {
+	case "super_admin":
+		switch action {
+		case actionAdminOverview, actionReportsRead, actionReportsResolve,
+			actionDisputesResolve, actionHoldsRelease, actionFlagsResolve,
+			actionHeroManage, actionAuditLogRead, actionUsersList,
+			actionRoleChange, actionPartnerChange, actionCoinAdjust,
+			actionSuspendUser, actionRetainersBatch:
+			return true
+		}
+		return false
+	case "admin":
+		switch action {
+		case actionAdminOverview, actionReportsRead, actionReportsResolve,
+			actionDisputesResolve, actionHoldsRelease, actionFlagsResolve,
+			actionHeroManage, actionAuditLogRead:
+			return true
+		}
+		return false
+	}
+	return false
+}
+
+// requireStaffAction writes 403 forbidden and returns false when the
+// actor's role may not perform action.
+func requireStaffAction(w http.ResponseWriter, u user, action adminAction) bool {
+	if !staffCan(u.Role, action) {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return false
+	}
+	return true
+}
+
+// employeeMayTargetAccount guards the employee-allowed actions: an
+// employee may never act on a staff account (super_admin or another
+// admin, including themselves through a staff endpoint). The owner
+// may target staff accounts; self-target bans for adjust/suspend/
+// partner live in those handlers. Non-staff actors never pass.
+func employeeMayTargetAccount(actorRole, targetRole string) bool {
+	switch actorRole {
+	case "super_admin":
+		return true
+	case "admin":
+		return targetRole != "admin" && targetRole != "super_admin"
+	}
+	return false
+}
 
 func requireRole(roles ...string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {

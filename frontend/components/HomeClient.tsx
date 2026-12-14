@@ -67,10 +67,9 @@ function SectionHeading({
     <div className="flex items-end gap-4">
       <h2 className="aks-section-title">
         {title}
-        {count !== undefined && count > 0 && " "}
         {count !== undefined && count > 0 && (
           <span className="ml-2.5 align-middle font-body text-[13px] font-bold tabular-nums text-ice-deep dark:text-ice-bright">
-            {count}
+            {` ${count} ${t.fixNovels}`}
           </span>
         )}
       </h2>
@@ -191,11 +190,9 @@ function RankingRow({ novel, rank }: { novel: Novel; rank: number }) {
       <span className="min-w-0 flex-1">
         <span className="line-clamp-2 font-display text-[16px] font-bold leading-snug text-navy transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
           {novel.title}
-        </span>
+        </span>{" "}
         <span className="mt-0.5 block truncate text-[13px] font-semibold text-ink/55 dark:text-white/55">
-          {novel.author.displayName}
-          <span aria-hidden="true" className="mx-1.5 text-ice">{" · "}</span>
-          {genreLabel(t, novel.genre)}
+          {`${novel.author.displayName} · ${genreLabel(t, novel.genre)}`}
         </span>
       </span>
     </button>
@@ -426,7 +423,7 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
                     <span className="min-w-0 flex-1">
                       <span className="block font-display text-[15px] font-bold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
                         {role.label}
-                      </span>
+                      </span>{" "}
                       <span className="block break-words text-[13px] font-medium leading-snug text-ink/60 dark:text-white/60">
                         {role.desc}
                       </span>

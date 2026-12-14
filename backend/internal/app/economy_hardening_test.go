@@ -47,8 +47,9 @@ func TestEmailVerificationAndSybilUnlockGate(t *testing.T) {
 		t.Fatalf("register shape: %s", res.raw)
 	}
 
-	// A paid chapter by another author; fund the fresh reader via admin.
-	adminAccess, _ := makeStaff(t, "admin")
+	// A paid chapter by another author; fund the fresh reader via the
+	// owner (coin adjustment is owner-only).
+	adminAccess, _ := makeStaff(t, "super_admin")
 	_, _, author := register(t, "author", "id")
 	var novelID, chapterID string
 	slug := fmt.Sprintf("verify-gate-%d", time.Now().UnixNano())
@@ -112,8 +113,8 @@ func TestEmailVerificationAndSybilUnlockGate(t *testing.T) {
 
 func TestAdminAdjustGuardRailsAndAudit(t *testing.T) {
 	setup(t)
-	adminAccess, adminID := makeStaff(t, "admin")
-	otherAdminAccess, _ := makeStaff(t, "admin")
+	adminAccess, adminID := makeStaff(t, "super_admin")
+	otherAdminAccess, _ := makeStaff(t, "super_admin")
 	_, _, target := register(t, "reader", "id")
 	targetID := target["id"].(string)
 	key := fmt.Sprintf("guard-%d", time.Now().UnixNano())
@@ -146,7 +147,7 @@ func TestAdminAdjustGuardRailsAndAudit(t *testing.T) {
 	if n := auditCount(t, adminID, "coins.adjust", targetID); n != 1 {
 		t.Fatalf("coins.adjust audit rows = %d, want 1", n)
 	}
-	// Same client key from a different admin is a distinct adjustment
+	// Same client key from a different owner account is a distinct adjustment
 	// (idempotency bound to actor+target), not a replay.
 	res = do(t, "POST", "/api/v1/admin/coins/adjust", otherAdminAccess, payload)
 	if res.status != 200 || res.body["granted"] != true || res.body["balance"] != float64(500) {

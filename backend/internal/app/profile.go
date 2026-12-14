@@ -10,8 +10,11 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 	"unicode/utf8"
 
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -212,4 +215,242 @@ func (s *server) changeEmail(w http.ResponseWriter, r *http.Request) {
 	}
 	sendVerificationEmail(updated.Email, verifyToken)
 	writeJSON(w, http.StatusOK, map[string]any{"user": updated})
+}
+
+// --- Public profile -------------------------------------------------------
+//
+// userProfile: GET /users/{id}/profile (auth required). One flat,
+// public-only shape for EVERY role so the profile page renders
+// evenly: identity + roles/capabilities, marketplace rating and
+// recent reviews (contract + studio ratings unioned, matching
+// talent search), editor/translator worker profiles, the structured
+// voice and illustrator profiles, and the author's public novels.
+// Never included: email, coin balance, private drafts, locked
+// chapter content, or internal file names (the voice sample is
+// exposed only as has_sample; audio itself is served by
+// /voice-samples/{userId}).
+
+type publicVoiceProfile struct {
+	Languages      []string `json:"languages"`
+	SampleNote     string   `json:"sample_note"`
+	Bio            string   `json:"bio"`
+	VocalRange     string   `json:"vocal_range"`
+	Accent         string   `json:"accent"`
+	Equipment      string   `json:"equipment"`
+	RateNote       string   `json:"rate_note"`
+	AcceptingJobs  bool     `json:"accepting_jobs"`
+	TurnaroundDays *int     `json:"turnaround_days"`
+	HasSample      bool     `json:"has_sample"`
+}
+
+type publicIllustratorProfile struct {
+	PortfolioURLs  []string `json:"portfolio_urls"`
+	Styles         []string `json:"styles"`
+	Bio            string   `json:"bio"`
+	RateNote       string   `json:"rate_note"`
+	AcceptingJobs  bool     `json:"accepting_jobs"`
+	TurnaroundDays *int     `json:"turnaround_days"`
+}
+
+type publicReview struct {
+	RaterName string    `json:"rater_name"`
+	Stars     int       `json:"stars"`
+	Comment   string    `json:"comment"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type publicNovel struct {
+	ID           string  `json:"id"`
+	Slug         string  `json:"slug"`
+	Title        string  `json:"title"`
+	Synopsis     string  `json:"synopsis"`
+	CoverURL     *string `json:"cover_url"`
+	Genre        string  `json:"genre"`
+	Language     string  `json:"language"`
+	Status       string  `json:"status"`
+	ChapterCount int64   `json:"chapter_count"`
+}
+
+func (s *server) userProfile(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	var p struct {
+		ID          string
+		DisplayName string
+		Role        string
+		JoinedAt    time.Time
+	}
+	err := s.pool.QueryRow(r.Context(),
+		`SELECT id::text, display_name, role, created_at
+		   FROM users WHERE id = $1`, id).
+		Scan(&p.ID, &p.DisplayName, &p.Role, &p.JoinedAt)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "user_not_found")
+		return
+	}
+	caps := []map[string]any{}
+	rows, err := s.pool.Query(r.Context(),
+		`SELECT capability, bio FROM user_capabilities
+		  WHERE user_id = $1 ORDER BY capability`, id)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	for rows.Next() {
+		var capName, bio string
+		if err := rows.Scan(&capName, &bio); err != nil {
+			rows.Close()
+			s.serverError(w, err)
+			return
+		}
+		caps = append(caps, map[string]any{"capability": capName, "bio": bio})
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	// Rating + reviews union contract and studio ratings, the same
+	// set talent search aggregates — an illustrator/voice actor
+	// rated only through studio contracts must not read as unrated.
+	var rating ratingSummary
+	err = s.pool.QueryRow(r.Context(),
+		`SELECT COALESCE(AVG(stars),0)::float8, COUNT(*)
+		   FROM (
+		     SELECT stars FROM contract_ratings WHERE ratee_id = $1
+		     UNION ALL
+		     SELECT stars FROM studio_ratings WHERE ratee_id = $1
+		   ) all_ratings`, id).
+		Scan(&rating.Average, &rating.Count)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	reviews := []publicReview{}
+	rows, err = s.pool.Query(r.Context(),
+		`SELECT rater.display_name, all_ratings.stars,
+		        all_ratings.comment, all_ratings.created_at
+		   FROM (
+		     SELECT rater_id, stars, comment, created_at
+		       FROM contract_ratings WHERE ratee_id = $1
+		     UNION ALL
+		     SELECT rater_id, stars, comment, created_at
+		       FROM studio_ratings WHERE ratee_id = $1
+		   ) all_ratings
+		   JOIN users rater ON rater.id = all_ratings.rater_id
+		  ORDER BY all_ratings.created_at DESC
+		  LIMIT 20`, id)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	for rows.Next() {
+		var review publicReview
+		if err := rows.Scan(&review.RaterName, &review.Stars,
+			&review.Comment, &review.CreatedAt); err != nil {
+			rows.Close()
+			s.serverError(w, err)
+			return
+		}
+		reviews = append(reviews, review)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	roles := []string{p.Role}
+	for _, c := range caps {
+		roles = append(roles, c["capability"].(string))
+	}
+	workerProfiles := []workerProfile{}
+	for _, capability := range []string{"editor", "translator"} {
+		if profile, err := s.loadWorkerProfile(r, id, capability); err == nil {
+			workerProfiles = append(workerProfiles, profile)
+		}
+	}
+	var voice *publicVoiceProfile
+	{
+		var vp publicVoiceProfile
+		err := s.pool.QueryRow(r.Context(), `
+			SELECT languages, sample_note, bio, vocal_range, accent,
+			       equipment, rate_note, accepting_jobs, turnaround_days,
+			       sample_audio_name <> ''
+			  FROM voice_profiles WHERE user_id = $1`, id).
+			Scan(&vp.Languages, &vp.SampleNote, &vp.Bio, &vp.VocalRange,
+				&vp.Accent, &vp.Equipment, &vp.RateNote, &vp.AcceptingJobs,
+				&vp.TurnaroundDays, &vp.HasSample)
+		if err == nil {
+			if vp.Languages == nil {
+				vp.Languages = []string{}
+			}
+			voice = &vp
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			s.serverError(w, err)
+			return
+		}
+	}
+	var illustrator *publicIllustratorProfile
+	{
+		var ip publicIllustratorProfile
+		err := s.pool.QueryRow(r.Context(), `
+			SELECT portfolio_urls, styles, bio, rate_note,
+			       accepting_jobs, turnaround_days
+			  FROM illustrator_profiles WHERE user_id = $1`, id).
+			Scan(&ip.PortfolioURLs, &ip.Styles, &ip.Bio, &ip.RateNote,
+				&ip.AcceptingJobs, &ip.TurnaroundDays)
+		if err == nil {
+			if ip.PortfolioURLs == nil {
+				ip.PortfolioURLs = []string{}
+			}
+			if ip.Styles == nil {
+				ip.Styles = []string{}
+			}
+			illustrator = &ip
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			s.serverError(w, err)
+			return
+		}
+	}
+	// Author's public novels only: the canonical catalogue
+	// visibility predicate plus sticky takedown. Metadata only —
+	// never chapter bodies, locked or otherwise.
+	novels := []publicNovel{}
+	rows, err = s.pool.Query(r.Context(), `
+		SELECT n.id::text, n.slug, n.title, n.synopsis, n.cover_url,
+		       n.genre, n.language, n.status,
+		       (SELECT COUNT(*) FROM chapters c
+		         WHERE c.novel_id = n.id AND c.is_published
+		           AND (c.scheduled_at IS NULL OR c.scheduled_at <= now()))
+		  FROM novels n
+		 WHERE n.author_id = $1 AND n.takedown_at IS NULL
+		   AND `+publicNovelPredicate+`
+		 ORDER BY n.updated_at DESC
+		 LIMIT 60`, id)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	for rows.Next() {
+		var novel publicNovel
+		if err := rows.Scan(&novel.ID, &novel.Slug, &novel.Title,
+			&novel.Synopsis, &novel.CoverURL, &novel.Genre,
+			&novel.Language, &novel.Status, &novel.ChapterCount); err != nil {
+			rows.Close()
+			s.serverError(w, err)
+			return
+		}
+		novels = append(novels, novel)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"profile": map[string]any{
+		"id": p.ID, "display_name": p.DisplayName, "role": p.Role,
+		"roles": roles, "capabilities": caps, "rating": rating,
+		"reviews": reviews, "worker_profiles": workerProfiles,
+		"voice_profile": voice, "illustrator_profile": illustrator,
+		"novels": novels, "joined_at": p.JoinedAt,
+	}})
 }

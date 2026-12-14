@@ -58,9 +58,7 @@ function JobCard({ job }: { job: Job }) {
         </h2>
       </Link>
       <p className="mt-1 text-sm text-ink/70 dark:text-white/70">
-        {languageName(job.sourceLanguage, lang)}
-        {job.targetLanguage ? ` → ${languageName(job.targetLanguage, lang)}` : ""} ·{" "}
-        {job.chaptersCount} {t.chapters}
+        {`${languageName(job.sourceLanguage, lang)}${job.targetLanguage ? ` → ${languageName(job.targetLanguage, lang)}` : ""} · ${job.chaptersCount} ${t.chapters}`}
       </p>
       {terms && <p className="mt-2 font-semibold text-ice-deep dark:text-ice-bright">{terms}</p>}
       {job.description && (
@@ -68,8 +66,7 @@ function JobCard({ job }: { job: Job }) {
       )}
       <div className="mt-auto pt-4">
         <p className="text-sm text-ink/70 dark:text-white/70">
-          {`${t.by} ${job.writer.displayName} · ${job.bidCount} ${t.mpBids} · `}
-          {relativeTime(job.createdAt, lang)}
+          {`${t.by} ${job.writer.displayName} · ${job.bidCount} ${t.mpBids} · ${relativeTime(job.createdAt, lang)}`}
         </p>
         <PendingLink
           href={`/marketplace/jobs/${job.id}`}

@@ -7,16 +7,18 @@ package app
 //   - GET  /admin/reports                 staff queue (?status=).
 //   - POST /admin/reports/{id}/resolve    staff: dismiss |
 //     hide_comment | takedown_novel (is_public=false), audited.
-//   - POST /admin/users/{id}/suspend      staff, hierarchy-guarded.
-//   - POST /admin/users/{id}/unsuspend    staff, hierarchy-guarded.
-//   - GET  /admin/audit-log               staff, newest first.
-//   - GET  /admin/overview                staff: open reports,
+//   - POST /admin/users/{id}/suspend      owner only.
+//   - POST /admin/users/{id}/unsuspend    owner only.
+//   - GET  /admin/audit-log               employee/owner, newest first.
+//   - GET  /admin/overview                employee/owner: open reports,
 //     disputed cover/audiobook deals, unreleased dispute holds,
 //     coin-abuse flags — one screen for the moderation queue.
 //
-// Authorization: routes are expected to sit behind requireAuth +
-// requireRole("admin") (admin + super_admin), and every staff handler
-// ALSO re-checks isAdmin so a mis-wired route cannot open the queue.
+// Authorization: operational queues sit behind requireAuth +
+// requireRole("admin") (employee admin + owner super_admin) and every
+// handler ALSO re-checks staffCan so a mis-wired route cannot open
+// the queue. Suspend/unsuspend are owner-only (staffCan), and an
+// employee may not hide/take down content owned by a staff account.
 // Every staff mutation writes admin_audit_log (000021 table,
 // actor_id/details columns) in the SAME transaction as the mutation.
 // Coins are only ever READ here (dispute-hold totals); nothing in
@@ -63,29 +65,20 @@ func validModerationReason(reason string) bool {
 	return n >= 3 && n <= 1000
 }
 
-// canSuspendUser is the staff hierarchy for suspend/unsuspend.
-// Returns "" when allowed, else the machine error code:
+// canSuspendUser is the hierarchy for suspend/unsuspend. Returns ""
+// when allowed, else the machine error code:
 //   - nobody suspends themselves (no self-lockout / self-unlock);
-//   - a plain admin suspends only non-staff users;
-//   - a super_admin may suspend an admin or another super_admin
-//     (super_admin is only ever actioned by a super_admin).
+//   - suspension is owner-only: an employee (admin) suspends nobody,
+//     not even a regular reader — it is an account-level action;
+//   - the owner may suspend an employee, another super_admin, or a
+//     regular user (targetRole is kept for audit/call-site clarity).
 func canSuspendUser(actorID, actorRole, targetID, targetRole string) string {
+	_ = targetRole
 	if strings.EqualFold(actorID, targetID) {
 		return "cannot_suspend_self"
 	}
-	switch targetRole {
-	case "super_admin":
-		if actorRole != "super_admin" {
-			return "forbidden"
-		}
-	case "admin":
-		if actorRole != "super_admin" {
-			return "forbidden"
-		}
-	default:
-		if actorRole != "admin" && actorRole != "super_admin" {
-			return "forbidden"
-		}
+	if actorRole != "super_admin" {
+		return "forbidden"
 	}
 	return ""
 }
@@ -298,10 +291,10 @@ func (s *server) createReport(w http.ResponseWriter, r *http.Request) {
 }
 
 // listAdminReports: GET /admin/reports?status=open|actioned|dismissed|all
-// (staff). Oldest first — the queue is worked front to back.
+// (employee or owner). Oldest first — the queue is worked front to back.
 func (s *server) listAdminReports(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaff(w, u) {
+	if !requireStaffAction(w, u, actionReportsRead) {
 		return
 	}
 	status := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("status")))
@@ -379,12 +372,13 @@ type resolveReportBody struct {
 	Note   string `json:"note"`   // optional, audit-log only
 }
 
-// resolveReport: POST /admin/reports/{id}/resolve (staff).
+// resolveReport: POST /admin/reports/{id}/resolve (employee or owner;
+// hide/takedown of staff-owned content is owner-only).
 // The report row, the hide/takedown, sibling-report closure and the
 // audit entry commit in one transaction.
 func (s *server) resolveReport(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaff(w, u) || s.rejectIfSuspended(w, r, u) {
+	if !requireStaffAction(w, u, actionReportsResolve) || s.rejectIfSuspended(w, r, u) {
 		return
 	}
 	id := chi.URLParam(r, "id")
@@ -430,6 +424,32 @@ func (s *server) resolveReport(w http.ResponseWriter, r *http.Request) {
 	if status != "open" {
 		writeError(w, http.StatusConflict, "invalid_state")
 		return
+	}
+	if body.Action != "dismiss" && !isSuperAdmin(u) {
+		// Hide/takedown acts on the content owner's account: an
+		// employee may not do that to a staff account. Dismissing a
+		// report is queue hygiene and stays employee work. A missing
+		// target keeps the existing target_missing behaviour.
+		var ownerRole string
+		err := tx.QueryRow(ctx,
+			`SELECT ou.role FROM users ou
+			  WHERE ou.id = COALESCE(
+			    (SELECT cm.user_id FROM comments cm
+			      WHERE $1 = 'comment' AND cm.id = $2),
+			    (SELECT nv.author_id FROM novels nv
+			      WHERE $1 = 'novel' AND nv.id = $2),
+			    (SELECT cn.author_id FROM chapters ch
+			      JOIN novels cn ON cn.id = ch.novel_id
+			      WHERE $1 = 'chapter' AND ch.id = $2))`,
+			targetType, targetID).Scan(&ownerRole)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			s.serverError(w, err)
+			return
+		}
+		if err == nil && !employeeMayTargetAccount(u.Role, ownerRole) {
+			writeError(w, http.StatusForbidden, "forbidden")
+			return
+		}
 	}
 
 	details := map[string]any{
@@ -552,7 +572,7 @@ type suspendUserBody struct {
 // rejectIfSuspended / requireNotSuspended), and never touches coins.
 func (s *server) suspendOrUnsuspend(w http.ResponseWriter, r *http.Request, suspend bool) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaff(w, u) || s.rejectIfSuspended(w, r, u) {
+	if !requireStaffAction(w, u, actionSuspendUser) || s.rejectIfSuspended(w, r, u) {
 		return
 	}
 	id := chi.URLParam(r, "id")
@@ -665,12 +685,12 @@ func (s *server) suspendOrUnsuspend(w http.ResponseWriter, r *http.Request, susp
 	})
 }
 
-// suspendUser: POST /admin/users/{id}/suspend {reason} (staff).
+// suspendUser: POST /admin/users/{id}/suspend {reason} (owner only).
 func (s *server) suspendUser(w http.ResponseWriter, r *http.Request) {
 	s.suspendOrUnsuspend(w, r, true)
 }
 
-// unsuspendUser: POST /admin/users/{id}/unsuspend {reason?} (staff).
+// unsuspendUser: POST /admin/users/{id}/unsuspend {reason?} (owner only).
 func (s *server) unsuspendUser(w http.ResponseWriter, r *http.Request) {
 	s.suspendOrUnsuspend(w, r, false)
 }
@@ -688,11 +708,11 @@ type auditLogEntry struct {
 	CreatedAt  time.Time       `json:"created_at"`
 }
 
-// listAdminAuditLog: GET /admin/audit-log?limit=&action= (staff).
+// listAdminAuditLog: GET /admin/audit-log?limit=&action= (employee or owner).
 // Reads the existing 000021 table (actor_id / details columns).
 func (s *server) listAdminAuditLog(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaff(w, u) {
+	if !requireStaffAction(w, u, actionAuditLogRead) {
 		return
 	}
 	limit, ok := parseAdminLimit(w, r, 100, 200)
@@ -758,7 +778,7 @@ type disputeHoldGroup struct {
 	TotalCoins     int64  `json:"total_coins"`
 }
 
-// adminOverview: GET /admin/overview (staff). Read-only summary of
+// adminOverview: GET /admin/overview (employee or owner). Read-only summary of
 // every queue staff work from: open reports, disputed studio deals
 // (cover + audiobook), disputed marketplace contracts, unreleased
 // dispute holds (coin_ledger dispute_hold rows with no matching
@@ -766,7 +786,7 @@ type disputeHoldGroup struct {
 // and coin-abuse flags. Lists are capped; counts are exact.
 func (s *server) adminOverview(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaff(w, u) {
+	if !requireStaffAction(w, u, actionAdminOverview) {
 		return
 	}
 	ctx := r.Context()

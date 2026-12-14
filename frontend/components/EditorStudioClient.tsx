@@ -136,6 +136,10 @@ export function EditorStudioClient({
     (id: string, en: string) => (lang === "id" ? id : en),
     [lang],
   );
+  const hubHref =
+    roleFilter === "translator"
+      ? "/studio?section=translator"
+      : "/studio?section=editor";
 
   const [dashboard, setDashboard] = useState<EditorDashboard | null>(null);
   const [roleEarnings, setRoleEarnings] = useState<number | null>(null);
@@ -236,6 +240,16 @@ export function EditorStudioClient({
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (!user || window.location.hash !== "#worker-profile") return;
+    const timer = window.setTimeout(() => {
+      document
+        .getElementById("worker-profile")
+        ?.scrollIntoView({ behavior: "auto", block: "start" });
+    }, 50);
+    return () => window.clearTimeout(timer);
+  }, [user?.id]);
 
   // Per-user stores: dictionary, deadlines, portfolio. localStorage
   // is the instant cache; the server copy (studio_user_tools) makes
@@ -685,7 +699,7 @@ export function EditorStudioClient({
         }
         actions={
           <>
-            <PendingLink href="/studio" className={secondaryButtonClass}>
+            <PendingLink href={hubHref} className={secondaryButtonClass}>
               {t.studioBackToStudio}
             </PendingLink>
             <PendingLink href="/contracts" className={secondaryButtonClass}>
@@ -701,7 +715,7 @@ export function EditorStudioClient({
             <PendingLink href="/marketplace" className={primaryButtonClass}>
               {L("Cari Job di Marketplace", "Find Jobs in the Marketplace")}
             </PendingLink>
-            <PendingLink href="/studio" className={secondaryButtonClass}>
+            <PendingLink href={hubHref} className={secondaryButtonClass}>
               {t.studioBackToStudio}
             </PendingLink>
           </div>
@@ -736,6 +750,13 @@ export function EditorStudioClient({
             {L("bagi hasil", "revenue share")} {formatCount(dashboard.earnings.byKind.revenueShare, lang)} ·{" "}
             retainer {formatCount(dashboard.earnings.byKind.retainer, lang)} {t.coins}
             {stats.orphaned > 0 && ` · ${stats.orphaned} orphaned`}
+            {" · "}
+            <PendingLink
+              href="/studio?section=earnings"
+              className="font-bold text-ice-deep underline-offset-4 hover:underline dark:text-ice-bright"
+            >
+              {t.hubEarningsLink}
+            </PendingLink>
           </p>
           {overallProgress && (
             <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-ice-soft dark:bg-white/10" role="progressbar" aria-valuenow={Math.round(overallProgress.percent)} aria-valuemin={0} aria-valuemax={100} aria-label={L("Progress review", "Review progress")}>
@@ -777,7 +798,7 @@ export function EditorStudioClient({
                     <PendingLink href="/contracts" className={secondaryButtonClass}>
                       {L("Lihat Kontrakku", "View My Contracts")}
                     </PendingLink>
-                    <PendingLink href="/studio" className={secondaryButtonClass}>
+                    <PendingLink href={hubHref} className={secondaryButtonClass}>
                       {t.studioBackToStudio}
                     </PendingLink>
                   </>
@@ -1370,10 +1391,6 @@ export function EditorStudioClient({
             </>
           )}
 
-          <WorkerProfileForm
-            capability={roleFilter === "translator" ? "translator" : "editor"}
-          />
-
           {/* Portfolio / sample edit (local cache, server-synced) */}
           <StudioSection
             title={
@@ -1461,6 +1478,30 @@ export function EditorStudioClient({
               </div>
             )}
           </StudioSection>
+        </>
+      )}
+
+      {/* Worker profile + tools stay reachable with no contracts
+          (and even if the dashboard failed to load): setting the
+          profile up is how a new editor/translator gets found. */}
+      <div id="worker-profile" className="mt-10 scroll-mt-20">
+        <WorkerProfileForm
+          capability={roleFilter === "translator" ? "translator" : "editor"}
+        />
+      </div>
+      {dashboard && books.length === 0 && (
+        <>
+          <p className="mt-6 max-w-2xl text-sm leading-relaxed text-ink/70 dark:text-white/70">
+            {t.hubNoContractTools}{" "}
+            <PendingLink
+              href="/studio?section=earnings"
+              className="font-bold text-ice-deep underline-offset-4 hover:underline dark:text-ice-bright"
+            >
+              {t.hubEarningsLink}
+            </PendingLink>
+          </p>
+          <ManuscriptCheck />
+          <TermbaseManager />
         </>
       )}
 

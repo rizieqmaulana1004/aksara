@@ -16,10 +16,12 @@ import (
 	"time"
 )
 
+// makeAdmin promotes to super_admin: manual coin adjustment (the
+// main use here) is owner-only since the 2026-12-14 hierarchy fix.
 func makeAdmin(t *testing.T, userID string) {
 	t.Helper()
 	if _, err := testPool.Exec(context.Background(),
-		`UPDATE users SET role='admin' WHERE id=$1`, userID); err != nil {
+		`UPDATE users SET role='super_admin' WHERE id=$1`, userID); err != nil {
 		t.Fatalf("make admin: %v", err)
 	}
 }
@@ -142,7 +144,7 @@ func TestAuditAdminAdjustAbuseAndDispute(t *testing.T) {
 	translatorToken, _, _ := register(t, "reader", "en")
 	setCapability(t, translatorToken, "translator")
 
-	// Admin adjustment is idempotent per key.
+	// Owner adjustment is idempotent per key.
 	payload := map[string]any{
 		"user_id": author["id"], "amount": 500,
 		"reason": "audit test", "idempotency_key": "audit-adjust-1",

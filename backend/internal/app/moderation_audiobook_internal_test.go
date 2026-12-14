@@ -53,8 +53,8 @@ func TestCanSuspendUserHierarchy(t *testing.T) {
 		targetID, targetRole string
 		wantCode             string
 	}{
-		{"admin suspends reader", admin, "admin", reader, "reader", ""},
-		{"admin suspends author", admin, "admin", reader, "author", ""},
+		{"admin cannot suspend reader (owner only)", admin, "admin", reader, "reader", "forbidden"},
+		{"admin cannot suspend author (owner only)", admin, "admin", reader, "author", "forbidden"},
 		{"super suspends admin", super, "super_admin", admin, "admin", ""},
 		{"super suspends super", super, "super_admin", super2, "super_admin", ""},
 		{"admin cannot suspend admin", admin, "admin", admin2, "admin", "forbidden"},

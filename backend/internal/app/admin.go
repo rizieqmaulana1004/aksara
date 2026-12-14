@@ -3,10 +3,14 @@ package app
 // Admin API: dynamic homepage hero slides and (super-admin only) user
 // role management.
 //
-// Authorization model (8-role): hero-slide management needs staff
-// (requireRole("admin") — admin + super_admin, since super_admin passes
-// every requireRole check). User listing / role changes are super-admin
-// only (requireRole("super_admin")). Creating another super_admin via
+// Authorization model (Clara's hierarchy): super_admin is the website
+// owner, admin is an employee whose powers are a strict subset.
+// Employees run operations (hero slides, report/dispute/hold/flag
+// queues, overview, audit log); listing accounts and touching an
+// account's role, partner status, coin balance, or suspension is
+// owner-only. Routes enforce this in server.go and every handler
+// re-checks staffCan so a mis-wired route cannot widen access.
+// Creating another super_admin via
 // the API is deliberately impossible: role must be reader/author/admin,
 // and a super admin can never change their own role (no self-lockout).
 // The platform system user is invisible and untouchable here.
@@ -182,6 +186,10 @@ func (s *server) listPublicHeroSlides(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) listAdminHeroSlides(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	if !requireStaffAction(w, u, actionHeroManage) {
+		return
+	}
 	rows, err := s.pool.Query(r.Context(),
 		`SELECT `+heroSlideAdminCols+` FROM hero_slides
 		  ORDER BY sort_order, created_at, id`)
@@ -396,6 +404,9 @@ func (s *server) heroNovelExists(w http.ResponseWriter, r *http.Request, sl *adm
 
 func (s *server) createHeroSlide(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
+	if !requireStaffAction(w, u, actionHeroManage) {
+		return
+	}
 	var body heroSlideBody
 	if !decodeStrict(w, r, &body, 16384, false) {
 		return
@@ -465,6 +476,9 @@ func (s *server) createHeroSlide(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) patchHeroSlide(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
+	if !requireStaffAction(w, u, actionHeroManage) {
+		return
+	}
 	id := chi.URLParam(r, "id")
 	if !uuidRe.MatchString(id) {
 		writeError(w, http.StatusNotFound, "hero_slide_not_found")
@@ -539,6 +553,9 @@ func (s *server) patchHeroSlide(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) deleteHeroSlide(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
+	if !requireStaffAction(w, u, actionHeroManage) {
+		return
+	}
 	id := chi.URLParam(r, "id")
 	if !uuidRe.MatchString(id) {
 		writeError(w, http.StatusNotFound, "hero_slide_not_found")
@@ -587,6 +604,9 @@ type moveHeroSlideBody struct {
 // interleave into a half-swapped order.
 func (s *server) moveHeroSlide(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
+	if !requireStaffAction(w, u, actionHeroManage) {
+		return
+	}
 	id := chi.URLParam(r, "id")
 	if !uuidRe.MatchString(id) {
 		writeError(w, http.StatusNotFound, "hero_slide_not_found")
@@ -719,6 +739,10 @@ func scanAdminUser(row pgx.Row) (adminUser, error) {
 // so q is always a literal substring). The platform system user is
 // excluded: it is not a person and must never be role-managed.
 func (s *server) listAdminUsers(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	if !requireStaffAction(w, u, actionUsersList) {
+		return
+	}
 	q := r.URL.Query()
 	search := strings.TrimSpace(q.Get("q"))
 	if utf8.RuneCountInString(search) > 100 {
@@ -779,6 +803,9 @@ type patchUserRoleBody struct {
 // another super admin — to a lower role is allowed.
 func (s *server) patchUserRole(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
+	if !requireStaffAction(w, u, actionRoleChange) {
+		return
+	}
 	id := chi.URLParam(r, "id")
 	if !uuidRe.MatchString(id) {
 		writeError(w, http.StatusNotFound, "user_not_found")
@@ -844,16 +871,20 @@ type patchPartnerBody struct {
 	Granted *bool `json:"granted"`
 }
 
-// patchUserPartner grants/revokes the staff-verified partner
+// patchUserPartner grants/revokes the owner-verified partner
 // capability (publisher/animator/short-drama). Partner is the one
 // capability that is never self-assignable (setCapability rejects
-// it) and never activity-derived (roles.go), so this admin endpoint
-// is its only grant path. The capability row and the audit entry
+// it) and never activity-derived (roles.go), so this owner-only
+// endpoint is its only grant path; the owner cannot grant/revoke
+// their own partner status either. The capability row and the audit entry
 // commit in one transaction; the platform system user is untouchable
 // (404, as in patchUserRole). Idempotent: granting an existing
 // partner / revoking a non-partner succeeds and still audits.
 func (s *server) patchUserPartner(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
+	if !requireStaffAction(w, u, actionPartnerChange) {
+		return
+	}
 	id := chi.URLParam(r, "id")
 	if !uuidRe.MatchString(id) {
 		writeError(w, http.StatusNotFound, "user_not_found")
@@ -865,6 +896,10 @@ func (s *server) patchUserPartner(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.Granted == nil {
 		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	if strings.EqualFold(id, u.ID) {
+		writeError(w, http.StatusBadRequest, "cannot_change_own_partner")
 		return
 	}
 	ctx := r.Context()
@@ -955,6 +990,10 @@ type abuseFlag struct {
 }
 
 func (s *server) listAbuseFlags(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	if !requireStaffAction(w, u, actionFlagsResolve) {
+		return
+	}
 	status := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("status")))
 	if status == "" {
 		status = "open"
@@ -999,6 +1038,9 @@ type resolveAbuseFlagBody struct {
 
 func (s *server) resolveAbuseFlag(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
+	if !requireStaffAction(w, u, actionFlagsResolve) {
+		return
+	}
 	id := chi.URLParam(r, "id")
 	if !uuidRe.MatchString(id) {
 		writeError(w, http.StatusNotFound, "flag_not_found")
@@ -1020,18 +1062,37 @@ func (s *server) resolveAbuseFlag(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	var flaggedUserID, reason string
+	var flaggedUserID, flaggedRole, reason, flagStatus string
 	err = tx.QueryRow(ctx,
-		`UPDATE coin_abuse_flags
-		    SET status = $2, resolved_at = now()
-		  WHERE id = $1 AND status IN ('open', 'reviewed')
-		  RETURNING user_id::text, reason`, id, status).
-		Scan(&flaggedUserID, &reason)
+		`SELECT f.user_id::text, u.role, f.reason, f.status
+		   FROM coin_abuse_flags f
+		   JOIN users u ON u.id = f.user_id
+		  WHERE f.id = $1
+		  FOR UPDATE OF f`, id).
+		Scan(&flaggedUserID, &flaggedRole, &reason, &flagStatus)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusConflict, "invalid_state")
 		return
 	}
 	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if flagStatus != "open" && flagStatus != "reviewed" {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+	// Confirming a flag holds the account's free-coin rewards: an
+	// employee may not do that to a staff account (owner only).
+	// Reviewed/dismissed are queue hygiene and stay employee work.
+	if status == "confirmed" && !employeeMayTargetAccount(u.Role, flaggedRole) {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	if _, err := tx.Exec(ctx,
+		`UPDATE coin_abuse_flags
+		    SET status = $2, resolved_at = now()
+		  WHERE id = $1`, id, status); err != nil {
 		s.serverError(w, err)
 		return
 	}
@@ -1062,16 +1123,20 @@ type adjustCoinsBody struct {
 // adjustments, not one fat-fingered (or compromised-admin) request.
 const maxAdminCoinAdjust = 10000
 
-// adjustCoins: POST /admin/coins/adjust (staff). The one endpoint
-// where an amount comes from the client — because the client is an
-// admin making a deliberate, audited correction. Guard rails: an admin
-// can never adjust their OWN balance (or the platform user's), the
+// adjustCoins: POST /admin/coins/adjust (owner only). The one endpoint
+// where an amount comes from the client — because the client is the
+// owner making a deliberate, audited correction. Employees are
+// rejected before the body is even read. Guard rails: the owner can
+// never adjust their OWN balance (or the platform user's), the
 // amount is capped (maxAdminCoinAdjust), a reason is required, and the
 // idempotency key is bound to actor+target so one admin's key can
 // never replay another admin's (or another target's) adjustment. The
 // ledger row and the admin_audit_log row commit in one transaction.
 func (s *server) adjustCoins(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
+	if !requireStaffAction(w, u, actionCoinAdjust) {
+		return
+	}
 	var body adjustCoinsBody
 	if !decodeStrict(w, r, &body, 4096, false) {
 		return
@@ -1120,7 +1185,7 @@ func (s *server) adjustCoins(w http.ResponseWriter, r *http.Request) {
 		Amount: body.Amount,
 		Kind:   kind,
 		// Bound to actor + target: the same client key from a
-		// different admin, or for a different user, is a distinct
+		// different owner account, or for a different user, is a distinct
 		// adjustment; only the exact retry replays.
 		IdempotencyKey: fmt.Sprintf("admin-adjust:%s:%s:%s",
 			u.ID, strings.ToLower(body.UserID), body.IdempotencyKey),
@@ -1166,7 +1231,8 @@ type releaseDisputeHoldsBody struct {
 }
 
 // releaseDisputeHolds: POST /admin/contracts/{id}/dispute-holds/release
-// (staff). While a contract is disputed, its revenue share from chapter
+// (employee or owner; employees may not release holds on a contract
+// whose writer/worker is a staff account). While a contract is disputed, its revenue share from chapter
 // unlocks is held by the platform (dispute_hold ledger rows, see
 // coins.ReleaseDisputeHoldsTx). After the dispute is resolved
 // (marketplace resolve: resume -> active, cancel -> cancelled) an admin
@@ -1177,6 +1243,9 @@ type releaseDisputeHoldsBody struct {
 // the wrong side by a stray request. Re-running is a no-op.
 func (s *server) releaseDisputeHolds(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
+	if !requireStaffAction(w, u, actionHoldsRelease) {
+		return
+	}
 	id := chi.URLParam(r, "id")
 	if !uuidRe.MatchString(id) {
 		writeError(w, http.StatusNotFound, "contract_not_found")
@@ -1198,15 +1267,25 @@ func (s *server) releaseDisputeHolds(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = tx.Rollback() }()
-	var status string
+	var status, writerRole, workerRole string
 	err = tx.QueryRowContext(ctx,
-		`SELECT status FROM contracts WHERE id = $1 FOR UPDATE`, id).Scan(&status)
+		`SELECT c.status, wu.role, ku.role
+		   FROM contracts c
+		   JOIN users wu ON wu.id = c.writer_id
+		   JOIN users ku ON ku.id = c.worker_id
+		  WHERE c.id = $1 FOR UPDATE OF c`, id).
+		Scan(&status, &writerRole, &workerRole)
 	if errors.Is(err, sql.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "contract_not_found")
 		return
 	}
 	if err != nil {
 		s.serverError(w, err)
+		return
+	}
+	if !employeeMayTargetAccount(u.Role, writerRole) ||
+		!employeeMayTargetAccount(u.Role, workerRole) {
+		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}
 	if status == "disputed" {

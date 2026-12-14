@@ -5,7 +5,7 @@
 // All writes go through the admin API (role enforced server-side).
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { AdminGuard, AdminPageHeading, adminErrorMessage } from "@/components/AdminUi";
+import { AdminGuard, AdminShell, adminErrorMessage } from "@/components/AdminUi";
 import {
   ErrorBox,
   StatusBadge,
@@ -332,10 +332,8 @@ function HeroAdmin() {
   };
 
   return (
-    <div className="pb-4">
-      <AdminPageHeading title={t.adminHeroTitle} subtitle={t.adminHeroSubtitle} backHref="/admin" />
-
-      <div className="mt-6 flex flex-wrap items-center gap-3">
+    <AdminShell active="hero" title={t.adminHeroTitle} subtitle={t.adminHeroSubtitle}>
+      <div className="flex flex-wrap items-center gap-3">
         <button type="button" onClick={openCreate} className={primaryButtonClass}>
           + {t.adminNewSlide}
         </button>
@@ -510,7 +508,7 @@ function HeroAdmin() {
                 setFormOpen(false);
                 setEditingId(null);
               }}
-              className={secondaryButtonClass}
+              className={`${secondaryButtonClass} min-h-[44px]`}
             >
               {t.adminCancel}
             </button>
@@ -660,7 +658,7 @@ function HeroAdmin() {
           })}
         </ul>
       )}
-    </div>
+    </AdminShell>
   );
 }
 

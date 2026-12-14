@@ -451,3 +451,125 @@ func TestCORSAllowsDelete(t *testing.T) {
 			res.StatusCode, res.Header.Get("Access-Control-Allow-Methods"))
 	}
 }
+
+// TestEmployeeAdminPermissions proves Clara's hierarchy at the HTTP
+// layer: an employee (admin) is refused every account-touching action
+// (list/role/partner/adjust/suspend — against readers, other
+// employees, and the owner alike) while keeping the operational
+// queues; the owner (super_admin) keeps all of it but cannot adjust,
+// suspend, or partner-change their own account.
+func TestEmployeeAdminPermissions(t *testing.T) {
+	setup(t)
+	ownerAccess, ownerID := makeStaff(t, "super_admin")
+	employeeAccess, employeeID := makeStaff(t, "admin")
+	otherEmployeeAccess, otherEmployeeID := makeStaff(t, "admin")
+	_ = otherEmployeeAccess
+	_, _, target := register(t, "reader", "id")
+	targetID := target["id"].(string)
+	key := fmt.Sprintf("perm-%d", time.Now().UnixNano())
+
+	denied := []struct {
+		name, method, path string
+		body               any
+	}{
+		{"list users", "GET", "/api/v1/admin/users", nil},
+		{"role change reader", "PATCH", "/api/v1/admin/users/" + targetID + "/role", map[string]any{"role": "author"}},
+		{"role change owner", "PATCH", "/api/v1/admin/users/" + ownerID + "/role", map[string]any{"role": "reader"}},
+		{"role change other employee", "PATCH", "/api/v1/admin/users/" + otherEmployeeID + "/role", map[string]any{"role": "reader"}},
+		{"partner grant reader", "PATCH", "/api/v1/admin/users/" + targetID + "/partner", map[string]any{"granted": true}},
+		{"partner grant owner", "PATCH", "/api/v1/admin/users/" + ownerID + "/partner", map[string]any{"granted": true}},
+		{"partner revoke other employee", "PATCH", "/api/v1/admin/users/" + otherEmployeeID + "/partner", map[string]any{"granted": false}},
+		{"adjust reader", "POST", "/api/v1/admin/coins/adjust", map[string]any{"user_id": targetID, "amount": 10, "reason": "perm test", "idempotency_key": key + "-a"}},
+		{"adjust owner", "POST", "/api/v1/admin/coins/adjust", map[string]any{"user_id": ownerID, "amount": -10, "reason": "perm test", "idempotency_key": key + "-b"}},
+		{"adjust other employee", "POST", "/api/v1/admin/coins/adjust", map[string]any{"user_id": otherEmployeeID, "amount": 10, "reason": "perm test", "idempotency_key": key + "-c"}},
+		{"suspend reader", "POST", "/api/v1/admin/users/" + targetID + "/suspend", map[string]any{"reason": "perm test reason"}},
+		{"suspend owner", "POST", "/api/v1/admin/users/" + ownerID + "/suspend", map[string]any{"reason": "perm test reason"}},
+		{"suspend other employee", "POST", "/api/v1/admin/users/" + otherEmployeeID + "/suspend", map[string]any{"reason": "perm test reason"}},
+		{"unsuspend reader", "POST", "/api/v1/admin/users/" + targetID + "/unsuspend", map[string]any{}},
+		{"retainers batch", "POST", "/api/v1/marketplace/retainers/process", map[string]any{}},
+	}
+	for _, tc := range denied {
+		if res := do(t, tc.method, tc.path, employeeAccess, tc.body); res.status != 403 {
+			t.Errorf("employee %s: %d %s, want 403", tc.name, res.status, res.raw)
+		}
+	}
+
+	// Employee keeps the operational queues.
+	for _, path := range []string{
+		"/api/v1/admin/overview",
+		"/api/v1/admin/reports",
+		"/api/v1/admin/audit-log",
+		"/api/v1/admin/hero-slides",
+		"/api/v1/admin/coin-abuse-flags",
+	} {
+		if res := do(t, "GET", path, employeeAccess, nil); res.status != 200 {
+			t.Errorf("employee GET %s: %d %s, want 200", path, res.status, res.raw)
+		}
+	}
+
+	// Owner: adjust (cap + audit retained), partner, suspend/unsuspend.
+	res := do(t, "POST", "/api/v1/admin/coins/adjust", ownerAccess, map[string]any{
+		"user_id": targetID, "amount": 40, "reason": "perm test owner",
+		"idempotency_key": key + "-owner",
+	})
+	if res.status != 200 || res.body["balance"] != float64(40) {
+		t.Fatalf("owner adjust: %d %s", res.status, res.raw)
+	}
+	res = do(t, "POST", "/api/v1/admin/coins/adjust", ownerAccess, map[string]any{
+		"user_id": targetID, "amount": 10001, "reason": "over cap",
+		"idempotency_key": key + "-cap",
+	})
+	if res.status != 400 {
+		t.Fatalf("owner over-cap adjust: %d, want 400", res.status)
+	}
+	res = do(t, "PATCH", "/api/v1/admin/users/"+targetID+"/partner", ownerAccess,
+		map[string]any{"granted": true})
+	if res.status != 200 {
+		t.Fatalf("owner partner grant: %d %s", res.status, res.raw)
+	}
+	res = do(t, "PATCH", "/api/v1/admin/users/"+targetID+"/partner", ownerAccess,
+		map[string]any{"granted": false})
+	if res.status != 200 {
+		t.Fatalf("owner partner revoke: %d %s", res.status, res.raw)
+	}
+	res = do(t, "POST", "/api/v1/admin/users/"+targetID+"/suspend", ownerAccess,
+		map[string]any{"reason": "perm test suspension"})
+	if res.status != 200 {
+		t.Fatalf("owner suspend: %d %s", res.status, res.raw)
+	}
+	res = do(t, "POST", "/api/v1/admin/users/"+targetID+"/unsuspend", ownerAccess,
+		map[string]any{})
+	if res.status != 200 {
+		t.Fatalf("owner unsuspend: %d %s", res.status, res.raw)
+	}
+	// Owner may act on an employee account too.
+	res = do(t, "POST", "/api/v1/admin/users/"+employeeID+"/suspend", ownerAccess,
+		map[string]any{"reason": "perm test employee suspension"})
+	if res.status != 200 {
+		t.Fatalf("owner suspend employee: %d %s", res.status, res.raw)
+	}
+	res = do(t, "POST", "/api/v1/admin/users/"+employeeID+"/unsuspend", ownerAccess,
+		map[string]any{})
+	if res.status != 200 {
+		t.Fatalf("owner unsuspend employee: %d %s", res.status, res.raw)
+	}
+
+	// Owner self-target bans.
+	res = do(t, "POST", "/api/v1/admin/coins/adjust", ownerAccess, map[string]any{
+		"user_id": ownerID, "amount": 10, "reason": "self",
+		"idempotency_key": key + "-self",
+	})
+	if res.status != 400 || res.body["error"] != "cannot_adjust_own_coins" {
+		t.Fatalf("owner self adjust: %d %s, want 400 cannot_adjust_own_coins", res.status, res.raw)
+	}
+	res = do(t, "POST", "/api/v1/admin/users/"+ownerID+"/suspend", ownerAccess,
+		map[string]any{"reason": "self suspension attempt"})
+	if res.status != 400 || res.body["error"] != "cannot_suspend_self" {
+		t.Fatalf("owner self suspend: %d %s, want 400 cannot_suspend_self", res.status, res.raw)
+	}
+	res = do(t, "PATCH", "/api/v1/admin/users/"+ownerID+"/partner", ownerAccess,
+		map[string]any{"granted": true})
+	if res.status != 400 || res.body["error"] != "cannot_change_own_partner" {
+		t.Fatalf("owner self partner: %d %s, want 400 cannot_change_own_partner", res.status, res.raw)
+	}
+}

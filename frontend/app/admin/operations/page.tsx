@@ -1,24 +1,25 @@
 "use client";
 
-// Admin operations & moderation: overview counters/queues, report
-// queue (dismiss / hide comment / take down novel), studio dispute
-// decisions, dispute-hold release, coin-abuse flags, manual coin
-// adjustment, user suspension, and the audit log. Every mutation is
-// confirmed first and written to the audit log server-side; this
-// page never decides amounts — the API validates caps, outcomes,
-// and state transitions. AdminGuard is UX only; the API enforces
-// admin|super_admin on every endpoint.
+// Admin operations & moderation, one section at a time inside the
+// AdminShell side panel (?section=overview|reports|disputes|holds|
+// audit): overview counters, report queue, studio/contract dispute
+// decisions, dispute-hold release, coin-abuse flags, and the audit
+// log. This is employee work; owner-only account actions (users &
+// roles, partner, coin adjustment, suspension) live on /admin/users
+// and are refused by the API for employees regardless of the UI.
+// Every mutation is confirmed first and audited server-side.
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   AdminGuard,
-  AdminPageHeading,
+  AdminShell,
   adminErrorMessage,
+  type AdminSection,
 } from "@/components/AdminUi";
 import { ErrorBox, SuccessBox } from "@/components/MarketplaceUi";
-import { useI18n, type UiLanguage } from "@/lib/i18n";
+import { useI18n, type Dict, type UiLanguage } from "@/lib/i18n";
 import {
-  adminAdjustCoins,
   adminAuditLog,
   adminListAbuseFlags,
   adminListReports,
@@ -28,8 +29,6 @@ import {
   adminResolveAbuseFlag,
   adminResolveReport,
   adminResolveStudioDispute,
-  adminSuspendUser,
-  adminUnsuspendUser,
   type AdminAuditEntry,
   type AdminOverview,
   type AdminReport,
@@ -54,13 +53,14 @@ function Section({
   hint,
   children,
 }: {
-  title: string;
+  /** Omit when the shell heading already names this section. */
+  title?: string;
   hint?: string;
   children: React.ReactNode;
 }) {
   return (
-    <section aria-label={title} className="mt-12">
-      <h2 className="aks-section-title">{title}</h2>
+    <section aria-label={title} className="mt-10 first:mt-0">
+      {title && <h2 className="aks-section-title">{title}</h2>}
       {hint && (
         <p className="mt-1.5 max-w-2xl text-sm font-semibold leading-relaxed text-ink/65 dark:text-white/65">
           {hint}
@@ -180,34 +180,70 @@ function overviewHolds(overview: AdminOverview | null): OverviewHold[] {
   return rows;
 }
 
-/** Flatten nested overview counters into label/value pairs. */
+function numAt(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+/**
+ * Human-labelled overview counters (ID/EN from the dictionary).
+ * The backend shape is nested (moderation.go adminOverview); raw API
+ * keys like openReports must never reach the screen.
+ */
 function overviewCounters(
   overview: AdminOverview | null,
+  t: Dict,
+  lang: UiLanguage,
 ): [string, string][] {
   if (!overview) return [];
-  const pairs: [string, string][] = [];
-  const walk = (prefix: string, value: unknown) => {
-    if (typeof value === "number" || typeof value === "boolean") {
-      pairs.push([prefix, String(value)]);
-      return;
-    }
-    const record = asRecord(value);
-    if (record) {
-      for (const [key, inner] of Object.entries(record)) {
-        if (Array.isArray(inner)) continue; // queues render below
-        walk(prefix ? `${prefix} · ${key}` : key, inner);
-      }
-    }
-  };
-  for (const [key, value] of Object.entries(overview)) {
-    if (Array.isArray(value)) continue;
-    walk(key, value);
+  const reports = asRecord(overview.reports);
+  const studio = asRecord(overview.studio_disputes);
+  const holds = asRecord(overview.dispute_holds);
+  const flags = asRecord(overview.coin_abuse_flags);
+  const rows: [string, number | null][] = [
+    [t.admCountOpenReports, numAt(reports?.open)],
+    [t.admCountDisputedCover, numAt(studio?.cover_count)],
+    [t.admCountDisputedAudiobook, numAt(studio?.audiobook_count)],
+    [t.admCountDisputedContracts, numAt(overview.disputed_contracts_count)],
+    [t.admCountDisputeHolds, numAt(holds?.holds)],
+    [t.admCountDisputeHoldCoins, numAt(holds?.total_coins)],
+    [t.admCountOpenFlags, numAt(flags?.open)],
+    [t.admCountConfirmedFlags, numAt(flags?.confirmed)],
+    [t.admCountSuspendedUsers, numAt(overview.suspended_users)],
+  ];
+  const pairs: [string, string][] = rows
+    .filter((row): row is [string, number] => row[1] !== null)
+    .map(([label, value]) => [label, String(value)]);
+  const oldest = reports?.oldest_open_at;
+  if (typeof oldest === "string" && oldest) {
+    pairs.splice(1, 0, [t.admCountOldestReport, formatDate(oldest, lang)]);
   }
   return pairs;
 }
 
+const OPS_SECTIONS: AdminSection[] = [
+  "overview",
+  "reports",
+  "disputes",
+  "holds",
+  "audit",
+];
+
 function OperationsAdmin() {
   const { t, lang } = useI18n();
+  const searchParams = useSearchParams();
+  const rawSection = searchParams.get("section") as AdminSection | null;
+  const section: AdminSection =
+    rawSection && OPS_SECTIONS.includes(rawSection) ? rawSection : "overview";
+  const sectionTitle =
+    section === "reports"
+      ? t.admReports
+      : section === "disputes"
+        ? t.admDisputes
+        : section === "holds"
+          ? t.admNavHoldsFlags
+          : section === "audit"
+            ? t.admAuditLog
+            : t.admOverview;
   const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [reports, setReports] = useState<AdminReport[]>([]);
   const [flags, setFlags] = useState<CoinAbuseFlag[]>([]);
@@ -225,12 +261,6 @@ function OperationsAdmin() {
     useState<StudioDisputeRefType>("cover_contract");
   const [disputeId, setDisputeId] = useState("");
   const [holdContractId, setHoldContractId] = useState("");
-  const [adjustUserId, setAdjustUserId] = useState("");
-  const [adjustAmount, setAdjustAmount] = useState("");
-  const [adjustReason, setAdjustReason] = useState("");
-  const adjustKeyRef = useRef<string | null>(null);
-  const [suspendUserId, setSuspendUserId] = useState("");
-  const [suspendReason, setSuspendReason] = useState("");
 
   const load = useCallback(async () => {
     const seq = ++requestSeq.current;
@@ -279,7 +309,7 @@ function OperationsAdmin() {
     }
   }
 
-  const scalarOverview = overviewCounters(overview);
+  const scalarOverview = overviewCounters(overview, t, lang);
   const disputes = overviewDisputes(overview);
   const contractDisputes = overviewContractDisputes(overview);
   const holdGroups = overviewHolds(overview);
@@ -302,46 +332,14 @@ function OperationsAdmin() {
     });
   }
 
-  function onAdjustSubmit(e: FormEvent) {
-    e.preventDefault();
-    const amount = Number.parseInt(adjustAmount, 10);
-    if (!adjustUserId.trim() || !Number.isFinite(amount) || amount === 0) {
-      return;
-    }
-    // One idempotency key per deliberate adjustment: a retry after
-    // a network failure replays instead of double-granting.
-    adjustKeyRef.current ??=
-      typeof crypto !== "undefined" && "randomUUID" in crypto
-        ? crypto.randomUUID()
-        : `adj-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    const key = adjustKeyRef.current;
-    void runAction("adjust", async () => {
-      const result = await adminAdjustCoins({
-        userId: adjustUserId.trim(),
-        amount,
-        reason: adjustReason.trim(),
-        idempotencyKey: key,
-      });
-      adjustKeyRef.current = null;
-      setAdjustAmount("");
-      setAdjustReason("");
-      return t.admAdjustDone.replace("{balance}", String(result.balance));
-    });
-  }
-
   return (
-    <div className="pb-6">
-      <AdminPageHeading
-        title={t.admOpsTitle}
-        subtitle={t.admOpsSubtitle}
-        backHref="/admin"
-      />
-      <div className="mt-5 flex flex-wrap items-center gap-3">
+    <AdminShell active={section} title={sectionTitle} subtitle={t.admOpsSubtitle}>
+      <div className="flex flex-wrap items-center gap-3">
         <button
           type="button"
           onClick={() => void load()}
           disabled={loading}
-          className="aks-btn-secondary aks-btn-sm"
+          className="aks-btn-secondary min-h-[44px]"
         >
           {loading ? t.mpLoading : t.admRefresh}
         </button>
@@ -362,7 +360,8 @@ function OperationsAdmin() {
         </div>
       )}
 
-      <Section title={t.admOverview}>
+      {section === "overview" && (
+      <Section>
         {scalarOverview.length === 0 ? (
           <EmptyNote text={t.admOverviewEmpty} />
         ) : (
@@ -373,7 +372,7 @@ function OperationsAdmin() {
                 className="flex items-baseline justify-between gap-4 border-b border-ice-deep/10 py-3 dark:border-white/[0.07]"
               >
                 <dt className="text-sm font-bold text-ink/65 dark:text-white/65">
-                  {key.replace(/_/g, " ")}
+                  {key}
                 </dt>
                 <dd className="font-display text-xl font-extrabold tabular-nums text-navy dark:text-white">
                   {value}
@@ -383,8 +382,10 @@ function OperationsAdmin() {
           </dl>
         )}
       </Section>
+      )}
 
-      <Section title={t.admReports}>
+      {section === "reports" && (
+      <Section>
         {reports.length === 0 ? (
           <EmptyNote text={t.admReportsEmpty} />
         ) : (
@@ -428,7 +429,7 @@ function OperationsAdmin() {
                     type="button"
                     disabled={busy !== null}
                     onClick={() => resolveReport(report, "dismiss")}
-                    className="aks-btn-secondary aks-btn-sm"
+                    className="aks-btn-secondary min-h-[44px]"
                   >
                     {t.admReportDismiss}
                   </button>
@@ -437,7 +438,7 @@ function OperationsAdmin() {
                       type="button"
                       disabled={busy !== null}
                       onClick={() => resolveReport(report, "hide_comment")}
-                      className="aks-btn-secondary aks-btn-sm"
+                      className="aks-btn-secondary min-h-[44px]"
                     >
                       {t.admReportHideComment}
                     </button>
@@ -448,7 +449,7 @@ function OperationsAdmin() {
                       type="button"
                       disabled={busy !== null}
                       onClick={() => resolveReport(report, "takedown_novel")}
-                      className="aks-btn-danger aks-btn-sm"
+                      className="aks-btn-danger min-h-[44px]"
                     >
                       {t.admReportTakedown}
                     </button>
@@ -459,7 +460,10 @@ function OperationsAdmin() {
           </ul>
         )}
       </Section>
+      )}
 
+      {section === "disputes" && (
+        <>
       <Section title={t.admDisputes} hint={t.admDisputesHint}>
         {disputes.length > 0 && (
           <ul className="mb-6 border-t border-ice-deep/15 dark:border-white/10">
@@ -487,7 +491,7 @@ function OperationsAdmin() {
                   onClick={() =>
                     resolveDispute(dispute.refType, dispute.id, "worker")
                   }
-                  className="aks-btn-secondary aks-btn-sm"
+                  className="aks-btn-secondary min-h-[44px]"
                 >
                   {t.admOutcomeWorker}
                 </button>
@@ -497,7 +501,7 @@ function OperationsAdmin() {
                   onClick={() =>
                     resolveDispute(dispute.refType, dispute.id, "writer")
                   }
-                  className="aks-btn-secondary aks-btn-sm"
+                  className="aks-btn-secondary min-h-[44px]"
                 >
                   {t.admOutcomeWriter}
                 </button>
@@ -540,7 +544,7 @@ function OperationsAdmin() {
             type="button"
             disabled={busy !== null || !disputeId.trim()}
             onClick={() => resolveDispute(disputeRefType, disputeId, "worker")}
-            className="aks-btn-primary aks-btn-sm"
+            className="aks-btn-primary min-h-[44px]"
           >
             {`${t.admResolve}: ${t.admOutcomeWorker}`}
           </button>
@@ -548,13 +552,66 @@ function OperationsAdmin() {
             type="button"
             disabled={busy !== null || !disputeId.trim()}
             onClick={() => resolveDispute(disputeRefType, disputeId, "writer")}
-            className="aks-btn-secondary aks-btn-sm"
+            className="aks-btn-secondary min-h-[44px]"
           >
             {`${t.admResolve}: ${t.admOutcomeWriter}`}
           </button>
         </div>
       </Section>
+      <Section title={t.admContractDisputes}>
+        {contractDisputes.length === 0 ? (
+          <EmptyNote text={t.admContractDisputesEmpty} />
+        ) : (
+        <ul className="border-t border-ice-deep/15 dark:border-white/10">
+          {contractDisputes.map((dispute) => (
+            <li
+              key={dispute.id}
+              className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-ice-deep/10 py-3.5 dark:border-white/[0.07]"
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block font-bold text-navy dark:text-white">
+                  {dispute.label}
+                </span>
+                <span className="block break-all text-sm font-semibold text-ink/55 dark:text-white/55">
+                  {dispute.escrowHeld > 0 &&
+                    `${t.admEscrowHeld.replace("{coins}", String(dispute.escrowHeld))} · `}
+                  {dispute.id}
+                </span>
+              </span>
+              <button
+                type="button"
+                disabled={busy !== null}
+                onClick={() =>
+                  void runAction(`contract-${dispute.id}-resume`, async () => {
+                    await adminResolveContractDispute(dispute.id, "resume");
+                  })
+                }
+                className="aks-btn-secondary min-h-[44px]"
+              >
+                {t.admResumeContract}
+              </button>
+              <button
+                type="button"
+                disabled={busy !== null}
+                onClick={() =>
+                  void runAction(`contract-${dispute.id}-cancel`, async () => {
+                    await adminResolveContractDispute(dispute.id, "cancel");
+                  })
+                }
+                className="aks-btn-danger min-h-[44px]"
+              >
+                {t.admCancelContract}
+              </button>
+            </li>
+          ))}
+        </ul>
+        )}
+      </Section>
+        </>
+      )}
 
+      {section === "holds" && (
+        <>
       <Section title={t.admHoldRelease} hint={t.admHoldHint}>
         {holdGroups.length > 0 && (
           <ul className="mb-6 border-t border-ice-deep/15 dark:border-white/10">
@@ -587,7 +644,7 @@ function OperationsAdmin() {
                         },
                       )
                     }
-                    className="aks-btn-secondary aks-btn-sm"
+                    className="aks-btn-secondary min-h-[44px]"
                   >
                     {outcome === "worker"
                       ? t.admOutcomeWorker
@@ -627,8 +684,8 @@ function OperationsAdmin() {
               }
               className={
                 outcome === "worker"
-                  ? "aks-btn-primary aks-btn-sm"
-                  : "aks-btn-secondary aks-btn-sm"
+                  ? "aks-btn-primary min-h-[44px]"
+                  : "aks-btn-secondary min-h-[44px]"
               }
             >
               {outcome === "worker" ? t.admOutcomeWorker : t.admOutcomeWriter}
@@ -636,55 +693,6 @@ function OperationsAdmin() {
           ))}
         </div>
       </Section>
-
-      {contractDisputes.length > 0 && (
-        <Section title={t.admContractDisputes}>
-          <ul className="border-t border-ice-deep/15 dark:border-white/10">
-            {contractDisputes.map((dispute) => (
-              <li
-                key={dispute.id}
-                className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-ice-deep/10 py-3.5 dark:border-white/[0.07]"
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="block font-bold text-navy dark:text-white">
-                    {dispute.label}
-                  </span>
-                  <span className="block break-all text-sm font-semibold text-ink/55 dark:text-white/55">
-                    {dispute.escrowHeld > 0 &&
-                      `${t.admEscrowHeld.replace("{coins}", String(dispute.escrowHeld))} · `}
-                    {dispute.id}
-                  </span>
-                </span>
-                <button
-                  type="button"
-                  disabled={busy !== null}
-                  onClick={() =>
-                    void runAction(`contract-${dispute.id}-resume`, async () => {
-                      await adminResolveContractDispute(dispute.id, "resume");
-                    })
-                  }
-                  className="aks-btn-secondary aks-btn-sm"
-                >
-                  {t.admResumeContract}
-                </button>
-                <button
-                  type="button"
-                  disabled={busy !== null}
-                  onClick={() =>
-                    void runAction(`contract-${dispute.id}-cancel`, async () => {
-                      await adminResolveContractDispute(dispute.id, "cancel");
-                    })
-                  }
-                  className="aks-btn-danger aks-btn-sm"
-                >
-                  {t.admCancelContract}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </Section>
-      )}
-
       <Section title={t.admAbuseFlags}>
         {flags.length === 0 ? (
           <EmptyNote text={t.admAbuseEmpty} />
@@ -735,8 +743,8 @@ function OperationsAdmin() {
                       }
                       className={
                         status === "confirmed"
-                          ? "aks-btn-danger aks-btn-sm"
-                          : "aks-btn-secondary aks-btn-sm"
+                          ? "aks-btn-danger min-h-[44px]"
+                          : "aks-btn-secondary min-h-[44px]"
                       }
                     >
                       {label}
@@ -748,125 +756,11 @@ function OperationsAdmin() {
           </ul>
         )}
       </Section>
+        </>
+      )}
 
-      <Section title={t.admAdjustCoins} hint={t.admAdjustHint}>
-        <form onSubmit={onAdjustSubmit} className="grid max-w-2xl gap-4">
-          <div>
-            <label htmlFor="adjust-user-id" className="aks-label">
-              {t.admUserId}
-            </label>
-            <input
-              id="adjust-user-id"
-              value={adjustUserId}
-              onChange={(e) => setAdjustUserId(e.target.value)}
-              className="aks-input"
-              autoComplete="off"
-              required
-            />
-          </div>
-          <div>
-            <label htmlFor="adjust-amount" className="aks-label">
-              {t.admAmount}
-            </label>
-            <input
-              id="adjust-amount"
-              type="number"
-              step={1}
-              min={-10000}
-              max={10000}
-              value={adjustAmount}
-              onChange={(e) => setAdjustAmount(e.target.value)}
-              className="aks-input"
-              required
-            />
-          </div>
-          <div>
-            <label htmlFor="adjust-reason" className="aks-label">
-              {t.admReason}
-            </label>
-            <input
-              id="adjust-reason"
-              value={adjustReason}
-              onChange={(e) => setAdjustReason(e.target.value)}
-              className="aks-input"
-              maxLength={500}
-              required
-            />
-          </div>
-          <div>
-            <button
-              type="submit"
-              disabled={busy !== null}
-              className="aks-btn-primary"
-            >
-              {t.admAdjustSubmit}
-            </button>
-          </div>
-        </form>
-      </Section>
-
-      <Section title={t.admSuspend} hint={t.admSuspendHint}>
-        <div className="grid max-w-2xl gap-4">
-          <div>
-            <label htmlFor="suspend-user-id" className="aks-label">
-              {t.admUserId}
-            </label>
-            <input
-              id="suspend-user-id"
-              value={suspendUserId}
-              onChange={(e) => setSuspendUserId(e.target.value)}
-              className="aks-input"
-              autoComplete="off"
-            />
-          </div>
-          <div>
-            <label htmlFor="suspend-reason" className="aks-label">
-              {t.admReason}
-            </label>
-            <input
-              id="suspend-reason"
-              value={suspendReason}
-              onChange={(e) => setSuspendReason(e.target.value)}
-              className="aks-input"
-              maxLength={500}
-            />
-          </div>
-        </div>
-        <div className="mt-3 flex flex-wrap gap-2.5">
-          <button
-            type="button"
-            disabled={
-              busy !== null || !suspendUserId.trim() || !suspendReason.trim()
-            }
-            onClick={() =>
-              void runAction("suspend", async () => {
-                await adminSuspendUser(
-                  suspendUserId.trim(),
-                  suspendReason.trim(),
-                );
-                setSuspendReason("");
-              })
-            }
-            className="aks-btn-danger"
-          >
-            {t.admSuspendSubmit}
-          </button>
-          <button
-            type="button"
-            disabled={busy !== null || !suspendUserId.trim()}
-            onClick={() =>
-              void runAction("unsuspend", async () => {
-                await adminUnsuspendUser(suspendUserId.trim());
-              })
-            }
-            className="aks-btn-secondary"
-          >
-            {t.admUnsuspendSubmit}
-          </button>
-        </div>
-      </Section>
-
-      <Section title={t.admAuditLog}>
+      {section === "audit" && (
+      <Section>
         {audit.length === 0 ? (
           <EmptyNote text={t.admAuditEmpty} />
         ) : (
@@ -905,14 +799,17 @@ function OperationsAdmin() {
           </ul>
         )}
       </Section>
-    </div>
+      )}
+    </AdminShell>
   );
 }
 
 export default function AdminOperationsPage() {
   return (
     <AdminGuard>
-      <OperationsAdmin />
+      <Suspense fallback={null}>
+        <OperationsAdmin />
+      </Suspense>
     </AdminGuard>
   );
 }

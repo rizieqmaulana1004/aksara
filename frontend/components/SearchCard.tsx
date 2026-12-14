@@ -342,9 +342,9 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-bold text-ink dark:text-white">
                             {novel.title}
-                          </span>
+                          </span>{" "}
                           <span className="block truncate text-[13px] font-semibold text-ink/60 dark:text-white/60">
-                            {novel.author.displayName} · {genreLabel(t, novel.genre)}
+                            {`${novel.author.displayName} · ${genreLabel(t, novel.genre)}`}
                           </span>
                         </span>
                         {formatLikeRating(novel) !== null && (
@@ -470,9 +470,9 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                           <span className="min-w-0 flex-1">
                             <span className="block truncate text-sm font-bold text-ink dark:text-white">
                               {novel.title}
-                            </span>
+                            </span>{" "}
                             <span className="block truncate text-[13px] font-semibold text-ink/60 dark:text-white/60">
-                              {novel.author.displayName} · {genreLabel(t, novel.genre)}
+                              {`${novel.author.displayName} · ${genreLabel(t, novel.genre)}`}
                             </span>
                           </span>
                           {formatLikeRating(novel) !== null && (

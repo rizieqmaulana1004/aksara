@@ -1,13 +1,16 @@
 "use client";
 
-// Admin: users & roles (super_admin only — AdminGuard hides this from
-// plain admins, and the API returns 403 for them regardless). Role
-// changes are confirmed; self and existing super_admin rows are locked.
+// Admin: users & roles + owner-only dangerous actions (partner,
+// coin adjustment, suspension). Owner (super_admin) only — an
+// employee opening this route directly gets a clear access-denied
+// message, and the API returns 403 for them regardless. Every
+// dangerous action is confirmed first; the owner's own row offers
+// no partner/suspend/adjust controls.
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
   AdminGuard,
-  AdminPageHeading,
+  AdminShell,
   RoleBadge,
   adminErrorMessage,
   roleLabel,
@@ -20,6 +23,11 @@ import {
   type AdminUser,
   type Role,
 } from "@/lib/api";
+import {
+  adminAdjustCoins,
+  adminSuspendUser,
+  adminUnsuspendUser,
+} from "@/lib/platformApi";
 import { useAuth } from "@/lib/auth";
 import { useI18n, type UiLanguage } from "@/lib/i18n";
 
@@ -45,6 +53,14 @@ function UsersAdmin() {
   const [notice, setNotice] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const requestSeq = useRef(0);
+  // Owner-only dangerous actions (separated below the table).
+  const [adjustUserId, setAdjustUserId] = useState("");
+  const [adjustAmount, setAdjustAmount] = useState("");
+  const [adjustReason, setAdjustReason] = useState("");
+  const adjustKeyRef = useRef<string | null>(null);
+  const [suspendUserId, setSuspendUserId] = useState("");
+  const [suspendReason, setSuspendReason] = useState("");
+  const [dangerBusy, setDangerBusy] = useState<string | null>(null);
 
   const load = useCallback(
     async (q: string) => {
@@ -104,6 +120,13 @@ function UsersAdmin() {
 
   async function togglePartner(target: AdminUser) {
     const granted = !target.capabilities.includes("partner");
+    const confirmed = window.confirm(
+      (granted ? t.admConfirmPartnerGrant : t.admConfirmPartnerRevoke).replace(
+        "{name}",
+        target.displayName,
+      ),
+    );
+    if (!confirmed) return;
     setBusyId(target.id);
     setActionError(null);
     setNotice(null);
@@ -118,11 +141,95 @@ function UsersAdmin() {
     }
   }
 
-  return (
-    <div className="pb-4">
-      <AdminPageHeading title={t.adminUsersTitle} subtitle={t.adminUsersSubtitle} backHref="/admin" />
+  const adjustAmountValue = Number(adjustAmount);
+  const adjustValid =
+    adjustUserId.trim() !== "" &&
+    adjustUserId.trim() !== me?.id &&
+    adjustAmount.trim() !== "" &&
+    Number.isInteger(adjustAmountValue) &&
+    adjustAmountValue !== 0 &&
+    Math.abs(adjustAmountValue) <= 10000 &&
+    adjustReason.trim() !== "";
+  const suspendValid =
+    suspendUserId.trim() !== "" &&
+    suspendUserId.trim() !== me?.id &&
+    suspendReason.trim().length >= 3;
+  const unsuspendValid =
+    suspendUserId.trim() !== "" && suspendUserId.trim() !== me?.id;
 
-      <form onSubmit={onSearchSubmit} className="mt-6 flex flex-wrap items-end gap-3" role="search">
+  async function onAdjustSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!adjustValid) return;
+    const userId = adjustUserId.trim();
+    const confirmed = window.confirm(
+      t.admConfirmAdjust
+        .replace("{userId}", userId)
+        .replace("{amount}", String(adjustAmountValue)),
+    );
+    if (!confirmed) return;
+    // One idempotency key per deliberate adjustment: a retry after a
+    // network failure replays instead of double-granting.
+    adjustKeyRef.current ??=
+      typeof crypto !== "undefined" && "randomUUID" in crypto
+        ? crypto.randomUUID()
+        : `adj-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    setDangerBusy("adjust");
+    setActionError(null);
+    setNotice(null);
+    try {
+      const result = await adminAdjustCoins({
+        userId,
+        amount: adjustAmountValue,
+        reason: adjustReason.trim(),
+        idempotencyKey: adjustKeyRef.current,
+      });
+      adjustKeyRef.current = null;
+      setAdjustAmount("");
+      setAdjustReason("");
+      setNotice(t.admAdjustDone.replace("{balance}", String(result.balance)));
+    } catch (err) {
+      setActionError(adminErrorMessage(t, err));
+    } finally {
+      setDangerBusy(null);
+    }
+  }
+
+  async function onSuspend(suspend: boolean) {
+    if (suspend ? !suspendValid : !unsuspendValid) return;
+    const userId = suspendUserId.trim();
+    const confirmed = window.confirm(
+      (suspend ? t.admConfirmSuspend : t.admConfirmUnsuspend).replace(
+        "{userId}",
+        userId,
+      ),
+    );
+    if (!confirmed) return;
+    setDangerBusy(suspend ? "suspend" : "unsuspend");
+    setActionError(null);
+    setNotice(null);
+    try {
+      if (suspend) {
+        await adminSuspendUser(userId, suspendReason.trim());
+        setSuspendReason("");
+      } else {
+        await adminUnsuspendUser(userId);
+      }
+      setNotice(t.admActionDone);
+    } catch (err) {
+      setActionError(adminErrorMessage(t, err));
+    } finally {
+      setDangerBusy(null);
+    }
+  }
+
+  return (
+    <AdminShell
+      active="users"
+      title={t.adminUsersTitle}
+      subtitle={t.adminUsersSubtitle}
+    >
+
+      <form onSubmit={onSearchSubmit} className="flex flex-wrap items-end gap-3" role="search">
         <label className="min-w-[220px] flex-1">
           <span className="sr-only">{t.adminSearchUsers}</span>
           <input
@@ -168,7 +275,7 @@ function UsersAdmin() {
             <thead>
               <tr className="border-b border-ice-deep/15 text-[11px] font-extrabold uppercase tracking-[0.14em] text-ice-deep dark:border-white/10 dark:text-ice-bright">
                 <th scope="col" className="px-5 py-3.5">{t.displayName}</th>
-                <th scope="col" className="px-5 py-3.5">{t.role}</th>
+                <th scope="col" className="px-5 py-3.5">{t.admRoleColumn}</th>
                 <th scope="col" className="px-5 py-3.5">{t.adminCapabilities}</th>
                 <th scope="col" className="px-5 py-3.5">{t.adminJoined}</th>
                 <th scope="col" className="px-5 py-3.5">{t.adminChangeRole}</th>
@@ -191,6 +298,9 @@ function UsersAdmin() {
                       <p className="mt-0.5 break-all font-medium text-ink/60 dark:text-white/60">
                         {target.email}
                       </p>
+                      <p className="mt-0.5 break-all text-xs font-medium text-ink/45 dark:text-white/45">
+                        {target.id}
+                      </p>
                     </td>
                     <td className="px-5 py-4">
                       <RoleBadge role={target.role} />
@@ -212,16 +322,26 @@ function UsersAdmin() {
                           {t.adminNoCapabilities}
                         </span>
                       )}
-                      <button
-                        type="button"
-                        disabled={busyId === target.id}
-                        onClick={() => void togglePartner(target)}
-                        className="mt-2 inline-flex min-h-[36px] items-center rounded-full border border-ice-deep/25 px-3 text-xs font-extrabold text-ice-deep transition hover:border-ice hover:bg-ice-soft disabled:opacity-60 dark:border-white/20 dark:text-ice-bright dark:hover:bg-ice/15"
-                      >
-                        {target.capabilities.includes("partner")
-                          ? t.adminPartnerRevoke
-                          : t.adminPartnerGrant}
-                      </button>
+                      {isSelf ? (
+                        <p className="mt-2 text-xs font-bold leading-relaxed text-ink/55 dark:text-white/55">
+                          {t.admSelfActionNote}
+                        </p>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={busyId === target.id}
+                          onClick={() => void togglePartner(target)}
+                          className={`mt-2 inline-flex min-h-[44px] items-center rounded-lg px-3.5 text-xs font-extrabold transition disabled:opacity-60 ${
+                            target.capabilities.includes("partner")
+                              ? "border border-red-600/35 text-red-700 hover:bg-red-50 dark:border-red-400/35 dark:text-red-300 dark:hover:bg-red-500/10"
+                              : "border border-ice-deep/25 text-ice-deep hover:border-ice hover:bg-ice-soft dark:border-white/20 dark:text-ice-bright dark:hover:bg-ice/15"
+                          }`}
+                        >
+                          {target.capabilities.includes("partner")
+                            ? t.adminPartnerRevoke
+                            : t.adminPartnerGrant}
+                        </button>
+                      )}
                     </td>
                     <td className="whitespace-nowrap px-5 py-4 font-medium text-ink/70 dark:text-white/70">
                       {formatDate(target.createdAt, lang)}
@@ -234,7 +354,7 @@ function UsersAdmin() {
                       ) : (
                         <select
                           aria-label={`${t.adminChangeRole}: ${target.displayName}`}
-                          className="min-h-[44px] rounded-full border border-ice-deep/25 bg-white px-3.5 font-bold text-navy shadow-sm transition hover:border-ice focus:border-ice focus:outline-none focus:ring-4 focus:ring-ice/20 disabled:opacity-60 dark:border-white/20 dark:bg-graphite dark:text-white"
+                          className="min-h-[44px] rounded-lg border border-ice-deep/25 bg-white px-3.5 font-bold text-navy transition hover:border-ice focus:border-ice focus:outline-none focus:ring-4 focus:ring-ice/20 disabled:opacity-60 dark:border-white/20 dark:bg-graphite dark:text-white"
                           value={target.role}
                           disabled={busyId === target.id}
                           onChange={(e) =>
@@ -256,7 +376,128 @@ function UsersAdmin() {
           </table>
         </div>
       )}
-    </div>
+
+      <section
+        aria-label={t.admDangerZone}
+        className="mt-12 border-t-2 border-red-600/25 pt-8 dark:border-red-400/25"
+      >
+        <h2 className="aks-section-title">{t.admDangerZone}</h2>
+        <p className="mt-1.5 max-w-2xl text-sm font-semibold leading-relaxed text-ink/65 dark:text-white/65">
+          {t.admDangerHint}
+        </p>
+
+        <h3 className="mt-8 font-display text-lg font-extrabold text-navy dark:text-white">
+          {t.admAdjustCoins}
+        </h3>
+        <p className="mt-1 max-w-2xl text-sm font-semibold leading-relaxed text-ink/65 dark:text-white/65">
+          {t.admAdjustHint}
+        </p>
+        <form onSubmit={onAdjustSubmit} className="mt-4 grid max-w-2xl gap-4">
+          <div>
+            <label htmlFor="adjust-user-id" className="aks-label">
+              {t.admUserId}
+            </label>
+            <input
+              id="adjust-user-id"
+              value={adjustUserId}
+              onChange={(e) => setAdjustUserId(e.target.value)}
+              className="aks-input"
+              autoComplete="off"
+            />
+          </div>
+          <div>
+            <label htmlFor="adjust-amount" className="aks-label">
+              {t.admAmount}
+            </label>
+            <input
+              id="adjust-amount"
+              type="number"
+              step={1}
+              min={-10000}
+              max={10000}
+              value={adjustAmount}
+              onChange={(e) => setAdjustAmount(e.target.value)}
+              className="aks-input"
+            />
+          </div>
+          <div>
+            <label htmlFor="adjust-reason" className="aks-label">
+              {t.admReason}
+            </label>
+            <input
+              id="adjust-reason"
+              value={adjustReason}
+              onChange={(e) => setAdjustReason(e.target.value)}
+              className="aks-input"
+              maxLength={500}
+            />
+          </div>
+          <p className="text-sm font-semibold text-ink/60 dark:text-white/60">
+            {t.admAdjustInvalidHint}
+          </p>
+          <div>
+            <button
+              type="submit"
+              disabled={!adjustValid || dangerBusy !== null}
+              className="aks-btn-danger min-h-[44px]"
+            >
+              {t.admAdjustSubmit}
+            </button>
+          </div>
+        </form>
+
+        <h3 className="mt-10 font-display text-lg font-extrabold text-navy dark:text-white">
+          {t.admSuspend}
+        </h3>
+        <p className="mt-1 max-w-2xl text-sm font-semibold leading-relaxed text-ink/65 dark:text-white/65">
+          {t.admSuspendHint}
+        </p>
+        <div className="mt-4 grid max-w-2xl gap-4">
+          <div>
+            <label htmlFor="suspend-user-id" className="aks-label">
+              {t.admUserId}
+            </label>
+            <input
+              id="suspend-user-id"
+              value={suspendUserId}
+              onChange={(e) => setSuspendUserId(e.target.value)}
+              className="aks-input"
+              autoComplete="off"
+            />
+          </div>
+          <div>
+            <label htmlFor="suspend-reason" className="aks-label">
+              {t.admReason}
+            </label>
+            <input
+              id="suspend-reason"
+              value={suspendReason}
+              onChange={(e) => setSuspendReason(e.target.value)}
+              className="aks-input"
+              maxLength={500}
+            />
+          </div>
+        </div>
+        <div className="mt-4 flex flex-wrap gap-2.5">
+          <button
+            type="button"
+            disabled={!suspendValid || dangerBusy !== null}
+            onClick={() => void onSuspend(true)}
+            className="aks-btn-danger min-h-[44px]"
+          >
+            {t.admSuspendSubmit}
+          </button>
+          <button
+            type="button"
+            disabled={!unsuspendValid || dangerBusy !== null}
+            onClick={() => void onSuspend(false)}
+            className="aks-btn-secondary min-h-[44px]"
+          >
+            {t.admUnsuspendSubmit}
+          </button>
+        </div>
+      </section>
+    </AdminShell>
   );
 }
 

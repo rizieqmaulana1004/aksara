@@ -108,7 +108,7 @@ func TestCreateChapterScheduleNormalization(t *testing.T) {
 
 func TestAdminPartnerGrantRevoke(t *testing.T) {
 	setup(t)
-	adminAccess, adminID := makeStaff(t, "admin")
+	adminAccess, adminID := makeStaff(t, "super_admin")
 	targetAccess, _, target := register(t, "reader", "id")
 	targetID := target["id"].(string)
 	path := "/api/v1/admin/users/" + targetID + "/partner"

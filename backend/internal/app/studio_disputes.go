@@ -114,10 +114,11 @@ type resolveStudioDisputeBody struct {
 }
 
 // resolveStudioDispute: POST /admin/studio-disputes/{refType}/{id}/resolve
-// Staff only; the resolver may not be a party to the deal.
+// Employee or owner; the resolver may not be a party to the deal, and
+// an employee may not resolve a dispute involving a staff account.
 func (s *server) resolveStudioDispute(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !isAdmin(u) {
+	if !requireStaffAction(w, u, actionDisputesResolve) {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}
@@ -152,22 +153,31 @@ func (s *server) resolveStudioDispute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = tx.Rollback() }()
-	var writerID, workerID, status string
+	var writerID, workerID, status, writerRole, workerRole string
 	var escrowTotal, escrowReleased, escrowRefunded int64
 	var feePercent int
 	err = tx.QueryRowContext(ctx, `
-		SELECT writer_id::text, `+workerCol+`::text, status,
-		       escrow_total, escrow_released, escrow_refunded,
-		       platform_fee_percent
-		  FROM `+table+` WHERE id = $1 FOR UPDATE`, id).
+		SELECT d.writer_id::text, d.`+workerCol+`::text, d.status,
+		       d.escrow_total, d.escrow_released, d.escrow_refunded,
+		       d.platform_fee_percent, wu.role, ku.role
+		  FROM `+table+` d
+		  JOIN users wu ON wu.id = d.writer_id
+		  JOIN users ku ON ku.id = d.`+workerCol+`
+		 WHERE d.id = $1 FOR UPDATE OF d`, id).
 		Scan(&writerID, &workerID, &status,
-			&escrowTotal, &escrowReleased, &escrowRefunded, &feePercent)
+			&escrowTotal, &escrowReleased, &escrowRefunded, &feePercent,
+			&writerRole, &workerRole)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "not_found")
 		return
 	}
 	if u.ID == writerID || u.ID == workerID {
 		writeError(w, http.StatusForbidden, "resolver_is_party")
+		return
+	}
+	if !employeeMayTargetAccount(u.Role, writerRole) ||
+		!employeeMayTargetAccount(u.Role, workerRole) {
+		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}
 	if status != "disputed" {

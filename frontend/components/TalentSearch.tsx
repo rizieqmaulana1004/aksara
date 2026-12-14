@@ -171,9 +171,9 @@ export function TalentSearch() {
                   {card.ratingCount > 0
                     ? ` · ★ ${formatDecimal(card.ratingAverage, lang)} (${formatCount(card.ratingCount, lang)})`
                     : ""}
-                  {!card.acceptingJobs
-                    ? ` · ${L("sedang penuh", "fully booked")}`
-                    : ""}
+                  {card.acceptingJobs
+                    ? ` · ${t.pubProfileAccepting}`
+                    : ` · ${t.pubProfileNotAccepting}`}
                 </p>
                 <h3 className="mt-1 font-reader text-[20px] font-semibold leading-snug text-ink dark:text-white">
                   <Link
@@ -193,7 +193,9 @@ export function TalentSearch() {
                     card.languages
                       .map((code) => languageName(code.trim(), lang))
                       .join(", "),
-                    card.rateNote,
+                    card.rateNote
+                      ? `${t.pubProfileRate}: ${card.rateNote}`
+                      : "",
                   ]
                     .filter(Boolean)
                     .join(" · ")}
@@ -201,8 +203,9 @@ export function TalentSearch() {
                 {card.sampleUrl && (
                   <audio
                     controls
+                    preload="none"
                     src={`${API_URL}${card.sampleUrl}`}
-                    className="relative z-10 mt-3 w-full"
+                    className="relative z-10 mt-3 min-h-[44px] w-full"
                     aria-label={L(
                       `Contoh suara ${card.displayName}`,
                       `Voice sample by ${card.displayName}`,

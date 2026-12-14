@@ -32,6 +32,8 @@ export function WorkerProfileForm({
   const [sample, setSample] = useState({ title: "", before: "", after: "" });
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [saveError, setSaveError] = useState(false);
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
     fetchMyWorkerProfile(capability)
@@ -40,17 +42,20 @@ export function WorkerProfileForm({
         setForm(profile);
         if (profile.samples[0]) setSample(profile.samples[0]);
       })
-      .catch(() => undefined);
+      .catch(() => setLoadError(true));
   }, [capability]);
 
   async function onSave() {
     setBusy(true);
     setSaved(false);
+    setSaveError(false);
     try {
       const samples =
         sample.before.trim() || sample.after.trim() ? [sample] : [];
       await saveWorkerProfile(capability, { ...form, samples });
       setSaved(true);
+    } catch {
+      setSaveError(true);
     } finally {
       setBusy(false);
     }
@@ -84,6 +89,11 @@ export function WorkerProfileForm({
           "Shown on your public profile to help writers choose you.",
         )}
       </p>
+      {loadError && (
+        <p role="alert" className="mt-3 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800 dark:border-red-500/40 dark:bg-red-500/10 dark:text-red-200">
+          {t.hubProfileLoadError}
+        </p>
+      )}
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
         {field(L("Headline", "Headline"), "headline")}
         {field(L("Spesialisasi", "Specialties"), "specialties")}
@@ -124,6 +134,17 @@ export function WorkerProfileForm({
           />
           {L("Sedang menerima pekerjaan", "Accepting jobs")}
         </label>
+      </div>
+      <div className="mt-4">
+        <label htmlFor={`wp-${capability}-sample-title`} className={labelClass}>
+          {L("Judul contoh", "Sample title")}
+        </label>
+        <input
+          id={`wp-${capability}-sample-title`}
+          value={sample.title}
+          onChange={(e) => setSample({ ...sample, title: e.target.value })}
+          className={inputClass}
+        />
       </div>
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
         <div>
@@ -167,6 +188,11 @@ export function WorkerProfileForm({
         {saved && (
           <p className="text-sm font-bold text-ice-deep dark:text-ice-bright" role="status">
             {t.studioSaved}
+          </p>
+        )}
+        {saveError && (
+          <p className="text-sm font-bold text-red-700 dark:text-red-300" role="alert">
+            {t.hubProfileSaveError}
           </p>
         )}
       </div>

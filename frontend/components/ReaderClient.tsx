@@ -42,7 +42,7 @@ import {
   stripMarkup,
 } from "@/lib/formatChapter";
 import { checkInToast } from "@/lib/checkInToast";
-import { useI18n } from "@/lib/i18n";
+import { formatCount, useI18n } from "@/lib/i18n";
 import { useLibrary } from "@/lib/library";
 import { MascotStill } from "@/components/MascotAnimation";
 import {
@@ -963,6 +963,13 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     let lastHashAt = 0;
     let lastHashPercent = -1;
     const syncUrlAndTitle = (current: Segment, pct: number, forceHash: boolean) => {
+      // Leaving via a footer/header link: the router has already
+      // pushed the destination URL while this tracker is still
+      // mounted, and the scroll reset of the incoming page fires
+      // a pass here. Rewriting the URL then would strand the
+      // reader path (…/chapter/1#pos=0) over the library content.
+      // Only sync while the address bar still shows this reader.
+      if (!window.location.pathname.startsWith(`/novel/${slug}/chapter/`)) return;
       const expectedPath = `/novel/${slug}/chapter/${current.number}`;
       const reserved = isReservedReaderHash(window.location.hash);
       const now = Date.now();
@@ -1409,19 +1416,20 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
           {insufficientBalance ? t.mascotLockedInsufficient : t.mascotLockedBody}
         </p>
         <p className="relative mt-6 text-lg">
-          {t.unlockFor}{" "}
+          {`${t.unlockFor} `}
           <strong className="font-display text-2xl font-extrabold text-ice-deep dark:text-ice-bright">
-            {cost} {t.coins}
+            {`${formatCount(cost, lang)} ${t.coins}`}
           </strong>
         </p>
         <p className="relative mt-1 font-semibold text-ink/80 dark:text-white/80">
-          {t.yourBalance}:{" "}
           {balance === null ? (
-            <span aria-hidden="true" className="aks-skeleton inline-block h-4 w-10 align-middle" />
+            <>
+              {`${t.yourBalance}: `}
+              <span aria-hidden="true" className="aks-skeleton inline-block h-4 w-10 align-middle" />
+            </>
           ) : (
-            balance
-          )}{" "}
-          {t.coins}
+            `${t.yourBalance}: ${formatCount(balance, lang)} ${t.coins}`
+          )}
         </p>
         {insufficientBalance && balance !== null && (
           <p role="status" className="relative mt-2 text-sm font-bold text-red-700 dark:text-red-300">

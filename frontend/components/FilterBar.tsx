@@ -6,11 +6,12 @@
 // an organized panel (popover on desktop, bottom sheet on mobile), never
 // as chip soup on the page surface. State lives in URL query params.
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import type { NovelSort } from "@/lib/api";
 import { genreLabel, useI18n, type Dict } from "@/lib/i18n";
 import { GENRES, LANGUAGES, type Genre, type Language } from "@/lib/mock";
 import { tagLabel, type TagFacet } from "@/lib/tags";
+import { ModalShell } from "./ModalShell";
 
 export interface BrowseFilters {
   /** Free-text search from the search card (?q=...). */
@@ -104,25 +105,14 @@ export function FilterBar({
 }) {
   const { t, lang } = useI18n();
   const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
   const count = activeFilterCount(filters);
-
-  // Close panel on outside click / Escape (desktop popover + mobile sheet).
-  useEffect(() => {
-    if (!open) return;
-    function onDown(e: MouseEvent) {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
-    }
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpen(false);
-    }
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
+  // The panel renders through ModalShell, which portals to <body>:
+  // as an absolutely-positioned popover inside the browse section
+  // it was buried under the "Sedang Populer" cards below (later
+  // Reveal sections create their own stacking contexts, so the
+  // panel's z-50 never won) and its genre buttons were unclickable.
+  // ModalShell also owns Esc, backdrop click, the focus trap, and
+  // returning focus to the Filter button on close.
 
   const tagBySlug = new Map(facets.flatMap((f) => f.tags.map((tag) => [tag.slug, tag])));
 
@@ -184,11 +174,7 @@ export function FilterBar({
   }
 
   const panel = (
-    <div
-      role="dialog"
-      aria-label={t.filterTitle}
-      className="aks-modal-panel fixed inset-x-0 bottom-0 z-50 max-h-[85dvh] overflow-y-auto overscroll-contain rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15 sm:absolute sm:inset-x-0 sm:bottom-auto sm:top-[calc(100%+8px)] sm:max-h-[70dvh] sm:rounded-3xl sm:p-6"
-    >
+    <div>
       <div className="flex items-center justify-between gap-3">
         <h3 className="font-display text-lg font-extrabold text-ink dark:text-white">
           {t.filterTitle}
@@ -348,7 +334,7 @@ export function FilterBar({
   );
 
   return (
-    <div ref={rootRef} className="relative">
+    <div className="relative">
       {/* One tidy bar: Filter button + result count + sort */}
       <div className="flex items-center gap-3">
         <button
@@ -441,16 +427,13 @@ export function FilterBar({
       )}
 
       {open && (
-        <>
-          {/* Mobile backdrop for the bottom sheet */}
-          <button
-            type="button"
-            aria-label={t.filterClose}
-            onClick={() => setOpen(false)}
-            className="aks-fade-in fixed inset-0 z-40 cursor-default bg-navy-deeper/55 dark:bg-black/65 sm:hidden"
-          />
+        <ModalShell
+          label={t.filterTitle}
+          onClose={() => setOpen(false)}
+          panelClassName="max-w-4xl"
+        >
           {panel}
-        </>
+        </ModalShell>
       )}
     </div>
   );

@@ -290,7 +290,7 @@ export function StudioIllustratorClient() {
       title={t.illTitle}
       subtitle={t.illSubtitle}
       actions={
-        <PendingLink href="/studio" className={secondaryButtonClass}>
+        <PendingLink href="/studio?section=illustrator" className={secondaryButtonClass}>
           {t.studioBackToStudio}
         </PendingLink>
       }

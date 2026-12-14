@@ -126,67 +126,6 @@ func (s *server) setCapability(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (s *server) userProfile(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
-	var p struct {
-		ID          string `json:"id"`
-		DisplayName string `json:"display_name"`
-		Role        string `json:"role"`
-	}
-	err := s.pool.QueryRow(r.Context(),
-		`SELECT id::text, display_name, role FROM users WHERE id = $1`, id).
-		Scan(&p.ID, &p.DisplayName, &p.Role)
-	if err != nil {
-		writeError(w, http.StatusNotFound, "user_not_found")
-		return
-	}
-	caps := []map[string]any{}
-	rows, err := s.pool.Query(r.Context(),
-		`SELECT capability, bio FROM user_capabilities
-		  WHERE user_id = $1 ORDER BY capability`, id)
-	if err != nil {
-		s.serverError(w, err)
-		return
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var capName, bio string
-		if err := rows.Scan(&capName, &bio); err != nil {
-			s.serverError(w, err)
-			return
-		}
-		caps = append(caps, map[string]any{"capability": capName, "bio": bio})
-	}
-	if err := rows.Err(); err != nil {
-		s.serverError(w, err)
-		return
-	}
-	var rating ratingSummary
-	err = s.pool.QueryRow(r.Context(),
-		`SELECT COALESCE(AVG(stars),0)::float8, COUNT(*)
-		   FROM contract_ratings WHERE ratee_id = $1`, id).
-		Scan(&rating.Average, &rating.Count)
-	if err != nil {
-		s.serverError(w, err)
-		return
-	}
-	roles := []string{p.Role}
-	for _, c := range caps {
-		roles = append(roles, c["capability"].(string))
-	}
-	workerProfiles := []workerProfile{}
-	for _, capability := range []string{"editor", "translator"} {
-		if profile, err := s.loadWorkerProfile(r, id, capability); err == nil {
-			workerProfiles = append(workerProfiles, profile)
-		}
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"profile": map[string]any{
-		"id": p.ID, "display_name": p.DisplayName, "role": p.Role,
-		"roles": roles, "capabilities": caps, "rating": rating,
-		"worker_profiles": workerProfiles,
-	}})
-}
-
 func (s *server) hasCapability(ctx context.Context, userID, capability string) (bool, error) {
 	var ok bool
 	err := s.pool.QueryRow(ctx,
@@ -2187,9 +2126,13 @@ func (s *server) chargeRetainerHandler(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// processRetainers is the admin/cron entry point: charge every due
+// processRetainers is the owner/cron entry point (employees: 403): charge every due
 // editor retainer for the current month. Safe to run repeatedly.
 func (s *server) processRetainers(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	if !requireStaffAction(w, u, actionRetainersBatch) {
+		return
+	}
 	var body struct{}
 	if !decodeStrict(w, r, &body, 1024, true) {
 		return
@@ -2882,7 +2825,9 @@ type resolveDisputeBody struct {
 	Action string `json:"action"` // resume | cancel
 }
 
-// resolveDispute: POST /marketplace/contracts/{id}/resolve (staff).
+// resolveDispute: POST /marketplace/contracts/{id}/resolve (employee
+// or owner; an employee may not resolve a dispute involving a staff
+// account, and nobody resolves their own dispute as staff).
 // A disputed contract used to be a dead end — cancel/complete were
 // blocked and no admin path existed, so escrow stayed held forever.
 // resume returns it to active (shares flow again); cancel ends it
@@ -2891,7 +2836,7 @@ type resolveDisputeBody struct {
 // worker, cancel -> writer; coins.ReleaseDisputeHoldsTx).
 func (s *server) resolveDispute(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !isAdmin(u) {
+	if !requireStaffAction(w, u, actionDisputesResolve) {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}
@@ -2907,6 +2852,10 @@ func (s *server) resolveDispute(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if u.ID == c.Writer.ID || u.ID == c.Worker.ID {
+		writeError(w, http.StatusForbidden, "resolver_is_party")
+		return
+	}
 	ctx := r.Context()
 	tx, err := s.sqlDB.BeginTx(ctx, nil)
 	if err != nil {
@@ -2914,6 +2863,20 @@ func (s *server) resolveDispute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = tx.Rollback() }()
+	var writerRole, workerRole string
+	if err := tx.QueryRowContext(ctx,
+		`SELECT wu.role, ku.role FROM contracts c
+		   JOIN users wu ON wu.id = c.writer_id
+		   JOIN users ku ON ku.id = c.worker_id
+		  WHERE c.id = $1`, c.ID).Scan(&writerRole, &workerRole); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if !employeeMayTargetAccount(u.Role, writerRole) ||
+		!employeeMayTargetAccount(u.Role, workerRole) {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
 	status, err := lockContractStatus(ctx, tx, c.ID)
 	if err != nil {
 		s.serverError(w, err)

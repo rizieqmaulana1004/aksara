@@ -104,6 +104,12 @@ const ICONS = {
       <path d="m20 20-3.8-3.8" />
     </>
   ),
+  user: (
+    <>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5" />
+    </>
+  ),
   bell: (
     <>
       <path d="M18 9a6 6 0 1 0-12 0c0 6-2.5 7-2.5 7h17S18 15 18 9" />
@@ -119,6 +125,8 @@ interface NavItem {
   label: string;
   icon: ReactNode;
   active: boolean;
+  /** Indented sub-links (role studios under Studio). */
+  children?: { href: string; label: string }[];
 }
 
 function useNavItems(): NavItem[] {
@@ -148,15 +156,26 @@ function useNavItems(): NavItem[] {
       icon: ICONS.contracts,
       active: pathname.startsWith("/contracts"),
     },
-    // Creator Studio: logged-in goes to /studio, logged-out to login first.
+    // Creator Studio: logged-in goes to the /studio hub (never the
+    // editor or create-novel form), logged-out to login first.
+    // Role studios hang under it as sub-links so editor/translator/
+    // illustrator/voice are reachable without the Marketplace.
     {
       href: user ? "/studio" : "/login?next=%2Fstudio",
       label: t.navStudio,
       icon: ICONS.studio,
-      active: pathname.startsWith("/studio"),
+      active: pathname === "/studio",
+      children: user
+        ? [
+            { href: "/studio/editor", label: t.studioOpenEditor },
+            { href: "/studio/translator", label: t.studioOpenTranslator },
+            { href: "/studio/illustrator", label: t.studioOpenIllustrator },
+            { href: "/studio/voice", label: t.studioOpenVoice },
+          ]
+        : undefined,
     },
-    // Sidebar final (Maulana): Beranda, Populer, Baru Diperbarui,
-    // Library, Marketplace, Kontrak, Studio — nothing else. Panduan,
+    // Sidebar: Beranda, Populer, Baru Diperbarui, Library,
+    // Marketplace, Kontrak, Studio (+ role studios). Panduan,
     // Admin, theme and language live in the profile dropdown.
   ];
 }
@@ -177,20 +196,33 @@ function SidebarNav({
 }) {
   const { t } = useI18n();
   const navItems = useNavItems();
+  const pathname = usePathname();
   return (
     <nav aria-label={t.navLabel} className="flex flex-col gap-1 px-3 py-4 [@media(max-height:600px)]:gap-0.5 [@media(max-height:600px)]:py-2">
       {navItems.map((item, i) => (
-        <PendingLink
-          key={item.href}
-          href={item.href}
-          onClick={onNavigate}
-          aria-current={item.active ? "page" : undefined}
-          style={animate ? { animationDelay: `${60 + i * 35}ms` } : undefined}
-          className={`flex min-h-[44px] items-center gap-3 rounded-lg px-3 text-[15px] transition duration-200 hover:translate-x-0.5 active:scale-[0.99] [@media(max-height:600px)]:min-h-[40px] ${animate ? "aks-nav-item" : ""} ${navLinkClass(item.active)}`}
-        >
-          <NavIcon path={item.icon} />
-          <span className="min-w-0 flex-1 break-words">{item.label}</span>
-        </PendingLink>
+        <div key={item.href} className="flex flex-col gap-1">
+          <PendingLink
+            href={item.href}
+            onClick={onNavigate}
+            aria-current={item.active ? "page" : undefined}
+            style={animate ? { animationDelay: `${60 + i * 35}ms` } : undefined}
+            className={`flex min-h-[44px] items-center gap-3 rounded-lg px-3 text-[15px] transition duration-200 hover:translate-x-0.5 active:scale-[0.99] [@media(max-height:600px)]:min-h-[40px] ${animate ? "aks-nav-item" : ""} ${navLinkClass(item.active)}`}
+          >
+            <NavIcon path={item.icon} />
+            <span className="min-w-0 flex-1 break-words">{item.label}</span>
+          </PendingLink>
+          {item.children?.map((child) => (
+            <PendingLink
+              key={child.href}
+              href={child.href}
+              onClick={onNavigate}
+              aria-current={pathname === child.href ? "page" : undefined}
+              className={`flex min-h-[44px] items-center rounded-lg py-1 pl-11 pr-3 text-sm transition duration-200 hover:translate-x-0.5 [@media(max-height:600px)]:min-h-[40px] ${navLinkClass(pathname === child.href)}`}
+            >
+              <span className="min-w-0 flex-1 break-words">{child.label}</span>
+            </PendingLink>
+          ))}
+        </div>
       ))}
     </nav>
   );
@@ -254,6 +286,10 @@ function SlimFooter() {
       title: t.navStudio,
       links: [
         { href: user ? "/studio" : "/login?next=%2Fstudio", label: t.studioRolesTitle },
+        { href: user ? "/studio/editor" : "/login?next=%2Fstudio%2Feditor", label: t.studioOpenEditor },
+        { href: user ? "/studio/translator" : "/login?next=%2Fstudio%2Ftranslator", label: t.studioOpenTranslator },
+        { href: user ? "/studio/illustrator" : "/login?next=%2Fstudio%2Fillustrator", label: t.studioOpenIllustrator },
+        { href: user ? "/studio/voice" : "/login?next=%2Fstudio%2Fvoice", label: t.studioOpenVoice },
         { href: "/marketplace", label: t.navMarketplace },
         { href: "/contracts", label: t.navContracts },
       ],
@@ -776,6 +812,22 @@ export function AppShell({ children }: { children: ReactNode }) {
 
                     {/* Links + logout */}
                     <div className="mt-2 border-t border-ice-deep/10 pt-2 dark:border-white/10">
+                      <Link
+                        href={`/users/${encodeURIComponent(user.id)}`}
+                        onClick={() => setOpenMenu(null)}
+                        className={menuItemClass}
+                      >
+                        <NavIcon path={ICONS.user} />
+                        {t.hubMyProfile}
+                      </Link>
+                      <Link
+                        href="/studio"
+                        onClick={() => setOpenMenu(null)}
+                        className={menuItemClass}
+                      >
+                        <NavIcon path={ICONS.studio} />
+                        {t.navStudio}
+                      </Link>
                       <Link
                         href="/contracts"
                         onClick={() => setOpenMenu(null)}

@@ -68,3 +68,67 @@ test("i18n copy never glues a word onto Novelovia", () => {
   assert.ok(src.includes('"Create your Novelovia account"'));
   assert.ok(src.includes('"Log in to Novelovia"'));
 });
+
+// Audit 2026-12-14 (worker C): "10koin" / "1.000koin" (reader
+// paywall), "Indonesia→ Inggris·3bab" (marketplace job card),
+// "Misteri·Bahasa Indonesia" (hero/detail meta), "olehDev Nguyen"
+// (byline), "Sedang Populer10 novel" (section heading) all came
+// from the same family: a number/unit or separator split across
+// JSX children. Joined copy in these surfaces must be ONE template
+// string. Scoped to the catalog/marketplace/detail/reader files
+// so other surfaces can adopt it file by file.
+const JOINED_COPY_FILES = [
+  "components/FilterBar.tsx",
+  "components/HomeClient.tsx",
+  "components/HeroCarousel.tsx",
+  "components/ReaderClient.tsx",
+  "components/NovelCover.tsx",
+  "components/SearchCard.tsx",
+  "components/MarketplaceClient.tsx",
+  "components/TalentSearch.tsx",
+  "components/NovelDetailClient.tsx",
+];
+
+const JOINED_COPY_BAD: { name: string; re: RegExp }[] = [
+  // {cost} {t.coins} / {count} {t.chapters} / {words} {t.words}
+  { name: "number-unit adjacency", re: /\} \{t\.(coins|chapters|words)\}/ },
+  // {genre} ·{" "} next-line {language} — separator split from its words
+  { name: "separator adjacency", re: /\} ·\{|·\{" "\}\s*$/m },
+  // {`${t.by} `}<span>{name}</span> — byline split from the name
+  { name: "byline-element adjacency", re: /\{`\$\{t\.by\} `\}</ },
+];
+
+test("catalog/marketplace/detail/reader copy is joined in one template", () => {
+  const hits: string[] = [];
+  for (const rel of JOINED_COPY_FILES) {
+    const src = readFileSync(join(root, rel), "utf8");
+    for (const { name, re } of JOINED_COPY_BAD) {
+      const m = src.match(re);
+      if (m) hits.push(`${rel}: ${name}: ${m[0].trim()}`);
+    }
+  }
+  assert.deepEqual(hits, []);
+});
+
+test("writing-tools label is spelled Alat Tulis / Writing Tools", () => {
+  const dict = readFileSync(join(root, "lib/dictionaries.ts"), "utf8");
+  assert.ok(!dict.includes("Tulls"));
+  assert.ok(dict.includes('fixWritingTools: "Alat Tulis"'));
+  assert.ok(dict.includes('fixWritingTools: "Writing Tools"'));
+  const editor = readFileSync(
+    join(root, "components/WriteEditorClient.tsx"),
+    "utf8",
+  );
+  assert.ok(!editor.includes("Tulls"));
+  assert.ok(editor.includes("t.fixWritingTools"));
+});
+
+test("homepage filter dialog portals above the catalog cards", () => {
+  // Regression: the filter panel was an absolutely-positioned
+  // popover inside the browse section and the "Sedang Populer"
+  // cards painted over it, so genre buttons were unclickable.
+  // It must render through ModalShell (portal to body).
+  const src = readFileSync(join(root, "components/FilterBar.tsx"), "utf8");
+  assert.ok(src.includes("<ModalShell"));
+  assert.ok(!src.includes("sm:absolute"));
+});

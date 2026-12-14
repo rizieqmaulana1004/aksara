@@ -8419,24 +8419,25 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               </select>
             </div>
           )}
+          {/* + Tambah lives in the fixed header block, outside the
+              scroll area: inside the chapter group it painted over
+              the novel title / group header while scrolling. */}
+          <div className="shrink-0 px-4 pb-1 pt-3">
+            <button
+              type="button"
+              onClick={openNewPagePicker}
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-ice px-4 text-sm font-extrabold text-navy-deeper transition hover:bg-ice-bright active:scale-[0.98]"
+            >
+              <RailIcon path={ICON.plus} />
+              {t.wrAddMenu}
+            </button>
+          </div>
           <div data-drawer-scroll onScroll={() => setChapterMenu(null)} className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-3 pb-6 pt-3 [scroll-padding-block:1rem] [scrollbar-width:thin] [scrollbar-color:rgba(3,105,161,0.35)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-ice-deep/30 hover:[&::-webkit-scrollbar-thumb]:bg-ice-deep/50 dark:[&::-webkit-scrollbar-thumb]:bg-white/25 dark:hover:[&::-webkit-scrollbar-thumb]:bg-white/40">
             <DrawerGroup
               title={s2("drawerChaptersDocs", "Bab & Dokumen", "Chapters & Documents")}
               open={drawerGroup === "chapters"}
               onToggle={() => toggleDrawerGroup("chapters")}
             >
-          <div className="px-1 pb-3">
-            {/* + Tambah opens a blank page; a popup asks what it
-                becomes (Bab/Outline/Struktur/Catatan/Tokoh). */}
-            <button
-              type="button"
-              onClick={openNewPagePicker}
-              className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl bg-ice px-4 text-sm font-extrabold text-navy-deeper transition hover:bg-ice-bright active:scale-[0.98]"
-            >
-              <RailIcon path={ICON.plus} />
-              {t.wrAddMenu}
-            </button>
-          </div>
             {pageKind === "chapter" && chapterNumber === null && (
               <>
                 <p className="px-2 pb-1 text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
@@ -8668,7 +8669,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             )}
             </DrawerGroup>
             <DrawerGroup
-              title={s2("drawerWritingTools", "Alat Tulis", "Writing Tools")}
+              title={t.fixWritingTools}
               badge={unreadComments + (pendingSuggestions ?? 0)}
               open={drawerGroup === "tools"}
               onToggle={() => toggleDrawerGroup("tools")}

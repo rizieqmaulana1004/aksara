@@ -375,11 +375,15 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			// Creating a fanfic; license state checked in handler.
 			r.Post("/author/novels/{slug}/fanfic", s.createFanfic)
 		})
-		// Retainer batch processing is admin/cron only.
-		r.With(s.requireAuth, requireRole("admin")).
+		// Retainer batch processing moves coins for many accounts at
+		// once: owner/cron only, never an employee.
+		r.With(s.requireAuth, requireRole("super_admin")).
 			Post("/marketplace/retainers/process", s.processRetainers)
 
-		// Admin: hero-slide management (admin + super_admin).
+		// Admin operations (employee admin + owner super_admin):
+		// hero slides, report/dispute/hold/flag queues, overview,
+		// audit log. Account-touching actions live in the owner-only
+		// group below — hiding them in the UI is not the guard.
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
 			r.Use(requireRole("admin"))
@@ -391,27 +395,29 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Post("/admin/hero-slides/{id}/move", s.moveHeroSlide)
 			r.Get("/admin/coin-abuse-flags", s.listAbuseFlags)
 			r.Post("/admin/coin-abuse-flags/{id}/resolve", s.resolveAbuseFlag)
-			r.Post("/admin/coins/adjust", s.adjustCoins)
 			r.Post("/admin/contracts/{id}/dispute-holds/release", s.releaseDisputeHolds)
 			r.Post("/admin/studio-disputes/{refType}/{id}/resolve", s.resolveStudioDispute)
 			r.Get("/admin/overview", s.adminOverview)
 			r.Get("/admin/reports", s.listAdminReports)
 			r.Post("/admin/reports/{id}/resolve", s.resolveReport)
-			r.Post("/admin/users/{id}/suspend", s.suspendUser)
-			r.Post("/admin/users/{id}/unsuspend", s.unsuspendUser)
 			r.Get("/admin/audit-log", s.listAdminAuditLog)
-			// Partner is staff-verified only: this is its grant path.
-			r.Patch("/admin/users/{id}/partner", s.patchUserPartner)
 		})
 
-		// Super admin only: user listing + role management. No API path
-		// creates a super_admin (see patchUserRole guard rails).
+		// Owner only (super_admin): everything that lists accounts or
+		// touches an account's role, partner status, coin balance, or
+		// suspension. Employees get 403 here even with a direct API
+		// call. No API path creates a super_admin (see patchUserRole).
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
 			r.Use(requireRole("super_admin"))
 			r.Use(s.rateLimit("admin", 120, time.Minute, userKey))
 			r.Get("/admin/users", s.listAdminUsers)
 			r.Patch("/admin/users/{id}/role", s.patchUserRole)
+			// Partner is owner-verified only: this is its grant path.
+			r.Patch("/admin/users/{id}/partner", s.patchUserPartner)
+			r.Post("/admin/coins/adjust", s.adjustCoins)
+			r.Post("/admin/users/{id}/suspend", s.suspendUser)
+			r.Post("/admin/users/{id}/unsuspend", s.unsuspendUser)
 		})
 
 		// Coin endpoints (internal/coins), authenticated + rate limited.

@@ -77,16 +77,14 @@ function NovelSlide({ novel }: { novel: Novel }) {
           <span>{t.heroKicker}</span>
           <span aria-hidden="true" className="hidden h-px w-10 self-center bg-ice-deep/40 dark:bg-ice-bright/40 sm:block" />
           <span className="font-semibold normal-case tracking-normal text-ink/60 dark:text-white/60">
-            {genreLabel(t, novel.genre)} ·{" "}
-            {novel.language === "en" ? t.languageEn : t.languageId} ·{" "}
-            {novelStatusLabel(t, novel.status)}
+            {`${genreLabel(t, novel.genre)} · ${novel.language === "en" ? t.languageEn : t.languageId} · ${novelStatusLabel(t, novel.status)}`}
           </span>
         </p>
         <h2 className="mt-3 break-words font-reader text-[34px] font-semibold leading-[1.08] text-balance sm:text-[42px] lg:text-[52px]">
           {novel.title}
         </h2>
         <p className="mt-2.5 font-semibold text-ink/75 dark:text-white/75">
-          {`${t.by} `}<span className="text-ink dark:text-white">{novel.author.displayName}</span>
+          <span className="text-ink dark:text-white">{`${t.by} ${novel.author.displayName}`}</span>
         </p>
         <p className="mt-4 line-clamp-3 max-w-2xl font-reader text-[17px] leading-relaxed text-ink/85 dark:text-white/85">
           {novel.synopsis}
@@ -182,7 +180,7 @@ function PromoSlideView({ slide }: { slide: PromoSlide }) {
                   <span className="min-w-0 flex-1">
                     <span className="block font-display text-[15px] font-bold leading-snug text-ink dark:text-white">
                       {row.label}
-                    </span>
+                    </span>{" "}
                     <span className="block text-[13px] font-medium leading-snug text-ink/60 dark:text-white/60">
                       {row.hint}
                     </span>
@@ -222,6 +220,11 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
   const [resumeAt, setResumeAt] = useState(0);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [dragX, setDragX] = useState<number | null>(null);
+  // Slide that is on its way out during a transition. Every other
+  // inactive slide is fully invisible: at opacity-40 the neighbouring
+  // slides showed through mid-transition and their text overlapped
+  // the active slide's (audit 2026-12-14).
+  const [prevIndex, setPrevIndex] = useState<number | null>(null);
   const dragStartX = useRef<number | null>(null);
   const draggedRef = useRef(false);
   const count = slides.length;
@@ -229,10 +232,25 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
   const goTo = useCallback(
     (next: number) => {
       if (count === 0) return;
-      setIndex(((next % count) + count) % count);
+      const target = ((next % count) + count) % count;
+      if (target !== index) setPrevIndex(index);
+      setIndex(target);
     },
-    [count],
+    [count, index],
   );
+
+  // The outgoing slide stays visible only for the track transition,
+  // then hides like every other inactive slide. Reduced motion has
+  // no transition, so it hides immediately.
+  useEffect(() => {
+    if (prevIndex === null) return;
+    if (reducedMotion) {
+      setPrevIndex(null);
+      return;
+    }
+    const timer = window.setTimeout(() => setPrevIndex(null), 750);
+    return () => window.clearTimeout(timer);
+  }, [prevIndex, reducedMotion]);
   const goNext = useCallback(() => goTo(index + 1), [goTo, index]);
   // Manual navigation: move, then leave the reader alone for a while.
   const goManual = useCallback(
@@ -367,8 +385,10 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
               aria-label={slideLabel(slide, i)}
               aria-hidden={i !== index}
               inert={i !== index}
-              className={`w-full shrink-0 transition-opacity duration-700 ease-out ${
-                i === index ? "opacity-100" : "opacity-40"
+              className={`w-full shrink-0 ${
+                i === index || i === prevIndex || dragX !== null
+                  ? "visible opacity-100"
+                  : "invisible opacity-0"
               }`}
             >
               {slide.kind === "novel" ? (
