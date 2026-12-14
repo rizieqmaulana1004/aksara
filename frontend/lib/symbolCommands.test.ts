@@ -148,3 +148,10 @@ test("slash and format catalogs all carry a group", () => {
   assert.ok(SLASH_COMMANDS.every((c) => c.group));
   assert.ok(FORMAT_COMMANDS.every((c) => c.group === "format"));
 });
+
+test("alias hint follows UI language", async () => {
+  const { aliasHint } = await import("./symbolCommands.ts");
+  const bold = SLASH_COMMANDS.find((c) => c.id === "bold")!;
+  assert.equal(aliasHint(bold, "id"), "tebal");
+  assert.equal(aliasHint(bold, "en"), "bold");
+});

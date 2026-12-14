@@ -129,7 +129,7 @@ func (s *server) myLibrary(w http.ResponseWriter, r *http.Request) {
 		          LIMIT 1
 		        ) lr ON true
 		  WHERE le.user_id = $1
-		    AND (n.fanfic_of_novel_id IS NULL OR n.fanfic_status = 'accepted'
+		    AND ((n.is_public AND (n.fanfic_of_novel_id IS NULL OR n.fanfic_status = 'accepted'))
 		         OR n.author_id = $1
 		         OR EXISTS (SELECT 1 FROM novels fo
 		                     WHERE fo.id = n.fanfic_of_novel_id
@@ -268,7 +268,7 @@ func (s *server) recordReadingProgress(w http.ResponseWriter, r *http.Request) {
 		         OR n.author_id = $3
 		         OR EXISTS (SELECT 1 FROM users su WHERE su.id = $3
 		                      AND su.role IN ('admin', 'super_admin')))
-		    AND (n.fanfic_of_novel_id IS NULL OR n.fanfic_status = 'accepted'
+		    AND ((n.is_public AND (n.fanfic_of_novel_id IS NULL OR n.fanfic_status = 'accepted'))
 		         OR n.author_id = $3 OR fo.author_id = $3
 		         OR EXISTS (SELECT 1 FROM users su WHERE su.id = $3
 		                      AND su.role IN ('admin', 'super_admin')))`,

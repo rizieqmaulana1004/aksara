@@ -263,6 +263,10 @@ func TestFanficAcceptListedAndRejectReoffer(t *testing.T) {
 	if res.status != http.StatusCreated || res.body["fanfic_status"] != "accepted" {
 		t.Fatalf("accept listed: %d %s", res.status, res.raw)
 	}
+	if res := do(t, "PATCH", "/api/v1/author/novels/"+fanSlug, fanToken,
+		map[string]any{"is_public": true}); res.status != 200 {
+		t.Fatalf("toggle fanfic public: %d %s", res.status, res.raw)
+	}
 	novel := novelOf(t, do(t, "GET", "/api/v1/novels/"+fanSlug, "", nil))
 	if novel["fanfic_agreed_author_share_percent"] != nil {
 		t.Fatalf("anon agreed share not redacted: %v", novel)

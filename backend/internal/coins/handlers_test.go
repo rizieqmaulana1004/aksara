@@ -80,8 +80,8 @@ func TestHTTPFlowCheckinUnlockHeartbeatReward(t *testing.T) {
 	author := newUser(t)
 	var novelID, chapterID string
 	if err := testDB.QueryRowContext(ctx,
-		`INSERT INTO novels (slug, title, author_id, genre)
-		 VALUES ('tes-' || gen_random_uuid(), 'Tes', $1, 'romance')
+		`INSERT INTO novels (slug, title, author_id, genre, is_public)
+		 VALUES ('tes-' || gen_random_uuid(), 'Tes', $1, 'romance', true)
 		 RETURNING id`, author).Scan(&novelID); err != nil {
 		t.Fatalf("create novel: %v", err)
 	}
@@ -210,8 +210,8 @@ func TestFreeUnlockAndLockedHeartbeatRejected(t *testing.T) {
 	author := newUser(t)
 	var novelID, freeID, lockedID string
 	if err := testDB.QueryRowContext(ctx,
-		`INSERT INTO novels (slug, title, author_id, genre)
-		 VALUES ('tes-' || gen_random_uuid(), 'Tes', $1, 'fantasy')
+		`INSERT INTO novels (slug, title, author_id, genre, is_public)
+		 VALUES ('tes-' || gen_random_uuid(), 'Tes', $1, 'fantasy', true)
 		 RETURNING id`, author).Scan(&novelID); err != nil {
 		t.Fatalf("create novel: %v", err)
 	}

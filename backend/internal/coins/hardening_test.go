@@ -44,8 +44,8 @@ func lockedChapter(t *testing.T, author string, cost int) (string, string) {
 	ctx := context.Background()
 	var novelID, chapterID string
 	if err := testDB.QueryRowContext(ctx,
-		`INSERT INTO novels (slug, title, author_id, genre)
-		 VALUES ('tes-' || gen_random_uuid(), 'Tes', $1, 'romance')
+		`INSERT INTO novels (slug, title, author_id, genre, is_public)
+		 VALUES ('tes-' || gen_random_uuid(), 'Tes', $1, 'romance', true)
 		 RETURNING id`, author).Scan(&novelID); err != nil {
 		t.Fatalf("create novel: %v", err)
 	}

@@ -1,8 +1,30 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ReaderClient } from "@/components/ReaderClient";
+import { fetchNovelDetail } from "@/lib/api";
 
 interface ChapterPageProps {
   params: Promise<{ slug: string; number: string }>;
+}
+
+export async function generateMetadata({
+  params,
+}: ChapterPageProps): Promise<Metadata> {
+  const { slug, number } = await params;
+  try {
+    const detail = await fetchNovelDetail(slug);
+    if (detail) {
+      const chapter = detail.chapters.find((c) => c.number === Number(number));
+      const label = chapter?.chapterLabel ?? "Bab";
+      return {
+        title: `${detail.novel.title} — ${label} ${number} — Novelovia`,
+        description: detail.novel.synopsis.trim().slice(0, 200) || undefined,
+      };
+    }
+  } catch {
+    // Fall through to the generic title.
+  }
+  return { title: "Novelovia" };
 }
 
 export default async function ChapterPage({ params }: ChapterPageProps) {

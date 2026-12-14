@@ -261,6 +261,27 @@ func makeBody(r *rand.Rand, lang, genre, mc, other, place, object string, chapte
 		bank = sentencesEN
 	}
 	paragraphs := 9 + r.Intn(6) // 9..14 paragraphs
+	// Shuffle a copy and draw without replacement so a chapter never
+	// repeats the same sentence (audit: duplicated prose read as
+	// generated filler). Bank has 30 sentences; a chapter needs at
+	// most 14*5=70 slots, so reshuffle when the pool runs dry while
+	// avoiding an immediate repeat across the seam.
+	pool := append([]string(nil), bank...)
+	r.Shuffle(len(pool), func(a, b int) { pool[a], pool[b] = pool[b], pool[a] })
+	next := 0
+	draw := func() string {
+		if next >= len(pool) {
+			last := pool[len(pool)-1]
+			r.Shuffle(len(pool), func(a, b int) { pool[a], pool[b] = pool[b], pool[a] })
+			if pool[0] == last && len(pool) > 1 {
+				pool[0], pool[1] = pool[1], pool[0]
+			}
+			next = 0
+		}
+		s := pool[next]
+		next++
+		return s
+	}
 	var b strings.Builder
 	for p := 0; p < paragraphs; p++ {
 		sentences := 3 + r.Intn(3)
@@ -268,7 +289,7 @@ func makeBody(r *rand.Rand, lang, genre, mc, other, place, object string, chapte
 			if s > 0 {
 				b.WriteString(" ")
 			}
-			b.WriteString(fill(pick(r, bank), mc, other, place, object))
+			b.WriteString(fill(draw(), mc, other, place, object))
 		}
 		if p < paragraphs-1 {
 			b.WriteString("\n\n")

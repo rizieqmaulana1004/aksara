@@ -212,6 +212,12 @@ export function filterCommands(
   return [...starts, ...contains];
 }
 
+/** Alias shown as menu hint, in the UI language (aliases are ID-first). */
+export function aliasHint(cmd: SymbolCommand, lang: "id" | "en"): string {
+  if (lang === "en" && cmd.aliases.length > 1) return cmd.aliases[1];
+  return cmd.aliases[0] ?? cmd.id;
+}
+
 /** Trigger char shown in menus/help for each kind. */
 export const TRIGGER_CHAR: Record<SymbolTriggerKind, string> = {
   slash: "/",

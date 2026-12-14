@@ -101,6 +101,8 @@ func setupDB(t *testing.T) {
 			// are fail-closed on price, so the test schema must
 			// carry the same invariant as production.
 			migrationPath("../../migrations/000024_paywall_invariant.up.sql"),
+			// 000025 novel visibility: unlock/heartbeat require public.
+			migrationPath("../../migrations/000025_novel_visibility.up.sql"),
 		} {
 			b, err := os.ReadFile(p)
 			if err != nil {

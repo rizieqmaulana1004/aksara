@@ -5,7 +5,7 @@ import { MascotStill } from "@/components/MascotAnimation";
 import { PageLoader } from "@/components/LogoLoader";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState, type FormEvent } from "react";
+import { Suspense, useEffect, useState, type FormEvent } from "react";
 import { ApiError, resendVerification, type Role } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
@@ -28,7 +28,7 @@ function safeNext(raw: string | null): string {
 }
 
 function AuthFormInner({ mode }: { mode: "login" | "register" }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { login, register } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -40,6 +40,19 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
   const [preferredLanguage, setPreferredLanguage] = useState<Language>("id");
   const [role, setRole] = useState<Role>("reader");
   const [error, setError] = useState<string | null>(null);
+  // Per-field validation: every problem shows at once and clears as
+  // the field is fixed (audit: only first error, stuck after fixing).
+  const [fieldErrors, setFieldErrors] = useState<{
+    displayName?: string;
+    email?: string;
+    password?: string;
+  }>({});
+  useEffect(() => {
+    document.title =
+      mode === "login"
+        ? lang === "id" ? "Masuk — Novelovia" : "Sign In — Novelovia"
+        : lang === "id" ? "Buat Akun — Novelovia" : "Create Account — Novelovia";
+  }, [mode, lang]);
   const [submitting, setSubmitting] = useState(false);
   // After register: verification notice (account exists + session
   // live, email not yet verified) instead of silently landing home.
@@ -52,22 +65,20 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    const errors: typeof fieldErrors = {};
     if (mode === "register" && displayName.trim().length < 2) {
-      setError(t.nameTooShort);
-      return;
+      errors.displayName = t.nameTooShort;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      setError(t.invalidEmail);
-      return;
+      errors.email = t.invalidEmail;
     }
     if (mode === "register" && password.length < 8) {
-      setError(t.passwordTooShort);
-      return;
+      errors.password = t.passwordTooShort;
+    } else if (password.length === 0) {
+      errors.password = t.passwordRequired;
     }
-    if (password.length === 0) {
-      setError(t.passwordRequired);
-      return;
-    }
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) return;
     setSubmitting(true);
     try {
       if (mode === "login") {
@@ -191,10 +202,20 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
               name="display_name"
               autoComplete="name"
               value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
+              onChange={(e) => {
+                setDisplayName(e.target.value);
+                setFieldErrors((prev) => ({ ...prev, displayName: undefined }));
+              }}
               className={inputClass}
+              aria-invalid={Boolean(fieldErrors.displayName)}
+              aria-describedby={fieldErrors.displayName ? "display-name-error" : undefined}
               required
             />
+            {fieldErrors.displayName && (
+              <p id="display-name-error" role="alert" className="mt-1.5 text-sm font-semibold text-red-700 dark:text-red-300">
+                {fieldErrors.displayName}
+              </p>
+            )}
           </div>
         )}
         <div>
@@ -207,10 +228,20 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
             type="email"
             autoComplete="email"
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              setFieldErrors((prev) => ({ ...prev, email: undefined }));
+            }}
             className={inputClass}
+            aria-invalid={Boolean(fieldErrors.email)}
+            aria-describedby={fieldErrors.email ? "email-error" : undefined}
             required
           />
+          {fieldErrors.email && (
+            <p id="email-error" role="alert" className="mt-1.5 text-sm font-semibold text-red-700 dark:text-red-300">
+              {fieldErrors.email}
+            </p>
+          )}
         </div>
         <div>
           <label htmlFor="password" className={labelClass}>
@@ -222,10 +253,20 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
             type="password"
             autoComplete={mode === "login" ? "current-password" : "new-password"}
             value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            onChange={(e) => {
+              setPassword(e.target.value);
+              setFieldErrors((prev) => ({ ...prev, password: undefined }));
+            }}
             className={inputClass}
+            aria-invalid={Boolean(fieldErrors.password)}
+            aria-describedby={fieldErrors.password ? "password-error" : undefined}
             required
           />
+          {fieldErrors.password && (
+            <p id="password-error" role="alert" className="mt-1.5 text-sm font-semibold text-red-700 dark:text-red-300">
+              {fieldErrors.password}
+            </p>
+          )}
         </div>
         {mode === "register" && (
           <>

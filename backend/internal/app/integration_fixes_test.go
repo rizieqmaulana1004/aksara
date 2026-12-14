@@ -149,8 +149,8 @@ func TestResolveDisputeReleasesHolds(t *testing.T) {
 	var novelID, contractID string
 	slug := fmt.Sprintf("dispute-resolve-%d", time.Now().UnixNano())
 	if err := testPool.QueryRow(ctx,
-		`INSERT INTO novels (slug, title, author_id, genre)
-		 VALUES ($1, 'Sengketa Selesai', $2, 'romance') RETURNING id::text`,
+		`INSERT INTO novels (slug, title, author_id, genre, is_public)
+		 VALUES ($1, 'Sengketa Selesai', $2, 'romance', true) RETURNING id::text`,
 		slug, writerID).Scan(&novelID); err != nil {
 		t.Fatal(err)
 	}

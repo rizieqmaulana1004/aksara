@@ -154,6 +154,20 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
               </p>
             )}
 
+            {novel.isPublic === false && (
+              <p role="status" className="mt-4 inline-flex rounded-md bg-ice-soft px-3 py-1.5 text-sm font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+                {lang === "id"
+                  ? "Draf privat — hanya kamu yang bisa melihat halaman ini. Novel tampil publik setelah bab pertama terbit."
+                  : "Private draft — only you can see this page. It goes public when the first chapter is published."}
+              </p>
+            )}
+            {novel.totalChapters === 0 && novel.readsCount === 0 && novel.likesCount === 0 ? (
+              <p className="mt-6 border-t border-ice-deep/15 pt-5 font-reader text-[17px] italic text-ink/65 dark:border-white/10 dark:text-white/65">
+                {lang === "id"
+                  ? "Belum ada bab terbit — cerita ini masih disiapkan penulisnya."
+                  : "No published chapters yet — this story is still being prepared."}
+              </p>
+            ) : (
             <dl className="mt-6 flex flex-wrap gap-x-10 gap-y-4 border-t border-ice-deep/15 pt-5 dark:border-white/10">
               <div>
                 <dt className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-ink/55 dark:text-white/55">
@@ -192,6 +206,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                 <dd className="mt-0.5 font-display text-[22px] font-extrabold tabular-nums">{novel.totalChapters}</dd>
               </div>
             </dl>
+            )}
 
             {novel.latestChapterNumber !== null && (
               <p className="mt-4 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 text-[15px] text-ink/85 dark:text-white/85">

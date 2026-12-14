@@ -234,6 +234,18 @@ func TestUnacceptedFanficHiddenFromPublic(t *testing.T) {
 	if res.status != http.StatusCreated {
 		t.Fatalf("create accepted fanfic: %d %s", res.status, res.raw)
 	}
+	// Accepted but chapterless = still a private draft (000025);
+	// publishing its first chapter makes it public.
+	if res := do(t, "GET", "/api/v1/novels/"+acceptedSlug, "", nil); res.status != http.StatusNotFound {
+		t.Fatalf("chapterless accepted fanfic should be private: %d %s", res.status, res.raw)
+	}
+	res = do(t, "POST", "/api/v1/author/novels/"+acceptedSlug+"/chapters", fanToken,
+		map[string]any{
+			"number": 1, "title": "Awal", "body": "isi fanfic", "is_published": true,
+		})
+	if res.status != http.StatusCreated {
+		t.Fatalf("publish accepted fanfic chapter: %d %s", res.status, res.raw)
+	}
 	if res := do(t, "GET", "/api/v1/novels/"+acceptedSlug, "", nil); res.status != 200 {
 		t.Fatalf("public detail accepted fanfic: %d %s", res.status, res.raw)
 	}
@@ -288,5 +300,83 @@ func TestRolesDerivedFromActivity(t *testing.T) {
 	caps := itemsOf(t, do(t, "GET", "/api/v1/me/capabilities", readerToken, nil), "capabilities")
 	if len(caps) != 0 {
 		t.Fatalf("capabilities before any job = %v", caps)
+	}
+}
+
+// Novel draft/private (000025): a new novel is hidden from catalogue,
+// search and detail until the first chapter is published (automatic)
+// or the author toggles it public explicitly. Author preview works.
+func TestDraftNovelPrivateUntilFirstChapterPublished(t *testing.T) {
+	setup(t)
+	authorToken, _, _ := register(t, "author", "id")
+	readerToken, _, _ := register(t, "reader", "id")
+	slug := fmt.Sprintf("draf-privat-%d", time.Now().UnixNano())
+	res := do(t, "POST", "/api/v1/author/novels", authorToken, map[string]any{
+		"title": "Draf Privat Unik", "slug": slug, "genre": "fantasy",
+		"language": "id", "synopsis": "belum terbit",
+	})
+	if res.status != http.StatusCreated {
+		t.Fatalf("create novel: %d %s", res.status, res.raw)
+	}
+	t.Cleanup(func() {
+		_, _ = testPool.Exec(context.Background(),
+			`DELETE FROM novels WHERE slug = $1`, slug)
+	})
+	if n, _ := res.body["novel"].(map[string]any); n["is_public"] != false {
+		t.Fatalf("new novel is_public = %v, want false", n["is_public"])
+	}
+	// Hidden from public detail/list/search; author preview sees it.
+	if res := do(t, "GET", "/api/v1/novels/"+slug, "", nil); res.status != http.StatusNotFound {
+		t.Fatalf("anon detail draft novel: %d %s", res.status, res.raw)
+	}
+	if res := do(t, "GET", "/api/v1/novels/"+slug, readerToken, nil); res.status != http.StatusNotFound {
+		t.Fatalf("reader detail draft novel: %d %s", res.status, res.raw)
+	}
+	if res := do(t, "GET", "/api/v1/novels/"+slug, authorToken, nil); res.status != 200 {
+		t.Fatalf("author preview draft novel: %d %s", res.status, res.raw)
+	}
+	for _, n := range novelsOf(t, do(t, "GET", "/api/v1/novels?q=Draf+Privat+Unik", "", nil)) {
+		if n["slug"] == slug {
+			t.Fatal("draft novel leaked into public search")
+		}
+	}
+	// Draft chapter does not publish the novel.
+	res = do(t, "POST", "/api/v1/author/novels/"+slug+"/chapters", authorToken, map[string]any{
+		"number": 1, "title": "Awal", "body": "isi bab", "is_published": false,
+	})
+	if res.status != http.StatusCreated {
+		t.Fatalf("draft chapter: %d %s", res.status, res.raw)
+	}
+	if res := do(t, "GET", "/api/v1/novels/"+slug, "", nil); res.status != http.StatusNotFound {
+		t.Fatalf("detail after draft chapter: %d %s", res.status, res.raw)
+	}
+	// Publishing the first chapter makes it public automatically.
+	res = do(t, "PATCH", "/api/v1/author/novels/"+slug+"/chapters/1", authorToken, map[string]any{
+		"is_published": true,
+	})
+	if res.status != 200 {
+		t.Fatalf("publish chapter: %d %s", res.status, res.raw)
+	}
+	if res := do(t, "GET", "/api/v1/novels/"+slug, "", nil); res.status != 200 {
+		t.Fatalf("public detail after first publish: %d %s", res.status, res.raw)
+	}
+	// Explicit toggle back to private hides it again.
+	res = do(t, "PATCH", "/api/v1/author/novels/"+slug, authorToken, map[string]any{
+		"is_public": false,
+	})
+	if res.status != 200 {
+		t.Fatalf("toggle private: %d %s", res.status, res.raw)
+	}
+	if res := do(t, "GET", "/api/v1/novels/"+slug, "", nil); res.status != http.StatusNotFound {
+		t.Fatalf("detail after toggle private: %d %s", res.status, res.raw)
+	}
+	res = do(t, "PATCH", "/api/v1/author/novels/"+slug, authorToken, map[string]any{
+		"is_public": true,
+	})
+	if res.status != 200 {
+		t.Fatalf("toggle public: %d %s", res.status, res.raw)
+	}
+	if res := do(t, "GET", "/api/v1/novels/"+slug, "", nil); res.status != 200 {
+		t.Fatalf("detail after toggle public: %d %s", res.status, res.raw)
 	}
 }

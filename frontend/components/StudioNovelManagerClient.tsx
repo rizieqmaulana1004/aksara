@@ -273,6 +273,44 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
       {notice && <SuccessBox message={notice} />}
       {error && <ErrorBox message={error} onRetry={() => setReloadKey((k) => k + 1)} />}
 
+      {novel && (
+        <StudioSection title={lang === "id" ? "Visibilitas" : "Visibility"}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="max-w-xl text-sm font-semibold text-ink/70 dark:text-white/70">
+              {novel.isPublic
+                ? lang === "id"
+                  ? "Publik — novel ini tampil di katalog dan pencarian."
+                  : "Public — this novel appears in the catalogue and search."
+                : lang === "id"
+                  ? "Draf privat — hanya kamu yang bisa melihatnya. Otomatis publik saat bab pertama terbit, atau tampilkan sekarang."
+                  : "Private draft — only you can see it. It goes public automatically when the first chapter is published, or show it now."}
+            </p>
+            <button
+              type="button"
+              disabled={savingMeta}
+              onClick={async () => {
+                setSavingMeta(true);
+                setError(null);
+                try {
+                  const updated = await patchNovel(slug, { isPublic: !novel.isPublic });
+                  setNovel((prev) => (prev ? { ...prev, ...updated } : updated));
+                  setNotice(t.studioSaved);
+                } catch (err) {
+                  setError(studioErrorMessage(t, err));
+                } finally {
+                  setSavingMeta(false);
+                }
+              }}
+              className="inline-flex min-h-[44px] items-center rounded-md px-4 text-sm font-bold text-ice-deep ring-1 ring-ice-deep/25 transition hover:bg-ice-soft disabled:opacity-45 dark:text-ice-bright dark:ring-white/25 dark:hover:bg-white/10"
+            >
+              {novel.isPublic
+                ? lang === "id" ? "Jadikan Privat" : "Make Private"
+                : lang === "id" ? "Tampilkan Publik" : "Make Public"}
+            </button>
+          </div>
+        </StudioSection>
+      )}
+
       {form && (
         <StudioSection title={t.studioMetadataTitle}>
           <form onSubmit={onSaveMeta} noValidate>

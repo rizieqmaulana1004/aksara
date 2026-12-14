@@ -1108,7 +1108,7 @@ func (s *server) bulkChapters(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if _, err := tx.Exec(r.Context(),
-			`UPDATE novels SET updated_at = now() WHERE id = $1`,
+			`UPDATE novels SET is_public = true, updated_at = now() WHERE id = $1`,
 			novelID); err != nil {
 			s.serverError(w, err)
 			return
@@ -1450,8 +1450,8 @@ func (s *server) inboxCommentTarget(w http.ResponseWriter, r *http.Request, u us
 		`SELECT c.chapter_id::text, c.paragraph_index,
 		        ch.is_published
 		          AND (ch.scheduled_at IS NULL OR ch.scheduled_at <= now())
-		          AND (n.fanfic_of_novel_id IS NULL
-		               OR n.fanfic_status = 'accepted')
+		          AND (n.is_public AND (n.fanfic_of_novel_id IS NULL
+		               OR n.fanfic_status = 'accepted'))
 		   FROM comments c
 		   JOIN chapters ch ON ch.id = c.chapter_id
 		   JOIN novels n ON n.id = ch.novel_id

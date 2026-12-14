@@ -22,10 +22,10 @@ func insertLikeTestNovel(t *testing.T, title string, reads, baseLikes int64) str
 	slug := fmt.Sprintf("uji-suka-%d", time.Now().UnixNano())
 	_, err := testPool.Exec(context.Background(), `
 		INSERT INTO novels (slug, title, author_id, genre, language, synopsis,
-		                    status, reads_count, base_likes)
+		                    status, reads_count, base_likes, is_public)
 		VALUES ($1, $2,
 		        (SELECT id FROM users WHERE email = 'ratna.kumala@novelovia.dev'),
-		        'fantasy', 'id', 'novel uji suka', 'ongoing', $3, $4)`,
+		        'fantasy', 'id', 'novel uji suka', 'ongoing', $3, $4, true)`,
 		slug, title, reads, baseLikes)
 	if err != nil {
 		t.Fatalf("insert test novel: %v", err)

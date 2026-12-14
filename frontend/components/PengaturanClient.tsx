@@ -121,6 +121,9 @@ export function PengaturanClient() {
   const { t, lang } = useI18n();
   const id = lang === "id";
   const { user, loading, updateUser } = useAuth();
+  useEffect(() => {
+    document.title = id ? "Pengaturan Akun — Novelovia" : "Account Settings — Novelovia";
+  }, [id]);
 
   const [displayName, setDisplayName] = useState("");
   const [profileState, setProfileState] = useState<FormState>(IDLE);

@@ -360,6 +360,15 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
 
   const returnPath = `/novel/${slug}/chapter/${currentNumber}`;
 
+  // Tab title follows the chapter actually being read (infinite
+  // scroll), matching the URL replaceState in the scroll tracker.
+  useEffect(() => {
+    const seg = segments.find((s) => s.number === currentNumber) ?? segments[0];
+    if (!seg) return;
+    const label = seg.content.chapter.chapterLabel ?? (lang === "id" ? "Bab" : "Chapter");
+    document.title = `${seg.content.novel.title} — ${label} ${currentNumber} — Novelovia`;
+  }, [segments, currentNumber, lang]);
+
   const recomputeParaPlacement = useCallback(() => {
     const anchor = paraAnchorRef.current;
     if (!anchor) return;

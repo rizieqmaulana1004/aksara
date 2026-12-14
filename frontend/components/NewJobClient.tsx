@@ -388,9 +388,23 @@ export function NewJobClient() {
           </p>
         )}
 
-        <button type="submit" disabled={submitting} className={`w-full ${primaryButtonClass}`}>
+        <button
+          type="submit"
+          disabled={submitting || !novelSlug || myNovels === null || myNovels.length === 0}
+          aria-describedby={!novelSlug ? "post-job-hint" : undefined}
+          className={`w-full ${primaryButtonClass} disabled:cursor-not-allowed disabled:opacity-45 disabled:shadow-none`}
+        >
           {submitting ? t.submitting : t.mpCreateJob}
         </button>
+        {!novelSlug && (
+          <p id="post-job-hint" className="text-center text-sm font-semibold text-ink/60 dark:text-white/60">
+            {myNovels === null
+              ? t.mpLoading
+              : lang === "id"
+                ? "Buat novel dulu di Studio untuk bisa pasang lowongan."
+                : "Create a novel in Studio first to post a job."}
+          </p>
+        )}
       </form>
     </div>
   );

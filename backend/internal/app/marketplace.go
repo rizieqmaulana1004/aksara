@@ -1562,7 +1562,7 @@ func (s *server) acceptMilestone(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := tx.ExecContext(ctx,
-		`UPDATE novels SET updated_at = now() WHERE id = $1`,
+		`UPDATE novels SET is_public = true, updated_at = now() WHERE id = $1`,
 		c.TranslatedNovel.ID); err != nil {
 		s.serverError(w, err)
 		return
@@ -2794,7 +2794,7 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 	}
 	if publishing {
 		if _, err := tx.Exec(r.Context(),
-			`UPDATE novels SET updated_at = now() WHERE id = $1`, novelID); err != nil {
+			`UPDATE novels SET is_public = true, updated_at = now() WHERE id = $1`, novelID); err != nil {
 			s.serverError(w, err)
 			return
 		}

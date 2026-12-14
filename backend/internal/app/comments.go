@@ -73,7 +73,7 @@ func (s *server) chapterForComments(w http.ResponseWriter, r *http.Request, u us
 		         OR n.author_id = $2
 		         OR EXISTS (SELECT 1 FROM users su WHERE su.id = $2
 		                      AND su.role IN ('admin', 'super_admin')))
-		    AND (n.fanfic_of_novel_id IS NULL OR n.fanfic_status = 'accepted'
+		    AND ((n.is_public AND (n.fanfic_of_novel_id IS NULL OR n.fanfic_status = 'accepted'))
 		         OR n.author_id = $2 OR fo.author_id = $2
 		         OR EXISTS (SELECT 1 FROM users su WHERE su.id = $2
 		                      AND su.role IN ('admin', 'super_admin')))`,

@@ -1,4 +1,4 @@
-export const metadata = { title: "Library — Novelovia" };
+export const metadata = { title: "Perpustakaan — Novelovia" };
 
 import { LibraryClient } from "@/components/LibraryClient";
 

@@ -74,6 +74,7 @@ export interface StudioNovel {
   synopsis: string;
   coverUrl: string | null;
   status: NovelStatus;
+  isPublic: boolean;
   readsCount: number;
   ratingAvg: number;
   likesCount: number;
@@ -114,7 +115,7 @@ export type PatchNovelInput = Partial<
     CreateNovelInput,
     "title" | "genre" | "language" | "country" | "synopsis" | "status" | "tags"
   >
->;
+> & { isPublic?: boolean };
 
 export interface StudioChapterMeta {
   id: string;
@@ -300,6 +301,7 @@ interface ApiStudioNovel {
   synopsis?: string | null;
   cover_url?: string | null;
   status?: string | null;
+  is_public?: boolean | null;
   reads_count?: number | null;
   rating_avg?: number | null;
   likes_count?: number | null;
@@ -422,6 +424,7 @@ function toStudioNovel(api: ApiStudioNovel): StudioNovel {
     synopsis: api.synopsis ?? "",
     coverUrl: resolveCoverUrl(api.cover_url),
     status: toNovelStatus(api.status),
+    isPublic: api.is_public ?? true,
     readsCount: api.reads_count ?? 0,
     ratingAvg: api.rating_avg ?? 0,
     likesCount: api.likes_count ?? 0,
@@ -608,6 +611,7 @@ export async function patchNovel(
   if (input.synopsis !== undefined) body.synopsis = input.synopsis.trim();
   if (input.status !== undefined) body.status = input.status;
   if (input.tags !== undefined) body.tags = input.tags;
+  if (input.isPublic !== undefined) body.is_public = input.isPublic;
   const data = await authFetch<{ novel: ApiStudioNovel }>(
     `/api/v1/author/novels/${encodeURIComponent(slug)}`,
     { method: "PATCH", body: JSON.stringify(body) },

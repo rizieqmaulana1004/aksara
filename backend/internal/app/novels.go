@@ -35,19 +35,22 @@ type authorRef struct {
 }
 
 type novel struct {
-	ID         string     `json:"id"`
-	Slug       string     `json:"slug"`
-	Title      string     `json:"title"`
-	Author     authorRef  `json:"author"`
-	Genre      string     `json:"genre"`
-	Language   string     `json:"language"`
-	Country    string     `json:"country"`
-	Tags       []novelTag `json:"tags"`
-	Synopsis   string     `json:"synopsis"`
-	CoverURL   *string    `json:"cover_url"`
-	Status     string     `json:"status"`
-	ReadsCount int64      `json:"reads_count"`
-	RatingAvg  float64    `json:"rating_avg"`
+	ID       string     `json:"id"`
+	Slug     string     `json:"slug"`
+	Title    string     `json:"title"`
+	Author   authorRef  `json:"author"`
+	Genre    string     `json:"genre"`
+	Language string     `json:"language"`
+	Country  string     `json:"country"`
+	Tags     []novelTag `json:"tags"`
+	Synopsis string     `json:"synopsis"`
+	CoverURL *string    `json:"cover_url"`
+	Status   string     `json:"status"`
+	// IsPublic (000025): false = draft/private novel, hidden from
+	// catalogue/search/detail for everyone but author/staff.
+	IsPublic   bool    `json:"is_public"`
+	ReadsCount int64   `json:"reads_count"`
+	RatingAvg  float64 `json:"rating_avg"`
 	// Likes + rating (000013): likes_count is base_likes
 	// (legacy/imported) + real novel_likes rows; like_rating is
 	// likes/reads*5 (5-point scale, cap 5) and rating_percent the
@@ -91,6 +94,12 @@ const fanficLicenseMinChapters = 20
 const likesCountExpr = `(n.base_likes + (SELECT COUNT(*) FROM novel_likes nl
                                           WHERE nl.novel_id = n.id))`
 
+// publicNovelPredicate is the canonical catalogue/search visibility
+// rule (alias n = novels): the novel must be public (000025 — first
+// published chapter or explicit author toggle) and, if it is a
+// fanfic, its license must be accepted.
+const publicNovelPredicate = `(n.is_public AND (n.fanfic_of_novel_id IS NULL OR n.fanfic_status = 'accepted'))`
+
 // novelSelect is the shared projection. The latest chapter is the highest
 // PUBLISHED chapter number (lateral join), with its real title — not a
 // hardcoded "Bab 3" and not merely the most recently touched row.
@@ -105,7 +114,7 @@ SELECT n.id::text, n.slug, n.title, u.id::text, u.display_name,
                    ORDER BY t.sort_order, t.slug)
                   FROM novel_tags nt JOIN tags t ON t.id = nt.tag_id
                  WHERE nt.novel_id = n.id), '[]'::jsonb),
-       n.synopsis, n.cover_url, n.status,
+       n.synopsis, n.cover_url, n.status, n.is_public,
        n.reads_count, n.rating_avg::float8, n.created_at, n.updated_at,
        ` + likesCountExpr + `::bigint AS likes_count,
        EXISTS (SELECT 1 FROM novel_likes nl
@@ -161,7 +170,7 @@ func scanNovel(row pgx.Row) (novel, error) {
 	var foID, foSlug, foTitle, foAuthor *string
 	err := row.Scan(&n.ID, &n.Slug, &n.Title, &n.Author.ID, &n.Author.DisplayName,
 		&n.Genre, &n.Language, &n.Country, &tagsJSON,
-		&n.Synopsis, &n.CoverURL, &n.Status,
+		&n.Synopsis, &n.CoverURL, &n.Status, &n.IsPublic,
 		&n.ReadsCount, &n.RatingAvg, &n.CreatedAt, &n.UpdatedAt,
 		&n.LikesCount, &n.LikedByMe,
 		&n.TotalChapters, &n.LatestChapterNumber, &n.LatestChapterTitle,
@@ -263,9 +272,10 @@ func (s *server) listNovels(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Unaccepted fanfic is not public yet: hidden from catalogue/search
-	// until the original author agrees (studio/inbox still see it).
-	where := []string{`(n.fanfic_of_novel_id IS NULL OR n.fanfic_status = 'accepted')`}
+	// Canonical public predicate (000025): draft/private novels and
+	// unaccepted fanfic are hidden from catalogue/search until public
+	// (studio/inbox still see them).
+	where := []string{publicNovelPredicate}
 	// $1 is the viewer for liked_by_me (see novelSelect); filters
 	// number from $2 via add() below.
 	args := []any{viewerArg(r)}
@@ -360,20 +370,21 @@ func (s *server) novelBySlug(r *http.Request, slug string) (novel, error) {
 func (s *server) novelVisibility(r *http.Request, slug string) (novelID, authorID string, visible, found bool, err error) {
 	var fanficOf, originalAuthorID *string
 	var fanficStatus string
+	var isPublic bool
 	err = s.pool.QueryRow(r.Context(),
 		`SELECT n.id::text, n.author_id::text, n.fanfic_of_novel_id::text,
-		        n.fanfic_status, fo.author_id::text
+		        n.fanfic_status, fo.author_id::text, n.is_public
 		   FROM novels n
 		   LEFT JOIN novels fo ON fo.id = n.fanfic_of_novel_id
 		  WHERE n.slug = $1`, slug).
-		Scan(&novelID, &authorID, &fanficOf, &fanficStatus, &originalAuthorID)
+		Scan(&novelID, &authorID, &fanficOf, &fanficStatus, &originalAuthorID, &isPublic)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", "", false, false, nil
 	}
 	if err != nil {
 		return "", "", false, false, err
 	}
-	if fanficOf == nil || fanficStatus == "accepted" {
+	if isPublic && (fanficOf == nil || fanficStatus == "accepted") {
 		return novelID, authorID, true, true, nil
 	}
 	if u, ok := userFromContext(r.Context()); ok &&
@@ -555,7 +566,7 @@ func (s *server) getChapterContent(w http.ResponseWriter, r *http.Request) {
 		         OR EXISTS (SELECT 1 FROM users su
 		                     WHERE su.id = $3
 		                       AND su.role IN ('admin', 'super_admin')))
-		    AND (n.fanfic_of_novel_id IS NULL OR n.fanfic_status = 'accepted'
+		    AND ((n.is_public AND (n.fanfic_of_novel_id IS NULL OR n.fanfic_status = 'accepted'))
 		         OR n.author_id = $3 OR fo.author_id = $3
 		         OR EXISTS (SELECT 1 FROM users su
 		                     WHERE su.id = $3
@@ -1010,7 +1021,7 @@ func (s *server) createChapter(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if _, err := tx.Exec(r.Context(),
-			`UPDATE novels SET updated_at = now() WHERE id = $1`, novelID); err != nil {
+			`UPDATE novels SET is_public = true, updated_at = now() WHERE id = $1`, novelID); err != nil {
 			s.serverError(w, err)
 			return
 		}
@@ -1035,6 +1046,7 @@ type patchNovelBody struct {
 	Country  *string   `json:"country"`
 	Synopsis *string   `json:"synopsis"`
 	Status   *string   `json:"status"`
+	IsPublic *bool     `json:"is_public"`
 	Tags     *[]string `json:"tags"`
 }
 
@@ -1119,6 +1131,9 @@ func (s *server) patchNovel(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		add("status", status)
+	}
+	if body.IsPublic != nil {
+		add("is_public", *body.IsPublic)
 	}
 	var tagSlugs []string
 	if body.Tags != nil {

@@ -262,6 +262,9 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
 
   return (
     <div className="pb-4">
+      <h1 className="sr-only">
+        {t.footerTagline}
+      </h1>
       {(() => {
         const parts = [
           feed.source === "mock" ? t.mockPartFeed : null,
@@ -290,7 +293,7 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
       {featured && <HeroCarousel slides={heroSlides} />}
 
       {/* Classification browse: one clean filter bar + results grid */}
-      <Reveal ariaLabel={t.browseTitle} className="mt-14">
+      <Reveal id="browse" ariaLabel={t.browseTitle} className="mt-14 scroll-mt-28">
         <SectionHeading title={filtering ? t.browseResults : t.browseTitle} />
         <div className="mt-5">
           <FilterBar
@@ -340,8 +343,9 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
                 {GENRES.map((genre) => (
                   <li key={genre} className="border-b border-ice-deep/10 dark:border-white/[0.07]">
                     <Link
-                      href={`/?genre=${genre}`}
-                      className="group flex min-h-[56px] items-center gap-3.5 py-2 transition hover:bg-ice-soft/50 dark:hover:bg-white/5"
+                      href={`/?genre=${genre}#browse`}
+                      aria-current={filters.genre === genre ? "true" : undefined}
+                      className={`group flex min-h-[56px] items-center gap-3.5 py-2 transition hover:bg-ice-soft/50 dark:hover:bg-white/5 ${filters.genre === genre ? "bg-ice-soft/70 dark:bg-white/10" : ""}`}
                     >
                       <span className="shrink-0 text-ice-deep transition group-hover:text-ice-calm dark:text-ice-bright">
                         <GenreIcon genre={genre} />

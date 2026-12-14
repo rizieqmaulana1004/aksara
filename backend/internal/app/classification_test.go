@@ -176,6 +176,10 @@ func TestAuthorTagAssignmentAndPatch(t *testing.T) {
 		t.Fatalf("created novel tags = %v, want 3 deduped", novel["tags"])
 	}
 
+	if res := do(t, "PATCH", "/api/v1/author/novels/"+slug, authorAccess,
+		map[string]any{"is_public": true}); res.status != 200 {
+		t.Fatalf("toggle public: %d %s", res.status, res.raw)
+	}
 	// Filters find it by country + AND tags; a non-matching tag excludes it.
 	got := novelsOf(t, do(t, "GET",
 		"/api/v1/novels?country=JP&tags=badass,revenge", "", nil))

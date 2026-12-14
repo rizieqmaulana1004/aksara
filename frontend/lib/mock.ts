@@ -80,6 +80,8 @@ export interface Novel {
   likedByMe: boolean;
   ratingPercent: number | null;
   likeRating: number | null;
+  /** 000025: false = draft/private novel (author preview only). */
+  isPublic?: boolean;
   totalChapters: number;
   latestChapterNumber: number | null;
   latestChapterTitle: string | null;

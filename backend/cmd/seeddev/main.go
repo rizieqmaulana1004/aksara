@@ -476,15 +476,15 @@ func seedDev(ctx context.Context, pool *pgxpool.Pool) error {
 		err := tx.QueryRow(ctx, `
 			INSERT INTO novels (slug, title, author_id, genre, language, country,
 				synopsis, cover_url, status, reads_count, rating_avg, base_likes,
-				created_at, updated_at, is_dev_seed)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,true)
+				created_at, updated_at, is_dev_seed, is_public)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,true,true)
 			ON CONFLICT (slug) DO UPDATE SET
 				title = EXCLUDED.title, author_id = EXCLUDED.author_id,
 				synopsis = EXCLUDED.synopsis,
 				cover_url = EXCLUDED.cover_url, status = EXCLUDED.status,
 				reads_count = EXCLUDED.reads_count, rating_avg = EXCLUDED.rating_avg,
 				base_likes = EXCLUDED.base_likes,
-				updated_at = EXCLUDED.updated_at
+				updated_at = EXCLUDED.updated_at, is_public = true
 			WHERE novels.is_dev_seed
 			RETURNING id`,
 			n.slug, n.title, authorIDs[n.authorIdx], n.genre, n.language, n.country,

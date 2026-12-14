@@ -459,8 +459,8 @@ func UnlockChapterWithEntitlementExpected(ctx context.Context, db *sql.DB, userI
 		          AND (c.scheduled_at IS NULL OR c.scheduled_at <= now()
 		               OR n.author_id = $2
 		               OR u.role IN ('admin', 'super_admin'))
-		          AND (n.fanfic_of_novel_id IS NULL
-		               OR n.fanfic_status = 'accepted'
+		          AND ((n.is_public AND (n.fanfic_of_novel_id IS NULL
+		               OR n.fanfic_status = 'accepted'))
 		               OR n.author_id = $2
 		               OR fo.author_id = $2
 		               OR u.role IN ('admin', 'super_admin')),

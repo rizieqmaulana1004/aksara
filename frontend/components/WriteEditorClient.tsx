@@ -121,6 +121,7 @@ import {
 } from "@/lib/dialogueTags";
 import {
   FORMAT_COMMANDS,
+  aliasHint,
   SLASH_COMMANDS,
   TRIGGER_CHAR,
   detectSymbolTrigger,
@@ -7315,8 +7316,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             aria-label={t.wrShortcuts}
             className="z-30 flex min-h-0 w-11 shrink-0 flex-col items-center gap-0 overflow-y-auto overflow-x-hidden overscroll-contain border-r border-ice-deep/10 bg-white px-1 py-1.5 [scrollbar-width:none] dark:border-white/10 dark:bg-graphite max-sm:hidden [@media(max-height:640px)]:py-1 [&::-webkit-scrollbar]:hidden"
           >
-            {railButton(`${t.wrBold} (\`tebal)`, <span className="text-[17px] font-extrabold leading-none">B</span>, () => exec("bold"), marks.bold)}
-            {railButton(`${t.wrItalic} (\`miring)`, <span className="font-reader text-[18px] italic leading-none">I</span>, () => exec("italic"), marks.italic)}
+            {railButton(`${t.wrBold} (\`${lang === "id" ? "tebal" : "bold"})`, <span className="text-[17px] font-extrabold leading-none">B</span>, () => exec("bold"), marks.bold)}
+            {railButton(`${t.wrItalic} (\`${lang === "id" ? "miring" : "italic"})`, <span className="font-reader text-[18px] italic leading-none">I</span>, () => exec("italic"), marks.italic)}
             {railButton(`${t.wrUnderline} (\`garis-bawah)`, <span className="text-[17px] leading-none underline decoration-2 underline-offset-4">U</span>, () => exec("underline"), marks.underline)}
             {railButton(`${t.wrStrike} (\`coret)`, <span className="text-[17px] leading-none line-through decoration-2">S</span>, () => exec("strikeThrough"), marks.strike)}
             {railDivider}
@@ -9789,7 +9790,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                       </span>
                       <code className="shrink-0 font-mono text-[11px] font-semibold opacity-45">
                         {TRIGGER_CHAR[menu.kind]}
-                        {command.aliases[0]}
+                        {aliasHint(command, lang)}
                       </code>
                     </button>
                   </div>

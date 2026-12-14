@@ -47,7 +47,7 @@ const id = {
   notifEmpty: "Belum ada notifikasi",
   notifEmptyHint: "Kabar bab baru dan aktivitas kontrak akan muncul di sini.",
   profileLabel: "Profil dan pengaturan",
-  themeLabel: "Mode gelap",
+  themeLabel: "Tema",
   languageLabel: "Bahasa antarmuka",
   login: "Masuk",
   register: "Daftar",
@@ -72,8 +72,8 @@ const id = {
   genreMystery: "Misteri",
   genreHistorical: "Fiksi Sejarah",
   genreContemporary: "Kontemporer",
-  languageId: "Indonesia",
-  languageEn: "Inggris",
+  languageId: "Bahasa Indonesia",
+  languageEn: "Bahasa Inggris",
   novelLanguage: "Bahasa novel",
   ongoing: "Berlanjut",
   completed: "Tamat",
@@ -657,14 +657,14 @@ const id = {
   studioErrPickNovel: "Pilih novel untuk lowongan ini.",
   studioYouVoiceActor: "Kamu pengisi suaranya",
   // Library + quick view
-  navLibrary: "Library",
+  navLibrary: "Perpustakaan",
   quickView: "Lihat ringkasan",
   close: "Tutup",
   read: "Baca",
   addToLibrary: "Tambah ke Library",
   inLibrary: "Di Library",
   libraryLoginPrompt: "Masuk untuk Menyimpan",
-  libraryTitle: "Library",
+  libraryTitle: "Perpustakaan",
   librarySubtitle: "Novel yang kamu simpan, beserta posisi bacaan terakhirmu.",
   libraryCount: "{count} novel tersimpan",
   libraryEmpty: "Library kamu masih kosong",
@@ -1199,7 +1199,7 @@ const en: Dict = {
   notifEmpty: "No notifications yet",
   notifEmptyHint: "New chapter and contract activity will appear here.",
   profileLabel: "Profile and settings",
-  themeLabel: "Dark mode",
+  themeLabel: "Theme",
   languageLabel: "Interface language",
   login: "Log in",
   register: "Sign up",
@@ -2422,7 +2422,13 @@ export function relativeTime(iso: string | null, lang: UiLanguage): string {
   const hours = Math.round(minutes / 60);
   if (hours < 24) return lang === "id" ? `${hours} jam lalu` : `${hours} h ago`;
   const days = Math.round(hours / 24);
-  return lang === "id" ? `${days} hari lalu` : `${days} d ago`;
+  if (days < 30) return lang === "id" ? `${days} hari lalu` : `${days} days ago`;
+  // Older than a month: a real date reads better than "182 hari lalu".
+  return new Intl.DateTimeFormat(lang === "id" ? "id-ID" : "en-US", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).format(new Date(iso));
 }
 
 export function formatCount(n: number, lang: UiLanguage): string {

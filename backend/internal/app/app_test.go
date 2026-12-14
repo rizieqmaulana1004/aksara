@@ -564,6 +564,11 @@ func TestAuthorFlowAndForbidden(t *testing.T) {
 		t.Fatalf("invalid genre: %d, want 400", res.status)
 	}
 
+	// Draft novels are private (000025); explicit toggle publishes.
+	if res := do(t, "PATCH", "/api/v1/author/novels/"+slug, authorAccess,
+		map[string]any{"is_public": true}); res.status != 200 {
+		t.Fatalf("toggle public: %d %s", res.status, res.raw)
+	}
 	// Language/genre filters now find the English novel.
 	en := novelsOf(t, do(t, "GET", "/api/v1/novels?language=en&genre=fantasy", "", nil))
 	found := false

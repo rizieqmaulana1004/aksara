@@ -183,7 +183,7 @@ func (h Handler) checkIn(w http.ResponseWriter, r *http.Request, userID string) 
 		_ = h.DB.QueryRowContext(r.Context(),
 			`SELECT COALESCE(SUM(amount),0) FROM coin_ledger WHERE user_id = $1`, userID).Scan(&balance)
 		writeJSON(w, http.StatusOK, map[string]any{
-			"balance": balance, "granted": false, "reason": "account_flagged",
+			"balance": balance, "granted": false, "amount": 0, "reason": "account_flagged",
 		})
 		return
 	}
@@ -192,7 +192,11 @@ func (h Handler) checkIn(w http.ResponseWriter, r *http.Request, userID string) 
 		h.serverError(w)
 		return
 	}
-	resp := map[string]any{"balance": balance, "granted": granted}
+	amount := int64(0)
+	if granted {
+		amount = h.checkinAmount()
+	}
+	resp := map[string]any{"balance": balance, "granted": granted, "amount": amount}
 	if !granted {
 		resp["reason"] = "already_checked_in"
 	}
@@ -357,8 +361,8 @@ func chapterAccessInfo(ctx context.Context, q rowQuerier, userID, chapterID stri
 		          AND (c.scheduled_at IS NULL OR c.scheduled_at <= now()
 		               OR n.author_id = $2
 		               OR u.role IN ('admin', 'super_admin'))
-		          AND (n.fanfic_of_novel_id IS NULL
-		               OR n.fanfic_status = 'accepted'
+		          AND ((n.is_public AND (n.fanfic_of_novel_id IS NULL
+		               OR n.fanfic_status = 'accepted'))
 		               OR n.author_id = $2
 		               OR fo.author_id = $2
 		               OR u.role IN ('admin', 'super_admin')),

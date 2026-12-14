@@ -125,6 +125,7 @@ interface ApiNovel {
   synopsis?: string | null;
   cover_url?: string | null;
   status?: string;
+  is_public?: boolean;
   reads_count?: number;
   rating_avg?: number;
   likes_count?: number | null;
@@ -269,6 +270,7 @@ function toNovel(api: ApiNovel): Novel {
     likeRating:
       api.like_rating ??
       (api.rating_percent != null ? api.rating_percent / 20 : null),
+    isPublic: api.is_public ?? true,
     totalChapters: api.total_chapters ?? 0,
     // Real latest-chapter fields from the API — never derived from
     // total_chapters (that was the old seed limitation).
@@ -1082,10 +1084,22 @@ export async function getCoins(): Promise<CoinBalance> {
 }
 
 export async function checkIn(): Promise<{ balance: number; granted: number }> {
-  return authFetch<{ balance: number; granted: number }>("/api/v1/coins/check-in", {
-    method: "POST",
-    body: JSON.stringify({}),
-  });
+  // Backend: granted is a boolean, amount is the coin count. Normalize
+  // defensively so the toast can never render "+true coins" again.
+  const data = await authFetch<{
+    balance: number;
+    granted: boolean | number;
+    amount?: number;
+  }>("/api/v1/coins/check-in", { method: "POST", body: JSON.stringify({}) });
+  const granted =
+    typeof data.amount === "number"
+      ? data.amount
+      : typeof data.granted === "number"
+        ? data.granted
+        : data.granted
+          ? 10
+          : 0;
+  return { balance: data.balance, granted };
 }
 
 export interface ChapterContent {
