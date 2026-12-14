@@ -196,16 +196,6 @@ func (s *server) searchTalent(w http.ResponseWriter, r *http.Request) {
 	acceptingOnly := r.URL.Query().Get("accepting") == "1"
 	cards := []talentCard{}
 
-	addRating := func(card *talentCard) {
-		_ = s.pool.QueryRow(r.Context(), `
-			SELECT COALESCE(AVG(stars),0)::float8, COUNT(*) FROM (
-			  SELECT stars FROM contract_ratings WHERE ratee_id = $1
-			  UNION ALL
-			  SELECT stars FROM studio_ratings WHERE ratee_id = $1
-			) all_ratings`, card.UserID).
-			Scan(&card.RatingAverage, &card.RatingCount)
-	}
-
 	if capability == "" || capability == "editor" || capability == "translator" {
 		rows, err := s.pool.Query(r.Context(), `
 			SELECT wp.user_id::text, u.display_name, wp.capability,
@@ -229,7 +219,6 @@ func (s *server) searchTalent(w http.ResponseWriter, r *http.Request) {
 					} else {
 						card.Languages = []string{}
 					}
-					addRating(&card)
 					cards = append(cards, card)
 				}
 			}
@@ -261,7 +250,6 @@ func (s *server) searchTalent(w http.ResponseWriter, r *http.Request) {
 					if sampleName != "" {
 						card.SampleURL = "/api/v1/voice-samples/" + card.UserID
 					}
-					addRating(&card)
 					cards = append(cards, card)
 				}
 			}
@@ -285,11 +273,56 @@ func (s *server) searchTalent(w http.ResponseWriter, r *http.Request) {
 				if err := rows.Scan(&card.UserID, &card.DisplayName,
 					&styles, &card.RateNote, &card.AcceptingJobs); err == nil {
 					card.Headline = strings.Join(styles, ", ")
-					addRating(&card)
 					cards = append(cards, card)
 				}
 			}
 			rows.Close()
+		}
+	}
+	// Ratings for every card in ONE aggregate query (contract +
+	// studio ratings unioned), instead of a query per card.
+	// Best-effort like the old per-card lookup: on failure cards
+	// keep zero ratings rather than failing the search.
+	if len(cards) > 0 {
+		seen := map[string]bool{}
+		ids := []string{}
+		for _, card := range cards {
+			if !seen[card.UserID] {
+				seen[card.UserID] = true
+				ids = append(ids, card.UserID)
+			}
+		}
+		rows, err := s.pool.Query(r.Context(), `
+			SELECT ratee_id::text,
+			       COALESCE(AVG(stars),0)::float8, COUNT(*)
+			  FROM (
+			    SELECT ratee_id, stars FROM contract_ratings
+			     WHERE ratee_id = ANY($1::uuid[])
+			    UNION ALL
+			    SELECT ratee_id, stars FROM studio_ratings
+			     WHERE ratee_id = ANY($1::uuid[])
+			  ) all_ratings
+			 GROUP BY ratee_id`, ids)
+		if err == nil {
+			type rating struct {
+				average float64
+				count   int
+			}
+			byUser := map[string]rating{}
+			for rows.Next() {
+				var userID string
+				var rt rating
+				if err := rows.Scan(&userID, &rt.average, &rt.count); err == nil {
+					byUser[userID] = rt
+				}
+			}
+			rows.Close()
+			for i := range cards {
+				if rt, ok := byUser[cards[i].UserID]; ok {
+					cards[i].RatingAverage = rt.average
+					cards[i].RatingCount = rt.count
+				}
+			}
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"talent": cards})

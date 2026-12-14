@@ -225,7 +225,7 @@ export function NewJobClient() {
                 key={option.value}
                 className={`flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold ${
                   type === option.value
-                    ? "bg-ice text-navy-deeper shadow-accent ring-1 ring-ice"
+                    ? "bg-ice-calm text-white ring-1 ring-ice-calm dark:bg-ice-calmDark dark:ring-ice-calmDark"
                     : "bg-white dark:bg-graphite-surface text-navy dark:text-white ring-1 ring-ice-deep/15 dark:ring-white/25 transition hover:text-ice-deep dark:hover:text-ice-bright hover:ring-ice/60"
                 }`}
               >
@@ -255,7 +255,7 @@ export function NewJobClient() {
                     disabled
                       ? "cursor-not-allowed border border-ink/15 dark:border-white/15 bg-ink/5 dark:bg-white/5 text-ink/40 dark:text-white/40"
                       : scheme === option.value
-                        ? "cursor-pointer bg-ice text-navy-deeper shadow-accent ring-1 ring-ice"
+                        ? "cursor-pointer bg-ice-calm text-white ring-1 ring-ice-calm dark:bg-ice-calmDark dark:ring-ice-calmDark"
                         : "cursor-pointer bg-white dark:bg-graphite-surface text-navy dark:text-white ring-1 ring-ice-deep/15 dark:ring-white/25 transition hover:text-ice-deep dark:hover:text-ice-bright hover:ring-ice/60"
                   }`}
                 >

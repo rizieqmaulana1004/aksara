@@ -53,6 +53,7 @@ import {
 import { StudioAnalytics } from "./StudioAnalytics";
 import { StudioReleaseCalendar } from "./StudioReleaseCalendar";
 import { ManuscriptCheck } from "./ManuscriptCheck";
+import { TermbaseManager } from "./TermbaseManager";
 import { StudioEmptyState, useStudio2Text } from "./StudioEmptyState";
 import {
   LoadingCards,
@@ -1080,6 +1081,7 @@ export function StudioHubClient() {
       <StudioAnalytics />
       <StudioReleaseCalendar />
       <ManuscriptCheck />
+      <TermbaseManager />
 
       {/* Earnings */}
       <StudioSection title={t.studioEarningsTitle}>
@@ -1101,7 +1103,7 @@ export function StudioHubClient() {
             link.click();
             URL.revokeObjectURL(url);
           }}
-          className="mb-4 inline-flex min-h-[44px] items-center rounded-full bg-ice-soft px-5 text-sm font-bold text-ice-deep transition hover:bg-ice-soft/70 dark:bg-white/10 dark:text-ice-bright"
+          className="aks-btn-secondary mb-4"
         >
           {t.studioExportEarnings}
         </button>
@@ -1231,7 +1233,7 @@ export function StudioHubClient() {
       {hasNovels && (
         <>
           {importOpen && (novels?.length ?? 0) > 1 && (
-            <div className="fixed inset-x-0 top-3 z-[90] mx-auto w-fit max-w-[92vw] rounded-lg bg-white px-4 py-2 shadow-lift ring-1 ring-ice-deep/20 dark:bg-graphite-surface dark:ring-white/15">
+            <div className="fixed inset-x-0 top-3 z-[90] mx-auto w-fit max-w-[92vw] rounded-lg bg-white px-4 py-2 shadow-card ring-1 ring-ice-deep/20 dark:bg-graphite-surface dark:ring-white/15">
               <label className="flex items-center gap-2 text-sm font-bold text-navy dark:text-white">
                 {s2("importInto", "Impor ke novel", "Import into novel")}
                 <select

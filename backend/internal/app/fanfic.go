@@ -559,6 +559,13 @@ func (s *server) createFanfic(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	// The original author hears about the offer either way: a
+	// counter-offer waiting on them, or an auto-accepted license.
+	kind := "fanfic_offer_new"
+	if status == "accepted" {
+		kind = "fanfic_offer_accepted"
+	}
+	s.notifyFanficOffer(r.Context(), offerID, u.ID, u.DisplayName, kind, origAuthorID)
 	n, err := s.novelBySlug(r, body.Slug)
 	if err != nil {
 		s.serverError(w, err)
@@ -850,6 +857,17 @@ func (s *server) respondFanficOffer(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	// Notify the counterparty (both parties when staff acted;
+	// notify() itself excludes the actor).
+	kind := "fanfic_offer_countered"
+	switch newStatus {
+	case "accepted":
+		kind = "fanfic_offer_accepted"
+	case "rejected":
+		kind = "fanfic_offer_rejected"
+	}
+	s.notifyFanficOffer(r.Context(), offerID, u.ID, u.DisplayName, kind, origAuthorID)
+	s.notifyFanficOffer(r.Context(), offerID, u.ID, u.DisplayName, kind, fanficAuthorID)
 	offer, err := scanFanficOffer(s.pool.QueryRow(r.Context(),
 		fanficOfferCols+" WHERE o.id = $1", offerID), u.ID)
 	if err != nil {

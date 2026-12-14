@@ -155,22 +155,24 @@ type authResponse struct {
 	// (sybil gate in internal/coins).
 	EmailVerified bool `json:"email_verified"`
 	// VerificationToken is the raw email-verification token, returned
-	// ONLY outside production (APP_ENV != production) so local/dev
-	// flows can complete without a mailer. In production it is empty
-	// and the token must reach the user by email (mailer TODO: no
-	// email infrastructure exists yet — the token row is stored
-	// hashed either way and POST /auth/verify-email works).
+	// ONLY when APP_ENV=dev is set explicitly (fail-closed: unset,
+	// staging, production, or any other value hides it) so local dev
+	// flows can complete without a mailer. Otherwise the token
+	// reaches the user only by email (mailer.go); the token row is
+	// stored hashed either way.
 	VerificationToken string `json:"verification_token,omitempty"`
 }
 
-// isProductionEnv reports whether APP_ENV marks a production deploy.
-// Unset counts as non-production (local dev), matching seeddev's
-// explicit-allowlist stance in reverse: only an explicit production
-// value hides dev-only affordances like the verification token.
 func boolPtr(b bool) *bool { return &b }
 
-func isProductionEnv() bool {
-	return strings.EqualFold(strings.TrimSpace(os.Getenv("APP_ENV")), "production")
+// exposeDevTokens reports whether raw verification tokens may be
+// returned in API responses. Fail-closed: only an explicit
+// APP_ENV=dev allows it. The previous check hid tokens only when
+// APP_ENV=production, so a deploy that forgot APP_ENV (or set it
+// to staging) leaked live verification tokens to anyone who
+// registered — the safe default is hiding them.
+func exposeDevTokens() bool {
+	return strings.EqualFold(strings.TrimSpace(os.Getenv("APP_ENV")), "dev")
 }
 
 const emailVerificationTTL = 24 * time.Hour
@@ -327,9 +329,12 @@ func (s *server) register(w http.ResponseWriter, r *http.Request) {
 	}
 	resp.EmailVerified = false
 	resp.User.EmailVerified = boolPtr(false)
-	if !isProductionEnv() {
+	if exposeDevTokens() {
 		resp.VerificationToken = verifyToken
 	}
+	// Best-effort: an unconfigured/failing mailer never fails
+	// registration (the account can resend later).
+	sendVerificationEmail(u.Email, verifyToken)
 	writeJSON(w, http.StatusCreated, resp)
 }
 
@@ -415,9 +420,9 @@ func (s *server) verifyEmail(w http.ResponseWriter, r *http.Request) {
 }
 
 // resendVerification issues a fresh verification token for the logged-in
-// user (invalidating the previous one). Outside production the raw
-// token is returned in the response (dev flow); in production it must
-// be emailed (mailer TODO, see authResponse.VerificationToken).
+// user (invalidating the previous one) and emails it. Only with
+// APP_ENV=dev is the raw token also returned in the response
+// (see authResponse.VerificationToken).
 func (s *server) resendVerification(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	var body struct{}
@@ -454,9 +459,10 @@ func (s *server) resendVerification(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	resp := map[string]any{"ok": true, "email_verified": false}
-	if !isProductionEnv() {
+	if exposeDevTokens() {
 		resp["verification_token"] = token
 	}
+	sendVerificationEmail(u.Email, token)
 	writeJSON(w, http.StatusOK, resp)
 }
 
@@ -478,11 +484,12 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	var u user
 	var passwordHash *string
 	var verifiedAt sql.NullTime
+	var suspendedAt sql.NullTime
 	err := s.pool.QueryRow(r.Context(),
 		`SELECT id::text, display_name, email::text, role, preferred_language, password_hash,
-		        email_verified_at
+		        email_verified_at, suspended_at
 		   FROM users WHERE email = $1`, body.Email).
-		Scan(&u.ID, &u.DisplayName, &u.Email, &u.Role, &u.PreferredLanguage, &passwordHash, &verifiedAt)
+		Scan(&u.ID, &u.DisplayName, &u.Email, &u.Role, &u.PreferredLanguage, &passwordHash, &verifiedAt, &suspendedAt)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		// Database unreachable/slow is not a wrong password:
 		// a 401 here reads as "session/credentials dead" and the
@@ -500,6 +507,10 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	compareErr := bcrypt.CompareHashAndPassword([]byte(stored), []byte(body.Password))
 	if err != nil || passwordHash == nil || compareErr != nil {
 		writeError(w, http.StatusUnauthorized, "invalid_credentials")
+		return
+	}
+	if suspendedAt.Valid {
+		writeError(w, http.StatusForbidden, "account_suspended")
 		return
 	}
 	u.EmailVerified = boolPtr(verifiedAt.Valid)

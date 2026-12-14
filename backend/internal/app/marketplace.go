@@ -1673,6 +1673,9 @@ func (s *server) acceptMilestone(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.notifyContractCounterparty(r.Context(), c.ID, u.ID, u.DisplayName, "milestone_accepted")
+	// Acceptance just published the translated chapter: library
+	// readers of that novel get the chapter_new notification.
+	s.notifyChapterPublished(r.Context(), chapterID, u.ID, u.DisplayName)
 	writeJSON(w, http.StatusOK, map[string]any{"milestone": m, "contract": updated})
 }
 
@@ -2064,13 +2067,31 @@ func (s *server) chargeRetainer(ctx context.Context, c contract) (charged, alrea
 			 VALUES ($1,$2,$3,'failed')`, c.ID, periodKey, amount); err != nil {
 			return false, false, err
 		}
-		if _, err := tx.ExecContext(ctx,
+		flip, err := tx.ExecContext(ctx,
 			`UPDATE contracts SET status='payment_failed', updated_at=now()
-			  WHERE id=$1 AND status='active'`, c.ID); err != nil {
+			  WHERE id=$1 AND status='active'`, c.ID)
+		if err != nil {
 			return false, false, err
 		}
+		flipped, _ := flip.RowsAffected()
 		if err := tx.Commit(); err != nil {
 			return false, false, err
+		}
+		if flipped == 1 {
+			// Notify once, on the active -> payment_failed
+			// transition: repeated failed charges (cron retries)
+			// must not spam either party. The writer has to top
+			// up; the editor's pay is paused.
+			writerPayload := map[string]any{
+				"actor_name": c.Worker.DisplayName, "novel_title": c.Novel.Title,
+			}
+			workerPayload := map[string]any{
+				"actor_name": c.Writer.DisplayName, "novel_title": c.Novel.Title,
+			}
+			s.notify(ctx, c.Writer.ID, c.Worker.ID, "retainer_failed",
+				"contracts", "/contracts/"+c.ID, writerPayload)
+			s.notify(ctx, c.Worker.ID, c.Writer.ID, "retainer_failed",
+				"contracts", "/contracts/"+c.ID, workerPayload)
 		}
 		return false, false, coins.ErrInsufficientBalance
 	}
@@ -2842,9 +2863,17 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// Not-live -> live is the reader-facing publish event: manual
+	// publish, or a scheduled chapter made live now (past
+	// scheduled_at / schedule cleared). Text edits on an already
+	// live chapter do not re-notify.
+	wentLive := resultSched.liveVisible(now) && !lockSched.liveVisible(now)
 	if err := tx.Commit(r.Context()); err != nil {
 		s.serverError(w, err)
 		return
+	}
+	if wentLive {
+		s.notifyChapterPublished(r.Context(), chapter.ID, u.ID, u.DisplayName)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"chapter": chapter})
 }

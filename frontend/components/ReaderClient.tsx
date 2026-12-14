@@ -33,6 +33,7 @@ import {
 } from "@/lib/api";
 import { LikeButton } from "@/components/LikeButton";
 import { NovelCover } from "@/components/NovelCover";
+import { ReportButton } from "@/components/ReportButton";
 import { useAuth } from "@/lib/auth";
 import {
   FormattedParagraph,
@@ -189,6 +190,11 @@ function CommentList({
                 >
                   {deleteLabel}
                 </button>
+              )}
+              {currentUserId !== c.author.id && (
+                <span className="ml-auto">
+                  <ReportButton targetType="comment" targetId={c.id} />
+                </span>
               )}
             </p>
             <p className="mt-0.5 whitespace-pre-wrap break-words text-[15px] leading-relaxed text-ink/85 dark:text-white/85">
@@ -1383,7 +1389,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     const summary = chapters.find((c) => c.number === chapterNumber);
     const insufficientBalance = balance !== null && balance < cost;
     return (
-      <div className="relative overflow-hidden rounded-3xl bg-white p-4 text-center min-[375px]:p-6 text-ink shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite dark:text-white dark:ring-white/10 sm:p-10">
+      <div className="relative overflow-hidden rounded-[10px] border border-ice-deep/15 bg-white p-4 text-center min-[375px]:p-6 text-ink dark:border-white/10 dark:bg-graphite dark:text-white sm:p-10">
         {/* Mascot paywall: static grumpy-cute Velo still. No coin jar. */}
         <span className="relative mx-auto block w-fit">
           <MascotStill
@@ -1567,11 +1573,11 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
             type="button"
             aria-expanded={chapterListOpen}
             onClick={() => setChapterListOpen((open) => !open)}
-            className="inline-flex min-h-[44px] shrink-0 items-center rounded-full bg-ice-soft px-3.5 text-xs font-extrabold text-ice-deep transition hover:bg-ice/25 dark:bg-ice/15 dark:text-ice-bright dark:hover:bg-ice/25"
+            className="inline-flex min-h-[44px] shrink-0 items-center rounded-md bg-ice-soft px-3.5 text-xs font-extrabold text-ice-deep transition hover:bg-ice/25 dark:bg-ice/15 dark:text-ice-bright dark:hover:bg-ice/25"
           >
-            ☰ {t.chapterList}
+            <span aria-hidden="true" className="mr-1.5">☰</span> {t.chapterList}
           </button>
-          <span className="inline-flex shrink-0 items-center overflow-hidden rounded-full bg-ice-soft dark:bg-ice/15" role="group" aria-label={lang === "id" ? "Ukuran huruf" : "Font size"}>
+          <span className="inline-flex shrink-0 items-center overflow-hidden rounded-md bg-ice-soft dark:bg-ice/15" role="group" aria-label={lang === "id" ? "Ukuran huruf" : "Font size"}>
             <button type="button" aria-label={lang === "id" ? "Perkecil huruf" : "Decrease font size"} onClick={() => changeFont(-1)} className="flex min-h-[44px] min-w-[44px] items-center justify-center text-sm font-extrabold text-ice-deep dark:text-ice-bright">A−</button>
             <button type="button" aria-label={lang === "id" ? "Perbesar huruf" : "Increase font size"} onClick={() => changeFont(1)} className="flex min-h-[44px] min-w-[44px] items-center justify-center text-base font-extrabold text-ice-deep dark:text-ice-bright">A+</button>
           </span>
@@ -1579,7 +1585,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
         {chapterListOpen && (
           <nav
             aria-label={t.chapterList}
-            className="aks-dropdown mx-auto mt-4 max-h-72 max-w-md overflow-y-auto rounded-3xl border border-ice-deep/10 bg-white p-2 shadow-lift dark:border-white/10 dark:bg-graphite-surface"
+            className="aks-dropdown mx-auto mt-4 max-h-72 max-w-md overflow-y-auto rounded-[10px] border border-ice-deep/10 bg-white p-2 shadow-card dark:border-white/10 dark:bg-graphite-surface"
           >
             {chaptersMock && (
               <p role="status" className="mx-2 mb-2 rounded-xl bg-ice-soft px-3 py-2 text-xs font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
@@ -1611,7 +1617,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                 key={c.id}
                 href={`/novel/${slug}/chapter/${c.number}`}
                 aria-current={c.number === currentNumber ? "page" : undefined}
-                className={`flex min-h-[44px] items-center justify-between gap-3 rounded-2xl px-4 py-2 text-sm font-semibold transition hover:bg-ice-soft dark:hover:bg-ice/10 ${
+                className={`flex min-h-[44px] items-center justify-between gap-3 rounded-lg px-4 py-2 text-sm font-semibold transition hover:bg-ice-soft dark:hover:bg-ice/10 ${
                   c.number === currentNumber
                     ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
                     : "text-ink/80 dark:text-white/80"
@@ -1620,7 +1626,11 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                 <span className="min-w-0 truncate">
                   {formatChapterTitle(c.chapterLabel, c.number, c.title)}
                 </span>
-                {c.isLocked && <span aria-hidden="true" className="shrink-0">🔒</span>}
+                {c.isLocked && (
+                  <span className="shrink-0 text-[11px] font-extrabold uppercase tracking-wide text-ice-deep dark:text-ice-bright">
+                    {t.locked}
+                  </span>
+                )}
               </Link>
             ))}
           </nav>
@@ -1653,7 +1663,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
               <div className="sticky top-24 flex justify-center py-6">
                 <Link
                   href={`/novel/${slug}/chapter/${segment.number}`}
-                  className="mx-2 inline-flex min-h-[44px] max-w-full items-center break-words rounded-full bg-white/90 px-4 py-2 text-center text-sm font-extrabold text-ice-deep shadow-lift ring-1 ring-ice-deep/15 backdrop-blur transition hover:bg-ice-soft dark:bg-graphite-surface/90 dark:text-ice-bright dark:ring-white/10"
+                  className="mx-2 inline-flex min-h-[44px] max-w-full items-center break-words rounded-lg bg-white px-4 py-2 text-center text-sm font-extrabold text-ice-deep ring-1 ring-ice-deep/20 transition hover:bg-ice-soft dark:bg-graphite-surface dark:text-ice-bright dark:ring-white/15"
                 >
                   {formatChapterTitle(
                     segment.content.chapter.chapterLabel,
@@ -1937,9 +1947,9 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
       {rewardMsg && (
         <div
           role="status"
-          className="aks-fade-in fixed bottom-[max(1.5rem,env(safe-area-inset-bottom))] left-1/2 z-[72] w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 break-words rounded-full bg-navy px-5 py-2.5 text-center text-sm font-extrabold text-white shadow-lift dark:bg-ice dark:text-navy-deeper"
+          className="aks-fade-in fixed bottom-[max(1.5rem,env(safe-area-inset-bottom))] left-1/2 z-[72] w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 break-words rounded-lg bg-navy px-5 py-2.5 text-center text-sm font-extrabold text-white ring-1 ring-white/20 dark:bg-graphite-raised dark:text-white"
         >
-          🪙 {rewardMsg}
+          {rewardMsg}
         </div>
       )}
 
@@ -1948,7 +1958,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
           <>
             <div
               aria-hidden="true"
-              className={`fixed inset-0 z-[70] ${paraIsSheet ? "bg-navy-deeper/50 backdrop-blur-sm" : ""}`}
+              className={`fixed inset-0 z-[70] ${paraIsSheet ? "bg-navy-deeper/55 dark:bg-black/65" : ""}`}
               onClick={() => setActivePara(null)}
             />
             <div
@@ -1963,8 +1973,8 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
               }
               className={
                 paraIsSheet
-                  ? "aks-modal-panel fixed inset-x-0 bottom-0 z-[71] max-h-[85dvh] overflow-y-auto overscroll-contain rounded-t-3xl bg-white p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-lift min-[375px]:p-6 dark:bg-graphite-surface"
-                  : "aks-modal-panel fixed z-[71] max-h-[calc(100dvh-24px)] overflow-y-auto rounded-3xl border border-ice-deep/10 bg-white p-6 shadow-lift dark:border-white/10 dark:bg-graphite-surface"
+                  ? "aks-modal-panel fixed inset-x-0 bottom-0 z-[71] max-h-[85dvh] overflow-y-auto overscroll-contain rounded-t-2xl bg-white p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] min-[375px]:p-6 dark:bg-graphite-surface"
+                  : "aks-modal-panel fixed z-[71] max-h-[calc(100dvh-24px)] overflow-y-auto rounded-[10px] border border-ice-deep/10 bg-white p-6 shadow-card dark:border-white/10 dark:bg-graphite-surface"
               }
             >
               {!paraIsSheet && paraPlacement && paraPlacement.side !== "below" && (

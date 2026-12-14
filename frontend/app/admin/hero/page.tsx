@@ -602,7 +602,7 @@ function HeroAdmin() {
                     onClick={() => void toggleActive(slide)}
                     className={`inline-flex min-h-[44px] items-center gap-2 rounded-full px-3.5 text-sm font-extrabold transition active:scale-[0.97] disabled:opacity-60 ${
                       slide.isActive
-                        ? "bg-ice text-navy-deeper shadow-accent"
+                        ? "bg-ice-calm text-white"
                         : "bg-ink/10 text-ink/60 ring-1 ring-ink/15 dark:bg-white/10 dark:text-white/60 dark:ring-white/15"
                     }`}
                   >

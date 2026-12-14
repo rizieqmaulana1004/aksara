@@ -2318,6 +2318,10 @@ export interface AuthorAnalyticsDay {
   comments: number;
   likes: number;
   saves: number;
+  /** Daily chapter views; 0 until the backend sends daily views. */
+  views: number;
+  /** Daily paywall hits; 0 until the backend sends them daily. */
+  paywallHits: number;
 }
 
 export interface AuthorAnalyticsNovel {
@@ -2400,6 +2404,8 @@ export async function fetchAuthorAnalytics(
       comments: number;
       likes: number;
       saves: number;
+      views?: number;
+      paywall_hits?: number;
     }[];
     novels: {
       slug: string;
@@ -2451,6 +2457,8 @@ export async function fetchAuthorAnalytics(
       comments: d.comments,
       likes: d.likes,
       saves: d.saves,
+      views: d.views ?? 0,
+      paywallHits: d.paywall_hits ?? 0,
     })),
     novels: (data.novels ?? []).map((n) => ({
       slug: n.slug,
@@ -2556,6 +2564,7 @@ export type NotificationCategory =
   | "suggestions"
   | "cover"
   | "audiobook"
+  | "chapters"
   | "system";
 
 export interface AppNotification {
@@ -2604,13 +2613,15 @@ export async function fetchNotifications(): Promise<{
 }
 
 export async function markNotificationsRead(
-  ids?: string[],
+  target: "all" | string[],
 ): Promise<number> {
+  // The backend rejects an invalid/empty body (400), so the body is
+  // always explicit: {all:true} or {ids:[...]}.
   const data = await authFetch<{ unread_count: number }>(
     "/api/v1/me/notifications/read",
     {
       method: "POST",
-      body: JSON.stringify(ids ? { ids } : { all: true }),
+      body: JSON.stringify(target === "all" ? { all: true } : { ids: target }),
     },
   );
   return data.unread_count ?? 0;

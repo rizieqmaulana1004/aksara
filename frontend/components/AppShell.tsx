@@ -24,6 +24,7 @@ import { Logo, LogoMark, LogoWordmark } from "@/components/Logo";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { SearchCard } from "@/components/SearchCard";
 import { NotificationBell } from "@/components/NotificationBell";
+import { LegalLinks } from "@/components/LegalPage";
 import { PendingLink } from "@/components/PendingLink";
 import { isAdminRole } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -210,7 +211,7 @@ function DropdownPanel({
     <div
       role="menu"
       aria-label={label}
-      className={`aks-dropdown aks-menu-panel absolute right-0 top-[calc(100%+8px)] z-50 max-w-[calc(100vw-32px)] rounded-xl bg-white p-2 shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15 ${className}`}
+      className={`aks-dropdown aks-menu-panel absolute right-0 top-[calc(100%+8px)] z-50 max-w-[calc(100vw-32px)] rounded-[10px] bg-white p-2 shadow-card ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15 ${className}`}
     >
       {children}
     </div>
@@ -310,6 +311,7 @@ function SlimFooter() {
         </div>
         <div className="mt-8 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-ice-deep/10 pt-5 text-[13px] font-medium text-ink/55 dark:border-white/10 dark:text-white/55">
           <p>{`© ${year} Novelovia. ${t.footerRights}`}</p>
+          <LegalLinks className="ml-auto" />
         </div>
       </div>
     </footer>
@@ -576,7 +578,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </a>
       <div className="flex min-h-screen min-w-0 flex-col">
         {/* Top bar: logo toggle + name, search, notifications, profile */}
-        <header className="sticky top-0 z-40 border-b border-ice-deep/15 bg-white/95 backdrop-blur dark:border-white/10 dark:bg-graphite/95">
+        <header className="sticky top-0 z-40 border-b border-ice-deep/15 bg-white dark:border-white/10 dark:bg-graphite">
           <div className="flex h-14 min-w-0 items-center gap-2 px-3 sm:px-4">
             <button
               ref={logoRef}
@@ -841,7 +843,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           tabIndex={drawerOpen ? 0 : -1}
           onClick={() => closeDrawer()}
           data-open={drawerOpen}
-          className="aks-drawer-backdrop absolute inset-0 h-full w-full cursor-default bg-navy-deeper/50 backdrop-blur-[2px] dark:bg-black/60"
+          className="aks-drawer-backdrop absolute inset-0 h-full w-full cursor-default bg-navy-deeper/55 dark:bg-black/65"
         />
         <div
           role="dialog"

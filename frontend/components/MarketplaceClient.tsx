@@ -32,7 +32,7 @@ import {
   typeLabel,
 } from "./MarketplaceUi";
 import { TalentSearch } from "./TalentSearch";
-import { saveStudioTool } from "@/lib/studioToolsSync";
+import { fetchStudioTool, saveStudioTool } from "@/lib/studioToolsSync";
 import { PendingLink } from "./PendingLink";
 
 function JobCard({ job }: { job: Job }) {
@@ -94,6 +94,45 @@ export function MarketplaceClient() {
   const [error, setError] = useState<string | null>(null);
   const [needsLogin, setNeedsLogin] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  type SavedSearch = {
+    type: string;
+    scheme: string;
+    sourceLanguage: string;
+    targetLanguage: string;
+  };
+  const [savedSearch, setSavedSearch] = useState<SavedSearch | null>(null);
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [savedBusy, setSavedBusy] = useState(false);
+
+  useEffect(() => {
+    if (!user) {
+      setSavedSearch(null);
+      return;
+    }
+    let cancelled = false;
+    fetchStudioTool<SavedSearch>("saved_search", "marketplace")
+      .then((saved) => {
+        if (!cancelled) setSavedSearch(saved);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
+  const savedSummary = (saved: SavedSearch): string =>
+    [
+      saved.type ? typeLabel(t, saved.type as JobType) : t.mpAllTypes,
+      saved.scheme ? schemeLabel(t, saved.scheme as Scheme) : t.mpAllSchemes,
+      saved.sourceLanguage
+        ? languageName(saved.sourceLanguage, lang)
+        : t.allLanguages,
+      saved.targetLanguage
+        ? `→ ${languageName(saved.targetLanguage, lang)}`
+        : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
 
   const loadSeqRef = useRef(0);
   const load = useCallback(async () => {
@@ -372,22 +411,91 @@ export function MarketplaceClient() {
         </div>
       )}
 
-      <div className="mt-6 flex flex-wrap items-center gap-3">
-        <button
-          type="button"
-          onClick={async () => {
-            await saveStudioTool(
-              "saved_search",
-              { type, scheme, sourceLanguage, targetLanguage },
-              "marketplace",
-            );
-            window.alert(t.mpSearchSaved);
-          }}
-          className="inline-flex min-h-[48px] items-center rounded-full bg-ice-soft px-5 font-bold text-ice-deep transition hover:bg-ice-soft/70 dark:bg-white/10 dark:text-ice-bright"
-        >
-          {t.mpSaveSearch}
-        </button>
-      </div>
+      {user && (
+        <div className="mt-6 border-y border-ice-deep/10 py-4 dark:border-white/10">
+          {savedSearch ? (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <p className="text-sm text-ink/75 dark:text-white/75">
+                <span className="font-extrabold text-ink dark:text-white">
+                  {lang === "id" ? "Pencarian tersimpan: " : "Saved search: "}
+                </span>
+                {savedSummary(savedSearch)}
+              </p>
+              <span className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setType((savedSearch.type || "") as "" | JobType);
+                    setScheme((savedSearch.scheme || "") as "" | Scheme);
+                    setSourceLanguage(savedSearch.sourceLanguage || "");
+                    setTargetLanguage(savedSearch.targetLanguage || "");
+                  }}
+                  className="aks-btn-secondary aks-btn-sm"
+                >
+                  {lang === "id" ? "Pakai Filter Ini" : "Use These Filters"}
+                </button>
+                <button
+                  type="button"
+                  disabled={savedBusy}
+                  onClick={async () => {
+                    setSavedBusy(true);
+                    try {
+                      // No DELETE endpoint: clearing = saving null.
+                      await saveStudioTool("saved_search", null, "marketplace");
+                      setSavedSearch(null);
+                      setSavedNotice(
+                        lang === "id"
+                          ? "Pencarian tersimpan dihapus. Alert lowongan baru berhenti."
+                          : "Saved search deleted. New-job alerts are off.",
+                      );
+                    } catch {
+                      setSavedNotice(t.mpLoadError);
+                    } finally {
+                      setSavedBusy(false);
+                    }
+                  }}
+                  className="aks-btn-danger aks-btn-sm"
+                >
+                  {t.deleteComment}
+                </button>
+              </span>
+            </div>
+          ) : (
+            <p className="text-sm text-ink/65 dark:text-white/65">
+              {lang === "id"
+                ? "Belum ada pencarian tersimpan. Simpan filter ini dan lowongan baru yang cocok masuk notifikasi."
+                : "No saved search yet. Save these filters and matching new jobs will land in your notifications."}
+            </p>
+          )}
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              disabled={savedBusy}
+              onClick={async () => {
+                setSavedBusy(true);
+                try {
+                  const next = { type, scheme, sourceLanguage, targetLanguage };
+                  await saveStudioTool("saved_search", next, "marketplace");
+                  setSavedSearch(next);
+                  setSavedNotice(t.mpSearchSaved);
+                } catch {
+                  setSavedNotice(t.mpLoadError);
+                } finally {
+                  setSavedBusy(false);
+                }
+              }}
+              className="aks-btn-secondary"
+            >
+              {t.mpSaveSearch}
+            </button>
+            {savedNotice && (
+              <p role="status" className="text-sm font-semibold text-ice-deep dark:text-ice-bright">
+                {savedNotice}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
 
       <div className="mt-8">
         <TalentSearch />

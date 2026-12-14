@@ -157,7 +157,7 @@ func (s *server) queryCommentsPage(r *http.Request, chapterID string, para *int,
 	page := commentPage{comments: []commentJSON{}, limit: limit, offset: offset}
 	if err := s.pool.QueryRow(r.Context(),
 		`SELECT COUNT(*) FROM comments
-		  WHERE chapter_id = $1
+		  WHERE chapter_id = $1 AND hidden_at IS NULL
 		    AND paragraph_index IS NOT DISTINCT FROM $2`,
 		chapterID, para).Scan(&page.total); err != nil {
 		return page, err
@@ -170,7 +170,7 @@ func (s *server) queryCommentsPage(r *http.Request, chapterID string, para *int,
 		`SELECT `+commentCols+`
 		   FROM comments c
 		   JOIN users u ON u.id = c.user_id
-		  WHERE c.chapter_id = $1
+		  WHERE c.chapter_id = $1 AND c.hidden_at IS NULL
 		    AND c.paragraph_index IS NOT DISTINCT FROM $2
 		    AND ($3::timestamptz IS NULL
 		         OR (c.created_at, c.id) > ($3::timestamptz, $4::uuid))
@@ -252,7 +252,8 @@ func (s *server) listComments(w http.ResponseWriter, r *http.Request) {
 	counts := map[string]int{}
 	rows, err := s.pool.Query(r.Context(),
 		`SELECT paragraph_index, count(*) FROM comments
-		  WHERE chapter_id = $1 AND paragraph_index IS NOT NULL
+		  WHERE chapter_id = $1 AND hidden_at IS NULL
+		    AND paragraph_index IS NOT NULL
 		  GROUP BY paragraph_index`, chapterID)
 	if err != nil {
 		s.serverError(w, err)
@@ -332,7 +333,7 @@ func (s *server) deleteComment(w http.ResponseWriter, r *http.Request) {
 	var ownerID string
 	err := s.pool.QueryRow(r.Context(),
 		`SELECT user_id::text FROM comments
-		  WHERE id = $1 AND chapter_id = $2`,
+		  WHERE id = $1 AND chapter_id = $2 AND hidden_at IS NULL`,
 		commentID, chapterID).Scan(&ownerID)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "comment_not_found")

@@ -72,7 +72,7 @@ export function ModalShell({
   if (typeof document === "undefined") return null;
   return createPortal(
     <div
-      className="aks-modal-backdrop fixed inset-0 z-[90] flex items-end justify-center bg-graphite/50 p-2 backdrop-blur-sm sm:items-center sm:p-6 [@media(max-height:600px)]:p-2"
+      className="aks-modal-backdrop fixed inset-0 z-[90] flex items-end justify-center bg-navy-deeper/55 p-2 dark:bg-black/65 sm:items-center sm:p-6 [@media(max-height:600px)]:p-2"
       role="dialog"
       aria-modal="true"
       aria-label={label}

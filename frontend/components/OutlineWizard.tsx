@@ -108,7 +108,7 @@ export function OutlineWizard({
 
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-end justify-center bg-navy-deeper/50 p-2 backdrop-blur-[2px] dark:bg-black/60 sm:items-center sm:p-3"
+      className="fixed inset-0 z-[70] flex items-end justify-center bg-navy-deeper/55 p-2 dark:bg-black/65 sm:items-center sm:p-3"
       role="dialog"
       aria-modal="true"
       aria-label={t.wrWizardTitle}

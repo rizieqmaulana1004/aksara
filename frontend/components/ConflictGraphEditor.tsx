@@ -265,7 +265,7 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" onClick={addNode} className={`${toolbarButton} !bg-ice !text-navy-deeper shadow-accent hover:!bg-ice-bright`}>
+        <button type="button" onClick={addNode} className={`${toolbarButton} !bg-ice-calm !text-white hover:!bg-ice-deep`}>
           {t.wrGraphAddNode}
         </button>
         <button

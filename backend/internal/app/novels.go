@@ -944,9 +944,10 @@ func (s *server) createChapter(w http.ResponseWriter, r *http.Request) {
 		unlockCost = 0
 	}
 	var novelID, authorID string
+	var takedownAt *time.Time
 	err := s.pool.QueryRow(r.Context(),
-		`SELECT id::text, author_id::text FROM novels WHERE slug = $1`, slug).
-		Scan(&novelID, &authorID)
+		`SELECT id::text, author_id::text, takedown_at FROM novels WHERE slug = $1`, slug).
+		Scan(&novelID, &authorID, &takedownAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "novel_not_found")
 		return
@@ -1029,7 +1030,7 @@ func (s *server) createChapter(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if _, err := tx.Exec(r.Context(),
-			`UPDATE novels SET is_public = true, updated_at = now() WHERE id = $1`, novelID); err != nil {
+			`UPDATE novels SET is_public = true, updated_at = now() WHERE id = $1 AND takedown_at IS NULL`, novelID); err != nil {
 			s.serverError(w, err)
 			return
 		}
@@ -1041,6 +1042,11 @@ func (s *server) createChapter(w http.ResponseWriter, r *http.Request) {
 	if err := tx.Commit(r.Context()); err != nil {
 		s.serverError(w, err)
 		return
+	}
+	// Born live (published now, incl. a past scheduled_at) is a
+	// publish event for library readers; born scheduled/draft is not.
+	if sched.liveVisible(now) {
+		s.notifyChapterPublished(r.Context(), chapter.ID, u.ID, u.DisplayName)
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"chapter": chapter})
 }
@@ -1069,9 +1075,10 @@ func (s *server) patchNovel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var novelID, authorID string
+	var takedownAt *time.Time
 	err := s.pool.QueryRow(r.Context(),
-		`SELECT id::text, author_id::text FROM novels WHERE slug = $1`, slug).
-		Scan(&novelID, &authorID)
+		`SELECT id::text, author_id::text, takedown_at FROM novels WHERE slug = $1`, slug).
+		Scan(&novelID, &authorID, &takedownAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "novel_not_found")
 		return
@@ -1141,6 +1148,13 @@ func (s *server) patchNovel(w http.ResponseWriter, r *http.Request) {
 		add("status", status)
 	}
 	if body.IsPublic != nil {
+		// Staff takedown is sticky (000040): only staff can undo it
+		// (by clearing takedown_at through moderation), authors
+		// cannot flip a taken-down novel public again.
+		if *body.IsPublic && takedownAt != nil && !isAdmin(u) {
+			writeError(w, http.StatusForbidden, "novel_taken_down")
+			return
+		}
 		add("is_public", *body.IsPublic)
 	}
 	var tagSlugs []string

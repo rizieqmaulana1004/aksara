@@ -132,7 +132,7 @@ export function NovelCard({
                 </span>
               </>
             ) : (
-              <span className="absolute bottom-3 right-3 flex items-center gap-1.5 rounded bg-white/90 px-2 py-0.5 text-xs font-bold text-ice-deep ring-1 ring-ice-deep/15 dark:bg-graphite/85 dark:text-ice-bright dark:ring-white/15">
+              <span className="absolute bottom-3 right-3 flex items-center gap-1.5 rounded bg-white px-2 py-0.5 text-xs font-bold text-ice-deep ring-1 ring-ice-deep/15 dark:bg-graphite dark:text-ice-bright dark:ring-white/15">
                 <EyeIcon />
                 {formatCount(novel.readsCount, lang)}
               </span>
@@ -147,7 +147,7 @@ export function NovelCard({
               </span>
             )}
             {formatLikeRating(novel) !== null && (
-              <span className="absolute right-2 top-2 flex items-center gap-1 rounded bg-black/55 px-2 py-0.5 text-xs font-extrabold text-white backdrop-blur-sm">
+              <span className="absolute right-2 top-2 flex items-center gap-1 rounded bg-navy-deeper/85 px-2 py-0.5 text-xs font-extrabold text-white">
                 <StarIcon className="h-3 w-3 shrink-0 text-ice-bright" />
                 {formatLikeRating(novel)}
               </span>
@@ -156,7 +156,7 @@ export function NovelCard({
           {rank !== undefined && (
             <span
               aria-hidden="true"
-              className="absolute left-2 top-2 flex h-8 w-8 items-center justify-center rounded bg-ice font-display text-sm font-extrabold text-navy-deeper shadow-accent ring-1 ring-black/10"
+              className="absolute left-2 top-2 flex h-8 w-8 items-center justify-center rounded bg-ice-calm font-display text-sm font-extrabold text-white ring-1 ring-black/10 dark:bg-ice-calmDark"
             >
               {rank}
             </span>
@@ -226,7 +226,7 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
         type="button"
         aria-label={t.close}
         onClick={onClose}
-        className="aks-fade-in absolute inset-0 h-full w-full cursor-default bg-navy-deeper/55 backdrop-blur-[2px] dark:bg-black/65"
+        className="aks-fade-in absolute inset-0 h-full w-full cursor-default bg-navy-deeper/60 dark:bg-black/70"
       />
       <div
         ref={panelRef}

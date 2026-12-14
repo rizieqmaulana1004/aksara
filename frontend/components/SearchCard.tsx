@@ -253,7 +253,7 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
         className="absolute inset-0 h-full w-full cursor-default"
       />
       <div className="pointer-events-none relative flex justify-end px-3 sm:px-4">
-        <div className="aks-dropdown pointer-events-auto mt-[60px] flex max-h-[min(70dvh,560px)] w-[min(400px,calc(100vw-24px))] flex-col overflow-hidden rounded-2xl bg-white shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15">
+        <div className="aks-dropdown pointer-events-auto mt-[60px] flex max-h-[min(70dvh,560px)] w-[min(400px,calc(100vw-24px))] flex-col overflow-hidden rounded-[10px] bg-white shadow-card ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15">
           {/* Input row */}
           <div className="flex items-center gap-2 border-b border-ice-deep/10 px-4 py-3 dark:border-white/10">
             <span className="text-ice-deep dark:text-ice-bright">
@@ -498,7 +498,7 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                           onClose();
                           router.push(`/?genre=${genre}`);
                         }}
-                        className="inline-flex min-h-[44px] items-center rounded-full bg-ice-soft px-3.5 text-sm font-semibold text-ice-deep ring-1 ring-ice-deep/15 transition hover:bg-ice-deep hover:text-white active:scale-[0.97] dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/25 dark:hover:bg-ice-deep dark:hover:text-white"
+                        className="inline-flex min-h-[44px] items-center rounded-md bg-ice-soft px-3.5 text-sm font-semibold text-ice-deep ring-1 ring-ice-deep/15 transition hover:bg-ice-calm hover:text-white active:scale-[0.97] dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/25 dark:hover:bg-ice-calmDark dark:hover:text-white"
                       >
                         {genreLabel(t, genre)}
                       </button>

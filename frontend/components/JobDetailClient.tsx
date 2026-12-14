@@ -63,6 +63,26 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
   const [submitting, setSubmitting] = useState(false);
 
 
+  const [savedTemplate, setSavedTemplate] = useState<string | null>(null);
+  const [templateNotice, setTemplateNotice] = useState<string | null>(null);
+  const [templateBusy, setTemplateBusy] = useState(false);
+
+  useEffect(() => {
+    if (!user) {
+      setSavedTemplate(null);
+      return;
+    }
+    let cancelled = false;
+    fetchStudioTool<string>("bid_template", "marketplace")
+      .then((template) => {
+        if (!cancelled) setSavedTemplate(template);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
   const [busyBidId, setBusyBidId] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -214,21 +234,21 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
   return (
     <div className="py-8 sm:py-10">
       <nav aria-label={t.mpBackToMarketplace} className="flex flex-wrap gap-2">
-        <PendingLink href="/marketplace" className="inline-flex min-h-[44px] items-center rounded-full px-3 text-sm font-extrabold text-ice-deep transition hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-ice/10">
+        <PendingLink href="/marketplace" className="inline-flex min-h-[44px] items-center rounded-lg px-3 text-sm font-extrabold text-ice-deep transition hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-ice/10">
           ← {t.mpBackToMarketplace}
         </PendingLink>
-        <PendingLink href="/studio" className="inline-flex min-h-[44px] items-center rounded-full px-3 text-sm font-extrabold text-ice-deep transition hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-ice/10">
+        <PendingLink href="/studio" className="inline-flex min-h-[44px] items-center rounded-lg px-3 text-sm font-extrabold text-ice-deep transition hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-ice/10">
           {t.studioBackToStudio}
         </PendingLink>
       </nav>
 
-      <section className="mt-4 relative overflow-hidden rounded-3xl bg-white ring-1 ring-ice-deep/15 dark:bg-graphite dark:ring-white/10 p-6 text-ink dark:text-white shadow-lift sm:p-8">
+      <section className="mt-4 border-t-2 border-ice-deep/60 pt-6 text-ink dark:border-ice-bright/50 dark:text-white">
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge label={typeLabel(t, job.type)} tone="ice" />
           <StatusBadge label={schemeLabel(t, job.scheme)} tone="ice" />
           <StatusBadge label={jobStatusLabel(t, job.status)} tone={jobStatusTone(job.status)} />
         </div>
-        <h1 className="mt-3 break-words font-display text-[32px] font-extrabold leading-[1.1] tracking-tight text-balance sm:text-5xl">
+        <h1 className="mt-3 break-words font-reader text-[34px] font-semibold leading-[1.08] text-balance sm:text-[44px]">
           <Link href={`/novel/${job.novel.slug}`} className="hover:text-ice-deep dark:hover:text-ice-bright">
             {job.novel.title}
           </Link>
@@ -246,12 +266,12 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
       </section>
 
       {job.status === "cancelled" && (
-        <p role="status" className="mt-5 rounded-2xl bg-ink/10 dark:bg-white/10 px-4 py-3 text-sm font-semibold text-ink/75 dark:text-white/75 ring-1 ring-ink/10 dark:ring-white/10">
+        <p role="status" className="mt-5 rounded-lg bg-ink/10 dark:bg-white/10 px-4 py-3 text-sm font-semibold text-ink/75 dark:text-white/75 ring-1 ring-ink/10 dark:ring-white/10">
           {t.mpJobCancelledMsg}
         </p>
       )}
       {job.status === "filled" && (
-        <p role="status" className="mt-5 rounded-2xl bg-ice-soft dark:bg-white/10 px-4 py-3 text-sm font-semibold text-navy dark:text-white ring-1 ring-ice-deep/15 dark:ring-white/10">
+        <p role="status" className="mt-5 rounded-lg bg-ice-soft dark:bg-white/10 px-4 py-3 text-sm font-semibold text-navy dark:text-white ring-1 ring-ice-deep/15 dark:ring-white/10">
           {t.mpJobFilledMsg}
         </p>
       )}
@@ -350,33 +370,86 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
                   className={inputClass}
                 />
               </div>
-              <div className="flex flex-wrap gap-2">
+              {savedTemplate ? (
+                <div className="border-y border-ice-deep/10 py-3 dark:border-white/10">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-ice-deep dark:text-ice-bright">
+                    {lang === "id" ? "Template tersimpan" : "Saved template"}
+                  </p>
+                  <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed text-ink/75 dark:text-white/75">
+                    {savedTemplate}
+                  </p>
+                </div>
+              ) : (
+                <p className="text-sm text-ink/60 dark:text-white/60">
+                  {lang === "id"
+                    ? "Belum ada template tawaran. Tulis pesanmu, lalu simpan sebagai template untuk lowongan berikutnya."
+                    : "No bid template yet. Write your message, then save it as a template for the next job."}
+                </p>
+              )}
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={async () => {
-                    const template = await fetchStudioTool<string>(
-                      "bid_template",
-                      "marketplace",
-                    );
-                    if (template) setMessage(template);
+                  disabled={!savedTemplate}
+                  onClick={() => {
+                    if (savedTemplate) setMessage(savedTemplate);
                   }}
-                  className="inline-flex min-h-[44px] items-center rounded-full bg-ice-soft px-4 text-sm font-bold text-ice-deep transition hover:bg-ice-soft/70 dark:bg-white/10 dark:text-ice-bright"
+                  className="aks-btn-secondary aks-btn-sm"
                 >
                   {t.mpBidTemplateUse}
                 </button>
                 <button
                   type="button"
-                  disabled={!message.trim()}
-                  onClick={() =>
-                    void saveStudioTool("bid_template", message, "marketplace")
-                  }
-                  className="inline-flex min-h-[44px] items-center rounded-full bg-white px-4 text-sm font-bold text-ice-deep ring-1 ring-ice-deep/20 transition hover:bg-ice-soft disabled:opacity-60 dark:bg-graphite-surface dark:text-ice-bright dark:ring-white/15"
+                  disabled={!message.trim() || templateBusy}
+                  onClick={async () => {
+                    setTemplateBusy(true);
+                    try {
+                      await saveStudioTool("bid_template", message, "marketplace");
+                      setSavedTemplate(message);
+                      setTemplateNotice(
+                        lang === "id" ? "Template tersimpan." : "Template saved.",
+                      );
+                    } catch {
+                      setTemplateNotice(t.mpLoadError);
+                    } finally {
+                      setTemplateBusy(false);
+                    }
+                  }}
+                  className="aks-btn-secondary aks-btn-sm"
                 >
                   {t.mpBidTemplateSave}
                 </button>
+                {savedTemplate && (
+                  <button
+                    type="button"
+                    disabled={templateBusy}
+                    onClick={async () => {
+                      setTemplateBusy(true);
+                      try {
+                        // No DELETE endpoint: clearing = saving null.
+                        await saveStudioTool("bid_template", null, "marketplace");
+                        setSavedTemplate(null);
+                        setTemplateNotice(
+                          lang === "id" ? "Template dihapus." : "Template deleted.",
+                        );
+                      } catch {
+                        setTemplateNotice(t.mpLoadError);
+                      } finally {
+                        setTemplateBusy(false);
+                      }
+                    }}
+                    className="aks-btn-danger aks-btn-sm"
+                  >
+                    {t.deleteComment}
+                  </button>
+                )}
+                {templateNotice && (
+                  <span role="status" className="text-sm font-semibold text-ice-deep dark:text-ice-bright">
+                    {templateNotice}
+                  </span>
+                )}
               </div>
               {formError && (
-                <p role="alert" className="rounded-2xl border border-red-200 dark:border-red-400/30 bg-red-50 dark:bg-red-500/10 px-4 py-3 text-sm font-semibold text-red-800 dark:text-red-200">
+                <p role="alert" className="rounded-lg border border-danger/25 dark:border-danger-bright/30 bg-danger-soft dark:bg-danger/10 px-4 py-3 text-sm font-semibold text-danger dark:text-danger-bright">
                   {formError}
                 </p>
               )}
@@ -408,9 +481,9 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
           {bids.length === 0 ? (
             <p className="mt-4 text-ink/60 dark:text-white/60">{t.mpNoBids}</p>
           ) : (
-            <ul className="mt-4 space-y-4">
+            <ul className="mt-2">
               {bids.map((bid) => (
-                <li key={bid.id} className="rounded-2xl border border-ice-deep/15 dark:border-white/10 bg-ice-soft/50 dark:bg-graphite/50 p-4">
+                <li key={bid.id} className="border-t border-ice-deep/15 py-4 dark:border-white/10">
                   <div className="flex flex-wrap items-center gap-3">
                     <p className="font-display text-lg font-bold text-navy dark:text-white">
                       {bid.bidder.displayName}

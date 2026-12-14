@@ -20,6 +20,12 @@ function AdminDashboard() {
       title: t.adminHeroCardTitle,
       body: t.adminHeroCardBody,
     },
+    {
+      href: "/admin/operations",
+      glyph: "⚖",
+      title: t.admOpsCardTitle,
+      body: t.admOpsCardBody,
+    },
     ...(user.role === "super_admin"
       ? [
           {

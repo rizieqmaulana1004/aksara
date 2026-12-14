@@ -8,6 +8,7 @@ import { AuthProvider } from "@/lib/auth";
 import { dictionaries, type UiLanguage } from "@/lib/dictionaries";
 import { I18nProvider } from "@/lib/i18n";
 import { LibraryProvider } from "@/lib/library";
+import { SITE_URL } from "@/lib/site";
 import "./globals.css";
 
 // Novelovia type system (Maulana, 2026-12-13): Plus Jakarta Sans for UI and
@@ -40,6 +41,9 @@ async function savedLanguage(): Promise<UiLanguage> {
 export async function generateMetadata(): Promise<Metadata> {
   const t = dictionaries[await savedLanguage()];
   return {
+    // Resolves relative canonical/OG URLs against the real origin
+    // (NEXT_PUBLIC_SITE_URL in production).
+    metadataBase: new URL(SITE_URL),
     title: t.homeTabTitle,
     description: t.homeTabDescription,
     // Icons come from file conventions: app/icon.svg (favicon),

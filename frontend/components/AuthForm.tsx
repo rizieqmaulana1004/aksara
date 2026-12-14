@@ -55,7 +55,11 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
     displayName?: "nameTooShort";
     email?: "invalidEmail";
     password?: "passwordTooShort" | "passwordRequired";
+    legal?: "legalAgreeRequired";
   }>({});
+  // Register requires explicit agreement to Terms + Privacy; the
+  // submit stays blocked (with a field error) until ticked.
+  const [legalAgreed, setLegalAgreed] = useState(false);
   useEffect(() => {
     document.title = `${mode === "login" ? t.tabLogin : t.tabRegister} — Novelovia`;
   }, [mode, t]);
@@ -82,6 +86,9 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
       errors.password = "passwordTooShort";
     } else if (password.length === 0) {
       errors.password = "passwordRequired";
+    }
+    if (mode === "register" && !legalAgreed) {
+      errors.legal = "legalAgreeRequired";
     }
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0) return;
@@ -277,6 +284,16 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
               {t[fieldErrors.password]}
             </p>
           )}
+          {mode === "login" && (
+            <p className="mt-2 text-right">
+              <Link
+                href="/forgot-password"
+                className="inline-flex min-h-[32px] items-center text-sm font-extrabold text-ice-deep hover:underline dark:text-ice-bright"
+              >
+                {t.forgotPassword}
+              </Link>
+            </p>
+          )}
         </div>
         {mode === "register" && (
           <>
@@ -303,7 +320,7 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
                     key={r}
                     className={`flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-md px-4 text-sm font-bold ring-1 transition active:scale-[0.97] ${
                       role === r
-                        ? "bg-ice text-navy-deeper shadow-accent ring-1 ring-ice"
+                        ? "bg-ice-calm text-white ring-1 ring-ice-calm"
                         : "bg-white dark:bg-graphite-surface text-navy dark:text-white ring-1 ring-ice-deep/15 dark:ring-white/25 hover:text-ice-deep dark:hover:text-ice-bright hover:ring-ice/60"
                     }`}
                   >
@@ -320,6 +337,48 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
                 ))}
               </div>
             </fieldset>
+            <div>
+              <label className="flex cursor-pointer items-start gap-3 text-sm font-semibold leading-relaxed text-ink/80 dark:text-white/80">
+                <input
+                  type="checkbox"
+                  name="legal_agree"
+                  checked={legalAgreed}
+                  onChange={(e) => {
+                    setLegalAgreed(e.target.checked);
+                    if (e.target.checked) {
+                      setFieldErrors((prev) => ({ ...prev, legal: undefined }));
+                    }
+                  }}
+                  aria-invalid={Boolean(fieldErrors.legal)}
+                  aria-describedby={fieldErrors.legal ? "legal-agree-error" : undefined}
+                  className="mt-0.5 h-5 w-5 shrink-0 accent-ice-deep"
+                />
+                <span>
+                  {t.legalAgreeBefore}
+                  <Link
+                    href="/legal/terms"
+                    target="_blank"
+                    className="font-extrabold text-ice-deep underline-offset-2 hover:underline dark:text-ice-bright"
+                  >
+                    {t.legalTerms}
+                  </Link>
+                  {t.legalAgreeAnd}
+                  <Link
+                    href="/legal/privacy"
+                    target="_blank"
+                    className="font-extrabold text-ice-deep underline-offset-2 hover:underline dark:text-ice-bright"
+                  >
+                    {t.legalPrivacy}
+                  </Link>
+                  {t.legalAgreeAfter}
+                </span>
+              </label>
+              {fieldErrors.legal && (
+                <p id="legal-agree-error" role="alert" className="mt-1.5 text-sm font-semibold text-red-700 dark:text-red-300">
+                  {t[fieldErrors.legal]}
+                </p>
+              )}
+            </div>
           </>
         )}
         {error && (

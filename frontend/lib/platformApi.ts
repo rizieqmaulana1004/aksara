@@ -1,0 +1,522 @@
+// frontend/lib/platformApi.ts — platform-operations API client:
+// password recovery, content reports, reader audiobook, public
+// profiles, and the admin operations surface. Kept beside lib/api.ts
+// (same authFetch / token discipline) so the core client stays
+// focused on catalogue + reading + marketplace.
+//
+// Contracts (backend, 2026-12-14 batch):
+//   POST /api/v1/auth/forgot-password {email}
+//   POST /api/v1/auth/reset-password {token, new_password}
+//   POST /api/v1/reports {target_type, target_id, reason}
+//   GET  /api/v1/novels/{slug}/audiobook
+//   GET  /api/v1/novels/{slug}/audiobook/{number}/audio (Bearer)
+//   GET  /api/v1/users/{id}/profile
+//   GET  /api/v1/admin/overview | /admin/reports | /admin/audit-log
+//   POST /api/v1/admin/reports/{id}/resolve {action}
+//   POST /api/v1/admin/users/{id}/suspend {reason} | /unsuspend
+//   POST /api/v1/admin/studio-disputes/{refType}/{id}/resolve {outcome}
+//   POST /api/v1/admin/contracts/{id}/dispute-holds/release {outcome}
+//   GET  /api/v1/admin/coin-abuse-flags?status=open
+//   POST /api/v1/admin/coin-abuse-flags/{id}/resolve {status}
+//   POST /api/v1/admin/coins/adjust {user_id, amount, reason,
+//        idempotency_key}
+//
+// Money rule reminder: amounts here are admin corrections only; the
+// server validates caps, refuses self-adjustment, and writes the
+// ledger + audit rows. The client never decides prices or splits.
+
+import {
+  API_URL,
+  ApiError,
+  authFetch,
+  getAccessToken,
+  getRefreshToken,
+  clearTokens,
+  refreshTokens,
+} from "./api";
+
+// ---------------------------------------------------------------------------
+// Password recovery (unauthenticated)
+// ---------------------------------------------------------------------------
+
+async function publicPost(path: string, body: unknown): Promise<void> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      cache: "no-store",
+    });
+  } catch {
+    throw new ApiError(0, { error: "network_error" });
+  }
+  if (!res.ok) {
+    const data: unknown = await res.json().catch(() => ({}));
+    throw new ApiError(
+      res.status,
+      data && typeof data === "object"
+        ? (data as Record<string, unknown>)
+        : {},
+    );
+  }
+}
+
+/**
+ * Always resolves the same way whether or not the email exists —
+ * the UI must never reveal which emails are registered.
+ */
+export async function forgotPassword(email: string): Promise<void> {
+  await publicPost("/api/v1/auth/forgot-password", { email });
+}
+
+export async function resetPassword(
+  token: string,
+  newPassword: string,
+): Promise<void> {
+  await publicPost("/api/v1/auth/reset-password", {
+    token,
+    new_password: newPassword,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Content reports
+// ---------------------------------------------------------------------------
+
+export type ReportTargetType = "comment" | "novel" | "chapter";
+
+export async function submitReport(input: {
+  targetType: ReportTargetType;
+  targetId: string;
+  reason: string;
+}): Promise<void> {
+  await authFetch("/api/v1/reports", {
+    method: "POST",
+    body: JSON.stringify({
+      target_type: input.targetType,
+      target_id: input.targetId,
+      reason: input.reason,
+    }),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Reader audiobook
+// ---------------------------------------------------------------------------
+
+export interface AudiobookChapter {
+  chapterNumber: number;
+  title: string;
+  durationSeconds: number | null;
+  locked: boolean;
+  entitled: boolean;
+  unlockCostCoins: number;
+}
+
+interface ApiAudiobookChapter {
+  chapter_number: number;
+  title?: string;
+  duration_seconds?: number | null;
+  locked?: boolean;
+  entitled?: boolean;
+  unlock_cost_coins?: number;
+}
+
+/**
+ * Chapter list for the reader player. Returns [] when the novel has
+ * no audiobook (404) so the detail page can hide the section
+ * entirely instead of showing an empty shell. Locked chapters carry
+ * metadata only — never an audio URL.
+ */
+export async function fetchAudiobookChapters(
+  slug: string,
+): Promise<AudiobookChapter[]> {
+  try {
+    const data = await authFetch<{ chapters?: ApiAudiobookChapter[] }>(
+      `/api/v1/novels/${encodeURIComponent(slug)}/audiobook`,
+    );
+    return (data.chapters ?? [])
+      .map((c) => ({
+        chapterNumber: c.chapter_number,
+        title: c.title ?? "",
+        durationSeconds: c.duration_seconds ?? null,
+        locked: Boolean(c.locked),
+        entitled: Boolean(c.entitled),
+        unlockCostCoins: c.unlock_cost_coins ?? 0,
+      }))
+      .sort((a, b) => a.chapterNumber - b.chapterNumber);
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return [];
+    throw err;
+  }
+}
+
+/**
+ * Fetch one chapter's audio with the session attached and return a
+ * blob object URL for <audio src> (same pattern as the watermarked
+ * cover preview in lib/studio.ts: the stream endpoint requires
+ * Authorization, so a bare <audio src> would 401). Caller owns the
+ * object URL and must revoke it. Entitlement is enforced by the
+ * server — a locked chapter returns 403 here, never audio bytes.
+ */
+export async function fetchAudiobookAudioUrl(
+  slug: string,
+  chapterNumber: number,
+): Promise<string> {
+  const url = `${API_URL}/api/v1/novels/${encodeURIComponent(slug)}/audiobook/${chapterNumber}/audio`;
+  const attempt = (token: string | null) =>
+    fetch(url, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      cache: "no-store",
+    });
+  let res = await attempt(getAccessToken());
+  if (res.status === 401 && getRefreshToken()) {
+    try {
+      const auth = await refreshTokens();
+      res = await attempt(auth.accessToken);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) clearTokens();
+      throw err;
+    }
+  }
+  if (!res.ok) {
+    const data: unknown = await res.json().catch(() => ({}));
+    throw new ApiError(
+      res.status,
+      data && typeof data === "object"
+        ? (data as Record<string, unknown>)
+        : { error: "audiobook_audio_failed" },
+    );
+  }
+  return URL.createObjectURL(await res.blob());
+}
+
+// ---------------------------------------------------------------------------
+// Public profile (GET /users/{id}/profile — auth required today)
+// ---------------------------------------------------------------------------
+
+export interface PublicWorkerSample {
+  title: string;
+  before: string;
+  after: string;
+}
+
+export interface PublicWorkerProfile {
+  capability: string;
+  headline: string;
+  specialties: string;
+  languages: string;
+  rateNote: string;
+  acceptingJobs: boolean;
+  turnaroundDays: number | null;
+  samples: PublicWorkerSample[];
+}
+
+export interface PublicProfile {
+  id: string;
+  displayName: string;
+  role: string;
+  roles: string[];
+  capabilities: { capability: string; bio: string }[];
+  ratingAverage: number;
+  ratingCount: number;
+  workerProfiles: PublicWorkerProfile[];
+}
+
+interface ApiPublicProfile {
+  id: string;
+  display_name: string;
+  role: string;
+  roles?: string[];
+  capabilities?: { capability: string; bio: string }[];
+  rating?: { average?: number; count?: number };
+  worker_profiles?: {
+    capability: string;
+    headline?: string;
+    specialties?: string;
+    languages?: string;
+    rate_note?: string;
+    accepting_jobs?: boolean;
+    turnaround_days?: number | null;
+    samples?: PublicWorkerSample[];
+  }[];
+}
+
+export async function fetchPublicProfile(id: string): Promise<PublicProfile> {
+  const data = await authFetch<{ profile: ApiPublicProfile }>(
+    `/api/v1/users/${encodeURIComponent(id)}/profile`,
+  );
+  const p = data.profile;
+  return {
+    id: p.id,
+    displayName: p.display_name,
+    role: p.role,
+    roles: p.roles ?? [p.role],
+    capabilities: p.capabilities ?? [],
+    ratingAverage: p.rating?.average ?? 0,
+    ratingCount: p.rating?.count ?? 0,
+    workerProfiles: (p.worker_profiles ?? []).map((w) => ({
+      capability: w.capability,
+      headline: w.headline ?? "",
+      specialties: w.specialties ?? "",
+      languages: w.languages ?? "",
+      rateNote: w.rate_note ?? "",
+      acceptingJobs: Boolean(w.accepting_jobs),
+      turnaroundDays: w.turnaround_days ?? null,
+      samples: w.samples ?? [],
+    })),
+  };
+}
+
+/** Public voice-sample portfolio audio (served openly by user id). */
+export function voiceSampleUrl(userId: string): string {
+  return `${API_URL}/api/v1/voice-samples/${encodeURIComponent(userId)}`;
+}
+
+// ---------------------------------------------------------------------------
+// Admin operations
+// ---------------------------------------------------------------------------
+
+/** Overview is a flat bag of counters/queues; render tolerantly. */
+export type AdminOverview = Record<string, unknown>;
+
+export async function adminOverview(): Promise<AdminOverview> {
+  const data = await authFetch<Record<string, unknown>>(
+    "/api/v1/admin/overview",
+  );
+  const inner = data.overview;
+  return inner && typeof inner === "object"
+    ? (inner as Record<string, unknown>)
+    : data;
+}
+
+export interface AdminReport {
+  id: string;
+  targetType: string;
+  targetId: string;
+  reason: string;
+  status: string;
+  reporterName: string;
+  context: string;
+  createdAt: string;
+}
+
+interface ApiAdminReport {
+  id: string;
+  target_type?: string;
+  target_id?: string;
+  reason?: string;
+  status?: string;
+  reporter_name?: string;
+  reporter?: { display_name?: string } | string;
+  context?: string;
+  target_title?: string;
+  comment_body?: string;
+  created_at?: string;
+}
+
+export async function adminListReports(): Promise<AdminReport[]> {
+  const data = await authFetch<{ reports?: ApiAdminReport[] }>(
+    "/api/v1/admin/reports",
+  );
+  return (data.reports ?? []).map((r) => ({
+    id: r.id,
+    targetType: r.target_type ?? "",
+    targetId: r.target_id ?? "",
+    reason: r.reason ?? "",
+    status: r.status ?? "open",
+    reporterName:
+      r.reporter_name ??
+      (typeof r.reporter === "object"
+        ? (r.reporter?.display_name ?? "")
+        : (r.reporter ?? "")),
+    context: r.context ?? r.target_title ?? r.comment_body ?? "",
+    createdAt: r.created_at ?? "",
+  }));
+}
+
+export type ReportAction = "dismiss" | "hide_comment" | "takedown_novel";
+
+export async function adminResolveReport(
+  id: string,
+  action: ReportAction,
+): Promise<void> {
+  await authFetch(`/api/v1/admin/reports/${encodeURIComponent(id)}/resolve`, {
+    method: "POST",
+    body: JSON.stringify({ action }),
+  });
+}
+
+export async function adminSuspendUser(
+  id: string,
+  reason: string,
+): Promise<void> {
+  await authFetch(`/api/v1/admin/users/${encodeURIComponent(id)}/suspend`, {
+    method: "POST",
+    body: JSON.stringify({ reason }),
+  });
+}
+
+export async function adminUnsuspendUser(id: string): Promise<void> {
+  await authFetch(`/api/v1/admin/users/${encodeURIComponent(id)}/unsuspend`, {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+}
+
+export interface AdminAuditEntry {
+  id: string;
+  actorId: string;
+  actorName: string;
+  action: string;
+  targetType: string;
+  targetId: string;
+  details: string;
+  createdAt: string;
+}
+
+interface ApiAuditEntry {
+  id?: string | number;
+  actor_id?: string;
+  actor_name?: string;
+  action?: string;
+  target_type?: string;
+  target_id?: string;
+  details?: unknown;
+  created_at?: string;
+}
+
+export async function adminAuditLog(): Promise<AdminAuditEntry[]> {
+  const data = await authFetch<{
+    entries?: ApiAuditEntry[];
+    logs?: ApiAuditEntry[];
+    audit_log?: ApiAuditEntry[];
+  }>("/api/v1/admin/audit-log");
+  const rows = data.entries ?? data.logs ?? data.audit_log ?? [];
+  return rows.map((e, i) => ({
+    id: String(e.id ?? i),
+    actorId: e.actor_id ?? "",
+    actorName: e.actor_name ?? "",
+    action: e.action ?? "",
+    targetType: e.target_type ?? "",
+    targetId: e.target_id ?? "",
+    details:
+      typeof e.details === "string"
+        ? e.details
+        : e.details
+          ? JSON.stringify(e.details)
+          : "",
+    createdAt: e.created_at ?? "",
+  }));
+}
+
+export type DisputeOutcome = "worker" | "writer";
+export type StudioDisputeRefType = "cover_contract" | "audiobook_project";
+
+export async function adminResolveStudioDispute(
+  refType: StudioDisputeRefType,
+  id: string,
+  outcome: DisputeOutcome,
+): Promise<void> {
+  await authFetch(
+    `/api/v1/admin/studio-disputes/${refType}/${encodeURIComponent(id)}/resolve`,
+    { method: "POST", body: JSON.stringify({ outcome }) },
+  );
+}
+
+export async function adminReleaseDisputeHolds(
+  contractId: string,
+  outcome: DisputeOutcome,
+): Promise<{ released: number; totalCoins: number }> {
+  const data = await authFetch<{ released?: number; total_coins?: number }>(
+    `/api/v1/admin/contracts/${encodeURIComponent(contractId)}/dispute-holds/release`,
+    { method: "POST", body: JSON.stringify({ outcome }) },
+  );
+  return { released: data.released ?? 0, totalCoins: data.total_coins ?? 0 };
+}
+
+export interface CoinAbuseFlag {
+  id: string;
+  userId: string;
+  displayName: string;
+  reason: string;
+  evidence: string;
+  status: string;
+  createdAt: string;
+}
+
+export async function adminListAbuseFlags(): Promise<CoinAbuseFlag[]> {
+  const data = await authFetch<{
+    flags?: {
+      id: string;
+      user_id: string;
+      display_name: string;
+      reason: string;
+      evidence?: string;
+      status: string;
+      created_at?: string;
+    }[];
+  }>("/api/v1/admin/coin-abuse-flags?status=open");
+  return (data.flags ?? []).map((f) => ({
+    id: f.id,
+    userId: f.user_id,
+    displayName: f.display_name,
+    reason: f.reason,
+    evidence: f.evidence ?? "",
+    status: f.status,
+    createdAt: f.created_at ?? "",
+  }));
+}
+
+export async function adminResolveAbuseFlag(
+  id: string,
+  status: "reviewed" | "dismissed" | "confirmed",
+): Promise<void> {
+  await authFetch(
+    `/api/v1/admin/coin-abuse-flags/${encodeURIComponent(id)}/resolve`,
+    { method: "POST", body: JSON.stringify({ status }) },
+  );
+}
+
+/**
+ * Manual coin correction. The idempotency key is generated per
+ * deliberate submit so a double-click / retry replays instead of
+ * double-granting; the server additionally binds it to actor+target.
+ */
+export async function adminAdjustCoins(input: {
+  userId: string;
+  amount: number;
+  reason: string;
+  idempotencyKey: string;
+}): Promise<{ balance: number; granted: boolean }> {
+  const data = await authFetch<{ balance: number; granted?: boolean }>(
+    "/api/v1/admin/coins/adjust",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        user_id: input.userId,
+        amount: input.amount,
+        reason: input.reason,
+        idempotency_key: input.idempotencyKey,
+      }),
+    },
+  );
+  return { balance: data.balance, granted: Boolean(data.granted) };
+}
+
+/**
+ * Marketplace contract dispute decision (existing endpoint, staff
+ * only): "resume" reactivates the contract, "cancel" cancels it.
+ * Held revenue-share coins are then released separately via
+ * adminReleaseDisputeHolds with the matching outcome.
+ */
+export async function adminResolveContractDispute(
+  contractId: string,
+  action: "resume" | "cancel",
+): Promise<void> {
+  await authFetch(
+    `/api/v1/marketplace/contracts/${encodeURIComponent(contractId)}/resolve`,
+    { method: "POST", body: JSON.stringify({ action }) },
+  );
+}

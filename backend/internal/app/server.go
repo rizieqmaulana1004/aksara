@@ -94,6 +94,10 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			Post("/auth/register", s.register)
 		r.With(s.rateLimitFailures("auth-login", 30, time.Minute, ipKey)).
 			Post("/auth/login", s.login)
+		r.With(s.rateLimit("auth-forgot-password", 10, time.Minute, ipKey)).
+			Post("/auth/forgot-password", s.forgotPassword)
+		r.With(s.rateLimit("auth-reset-password", 10, time.Minute, ipKey)).
+			Post("/auth/reset-password", s.resetPassword)
 		// Email verification (000021 sybil gate): POST JSON or
 		// GET mail-link token; resend needs a session.
 		r.Group(func(r chi.Router) {
@@ -110,6 +114,12 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		})
 
 		r.With(s.requireAuth).Get("/me", s.me)
+		r.With(s.requireAuth, s.rateLimit("reports", 30, time.Minute, userKey)).
+			Post("/reports", s.createReport)
+		r.With(s.requireAuth, s.rateLimit("content", 180, time.Minute, userIPKey)).
+			Get("/novels/{slug}/audiobook", s.listNovelAudiobook)
+		r.With(s.requireAuth, s.rateLimit("content", 180, time.Minute, userIPKey)).
+			Get("/novels/{slug}/audiobook/{number}/audio", s.serveNovelAudiobookChapter)
 		// Profile settings (Pengaturan). Credential changes get a
 		// tight per-user limit (password guessing against the
 		// current-password check).
@@ -384,6 +394,12 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Post("/admin/coins/adjust", s.adjustCoins)
 			r.Post("/admin/contracts/{id}/dispute-holds/release", s.releaseDisputeHolds)
 			r.Post("/admin/studio-disputes/{refType}/{id}/resolve", s.resolveStudioDispute)
+			r.Get("/admin/overview", s.adminOverview)
+			r.Get("/admin/reports", s.listAdminReports)
+			r.Post("/admin/reports/{id}/resolve", s.resolveReport)
+			r.Post("/admin/users/{id}/suspend", s.suspendUser)
+			r.Post("/admin/users/{id}/unsuspend", s.unsuspendUser)
+			r.Get("/admin/audit-log", s.listAdminAuditLog)
 			// Partner is staff-verified only: this is its grant path.
 			r.Patch("/admin/users/{id}/partner", s.patchUserPartner)
 		})
@@ -488,6 +504,20 @@ var errorMessagesID = map[string]string{
 	"fanfic_license_pending":      "Fanfic ini belum punya izin terbit dari penulis aslinya.",
 	"invalid_license_share":       "Bagian penulis asli harus 0–70%.",
 	"chapter_locked":              "Bab ini terkunci.",
+	"invalid_reset_token":         "Tautan atur ulang kata sandi tidak valid atau sudah kedaluwarsa. Minta tautan baru ya.",
+	"account_suspended":           "Akun kamu sedang ditangguhkan. Hubungi dukungan untuk bantuan.",
+	"invalid_report":              "Laporan tidak valid. Periksa lagi isinya ya.",
+	"target_not_found":            "Konten yang dilaporkan tidak ditemukan.",
+	"cannot_report_own_content":   "Kamu tidak bisa melaporkan kontenmu sendiri.",
+	"report_already_open":         "Laporanmu untuk konten ini sudah kami terima dan sedang ditinjau.",
+	"report_not_found":            "Laporan tidak ditemukan.",
+	"invalid_action":              "Tindakan itu tidak valid untuk laporan ini.",
+	"cannot_suspend_self":         "Kamu tidak bisa menangguhkan akunmu sendiri.",
+	"suspend_reason_required":     "Alasan penangguhan wajib diisi.",
+	"already_suspended":           "Akun itu sudah ditangguhkan.",
+	"not_suspended":               "Akun itu tidak sedang ditangguhkan.",
+	"audio_not_found":             "Audio bab ini tidak ditemukan.",
+	"novel_taken_down":            "Novel ini sedang diturunkan oleh moderator dan belum bisa diterbitkan lagi.",
 	"insufficient_balance":        "Koin kamu belum cukup.",
 	"price_changed":               "Harga bab ini baru saja berubah. Periksa harga terbarunya ya.",
 	"email_verification_required": "Verifikasi email dulu untuk membuka bab berbayar, atau tunggu akunmu berumur 24 jam.",

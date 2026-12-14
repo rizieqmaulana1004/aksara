@@ -1084,6 +1084,7 @@ func (s *server) editorDashboard(w http.ResponseWriter, r *http.Request) {
 		        CASE WHEN c.type = 'translation' AND tn.id IS NOT NULL
 		             THEN n.language END,
 		        c.scheme, c.price_per_1000_words, c.revenue_share_percent,
+		        c.platform_fee_percent,
 		        c.retainer_coins_per_month, c.chapters_count,
 		        c.source_language, c.target_language,
 		        c.escrow_total, c.escrow_released, c.escrow_refunded,
@@ -1108,7 +1109,8 @@ func (s *server) editorDashboard(w http.ResponseWriter, r *http.Request) {
 			&b.Novel.ID, &b.Novel.Slug, &b.Novel.Title, &b.Novel.Language,
 			&srcID, &srcSlug, &srcTitle, &srcLang,
 			&b.Terms.Scheme, &b.Terms.PricePer1000Words,
-			&b.Terms.RevenueSharePercent, &b.Terms.RetainerCoinsPerMonth,
+			&b.Terms.RevenueSharePercent, &b.Terms.PlatformFeePercent,
+			&b.Terms.RetainerCoinsPerMonth,
 			&b.Terms.ChaptersCount, &b.Terms.SourceLanguage,
 			&b.Terms.TargetLanguage, &b.Terms.Escrow.Total,
 			&b.Terms.Escrow.Released, &b.Terms.Escrow.Refunded,
@@ -1129,7 +1131,12 @@ func (s *server) editorDashboard(w http.ResponseWriter, r *http.Request) {
 		}
 		b.Terms.Escrow.Held = b.Terms.Escrow.Total -
 			b.Terms.Escrow.Released - b.Terms.Escrow.Refunded
-		b.Terms.PlatformFeePercent = coins.DefaultPlatformFeePercent
+		// The contract's snapshotted fee is the truth for this
+		// book (0 is a valid snapshot); the platform default only
+		// backfills an out-of-range legacy value.
+		if b.Terms.PlatformFeePercent < 0 || b.Terms.PlatformFeePercent > 100 {
+			b.Terms.PlatformFeePercent = coins.DefaultPlatformFeePercent
+		}
 		b.Chapters = []dashboardChapter{}
 		books = append(books, b)
 	}

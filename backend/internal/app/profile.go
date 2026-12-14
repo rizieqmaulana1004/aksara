@@ -198,9 +198,18 @@ func (s *server) changeEmail(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	// The new address starts unverified: issue its verification
+	// token in the same tx and email it (best-effort; the raw
+	// token is never returned in the response here).
+	verifyToken, err := issueEmailVerificationToken(r.Context(), tx, u.ID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
 	if err := tx.Commit(r.Context()); err != nil {
 		s.serverError(w, err)
 		return
 	}
+	sendVerificationEmail(updated.Email, verifyToken)
 	writeJSON(w, http.StatusOK, map[string]any{"user": updated})
 }

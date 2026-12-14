@@ -72,7 +72,7 @@ func (s *server) requireAuth(next http.Handler) http.Handler {
 			s.serverError(w, err)
 			return
 		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userCtxKey, u)))
+		s.requireNotSuspended(next).ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userCtxKey, u)))
 	})
 }
 

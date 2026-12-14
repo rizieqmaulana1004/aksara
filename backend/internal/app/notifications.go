@@ -21,7 +21,7 @@ import (
 
 var notificationCategories = []string{
 	"comments", "contracts", "marketplace", "fanfic",
-	"suggestions", "cover", "audiobook", "system",
+	"suggestions", "cover", "audiobook", "system", "chapters",
 }
 
 func validNotificationCategory(category string) bool {
@@ -123,22 +123,31 @@ func (s *server) listNotifications(w http.ResponseWriter, r *http.Request) {
 
 // markNotificationsRead: POST /me/notifications/read
 // Body {ids:[...]} marks those, {all:true} marks everything.
+// An empty/invalid body is a 400, never an implicit mark-all:
+// a malformed bell request must not silently clear the badge.
 func (s *server) markNotificationsRead(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	var body struct {
 		IDs []string `json:"ids"`
 		All bool     `json:"all"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil && !body.All {
-		// Empty body is treated as mark-all for bell UX simplicity.
-		body.All = true
+	if !decodeStrict(w, r, &body, 65536, false) {
+		return
+	}
+	if !body.All && len(body.IDs) == 0 {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	if len(body.IDs) > 500 {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
 	}
 	var err error
 	if body.All {
 		_, err = s.pool.Exec(r.Context(), `
 			UPDATE notifications SET read_at = now()
 			 WHERE user_id = $1 AND read_at IS NULL`, u.ID)
-	} else if len(body.IDs) > 0 {
+	} else {
 		_, err = s.pool.Exec(r.Context(), `
 			UPDATE notifications SET read_at = now()
 			 WHERE user_id = $1 AND read_at IS NULL AND id = ANY($2::uuid[])`,
@@ -256,4 +265,76 @@ func (s *server) notifyContractCounterparty(ctx context.Context, contractID, act
 	s.notify(ctx, recipient, actorID, kind, "contracts",
 		"/contracts/"+contractID,
 		map[string]any{"actor_name": actorName, "novel_title": title})
+}
+
+// notifyChapterPublished fans a chapter_new notification out to
+// every reader who saved the novel in their library, in one
+// INSERT..SELECT. Callers invoke it after the publish commits,
+// only on a not-live -> live transition (manual publish, a past
+// scheduled_at going live, bulk publish, milestone acceptance);
+// a future-scheduled chapter has no go-live event in the backend
+// yet, so it notifies nobody when its time merely passes.
+//
+// Aggregation/dedup: at most one chapter_new per reader per
+// chapter ever (matched on payload chapter_id, so unpublish +
+// republish and renumbering cannot spam). The novel's author and
+// the actor are excluded, the "chapters" preference is honoured,
+// and the chapter must actually be live-visible on a public novel
+// at notify time. Payload is display context only — never body
+// text, locked or otherwise.
+func (s *server) notifyChapterPublished(ctx context.Context, chapterID, actorID, actorName string) {
+	if chapterID == "" || actorID == "" {
+		return
+	}
+	_, _ = s.pool.Exec(ctx, `
+		INSERT INTO notifications (user_id, actor_id, kind, category, href, payload)
+		SELECT le.user_id, $2::uuid, 'chapter_new', 'chapters',
+		       '/novel/' || n.slug || '/chapter/' || c.number,
+		       jsonb_build_object(
+		         'novel_title', n.title,
+		         'chapter_number', c.number,
+		         'actor_name', $3::text,
+		         'chapter_id', c.id::text,
+		         'novel_slug', n.slug)
+		  FROM chapters c
+		  JOIN novels n ON n.id = c.novel_id
+		  JOIN library_entries le ON le.novel_id = n.id
+		 WHERE c.id = $1
+		   AND c.is_published
+		   AND (c.scheduled_at IS NULL OR c.scheduled_at <= now())
+		   AND n.is_public
+		   AND le.user_id <> n.author_id
+		   AND le.user_id <> $2::uuid
+		   AND NOT EXISTS (
+		     SELECT 1 FROM notification_preferences p
+		      WHERE p.user_id = le.user_id
+		        AND p.category = 'chapters' AND p.enabled = false)
+		   AND NOT EXISTS (
+		     SELECT 1 FROM notifications existing
+		      WHERE existing.user_id = le.user_id
+		        AND existing.kind = 'chapter_new'
+		        AND existing.payload->>'chapter_id' = c.id::text)`,
+		chapterID, actorID, actorName)
+}
+
+// notifyFanficOffer notifies one party of a fanfic license offer
+// (created, accepted, rejected, countered). Best-effort like
+// notify; the actor themself is never notified.
+func (s *server) notifyFanficOffer(ctx context.Context, offerID, actorID, actorName, kind, recipientID string) {
+	var origTitle, fanficTitle, fanficSlug string
+	err := s.pool.QueryRow(ctx, `
+		SELECT orig.title, fn.title, fn.slug
+		  FROM fanfic_offers o
+		  JOIN novels orig ON orig.id = o.original_novel_id
+		  JOIN novels fn ON fn.id = o.fanfic_novel_id
+		 WHERE o.id = $1`, offerID).Scan(&origTitle, &fanficTitle, &fanficSlug)
+	if err != nil {
+		return
+	}
+	s.notify(ctx, recipientID, actorID, kind, "fanfic",
+		"/studio",
+		map[string]any{
+			"actor_name": actorName, "novel_title": origTitle,
+			"fanfic_title": fanficTitle, "fanfic_slug": fanficSlug,
+		})
 }

@@ -34,10 +34,13 @@ export async function generateMetadata({
   return {
     title: `${novel.title} — Novelovia`,
     description,
+    alternates: { canonical: `/novel/${novel.slug}` },
     openGraph: {
       title: `${novel.title} — Novelovia`,
       description,
       type: "book",
+      url: `/novel/${novel.slug}`,
+      ...(novel.coverUrl ? { images: [{ url: novel.coverUrl }] } : {}),
     },
   };
 }

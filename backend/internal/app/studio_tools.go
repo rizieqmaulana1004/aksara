@@ -1118,6 +1118,17 @@ func (s *server) bulkChapters(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	if body.Action == "publish" {
+		// Only chapters that were not already live are a publish
+		// event; notifyChapterPublished also dedups per reader.
+		for _, t := range targets {
+			wasLive := t.published &&
+				(t.scheduledAt == nil || !t.scheduledAt.After(now))
+			if !wasLive {
+				s.notifyChapterPublished(r.Context(), t.id, u.ID, u.DisplayName)
+			}
+		}
+	}
 	s.writeAuthorChapterList(w, r, novelID)
 }
 
@@ -1384,6 +1395,7 @@ func (s *server) authorComments(w http.ResponseWriter, r *http.Request) {
 		   LEFT JOIN author_comment_reads rd
 		     ON rd.comment_id = c.id AND rd.user_id = $1
 		  WHERE n.author_id = $1 AND c.user_id <> $1
+		    AND c.hidden_at IS NULL
 		    AND (NOT $2 OR rd.read_at IS NULL)
 		  ORDER BY c.created_at DESC, c.id DESC
 		  LIMIT $3`, u.ID, unreadOnly, limit)
@@ -1427,6 +1439,7 @@ func (s *server) authorComments(w http.ResponseWriter, r *http.Request) {
 		   LEFT JOIN author_comment_reads rd
 		     ON rd.comment_id = c.id AND rd.user_id = $1
 		  WHERE n.author_id = $1 AND c.user_id <> $1
+		    AND c.hidden_at IS NULL
 		    AND rd.read_at IS NULL`, u.ID).Scan(&totalUnread); err != nil {
 		s.serverError(w, err)
 		return
@@ -1455,7 +1468,8 @@ func (s *server) inboxCommentTarget(w http.ResponseWriter, r *http.Request, u us
 		   FROM comments c
 		   JOIN chapters ch ON ch.id = c.chapter_id
 		   JOIN novels n ON n.id = ch.novel_id
-		  WHERE c.id = $1 AND n.author_id = $2`, commentID, u.ID).
+		  WHERE c.id = $1 AND n.author_id = $2
+		    AND c.hidden_at IS NULL`, commentID, u.ID).
 		Scan(&chapterID, &paragraphIndex, &chapterLive)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "comment_not_found")

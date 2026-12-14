@@ -15,7 +15,6 @@ import {
   cancelContract,
   chargeRetainer,
   completeContract,
-  deliverChapter,
   disputeContract,
   fetchContract,
   rateContract,
@@ -68,11 +67,6 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
   const identity = `${user?.id ?? "anon"}:${contractId}`;
   const identityRef = useRef(identity);
   identityRef.current = identity;
-
-  // Deliver form
-  const [chapterNumber, setChapterNumber] = useState("");
-  const [chapterTitle, setChapterTitle] = useState("");
-  const [chapterBody, setChapterBody] = useState("");
 
   // Reject-with-reason form (per milestone)
   const [rejectingId, setRejectingId] = useState<string | null>(null);
@@ -221,27 +215,6 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
     }
   }
 
-  async function onDeliver(e: FormEvent) {
-    e.preventDefault();
-    if (!contract) return;
-    const number = Number(chapterNumber);
-    if (!Number.isInteger(number) || number < 1 || !chapterTitle.trim() || !chapterBody.trim()) {
-      setActionError(t.ctErrDeliver);
-      return;
-    }
-    await runAction("deliver", async () => {
-      await deliverChapter(contract.id, {
-        chapterNumber: number,
-        title: chapterTitle,
-        body: chapterBody,
-      });
-      setChapterNumber("");
-      setChapterTitle("");
-      setChapterBody("");
-      return t.ctDeliveredMsg;
-    });
-  }
-
   function onMilestone(milestone: Milestone, kind: "accept" | "reject") {
     if (!contract) return;
     void runAction(
@@ -307,10 +280,10 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
   return (
     <div className="py-8 sm:py-10">
       <nav aria-label={t.ctBackToContracts} className="flex flex-wrap gap-2">
-        <PendingLink href="/contracts" className="inline-flex min-h-[44px] items-center rounded-full px-3 text-sm font-extrabold text-ice-deep transition hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-ice/10">
+        <PendingLink href="/contracts" className="inline-flex min-h-[44px] items-center rounded-lg px-3 text-sm font-extrabold text-ice-deep transition hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-ice/10">
           ← {t.ctBackToContracts}
         </PendingLink>
-        <PendingLink href="/studio" className="inline-flex min-h-[44px] items-center rounded-full px-3 text-sm font-extrabold text-ice-deep transition hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-ice/10">
+        <PendingLink href="/studio" className="inline-flex min-h-[44px] items-center rounded-lg px-3 text-sm font-extrabold text-ice-deep transition hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-ice/10">
           {t.studioBackToStudio}
         </PendingLink>
       </nav>
@@ -356,14 +329,14 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
 
       {success && <SuccessBox message={success} />}
       {reloadWarning && (
-        <div role="alert" className="mt-4 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900 dark:border-amber-400/30 dark:bg-amber-500/10 dark:text-amber-200">
+        <div role="alert" className="mt-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900 dark:border-amber-400/30 dark:bg-amber-500/10 dark:text-amber-200">
           <p>{reloadWarning}</p>
           <button
             type="button"
             onClick={() => void load({ keepOnError: true }).then((ok) => {
               if (ok) setReloadWarning(null);
             })}
-            className="mt-2 inline-flex min-h-[44px] items-center rounded-full bg-white px-4 font-extrabold text-amber-900 ring-1 ring-amber-300 transition hover:bg-amber-100 dark:bg-white/10 dark:text-amber-100 dark:ring-amber-400/40"
+            className="mt-2 inline-flex min-h-[44px] items-center rounded-lg bg-white px-4 font-extrabold text-amber-900 ring-1 ring-amber-300 transition hover:bg-amber-100 dark:bg-white/10 dark:text-amber-100 dark:ring-amber-400/40"
           >
             {lang === "id" ? "Muat Ulang Tampilan Saja" : "Reload View Only"}
           </button>
@@ -444,11 +417,11 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
         {milestones.length === 0 ? (
           <p className="mt-3 text-ink/60 dark:text-white/60">{t.ctNoMilestones}</p>
         ) : (
-          <ul className="mt-4 space-y-3">
+          <ul className="mt-2">
             {milestones.map((milestone) => (
               <li
                 key={milestone.id}
-                className="flex flex-wrap items-center gap-3 rounded-2xl border border-ice-deep/15 dark:border-white/10 bg-ice-soft/50 dark:bg-graphite/50 p-4"
+                className="flex flex-wrap items-center gap-3 border-t border-ice-deep/15 py-4 dark:border-white/10"
               >
                 <p className="font-display text-lg font-bold text-navy dark:text-white">
                   {t.chapter} {milestone.chapterNumber}
@@ -478,7 +451,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
                       type="button"
                       onClick={() => setRejectingId(rejectingId === milestone.id ? null : milestone.id)}
                       disabled={busy !== null}
-                      className="inline-flex min-h-[44px] items-center justify-center rounded-full bg-white dark:bg-graphite-surface px-4 text-sm font-bold text-red-700 dark:text-red-300 ring-1 ring-red-300 dark:ring-red-400/40 transition hover:bg-red-50 dark:hover:bg-red-500/10 active:scale-[0.98] disabled:opacity-60"
+                      className="aks-btn-danger"
                     >
                       {t.ctRejectMilestone}
                     </button>
@@ -490,7 +463,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
                   </p>
                 )}
                 {rejectingId === milestone.id && (
-                  <div className="w-full space-y-3 rounded-2xl bg-white p-4 ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/10">
+                  <div className="w-full space-y-3 rounded-[10px] bg-white p-4 ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/10">
                     <div>
                       <label htmlFor={`reject-cat-${milestone.id}`} className={labelClass}>
                         {t.ctRejectCategoryLabel}
@@ -524,7 +497,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
                       type="button"
                       disabled={busy !== null || rejectReason.trim().length < 3}
                       onClick={() => onMilestone(milestone, "reject")}
-                      className="inline-flex min-h-[44px] items-center justify-center rounded-full bg-ice-deep px-5 text-sm font-bold text-white transition hover:bg-ice-deep/90 disabled:opacity-60 dark:bg-ice-bright dark:text-graphite"
+                      className="aks-btn-primary"
                     >
                       {t.ctRejectConfirm}
                     </button>
@@ -577,7 +550,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
                 type="button"
                 onClick={onCancel}
                 disabled={busy !== null}
-                className="inline-flex min-h-[44px] items-center justify-center rounded-full bg-white dark:bg-graphite-surface px-5 py-2.5 font-bold text-red-700 dark:text-red-300 ring-1 ring-red-300 dark:ring-red-400/40 transition hover:bg-red-50 dark:hover:bg-red-500/10 active:scale-[0.98] disabled:opacity-60"
+                className="aks-btn-danger min-h-[44px] px-5"
               >
                 {busy === "cancel" ? t.submitting : t.ctCancelContract}
               </button>
@@ -586,7 +559,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
               type="button"
               onClick={onDispute}
               disabled={busy !== null}
-              className="inline-flex min-h-[44px] items-center justify-center rounded-full bg-white dark:bg-graphite-surface px-5 py-2.5 font-bold text-red-700 dark:text-red-300 ring-1 ring-red-300 dark:ring-red-400/40 transition hover:bg-red-50 dark:hover:bg-red-500/10 active:scale-[0.98] disabled:opacity-60"
+              className="aks-btn-danger min-h-[44px] px-5"
             >
               {busy === "dispute" ? t.submitting : t.ctDispute}
             </button>

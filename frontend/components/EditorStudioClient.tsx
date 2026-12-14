@@ -96,6 +96,8 @@ import { SuggestionModePanel } from "./SuggestionModePanel";
 import type { ContractStatus } from "@/lib/marketplace";
 import { mirrorStudioTool, syncStudioTool } from "@/lib/studioToolsSync";
 import { WorkerProfileForm } from "./WorkerProfileForm";
+import { ManuscriptCheck } from "./ManuscriptCheck";
+import { TermbaseManager } from "./TermbaseManager";
 
 interface ChapterBody {
   id: string;
@@ -942,6 +944,10 @@ export function EditorStudioClient({
                   </p>
                 )}
               </StudioSection>
+
+              {/* Server manuscript checker + termbase for the contracted book */}
+              <ManuscriptCheck novelSlug={book.novel.slug} novelTitle={book.novel.title} />
+              <TermbaseManager novelSlug={book.novel.slug} novelTitle={book.novel.title} />
 
               {/* Earnings forecast */}
               <StudioSection

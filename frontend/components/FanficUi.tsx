@@ -277,7 +277,7 @@ export function CreateFanficButton({ novel }: { novel: Novel }) {
       </button>
       {open && (
         <div
-          className="aks-drawer-backdrop fixed inset-0 z-50 flex items-end justify-center bg-graphite/50 p-0 backdrop-blur-sm sm:items-center sm:p-6"
+          className="aks-drawer-backdrop fixed inset-0 z-50 flex items-end justify-center bg-navy-deeper/55 p-0 dark:bg-black/65 sm:items-center sm:p-6"
           role="dialog"
           aria-modal="true"
           aria-label={t.fanficCreate}

@@ -10,7 +10,9 @@ import {
 } from "@/components/LikeButton";
 import { LibraryToggleButton } from "@/components/LibraryToggleButton";
 import { CreateFanficButton } from "@/components/FanficUi";
+import { AudiobookPlayer } from "@/components/AudiobookPlayer";
 import { NovelCover } from "@/components/NovelCover";
+import { ReportButton } from "@/components/ReportButton";
 import { SynopsisText } from "@/components/SynopsisText";
 import { fetchNovelAuthed, type NovelDetail } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -18,6 +20,7 @@ import type { Novel } from "@/lib/mock";
 import { formatChapterTitle } from "@/lib/formatChapter";
 import { formatCount, genreLabel, novelStatusLabel, relativeTime, useI18n, type Dict } from "@/lib/i18n";
 import { FACET_ORDER, tagLabel } from "@/lib/tags";
+import { siteUrl } from "@/lib/site";
 
 const FACET_LABEL_KEY: Record<string, keyof Dict> = {
   mc_type: "facetMcType",
@@ -97,8 +100,28 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
     };
   }, [user, detail.source, detail.novel.slug, detail.novel.fanficLicenseEnabled]);
 
+  const bookJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Book",
+    name: novel.title,
+    author: { "@type": "Person", name: novel.author.displayName },
+    inLanguage: novel.language,
+    genre: genreLabel(t, novel.genre),
+    ...(novel.synopsis.trim()
+      ? { description: novel.synopsis.trim().slice(0, 500) }
+      : {}),
+    url: siteUrl(`/novel/${novel.slug}`),
+    ...(novel.coverUrl ? { image: novel.coverUrl } : {}),
+  };
+
   return (
     <div className="pb-4 pt-6">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(bookJsonLd).replace(/</g, "\\u003c"),
+        }}
+      />
       {detail.source === "mock" && (
         <p
           role="status"
@@ -138,9 +161,18 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
             </h1>
             <p className="mt-3 text-ink/80 dark:text-white/80">
               {`${t.by} `}
-              <span className="font-display text-lg font-bold text-ink dark:text-white">
-                {novel.author.displayName}
-              </span>
+              {novel.author.id ? (
+                <Link
+                  href={`/users/${novel.author.id}`}
+                  className="font-display text-lg font-bold text-ink underline-offset-4 hover:text-ice-deep hover:underline dark:text-white dark:hover:text-ice-bright"
+                >
+                  {novel.author.displayName}
+                </Link>
+              ) : (
+                <span className="font-display text-lg font-bold text-ink dark:text-white">
+                  {novel.author.displayName}
+                </span>
+              )}
             </p>
             {novel.fanficOf && (
               <p className="mt-2 flex flex-wrap items-center gap-1.5 text-sm font-bold text-ice-deep dark:text-ice-bright">
@@ -245,6 +277,9 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
               {/* Fanfic CTA lives in the license section below (one
                   clear action, not a duplicate in the header). */}
             </div>
+            <div className="mt-2">
+              <ReportButton targetType="novel" targetId={novel.id} />
+            </div>
           </div>
         </div>
       </section>
@@ -345,6 +380,8 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
       )}
 
       </div>
+
+      <AudiobookPlayer slug={novel.slug} />
 
       {/* Chapter list */}
       <section aria-label={t.chapterList} className="mt-12">

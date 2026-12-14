@@ -15,7 +15,7 @@ import {
   type NotificationCategory,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { useI18n } from "@/lib/i18n";
+import { relativeTime, useI18n } from "@/lib/i18n";
 
 const CATEGORIES: NotificationCategory[] = [
   "comments",
@@ -29,7 +29,8 @@ const CATEGORIES: NotificationCategory[] = [
 ];
 
 export function NotificationBell({ icon }: { icon: React.ReactNode }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const L = (id: string, en: string) => (lang === "id" ? id : en);
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<AppNotification[]>([]);
@@ -94,6 +95,12 @@ export function NotificationBell({ icon }: { icon: React.ReactNode }) {
       dispute_resolved: t.notifDisputeResolved,
       job_alert: t.notifJobAlert,
       rating_new: t.notifRatingNew,
+      chapter_new: t.notifChapterNew,
+      fanfic_offer_new: t.notifFanficOfferNew,
+      fanfic_offer_accepted: t.notifFanficOfferAccepted,
+      fanfic_offer_rejected: t.notifFanficOfferRejected,
+      fanfic_offer_countered: t.notifFanficOfferCountered,
+      retainer_failed: t.notifRetainerFailed,
     };
     const template = templates[n.kind] ?? t.notifGeneric;
     return template
@@ -111,6 +118,7 @@ export function NotificationBell({ icon }: { icon: React.ReactNode }) {
       suggestions: t.notifCatSuggestions,
       cover: t.notifCatCover,
       audiobook: t.notifCatAudiobook,
+      chapters: t.notifCatChapters,
       system: t.notifCatSystem,
     };
     return labels[category];
@@ -151,7 +159,7 @@ export function NotificationBell({ icon }: { icon: React.ReactNode }) {
         <div
           role="menu"
           aria-label={t.notifications}
-          className="aks-dropdown aks-menu-panel absolute right-0 top-[calc(100%+8px)] z-50 w-[340px] max-w-[calc(100vw-32px)] rounded-xl bg-white p-2 shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15"
+          className="aks-dropdown aks-menu-panel absolute right-0 top-[calc(100%+8px)] z-50 w-[340px] max-w-[calc(100vw-32px)] rounded-[10px] bg-white p-2 shadow-card ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15"
         >
           <div className="flex items-center justify-between px-3 pb-1 pt-2">
             <p className="text-sm font-extrabold text-ink dark:text-white">
@@ -163,7 +171,7 @@ export function NotificationBell({ icon }: { icon: React.ReactNode }) {
                   type="button"
                   className="min-h-[36px] rounded-full px-2 text-xs font-bold text-ice-deep hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-white/10"
                   onClick={async () => {
-                    setUnread(await markNotificationsRead());
+                    setUnread(await markNotificationsRead("all"));
                     setItems((prev) => prev.map((n) => ({ ...n, read: true })));
                   }}
                 >
@@ -251,8 +259,14 @@ export function NotificationBell({ icon }: { icon: React.ReactNode }) {
                     )}
                     <span className="min-w-0 flex-1 break-words">
                       {labelFor(n)}
-                      <span className="block text-xs font-medium text-ink/45 dark:text-white/45">
-                        {new Date(n.createdAt).toLocaleString()}
+                      <span
+                        className="block text-xs font-medium text-ink/45 dark:text-white/45"
+                        title={new Intl.DateTimeFormat(
+                          lang === "id" ? "id-ID" : "en-US",
+                          { dateStyle: "medium", timeStyle: "short" },
+                        ).format(new Date(n.createdAt))}
+                      >
+                        {relativeTime(n.createdAt, lang)}
                       </span>
                     </span>
                   </Link>

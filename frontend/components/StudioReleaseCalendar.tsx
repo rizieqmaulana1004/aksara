@@ -5,13 +5,14 @@
 // collision warning, and scheduled-stockpile runway per novel.
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   fetchReleaseCalendar,
   type ReleaseCalendarEntry,
   type ReleaseStockpile,
 } from "@/lib/api";
 import { formatCount, useI18n } from "@/lib/i18n";
+import { ErrorBox } from "./MarketplaceUi";
 import { StudioSection } from "./StudioUi";
 
 function dayKey(date: Date): string {
@@ -24,21 +25,20 @@ export function StudioReleaseCalendar() {
   const [stockpile, setStockpile] = useState<ReleaseStockpile[]>([]);
   const [error, setError] = useState(false);
 
-  useEffect(() => {
-    let cancelled = false;
-    fetchReleaseCalendar()
-      .then((data) => {
-        if (cancelled) return;
-        setEntries(data.entries);
-        setStockpile(data.stockpile);
-      })
-      .catch(() => {
-        if (!cancelled) setError(true);
-      });
-    return () => {
-      cancelled = true;
-    };
+  const load = useCallback(async () => {
+    setError(false);
+    try {
+      const data = await fetchReleaseCalendar();
+      setEntries(data.entries);
+      setStockpile(data.stockpile);
+    } catch {
+      setError(true);
+    }
   }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   const groups = useMemo(() => {
     const byDay = new Map<string, ReleaseCalendarEntry[]>();
@@ -65,11 +65,20 @@ export function StudioReleaseCalendar() {
     return flagged;
   }, [entries]);
 
-  if (error && !entries) return null;
+  if (error && !entries) {
+    return (
+      <StudioSection title={t.studioCalendarTitle}>
+        <ErrorBox message={t.mpLoadError} onRetry={() => void load()} />
+      </StudioSection>
+    );
+  }
   if (!entries) {
     return (
       <StudioSection title={t.studioCalendarTitle}>
-        <div className="aks-skeleton h-32 rounded-3xl" aria-hidden="true" />
+        <p role="status" className="text-sm font-bold text-ink/60 dark:text-white/60">
+          {t.mpLoading}
+        </p>
+        <div className="aks-skeleton mt-3 h-32 rounded-lg" aria-hidden="true" />
       </StudioSection>
     );
   }
@@ -95,19 +104,27 @@ export function StudioReleaseCalendar() {
       <p className="max-w-xl text-sm text-ink/60 dark:text-white/60">
         {t.studioCalendarHint}
       </p>
+      {error && entries && (
+        <p role="alert" className="mt-3 text-sm font-bold text-danger dark:text-danger-bright">
+          {t.mpLoadError}{" "}
+          <button type="button" onClick={() => void load()} className="underline underline-offset-4">
+            {t.retry}
+          </button>
+        </p>
+      )}
 
       {totalScheduled === 0 ? (
-        <p className="mt-4 rounded-3xl bg-ice-soft px-5 py-4 text-sm font-semibold text-ice-deep dark:bg-white/5 dark:text-ice-bright">
+        <p className="mt-4 border-y border-ice-deep/10 px-1 py-4 text-sm font-semibold text-ink/70 dark:border-white/10 dark:text-white/70">
           {t.studioCalendarStockpileEmpty}
         </p>
       ) : (
-        <ul className="mt-4 flex flex-wrap gap-2">
+        <ul className="mt-4 flex flex-wrap gap-x-8 gap-y-2">
           {stockpile
             .filter((row) => row.scheduledCount > 0)
             .map((row) => (
               <li
                 key={row.novelSlug}
-                className="rounded-full bg-ice-soft px-4 py-2 text-sm font-bold text-ice-deep dark:bg-white/5 dark:text-ice-bright"
+                className="border-l-2 border-ice-deep/50 pl-3 text-sm font-bold text-ice-deep dark:border-ice-bright/50 dark:text-ice-bright"
               >
                 {`${row.novelTitle}: ${formatCount(row.scheduledCount, lang)} ${t.studioCalendarScheduled.toLowerCase()}${
                   row.lastScheduledAt

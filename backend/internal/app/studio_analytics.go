@@ -23,6 +23,8 @@ type analyticsDay struct {
 	Comments   int64  `json:"comments"`
 	Likes      int64  `json:"likes"`
 	Saves      int64  `json:"saves"`
+	Views      int64  `json:"views"`
+	PaywallHit int64  `json:"paywall_hits"`
 }
 
 type analyticsNovel struct {
@@ -165,7 +167,13 @@ func (s *server) authorAnalytics(w http.ResponseWriter, r *http.Request) {
 		  (SELECT COUNT(*) FROM novel_likes nl JOIN novels n ON n.id = nl.novel_id
 		    WHERE n.author_id = $1 AND nl.created_at::date = d.day),
 		  (SELECT COUNT(*) FROM library_entries le JOIN novels n ON n.id = le.novel_id
-		    WHERE n.author_id = $1 AND le.created_at::date = d.day)
+		    WHERE n.author_id = $1 AND le.created_at::date = d.day),
+		  (SELECT COALESCE(SUM(v.served), 0) FROM chapter_view_daily v
+		     JOIN novels n ON n.id = v.novel_id
+		    WHERE n.author_id = $1 AND v.day = d.day),
+		  (SELECT COALESCE(SUM(v.paywall_hits), 0) FROM chapter_view_daily v
+		     JOIN novels n ON n.id = v.novel_id
+		    WHERE n.author_id = $1 AND v.day = d.day)
 		FROM days d ORDER BY d.day ASC`, u.ID, since)
 	if err != nil {
 		s.serverError(w, err)
@@ -175,7 +183,8 @@ func (s *server) authorAnalytics(w http.ResponseWriter, r *http.Request) {
 		var day time.Time
 		var row analyticsDay
 		if err := rows.Scan(&day, &row.NewReaders, &row.Unlocks, &row.Earnings,
-			&row.Comments, &row.Likes, &row.Saves); err != nil {
+			&row.Comments, &row.Likes, &row.Saves,
+			&row.Views, &row.PaywallHit); err != nil {
 			rows.Close()
 			s.serverError(w, err)
 			return

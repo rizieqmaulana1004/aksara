@@ -7272,7 +7272,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     <div className="flex h-dvh flex-col overflow-hidden bg-white text-ink transition-colors duration-300 dark:bg-graphite dark:text-white">
       {/* Slim top bar */}
       {!focusMode && (
-        <header className="relative z-30 flex h-12 shrink-0 items-center gap-1.5 border-b border-ice-deep/10 bg-white/95 px-2 backdrop-blur dark:border-white/10 dark:bg-graphite/95 sm:gap-2 sm:px-3">
+        <header className="relative z-30 flex h-12 shrink-0 items-center gap-1.5 border-b border-ice-deep/10 bg-white px-2 dark:border-white/10 dark:bg-graphite sm:gap-2 sm:px-3">
           {/* Labeled chapter-list opener (discoverable, not just a logo) */}
           <button
             type="button"
@@ -7453,7 +7453,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             className={
               settings.isPublished
                 ? "inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-full bg-ice-soft px-3.5 text-sm font-bold text-ice-deep transition hover:bg-ice/25 active:scale-[0.98] dark:bg-ice/15 dark:text-ice-bright"
-                : "inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-full bg-ice px-3.5 text-sm font-extrabold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98]"
+                : "inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-full bg-ice-calm px-3.5 text-sm font-extrabold text-white transition hover:bg-ice-deep active:scale-[0.98]"
             }
           >
             {settings.isPublished ? `✓ ${t.wrUnpublish}` : t.wrPublish}
@@ -7525,7 +7525,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         {!focusMode && (
           <nav
             aria-label={t.wrMobileBarLabel}
-            className="fixed inset-x-0 bottom-0 z-30 flex items-stretch gap-1 overflow-x-auto overflow-y-hidden overscroll-contain border-t border-ice-deep/15 bg-white/95 px-2 pt-1.5 backdrop-blur [padding-bottom:calc(0.375rem+env(safe-area-inset-bottom))] [scrollbar-width:none] dark:border-white/10 dark:bg-graphite/95 sm:hidden [&>*]:shrink-0"
+            className="fixed inset-x-0 bottom-0 z-30 flex items-stretch gap-1 overflow-x-auto overflow-y-hidden overscroll-contain border-t border-ice-deep/15 bg-white px-2 pt-1.5 [padding-bottom:calc(0.375rem+env(safe-area-inset-bottom))] [scrollbar-width:none] dark:border-white/10 dark:bg-graphite sm:hidden [&>*]:shrink-0"
           >
             {/* Dialog is the most-used helper and ~ is buried in
                 phone keyboards — prominent tap button instead
@@ -7536,7 +7536,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               title={`${t.wrDialogButton} — ${t.dialogAtParagraphStart}`}
               onMouseDown={(e) => e.preventDefault()}
               onClick={openDialogueHelper}
-              className="flex min-h-[48px] flex-1 items-center justify-center gap-1 rounded-xl bg-ice-calm px-2 text-sm font-extrabold text-white shadow-accent transition active:scale-95 dark:bg-ice-calmDark"
+              className="flex min-h-[48px] flex-1 items-center justify-center gap-1 rounded-xl bg-ice-calm px-2 text-sm font-extrabold text-white transition active:scale-95 dark:bg-ice-calmDark"
             >
               <span aria-hidden="true" className="font-reader text-lg leading-none">❝</span>
               {t.wrDialogButton}
@@ -8204,7 +8204,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             role="status"
             aria-busy="true"
             aria-label={t.wrLoading}
-            className="absolute inset-0 z-40 flex items-center justify-center bg-white/80 backdrop-blur-sm dark:bg-graphite/80"
+            className="absolute inset-0 z-40 flex items-center justify-center bg-white dark:bg-graphite"
           >
             <div className="px-4 text-center">
               <LogoLoader label={t.wrLoading} className="h-28 w-28" />
@@ -8243,7 +8243,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           onClick={() => setFocusMode(false)}
           title={t.wrExitFocus}
           aria-label={t.wrExitFocus}
-          className="aks-fade-in fixed bottom-5 right-5 z-40 inline-flex min-h-[44px] items-center gap-2 rounded-full bg-ice px-4 text-sm font-extrabold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98]"
+          className="aks-fade-in fixed bottom-5 right-5 z-40 inline-flex min-h-[44px] items-center gap-2 rounded-full bg-ice-calm px-4 text-sm font-extrabold text-white transition hover:bg-ice-deep active:scale-[0.98]"
         >
           <RailIcon path={ICON.focus} />
           {t.wrExitFocus}
@@ -8266,7 +8266,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           popup asks what it becomes (Maulana, 2026-12-13). */}
       {pickerOpen && (
         <div
-          className="fixed inset-0 z-[70] flex items-end justify-center bg-navy-deeper/50 p-2 backdrop-blur-[2px] dark:bg-black/60 sm:items-center sm:p-3"
+          className="fixed inset-0 z-[70] flex items-end justify-center bg-navy-deeper/50 p-2 dark:bg-black/60 sm:items-center sm:p-3"
           role="dialog"
           aria-modal="true"
           aria-label={t.wrNewPageTitle}
@@ -8373,7 +8373,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           tabIndex={sidebarOpen ? 0 : -1}
           onClick={() => setSidebarOpen(false)}
           data-open={sidebarOpen}
-          className="aks-drawer-backdrop absolute inset-0 h-full w-full cursor-default bg-navy-deeper/50 backdrop-blur-[2px] dark:bg-black/60"
+          className="aks-drawer-backdrop absolute inset-0 h-full w-full cursor-default bg-navy-deeper/50 dark:bg-black/60"
         />
         <div
           role="dialog"
@@ -8947,7 +8947,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           tabIndex={rightPanel ? 0 : -1}
           onClick={() => setRightPanel(null)}
           data-open={Boolean(rightPanel)}
-          className="aks-drawer-backdrop absolute inset-0 h-full w-full cursor-default bg-navy-deeper/50 backdrop-blur-[2px] dark:bg-black/60"
+          className="aks-drawer-backdrop absolute inset-0 h-full w-full cursor-default bg-navy-deeper/50 dark:bg-black/60"
         />
         <div
           role="dialog"
@@ -9486,7 +9486,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                       <button
                         type="button"
                         onClick={() => openBibleForm({ kind: "character" })}
-                        className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-ice px-3 text-sm font-extrabold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98]"
+                        className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-ice-calm px-3 text-sm font-extrabold text-white transition hover:bg-ice-deep active:scale-[0.98]"
                       >
                         <RailIcon path={ICON.plus} />
                         {t.wrBibleNewCharacter}
@@ -10132,7 +10132,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       {/* Split-view pin picker: private documents + Tokoh & Kata */}
       {pinPickerOpen && (
         <div
-          className="aks-fade-in fixed inset-0 z-[70] flex items-end justify-center bg-navy-deeper/50 p-3 backdrop-blur-[2px] dark:bg-black/60 sm:items-center"
+          className="aks-fade-in fixed inset-0 z-[70] flex items-end justify-center bg-navy-deeper/50 p-3 dark:bg-black/60 sm:items-center"
           role="dialog"
           aria-modal="true"
           aria-label={cs.pinDocument}
@@ -10248,7 +10248,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       {/* Quick jump (Ctrl/Cmd+P): fuzzy chapters/documents/novels/actions */}
       {quickJumpOpen && (
         <div
-          className="aks-fade-in fixed inset-0 z-[80] flex items-start justify-center bg-navy-deeper/50 p-2 pt-[10dvh] backdrop-blur-[2px] dark:bg-black/60 sm:p-3 [@media(max-height:600px)]:pt-2"
+          className="aks-fade-in fixed inset-0 z-[80] flex items-start justify-center bg-navy-deeper/50 p-2 pt-[10dvh] dark:bg-black/60 sm:p-3 [@media(max-height:600px)]:pt-2"
           role="dialog"
           aria-modal="true"
           aria-label={cs.quickJump}
@@ -10379,7 +10379,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           onClick={() => setPinnedMobileOpen(true)}
           aria-label={`${cs.openPinned}: ${pinnedTitle}`}
           title={`${cs.openPinned}: ${pinnedTitle}`}
-          className="aks-fade-in fixed bottom-24 right-4 z-40 inline-flex min-h-[48px] max-w-[70vw] items-center gap-2 rounded-full bg-ice px-4 text-sm font-extrabold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98] lg:hidden"
+          className="aks-fade-in fixed bottom-24 right-4 z-40 inline-flex min-h-[48px] max-w-[70vw] items-center gap-2 rounded-full bg-ice-calm px-4 text-sm font-extrabold text-white transition hover:bg-ice-deep active:scale-[0.98] lg:hidden"
         >
           <RailIcon path={ICON.pin} />
           <span className="truncate">{pinnedTitle}</span>
@@ -10391,7 +10391,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             type="button"
             aria-label={cs.closePanel}
             onClick={() => setPinnedMobileOpen(false)}
-            className="aks-fade-in absolute inset-0 h-full w-full cursor-default bg-navy-deeper/50 backdrop-blur-[2px] dark:bg-black/60"
+            className="aks-fade-in absolute inset-0 h-full w-full cursor-default bg-navy-deeper/50 dark:bg-black/60"
           />
           <div
             role="dialog"
@@ -10453,7 +10453,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       {/* Preview modal (reader-faithful) */}
       {preview && (
         <div
-          className="aks-fade-in fixed inset-0 z-[70] overflow-y-auto bg-navy-deeper/50 backdrop-blur-sm"
+          className="aks-fade-in fixed inset-0 z-[70] overflow-y-auto bg-navy-deeper/50"
           role="dialog"
           aria-modal="true"
           aria-label={t.wrPreview}

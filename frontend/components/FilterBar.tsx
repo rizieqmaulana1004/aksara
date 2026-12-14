@@ -67,7 +67,7 @@ function countryName(code: string, lang: "id" | "en"): string {
 const pillClass = (active: boolean) =>
   `inline-flex min-h-[44px] items-center rounded-md px-3.5 text-sm font-semibold transition active:scale-[0.97] ${
     active
-      ? "bg-ice font-bold text-navy-deeper shadow-accent ring-1 ring-ice"
+      ? "bg-ice-calm font-bold text-white ring-1 ring-ice-calm dark:bg-ice-calmDark dark:ring-ice-calmDark"
       : "bg-white text-ink/80 ring-1 ring-ice-deep/20 hover:text-ice-deep hover:ring-ice/60 dark:bg-graphite-surface dark:text-white/80 dark:ring-white/20 dark:hover:text-ice-bright"
   }`;
 
@@ -358,7 +358,7 @@ export function FilterBar({
           aria-haspopup="dialog"
           className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-md px-4 text-sm font-bold transition active:scale-[0.98] ${
             count > 0
-              ? "bg-ice text-navy-deeper shadow-accent ring-1 ring-ice"
+              ? "bg-ice-calm text-white ring-1 ring-ice-calm dark:bg-ice-calmDark dark:ring-ice-calmDark"
               : "bg-white text-ink ring-1 ring-ice-deep/20 hover:text-ice-deep hover:ring-ice/60 dark:bg-graphite-surface dark:text-white dark:ring-white/20 dark:hover:text-ice-bright"
           }`}
         >
@@ -447,7 +447,7 @@ export function FilterBar({
             type="button"
             aria-label={t.filterClose}
             onClick={() => setOpen(false)}
-            className="aks-fade-in fixed inset-0 z-40 cursor-default bg-navy-deeper/50 backdrop-blur-[2px] dark:bg-black/60 sm:hidden"
+            className="aks-fade-in fixed inset-0 z-40 cursor-default bg-navy-deeper/55 dark:bg-black/65 sm:hidden"
           />
           {panel}
         </>
