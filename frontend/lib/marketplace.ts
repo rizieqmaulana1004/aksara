@@ -432,6 +432,8 @@ export interface CreateJobInput {
   retainerCoinsPerMonth?: number;
   chaptersCount: number;
   description?: string;
+  deadlineDays?: number;
+  revisionsIncluded?: number;
 }
 
 export async function createJob(input: CreateJobInput): Promise<Job> {
@@ -453,6 +455,10 @@ export async function createJob(input: CreateJobInput): Promise<Job> {
         : {}),
       chapters_count: input.chaptersCount,
       ...(input.description?.trim() ? { description: input.description.trim() } : {}),
+      ...(input.deadlineDays !== undefined ? { deadline_days: input.deadlineDays } : {}),
+      ...(input.revisionsIncluded !== undefined
+        ? { revisions_included: input.revisionsIncluded }
+        : {}),
     }),
   });
   return toJob(data.job);

@@ -144,6 +144,11 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Get("/tags", s.listTags)
 			r.With(s.optionalAuth).Get("/novels/{slug}", s.getNovel)
 			r.With(s.optionalAuth).Get("/novels/{slug}/chapters", s.listChapters)
+			// Public creator profile: public-only payload (see
+			// userProfile), readable without login for discovery;
+			// optionalAuth only lets owner/staff see a suspended
+			// account's profile. Same per-IP public rate limit.
+			r.With(s.optionalAuth).Get("/users/{id}/profile", s.userProfile)
 			r.Get("/hero-slides", s.listPublicHeroSlides)
 		})
 
@@ -213,7 +218,6 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Use(s.requireAuth)
 			r.Use(s.rateLimit("marketplace", 300, time.Minute, userKey))
 			r.Post("/me/capabilities", s.setCapability)
-			r.Get("/users/{id}/profile", s.userProfile)
 			r.Get("/marketplace/jobs", s.listJobs)
 			r.Get("/marketplace/jobs/{id}", s.getJob)
 			r.Post("/marketplace/jobs/{id}/bids", s.createBid)
@@ -229,6 +233,8 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Get("/marketplace/contracts/{id}/chapters/{number}/source", s.translationSourceChapter)
 			r.Get("/marketplace/contracts/{id}/drafts/{number}", s.getTranslationDraft)
 			r.Put("/marketplace/contracts/{id}/drafts/{number}", s.putTranslationDraft)
+			r.Get("/marketplace/contracts/{id}/drafts/{number}/versions", s.listTranslationDraftVersions)
+			r.Get("/marketplace/contracts/{id}/drafts/{number}/versions/{vid}", s.getTranslationDraftVersion)
 			r.Post("/marketplace/contracts/{id}/milestones/{milestoneId}/accept", s.acceptMilestone)
 			r.Post("/marketplace/contracts/{id}/milestones/{milestoneId}/reject", s.rejectMilestone)
 			r.Post("/marketplace/contracts/{id}/complete", s.completeContract)

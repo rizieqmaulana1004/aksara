@@ -9,6 +9,7 @@ package app
 // public URL — bytes are served only to project parties.
 
 import (
+	"bytes"
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
@@ -31,16 +32,53 @@ import (
 
 const maxAudioBytes = 50 << 20 // 50MB per chapter
 
-var audioNameRe = regexp.MustCompile(`^[a-f0-9]{32}\.(mp3|m4a|wav|ogg)$`)
+var audioNameRe = regexp.MustCompile(`^[a-f0-9]{32}\.(mp3|m4a|wav|ogg|webm)$`)
 
 // Sniffed content type -> stored extension. DetectContentType
 // reports audio/mpeg for MP3, audio/wav (or x-wav), audio/ogg;
 // M4A often sniffs as video/mp4 or application/octet-stream, so the
 // extension is cross-checked with the sniffed family instead of
 // trusting the client name alone.
-func audioExtension(contentType, filename string) (string, bool) {
+// isWebmOpus sniffs a browser MediaRecorder take: EBML magic,
+// DocType "webm" (rejects Matroska .mkv renamed to .webm), and an
+// Opus codec id in the track header. All three must appear in the
+// header region; the client filename/content-type alone never pass.
+func isWebmOpus(data []byte) bool {
+	if len(data) < 4 || !bytes.Equal(data[:4], []byte{0x1a, 0x45, 0xdf, 0xa3}) {
+		return false
+	}
+	head := data
+	if len(head) > 64<<10 {
+		head = head[:64<<10]
+	}
+	return bytes.Contains(head, []byte("webm")) &&
+		bytes.Contains(head, []byte("A_OPUS"))
+}
+
+// audioContentType maps a stored extension to the served type.
+// Explicit (not ServeContent's guess) so .webm voice takes stream
+// as audio/webm; codecs=opus, never video/webm.
+func audioContentType(name string) string {
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".mp3":
+		return "audio/mpeg"
+	case ".m4a":
+		return "audio/mp4"
+	case ".wav":
+		return "audio/wav"
+	case ".ogg":
+		return "audio/ogg"
+	case ".webm":
+		return "audio/webm; codecs=opus"
+	}
+	return "application/octet-stream"
+}
+
+func audioExtension(data []byte, contentType, filename string) (string, bool) {
 	lower := strings.ToLower(filename)
 	switch {
+	case strings.HasSuffix(lower, ".webm") && isWebmOpus(data):
+		return ".webm", true
 	case strings.HasPrefix(contentType, "audio/mpeg") && strings.HasSuffix(lower, ".mp3"):
 		return ".mp3", true
 	case (strings.HasPrefix(contentType, "audio/wav") ||
@@ -121,7 +159,22 @@ func (s *server) listAudioDeliveries(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"deliveries": deliveries})
+	// Recording-room meta (deadline, pronunciation notes, revision
+	// terms) rides along so the voice studio needs no extra call;
+	// party check above already gates it.
+	var deadlineAt *time.Time
+	var pronunciation string
+	var revisionsIncluded int
+	_ = s.pool.QueryRow(r.Context(), `
+		SELECT deadline_at, pronunciation_notes, revisions_included
+		  FROM audiobook_projects WHERE id = $1`, p.ID).
+		Scan(&deadlineAt, &pronunciation, &revisionsIncluded)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"deliveries":          deliveries,
+		"deadline_at":         deadlineAt,
+		"pronunciation_notes": pronunciation,
+		"revisions_included":  revisionsIncluded,
+	})
 }
 
 // uploadAudioDelivery: POST /audiobook/projects/{id}/deliveries
@@ -178,7 +231,7 @@ func (s *server) uploadAudioDelivery(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusRequestEntityTooLarge, "audio_too_large")
 		return
 	}
-	ext, ok := audioExtension(http.DetectContentType(data), header.Filename)
+	ext, ok := audioExtension(data, http.DetectContentType(data), header.Filename)
 	if !ok {
 		writeError(w, http.StatusBadRequest, "invalid_audio_type")
 		return
@@ -264,6 +317,7 @@ func (s *server) serveAudioDelivery(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Type", audioContentType(name))
 	http.ServeContent(w, r, name, info.ModTime(), file)
 }
 

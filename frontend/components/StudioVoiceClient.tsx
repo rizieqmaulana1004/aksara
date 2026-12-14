@@ -53,6 +53,10 @@ import {
 } from "./StudioUi";
 import { PendingLink } from "./PendingLink";
 import { VoiceDeliveries } from "./VoiceDeliveries";
+import { VoiceRecordingRoom } from "./VoiceRecordingRoom";
+import { VoiceRecorder } from "./VoiceRecorder";
+import { vt } from "@/lib/voiceText";
+import { takeFileName } from "@/lib/voiceTakes";
 import { StudioDealActions } from "./StudioDealActions";
 
 function jobTerms(t: Dict, job: AudiobookJob, lang: "id" | "en"): string {
@@ -470,6 +474,20 @@ export function StudioVoiceClient() {
       {notice && <SuccessBox message={notice} />}
       {error && <ErrorBox message={error} onRetry={() => setReloadKey((k) => k + 1)} />}
 
+      {/* Recording room: active projects where I am the voice actor */}
+      <StudioSection
+        title={vt(t, "vstudio.roomTitle")}
+        subtitle={vt(t, "vstudio.roomSubtitle")}
+      >
+        <VoiceRecordingRoom
+          projects={(projects ?? []).filter(
+            (project) =>
+              project.voiceActor.id === user.id && project.status === "active",
+          )}
+          onChanged={() => setReloadKey((k) => k + 1)}
+        />
+      </StudioSection>
+
       {/* Voice profile */}
       <StudioSection
         title={t.studioVoiceProfileTitle}
@@ -583,7 +601,7 @@ export function StudioVoiceClient() {
               {t.voiceSampleUpload}
               <input
                 type="file"
-                accept="audio/mpeg,audio/mp4,audio/wav,audio/ogg,.mp3,.m4a,.wav,.ogg"
+                accept="audio/mpeg,audio/mp4,audio/wav,audio/ogg,audio/webm,.mp3,.m4a,.wav,.ogg,.webm"
                 className="sr-only"
                 onChange={async (e) => {
                   const file = e.target.files?.[0];
@@ -593,6 +611,28 @@ export function StudioVoiceClient() {
                 }}
               />
             </label>
+            <div className="mt-4 max-w-xl">
+              <h4 className="text-sm font-extrabold text-navy dark:text-white">
+                {vt(t, "vstudio.sampleRecord")}
+              </h4>
+              <p className="mt-1 text-sm text-ink/60 dark:text-white/60">
+                {vt(t, "vstudio.sampleRecordHint")}
+              </p>
+              <div className="mt-2">
+                <VoiceRecorder
+                  onTake={async (blob, _duration, mimeType) => {
+                    const file = new File(
+                      [blob],
+                      takeFileName(0, 1, mimeType).replace("bab-0", "sampel"),
+                      { type: mimeType },
+                    );
+                    await uploadVoiceSample(file);
+                    setNotice(vt(t, "vstudio.sampleRecorded"));
+                    setReloadKey((k) => k + 1);
+                  }}
+                />
+              </div>
+            </div>
             {profile?.hasSample ? (
               <audio
                 controls

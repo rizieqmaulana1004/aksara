@@ -5,7 +5,9 @@ package app_test
 // author's public novels — without email or private drafts.
 
 import (
+	"context"
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -118,4 +120,115 @@ func TestPublicProfileAuthorNovelsPublicOnly(t *testing.T) {
 	if profile["joined_at"] == nil || profile["joined_at"] == "" {
 		t.Fatalf("joined_at missing: %v", profile)
 	}
+}
+
+// Anonymous visitors can read a public profile (discovery), and the
+// payload carries no private fields. Unknown / malformed ids 404.
+func TestPublicProfileAnonymous(t *testing.T) {
+	setup(t)
+	token, _, worker := register(t, "reader", "id")
+	res := do(t, "PUT", "/api/v1/me/worker-profile/translator", token,
+		map[string]any{"headline": "Penerjemah tes", "rate_note": "10 koin"})
+	if res.status != http.StatusOK {
+		t.Fatalf("worker profile setup: %d %s", res.status, res.raw)
+	}
+	// No token at all.
+	profile := getProfile(t, "", worker["id"].(string))
+	if profile["display_name"] == "" || profile["joined_at"] == nil {
+		t.Fatalf("anonymous profile missing public fields: %v", profile)
+	}
+	raw := do(t, "GET", "/api/v1/users/"+worker["id"].(string)+"/profile", "", nil).raw
+	for _, leaked := range []string{
+		`"email"`, `"balance"`, `"coins"`, `"password`, `"suspended`,
+		`"sample_audio_name"`, `"preferred_language"`, `"is_dev_seed"`,
+	} {
+		if strings.Contains(raw, leaked) {
+			t.Fatalf("anonymous profile leaked %s: %s", leaked, raw)
+		}
+	}
+	for _, id := range []string{
+		"00000000-0000-0000-0000-000000000000", "bukan-uuid",
+	} {
+		res := do(t, "GET", "/api/v1/users/"+id+"/profile", "", nil)
+		if res.status != http.StatusNotFound {
+			t.Fatalf("anonymous profile %s: %d %s, want 404", id, res.status, res.raw)
+		}
+	}
+}
+
+// Capability matrix: holding a worker/voice/illustrator profile is
+// enough to read Active in /me roles (Studio hub), /me/capabilities,
+// and the public profile — even with the stored capability row
+// deleted (legacy/seed data), because status derives from activity.
+func TestCapabilityMatrixProfileImpliesActive(t *testing.T) {
+	setup(t)
+	cases := []struct {
+		capability string
+		path       string
+		body       map[string]any
+	}{
+		{"translator", "/api/v1/me/worker-profile/translator",
+			map[string]any{"headline": "Penerjemah"}},
+		{"editor", "/api/v1/me/worker-profile/editor",
+			map[string]any{"headline": "Editor"}},
+		{"voice_over", "/api/v1/me/voice-profile",
+			map[string]any{"languages": []string{"id"}, "bio": "suara"}},
+		{"illustrator", "/api/v1/me/illustrator-profile",
+			map[string]any{"styles": []string{"anime"}, "bio": "gambar"}},
+	}
+	for _, tc := range cases {
+		token, _, worker := register(t, "reader", "id")
+		res := do(t, "PUT", tc.path, token, tc.body)
+		if res.status != http.StatusOK {
+			t.Fatalf("%s profile setup: %d %s", tc.capability, res.status, res.raw)
+		}
+		// Simulate a profile whose stored capability row is missing.
+		if _, err := testPool.Exec(context.Background(),
+			`DELETE FROM user_capabilities
+			  WHERE user_id = $1 AND capability = $2`,
+			worker["id"], tc.capability); err != nil {
+			t.Fatalf("%s delete capability row: %v", tc.capability, err)
+		}
+		me := do(t, "GET", "/api/v1/me", token, nil)
+		roles, _ := me.body["user"].(map[string]any)["roles"].([]any)
+		if !hasString(roles, tc.capability) {
+			t.Fatalf("%s: /me roles = %v, want %s active from profile alone",
+				tc.capability, roles, tc.capability)
+		}
+		capsRes := do(t, "GET", "/api/v1/me/capabilities", token, nil)
+		found := false
+		for _, c := range capsRes.body["capabilities"].([]any) {
+			if c.(map[string]any)["capability"] == tc.capability {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("%s: /me/capabilities = %s", tc.capability, capsRes.raw)
+		}
+		profile := getProfile(t, "", worker["id"].(string))
+		profileRoles, _ := profile["roles"].([]any)
+		if !hasString(profileRoles, tc.capability) {
+			t.Fatalf("%s: public profile roles = %v", tc.capability, profileRoles)
+		}
+	}
+	// And a fresh reader is none of them.
+	token, _, _ := register(t, "reader", "id")
+	me := do(t, "GET", "/api/v1/me", token, nil)
+	roles, _ := me.body["user"].(map[string]any)["roles"].([]any)
+	for _, capability := range []string{
+		"translator", "editor", "voice_over", "illustrator",
+	} {
+		if hasString(roles, capability) {
+			t.Fatalf("fresh reader roles = %v, must not contain %s", roles, capability)
+		}
+	}
+}
+
+func hasString(values []any, want string) bool {
+	for _, v := range values {
+		if v == want {
+			return true
+		}
+	}
+	return false
 }

@@ -149,6 +149,8 @@ type job struct {
 	RevenueSharePercent   *int      `json:"revenue_share_percent"`
 	RetainerCoinsPerMonth int       `json:"retainer_coins_per_month"`
 	ChaptersCount         int       `json:"chapters_count"`
+	DeadlineDays          *int      `json:"deadline_days"`
+	RevisionsIncluded     int       `json:"revisions_included"`
 	Description           string    `json:"description"`
 	Status                string    `json:"status"`
 	BidCount              int64     `json:"bid_count"`
@@ -161,7 +163,8 @@ SELECT j.id::text, j.writer_id::text, w.display_name,
        n.id::text, n.slug, n.title, n.language,
        j.type, j.scheme, j.source_language, j.target_language,
        j.price_per_1000_words, j.revenue_share_percent,
-       j.retainer_coins_per_month, j.chapters_count, j.description,
+       j.retainer_coins_per_month, j.chapters_count, j.deadline_days,
+       j.revisions_included, j.description,
        j.status,
        (SELECT COUNT(*) FROM job_bids b
          WHERE b.job_id = j.id AND b.status = 'pending'),
@@ -176,7 +179,8 @@ func scanJob(row pgx.Row) (job, error) {
 		&j.Novel.ID, &j.Novel.Slug, &j.Novel.Title, &j.Novel.Language,
 		&j.Type, &j.Scheme, &j.SourceLanguage, &j.TargetLanguage,
 		&j.PricePer1000Words, &j.RevenueSharePercent,
-		&j.RetainerCoinsPerMonth, &j.ChaptersCount, &j.Description,
+		&j.RetainerCoinsPerMonth, &j.ChaptersCount, &j.DeadlineDays,
+		&j.RevisionsIncluded, &j.Description,
 		&j.Status, &j.BidCount, &j.CreatedAt, &j.UpdatedAt)
 	return j, err
 }
@@ -190,6 +194,8 @@ type createJobBody struct {
 	RevenueSharePercent   *int    `json:"revenue_share_percent"`
 	RetainerCoinsPerMonth *int    `json:"retainer_coins_per_month"`
 	ChaptersCount         int     `json:"chapters_count"`
+	DeadlineDays          *int    `json:"deadline_days"`
+	RevisionsIncluded     *int    `json:"revisions_included"`
 	Description           string  `json:"description"`
 }
 
@@ -217,6 +223,10 @@ func (s *server) createJob(w http.ResponseWriter, r *http.Request) {
 	invalid := func() { writeError(w, http.StatusBadRequest, "invalid_body") }
 	if (body.Type != "translation" && body.Type != "editor") ||
 		body.ChaptersCount < 1 || body.ChaptersCount > 10000 ||
+		(body.DeadlineDays != nil &&
+			(*body.DeadlineDays < 1 || *body.DeadlineDays > 365)) ||
+		(body.RevisionsIncluded != nil &&
+			(*body.RevisionsIncluded < 0 || *body.RevisionsIncluded > 20)) ||
 		retainer < 0 || retainer > 100000 ||
 		utf8.RuneCountInString(body.Description) > 5000 {
 		invalid()
@@ -290,11 +300,13 @@ func (s *server) createJob(w http.ResponseWriter, r *http.Request) {
 		`INSERT INTO marketplace_jobs
 		   (writer_id, novel_id, type, scheme, source_language, target_language,
 		    price_per_1000_words, revenue_share_percent, retainer_coins_per_month,
-		    chapters_count, description)
-		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id::text`,
+		    chapters_count, deadline_days, revisions_included, description)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,COALESCE($12,2),$13)
+		 RETURNING id::text`,
 		authorID, novelID, body.Type, body.Scheme, novelLanguage, body.TargetLanguage,
 		body.PricePer1000Words, body.RevenueSharePercent, retainer,
-		body.ChaptersCount, body.Description).Scan(&jobID)
+		body.ChaptersCount, body.DeadlineDays, body.RevisionsIncluded,
+		body.Description).Scan(&jobID)
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -616,6 +628,9 @@ type contract struct {
 	RevenueSharePercent   *int        `json:"revenue_share_percent"`
 	RetainerCoinsPerMonth int         `json:"retainer_coins_per_month"`
 	ChaptersCount         int         `json:"chapters_count"`
+	DeadlineAt            *time.Time  `json:"deadline_at"`
+	RevisionsIncluded     int         `json:"revisions_included"`
+	RevisionsUsed         int         `json:"revisions_used"`
 	Escrow                escrowView  `json:"escrow"`
 	PlatformFeePercent    int         `json:"platform_fee_percent"`
 	Status                string      `json:"status"`
@@ -637,6 +652,9 @@ SELECT c.id::text, c.job_id::text, c.type, c.scheme,
        tn.id::text, tn.slug, tn.title, tn.language,
        c.source_language, c.target_language, c.price_per_1000_words,
        c.revenue_share_percent, c.retainer_coins_per_month, c.chapters_count,
+       c.deadline_at, c.revisions_included,
+       (SELECT COUNT(*) FROM contract_milestones m
+         WHERE m.contract_id = c.id AND m.status = 'rejected'),
        c.escrow_total, c.escrow_released, c.escrow_refunded,
        c.status, c.created_at, c.ended_at,
        c.platform_fee_percent
@@ -656,6 +674,7 @@ func scanContract(row pgx.Row) (contract, error) {
 		&tnID, &tnSlug, &tnTitle, &tnLang,
 		&c.SourceLanguage, &c.TargetLanguage, &c.PricePer1000Words,
 		&c.RevenueSharePercent, &c.RetainerCoinsPerMonth, &c.ChaptersCount,
+		&c.DeadlineAt, &c.RevisionsIncluded, &c.RevisionsUsed,
 		&c.Escrow.Total, &c.Escrow.Released, &c.Escrow.Refunded,
 		&c.Status, &c.CreatedAt, &c.EndedAt, &feePercent)
 	if err != nil {
@@ -1135,13 +1154,15 @@ func (s *server) acceptBid(w http.ResponseWriter, r *http.Request) {
 		   novel_id, translated_novel_id, source_language, target_language,
 		   price_per_1000_words, revenue_share_percent,
 		   retainer_coins_per_month, chapters_count, escrow_total, terms,
-		   platform_fee_percent)
-		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb,$16)
+		   platform_fee_percent, deadline_at, revisions_included)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb,$16,
+		         CASE WHEN $17::int IS NULL THEN NULL
+		              ELSE now() + ($17::int || ' days')::interval END, $18)
 		 RETURNING id::text`,
 		j.ID, j.Type, j.Scheme, j.Writer.ID, b.Bidder.ID, j.Novel.ID,
 		translatedNovelID, j.SourceLanguage, j.TargetLanguage, price, percent,
 		retainer, j.ChaptersCount, escrowTotal, string(terms),
-		platformFeePercent).Scan(&contractID)
+		platformFeePercent, j.DeadlineDays, j.RevisionsIncluded).Scan(&contractID)
 	if err != nil {
 		s.serverError(w, err)
 		return

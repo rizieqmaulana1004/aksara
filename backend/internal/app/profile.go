@@ -219,16 +219,23 @@ func (s *server) changeEmail(w http.ResponseWriter, r *http.Request) {
 
 // --- Public profile -------------------------------------------------------
 //
-// userProfile: GET /users/{id}/profile (auth required). One flat,
+// userProfile: GET /users/{id}/profile (PUBLIC, no login required —
+// optionalAuth only attributes a signed-in viewer). One flat,
 // public-only shape for EVERY role so the profile page renders
 // evenly: identity + roles/capabilities, marketplace rating and
 // recent reviews (contract + studio ratings unioned, matching
 // talent search), editor/translator worker profiles, the structured
 // voice and illustrator profiles, and the author's public novels.
-// Never included: email, coin balance, private drafts, locked
-// chapter content, or internal file names (the voice sample is
-// exposed only as has_sample; audio itself is served by
-// /voice-samples/{userId}).
+// Everything here is already published by its owner for discovery
+// (talent search / marketplace / catalogue show the same data), so
+// anonymous reads leak nothing new. Never included: email, coin
+// balance, private drafts, takedown novels, locked chapter content,
+// or internal file names (the voice sample is exposed only as
+// has_sample; audio itself is served by /voice-samples/{userId}).
+// A suspended account's profile 404s for everyone except the owner
+// and staff. Roles/capabilities come from the same derivation as
+// /me (derivedRoles/derivedCapabilities) so the hub, the profile
+// page, and talent surfaces can never disagree about who is active.
 
 type publicVoiceProfile struct {
 	Languages      []string `json:"languages"`
@@ -278,34 +285,43 @@ func (s *server) userProfile(w http.ResponseWriter, r *http.Request) {
 		DisplayName string
 		Role        string
 		JoinedAt    time.Time
+		SuspendedAt *time.Time
 	}
 	err := s.pool.QueryRow(r.Context(),
-		`SELECT id::text, display_name, role, created_at
+		`SELECT id::text, display_name, role, created_at, suspended_at
 		   FROM users WHERE id = $1`, id).
-		Scan(&p.ID, &p.DisplayName, &p.Role, &p.JoinedAt)
+		Scan(&p.ID, &p.DisplayName, &p.Role, &p.JoinedAt, &p.SuspendedAt)
 	if err != nil {
-		writeError(w, http.StatusNotFound, "user_not_found")
+		var pgErr *pgconn.PgError
+		// No such user, or an id that is not a UUID at all: 404.
+		// Anything else is a real server failure, not "not found".
+		if errors.Is(err, pgx.ErrNoRows) ||
+			(errors.As(err, &pgErr) && pgErr.Code == "22P02") {
+			writeError(w, http.StatusNotFound, "user_not_found")
+			return
+		}
+		s.serverError(w, err)
 		return
 	}
-	caps := []map[string]any{}
-	rows, err := s.pool.Query(r.Context(),
-		`SELECT capability, bio FROM user_capabilities
-		  WHERE user_id = $1 ORDER BY capability`, id)
+	if p.SuspendedAt != nil {
+		viewer, signedIn := userFromContext(r.Context())
+		if !signedIn || (viewer.ID != p.ID && !isAdmin(viewer)) {
+			writeError(w, http.StatusNotFound, "user_not_found")
+			return
+		}
+	}
+	derived, err := s.derivedCapabilities(r.Context(), p.ID)
 	if err != nil {
 		s.serverError(w, err)
 		return
 	}
-	for rows.Next() {
-		var capName, bio string
-		if err := rows.Scan(&capName, &bio); err != nil {
-			rows.Close()
-			s.serverError(w, err)
-			return
-		}
-		caps = append(caps, map[string]any{"capability": capName, "bio": bio})
+	caps := []map[string]any{}
+	for _, c := range derived {
+		caps = append(caps, map[string]any{"capability": c.Capability, "bio": c.Bio})
 	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
+	roles, err := s.derivedRoles(r.Context(),
+		user{ID: p.ID, Role: p.Role})
+	if err != nil {
 		s.serverError(w, err)
 		return
 	}
@@ -326,7 +342,7 @@ func (s *server) userProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reviews := []publicReview{}
-	rows, err = s.pool.Query(r.Context(),
+	rows, err := s.pool.Query(r.Context(),
 		`SELECT rater.display_name, all_ratings.stars,
 		        all_ratings.comment, all_ratings.created_at
 		   FROM (
@@ -357,10 +373,6 @@ func (s *server) userProfile(w http.ResponseWriter, r *http.Request) {
 	if err := rows.Err(); err != nil {
 		s.serverError(w, err)
 		return
-	}
-	roles := []string{p.Role}
-	for _, c := range caps {
-		roles = append(roles, c["capability"].(string))
 	}
 	workerProfiles := []workerProfile{}
 	for _, capability := range []string{"editor", "translator"} {

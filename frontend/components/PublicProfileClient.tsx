@@ -6,8 +6,9 @@
 // samples, the structured voice profile (sample player ONLY when a
 // sample really exists) and illustrator profile (portfolio grid),
 // and the author's public novels. Data: GET /users/{id}/profile
-// (auth required today — logged-out readers get a login prompt, not
-// a broken page). The hire CTA never shows on your own profile;
+// (public, no login required — the payload is public-only; the
+// hire CTA sends anonymous visitors to login first). The hire CTA
+// never shows on your own profile;
 // you get Edit profile / Studio instead. There is no follow
 // backend yet, so no follow button is faked here.
 
@@ -28,6 +29,7 @@ import {
   type PublicProfile,
 } from "@/lib/platformApi";
 import { languageName } from "./MarketplaceUi";
+import { prefixedText } from "./StudioQueueLogic";
 
 const CAPABILITY_LABEL_KEY: Record<string, keyof Dict> = {
   translator: "capTranslator",
@@ -119,7 +121,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
   const { user, loading: authLoading } = useAuth();
   const [profile, setProfile] = useState<PublicProfile | null>(null);
   const [state, setState] = useState<
-    "loading" | "ready" | "notFound" | "loginFirst" | "error"
+    "loading" | "ready" | "notFound" | "error"
   >("loading");
   const [voiceSampleFailed, setVoiceSampleFailed] = useState(false);
   const [failedPortfolio, setFailedPortfolio] = useState<Set<string>>(
@@ -128,10 +130,8 @@ export function PublicProfileClient({ userId }: { userId: string }) {
 
   useEffect(() => {
     if (authLoading) return;
-    if (!user) {
-      setState("loginFirst");
-      return;
-    }
+    // Public profile: anonymous visitors read it too; a signed-in
+    // token only matters for the self view / suspended owner case.
     let cancelled = false;
     setState("loading");
     setVoiceSampleFailed(false);
@@ -146,8 +146,6 @@ export function PublicProfileClient({ userId }: { userId: string }) {
         if (cancelled) return;
         if (err instanceof ApiError && err.status === 404) {
           setState("notFound");
-        } else if (err instanceof ApiError && err.status === 401) {
-          setState("loginFirst");
         } else {
           setState("error");
         }
@@ -179,19 +177,9 @@ export function PublicProfileClient({ userId }: { userId: string }) {
         <p className="aks-section-title">
           {state === "notFound"
             ? t.pubProfileNotFound
-            : state === "loginFirst"
-              ? t.pubProfileLoginFirst
-              : t.pubProfileLoadError}
+            : t.pubProfileLoadError}
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-3">
-          {state === "loginFirst" && (
-            <Link
-              href={`/login?next=${encodeURIComponent(`/users/${userId}`)}`}
-              className="aks-btn-primary min-h-[44px]"
-            >
-              {t.login}
-            </Link>
-          )}
           <Link href="/" className="aks-btn-secondary min-h-[44px]">
             {t.backHome}
           </Link>
@@ -274,11 +262,19 @@ export function PublicProfileClient({ userId }: { userId: string }) {
               </Link>
             </div>
           ) : (
-            hireable && (
+            hireable &&
+            (user ? (
               <Link href="/marketplace" className="aks-btn-primary min-h-[44px] shrink-0">
                 {`${t.pubProfileHire} →`}
               </Link>
-            )
+            ) : (
+              <Link
+                href={`/login?next=${encodeURIComponent("/marketplace")}`}
+                className="aks-btn-primary min-h-[44px] shrink-0"
+              >
+                {`${prefixedText(t, lang, "prof2", "hireLogin", "Masuk untuk merekrut", "Log in to hire")} →`}
+              </Link>
+            ))
           )}
         </div>
         {profile.capabilities.some((c) => c.bio.trim()) && (

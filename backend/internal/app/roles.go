@@ -22,7 +22,12 @@ func (s *server) ensureCapability(ctx context.Context, userID, capability string
 }
 
 // derivedCapabilities unions stored capabilities with activity-derived
-// ones. Bio/created_at come from the stored row when present.
+// ones. Bio/created_at come from the stored row when present. Every
+// public worker profile counts on its own — worker_profiles
+// (editor/translator), voice_profiles, illustrator_profiles — so a
+// profile that exists without its stored capability row (legacy data,
+// seeds, manual repair) still reads Active everywhere this feeds:
+// /me roles (Studio hub), /me/capabilities, and the public profile.
 func (s *server) derivedCapabilities(ctx context.Context, userID string) ([]capability, error) {
 	rows, err := s.pool.Query(ctx, `
 		WITH derived(capability) AS (
@@ -31,12 +36,16 @@ func (s *server) derivedCapabilities(ctx context.Context, userID string) ([]capa
 		    OR EXISTS (SELECT 1 FROM job_bids b
 		                JOIN marketplace_jobs j ON j.id = b.job_id
 		               WHERE b.bidder_id = $1 AND j.type = 'translation')
+		    OR EXISTS (SELECT 1 FROM worker_profiles
+		                WHERE user_id = $1 AND capability = 'translator')
 		  UNION
 		  SELECT 'editor' WHERE EXISTS (
 		    SELECT 1 FROM contracts WHERE worker_id = $1 AND type = 'editor')
 		    OR EXISTS (SELECT 1 FROM job_bids b
 		                JOIN marketplace_jobs j ON j.id = b.job_id
 		               WHERE b.bidder_id = $1 AND j.type = 'editor')
+		    OR EXISTS (SELECT 1 FROM worker_profiles
+		                WHERE user_id = $1 AND capability = 'editor')
 		  UNION
 		  SELECT 'illustrator' WHERE EXISTS (
 		    SELECT 1 FROM illustrator_profiles WHERE user_id = $1)

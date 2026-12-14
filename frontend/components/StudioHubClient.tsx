@@ -41,6 +41,9 @@ import type { ImportedChapter } from "@/lib/manuscriptImport";
 import {
   createChapter,
   fetchDocuments,
+  fetchMyAudiobookProjects,
+  fetchMyCapabilities,
+  fetchMyCoverContracts,
   fetchEarningsBreakdown,
   fetchMyNovels,
   fetchStudioChapters,
@@ -49,7 +52,18 @@ import {
   type StudioChapterMeta,
   type StudioNovel,
 } from "@/lib/studio";
+import { fetchMyContracts } from "@/lib/marketplace";
 import { CommentsInbox, type StudioInboxComment } from "./CommentsInbox";
+import { AuthorTodayQueue } from "./AuthorTodayQueue";
+import {
+  StudioQueueSummary,
+  useHub2Text,
+} from "./StudioQueue";
+import {
+  activeHubSections,
+  hubQueueCounts,
+  type HubQueues,
+} from "./StudioQueueLogic";
 import { ImportManuscriptModal } from "./ImportManuscriptModal";
 import { ErrorBox, LoginPrompt, filterSelectClass } from "./MarketplaceUi";
 import { PendingLink } from "./PendingLink";
@@ -178,6 +192,7 @@ function sectionFromUrl(): { section: HubSection; comments: boolean } {
 export function StudioHubClient() {
   const { t, lang } = useI18n();
   const s2 = useStudio2Text();
+  const h2 = useHub2Text();
   const { user, loading: authLoading, setBalance } = useAuth();
   const router = useRouter();
   const [section, setSection] = useState<HubSection>("summary");
@@ -206,6 +221,11 @@ export function StudioHubClient() {
   const [earnings, setEarnings] = useState<EarningsBreakdown | null>(null);
   const [earningsError, setEarningsError] = useState<string | null>(null);
   const [needsLogin, setNeedsLogin] = useState(false);
+  // Capability status + worker queues, fetched by the hub itself:
+  // the stored user object right after login carries no roles yet,
+  // so trusting it alone marked active profiles "Belum aktif".
+  const [capabilities, setCapabilities] = useState<string[]>([]);
+  const [queues, setQueues] = useState<HubQueues | null | "error">(null);
   const [reloadKey, setReloadKey] = useState(0);
   const navButtonRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
@@ -329,6 +349,41 @@ export function StudioHubClient() {
   useEffect(() => {
     if (userId) void loadDashboard();
   }, [userId, loadDashboard]);
+
+  useEffect(() => {
+    if (!userId) return;
+    let cancelled = false;
+    setQueues(null);
+    fetchMyCapabilities()
+      .then((caps) => {
+        if (!cancelled) setCapabilities(caps.map((c) => c.capability));
+      })
+      .catch(() => {
+        // Roles from /me still apply; never blank the hub for this.
+      });
+    Promise.all([
+      fetchMyContracts(),
+      fetchMyCoverContracts(),
+      fetchMyAudiobookProjects(),
+    ])
+      .then(([contracts, coverContracts, audiobookProjects]) => {
+        if (cancelled) return;
+        setQueues(
+          hubQueueCounts({
+            userId,
+            contracts,
+            coverContracts,
+            audiobookProjects,
+          }),
+        );
+      })
+      .catch(() => {
+        if (!cancelled) setQueues("error");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, reloadKey]);
 
   const continueTarget = useMemo(() => {
     if (!novels || novels.length === 0) return null;
@@ -574,16 +629,22 @@ export function StudioHubClient() {
     (sum, novel) => sum + novel.publishedChapters,
     0,
   );
-  // Activity-derived roles from /me; writer also counts once a
-  // novel exists even if the roles list has not refreshed yet.
+  // Activity-derived roles from /me UNION capabilities fetched
+  // above (same server derivation); writer also counts once a
+  // novel exists even if neither list has refreshed yet.
   const roles = user.roles ?? [user.role];
+  const activeSections = activeHubSections({
+    roles,
+    capabilities,
+    hasNovels,
+  });
   const hubRoles: HubRole[] = [
     {
       section: "writer",
       title: t.studioRoleWriter,
       description: t.studioRoleWriterDesc,
       activateHint: t.hubActivateWriter,
-      active: roles.includes("author") || hasNovels,
+      active: activeSections.writer,
       studioHref: "/studio/novels",
       openLabel: t.studioOpenWriter,
     },
@@ -592,7 +653,7 @@ export function StudioHubClient() {
       title: t.mpTypeEditor,
       description: t.studioRoleEditorDesc,
       activateHint: t.hubActivateEditor,
-      active: roles.includes("editor"),
+      active: activeSections.editor,
       studioHref: "/studio/editor",
       openLabel: t.studioOpenEditor,
     },
@@ -601,7 +662,7 @@ export function StudioHubClient() {
       title: t.mpTranslator,
       description: t.studioRoleTranslatorDesc,
       activateHint: t.hubActivateTranslator,
-      active: roles.includes("translator"),
+      active: activeSections.translator,
       studioHref: "/studio/translator",
       openLabel: t.studioOpenTranslator,
     },
@@ -610,7 +671,7 @@ export function StudioHubClient() {
       title: t.studioRoleIllustrator,
       description: t.studioRoleIllustratorDesc,
       activateHint: t.hubActivateIllustrator,
-      active: roles.includes("illustrator"),
+      active: activeSections.illustrator,
       studioHref: "/studio/illustrator",
       openLabel: t.studioOpenIllustrator,
     },
@@ -619,7 +680,7 @@ export function StudioHubClient() {
       title: t.studioRoleVoice,
       description: t.studioRoleVoiceDesc,
       activateHint: t.hubActivateVoice,
-      active: roles.includes("voice_over"),
+      active: activeSections.voice,
       studioHref: "/studio/voice",
       openLabel: t.studioOpenVoice,
     },
@@ -694,6 +755,11 @@ export function StudioHubClient() {
           {t.hubCreatorPathBody}
         </p>
       )}
+      {activeSections.writer && (
+        <div className="mt-6">
+          <AuthorTodayQueue userId={user.id} />
+        </div>
+      )}
 
       {continueTarget && (
         <p className="mt-4">
@@ -717,18 +783,63 @@ export function StudioHubClient() {
                 {role.title}
               </h3>
               <div className="mt-1">{roleStatusLine(role)}</div>
+              {role.active &&
+                role.section !== "writer" &&
+                queues !== null &&
+                queues !== "error" &&
+                queues[role.section].open > 0 && (
+                  <p className="mt-1 text-sm font-bold text-ice-deep dark:text-ice-bright">
+                    {h2(
+                      "queueSummary",
+                      "{count} kontrak berjalan",
+                      "{count} contracts in progress",
+                      {
+                        count: formatCount(
+                          queues[role.section].open,
+                          lang,
+                        ),
+                      },
+                    )}
+                    {queues[role.section].disputed > 0 &&
+                      ` · ${h2(
+                        "queueDisputed",
+                        "{count} dalam sengketa",
+                        "{count} disputed",
+                        {
+                          count: formatCount(
+                            queues[role.section].disputed,
+                            lang,
+                          ),
+                        },
+                      )}`}
+                  </p>
+                )}
             </div>
-            <button
-              type="button"
-              onClick={() => selectSection(role.section)}
-              className={
-                role.active ? secondaryButtonClass : primaryButtonClass
-              }
-            >
-              {role.section === "writer" && !role.active
-                ? t.studioBecomeAuthor
-                : role.openLabel}
-            </button>
+            {role.active ? (
+              <PendingLink
+                href={role.studioHref}
+                className={secondaryButtonClass}
+              >
+                {h2("openStudio", "Buka {studio}", "Open {studio}", {
+                  studio: role.openLabel,
+                })}
+              </PendingLink>
+            ) : (
+              <button
+                type="button"
+                onClick={() => selectSection(role.section)}
+                className={primaryButtonClass}
+              >
+                {role.section === "writer"
+                  ? t.studioBecomeAuthor
+                  : h2(
+                      "startRole",
+                      "Mulai sebagai {role}",
+                      "Start as {role}",
+                      { role: role.title },
+                    )}
+              </button>
+            )}
           </li>
         ))}
       </ul>
@@ -1121,6 +1232,17 @@ export function StudioHubClient() {
           {t.hubEarningsLink}
         </button>
       </div>
+      {role.active && role.section !== "writer" && (
+        <StudioQueueSummary
+          queue={
+            queues === null || queues === "error"
+              ? queues
+              : queues[role.section]
+          }
+          studioHref={role.studioHref}
+          openLabel={role.openLabel}
+        />
+      )}
       {(role.section === "editor" || role.section === "translator") && (
         <>
           <ManuscriptCheck />

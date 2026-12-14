@@ -16,14 +16,22 @@
 import { PendingLink } from "./PendingLink";
 import { SkeletonLines } from "@/components/LogoLoader";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { ApiError, fetchChapterContent, fetchNotifications } from "@/lib/api";
 import {
-  ApiError,
-  fetchChapterContent,
-  fetchEditorDashboard,
-  type EditorDashboard,
-  type EditorDashboardBook,
-  type EditorDashboardChapter,
-} from "@/lib/api";
+  buildQueue,
+  fetchEditorQueue,
+  type EditorQueueData,
+  type QueueBook,
+  type QueueChapter,
+} from "@/lib/editorQueue";
+import { fetchTermbase, type TermbaseEntry } from "@/lib/marketplace";
+import { EditorQueue } from "./EditorQueue";
+import { EditorWorkspace } from "./EditorWorkspace";
+import { TranslatorWorkbench } from "./TranslatorWorkbench";
+
+type EditorDashboard = EditorQueueData;
+type EditorDashboardBook = QueueBook;
+type EditorDashboardChapter = QueueChapter;
 import { useAuth } from "@/lib/auth";
 import { formatCount, useI18n } from "@/lib/i18n";
 import {
@@ -158,6 +166,32 @@ export function EditorStudioClient({
   } | null>(null);
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [section, setSection] = useState<
+    "queue" | "workspace" | "tools" | "earnings"
+  >("queue");
+  const [workChapter, setWorkChapter] = useState<{
+    book: EditorDashboardBook;
+    chapter: EditorDashboardChapter;
+    body: string;
+  } | null>(null);
+  const [bookTerms, setBookTerms] = useState<TermbaseEntry[]>([]);
+  const [studioNotifications, setStudioNotifications] = useState<
+    { id: string; kind: string; href: string; read: boolean; createdAt: string }[]
+  >([]);
+
+  useEffect(() => {
+    fetchNotifications()
+      .then(({ notifications }) =>
+        setStudioNotifications(
+          notifications
+            .filter((n) =>
+              ["contracts", "suggestions", "marketplace"].includes(n.category),
+            )
+            .slice(0, 8),
+        ),
+      )
+      .catch(() => setStudioNotifications([]));
+  }, []);
 
   // Forecast inputs (assumptions, labelled as such).
   const [forecastUnlocks, setForecastUnlocks] = useState(500);
@@ -217,7 +251,7 @@ export function EditorStudioClient({
       )
       .catch(() => setRoleEarnings(null));
     try {
-      const data = await fetchEditorDashboard();
+      const data = await fetchEditorQueue();
       setDashboard(data);
     } catch (err) {
       // No contracts / role yet can surface as 404 from the API.
@@ -329,7 +363,11 @@ export function EditorStudioClient({
     setGuideSource("new");
     setChecklistChapterId(null);
     setChecklist(null);
+    setBookTerms([]);
     if (!book || !user) return;
+    void fetchTermbase(book.sourceNovel?.slug ?? book.novel.slug)
+      .then(setBookTerms)
+      .catch(() => setBookTerms([]));
     let cancelled = false;
     const slug = book.novel.slug;
     void (async () => {
@@ -455,6 +493,30 @@ export function EditorStudioClient({
       return;
     }
     setOpenChapter({ book: target, chapter, body });
+  };
+
+  const openWorkspace = async (
+    target: EditorDashboardBook,
+    chapter: EditorDashboardChapter,
+  ) => {
+    setSelectedContract(target.contractId);
+    setSection("workspace");
+    if (target.role === "translator") return; // workbench loads itself
+    setOpeningId(chapter.id);
+    const body =
+      bodies.find((b) => b.id === chapter.id)?.body ??
+      (await fetchBodyFor(target, chapter));
+    setOpeningId(null);
+    if (body === null) {
+      setNotice(
+        L(
+          "Teks bab tidak bisa dimuat untuk peranmu — minta penulis membuka akses kontrak.",
+          "Chapter text is not loadable for your role — ask the writer to open contract access.",
+        ),
+      );
+      return;
+    }
+    setWorkChapter({ book: target, chapter, body });
   };
 
   const saveGuide = async () => {
@@ -729,8 +791,58 @@ export function EditorStudioClient({
       {!dashboard && !error && <LoadingCards />}
 
       {dashboard && stats && (
-        <>
+        <div className="mt-6 grid gap-6 lg:grid-cols-[220px_minmax(0,1fr)]">
+          <aside className="lg:sticky lg:top-20 lg:self-start">
+            <nav
+              aria-label={t["estudio.navLabel"]}
+              className="flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible"
+            >
+              {(
+                [
+                  ["queue", t["estudio.navQueue"]],
+                  ["workspace", t["estudio.navWorkspace"]],
+                  ["tools", t["estudio.navTools"]],
+                  ["earnings", t["estudio.navEarnings"]],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={section === key}
+                  onClick={() => setSection(key)}
+                  className={`min-h-[44px] shrink-0 rounded-xl px-4 text-left text-sm font-bold transition lg:w-full ${
+                    section === key
+                      ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+                      : "text-ink/70 hover:bg-ice-soft/60 dark:text-white/70 dark:hover:bg-white/5"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </nav>
+            <dl className="mt-4 hidden space-y-2 border-t border-ice-deep/10 pt-4 text-sm dark:border-white/10 lg:block">
+              <div>
+                <dt className="font-semibold text-ink/55 dark:text-white/55">
+                  {t["estudio.navEarnings"]}
+                </dt>
+                <dd className="font-display text-xl font-extrabold text-navy dark:text-white">
+                  {formatCount(roleEarnings ?? dashboard.earnings.totalEarned, lang)}{" "}
+                  {t.coins}
+                </dd>
+              </div>
+              <div>
+                <dt className="font-semibold text-ink/55 dark:text-white/55">
+                  {t["estudio.pendingSuggestions"]}
+                </dt>
+                <dd className="font-display text-xl font-extrabold text-navy dark:text-white">
+                  {formatCount(stats.pending, lang)}
+                </dd>
+              </div>
+            </dl>
+          </aside>
+          <div className="min-w-0">
           {/* Stats + earnings */}
+          <div className={section === "earnings" ? "" : "hidden"}>
           <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {[
               [L("Saran pending", "Pending suggestions"), formatCount(stats.pending, lang)],
@@ -764,6 +876,42 @@ export function EditorStudioClient({
             </div>
           )}
 
+          </div>
+          <div className={section === "queue" ? "" : "hidden"}>
+            {studioNotifications.length > 0 && (
+              <StudioSection title={t["estudio.notificationsTitle"]}>
+                <ul className="divide-y divide-ice-deep/10 dark:divide-white/10">
+                  {studioNotifications.map((n) => (
+                    <li key={n.id} className="py-2 text-sm">
+                      <PendingLink
+                        href={n.href || "/contracts"}
+                        className={`font-semibold underline-offset-4 hover:underline ${
+                          n.read
+                            ? "text-ink/60 dark:text-white/60"
+                            : "text-ice-deep dark:text-ice-bright"
+                        }`}
+                      >
+                        {n.kind} · {formatDate(n.createdAt, lang)}
+                      </PendingLink>
+                    </li>
+                  ))}
+                </ul>
+              </StudioSection>
+            )}
+            <StudioSection
+              title={t["estudio.queueTitle"]}
+              subtitle={t["estudio.queueSubtitle"]}
+            >
+              <EditorQueue
+                items={buildQueue(books, deadlines, new Date())}
+                openingId={openingId}
+                onOpen={(b, c) => void openWorkspace(b, c)}
+                onSelectBook={(contractId) => {
+                  setSelectedContract(contractId);
+                  setSection("workspace");
+                }}
+              />
+            </StudioSection>
           {/* Contract books */}
           <StudioSection
             title={L("Buku Kontrak", "Contract Books")}
@@ -850,6 +998,10 @@ export function EditorStudioClient({
                         {" · "}{L("sejak", "since")} {formatDate(b.terms.startedAt, lang)}
                         {b.terms.endedAt ? ` – ${formatDate(b.terms.endedAt, lang)}` : ""}
                         {" · "}{t.editorReviewLabel} {progress.percent}%
+                        {b.deadlineAt
+                          ? ` · ${t["estudio.deadline"]} ${formatDate(b.deadlineAt, lang)}`
+                          : ""}
+                        {` · ${t["estudio.revisions"]} ${b.revisionsUsed}/${b.revisionsIncluded}`}
                       </span>
                     </button>
                   );
@@ -885,9 +1037,11 @@ export function EditorStudioClient({
             </StudioSection>
           )}
 
+          </div>
           {book && (
             <>
               {/* Chapters + deadline queue */}
+              <div className={section === "workspace" ? "" : "hidden"}>
               <StudioSection
                 title={`${L("Bab & Antrian Deadline", "Chapters & Deadline Queue")} — ${book.novel.title}`}
                 subtitle={L(
@@ -945,6 +1099,14 @@ export function EditorStudioClient({
                         <button type="button" onClick={() => openChecklist(c.id)} className={secondaryButtonClass}>
                           Checklist
                         </button>
+                        <button
+                          type="button"
+                          disabled={openingId === c.id}
+                          onClick={() => void openWorkspace(book, c)}
+                          className={secondaryButtonClass}
+                        >
+                          {t["estudio.wsTitle"]}
+                        </button>
                         <button type="button" disabled={openingId === c.id} onClick={() => void openSuggestionMode(book, c)} className={primaryButtonClass}>
                           <span aria-hidden="true" className="mr-1.5 rounded-[3px] bg-[#fde047]/90 px-1 text-xs font-extrabold text-navy-deeper">Aa</span>
                           {L("Mode Saran", "Suggestions")}
@@ -966,10 +1128,57 @@ export function EditorStudioClient({
                 )}
               </StudioSection>
 
+              {book.role === "translator" ? (
+                <TranslatorWorkbench
+                  contractId={book.contractId}
+                  novelSlug={book.sourceNovel?.slug ?? book.novel.slug}
+                  chaptersCount={book.terms.chaptersCount}
+                  milestones={book.milestones}
+                  deadlineAt={book.deadlineAt}
+                  revisionsIncluded={book.revisionsIncluded}
+                  revisionsUsed={book.revisionsUsed}
+                  onDelivered={() => void load()}
+                />
+              ) : workChapter && workChapter.book.contractId === book.contractId ? (
+                <StudioSection
+                  title={`${t["estudio.wsTitle"]} — ${workChapter.chapter.number}. ${workChapter.chapter.title}`}
+                >
+                  <EditorWorkspace
+                    book={workChapter.book}
+                    chapter={workChapter.chapter}
+                    body={workChapter.body}
+                    terms={bookTerms}
+                    onSubmitted={() => void load()}
+                    onOpenSuggestionMode={() =>
+                      void openSuggestionMode(workChapter.book, workChapter.chapter)
+                    }
+                  />
+                </StudioSection>
+              ) : (
+                <StudioSection title={t["estudio.wsTitle"]}>
+                  <EmptyState
+                    title={t["estudio.wsEmptyTitle"]}
+                    hint={t["estudio.wsEmptyHint"]}
+                    action={
+                      <button
+                        type="button"
+                        className={primaryButtonClass}
+                        onClick={() => setSection("queue")}
+                      >
+                        {t["estudio.navQueue"]}
+                      </button>
+                    }
+                  />
+                </StudioSection>
+              )}
+              </div>
               {/* Server manuscript checker + termbase for the contracted book */}
+              <div className={section === "tools" ? "" : "hidden"}>
               <ManuscriptCheck novelSlug={book.novel.slug} novelTitle={book.novel.title} />
               <TermbaseManager novelSlug={book.novel.slug} novelTitle={book.novel.title} />
+              </div>
 
+              <div className={section === "earnings" ? "" : "hidden"}>
               {/* Earnings forecast */}
               <StudioSection
                 title={L("Proyeksi Penghasilan", "Earnings Forecast")}
@@ -1022,6 +1231,8 @@ export function EditorStudioClient({
                 )}
               </StudioSection>
 
+              </div>
+              <div className={section === "workspace" ? "" : "hidden"}>
               {/* Review checklist */}
               {checklist && checklistChapterId && (
                 <StudioSection
@@ -1077,6 +1288,8 @@ export function EditorStudioClient({
                 </StudioSection>
               )}
 
+              </div>
+              <div className={section === "tools" ? "" : "hidden"}>
               {/* Checkers */}
               <StudioSection
                 title={L("Pemeriksa Naskah", "Manuscript Checkers")}
@@ -1388,9 +1601,11 @@ export function EditorStudioClient({
                   )}
                 </StudioSection>
               </div>
+              </div>
             </>
           )}
 
+          <div className={section === "earnings" ? "" : "hidden"}>
           {/* Portfolio / sample edit (local cache, server-synced) */}
           <StudioSection
             title={
@@ -1478,13 +1693,20 @@ export function EditorStudioClient({
               </div>
             )}
           </StudioSection>
-        </>
+          </div>
+          </div>
+        </div>
       )}
 
       {/* Worker profile + tools stay reachable with no contracts
           (and even if the dashboard failed to load): setting the
           profile up is how a new editor/translator gets found. */}
-      <div id="worker-profile" className="mt-10 scroll-mt-20">
+      <div
+        id="worker-profile"
+        className={`mt-10 scroll-mt-20 ${
+          section === "earnings" || books.length === 0 ? "" : "hidden"
+        }`}
+      >
         <WorkerProfileForm
           capability={roleFilter === "translator" ? "translator" : "editor"}
         />

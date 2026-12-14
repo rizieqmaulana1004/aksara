@@ -42,7 +42,7 @@ func (s *server) uploadVoiceSample(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_upload")
 		return
 	}
-	ext, ok := audioExtension(http.DetectContentType(data), header.Filename)
+	ext, ok := audioExtension(data, http.DetectContentType(data), header.Filename)
 	if !ok {
 		writeError(w, http.StatusBadRequest, "invalid_audio_type")
 		return
@@ -103,6 +103,7 @@ func (s *server) serveVoiceSample(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "public, max-age=3600")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Type", audioContentType(name))
 	http.ServeContent(w, r, name, info.ModTime(), file)
 }
 

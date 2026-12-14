@@ -1021,18 +1021,26 @@ type dashboardTerms struct {
 }
 
 type dashboardBook struct {
-	ContractID         string             `json:"contract_id"`
-	Role               string             `json:"role"` // editor | translator
-	ContractType       string             `json:"contract_type"`
-	Status             string             `json:"status"`
-	Novel              novelRef           `json:"novel"`
-	SourceNovel        *novelRef          `json:"source_novel,omitempty"`
-	Writer             partyRef           `json:"writer"`
-	Terms              dashboardTerms     `json:"terms"`
-	Chapters           []dashboardChapter `json:"chapters"`
-	PendingSuggestions int64              `json:"pending_suggestions"`
-	Stats              dashboardStats     `json:"stats"`
-	EarningsCoins      int64              `json:"earnings_coins"`
+	ContractID   string             `json:"contract_id"`
+	Role         string             `json:"role"` // editor | translator
+	ContractType string             `json:"contract_type"`
+	Status       string             `json:"status"`
+	Novel        novelRef           `json:"novel"`
+	SourceNovel  *novelRef          `json:"source_novel,omitempty"`
+	Writer       partyRef           `json:"writer"`
+	Terms        dashboardTerms     `json:"terms"`
+	Chapters     []dashboardChapter `json:"chapters"`
+	// Queue terms (000041): contract deadline + revision allowance,
+	// and the milestone rows (status + structured reject reason) so
+	// the studio queue needs no per-contract fetch. RevisionsUsed
+	// counts milestones currently in 'rejected' state.
+	DeadlineAt         *time.Time     `json:"deadline_at"`
+	RevisionsIncluded  int            `json:"revisions_included"`
+	RevisionsUsed      int            `json:"revisions_used"`
+	Milestones         []milestone    `json:"milestones"`
+	PendingSuggestions int64          `json:"pending_suggestions"`
+	Stats              dashboardStats `json:"stats"`
+	EarningsCoins      int64          `json:"earnings_coins"`
 }
 
 func scanDashboardStats(row pgx.Row) (dashboardStats, error) {
@@ -1088,7 +1096,7 @@ func (s *server) editorDashboard(w http.ResponseWriter, r *http.Request) {
 		        c.retainer_coins_per_month, c.chapters_count,
 		        c.source_language, c.target_language,
 		        c.escrow_total, c.escrow_released, c.escrow_refunded,
-		        c.started_at, c.ended_at
+		        c.started_at, c.ended_at, c.deadline_at, c.revisions_included
 		   FROM contracts c
 		   JOIN users w ON w.id = c.writer_id
 		   JOIN novels n ON n.id = c.novel_id
@@ -1114,7 +1122,8 @@ func (s *server) editorDashboard(w http.ResponseWriter, r *http.Request) {
 			&b.Terms.ChaptersCount, &b.Terms.SourceLanguage,
 			&b.Terms.TargetLanguage, &b.Terms.Escrow.Total,
 			&b.Terms.Escrow.Released, &b.Terms.Escrow.Refunded,
-			&b.Terms.StartedAt, &b.Terms.EndedAt); err != nil {
+			&b.Terms.StartedAt, &b.Terms.EndedAt,
+			&b.DeadlineAt, &b.RevisionsIncluded); err != nil {
 			rows.Close()
 			s.serverError(w, err)
 			return
@@ -1177,6 +1186,36 @@ func (s *server) editorDashboard(w http.ResponseWriter, r *http.Request) {
 		}
 		chapterRows.Close()
 		if err := chapterRows.Err(); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		b.Milestones = []milestone{}
+		milestoneRows, err := s.pool.Query(ctx,
+			`SELECT id::text, chapter_number, word_count, amount_coins, status,
+			        delivered_at, accepted_at, reject_reason, reject_category,
+			        rejected_at
+			   FROM contract_milestones WHERE contract_id = $1
+			  ORDER BY chapter_number ASC`, b.ContractID)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		for milestoneRows.Next() {
+			var m milestone
+			if err := milestoneRows.Scan(&m.ID, &m.ChapterNumber, &m.WordCount,
+				&m.AmountCoins, &m.Status, &m.DeliveredAt, &m.AcceptedAt,
+				&m.RejectReason, &m.RejectCategory, &m.RejectedAt); err != nil {
+				milestoneRows.Close()
+				s.serverError(w, err)
+				return
+			}
+			if m.Status == "rejected" {
+				b.RevisionsUsed++
+			}
+			b.Milestones = append(b.Milestones, m)
+		}
+		milestoneRows.Close()
+		if err := milestoneRows.Err(); err != nil {
 			s.serverError(w, err)
 			return
 		}

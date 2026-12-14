@@ -1,9 +1,9 @@
 import { PublicProfileClient } from "@/components/PublicProfileClient";
 
-// Public profile route. TalentSearch cards link here (wired by the
-// coordinator); novel detail author names already do. The profile
-// API requires auth today, so the client shows a login prompt to
-// logged-out visitors instead of a broken page.
+// Public profile route. TalentSearch cards and novel detail author
+// names link here. The profile API is public (public-only payload),
+// so logged-out visitors read the profile; only the hire CTA asks
+// them to log in.
 export default async function UserProfilePage({
   params,
 }: {

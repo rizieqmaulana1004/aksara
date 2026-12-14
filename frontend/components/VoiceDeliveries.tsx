@@ -12,7 +12,6 @@ import {
   fetchAudiobookManuscript,
   savePronunciationNotes,
   reviewAudioDelivery,
-  uploadAudioDelivery,
   type AudioDelivery,
   type AudiobookProject,
 } from "@/lib/studio";
@@ -20,7 +19,6 @@ import { inputClass, labelClass, primaryButtonClass } from "./MarketplaceUi";
 
 export function VoiceDeliveries({
   project,
-  isVoiceActor,
   isWriter,
   onChanged,
 }: {
@@ -32,7 +30,6 @@ export function VoiceDeliveries({
   const { t, lang } = useI18n();
   const [deliveries, setDeliveries] = useState<AudioDelivery[]>([]);
   const [chapterNumber, setChapterNumber] = useState("");
-  const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [audioUrls, setAudioUrls] = useState<Record<string, string>>({});
@@ -81,34 +78,6 @@ export function VoiceDeliveries({
       ...prev,
       [delivery.id]: URL.createObjectURL(blob),
     }));
-  }
-
-  async function onUpload() {
-    const number = Number(chapterNumber);
-    if (!file || !Number.isInteger(number) || number < 1) return;
-    setBusy("upload");
-    setError(null);
-    try {
-      const duration = await new Promise<number>((resolve) => {
-        const audio = document.createElement("audio");
-        audio.preload = "metadata";
-        audio.onloadedmetadata = () => {
-          URL.revokeObjectURL(audio.src);
-          resolve(Number.isFinite(audio.duration) ? audio.duration : 0);
-        };
-        audio.onerror = () => resolve(0);
-        audio.src = URL.createObjectURL(file);
-      });
-      await uploadAudioDelivery(project.id, number, file, duration);
-      setFile(null);
-      setChapterNumber("");
-      await load();
-      onChanged();
-    } catch {
-      setError(t.ctErrDeliver);
-    } finally {
-      setBusy(null);
-    }
   }
 
   async function onReview(
@@ -244,6 +213,7 @@ export function VoiceDeliveries({
         </ul>
       )}
 
+      {isWriter && (
       <div className="mt-4 border-t border-ice-deep/10 pt-4 dark:border-white/10">
         <div className="mb-3 flex flex-wrap items-end gap-3">
           <div>
@@ -316,47 +286,6 @@ export function VoiceDeliveries({
         )}
       </div>
 
-      {isVoiceActor && project.status === "active" && (
-        <div className="mt-4 space-y-3">
-          <div className="grid gap-3 sm:grid-cols-[8rem_1fr]">
-            <div>
-              <label htmlFor={`voice-ch-${project.id}`} className={labelClass}>
-                {t.ctChapterNumber}
-              </label>
-              <input
-                id={`voice-ch-${project.id}`}
-                type="number"
-                min={1}
-                max={project.chaptersCount}
-                step={1}
-                inputMode="numeric"
-                value={chapterNumber}
-                onChange={(e) => setChapterNumber(e.target.value)}
-                className={inputClass}
-              />
-            </div>
-            <div>
-              <label htmlFor={`voice-file-${project.id}`} className={labelClass}>
-                {t.voiceAudioFile}
-              </label>
-              <input
-                id={`voice-file-${project.id}`}
-                type="file"
-                accept="audio/mpeg,audio/mp4,audio/wav,audio/ogg,.mp3,.m4a,.wav,.ogg"
-                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-                className={`${inputClass} file:mr-3 file:rounded-full file:border-0 file:bg-ice-soft file:px-3 file:py-1 file:font-bold file:text-ice-deep`}
-              />
-            </div>
-          </div>
-          <button
-            type="button"
-            disabled={busy !== null || !file || !chapterNumber}
-            onClick={() => void onUpload()}
-            className={primaryButtonClass}
-          >
-            {busy === "upload" ? t.studioSaving : t.voiceUploadAudio}
-          </button>
-        </div>
       )}
     </div>
   );

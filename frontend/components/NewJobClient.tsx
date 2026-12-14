@@ -41,6 +41,8 @@ export function NewJobClient() {
   const [retainer, setRetainer] = useState("");
   const [chaptersCount, setChaptersCount] = useState("");
   const [description, setDescription] = useState("");
+  const [deadlineDays, setDeadlineDays] = useState("");
+  const [revisionsIncluded, setRevisionsIncluded] = useState("2");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [myNovels, setMyNovels] = useState<StudioNovel[] | null>(null);
@@ -116,6 +118,20 @@ export function NewJobClient() {
       description,
     };
     if (type === "translation") input.targetLanguage = targetLanguage;
+    if (deadlineDays.trim() !== "") {
+      const value = Number(deadlineDays);
+      if (!Number.isInteger(value) || value < 1 || value > 365) {
+        return setError(lang === "id" ? "Tenggat harus 1–365 hari." : "Deadline must be 1–365 days.");
+      }
+      input.deadlineDays = value;
+    }
+    if (revisionsIncluded.trim() !== "") {
+      const value = Number(revisionsIncluded);
+      if (!Number.isInteger(value) || value < 0 || value > 20) {
+        return setError(lang === "id" ? "Revisi termasuk harus 0–20." : "Included revisions must be 0–20.");
+      }
+      input.revisionsIncluded = value;
+    }
 
     if (scheme === "direct") {
       const value = Number(price);
@@ -374,6 +390,17 @@ export function NewJobClient() {
             required
           />
         </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label htmlFor="deadline-days" className={labelClass}>{t.jobDeadlineDays}</label>
+            <input id="deadline-days" type="number" min={1} max={365} step={1} inputMode="numeric" value={deadlineDays} onChange={(e) => setDeadlineDays(e.target.value)} className={inputClass} />
+          </div>
+          <div>
+            <label htmlFor="revisions-included" className={labelClass}>{t.jobRevisionsIncluded}</label>
+            <input id="revisions-included" type="number" min={0} max={20} step={1} inputMode="numeric" value={revisionsIncluded} onChange={(e) => setRevisionsIncluded(e.target.value)} className={inputClass} />
+          </div>
+        </div>
+
 
         <div>
           <label htmlFor="description" className={labelClass}>

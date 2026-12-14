@@ -243,6 +243,7 @@ func (s *server) serveNovelAudiobookChapter(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Type", audioContentType(row.audioName))
 	// ServeContent handles Range / If-Modified-Since; content type
 	// is derived from the stored extension, never client input.
 	http.ServeContent(w, r, row.audioName, info.ModTime(), file)

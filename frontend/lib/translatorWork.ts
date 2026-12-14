@@ -1,0 +1,181 @@
+// Translator work helpers: chapter queue from contract milestones,
+// per-chapter progress, and target-draft QA (termbase, numbers,
+// untranslated paragraphs, length ratio). Pure logic — the workbench
+// component owns fetching/autosave/deliver.
+
+// authFetch is imported lazily inside fetch helpers so the pure
+// logic stays unit-testable under plain node --test.
+async function authFetch<T>(path: string): Promise<T> {
+  const api = await import("./api");
+  return api.authFetch<T>(path);
+}
+import { countWords, splitParagraphs, type QueueMilestone } from "./editorQueue.ts";
+
+export { countWords };
+
+export type TranslatorChapterState =
+  | "not-started"
+  | "delivered"
+  | "accepted"
+  | "revision";
+
+export interface TranslatorChapterRow {
+  number: number;
+  state: TranslatorChapterState;
+  milestone: QueueMilestone | null;
+}
+
+export function translatorChapterQueue(
+  chaptersCount: number,
+  milestones: QueueMilestone[],
+): TranslatorChapterRow[] {
+  const byNumber = new Map(milestones.map((m) => [m.chapterNumber, m]));
+  const total = Math.max(
+    chaptersCount,
+    ...milestones.map((m) => m.chapterNumber),
+    0,
+  );
+  const rows: TranslatorChapterRow[] = [];
+  for (let number = 1; number <= total; number++) {
+    const milestone = byNumber.get(number) ?? null;
+    rows.push({
+      number,
+      milestone,
+      state:
+        milestone?.status === "rejected"
+          ? "revision"
+          : milestone?.status === "delivered"
+            ? "delivered"
+            : milestone?.status === "accepted"
+              ? "accepted"
+              : "not-started",
+    });
+  }
+  return rows;
+}
+
+export function translatorProgress(
+  chaptersCount: number,
+  milestones: QueueMilestone[],
+): { accepted: number; delivered: number; revision: number; total: number; percent: number } {
+  const rows = translatorChapterQueue(chaptersCount, milestones);
+  const accepted = rows.filter((r) => r.state === "accepted").length;
+  return {
+    accepted,
+    delivered: rows.filter((r) => r.state === "delivered").length,
+    revision: rows.filter((r) => r.state === "revision").length,
+    total: rows.length,
+    percent: rows.length > 0 ? Math.round((accepted / rows.length) * 100) : 0,
+  };
+}
+
+export interface TranslationQa {
+  missingTerms: { sourceTerm: string; targetTerm: string }[];
+  /** Numbers present in source but missing (or extra) in target. */
+  missingNumbers: string[];
+  extraNumbers: string[];
+  /** Paragraph indexes whose target text equals the source text. */
+  untranslatedParagraphs: number[];
+  sourceWords: number;
+  targetWords: number;
+  /** target/source word ratio; null when source is empty. */
+  ratio: number | null;
+  ratioWarning: boolean;
+}
+
+function numbersIn(text: string): string[] {
+  return text.match(/\d+(?:[.,]\d+)?/g) ?? [];
+}
+
+function multisetDiff(a: string[], b: string[]): string[] {
+  const counts = new Map<string, number>();
+  for (const value of b) counts.set(value, (counts.get(value) ?? 0) + 1);
+  const out: string[] = [];
+  for (const value of a) {
+    const left = counts.get(value) ?? 0;
+    if (left > 0) counts.set(value, left - 1);
+    else out.push(value);
+  }
+  return out;
+}
+
+export function qaTranslation(
+  sourceBody: string,
+  targetBody: string,
+  terms: { sourceTerm: string; targetTerm: string }[],
+): TranslationQa {
+  const sourceLower = sourceBody.toLowerCase();
+  const targetLower = targetBody.toLowerCase();
+  const missingTerms = terms.filter(
+    (term) =>
+      term.sourceTerm.trim() &&
+      term.targetTerm.trim() &&
+      sourceLower.includes(term.sourceTerm.trim().toLowerCase()) &&
+      !targetLower.includes(term.targetTerm.trim().toLowerCase()),
+  );
+  const sourceNumbers = numbersIn(sourceBody);
+  const targetNumbers = numbersIn(targetBody);
+  const sourceParagraphs = splitParagraphs(sourceBody);
+  const targetParagraphs = splitParagraphs(targetBody);
+  const untranslatedParagraphs: number[] = [];
+  const shared = Math.min(sourceParagraphs.length, targetParagraphs.length);
+  for (let i = 0; i < shared; i++) {
+    // Short lines (names, "—", numbers) may legitimately match.
+    if (
+      sourceParagraphs[i] === targetParagraphs[i] &&
+      countWords(sourceParagraphs[i]) >= 4
+    ) {
+      untranslatedParagraphs.push(i);
+    }
+  }
+  const sourceWords = countWords(sourceBody);
+  const targetWords = countWords(targetBody);
+  const ratio = sourceWords > 0 ? targetWords / sourceWords : null;
+  return {
+    missingTerms,
+    missingNumbers: multisetDiff(sourceNumbers, targetNumbers),
+    extraNumbers: multisetDiff(targetNumbers, sourceNumbers),
+    untranslatedParagraphs,
+    sourceWords,
+    targetWords,
+    ratio,
+    ratioWarning: ratio !== null && targetWords > 0 && (ratio < 0.5 || ratio > 1.8),
+  };
+}
+
+// --- Draft versions (worker-only, backend translation_draft_versions) -------
+
+export interface DraftVersionMeta {
+  id: string;
+  title: string;
+  wordCount: number;
+  createdAt: string;
+}
+
+export async function fetchDraftVersions(
+  contractId: string,
+  chapterNumber: number,
+): Promise<DraftVersionMeta[]> {
+  const data = await authFetch<{
+    versions?: { id: string; title: string; word_count: number; created_at: string }[];
+  }>(
+    `/api/v1/marketplace/contracts/${encodeURIComponent(contractId)}/drafts/${chapterNumber}/versions`,
+  );
+  return (data.versions ?? []).map((v) => ({
+    id: v.id,
+    title: v.title,
+    wordCount: v.word_count,
+    createdAt: v.created_at,
+  }));
+}
+
+export async function fetchDraftVersionBody(
+  contractId: string,
+  chapterNumber: number,
+  versionId: string,
+): Promise<{ title: string; body: string }> {
+  const data = await authFetch<{ version: { title: string; body: string } }>(
+    `/api/v1/marketplace/contracts/${encodeURIComponent(contractId)}/drafts/${chapterNumber}/versions/${encodeURIComponent(versionId)}`,
+  );
+  return { title: data.version.title, body: data.version.body };
+}

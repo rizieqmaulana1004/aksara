@@ -406,6 +406,33 @@ func TestEditorSuggestionsFlow(t *testing.T) {
 		stats["proposed"] != float64(1) || stats["accepted"] != float64(1) {
 		t.Fatalf("translator book: %s", res.raw)
 	}
+	// Queue terms (000041): milestones/revisions ride the dashboard;
+	// no job deadline was set, so deadline_at is null, not invented.
+	if book["deadline_at"] != nil || book["revisions_included"] != float64(2) ||
+		book["revisions_used"] != float64(0) {
+		t.Fatalf("translator queue terms: %s", res.raw)
+	}
+	if ms, _ := book["milestones"].([]any); ms == nil {
+		t.Fatalf("translator milestones missing: %s", res.raw)
+	}
+	// Version history READ is party-only: contracted editor may list,
+	// a stranger may not, and restore stays author-only.
+	res = do(t, "GET", "/api/v1/author/novels/"+slug+"/chapters/"+ch1+"/versions",
+		editorToken, nil)
+	if res.status != 200 {
+		t.Fatalf("editor versions read: %d %s", res.status, res.raw)
+	}
+	res = do(t, "GET", "/api/v1/author/novels/"+slug+"/chapters/"+ch1+"/versions",
+		strangerToken, nil)
+	if res.status != 403 {
+		t.Fatalf("stranger versions read: %d %s", res.status, res.raw)
+	}
+	res = do(t, "POST", "/api/v1/author/novels/"+slug+"/chapters/"+ch1+
+		"/versions/123e4567-e89b-12d3-a456-426614174000/restore",
+		editorToken, map[string]any{})
+	if res.status != 403 {
+		t.Fatalf("editor version restore: %d %s", res.status, res.raw)
+	}
 	// No contracts: empty dashboard, not an error.
 	res = do(t, "GET", "/api/v1/author/editor-dashboard", strangerToken, nil)
 	dashboard, _ = res.body["dashboard"].(map[string]any)

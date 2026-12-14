@@ -91,6 +91,7 @@ export function NotificationBell({ icon }: { icon: React.ReactNode }) {
       audio_revision: t.notifAudioRevision,
       contract_message: t.notifContractMessage,
       cover_delivered: t.notifCoverDelivered,
+      cover_revision_requested: t.notifCoverRevisionRequested,
       suggestion_new: t.notifSuggestionNew,
       dispute_resolved: t.notifDisputeResolved,
       job_alert: t.notifJobAlert,

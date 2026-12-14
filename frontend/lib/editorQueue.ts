@@ -1,0 +1,459 @@
+// Editor queue + workspace helpers (Studio Editor/Translator batch).
+//
+// The dashboard endpoint (GET /author/editor-dashboard) now also
+// carries per-book queue terms: contract deadline_at,
+// revisions_included/used, and milestone rows with the structured
+// reject reason/category — so the studio queue (deadline, status,
+// revision) renders without a fetch per contract. This module owns
+// that richer mapping (lib/api.ts keeps the older shape for other
+// callers) plus the pure workspace logic: paragraph anchors,
+// changed-paragraph diffing for suggestions, literal find/replace on
+// the WORKING copy (never the author's text), and termbase
+// consistency flags.
+
+// authFetch is imported lazily inside fetch helpers so the pure
+// logic stays unit-testable under plain node --test.
+async function authFetch<T>(path: string): Promise<T> {
+  const api = await import("./api");
+  return api.authFetch<T>(path);
+}
+
+export interface QueueMilestone {
+  id: string;
+  chapterNumber: number;
+  wordCount: number;
+  amountCoins: number;
+  status: "delivered" | "accepted" | "rejected";
+  deliveredAt: string | null;
+  acceptedAt: string | null;
+  rejectReason: string;
+  rejectCategory: string;
+  rejectedAt: string | null;
+}
+
+export interface QueueChapter {
+  id: string;
+  number: number;
+  title: string;
+  isPublished: boolean;
+  isLocked: boolean;
+  wordCount: number;
+  pendingSuggestions: number;
+  myPendingSuggestions: number;
+  updatedAt: string;
+}
+
+export interface QueueBook {
+  contractId: string;
+  role: "editor" | "translator";
+  contractType: string;
+  status: string;
+  novel: { id: string; slug: string; title: string; language: string };
+  sourceNovel: { id: string; slug: string; title: string; language: string } | null;
+  writer: { id: string; displayName: string };
+  terms: {
+    scheme: string;
+    pricePer1000Words: number | null;
+    revenueSharePercent: number | null;
+    retainerCoinsPerMonth: number;
+    chaptersCount: number;
+    sourceLanguage: string;
+    targetLanguage: string | null;
+    platformFeePercent: number;
+    escrow: { total: number; released: number; refunded: number; held: number };
+    startedAt: string;
+    endedAt: string | null;
+  };
+  chapters: QueueChapter[];
+  deadlineAt: string | null;
+  revisionsIncluded: number;
+  revisionsUsed: number;
+  milestones: QueueMilestone[];
+  pendingSuggestions: number;
+  stats: { proposed: number; accepted: number; rejected: number; pending: number; orphaned: number };
+  earningsCoins: number;
+}
+
+export interface EditorQueueData {
+  books: QueueBook[];
+  stats: QueueBook["stats"];
+  earnings: { totalEarned: number; byKind: { escrowRelease: number; revenueShare: number; retainer: number } };
+}
+
+interface ApiMilestone {
+  id: string;
+  chapter_number: number;
+  word_count?: number;
+  amount_coins?: number;
+  status: string;
+  delivered_at?: string | null;
+  accepted_at?: string | null;
+  reject_reason?: string;
+  reject_category?: string;
+  rejected_at?: string | null;
+}
+
+export function toQueueMilestone(m: ApiMilestone): QueueMilestone {
+  return {
+    id: m.id,
+    chapterNumber: m.chapter_number,
+    wordCount: m.word_count ?? 0,
+    amountCoins: m.amount_coins ?? 0,
+    status: m.status === "accepted" || m.status === "rejected" ? m.status : "delivered",
+    deliveredAt: m.delivered_at ?? null,
+    acceptedAt: m.accepted_at ?? null,
+    rejectReason: m.reject_reason ?? "",
+    rejectCategory: m.reject_category ?? "",
+    rejectedAt: m.rejected_at ?? null,
+  };
+}
+
+/** Richer dashboard mapping; missing queue fields (older backend)
+ * degrade to null/empty instead of breaking the studio. */
+export async function fetchEditorQueue(): Promise<EditorQueueData> {
+  const data = await authFetch<{ dashboard: Record<string, unknown> }>(
+    "/api/v1/author/editor-dashboard",
+  );
+  const dash = (data.dashboard ?? {}) as {
+    books?: Record<string, unknown>[];
+    stats?: Record<string, number>;
+    earnings?: { total_earned?: number; by_kind?: Record<string, number> };
+  };
+  const stats = (s?: Record<string, number>) => ({
+    proposed: s?.proposed ?? 0,
+    accepted: s?.accepted ?? 0,
+    rejected: s?.rejected ?? 0,
+    pending: s?.pending ?? 0,
+    orphaned: s?.orphaned ?? 0,
+  });
+  const books = (dash.books ?? []).map((raw): QueueBook => {
+    const b = raw as Record<string, any>;
+    const terms = (b.terms ?? {}) as Record<string, any>;
+    const escrow = (terms.escrow ?? {}) as Record<string, number>;
+    return {
+      contractId: b.contract_id,
+      role: b.role === "translator" ? "translator" : "editor",
+      contractType: b.contract_type ?? "",
+      status: b.status ?? "",
+      novel: b.novel,
+      sourceNovel: b.source_novel ?? null,
+      writer: { id: b.writer?.id ?? "", displayName: b.writer?.display_name ?? "" },
+      terms: {
+        scheme: terms.scheme ?? "",
+        pricePer1000Words: terms.price_per_1000_words ?? null,
+        revenueSharePercent: terms.revenue_share_percent ?? null,
+        retainerCoinsPerMonth: terms.retainer_coins_per_month ?? 0,
+        chaptersCount: terms.chapters_count ?? 0,
+        sourceLanguage: terms.source_language ?? "",
+        targetLanguage: terms.target_language ?? null,
+        platformFeePercent: terms.platform_fee_percent ?? 0,
+        escrow: {
+          total: escrow.total ?? 0,
+          released: escrow.released ?? 0,
+          refunded: escrow.refunded ?? 0,
+          held: escrow.held ?? 0,
+        },
+        startedAt: terms.started_at ?? "",
+        endedAt: terms.ended_at ?? null,
+      },
+      chapters: (b.chapters ?? []).map((c: Record<string, any>) => ({
+        id: c.id,
+        number: c.number,
+        title: c.title,
+        isPublished: Boolean(c.is_published),
+        isLocked: Boolean(c.is_locked),
+        wordCount: c.word_count ?? 0,
+        pendingSuggestions: c.pending_suggestions ?? 0,
+        myPendingSuggestions: c.my_pending_suggestions ?? 0,
+        updatedAt: c.updated_at ?? "",
+      })),
+      deadlineAt: b.deadline_at ?? null,
+      revisionsIncluded: b.revisions_included ?? 2,
+      revisionsUsed: b.revisions_used ?? 0,
+      milestones: (b.milestones ?? []).map(toQueueMilestone),
+      pendingSuggestions: b.pending_suggestions ?? 0,
+      stats: stats(b.stats),
+      earningsCoins: b.earnings_coins ?? 0,
+    };
+  });
+  const byKind = dash.earnings?.by_kind ?? {};
+  return {
+    books,
+    stats: stats(dash.stats),
+    earnings: {
+      totalEarned: dash.earnings?.total_earned ?? 0,
+      byKind: {
+        escrowRelease: byKind.escrow_release ?? 0,
+        revenueShare: byKind.revenue_share ?? 0,
+        retainer: byKind.retainer ?? 0,
+      },
+    },
+  };
+}
+
+// --- Queue derivation --------------------------------------------------------
+
+export type QueueState =
+  | "revision"
+  | "delivered"
+  | "accepted"
+  | "pending-suggestions"
+  | "open";
+
+export interface QueueItem {
+  book: QueueBook;
+  chapter: QueueChapter;
+  milestone: QueueMilestone | null;
+  state: QueueState;
+  /** Contract deadline, else the worker's per-chapter deadline. */
+  deadlineAt: string | null;
+  deadlineSource: "contract" | "local" | null;
+  overdue: boolean;
+  dueInDays: number | null;
+}
+
+export function milestoneForChapter(
+  book: Pick<QueueBook, "milestones">,
+  chapterNumber: number,
+): QueueMilestone | null {
+  return book.milestones.find((m) => m.chapterNumber === chapterNumber) ?? null;
+}
+
+const STATE_RANK: Record<QueueState, number> = {
+  revision: 0,
+  delivered: 1,
+  "pending-suggestions": 2,
+  open: 3,
+  accepted: 4,
+};
+
+/** Flatten books into one work queue: revisions first, then overdue,
+ * then nearest deadline, then most pending suggestions. */
+export function buildQueue(
+  books: QueueBook[],
+  localDeadlines: Record<string, string>,
+  now: Date,
+): QueueItem[] {
+  const items: QueueItem[] = [];
+  for (const book of books) {
+    if (book.status === "completed" || book.status === "cancelled") continue;
+    for (const chapter of book.chapters) {
+      const milestone = milestoneForChapter(book, chapter.number);
+      const state: QueueState =
+        milestone?.status === "rejected"
+          ? "revision"
+          : milestone?.status === "delivered"
+            ? "delivered"
+            : milestone?.status === "accepted"
+              ? "accepted"
+              : chapter.pendingSuggestions > 0
+                ? "pending-suggestions"
+                : "open";
+      const local = localDeadlines[chapter.id] || null;
+      const deadlineAt = book.deadlineAt ?? local;
+      const dueInDays = deadlineAt
+        ? Math.ceil((new Date(deadlineAt).getTime() - now.getTime()) / 86_400_000)
+        : null;
+      items.push({
+        book,
+        chapter,
+        milestone,
+        state,
+        deadlineAt,
+        deadlineSource: book.deadlineAt ? "contract" : local ? "local" : null,
+        overdue: dueInDays !== null && dueInDays < 0 && state !== "accepted",
+        dueInDays,
+      });
+    }
+  }
+  return items.sort((a, b) => {
+    if (STATE_RANK[a.state] !== STATE_RANK[b.state])
+      return STATE_RANK[a.state] - STATE_RANK[b.state];
+    if (a.overdue !== b.overdue) return a.overdue ? -1 : 1;
+    const ad = a.dueInDays ?? Number.POSITIVE_INFINITY;
+    const bd = b.dueInDays ?? Number.POSITIVE_INFINITY;
+    if (ad !== bd) return ad - bd;
+    return b.chapter.pendingSuggestions - a.chapter.pendingSuggestions;
+  });
+}
+
+export function bookProgress(book: QueueBook): {
+  accepted: number;
+  delivered: number;
+  rejected: number;
+  total: number;
+  percent: number;
+} {
+  const total = Math.max(book.terms.chaptersCount, book.milestones.length);
+  const accepted = book.milestones.filter((m) => m.status === "accepted").length;
+  const delivered = book.milestones.filter((m) => m.status === "delivered").length;
+  const rejected = book.milestones.filter((m) => m.status === "rejected").length;
+  return {
+    accepted,
+    delivered,
+    rejected,
+    total,
+    percent: total > 0 ? Math.round((accepted / total) * 100) : 0,
+  };
+}
+
+// --- Workspace text logic ----------------------------------------------------
+
+export function countWords(text: string): number {
+  const trimmed = text.trim();
+  return trimmed ? trimmed.split(/\s+/).length : 0;
+}
+
+/** Paragraphs exactly as the suggestion anchor counts them:
+ * non-empty lines, trimmed, 0-based. */
+export function splitParagraphs(body: string): string[] {
+  return body
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+}
+
+export interface ChangedParagraph {
+  paragraphIndex: number;
+  original: string;
+  replacement: string;
+}
+
+/** Paragraph-level diff for turning a working copy into suggestions.
+ * Only safe when paragraph counts match — a split/merged paragraph
+ * cannot anchor honestly, so it reports `aligned: false` and the UI
+ * sends the editor to per-span suggestion mode instead. */
+export function changedParagraphs(
+  originalBody: string,
+  workingBody: string,
+): { aligned: boolean; changed: ChangedParagraph[] } {
+  const original = splitParagraphs(originalBody);
+  const working = splitParagraphs(workingBody);
+  if (original.length !== working.length) return { aligned: false, changed: [] };
+  const changed: ChangedParagraph[] = [];
+  for (let i = 0; i < original.length; i++) {
+    if (original[i] !== working[i]) {
+      changed.push({ paragraphIndex: i, original: original[i], replacement: working[i] });
+    }
+  }
+  return { aligned: true, changed };
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** Literal find/replace on a working copy. No regex from the user,
+ * no silent partial replace: returns the exact occurrence count so
+ * the UI can preview before applying. */
+export function findReplaceLiteral(
+  text: string,
+  find: string,
+  replace: string,
+  options: { caseSensitive?: boolean; wholeWord?: boolean } = {},
+): { result: string; count: number } {
+  if (!find) return { result: text, count: 0 };
+  const pattern = options.wholeWord
+    ? `(?<![\\p{L}\\p{N}_])${escapeRegExp(find)}(?![\\p{L}\\p{N}_])`
+    : escapeRegExp(find);
+  const re = new RegExp(pattern, options.caseSensitive ? "gu" : "giu");
+  let count = 0;
+  const result = text.replace(re, () => {
+    count += 1;
+    return replace;
+  });
+  return { result, count };
+}
+
+export interface TermIssue {
+  found: string;
+  preferred: string;
+  count: number;
+  chapterNumbers: number[];
+}
+
+/** Termbase consistency for the editor: the source term is the
+ * avoided form, the target term the approved form (same-language
+ * editing); case variants of the approved form are flagged too. */
+export function termConsistency(
+  chapters: { number: number; body: string }[],
+  terms: { sourceTerm: string; targetTerm: string }[],
+): TermIssue[] {
+  const issues: TermIssue[] = [];
+  for (const term of terms) {
+    const source = term.sourceTerm.trim();
+    const target = term.targetTerm.trim();
+    if (!source || !target) continue;
+    const variants = new Map<string, { count: number; chapters: Set<number> }>();
+    const note = (found: string, chapter: number) => {
+      const row = variants.get(found) ?? { count: 0, chapters: new Set<number>() };
+      row.count += 1;
+      row.chapters.add(chapter);
+      variants.set(found, row);
+    };
+    for (const chapter of chapters) {
+      if (source.toLowerCase() !== target.toLowerCase()) {
+        const re = new RegExp(
+          `(?<![\\p{L}\\p{N}_])${escapeRegExp(source)}(?![\\p{L}\\p{N}_])`,
+          "giu",
+        );
+        for (const match of chapter.body.matchAll(re)) note(match[0], chapter.number);
+      }
+      const caseRe = new RegExp(
+        `(?<![\\p{L}\\p{N}_])${escapeRegExp(target)}(?![\\p{L}\\p{N}_])`,
+        "giu",
+      );
+      for (const match of chapter.body.matchAll(caseRe)) {
+        if (match[0] !== target) note(match[0], chapter.number);
+      }
+    }
+    for (const [found, row] of variants) {
+      issues.push({
+        found,
+        preferred: target,
+        count: row.count,
+        chapterNumbers: [...row.chapters].sort((a, b) => a - b),
+      });
+    }
+  }
+  return issues.sort((a, b) => b.count - a.count);
+}
+
+// --- Chapter versions (party read) -------------------------------------------
+
+export interface ChapterVersionMeta {
+  id: string;
+  title: string;
+  wordCount: number;
+  source: string;
+  createdAt: string;
+}
+
+export async function fetchChapterVersions(
+  slug: string,
+  chapterId: string,
+): Promise<ChapterVersionMeta[]> {
+  const data = await authFetch<{
+    versions?: { id: string; title: string; word_count: number; source: string; created_at: string }[];
+  }>(
+    `/api/v1/author/novels/${encodeURIComponent(slug)}/chapters/${encodeURIComponent(chapterId)}/versions`,
+  );
+  return (data.versions ?? []).map((v) => ({
+    id: v.id,
+    title: v.title,
+    wordCount: v.word_count,
+    source: v.source,
+    createdAt: v.created_at,
+  }));
+}
+
+export async function fetchChapterVersionBody(
+  slug: string,
+  chapterId: string,
+  versionId: string,
+): Promise<{ title: string; body: string }> {
+  const data = await authFetch<{ version: { title: string; body: string } }>(
+    `/api/v1/author/novels/${encodeURIComponent(slug)}/chapters/${encodeURIComponent(chapterId)}/versions/${encodeURIComponent(versionId)}`,
+  );
+  return { title: data.version.title, body: data.version.body };
+}

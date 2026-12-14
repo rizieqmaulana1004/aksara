@@ -1,0 +1,131 @@
+// Unit tests: node --test lib/editorQueue.test.ts
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  buildQueue,
+  changedParagraphs,
+  countWords,
+  findReplaceLiteral,
+  splitParagraphs,
+  termConsistency,
+  type QueueBook,
+} from "./editorQueue.ts";
+
+function book(partial: Partial<QueueBook>): QueueBook {
+  return {
+    contractId: "c1",
+    role: "editor",
+    contractType: "editor",
+    status: "active",
+    novel: { id: "n1", slug: "novel", title: "Novel", language: "id" },
+    sourceNovel: null,
+    writer: { id: "w1", displayName: "Penulis" },
+    terms: {
+      scheme: "revenue_share",
+      pricePer1000Words: null,
+      revenueSharePercent: 10,
+      retainerCoinsPerMonth: 0,
+      chaptersCount: 3,
+      sourceLanguage: "id",
+      targetLanguage: null,
+      platformFeePercent: 30,
+      escrow: { total: 0, released: 0, refunded: 0, held: 0 },
+      startedAt: "",
+      endedAt: null,
+    },
+    chapters: [],
+    deadlineAt: null,
+    revisionsIncluded: 2,
+    revisionsUsed: 0,
+    milestones: [],
+    pendingSuggestions: 0,
+    stats: { proposed: 0, accepted: 0, rejected: 0, pending: 0, orphaned: 0 },
+    earningsCoins: 0,
+    ...partial,
+  };
+}
+
+const chapter = (number: number, pending = 0) => ({
+  id: `ch${number}`,
+  number,
+  title: `Bab ${number}`,
+  isPublished: true,
+  isLocked: false,
+  wordCount: 100,
+  pendingSuggestions: pending,
+  myPendingSuggestions: 0,
+  updatedAt: "",
+});
+
+test("queue: revision first, overdue next, contract deadline wins", () => {
+  const now = new Date("2026-12-14T00:00:00Z");
+  const b = book({
+    deadlineAt: "2026-12-20T00:00:00Z",
+    chapters: [chapter(1), chapter(2, 5), chapter(3)],
+    milestones: [
+      {
+        id: "m3", chapterNumber: 3, wordCount: 90, amountCoins: 10,
+        status: "rejected", deliveredAt: null, acceptedAt: null,
+        rejectReason: "Istilah salah", rejectCategory: "terminology",
+        rejectedAt: null,
+      },
+    ],
+  });
+  const items = buildQueue([b], { ch1: "2026-12-01" }, now);
+  assert.equal(items[0].chapter.number, 3);
+  assert.equal(items[0].state, "revision");
+  assert.equal(items[0].deadlineSource, "contract");
+  assert.equal(items[1].chapter.number, 2); // pending suggestions before open
+});
+
+test("queue: completed books excluded, local deadline fallback", () => {
+  const now = new Date("2026-12-14T00:00:00Z");
+  const done = book({ status: "completed", chapters: [chapter(1)] });
+  const open = book({ contractId: "c2", chapters: [chapter(1)] });
+  const items = buildQueue([done, open], { ch1: "2026-12-10" }, now);
+  assert.equal(items.length, 1);
+  assert.equal(items[0].deadlineSource, "local");
+  assert.equal(items[0].overdue, true);
+});
+
+test("changedParagraphs: aligned diff only", () => {
+  const original = "Satu.\n\nDua.\n\nTiga.";
+  assert.deepEqual(changedParagraphs(original, "Satu.\n\nDua!\n\nTiga."), {
+    aligned: true,
+    changed: [{ paragraphIndex: 1, original: "Dua.", replacement: "Dua!" }],
+  });
+  assert.equal(changedParagraphs(original, "Satu.\n\nDua. Tiga.").aligned, false);
+  assert.deepEqual(splitParagraphs(" a \n\n b "), ["a", "b"]);
+  assert.equal(countWords(" satu  dua\ntiga "), 3);
+});
+
+test("findReplaceLiteral: literal, whole word, case", () => {
+  assert.deepEqual(findReplaceLiteral("a.b a.b axb", "a.b", "X"), {
+    result: "X X axb",
+    count: 2,
+  });
+  assert.equal(
+    findReplaceLiteral("Raka rakasa RAKA", "raka", "Raka", { wholeWord: true }).count,
+    2,
+  );
+  assert.equal(
+    findReplaceLiteral("Raka RAKA", "Raka", "X", { caseSensitive: true }).count,
+    1,
+  );
+  assert.deepEqual(findReplaceLiteral("teks", "", "X"), { result: "teks", count: 0 });
+});
+
+test("termConsistency: avoided form + case variants flagged", () => {
+  const issues = termConsistency(
+    [
+      { number: 1, body: "Pedang Aether bersinar. aether lagi." },
+      { number: 2, body: "Ether kuno dan Aether." },
+    ],
+    [{ sourceTerm: "Ether", targetTerm: "Aether" }],
+  );
+  const ether = issues.find((i) => i.found === "Ether");
+  const lower = issues.find((i) => i.found === "aether");
+  assert.equal(ether?.preferred, "Aether");
+  assert.deepEqual(ether?.chapterNumbers, [2]);
+  assert.equal(lower?.count, 1);
+});

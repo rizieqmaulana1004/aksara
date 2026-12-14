@@ -6,12 +6,12 @@ package app
 // export, find & replace, chapter reorder, bulk chapter actions,
 // writing stats, and the author comments inbox.
 //
-// Authz: every endpoint here is AUTHOR-OWNER only — stricter than
-// the studio read/edit trio (owner/staff/active editor). Contracted
-// editors may edit chapter text but never see version history,
-// export the manuscript, reorder, bulk-publish, or read the inbox;
-// staff get no special pass either. Ownership is checked inside
-// every handler; a novel that exists but is not yours is 403, an
+// Authz: author-owner only, EXCEPT version history READ (list/get),
+// which the actively contracted editor/translator may also see
+// (party-only, same access as suggestions) so they can tell what
+// changed under their suggestions. Restore, export, reorder,
+// bulk-publish, and the inbox stay author-only; staff get no special
+// pass either. A novel that exists but is not yours is 403, an
 // unknown slug 404 (same convention as studioNovel).
 
 import (
@@ -178,7 +178,11 @@ func (s *server) authorChapterOnly(w http.ResponseWriter, r *http.Request, u use
 // metadata only (no bodies — fetch one version for its body).
 func (s *server) listChapterVersions(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	_, chapterID, ok := s.authorChapterOnly(w, r, u)
+	acc, ok := s.suggestionNovel(w, r, u, chi.URLParam(r, "slug"))
+	if !ok {
+		return
+	}
+	chapterID, _, _, ok := s.suggestionChapter(w, r, acc.novelID)
 	if !ok {
 		return
 	}
@@ -217,7 +221,11 @@ type chapterVersion struct {
 // getChapterVersion: GET .../chapters/{id}/versions/{vid} with body.
 func (s *server) getChapterVersion(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	_, chapterID, ok := s.authorChapterOnly(w, r, u)
+	acc, ok := s.suggestionNovel(w, r, u, chi.URLParam(r, "slug"))
+	if !ok {
+		return
+	}
+	chapterID, _, _, ok := s.suggestionChapter(w, r, acc.novelID)
 	if !ok {
 		return
 	}

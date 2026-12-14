@@ -220,9 +220,14 @@ type coverJob struct {
 	Brief       string        `json:"brief"`
 	StyleNotes  string        `json:"style_notes"`
 	BudgetCoins int           `json:"budget_coins"`
-	Status      string        `json:"status"`
-	BidCount    int64         `json:"bid_count"`
-	CreatedAt   time.Time     `json:"created_at"`
+	// DeadlineDays/RevisionsIncluded are the writer's stated terms
+	// (000033); deadline_days is copied onto the contract as an
+	// absolute deadline_at when a bid is accepted.
+	DeadlineDays      *int      `json:"deadline_days"`
+	RevisionsIncluded int       `json:"revisions_included"`
+	Status            string    `json:"status"`
+	BidCount          int64     `json:"bid_count"`
+	CreatedAt         time.Time `json:"created_at"`
 }
 
 // bid_count counts ALL bids ever received (like audiobook
@@ -230,7 +235,8 @@ type coverJob struct {
 const coverJobSelect = `
 SELECT j.id::text, j.writer_id::text, w.display_name,
        n.id::text, n.slug, n.title, n.language, n.cover_url,
-       j.brief, j.style_notes, j.budget_coins, j.status,
+       j.brief, j.style_notes, j.budget_coins,
+       j.deadline_days, j.revisions_included, j.status,
        (SELECT COUNT(*) FROM cover_bids b WHERE b.job_id = j.id),
        j.created_at
   FROM cover_jobs j
@@ -242,6 +248,7 @@ func scanCoverJob(row pgx.Row) (coverJob, error) {
 	err := row.Scan(&j.ID, &j.Writer.ID, &j.Writer.DisplayName,
 		&j.Novel.ID, &j.Novel.Slug, &j.Novel.Title, &j.Novel.Language,
 		&j.Novel.CoverURL, &j.Brief, &j.StyleNotes, &j.BudgetCoins,
+		&j.DeadlineDays, &j.RevisionsIncluded,
 		&j.Status, &j.BidCount, &j.CreatedAt)
 	return j, err
 }
@@ -516,6 +523,16 @@ type coverContract struct {
 	// (000022): existing contracts keep their agreed fee.
 	PlatformFeePercent int    `json:"platform_fee_percent"`
 	Status             string `json:"status"`
+	// Brief/StyleNotes come from the originating job so the
+	// illustrator workroom shows what was asked without a second
+	// fetch. DeadlineAt/RevisionsIncluded/RevisionCount/RejectReason
+	// are the contract terms + latest revision state (000033).
+	Brief             string     `json:"brief"`
+	StyleNotes        string     `json:"style_notes"`
+	DeadlineAt        *time.Time `json:"deadline_at"`
+	RevisionsIncluded int        `json:"revisions_included"`
+	RevisionCount     int        `json:"revision_count"`
+	RejectReason      string     `json:"reject_reason"`
 	// DeliveredCoverURL is the FINAL cover URL. It is hidden from
 	// the writer until the delivery is accepted (status completed)
 	// so an unpaid cover cannot simply be taken and used; before
@@ -551,11 +568,14 @@ SELECT c.id::text, c.job_id::text,
        n.id::text, n.slug, n.title, n.language, n.cover_url,
        c.price_coins, c.escrow_total, c.escrow_released, c.escrow_refunded,
        c.platform_fee_percent,
-       c.status, c.delivered_cover_url, c.created_at
+       c.status, c.delivered_cover_url, c.created_at,
+       j.brief, j.style_notes, c.deadline_at,
+       c.revisions_included, c.revision_count, c.reject_reason
   FROM cover_contracts c
   JOIN users w ON w.id = c.writer_id
   JOIN users i ON i.id = c.illustrator_id
-  JOIN novels n ON n.id = c.novel_id`
+  JOIN novels n ON n.id = c.novel_id
+  JOIN cover_jobs j ON j.id = c.job_id`
 
 func scanCoverContract(row pgx.Row) (coverContract, error) {
 	var c coverContract
@@ -566,7 +586,9 @@ func scanCoverContract(row pgx.Row) (coverContract, error) {
 		&c.Novel.CoverURL, &c.PriceCoins,
 		&c.Escrow.Total, &c.Escrow.Released, &c.Escrow.Refunded,
 		&c.PlatformFeePercent,
-		&c.Status, &c.DeliveredCoverURL, &c.CreatedAt)
+		&c.Status, &c.DeliveredCoverURL, &c.CreatedAt,
+		&c.Brief, &c.StyleNotes, &c.DeadlineAt,
+		&c.RevisionsIncluded, &c.RevisionCount, &c.RejectReason)
 	if err == nil {
 		c.Escrow.Held = c.Escrow.Total - c.Escrow.Released - c.Escrow.Refunded
 	}
@@ -765,9 +787,12 @@ type deliverCoverBody struct {
 	CoverURL string `json:"cover_url"`
 }
 
-// deliverCover: the illustrator submits the finished cover (https URL)
-// for writer review. Allowed from active, and again from delivered to
-// replace a delivery the writer has not reviewed yet.
+// deliverCover: the illustrator uploads/submits the cover image for
+// writer review. Allowed from active, and again from delivered to
+// replace a delivery the writer has not reviewed yet (a revision
+// redelivery after reject also lands here, from active). The final
+// URL stays hidden from the writer until acceptance
+// (redactCoverForViewer + watermarked preview).
 func (s *server) deliverCover(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	var body deliverCoverBody
@@ -791,12 +816,18 @@ func (s *server) deliverCover(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "invalid_state")
 		return
 	}
-	if _, err := s.pool.Exec(r.Context(),
+	tag, err := s.pool.Exec(r.Context(),
 		`UPDATE cover_contracts
-		    SET delivered_cover_url = $2, status = 'delivered', updated_at = now()
+		    SET delivered_cover_url = $2, status = 'delivered',
+		        updated_at = now()
 		  WHERE id = $1 AND status IN ('active', 'delivered')`,
-		c.ID, body.CoverURL); err != nil {
+		c.ID, body.CoverURL)
+	if err != nil {
 		s.serverError(w, err)
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		writeError(w, http.StatusConflict, "invalid_state")
 		return
 	}
 	c.DeliveredCoverURL = &body.CoverURL
@@ -954,6 +985,13 @@ func (s *server) rejectCoverDelivery(w http.ResponseWriter, r *http.Request) {
 	}
 	c.Status = "active"
 	c.DeliveredCoverURL = nil
+	c.RejectReason = body.Reason
+	c.RevisionCount++
+	s.notify(r.Context(), c.Illustrator.ID, u.ID,
+		"cover_revision_requested", "cover", "/studio/illustrator",
+		map[string]any{
+			"actor_name": u.DisplayName, "novel_title": c.Novel.Title,
+		})
 	writeJSON(w, http.StatusOK, map[string]any{"contract": c})
 }
 
