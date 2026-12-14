@@ -593,6 +593,7 @@ func (s *server) createBid(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	s.notify(r.Context(), j.Writer.ID, u.ID, "bid_new", "marketplace", "/marketplace/jobs/"+j.ID, map[string]any{"actor_name": u.DisplayName, "novel_title": j.Novel.Title})
 	writeJSON(w, http.StatusCreated, map[string]any{"bid": b})
 }
 
@@ -1237,6 +1238,7 @@ func (s *server) acceptBid(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	s.notifyContractCounterparty(r.Context(), contractID, u.ID, u.DisplayName, "contract_started")
 	writeJSON(w, http.StatusCreated, map[string]any{"contract": c})
 }
 
@@ -1450,6 +1452,7 @@ func (s *server) deliverChapter(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	s.notifyContractCounterparty(r.Context(), c.ID, u.ID, u.DisplayName, "milestone_delivered")
 	writeJSON(w, http.StatusCreated, map[string]any{"milestone": m})
 }
 
@@ -1656,6 +1659,7 @@ func (s *server) acceptMilestone(w http.ResponseWriter, r *http.Request) {
 			m = mm
 		}
 	}
+	s.notifyContractCounterparty(r.Context(), c.ID, u.ID, u.DisplayName, "milestone_accepted")
 	writeJSON(w, http.StatusOK, map[string]any{"milestone": m, "contract": updated})
 }
 
@@ -1701,6 +1705,7 @@ func (s *server) rejectMilestone(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	s.notifyContractCounterparty(r.Context(), c.ID, u.ID, u.DisplayName, "milestone_rejected")
 	writeJSON(w, http.StatusOK, map[string]any{"milestone": m})
 }
 
@@ -1825,6 +1830,7 @@ func (s *server) completeContract(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	s.notifyContractCounterparty(r.Context(), c.ID, u.ID, u.DisplayName, "contract_completed")
 	writeJSON(w, http.StatusOK, map[string]any{"contract": updated})
 }
 
@@ -1899,6 +1905,7 @@ func (s *server) cancelContract(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	s.notifyContractCounterparty(r.Context(), c.ID, u.ID, u.DisplayName, "contract_cancelled")
 	writeJSON(w, http.StatusOK, map[string]any{"contract": updated})
 }
 
@@ -1907,6 +1914,7 @@ func (s *server) cancelContract(w http.ResponseWriter, r *http.Request) {
 // payment_failed contracts) until an admin resolves it via
 // POST /marketplace/contracts/{id}/resolve.
 func (s *server) disputeContract(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
 	var body struct{}
 	if !decodeStrict(w, r, &body, 1024, true) {
 		return
@@ -1934,6 +1942,7 @@ func (s *server) disputeContract(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	s.notifyContractCounterparty(r.Context(), c.ID, u.ID, u.DisplayName, "contract_disputed")
 	writeJSON(w, http.StatusOK, map[string]any{"contract": updated})
 }
 

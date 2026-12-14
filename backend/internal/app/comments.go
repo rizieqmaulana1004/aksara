@@ -315,6 +315,7 @@ func (s *server) createComment(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	s.notifyNovelAuthor(r.Context(), chapterID, u.ID, u.DisplayName, "comment_new")
 	writeJSON(w, http.StatusCreated, map[string]any{"comment": c})
 }
 

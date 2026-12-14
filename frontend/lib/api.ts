@@ -2472,6 +2472,95 @@ export async function fetchAuthorAnalytics(
   };
 }
 
+// --- Notifications --------------------------------------------------------------
+
+export type NotificationCategory =
+  | "comments"
+  | "contracts"
+  | "marketplace"
+  | "fanfic"
+  | "suggestions"
+  | "cover"
+  | "audiobook"
+  | "system";
+
+export interface AppNotification {
+  id: string;
+  kind: string;
+  category: NotificationCategory;
+  href: string;
+  payload: {
+    actor_name?: string;
+    novel_title?: string;
+    novel_slug?: string;
+    chapter_number?: number;
+  };
+  read: boolean;
+  createdAt: string;
+}
+
+export async function fetchNotifications(): Promise<{
+  notifications: AppNotification[];
+  unreadCount: number;
+}> {
+  const data = await authFetch<{
+    notifications: {
+      id: string;
+      kind: string;
+      category: NotificationCategory;
+      href: string;
+      payload: AppNotification["payload"];
+      read: boolean;
+      created_at: string;
+    }[];
+    unread_count: number;
+  }>("/api/v1/me/notifications?limit=30");
+  return {
+    notifications: (data.notifications ?? []).map((n) => ({
+      id: n.id,
+      kind: n.kind,
+      category: n.category,
+      href: n.href,
+      payload: n.payload ?? {},
+      read: n.read,
+      createdAt: n.created_at,
+    })),
+    unreadCount: data.unread_count ?? 0,
+  };
+}
+
+export async function markNotificationsRead(
+  ids?: string[],
+): Promise<number> {
+  const data = await authFetch<{ unread_count: number }>(
+    "/api/v1/me/notifications/read",
+    {
+      method: "POST",
+      body: JSON.stringify(ids ? { ids } : { all: true }),
+    },
+  );
+  return data.unread_count ?? 0;
+}
+
+export async function fetchNotificationPreferences(): Promise<
+  Record<NotificationCategory, boolean>
+> {
+  const data = await authFetch<{
+    preferences: Record<NotificationCategory, boolean>;
+  }>("/api/v1/me/notification-preferences");
+  return data.preferences;
+}
+
+export async function updateNotificationPreference(
+  category: NotificationCategory,
+  enabled: boolean,
+): Promise<void> {
+  await authFetch(`/api/v1/me/notification-preferences/${category}`, {
+    method: "PUT",
+    body: JSON.stringify({ enabled }),
+  });
+}
+
 // --- Comments inbox -------------------------------------------------------------
 
 export interface AuthorInboxComment extends ChapterComment {

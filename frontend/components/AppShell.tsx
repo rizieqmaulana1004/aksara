@@ -23,6 +23,7 @@ import { roleLabel } from "@/components/AdminUi";
 import { Logo, LogoMark, LogoWordmark } from "@/components/Logo";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { SearchCard } from "@/components/SearchCard";
+import { NotificationBell } from "@/components/NotificationBell";
 import { PendingLink } from "@/components/PendingLink";
 import { isAdminRole } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -317,7 +318,7 @@ function SlimFooter() {
 
 /* ---------- shell: top bar + hideable sidebar ---------- */
 
-type OpenMenu = "notif" | "profile" | "settings" | null;
+type OpenMenu = "profile" | "settings" | null;
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { t, lang, setLang } = useI18n();
@@ -330,7 +331,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   const logoRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const pathname = usePathname();
-  const notifRef = useRef<HTMLDivElement>(null);
   const profileRef = useRef<HTMLDivElement>(null);
   const settingsRef = useRef<HTMLDivElement>(null);
 
@@ -464,11 +464,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     if (!openMenu) return;
     function onDown(e: MouseEvent) {
       const root =
-        openMenu === "notif"
-          ? notifRef.current
-          : openMenu === "settings"
-            ? settingsRef.current
-            : profileRef.current;
+        openMenu === "settings" ? settingsRef.current : profileRef.current;
       if (root && !root.contains(e.target as Node)) setOpenMenu(null);
     }
     function onKeyDown(e: KeyboardEvent) {
@@ -651,38 +647,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             )}
 
             {/* Notifications */}
-            <div ref={notifRef} className="relative shrink-0">
-              <button
-                type="button"
-                onClick={() => setOpenMenu(openMenu === "notif" ? null : "notif")}
-                aria-label={t.notifications}
-                aria-haspopup="menu"
-                aria-expanded={openMenu === "notif"}
-                className={iconBtn}
-              >
-                <NavIcon path={ICONS.bell} />
-              </button>
-              {openMenu === "notif" && (
-                <DropdownPanel label={t.notifications}>
-                  <p className="px-3 pb-1 pt-2 text-sm font-extrabold text-ink dark:text-white">
-                    {t.notifications}
-                  </p>
-                  {/* No notifications backend yet: honest empty state,
-                      no fake items, no fake badge. */}
-                  <div className="flex flex-col items-center px-4 py-8 text-center">
-                    <span className="text-ice-deep dark:text-ice-bright">
-                      <NavIcon path={ICONS.bell} className="h-7 w-7" />
-                    </span>
-                    <p className="mt-3 text-sm font-bold text-ink dark:text-white">
-                      {t.notifEmpty}
-                    </p>
-                    <p className="mt-1 text-[13px] font-medium text-ink/60 dark:text-white/60">
-                      {t.notifEmptyHint}
-                    </p>
-                  </div>
-                </DropdownPanel>
-              )}
-            </div>
+            <NotificationBell icon={<NavIcon path={ICONS.bell} />} />
 
             {/* Profile / auth */}
             {!loading && !user && (
