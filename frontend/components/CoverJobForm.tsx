@@ -34,6 +34,8 @@ export function CoverJobForm({
   const [brief, setBrief] = useState("");
   const [styleNotes, setStyleNotes] = useState("");
   const [budget, setBudget] = useState("");
+  const [deadlineDays, setDeadlineDays] = useState("");
+  const [revisions, setRevisions] = useState("2");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [posted, setPosted] = useState(false);
@@ -86,6 +88,8 @@ export function CoverJobForm({
         brief,
         styleNotes,
         budgetCoins,
+        deadlineDays: deadlineDays ? Number(deadlineDays) : undefined,
+        revisionsIncluded: revisions ? Number(revisions) : undefined,
       });
       setBrief("");
       setStyleNotes("");
@@ -166,6 +170,16 @@ export function CoverJobForm({
             className={`${inputClass} min-h-[72px] resize-y`}
             placeholder={t.illStyleNotesPlaceholder}
           />
+        </div>
+      </div>
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <div>
+          <label className={labelClass} htmlFor="cover-job-deadline">{t.jobDeadlineDays}</label>
+          <input id="cover-job-deadline" type="number" min={1} max={365} value={deadlineDays} onChange={(e) => setDeadlineDays(e.target.value)} className={inputClass} />
+        </div>
+        <div>
+          <label className={labelClass} htmlFor="cover-job-revisions">{t.jobRevisionsIncluded}</label>
+          <input id="cover-job-revisions" type="number" min={0} max={20} value={revisions} onChange={(e) => setRevisions(e.target.value)} className={inputClass} />
         </div>
       </div>
       <p className="mt-3 text-[13px] font-medium leading-relaxed text-ink/60 dark:text-white/60">

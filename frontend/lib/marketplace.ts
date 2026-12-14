@@ -857,3 +857,76 @@ export async function sendContractMessage(
     body: JSON.stringify({ body }),
   });
 }
+
+export interface TermbaseEntry {
+  id: string;
+  sourceTerm: string;
+  targetTerm: string;
+  note: string;
+}
+
+export async function fetchTermbase(slug: string): Promise<TermbaseEntry[]> {
+  const data = await authFetch<{
+    entries: {
+      id: string;
+      source_term: string;
+      target_term: string;
+      note: string;
+    }[];
+  }>(`/api/v1/author/novels/${encodeURIComponent(slug)}/termbase`);
+  return (data.entries ?? []).map((e) => ({
+    id: e.id,
+    sourceTerm: e.source_term,
+    targetTerm: e.target_term,
+    note: e.note,
+  }));
+}
+
+export async function saveTermbaseEntry(
+  slug: string,
+  sourceTerm: string,
+  targetTerm: string,
+  note = "",
+): Promise<void> {
+  await authFetch(`/api/v1/author/novels/${encodeURIComponent(slug)}/termbase`, {
+    method: "PUT",
+    body: JSON.stringify({
+      source_term: sourceTerm,
+      target_term: targetTerm,
+      note,
+    }),
+  });
+}
+
+export async function deleteTermbaseEntry(
+  slug: string,
+  entryId: string,
+): Promise<void> {
+  await authFetch(
+    `/api/v1/author/novels/${encodeURIComponent(slug)}/termbase/${encodeURIComponent(entryId)}`,
+    { method: "DELETE" },
+  );
+}
+
+export interface ManuscriptFinding {
+  chapterNumber: number;
+  kind: string;
+  excerpt: string;
+}
+
+export async function fetchManuscriptCheck(
+  slug: string,
+): Promise<{ chaptersChecked: number; findings: ManuscriptFinding[] }> {
+  const data = await authFetch<{
+    chapters_checked: number;
+    findings: { chapter_number: number; kind: string; excerpt: string }[];
+  }>(`/api/v1/author/novels/${encodeURIComponent(slug)}/manuscript-check`);
+  return {
+    chaptersChecked: data.chapters_checked,
+    findings: (data.findings ?? []).map((finding) => ({
+      chapterNumber: finding.chapter_number,
+      kind: finding.kind,
+      excerpt: finding.excerpt,
+    })),
+  };
+}

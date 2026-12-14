@@ -2354,6 +2354,8 @@ export interface AuthorAnalytics {
     comments: number;
     likes: number;
     saves: number;
+    views: number;
+    paywallHits: number;
   };
   allTime: {
     readers: number;
@@ -2381,6 +2383,8 @@ export async function fetchAuthorAnalytics(
       comments: number;
       likes: number;
       saves: number;
+      views?: number;
+      paywall_hits?: number;
     };
     all_time: {
       readers: number;
@@ -2430,6 +2434,8 @@ export async function fetchAuthorAnalytics(
       comments: data.window.comments,
       likes: data.window.likes,
       saves: data.window.saves,
+      views: data.window.views ?? 0,
+      paywallHits: data.window.paywall_hits ?? 0,
     },
     allTime: {
       readers: data.all_time.readers,

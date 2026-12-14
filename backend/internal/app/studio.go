@@ -549,18 +549,29 @@ func (s *server) myEarningsBreakdown(w http.ResponseWriter, r *http.Request) {
 // --- Voice profile -----------------------------------------------------------
 
 type voiceProfile struct {
-	UserID     string    `json:"user_id"`
-	Languages  []string  `json:"languages"`
-	SampleNote string    `json:"sample_note"`
-	Bio        string    `json:"bio"`
-	UpdatedAt  time.Time `json:"updated_at"`
+	UserID         string    `json:"user_id"`
+	Languages      []string  `json:"languages"`
+	SampleNote     string    `json:"sample_note"`
+	Bio            string    `json:"bio"`
+	VocalRange     string    `json:"vocal_range"`
+	Accent         string    `json:"accent"`
+	Equipment      string    `json:"equipment"`
+	RateNote       string    `json:"rate_note"`
+	AcceptingJobs  bool      `json:"accepting_jobs"`
+	TurnaroundDays *int      `json:"turnaround_days"`
+	HasSample      bool      `json:"has_sample"`
+	UpdatedAt      time.Time `json:"updated_at"`
 }
 
-const voiceProfileCols = `user_id::text, languages, sample_note, bio, updated_at`
+const voiceProfileCols = `user_id::text, languages, sample_note, bio,
+	vocal_range, accent, equipment, rate_note, accepting_jobs,
+	turnaround_days, sample_audio_name <> '', updated_at`
 
 func scanVoiceProfile(row pgx.Row) (voiceProfile, error) {
 	var p voiceProfile
-	err := row.Scan(&p.UserID, &p.Languages, &p.SampleNote, &p.Bio, &p.UpdatedAt)
+	err := row.Scan(&p.UserID, &p.Languages, &p.SampleNote, &p.Bio,
+		&p.VocalRange, &p.Accent, &p.Equipment, &p.RateNote,
+		&p.AcceptingJobs, &p.TurnaroundDays, &p.HasSample, &p.UpdatedAt)
 	if p.Languages == nil {
 		p.Languages = []string{}
 	}
@@ -587,9 +598,15 @@ func (s *server) myVoiceProfile(w http.ResponseWriter, r *http.Request) {
 var voiceLanguageRe = regexp.MustCompile(`^[a-z]{2,3}$`)
 
 type voiceProfileBody struct {
-	Languages  []string `json:"languages"`
-	SampleNote string   `json:"sample_note"`
-	Bio        string   `json:"bio"`
+	Languages      []string `json:"languages"`
+	SampleNote     string   `json:"sample_note"`
+	Bio            string   `json:"bio"`
+	VocalRange     string   `json:"vocal_range"`
+	Accent         string   `json:"accent"`
+	Equipment      string   `json:"equipment"`
+	RateNote       string   `json:"rate_note"`
+	AcceptingJobs  *bool    `json:"accepting_jobs"`
+	TurnaroundDays *int     `json:"turnaround_days"`
 }
 
 // putVoiceProfile upserts the caller's voice profile and ensures the
@@ -616,9 +633,23 @@ func (s *server) putVoiceProfile(w http.ResponseWriter, r *http.Request) {
 			languages = append(languages, lang)
 		}
 	}
+	body.VocalRange = strings.TrimSpace(body.VocalRange)
+	body.Accent = strings.TrimSpace(body.Accent)
+	body.Equipment = strings.TrimSpace(body.Equipment)
+	body.RateNote = strings.TrimSpace(body.RateNote)
+	accepting := true
+	if body.AcceptingJobs != nil {
+		accepting = *body.AcceptingJobs
+	}
 	if len(languages) > 10 ||
 		utf8.RuneCountInString(body.SampleNote) > 1000 ||
-		utf8.RuneCountInString(body.Bio) > 1000 {
+		utf8.RuneCountInString(body.Bio) > 1000 ||
+		utf8.RuneCountInString(body.VocalRange) > 120 ||
+		utf8.RuneCountInString(body.Accent) > 120 ||
+		utf8.RuneCountInString(body.Equipment) > 300 ||
+		utf8.RuneCountInString(body.RateNote) > 200 ||
+		(body.TurnaroundDays != nil &&
+			(*body.TurnaroundDays < 1 || *body.TurnaroundDays > 365)) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
@@ -629,15 +660,25 @@ func (s *server) putVoiceProfile(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(r.Context())
 	p, err := scanVoiceProfile(tx.QueryRow(r.Context(),
-		`INSERT INTO voice_profiles (user_id, languages, sample_note, bio)
-		 VALUES ($1, $2, $3, $4)
+		`INSERT INTO voice_profiles
+		   (user_id, languages, sample_note, bio, vocal_range, accent,
+		    equipment, rate_note, accepting_jobs, turnaround_days)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 		 ON CONFLICT (user_id) DO UPDATE
 		   SET languages = EXCLUDED.languages,
 		       sample_note = EXCLUDED.sample_note,
 		       bio = EXCLUDED.bio,
+		       vocal_range = EXCLUDED.vocal_range,
+		       accent = EXCLUDED.accent,
+		       equipment = EXCLUDED.equipment,
+		       rate_note = EXCLUDED.rate_note,
+		       accepting_jobs = EXCLUDED.accepting_jobs,
+		       turnaround_days = EXCLUDED.turnaround_days,
 		       updated_at = now()
 		 RETURNING `+voiceProfileCols,
-		u.ID, languages, body.SampleNote, body.Bio))
+		u.ID, languages, body.SampleNote, body.Bio, body.VocalRange,
+		body.Accent, body.Equipment, body.RateNote, accepting,
+		body.TurnaroundDays))
 	if err != nil {
 		s.serverError(w, err)
 		return

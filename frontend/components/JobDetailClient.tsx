@@ -39,6 +39,7 @@ import {
   typeLabel,
 } from "./MarketplaceUi";
 import { PendingLink } from "./PendingLink";
+import { fetchStudioTool, saveStudioTool } from "@/lib/studioToolsSync";
 
 export function JobDetailClient({ jobId }: { jobId: string }) {
   const { t, lang } = useI18n();
@@ -348,6 +349,31 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
                   rows={4}
                   className={inputClass}
                 />
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const template = await fetchStudioTool<string>(
+                      "bid_template",
+                      "marketplace",
+                    );
+                    if (template) setMessage(template);
+                  }}
+                  className="inline-flex min-h-[44px] items-center rounded-full bg-ice-soft px-4 text-sm font-bold text-ice-deep transition hover:bg-ice-soft/70 dark:bg-white/10 dark:text-ice-bright"
+                >
+                  {t.mpBidTemplateUse}
+                </button>
+                <button
+                  type="button"
+                  disabled={!message.trim()}
+                  onClick={() =>
+                    void saveStudioTool("bid_template", message, "marketplace")
+                  }
+                  className="inline-flex min-h-[44px] items-center rounded-full bg-white px-4 text-sm font-bold text-ice-deep ring-1 ring-ice-deep/20 transition hover:bg-ice-soft disabled:opacity-60 dark:bg-graphite-surface dark:text-ice-bright dark:ring-white/15"
+                >
+                  {t.mpBidTemplateSave}
+                </button>
               </div>
               {formError && (
                 <p role="alert" className="rounded-2xl border border-red-200 dark:border-red-400/30 bg-red-50 dark:bg-red-500/10 px-4 py-3 text-sm font-semibold text-red-800 dark:text-red-200">

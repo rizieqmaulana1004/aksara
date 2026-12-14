@@ -541,6 +541,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
       {isWorker && isActive && contract.type === "translation" && (
         <TranslatorWorkbench
           contractId={contract.id}
+          novelSlug={contract.novel.slug}
           onDelivered={() => {
             setSuccess(t.ctDeliveredMsg);
             void load({ keepOnError: true });

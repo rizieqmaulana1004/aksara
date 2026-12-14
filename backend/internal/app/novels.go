@@ -593,6 +593,7 @@ func (s *server) getChapterContent(w http.ResponseWriter, r *http.Request) {
 	// 403 with zero content (no chunks, no author note).
 	paywalled := isLocked || unlockCost > 0
 	if paywalled && !entitled && authorID != u.ID && !isAdmin(u) {
+		s.recordChapterView(r, u.ID, novelID, chapterID, "paywall_hit")
 		writeJSON(w, http.StatusForbidden, map[string]any{
 			"error": "chapter_locked", "chapter_id": chapterID,
 			"unlock_cost_coins": unlockCost,
@@ -605,6 +606,7 @@ func (s *server) getChapterContent(w http.ResponseWriter, r *http.Request) {
 	// likes/reads rating. Best-effort: a counting failure must never
 	// block reading, so it is logged, not returned.
 	if authorID != u.ID && !isAdmin(u) {
+		s.recordChapterView(r, u.ID, novelID, chapterID, "served")
 		if _, err := s.pool.Exec(r.Context(),
 			`WITH ins AS (
 			   INSERT INTO novel_reads (user_id, novel_id) VALUES ($1, $2)
@@ -1196,4 +1198,28 @@ func (s *server) patchNovel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"novel": n})
+}
+
+// recordChapterView counts one served/paywall-hit per reader per
+// chapter per day (000037). Best-effort: never blocks reading.
+func (s *server) recordChapterView(r *http.Request, userID, novelID, chapterID, kind string) {
+	if userID == "" {
+		return
+	}
+	_, _ = s.pool.Exec(r.Context(), `
+		WITH ins AS (
+		  INSERT INTO chapter_view_dedup (user_id, chapter_id, day, kind)
+		  VALUES ($1, $2, CURRENT_DATE, $4)
+		  ON CONFLICT DO NOTHING
+		  RETURNING chapter_id
+		)
+		INSERT INTO chapter_view_daily (novel_id, chapter_id, day, served, paywall_hits)
+		SELECT $3, chapter_id, CURRENT_DATE,
+		       CASE WHEN $4 = 'served' THEN 1 ELSE 0 END,
+		       CASE WHEN $4 = 'paywall_hit' THEN 1 ELSE 0 END
+		  FROM ins
+		ON CONFLICT (chapter_id, day) DO UPDATE SET
+		  served = chapter_view_daily.served + EXCLUDED.served,
+		  paywall_hits = chapter_view_daily.paywall_hits + EXCLUDED.paywall_hits`,
+		userID, chapterID, novelID, kind)
 }

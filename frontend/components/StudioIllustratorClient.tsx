@@ -194,6 +194,9 @@ export function StudioIllustratorClient() {
   const [urls, setUrls] = useState<string[]>([""]);
   const [stylesText, setStylesText] = useState("");
   const [bio, setBio] = useState("");
+  const [rateNote, setRateNote] = useState("");
+  const [acceptingJobs, setAcceptingJobs] = useState(true);
+  const [turnaroundDays, setTurnaroundDays] = useState("");
   const [profileLoaded, setProfileLoaded] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
   const [illustratorEarnings, setIllustratorEarnings] = useState<number | null>(null);
@@ -251,6 +254,9 @@ export function StudioIllustratorClient() {
       setUrls(p && p.portfolioUrls.length > 0 ? p.portfolioUrls : [""]);
       setStylesText(p ? p.styles.join(", ") : "");
       setBio(p?.bio ?? "");
+      setRateNote(p?.rateNote ?? "");
+      setAcceptingJobs(p?.acceptingJobs ?? true);
+      setTurnaroundDays(p?.turnaroundDays ? String(p.turnaroundDays) : "");
       setProfileLoaded(true);
     }
     if (open.status === "fulfilled") setOpenJobs(open.value);
@@ -326,7 +332,14 @@ export function StudioIllustratorClient() {
       .slice(0, 12);
     setSavingProfile(true);
     try {
-      const saved = await saveIllustratorProfile({ portfolioUrls, styles, bio });
+      const saved = await saveIllustratorProfile({
+        portfolioUrls,
+        styles,
+        bio,
+        rateNote,
+        acceptingJobs,
+        turnaroundDays: turnaroundDays ? Number(turnaroundDays) : null,
+      });
       setUrls(saved.portfolioUrls.length > 0 ? saved.portfolioUrls : [""]);
       setStylesText(saved.styles.join(", "));
       setBio(saved.bio);
@@ -626,6 +639,20 @@ export function StudioIllustratorClient() {
                   placeholder={t.illBioPlaceholder}
                 />
               </div>
+            </div>
+            <div className="mt-5 grid gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="ill-rate" className={labelClass}>{t.profileRateNote}</label>
+                <input id="ill-rate" value={rateNote} onChange={(e) => setRateNote(e.target.value)} className={inputClass} />
+              </div>
+              <div>
+                <label htmlFor="ill-turnaround" className={labelClass}>{t.profileTurnaround}</label>
+                <input id="ill-turnaround" type="number" min={1} max={365} value={turnaroundDays} onChange={(e) => setTurnaroundDays(e.target.value)} className={inputClass} />
+              </div>
+              <label className="flex min-h-[48px] items-center gap-2 font-semibold text-ink/80 dark:text-white/80">
+                <input type="checkbox" checked={acceptingJobs} onChange={(e) => setAcceptingJobs(e.target.checked)} className="h-5 w-5 accent-[#0284c7]" />
+                {t.talentAccepting}
+              </label>
             </div>
             <div className="mt-6">
               <button type="submit" disabled={savingProfile} className={primaryButtonClass}>

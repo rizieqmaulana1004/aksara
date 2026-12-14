@@ -53,18 +53,23 @@ import (
 // --- Illustrator profile -----------------------------------------------------
 
 type illustratorProfile struct {
-	UserID        string    `json:"user_id"`
-	PortfolioURLs []string  `json:"portfolio_urls"`
-	Styles        []string  `json:"styles"`
-	Bio           string    `json:"bio"`
-	UpdatedAt     time.Time `json:"updated_at"`
+	UserID         string    `json:"user_id"`
+	PortfolioURLs  []string  `json:"portfolio_urls"`
+	Styles         []string  `json:"styles"`
+	Bio            string    `json:"bio"`
+	RateNote       string    `json:"rate_note"`
+	AcceptingJobs  bool      `json:"accepting_jobs"`
+	TurnaroundDays *int      `json:"turnaround_days"`
+	UpdatedAt      time.Time `json:"updated_at"`
 }
 
-const illustratorProfileCols = `user_id::text, portfolio_urls, styles, bio, updated_at`
+const illustratorProfileCols = `user_id::text, portfolio_urls, styles, bio,
+	rate_note, accepting_jobs, turnaround_days, updated_at`
 
 func scanIllustratorProfile(row pgx.Row) (illustratorProfile, error) {
 	var p illustratorProfile
-	err := row.Scan(&p.UserID, &p.PortfolioURLs, &p.Styles, &p.Bio, &p.UpdatedAt)
+	err := row.Scan(&p.UserID, &p.PortfolioURLs, &p.Styles, &p.Bio,
+		&p.RateNote, &p.AcceptingJobs, &p.TurnaroundDays, &p.UpdatedAt)
 	if p.PortfolioURLs == nil {
 		p.PortfolioURLs = []string{}
 	}
@@ -102,9 +107,12 @@ func validHTTPSURL(raw string) bool {
 }
 
 type illustratorProfileBody struct {
-	PortfolioURLs []string `json:"portfolio_urls"`
-	Styles        []string `json:"styles"`
-	Bio           string   `json:"bio"`
+	PortfolioURLs  []string `json:"portfolio_urls"`
+	Styles         []string `json:"styles"`
+	Bio            string   `json:"bio"`
+	RateNote       string   `json:"rate_note"`
+	AcceptingJobs  *bool    `json:"accepting_jobs"`
+	TurnaroundDays *int     `json:"turnaround_days"`
 }
 
 // putIllustratorProfile upserts the caller's illustrator profile and
@@ -144,8 +152,16 @@ func (s *server) putIllustratorProfile(w http.ResponseWriter, r *http.Request) {
 			styles = append(styles, style)
 		}
 	}
+	body.RateNote = strings.TrimSpace(body.RateNote)
+	accepting := true
+	if body.AcceptingJobs != nil {
+		accepting = *body.AcceptingJobs
+	}
 	if len(urls) > 12 || len(styles) > 12 ||
-		utf8.RuneCountInString(body.Bio) > 1000 {
+		utf8.RuneCountInString(body.Bio) > 1000 ||
+		utf8.RuneCountInString(body.RateNote) > 200 ||
+		(body.TurnaroundDays != nil &&
+			(*body.TurnaroundDays < 1 || *body.TurnaroundDays > 365)) {
 		invalid()
 		return
 	}
@@ -156,15 +172,21 @@ func (s *server) putIllustratorProfile(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(r.Context())
 	p, err := scanIllustratorProfile(tx.QueryRow(r.Context(),
-		`INSERT INTO illustrator_profiles (user_id, portfolio_urls, styles, bio)
-		 VALUES ($1, $2, $3, $4)
+		`INSERT INTO illustrator_profiles
+		   (user_id, portfolio_urls, styles, bio, rate_note,
+		    accepting_jobs, turnaround_days)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7)
 		 ON CONFLICT (user_id) DO UPDATE
 		   SET portfolio_urls = EXCLUDED.portfolio_urls,
 		       styles = EXCLUDED.styles,
 		       bio = EXCLUDED.bio,
+		       rate_note = EXCLUDED.rate_note,
+		       accepting_jobs = EXCLUDED.accepting_jobs,
+		       turnaround_days = EXCLUDED.turnaround_days,
 		       updated_at = now()
 		 RETURNING `+illustratorProfileCols,
-		u.ID, urls, styles, body.Bio))
+		u.ID, urls, styles, body.Bio, body.RateNote, accepting,
+		body.TurnaroundDays))
 	if err != nil {
 		s.serverError(w, err)
 		return

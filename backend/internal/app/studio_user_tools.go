@@ -18,6 +18,7 @@ import (
 var studioToolKinds = map[string]bool{
 	"dictionary": true, "deadlines": true, "portfolio": true,
 	"checklist": true, "style_guide": true,
+	"saved_search": true, "bid_template": true,
 }
 
 func studioToolParams(w http.ResponseWriter, r *http.Request) (kind, scope string, ok bool) {

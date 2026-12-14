@@ -8,10 +8,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatCount, useI18n } from "@/lib/i18n";
 import {
+  deleteTermbaseEntry,
   deliverChapter,
+  fetchTermbase,
   fetchTranslationDraft,
   fetchTranslationSource,
+  saveTermbaseEntry,
   saveTranslationDraft,
+  type TermbaseEntry,
   type TranslationSource,
 } from "@/lib/marketplace";
 import { inputClass, labelClass, primaryButtonClass } from "./MarketplaceUi";
@@ -23,9 +27,11 @@ function countWords(text: string): number {
 
 export function TranslatorWorkbench({
   contractId,
+  novelSlug,
   onDelivered,
 }: {
   contractId: string;
+  novelSlug: string;
   onDelivered: () => void;
 }) {
   const { t, lang } = useI18n();
@@ -37,8 +43,23 @@ export function TranslatorWorkbench({
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("idle");
   const [error, setError] = useState<string | null>(null);
   const [delivering, setDelivering] = useState(false);
+  const [terms, setTerms] = useState<TermbaseEntry[]>([]);
+  const [newSource, setNewSource] = useState("");
+  const [newTarget, setNewTarget] = useState("");
   const saveTimer = useRef<number | null>(null);
   const dirtyRef = useRef(false);
+
+  const loadTerms = useCallback(async () => {
+    try {
+      setTerms(await fetchTermbase(novelSlug));
+    } catch {
+      // Termbase is optional tooling; workbench works without it.
+    }
+  }, [novelSlug]);
+
+  useEffect(() => {
+    void loadTerms();
+  }, [loadTerms]);
 
   const load = useCallback(async () => {
     const number = Number(chapterNumber);
@@ -196,6 +217,90 @@ export function TranslatorWorkbench({
           </button>
         </>
       )}
+
+      <div className="mt-6 border-t border-ice-deep/10 pt-5 dark:border-white/10">
+        <h3 className="font-display text-lg font-bold text-navy dark:text-white">
+          {t.tbTitle}
+        </h3>
+        {source &&
+          (() => {
+            const sourceLower = source.body.toLowerCase();
+            const bodyLower = body.toLowerCase();
+            const missing = terms.filter(
+              (term) =>
+                sourceLower.includes(term.sourceTerm.toLowerCase()) &&
+                !bodyLower.includes(term.targetTerm.toLowerCase()),
+            );
+            return missing.length > 0 ? (
+              <p
+                className="mt-2 rounded-xl bg-ice-soft px-3 py-2 text-sm font-bold text-ice-deep dark:bg-white/5 dark:text-ice-bright"
+                role="status"
+              >
+                {`${t.tbQaWarning}: ${missing
+                  .map((term) => `${term.sourceTerm} → ${term.targetTerm}`)
+                  .join(", ")}`}
+              </p>
+            ) : null;
+          })()}
+        {terms.length === 0 ? (
+          <p className="mt-2 text-sm text-ink/60 dark:text-white/60">{t.tbEmpty}</p>
+        ) : (
+          <ul className="mt-3 flex flex-wrap gap-2">
+            {terms.map((term) => (
+              <li
+                key={term.id}
+                className="inline-flex items-center gap-2 rounded-full bg-ice-soft px-3 py-1.5 text-sm font-semibold text-ice-deep dark:bg-white/5 dark:text-ice-bright"
+              >
+                {`${term.sourceTerm} → ${term.targetTerm}`}
+                <button
+                  type="button"
+                  aria-label={`${t.tbTitle}: ${term.sourceTerm}`}
+                  onClick={async () => {
+                    await deleteTermbaseEntry(novelSlug, term.id);
+                    await loadTerms();
+                  }}
+                  className="font-extrabold"
+                >
+                  ×
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
+          <input
+            value={newSource}
+            onChange={(e) => setNewSource(e.target.value)}
+            placeholder={t.tbSource}
+            aria-label={t.tbSource}
+            className={inputClass}
+          />
+          <input
+            value={newTarget}
+            onChange={(e) => setNewTarget(e.target.value)}
+            placeholder={t.tbTarget}
+            aria-label={t.tbTarget}
+            className={inputClass}
+          />
+          <button
+            type="button"
+            disabled={!newSource.trim() || !newTarget.trim()}
+            onClick={async () => {
+              await saveTermbaseEntry(
+                novelSlug,
+                newSource.trim(),
+                newTarget.trim(),
+              );
+              setNewSource("");
+              setNewTarget("");
+              await loadTerms();
+            }}
+            className={primaryButtonClass}
+          >
+            {t.tbAdd}
+          </button>
+        </div>
+      </div>
     </section>
   );
 }

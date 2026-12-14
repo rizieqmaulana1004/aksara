@@ -23,6 +23,7 @@ import {
   fetchMyNovels,
   fetchVoiceProfile,
   saveVoiceProfile,
+  uploadVoiceSample,
   updateAudiobookProgress,
   type AudiobookApplication,
   type AudiobookJob,
@@ -121,6 +122,12 @@ export function StudioVoiceClient() {
   const [voiceLanguages, setVoiceLanguages] = useState<string[]>([]);
   const [sampleNote, setSampleNote] = useState("");
   const [bio, setBio] = useState("");
+  const [vocalRange, setVocalRange] = useState("");
+  const [accent, setAccent] = useState("");
+  const [equipment, setEquipment] = useState("");
+  const [rateNote, setRateNote] = useState("");
+  const [acceptingJobs, setAcceptingJobs] = useState(true);
+  const [turnaroundDays, setTurnaroundDays] = useState("");
   const [savingProfile, setSavingProfile] = useState(false);
 
   const [openJobs, setOpenJobs] = useState<AudiobookJob[] | null>(null);
@@ -153,6 +160,8 @@ export function StudioVoiceClient() {
   const [jobChapters, setJobChapters] = useState("");
   const [jobLanguage, setJobLanguage] = useState("id");
   const [jobDescription, setJobDescription] = useState("");
+  const [jobDeadlineDays, setJobDeadlineDays] = useState("");
+  const [jobRevisions, setJobRevisions] = useState("2");
   const [postingJob, setPostingJob] = useState(false);
 
   // Applicants per my-job
@@ -178,6 +187,16 @@ export function StudioVoiceClient() {
         setVoiceLanguages(profileR.value.languages);
         setSampleNote(profileR.value.sampleNote);
         setBio(profileR.value.bio);
+        setVocalRange(profileR.value.vocalRange);
+        setAccent(profileR.value.accent);
+        setEquipment(profileR.value.equipment);
+        setRateNote(profileR.value.rateNote);
+        setAcceptingJobs(profileR.value.acceptingJobs);
+        setTurnaroundDays(
+          profileR.value.turnaroundDays
+            ? String(profileR.value.turnaroundDays)
+            : "",
+        );
       }
     } else failures.push(profileR.reason);
     if (openR.status === "fulfilled") setOpenJobs(openR.value);
@@ -259,6 +278,12 @@ export function StudioVoiceClient() {
         languages: voiceLanguages,
         sampleNote,
         bio,
+        vocalRange,
+        accent,
+        equipment,
+        rateNote,
+        acceptingJobs,
+        turnaroundDays: turnaroundDays ? Number(turnaroundDays) : null,
       });
       setProfile(saved);
       setNotice(t.studioVoiceProfileSaved);
@@ -375,6 +400,8 @@ export function StudioVoiceClient() {
         chaptersCount: chapters,
         language: jobLanguage,
         description: jobDescription,
+        deadlineDays: jobDeadlineDays ? Number(jobDeadlineDays) : undefined,
+        revisionsIncluded: jobRevisions ? Number(jobRevisions) : undefined,
       });
       setMyJobs((prev) => [job, ...(prev ?? [])]);
       setJobDescription("");
@@ -459,6 +486,7 @@ export function StudioVoiceClient() {
         {!profileLoaded ? (
           <LoadingCards count={1} />
         ) : (
+          <>
           <form onSubmit={onSaveProfile} noValidate className="grid gap-5">
             <fieldset>
               <legend className={labelClass}>{t.studioVoiceLanguages}</legend>
@@ -512,12 +540,66 @@ export function StudioVoiceClient() {
                 onChange={(e) => setBio(e.target.value)}
               />
             </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="voice-range" className={labelClass}>{t.profileVocalRange}</label>
+                <input id="voice-range" value={vocalRange} onChange={(e) => setVocalRange(e.target.value)} className={inputClass} />
+              </div>
+              <div>
+                <label htmlFor="voice-accent" className={labelClass}>{t.profileAccent}</label>
+                <input id="voice-accent" value={accent} onChange={(e) => setAccent(e.target.value)} className={inputClass} />
+              </div>
+              <div>
+                <label htmlFor="voice-equipment" className={labelClass}>{t.profileEquipment}</label>
+                <input id="voice-equipment" value={equipment} onChange={(e) => setEquipment(e.target.value)} className={inputClass} />
+              </div>
+              <div>
+                <label htmlFor="voice-rate" className={labelClass}>{t.profileRateNote}</label>
+                <input id="voice-rate" value={rateNote} onChange={(e) => setRateNote(e.target.value)} className={inputClass} />
+              </div>
+              <div>
+                <label htmlFor="voice-turnaround" className={labelClass}>{t.profileTurnaround}</label>
+                <input id="voice-turnaround" type="number" min={1} max={365} value={turnaroundDays} onChange={(e) => setTurnaroundDays(e.target.value)} className={inputClass} />
+              </div>
+              <label className="flex min-h-[48px] items-center gap-2 font-semibold text-ink/80 dark:text-white/80">
+                <input type="checkbox" checked={acceptingJobs} onChange={(e) => setAcceptingJobs(e.target.checked)} className="h-5 w-5 accent-[#0284c7]" />
+                {t.talentAccepting}
+              </label>
+            </div>
             <div>
               <button type="submit" disabled={savingProfile} className={primaryButtonClass}>
                 {savingProfile ? t.studioSaving : t.studioSaveVoiceProfile}
               </button>
             </div>
           </form>
+          <div className="mt-5 border-t border-ice-deep/10 pt-4 dark:border-white/10">
+            <h3 className="font-display text-lg font-bold text-navy dark:text-white">
+              {t.voiceSampleTitle}
+            </h3>
+            <p className="mt-1 text-sm text-ink/60 dark:text-white/60">
+              {t.voiceSampleHint}
+            </p>
+            <label className="mt-3 inline-flex min-h-[48px] cursor-pointer items-center rounded-full bg-ice-soft px-5 font-bold text-ice-deep transition hover:bg-ice-soft/70 dark:bg-white/10 dark:text-ice-bright">
+              {t.voiceSampleUpload}
+              <input
+                type="file"
+                accept="audio/mpeg,audio/mp4,audio/wav,audio/ogg,.mp3,.m4a,.wav,.ogg"
+                className="sr-only"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  await uploadVoiceSample(file);
+                  setReloadKey((k) => k + 1);
+                }}
+              />
+            </label>
+            <audio
+              controls
+              src={`/api/v1/voice-samples/${user.id}`}
+              className="mt-3 w-full max-w-md"
+            />
+          </div>
+          </>
         )}
       </StudioSection>
 
@@ -923,6 +1005,16 @@ export function StudioVoiceClient() {
                 placeholder={t.mpDescriptionPlaceholder}
                 onChange={(e) => setJobDescription(e.target.value)}
               />
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className={labelClass} htmlFor="audiobook-deadline">{t.jobDeadlineDays}</label>
+                <input id="audiobook-deadline" type="number" min={1} max={365} value={jobDeadlineDays} onChange={(e) => setJobDeadlineDays(e.target.value)} className={inputClass} />
+              </div>
+              <div>
+                <label className={labelClass} htmlFor="audiobook-revisions">{t.jobRevisionsIncluded}</label>
+                <input id="audiobook-revisions" type="number" min={0} max={20} value={jobRevisions} onChange={(e) => setJobRevisions(e.target.value)} className={inputClass} />
+              </div>
             </div>
             <div>
               <button type="submit" disabled={postingJob} className={primaryButtonClass}>

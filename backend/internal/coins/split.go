@@ -22,7 +22,7 @@ func GrantCoinsTx(ctx context.Context, tx *sql.Tx, g Grant) (balanceAfter int64,
 // SplitShare is one party's cut of a gross coin amount.
 type SplitShare struct {
 	UserID  string
-	Role    string // "writer" | "translator" | "editor" | "original_author" | "platform"
+	Role    string // "writer" | "translator" | "editor" | "voice_over" | "original_author" | "platform"
 	Percent int
 	Amount  int64
 }
@@ -218,9 +218,28 @@ func distributeUnlockSplit(ctx context.Context, tx *sql.Tx, readerID, chapterID,
 			Percent: int(originalPercent.Int64),
 		}
 	}
+	// Voice-over revenue share: an audiobook project on this novel
+	// earns its snapshot percent of unlocks while active/completed
+	// (the narration keeps selling the book); disputed holds like
+	// other contracts. Project id rides in contract_id metadata.
+	voiceC, err := activeShareContract(ctx, tx,
+		`SELECT voice_actor_id::text, revenue_share_percent, id::text, status,
+		        platform_fee_percent FROM audiobook_projects
+		  WHERE novel_id = $1 AND scheme = 'revenue_share'
+		    AND status IN ('active', 'completed', 'disputed')
+		  ORDER BY created_at DESC LIMIT 1`, novelID)
+	if err != nil {
+		return err
+	}
+	var voice *SplitShare
+	if voiceC != nil {
+		voice = voiceC.share
+		voice.Role = "voice_over"
+	}
 	contractFor := map[string]*shareContract{
 		"translator": translatorC,
 		"editor":     editorC,
+		"voice_over": voiceC,
 	}
 	// Platform fee: the snapshot from the share contract(s) earning on
 	// this book, so contracts agreed under the old 10% keep it and
@@ -230,7 +249,7 @@ func distributeUnlockSplit(ctx context.Context, tx *sql.Tx, readerID, chapterID,
 	// contract (plain or fanfic-only book): current default.
 	feePercent := DefaultPlatformFeePercent
 	feeFromContract := false
-	for _, c := range []*shareContract{translatorC, editorC} {
+	for _, c := range []*shareContract{translatorC, editorC, voiceC} {
 		if c == nil {
 			continue
 		}
@@ -239,7 +258,7 @@ func distributeUnlockSplit(ctx context.Context, tx *sql.Tx, readerID, chapterID,
 		}
 		feeFromContract = true
 	}
-	for _, share := range ComputeSplitFanficWithFee(gross, authorID, feePercent, translator, editor, original) {
+	for _, share := range computeSplit(gross, authorID, feePercent, translator, editor, voice, original) {
 		kind := KindRevenueShare
 		if share.Role == "platform" {
 			kind = KindPlatformFee

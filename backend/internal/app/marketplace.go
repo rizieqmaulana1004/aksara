@@ -365,6 +365,7 @@ func (s *server) createJob(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	s.alertSavedSearches(r, j)
 	writeJSON(w, http.StatusCreated, map[string]any{"job": j})
 }
 
@@ -2270,6 +2271,10 @@ func (s *server) rateContract(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	s.notify(r.Context(), ratee, u.ID, "rating_new", "contracts",
+		"/studio/contracts/"+c.ID, map[string]any{
+			"actor_name": u.DisplayName, "novel_title": c.Novel.Title,
+		})
 	writeJSON(w, http.StatusCreated, map[string]any{"rating": map[string]any{
 		"id": id, "contract_id": c.ID, "rater_id": u.ID, "ratee_id": ratee,
 		"stars": body.Stars, "comment": body.Comment, "created_at": createdAt,
@@ -2941,4 +2946,56 @@ func (s *server) resolveDispute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"contract": updated})
+}
+
+// alertSavedSearches notifies users whose saved marketplace search
+// (studio_user_tools kind=saved_search) matches a new job.
+func (s *server) alertSavedSearches(r *http.Request, j job) {
+	rows, err := s.pool.Query(r.Context(), `
+		SELECT user_id::text, payload FROM studio_user_tools
+		 WHERE kind = 'saved_search' AND scope = 'marketplace'
+		   AND user_id <> $1
+		 LIMIT 500`, j.Writer.ID)
+	if err != nil {
+		return
+	}
+	defer rows.Close()
+	type savedSearch struct {
+		Type           string `json:"type"`
+		Scheme         string `json:"scheme"`
+		SourceLanguage string `json:"sourceLanguage"`
+		TargetLanguage string `json:"targetLanguage"`
+	}
+	for rows.Next() {
+		var userID string
+		var payload []byte
+		if err := rows.Scan(&userID, &payload); err != nil {
+			continue
+		}
+		var search savedSearch
+		if err := json.Unmarshal(payload, &search); err != nil {
+			continue
+		}
+		if search.Type != "" && search.Type != j.Type {
+			continue
+		}
+		if search.Scheme != "" && search.Scheme != j.Scheme {
+			continue
+		}
+		if search.SourceLanguage != "" &&
+			search.SourceLanguage != j.SourceLanguage {
+			continue
+		}
+		if search.TargetLanguage != "" &&
+			(j.TargetLanguage == nil ||
+				search.TargetLanguage != *j.TargetLanguage) {
+			continue
+		}
+		s.notify(r.Context(), userID, j.Writer.ID, "job_alert",
+			"marketplace", "/marketplace/jobs/"+j.ID,
+			map[string]any{
+				"actor_name":  j.Writer.DisplayName,
+				"novel_title": j.Novel.Title,
+			})
+	}
 }

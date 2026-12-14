@@ -206,6 +206,13 @@ export interface VoiceProfile {
   languages: string[];
   sampleNote: string;
   bio: string;
+  vocalRange: string;
+  accent: string;
+  equipment: string;
+  rateNote: string;
+  acceptingJobs: boolean;
+  turnaroundDays: number | null;
+  hasSample: boolean;
   updatedAt: string | null;
 }
 
@@ -277,6 +284,8 @@ export interface CreateAudiobookJobInput {
   chaptersCount: number;
   language: string;
   description?: string;
+  deadlineDays?: number;
+  revisionsIncluded?: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -1043,6 +1052,13 @@ export async function fetchVoiceProfile(): Promise<VoiceProfile | null> {
       languages?: string[] | null;
       sample_note?: string | null;
       bio?: string | null;
+      vocal_range?: string | null;
+      accent?: string | null;
+      equipment?: string | null;
+      rate_note?: string | null;
+      accepting_jobs?: boolean | null;
+      turnaround_days?: number | null;
+      has_sample?: boolean | null;
       updated_at?: string | null;
     } | null;
   }>("/api/v1/me/voice-profile");
@@ -1052,6 +1068,13 @@ export async function fetchVoiceProfile(): Promise<VoiceProfile | null> {
     languages: data.profile.languages ?? [],
     sampleNote: data.profile.sample_note ?? "",
     bio: data.profile.bio ?? "",
+    vocalRange: data.profile.vocal_range ?? "",
+    accent: data.profile.accent ?? "",
+    equipment: data.profile.equipment ?? "",
+    rateNote: data.profile.rate_note ?? "",
+    acceptingJobs: data.profile.accepting_jobs ?? true,
+    turnaroundDays: data.profile.turnaround_days ?? null,
+    hasSample: data.profile.has_sample ?? false,
     updatedAt: data.profile.updated_at ?? null,
   };
 }
@@ -1061,6 +1084,12 @@ export async function saveVoiceProfile(input: {
   languages: string[];
   sampleNote: string;
   bio: string;
+  vocalRange?: string;
+  accent?: string;
+  equipment?: string;
+  rateNote?: string;
+  acceptingJobs?: boolean;
+  turnaroundDays?: number | null;
 }): Promise<VoiceProfile> {
   const data = await authFetch<{
     profile: {
@@ -1068,6 +1097,13 @@ export async function saveVoiceProfile(input: {
       languages?: string[] | null;
       sample_note?: string | null;
       bio?: string | null;
+      vocal_range?: string | null;
+      accent?: string | null;
+      equipment?: string | null;
+      rate_note?: string | null;
+      accepting_jobs?: boolean | null;
+      turnaround_days?: number | null;
+      has_sample?: boolean | null;
       updated_at?: string | null;
     };
   }>("/api/v1/me/voice-profile", {
@@ -1076,6 +1112,12 @@ export async function saveVoiceProfile(input: {
       languages: input.languages,
       sample_note: input.sampleNote.trim(),
       bio: input.bio.trim(),
+      vocal_range: (input.vocalRange ?? "").trim(),
+      accent: (input.accent ?? "").trim(),
+      equipment: (input.equipment ?? "").trim(),
+      rate_note: (input.rateNote ?? "").trim(),
+      accepting_jobs: input.acceptingJobs ?? true,
+      turnaround_days: input.turnaroundDays ?? null,
     }),
   });
   return {
@@ -1083,6 +1125,14 @@ export async function saveVoiceProfile(input: {
     languages: data.profile.languages ?? input.languages,
     sampleNote: data.profile.sample_note ?? input.sampleNote,
     bio: data.profile.bio ?? input.bio,
+    vocalRange: data.profile.vocal_range ?? input.vocalRange ?? "",
+    accent: data.profile.accent ?? input.accent ?? "",
+    equipment: data.profile.equipment ?? input.equipment ?? "",
+    rateNote: data.profile.rate_note ?? input.rateNote ?? "",
+    acceptingJobs: data.profile.accepting_jobs ?? input.acceptingJobs ?? true,
+    turnaroundDays:
+      data.profile.turnaround_days ?? input.turnaroundDays ?? null,
+    hasSample: data.profile.has_sample ?? false,
     updatedAt: data.profile.updated_at ?? null,
   };
 }
@@ -1107,6 +1157,10 @@ export async function createAudiobookJob(
       language: input.language,
       ...(input.description?.trim()
         ? { description: input.description.trim() }
+        : {}),
+      ...(input.deadlineDays ? { deadline_days: input.deadlineDays } : {}),
+      ...(input.revisionsIncluded !== undefined
+        ? { revisions_included: input.revisionsIncluded }
         : {}),
     }),
   });
@@ -1283,6 +1337,9 @@ export interface IllustratorProfile {
   portfolioUrls: string[];
   styles: string[];
   bio: string;
+  rateNote: string;
+  acceptingJobs: boolean;
+  turnaroundDays: number | null;
   updatedAt: string | null;
 }
 
@@ -1344,6 +1401,9 @@ interface ApiIllustratorProfile {
   portfolio_urls?: string[] | null;
   styles?: string[] | null;
   bio?: string | null;
+  rate_note?: string | null;
+  accepting_jobs?: boolean | null;
+  turnaround_days?: number | null;
   updated_at?: string | null;
 }
 
@@ -1398,6 +1458,9 @@ function toIllustratorProfile(api: ApiIllustratorProfile): IllustratorProfile {
     portfolioUrls: api.portfolio_urls ?? [],
     styles: api.styles ?? [],
     bio: api.bio ?? "",
+    rateNote: api.rate_note ?? "",
+    acceptingJobs: api.accepting_jobs ?? true,
+    turnaroundDays: api.turnaround_days ?? null,
     updatedAt: api.updated_at ?? null,
   };
 }
@@ -1498,6 +1561,9 @@ export async function saveIllustratorProfile(input: {
   portfolioUrls: string[];
   styles: string[];
   bio: string;
+  rateNote?: string;
+  acceptingJobs?: boolean;
+  turnaroundDays?: number | null;
 }): Promise<IllustratorProfile> {
   const data = await authFetch<{ profile: ApiIllustratorProfile }>(
     "/api/v1/me/illustrator-profile",
@@ -1507,6 +1573,9 @@ export async function saveIllustratorProfile(input: {
         portfolio_urls: input.portfolioUrls,
         styles: input.styles,
         bio: input.bio.trim(),
+        rate_note: (input.rateNote ?? "").trim(),
+        accepting_jobs: input.acceptingJobs ?? true,
+        turnaround_days: input.turnaroundDays ?? null,
       }),
     },
   );
@@ -1518,6 +1587,8 @@ export async function createCoverJob(input: {
   brief: string;
   styleNotes: string;
   budgetCoins: number;
+  deadlineDays?: number;
+  revisionsIncluded?: number;
 }): Promise<CoverJob> {
   const data = await authFetch<{ job: ApiCoverJob }>("/api/v1/cover-jobs", {
     method: "POST",
@@ -1526,6 +1597,10 @@ export async function createCoverJob(input: {
       brief: input.brief.trim(),
       style_notes: input.styleNotes.trim(),
       budget_coins: input.budgetCoins,
+      ...(input.deadlineDays ? { deadline_days: input.deadlineDays } : {}),
+      ...(input.revisionsIncluded !== undefined
+        ? { revisions_included: input.revisionsIncluded }
+        : {}),
     }),
   });
   return toCoverJob(data.job);
@@ -1881,4 +1956,91 @@ export async function rateStudioDeal(
     method: "POST",
     body: JSON.stringify({ stars, comment }),
   });
+}
+
+export async function uploadVoiceSample(file: File): Promise<string> {
+  const form = new FormData();
+  form.append("audio", file);
+  const data = await authFetch<{ sample_url: string }>(
+    "/api/v1/me/voice-sample",
+    { method: "POST", body: form },
+  );
+  return data.sample_url;
+}
+
+export async function fetchAudiobookManuscript(
+  projectId: string,
+  chapterNumber: number,
+): Promise<{ title: string; body: string; pronunciationNotes: string }> {
+  const data = await authFetch<{
+    chapter: { title: string; body: string; pronunciation_notes: string };
+  }>(
+    `/api/v1/audiobook/projects/${encodeURIComponent(projectId)}/chapters/${chapterNumber}`,
+  );
+  return {
+    title: data.chapter.title,
+    body: data.chapter.body,
+    pronunciationNotes: data.chapter.pronunciation_notes,
+  };
+}
+
+export async function savePronunciationNotes(
+  projectId: string,
+  notes: string,
+): Promise<void> {
+  await authFetch(
+    `/api/v1/audiobook/projects/${encodeURIComponent(projectId)}/pronunciation`,
+    { method: "PUT", body: JSON.stringify({ notes }) },
+  );
+}
+
+export interface TalentCard {
+  userId: string;
+  displayName: string;
+  capability: string;
+  headline: string;
+  languages: string[];
+  rateNote: string;
+  acceptingJobs: boolean;
+  ratingAverage: number;
+  ratingCount: number;
+  sampleUrl: string | null;
+}
+
+export async function searchTalent(filters?: {
+  capability?: string;
+  language?: string;
+  accepting?: boolean;
+}): Promise<TalentCard[]> {
+  const params = new URLSearchParams();
+  if (filters?.capability) params.set("capability", filters.capability);
+  if (filters?.language) params.set("language", filters.language);
+  if (filters?.accepting) params.set("accepting", "1");
+  const query = params.toString();
+  const data = await authFetch<{
+    talent: {
+      user_id: string;
+      display_name: string;
+      capability: string;
+      headline: string;
+      languages: string[];
+      rate_note: string;
+      accepting_jobs: boolean;
+      rating_average: number;
+      rating_count: number;
+      sample_url?: string;
+    }[];
+  }>(`/api/v1/talent${query ? `?${query}` : ""}`);
+  return (data.talent ?? []).map((card) => ({
+    userId: card.user_id,
+    displayName: card.display_name,
+    capability: card.capability,
+    headline: card.headline,
+    languages: card.languages ?? [],
+    rateNote: card.rate_note,
+    acceptingJobs: card.accepting_jobs,
+    ratingAverage: card.rating_average,
+    ratingCount: card.rating_count,
+    sampleUrl: card.sample_url ?? null,
+  }));
 }

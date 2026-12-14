@@ -9,6 +9,8 @@ import { API_URL, getAccessToken } from "@/lib/api";
 import { formatCount, useI18n } from "@/lib/i18n";
 import {
   fetchAudioDeliveries,
+  fetchAudiobookManuscript,
+  savePronunciationNotes,
   reviewAudioDelivery,
   uploadAudioDelivery,
   type AudioDelivery,
@@ -36,6 +38,12 @@ export function VoiceDeliveries({
   const [audioUrls, setAudioUrls] = useState<Record<string, string>>({});
   const [revisionFor, setRevisionFor] = useState<string | null>(null);
   const [revisionReason, setRevisionReason] = useState("");
+  const [manuscript, setManuscript] = useState<{
+    title: string;
+    body: string;
+    pronunciationNotes: string;
+  } | null>(null);
+  const [pronunciation, setPronunciation] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -235,6 +243,78 @@ export function VoiceDeliveries({
           ))}
         </ul>
       )}
+
+      <div className="mt-4 border-t border-ice-deep/10 pt-4 dark:border-white/10">
+        <div className="mb-3 flex flex-wrap items-end gap-3">
+          <div>
+            <label htmlFor={`ms-ch-${project.id}`} className={labelClass}>
+              {t.ctChapterNumber}
+            </label>
+            <input
+              id={`ms-ch-${project.id}`}
+              type="number"
+              min={1}
+              max={project.chaptersCount}
+              value={chapterNumber}
+              onChange={(e) => setChapterNumber(e.target.value)}
+              className={`${inputClass} w-28`}
+            />
+          </div>
+        </div>
+        <button
+          type="button"
+          disabled={!chapterNumber}
+          onClick={async () => {
+            const result = await fetchAudiobookManuscript(
+              project.id,
+              Number(chapterNumber),
+            );
+            setManuscript(result);
+            setPronunciation(result.pronunciationNotes);
+          }}
+          className="inline-flex min-h-[44px] items-center rounded-full bg-ice-soft px-4 text-sm font-bold text-ice-deep transition hover:bg-ice-soft/70 disabled:opacity-60 dark:bg-white/10 dark:text-ice-bright"
+        >
+          {t.voiceManuscript}
+        </button>
+        {manuscript && (
+          <div className="mt-3">
+            <p className="font-display text-lg font-bold text-navy dark:text-white">
+              {manuscript.title}
+            </p>
+            {manuscript.pronunciationNotes && (
+              <p className="mt-1 rounded-xl bg-ice-soft px-3 py-2 text-sm font-semibold text-ice-deep dark:bg-white/5 dark:text-ice-bright">
+                {`${t.voicePronunciation}: ${manuscript.pronunciationNotes}`}
+              </p>
+            )}
+            <div className="mt-2 max-h-[420px] overflow-y-auto whitespace-pre-wrap rounded-2xl bg-ice-soft/60 p-4 font-serif text-[15px] leading-relaxed text-ink/85 dark:bg-white/5 dark:text-white/85">
+              {manuscript.body}
+            </div>
+          </div>
+        )}
+        {isWriter && (
+          <div className="mt-3 space-y-2">
+            <label htmlFor={`pron-${project.id}`} className={labelClass}>
+              {t.voicePronunciation}
+            </label>
+            <textarea
+              id={`pron-${project.id}`}
+              value={pronunciation}
+              onChange={(e) => setPronunciation(e.target.value)}
+              rows={2}
+              className={inputClass}
+            />
+            <button
+              type="button"
+              onClick={() =>
+                void savePronunciationNotes(project.id, pronunciation)
+              }
+              className={primaryButtonClass}
+            >
+              {t.studioSaveChanges}
+            </button>
+          </div>
+        )}
+      </div>
 
       {isVoiceActor && project.status === "active" && (
         <div className="mt-4 space-y-3">

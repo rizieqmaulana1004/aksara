@@ -3,8 +3,8 @@ package app
 // Studio analytics for authors: honest aggregates from data the
 // platform already records (novel_reads unique readers,
 // chapter_unlocks, coin_ledger revenue_share rows, reading_progress
-// funnel, likes, library saves, comments). No view/impression
-// fabrication: seed counters (novels.reads_count, base_likes) are
+// funnel, likes, library saves, comments, recorded chapter
+// views/paywall hits from 000037). Seed counters (novels.reads_count, base_likes) are
 // never presented as author analytics. Aggregates only — reader
 // identities never leave the server. Author-owner only, same
 // convention as studio_tools.go.
@@ -83,6 +83,7 @@ func (s *server) authorAnalytics(w http.ResponseWriter, r *http.Request) {
 	// Totals for the selected window, plus all-time readers/unlocks/
 	// earnings so the author can see both momentum and lifetime.
 	var winReaders, winUnlocks, winEarnings, winComments, winLikes, winSaves int64
+	var winViews, winPaywallHits int64
 	var allReaders, allUnlocks, allEarnings, heldCoins int64
 	err := s.pool.QueryRow(ctx, `
 		SELECT
@@ -119,10 +120,17 @@ func (s *server) authorAnalytics(w http.ResponseWriter, r *http.Request) {
 		      AND l.kind = 'revenue_share' AND l.ref_type = 'chapter'
 		      AND l.metadata->>'role' = 'writer'),
 		  (SELECT COALESCE(SUM(l.amount), 0) FROM coin_ledger l
-		    WHERE l.kind = 'dispute_hold' AND l.metadata->>'held_for' = $1::text)`,
+		    WHERE l.kind = 'dispute_hold' AND l.metadata->>'held_for' = $1::text),
+		  (SELECT COALESCE(SUM(v.served), 0) FROM chapter_view_daily v
+		     JOIN novels n ON n.id = v.novel_id
+		    WHERE n.author_id = $1 AND v.day >= $2::date),
+		  (SELECT COALESCE(SUM(v.paywall_hits), 0) FROM chapter_view_daily v
+		     JOIN novels n ON n.id = v.novel_id
+		    WHERE n.author_id = $1 AND v.day >= $2::date)`,
 		u.ID, since).Scan(
 		&winReaders, &winUnlocks, &winEarnings, &winComments, &winLikes, &winSaves,
-		&allReaders, &allUnlocks, &allEarnings, &heldCoins)
+		&allReaders, &allUnlocks, &allEarnings, &heldCoins,
+		&winViews, &winPaywallHits)
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -281,6 +289,7 @@ func (s *server) authorAnalytics(w http.ResponseWriter, r *http.Request) {
 			"new_readers": winReaders, "unlocks": winUnlocks,
 			"earnings_coins": winEarnings, "comments": winComments,
 			"likes": winLikes, "saves": winSaves,
+			"views": winViews, "paywall_hits": winPaywallHits,
 		},
 		"all_time": map[string]any{
 			"readers": allReaders, "unlocks": allUnlocks,

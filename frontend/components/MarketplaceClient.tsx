@@ -31,6 +31,8 @@ import {
   termsText,
   typeLabel,
 } from "./MarketplaceUi";
+import { TalentSearch } from "./TalentSearch";
+import { saveStudioTool } from "@/lib/studioToolsSync";
 import { PendingLink } from "./PendingLink";
 
 function JobCard({ job }: { job: Job }) {
@@ -369,6 +371,27 @@ export function MarketplaceClient() {
           </div>
         </div>
       )}
+
+      <div className="mt-6 flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          onClick={async () => {
+            await saveStudioTool(
+              "saved_search",
+              { type, scheme, sourceLanguage, targetLanguage },
+              "marketplace",
+            );
+            window.alert(t.mpSearchSaved);
+          }}
+          className="inline-flex min-h-[48px] items-center rounded-full bg-ice-soft px-5 font-bold text-ice-deep transition hover:bg-ice-soft/70 dark:bg-white/10 dark:text-ice-bright"
+        >
+          {t.mpSaveSearch}
+        </button>
+      </div>
+
+      <div className="mt-8">
+        <TalentSearch />
+      </div>
 
       {jobs !== null && jobs.length > 0 && (
         <div

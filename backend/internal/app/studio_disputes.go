@@ -316,5 +316,7 @@ func (s *server) rateStudioDeal(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	s.notify(r.Context(), ratee, u.ID, "rating_new", "contracts",
+		"/studio", map[string]any{"actor_name": u.DisplayName})
 	writeJSON(w, http.StatusCreated, map[string]any{"ok": true})
 }

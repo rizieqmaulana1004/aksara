@@ -11,7 +11,9 @@ export type StudioToolKind =
   | "deadlines"
   | "portfolio"
   | "checklist"
-  | "style_guide";
+  | "style_guide"
+  | "saved_search"
+  | "bid_template";
 
 export async function fetchStudioTool<T>(
   kind: StudioToolKind,

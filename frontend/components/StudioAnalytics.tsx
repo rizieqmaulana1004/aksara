@@ -69,6 +69,8 @@ export function StudioAnalytics() {
     { label: t.studioAnalyticsComments, value: data.window.comments },
     { label: t.studioAnalyticsLikes, value: data.window.likes },
     { label: t.studioAnalyticsSaves, value: data.window.saves },
+    { label: t.studioAnalyticsViews, value: data.window.views },
+    { label: t.studioAnalyticsPaywallHits, value: data.window.paywallHits },
   ];
   const empty =
     data.allTime.readers === 0 &&
