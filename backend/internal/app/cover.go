@@ -473,6 +473,10 @@ func (s *server) createCoverBid(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	s.notify(r.Context(), j.Writer.ID, u.ID, "bid_new", "cover",
+		"/studio/illustrator", map[string]any{
+			"actor_name": u.DisplayName, "novel_title": j.Novel.Title,
+		})
 	writeJSON(w, http.StatusCreated, map[string]any{"bid": b})
 }
 
@@ -775,6 +779,10 @@ func (s *server) deliverCover(w http.ResponseWriter, r *http.Request) {
 	}
 	c.DeliveredCoverURL = &body.CoverURL
 	c.Status = "delivered"
+	s.notify(r.Context(), c.Writer.ID, u.ID, "cover_delivered", "cover",
+		"/studio/illustrator", map[string]any{
+			"actor_name": u.DisplayName, "novel_title": c.Novel.Title,
+		})
 	redactCoverForViewer(&c, u.ID)
 	writeJSON(w, http.StatusOK, map[string]any{"contract": c})
 }

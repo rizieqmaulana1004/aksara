@@ -45,6 +45,7 @@ import {
 } from "./MarketplaceUi";
 import { PendingLink } from "./PendingLink";
 import { TranslatorWorkbench } from "./TranslatorWorkbench";
+import { ContractMessages } from "./ContractMessages";
 
 export function ContractDetailClient({ contractId }: { contractId: string }) {
   const { t, lang } = useI18n();
@@ -534,6 +535,8 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
           </ul>
         )}
       </section>
+
+      <ContractMessages contractId={contract.id} currentUserId={user.id} />
 
       {isWorker && isActive && contract.type === "translation" && (
         <TranslatorWorkbench

@@ -818,3 +818,42 @@ export async function saveWorkerProfile(
   );
   return toWorkerProfile(data.profile);
 }
+
+export interface ContractMessage {
+  id: string;
+  senderId: string;
+  senderName: string;
+  body: string;
+  createdAt: string;
+}
+
+export async function fetchContractMessages(
+  contractId: string,
+): Promise<ContractMessage[]> {
+  const data = await authFetch<{
+    messages: {
+      id: string;
+      sender_id: string;
+      sender_name: string;
+      body: string;
+      created_at: string;
+    }[];
+  }>(contractPath(contractId, "/messages"));
+  return (data.messages ?? []).map((m) => ({
+    id: m.id,
+    senderId: m.sender_id,
+    senderName: m.sender_name,
+    body: m.body,
+    createdAt: m.created_at,
+  }));
+}
+
+export async function sendContractMessage(
+  contractId: string,
+  body: string,
+): Promise<void> {
+  await authFetch(contractPath(contractId, "/messages"), {
+    method: "POST",
+    body: JSON.stringify({ body }),
+  });
+}

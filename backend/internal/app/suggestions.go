@@ -478,6 +478,8 @@ func (s *server) createSuggestion(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	s.notifyNovelAuthor(r.Context(), chapterID, u.ID, u.DisplayName,
+		"suggestion_new")
 	writeJSON(w, http.StatusCreated, map[string]any{"suggestion": sg})
 }
 

@@ -1081,6 +1081,28 @@ export function StudioHubClient() {
 
       {/* Earnings */}
       <StudioSection title={t.studioEarningsTitle}>
+        <button
+          type="button"
+          onClick={async () => {
+            const { API_URL, getAccessToken } = await import("@/lib/api");
+            const token = getAccessToken();
+            const res = await fetch(
+              `${API_URL}/api/v1/me/earnings/export.csv`,
+              { headers: token ? { Authorization: `Bearer ${token}` } : {} },
+            );
+            if (!res.ok) return;
+            const blob = await res.blob();
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = "novelovia-earnings.csv";
+            link.click();
+            URL.revokeObjectURL(url);
+          }}
+          className="mb-4 inline-flex min-h-[44px] items-center rounded-full bg-ice-soft px-5 text-sm font-bold text-ice-deep transition hover:bg-ice-soft/70 dark:bg-white/10 dark:text-ice-bright"
+        >
+          {t.studioExportEarnings}
+        </button>
         {earningsError ? (
           <ErrorBox
             message={earningsError}

@@ -974,6 +974,10 @@ func (s *server) applyAudiobookJob(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	s.notify(r.Context(), j.Writer.ID, u.ID, "bid_new", "audiobook",
+		"/studio/voice", map[string]any{
+			"actor_name": u.DisplayName, "novel_title": j.Novel.Title,
+		})
 	writeJSON(w, http.StatusCreated, map[string]any{"application": a})
 }
 

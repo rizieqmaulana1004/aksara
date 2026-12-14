@@ -88,6 +88,10 @@ export function NotificationBell({ icon }: { icon: React.ReactNode }) {
       audio_delivered: t.notifAudioDelivered,
       audio_accepted: t.notifAudioAccepted,
       audio_revision: t.notifAudioRevision,
+      contract_message: t.notifContractMessage,
+      cover_delivered: t.notifCoverDelivered,
+      suggestion_new: t.notifSuggestionNew,
+      dispute_resolved: t.notifDisputeResolved,
     };
     const template = templates[n.kind] ?? t.notifGeneric;
     return template
