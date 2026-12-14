@@ -331,20 +331,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [checkInMsg, setCheckInMsg] = useState<string | null>(null);
   const [checkingIn, setCheckingIn] = useState(false);
-  const [isDark, setIsDark] = useState(false);
-
-  // Track the html.dark class so the theme toggle can show its state
-  // as text ("Gelap"/"Terang"), not just an icon.
-  useEffect(() => {
-    const root = document.documentElement;
-    const sync = () => setIsDark(root.classList.contains("dark"));
-    sync();
-    const observer = new MutationObserver(sync);
-    observer.observe(root, { attributes: true, attributeFilter: ["class"] });
-    return () => observer.disconnect();
-  }, []);
-  const themeStateLabel =
-    lang === "id" ? (isDark ? "Gelap" : "Terang") : isDark ? "Dark" : "Light";
   const logoRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const pathname = usePathname();
@@ -484,10 +470,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </p>
       <div className="flex min-h-[44px] items-center justify-between px-3">
         <span className="text-[15px] font-semibold text-ink/85 dark:text-white/85">
-          {t.themeLabel}
-          <span className="ml-2 text-[13px] font-bold text-ice-deep dark:text-ice-bright">
-            {themeStateLabel}
-          </span>
+          {lang === "id" ? "Tema" : "Theme"}
         </span>
         <ThemeToggle />
       </div>

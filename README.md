@@ -116,15 +116,56 @@ bab gratis + terkunci) khusus database development:
 
 ```bash
 cd backend
-SEED_DEV=true go run ./cmd/seeddev          # isi / refresh (idempoten)
-SEED_DEV=true go run ./cmd/seeddev -clean   # hapus semua data dev
+SEED_DEV=true APP_ENV=dev go run ./cmd/seeddev          # isi / refresh (idempoten)
+SEED_DEV=true APP_ENV=dev go run ./cmd/seeddev -clean   # hapus semua data dev
 ```
 
-Pengaman: menolak jalan tanpa `SEED_DEV=true` dan selalu menolak saat
-`APP_ENV=production`. Semua baris dev bertanda (slug `dev-…`, email
-penulis `@dev.novelovia.local`) dan terhapus bersih dengan `-clean`,
-menyisakan seed produksi 7 novel. Isinya teks orisinal hasil generate
-buat debugging — **jangan** dipakai sebagai katalog launch.
+PowerShell (Windows):
+
+```powershell
+cd backend
+$env:SEED_DEV = "true"; $env:APP_ENV = "dev"
+go run ./cmd/seeddev          # isi / refresh (idempoten)
+go run ./cmd/seeddev -clean   # hapus semua data dev
+```
+
+Pengaman: menolak jalan tanpa `SEED_DEV=true` **dan** `APP_ENV` yang
+eksplisit dev/development/local/test — `APP_ENV` kosong atau
+`production` sama-sama ditolak, jadi perintah tanpa `APP_ENV=dev`
+tidak akan mengisi apa pun. Semua baris dev bertanda (slug `dev-…`,
+email penulis `@dev.novelovia.local`) dan terhapus bersih dengan
+`-clean`, menyisakan seed produksi 7 novel. Isinya teks orisinal
+hasil generate buat debugging — **jangan** dipakai sebagai katalog
+launch.
+
+#### Cover/statistik dev masih versi lama? Reseed
+
+Cover dan statistik novel dev tersimpan di database (`cover_url`,
+`reads_count`, `rating_avg`), bukan di kode frontend. Database yang
+di-seed sebelum cover flat tipografi + statistik masuk akal
+(2026-12-14) tetap menampilkan cover gradien/huruf lama dan angka
+lama (mis. ±374 rb pembaca) sampai di-reseed — migrasi `000023`
+hanya men-skala ulang statistik baris dev yang sudah ada, tidak
+mengganti cover. Cara memperbaruinya, dari folder `backend/` dengan
+`.env` menunjuk database dev yang sama:
+
+```bash
+go run ./cmd/migrate up                          # pastikan skema terbaru (termasuk 000024)
+SEED_DEV=true APP_ENV=dev go run ./cmd/seeddev   # refresh cover + statistik di tempat
+```
+
+Migrasi `000024` (paywall): bab gratis kini selalu berharga 0 koin dan
+bab terkunci selalu berharga 1–1000 koin (constraint database), jadi
+bab berharga tidak bisa lagi tersaji gratis. Bab lama yang berharga
+tapi tidak terkunci dinormalisasi jadi gratis/0 — kalau ada bab yang
+seharusnya berbayar, kunci ulang di Studio setelah migrasi.
+
+Tidak perlu `-clean` dulu: rerun seeddev menimpa cover/statistik
+baris dev yang sama. Catatan: bab novel dev dibuat ulang saat
+reseed, jadi progres baca/unlock pada novel dev ikut ter-reset
+(novel & akun asli tidak disentuh). Setelah selesai, restart
+backend bila perlu dan hard-refresh browser (Ctrl+Shift+R) supaya
+cover lama tidak tersaji dari cache.
 
 ## Environment variable
 

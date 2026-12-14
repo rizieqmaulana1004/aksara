@@ -74,14 +74,19 @@ func TestLibraryToggleAndProgress(t *testing.T) {
 	}
 	entries = libraryEntries(t, readerToken)
 	lastRead, _ := entries[0]["last_read"].(map[string]any)
+	// Overall: 2 published chapters (1 free, 3 locked; 2 is draft),
+	// so chapter 1 at 45% is 22.5% of the novel.
 	if lastRead["chapter_number"] != float64(1) ||
 		lastRead["chapter_title"] != "Bab Satu" ||
-		lastRead["percent"] != float64(45) || lastRead["updated_at"] == nil {
+		lastRead["chapter_label"] == nil ||
+		lastRead["percent"] != float64(45) ||
+		lastRead["overall_percent"] != float64(22.5) ||
+		lastRead["updated_at"] == nil {
 		t.Fatalf("last_read = %v", entries[0]["last_read"])
 	}
 
-	// Opening chapter 3 (percent omitted → 0) moves last_read there;
-	// a later scroll update overwrites percent.
+	// Opening chapter 3 (percent omitted → 0 for a fresh chapter)
+	// moves last_read there; a later scroll update raises percent.
 	res = do(t, "POST", "/api/v1/reading/progress", readerToken, map[string]any{
 		"novel_slug": slug, "chapter_number": 3,
 	})
@@ -96,9 +101,31 @@ func TestLibraryToggleAndProgress(t *testing.T) {
 	}
 	entries = libraryEntries(t, readerToken)
 	lastRead, _ = entries[0]["last_read"].(map[string]any)
+	// Overall: 1 published chapter before chapter 3, at 90% of it,
+	// over 2 published chapters = 95%.
 	if lastRead["chapter_number"] != float64(3) ||
-		lastRead["percent"] != float64(90) {
+		lastRead["percent"] != float64(90) ||
+		lastRead["overall_percent"] != float64(95) {
 		t.Fatalf("last_read after chapter 3 = %v", lastRead)
+	}
+
+	// Reopening the chapter (percent omitted) or scrolling back up
+	// (lower percent) must not rewind progress to 0%.
+	for _, payload := range []map[string]any{
+		{"novel_slug": slug, "chapter_number": 3},
+		{"novel_slug": slug, "chapter_number": 3, "percent": 10},
+	} {
+		res = do(t, "POST", "/api/v1/reading/progress", readerToken, payload)
+		if res.status != 200 ||
+			res.body["progress"].(map[string]any)["percent"] != float64(90) {
+			t.Fatalf("progress rewind %v: %d %s", payload, res.status, res.raw)
+		}
+	}
+	entries = libraryEntries(t, readerToken)
+	lastRead, _ = entries[0]["last_read"].(map[string]any)
+	if lastRead["percent"] != float64(90) ||
+		lastRead["overall_percent"] != float64(95) {
+		t.Fatalf("last_read rewound: %v", lastRead)
 	}
 
 	// Progress validation: draft/missing chapter 404, percent range,
@@ -120,12 +147,14 @@ func TestLibraryToggleAndProgress(t *testing.T) {
 		}
 	}
 
-	// Another user's progress neither appears in my library nor
-	// auto-saves the novel into theirs.
+	// Another user's progress never appears in my library, but
+	// reading a readable chapter auto-saves the novel into THEIRS
+	// (continue reading includes novels simply started, 2026-12-14).
 	res = do(t, "POST", "/api/v1/reading/progress", otherToken, map[string]any{
 		"novel_slug": slug, "chapter_number": 1, "percent": 10,
 	})
-	if res.status != 200 {
+	if res.status != 200 ||
+		res.body["progress"].(map[string]any)["saved_to_library"] != true {
 		t.Fatalf("other progress: %d %s", res.status, res.raw)
 	}
 	entries = libraryEntries(t, readerToken)
@@ -133,8 +162,30 @@ func TestLibraryToggleAndProgress(t *testing.T) {
 	if lastRead["chapter_number"] != float64(3) || lastRead["percent"] != float64(90) {
 		t.Fatalf("my last_read changed by other user: %v", lastRead)
 	}
-	if entries := libraryEntries(t, otherToken); len(entries) != 0 {
-		t.Fatalf("progress auto-saved into other library: %v", entries)
+	otherEntries := libraryEntries(t, otherToken)
+	if len(otherEntries) != 1 ||
+		otherEntries[0]["novel"].(map[string]any)["slug"] != slug {
+		t.Fatalf("read novel not auto-saved into other library: %v", otherEntries)
+	}
+	otherLast, _ := otherEntries[0]["last_read"].(map[string]any)
+	if otherLast["chapter_number"] != float64(1) ||
+		otherLast["percent"] != float64(10) ||
+		otherLast["overall_percent"] != float64(5) {
+		t.Fatalf("other last_read = %v", otherLast)
+	}
+
+	// Landing on a locked, not-yet-unlocked chapter records
+	// progress but does NOT auto-save (paywall view ≠ reading).
+	lockedToken, _, _ := register(t, "reader", "id")
+	res = do(t, "POST", "/api/v1/reading/progress", lockedToken, map[string]any{
+		"novel_slug": slug, "chapter_number": 3,
+	})
+	if res.status != 200 ||
+		res.body["progress"].(map[string]any)["saved_to_library"] != false {
+		t.Fatalf("locked progress: %d %s", res.status, res.raw)
+	}
+	if entries := libraryEntries(t, lockedToken); len(entries) != 0 {
+		t.Fatalf("locked chapter auto-saved into library: %v", entries)
 	}
 
 	// Ordering: most recently saved first.

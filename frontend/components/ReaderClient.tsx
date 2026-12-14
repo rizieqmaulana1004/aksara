@@ -52,6 +52,8 @@ import {
 } from "@/lib/mock";
 import {
   currentSegmentIndex,
+  isPaywalledChapter,
+  mayRenderChapterContent,
   nextChapterNumber,
   segmentScrollPercent,
   segmentsToCollapse,
@@ -404,6 +406,19 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     async (chapterNumber: number): Promise<FetchResult> => {
       try {
         const content = await fetchChapterContent(slug, chapterNumber);
+        // Fail closed (paywall bypass fix): paywalled chunks that
+        // arrive without the backend's explicit access grant are
+        // dropped, never rendered — initial chapter and infinite-
+        // scroll next chapter alike. The unlock card takes over.
+        if (!mayRenderChapterContent(content.chapter)) {
+          void refreshBalance();
+          return {
+            kind: "locked",
+            chapterId: content.chapter.id,
+            cost: content.chapter.unlockCostCoins,
+            mock: false,
+          };
+        }
         return {
           kind: "ready",
           segment: {
@@ -434,7 +449,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
         const body = mockChapterBody(slug, chapterNumber);
         const summary = mockChapters(slug).find((c) => c.number === chapterNumber);
         if (novel && body && summary) {
-          if (summary.isLocked) {
+          if (isPaywalledChapter(summary)) {
             return { kind: "locked", chapterId: summary.id, cost: summary.unlockCostCoins, mock: true };
           }
           return {

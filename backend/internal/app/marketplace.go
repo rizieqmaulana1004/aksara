@@ -1410,7 +1410,7 @@ func (s *server) deliverChapter(w http.ResponseWriter, r *http.Request) {
 		`INSERT INTO chapters (novel_id, number, title, body, is_locked,
 		   unlock_cost_coins, is_published, word_count, chapter_label, sort_order,
 		   is_quarantined)
-		 VALUES ($1,$2,$3,$4,false,10,false,$5,$6,
+		 VALUES ($1,$2,$3,$4,false,0,false,$5,$6,
 		         (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM chapters WHERE novel_id = $1),
 		         true)
 		 ON CONFLICT (novel_id, number) DO UPDATE
@@ -2241,10 +2241,13 @@ func (s *server) rateContract(w http.ResponseWriter, r *http.Request) {
 func (s *server) myEarnings(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	const kinds = `('escrow_hold','escrow_release','escrow_refund',
-	                'revenue_share','platform_fee','retainer')`
+	                'revenue_share','platform_fee','retainer',
+	                'unlock_spend')`
 	// Canonical earnings (same definition as the breakdown/editor
 	// dashboard/stats): earned = escrow_release+revenue_share+
-	// retainer credits; spent = escrow_hold+retainer debits.
+	// retainer credits; spent = escrow_hold+retainer+unlock_spend
+	// debits (unlocks included since 2026-12-14 so the total
+	// reconciles with the -10 unlock activity listed beside it).
 	// Refunds and platform fees are neither.
 	var earned, spent int64
 	err := s.pool.QueryRow(r.Context(),
@@ -2253,7 +2256,7 @@ func (s *server) myEarnings(w http.ResponseWriter, r *http.Request) {
 		             ('escrow_release','revenue_share','retainer')),0),
 		        COALESCE(-SUM(amount) FILTER (
 		           WHERE amount < 0 AND kind IN
-		             ('escrow_hold','retainer')),0)
+		             ('escrow_hold','retainer','unlock_spend')),0)
 		   FROM coin_ledger WHERE user_id=$1 AND kind IN `+kinds, u.ID).
 		Scan(&earned, &spent)
 	if err != nil {
@@ -2568,23 +2571,30 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 	// delete): once readers have paid, the author may not unpublish
 	// (incl. scheduling it back into the future), toggle the lock,
 	// change the price, or empty the chapter under them.
-	resultLocked := curLocked
+	// Fail-closed paywall state: priced = locked, even on a legacy
+	// row whose is_locked was lost. Only an explicit is_locked=false
+	// from the owner unlocks it; a text-only autosave (editor, or
+	// lock fields omitted) can never silently drop the paywall.
+	curPaywalled := curLocked || curCost > 0
+	resultLocked := curPaywalled
 	if body.IsLocked != nil {
 		resultLocked = *body.IsLocked
 	}
-	// Price 0 on a chapter that ends up unlocked = "no price":
-	// keep the stored price for later instead of failing autosave.
-	if body.UnlockCostCoins != nil && *body.UnlockCostCoins == 0 &&
-		!resultLocked {
-		body.UnlockCostCoins = nil
-	}
+	explicitPrice := body.UnlockCostCoins != nil
 	resultCost := curCost
-	if body.UnlockCostCoins != nil {
+	if explicitPrice {
 		resultCost = *body.UnlockCostCoins
 	}
+	if !resultLocked {
+		// Invariant (000024): free => price 0. The editor retains
+		// the author's last price client-side and re-sends it on
+		// every autosave; persisting it on a free chapter made
+		// "priced but unlocked" rows that the reader served free.
+		resultCost = 0
+	}
 	purchasedHarm := (curSched.liveVisible(now) && !resultSched.liveVisible(now)) ||
-		resultLocked != curLocked ||
-		(body.UnlockCostCoins != nil && resultCost != curCost) ||
+		resultLocked != curPaywalled ||
+		(resultLocked && explicitPrice && resultCost != curCost) ||
 		(emptying && resultSched.published)
 	if hasUnlocks && purchasedHarm {
 		writeError(w, http.StatusConflict, "chapter_has_unlocks")
@@ -2613,11 +2623,16 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 	// 1..1000 (legacy rows priced 0 must be repriced when re-locked or
 	// published locked).
 	if resultLocked && (resultCost < 1 || resultCost > 1000) &&
-		(body.IsLocked != nil || body.UnlockCostCoins != nil ||
+		(body.IsLocked != nil || explicitPrice ||
 			(resultSched.published && !wasPublished)) {
 		writeError(w, http.StatusBadRequest, "invalid_unlock_price")
 		return
 	}
+	// Persist the normalized pair atomically (also repairs a legacy
+	// priced-but-unlocked row on any save): the UPDATE below always
+	// writes is_locked + price together, never one without the other.
+	body.IsLocked = &resultLocked
+	body.UnlockCostCoins = &resultCost
 	// Renumber clash pre-check (the UNIQUE(novel_id, number) constraint
 	// is the race-proof backstop, mapped to 409 below).
 	if body.Number != nil && *body.Number != number {
@@ -2675,8 +2690,8 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 	resultSched = normalizeChapterSchedule(lockSched, body.IsPublished,
 		body.ScheduledAt.Set, body.ScheduledAt.Value, now)
 	if lockUnlocks && ((lockSched.liveVisible(now) && !resultSched.liveVisible(now)) ||
-		resultLocked != lockLocked ||
-		(body.UnlockCostCoins != nil && resultCost != lockCost) ||
+		resultLocked != (lockLocked || lockCost > 0) ||
+		(resultLocked && explicitPrice && resultCost != lockCost) ||
 		(emptying && resultSched.published)) {
 		writeError(w, http.StatusConflict, "chapter_has_unlocks")
 		return

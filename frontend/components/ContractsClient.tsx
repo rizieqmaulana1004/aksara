@@ -50,7 +50,7 @@ function ContractCard({ contract, userId }: { contract: Contract; userId: string
         </span>
       </div>
       {/* One link per contract: the title. No duplicate button below. */}
-      <h2 className="mt-2.5 font-display text-xl font-bold leading-snug text-navy dark:text-white">
+      <h2 className="mt-2.5 font-reader text-[22px] font-semibold leading-snug text-ink dark:text-white">
         <PendingLink
           href={`/contracts/${contract.id}`}
           className="break-words underline-offset-4 transition hover:text-ice-deep hover:underline dark:hover:text-ice-bright"
@@ -158,7 +158,7 @@ export function ContractsClient() {
     <div className="py-8 sm:py-10">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 flex-1 basis-64">
-          <h1 className="break-words font-display text-3xl font-extrabold leading-tight tracking-tight text-navy dark:text-white text-balance sm:text-4xl">{t.ctTitle}</h1>
+          <h1 className="break-words font-reader text-[34px] font-semibold leading-tight text-ink dark:text-white text-balance sm:text-[40px]">{t.ctTitle}</h1>
           <p className="mt-2 max-w-2xl text-ink/75 dark:text-white/75">{t.ctSubtitle}</p>
         </div>
         <PendingLink href="/studio" className="aks-btn-secondary">
@@ -168,13 +168,15 @@ export function ContractsClient() {
 
       {earnings && (
         <section aria-label={t.ctEarnings} className="mt-8 border-y-2 border-ice-deep/70 py-6 text-ink dark:border-ice-bright/60 dark:text-white">
-          <h2 className="font-display text-xl font-bold">{t.ctEarnings}</h2>
-          <div className="mt-4 grid grid-cols-1 gap-4 min-[560px]:grid-cols-3">
+          <h2 className="font-reader text-[24px] font-semibold">{t.ctEarnings}</h2>
+          <div className="mt-4 grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:gap-16">
+          <div className="min-w-0">
+          <div className="grid grid-cols-1 content-start gap-5 min-[560px]:grid-cols-3 lg:grid-cols-1 lg:gap-6">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wide text-ink/65 dark:text-white/65">
                 {t.yourBalance}
               </p>
-              <p className="break-words font-display text-2xl font-bold text-navy dark:text-white sm:text-3xl">
+              <p className="break-words font-display text-2xl font-bold tabular-nums text-ink dark:text-white sm:text-3xl">
                 {formatCount(earnings.balance, lang)} {t.coins}
               </p>
             </div>
@@ -182,7 +184,7 @@ export function ContractsClient() {
               <p className="text-xs font-semibold uppercase tracking-wide text-ink/65 dark:text-white/65">
                 {t.ctTotalEarned}
               </p>
-              <p className="break-words font-display text-2xl font-bold text-ice-deep dark:text-ice-bright sm:text-3xl">
+              <p className="break-words font-display text-2xl font-bold tabular-nums text-ice-deep dark:text-ice-bright sm:text-3xl">
                 {formatCount(earnings.totalEarned, lang)} {t.coins}
               </p>
             </div>
@@ -190,12 +192,19 @@ export function ContractsClient() {
               <p className="text-xs font-semibold uppercase tracking-wide text-ink/65 dark:text-white/65">
                 {t.ctTotalSpent}
               </p>
-              <p className="break-words font-display text-2xl font-bold sm:text-3xl">
+              <p className="break-words font-display text-2xl font-bold tabular-nums sm:text-3xl">
                 {formatCount(earnings.totalSpent, lang)} {t.coins}
               </p>
             </div>
           </div>
-          <h3 className="mt-5 text-sm font-bold uppercase tracking-wide text-ink/65 dark:text-white/65">
+          <p className="mt-3 text-[13px] font-medium leading-relaxed text-ink/60 dark:text-white/60">
+            {lang === "id"
+              ? "Total dikeluarkan mencakup buka bab berbayar dan dana kontrak (escrow/retainer). Total penghasilan hanya koin dari karya & kontrak — check-in dan hadiah baca tidak dihitung sebagai penghasilan, jadi aktivitas di bawah bisa lebih besar dari total penghasilan."
+              : "Total spent covers paid-chapter unlocks and contract funds (escrow/retainer). Total earned only counts coins from your work and contracts — check-ins and reading rewards are not earnings, so the activity below can exceed total earned."}
+          </p>
+          </div>
+          <div className="min-w-0 lg:border-l lg:border-ice-deep/15 lg:pl-10 dark:lg:border-white/10">
+          <h3 className="text-sm font-bold uppercase tracking-wide text-ink/65 dark:text-white/65">
             {t.ctRecentEntries}
           </h3>
           {earnings.entries.length === 0 ? (
@@ -218,6 +227,8 @@ export function ContractsClient() {
               ))}
             </ul>
           )}
+          </div>
+          </div>
         </section>
       )}
 
@@ -225,8 +236,9 @@ export function ContractsClient() {
 
       {!error && contracts === null && <ContractsSkeleton label={t.mpLoading} />}
       {!error && contracts !== null && contracts.length === 0 && (
-        <div className="mt-10 max-w-xl">
-          <h2 className="font-display text-2xl font-extrabold tracking-tight text-navy dark:text-white">
+        <div className="mt-10 grid gap-10 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-16">
+          <div className="min-w-0">
+          <h2 className="font-reader text-[27px] font-semibold leading-tight text-ink dark:text-white">
             {t.ctEmpty}
           </h2>
           <p className="mt-2 leading-relaxed text-ink/65 dark:text-white/65">
@@ -237,6 +249,32 @@ export function ContractsClient() {
           <PendingLink href="/marketplace" className="aks-btn-primary mt-5">
             {t.navMarketplace} →
           </PendingLink>
+          </div>
+          <div className="border-t-2 border-ice-deep/60 pt-4 dark:border-ice-bright/50 lg:border-l lg:border-t-0 lg:pl-10 lg:pt-0 dark:lg:border-white/15">
+            <h3 className="text-[11px] font-bold uppercase tracking-[0.16em] text-ice-deep dark:text-ice-bright">
+              {lang === "id" ? "Dari lowongan jadi kontrak" : "From job to contract"}
+            </h3>
+            <ol className="mt-3 space-y-3.5 text-[15px] leading-relaxed text-ink/75 dark:text-white/75">
+              {(lang === "id"
+                ? [
+                    "Terima satu tawaran di Marketplace — kontrak terbentuk otomatis.",
+                    "Koin masuk escrow; pekerja mengerjakan bab demi bab.",
+                    "Bab yang kamu terima mencairkan koinnya. Sengketa bisa diajukan kapan pun.",
+                  ]
+                : [
+                    "Accept a bid in the Marketplace — the contract forms automatically.",
+                    "Coins move into escrow while the work proceeds chapter by chapter.",
+                    "Each accepted chapter releases its coins. Disputes can be raised anytime.",
+                  ]).map((step, i) => (
+                <li key={step} className="flex gap-3">
+                  <span aria-hidden="true" className="font-reader text-lg font-semibold leading-snug text-ice-deep dark:text-ice-bright">
+                    {i + 1}.
+                  </span>
+                  <span>{step}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
         </div>
       )}
       {contracts !== null && contracts.length > 0 && (

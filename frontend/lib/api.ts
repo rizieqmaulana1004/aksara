@@ -25,6 +25,12 @@ import {
 import { SEED_COVER_DATA } from "./covers";
 import { PROMO_SLIDES, type PromoSlide } from "./heroSlides";
 import { MOCK_TAG_FACETS, type NovelTag, type TagFacet } from "./tags";
+import {
+  REFRESH_LOCK_WAIT_MS,
+  REFRESH_TIMEOUT_MS,
+  TimeoutError,
+  withTimeout,
+} from "./loadTimeout";
 
 export type { NovelTag, TagFacet };
 
@@ -296,7 +302,8 @@ function toChapter(api: ApiChapter): ChapterSummary {
     number: api.number,
     chapterLabel: api.chapter_label ?? undefined,
     title: api.title,
-    isLocked: Boolean(api.is_locked),
+    // Fail-closed: priced = locked, even if is_locked was lost.
+    isLocked: Boolean(api.is_locked) || (api.unlock_cost_coins ?? 0) > 0,
     unlockCostCoins: api.unlock_cost_coins ?? 0,
     isPublished: Boolean(api.is_published),
     publishedAt: api.published_at ?? null,
@@ -334,7 +341,11 @@ async function fetchJson<T>(
   timeoutMs = 5000,
 ): Promise<T> {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  let timedOut = false;
+  const timeout = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
   try {
     const res = await fetch(`${API_URL}${path}`, {
       ...init,
@@ -346,7 +357,12 @@ async function fetchJson<T>(
           : { "Content-Type": "application/json", ...(init.headers ?? {}) },
     });
     if (res.status === 204) return undefined as T;
-    const data: unknown = await res.json().catch(() => ({}));
+    const data: unknown = await res.json().catch((err: unknown) => {
+      // A body read killed by our deadline is a timeout, not an
+      // empty-but-successful response.
+      if (timedOut) throw err;
+      return {};
+    });
     if (!res.ok) {
       throw new ApiError(
         res.status,
@@ -354,6 +370,18 @@ async function fetchJson<T>(
       );
     }
     return data as T;
+  } catch (err) {
+    // Our own deadline, not a caller abort: surface it as a
+    // retryable 503/"timeout" so callers show an honest error
+    // instead of treating a raw AbortError as an unknown failure.
+    // (503 keeps the network/5xx mock-fallback semantics intact.)
+    if (timedOut) {
+      throw new ApiError(503, {
+        error: "timeout",
+        message: "Koneksi ke server terlalu lama. Coba lagi.",
+      });
+    }
+    throw err;
   } finally {
     clearTimeout(timeout);
   }
@@ -542,33 +570,82 @@ async function refreshTokensOnce(): Promise<AuthResponse> {
 export function refreshTokens(): Promise<AuthResponse> {
   if (refreshInFlight) return refreshInFlight;
   const before = getRefreshToken();
+  const adoptRotated = (): AuthResponse | null => {
+    const now = getRefreshToken();
+    const user = getStoredUser();
+    const access = getAccessToken();
+    if (now && before && now !== before && user && access) {
+      // Another tab rotated while we waited: adopt its session.
+      return {
+        user,
+        accessToken: access,
+        refreshToken: now,
+        tokenType: "Bearer",
+        expiresIn: 900,
+        emailVerified: user.emailVerified ?? false,
+      };
+    }
+    return null;
+  };
   const run = async (): Promise<AuthResponse> => {
     const locks =
       typeof navigator !== "undefined"
         ? (navigator as Navigator & { locks?: LockManager }).locks
         : undefined;
     if (locks?.request) {
-      return locks.request("novelovia-refresh", async () => {
-        const now = getRefreshToken();
-        const user = getStoredUser();
-        const access = getAccessToken();
-        if (now && before && now !== before && user && access) {
-          // Another tab rotated while we waited: adopt its session.
-          return {
-            user,
-            accessToken: access,
-            refreshToken: now,
-            tokenType: "Bearer",
-            expiresIn: 900,
-            emailVerified: user.emailVerified ?? false,
-          };
+      // Bounded lock wait: a frozen/throttled tab can hold this
+      // lock far past its own fetch deadline (background timers
+      // are throttled to ~1/min), and an unbounded wait left every
+      // authenticated load in this tab stuck on "Memuat…" until a
+      // reload. On timeout, adopt a rotation if one landed;
+      // otherwise fail honestly as retryable — presenting the same
+      // refresh token ourselves could trip reuse detection and
+      // revoke the session family.
+      const lockAbort = new AbortController();
+      const lockTimer = setTimeout(
+        () => lockAbort.abort(),
+        REFRESH_LOCK_WAIT_MS,
+      );
+      let lockGranted = false;
+      try {
+        return await locks.request(
+          "novelovia-refresh",
+          { signal: lockAbort.signal },
+          async () => {
+            lockGranted = true;
+            return adoptRotated() ?? refreshTokensOnce();
+          },
+        );
+      } catch (err) {
+        // Aborting only cancels the WAIT; once granted, the
+        // callback's own result/error stands.
+        if (lockAbort.signal.aborted && !lockGranted) {
+          const adopted = adoptRotated();
+          if (adopted) return adopted;
+          throw new ApiError(503, {
+            error: "timeout",
+            message: "Sesi sedang diperbarui di tab lain. Coba lagi.",
+          });
         }
-        return refreshTokensOnce();
-      });
+        throw err;
+      } finally {
+        clearTimeout(lockTimer);
+      }
     }
     return refreshTokensOnce();
   };
-  refreshInFlight = run().finally(() => {
+  // Hard ceiling: whatever wedges underneath (lock, socket), the
+  // single-flight slot must free so a retry can start fresh instead
+  // of joining a promise that never settles.
+  refreshInFlight = withTimeout(run(), REFRESH_TIMEOUT_MS).catch((err) => {
+    if (err instanceof TimeoutError) {
+      throw new ApiError(503, {
+        error: "timeout",
+        message: "Pembaruan sesi terlalu lama. Coba lagi.",
+      });
+    }
+    throw err;
+  }).finally(() => {
     refreshInFlight = null;
   });
   return refreshInFlight;
@@ -698,6 +775,16 @@ export async function authFetch<T>(path: string, init: RequestInit = {}): Promis
         auth = await refreshTokens();
       } catch (refreshErr) {
         if (isSessionGone(refreshErr)) clearTokens();
+        // A timed-out refresh is not a dead session: surface the
+        // retryable timeout, not the original 401 — otherwise
+        // pages misread it as "logged out" and show a login
+        // prompt for a session that is probably still valid.
+        if (
+          refreshErr instanceof ApiError &&
+          refreshErr.code === "timeout"
+        ) {
+          throw refreshErr;
+        }
         throw err;
       }
       if (sessionChanged()) throw err;
@@ -1019,6 +1106,9 @@ export interface ChapterContent {
     authorNote?: string;
     isLocked: boolean;
     unlockCostCoins: number;
+    /** Backend's explicit grant (entitled/author/staff, or free).
+     *  Paywalled content without it must never render. */
+    accessGranted?: boolean;
     wordCount: number;
     publishedAt: string | null;
   };
@@ -1049,6 +1139,7 @@ export async function fetchChapterContent(
       author_note?: string | null;
       is_locked: boolean;
       unlock_cost_coins: number;
+      access_granted?: boolean;
       word_count?: number;
       published_at?: string | null;
     };
@@ -1073,8 +1164,11 @@ export async function fetchChapterContent(
       chapterLabel: data.chapter.chapter_label ?? undefined,
       title: data.chapter.title,
       authorNote: data.chapter.author_note ?? undefined,
-      isLocked: Boolean(data.chapter.is_locked),
+      isLocked:
+        Boolean(data.chapter.is_locked) ||
+        (data.chapter.unlock_cost_coins ?? 0) > 0,
       unlockCostCoins: data.chapter.unlock_cost_coins ?? 0,
+      accessGranted: data.chapter.access_granted === true,
       wordCount: data.chapter.word_count ?? 0,
       publishedAt: data.chapter.published_at ?? null,
     },
@@ -1618,8 +1712,13 @@ export interface LastRead {
   chapterNumber: number;
   chapterLabel?: string | null;
   chapterTitle: string | null;
-  /** 0-100 within the chapter. */
+  /** 0-100 within the chapter (furthest scroll point reached). */
   percent: number;
+  /**
+   * 0-100 through the whole novel — what library cards display.
+   * Falls back to the within-chapter percent on older backends.
+   */
+  overallPercent: number;
   updatedAt: string | null;
 }
 
@@ -1634,16 +1733,22 @@ interface ApiLastRead {
   chapter_label?: string | null;
   chapter_title?: string | null;
   percent?: number | null;
+  overall_percent?: number | null;
   updated_at?: string | null;
 }
 
 function toLastRead(api: ApiLastRead | null | undefined): LastRead | null {
   if (!api || typeof api.chapter_number !== "number") return null;
+  const percent = Math.min(100, Math.max(0, api.percent ?? 0));
   return {
     chapterNumber: api.chapter_number,
     chapterLabel: api.chapter_label ?? null,
     chapterTitle: api.chapter_title ?? null,
-    percent: Math.min(100, Math.max(0, api.percent ?? 0)),
+    percent,
+    overallPercent:
+      typeof api.overall_percent === "number"
+        ? Math.min(100, Math.max(0, api.overall_percent))
+        : percent,
     updatedAt: api.updated_at ?? null,
   };
 }
@@ -1677,13 +1782,20 @@ export async function removeFromLibrary(slug: string): Promise<boolean> {
   return Boolean(data.saved);
 }
 
-/** Fire-and-forget from the reader; caller swallows failures. */
+/**
+ * Record reading progress. Omitting percent means "opened this
+ * chapter" — the backend keeps the furthest percent already stored
+ * instead of resetting it to 0, and auto-saves readable novels to
+ * the library (savedToLibrary). Caller swallows failures.
+ */
 export async function postReadingProgress(input: {
   novelSlug: string;
   chapterNumber: number;
   percent?: number;
-}): Promise<void> {
-  await authFetch<{ progress: unknown }>("/api/v1/reading/progress", {
+}): Promise<{ percent: number; savedToLibrary: boolean }> {
+  const data = await authFetch<{
+    progress?: { percent?: number; saved_to_library?: boolean };
+  }>("/api/v1/reading/progress", {
     method: "POST",
     body: JSON.stringify({
       novel_slug: input.novelSlug,
@@ -1693,6 +1805,10 @@ export async function postReadingProgress(input: {
         : {}),
     }),
   });
+  return {
+    percent: data.progress?.percent ?? input.percent ?? 0,
+    savedToLibrary: Boolean(data.progress?.saved_to_library),
+  };
 }
 
 // ---------------------------------------------------------------------------

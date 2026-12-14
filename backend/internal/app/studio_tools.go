@@ -1051,7 +1051,7 @@ func (s *server) bulkChapters(w http.ResponseWriter, r *http.Request) {
 				writeError(w, http.StatusBadRequest, "body_required")
 				return
 			}
-			if t.locked && (t.cost < 1 || t.cost > 1000) {
+			if (t.locked || t.cost > 0) && (t.cost < 1 || t.cost > 1000) {
 				writeError(w, http.StatusBadRequest, "invalid_unlock_price")
 				return
 			}
@@ -1066,6 +1066,7 @@ func (s *server) bulkChapters(w http.ResponseWriter, r *http.Request) {
 		// already live (keep its original go-live moment).
 		update = `UPDATE chapters
 		     SET is_published = true,
+		         is_locked = is_locked OR unlock_cost_coins > 0,
 		         published_at = CASE
 		           WHEN is_published
 		                AND (scheduled_at IS NULL OR scheduled_at <= now())
@@ -1085,6 +1086,7 @@ func (s *server) bulkChapters(w http.ResponseWriter, r *http.Request) {
 		// published_at = go-live moment = scheduled_at.
 		update = `UPDATE chapters
 		     SET is_published = true,
+		         is_locked = is_locked OR unlock_cost_coins > 0,
 		         published_at = $3,
 		         scheduled_at = $3, updated_at = now()
 		   WHERE novel_id = $1 AND id = ANY($2::uuid[])`

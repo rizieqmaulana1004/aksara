@@ -35,6 +35,7 @@ import {
   type SuggestionCounts,
 } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
+import { SkeletonLines } from "@/components/LogoLoader";
 import { suggestBatchGroups } from "@/lib/editorChecks";
 import { alignClass, parseAlignPrefix } from "@/lib/alignment";
 import {
@@ -1021,9 +1022,10 @@ export function SuggestionModePanel({
 
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3">
             {loading ? (
-              <p className="text-sm font-semibold text-ink/60 dark:text-white/60">
-                {L("Memuat saran…", "Loading suggestions…")}
-              </p>
+              <SkeletonLines
+                label={L("Memuat saran…", "Loading suggestions…")}
+                lines={4}
+              />
             ) : visible.length === 0 ? (
               <div className="px-4 py-10 text-center">
                 <p className="text-sm font-medium text-ink/60 dark:text-white/60">

@@ -12,6 +12,7 @@ import { NovelCover } from "@/components/NovelCover";
 import { NovelCard, useQuickView } from "@/components/NovelQuickView";
 import { Reveal } from "@/components/Reveal";
 import type { PromoSlide } from "@/lib/heroSlides";
+import { allocateHomeSections } from "@/lib/homeSections";
 import { genreLabel, useI18n } from "@/lib/i18n";
 import { GENRES, likeRatingOf, type Genre, type HomeFeed, type Novel } from "@/lib/mock";
 import type { TagFacet } from "@/lib/tags";
@@ -52,20 +53,25 @@ function filtersToQuery(f: BrowseFilters): string {
 
 function SectionHeading({
   title,
-  kicker,
+  count,
   viewAllHref,
 }: {
   title: string;
-  kicker?: string;
+  /** Inline count beside the title — a number, not a badge. */
+  count?: number;
   viewAllHref?: string;
 }) {
   const { t } = useI18n();
   return (
     <div className="flex items-end gap-4">
-      <div>
-        {kicker && <p className="aks-kicker">{kicker}</p>}
-        <h2 className="aks-section-title mt-1">{title}</h2>
-      </div>
+      <h2 className="aks-section-title">
+        {title}
+        {count !== undefined && count > 0 && (
+          <span className="ml-2.5 align-middle font-body text-[13px] font-bold tabular-nums text-ice-deep dark:text-ice-bright">
+            {count}
+          </span>
+        )}
+      </h2>
       <span
         aria-hidden="true"
         className="mb-2 hidden h-px flex-1 bg-ice-soft dark:bg-white/15 sm:block"
@@ -103,7 +109,7 @@ function CategorySection({
   if (novels.length === 0) return null;
   return (
     <Reveal id={id} ariaLabel={title} className="mt-14 scroll-mt-28">
-      <SectionHeading title={title} viewAllHref={viewAllHref} />
+      <SectionHeading title={title} count={novels.length} viewAllHref={viewAllHref} />
       <div className="aks-stagger mt-6 grid grid-cols-3 gap-x-4 gap-y-6 sm:grid-cols-4 sm:gap-x-6 lg:grid-cols-5">
         {novels.slice(0, 10).map((novel, i) => (
           <NovelCard
@@ -163,7 +169,7 @@ function RankingRow({ novel, rank }: { novel: Novel; rank: number }) {
     >
       <span
         aria-hidden="true"
-        className={`w-8 shrink-0 text-center font-display text-2xl font-extrabold ${
+        className={`w-8 shrink-0 text-center font-reader text-[26px] font-semibold tabular-nums leading-none ${
           rank <= 3 ? "text-ice-deep dark:text-ice-bright" : "text-ink/30 dark:text-white/30"
         }`}
       >
@@ -201,33 +207,6 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
   const filtering =
     activeFilterCount(filters) > 0 || filters.sort !== "popular" || Boolean(filters.browseAll);
 
-  // Homepage sections derived from the unfiltered catalog, 10 each
-  // (2 tidy rows of 5 on desktop). Catalog arrives popularity-sorted.
-  const popularPicks = catalog.slice(0, 10);
-  const ratingOf = (n: Novel) => likeRatingOf(n) ?? n.ratingAvg;
-  const editorPicks = [...catalog]
-    .filter((n) => ratingOf(n) >= 4.6)
-    .sort((a, b) => b.readsCount - a.readsCount)
-    .slice(0, 10);
-  const completedPicks = catalog
-    .filter((n) => n.status === "completed")
-    .sort((a, b) => ratingOf(b) - ratingOf(a) || b.readsCount - a.readsCount)
-    .slice(0, 10);
-  const topRated = [...catalog]
-    .sort((a, b) => ratingOf(b) - ratingOf(a) || b.readsCount - a.readsCount)
-    .slice(0, 10);
-  const recentlyUpdatedPicks = [...catalog]
-    .sort(
-      (a, b) =>
-        +new Date(b.latestChapterPublishedAt ?? b.updatedAt) -
-        +new Date(a.latestChapterPublishedAt ?? a.updatedAt),
-    )
-    .slice(0, 10);
-  const top10 = [...catalog].sort((a, b) => b.readsCount - a.readsCount).slice(0, 10);
-  // Genre tiles list every canonical genre. No per-genre counts: the
-  // catalogue fetch is capped (limit 60), so counts derived from it
-  // would understate the real totals.
-
   // Hero carousel = promo space: top novels interleaved with promo slides
   // (event, marketplace, custom). Promos are admin-managed via the API
   // (fetchHeroSlidesWithSource in lib/api.ts, PROMO_SLIDES fallback
@@ -245,6 +224,41 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
   });
   // Any promo not interleaved (fewer novels than promos) still shows.
   for (const promo of promoSlides.slice(heroNovels.length)) heroSlides.push(promo);
+
+  // Homepage sections: each section ranks the unfiltered catalog its
+  // own way, then allocateHomeSections claims titles across sections
+  // so no book repeats from row to row (Top 10 claims first so its
+  // ranks stay honest; thin rows on a small catalog drop instead of
+  // padding with repeats). Catalog arrives popularity-sorted.
+  const ratingOf = (n: Novel) => likeRatingOf(n) ?? n.ratingAvg;
+  const byRating = (a: Novel, b: Novel) =>
+    ratingOf(b) - ratingOf(a) || b.readsCount - a.readsCount;
+  const sections = allocateHomeSections({
+    top10: [...catalog].sort((a, b) => b.readsCount - a.readsCount),
+    hero: heroNovels,
+    popular: catalog,
+    editorPicks: [...catalog]
+      .filter((n) => ratingOf(n) >= 4.6)
+      .sort((a, b) => b.readsCount - a.readsCount),
+    completed: catalog.filter((n) => n.status === "completed").sort(byRating),
+    topRated: [...catalog].sort(byRating),
+    recentlyUpdated: [...catalog].sort(
+      (a, b) =>
+        +new Date(b.latestChapterPublishedAt ?? b.updatedAt) -
+        +new Date(a.latestChapterPublishedAt ?? a.updatedAt),
+    ),
+  });
+  const {
+    top10,
+    popular: popularPicks,
+    editorPicks,
+    completed: completedPicks,
+    topRated,
+    recentlyUpdated: recentlyUpdatedPicks,
+  } = sections;
+  // Genre tiles list every canonical genre. No per-genre counts: the
+  // catalogue fetch is capped (limit 60), so counts derived from it
+  // would understate the real totals.
 
   return (
     <div className="pb-4">
@@ -308,7 +322,6 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
             title={t.popular}
             viewAllHref="/?browse=1"
             novels={popularPicks}
-            ranked
           />
           {/* No view-all: editor picks are a curated subset, and the
               rating-sorted grid is already Top Rated below. */}
@@ -383,7 +396,7 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
         >
           <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-12">
             <div className="min-w-0">
-              <h2 className="max-w-xl font-display text-2xl font-extrabold tracking-tight text-balance text-ink dark:text-white sm:text-3xl">
+              <h2 className="max-w-xl font-reader text-[28px] font-semibold leading-tight text-balance text-ink dark:text-white sm:text-[32px]">
                 {t.marketplaceCtaTitle}
               </h2>
               <p className="mt-3 max-w-2xl leading-relaxed text-ink/75 dark:text-white/75">

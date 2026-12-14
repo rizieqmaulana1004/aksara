@@ -248,11 +248,18 @@ func generate(now time.Time, tagsByFacet map[string][]string) []devNovel {
 		for n := 1; n <= chapterTotal; n++ {
 			body := makeBody(r, lang, genre, mc, other, place, object, n)
 			chapters = append(chapters, devChapter{
-				number:      n,
-				title:       titles[n-1],
-				body:        body,
-				locked:      !freeAll && n > 3,
-				cost:        cost,
+				number: n,
+				title:  titles[n-1],
+				body:   body,
+				locked: !freeAll && n > 3,
+				// Free chapters carry price 0 (000024 invariant):
+				// a positive price must always mean paywalled.
+				cost: func() int {
+					if !freeAll && n > 3 {
+						return cost
+					}
+					return 0
+				}(),
 				publishedAt: created.Add(gap * time.Duration(n)),
 				wordCount:   len(strings.Fields(body)),
 			})

@@ -4,7 +4,9 @@
 // They are embedded here instead of shipped as files under public/covers/
 // so the repository stays self-contained as plain text (the GitHub
 // snapshot push used for this repo only carries UTF-8 files).
-// User novels without covers render a gradient placeholder (NovelCover).
+// User novels without covers render the flat typographic placeholder
+// (NovelCover); legacy gradient SVG covers in old DBs are detected
+// and replaced by that placeholder too (lib/coverArt).
 
 export const SEED_COVER_DATA: Record<string, string> = {
   "senja-di-pelabuhan-sunda":

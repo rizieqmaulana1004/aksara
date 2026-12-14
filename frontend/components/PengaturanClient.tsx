@@ -79,14 +79,16 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <section className="border-t border-ice-deep/15 py-7 dark:border-white/10">
-      <h2 className="font-display text-lg font-extrabold tracking-tight text-navy dark:text-white">
-        {title}
-      </h2>
-      <p className="mt-1 max-w-xl text-sm leading-relaxed text-ink/65 dark:text-white/65">
-        {hint}
-      </p>
-      <div className="mt-4 max-w-md">{children}</div>
+    <section className="grid gap-4 border-t border-ice-deep/15 py-8 dark:border-white/10 lg:grid-cols-[300px_minmax(0,1fr)] lg:gap-16">
+      <div>
+        <h2 className="font-reader text-[23px] font-semibold leading-tight text-ink dark:text-white">
+          {title}
+        </h2>
+        <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-ink/65 dark:text-white/65">
+          {hint}
+        </p>
+      </div>
+      <div className="max-w-md">{children}</div>
     </section>
   );
 }
@@ -338,7 +340,7 @@ export function PengaturanClient() {
 
   return (
     <div className="pb-4 pt-8">
-      <h1 className="font-display text-3xl font-extrabold tracking-tight text-navy dark:text-white sm:text-4xl">
+      <h1 className="font-reader text-[34px] font-semibold leading-tight text-ink dark:text-white sm:text-[40px]">
         {id ? "Pengaturan Akun" : "Account Settings"}
       </h1>
       <p className="mt-2 max-w-xl leading-relaxed text-ink/70 dark:text-white/70">

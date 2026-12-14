@@ -483,6 +483,10 @@ func UnlockChapterWithEntitlementExpected(ctx context.Context, db *sql.DB, userI
 	if !published {
 		return UnlockResult{}, ErrChapterNotFound
 	}
+	// Fail-closed: a priced chapter is paywalled even if a legacy/
+	// buggy row lost is_locked (free chapters carry price 0 since
+	// migration 000024, so cost > 0 is an unambiguous signal).
+	locked = locked || cost > 0
 	res := UnlockResult{Cost: cost}
 	if !locked {
 		res.Cost = 0

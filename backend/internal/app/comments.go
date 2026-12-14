@@ -60,8 +60,9 @@ func scanComment(row pgx.Row) (commentJSON, error) {
 func (s *server) chapterForComments(w http.ResponseWriter, r *http.Request, u user) (chapterID, body, authorID string, ok bool) {
 	chapterID = chi.URLParam(r, "id")
 	var isLocked, entitled bool
+	var unlockCost int
 	err := s.pool.QueryRow(r.Context(),
-		`SELECT c.body, c.is_locked, n.author_id::text,
+		`SELECT c.body, c.is_locked, c.unlock_cost_coins, n.author_id::text,
 		        EXISTS (SELECT 1 FROM chapter_unlocks cu
 		                 WHERE cu.user_id = $2 AND cu.chapter_id = c.id)
 		   FROM chapters c
@@ -76,7 +77,7 @@ func (s *server) chapterForComments(w http.ResponseWriter, r *http.Request, u us
 		         OR n.author_id = $2 OR fo.author_id = $2
 		         OR EXISTS (SELECT 1 FROM users su WHERE su.id = $2
 		                      AND su.role IN ('admin', 'super_admin')))`,
-		chapterID, u.ID).Scan(&body, &isLocked, &authorID, &entitled)
+		chapterID, u.ID).Scan(&body, &isLocked, &unlockCost, &authorID, &entitled)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "chapter_not_found")
 		return "", "", "", false
@@ -86,7 +87,7 @@ func (s *server) chapterForComments(w http.ResponseWriter, r *http.Request, u us
 		writeError(w, http.StatusNotFound, "chapter_not_found")
 		return "", "", "", false
 	}
-	if isLocked && !entitled && authorID != u.ID && !isAdmin(u) {
+	if (isLocked || unlockCost > 0) && !entitled && authorID != u.ID && !isAdmin(u) {
 		writeError(w, http.StatusForbidden, "chapter_locked")
 		return "", "", "", false
 	}

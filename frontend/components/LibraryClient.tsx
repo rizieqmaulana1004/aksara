@@ -6,7 +6,7 @@
 // Each entry with progress shows "Bab X • Y%" + Lanjut Baca.
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MascotStill } from "@/components/MascotAnimation";
 import { NovelCard } from "@/components/NovelQuickView";
 import { useAuth } from "@/lib/auth";
@@ -20,6 +20,16 @@ import { useLibrary } from "@/lib/library";
 const gridClass =
   "grid grid-cols-3 gap-x-4 gap-y-8 sm:grid-cols-4 sm:gap-x-6 lg:grid-cols-5";
 
+/**
+ * Whole-novel progress for display. A started novel never shows 0%
+ * (chapter 1 of 60 rounds to 0, which read as "progress not
+ * recorded"); the within-chapter percent is not shown here.
+ */
+function displayPercent(lastRead: { overallPercent: number } | null): number {
+  if (!lastRead) return 0;
+  return Math.min(100, Math.max(1, Math.round(lastRead.overallPercent)));
+}
+
 export function LibraryClient() {
   const { t, lang } = useI18n();
   const { user, loading: authLoading } = useAuth();
@@ -27,9 +37,20 @@ export function LibraryClient() {
   const [removeError, setRemoveError] = useState(false);
   const [confirmSlug, setConfirmSlug] = useState<string | null>(null);
 
+  // The provider cache loads once per session; visiting /library is
+  // the moment to reconcile it (novels read/auto-saved since, or on
+  // another device, must appear). Cached entries stay on screen
+  // while this runs — the skeleton only shows with nothing cached.
+  const refreshedForRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!user || refreshedForRef.current === user.id) return;
+    refreshedForRef.current = user.id;
+    void refresh();
+  }, [user, refresh]);
+
   return (
     <div className="pb-4 pt-8">
-      <h1 className="font-display text-3xl font-extrabold tracking-tight text-navy dark:text-white sm:text-4xl">
+      <h1 className="font-reader text-[34px] font-semibold leading-tight text-ink dark:text-white sm:text-[40px]">
         {t.libraryTitle}
       </h1>
       <p className="mt-2 max-w-xl leading-relaxed text-ink/70 dark:text-white/70">
@@ -52,9 +73,9 @@ export function LibraryClient() {
           </p>
         </div>
       ) : !user ? (
-        <div className="mt-8 grid gap-8 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+        <div className="mt-10 grid max-w-4xl gap-10 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center lg:gap-16">
           <div>
-            <h2 className="font-display text-2xl font-extrabold tracking-tight text-navy dark:text-white">
+            <h2 className="font-reader text-[27px] font-semibold leading-tight text-ink dark:text-white">
               {lang === "id" ? "Rak bacaanmu, tersimpan rapi" : "Your reading shelf, kept tidy"}
             </h2>
             <ol className="mt-4 space-y-2.5 text-[15px] leading-relaxed text-ink/75 dark:text-white/75">
@@ -84,7 +105,7 @@ export function LibraryClient() {
               {t.login}
             </Link>
           </div>
-          <MascotStill variant="waving" className="hidden h-44 w-44 sm:block" />
+          <MascotStill variant="waving" className="hidden h-52 w-52 shrink-0 sm:block" />
         </div>
       ) : entries === null && loadError ? (
         <div className="mt-8 max-w-xl">
@@ -96,9 +117,9 @@ export function LibraryClient() {
           </button>
         </div>
       ) : entries !== null && entries.length === 0 ? (
-        <div className="mt-8 grid gap-8 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+        <div className="mt-10 grid max-w-4xl gap-10 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center lg:gap-16">
           <div>
-            <h2 className="font-display text-2xl font-extrabold tracking-tight text-navy dark:text-white">
+            <h2 className="font-reader text-[27px] font-semibold leading-tight text-ink dark:text-white">
               {t.libraryEmpty}
             </h2>
             <p className="mt-2 max-w-md leading-relaxed text-ink/70 dark:text-white/70">
@@ -133,7 +154,7 @@ export function LibraryClient() {
               </Link>
             </div>
           </div>
-          <MascotStill variant="waving" className="hidden h-44 w-44 sm:block" />
+          <MascotStill variant="waving" className="hidden h-52 w-52 shrink-0 sm:block" />
         </div>
       ) : entries !== null ? (
         <>
@@ -166,7 +187,7 @@ export function LibraryClient() {
                             entry.lastRead.chapterTitle,
                           )}{" "}
                           <span aria-hidden="true" className="text-ink/35 dark:text-white/35">·</span>{" "}
-                          {Math.round(entry.lastRead.percent)}%
+                          {displayPercent(entry.lastRead)}%
                         </>
                       ) : (
                         <span className="text-ink/50 dark:text-white/50">
@@ -176,16 +197,16 @@ export function LibraryClient() {
                     </p>
                     <div
                       role="progressbar"
-                      aria-valuenow={Math.round(entry.lastRead?.percent ?? 0)}
+                      aria-valuenow={displayPercent(entry.lastRead)}
                       aria-valuemin={0}
                       aria-valuemax={100}
-                      aria-label={`${t.continueReading}: ${Math.round(entry.lastRead?.percent ?? 0)}%`}
+                      aria-label={`${t.continueReading}: ${displayPercent(entry.lastRead)}%`}
                       className="mt-2 h-1.5 overflow-hidden rounded-full bg-ice-soft dark:bg-white/10"
                     >
                       <div
                         className="h-full rounded-full bg-ice"
                         style={{
-                          width: `${Math.min(100, Math.max(0, entry.lastRead?.percent ?? 0))}%`,
+                          width: `${displayPercent(entry.lastRead)}%`,
                         }}
                       />
                     </div>

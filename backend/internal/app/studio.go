@@ -367,10 +367,14 @@ func (s *server) deleteAuthorChapter(w http.ResponseWriter, r *http.Request) {
 //     dashboard, and /author/stats. Refunds (your own escrow coming
 //     back) and free coins (check-in, read rewards, purchases) are
 //     NOT earnings.
-//   - total_spent: magnitude of the caller's marketplace debits —
-//     escrow_hold (funding a translator contract) and retainer debits
-//     (paying an editor). Chapter-unlock spending is reader activity,
-//     not studio spending, and stays out.
+//   - total_spent: magnitude of the caller's spending debits —
+//     escrow_hold (funding a translator contract), retainer debits
+//     (paying an editor), AND unlock_spend (opening paid chapters).
+//     Unlocks used to stay out as "reader activity", but the
+//     contracts/studio pages list the -10 unlock entry right under
+//     this total, so a total of 0 next to visible spending read as a
+//     bug (2026-12-14). Penalties, dispute holds, platform fees and
+//     admin adjustments are not spending and stay out.
 //   - by_kind: NET sum per ledger kind over ALL kinds present.
 //   - by_role: positive credits classified by the role that earned
 //     them: escrow_release → illustrator when ref_type='cover_contract',
@@ -431,7 +435,7 @@ func (s *server) myEarningsBreakdown(w http.ResponseWriter, r *http.Request) {
 			totalEarned += pos
 		}
 		switch kind {
-		case "escrow_hold", "retainer":
+		case "escrow_hold", "retainer", "unlock_spend":
 			totalSpent += -neg
 		}
 	}

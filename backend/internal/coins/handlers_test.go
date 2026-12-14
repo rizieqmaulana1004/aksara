@@ -216,8 +216,8 @@ func TestFreeUnlockAndLockedHeartbeatRejected(t *testing.T) {
 		t.Fatalf("create novel: %v", err)
 	}
 	if err := testDB.QueryRowContext(ctx,
-		`INSERT INTO chapters (novel_id, number, title, body, is_published, is_locked)
-		 VALUES ($1, 1, 'Free', 'bab gratis', true, false) RETURNING id`,
+		`INSERT INTO chapters (novel_id, number, title, body, is_published, is_locked, unlock_cost_coins)
+		 VALUES ($1, 1, 'Free', 'bab gratis', true, false, 0) RETURNING id`,
 		novelID).Scan(&freeID); err != nil {
 		t.Fatalf("create free chapter: %v", err)
 	}

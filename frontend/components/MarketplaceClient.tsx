@@ -51,7 +51,7 @@ function JobCard({ job }: { job: Job }) {
         </span>
       </div>
       <Link href={`/marketplace/jobs/${job.id}`}>
-        <h2 className="mt-3 break-words font-display text-xl font-bold leading-snug text-navy dark:text-white transition hover:text-ice-deep dark:hover:text-ice-bright">
+        <h2 className="mt-3 break-words font-reader text-[22px] font-semibold leading-snug text-ink dark:text-white transition hover:text-ice-deep dark:hover:text-ice-bright">
           {job.novel.title}
         </h2>
       </Link>
@@ -149,7 +149,7 @@ export function MarketplaceClient() {
     <div className="py-8 sm:py-10">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="font-display text-3xl font-extrabold tracking-tight text-navy dark:text-white text-balance sm:text-4xl">{t.mpTitle}</h1>
+          <h1 className="font-reader text-[34px] font-semibold leading-tight text-ink dark:text-white text-balance sm:text-[40px]">{t.mpTitle}</h1>
           <p className="mt-2 max-w-2xl leading-relaxed text-ink/70 dark:text-white/70">{t.mpSubtitle}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -301,10 +301,11 @@ export function MarketplaceClient() {
       )}
 
       {!needsLogin && !error && jobs !== null && jobs.length === 0 && (
-        <div className="mt-8 max-w-xl py-6">
+        <div className="mt-10 grid gap-10 border-t border-ice-deep/15 pt-8 dark:border-white/10 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-16">
+          <div className="min-w-0">
           {hasFilters ? (
             <>
-              <h2 className="font-display text-2xl font-extrabold tracking-tight text-navy dark:text-white">
+              <h2 className="font-reader text-[27px] font-semibold leading-tight text-ink dark:text-white">
                 {lang === "id" ? "Tidak ada yang cocok" : "No matches"}
               </h2>
               <p className="mt-2 max-w-md leading-relaxed text-ink/65 dark:text-white/65">
@@ -320,7 +321,7 @@ export function MarketplaceClient() {
             </>
           ) : (
             <>
-              <h2 className="font-display text-2xl font-extrabold tracking-tight text-navy dark:text-white">
+              <h2 className="font-reader text-[27px] font-semibold leading-tight text-ink dark:text-white">
                 {lang === "id" ? "Belum ada lowongan terbuka" : "No open jobs yet"}
               </h2>
               <p className="mt-2 max-w-md leading-relaxed text-ink/65 dark:text-white/65">
@@ -333,6 +334,32 @@ export function MarketplaceClient() {
               </PendingLink>
             </>
           )}
+          </div>
+          <div className="border-t-2 border-ice-deep/60 pt-4 dark:border-ice-bright/50 lg:border-l lg:border-t-0 lg:pl-10 lg:pt-0 dark:lg:border-white/15">
+            <h3 className="text-[11px] font-bold uppercase tracking-[0.16em] text-ice-deep dark:text-ice-bright">
+              {lang === "id" ? "Cara kerjanya" : "How it works"}
+            </h3>
+            <ol className="mt-3 space-y-3.5 text-[15px] leading-relaxed text-ink/75 dark:text-white/75">
+              {(lang === "id"
+                ? [
+                    "Pasang lowongan: penerjemah per 1.000 kata, bagi hasil, atau lelang; editor dengan retainer + bagi hasil.",
+                    "Tawaran masuk, kamu bandingkan tarif dan reputasinya, lalu pilih satu.",
+                    "Koin ditahan di escrow dan cair per bab yang kamu terima — kedua pihak aman.",
+                  ]
+                : [
+                    "Post a job: translators per 1,000 words, revenue share, or auction; editors on retainer + revenue share.",
+                    "Bids come in — compare rates and reputation, then pick one.",
+                    "Coins sit in escrow and release per accepted chapter, so both sides are protected.",
+                  ]).map((step, i) => (
+                <li key={step} className="flex gap-3">
+                  <span aria-hidden="true" className="font-reader text-lg font-semibold leading-snug text-ice-deep dark:text-ice-bright">
+                    {i + 1}.
+                  </span>
+                  <span>{step}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
         </div>
       )}
 

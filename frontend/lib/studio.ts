@@ -461,7 +461,10 @@ function toChapterMeta(api: ApiChapterMeta): StudioChapterMeta {
     number: api.number,
     chapterLabel: api.chapter_label?.trim() || "Bab",
     title: api.title,
-    isLocked: Boolean(api.is_locked),
+    // Fail-closed: priced = locked, so a legacy priced-but-unlocked
+    // chapter shows as locked in Studio and autosave repairs the flag
+    // instead of silently keeping it free.
+    isLocked: Boolean(api.is_locked) || (api.unlock_cost_coins ?? 0) > 0,
     unlockCostCoins: api.unlock_cost_coins ?? 0,
     isPublished: Boolean(api.is_published),
     publishedAt: api.published_at ?? null,

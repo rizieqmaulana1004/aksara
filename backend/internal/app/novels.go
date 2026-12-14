@@ -499,6 +499,13 @@ func (s *server) listChapters(w http.ResponseWriter, r *http.Request) {
 			s.serverError(w, err)
 			return
 		}
+		// Fail-closed paywall predicate (paywall bypass fix): a
+		// priced chapter is locked even if a legacy/buggy row has
+		// is_locked=false — the list must show the lock + price the
+		// content endpoint will enforce, never "free".
+		if c.UnlockCostCoins > 0 {
+			c.IsLocked = true
+		}
 		if c.IsLocked && !unlocked && !preview {
 			c.AuthorNote = ""
 		}
@@ -564,7 +571,15 @@ func (s *server) getChapterContent(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	if isLocked && !entitled && authorID != u.ID && !isAdmin(u) {
+	// Fail-closed entitlement predicate: paywalled = is_locked OR
+	// priced. The two must agree (migration 000024 enforces
+	// free => price 0, locked => price 1..1000), but if a row ever
+	// disagrees — e.g. Bab 2 priced 5 with is_locked lost — the
+	// price alone still paywalls it. Only an existing entitlement,
+	// the novel's author, or staff may read it; everyone else gets
+	// 403 with zero content (no chunks, no author note).
+	paywalled := isLocked || unlockCost > 0
+	if paywalled && !entitled && authorID != u.ID && !isAdmin(u) {
 		writeJSON(w, http.StatusForbidden, map[string]any{
 			"error": "chapter_locked", "chapter_id": chapterID,
 			"unlock_cost_coins": unlockCost,
@@ -598,8 +613,11 @@ func (s *server) getChapterContent(w http.ResponseWriter, r *http.Request) {
 		},
 		"chapter": map[string]any{
 			"id": chapterID, "number": number, "title": title,
-			"is_locked": isLocked, "unlock_cost_coins": unlockCost,
-			"word_count": wordCount, "published_at": publishedAt,
+			"is_locked": paywalled, "unlock_cost_coins": unlockCost,
+			// Explicit access grant so the reader can fail closed:
+			// paywalled content without this flag is never rendered.
+			"access_granted": true,
+			"word_count":     wordCount, "published_at": publishedAt,
 			"author_note": authorNote, "chapter_label": chapterLabel,
 		},
 		"chunks":      chunks,
@@ -896,6 +914,15 @@ func (s *server) createChapter(w http.ResponseWriter, r *http.Request) {
 	if unlockCost < 1 || unlockCost > 1000 {
 		writeError(w, http.StatusBadRequest, "invalid_unlock_price")
 		return
+	}
+	if !body.IsLocked {
+		// Invariant (000024): a free chapter carries price 0, so a
+		// positive price is an unambiguous paywall signal. The
+		// editor retains the author's last price client-side and
+		// re-sends it on autosave; it must not persist on a free
+		// chapter (that ambiguity is what let a priced chapter be
+		// served free).
+		unlockCost = 0
 	}
 	var novelID, authorID string
 	err := s.pool.QueryRow(r.Context(),

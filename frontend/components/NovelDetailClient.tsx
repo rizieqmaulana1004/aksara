@@ -133,7 +133,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                 {novelStatusLabel(t, novel.status)}
               </span>
             </p>
-            <h1 className="mt-4 break-words font-display text-[32px] font-extrabold leading-[1.08] tracking-tight text-balance sm:text-5xl">
+            <h1 className="mt-4 break-words font-reader text-[36px] font-semibold leading-[1.08] text-balance sm:text-[52px]">
               {novel.title}
             </h1>
             <p className="mt-3 text-ink/80 dark:text-white/80">
@@ -159,7 +159,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                 <dt className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-ink/55 dark:text-white/55">
                   {t.mpRating}
                 </dt>
-                <dd className="mt-0.5 flex items-center gap-1.5 font-display text-[22px] font-extrabold text-ice-deep dark:text-ice-bright">
+                <dd className="mt-0.5 flex items-center gap-1.5 font-display text-[22px] font-extrabold tabular-nums text-ice-deep dark:text-ice-bright">
                   <StarIcon className="h-5 w-5 shrink-0 text-ice-deep dark:text-ice-bright" />
                   {formatLikeRating(novel) ?? (
                     <span className="text-base font-bold text-ink/55 dark:text-white/55">
@@ -172,7 +172,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                 <dt className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-ink/55 dark:text-white/55">
                   {t.likesLabel}
                 </dt>
-                <dd className="mt-0.5 flex items-center gap-1.5 font-display text-[22px] font-extrabold">
+                <dd className="mt-0.5 flex items-center gap-1.5 font-display text-[22px] font-extrabold tabular-nums">
                   <HeartIcon filled className="h-5 w-5 shrink-0 text-ice-deep dark:text-ice-bright" />
                   {formatCount(novel.likesCount, lang)}
                 </dd>
@@ -181,7 +181,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                 <dt className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-ink/55 dark:text-white/55">
                   {t.readersLabel}
                 </dt>
-                <dd className="mt-0.5 font-display text-[22px] font-extrabold">
+                <dd className="mt-0.5 font-display text-[22px] font-extrabold tabular-nums">
                   {formatCount(novel.readsCount, lang)}
                 </dd>
               </div>
@@ -189,7 +189,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                 <dt className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-ink/55 dark:text-white/55">
                   {t.chapters}
                 </dt>
-                <dd className="mt-0.5 font-display text-[22px] font-extrabold">{novel.totalChapters}</dd>
+                <dd className="mt-0.5 font-display text-[22px] font-extrabold tabular-nums">{novel.totalChapters}</dd>
               </div>
             </dl>
 
@@ -234,6 +234,17 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
         </div>
       </section>
 
+      {/* Body: synopsis + fanfic license in the reading column,
+          classification beside it on wide screens instead of a
+          narrow left stack with an empty right half. */}
+      <div
+        className={
+          novel.tags.length > 0
+            ? "grid gap-x-14 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]"
+            : undefined
+        }
+      >
+        <div className="min-w-0">
       {/* Synopsis */}
       {novel.synopsis.trim() !== "" && (
       <section aria-label={t.synopsis} className="mt-10 max-w-3xl">
@@ -278,10 +289,11 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
         </section>
       )}
 
+        </div>
       {/* Classification: one compact definition list — facet name in
           the left column, its tags as plain links on the right. */}
       {novel.tags.length > 0 && (
-        <section aria-label={t.classification} className="mt-12 max-w-3xl">
+        <section aria-label={t.classification} className="mt-12 min-w-0 lg:mt-10">
           <h2 className="aks-section-title">{t.classification}</h2>
           <dl className="mt-4 border-t border-ice-deep/15 dark:border-white/10">
             {FACET_ORDER.map((facet) => {
@@ -290,7 +302,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
               return (
                 <div
                   key={facet}
-                  className="grid gap-1 border-b border-ice-deep/10 py-3 dark:border-white/[0.07] sm:grid-cols-[180px_minmax(0,1fr)] sm:gap-6"
+                  className="grid gap-1 border-b border-ice-deep/10 py-3 dark:border-white/[0.07] sm:grid-cols-[150px_minmax(0,1fr)] sm:gap-5"
                 >
                   <dt className="pt-0.5 text-[11px] font-bold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
                     {FACET_LABEL_KEY[facet] ? String(t[FACET_LABEL_KEY[facet]]) : facet.replace(/_/g, " ")}
@@ -316,6 +328,8 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
           </dl>
         </section>
       )}
+
+      </div>
 
       {/* Chapter list */}
       <section aria-label={t.chapterList} className="mt-12">
@@ -352,14 +366,14 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
             <p className="font-reader text-lg italic text-ink/60 dark:text-white/60">{t.noChaptersYet}</p>
           </div>
         ) : (
-          <ul className="mt-4 divide-y divide-ice-deep/10 border-y border-ice-deep/15 dark:divide-white/[0.07] dark:border-white/10">
+          <ul className="mt-4 grid border-t border-ice-deep/15 dark:border-white/10 lg:grid-cols-2 lg:gap-x-14">
             {chapters.map((chapter) => (
-              <li key={chapter.id}>
+              <li key={chapter.id} className="border-b border-ice-deep/10 dark:border-white/[0.07]">
                 <Link
                   href={`/novel/${novel.slug}/chapter/${chapter.number}`}
                   className="group flex flex-wrap items-center gap-x-4 gap-y-2 px-2 py-3.5 transition hover:bg-ice-soft/50 dark:hover:bg-white/5 sm:px-3"
                 >
-                  <span className="w-10 shrink-0 text-center font-display text-[15px] font-extrabold tabular-nums text-ink/40 transition group-hover:text-ice-deep dark:text-white/40 dark:group-hover:text-ice-bright">
+                  <span className="w-10 shrink-0 text-center font-reader text-[17px] font-semibold tabular-nums text-ink/40 transition group-hover:text-ice-deep dark:text-white/40 dark:group-hover:text-ice-bright">
                     {chapter.number}
                   </span>
                   <span className="min-w-0 flex-1">

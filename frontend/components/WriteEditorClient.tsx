@@ -48,6 +48,11 @@ import {
   type ReactNode,
 } from "react";
 import { Logo, LogoMark } from "@/components/Logo";
+import { LogoLoader, SkeletonLines } from "@/components/LogoLoader";
+import {
+  EDITOR_LOAD_SLOW_MS,
+  EDITOR_LOAD_TIMEOUT_MS,
+} from "@/lib/loadTimeout";
 import { LoginPrompt } from "@/components/MarketplaceUi";
 import { studioErrorMessage } from "@/components/StudioUi";
 import { PublishDialog } from "@/components/PublishDialog";
@@ -897,6 +902,13 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   const router = useRouter();
 
   const [loadState, setLoadState] = useState<LoadState>("loading");
+  // Honest load progress: "slow" warning + retry after a few
+  // seconds, hard timeout -> error state (watchdog effect below).
+  // loadAttempt restarts the watchdog on every load() call, even
+  // when loadState stays "loading" across a retry.
+  const [loadSlow, setLoadSlow] = useState(false);
+  const [loadTimedOut, setLoadTimedOut] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [novelTitle, setNovelTitle] = useState(() => prettifySlug(slug));
   const [myNovels, setMyNovels] = useState<StudioNovel[]>([]);
   const [chapters, setChapters] = useState<StudioChapterMeta[]>([]);
@@ -1145,6 +1157,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   const restoringHistoryRef = useRef(false);
   const [historyState, setHistoryState] = useState({ canUndo: false, canRedo: false });
   const [boxMenuOpen, setBoxMenuOpen] = useState(false);
+  // Rail tooltip: label + viewport Y of the hovered/focused button.
+  // Rendered position:fixed because the rail clips overflow, and the
+  // native title tooltip is too slow/invisible to identify icons.
+  const [railTip, setRailTip] = useState<{ label: string; top: number } | null>(null);
   const comfortRef = useRef(comfort);
   comfortRef.current = comfort;
   const userIdRef = useRef<string | null>(userId);
@@ -1178,6 +1194,11 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   // for, so an account switch or navigation can never apply the
   // previous page's text/state to the new one.
   const loadGenerationRef = useRef(0);
+  // Key (user/slug/chapter) whose load reached a terminal state.
+  // The load effect's cleanup uses it to tell "completed, never
+  // reload over unsaved text" from "invalidated mid-flight
+  // (StrictMode remount, dep change), must restart".
+  const loadCompletedKeyRef = useRef<string | null>(null);
   const pageIdentityRef = useRef<string>("");
   const mountedRef = useRef(true);
   // Last serialized body for the CURRENT page identity. After
@@ -1422,10 +1443,31 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   // Load
   // -------------------------------------------------------------------------
 
+  // Terminal load transition: record completion so the load
+  // effect never restarts over a settled page (unsaved text), and
+  // clear navigation feedback on EVERY exit path.
+  const settleLoad = useCallback((key: string, state: LoadState) => {
+    loadCompletedKeyRef.current = key;
+    loadedKeyRef.current = key;
+    setLoadSlow(false);
+    setNavPending(null);
+    setLoadState(state);
+  }, []);
+
   const load = useCallback(async () => {
     const generation = ++loadGenerationRef.current;
     const forUserId = userId;
     const identity = `${forUserId ?? "anon"}:${slug}:${chapterParam}`;
+    const key = `${forUserId}/${slug}/${chapterParam}`;
+    setLoadAttempt((attempt) => attempt + 1);
+    setLoadSlow(false);
+    setLoadTimedOut(false);
+    // Never claim saved for a page that has not loaded: the
+    // previous chapter's "Tersimpan pukul …" must not ride along
+    // into this load (it did — header kept it while the overlay
+    // said "Memuat editor…").
+    setSaveStatus("idle");
+    setLastSavedAt(null);
     // Flush the outgoing page's backup under ITS account before
     // anything is cleared, then cancel its timers.
     if (dirtyRef.current && pageIdentityRef.current && pageIdentityRef.current !== identity) {
@@ -1471,7 +1513,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     const num =
       isNew || docId !== null ? null : Number.parseInt(chapterParam, 10);
     if (!isNew && docId === null && (!num || num < 1)) {
-      setLoadState("error");
+      settleLoad(key, "error");
       return;
     }
     const [novelsRes, chaptersRes, bibleRes, chapterRes, documentsRes, documentRes] =
@@ -1485,6 +1527,12 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       ]);
     // Stale load (account switch / navigation / unmount): drop it
     // entirely — applying it would show/save the previous text.
+    // Dropping is only safe because whoever invalidated this
+    // generation either starts a newer load or (StrictMode
+    // remount / dep change) the load effect's cleanup clears the
+    // in-flight key so the effect restarts it. Previously the key
+    // stayed set, the restart was skipped, and this drop left
+    // "Memuat editor…" on screen forever until a manual reload.
     if (
       generation !== loadGenerationRef.current ||
       userIdRef.current !== forUserId ||
@@ -1497,7 +1545,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       chaptersRes.reason instanceof ApiError &&
       chaptersRes.reason.status === 401
     ) {
-      setLoadState("login");
+      settleLoad(key, "login");
       return;
     }
     const chaptersFailed = chaptersRes.status !== "fulfilled";
@@ -1509,8 +1557,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       // Next chapter number is unknown without the list; never
       // present a false "Bab 1" or risk creating a duplicate.
       // Error page offers retry.
-      setLoadState("error");
-      setNavPending(null);
+      settleLoad(key, "error");
       return;
     }
     if (novelsRes.status === "fulfilled") {
@@ -1563,7 +1610,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       if (documentRes.status !== "fulfilled" || !documentRes.value) {
         const reason =
           documentRes.status === "rejected" ? documentRes.reason : null;
-        setLoadState(
+        settleLoad(
+          key,
           reason instanceof ApiError && reason.status === 404
             ? "notfound"
             : "error",
@@ -1591,7 +1639,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     } else if (num !== null) {
       if (chapterRes.status !== "fulfilled" || !chapterRes.value) {
         const reason = chapterRes.status === "rejected" ? chapterRes.reason : null;
-        setLoadState(
+        settleLoad(
+          key,
           reason instanceof ApiError && reason.status === 404 ? "notfound" : "error",
         );
         return;
@@ -1678,8 +1727,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     // Local backup differing from the server copy = unsaved work.
     // (Chapters only; documents autosave straight to the server.)
     if (loadedPageKind === "document") {
-      setLoadState("ready");
-      setNavPending(null);
+      settleLoad(key, "ready");
       scrollTopOnOpen();
       return;
     }
@@ -1715,8 +1763,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       } catch {
         // Corrupt backup: picker opens as usual.
       }
-      setLoadState("ready");
-      setNavPending(null);
+      settleLoad(key, "ready");
       scrollTopOnOpen();
       return;
     }
@@ -1767,25 +1814,106 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     } catch {
       // Corrupt backup: ignore it.
     }
-    setLoadState("ready");
-    setNavPending(null);
+    settleLoad(key, "ready");
     scrollTopOnOpen();
-  }, [backupKeyFor, chapterParam, clearBackup, clearEditorTimers, slug, userId, writeBackup]);
+  }, [backupKeyFor, chapterParam, clearBackup, clearEditorTimers, settleLoad, slug, userId, writeBackup]);
+
+  // load() with a catch-all: an unexpected throw inside load
+  // (malformed payload, parse failure) must land on the error
+  // state with retry, not strand "Memuat editor…" forever.
+  // load() bumps the generation synchronously, so capturing it
+  // right after the call identifies exactly this attempt.
+  const startLoad = useCallback(() => {
+    const attempt = load();
+    const generation = loadGenerationRef.current;
+    void attempt.catch(() => {
+      if (generation !== loadGenerationRef.current) return;
+      if (!mountedRef.current) return;
+      loadCompletedKeyRef.current = null;
+      loadedKeyRef.current = null;
+      setLoadSlow(false);
+      setNavPending(null);
+      setSaveStatus("idle");
+      setLastSavedAt(null);
+      setLoadState("error");
+    });
+  }, [load]);
+
+  // Explicit retry (error screen / slow-load overlay): forget the
+  // settled/in-flight key first so the fresh attempt is not
+  // mistaken for the old one.
+  const retryLoad = useCallback(() => {
+    loadedKeyRef.current = null;
+    loadCompletedKeyRef.current = null;
+    startLoad();
+  }, [startLoad]);
 
   useEffect(() => {
-    if (!user) {
+    if (!userId) {
       // Logged out / account removed: invalidate pending loads and
       // timers so nothing from the old account can fire or apply.
       loadGenerationRef.current += 1;
       clearEditorTimers();
       loadedKeyRef.current = null;
+      loadCompletedKeyRef.current = null;
       return;
     }
-    const key = `${user.id}/${slug}/${chapterParam}`;
+    const key = `${userId}/${slug}/${chapterParam}`;
     if (loadedKeyRef.current === key) return;
     loadedKeyRef.current = key;
-    void load();
-  }, [user, slug, chapterParam, load, clearEditorTimers]);
+    startLoad();
+    return () => {
+      // Cleanup before this load settled (React StrictMode's
+      // mount-unmount-remount in dev, or a dep change): the
+      // unmount path bumps the generation, so the in-flight load
+      // will drop itself as stale. Clear the in-flight key so
+      // the remount/re-run actually restarts the load instead of
+      // skipping it and hanging on "Memuat editor…" until reload.
+      // A settled load keeps its key: re-running this effect
+      // (auth refresh, roles update) must never reload over
+      // unsaved text.
+      if (
+        loadCompletedKeyRef.current !== key &&
+        loadedKeyRef.current === key
+      ) {
+        loadedKeyRef.current = null;
+      }
+    };
+    // userId, not the user object: fetchMe/roles updates replace
+    // the object without changing identity and must not restart
+    // (or, via cleanup, invalidate) a load.
+  }, [userId, slug, chapterParam, startLoad, clearEditorTimers]);
+
+  // Load watchdog: a load that neither settles nor errors (hung
+  // socket, wedged refresh lock in another tab) gets an honest
+  // slow warning with retry, then a hard timeout into the error
+  // state. The generation bump makes any late response drop
+  // itself instead of flipping error -> ready behind the author.
+  useEffect(() => {
+    if (loadState !== "loading") {
+      setLoadSlow(false);
+      return;
+    }
+    const slowTimer = window.setTimeout(
+      () => setLoadSlow(true),
+      EDITOR_LOAD_SLOW_MS,
+    );
+    const timeoutTimer = window.setTimeout(() => {
+      loadGenerationRef.current += 1;
+      loadCompletedKeyRef.current = null;
+      loadedKeyRef.current = null;
+      setLoadSlow(false);
+      setLoadTimedOut(true);
+      setNavPending(null);
+      setSaveStatus("idle");
+      setLastSavedAt(null);
+      setLoadState("error");
+    }, EDITOR_LOAD_TIMEOUT_MS);
+    return () => {
+      window.clearTimeout(slowTimer);
+      window.clearTimeout(timeoutTimer);
+    };
+  }, [loadState, loadAttempt]);
 
   // Drawer list retries fetch ONLY the list — a full load() would
   // clear the editor and lose unsaved text.
@@ -6241,7 +6369,16 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
 
   const updateSettings = useCallback(
     (patch: Partial<ChapterSettings>) => {
-      setSettings((prev) => ({ ...prev, ...patch }));
+      setSettings((prev) => {
+        const next = { ...prev, ...patch };
+        // Free chapters now persist price 0 (paywall invariant), so
+        // locking one must seed a valid price or autosave would be
+        // rejected (locked + price 0). Default 10, author-editable.
+        if (next.isLocked && next.unlockCostCoins < 1) {
+          next.unlockCostCoins = 10;
+        }
+        return next;
+      });
       markDirty();
     },
     [markDirty],
@@ -6254,7 +6391,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   if (authLoading) {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-white dark:bg-graphite">
-        <p className="font-semibold text-ink/65 dark:text-white/65">{t.wrLoading}</p>
+        <LogoLoader label={t.wrLoading} />
       </div>
     );
   }
@@ -6274,15 +6411,20 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       <div className="flex min-h-dvh flex-col items-center justify-center bg-white px-4 text-center dark:bg-graphite">
         <Logo />
         <p role="alert" className="mt-6 max-w-md font-semibold text-ink/80 dark:text-white/80">
-          {loadState === "notfound" ? t.notFoundTitle : t.wrLoadError}
+          {loadState === "notfound"
+            ? t.notFoundTitle
+            : loadTimedOut
+              ? s2(
+                  "loadTimeout",
+                  "Editor terlalu lama dimuat, jadi berhenti menunggu. Teks di server tidak berubah — coba muat lagi.",
+                  "The editor took too long to load, so it stopped waiting. Nothing on the server changed — try loading again.",
+                )
+              : t.wrLoadError}
         </p>
         <div className="mt-5 flex gap-3">
           <button
             type="button"
-            onClick={() => {
-              loadedKeyRef.current = null;
-              void load();
-            }}
+            onClick={retryLoad}
             className="aks-btn-primary !px-5 text-sm"
           >
             {t.retry}
@@ -6295,22 +6437,26 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     );
   }
 
+  // Until loadState is "ready" there is nothing saved to report:
+  // show no save status at all rather than the previous page's.
   const saveStatusText =
-    saveStatus === "saving"
-      ? t.wrSaving
-      : saveStatus === "dirty"
-        ? t.wrUnsaved
-        : saveStatus === "saved" && lastSavedAt
-          ? t.wrSavedAt.replace(
-              "{time}",
-              lastSavedAt.toLocaleTimeString(lang === "id" ? "id-ID" : "en-US", {
-                hour: "2-digit",
-                minute: "2-digit",
-              }),
-            )
-          : saveStatus === "error"
-            ? s2("saveFailedShort", "Gagal menyimpan", "Save failed")
-            : "";
+    loadState !== "ready"
+      ? ""
+      : saveStatus === "saving"
+        ? t.wrSaving
+        : saveStatus === "dirty"
+          ? t.wrUnsaved
+          : saveStatus === "saved" && lastSavedAt
+            ? t.wrSavedAt.replace(
+                "{time}",
+                lastSavedAt.toLocaleTimeString(lang === "id" ? "id-ID" : "en-US", {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                }),
+              )
+            : saveStatus === "error"
+              ? s2("saveFailedShort", "Gagal menyimpan", "Save failed")
+              : "";
   const targetPercent =
     settings.wordTarget > 0
       ? Math.min(100, Math.round((wordCount / settings.wordTarget) * 100))
@@ -6329,11 +6475,20 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     <button
       key={labelText}
       type="button"
-      title={labelText}
       aria-label={labelText}
       aria-pressed={active}
       disabled={disabled}
       onMouseDown={(e) => e.preventDefault()}
+      onMouseEnter={(e) => {
+        const r = e.currentTarget.getBoundingClientRect();
+        setRailTip({ label: labelText, top: r.top + r.height / 2 });
+      }}
+      onMouseLeave={() => setRailTip(null)}
+      onFocus={(e) => {
+        const r = e.currentTarget.getBoundingClientRect();
+        setRailTip({ label: labelText, top: r.top + r.height / 2 });
+      }}
+      onBlur={() => setRailTip(null)}
       onClick={onClick}
       // Fluid height: 15 rail buttons share the space under the
       // 48px header (minus dividers/padding/spacer), capped at 36px,
@@ -6643,11 +6798,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       );
     }
     if (pinState === "loading" && !pinnedDoc) {
-      return (
-        <p role="status" className="text-sm font-semibold text-ink/60 dark:text-white/60">
-          {cs.pinLoading}
-        </p>
-      );
+      return <SkeletonLines label={cs.pinLoading} lines={4} />;
     }
     if (pinState === "error" && !pinnedDoc) {
       return (
@@ -7029,7 +7180,11 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           >
             <span className="truncate">
               {saveStatusText ||
-                (lang === "id" ? "Tersimpan otomatis" : "Autosave on")}
+                (loadState !== "ready"
+                  ? t.wrLoading
+                  : lang === "id"
+                    ? "Tersimpan otomatis"
+                    : "Autosave on")}
             </span>
             {saveStatus === "error" && (
               <button
@@ -7188,6 +7343,17 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           </nav>
         )}
 
+        {railTip && !focusMode && (
+          <span
+            role="tooltip"
+            aria-hidden="true"
+            style={{ top: railTip.top }}
+            className="pointer-events-none fixed left-12 z-[70] -translate-y-1/2 whitespace-nowrap rounded-md bg-graphite px-2.5 py-1.5 text-xs font-bold text-white shadow-lift dark:bg-white dark:text-graphite max-sm:hidden"
+          >
+            {railTip.label}
+          </span>
+        )}
+
         {/* Mobile symbol bar: every command reachable by tap, above
             the keyboard area, safe-area aware. Desktop uses the rail. */}
         {!focusMode && (
@@ -7211,9 +7377,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             </button>
             {(
               [
-                { char: "/" as const, label: t.wrSymbolSlashDesc },
-                { char: "@" as const, label: t.wrMentionDesc },
-                { char: "`" as const, label: t.wrSymbolFormatDesc },
+                { char: "/" as const, label: t.wrSymbolSlashDesc, short: lang === "id" ? "Perintah" : "Command" },
+                { char: "@" as const, label: t.wrMentionDesc, short: lang === "id" ? "Tokoh" : "Mention" },
+                { char: "`" as const, label: t.wrSymbolFormatDesc, short: "Format" },
               ]
             ).map((item) => (
               <button
@@ -7223,9 +7389,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 title={`${item.char} — ${item.label}`}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => insertTrigger(item.char)}
-                className="flex min-h-[48px] flex-1 items-center justify-center rounded-xl bg-ice-soft font-mono text-xl font-extrabold text-ice-deep transition active:scale-95 dark:bg-ice/15 dark:text-ice-bright"
+                className="flex min-h-[48px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl bg-ice-soft text-ice-deep transition active:scale-95 dark:bg-ice/15 dark:text-ice-bright"
               >
-                {item.char}
+                <span aria-hidden="true" className="font-mono text-lg font-extrabold leading-none">{item.char}</span>
+                <span aria-hidden="true" className="text-[9px] font-bold leading-none">{item.short}</span>
               </button>
             ))}
             <button
@@ -7234,9 +7401,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               aria-pressed={boxMenuOpen}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => setBoxMenuOpen((open) => !open)}
-              className={`flex min-h-[48px] w-11 items-center justify-center rounded-xl transition active:scale-95 ${boxMenuOpen ? "bg-ice-soft text-ice-deep dark:bg-ice/20 dark:text-ice-bright" : "text-ink/75 dark:text-white/75"}`}
+              className={`flex min-h-[48px] w-12 flex-col items-center justify-center gap-0.5 rounded-xl transition active:scale-95 ${boxMenuOpen ? "bg-ice-soft text-ice-deep dark:bg-ice/20 dark:text-ice-bright" : "text-ink/75 dark:text-white/75"}`}
             >
               <RailIcon path={ICON.box} />
+              <span aria-hidden="true" className="text-[9px] font-bold leading-none">{lang === "id" ? "Kotak" : "Box"}</span>
             </button>
             <button
               type="button"
@@ -7264,9 +7432,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               title={`${ALIGN_LABELS[marks.align][lang]} — ${lang === "id" ? "klik untuk ganti: kiri → tengah → kanan → rata kanan-kiri" : "click to cycle: left → center → right → justify"}`}
               onMouseDown={(e) => e.preventDefault()}
               onClick={cycleAlign}
-              className={`flex min-h-[48px] w-11 items-center justify-center rounded-xl transition active:scale-95 ${marks.align !== defaultAlignForKind(marks.kind) ? "bg-ice-soft text-ice-deep dark:bg-ice/20 dark:text-ice-bright" : "text-ink/75 dark:text-white/75"}`}
+              className={`flex min-h-[48px] w-12 flex-col items-center justify-center gap-0.5 rounded-xl transition active:scale-95 ${marks.align !== defaultAlignForKind(marks.kind) ? "bg-ice-soft text-ice-deep dark:bg-ice/20 dark:text-ice-bright" : "text-ink/75 dark:text-white/75"}`}
             >
               <AlignIcon align={marks.align} />
+              <span aria-hidden="true" className="text-[9px] font-bold leading-none">{lang === "id" ? "Rata" : "Align"}</span>
             </button>
             <button
               type="button"
@@ -7274,9 +7443,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               disabled={!historyState.canUndo}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => exec("undo")}
-              className="flex min-h-[48px] w-11 items-center justify-center rounded-xl text-ink/75 transition active:scale-95 disabled:opacity-30 dark:text-white/75"
+              className="flex min-h-[48px] w-12 flex-col items-center justify-center gap-0.5 rounded-xl text-ink/75 transition active:scale-95 disabled:opacity-30 dark:text-white/75"
             >
               <RailIcon path={ICON.undo} />
+              <span aria-hidden="true" className="text-[9px] font-bold leading-none">{lang === "id" ? "Urung" : "Undo"}</span>
             </button>
             <button
               type="button"
@@ -7284,9 +7454,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               disabled={!historyState.canRedo}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => exec("redo")}
-              className="flex min-h-[48px] w-11 items-center justify-center rounded-xl text-ink/75 transition active:scale-95 disabled:opacity-30 dark:text-white/75"
+              className="flex min-h-[48px] w-12 flex-col items-center justify-center gap-0.5 rounded-xl text-ink/75 transition active:scale-95 disabled:opacity-30 dark:text-white/75"
             >
               <RailIcon path={ICON.redo} />
+              <span aria-hidden="true" className="text-[9px] font-bold leading-none">{lang === "id" ? "Ulang" : "Redo"}</span>
             </button>
           </nav>
         )}
@@ -7863,13 +8034,37 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         )}
 
         {loadState === "loading" && (
-          <div className="absolute inset-0 z-40 flex items-center justify-center bg-white/80 backdrop-blur-sm dark:bg-graphite/80">
-            <div className="text-center">
-              <div aria-hidden="true" className="aks-skeleton mx-auto h-3 w-40" />
-              <div aria-hidden="true" className="aks-skeleton mx-auto mt-4 h-3 w-64" />
-              <p className="mt-6 font-semibold text-ink/65 dark:text-white/65">
-                {t.wrLoading}
-              </p>
+          <div
+            role="status"
+            aria-busy="true"
+            aria-label={t.wrLoading}
+            className="absolute inset-0 z-40 flex items-center justify-center bg-white/80 backdrop-blur-sm dark:bg-graphite/80"
+          >
+            <div className="px-4 text-center">
+              <LogoLoader label={t.wrLoading} className="h-28 w-28" />
+              <div aria-hidden="true" className="mx-auto mt-5 w-64 max-w-full space-y-2.5">
+                <div className="aks-skeleton mx-auto h-3 w-40 max-w-full" />
+                <div className="aks-skeleton h-3 w-full" />
+                <div className="aks-skeleton mx-auto h-3 w-48 max-w-full" />
+              </div>
+              {loadSlow && (
+                <div className="aks-fade-in mt-6">
+                  <p className="mx-auto max-w-sm text-sm font-semibold text-ink/70 dark:text-white/70">
+                    {s2(
+                      "loadSlow",
+                      "Memuatnya lebih lama dari biasanya. Kamu bisa menunggu sebentar lagi atau coba muat ulang — teks di server tidak berubah.",
+                      "This is taking longer than usual. You can wait a bit more or retry — nothing on the server has changed.",
+                    )}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={retryLoad}
+                    className="aks-btn-primary mt-4 !px-5 text-sm"
+                  >
+                    {t.retry}
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -9241,9 +9436,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           {rightPanel === "versions" && (
             <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-4 py-4 [scroll-padding-block:1rem] [padding-bottom:calc(1rem+env(safe-area-inset-bottom))]">
               {versionsLoading ? (
-                <p role="status" className="text-sm font-semibold text-ink/60 dark:text-white/60">
-                  {t.wrLoading}
-                </p>
+                <SkeletonLines label={t.wrLoading} lines={4} />
               ) : versionsError ? (
                 <div>
                   <p role="alert" className="rounded-xl bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-700 dark:bg-red-500/10 dark:text-red-300">
@@ -9384,9 +9577,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           {rightPanel === "insights" && (
             <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-4 py-4 [scroll-padding-block:1rem] [padding-bottom:calc(1rem+env(safe-area-inset-bottom))]">
               {insightsLoading && !insights ? (
-                <p role="status" className="text-sm font-semibold text-ink/60 dark:text-white/60">
-                  {t.wrLoading}
-                </p>
+                <SkeletonLines label={t.wrLoading} lines={4} />
               ) : (
                 <AuthorInsightsPanel
                   lastAppearances={insights?.lastAppearances ?? []}

@@ -85,3 +85,33 @@ export function segmentsToCollapse<T extends { number: number; collapsed?: boole
   if (rendered.length <= max) return [];
   return rendered.slice(0, rendered.length - max).map((s) => s.number);
 }
+
+/**
+ * Fail-closed paywall predicate, mirroring the backend: a chapter is
+ * paywalled when it is flagged locked OR carries a positive price.
+ * Free chapters carry price 0 (migration 000024), so a priced chapter
+ * whose is_locked flag was lost (the Bab 2 / 5-coin bypass) is still
+ * treated as locked everywhere in the reader.
+ */
+export function isPaywalledChapter(chapter: {
+  isLocked: boolean;
+  unlockCostCoins: number;
+}): boolean {
+  return chapter.isLocked || chapter.unlockCostCoins > 0;
+}
+
+/**
+ * Whether fetched chapter content may be rendered. Paywalled content
+ * renders only with the backend's explicit access grant (entitled,
+ * author, or staff — the 200 response carries access_granted). If a
+ * paywalled chapter's chunks ever arrive without that grant, the
+ * reader drops them and shows the unlock card instead: locked text
+ * is never rendered on the strength of a 200 alone.
+ */
+export function mayRenderChapterContent(chapter: {
+  isLocked: boolean;
+  unlockCostCoins: number;
+  accessGranted?: boolean;
+}): boolean {
+  return !isPaywalledChapter(chapter) || chapter.accessGranted === true;
+}

@@ -89,8 +89,12 @@
      small 36; icon buttons 44 touch target; cards rounded-xl
      with 16 (mobile) / 24 (sm+) padding via .aks-card-pad.
      Positions align to that grid — no one-off sizes. */
+  /* Editorial surface: hairline border, modest 10px radius, no drop
+     shadow — cards read as ruled paper, not floating SaaS panels.
+     Radius varies by function (buttons/inputs lg, chips md, covers
+     asymmetric, cards 10px) instead of one uniform rounded-xl. */
   .aks-card {
-    @apply rounded-xl border border-ice-deep/15 bg-white shadow-card dark:border-white/10 dark:bg-graphite-surface;
+    @apply rounded-[10px] border border-ice-deep/15 bg-white dark:border-white/10 dark:bg-graphite-surface;
   }
   .aks-card-pad {
     @apply p-4 sm:p-6;
@@ -142,8 +146,12 @@
   .aks-kicker {
     @apply text-[11px] font-bold uppercase tracking-[0.18em] text-ice-deep dark:text-ice-bright;
   }
+  /* Section titles are set in Newsreader — the literary serif is
+     Novelovia's editorial voice; Plus Jakarta stays for UI chrome,
+     labels and buttons. Slightly larger than the old sans title
+     because serif x-height reads smaller at the same size. */
   .aks-section-title {
-    @apply break-words font-display text-[22px] font-bold leading-snug tracking-tight text-navy dark:text-white sm:text-[26px];
+    @apply break-words font-reader text-[25px] font-semibold leading-[1.15] text-ink dark:text-white sm:text-[29px];
   }
   /* Every select gets the same chevron, not only .aks-input forms:
      bare selects (novel switcher, admin, filters) previously fell
@@ -250,9 +258,20 @@
      heading/scene break/quote. One cycling alignment icon can
      override per paragraph/box (data-align, lib/alignment.ts). */
   .nv-editor > p {
-    text-align: justify;
+    /* Controlled ragged right on a narrow measure: justified text
+       without a hyphenation dictionary (Indonesian has none in most
+       browsers) stretches word gaps into rivers. Justify only once
+       the column is wide enough for even spacing. */
+    text-align: left;
     hyphens: auto;
+    hyphenate-limit-chars: 6 3 2;
     text-indent: 1.5em;
+  }
+  @media (min-width: 640px) {
+    .nv-editor > p {
+      text-align: justify;
+      text-justify: inter-word;
+    }
   }
   .nv-editor > p:first-child,
   .nv-editor > h2 + p,

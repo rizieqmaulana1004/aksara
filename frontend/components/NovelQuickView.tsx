@@ -25,6 +25,7 @@ import {
 } from "@/components/LikeButton";
 import { LibraryToggleButton } from "@/components/LibraryToggleButton";
 import { NovelCover } from "@/components/NovelCover";
+import { usableCoverUrl } from "@/lib/coverArt";
 import { SynopsisText } from "@/components/SynopsisText";
 import { formatChapterTitle } from "@/lib/formatChapter";
 import { formatCount, genreLabel, novelStatusLabel, useI18n } from "@/lib/i18n";
@@ -45,10 +46,12 @@ export function useQuickView(): QuickViewContextValue {
 }
 
 // Movie-site style cards (Maulana, 2026-12-13): pure cover, title
-// overlaid inside the image over a bottom scrim, eye + reader count
-// under the title, rating pill top-right, rank badge top-left in
-// rankings. Click opens the quick-view modal. The bottom scrim is the
-// one allowed gradient (legibility only).
+// overlaid inside the image over a flat graphite band, eye + reader
+// count under the title, rating pill top-right, rank badge top-left
+// in rankings. Click opens the quick-view modal. No gradients —
+// legibility comes from the flat band, not a scrim fade. Legacy
+// gradient SVG covers count as "no art" here too (lib/coverArt), so
+// the typographic placeholder never gets a title band stacked on it.
 
 function StarIcon({ className = "h-3.5 w-3.5" }: { className?: string }) {
   return (
@@ -116,11 +119,10 @@ export function NovelCard({
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 overflow-hidden rounded-r-md rounded-l-[3px]"
           >
-            {novel.coverUrl ? (
+            {usableCoverUrl(novel.coverUrl) ? (
               <>
-                <span className="absolute inset-x-0 bottom-0 h-[58%] bg-gradient-to-t from-black/85 via-black/45 to-transparent" />
-                <span className="absolute inset-x-0 bottom-0 block p-3 pl-4">
-                  <span className="line-clamp-2 font-display text-[15px] font-bold leading-snug text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.7)] sm:text-base">
+                <span className="absolute inset-x-0 bottom-0 block bg-graphite/75 p-3 pl-4">
+                  <span className="line-clamp-2 font-reader text-[16px] font-semibold leading-snug text-white sm:text-[17px]">
                     {novel.title}
                   </span>
                   <span className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-white/85">
@@ -333,7 +335,7 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
                   lastRead.chapterNumber,
                   lastRead.chapterTitle,
                 )}{" "}
-                · {Math.round(lastRead.percent)}%
+                · {Math.min(100, Math.max(1, Math.round(lastRead.overallPercent)))}%
               </p>
             )}
           </div>

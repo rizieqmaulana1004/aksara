@@ -24,6 +24,7 @@ import {
   primaryButtonClass,
 } from "./MarketplaceUi";
 import { PendingLink } from "./PendingLink";
+import { SkeletonLines } from "@/components/LogoLoader";
 import { fetchMyNovels, type StudioNovel } from "@/lib/studio";
 
 export function NewJobClient() {
@@ -182,7 +183,7 @@ export function NewJobClient() {
               </button>
             </div>
           ) : myNovels === null ? (
-            <p className="text-sm font-semibold text-ink/60 dark:text-white/60">{t.mpLoading}</p>
+            <SkeletonLines label={t.mpLoading} lines={1} />
           ) : myNovels.length === 0 ? (
             <p className="rounded-2xl bg-ice-soft px-4 py-3 text-sm font-semibold text-ice-deep dark:bg-ice/10 dark:text-ice-bright">
               {lang === "id"

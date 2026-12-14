@@ -8,6 +8,7 @@
 import Link from "next/link";
 import { useRef, useState, type DragEvent } from "react";
 import { resolveCoverUrl } from "@/lib/api";
+import { usableCoverUrl } from "@/lib/coverArt";
 import { useI18n } from "@/lib/i18n";
 
 const MAX_BYTES = 5 << 20;
@@ -37,7 +38,9 @@ export function CoverUpload({
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const shown = preview ?? resolveCoverUrl(currentUrl);
+  // A legacy gradient placeholder in the DB is not real cover art:
+// show the upload prompt instead of the old giant-letter tile.
+  const shown = preview ?? usableCoverUrl(resolveCoverUrl(currentUrl));
 
   async function handleFile(file: File | undefined) {
     if (!file || busy) return;

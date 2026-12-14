@@ -11,7 +11,9 @@ const config: Config = {
     extend: {
       colors: {
         navy: {
-          DEFAULT: "#0A2A5E",
+          // Desaturated ink-navy: headings read as printed ink, not
+          // saturated SaaS blue. Deep/deeper stay for dark grounds.
+          DEFAULT: "#1D2B3A",
           deep: "#051A3D",
           deeper: "#030F26",
           soft: "#1E3E74",
@@ -52,7 +54,9 @@ const config: Config = {
           muted: "#A1A1AA",
         },
         paper: { DEFAULT: "#FFFFFF", warm: "#EFF9FF", card: "#FFFFFF" },
-        ink: { DEFAULT: "#0A2547", soft: "#3D5A78" },
+        // Neutral blue-black ink (was saturated navy #0A2547, the main
+        // "generic dark-blue SaaS" tell in light mode).
+        ink: { DEFAULT: "#21262B", soft: "#4E5A66" },
       },
       fontFamily: {
         // next/font variables set in app/layout.tsx; stacks as fallback.

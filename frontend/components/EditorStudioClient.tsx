@@ -14,6 +14,7 @@
 // Chapters open the same SuggestionModePanel the author uses.
 
 import { PendingLink } from "./PendingLink";
+import { SkeletonLines } from "@/components/LogoLoader";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ApiError,
@@ -1116,7 +1117,7 @@ export function EditorStudioClient({
                 }
               >
                 {!guide ? (
-                  <p className="text-sm font-semibold text-ink/60 dark:text-white/60">{L("Memuat…", "Loading…")}</p>
+                  <SkeletonLines label={L("Memuat…", "Loading…")} lines={3} />
                 ) : (
                   <div className="grid gap-5 lg:grid-cols-2">
                     <div>

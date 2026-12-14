@@ -6,7 +6,11 @@
 // shelf of user novels reads as varied books instead of identical
 // template tiles. No giant initial, no rings/circles, no gradients.
 // Title/author overlay typography sits on real art only, over a flat
-// graphite band at the bottom.
+// graphite band at the bottom. Legacy gradient SVG covers still stored
+// in older databases are detected (lib/coverArt) and rendered as the
+// typographic placeholder instead of the old giant-letter art.
+
+import { usableCoverUrl } from "@/lib/coverArt";
 
 interface NovelCoverProps {
   title: string;
@@ -96,17 +100,18 @@ export function NovelCover({
   compact = false,
 }: NovelCoverProps) {
   const variant = variantFor(title);
+  const artUrl = usableCoverUrl(coverUrl);
 
   return (
     <span
       className={`group/cover relative block overflow-hidden rounded-r-md rounded-l-[3px] shadow-cover ring-1 ring-black/10 transition-shadow duration-300 group-hover:shadow-lift dark:ring-white/10 ${className}`}
     >
-      {coverUrl ? (
+      {artUrl ? (
         // Plain <img>: cover_url host is unknown ahead of time, so next/image
         // remotePatterns cannot be configured yet.
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src={coverUrl}
+          src={artUrl}
           alt={alt ?? title}
           className="absolute inset-0 h-full w-full object-cover transition duration-500 ease-out group-hover/cover:scale-[1.04]"
           loading="lazy"
@@ -141,7 +146,7 @@ export function NovelCover({
                   className={`mb-1 block h-px w-3.5 ${variant.rule}`}
                 />
                 <span
-                  className={`line-clamp-3 break-words font-display text-[9px] font-bold leading-tight [overflow-wrap:anywhere] ${variant.title}`}
+                  className={`line-clamp-3 break-words font-reader text-[10px] font-semibold leading-tight [overflow-wrap:anywhere] ${variant.title}`}
                 >
                   {title}
                 </span>
@@ -164,7 +169,7 @@ export function NovelCover({
                   className={`mb-2.5 block h-px w-8 ${variant.rule}`}
                 />
                 <span
-                  className={`line-clamp-4 break-words font-display text-[15px] font-bold leading-snug [overflow-wrap:anywhere] sm:text-[17px] ${variant.title}`}
+                  className={`line-clamp-4 break-words font-reader text-[17px] font-semibold leading-snug [overflow-wrap:anywhere] sm:text-[19px] ${variant.title}`}
                 >
                   {title}
                 </span>
@@ -189,9 +194,9 @@ export function NovelCover({
 
       {/* Real art only: placeholder already carries its own typography,
           so no dark band is stacked on top of it. */}
-      {coverUrl && !bare && (
+      {artUrl && !bare && (
         <span className="absolute inset-x-0 bottom-0 block bg-graphite/70 py-3 pl-[12%] pr-3 text-left">
-          <span className="line-clamp-2 break-words font-display text-[15px] font-bold leading-snug text-white [overflow-wrap:anywhere]">
+          <span className="line-clamp-2 break-words font-reader text-[16px] font-semibold leading-snug text-white [overflow-wrap:anywhere]">
             {title}
           </span>
           {author && (

@@ -422,9 +422,11 @@ func TestEarningsBreakdown(t *testing.T) {
 	if bd["total_earned"] != float64(171) {
 		t.Fatalf("total_earned = %v, want 171", bd["total_earned"])
 	}
-	// Spent: 80 escrow hold + 14 retainer debit = 94 (unlock excluded).
-	if bd["total_spent"] != float64(94) {
-		t.Fatalf("total_spent = %v, want 94", bd["total_spent"])
+	// Spent: 80 escrow hold + 14 retainer debit + 10 unlock = 104
+	// (unlocks included since 2026-12-14 so the total reconciles
+	// with the unlock activity listed beside it).
+	if bd["total_spent"] != float64(104) {
+		t.Fatalf("total_spent = %v, want 104", bd["total_spent"])
 	}
 	byRole, _ := bd["by_role"].(map[string]any)
 	wantRoles := map[string]float64{

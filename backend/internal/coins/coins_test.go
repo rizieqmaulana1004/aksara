@@ -96,6 +96,11 @@ func setupDB(t *testing.T) {
 			// (user-bound idempotency, dispute kinds, fee snapshot).
 			migrationPath("../../migrations/000008_illustrator.up.sql"),
 			migrationPath("../../migrations/000021_economy_hardening.up.sql"),
+			// 000024 is the paywall invariant (free => price 0,
+			// locked => price 1..1000); unlock/heartbeat predicates
+			// are fail-closed on price, so the test schema must
+			// carry the same invariant as production.
+			migrationPath("../../migrations/000024_paywall_invariant.up.sql"),
 		} {
 			b, err := os.ReadFile(p)
 			if err != nil {

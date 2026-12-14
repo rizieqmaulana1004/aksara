@@ -7,6 +7,8 @@ import {
   segmentScrollPercent,
   currentSegmentIndex,
   segmentsToCollapse,
+  isPaywalledChapter,
+  mayRenderChapterContent,
   NEXT_CHAPTER_PREFETCH_PX,
 } from "./readerScroll.ts";
 
@@ -56,4 +58,23 @@ test("collapse keeps newest segments rendered", () => {
     ...[2, 3, 4, 5, 6, 7].map((number) => ({ number })),
   ];
   assert.deepEqual(segmentsToCollapse(mixed, 6), []);
+});
+
+test("paywall predicate is fail-closed: priced means locked", () => {
+  // The bypass row: Bab 2 priced 5 coins with is_locked lost.
+  assert.equal(isPaywalledChapter({ isLocked: false, unlockCostCoins: 5 }), true);
+  assert.equal(isPaywalledChapter({ isLocked: true, unlockCostCoins: 5 }), true);
+  assert.equal(isPaywalledChapter({ isLocked: true, unlockCostCoins: 0 }), true);
+  assert.equal(isPaywalledChapter({ isLocked: false, unlockCostCoins: 0 }), false);
+});
+
+test("paywalled content renders only with an explicit access grant", () => {
+  const priced = { isLocked: false, unlockCostCoins: 5 };
+  assert.equal(mayRenderChapterContent(priced), false);
+  assert.equal(mayRenderChapterContent({ ...priced, accessGranted: false }), false);
+  assert.equal(mayRenderChapterContent({ ...priced, accessGranted: true }), true);
+  assert.equal(
+    mayRenderChapterContent({ isLocked: false, unlockCostCoins: 0 }),
+    true,
+  );
 });

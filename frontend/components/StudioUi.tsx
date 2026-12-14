@@ -738,7 +738,18 @@ export function ChapterEditorForm({
             <input
               type="checkbox"
               checked={value.isLocked}
-              onChange={(e) => setValue((v) => ({ ...v, isLocked: e.target.checked }))}
+              onChange={(e) =>
+                setValue((v) => ({
+                  ...v,
+                  isLocked: e.target.checked,
+                  // Free chapters persist price 0; locking seeds a
+                  // valid default price (author-editable below).
+                  unlockCostCoins:
+                    e.target.checked && v.unlockCostCoins < 1
+                      ? 10
+                      : v.unlockCostCoins,
+                }))
+              }
               className={switchClass}
             />
           </label>

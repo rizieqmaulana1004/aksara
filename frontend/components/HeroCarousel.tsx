@@ -2,9 +2,12 @@
 
 // Homepage hero carousel — Novelovia's promo space. Rotates featured-novel
 // slides and promo slides (events, marketplace) in one sliding banner.
-// Auto-advance pauses on hover/focus/touch and for prefers-reduced-motion;
-// supports dots, swipe/drag (touch + desktop mouse), and keyboard
-// navigation. No prev/next arrows by design (Maulana, 2026-12-13).
+// Polite rotation: a long interval, pausing on hover, keyboard focus,
+// touch/drag, and for a good while after any manual navigation, plus
+// an explicit pause/play button; prefers-reduced-motion disables
+// auto-advance entirely. Supports dots, swipe/drag (touch + desktop
+// mouse), and keyboard navigation. No prev/next arrows by design
+// (Maulana, 2026-12-13).
 
 import Link from "next/link";
 import {
@@ -33,7 +36,9 @@ export function StarIcon({ className = "h-4 w-4" }: { className?: string }) {
   );
 }
 
-const AUTO_ADVANCE_MS = 5000;
+const AUTO_ADVANCE_MS = 9000;
+/** After manual navigation, stay put this long before resuming. */
+const INTERACTION_PAUSE_MS = 20000;
 const SWIPE_THRESHOLD_PX = 48;
 
 function NovelSlide({ novel }: { novel: Novel }) {
@@ -77,7 +82,7 @@ function NovelSlide({ novel }: { novel: Novel }) {
             {novelStatusLabel(t, novel.status)}
           </span>
         </p>
-        <h2 className="mt-3 break-words font-display text-[30px] font-extrabold leading-[1.1] tracking-tight text-balance sm:text-4xl lg:text-5xl">
+        <h2 className="mt-3 break-words font-reader text-[34px] font-semibold leading-[1.08] text-balance sm:text-[42px] lg:text-[52px]">
           {novel.title}
         </h2>
         <p className="mt-2.5 font-semibold text-ink/75 dark:text-white/75">
@@ -92,7 +97,7 @@ function NovelSlide({ novel }: { novel: Novel }) {
               <dt className="text-[10px] font-bold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
                 {stat.label}
               </dt>
-              <dd className="mt-0.5 flex items-center gap-1.5 font-display text-lg font-extrabold text-ink dark:text-white">
+              <dd className="mt-0.5 flex items-center gap-1.5 font-display text-lg font-extrabold tabular-nums text-ink dark:text-white">
                 {stat.icon}
                 <span className="truncate">{stat.value}</span>
               </dd>
@@ -149,7 +154,7 @@ function PromoSlideView({ slide }: { slide: PromoSlide }) {
             <span aria-hidden="true" className="h-px w-10 bg-ice-deep/50 dark:bg-ice-bright/50" />
             {slide.kicker[lang]}
           </p>
-          <h2 className="mt-3 font-display text-[30px] font-extrabold leading-[1.1] tracking-tight text-balance text-ink dark:text-white sm:text-4xl lg:text-5xl">
+          <h2 className="mt-3 font-reader text-[34px] font-semibold leading-[1.08] text-balance text-ink dark:text-white sm:text-[42px] lg:text-[52px]">
             {slide.title[lang]}
           </h2>
           <p className="mt-4 max-w-xl text-base leading-relaxed text-ink/80 dark:text-white/80 sm:text-[17px]">
@@ -211,7 +216,12 @@ function PromoSlideView({ slide }: { slide: PromoSlide }) {
 export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
   const { t, lang } = useI18n();
   const [index, setIndex] = useState(0);
-  const [paused, setPaused] = useState(false);
+  // Separate pause sources so leaving with the mouse cannot cancel a
+  // pause the reader asked for by navigating or pressing pause.
+  const [hoverPaused, setHoverPaused] = useState(false);
+  const [focusPaused, setFocusPaused] = useState(false);
+  const [userPaused, setUserPaused] = useState(false);
+  const [resumeAt, setResumeAt] = useState(0);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [dragX, setDragX] = useState<number | null>(null);
   const dragStartX = useRef<number | null>(null);
@@ -226,7 +236,14 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
     [count],
   );
   const goNext = useCallback(() => goTo(index + 1), [goTo, index]);
-  const goPrev = useCallback(() => goTo(index - 1), [goTo, index]);
+  // Manual navigation: move, then leave the reader alone for a while.
+  const goManual = useCallback(
+    (next: number) => {
+      goTo(next);
+      setResumeAt(Date.now() + INTERACTION_PAUSE_MS);
+    },
+    [goTo],
+  );
 
   // Respect prefers-reduced-motion: no auto-advance, instant transitions.
   useEffect(() => {
@@ -237,14 +254,20 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
     return () => mq.removeEventListener("change", update);
   }, []);
 
-  // Auto-advance; resets whenever the slide changes or pause state flips.
+  const paused =
+    hoverPaused || focusPaused || userPaused || dragX !== null;
+
+  // Auto-advance; resets whenever the slide changes or pause state
+  // flips. After manual navigation the first advance waits out the
+  // interaction pause instead of firing on the normal interval.
   useEffect(() => {
-    if (paused || reducedMotion || count < 2 || dragX !== null) return;
-    const timer = window.setInterval(() => {
+    if (paused || reducedMotion || count < 2) return;
+    const wait = Math.max(AUTO_ADVANCE_MS, resumeAt - Date.now());
+    const timer = window.setTimeout(() => {
       if (!document.hidden) goNext();
-    }, AUTO_ADVANCE_MS);
-    return () => window.clearInterval(timer);
-  }, [paused, reducedMotion, count, dragX, goNext]);
+    }, wait);
+    return () => window.clearTimeout(timer);
+  }, [paused, reducedMotion, count, goNext, resumeAt]);
 
   // Keep index valid if the slide set shrinks (e.g. filter change).
   useEffect(() => {
@@ -256,10 +279,10 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     if (e.key === "ArrowRight") {
       e.preventDefault();
-      goNext();
+      goManual(index + 1);
     } else if (e.key === "ArrowLeft") {
       e.preventDefault();
-      goPrev();
+      goManual(index - 1);
     }
   };
 
@@ -267,7 +290,6 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
     dragStartX.current = e.clientX;
     draggedRef.current = false;
     setDragX(0);
-    setPaused(true);
   };
   const onPointerMove = (e: PointerEvent<HTMLElement>) => {
     if (dragStartX.current === null) return;
@@ -277,12 +299,16 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
   };
   const endDrag = () => {
     if (dragStartX.current !== null && dragX !== null) {
-      if (dragX <= -SWIPE_THRESHOLD_PX) goNext();
-      else if (dragX >= SWIPE_THRESHOLD_PX) goPrev();
+      if (dragX <= -SWIPE_THRESHOLD_PX) goManual(index + 1);
+      else if (dragX >= SWIPE_THRESHOLD_PX) goManual(index - 1);
+      else if (draggedRef.current) {
+        // A real drag that did not change slide still counts as
+        // interaction — do not resume rotation under the reader.
+        setResumeAt(Date.now() + INTERACTION_PAUSE_MS);
+      }
     }
     dragStartX.current = null;
     setDragX(null);
-    setPaused(false);
   };
 
   const slideLabel = (slide: HeroSlide, i: number) =>
@@ -295,10 +321,15 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
       aria-label={t.heroCarousel}
       tabIndex={0}
       onKeyDown={onKeyDown}
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-      onFocus={() => setPaused(true)}
-      onBlur={() => setPaused(false)}
+      onMouseEnter={() => setHoverPaused(true)}
+      onMouseLeave={() => setHoverPaused(false)}
+      onFocus={() => setFocusPaused(true)}
+      onBlur={(e) => {
+        // Only unpause when focus truly leaves the carousel.
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          setFocusPaused(false);
+        }
+      }}
       className="relative mt-7 overflow-hidden rounded-xl bg-white text-ink ring-1 ring-ice-deep/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-ice dark:bg-graphite dark:text-white dark:ring-white/10"
     >
       <div
@@ -352,6 +383,43 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
         </div>
       </div>
 
+      {count > 1 && !reducedMotion && (
+        <button
+          type="button"
+          onClick={() => setUserPaused((v) => !v)}
+          aria-pressed={userPaused}
+          aria-label={
+            userPaused
+              ? lang === "id"
+                ? "Putar lagi slide utama"
+                : "Resume hero slides"
+              : lang === "id"
+                ? "Jeda slide utama"
+                : "Pause hero slides"
+          }
+          title={
+            userPaused
+              ? lang === "id"
+                ? "Putar lagi"
+                : "Resume"
+              : lang === "id"
+                ? "Jeda"
+                : "Pause"
+          }
+          className="absolute bottom-1.5 right-2 flex h-11 w-11 items-center justify-center rounded-lg text-ink/55 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/55 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+        >
+          {userPaused ? (
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4">
+              <path d="M8 5.5v13l11-6.5z" />
+            </svg>
+          ) : (
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4">
+              <rect x="6" y="5" width="4" height="14" rx="1" />
+              <rect x="14" y="5" width="4" height="14" rx="1" />
+            </svg>
+          )}
+        </button>
+      )}
       {count > 1 && (
         <>
           <div className="absolute bottom-1 left-1/2 flex -translate-x-1/2 items-center justify-center">
@@ -361,7 +429,7 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
                 type="button"
                 aria-label={`${t.heroGoToSlide} ${i + 1}`}
                 aria-current={i === index}
-                onClick={() => goTo(i)}
+                onClick={() => goManual(i)}
                 className="flex h-11 w-10 items-center justify-center"
               >
                 <span

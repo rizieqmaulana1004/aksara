@@ -350,8 +350,9 @@ func chapterAccess(ctx context.Context, q rowQuerier, userID, chapterID string) 
 // caller's role, so reward crediting can refuse self-reads.
 func chapterAccessInfo(ctx context.Context, q rowQuerier, userID, chapterID string) (exists, allowed bool, authorID, role string) {
 	var locked, published, entitled bool
+	var unlockCost int64
 	err := q.QueryRowContext(ctx,
-		`SELECT c.is_locked,
+		`SELECT c.is_locked, c.unlock_cost_coins,
 		        c.is_published
 		          AND (c.scheduled_at IS NULL OR c.scheduled_at <= now()
 		               OR n.author_id = $2
@@ -369,11 +370,12 @@ func chapterAccessInfo(ctx context.Context, q rowQuerier, userID, chapterID stri
 		   LEFT JOIN novels fo ON fo.id = n.fanfic_of_novel_id
 		   JOIN users u ON u.id = $2
 		  WHERE c.id = $1`, chapterID, userID).
-		Scan(&locked, &published, &authorID, &role, &entitled)
+		Scan(&locked, &unlockCost, &published, &authorID, &role, &entitled)
 	if err != nil || !published {
 		return false, false, "", ""
 	}
-	return true, !locked || entitled || authorID == userID || (role == "admin" || role == "super_admin"), authorID, role
+	// Fail-closed: priced = paywalled even if is_locked was lost.
+	return true, !(locked || unlockCost > 0) || entitled || authorID == userID || (role == "admin" || role == "super_admin"), authorID, role
 }
 
 // requireChapterAccess writes 404/403 and returns false when the user may

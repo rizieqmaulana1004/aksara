@@ -598,14 +598,19 @@ export function FormattedBlock({
           {renderInline(block.text, "q")}
         </blockquote>
       );
-    default:
+    default: {
+      const explicit = block.align !== undefined;
+      const align = blockAlign(block);
       return (
         <p
-          className={`whitespace-pre-wrap break-words [hyphens:auto] ${alignClass(blockAlign(block))} ${indent && blockAlign(block) === "justify" ? "[text-indent:1.5em]" : ""} ${className}`}
+          className={`whitespace-pre-wrap break-words [hyphens:auto] [hyphenate-limit-chars:6_3_2] ${
+            explicit ? alignClass(align) : "text-left sm:text-justify"
+          } ${indent && align === "justify" ? "[text-indent:1.5em]" : ""} ${className}`}
         >
           {renderInline(block.text, "p")}
         </p>
       );
+    }
   }
 }
 
@@ -645,7 +650,7 @@ export function FormattedParagraph({
     );
   }
   return (
-    <p className={`whitespace-pre-wrap break-words text-justify [hyphens:auto] ${indent ? "[text-indent:1.5em]" : ""} ${className}`}>
+    <p className={`whitespace-pre-wrap break-words text-left [hyphens:auto] [hyphenate-limit-chars:6_3_2] sm:text-justify ${indent ? "[text-indent:1.5em]" : ""} ${className}`}>
       {lines.map((line, i) => (
         <span key={i}>
           {i > 0 && <br />}

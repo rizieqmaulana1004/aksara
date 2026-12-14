@@ -68,6 +68,11 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   );
   const userIdRef = useRef<string | null>(user?.id ?? null);
   userIdRef.current = user?.id ?? null;
+  // Latest cached entries for noteProgress, which must know whether
+  // the novel being read is already in the cache without depending
+  // on (and being recreated by) every entries change.
+  const entriesRef = useRef<LibraryEntry[] | null>(null);
+  entriesRef.current = entries;
 
   const load = useCallback(async (force = false) => {
     if (!user) return;
@@ -178,9 +183,22 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     (slug: string, chapterNumber: number, percent?: number) => {
       if (!user) return;
       const forUserId = user.id;
-      void postReadingProgress({ novelSlug: slug, chapterNumber, percent }).catch(
-        () => undefined,
-      );
+      const known =
+        entriesForRef.current === forUserId &&
+        (entriesRef.current ?? []).some((e) => e.novel.slug === slug);
+      void postReadingProgress({ novelSlug: slug, chapterNumber, percent })
+        .then((result) => {
+          // A novel read for the first time is auto-saved by the
+          // backend, but it is not in this cache yet — and the
+          // load-once cache would keep it invisible on /library
+          // until a full page reload. Pull the authoritative list
+          // (coalesced by load's in-flight guard, so scroll updates
+          // don't spam it; once the entry lands, `known` is true).
+          if (!known && result.savedToLibrary && userIdRef.current === forUserId) {
+            void load(true);
+          }
+        })
+        .catch(() => undefined);
       if (entriesForRef.current !== forUserId) return;
       setEntries((prev) =>
         prev === null
@@ -188,19 +206,39 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
           : prev.map((e) => {
               if (e.novel.slug !== slug) return e;
               const sameChapter = e.lastRead?.chapterNumber === chapterNumber;
+              // Furthest point wins, mirroring the backend: opening
+              // a chapter (percent omitted) or scrolling back up
+              // never rewinds the displayed progress to 0%.
+              const nextPercent = sameChapter
+                ? Math.max(e.lastRead?.percent ?? 0, percent ?? 0)
+                : percent ?? 0;
+              const total = e.novel.totalChapters;
+              const overallPercent =
+                sameChapter && percent === undefined
+                  ? e.lastRead?.overallPercent ?? nextPercent
+                  : total > 0
+                    ? Math.min(
+                        100,
+                        ((chapterNumber - 1 + nextPercent / 100) / total) * 100,
+                      )
+                    : nextPercent;
               return {
                 ...e,
                 lastRead: {
                   chapterNumber,
+                  chapterLabel: sameChapter
+                    ? e.lastRead?.chapterLabel ?? null
+                    : null,
                   chapterTitle: sameChapter ? e.lastRead?.chapterTitle ?? null : null,
-                  percent: percent ?? (sameChapter ? e.lastRead?.percent ?? 0 : 0),
+                  percent: nextPercent,
+                  overallPercent,
                   updatedAt: new Date().toISOString(),
                 },
               };
             }),
       );
     },
-    [user],
+    [user, load],
   );
 
   const value = useMemo<LibraryContextValue>(() => {
