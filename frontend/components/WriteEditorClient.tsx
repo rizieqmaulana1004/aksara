@@ -5800,7 +5800,11 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       disabled={disabled}
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
-      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[16px] leading-none transition duration-150 active:scale-95 disabled:cursor-not-allowed disabled:opacity-30 disabled:saturate-0 [@media(max-height:760px)]:h-9 [@media(max-height:760px)]:w-9 [@media(max-height:640px)]:h-8 [@media(max-height:640px)]:w-8 ${
+      // Fluid height: 15 rail buttons share the space under the
+      // 48px header (minus dividers/padding/spacer), capped at 36px,
+      // so the whole rail fits without scrolling down to ~470px
+      // viewport height. Mobile uses the 48px bottom bar instead.
+      className={`flex h-[clamp(26px,calc((100dvh_-_5.5rem)/15),36px)] w-9 shrink-0 items-center justify-center rounded-lg text-[16px] leading-none transition duration-150 active:scale-95 disabled:cursor-not-allowed disabled:opacity-30 disabled:saturate-0 [&_svg]:h-[clamp(18px,3.4dvh,22px)] [&_svg]:w-[clamp(18px,3.4dvh,22px)] ${
         active && !disabled
           ? "bg-ice-soft font-extrabold text-ice-deep dark:bg-ice/20 dark:text-ice-bright"
           : "text-ink/80 hover:bg-ice-soft/70 hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-ice-bright"
@@ -5810,7 +5814,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     </button>
   );
   const railDivider = (
-    <span aria-hidden="true" className="my-0.5 h-px w-6 shrink-0 bg-ice-deep/15 max-sm:mx-1 max-sm:h-6 max-sm:w-px dark:bg-white/15" />
+    <span aria-hidden="true" className="my-px h-px w-6 shrink-0 bg-ice-deep/15 max-sm:mx-1 max-sm:h-6 max-sm:w-px dark:bg-white/15" />
   );
 
   const chapterListItem = (chapter: StudioChapterMeta) => {
@@ -6574,7 +6578,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         {!focusMode && (
           <nav
             aria-label={t.wrShortcuts}
-            className="z-30 flex min-h-0 w-12 shrink-0 flex-col items-center gap-0 overflow-y-auto overflow-x-hidden overscroll-contain border-r border-ice-deep/10 bg-white px-1.5 py-2 shadow-[inset_0_-14px_10px_-10px_rgba(3,105,161,0.35)] [scroll-padding-block:0.5rem] dark:border-white/10 dark:bg-graphite max-sm:hidden [@media(max-height:640px)]:gap-0 [@media(max-height:640px)]:py-1"
+            className="z-30 flex min-h-0 w-11 shrink-0 flex-col items-center gap-0 overflow-y-auto overflow-x-hidden overscroll-contain border-r border-ice-deep/10 bg-white px-1 py-1.5 [scrollbar-width:none] dark:border-white/10 dark:bg-graphite max-sm:hidden [@media(max-height:640px)]:py-1 [&::-webkit-scrollbar]:hidden"
           >
             {railButton(`${t.wrBold} (\`tebal)`, <span className="text-[17px] font-extrabold leading-none">B</span>, () => exec("bold"), marks.bold)}
             {railButton(`${t.wrItalic} (\`miring)`, <span className="font-reader text-[18px] italic leading-none">I</span>, () => exec("italic"), marks.italic)}
@@ -6597,7 +6601,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             {railDivider}
             {railButton(`${t.wrUndo} (/urungkan)`, <RailIcon path={ICON.undo} />, () => exec("undo"), false, !historyState.canUndo)}
             {railButton(`${t.wrRedo} (/ulangi)`, <RailIcon path={ICON.redo} />, () => exec("redo"), false, !historyState.canRedo)}
-            <span aria-hidden="true" className="min-h-2 flex-1 max-sm:hidden" />
+            <span aria-hidden="true" className="min-h-1 flex-1 max-sm:hidden" />
             {railButton(t.wrBible, <RailIcon path={ICON.bible} />, () => setRightPanel("bible"), rightPanel === "bible")}
             {railButton(cs.pinDocument, <RailIcon path={ICON.pin} />, () => setPinPickerOpen(true), pin !== null)}
             {railButton(`${cs.quickJump} (Ctrl+P)`, <RailIcon path={ICON.search} />, () => { setQuickJumpQuery(""); setQuickJumpIndex(0); setQuickJumpOpen(true); })}
