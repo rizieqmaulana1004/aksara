@@ -212,7 +212,7 @@ export interface VoiceProfile {
 export type AudiobookScheme = "direct" | "revenue_share";
 export type AudiobookJobStatus = "open" | "filled" | "cancelled" | "completed";
 export type AudiobookApplicationStatus = "pending" | "accepted" | "rejected" | "withdrawn";
-export type AudiobookProjectStatus = "active" | "completed" | "cancelled";
+export type AudiobookProjectStatus = "active" | "completed" | "cancelled" | "disputed";
 
 export interface PersonRef {
   id: string;
@@ -535,7 +535,7 @@ function toAudiobookApplication(
 }
 
 function toAudiobookProject(api: ApiAudiobookProject): AudiobookProject {
-  const statuses: AudiobookProjectStatus[] = ["active", "completed", "cancelled"];
+  const statuses: AudiobookProjectStatus[] = ["active", "completed", "cancelled", "disputed"];
   return {
     id: api.id,
     writer: toPerson(api.writer),
@@ -1114,9 +1114,17 @@ export async function createAudiobookJob(
 }
 
 /** Open jobs by default; `mine` returns the writer's own jobs. */
-export async function fetchAudiobookJobs(mine = false): Promise<AudiobookJob[]> {
+export async function fetchAudiobookJobs(
+  mine = false,
+  filters?: { language?: string; scheme?: string },
+): Promise<AudiobookJob[]> {
+  const params = new URLSearchParams();
+  if (mine) params.set("mine", "1");
+  if (filters?.language) params.set("language", filters.language);
+  if (filters?.scheme) params.set("scheme", filters.scheme);
+  const query = params.toString();
   const data = await authFetch<{ jobs: ApiAudiobookJob[] }>(
-    `/api/v1/audiobook/jobs${mine ? "?mine=1" : ""}`,
+    `/api/v1/audiobook/jobs${query ? `?${query}` : ""}`,
   );
   return (data.jobs ?? []).map(toAudiobookJob);
 }
@@ -1524,9 +1532,16 @@ export async function createCoverJob(input: {
 }
 
 /** Open jobs by default; `mine` returns the writer's own cover jobs. */
-export async function fetchCoverJobs(mine = false): Promise<CoverJob[]> {
+export async function fetchCoverJobs(
+  mine = false,
+  language?: string,
+): Promise<CoverJob[]> {
+  const params = new URLSearchParams();
+  if (mine) params.set("mine", "1");
+  if (language) params.set("language", language);
+  const query = params.toString();
   const data = await authFetch<{ jobs: ApiCoverJob[] }>(
-    `/api/v1/cover-jobs${mine ? "?mine=1" : ""}`,
+    `/api/v1/cover-jobs${query ? `?${query}` : ""}`,
   );
   return (data.jobs ?? []).map(toCoverJob);
 }
@@ -1595,10 +1610,13 @@ export async function acceptCoverContract(contractId: string): Promise<CoverCont
   return toCoverContract(data.contract);
 }
 
-export async function rejectCoverContract(contractId: string): Promise<CoverContract> {
+export async function rejectCoverContract(
+  contractId: string,
+  reason: string,
+): Promise<CoverContract> {
   const data = await authFetch<{ contract: ApiCoverContract }>(
     `/api/v1/cover-contracts/${encodeURIComponent(contractId)}/reject`,
-    { method: "POST", body: JSON.stringify({}) },
+    { method: "POST", body: JSON.stringify({ reason }) },
   );
   return toCoverContract(data.contract);
 }
@@ -1831,4 +1849,36 @@ export async function respondFanficOffer(
     },
   );
   return toFanficOffer(data.offer);
+}
+
+export async function disputeCoverContract(
+  contractId: string,
+  reason: string,
+): Promise<void> {
+  await authFetch(
+    `/api/v1/cover-contracts/${encodeURIComponent(contractId)}/dispute`,
+    { method: "POST", body: JSON.stringify({ reason }) },
+  );
+}
+
+export async function disputeAudiobookProject(
+  projectId: string,
+  reason: string,
+): Promise<void> {
+  await authFetch(
+    `/api/v1/audiobook/projects/${encodeURIComponent(projectId)}/dispute`,
+    { method: "POST", body: JSON.stringify({ reason }) },
+  );
+}
+
+export async function rateStudioDeal(
+  refType: "cover_contract" | "audiobook_project",
+  id: string,
+  stars: number,
+  comment = "",
+): Promise<void> {
+  await authFetch(`/api/v1/studio-deals/${refType}/${encodeURIComponent(id)}/rate`, {
+    method: "POST",
+    body: JSON.stringify({ stars, comment }),
+  });
 }

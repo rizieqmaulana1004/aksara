@@ -239,7 +239,7 @@ func TestCoverCommissionFlow(t *testing.T) {
 
 	// Writer rejects → back to active, URL cleared, escrow still held.
 	res = do(t, "POST", "/api/v1/cover-contracts/"+contractID+"/reject",
-		authorToken, map[string]any{})
+		authorToken, map[string]any{"reason": "komposisi belum sesuai brief"})
 	rejected, _ := res.body["contract"].(map[string]any)
 	if res.status != 200 || rejected["status"] != "active" ||
 		rejected["delivered_cover_url"] != nil ||

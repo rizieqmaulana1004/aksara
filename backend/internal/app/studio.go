@@ -727,6 +727,8 @@ type createAudiobookJobBody struct {
 	ChaptersCount       int    `json:"chapters_count"`
 	Language            string `json:"language"`
 	Description         string `json:"description"`
+	DeadlineDays        *int   `json:"deadline_days"`
+	RevisionsIncluded   *int   `json:"revisions_included"`
 }
 
 // createAudiobookJob posts a voice-actor job for the writer's own novel
@@ -790,10 +792,12 @@ func (s *server) createAudiobookJob(w http.ResponseWriter, r *http.Request) {
 	err = s.pool.QueryRow(r.Context(),
 		`INSERT INTO audiobook_jobs
 		   (writer_id, novel_id, scheme, price_coins, revenue_share_percent,
-		    chapters_count, language, description)
-		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id::text`,
+		    chapters_count, language, description, deadline_days,
+		    revisions_included)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,COALESCE($10,2)) RETURNING id::text`,
 		authorID, novelID, body.Scheme, body.PriceCoins, body.RevenueSharePercent,
-		body.ChaptersCount, body.Language, body.Description).Scan(&jobID)
+		body.ChaptersCount, body.Language, body.Description,
+		body.DeadlineDays, body.RevisionsIncluded).Scan(&jobID)
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -821,6 +825,14 @@ func (s *server) listAudiobookJobs(w http.ResponseWriter, r *http.Request) {
 	default:
 		writeError(w, http.StatusBadRequest, "invalid_query")
 		return
+	}
+	if language := r.URL.Query().Get("language"); language != "" {
+		args = append(args, language)
+		query += " AND j.language = $" + strconv.Itoa(len(args))
+	}
+	if scheme := r.URL.Query().Get("scheme"); scheme == "direct" || scheme == "revenue_share" {
+		args = append(args, scheme)
+		query += " AND j.scheme = $" + strconv.Itoa(len(args))
 	}
 	query += " ORDER BY j.created_at DESC LIMIT 100"
 	rows, err := s.pool.Query(r.Context(), query, args...)
@@ -1059,15 +1071,17 @@ func (s *server) acceptAudiobookApplication(w http.ResponseWriter, r *http.Reque
 	// filled job instead of creating a second project.
 	var (
 		writerID, novelID, scheme, language, status string
-		priceCoins, revenuePercent                  *int
-		chaptersCount                               int
+		priceCoins, revenuePercent, deadlineDays    *int
+		chaptersCount, revisionsIncluded            int
 	)
 	err = tx.QueryRowContext(r.Context(),
 		`SELECT writer_id::text, novel_id::text, scheme, price_coins,
-		        revenue_share_percent, chapters_count, language, status
+		        revenue_share_percent, chapters_count, language, status,
+		        deadline_days, revisions_included
 		   FROM audiobook_jobs WHERE id = $1 FOR UPDATE`, jobID).
 		Scan(&writerID, &novelID, &scheme, &priceCoins, &revenuePercent,
-			&chaptersCount, &language, &status)
+			&chaptersCount, &language, &status, &deadlineDays,
+			&revisionsIncluded)
 	if errors.Is(err, sql.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "job_not_found")
 		return
@@ -1130,11 +1144,16 @@ func (s *server) acceptAudiobookApplication(w http.ResponseWriter, r *http.Reque
 		`INSERT INTO audiobook_projects
 		   (job_id, writer_id, voice_actor_id, novel_id, scheme, price_coins,
 		    revenue_share_percent, chapters_count, language,
-		    escrow_total, platform_fee_percent)
-		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id::text`,
+		    escrow_total, platform_fee_percent, revisions_included,
+		    deadline_at)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,
+		         CASE WHEN $13::int IS NULL THEN NULL
+		              ELSE now() + make_interval(days => $13::int) END)
+		 RETURNING id::text`,
 		jobID, writerID, applicantID, novelID, scheme, priceCoins,
 		revenuePercent, chaptersCount, language,
-		escrowTotal, platformFeePercent).Scan(&projectID)
+		escrowTotal, platformFeePercent, revisionsIncluded,
+		deadlineDays).Scan(&projectID)
 	if err != nil {
 		s.serverError(w, err)
 		return

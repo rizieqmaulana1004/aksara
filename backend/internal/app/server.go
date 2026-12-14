@@ -336,6 +336,9 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Post("/cover-contracts/{id}/accept", s.acceptCoverDelivery)
 			r.Post("/cover-contracts/{id}/reject", s.rejectCoverDelivery)
 			r.Post("/cover-contracts/{id}/cancel", s.cancelCoverContract)
+			r.Post("/cover-contracts/{id}/dispute", s.disputeCoverContract)
+			r.Post("/audiobook/projects/{id}/dispute", s.disputeAudiobookProject)
+			r.Post("/studio-deals/{refType}/{id}/rate", s.rateStudioDeal)
 			// Watermarked delivered-cover preview (party-only;
 			// final URL hidden from writer until acceptance).
 			r.Get("/cover-contracts/{id}/preview", s.coverPreview)
@@ -369,6 +372,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Post("/admin/coin-abuse-flags/{id}/resolve", s.resolveAbuseFlag)
 			r.Post("/admin/coins/adjust", s.adjustCoins)
 			r.Post("/admin/contracts/{id}/dispute-holds/release", s.releaseDisputeHolds)
+			r.Post("/admin/studio-disputes/{refType}/{id}/resolve", s.resolveStudioDispute)
 			// Partner is staff-verified only: this is its grant path.
 			r.Patch("/admin/users/{id}/partner", s.patchUserPartner)
 		})

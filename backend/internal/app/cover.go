@@ -39,6 +39,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -242,10 +243,12 @@ func (s *server) loadCoverJob(w http.ResponseWriter, r *http.Request, id string)
 }
 
 type createCoverJobBody struct {
-	NovelSlug   string `json:"novel_slug"`
-	Brief       string `json:"brief"`
-	StyleNotes  string `json:"style_notes"`
-	BudgetCoins int    `json:"budget_coins"`
+	NovelSlug         string `json:"novel_slug"`
+	Brief             string `json:"brief"`
+	StyleNotes        string `json:"style_notes"`
+	BudgetCoins       int    `json:"budget_coins"`
+	DeadlineDays      *int   `json:"deadline_days"`
+	RevisionsIncluded *int   `json:"revisions_included"`
 }
 
 // createCoverJob posts a cover commission for the writer's own novel
@@ -259,7 +262,11 @@ func (s *server) createCoverJob(w http.ResponseWriter, r *http.Request) {
 	}
 	body.Brief = strings.TrimSpace(body.Brief)
 	body.StyleNotes = strings.TrimSpace(body.StyleNotes)
-	if body.BudgetCoins < 1 || body.BudgetCoins > 1000000 ||
+	if (body.DeadlineDays != nil &&
+		(*body.DeadlineDays < 1 || *body.DeadlineDays > 365)) ||
+		(body.RevisionsIncluded != nil &&
+			(*body.RevisionsIncluded < 0 || *body.RevisionsIncluded > 20)) ||
+		body.BudgetCoins < 1 || body.BudgetCoins > 1000000 ||
 		utf8.RuneCountInString(body.Brief) > 5000 ||
 		utf8.RuneCountInString(body.StyleNotes) > 2000 {
 		writeError(w, http.StatusBadRequest, "invalid_body")
@@ -282,10 +289,16 @@ func (s *server) createCoverJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var jobID string
+	revisions := 2
+	if body.RevisionsIncluded != nil {
+		revisions = *body.RevisionsIncluded
+	}
 	err = s.pool.QueryRow(r.Context(),
-		`INSERT INTO cover_jobs (writer_id, novel_id, brief, style_notes, budget_coins)
-		 VALUES ($1,$2,$3,$4,$5) RETURNING id::text`,
-		authorID, novelID, body.Brief, body.StyleNotes, body.BudgetCoins).Scan(&jobID)
+		`INSERT INTO cover_jobs (writer_id, novel_id, brief, style_notes, budget_coins,
+		                         deadline_days, revisions_included)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id::text`,
+		authorID, novelID, body.Brief, body.StyleNotes, body.BudgetCoins,
+		body.DeadlineDays, revisions).Scan(&jobID)
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -312,6 +325,10 @@ func (s *server) listCoverJobs(w http.ResponseWriter, r *http.Request) {
 	default:
 		writeError(w, http.StatusBadRequest, "invalid_query")
 		return
+	}
+	if language := r.URL.Query().Get("language"); language != "" {
+		args = append(args, language)
+		query += " AND n.language = $" + strconv.Itoa(len(args))
 	}
 	query += " ORDER BY j.created_at DESC LIMIT 100"
 	rows, err := s.pool.Query(r.Context(), query, args...)
@@ -587,10 +604,13 @@ func (s *server) acceptCoverBid(w http.ResponseWriter, r *http.Request) {
 	// Lock the job row: concurrent accepts serialise, the loser sees a
 	// filled job instead of double-holding escrow.
 	var writerID, novelID, jobStatus string
+	var deadlineDays *int
+	var revisionsIncluded int
 	err = tx.QueryRowContext(ctx,
-		`SELECT writer_id::text, novel_id::text, status
+		`SELECT writer_id::text, novel_id::text, status,
+		        deadline_days, revisions_included
 		   FROM cover_jobs WHERE id = $1 FOR UPDATE`, jobID).
-		Scan(&writerID, &novelID, &jobStatus)
+		Scan(&writerID, &novelID, &jobStatus, &deadlineDays, &revisionsIncluded)
 	if errors.Is(err, sql.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "job_not_found")
 		return
@@ -629,10 +649,14 @@ func (s *server) acceptCoverBid(w http.ResponseWriter, r *http.Request) {
 	err = tx.QueryRowContext(ctx,
 		`INSERT INTO cover_contracts
 		   (job_id, writer_id, illustrator_id, novel_id, price_coins, escrow_total,
-		    platform_fee_percent)
-		 VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id::text`,
+		    platform_fee_percent, revisions_included, deadline_at)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,
+		         CASE WHEN $9::int IS NULL THEN NULL
+		              ELSE now() + make_interval(days => $9::int) END)
+		 RETURNING id::text`,
 		jobID, writerID, bidderID, novelID, priceCoins,
-		int64(priceCoins), platformFeePercent).Scan(&contractID)
+		int64(priceCoins), platformFeePercent, revisionsIncluded,
+		deadlineDays).Scan(&contractID)
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -864,8 +888,15 @@ func (s *server) acceptCoverDelivery(w http.ResponseWriter, r *http.Request) {
 // redelivery.
 func (s *server) rejectCoverDelivery(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	var body struct{}
-	if !decodeStrict(w, r, &body, 1024, true) {
+	var body struct {
+		Reason string `json:"reason"`
+	}
+	if !decodeStrict(w, r, &body, 4096, false) {
+		return
+	}
+	body.Reason = strings.TrimSpace(body.Reason)
+	if n := utf8.RuneCountInString(body.Reason); n < 3 || n > 1000 {
+		writeError(w, http.StatusBadRequest, "reject_reason_required")
 		return
 	}
 	c, ok := s.loadCoverContract(w, r, chi.URLParam(r, "id"))
@@ -878,8 +909,11 @@ func (s *server) rejectCoverDelivery(w http.ResponseWriter, r *http.Request) {
 	}
 	tag, err := s.pool.Exec(r.Context(),
 		`UPDATE cover_contracts
-		    SET status = 'active', delivered_cover_url = NULL, updated_at = now()
-		  WHERE id = $1 AND status = 'delivered'`, c.ID)
+		    SET status = 'active', delivered_cover_url = NULL,
+		        reject_reason = $2, revision_count = revision_count + 1,
+		        updated_at = now()
+		  WHERE id = $1 AND status = 'delivered'
+		    AND revision_count < revisions_included`, c.ID, body.Reason)
 	if err != nil {
 		s.serverError(w, err)
 		return

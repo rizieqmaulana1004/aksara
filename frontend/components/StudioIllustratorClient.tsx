@@ -34,6 +34,7 @@ import {
 } from "@/lib/studio";
 import { CoverJobForm } from "./CoverJobForm";
 import { PendingLink } from "./PendingLink";
+import { StudioDealActions } from "./StudioDealActions";
 import {
   ErrorBox,
   LoginPrompt,
@@ -41,6 +42,7 @@ import {
   SuccessBox,
   bidStatusLabel,
   bidStatusTone,
+  languageName,
 } from "./MarketplaceUi";
 import {
   EmptyState,
@@ -197,6 +199,7 @@ export function StudioIllustratorClient() {
   const [illustratorEarnings, setIllustratorEarnings] = useState<number | null>(null);
 
   const [openJobs, setOpenJobs] = useState<CoverJob[] | null>(null);
+  const [jobLanguage, setJobLanguage] = useState("");
   const [myJobs, setMyJobs] = useState<CoverJob[] | null>(null);
   const [contracts, setContracts] = useState<CoverContract[] | null>(null);
   const [myNovels, setMyNovels] = useState<StudioNovel[] | null>(null);
@@ -417,7 +420,11 @@ export function StudioIllustratorClient() {
     setError(null);
     setNotice(null);
     if (action === "accept" && !window.confirm(t.illConfirmAcceptCover)) return;
-    if (action === "reject" && !window.confirm(t.illConfirmRejectCover)) return;
+    let rejectReason = "";
+    if (action === "reject") {
+      rejectReason = window.prompt(t.voiceRevisionReason) ?? "";
+      if (rejectReason.trim().length < 3) return;
+    }
     if (action === "cancel" && !window.confirm(t.ctConfirmCancel)) return;
     const coverUrl = (deliverUrls[contract.id] ?? "").trim();
     if (action === "deliver" && !isHttpUrl(coverUrl)) {
@@ -432,7 +439,7 @@ export function StudioIllustratorClient() {
           : action === "accept"
             ? await acceptCoverContract(contract.id)
             : action === "reject"
-              ? await rejectCoverContract(contract.id)
+              ? await rejectCoverContract(contract.id, rejectReason.trim())
               : await cancelCoverContract(contract.id);
       replaceContract(updated);
       void refreshBalance(); // accept/cancel moves escrow
@@ -631,13 +638,34 @@ export function StudioIllustratorClient() {
 
       {/* Open cover jobs + bidding */}
       <StudioSection title={t.illOpenJobs}>
+        <div className="mb-4">
+          <label className="text-sm font-bold text-ink/70 dark:text-white/70">
+            {t.studioFilterLanguage}
+            <select
+              value={jobLanguage}
+              onChange={(e) => setJobLanguage(e.target.value)}
+              className="ml-2 min-h-[44px] rounded-xl border border-ice-deep/25 bg-white px-2 font-bold text-ink dark:border-white/20 dark:bg-graphite dark:text-white"
+            >
+              <option value="">{t.studioFilterAll}</option>
+              {[...new Set((openJobs ?? []).map((job) => job.novel.language))].map(
+                (language) => (
+                  <option key={language} value={language}>
+                    {languageName(language, lang)}
+                  </option>
+                ),
+              )}
+            </select>
+          </label>
+        </div>
         {openJobs === null ? (
           <LoadingCards count={2} />
         ) : openJobs.length === 0 ? (
           <EmptyState title={t.illOpenJobsEmpty} hint={t.illOpenJobsHint} />
         ) : (
           <ul className="space-y-4">
-            {openJobs.map((job) => {
+            {openJobs
+              .filter((job) => !jobLanguage || job.novel.language === jobLanguage)
+              .map((job) => {
               const own = job.writer.id === user.id;
               const placed = placedBids.has(job.id);
               return (
@@ -795,6 +823,12 @@ export function StudioIllustratorClient() {
                           </div>
                         ))}
                       </dl>
+                      <StudioDealActions
+                        refType="cover_contract"
+                        id={contract.id}
+                        status={contract.status}
+                        onChanged={() => setReloadKey((k) => k + 1)}
+                      />
 
                       {isIllustrator && !isFinal && (
                         <form

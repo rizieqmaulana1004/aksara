@@ -52,6 +52,7 @@ import {
 } from "./StudioUi";
 import { PendingLink } from "./PendingLink";
 import { VoiceDeliveries } from "./VoiceDeliveries";
+import { StudioDealActions } from "./StudioDealActions";
 
 function jobTerms(t: Dict, job: AudiobookJob, lang: "id" | "en"): string {
   if (job.scheme === "revenue_share") {
@@ -123,6 +124,8 @@ export function StudioVoiceClient() {
   const [savingProfile, setSavingProfile] = useState(false);
 
   const [openJobs, setOpenJobs] = useState<AudiobookJob[] | null>(null);
+  const [filterLanguage, setFilterLanguage] = useState("");
+  const [filterScheme, setFilterScheme] = useState("");
   const [myJobs, setMyJobs] = useState<AudiobookJob[] | null>(null);
   const [projects, setProjects] = useState<AudiobookProject[] | null>(null);
   const [myNovels, setMyNovels] = useState<StudioNovel[]>([]);
@@ -520,13 +523,50 @@ export function StudioVoiceClient() {
 
       {/* Open jobs */}
       <StudioSection title={t.studioAudiobookOpenJobs}>
+        <div className="mb-4 flex flex-wrap gap-3">
+          <label className="text-sm font-bold text-ink/70 dark:text-white/70">
+            {t.studioFilterLanguage}
+            <select
+              value={filterLanguage}
+              onChange={(e) => setFilterLanguage(e.target.value)}
+              className="ml-2 min-h-[44px] rounded-xl border border-ice-deep/25 bg-white px-2 font-bold text-ink dark:border-white/20 dark:bg-graphite dark:text-white"
+            >
+              <option value="">{t.studioFilterAll}</option>
+              {[...new Set((openJobs ?? []).map((job) => job.language))].map(
+                (language) => (
+                  <option key={language} value={language}>
+                    {languageName(language, lang)}
+                  </option>
+                ),
+              )}
+            </select>
+          </label>
+          <label className="text-sm font-bold text-ink/70 dark:text-white/70">
+            {t.mpSchemeDirect} / {t.mpSchemeRevenueShare}
+            <select
+              value={filterScheme}
+              onChange={(e) => setFilterScheme(e.target.value)}
+              className="ml-2 min-h-[44px] rounded-xl border border-ice-deep/25 bg-white px-2 font-bold text-ink dark:border-white/20 dark:bg-graphite dark:text-white"
+            >
+              <option value="">{t.studioFilterAll}</option>
+              <option value="direct">{t.mpSchemeDirect}</option>
+              <option value="revenue_share">{t.mpSchemeRevenueShare}</option>
+            </select>
+          </label>
+        </div>
         {openJobs === null ? (
           <LoadingCards count={2} />
         ) : openJobs.length === 0 ? (
           <EmptyState title={t.studioAudiobookOpenJobsEmpty} />
         ) : (
           <div className="grid gap-4 sm:grid-cols-2">
-            {openJobs.map((job) => {
+            {openJobs
+              .filter(
+                (job) =>
+                  (!filterLanguage || job.language === filterLanguage) &&
+                  (!filterScheme || job.scheme === filterScheme),
+              )
+              .map((job) => {
               const isMine = job.writer.id === user.id;
               const applied = appliedJobIds.has(job.id);
               return (
@@ -735,6 +775,12 @@ export function StudioVoiceClient() {
                       </button>
                     </div>
                   )}
+                  <StudioDealActions
+                    refType="audiobook_project"
+                    id={project.id}
+                    status={project.status}
+                    onChanged={() => setReloadKey((k) => k + 1)}
+                  />
                   <VoiceDeliveries
                     project={project}
                     isVoiceActor={isVoiceActor}
