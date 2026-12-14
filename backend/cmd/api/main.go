@@ -3,17 +3,19 @@ package main
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/jackc/pgx/v5/stdlib"
 
 	"novelovia/backend/internal/app"
 	"novelovia/backend/internal/config"
@@ -53,20 +55,15 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("ping database: %w", err)
 	}
-	// The reused coin package works on *sql.DB via the pgx stdlib driver.
-	sqlDB, err := sql.Open("pgx", cfg.DatabaseURL)
-	if err != nil {
-		return fmt.Errorf("open coin db: %w", err)
-	}
+	// The reused coin package works on *sql.DB. Borrow connections
+	// from the same pgxpool instead of opening a second pool:
+	// app pool + coin pool together used to hold up to 15 client
+	// connections against a small Supabase pooler budget, which
+	// surfaced as random slow/cancelled requests. One pool means
+	// poolConfig's ceiling is the process-wide ceiling. Closing
+	// sqlDB does not close the underlying pool.
+	sqlDB := stdlib.OpenDBFromPool(pool)
 	defer sqlDB.Close()
-	// Bound the second pool too: database/sql defaults to unlimited
-	// open connections, so app pool + coin pool together could
-	// exhaust a small managed-Postgres connection budget (the
-	// failure then looks like random slow/failed requests).
-	sqlDB.SetMaxOpenConns(5)
-	sqlDB.SetMaxIdleConns(2)
-	sqlDB.SetConnMaxIdleTime(5 * time.Minute)
-	sqlDB.SetConnMaxLifetime(30 * time.Minute)
 
 	if cfg.AutoMigrate {
 		applied, err := migrate.Up(ctx, pool)
@@ -117,27 +114,101 @@ func run() error {
 	}
 }
 
-// poolConfig parses DATABASE_URL and applies explicit pool bounds.
-// pgxpool defaults (MaxConns = max(4, NumCPU), MinConns = 0) meant
-// the first request after an idle spell paid a fresh TLS+auth
-// handshake to a remote database, and total connections were
-// whatever two pools felt like opening. A small warm floor keeps
-// the common path fast; the ceiling stays modest for managed
-// Postgres connection budgets. A larger pool_max_conns in the
-// DSN is honoured; a smaller one is raised to the floor.
+// poolConfig parses DATABASE_URL and applies explicit, small pool
+// bounds. This process runs against a Supabase transaction pooler
+// in local dev (and a small managed Postgres in production), where
+// connection budget — not CPU — is the scarce resource: the old
+// MaxConns=10 app pool plus a second coin pool could pin 15 client
+// connections and starve/cancel each other. One shared pool capped
+// at 5 with a single warm connection is plenty for one instance;
+// queueing briefly in Acquire beats exhausting the pooler.
+//
+// Explicit pool_* settings in the DSN are honoured for direct
+// connections. Behind a transaction pooler MaxConns is capped at 5
+// regardless: prepared statements do not survive transaction-mode
+// pooling either, so those connections use QueryExecModeExec
+// (unnamed statements) instead of pgx's statement cache.
 func poolConfig(databaseURL string) (*pgxpool.Config, error) {
 	cfg, err := pgxpool.ParseConfig(databaseURL)
 	if err != nil {
 		return nil, err
 	}
-	if cfg.MaxConns <= 4 {
-		cfg.MaxConns = 10
+	explicit := explicitDSNKeys(databaseURL)
+	pooler := isTransactionPooler(cfg, databaseURL)
+
+	if pooler {
+		// Prisma-style hints are not PostgreSQL parameters; never
+		// forward them to Supavisor/PgBouncer as startup params.
+		delete(cfg.ConnConfig.RuntimeParams, "pgbouncer")
+		delete(cfg.ConnConfig.RuntimeParams, "connection_limit")
+		cfg.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeExec
+		if cfg.MaxConns > 5 {
+			cfg.MaxConns = 5
+		}
+	} else if !explicit["pool_max_conns"] {
+		cfg.MaxConns = 5
 	}
-	if cfg.MinConns < 2 {
-		cfg.MinConns = 2
+	if cfg.MaxConns < 1 {
+		cfg.MaxConns = 1
 	}
-	cfg.MaxConnIdleTime = 5 * time.Minute
-	cfg.MaxConnLifetime = 30 * time.Minute
-	cfg.HealthCheckPeriod = 30 * time.Second
+	if !explicit["pool_min_conns"] {
+		cfg.MinConns = 1
+	}
+	if cfg.MinConns > cfg.MaxConns {
+		cfg.MinConns = cfg.MaxConns
+	}
+	if !explicit["pool_min_idle_conns"] {
+		cfg.MinIdleConns = 1
+	}
+	if cfg.MinIdleConns > cfg.MaxConns {
+		cfg.MinIdleConns = cfg.MaxConns
+	}
+	if !explicit["pool_max_conn_idle_time"] {
+		cfg.MaxConnIdleTime = 2 * time.Minute
+	}
+	if !explicit["pool_max_conn_lifetime"] {
+		cfg.MaxConnLifetime = 15 * time.Minute
+		cfg.MaxConnLifetimeJitter = 2 * time.Minute
+	}
+	if !explicit["pool_health_check_period"] {
+		cfg.HealthCheckPeriod = time.Minute
+	}
+	// Bound each fresh handshake so a sick pooler fails fast and
+	// retryably instead of pinning the request until its 15s
+	// context deadline (which then logs as a cancellation).
+	if cfg.ConnConfig.ConnectTimeout <= 0 {
+		cfg.ConnConfig.ConnectTimeout = 5 * time.Second
+	}
 	return cfg, nil
+}
+
+// isTransactionPooler detects Supabase's transaction pooler
+// (…pooler.supabase.com:6543) and generic PgBouncer-style DSNs.
+func isTransactionPooler(cfg *pgxpool.Config, databaseURL string) bool {
+	host := strings.ToLower(cfg.ConnConfig.Host)
+	if strings.Contains(host, "pooler.supabase.com") || cfg.ConnConfig.Port == 6543 {
+		return true
+	}
+	lower := strings.ToLower(databaseURL)
+	return strings.Contains(lower, "pgbouncer=true") ||
+		strings.Contains(lower, "pool_mode=transaction")
+}
+
+// explicitDSNKeys reports which pool_* keys the operator set in the
+// DSN (URL query or keyword form), so defaults never silently
+// override an intentional value on a direct connection.
+func explicitDSNKeys(databaseURL string) map[string]bool {
+	keys := map[string]bool{}
+	if u, err := url.Parse(databaseURL); err == nil && u.Scheme != "" {
+		for k := range u.Query() {
+			keys[strings.ToLower(k)] = true
+		}
+		return keys
+	}
+	for _, field := range strings.Fields(databaseURL) {
+		if k, _, ok := strings.Cut(field, "="); ok {
+			keys[strings.ToLower(k)] = true
+		}
+	}
+	return keys
 }

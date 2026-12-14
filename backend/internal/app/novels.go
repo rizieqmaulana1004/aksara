@@ -15,6 +15,8 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"novelovia/backend/internal/dberr"
 )
 
 // Canonical international genre slugs (mirrors the novels.genre CHECK).
@@ -610,8 +612,12 @@ func (s *server) getChapterContent(w http.ResponseWriter, r *http.Request) {
 			   RETURNING novel_id)
 			 UPDATE novels SET reads_count = reads_count + 1
 			  WHERE id = (SELECT novel_id FROM ins)`,
-			u.ID, novelID); err != nil {
-			log.Printf("novelovia: count read: %v", err)
+			u.ID, novelID); err != nil && !dberr.IsCanceled(err) {
+			if dberr.IsTransient(err) {
+				s.logTransient(err)
+			} else {
+				log.Printf("novelovia: count read: %v", err)
+			}
 		}
 	}
 	if wordCount <= 0 {

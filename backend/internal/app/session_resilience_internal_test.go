@@ -5,7 +5,7 @@ package app
 // ANY database error, so a transient failure looked exactly like a
 // dead refresh token / wrong password / expired session and the
 // client discarded its tokens. These tests point the pool at a
-// dead port and require 500 (retryable, token kept) instead.
+// dead port and require 503 (retryable, token kept) instead.
 // No live database needed.
 
 import (
@@ -38,31 +38,31 @@ func deadPoolServer(t *testing.T) *server {
 	}
 }
 
-func TestAuthDBOutageIs500Not401(t *testing.T) {
+func TestAuthDBOutageIs503Not401(t *testing.T) {
 	s := deadPoolServer(t)
 
 	// Refresh with a (presumably valid) token while DB is down:
-	// 500, so the client keeps the token and retries; the old
+	// 503, so the client keeps the token and retries; the old
 	// code answered 401 invalid_refresh_token and the session died.
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/refresh",
 		strings.NewReader(`{"refresh_token":"some-token"}`))
 	rec := httptest.NewRecorder()
 	s.refresh(rec, req)
-	if rec.Code != http.StatusInternalServerError {
-		t.Errorf("refresh during DB outage = %d, want 500 (body %s)", rec.Code, rec.Body)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("refresh during DB outage = %d, want 503 (body %s)", rec.Code, rec.Body)
 	}
 
-	// Login during outage: 500, not "wrong password".
+	// Login during outage: 503, not "wrong password".
 	req = httptest.NewRequest(http.MethodPost, "/api/v1/auth/login",
 		strings.NewReader(`{"email":"a@b.co","password":"password-123"}`))
 	rec = httptest.NewRecorder()
 	s.login(rec, req)
-	if rec.Code != http.StatusInternalServerError {
-		t.Errorf("login during DB outage = %d, want 500 (body %s)", rec.Code, rec.Body)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("login during DB outage = %d, want 503 (body %s)", rec.Code, rec.Body)
 	}
 
 	// Authenticated request with a valid access token during
-	// outage: 500, not "session expired".
+	// outage: 503, not "session expired".
 	token, err := signAccessToken(testSecret, user{
 		ID:   "00000000-0000-4000-8000-000000000001",
 		Role: "reader",
@@ -77,8 +77,8 @@ func TestAuthDBOutageIs500Not401(t *testing.T) {
 	req.Header.Set("Authorization", "Bearer "+token)
 	rec = httptest.NewRecorder()
 	s.requireAuth(next).ServeHTTP(rec, req)
-	if rec.Code != http.StatusInternalServerError {
-		t.Errorf("requireAuth during DB outage = %d, want 500 (body %s)", rec.Code, rec.Body)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("requireAuth during DB outage = %d, want 503 (body %s)", rec.Code, rec.Body)
 	}
 }
 

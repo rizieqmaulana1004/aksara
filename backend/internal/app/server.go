@@ -19,6 +19,7 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -27,6 +28,7 @@ import (
 
 	"novelovia/backend/internal/coins"
 	"novelovia/backend/internal/config"
+	"novelovia/backend/internal/dberr"
 )
 
 type server struct {
@@ -34,6 +36,13 @@ type server struct {
 	sqlDB   *sql.DB
 	cfg     config.Config
 	limiter *rateLimiter
+
+	// Transient DB failures arrive in bursts (one pooler hiccup
+	// fails every in-flight request). Log the first, then at most
+	// one summary per interval, instead of a wall of repeats.
+	transientLogMu         sync.Mutex
+	transientLogLast       time.Time
+	transientLogSuppressed int
 }
 
 // New builds the full HTTP handler. pool serves app queries; sqlDB (pgx
@@ -456,6 +465,7 @@ var errorMessagesID = map[string]string{
 	"contract_still_disputed":     "Kontrak masih dalam sengketa, dana tahanannya belum bisa dilepas.",
 	"outcome_mismatch":            "Hasil pelepasan dana tidak cocok dengan status kontrak.",
 	"internal":                    "Server lagi bermasalah. Coba lagi sebentar lagi.",
+	"database_unavailable":        "Database lagi tidak terjangkau. Coba lagi sebentar lagi.",
 	"method_not_allowed":          "Permintaan tidak didukung.",
 }
 
@@ -503,9 +513,45 @@ func (s *server) health(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) serverError(w http.ResponseWriter, err error) {
+	// Client disconnect / frontend abort: the peer is gone and
+	// pgx reports context.Canceled. Not a server fault — stay
+	// silent instead of spamming "internal error: context
+	// canceled" for every closed tab and superseded fetch.
+	if dberr.IsCanceled(err) {
+		w.WriteHeader(499) // client closed request; no log, no body
+		return
+	}
+	// Pooler/database outage, exhausted connections, deadline:
+	// retryable 503 so the client keeps its session and retries,
+	// logged as transient (throttled) rather than internal.
+	if dberr.IsTransient(err) {
+		s.logTransient(err)
+		w.Header().Set("Retry-After", "2")
+		writeError(w, http.StatusServiceUnavailable, "database_unavailable")
+		return
+	}
 	// Log the detail server-side; the client only ever sees "internal".
 	log.Printf("novelovia: internal error: %v", err)
 	writeError(w, http.StatusInternalServerError, "internal")
+}
+
+func (s *server) logTransient(err error) {
+	const interval = 30 * time.Second
+	now := time.Now()
+	s.transientLogMu.Lock()
+	defer s.transientLogMu.Unlock()
+	if now.Sub(s.transientLogLast) < interval {
+		s.transientLogSuppressed++
+		return
+	}
+	if s.transientLogSuppressed > 0 {
+		log.Printf("novelovia: transient database error: %v (+%d suppressed in last %s)",
+			err, s.transientLogSuppressed, interval)
+	} else {
+		log.Printf("novelovia: transient database error: %v", err)
+	}
+	s.transientLogLast = now
+	s.transientLogSuppressed = 0
 }
 
 // decodeStrict decodes one JSON object with a size cap and unknown-field

@@ -42,6 +42,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"novelovia/backend/internal/dberr"
 )
 
 // Authenticator returns the logged-in user's ID for a request.
@@ -154,8 +156,19 @@ func decodeStrict(w http.ResponseWriter, r *http.Request, dst any, allowEmpty bo
 	return true
 }
 
-func (h Handler) serverError(w http.ResponseWriter) {
-	// Never leak DB errors (they name tables/columns) to the client.
+func (h Handler) serverError(w http.ResponseWriter, err error) {
+	// Client disconnect: peer is gone, stay silent. Transient
+	// pooler/database failure: retryable 503, not a generic 500.
+	// Never leak DB errors (they name tables/columns) either way.
+	if dberr.IsCanceled(err) {
+		w.WriteHeader(499) // client closed request; no body
+		return
+	}
+	if dberr.IsTransient(err) {
+		w.Header().Set("Retry-After", "2")
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "database_unavailable"})
+		return
+	}
 	writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal"})
 }
 
@@ -189,7 +202,7 @@ func (h Handler) checkIn(w http.ResponseWriter, r *http.Request, userID string) 
 	}
 	balance, granted, err := CheckIn(r.Context(), h.DB, userID, h.checkinAmount())
 	if err != nil {
-		h.serverError(w)
+		h.serverError(w, err)
 		return
 	}
 	amount := int64(0)
@@ -234,7 +247,7 @@ func (h Handler) meCoins(w http.ResponseWriter, r *http.Request, userID string) 
 		                     AND created_at >= $3), 0)`,
 		userID, dayKey, dayStartWIB()).Scan(&balance, &checkedInToday, &readEarnedToday)
 	if err != nil {
-		h.serverError(w)
+		h.serverError(w, err)
 		return
 	}
 	rows, err := h.DB.QueryContext(ctx,
@@ -242,7 +255,7 @@ func (h Handler) meCoins(w http.ResponseWriter, r *http.Request, userID string) 
 		  WHERE user_id = $1 ORDER BY created_at DESC, id DESC
 		  LIMIT $2 OFFSET $3`, userID, limit, offset)
 	if err != nil {
-		h.serverError(w)
+		h.serverError(w, err)
 		return
 	}
 	defer rows.Close()
@@ -256,13 +269,13 @@ func (h Handler) meCoins(w http.ResponseWriter, r *http.Request, userID string) 
 	for rows.Next() {
 		var e entry
 		if err := rows.Scan(&e.Amount, &e.Kind, &e.BalanceAfter, &e.CreatedAt); err != nil {
-			h.serverError(w)
+			h.serverError(w, err)
 			return
 		}
 		ledger = append(ledger, e)
 	}
 	if err := rows.Err(); err != nil {
-		h.serverError(w)
+		h.serverError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -326,7 +339,7 @@ func (h Handler) unlock(w http.ResponseWriter, r *http.Request, userID string) {
 		return
 	}
 	if err != nil {
-		h.serverError(w)
+		h.serverError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -456,7 +469,7 @@ func (h Handler) heartbeat(w http.ResponseWriter, r *http.Request, userID string
 
 	tx, err := h.DB.BeginTx(ctx, nil)
 	if err != nil {
-		h.serverError(w)
+		h.serverError(w, err)
 		return
 	}
 	defer func() { _ = tx.Rollback() }()
@@ -523,11 +536,11 @@ func (h Handler) heartbeat(w http.ResponseWriter, r *http.Request, userID string
 		        last_heartbeat_at = $4
 		  WHERE id = $1`,
 		body.SessionID, count, maxScroll, now); err != nil {
-		h.serverError(w)
+		h.serverError(w, err)
 		return
 	}
 	if err := tx.Commit(); err != nil {
-		h.serverError(w)
+		h.serverError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -557,7 +570,7 @@ func (h Handler) complete(w http.ResponseWriter, r *http.Request, userID string)
 
 	tx, err := h.DB.BeginTx(ctx, nil)
 	if err != nil {
-		h.serverError(w)
+		h.serverError(w, err)
 		return
 	}
 	defer func() { _ = tx.Rollback() }()
@@ -626,7 +639,7 @@ func (h Handler) complete(w http.ResponseWriter, r *http.Request, userID string)
 	if err := tx.QueryRowContext(ctx,
 		`SELECT body, word_count FROM chapters WHERE id = $1`, chapterID).
 		Scan(&chapterBody, &words); err != nil {
-		h.serverError(w)
+		h.serverError(w, err)
 		return
 	}
 	if words <= 0 {
@@ -644,7 +657,7 @@ func (h Handler) complete(w http.ResponseWriter, r *http.Request, userID string)
 	balance, granted, err := GrantReadReward(ctx, h.DB, userID, chapterID,
 		h.readReward(), h.dailyReadCap())
 	if err != nil {
-		h.serverError(w)
+		h.serverError(w, err)
 		return
 	}
 	if !granted {
@@ -672,11 +685,11 @@ func (h Handler) complete(w http.ResponseWriter, r *http.Request, userID string)
 		    SET rewarded_at = $2, reward_idempotency_key = $3
 		  WHERE id = $1`,
 		body.SessionID, now, "read:"+userID+":"+chapterID); err != nil {
-		h.serverError(w)
+		h.serverError(w, err)
 		return
 	}
 	if err := tx.Commit(); err != nil {
-		h.serverError(w)
+		h.serverError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{

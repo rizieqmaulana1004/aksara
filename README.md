@@ -173,7 +173,7 @@ Backend (`backend/.env`, contoh di `backend/.env.example`):
 
 | Var | Wajib | Keterangan |
 |---|---|---|
-| `DATABASE_URL` | ya | connection string PostgreSQL |
+| `DATABASE_URL` | ya | connection string PostgreSQL. Satu pool bersama maks. 5 koneksi (min. 1); di Supabase transaction pooler (`pooler.supabase.com:6543`) batas itu dipaksakan dan prepared statement dimatikan |
 | `JWT_SECRET` | ya | ≥ 32 karakter, server menolak start kalau kurang |
 | `PORT` | tidak | default `8080` |
 | `CORS_ALLOWED_ORIGINS` | tidak | allowlist origin persis, default `http://localhost:3000` |
