@@ -84,22 +84,24 @@ export function NameGeneratorPanel({
           ? s2("nameGenRomance", "Romansa", "Romance")
           : s2("nameGenMystery", "Misteri", "Mystery");
 
+  // Layout note: this panel lives in the editor's 380px drawer, so it
+  // must lay out for the CONTAINER, not the viewport — sm:/md:
+  // breakpoints fire on desktop width and crush the panel into 2-3
+  // columns (truncated selects, buttons overlapping the names).
+  // Single column, editorial list rows, actions wrap under the name
+  // instead of covering it. The drawer header already carries the
+  // title, so the panel does not repeat it.
   return (
-    <section className={`aks-card p-4 sm:p-5 ${className}`}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-display text-lg font-bold text-navy dark:text-white">
-          {s2("nameGenTitle", "Generator Nama Tokoh", "Character Name Generator")}
-        </h3>
-        <button
-          type="button"
-          className="aks-btn-primary min-h-[44px]"
-          onClick={() => regenerate(origin, gender, genre)}
-        >
-          {s2("nameGenGenerate", "Buat Nama", "Generate")}
-        </button>
-      </div>
-      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <label className="block">
+    <section className={className} aria-label={s2("nameGenTitle", "Generator Nama Tokoh", "Character Name Generator")}>
+      <button
+        type="button"
+        className="aks-btn-primary min-h-[44px] w-full"
+        onClick={() => regenerate(origin, gender, genre)}
+      >
+        {s2("nameGenGenerate", "Buat Nama", "Generate")}
+      </button>
+      <div className="mt-4 grid grid-cols-2 gap-3">
+        <label className="col-span-2 block min-w-0">
           <span className="aks-label">{s2("nameGenOrigin", "Asal nama", "Origin")}</span>
           <select
             className={selectClass}
@@ -115,7 +117,7 @@ export function NameGeneratorPanel({
             ))}
           </select>
         </label>
-        <label className="block">
+        <label className="block min-w-0">
           <span className="aks-label">{s2("nameGenGender", "Gender", "Gender")}</span>
           <select
             className={selectClass}
@@ -131,7 +133,7 @@ export function NameGeneratorPanel({
             ))}
           </select>
         </label>
-        <label className="block">
+        <label className="block min-w-0">
           <span className="aks-label">{s2("nameGenGenre", "Rasa genre", "Genre flavor")}</span>
           <select
             className={selectClass}
@@ -148,17 +150,16 @@ export function NameGeneratorPanel({
           </select>
         </label>
       </div>
-      <ul className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
+      <ul className="mt-2 divide-y divide-ice-deep/10 dark:divide-white/10">
         {names.map((name) => (
-          <li
-            key={name.full}
-            className="flex min-h-[44px] items-center justify-between gap-2 rounded-xl border border-ice-deep/15 bg-ice-soft/40 px-3 py-2 dark:border-white/10 dark:bg-white/5"
-          >
-            <span className="min-w-0 truncate font-semibold text-navy dark:text-white">{name.full}</span>
-            <span className="flex shrink-0 gap-1">
+          <li key={name.full} className="py-2.5">
+            <p className="break-words font-reader text-[17px] font-semibold leading-snug text-navy dark:text-white">
+              {name.full}
+            </p>
+            <div className="mt-1.5 flex flex-wrap gap-2">
               <button
                 type="button"
-                className="min-h-[44px] rounded-full px-3 text-sm font-bold text-ice-deep hover:bg-white dark:text-ice-bright dark:hover:bg-white/10"
+                className="inline-flex min-h-[44px] items-center whitespace-nowrap rounded-[10px] px-3 text-sm font-bold text-ice-deep ring-1 ring-ice-deep/25 transition hover:bg-ice-soft dark:text-ice-bright dark:ring-white/20 dark:hover:bg-white/10"
                 onClick={() => void copy(name)}
               >
                 {copied === name.full
@@ -168,13 +169,13 @@ export function NameGeneratorPanel({
               {onInsertCharacter && (
                 <button
                   type="button"
-                  className="min-h-[44px] rounded-full bg-ice px-3 text-sm font-bold text-navy-deeper hover:bg-ice-bright"
+                  className="inline-flex min-h-[44px] items-center whitespace-nowrap rounded-[10px] bg-ice-deep px-3 text-sm font-bold text-white transition hover:bg-ice-deep/90"
                   onClick={() => onInsertCharacter(name)}
                 >
                   {s2("nameGenInsert", "Jadikan Tokoh", "Add as Character")}
                 </button>
               )}
-            </span>
+            </div>
           </li>
         ))}
       </ul>

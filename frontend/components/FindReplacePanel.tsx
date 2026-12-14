@@ -175,7 +175,9 @@ export function FindReplacePanel({
         )}
       </div>
 
-      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+      {/* Embedded = editor drawer (~350px): viewport breakpoints would
+          crush both inputs, so stack them there. */}
+      <div className={`mt-4 grid gap-4 ${embedded ? "" : "sm:grid-cols-2"}`}>
         <div>
           <label className="aks-label" htmlFor="find-replace-query">
             {s2("findLabel", "Cari", "Find")}
