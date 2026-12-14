@@ -52,6 +52,9 @@ func main() {
 }
 
 func run(clean bool) error {
+	if err := config.LoadDotEnv(); err != nil {
+		return err
+	}
 	if strings.EqualFold(strings.TrimSpace(os.Getenv("APP_ENV")), "production") {
 		return fmt.Errorf("refusing to run: APP_ENV=production (dev seed must never touch production)")
 	}

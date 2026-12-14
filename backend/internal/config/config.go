@@ -1,5 +1,7 @@
-// Package config loads backend configuration from environment variables.
-// No secret has a default: DATABASE_URL and JWT_SECRET must be provided.
+// Package config loads backend configuration from environment variables,
+// falling back to a local .env file (./.env or backend/.env) for values
+// not set in the real environment. No secret has a default:
+// DATABASE_URL and JWT_SECRET must be provided.
 package config
 
 import (
@@ -28,6 +30,9 @@ type Config struct {
 // DatabaseURL returns DATABASE_URL or an error (used by cmd/migrate,
 // which does not need the JWT secret).
 func DatabaseURL() (string, error) {
+	if err := LoadDotEnv(); err != nil {
+		return "", err
+	}
 	u := strings.TrimSpace(os.Getenv("DATABASE_URL"))
 	if u == "" {
 		return "", errors.New("DATABASE_URL is required")
@@ -36,6 +41,9 @@ func DatabaseURL() (string, error) {
 }
 
 func Load() (Config, error) {
+	if err := LoadDotEnv(); err != nil {
+		return Config{}, err
+	}
 	var cfg Config
 	var err error
 	if cfg.DatabaseURL, err = DatabaseURL(); err != nil {

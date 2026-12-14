@@ -89,7 +89,9 @@ cp backend/.env.example backend/.env
 #    (mis. hasil `openssl rand -hex 32`). DATABASE_URL default
 #    sudah cocok dengan docker-compose lokal.
 cd backend
-set -a; source .env; set +a
+#    .env terbaca otomatis oleh backend (cmd/api, cmd/migrate,
+#    cmd/seeddev) — tidak perlu source/export manual. Variabel yang
+#    sudah diset di environment asli tetap menang atas isi .env.
 go run ./cmd/migrate up     # skema + seed 7 penulis / 7 novel / 21 bab
 go run ./cmd/api            # http://localhost:8080, cek GET /health
 

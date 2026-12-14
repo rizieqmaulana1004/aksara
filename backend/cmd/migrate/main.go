@@ -31,6 +31,9 @@ func run() error {
 	if len(os.Args) > 1 {
 		cmd = os.Args[1]
 	}
+	if err := config.LoadDotEnv(); err != nil {
+		return err
+	}
 	databaseURL, err := config.DatabaseURL()
 	if err != nil {
 		return err
