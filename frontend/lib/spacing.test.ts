@@ -1,9 +1,11 @@
 // Spacing regression lint (Melfisa re-audit): joined words like
 // "olehDev Tan", "Baca Sekarang→", "©2026Novelovia",
-// "yourNovelovia" came from JSX text/expression adjacency, where
-// whitespace at expression boundaries (or inside flex containers)
-// is dropped. Joined copy must be ONE template string so the space
-// is part of the text node itself.
+// "yourNovelovia", "Marketplace→", "Novelovia.Seluruh…" came from
+// JSX text/expression adjacency, where whitespace at expression
+// boundaries (or inside flex containers) is dropped from
+// textContent even though the visual gap looks fine. Joined copy
+// must be ONE template string (or an explicit {" "} / leading-space
+// glyph) so the space is part of the text node itself.
 // Run: node --test lib/spacing.test.ts
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -20,17 +22,27 @@ function tsxFiles(dir: string): string[] {
   });
 }
 
-// ReaderClient.tsx is owned by another fix stream; excluded here.
-const files = [...tsxFiles(join(root, "app")), ...tsxFiles(join(root, "components"))]
-  .filter((f) => !f.endsWith("ReaderClient.tsx"));
+// Every surface counts, ReaderClient included (it was excluded
+// while another fix stream owned it; its adjacency is clean now).
+const files = [...tsxFiles(join(root, "app")), ...tsxFiles(join(root, "components"))];
 
 const BAD: { name: string; re: RegExp }[] = [
-  // {t.by}{" "} / {t.by} <span> — byline joins
+  // {t.by}{" "} / {t.by} <span> — byline joins (use `${t.by} ${name}`)
   { name: "byline adjacency", re: /\{t\.by\}(\{" "\}|\s*<)/ },
   // {t.readNow} → — label + arrow as separate JSX children
   { name: "label-arrow adjacency", re: /\{[^{}]+\} →(?=\s*\n|\s*<\/)/ },
   // {"© "}{year} — copyright joins
   { name: "copyright adjacency", re: /\{"© ?"\}\{/ },
+  // {`© ${year} Novelovia. `} + next expression on the following
+  // line — the footer must be one template string.
+  { name: "footer split template", re: /Novelovia\. `\}\s*\n\s*\{/ },
+  // Separator/arrow glyph spans glued to the preceding word:
+  // <span>·</span> / <span>→</span> / <span>↓</span> render as
+  // "Fantasy·Romance" / "Marketplace→" in textContent. The glyph
+  // must carry its space: {" · "} / {" →"} / {" ↓"}.
+  { name: "glyph span without leading space", re: />[·→↓↑]</ },
+  // Arrow alone on its own JSX line inside a span (same join).
+  { name: "arrow-only JSX line", re: /^\s*→\s*$/m },
   // {expr}{expr} on one line in JSX text (attributes use = first)
   // {expr}{expr} with no explicit {" "} between them
   { name: "expression-expression adjacency", re: /^\s*\{(?!"[^"]*"\})[^{}]+\}\{(?!" "\})[^{}]+\}\s*$/m },
@@ -49,7 +61,7 @@ test("no JSX word-join adjacency patterns in app/components", () => {
 });
 
 test("i18n copy never glues a word onto Novelovia", () => {
-  const src = readFileSync(join(root, "lib/i18n.tsx"), "utf8");
+  const src = readFileSync(join(root, "lib/dictionaries.ts"), "utf8");
   const glued = src.match(/[a-z]Novelovia/g) ?? [];
   assert.deepEqual(glued, []);
   // The exact strings behind "yourNovelovia" / "toNovelovia".

@@ -67,6 +67,7 @@ function SectionHeading({
     <div className="flex items-end gap-4">
       <h2 className="aks-section-title">
         {title}
+        {count !== undefined && count > 0 && " "}
         {count !== undefined && count > 0 && (
           <span className="ml-2.5 align-middle font-body text-[13px] font-bold tabular-nums text-ice-deep dark:text-ice-bright">
             {count}
@@ -193,7 +194,7 @@ function RankingRow({ novel, rank }: { novel: Novel; rank: number }) {
         </span>
         <span className="mt-0.5 block truncate text-[13px] font-semibold text-ink/55 dark:text-white/55">
           {novel.author.displayName}
-          <span aria-hidden="true" className="mx-1.5 text-ice">·</span>
+          <span aria-hidden="true" className="mx-1.5 text-ice">{" · "}</span>
           {genreLabel(t, novel.genre)}
         </span>
       </span>
@@ -205,11 +206,8 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
   const { t, lang } = useI18n();
   // Browser tab follows the UI language (static metadata is ID-only).
   useEffect(() => {
-    document.title =
-      lang === "id"
-        ? "Novelovia — Novel Berseri untuk Pembaca Global"
-        : "Novelovia — Serial Novels for Global Readers";
-  }, [lang]);
+    document.title = t.homeTabTitle;
+  }, [t]);
   const router = useRouter();
   const featured = feed.featured;
   const filtering =
@@ -361,9 +359,7 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
                       <span className="min-w-0 flex-1 break-words font-display text-[16px] font-bold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
                         {genreLabel(t, genre)}
                       </span>
-                      <span aria-hidden="true" className="shrink-0 font-bold text-ink/30 transition group-hover:translate-x-0.5 group-hover:text-ice-deep dark:text-white/30 dark:group-hover:text-ice-bright">
-                        →
-                      </span>
+                      <span aria-hidden="true" className="shrink-0 font-bold text-ink/30 transition group-hover:translate-x-0.5 group-hover:text-ice-deep dark:text-white/30 dark:group-hover:text-ice-bright">{" →"}</span>
                     </Link>
                   </li>
                 ))}
@@ -435,9 +431,7 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
                         {role.desc}
                       </span>
                     </span>
-                    <span aria-hidden="true" className="shrink-0 font-bold text-ink/30 transition group-hover:translate-x-0.5 group-hover:text-ice-deep dark:text-white/30 dark:group-hover:text-ice-bright">
-                      →
-                    </span>
+                    <span aria-hidden="true" className="shrink-0 font-bold text-ink/30 transition group-hover:translate-x-0.5 group-hover:text-ice-deep dark:text-white/30 dark:group-hover:text-ice-bright">{" →"}</span>
                   </Link>
                 </li>
               ))}

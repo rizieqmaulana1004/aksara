@@ -1,4 +1,6 @@
-export const metadata = { title: "Pengaturan Akun — Novelovia" };
+import { pageTitle } from "@/lib/pageTitle";
+
+export const generateMetadata = () => pageTitle("tabSettings");
 
 import { PengaturanClient } from "@/components/PengaturanClient";
 

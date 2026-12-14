@@ -186,7 +186,7 @@ export function LibraryClient() {
                             entry.lastRead.chapterNumber,
                             entry.lastRead.chapterTitle,
                           )}{" "}
-                          <span aria-hidden="true" className="text-ink/35 dark:text-white/35">·</span>{" "}
+                          <span aria-hidden="true" className="text-ink/35 dark:text-white/35">{" · "}</span>
                           {displayPercent(entry.lastRead)}%
                         </>
                       ) : (

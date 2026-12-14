@@ -37,7 +37,7 @@ function ContractCard({ contract, userId }: { contract: Contract; userId: string
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
         <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-ice-deep dark:text-ice-bright">
           {typeLabel(t, contract.type)}
-          <span aria-hidden="true" className="mx-1.5 text-ink/30 dark:text-white/30">·</span>
+          <span aria-hidden="true" className="mx-1.5 text-ink/30 dark:text-white/30">{" · "}</span>
           <span className="font-semibold normal-case tracking-normal text-ink/60 dark:text-white/60">
             {schemeLabel(t, contract.scheme)}
           </span>
@@ -56,7 +56,7 @@ function ContractCard({ contract, userId }: { contract: Contract; userId: string
           className="break-words underline-offset-4 transition hover:text-ice-deep hover:underline dark:hover:text-ice-bright"
         >
           {contract.novel.title}
-          <span aria-hidden="true" className="ml-1.5 text-ice-deep/60 dark:text-ice-bright/70">→</span>
+          <span aria-hidden="true" className="ml-1.5 text-ice-deep/60 dark:text-ice-bright/70">{" →"}</span>
         </PendingLink>
       </h2>
       <p className="mt-1 text-sm text-ink/70 dark:text-white/70">

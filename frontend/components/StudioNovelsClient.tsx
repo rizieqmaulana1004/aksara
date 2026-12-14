@@ -121,6 +121,8 @@ export function StudioNovelsClient() {
               <div className="flex flex-wrap gap-4">
                 <NovelCover
                   title={novel.title}
+                  author={user?.displayName}
+                  genre={studioGenreLabel(t, novel.genre)}
                   coverUrl={novel.coverUrl}
                   coverTone={COVER_TONE}
                   bare

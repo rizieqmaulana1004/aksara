@@ -18,6 +18,33 @@
 /** Extra attempts after the first failure for retryable reads. */
 export const MAX_READ_RETRIES = 2;
 
+/**
+ * Per-attempt deadline for reads (GET/HEAD) when the caller did
+ * not set one. Escalating, because a flat 5s deadline aborted
+ * healthy-but-slow first queries (cold DB pool / Supabase wake)
+ * and then aborted every retry at the same 5s — the API was up,
+ * yet the page fell to the mock banner. Attempt 1 gets 6s; a
+ * retry gets 12s, by which a merely-slow API has answered. A
+ * genuinely hung API still surfaces in bounded time: timeouts
+ * retry only ONCE (see shouldRetryRead), so worst case is
+ * 6s + backoff + 12s before mock/error, not 3 full deadlines.
+ */
+const READ_ATTEMPT_TIMEOUTS_MS = [6_000, 12_000, 12_000] as const;
+
+export function readAttemptTimeoutMs(attempt: number): number {
+  return READ_ATTEMPT_TIMEOUTS_MS[
+    Math.min(Math.max(attempt, 0), READ_ATTEMPT_TIMEOUTS_MS.length - 1)
+  ];
+}
+
+/**
+ * Deadline for a single mutation attempt (save, login, unlock…)
+ * when the caller did not set one. Mutations are not replayed by
+ * this layer, so the one attempt gets real tolerance: aborting a
+ * slow-but-healthy PATCH at 5s manufactured autosave failures.
+ */
+export const MUTATION_TIMEOUT_MS = 10_000;
+
 /** Backoff before retry #1, #2 (ms). Small: local API blips. */
 const RETRY_DELAYS_MS = [400, 1_200] as const;
 
@@ -44,6 +71,14 @@ export function isTransientApiError(err: unknown): boolean {
   return e.status === 502 || e.status === 503 || e.status === 504;
 }
 
+function isTimeoutError(err: unknown): boolean {
+  return (
+    !!err &&
+    typeof err === "object" &&
+    (err as ErrorLike).code === "timeout"
+  );
+}
+
 /** Whether this attempt may be replayed by the generic read layer. */
 export function shouldRetryRead(
   method: string | undefined,
@@ -53,6 +88,12 @@ export function shouldRetryRead(
   const verb = (method ?? "GET").toUpperCase();
   if (verb !== "GET" && verb !== "HEAD") return false;
   if (attempt >= MAX_READ_RETRIES) return false;
+  // A timeout already burned a full deadline; one retry with the
+  // longer deadline is the tolerance a slow API needs. A second
+  // timeout means hung, not slow — surface mock/error instead of
+  // holding the skeleton through a third deadline. Fast failures
+  // (connection refused, 502) keep both retries: they cost ~0s.
+  if (isTimeoutError(err) && attempt >= 1) return false;
   return isTransientApiError(err);
 }
 
@@ -84,6 +125,35 @@ export function shouldRetrySave(
   if (kind !== "patch") return false;
   if (attempt >= MAX_SAVE_RETRIES) return false;
   return isTransientApiError(err);
+}
+
+/**
+ * After the inline save retries are exhausted, a transiently
+ * failed PATCH save enters a background queue that keeps retrying
+ * with capped backoff until it succeeds (or the author leaves /
+ * a definitive error like conflict replaces it). Before this, two
+ * quick retries (0.8s + 2s) were all an API outage got: the save
+ * sat in "error" until the author happened to type again or tap
+ * retry — text stranded behind a banner while the API recovered
+ * unnoticed. Definitive answers (409 conflict, validation, auth)
+ * and chapter CREATEs never queue, for the same reasons they
+ * never inline-retry.
+ */
+export function shouldQueueSaveRetry(
+  err: unknown,
+  kind: "patch" | "create",
+): boolean {
+  if (kind !== "patch") return false;
+  return isTransientApiError(err);
+}
+
+const SAVE_QUEUE_DELAYS_MS = [5_000, 10_000, 20_000, 30_000] as const;
+
+/** Backoff before queued save retry #n (capped at 30s). */
+export function saveQueueDelayMs(queueAttempt: number): number {
+  return SAVE_QUEUE_DELAYS_MS[
+    Math.min(Math.max(queueAttempt, 0), SAVE_QUEUE_DELAYS_MS.length - 1)
+  ];
 }
 
 export function sleep(ms: number): Promise<void> {

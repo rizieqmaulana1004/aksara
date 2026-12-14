@@ -272,10 +272,13 @@ func generate(now time.Time, tagsByFacet map[string][]string) []devNovel {
 			})
 		}
 
-		// No two dev novels share a synopsis verbatim; redraw on
-		// collision (bounded — the template space is large).
+		// No two dev novels share a synopsis verbatim, and no
+		// synopsis is stored in a broken shape (duplicated
+		// sentence, lowercase sentence start, "Di Rani tidak
+		// pernah…" opening); redraw on either (bounded — the
+		// template space is large).
 		synopsis := makeSynopsis(r, lang, genre, mc, other, place, object)
-		for tries := 0; usedSynopses[synopsis] && tries < 50; tries++ {
+		for tries := 0; (usedSynopses[synopsis] || synopsisBroken(synopsis)) && tries < 50; tries++ {
 			synopsis = makeSynopsis(r, lang, genre, mc, other, place, object)
 		}
 		usedSynopses[synopsis] = true

@@ -19,6 +19,11 @@
 // usableCoverUrl / NovelCover.
 
 const SVG_DATA_URI = /^data:image\/svg(?:\+xml)?(?:;[^,]*)?,/i;
+// Legacy generated covers could also be stored as a /covers/*.svg
+// path (the API mapping already special-cases that prefix). Real
+// uploads live under /uploads/covers/<random>.jpg|png|webp and
+// external art keeps its own URL — neither matches this.
+const LEGACY_COVER_PATH = /(?:^|\/)covers\/[^/?#]+\.svg(?:[?#].*)?$/i;
 
 /**
  * True when `url` is a generated placeholder cover: an SVG data URI
@@ -27,7 +32,12 @@ const SVG_DATA_URI = /^data:image\/svg(?:\+xml)?(?:;[^,]*)?,/i;
  */
 export function isLegacyGradientCover(url: string | null | undefined): boolean {
   if (!url) return false;
-  return SVG_DATA_URI.test(url.trim());
+  const trimmed = url.trim();
+  if (SVG_DATA_URI.test(trimmed)) return true;
+  // Only the legacy /covers/ namespace, never /uploads/covers/ art.
+  return (
+    LEGACY_COVER_PATH.test(trimmed) && !trimmed.includes("/uploads/covers/")
+  );
 }
 
 /** Alias with the broader meaning (all generated SVG placeholders). */

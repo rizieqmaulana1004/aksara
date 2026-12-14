@@ -6,7 +6,7 @@
 // the same day shows the already-checked-in message, button disabled.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { checkInToast } from "./checkInToast.ts";
+import { checkInToast, normalizeCheckInGranted } from "./checkInToast.ts";
 
 const id = { done: "Check-in berhasil", already: "Sudah check-in hari ini", coins: "koin" };
 const en = { done: "Check-in successful", already: "Already checked in today", coins: "coins" };
@@ -14,6 +14,36 @@ const en = { done: "Check-in successful", already: "Already checked in today", c
 test("granted amount renders as a number, both languages", () => {
   assert.equal(checkInToast(10, id), "Check-in berhasil: +10 koin");
   assert.equal(checkInToast(10, en), "Check-in successful: +10 coins");
+});
+
+test("old logic reproduces the bug; normalized payload fixes it", () => {
+  // Pre-fix toast interpolated the API's boolean `granted` directly
+  // as if it were the coin amount. Reproduce that exact string so
+  // the regression is pinned, then show the fixed pipeline
+  // (normalizeCheckInGranted -> checkInToast) on the same payloads.
+  const legacyToast = (granted: unknown) =>
+    granted ? `${en.done}: +${granted} ${en.coins}` : en.already;
+  assert.equal(legacyToast(true), "Check-in successful: +true coins");
+
+  // Current backend contract: granted boolean + amount number.
+  assert.equal(normalizeCheckInGranted({ granted: true, amount: 10 }), 10);
+  assert.equal(
+    checkInToast(normalizeCheckInGranted({ granted: true, amount: 10 }), en),
+    "Check-in successful: +10 coins",
+  );
+  // Same-day replay: amount 0 is authoritative, never "+true".
+  assert.equal(normalizeCheckInGranted({ granted: false, amount: 0 }), 0);
+  assert.equal(
+    checkInToast(normalizeCheckInGranted({ granted: false, amount: 0 }), id),
+    id.already,
+  );
+  // Pre-amount backend shape still yields the daily amount, and a
+  // server-sent amount always wins over the boolean fallback.
+  assert.equal(normalizeCheckInGranted({ granted: true }), 10);
+  assert.equal(normalizeCheckInGranted({ granted: true, amount: 25 }), 25);
+  assert.equal(normalizeCheckInGranted({ granted: false }), 0);
+  assert.equal(normalizeCheckInGranted(null), 0);
+  assert.equal(normalizeCheckInGranted({ granted: true, amount: NaN }), 10);
 });
 
 test("boolean granted (old backend shape) never renders +true", () => {

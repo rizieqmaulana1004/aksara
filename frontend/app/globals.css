@@ -49,6 +49,15 @@
   .dark :focus-visible {
     outline-color: #38bdf8;
   }
+  /* Full-viewport dismiss backdrops are mouse/touch targets (Esc
+     and the panel's own close button serve keyboards): the global
+     focus outline on them painted a blue frame around the whole
+     viewport. Same for the skip-link target <main>. */
+  button.fixed.inset-0:focus-visible,
+  button.absolute.inset-0:focus-visible,
+  main:focus-visible {
+    outline: none;
+  }
 
   /* Slim, theme-matched scrollbars (rails + page). */
   * {

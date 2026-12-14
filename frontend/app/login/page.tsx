@@ -1,4 +1,6 @@
-export const metadata = { title: "Masuk — Novelovia" };
+import { pageTitle } from "@/lib/pageTitle";
+
+export const generateMetadata = () => pageTitle("tabLogin");
 
 import { AuthForm } from "@/components/AuthForm";
 

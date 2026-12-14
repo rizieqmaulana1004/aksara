@@ -89,3 +89,17 @@ test("empty values stay empty", () => {
   assert.equal(usableCoverUrl(undefined), null);
   assert.equal(usableCoverUrl(""), null);
 });
+
+test("legacy /covers/*.svg path is a placeholder, uploads are art", () => {
+  for (const url of ["/covers/senja.svg", "https://x.example/covers/a.SVG?v=2"]) {
+    assert.equal(isLegacyGradientCover(url), true, url);
+    assert.equal(usableCoverUrl(url), null);
+  }
+  for (const url of [
+    "/uploads/covers/0123456789abcdef0123456789abcdef.png",
+    "https://cdn.example.com/art/cover.svg",
+  ]) {
+    assert.equal(isLegacyGradientCover(url), false, url);
+    assert.equal(usableCoverUrl(url), url);
+  }
+});

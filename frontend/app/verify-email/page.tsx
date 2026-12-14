@@ -1,4 +1,6 @@
-export const metadata = { title: "Verifikasi Email — Novelovia" };
+import { pageTitle } from "@/lib/pageTitle";
+
+export const generateMetadata = () => pageTitle("verifyEmailTitle");
 
 import { VerifyEmailClient } from "@/components/VerifyEmailClient";
 

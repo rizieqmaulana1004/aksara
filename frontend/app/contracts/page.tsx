@@ -1,4 +1,6 @@
-export const metadata = { title: "Kontrak — Novelovia" };
+import { pageTitle } from "@/lib/pageTitle";
+
+export const generateMetadata = () => pageTitle("navContracts");
 
 import { ContractsClient } from "@/components/ContractsClient";
 

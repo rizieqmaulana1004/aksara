@@ -1,4 +1,6 @@
-export const metadata = { title: "Panduan — Novelovia" };
+import { pageTitle } from "@/lib/pageTitle";
+
+export const generateMetadata = () => pageTitle("navGuide");
 
 import { DocsClient } from "@/components/DocsClient";
 

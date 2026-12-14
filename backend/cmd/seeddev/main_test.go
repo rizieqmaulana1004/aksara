@@ -106,3 +106,58 @@ func TestGenerateSynopsesCleanAndUnique(t *testing.T) {
 		t.Errorf("only %d distinct synopsis openings for %d novels", len(firstSentences), len(novels))
 	}
 }
+
+// Broken synopsis shapes from the re-audit must never be generated:
+// "Harapan dan Luka" started "Di Rani tidak pernah…" with a
+// duplicated sentence, and the object-initial opening produced
+// lowercase sentence starts ("...selesai. tiket kereta ternyata…").
+// Titles must not repeat a noun or use a descriptive place phrase.
+func TestGenerateNoBrokenSynopsesOrTitles(t *testing.T) {
+	for _, n := range generate(testNow(), map[string][]string{}) {
+		if synopsisBroken(n.synopsis) {
+			t.Errorf("%s broken synopsis: %q", n.slug, n.synopsis)
+		}
+		if strings.HasPrefix(n.synopsis, "Di ") &&
+			!strings.Contains(n.synopsis[:min(40, len(n.synopsis))], ",") {
+			t.Errorf("%s synopsis opens with Di + no comma: %q", n.slug, n.synopsis)
+		}
+		words := strings.Fields(n.title)
+		for i := 0; i+2 < len(words); i++ {
+			if (words[i+1] == "dan" || words[i+1] == "and") && words[i] == words[i+2] {
+				t.Errorf("title repeats a noun: %q", n.title)
+			}
+		}
+		for _, bad := range []string{"pelabuhan tua itu", "kota kecil di kaki gunung",
+			"kampung halaman", "stasiun terakhir", "the old harbor town",
+			"a village by the river", "the town at the end of the line"} {
+			if strings.Contains(n.title, bad) {
+				t.Errorf("title uses descriptive place phrase: %q", n.title)
+			}
+		}
+	}
+}
+
+func TestSynopsisBrokenShapes(t *testing.T) {
+	broken := []string{
+		"Di Rani tidak pernah menyangka kepulangannya akan membuka luka lama. Sebuah kisah tentang harapan.",
+		"Rani pulang ke Bogor. Rani pulang ke Bogor. Sebuah kisah tentang harapan dan luka.",
+		"Urusannya dengan Makassar selesai. tiket kereta ternyata berpendapat lain.",
+		"In Maya never planned to return. A story about hope.",
+		"Sinopsis dengan artefak %!(EXTRA string=Rani)",
+	}
+	for _, s := range broken {
+		if !synopsisBroken(s) {
+			t.Errorf("synopsisBroken(%q) = false, want true", s)
+		}
+	}
+	clean := []string{
+		"Di Malang, Laras menemukan buku kas yang hilang. Yang terkubur bisa digali lagi.",
+		"Ketika Rani kembali ke Bogor, kabar lama beredar lagi. Sebuah kisah tentang pulang.",
+		"In Kyoto, Lucas finds a handwritten recipe. The past is patient.",
+	}
+	for _, s := range clean {
+		if synopsisBroken(s) {
+			t.Errorf("synopsisBroken(%q) = true, want false", s)
+		}
+	}
+}

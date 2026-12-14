@@ -8,7 +8,17 @@ package main
 import (
 	"fmt"
 	"math/rand"
+	"regexp"
 	"strings"
+)
+
+var (
+	// "Di Rani tidak pernah…" / "In Maya never…": a person where the
+	// place belongs, with no comma. Legit openings either name a
+	// place then a comma ("Di Malang, Laras…") or start with the MC.
+	brokenOpeningRe = regexp.MustCompile(`^(Di|In) [A-Z][a-z]+ (tidak pernah|tak pernah|never)\b`)
+	// ". tiket kereta …" — sentence starting lowercase.
+	lowercaseSentenceRe = regexp.MustCompile(`\. [a-z]`)
 )
 
 func pick(r *rand.Rand, bank []string) string { return bank[r.Intn(len(bank))] }
@@ -113,12 +123,28 @@ var titleNounsEN = map[string][]string{
 	"drama":           {"Family", "Inheritance", "Choice", "Wound", "Hope", "Farewell", "Home", "Tears"},
 }
 
+// Title places are proper names only: the descriptive place phrases
+// ("pelabuhan tua itu", "the old harbor town") read as broken titles
+// ("Pelukan di pelabuhan tua itu", "The Sunset of the old harbor
+// town"). Synopsis/chapter prose keeps the full place banks.
+var titlePlacesID = []string{
+	"Yogyakarta", "Bandung", "Surabaya", "Semarang", "Malang", "Bogor",
+	"Makassar", "Palembang", "Denpasar", "Solo",
+}
+var titlePlacesEN = []string{
+	"Lisbon", "Edinburgh", "Kyoto", "Hanoi", "Manila", "Kuala Lumpur",
+	"Singapore", "Bangkok",
+}
+
 func makeTitle(r *rand.Rand, genre, lang string) string {
 	if lang == "en" {
 		n := pick(r, titleNounsEN[genre])
 		n2 := pick(r, titleNounsEN[genre])
+		for n2 == n { // never "Hope and Hope"
+			n2 = pick(r, titleNounsEN[genre])
+		}
 		name := pick(r, namesEN)
-		place := pick(r, placesEN)
+		place := pick(r, titlePlacesEN)
 		switch r.Intn(8) {
 		case 0:
 			return fmt.Sprintf("The %s of %s", n, place)
@@ -140,8 +166,11 @@ func makeTitle(r *rand.Rand, genre, lang string) string {
 	}
 	n := pick(r, titleNounsID[genre])
 	n2 := pick(r, titleNounsID[genre])
+	for n2 == n { // never "Perpisahan dan Perpisahan"
+		n2 = pick(r, titleNounsID[genre])
+	}
 	name := pick(r, namesID)
-	place := pick(r, placesID)
+	place := pick(r, titlePlacesID)
 	switch r.Intn(8) {
 	case 0:
 		return fmt.Sprintf("%s di %s", n, place)
@@ -248,7 +277,7 @@ func makeSynopsis(r *rand.Rand, lang, genre, mc, other, place, object string) st
 			"{mc} tiba di {place} sambil membawa {object} — benda yang selama ini dikira lenyap selamanya.",
 			"Tidak ada yang menyangka {mc} akan kembali ke {place}, apalagi sambil membawa {object}.",
 			"Satu pesan pendek membawa {mc} pulang ke {place}, tempat {object} menunggu lebih lama dari yang diakui siapa pun.",
-			"{mc} sudah bersumpah urusannya dengan {place} selesai. {object} ternyata berpendapat lain.",
+			"{mc} sudah bersumpah urusannya dengan {place} selesai. {objectCap} ternyata berpendapat lain.",
 			"Bertahun-tahun setelah meninggalkan {place}, {mc} kembali membawa {object} dan cerita yang tidak ingin didengar siapa pun.",
 			"Di {place}, {mc} menemukan {object} persis di tempatnya dulu ditinggalkan — dan justru di situlah masalahnya.",
 		}
@@ -321,8 +350,53 @@ func makeSynopsis(r *rand.Rand, lang, genre, mc, other, place, object string) st
 	}
 	replacer := strings.NewReplacer(
 		"{mc}", mc, "{other}", other, "{place}", place, "{object}", object,
+		// Sentence-initial object must be capitalized: the lowercase
+		// bank entries produced "...selesai. tiket kereta ternyata
+		// berpendapat lain." in seeded rows (migration 000027
+		// repairs rows already stored that way).
+		"{objectCap}", capitalizeFirst(object),
 	)
 	return replacer.Replace(pick(r, openings) + " " + pick(r, genreHooks) + " " + pick(r, closings))
+}
+
+func capitalizeFirst(s string) string {
+	if s == "" {
+		return s
+	}
+	r := []rune(s)
+	r[0] = []rune(strings.ToUpper(string(r[0])))[0]
+	return string(r)
+}
+
+// synopsisBroken reports the broken shapes audits actually found in
+// seeded rows, so generate() can redraw instead of storing one:
+//   - a duplicated sentence inside one synopsis ("... . ... ." with
+//     the same sentence twice — "Harapan dan Luka" in Maulana's DB);
+//   - a lowercase sentence start ("...selesai. tiket kereta ...");
+//   - a place-preposition opening with a person as the "place"
+//     ("Di Rani tidak pernah…" — template arguments swapped);
+//   - leftover placeholders / fmt artifacts.
+//
+// Migration 000027 applies the same checks to rows already stored.
+func synopsisBroken(s string) bool {
+	if strings.Contains(s, "%!") || strings.Contains(s, "{") {
+		return true
+	}
+	if brokenOpeningRe.MatchString(s) || lowercaseSentenceRe.MatchString(s) {
+		return true
+	}
+	seen := map[string]bool{}
+	for _, sentence := range strings.Split(s, ". ") {
+		sentence = strings.TrimSpace(strings.TrimSuffix(sentence, "."))
+		if sentence == "" {
+			continue
+		}
+		if seen[sentence] {
+			return true
+		}
+		seen[sentence] = true
+	}
+	return false
 }
 
 // --- chapter prose ---------------------------------------------------------

@@ -22,7 +22,7 @@ import {
   type Language,
   type Novel,
 } from "./mock";
-import { SEED_COVER_DATA } from "./covers";
+import { seedCoverUrl } from "./seedCovers";
 import { PROMO_SLIDES, type PromoSlide } from "./heroSlides";
 import { MOCK_TAG_FACETS, type NovelTag, type TagFacet } from "./tags";
 import {
@@ -32,11 +32,14 @@ import {
   withTimeout,
 } from "./loadTimeout";
 import {
+  MUTATION_TIMEOUT_MS,
   isTransientApiError,
+  readAttemptTimeoutMs,
   retryDelayMs,
   shouldRetryRead,
   sleep,
 } from "./apiRetry";
+import { normalizeCheckInGranted } from "./checkInToast";
 
 export type { NovelTag, TagFacet };
 
@@ -228,9 +231,10 @@ function toGenre(raw: string | undefined): Genre {
   }
 }
 
-// Seed novels ship local cover art; use it whenever the API has no
-// cover_url yet (older DBs seeded before covers existed).
-const SEED_COVERS: Record<string, string> = SEED_COVER_DATA;
+// Seed novels ship local cover art, served by app/seed-covers/
+// (the base64 art itself never enters the client bundle — see
+// lib/seedCovers.ts). Use it whenever the API has no cover_url yet
+// (older DBs seeded before covers existed).
 
 /** Uploaded covers are served by the API origin, not the frontend. */
 export function resolveCoverUrl(url: string | null | undefined): string | null {
@@ -262,7 +266,7 @@ function toNovel(api: ApiNovel): Novel {
     coverUrl:
       api.cover_url && !api.cover_url.startsWith("/covers/")
         ? resolveCoverUrl(api.cover_url)
-        : (SEED_COVERS[api.slug] ?? api.cover_url ?? null),
+        : (seedCoverUrl(api.slug) ?? api.cover_url ?? null),
     coverTone: TONE_BY_GENRE[genre],
     status:
       api.status === "completed" || api.status === "hiatus"
@@ -399,18 +403,27 @@ async function fetchJsonOnce<T>(
  * fetchJsonOnce + bounded retry for idempotent reads. A slow or
  * briefly unreachable API used to fall straight through to the mock
  * banner (public reads) or an error state (authed reads) on the
- * first 5s timeout / connection reset; now a GET gets up to two
- * more attempts with backoff before any caller decides the API is
- * really down. Mutations are never replayed here (see apiRetry.ts).
+ * first timeout / connection reset; now a GET retries with backoff
+ * AND an escalating per-attempt deadline (6s, then 12s — see
+ * apiRetry.ts) before any caller decides the API is really down,
+ * so the mock banner only appears after retries are exhausted.
+ * Mutations are never replayed here, but their single attempt gets
+ * a 10s deadline instead of the old flat 5s. An explicit timeoutMs
+ * (token refresh) is honored exactly on every attempt.
  */
 async function fetchJson<T>(
   path: string,
   init: RequestInit = {},
-  timeoutMs = 5000,
+  timeoutMs?: number,
 ): Promise<T> {
+  const verb = (init.method ?? "GET").toUpperCase();
+  const isRead = verb === "GET" || verb === "HEAD";
   for (let attempt = 0; ; attempt++) {
+    const deadline =
+      timeoutMs ??
+      (isRead ? readAttemptTimeoutMs(attempt) : MUTATION_TIMEOUT_MS);
     try {
-      return await fetchJsonOnce<T>(path, init, timeoutMs);
+      return await fetchJsonOnce<T>(path, init, deadline);
     } catch (err) {
       if (!shouldRetryRead(init.method, err, attempt)) throw err;
       await sleep(retryDelayMs(attempt));
@@ -1153,15 +1166,7 @@ export async function checkIn(): Promise<{ balance: number; granted: number }> {
     granted: boolean | number;
     amount?: number;
   }>("/api/v1/coins/check-in", { method: "POST", body: JSON.stringify({}) });
-  const granted =
-    typeof data.amount === "number"
-      ? data.amount
-      : typeof data.granted === "number"
-        ? data.granted
-        : data.granted
-          ? 10
-          : 0;
-  return { balance: data.balance, granted };
+  return { balance: data.balance, granted: normalizeCheckInGranted(data) };
 }
 
 export interface ChapterContent {

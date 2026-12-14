@@ -120,11 +120,15 @@ func TestHTTPFlowCheckinUnlockHeartbeatReward(t *testing.T) {
 
 	// Check-in twice: +10 once, second is a replay.
 	code, out := call("POST", "/api/v1/coins/check-in", "")
-	if code != 200 || out["granted"] != true || out["balance"] != float64(10) {
+	// granted is a boolean; amount carries the coin count the toast
+	// renders ("+true coins" regression).
+	if code != 200 || out["granted"] != true || out["balance"] != float64(10) ||
+		out["amount"] != float64(10) {
 		t.Fatalf("check-in: %d %v", code, out)
 	}
 	code, out = call("POST", "/api/v1/coins/check-in", "")
-	if code != 200 || out["granted"] != false || out["balance"] != float64(10) {
+	if code != 200 || out["granted"] != false || out["balance"] != float64(10) ||
+		out["amount"] != float64(0) {
 		t.Fatalf("check-in replay: %d %v", code, out)
 	}
 

@@ -4,9 +4,13 @@ import assert from "node:assert/strict";
 import {
   MAX_READ_RETRIES,
   MAX_SAVE_RETRIES,
+  MUTATION_TIMEOUT_MS,
   isTransientApiError,
+  readAttemptTimeoutMs,
   retryDelayMs,
+  saveQueueDelayMs,
   saveRetryDelayMs,
+  shouldQueueSaveRetry,
   shouldRetryRead,
   shouldRetrySave,
 } from "./apiRetry.ts";
@@ -33,8 +37,14 @@ test("definitive answers are not transient (401/403/404/409/429/500)", () => {
 test("only GET/HEAD reads retry, and only up to the cap", () => {
   assert.equal(shouldRetryRead("GET", timeout, 0), true);
   assert.equal(shouldRetryRead(undefined, timeout, 0), true);
-  assert.equal(shouldRetryRead("HEAD", timeout, 1), true);
+  assert.equal(shouldRetryRead("HEAD", timeout, 0), true);
   assert.equal(shouldRetryRead("GET", timeout, MAX_READ_RETRIES), false);
+  // Timeout retries once (with the longer deadline), then surfaces:
+  // a second full deadline means hung, not slow.
+  assert.equal(shouldRetryRead("GET", timeout, 1), false);
+  // Fast failures keep both retries.
+  assert.equal(shouldRetryRead("GET", { status: 502 }, 1), true);
+  assert.equal(shouldRetryRead("GET", new TypeError("x"), 1), true);
   // Mutations are never blindly replayed (coins, create, refresh).
   for (const method of ["POST", "PATCH", "PUT", "DELETE"]) {
     assert.equal(shouldRetryRead(method, timeout, 0), false, method);
@@ -61,4 +71,30 @@ test("backoff grows and stays bounded", () => {
   assert.ok(retryDelayMs(0) > 0);
   assert.ok(retryDelayMs(1) > retryDelayMs(0));
   assert.equal(retryDelayMs(99), retryDelayMs(1));
+});
+
+test("read deadlines escalate so a slow-but-healthy API answers", () => {
+  assert.ok(readAttemptTimeoutMs(0) > 5_000);
+  assert.ok(readAttemptTimeoutMs(1) > readAttemptTimeoutMs(0));
+  assert.equal(readAttemptTimeoutMs(99), readAttemptTimeoutMs(1));
+  assert.ok(MUTATION_TIMEOUT_MS > 5_000);
+  // Worst-case hung read stays bounded (< editor watchdog 24s).
+  const worst = readAttemptTimeoutMs(0) + retryDelayMs(0) + readAttemptTimeoutMs(1);
+  assert.ok(worst < 24_000, `worst ${worst}`);
+});
+
+test("failed PATCH saves queue for background retry until success", () => {
+  assert.equal(shouldQueueSaveRetry(new TypeError("fetch failed"), "patch"), true);
+  assert.equal(shouldQueueSaveRetry(timeout, "patch"), true);
+  assert.equal(shouldQueueSaveRetry({ status: 503 }, "patch"), true);
+  // Create + definitive answers never queue.
+  assert.equal(shouldQueueSaveRetry(timeout, "create"), false);
+  for (const status of [400, 401, 403, 404, 409, 422, 429, 500]) {
+    assert.equal(shouldQueueSaveRetry({ status }, "patch"), false, `${status}`);
+  }
+  // Backoff grows, then caps (retry forever, politely).
+  assert.ok(saveQueueDelayMs(1) > saveQueueDelayMs(0));
+  assert.ok(saveQueueDelayMs(2) > saveQueueDelayMs(1));
+  assert.equal(saveQueueDelayMs(99), saveQueueDelayMs(3));
+  assert.ok(saveQueueDelayMs(99) <= 30_000);
 });

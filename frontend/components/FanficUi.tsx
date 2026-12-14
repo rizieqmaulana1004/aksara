@@ -506,6 +506,7 @@ export function FanficOffersInbox() {
     <section aria-label={t.fanficOffersTitle} className="aks-card p-5 sm:p-6">
       <h2 className="aks-section-title">
         {t.fanficOffersTitle}
+        {pending > 0 && " "}
         {pending > 0 && (
           <span className="ml-2 rounded-full bg-ice px-2.5 py-0.5 align-middle text-sm font-extrabold text-navy-deeper">
             {pending}

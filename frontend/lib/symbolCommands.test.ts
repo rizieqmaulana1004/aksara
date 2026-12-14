@@ -162,7 +162,7 @@ test("every slash/format/tilde label+desc key exists in both i18n dicts", async 
   // through i18n (garis bawah/coret/urungkan/ulangi in ID,
   // underline/strikethrough/undo/redo in EN), never a raw alias.
   const { readFileSync } = await import("node:fs");
-  const src = readFileSync(new URL("./i18n.tsx", import.meta.url), "utf8");
+  const src = readFileSync(new URL("./dictionaries.ts", import.meta.url), "utf8");
   const [idDict, enDict] = src.split("\nconst en: Dict = {");
   const cmds = [
     ...SLASH_COMMANDS,

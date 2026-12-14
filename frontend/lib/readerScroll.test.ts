@@ -6,6 +6,10 @@ import {
   nextChapterNumber,
   segmentScrollPercent,
   currentSegmentIndex,
+  readingLinePx,
+  readerHashForPercent,
+  parseReaderHashPercent,
+  isReservedReaderHash,
   segmentsToCollapse,
   parseReaderPosition,
   scrollTopForPercent,
@@ -43,12 +47,48 @@ test("segment scroll percent clamps 0..100", () => {
   assert.equal(segmentScrollPercent(0, 0, 800), 0);
 });
 
-test("current segment follows the reading line", () => {
+test("reading line is ~35% of the viewport, clamped", () => {
+  assert.equal(readingLinePx(900), 315);
+  assert.equal(readingLinePx(400), 140); // short landscape floor
+  assert.equal(readingLinePx(2000), 340); // tall monitor ceiling
+  assert.equal(readingLinePx(0), 160);
+  assert.equal(readingLinePx(Number.NaN), 160);
+});
+
+test("current segment follows the reading point", () => {
   assert.equal(currentSegmentIndex([100, 900, 2000], 900), 0);
-  assert.equal(currentSegmentIndex([-800, 200, 1500], 900), 0); // next title not at top yet
-  assert.equal(currentSegmentIndex([-800, 120, 1500], 900), 1);
+  // Next chapter title above the reading point (315) but still on
+  // screen: the reader is into it — URL/tab must already follow.
+  // (The old <=160px line kept the previous chapter here.)
+  assert.equal(currentSegmentIndex([-800, 200, 1500], 900), 1);
+  assert.equal(currentSegmentIndex([-800, 400, 1500], 900), 0);
+  assert.equal(currentSegmentIndex([-800, 315, 1500], 900), 1); // on the line
   assert.equal(currentSegmentIndex([-2000, -900, 100], 900), 2);
   assert.equal(currentSegmentIndex([], 900), 0);
+  // Scrolling back up returns to the earlier chapter.
+  assert.equal(currentSegmentIndex([-100, 900], 900), 0);
+  // Unrendered segments (+Infinity) / NaN never become current.
+  assert.equal(
+    currentSegmentIndex([-800, Number.POSITIVE_INFINITY], 900),
+    0,
+  );
+  assert.equal(currentSegmentIndex([-800, Number.NaN], 900), 0);
+  // Collapsed spacer + two live chapters: last past the line wins.
+  assert.equal(currentSegmentIndex([-3000, -1200, 250], 900), 2);
+});
+
+test("share hash carries position; comment hashes are reserved", () => {
+  assert.equal(readerHashForPercent(42.4), "#pos=42");
+  assert.equal(readerHashForPercent(250), "#pos=100");
+  assert.equal(readerHashForPercent(-3), "#pos=0");
+  assert.equal(parseReaderHashPercent("#pos=42"), 42);
+  assert.equal(parseReaderHashPercent("#pos=0"), 0);
+  assert.equal(parseReaderHashPercent("#pos=101"), null);
+  assert.equal(parseReaderHashPercent("#comment-abc"), null);
+  assert.equal(parseReaderHashPercent(""), null);
+  assert.equal(isReservedReaderHash("#comment-abc"), true);
+  assert.equal(isReservedReaderHash("#pos=42"), false);
+  assert.equal(isReservedReaderHash(""), false);
 });
 
 test("collapse keeps newest segments rendered", () => {

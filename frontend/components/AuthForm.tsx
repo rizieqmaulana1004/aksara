@@ -28,7 +28,7 @@ function safeNext(raw: string | null): string {
 }
 
 function AuthFormInner({ mode }: { mode: "login" | "register" }) {
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const { login, register } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -39,20 +39,26 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
   const [password, setPassword] = useState("");
   const [preferredLanguage, setPreferredLanguage] = useState<Language>("id");
   const [role, setRole] = useState<Role>("reader");
-  const [error, setError] = useState<string | null>(null);
+  // Errors are stored as dictionary KEYS, never rendered strings,
+  // so switching the UI language re-localizes a visible error
+  // instead of leaving it in the language it was raised in.
+  const [error, setError] = useState<
+    | "authEmailTaken"
+    | "authInvalidCredentials"
+    | "authRateLimited"
+    | "authError"
+    | null
+  >(null);
   // Per-field validation: every problem shows at once and clears as
   // the field is fixed (audit: only first error, stuck after fixing).
   const [fieldErrors, setFieldErrors] = useState<{
-    displayName?: string;
-    email?: string;
-    password?: string;
+    displayName?: "nameTooShort";
+    email?: "invalidEmail";
+    password?: "passwordTooShort" | "passwordRequired";
   }>({});
   useEffect(() => {
-    document.title =
-      mode === "login"
-        ? lang === "id" ? "Masuk — Novelovia" : "Sign In — Novelovia"
-        : lang === "id" ? "Buat Akun — Novelovia" : "Create Account — Novelovia";
-  }, [mode, lang]);
+    document.title = `${mode === "login" ? t.tabLogin : t.tabRegister} — Novelovia`;
+  }, [mode, t]);
   const [submitting, setSubmitting] = useState(false);
   // After register: verification notice (account exists + session
   // live, email not yet verified) instead of silently landing home.
@@ -67,15 +73,15 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
     setError(null);
     const errors: typeof fieldErrors = {};
     if (mode === "register" && displayName.trim().length < 2) {
-      errors.displayName = t.nameTooShort;
+      errors.displayName = "nameTooShort";
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      errors.email = t.invalidEmail;
+      errors.email = "invalidEmail";
     }
     if (mode === "register" && password.length < 8) {
-      errors.password = t.passwordTooShort;
+      errors.password = "passwordTooShort";
     } else if (password.length === 0) {
-      errors.password = t.passwordRequired;
+      errors.password = "passwordRequired";
     }
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0) return;
@@ -105,16 +111,16 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
         // Backend messages are Indonesian-only; map the machine code
         // to the UI language so the alert never leaks the other
         // language (register validation audit finding).
-        const byCode: Record<string, string> = {
-          email_taken: t.authEmailTaken,
-          invalid_credentials: t.authInvalidCredentials,
-          invalid_body: t.authError,
-          invalid_role: t.authError,
-          rate_limited: t.authRateLimited,
+        const byCode: Record<string, typeof error> = {
+          email_taken: "authEmailTaken",
+          invalid_credentials: "authInvalidCredentials",
+          invalid_body: "authError",
+          invalid_role: "authError",
+          rate_limited: "authRateLimited",
         };
-        setError(byCode[err.code] ?? t.authError);
+        setError(byCode[err.code] ?? "authError");
       } else {
-        setError(t.authError);
+        setError("authError");
       }
     } finally {
       setSubmitting(false);
@@ -217,7 +223,7 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
             />
             {fieldErrors.displayName && (
               <p id="display-name-error" role="alert" className="mt-1.5 text-sm font-semibold text-red-700 dark:text-red-300">
-                {fieldErrors.displayName}
+                {t[fieldErrors.displayName]}
               </p>
             )}
           </div>
@@ -243,7 +249,7 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
           />
           {fieldErrors.email && (
             <p id="email-error" role="alert" className="mt-1.5 text-sm font-semibold text-red-700 dark:text-red-300">
-              {fieldErrors.email}
+              {t[fieldErrors.email]}
             </p>
           )}
         </div>
@@ -268,7 +274,7 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
           />
           {fieldErrors.password && (
             <p id="password-error" role="alert" className="mt-1.5 text-sm font-semibold text-red-700 dark:text-red-300">
-              {fieldErrors.password}
+              {t[fieldErrors.password]}
             </p>
           )}
         </div>
@@ -318,7 +324,7 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
         )}
         {error && (
           <p role="alert" className="rounded-2xl border border-red-200 dark:border-red-400/30 bg-red-50 dark:bg-red-500/10 px-4 py-3 text-sm font-semibold text-red-800 dark:text-red-200">
-            {error}
+            {t[error]}
           </p>
         )}
         <button

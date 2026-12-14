@@ -188,9 +188,7 @@ function PromoSlideView({ slide }: { slide: PromoSlide }) {
                     </span>
                   </span>
                   {row.href && (
-                    <span aria-hidden="true" className="shrink-0 font-bold text-ice-deep/50 transition group-hover:translate-x-0.5 group-hover:text-ice-deep dark:text-ice-bright/60 dark:group-hover:text-ice-bright">
-                      →
-                    </span>
+                    <span aria-hidden="true" className="shrink-0 font-bold text-ice-deep/50 transition group-hover:translate-x-0.5 group-hover:text-ice-deep dark:text-ice-bright/60 dark:group-hover:text-ice-bright">{" →"}</span>
                   )}
                 </>
               );

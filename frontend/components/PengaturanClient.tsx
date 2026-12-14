@@ -122,8 +122,8 @@ export function PengaturanClient() {
   const id = lang === "id";
   const { user, loading, updateUser } = useAuth();
   useEffect(() => {
-    document.title = id ? "Pengaturan Akun — Novelovia" : "Account Settings — Novelovia";
-  }, [id]);
+    document.title = `${t.tabSettings} — Novelovia`;
+  }, [t]);
 
   const [displayName, setDisplayName] = useState("");
   const [profileState, setProfileState] = useState<FormState>(IDLE);
@@ -310,7 +310,7 @@ export function PengaturanClient() {
 
   if (loading) {
     return (
-      <div role="status" aria-label={id ? "Memuat pengaturan" : "Loading settings"} className="py-10">
+      <div role="status" aria-label={t.settingsLoading} className="py-10">
         <p className="text-sm font-bold text-ink/60 dark:text-white/60">
           {id ? "Memuat pengaturan…" : "Loading settings…"}
         </p>
@@ -407,7 +407,7 @@ export function PengaturanClient() {
       )}
 
       <Section
-        title={id ? "Profil" : "Profile"}
+        title={t.settingsProfile}
         hint={
           id
             ? "Nama ini tampil di novel, komentar, dan kontrakmu."
@@ -502,7 +502,7 @@ export function PengaturanClient() {
       </Section>
 
       <Section
-        title={id ? "Kata Sandi" : "Password"}
+        title={t.settingsPassword}
         hint={
           id
             ? "Minimal 8 karakter. Jangan pakai kata sandi yang sama dengan layanan lain."

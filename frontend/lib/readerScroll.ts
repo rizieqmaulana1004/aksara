@@ -59,21 +59,62 @@ export function segmentScrollPercent(
 }
 
 /**
+ * The reading point: a chapter becomes "the one being read" once
+ * its top crosses this line, ~35% down the viewport. The old line
+ * (≤160px, just under the header) switched so late that a reader
+ * well into the next chapter — title long past, body filling the
+ * screen — still wore the previous chapter in the URL/tab, which
+ * read as "URL tidak ikut bab" in re-audit. 35% is where the eye
+ * actually is; clamped so short landscape viewports keep a sane
+ * line and tall monitors do not switch chapters absurdly early.
+ */
+export function readingLinePx(viewportHeight: number): number {
+  if (!Number.isFinite(viewportHeight) || viewportHeight <= 0) return 160;
+  return Math.min(340, Math.max(140, viewportHeight * 0.35));
+}
+
+/**
  * Index of the chapter currently being read: the last segment whose
- * top has passed the reading line just under the reader header, so the
- * URL/title only switch once the new chapter actually reaches the top
- * (not while the previous chapter still fills most of the screen).
+ * top has passed the reading point. Missing segments report
+ * +Infinity (not yet rendered) and never count as current; NaN
+ * tops are ignored the same way.
  */
 export function currentSegmentIndex(
   segmentTops: readonly number[],
   viewportHeight: number,
 ): number {
-  const line = Math.min(160, viewportHeight / 4);
+  const line = readingLinePx(viewportHeight);
   let current = 0;
   for (let i = 0; i < segmentTops.length; i++) {
-    if (segmentTops[i] <= line) current = i;
+    if (Number.isFinite(segmentTops[i]) && segmentTops[i] <= line) {
+      current = i;
+    }
   }
   return current;
+}
+
+/**
+ * Shareable reading position in the URL hash: `#pos=42` = 42%
+ * through the chapter in the path. Refresh restores from
+ * sessionStorage; a SHARED link carries the position in the hash
+ * so it opens at the same chapter + spot. Comment deep links
+ * (`#comment-<id>`) are a different hash and always win.
+ */
+export function readerHashForPercent(percent: number): string {
+  const clamped = Math.min(100, Math.max(0, Math.round(percent)));
+  return `#pos=${clamped}`;
+}
+
+export function parseReaderHashPercent(hash: string): number | null {
+  const match = /^#pos=(\d{1,3})$/.exec(hash.trim());
+  if (!match) return null;
+  const value = Number.parseInt(match[1], 10);
+  return value >= 0 && value <= 100 ? value : null;
+}
+
+/** True for hashes the position tracker must never overwrite. */
+export function isReservedReaderHash(hash: string): boolean {
+  return hash.startsWith("#comment-");
 }
 
 /** Numbers of segments to collapse so at most `max` stay rendered. */

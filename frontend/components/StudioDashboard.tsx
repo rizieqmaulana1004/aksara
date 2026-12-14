@@ -212,6 +212,7 @@ export function StudioDashboard({
             <div className="flex flex-wrap items-center gap-4">
               <NovelCover
                 title={continueWriting.novelTitle}
+                author={authorName}
                 coverUrl={continueWriting.coverUrl ?? null}
                 coverTone=""
                 bare
@@ -418,9 +419,7 @@ export function StudioDashboard({
                   {pendingAction === action.id ? (
                     <span aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-ice-deep border-t-transparent dark:border-ice-bright dark:border-t-transparent" />
                   ) : (
-                    <span aria-hidden="true" className="shrink-0 font-bold text-ice-deep dark:text-ice-bright">
-                      →
-                    </span>
+                    <span aria-hidden="true" className="shrink-0 font-bold text-ice-deep dark:text-ice-bright">{" →"}</span>
                   )}
                 </button>
               ))}

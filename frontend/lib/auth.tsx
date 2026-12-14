@@ -30,6 +30,7 @@ import {
   type User,
 } from "./api";
 import type { Language } from "./mock";
+import { readCachedBalance, writeCachedBalance } from "./balanceCache";
 
 interface AuthContextValue {
   user: User | null;
@@ -74,11 +75,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     currentUserIdRef.current = next?.id ?? null;
     if (prevId !== (next?.id ?? null)) {
       // Balance/check-in belong to the old account until re-fetched.
-      setBalanceState(null);
+      // Show THIS account's last-known balance meanwhile (never the
+      // old account's, never a "–" dash); null = skeleton, only
+      // when this browser has never seen the account's balance.
+      setBalanceState(next ? readCachedBalance(next.id) : null);
       setCheckedInToday(false);
       balanceQueued.current = false;
     }
     setUser(next);
+    // Non-sensitive session-presence cookie for middleware: tokens
+    // live in localStorage, so without this the real-404 slug check
+    // cannot tell a signed-in author/staff member (allowed to read
+    // a private chapter in the reader) from an anonymous visitor.
+    // Carries no identity; cleared on logout.
+    try {
+      document.cookie = next
+        ? "novelovia_has_session=1; path=/; max-age=2592000; SameSite=Lax"
+        : "novelovia_has_session=; path=/; max-age=0; SameSite=Lax";
+    } catch {
+      // Cookie blocked: middleware falls back to checking everyone.
+    }
   }, []);
 
   // Single source of truth for the header balance. A refresh asked for
@@ -97,6 +113,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const coins = await getCoins();
         if (forUserId && currentUserIdRef.current === forUserId) {
           setBalanceState(coins.balance);
+          writeCachedBalance(forUserId, coins.balance);
         }
       } catch {
         // Best-effort: keep previous value on failure.
@@ -253,6 +270,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     if (currentUserIdRef.current === forUserId) {
       setBalanceState(result.balance);
+      if (forUserId) writeCachedBalance(forUserId, result.balance);
       // granted 0 = already checked in today; either way it is done.
       setCheckedInToday(true);
       // Reconcile with the server ledger (single source).
@@ -261,7 +279,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return result;
   }, [refreshBalance]);
 
-  const setBalance = useCallback((next: number) => setBalanceState(next), []);
+  const setBalance = useCallback((next: number) => {
+    setBalanceState(next);
+    const userId = currentUserIdRef.current;
+    if (userId) writeCachedBalance(userId, next);
+  }, []);
 
   const updateUser = useCallback(
     (next: User) => {

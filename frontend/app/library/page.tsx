@@ -1,4 +1,6 @@
-export const metadata = { title: "Perpustakaan — Novelovia" };
+import { pageTitle } from "@/lib/pageTitle";
+
+export const generateMetadata = () => pageTitle("libraryTitle");
 
 import { LibraryClient } from "@/components/LibraryClient";
 

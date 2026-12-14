@@ -203,3 +203,163 @@ func TestDevSynopsisCleanup000026(t *testing.T) {
 		}
 	}
 }
+
+// Migration 000027: the shapes 000026 missed — "Di Rani tidak
+// pernah…" opening + duplicated sentence ("Harapan dan Luka"),
+// lowercase sentence starts from the object-initial template, a
+// broken original-seed (non-dev) synopsis — repaired; a real novel
+// and a fresh dev synopsis untouched; idempotent.
+func TestSeedSynopsisRepair000027(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+
+	mkUser := func(name, email string, dev bool) string {
+		var id string
+		if err := pool.QueryRow(ctx,
+			`INSERT INTO users (display_name, email, role, is_dev_seed)
+			 VALUES ($1, $2, 'author', $3) RETURNING id::text`,
+			name, email, dev).Scan(&id); err != nil {
+			t.Fatalf("insert user %s: %v", email, err)
+		}
+		return id
+	}
+	devAuthor := mkUser("Dev Author", "dev.author98@dev.novelovia.local", true)
+	realAuthor := mkUser("Real Author", "real27@example.com", false)
+
+	harapan := "Di Rani tidak pernah menyangka kepulangannya ke Bogor akan membuka luka lama. " +
+		"Sebuah kisah tentang harapan yang tumbuh di antara luka. " +
+		"Sebuah kisah tentang harapan yang tumbuh di antara luka."
+	lowercase := "Laras sudah bersumpah urusannya dengan Yogyakarta selesai. " +
+		"tiket kereta ternyata berpendapat lain. Pulang adalah tempat yang paling sulit ditinggalkan."
+	dupSentence := "Rani pulang ke Bogor membawa foto lama. " +
+		"Setiap bab membuka lapisan baru. Setiap bab membuka lapisan baru. " +
+		"Sebuah kisah tentang berani memulai lagi."
+	fresh := "Ketika Nara kembali ke Bandung, kabar soal foto lama beredar lagi. " +
+		"Sebuah kisah tentang pulang dan berani memulai lagi."
+	rows := []struct {
+		slug, title, synopsis, author string
+		dev                           bool
+	}{
+		{"dev-harapan-dan-luka", "Harapan dan Luka", harapan, devAuthor, true},
+		{"dev-lowercase", "Penjaga Rindu", lowercase, devAuthor, true},
+		{"dev-dup-sentence", "Pulang", dupSentence, devAuthor, true},
+		{"dev-fresh27", "Segar", fresh, devAuthor, true},
+		// Dev slug + dev author but marker missed (pre-000021 row).
+		{"dev-unmarked", "Tanpa Penanda", harapan, devAuthor, false},
+		// Real novel with the exact broken text: never touched.
+		{"dev-real27", "Novel Asli", harapan, realAuthor, false},
+	}
+	for _, r := range rows {
+		if _, err := pool.Exec(ctx,
+			`INSERT INTO novels (slug, title, author_id, genre, language,
+			                     synopsis, status, is_dev_seed, is_public)
+			 VALUES ($1, $2, $3, 'drama', 'id', $4, 'ongoing', $5, true)`,
+			r.slug, r.title, r.author, r.synopsis, r.dev); err != nil {
+			t.Fatalf("insert %s: %v", r.slug, err)
+		}
+	}
+	// Break an original seed novel (non-dev) the same way; 000027
+	// must restore its canonical 000002 synopsis.
+	if _, err := pool.Exec(ctx,
+		`UPDATE novels SET synopsis = $1 WHERE slug = 'menara-kertas'`,
+		"Di Hendra tidak pernah menyangka menara itu menyimpan kebohongan. "+
+			"Di Hendra tidak pernah menyangka menara itu menyimpan kebohongan."); err != nil {
+		t.Fatalf("break original seed: %v", err)
+	}
+
+	upSQL, err := migrations.Files.ReadFile("000027_seed_synopsis_repair.up.sql")
+	if err != nil {
+		t.Fatalf("read 000027: %v", err)
+	}
+	snapshot := func() map[string]string {
+		out := map[string]string{}
+		rs, err := pool.Query(ctx, `SELECT slug, synopsis FROM novels`)
+		if err != nil {
+			t.Fatalf("snapshot: %v", err)
+		}
+		defer rs.Close()
+		for rs.Next() {
+			var slug, synopsis string
+			if err := rs.Scan(&slug, &synopsis); err != nil {
+				t.Fatalf("snapshot scan: %v", err)
+			}
+			out[slug] = synopsis
+		}
+		return out
+	}
+	if _, err := pool.Exec(ctx, string(upSQL)); err != nil {
+		t.Fatalf("apply 000027: %v", err)
+	}
+	got := snapshot()
+
+	// Harapan dan Luka: rewritten, title mentioned, no broken
+	// opening, no duplicated sentence.
+	h := got["dev-harapan-dan-luka"]
+	if strings.HasPrefix(h, "Di Rani") || !strings.Contains(h, "Harapan dan Luka") {
+		t.Errorf("dev-harapan-dan-luka not repaired: %q", h)
+	}
+	// Unmarked dev row (dev slug + dev author) repaired too, and
+	// not identical to the marked one's rewrite.
+	if strings.HasPrefix(got["dev-unmarked"], "Di Rani") ||
+		got["dev-unmarked"] == h {
+		t.Errorf("dev-unmarked not repaired distinctly: %q", got["dev-unmarked"])
+	}
+	// Lowercase sentence start capitalized, prose otherwise kept.
+	if !strings.Contains(got["dev-lowercase"], "selesai. Tiket kereta ternyata") {
+		t.Errorf("dev-lowercase not capitalized: %q", got["dev-lowercase"])
+	}
+	// Duplicated sentence removed once, rest preserved.
+	if strings.Count(got["dev-dup-sentence"], "Setiap bab membuka lapisan baru") != 1 ||
+		!strings.HasPrefix(got["dev-dup-sentence"], "Rani pulang ke Bogor") {
+		t.Errorf("dev-dup-sentence not deduped: %q", got["dev-dup-sentence"])
+	}
+	// Fresh dev synopsis and the real novel untouched byte-for-byte.
+	if got["dev-fresh27"] != fresh {
+		t.Errorf("fresh dev synopsis rewritten: %q", got["dev-fresh27"])
+	}
+	if got["dev-real27"] != harapan {
+		t.Errorf("real novel synopsis rewritten: %q", got["dev-real27"])
+	}
+	// Original seed restored to canonical text; the other six
+	// original synopses are clean (no broken shapes anywhere in
+	// the original seed).
+	wantMenara := "Setiap lantai menara itu menyimpan satu kebohongan, dan penjaga arsipnya baru saja menghilang tanpa jejak."
+	if got["menara-kertas"] != wantMenara {
+		t.Errorf("menara-kertas = %q, want canonical %q", got["menara-kertas"], wantMenara)
+	}
+	for _, slug := range []string{
+		"senja-di-pelabuhan-sunda", "surat-untuk-nirmala", "arsitek-hujan",
+		"gema-lembah-anai", "peron-terakhir-pukul-enam", "tinta-di-tengah-malam",
+	} {
+		s := got[slug]
+		if len(strings.TrimSpace(s)) < 20 || strings.Contains(s, "%!") ||
+			strings.HasPrefix(s, "Di ") && strings.Contains(s, "tidak pernah") {
+			t.Errorf("original seed %s synopsis broken: %q", slug, s)
+		}
+	}
+	// No scoped synopsis keeps a duplicated sentence.
+	for slug, s := range got {
+		if slug == "dev-real27" {
+			continue
+		}
+		seen := map[string]bool{}
+		for _, sentence := range strings.Split(s, ". ") {
+			sentence = strings.TrimSpace(strings.TrimSuffix(sentence, "."))
+			if sentence != "" && seen[sentence] {
+				t.Errorf("%s still has duplicated sentence %q in %q", slug, sentence, s)
+			}
+			seen[sentence] = true
+		}
+	}
+
+	// Idempotent: second run changes nothing at all.
+	if _, err := pool.Exec(ctx, string(upSQL)); err != nil {
+		t.Fatalf("re-apply 000027: %v", err)
+	}
+	again := snapshot()
+	for slug, s := range got {
+		if again[slug] != s {
+			t.Errorf("000027 not idempotent for %s:\n first: %q\nsecond: %q", slug, s, again[slug])
+		}
+	}
+}

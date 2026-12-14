@@ -40,6 +40,7 @@ import {
   formatChapterTitle,
   stripMarkup,
 } from "@/lib/formatChapter";
+import { checkInToast } from "@/lib/checkInToast";
 import { useI18n } from "@/lib/i18n";
 import { useLibrary } from "@/lib/library";
 import { MascotStill } from "@/components/MascotAnimation";
@@ -53,9 +54,12 @@ import {
 import {
   currentSegmentIndex,
   isPaywalledChapter,
+  isReservedReaderHash,
   mayRenderChapterContent,
   nextChapterNumber,
+  parseReaderHashPercent,
   parseReaderPosition,
+  readerHashForPercent,
   scrollTopForPercent,
   segmentScrollPercent,
   segmentsToCollapse,
@@ -854,8 +858,16 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     } catch {
       stored = null;
     }
-    if (!stored || stored.number !== number || stored.percent <= 2) return;
-    const percent = stored.percent;
+    // Shared link position (#pos=42) wins over this tab's stored
+    // position: the sender's spot is the point of the link.
+    const hashPercent = parseReaderHashPercent(window.location.hash);
+    const percent =
+      hashPercent !== null
+        ? hashPercent
+        : stored && stored.number === number
+          ? stored.percent
+          : 0;
+    if (percent <= 2) return;
     const apply = () => {
       const el = segmentRefs.current.get(number);
       if (!el) return;
@@ -885,88 +897,176 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
 
   // Scroll tracking: current chapter, URL, library progress, heartbeat
   // scroll depth, and completion checks — all per segment.
+  //
+  // Robustness (re-audit: "URL/tab tidak ikut bab aktif"):
+  // - Active chapter = last segment whose top crossed the reading
+  //   point (~35% viewport, lib/readerScroll), not a ≤160px line
+  //   the reader passes long after entering the chapter.
+  // - rAF THROTTLE, not cancel-and-requeue: cancelling the pending
+  //   frame on every scroll event starved the tracker during
+  //   continuous/momentum scrolling (events arrive faster than
+  //   frames), so the pass that would switch chapters kept being
+  //   postponed.
+  // - URL + tab title are reconciled on EVERY pass, not only when
+  //   the chapter changes: if a replaceState was overwritten (Next
+  //   router sync, a concurrent navigation) the old code had
+  //   already marked the chapter current and never retried.
+  // - IntersectionObserver on the segments is a second trigger, so
+  //   a missed scroll event (inner scroll container, programmatic
+  //   jump, append while stationary) still re-evaluates.
+  // - Position rides in the hash (#pos=42, throttled) so refresh
+  //   AND shared links reopen at the same chapter + spot; comment
+  //   deep-link hashes are never overwritten.
+  const scheduleTrackerRef = useRef<(() => void) | null>(null);
   useEffect(() => {
     if (initial.kind !== "ready") return;
     let raf = 0;
-    const onScroll = (fromUser = false) => {
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => {
-        const rendered = segmentsRef.current;
-        if (rendered.length === 0) return;
-        const tops: number[] = [];
-        const rects = new Map<number, DOMRect>();
-        for (const s of rendered) {
-          const el = segmentRefs.current.get(s.number);
-          const rect = el?.getBoundingClientRect();
-          tops.push(rect?.top ?? Number.POSITIVE_INFINITY);
-          if (rect) rects.set(s.number, rect);
-        }
-        const idx = currentSegmentIndex(tops, window.innerHeight);
-        const current = rendered[idx];
-        const rect = rects.get(current.number);
-        const pct = rect
-          ? segmentScrollPercent(rect.top, rect.height, window.innerHeight)
-          : 0;
-        setScrollPercent(Math.round(pct));
-        // Only real user scrolling updates the saved position: the
-        // tracker's initial programmatic pass (percent 0 at chapter
-        // top) must not overwrite the position a refresh restores.
-        lastPositionRef.current = { number: current.number, percent: pct };
-        if (fromUser) savePosition(current.number, pct);
-        if (!current.mock && userId) {
-          const session = sessionFor(current.number, current.content.chapter.id);
-          if (pct > session.maxScroll) session.maxScroll = pct;
-        }
-
-        if (current.number !== currentRef.current) {
-          const previous = currentRef.current;
-          currentRef.current = current.number;
-          setCurrentNumber(current.number);
-          // URL follows the ACTIVE chapter (refresh/share land on
-          // it), preserving any comment deep-link query/hash.
-          window.history.replaceState(
-            null,
-            "",
-            `/novel/${slug}/chapter/${current.number}${window.location.search}${window.location.hash}`,
-          );
-          savePosition(current.number, pct, true);
-          noteProgress(slug, current.number, Math.round(pct));
-          progressMarkRef.current = { number: current.number, mark: Math.floor(pct / 25) };
-          void tryComplete(previous);
-          void sendBeat(current.number);
-        } else {
-          const mark = Math.floor(pct / 25);
-          if (mark > progressMarkRef.current.mark) {
-            progressMarkRef.current = { number: current.number, mark };
-            noteProgress(slug, current.number, Math.round(pct));
-          }
-        }
-      });
+    let userScrolled = false;
+    let lastHashAt = 0;
+    let lastHashPercent = -1;
+    const syncUrlAndTitle = (current: Segment, pct: number, forceHash: boolean) => {
+      const expectedPath = `/novel/${slug}/chapter/${current.number}`;
+      const reserved = isReservedReaderHash(window.location.hash);
+      const now = Date.now();
+      const rounded = Math.round(pct);
+      const hashDue =
+        !reserved &&
+        (forceHash ||
+          (now - lastHashAt >= 1_000 && Math.abs(rounded - lastHashPercent) >= 2));
+      const hash = reserved
+        ? window.location.hash
+        : hashDue
+          ? readerHashForPercent(pct)
+          : window.location.hash;
+      if (hashDue) {
+        lastHashAt = now;
+        lastHashPercent = rounded;
+      }
+      if (
+        window.location.pathname !== expectedPath ||
+        window.location.hash !== hash
+      ) {
+        window.history.replaceState(
+          null,
+          "",
+          `${expectedPath}${window.location.search}${hash}`,
+        );
+      }
+      const label =
+        current.content.chapter.chapterLabel ??
+        (lang === "id" ? "Bab" : "Chapter");
+      const title = `${current.content.novel.title} — ${label} ${current.number} — Novelovia`;
+      if (document.title !== title) document.title = title;
     };
-    onScroll();
-    const onUserScroll = () => onScroll(true);
-    const onResize = () => onScroll();
+    const runPass = () => {
+      raf = 0;
+      const fromUser = userScrolled;
+      userScrolled = false;
+      const rendered = segmentsRef.current;
+      if (rendered.length === 0) return;
+      const tops: number[] = [];
+      const rects = new Map<number, DOMRect>();
+      for (const s of rendered) {
+        const el = segmentRefs.current.get(s.number);
+        const rect = el?.getBoundingClientRect();
+        tops.push(rect?.top ?? Number.POSITIVE_INFINITY);
+        if (rect) rects.set(s.number, rect);
+      }
+      const idx = currentSegmentIndex(tops, window.innerHeight);
+      const current = rendered[idx];
+      const rect = rects.get(current.number);
+      const pct = rect
+        ? segmentScrollPercent(rect.top, rect.height, window.innerHeight)
+        : 0;
+      setScrollPercent(Math.round(pct));
+      // Only real user scrolling updates the saved position: the
+      // tracker's initial programmatic pass (percent 0 at chapter
+      // top) must not overwrite the position a refresh restores.
+      lastPositionRef.current = { number: current.number, percent: pct };
+      if (fromUser) savePosition(current.number, pct);
+      if (!current.mock && userId) {
+        const session = sessionFor(current.number, current.content.chapter.id);
+        if (pct > session.maxScroll) session.maxScroll = pct;
+      }
+      const changed = current.number !== currentRef.current;
+      syncUrlAndTitle(current, pct, changed);
+      if (changed) {
+        const previous = currentRef.current;
+        currentRef.current = current.number;
+        setCurrentNumber(current.number);
+        savePosition(current.number, pct, true);
+        noteProgress(slug, current.number, Math.round(pct));
+        progressMarkRef.current = { number: current.number, mark: Math.floor(pct / 25) };
+        void tryComplete(previous);
+        void sendBeat(current.number);
+      } else {
+        const mark = Math.floor(pct / 25);
+        if (mark > progressMarkRef.current.mark) {
+          progressMarkRef.current = { number: current.number, mark };
+          noteProgress(slug, current.number, Math.round(pct));
+        }
+      }
+    };
+    const schedule = (fromUser = false) => {
+      if (fromUser) userScrolled = true;
+      if (raf) return; // throttle: one pending pass is enough
+      raf = requestAnimationFrame(runPass);
+    };
+    scheduleTrackerRef.current = () => schedule(false);
+    schedule();
+    const onUserScroll = () => schedule(true);
+    const onResize = () => schedule(false);
     // Flush the exact position before a refresh/navigation hides
-    // the page (the 500ms throttle could otherwise lose it).
+    // the page (the 500ms throttle could otherwise lose it), and
+    // stamp it into the hash so a copied URL shares the spot.
     const onPageHide = () => {
       const last = lastPositionRef.current;
-      if (last) savePosition(last.number, last.percent, true);
+      if (!last) return;
+      savePosition(last.number, last.percent, true);
+      const seg = segmentsRef.current.find((x) => x.number === last.number);
+      if (seg) syncUrlAndTitle(seg, last.percent, true);
     };
     window.addEventListener("scroll", onUserScroll, { passive: true });
+    // Capture phase also sees scrolls from any inner container.
+    document.addEventListener("scroll", onUserScroll, {
+      passive: true,
+      capture: true,
+    });
     window.addEventListener("resize", onResize);
     window.addEventListener("pagehide", onPageHide);
     const heartbeatTimer = window.setInterval(() => void sendBeat(currentRef.current), HEARTBEAT_INTERVAL_MS);
     const completeTimer = window.setInterval(() => void tryComplete(currentRef.current), 5_000);
     void sendBeat(currentRef.current);
     return () => {
-      cancelAnimationFrame(raf);
+      if (raf) cancelAnimationFrame(raf);
+      scheduleTrackerRef.current = null;
       window.removeEventListener("scroll", onUserScroll);
+      document.removeEventListener("scroll", onUserScroll, { capture: true });
       window.removeEventListener("resize", onResize);
       window.removeEventListener("pagehide", onPageHide);
       window.clearInterval(heartbeatTimer);
       window.clearInterval(completeTimer);
     };
-  }, [initial.kind, slug, noteProgress, savePosition, sendBeat, sessionFor, tryComplete, userId]);
+  }, [initial.kind, slug, lang, noteProgress, savePosition, sendBeat, sessionFor, tryComplete, userId]);
+
+  // A newly appended/collapsed segment (or a font-size change that
+  // reflows every segment) re-evaluates the active chapter even
+  // without a scroll event; the observer catches crossings the
+  // scroll listener might miss.
+  useEffect(() => {
+    if (initial.kind !== "ready") return;
+    scheduleTrackerRef.current?.();
+    if (typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      () => scheduleTrackerRef.current?.(),
+      { rootMargin: "-35% 0px -60% 0px" },
+    );
+    for (const seg of segments) {
+      const el = segmentRefs.current.get(seg.number);
+      if (el) observer.observe(el);
+    }
+    return () => observer.disconnect();
+  }, [initial.kind, segments, fontScale]);
 
   // Paragraph comment popover: Esc + glued to its paragraph.
   useEffect(() => {
@@ -1222,8 +1322,14 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     try {
       const result = await checkIn();
       if (identityRef.current !== forIdentity) return;
+      // Same formatter as the header toast: a non-numeric granted
+      // value can never render as "+true coins" here either.
       setActionMsg(
-        result.granted > 0 ? `${t.checkInDone}: +${result.granted} ${t.coins}` : t.checkInAlready,
+        checkInToast(result.granted, {
+          done: t.checkInDone,
+          already: t.checkInAlready,
+          coins: t.coins,
+        }),
       );
     } catch {
       if (identityRef.current === forIdentity) setActionMsg(t.readerError);
@@ -1268,7 +1374,13 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
           </strong>
         </p>
         <p className="relative mt-1 font-semibold text-ink/80 dark:text-white/80">
-          {t.yourBalance}: {balance ?? "–"} {t.coins}
+          {t.yourBalance}:{" "}
+          {balance === null ? (
+            <span aria-hidden="true" className="aks-skeleton inline-block h-4 w-10 align-middle" />
+          ) : (
+            balance
+          )}{" "}
+          {t.coins}
         </p>
         {insufficientBalance && balance !== null && (
           <p role="status" className="relative mt-2 text-sm font-bold text-red-700 dark:text-red-300">
@@ -1654,8 +1766,9 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                   className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-ice-soft px-5 text-sm font-extrabold text-ice-deep transition hover:bg-ice/25 dark:bg-ice/15 dark:text-ice-bright dark:hover:bg-ice/25"
                 >
                   <CommentIcon className="h-5 w-5" />
-                  {t.commentsTitle}
-                  {segment.comments !== null && <span>({segment.comments.length})</span>}
+                  {segment.comments !== null
+                    ? `${t.commentsTitle} (${segment.comments.length})`
+                    : t.commentsTitle}
                 </button>
               )}
             </div>

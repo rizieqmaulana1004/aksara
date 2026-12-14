@@ -1011,7 +1011,7 @@ export function StudioIllustratorClient() {
                           className="inline-flex min-h-[44px] max-w-full items-center gap-2 rounded-full bg-ice-soft px-4 text-sm font-extrabold text-ice-deep transition hover:bg-ice/25 dark:bg-ice/15 dark:text-ice-bright"
                         >
                           <span className="min-w-0 break-words">{novel.title}</span>
-                          <span aria-hidden="true">·</span>
+                          <span aria-hidden="true">{" · "}</span>
                           <span>{lang === "id" ? "Pesan Cover" : "Order Cover"}</span>
                         </PendingLink>
                       </li>

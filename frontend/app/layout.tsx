@@ -1,9 +1,11 @@
 import type { Metadata, Viewport } from "next";
 import { Newsreader, Plus_Jakarta_Sans } from "next/font/google";
+import { cookies } from "next/headers";
 import type { ReactNode } from "react";
 import { AppShell } from "@/components/AppShell";
 import { QuickViewProvider } from "@/components/NovelQuickView";
 import { AuthProvider } from "@/lib/auth";
+import { dictionaries, type UiLanguage } from "@/lib/dictionaries";
 import { I18nProvider } from "@/lib/i18n";
 import { LibraryProvider } from "@/lib/library";
 import "./globals.css";
@@ -27,21 +29,30 @@ const reader = Newsreader({
   display: "swap",
 });
 
-export const metadata: Metadata = {
-  title: "Novelovia — Novel Berseri untuk Pembaca Global",
-  description:
-    "Novelovia adalah ekosistem penerbitan novel berseri internasional untuk pembaca dan penulis dalam berbagai bahasa.",
-  // Icons come from file conventions: app/icon.svg (favicon),
-  // app/apple-icon.tsx (Apple touch), app/opengraph-image.tsx (OG).
-  openGraph: {
-    title: "Novelovia — Novel Berseri untuk Pembaca Global",
-    description:
-      "Ekosistem penerbitan novel berseri internasional untuk pembaca dan penulis dalam berbagai bahasa.",
-    siteName: "Novelovia",
-    type: "website",
-  },
-  twitter: { card: "summary_large_image" },
-};
+// The saved UI language lives in a cookie (set by I18nProvider), so
+// the server render — tab title, <html lang>, first paint — already
+// matches it instead of flipping ID -> EN after mount.
+async function savedLanguage(): Promise<UiLanguage> {
+  const value = (await cookies()).get("novelovia_ui_language")?.value;
+  return value === "en" ? "en" : "id";
+}
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = dictionaries[await savedLanguage()];
+  return {
+    title: t.homeTabTitle,
+    description: t.homeTabDescription,
+    // Icons come from file conventions: app/icon.svg (favicon),
+    // app/apple-icon.tsx (Apple touch), app/opengraph-image.tsx (OG).
+    openGraph: {
+      title: t.homeTabTitle,
+      description: t.homeTabDescription,
+      siteName: "Novelovia",
+      type: "website",
+    },
+    twitter: { card: "summary_large_image" },
+  };
+}
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -54,12 +65,17 @@ export const viewport: Viewport = {
 
 // Runs before first paint: apply the saved theme (or the OS preference)
 // so there is no flash of the wrong mode. Keep in sync with ThemeToggle.
-const themeInitScript = `(function(){try{var t=localStorage.getItem("novelovia-theme")||localStorage.getItem("aksara-theme");if(t==="dark"||(!t&&window.matchMedia("(prefers-color-scheme: dark)").matches)){document.documentElement.classList.add("dark");}}catch(e){}})();`;
+const themeInitScript = `(function(){try{var t=localStorage.getItem("novelovia-theme")||localStorage.getItem("aksara-theme");if(t==="dark"||(!t&&window.matchMedia("(prefers-color-scheme: dark)").matches)){document.documentElement.classList.add("dark");}var l=localStorage.getItem("novelovia_ui_language")||localStorage.getItem("aksara_ui_language");if(l==="en"||l==="id"){document.documentElement.lang=l;document.cookie="novelovia_ui_language="+l+"; path=/; max-age=31536000; SameSite=Lax";}}catch(e){}})();`;
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({
+  children,
+}: {
+  children: ReactNode;
+}) {
+  const lang = await savedLanguage();
   return (
     <html
-      lang="id"
+      lang={lang}
       suppressHydrationWarning
       className={`${body.variable} ${reader.variable}`}
     >
@@ -71,7 +87,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         </noscript>
       </head>
       <body>
-        <I18nProvider>
+        <I18nProvider initialLang={lang}>
           <AuthProvider>
             <LibraryProvider>
               <QuickViewProvider>

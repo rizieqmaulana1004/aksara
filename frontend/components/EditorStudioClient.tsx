@@ -803,7 +803,7 @@ export function EditorStudioClient({
                         Escrow: {formatCount(b.terms.escrow.held, lang)} {L("ditahan", "held")} / {formatCount(b.terms.escrow.total, lang)} {t.coins}
                         {" · "}{L("sejak", "since")} {formatDate(b.terms.startedAt, lang)}
                         {b.terms.endedAt ? ` – ${formatDate(b.terms.endedAt, lang)}` : ""}
-                        {" · "}review {progress.percent}%
+                        {" · "}{t.editorReviewLabel} {progress.percent}%
                       </span>
                     </button>
                   );
@@ -871,7 +871,7 @@ export function EditorStudioClient({
                           <span className="block text-xs font-semibold text-ink/55 dark:text-white/55">
                             {c.isPublished ? L("Terbit", "Published") : L("Draf", "Draft")}
                             {c.isLocked ? ` · ${L("terkunci", "locked")}` : ""} · {formatCount(c.wordCount, lang)} {L("kata", "words")}
-                            {c.pendingSuggestions > 0 ? ` · ${c.pendingSuggestions} pending` : ""}
+                            {c.pendingSuggestions > 0 ? ` · ${c.pendingSuggestions} ${t.editorPendingLabel}` : ""}
                             {state === "overdue" && dueInDays !== null
                               ? ` · ${L(`lewat ${Math.abs(dueInDays)} hari`, `${Math.abs(dueInDays)}d overdue`)}`
                               : state === "due-soon" && dueInDays !== null

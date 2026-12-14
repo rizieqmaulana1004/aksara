@@ -366,6 +366,7 @@ export function FilterBar({
             <path d="M4 6h16M7 12h10M10 18h4" />
           </svg>
           {t.filter}
+          {count > 0 && " "}
           {count > 0 && (
             <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-navy-deeper px-1 text-[11px] font-extrabold text-ice-bright">
               {count}

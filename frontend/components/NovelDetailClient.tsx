@@ -124,7 +124,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
           <div className="min-w-0 flex-1">
             <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-ice-deep dark:text-ice-bright">
               {genreLabel(t, novel.genre)}
-              <span aria-hidden="true" className="mx-2 text-ink/30 dark:text-white/30">·</span>
+              <span aria-hidden="true" className="mx-2 text-ink/30 dark:text-white/30">{" · "}</span>
               <span className="font-semibold normal-case tracking-normal text-ink/60 dark:text-white/60">
                 {novel.language === "id" && novel.country === "ID"
                   ? countryName(novel.country, lang)
@@ -220,7 +220,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                     novel.latestChapterTitle,
                   )}
                 </span>
-                <span aria-hidden="true" className="text-ice-deep/50 dark:text-ice-bright/60">·</span>
+                <span aria-hidden="true" className="text-ice-deep/50 dark:text-ice-bright/60">{" · "}</span>
                 <span className="text-sm font-semibold text-ink/60 dark:text-white/60">
                   {relativeTime(novel.latestChapterPublishedAt ?? novel.updatedAt, lang)}
                 </span>
@@ -326,7 +326,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                     {tags.map((tag, i) => (
                       <span key={tag.slug} className="inline-flex items-baseline">
                         {i > 0 && (
-                          <span aria-hidden="true" className="mx-1.5 text-ink/30 dark:text-white/30">·</span>
+                          <span aria-hidden="true" className="mx-1.5 text-ink/30 dark:text-white/30">{" · "}</span>
                         )}
                         <Link
                           href={`/?tags=${tag.slug}`}
@@ -403,7 +403,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                           </span>
                         )}
                         {chapter.wordCount > 0 && chapter.publishedAt && (
-                          <span aria-hidden="true" className="text-ice">·</span>
+                          <span aria-hidden="true" className="text-ice">{" · "}</span>
                         )}
                         {chapter.publishedAt && (
                           <span>{relativeTime(chapter.publishedAt, lang)}</span>
@@ -413,8 +413,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                   </span>
                   {chapter.isLocked ? (
                     <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-extrabold text-ice-deep dark:text-ice-bright">
-                      <LockIcon /> {t.locked} · {`${chapter.unlockCostCoins} `}
-                      {t.coins}
+                      <LockIcon /> {`${t.locked} · ${chapter.unlockCostCoins} ${t.coins}`}
                     </span>
                   ) : (
                     <span className="shrink-0 text-xs font-extrabold uppercase tracking-wide text-ink/45 dark:text-white/45">
@@ -425,7 +424,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                     aria-hidden="true"
                     className="shrink-0 font-bold text-navy/30 dark:text-white/30 transition group-hover:translate-x-0.5 group-hover:text-ice"
                   >
-                    →
+                    {" →"}
                   </span>
                 </Link>
               </li>

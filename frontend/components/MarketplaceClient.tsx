@@ -41,7 +41,7 @@ function JobCard({ job }: { job: Job }) {
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
         <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-ice-deep dark:text-ice-bright">
           {typeLabel(t, job.type)}
-          <span aria-hidden="true" className="mx-1.5 text-ink/30 dark:text-white/30">·</span>
+          <span aria-hidden="true" className="mx-1.5 text-ink/30 dark:text-white/30">{" · "}</span>
           <span className="font-semibold normal-case tracking-normal text-ink/60 dark:text-white/60">
             {schemeLabel(t, job.scheme)}
           </span>

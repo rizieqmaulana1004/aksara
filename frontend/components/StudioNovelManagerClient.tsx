@@ -5,7 +5,7 @@
 // delete with confirm). Owner-only page; the API enforces ownership.
 
 import Link from "next/link";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, fetchTags } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { HeartIcon, formatLikeRating } from "@/components/LikeButton";
@@ -38,6 +38,7 @@ import {
   StudioHeader,
   StudioSection,
   primaryButtonClass,
+  studioGenreLabel,
   studioErrorMessage,
   validateNovelForm,
   type ChapterFormValue,
@@ -63,18 +64,42 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
   const [showCoverJob, setShowCoverJob] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
+  const loadSeqRef = useRef(0);
   const load = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
+    const current = () => loadSeqRef.current === seq;
     setError(null);
     setNotFound(false);
     setNeedsLogin(false);
-    const [novelsResult, chaptersResult, tags] = await Promise.allSettled([
-      fetchMyNovels(),
-      fetchStudioChapters(slug),
-      fetchTags(),
-    ]);
-    if (tags.status === "fulfilled") setFacets(tags.value);
-    if (novelsResult.status === "fulfilled") {
-      const found = novelsResult.value.find((n) => n.slug === slug) ?? null;
+    // Parallel AND per-panel: each result renders as soon as ITS
+    // fetch lands. The old Promise.allSettled await made the
+    // slowest call (tags/chapters) hold the whole manager behind
+    // the skeleton even when the novel itself had already loaded.
+    void fetchTags()
+      .then((tags) => {
+        if (current()) setFacets(tags);
+      })
+      .catch(() => undefined);
+    void fetchStudioChapters(slug)
+      .then((rows) => {
+        if (current()) setChapters(rows);
+      })
+      .catch((err: unknown) => {
+        if (!current()) return;
+        if (err instanceof ApiError && err.status === 404) {
+          setNotFound(true);
+          setChapters([]);
+        } else if (
+          !(err instanceof ApiError && err.status === 401)
+        ) {
+          setChapters([]);
+          setError((prev) => prev ?? studioErrorMessage(t, err));
+        }
+      });
+    try {
+      const novels = await fetchMyNovels();
+      if (!current()) return;
+      const found = novels.find((n) => n.slug === slug) ?? null;
       setNovel(found);
       if (!found) setNotFound(true);
       else {
@@ -89,30 +114,13 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
           tags: found.tags.map((tag) => tag.slug),
         });
       }
-    } else if (
-      novelsResult.reason instanceof ApiError &&
-      novelsResult.reason.status === 401
-    ) {
-      setNeedsLogin(true);
-    } else {
-      setError(studioErrorMessage(t, novelsResult.reason));
-    }
-    if (chaptersResult.status === "fulfilled") {
-      setChapters(chaptersResult.value);
-    } else if (
-      chaptersResult.reason instanceof ApiError &&
-      chaptersResult.reason.status === 404
-    ) {
-      setNotFound(true);
-      setChapters([]);
-    } else if (
-      !(
-        chaptersResult.reason instanceof ApiError &&
-        chaptersResult.reason.status === 401
-      )
-    ) {
-      setChapters([]);
-      setError((prev) => prev ?? studioErrorMessage(t, chaptersResult.reason));
+    } catch (err) {
+      if (!current()) return;
+      if (err instanceof ApiError && err.status === 401) {
+        setNeedsLogin(true);
+      } else {
+        setError(studioErrorMessage(t, err));
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug, reloadKey]);
@@ -124,11 +132,9 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
   // Browser tab follows the UI language (static metadata is ID-only).
   useEffect(() => {
     document.title = novel
-      ? `${novel.title} — ${lang === "id" ? "Kelola Novel" : "Manage Novel"} — Novelovia`
-      : lang === "id"
-        ? "Kelola Novel — Novelovia"
-        : "Manage Novel — Novelovia";
-  }, [lang, novel]);
+      ? `${novel.title} — ${t.tabManageNovel} — Novelovia`
+      : `${t.tabManageNovel} — Novelovia`;
+  }, [t, novel]);
 
   const header = (
     <StudioHeader
@@ -298,7 +304,7 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
       {error && <ErrorBox message={error} onRetry={() => setReloadKey((k) => k + 1)} />}
 
       {novel && (
-        <StudioSection title={lang === "id" ? "Visibilitas" : "Visibility"}>
+        <StudioSection title={t.visibilityLabel}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="max-w-xl text-sm font-semibold text-ink/70 dark:text-white/70">
               {novel.isPublic
@@ -361,6 +367,9 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
         <StudioSection title={t.studioCoverUpload}>
           <CoverUpload
             currentUrl={novel.coverUrl}
+            title={novel.title}
+            author={user?.displayName}
+            genre={studioGenreLabel(t, novel.genre)}
             onUpload={async (file) => {
               const url = await uploadNovelCover(novel.slug, file);
               setNovel((prev) => (prev ? { ...prev, coverUrl: url } : prev));

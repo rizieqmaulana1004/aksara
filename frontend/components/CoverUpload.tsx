@@ -10,12 +10,16 @@ import { useRef, useState, type DragEvent } from "react";
 import { resolveCoverUrl } from "@/lib/api";
 import { usableCoverUrl } from "@/lib/coverArt";
 import { useI18n } from "@/lib/i18n";
+import { NovelCover } from "./NovelCover";
 
 const MAX_BYTES = 5 << 20;
 const ACCEPTED = ["image/jpeg", "image/png", "image/webp"];
 
 export function CoverUpload({
   currentUrl,
+  title,
+  author,
+  genre,
   onUpload,
   onRemove,
   noCoverHref,
@@ -23,6 +27,10 @@ export function CoverUpload({
 }: {
   /** Current cover (display URL or /uploads path), if any. */
   currentUrl?: string | null;
+  /** For the typographic placeholder shown until real art exists. */
+  title?: string;
+  author?: string;
+  genre?: string;
   /** Uploads the file; resolves with the new cover value to store. */
   onUpload: (file: File) => Promise<string>;
   onRemove?: () => Promise<void>;
@@ -114,6 +122,25 @@ export function CoverUpload({
               alt=""
               className="absolute inset-0 h-full w-full object-cover"
             />
+          ) : title?.trim() ? (
+            // No art yet: the same flat typographic placeholder the
+            // catalog shows (title + author), with the upload action
+            // as a flat chip — never a bubble/initial tile.
+            <>
+              <NovelCover
+                title={title}
+                author={author}
+                genre={genre}
+                coverUrl={null}
+                coverTone=""
+                bare
+                alt=""
+                className="absolute inset-0 h-full w-full"
+              />
+              <span className="absolute inset-x-2 bottom-2 rounded-md bg-graphite/75 px-2 py-1.5 text-center text-xs font-extrabold text-white">
+                {busy ? t.studioCoverUploading : t.studioCoverUpload}
+              </span>
+            </>
           ) : (
             <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 px-3 text-center text-sm font-extrabold text-ice-deep dark:text-ice-bright">
               <span aria-hidden="true" className="text-2xl">⬆</span>

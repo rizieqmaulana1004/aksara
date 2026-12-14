@@ -1,5 +1,10 @@
 // frontend/lib/covers.ts — Seed novel cover art, embedded as data URIs.
 //
+// SERVER-ONLY: import this solely from app/seed-covers/[slug]/route.ts.
+// Client code addresses covers by URL via lib/seedCovers.ts — importing
+// this file from a client module puts ~890 kB of base64 into that
+// route's First Load JS (the old editor-972kB bug).
+//
 // The 7 seed covers are painterly literary illustrations (600x800 JPEG).
 // They are embedded here instead of shipped as files under public/covers/
 // so the repository stays self-contained as plain text (the GitHub

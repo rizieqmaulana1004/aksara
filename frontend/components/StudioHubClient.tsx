@@ -1066,9 +1066,7 @@ export function StudioHubClient() {
                     {`${card.openLabel} →`}
                   </span>
                 </span>
-                <span aria-hidden="true" className="pt-1 font-bold text-ink/30 transition group-hover:translate-x-0.5 group-hover:text-ice-deep dark:text-white/30 dark:group-hover:text-ice-bright">
-                  →
-                </span>
+                <span aria-hidden="true" className="pt-1 font-bold text-ink/30 transition group-hover:translate-x-0.5 group-hover:text-ice-deep dark:text-white/30 dark:group-hover:text-ice-bright">{" →"}</span>
               </PendingLink>
             </li>
           ))}
@@ -1112,7 +1110,7 @@ export function StudioHubClient() {
                   {lang === "id"
                     ? "Belum ada penghasilan — lihat cara koin masuk"
                     : "No earnings yet — see how coins come in"}
-                  <span aria-hidden="true" className="ml-1.5 transition group-open:rotate-180">↓</span>
+                  <span aria-hidden="true" className="ml-1.5 transition group-open:rotate-180">{" ↓"}</span>
                 </summary>
                 <p className="mt-1 max-w-2xl text-sm leading-relaxed text-ink/70 dark:text-white/70">
                   {lang === "id"

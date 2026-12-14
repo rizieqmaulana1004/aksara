@@ -65,6 +65,7 @@ function Field({
     <div>
       <label className={labelClass}>
         {label}
+        {auto && t && " "}
         {auto && t && <AutoBadge t={t} />}
         <textarea
           value={value}

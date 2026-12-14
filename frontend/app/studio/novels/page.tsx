@@ -1,4 +1,6 @@
-export const metadata = { title: "Novel Saya — Novelovia" };
+import { pageTitle } from "@/lib/pageTitle";
+
+export const generateMetadata = () => pageTitle("studioNovelsTitle");
 
 import { StudioNovelsClient } from "@/components/StudioNovelsClient";
 

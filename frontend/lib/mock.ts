@@ -11,10 +11,11 @@
 //    real seed title (from aksara-seed/000002_seed.up.sql). totalChapters is
 //    therefore 3, and recently-updated cards must use the latest_* fields —
 //    never totalChapters as a fake chapter number/title.
-// Seed novels ship embedded cover art (lib/covers.ts);
+// Seed novels ship embedded cover art served from /seed-covers/
+// (lib/covers.ts stays server-side; see lib/seedCovers.ts);
 // user novels without covers render a flat placeholder (NovelCover).
 
-import { SEED_COVER_DATA } from "./covers";
+import { seedCoverUrl } from "./seedCovers";
 import { tagsOf, type NovelTag } from "./tags";
 
 export type { NovelTag };
@@ -171,7 +172,7 @@ const senja: Novel = {
   tags: tagsOf(["quiet", "mysterious", "secret-identity", "family", "identity", "port-city", "melancholic", "heartwarming", "open-ending", "third-person", "female-lead", "ordinary", "adult", "age-13", "weekly"]),
   synopsis:
     "Peti surat kuningan dari kapal dagang yang hilang tahun 1954 membuka rahasia keluarga juru arsip pelabuhan.",
-  coverUrl: SEED_COVER_DATA["senja-di-pelabuhan-sunda"],
+  coverUrl: seedCoverUrl("senja-di-pelabuhan-sunda"),
   coverTone: "bg-[#0A2A5E]",
   status: "ongoing",
   readsCount: 18400,
@@ -199,7 +200,7 @@ const nirmala: Novel = {
   tags: tagsOf(["gentle", "second-chance", "slow-burn", "love", "loss", "modern-city", "angst", "heartwarming", "happy-ending", "third-person", "female-lead", "ordinary", "adult", "age-13", "weekly"]),
   synopsis:
     "Sepucuk surat yang tak pernah terkirim membuat Nirmala menelusuri kembali janji yang ia buat sepuluh tahun lalu.",
-  coverUrl: SEED_COVER_DATA["surat-untuk-nirmala"],
+  coverUrl: seedCoverUrl("surat-untuk-nirmala"),
   coverTone: "bg-[#1D6FA5]",
   status: "completed",
   readsCount: 12900,
@@ -227,7 +228,7 @@ const arsitek: Novel = {
   tags: tagsOf(["quiet", "warm", "slow-burn", "identity", "love", "modern-city", "cozy", "heartwarming", "open-ending", "third-person", "male-lead", "ordinary", "adult", "age-13", "weekly"]),
   synopsis:
     "Seorang arsitek muda merancang rumah untuk orang yang tak pernah ia temui, di kota yang selalu basah setiap sore.",
-  coverUrl: SEED_COVER_DATA["arsitek-hujan"],
+  coverUrl: seedCoverUrl("arsitek-hujan"),
   coverTone: "bg-[#2A5A84]",
   status: "ongoing",
   readsCount: 9700,
@@ -255,7 +256,7 @@ const menara: Novel = {
   tags: tagsOf(["perfectionist", "genius", "secret-identity", "justice", "power", "modern-city", "dark", "thrilling", "open-ending", "third-person", "male-lead", "hidden-genius", "adult", "age-16", "weekly"]),
   synopsis:
     "Setiap lantai menara itu menyimpan satu kebohongan, dan penjaga arsipnya baru saja menghilang tanpa jejak.",
-  coverUrl: SEED_COVER_DATA["menara-kertas"],
+  coverUrl: seedCoverUrl("menara-kertas"),
   coverTone: "bg-[#06203F]",
   status: "ongoing",
   readsCount: 7200,
@@ -283,7 +284,7 @@ const gema: Novel = {
   tags: tagsOf(["warm", "second-chance", "family", "identity", "village", "heartwarming", "melancholic", "happy-ending", "third-person", "male-lead", "ordinary", "adult", "age-13", "irregular"]),
   synopsis:
     "Gema dari lembah itu memanggil pulang seorang perantau, bersama dendang lama yang tak pernah selesai dinyanyikan.",
-  coverUrl: SEED_COVER_DATA["gema-lembah-anai"],
+  coverUrl: seedCoverUrl("gema-lembah-anai"),
   coverTone: "bg-[#0E4A6E]",
   status: "completed",
   readsCount: 6100,
@@ -311,7 +312,7 @@ const peron: Novel = {
   tags: tagsOf(["cheerful", "second-chance", "childhood-friends", "love", "modern-city", "fluffy", "heartwarming", "open-ending", "third-person", "male-lead", "ordinary", "teen", "age-13", "daily"]),
   synopsis:
     "Pertemuan tak terduga di stasiun tua Bandung memaksa Raka memilih antara masa lalu atau tiket keberangkatan.",
-  coverUrl: SEED_COVER_DATA["peron-terakhir-pukul-enam"],
+  coverUrl: seedCoverUrl("peron-terakhir-pukul-enam"),
   coverTone: "bg-[#155E8A]",
   status: "ongoing",
   readsCount: 4300,
@@ -339,7 +340,7 @@ const tinta: Novel = {
   tags: tagsOf(["naive", "mysterious", "secret-identity", "power", "identity", "small-town", "dark", "thrilling", "open-ending", "third-person", "male-lead", "hidden-genius", "teen", "age-16", "daily"]),
   synopsis:
     "Setiap kalimat yang ditulis di jurnal kulit tua itu menjadi kenyataan keesokan paginya di kota kecil.",
-  coverUrl: SEED_COVER_DATA["tinta-di-tengah-malam"],
+  coverUrl: seedCoverUrl("tinta-di-tengah-malam"),
   coverTone: "bg-[#0B2E4A]",
   status: "ongoing",
   readsCount: 5400,

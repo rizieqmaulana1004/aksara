@@ -1,4 +1,6 @@
-export const metadata = { title: "Lowongan Marketplace — Novelovia" };
+import { pageTitle } from "@/lib/pageTitle";
+
+export const generateMetadata = () => pageTitle("tabMarketplaceJob");
 
 import { JobDetailClient } from "@/components/JobDetailClient";
 

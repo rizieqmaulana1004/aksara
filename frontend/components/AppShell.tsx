@@ -308,12 +308,7 @@ function SlimFooter() {
           ))}
         </div>
         <div className="mt-8 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-ice-deep/10 pt-5 text-[13px] font-medium text-ink/55 dark:border-white/10 dark:text-white/55">
-          <p>
-            {`© ${year} Novelovia. `}
-            {lang === "id"
-              ? "Seluruh hak cipta dilindungi."
-              : "All rights reserved."}
-          </p>
+          <p>{`© ${year} Novelovia. ${t.footerRights}`}</p>
         </div>
       </div>
     </footer>
@@ -340,38 +335,45 @@ export function AppShell({ children }: { children: ReactNode }) {
   const settingsRef = useRef<HTMLDivElement>(null);
 
   // Browser tab follows the UI language on static routes (page
-  // metadata is ID-only). Dynamic routes (novel/reader/auth/home/
-  // novel manager) set their own localized title and are skipped.
+  // metadata is ID-only, except the home title the server layout
+  // localizes from the language cookie). Titles come from the
+  // dictionary so switching language re-localizes the tab at once.
+  // Dynamic routes (novel/reader/auth/novel manager) set their own
+  // localized title and are skipped here.
   useEffect(() => {
     if (!pathname) return;
-    const titles: Record<string, [string, string]> = {
-      "/marketplace": ["Marketplace", "Marketplace"],
-      "/marketplace/new": ["Pasang Lowongan", "Post a Job"],
-      "/contracts": ["Kontrak", "Contracts"],
-      "/library": ["Perpustakaan", "Library"],
-      "/panduan": ["Panduan", "Guide"],
-      "/pengaturan": ["Pengaturan Akun", "Account Settings"],
-      "/verify-email": ["Verifikasi Email", "Verify Email"],
-      "/studio": ["Studio", "Studio"],
-      "/studio/novels": ["Novel Saya", "My Novels"],
-      "/studio/novels/new": ["Novel Baru", "New Novel"],
-      "/studio/editor": ["Studio Editor", "Editor Studio"],
-      "/studio/translator": ["Studio Penerjemah", "Translator Studio"],
-      "/studio/voice": ["Studio Voice Over", "Voice Over Studio"],
-      "/studio/illustrator": ["Studio Ilustrator", "Illustrator Studio"],
-      "/admin": ["Admin", "Admin"],
+    if (pathname === "/") {
+      document.title = t.homeTabTitle;
+      return;
+    }
+    const titles: Record<string, string> = {
+      "/marketplace": t.navMarketplace,
+      "/marketplace/new": t.mpPostJob,
+      "/contracts": t.navContracts,
+      "/library": t.libraryTitle,
+      "/panduan": t.navGuide,
+      "/pengaturan": t.tabSettings,
+      "/verify-email": t.verifyEmailTitle,
+      "/studio": t.navStudio,
+      "/studio/novels": t.studioNovelsTitle,
+      "/studio/novels/new": t.tabNewNovel,
+      "/studio/editor": t.tabEditorStudio,
+      "/studio/translator": t.tabTranslatorStudio,
+      "/studio/voice": t.tabVoiceStudio,
+      "/studio/illustrator": t.tabIllustratorStudio,
+      "/admin": t.navAdmin,
     };
     const entry =
       titles[pathname] ??
       (pathname.startsWith("/marketplace/jobs/")
-        ? (["Lowongan Marketplace", "Marketplace Job"] as [string, string])
+        ? t.tabMarketplaceJob
         : pathname.startsWith("/contracts/")
-          ? (["Detail Kontrak", "Contract Details"] as [string, string])
+          ? t.tabContractDetail
           : pathname.startsWith("/admin/")
-            ? (["Admin", "Admin"] as [string, string])
+            ? t.navAdmin
             : null);
-    if (entry) document.title = `${entry[lang === "id" ? 0 : 1]} — Novelovia`;
-  }, [pathname, lang]);
+    if (entry) document.title = `${entry} — Novelovia`;
+  }, [pathname, t]);
 
   // Restore persisted drawer state (default closed on first visit).
   useEffect(() => {
@@ -630,14 +632,20 @@ export function AppShell({ children }: { children: ReactNode }) {
               <button
                 type="button"
                 onClick={() => setOpenMenu(openMenu === "profile" ? null : "profile")}
-                aria-label={`${t.yourBalance}: ${balance === null || balance === undefined ? "–" : formatCount(balance, lang)} ${t.coins}`}
-                title={`${t.yourBalance}: ${balance === null || balance === undefined ? "–" : formatCount(balance, lang)} ${t.coins}`}
+                aria-label={`${t.yourBalance}: ${balance === null || balance === undefined ? "…" : formatCount(balance, lang)} ${t.coins}`}
+                title={`${t.yourBalance}: ${balance === null || balance === undefined ? "…" : formatCount(balance, lang)} ${t.coins}`}
                 className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg bg-ice/15 px-3 text-sm font-extrabold text-ice-deep ring-1 ring-ice/40 transition hover:bg-ice/25 active:scale-[0.98] dark:text-ice-bright"
               >
                 <CoinMark />
-                <span key={balance ?? "none"} className="aks-coin-pop">
-                  {balance === null || balance === undefined ? "–" : formatCount(balance, lang)}
-                </span>
+                {balance === null || balance === undefined ? (
+                  // No cached balance yet (first login): honest
+                  // skeleton, never a "– koin" dash.
+                  <span aria-hidden="true" className="aks-skeleton h-4 w-8" />
+                ) : (
+                  <span key={balance} className="aks-coin-pop">
+                    {formatCount(balance, lang)}
+                  </span>
+                )}
                 <span className="hidden font-bold sm:inline">{t.coins}</span>
               </button>
             )}
@@ -766,7 +774,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     <div className="mt-1 border-t border-ice-deep/10 px-1 pt-2 dark:border-white/10">
                       <div
                         className="flex min-h-[44px] items-center justify-between rounded-lg bg-ice/15 px-3 ring-1 ring-ice/40"
-                        aria-label={`${t.yourBalance}: ${balance === null || balance === undefined ? "–" : formatCount(balance, lang)} ${t.coins}`}
+                        aria-label={`${t.yourBalance}: ${balance === null || balance === undefined ? "…" : formatCount(balance, lang)} ${t.coins}`}
                       >
                         <span className="text-sm font-semibold text-ink/75 dark:text-white/75">
                           {t.yourBalance}
@@ -775,7 +783,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                           key={balance ?? "none"}
                           className="aks-coin-pop text-sm font-extrabold text-ice-deep dark:text-ice-bright"
                         >
-<span className="inline-flex items-center gap-1.5"><CoinMark /> {balance === null || balance === undefined ? "–" : formatCount(balance, lang)} {t.coins}</span>
+<span className="inline-flex items-center gap-1.5"><CoinMark /> {balance === null || balance === undefined ? <span aria-hidden="true" className="aks-skeleton h-4 w-10" /> : <>{formatCount(balance, lang)} {t.coins}</>}</span>
                         </span>
                       </div>
                       <button

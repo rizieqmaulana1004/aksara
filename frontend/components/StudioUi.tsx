@@ -552,6 +552,8 @@ export function NovelFormFields({
           </span>
           <CoverUpload
             currentUrl={value.coverUrl || null}
+            title={value.title}
+            genre={studioGenreLabel(t, value.genre)}
             onUpload={async (file) => {
               const path = await uploadCover(file);
               onChange({ coverUrl: path });

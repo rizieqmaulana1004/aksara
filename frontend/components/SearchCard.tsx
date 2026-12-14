@@ -331,6 +331,8 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                       >
                         <NovelCover
                           title={novel.title}
+                          author={novel.author.displayName}
+                          genre={genreLabel(t, novel.genre)}
                           coverUrl={novel.coverUrl}
                           coverTone={novel.coverTone}
                           bare
@@ -457,9 +459,12 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                         >
                           <NovelCover
                             title={novel.title}
+                            author={novel.author.displayName}
+                            genre={genreLabel(t, novel.genre)}
                             coverUrl={novel.coverUrl}
                             coverTone={novel.coverTone}
                             bare
+                            compact
                             className="aspect-[3/4] w-10 shrink-0"
                           />
                           <span className="min-w-0 flex-1">

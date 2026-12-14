@@ -53,7 +53,13 @@ import {
   EDITOR_LOAD_SLOW_MS,
   EDITOR_LOAD_TIMEOUT_MS,
 } from "@/lib/loadTimeout";
-import { saveRetryDelayMs, shouldRetrySave, sleep } from "@/lib/apiRetry";
+import {
+  saveQueueDelayMs,
+  saveRetryDelayMs,
+  shouldQueueSaveRetry,
+  shouldRetrySave,
+  sleep,
+} from "@/lib/apiRetry";
 import { LoginPrompt } from "@/components/MarketplaceUi";
 import { studioErrorMessage } from "@/components/StudioUi";
 import { PublishDialog } from "@/components/PublishDialog";
@@ -1151,6 +1157,12 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   const backupTimerRef = useRef<number | null>(null);
   const statsTimerRef = useRef<number | null>(null);
   const saveInFlightRef = useRef<Promise<boolean> | null>(null);
+  // Background autosave queue: after inline retries, a transiently
+  // failed PATCH keeps retrying with capped backoff until it lands
+  // (lib/apiRetry shouldQueueSaveRetry). Timer/attempt/queued flag.
+  const saveQueueTimerRef = useRef<number | null>(null);
+  const saveQueueAttemptRef = useRef(0);
+  const saveQueuedRef = useRef(false);
   const savedRangeRef = useRef<Range | null>(null);
   const pendingMentionRef = useRef<MenuState | null>(null);
   const hoverTimerRef = useRef<number | null>(null);
@@ -1219,10 +1231,13 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       historyTimerRef,
       hoverTimerRef,
       resumeTimerRef,
+      saveQueueTimerRef,
     ]) {
       if (ref.current) window.clearTimeout(ref.current);
       ref.current = null;
     }
+    saveQueuedRef.current = false;
+    saveQueueAttemptRef.current = 0;
   }, []);
 
   const parsedNumber = Number.parseInt(numberInput, 10);
@@ -2146,6 +2161,72 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     titleInputRef.current?.focus();
   }, [t]);
 
+  const clearQueuedSaveRetry = useCallback(() => {
+    if (saveQueueTimerRef.current) {
+      window.clearTimeout(saveQueueTimerRef.current);
+      saveQueueTimerRef.current = null;
+    }
+    saveQueuedRef.current = false;
+    saveQueueAttemptRef.current = 0;
+  }, []);
+
+  // Queue a transiently failed PATCH save for background retry
+  // until it succeeds. Status stays honest meanwhile: "error"
+  // with a message that says it is retrying automatically and the
+  // text is safe in the local backup — never a silent "saved".
+  const scheduleQueuedSaveRetry = useCallback(
+    (
+      forUserId: string | null,
+      forIdentity: string,
+      retryOpts?: { publish?: boolean; unpublish?: boolean; force?: boolean },
+    ) => {
+      if (saveQueueTimerRef.current) {
+        window.clearTimeout(saveQueueTimerRef.current);
+      }
+      const attempt = saveQueueAttemptRef.current;
+      saveQueueAttemptRef.current = attempt + 1;
+      saveQueuedRef.current = true;
+      setSaveStatus("error");
+      setSaveError(
+        s2(
+          "saveQueuedRetry",
+          "Belum tersimpan — koneksi ke server bermasalah. Mencoba lagi otomatis… teksmu aman di cadangan lokal.",
+          "Not saved yet — connection to the server is having trouble. Retrying automatically… your text is safe in the local backup.",
+        ),
+      );
+      saveQueueTimerRef.current = window.setTimeout(() => {
+        saveQueueTimerRef.current = null;
+        saveQueuedRef.current = false;
+        if (
+          mountedRef.current &&
+          userIdRef.current === forUserId &&
+          pageIdentityRef.current === forIdentity &&
+          dirtyRef.current &&
+          !conflictRef.current
+        ) {
+          void saveNowRef.current(retryOpts);
+        }
+      }, saveQueueDelayMs(attempt));
+    },
+    [s2],
+  );
+
+  // Connectivity returning flushes the queue immediately instead
+  // of waiting out the backoff.
+  useEffect(() => {
+    const onOnline = () => {
+      if (!saveQueuedRef.current || conflictRef.current) return;
+      if (saveQueueTimerRef.current) {
+        window.clearTimeout(saveQueueTimerRef.current);
+        saveQueueTimerRef.current = null;
+      }
+      saveQueuedRef.current = false;
+      if (dirtyRef.current) void saveNowRef.current();
+    };
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, []);
+
   const doSave = useCallback(
     async (opts?: {
       publish?: boolean;
@@ -2187,6 +2268,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             body: docBody,
           });
           if (!stillCurrent()) return true;
+          clearQueuedSaveRetry();
           setDocuments((prev) =>
             prev.map((d) =>
               d.id === savedDoc.id ? { ...savedDoc, body: "" } : d,
@@ -2233,7 +2315,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             }
             return false;
           }
-          if (stillCurrent()) {
+          if (stillCurrent() && shouldQueueSaveRetry(err, "patch")) {
+            scheduleQueuedSaveRetry(saveUserId, pageIdentityRef.current, opts);
+          } else if (stillCurrent()) {
             setSaveStatus("error");
             setSaveError(t.wrSaveError);
           }
@@ -2390,6 +2474,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           }
         }
         if (userIdRef.current !== saveUserId) return true;
+        clearQueuedSaveRetry();
         chapterIdRef.current = saved.id;
         baseUpdatedAtRef.current = saved.updatedAt || baseUpdatedAtRef.current;
         lastSavedRef.current = { body: bodyToSave, title: titleToSave };
@@ -2502,7 +2587,20 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         }
         // Failed save: backup is kept (and refreshed), never deleted.
         writeBackup(saveUserId);
-        if (userIdRef.current === saveUserId && mountedRef.current) {
+        if (
+          userIdRef.current === saveUserId &&
+          mountedRef.current &&
+          shouldQueueSaveRetry(
+            err,
+            currentNumber !== null || chapterNumberRef.current !== null
+              ? "patch"
+              : "create",
+          )
+        ) {
+          // Inline retries exhausted but the failure is transient:
+          // keep retrying in the background until it lands.
+          scheduleQueuedSaveRetry(saveUserId, pageIdentityRef.current, opts);
+        } else if (userIdRef.current === saveUserId && mountedRef.current) {
           setSaveStatus("error");
           setSaveError(
             err instanceof ApiError && err.status === 409
@@ -2513,7 +2611,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         return false;
       }
     },
-    [blockPublishForTitle, clearBackup, loadState, router, s2, serializeBody, slug, t, writeBackup],
+    [blockPublishForTitle, clearBackup, clearQueuedSaveRetry, loadState, router, s2, scheduleQueuedSaveRetry, serializeBody, slug, t, writeBackup],
   );
 
   doSaveRef.current = doSave;
@@ -7385,8 +7483,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           >
             {railButton(`${t.wrBold} (\`${lang === "id" ? "tebal" : "bold"})`, <span className="text-[17px] font-extrabold leading-none">B</span>, () => exec("bold"), marks.bold)}
             {railButton(`${t.wrItalic} (\`${lang === "id" ? "miring" : "italic"})`, <span className="font-reader text-[18px] italic leading-none">I</span>, () => exec("italic"), marks.italic)}
-            {railButton(`${t.wrUnderline} (\`garis-bawah)`, <span className="text-[17px] leading-none underline decoration-2 underline-offset-4">U</span>, () => exec("underline"), marks.underline)}
-            {railButton(`${t.wrStrike} (\`coret)`, <span className="text-[17px] leading-none line-through decoration-2">S</span>, () => exec("strikeThrough"), marks.strike)}
+            {railButton(`${t.wrUnderline} (\`${t.cmdAliasUnderline})`, <span className="text-[17px] leading-none underline decoration-2 underline-offset-4">U</span>, () => exec("underline"), marks.underline)}
+            {railButton(`${t.wrStrike} (\`${t.cmdAliasStrike})`, <span className="text-[17px] leading-none line-through decoration-2">S</span>, () => exec("strikeThrough"), marks.strike)}
             {railDivider}
             {railButton(t.wrHeading, <span className="font-display text-[18px] font-extrabold leading-none">§</span>, () =>
               setBlockKind(marks.kind === "heading" ? "paragraph" : "heading"),
@@ -7398,12 +7496,12 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             )}
             {railButton(t.wrDivider, <span aria-hidden="true" className="text-[18px] leading-none">❦</span>, insertDivider)}
             {railDivider}
-            {railButton(`${t.wrDialogButton} (, di awal)`, <span aria-hidden="true" className="font-reader text-lg font-extrabold">❝</span>, openDialogueHelper, dialogueMenu !== null)}
+            {railButton(`${t.wrDialogButton} (${t.dialogAtStartShort})`, <span aria-hidden="true" className="font-reader text-lg font-extrabold">❝</span>, openDialogueHelper, dialogueMenu !== null)}
             {railButton(t.wrBox, <RailIcon path={ICON.box} />, () => setBoxMenuOpen((open) => !open), boxMenuOpen)}
-            {railButton(`${ALIGN_LABELS[marks.align][lang]} — ${lang === "id" ? "klik untuk ganti: kiri → tengah → kanan → rata kanan-kiri" : "click to cycle: left → center → right → justify"}`, <AlignIcon align={marks.align} />, cycleAlign, marks.align !== defaultAlignForKind(marks.kind))}
+            {railButton(`${ALIGN_LABELS[marks.align][lang]} — ${t.alignCycleHint}`, <AlignIcon align={marks.align} />, cycleAlign, marks.align !== defaultAlignForKind(marks.kind))}
             {railDivider}
-            {railButton(`${t.wrUndo} (/urungkan)`, <RailIcon path={ICON.undo} />, () => exec("undo"), false, !historyState.canUndo)}
-            {railButton(`${t.wrRedo} (/ulangi)`, <RailIcon path={ICON.redo} />, () => exec("redo"), false, !historyState.canRedo)}
+            {railButton(`${t.wrUndo} (/${t.cmdAliasUndo})`, <RailIcon path={ICON.undo} />, () => exec("undo"), false, !historyState.canUndo)}
+            {railButton(`${t.wrRedo} (/${t.cmdAliasRedo})`, <RailIcon path={ICON.redo} />, () => exec("redo"), false, !historyState.canRedo)}
             <span aria-hidden="true" className="min-h-1 flex-1 max-sm:hidden" />
             {railButton(t.wrBible, <RailIcon path={ICON.bible} />, () => setRightPanel("bible"), rightPanel === "bible")}
             {railButton(cs.pinDocument, <RailIcon path={ICON.pin} />, () => setPinPickerOpen(true), pin !== null)}
@@ -7434,8 +7532,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 (Maulana). Typing , at paragraph start works too. */}
             <button
               type="button"
-              aria-label={`${t.wrDialogButton} — ${lang === "id" ? ", di awal paragraf" : ", at paragraph start"}`}
-              title={`${t.wrDialogButton} — ${lang === "id" ? ", di awal paragraf" : ", at paragraph start"}`}
+              aria-label={`${t.wrDialogButton} — ${t.dialogAtParagraphStart}`}
+              title={`${t.wrDialogButton} — ${t.dialogAtParagraphStart}`}
               onMouseDown={(e) => e.preventDefault()}
               onClick={openDialogueHelper}
               className="flex min-h-[48px] flex-1 items-center justify-center gap-1 rounded-xl bg-ice-calm px-2 text-sm font-extrabold text-white shadow-accent transition active:scale-95 dark:bg-ice-calmDark"
@@ -7496,8 +7594,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             </button>
             <button
               type="button"
-              aria-label={`${ALIGN_LABELS[marks.align][lang]} — ${lang === "id" ? "klik untuk ganti: kiri → tengah → kanan → rata kanan-kiri" : "click to cycle: left → center → right → justify"}`}
-              title={`${ALIGN_LABELS[marks.align][lang]} — ${lang === "id" ? "klik untuk ganti: kiri → tengah → kanan → rata kanan-kiri" : "click to cycle: left → center → right → justify"}`}
+              aria-label={`${ALIGN_LABELS[marks.align][lang]} — ${t.alignCycleHint}`}
+              title={`${ALIGN_LABELS[marks.align][lang]} — ${t.alignCycleHint}`}
               onMouseDown={(e) => e.preventDefault()}
               onClick={cycleAlign}
               className={`flex min-h-[48px] w-12 flex-col items-center justify-center gap-0.5 rounded-xl transition active:scale-95 ${marks.align !== defaultAlignForKind(marks.kind) ? "bg-ice-soft text-ice-deep dark:bg-ice/20 dark:text-ice-bright" : "text-ink/75 dark:text-white/75"}`}
@@ -9954,7 +10052,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           style={{ left: dialogueMenu.x, top: dialogueMenu.y, maxHeight: dialogueMenu.maxHeight }}
         >
           <p className="px-3 pb-1 pt-2 text-[11px] font-extrabold uppercase tracking-[0.14em] text-ink/50 dark:text-white/50">
-            {t.wrDialogueTags} · <span className="normal-case tracking-normal">{lang === "id" ? ", di awal paragraf" : ", at paragraph start"}</span>
+            {t.wrDialogueTags} · <span className="normal-case tracking-normal">{t.dialogAtParagraphStart}</span>
           </p>
           {dialogueOptions.map((option, i) => (
             <button

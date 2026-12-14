@@ -1,4 +1,6 @@
-export const metadata = { title: "Studio Voice Over — Novelovia" };
+import { pageTitle } from "@/lib/pageTitle";
+
+export const generateMetadata = () => pageTitle("tabVoiceStudio");
 
 import { StudioVoiceClient } from "@/components/StudioVoiceClient";
 

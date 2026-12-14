@@ -469,11 +469,15 @@ func TestLockedChapterUnlockFlow(t *testing.T) {
 		t.Fatalf("check-in with amount: %d, want 400", res.status)
 	}
 	res = do(t, "POST", "/api/v1/coins/check-in", access, map[string]any{})
-	if res.status != 200 || res.body["balance"] != float64(10) || res.body["granted"] != true {
+	// Contract the toast relies on: granted is a boolean, amount is
+	// the coin count. Interpolating granted gave "+true coins".
+	if res.status != 200 || res.body["balance"] != float64(10) || res.body["granted"] != true ||
+		res.body["amount"] != float64(10) {
 		t.Fatalf("check-in: %d %s", res.status, res.raw)
 	}
 	res = do(t, "POST", "/api/v1/coins/check-in", access, map[string]any{})
-	if res.body["balance"] != float64(10) || res.body["granted"] != false {
+	if res.body["balance"] != float64(10) || res.body["granted"] != false ||
+		res.body["amount"] != float64(0) {
 		t.Fatalf("check-in replay: %s", res.raw)
 	}
 

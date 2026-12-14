@@ -7,10 +7,10 @@
 /** Editor load: warn "taking longer than usual" after this long. */
 export const EDITOR_LOAD_SLOW_MS = 6_000;
 /** Editor load: give up, invalidate the attempt, offer retry.
- *  Must outlast a read retry cycle (5s attempt + backoff + 5s
- *  retry) so a merely slow API recovers inside the load instead
- *  of the watchdog forcing the error state first. */
-export const EDITOR_LOAD_TIMEOUT_MS = 20_000;
+ *  Must outlast a read retry cycle (6s attempt + backoff + 12s
+ *  escalated retry = ~18.4s) so a merely slow API recovers inside
+ *  the load instead of the watchdog forcing the error state first. */
+export const EDITOR_LOAD_TIMEOUT_MS = 24_000;
 /** Cross-tab token-refresh lock: max time to wait for another tab. */
 export const REFRESH_LOCK_WAIT_MS = 8_000;
 /** Whole token refresh (lock wait + request + one transient

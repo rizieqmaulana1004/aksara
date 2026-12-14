@@ -50,7 +50,7 @@ export function SynopsisText({
               ? "Baca selengkapnya"
               : "Read more"}
           <span aria-hidden="true" className="ml-1">
-            {expanded ? "↑" : "↓"}
+            {expanded ? " ↑" : " ↓"}
           </span>
         </button>
       )}

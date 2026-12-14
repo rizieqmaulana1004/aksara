@@ -129,8 +129,8 @@ export function NovelCover({
             className={`absolute inset-y-0 left-[11%] w-px ${variant.hinge}`}
           />
           {compact ? (
-            // Miniature of the same setting: genre line, rule, title.
-            // Never a single giant letter.
+            // Miniature of the same setting: genre line, rule, title,
+            // author. Never a single giant letter or initial.
             <span className="absolute inset-0 flex flex-col justify-between py-2 pl-[19%] pr-1.5">
               {genre ? (
                 <span
@@ -151,6 +151,13 @@ export function NovelCover({
                 >
                   {title}
                 </span>
+                {author && (
+                  <span
+                    className={`mt-1 line-clamp-2 break-words text-[6px] font-bold uppercase leading-tight tracking-[0.14em] ${variant.meta}`}
+                  >
+                    {author}
+                  </span>
+                )}
               </span>
             </span>
           ) : (

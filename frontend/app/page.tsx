@@ -70,10 +70,23 @@ function parseFilters(params: Awaited<HomePageProps["searchParams"]>): BrowseFil
 
 export default async function HomePage({ searchParams }: HomePageProps) {
   const filters = parseFilters(await searchParams);
+  // Default view: browse IS the unfiltered popular catalog — one
+  // fetch serves both instead of two identical API round-trips
+  // (browseAll only changes layout, not the query). Everything
+  // still starts in parallel; nothing waits on anything else.
+  const isDefaultBrowse =
+    !filters.q &&
+    !filters.genre &&
+    !filters.language &&
+    !filters.status &&
+    !filters.country &&
+    filters.tags.length === 0 &&
+    filters.sort === "popular";
+  const browsePromise = fetchBrowseNovels(filters);
   const [feed, browse, catalog, tags, hero] = await Promise.all([
     fetchHomeFeed(),
-    fetchBrowseNovels(filters),
-    fetchBrowseNovels({ sort: "popular" }),
+    browsePromise,
+    isDefaultBrowse ? browsePromise : fetchBrowseNovels({ sort: "popular" }),
     fetchTagsWithSource(),
     fetchHeroSlidesWithSource(),
   ]);
