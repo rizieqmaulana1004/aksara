@@ -2472,6 +2472,74 @@ export async function fetchAuthorAnalytics(
   };
 }
 
+// --- Release calendar -----------------------------------------------------------
+
+export interface ReleaseCalendarEntry {
+  novelSlug: string;
+  novelTitle: string;
+  chapterNumber: number;
+  chapterTitle: string;
+  status: "scheduled" | "published";
+  releaseAt: string;
+  isLocked: boolean;
+  unlockCostCoins: number;
+  wordCount: number;
+}
+
+export interface ReleaseStockpile {
+  novelSlug: string;
+  novelTitle: string;
+  scheduledCount: number;
+  lastScheduledAt: string | null;
+  draftCount: number;
+}
+
+export async function fetchReleaseCalendar(): Promise<{
+  entries: ReleaseCalendarEntry[];
+  stockpile: ReleaseStockpile[];
+}> {
+  const data = await authFetch<{
+    entries: {
+      novel_slug: string;
+      novel_title: string;
+      chapter_number: number;
+      chapter_title: string;
+      status: "scheduled" | "published";
+      release_at: string;
+      is_locked: boolean;
+      unlock_cost_coins: number;
+      word_count: number;
+    }[];
+    stockpile: {
+      novel_slug: string;
+      novel_title: string;
+      scheduled_count: number;
+      last_scheduled_at: string | null;
+      draft_count: number;
+    }[];
+  }>("/api/v1/author/release-calendar?past=14&future=60");
+  return {
+    entries: (data.entries ?? []).map((e) => ({
+      novelSlug: e.novel_slug,
+      novelTitle: e.novel_title,
+      chapterNumber: e.chapter_number,
+      chapterTitle: e.chapter_title,
+      status: e.status,
+      releaseAt: e.release_at,
+      isLocked: e.is_locked,
+      unlockCostCoins: e.unlock_cost_coins,
+      wordCount: e.word_count,
+    })),
+    stockpile: (data.stockpile ?? []).map((row) => ({
+      novelSlug: row.novel_slug,
+      novelTitle: row.novel_title,
+      scheduledCount: row.scheduled_count,
+      lastScheduledAt: row.last_scheduled_at,
+      draftCount: row.draft_count,
+    })),
+  };
+}
+
 // --- Notifications --------------------------------------------------------------
 
 export type NotificationCategory =

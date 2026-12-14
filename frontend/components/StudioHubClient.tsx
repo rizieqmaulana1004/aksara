@@ -51,6 +51,7 @@ import {
   type StudioDashboardDocument,
 } from "./StudioDashboard";
 import { StudioAnalytics } from "./StudioAnalytics";
+import { StudioReleaseCalendar } from "./StudioReleaseCalendar";
 import { StudioEmptyState, useStudio2Text } from "./StudioEmptyState";
 import {
   LoadingCards,
@@ -1076,6 +1077,7 @@ export function StudioHubClient() {
 
       {/* Reader analytics: real aggregates, per novel + chapter funnel */}
       <StudioAnalytics />
+      <StudioReleaseCalendar />
 
       {/* Earnings */}
       <StudioSection title={t.studioEarningsTitle}>
