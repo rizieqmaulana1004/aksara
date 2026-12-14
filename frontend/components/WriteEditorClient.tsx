@@ -210,6 +210,7 @@ import {
   createChapter,
   createDocument,
   deleteBibleEntry,
+  deleteChapter,
   deleteDocument,
   fetchBible,
   fetchDocument,
@@ -817,6 +818,79 @@ function PinnedGraph({
   );
 }
 
+
+/** One collapsible category in the Studio drawer. Accordion: the
+ *  parent holds which single group is open, so opening one closes
+ *  the others. Bab & Dokumen starts open. */
+function DrawerGroup({
+  title,
+  badge,
+  open,
+  onToggle,
+  children,
+}: {
+  title: string;
+  badge?: number;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div className="border-t border-ice-deep/10 py-1 first:border-t-0 dark:border-white/10">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={onToggle}
+        className="flex min-h-[44px] w-full items-center gap-2 rounded-lg px-2 text-left text-sm font-extrabold text-navy transition hover:bg-ice-soft hover:text-ice-deep dark:text-white dark:hover:bg-white/10 dark:hover:text-ice-bright"
+      >
+        <span className="min-w-0 flex-1">{title}</span>
+        {badge !== undefined && badge > 0 && (
+          <span className="shrink-0 rounded-full bg-ice px-2 py-0.5 text-xs font-extrabold text-navy-deeper">
+            {badge}
+          </span>
+        )}
+        <span
+          aria-hidden="true"
+          className={`shrink-0 text-xs text-ink/45 transition-transform dark:text-white/45 ${open ? "rotate-180" : ""}`}
+        >
+          ▾
+        </span>
+      </button>
+      {open && <div className="pb-2 pt-1">{children}</div>}
+    </div>
+  );
+}
+
+/** One plain row inside a DrawerGroup. */
+function DrawerRow({
+  label,
+  badge,
+  badgeClassName = "bg-ice text-navy-deeper",
+  onClick,
+}: {
+  label: string;
+  badge?: number;
+  badgeClassName?: string;
+  onClick: () => void;
+}) {
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={onClick}
+        className="flex min-h-[40px] w-full items-center gap-2 rounded-lg px-2.5 text-left text-sm font-semibold text-ink/80 transition hover:bg-ice-soft/60 hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+      >
+        <span className="min-w-0 flex-1">{label}</span>
+        {badge !== undefined && badge > 0 && (
+          <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-extrabold ${badgeClassName}`}>
+            {badge}
+          </span>
+        )}
+      </button>
+    </li>
+  );
+}
+
 export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps) {
   const { t, lang } = useI18n();
   const { user, loading: authLoading } = useAuth();
@@ -867,6 +941,37 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   const [restoreBackup, setRestoreBackup] = useState<LocalBackup | null>(null);
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  // Drawer accordion: exactly one category open at a time.
+  const [drawerGroup, setDrawerGroup] = useState<string | null>("chapters");
+  useEffect(() => {
+    if (sidebarOpen) setDrawerGroup("chapters");
+  }, [sidebarOpen]);
+  const toggleDrawerGroup = useCallback((id: string) => {
+    setDrawerGroup((prev) => (prev === id ? null : id));
+  }, []);
+  // Per-chapter ⋯ menu in the drawer (fixed-position so the
+  // drawer's scroll area never clips it).
+  const [chapterMenu, setChapterMenu] = useState<{
+    chapter: StudioChapterMeta;
+    top: number;
+    left: number;
+  } | null>(null);
+  const [chapterMenuBusy, setChapterMenuBusy] = useState(false);
+  const [chapterActionNotice, setChapterActionNotice] = useState<{
+    kind: "ok" | "error";
+    message: string;
+  } | null>(null);
+  useEffect(() => {
+    if (!chapterMenu) return;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape") setChapterMenu(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [chapterMenu]);
+  useEffect(() => {
+    if (!sidebarOpen) setChapterMenu(null);
+  }, [sidebarOpen]);
   const [rightPanel, setRightPanel] = useState<RightPanel>(null);
   const [focusMode, setFocusMode] = useState(false);
   const [smartQuotes, setSmartQuotes] = useState(false);
@@ -2555,6 +2660,97 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       }
     },
     [bulkBusy, bulkSchedule, bulkSelected, s2, saveNow, slug],
+  );
+
+  // ⋯ menu actions for one chapter: publish / draft / delete.
+  const runChapterMenuAction = useCallback(
+    async (action: "publish" | "draft", chapter: StudioChapterMeta) => {
+      if (chapterMenuBusy) return;
+      setChapterMenuBusy(true);
+      setChapterActionNotice(null);
+      try {
+        if (dirtyRef.current) {
+          const ok = await saveNow({ manual: true });
+          if (!ok) return;
+        }
+        await bulkChapterAction(slug, { ids: [chapter.id], action });
+        const fresh = await fetchStudioChapters(slug).catch(() => null);
+        if (fresh) {
+          setChapters(fresh);
+          const current = fresh.find(
+            (c) => c.number === chapterNumberRef.current,
+          );
+          if (current && current.id === chapter.id) {
+            setSettings((prev) => ({
+              ...prev,
+              isPublished: current.isPublished,
+              scheduledAt: current.scheduledAt,
+            }));
+            baseUpdatedAtRef.current =
+              current.updatedAt || baseUpdatedAtRef.current;
+          }
+        }
+        setChapterMenu(null);
+        setChapterActionNotice({
+          kind: "ok",
+          message:
+            action === "publish"
+              ? s2("chapterPublished", "Bab diterbitkan.", "Chapter published.")
+              : s2("chapterDrafted", "Bab dijadikan draf.", "Chapter moved to draft."),
+        });
+      } catch (err) {
+        setChapterMenu(null);
+        setChapterActionNotice({
+          kind: "error",
+          message: studioErrorMessage(t, err),
+        });
+      } finally {
+        setChapterMenuBusy(false);
+      }
+    },
+    [chapterMenuBusy, s2, saveNow, slug, t],
+  );
+
+  const deleteChapterFromMenu = useCallback(
+    async (chapter: StudioChapterMeta) => {
+      if (chapterMenuBusy) return;
+      const message = t.studioConfirmDeleteChapter
+        .replace("{number}", String(chapter.number))
+        .replace("{title}", chapter.title);
+      if (!window.confirm(message)) return;
+      setChapterMenuBusy(true);
+      setChapterActionNotice(null);
+      try {
+        await deleteChapter(slug, chapter.number);
+        const remaining = chapters.filter((c) => c.id !== chapter.id);
+        setChapters(remaining);
+        setChapterMenu(null);
+        setChapterActionNotice({
+          kind: "ok",
+          message: t.studioChapterDeleted,
+        });
+        if (chapter.number === chapterNumberRef.current) {
+          const next = remaining[0];
+          setSidebarOpen(false);
+          router.push(
+            next
+              ? `/studio/write/${slug}/${next.number}`
+              : `/studio/write/${slug}/new`,
+          );
+        }
+      } catch (err) {
+        // e.g. 409 chapter_has_unlocks: readers paid for this
+        // chapter, backend refuses; show the clear reason.
+        setChapterMenu(null);
+        setChapterActionNotice({
+          kind: "error",
+          message: studioErrorMessage(t, err),
+        });
+      } finally {
+        setChapterMenuBusy(false);
+      }
+    },
+    [chapterMenuBusy, chapters, router, slug, t],
   );
 
   const stockpile = chapterStockpile(
@@ -5951,6 +6147,36 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                     : "Draft"}
             </span>
           </button>
+          {!bulkMode && (
+            <button
+              type="button"
+              aria-haspopup="menu"
+              aria-expanded={chapterMenu?.chapter.id === chapter.id}
+              aria-label={`${s2("chapterMenu", "Menu bab", "Chapter menu")}: ${formatChapterTitle(chapter.chapterLabel, chapter.number, chapter.title)}`}
+              title={s2("chapterMenu", "Menu bab", "Chapter menu")}
+              onClick={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                const menuWidth = 208;
+                const menuHeight = 152;
+                const left = Math.max(
+                  8,
+                  Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 8),
+                );
+                const top =
+                  rect.bottom + 4 + menuHeight <= window.innerHeight
+                    ? rect.bottom + 4
+                    : Math.max(8, rect.top - menuHeight - 4);
+                setChapterMenu((prev) =>
+                  prev?.chapter.id === chapter.id
+                    ? null
+                    : { chapter, top, left },
+                );
+              }}
+              className="flex h-10 w-9 shrink-0 items-center justify-center rounded-lg text-lg font-extrabold leading-none text-ink/55 transition hover:bg-ice-soft hover:text-ice-deep active:scale-95 dark:text-white/55 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+            >
+              <span aria-hidden="true">⋯</span>
+            </button>
+          )}
           {reorderMode && !bulkMode && (
             <span className="flex shrink-0 flex-col">
               <button
@@ -7484,7 +7710,13 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               </select>
             </div>
           )}
-          <div className="shrink-0 px-3 pt-2.5">
+          <div onScroll={() => setChapterMenu(null)} className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-3 pb-6 pt-3 [scroll-padding-block:1rem]">
+            <DrawerGroup
+              title={s2("drawerChaptersDocs", "Bab & Dokumen", "Chapters & Documents")}
+              open={drawerGroup === "chapters"}
+              onToggle={() => toggleDrawerGroup("chapters")}
+            >
+          <div className="px-1 pb-3">
             {/* + Tambah opens a blank page; a popup asks what it
                 becomes (Bab/Outline/Struktur/Catatan/Tokoh). */}
             <button
@@ -7496,7 +7728,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               {t.wrAddMenu}
             </button>
           </div>
-          <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-3 pb-6 pt-3 [scroll-padding-block:1rem]">
             {pageKind === "chapter" && chapterNumber === null && (
               <>
                 <p className="px-2 pb-1 text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
@@ -7515,6 +7746,18 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   </li>
                 </ul>
               </>
+            )}
+            {chapterActionNotice && (
+              <p
+                role={chapterActionNotice.kind === "error" ? "alert" : "status"}
+                className={`mx-1 mb-3 rounded-xl px-3 py-2.5 text-sm font-semibold ${
+                  chapterActionNotice.kind === "error"
+                    ? "bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-200"
+                    : "bg-ice-soft text-ice-deep dark:bg-ice/10 dark:text-ice-bright"
+                }`}
+              >
+                {chapterActionNotice.message}
+              </p>
             )}
             {chapters.length > 0 && (
               <>
@@ -7678,61 +7921,99 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 })}
               </>
             )}
-            {/* Author tools + Studio links: one collapsible, closed by
-                default, so the drawer opens on chapters/documents. */}
-            <details className="group mt-4 border-t border-ice-deep/10 pt-1 dark:border-white/10">
-              <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-2 rounded-lg px-2 text-sm font-bold text-navy transition hover:bg-ice-soft hover:text-ice-deep dark:text-white dark:hover:bg-white/10 dark:hover:text-ice-bright [&::-webkit-details-marker]:hidden">
-                <span className="min-w-0 flex-1">{s2("authorToolsShort", "Alat", "Tools")}</span>
-                {unreadComments + (pendingSuggestions ?? 0) > 0 && (
-                  <span className="shrink-0 rounded-full bg-ice px-2 py-0.5 text-xs font-extrabold text-navy-deeper">
-                    {unreadComments + (pendingSuggestions ?? 0)}
-                  </span>
-                )}
-                <span aria-hidden="true" className="shrink-0 text-xs text-ink/45 transition-transform group-open:rotate-180 dark:text-white/45">▾</span>
-              </summary>
+            </DrawerGroup>
+            <DrawerGroup
+              title={s2("drawerWritingTools", "Alat Tulis", "Writing Tools")}
+              badge={unreadComments + (pendingSuggestions ?? 0)}
+              open={drawerGroup === "tools"}
+              onToggle={() => toggleDrawerGroup("tools")}
+            >
               <ul className="space-y-0.5">
-                {(
-                  [
-                    { panel: "versions" as RightPanel, label: s2("versionHistoryTitle", "Riwayat Versi", "Version History") },
-                    { panel: "findReplace" as RightPanel, label: s2("findReplaceTitle", "Cari & Ganti", "Find & Replace") },
-                    { panel: "names" as RightPanel, label: s2("nameGenTitle", "Generator Nama Tokoh", "Character Name Generator") },
-                    { panel: "sprint" as RightPanel, label: s2("sprintTitle", "Sprint Menulis", "Writing Sprint") },
-                    { panel: "scene" as RightPanel, label: s2("sceneGoalTitle", "Tujuan Adegan", "Scene Goal") },
-                    { panel: "insights" as RightPanel, label: s2("insightsTitle", "Wawasan Penulis", "Author Insights") },
-                    { panel: "comments" as RightPanel, label: s2("quickComments", "Komentar Pembaca", "Reader Comments") },
-                  ]
-                ).map((tool) => (
-                  <li key={tool.panel}>
-                    <button
-                      type="button"
-                      onClick={() => openToolsPanel(tool.panel)}
-                      className="flex min-h-[40px] w-full items-center gap-2 rounded-lg px-2.5 text-left text-sm font-semibold text-ink/80 transition hover:bg-ice-soft/60 hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-ice-bright"
-                    >
-                      <span className="min-w-0 flex-1">{tool.label}</span>
-                      {tool.panel === "comments" && unreadComments > 0 && (
-                        <span className="shrink-0 rounded-full bg-ice px-2 py-0.5 text-xs font-extrabold text-navy-deeper">
-                          {unreadComments}
-                        </span>
-                      )}
-                    </button>
-                  </li>
-                ))}
+                <DrawerRow label={t.wrBible} onClick={() => openToolsPanel("bible")} />
+                <DrawerRow
+                  label={cs.pinDocument}
+                  onClick={() => {
+                    setSidebarOpen(false);
+                    setPinPickerOpen(true);
+                  }}
+                />
+                <DrawerRow
+                  label={cs.quickJump}
+                  onClick={() => {
+                    setSidebarOpen(false);
+                    setQuickJumpQuery("");
+                    setQuickJumpIndex(0);
+                    setQuickJumpOpen(true);
+                  }}
+                />
+                <DrawerRow
+                  label={t.wrFocus}
+                  onClick={() => {
+                    setSidebarOpen(false);
+                    setFocusMode(true);
+                  }}
+                />
+                <DrawerRow
+                  label={t.wrPreview}
+                  onClick={() => {
+                    setSidebarOpen(false);
+                    openPreview();
+                  }}
+                />
+                <DrawerRow label={cs.comfort} onClick={() => openToolsPanel("comfort")} />
+                {pageKind === "chapter" && chapterNumber !== null && (
+                  <DrawerRow
+                    label={s2("suggestionMode", "Mode Saran", "Suggestions")}
+                    badge={pendingSuggestions ?? 0}
+                    badgeClassName="bg-[#fde047] text-navy-deeper"
+                    onClick={() => {
+                      setSidebarOpen(false);
+                      void openSuggestionMode();
+                    }}
+                  />
+                )}
+                <DrawerRow
+                  label={s2("quickComments", "Komentar Pembaca", "Reader Comments")}
+                  badge={unreadComments}
+                  onClick={() => openToolsPanel("comments")}
+                />
+                <DrawerRow
+                  label={s2("findReplaceTitle", "Cari & Ganti", "Find & Replace")}
+                  onClick={() => openToolsPanel("findReplace")}
+                />
+                <DrawerRow
+                  label={s2("versionHistoryTitle", "Riwayat Versi", "Version History")}
+                  onClick={() => openToolsPanel("versions")}
+                />
+                <DrawerRow
+                  label={s2("nameGenTitle", "Generator Nama Tokoh", "Character Name Generator")}
+                  onClick={() => openToolsPanel("names")}
+                />
+                <DrawerRow
+                  label={s2("sprintTitle", "Sprint Menulis", "Writing Sprint")}
+                  onClick={() => openToolsPanel("sprint")}
+                />
+                <DrawerRow
+                  label={s2("sceneGoalTitle", "Tujuan Adegan", "Scene Goal")}
+                  onClick={() => openToolsPanel("scene")}
+                />
+                <DrawerRow
+                  label={s2("insightsTitle", "Wawasan Penulis", "Author Insights")}
+                  onClick={() => openToolsPanel("insights")}
+                />
+                <li>
+                  <Link
+                    href="/studio?view=dashboard"
+                    onClick={() => {
+                      setNavPending(s2("exportImport", "Ekspor & Impor Naskah", "Export & Import Manuscript"));
+                      setSidebarOpen(false);
+                    }}
+                    className="flex min-h-[40px] items-center rounded-lg px-2.5 text-sm font-semibold text-ink/80 transition hover:bg-ice-soft/60 hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+                  >
+                    {s2("exportImport", "Ekspor & Impor Naskah", "Export & Import Manuscript")}
+                  </Link>
+                </li>
               </ul>
-              {pageKind === "chapter" && chapterNumber !== null && (
-                <button
-                  type="button"
-                  onClick={() => void openSuggestionMode()}
-                  className="flex min-h-[40px] w-full items-center gap-2 rounded-lg px-2.5 text-left text-sm font-semibold text-ink/80 transition hover:bg-ice-soft/60 hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-ice-bright"
-                >
-                  <span aria-hidden="true" className="rounded-[3px] bg-[#fde047]/80 px-1 text-xs font-extrabold text-navy-deeper">✎</span>
-                  <span className="min-w-0 flex-1">{s2("suggestionMode", "Mode Saran", "Suggestions")}</span>
-                  {pendingSuggestions !== null && pendingSuggestions > 0 && (
-                    <span className="shrink-0 rounded-full bg-[#fde047] px-2 py-0.5 text-xs font-extrabold text-navy-deeper">
-                      {pendingSuggestions}
-                    </span>
-                  )}
-                </button>
-              )}
               {toolsNotice && (
                 <p
                   role="status"
@@ -7741,9 +8022,66 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   {toolsNotice}
                 </p>
               )}
-              <p className="px-2.5 pb-1 pt-4 text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
-                {t.navStudio}
-              </p>
+            </DrawerGroup>
+            <DrawerGroup
+              title={s2("drawerThisNovel", "Novel Ini", "This Novel")}
+              open={drawerGroup === "novel"}
+              onToggle={() => toggleDrawerGroup("novel")}
+            >
+              <ul className="space-y-0.5">
+                {pageKind === "chapter" && (
+                  <DrawerRow label={t.wrSettings} onClick={() => openToolsPanel("settings")} />
+                )}
+                {[
+                  { href: `/studio/novels/${slug}`, label: t.studioNovelSettings },
+                  { href: "/studio?view=earnings", label: t.fanficOffersTitle },
+                ].map((item) => (
+                  <li key={item.label}>
+                    <Link
+                      href={item.href}
+                      onClick={() => {
+                        setNavPending(item.label);
+                        setSidebarOpen(false);
+                      }}
+                      className="flex min-h-[40px] items-center rounded-lg px-2.5 text-sm font-semibold text-ink/80 transition hover:bg-ice-soft/60 hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+                    >
+                      {item.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </DrawerGroup>
+            <DrawerGroup
+              title={s2("drawerMoneyContracts", "Uang & Kontrak", "Money & Contracts")}
+              open={drawerGroup === "money"}
+              onToggle={() => toggleDrawerGroup("money")}
+            >
+              <ul className="space-y-0.5">
+                {[
+                  { href: "/studio?view=earnings", label: t.studioEarningsTitle },
+                  { href: "/contracts", label: t.studioMyContracts },
+                  { href: "/marketplace", label: t.studioViewMarketplace },
+                ].map((item) => (
+                  <li key={item.label}>
+                    <Link
+                      href={item.href}
+                      onClick={() => {
+                        setNavPending(item.label);
+                        setSidebarOpen(false);
+                      }}
+                      className="flex min-h-[40px] items-center rounded-lg px-2.5 text-sm font-semibold text-ink/80 transition hover:bg-ice-soft/60 hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+                    >
+                      {item.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </DrawerGroup>
+            <DrawerGroup
+              title={s2("drawerOtherStudios", "Studio Lain", "Other Studios")}
+              open={drawerGroup === "studios"}
+              onToggle={() => toggleDrawerGroup("studios")}
+            >
               <ul className="space-y-0.5">
                 {[
                   {
@@ -7751,11 +8089,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                     label: s2("studioHome", "Beranda Studio", "Studio Home"),
                   },
                   { href: "/studio/novels/new", label: t.studioNewNovel },
-                  { href: `/studio/novels/${slug}`, label: t.studioNovelSettings },
-                  { href: "/studio?view=earnings", label: t.studioEarningsTitle },
-                  { href: "/studio?view=earnings", label: t.fanficOffersTitle },
-                  { href: "/marketplace", label: t.studioViewMarketplace },
-                  { href: "/contracts", label: t.studioMyContracts },
                   { href: "/studio/editor", label: t.mpTypeEditor },
                   { href: "/studio/translator", label: t.mpTranslator },
                   { href: "/studio/illustrator", label: t.studioRoleIllustrator },
@@ -7775,7 +8108,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   </li>
                 ))}
               </ul>
-            </details>
+            </DrawerGroup>
           </div>
           <div className="shrink-0 border-t border-ice-deep/10 bg-white px-4 py-3 [padding-bottom:calc(0.75rem+env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-graphite">
             <Link
@@ -7791,6 +8124,58 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           </div>
         </div>
       </div>
+
+      {/* Per-chapter ⋯ menu: fixed so drawer scroll never clips it;
+          backdrop click / Esc closes. */}
+      {chapterMenu && (
+        <>
+          <button
+            type="button"
+            aria-label={t.menuClose}
+            onClick={() => setChapterMenu(null)}
+            className="fixed inset-0 z-[65] cursor-default"
+          />
+          <div
+            role="menu"
+            aria-label={formatChapterTitle(
+              chapterMenu.chapter.chapterLabel,
+              chapterMenu.chapter.number,
+              chapterMenu.chapter.title,
+            )}
+            style={{ top: chapterMenu.top, left: chapterMenu.left }}
+            className="aks-fade-in fixed z-[66] w-52 rounded-xl border border-ice-deep/15 bg-white p-1.5 shadow-lift dark:border-white/10 dark:bg-graphite-surface"
+          >
+            <button
+              type="button"
+              role="menuitem"
+              disabled={chapterMenuBusy || chapterMenu.chapter.isPublished}
+              onClick={() => void runChapterMenuAction("publish", chapterMenu.chapter)}
+              className="flex min-h-[44px] w-full items-center rounded-lg px-3 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep disabled:opacity-40 dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+            >
+              {t.wrPublish}
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              disabled={chapterMenuBusy || !chapterMenu.chapter.isPublished}
+              onClick={() => void runChapterMenuAction("draft", chapterMenu.chapter)}
+              className="flex min-h-[44px] w-full items-center rounded-lg px-3 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep disabled:opacity-40 dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+            >
+              {s2("bulkDraft", "Jadikan Draf", "Move to Draft")}
+            </button>
+            <div aria-hidden="true" className="mx-2 my-1.5 h-px bg-ice-deep/10 dark:bg-white/10" />
+            <button
+              type="button"
+              role="menuitem"
+              disabled={chapterMenuBusy}
+              onClick={() => void deleteChapterFromMenu(chapterMenu.chapter)}
+              className="flex min-h-[44px] w-full items-center rounded-lg px-3 text-left text-sm font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-40 dark:text-red-300 dark:hover:bg-red-500/10"
+            >
+              {t.studioDeleteChapter}
+            </button>
+          </div>
+        </>
+      )}
 
       {/* Right slide-over: settings / story bible */}
       <div
