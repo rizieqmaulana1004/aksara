@@ -635,13 +635,16 @@ func (s *server) cancelJob(w http.ResponseWriter, r *http.Request) {
 // --- Contracts --------------------------------------------------------------
 
 type milestone struct {
-	ID            string     `json:"id"`
-	ChapterNumber int        `json:"chapter_number"`
-	WordCount     int        `json:"word_count"`
-	AmountCoins   int64      `json:"amount_coins"`
-	Status        string     `json:"status"`
-	DeliveredAt   time.Time  `json:"delivered_at"`
-	AcceptedAt    *time.Time `json:"accepted_at"`
+	ID             string     `json:"id"`
+	ChapterNumber  int        `json:"chapter_number"`
+	WordCount      int        `json:"word_count"`
+	AmountCoins    int64      `json:"amount_coins"`
+	Status         string     `json:"status"`
+	DeliveredAt    time.Time  `json:"delivered_at"`
+	AcceptedAt     *time.Time `json:"accepted_at"`
+	RejectReason   string     `json:"reject_reason"`
+	RejectCategory string     `json:"reject_category"`
+	RejectedAt     *time.Time `json:"rejected_at"`
 }
 
 type escrowView struct {
@@ -740,7 +743,8 @@ func (s *server) loadContract(w http.ResponseWriter, r *http.Request, id string)
 	}
 	rows, err := s.pool.Query(r.Context(),
 		`SELECT id::text, chapter_number, word_count, amount_coins, status,
-		        delivered_at, accepted_at
+		        delivered_at, accepted_at, reject_reason, reject_category,
+		        rejected_at
 		   FROM contract_milestones WHERE contract_id = $1
 		  ORDER BY chapter_number ASC`, c.ID)
 	if err != nil {
@@ -751,7 +755,8 @@ func (s *server) loadContract(w http.ResponseWriter, r *http.Request, id string)
 	for rows.Next() {
 		var m milestone
 		if err := rows.Scan(&m.ID, &m.ChapterNumber, &m.WordCount,
-			&m.AmountCoins, &m.Status, &m.DeliveredAt, &m.AcceptedAt); err != nil {
+			&m.AmountCoins, &m.Status, &m.DeliveredAt, &m.AcceptedAt,
+			&m.RejectReason, &m.RejectCategory, &m.RejectedAt); err != nil {
 			s.serverError(w, err)
 			return c, false
 		}
@@ -1665,8 +1670,22 @@ func (s *server) acceptMilestone(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) rejectMilestone(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	var body struct{}
-	if !decodeStrict(w, r, &body, 1024, true) {
+	var body struct {
+		Reason   string `json:"reason"`
+		Category string `json:"category"`
+	}
+	if !decodeStrict(w, r, &body, 4096, false) {
+		return
+	}
+	body.Reason = strings.TrimSpace(body.Reason)
+	switch body.Category {
+	case "accuracy", "terminology", "fluency", "format", "other":
+	default:
+		writeError(w, http.StatusBadRequest, "invalid_reject_category")
+		return
+	}
+	if n := utf8.RuneCountInString(body.Reason); n < 3 || n > 1000 {
+		writeError(w, http.StatusBadRequest, "reject_reason_required")
 		return
 	}
 	c, ok := s.loadContract(w, r, chi.URLParam(r, "id"))
@@ -1682,7 +1701,9 @@ func (s *server) rejectMilestone(w http.ResponseWriter, r *http.Request) {
 	// cannot publish the rejected translation unpaid (000022).
 	err := s.pool.QueryRow(r.Context(),
 		`WITH rej AS (
-		   UPDATE contract_milestones SET status='rejected', updated_at=now()
+		   UPDATE contract_milestones
+		      SET status='rejected', updated_at=now(),
+		          reject_reason=$3, reject_category=$4, rejected_at=now()
 		    WHERE id=$1 AND contract_id=$2 AND status='delivered'
 		    RETURNING id, chapter_number, word_count, amount_coins,
 		              status, delivered_at, accepted_at,
@@ -1694,9 +1715,10 @@ func (s *server) rejectMilestone(w http.ResponseWriter, r *http.Request) {
 		    RETURNING id)
 		 SELECT id::text, chapter_number, word_count, amount_coins,
 		        status, delivered_at, accepted_at FROM rej`,
-		chi.URLParam(r, "milestoneId"), c.ID).
+		chi.URLParam(r, "milestoneId"), c.ID, body.Reason, body.Category).
 		Scan(&m.ID, &m.ChapterNumber, &m.WordCount, &m.AmountCoins,
 			&m.Status, &m.DeliveredAt, &m.AcceptedAt)
+	m.RejectReason, m.RejectCategory = body.Reason, body.Category
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusConflict, "invalid_state")
 		return

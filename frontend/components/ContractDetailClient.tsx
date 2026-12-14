@@ -22,6 +22,7 @@ import {
   rejectMilestone,
   type Contract,
   type Milestone,
+  type RejectCategory,
 } from "@/lib/marketplace";
 import {
   ErrorBox,
@@ -43,6 +44,7 @@ import {
   typeLabel,
 } from "./MarketplaceUi";
 import { PendingLink } from "./PendingLink";
+import { TranslatorWorkbench } from "./TranslatorWorkbench";
 
 export function ContractDetailClient({ contractId }: { contractId: string }) {
   const { t, lang } = useI18n();
@@ -70,6 +72,11 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
   const [chapterNumber, setChapterNumber] = useState("");
   const [chapterTitle, setChapterTitle] = useState("");
   const [chapterBody, setChapterBody] = useState("");
+
+  // Reject-with-reason form (per milestone)
+  const [rejectingId, setRejectingId] = useState<string | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
+  const [rejectCategory, setRejectCategory] = useState<RejectCategory>("accuracy");
 
   // Rating form
   const [stars, setStars] = useState(5);
@@ -240,7 +247,11 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
       `milestone-${milestone.id}`,
       async () => {
         if (kind === "accept") await acceptMilestone(contract.id, milestone.id);
-        else await rejectMilestone(contract.id, milestone.id);
+        else {
+          await rejectMilestone(contract.id, milestone.id, rejectReason.trim(), rejectCategory);
+          setRejectingId(null);
+          setRejectReason("");
+        }
         return null;
       },
       kind === "accept",
@@ -464,13 +475,59 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
                     </button>
                     <button
                       type="button"
-                      onClick={() => onMilestone(milestone, "reject")}
+                      onClick={() => setRejectingId(rejectingId === milestone.id ? null : milestone.id)}
                       disabled={busy !== null}
                       className="inline-flex min-h-[44px] items-center justify-center rounded-full bg-white dark:bg-graphite-surface px-4 text-sm font-bold text-red-700 dark:text-red-300 ring-1 ring-red-300 dark:ring-red-400/40 transition hover:bg-red-50 dark:hover:bg-red-500/10 active:scale-[0.98] disabled:opacity-60"
                     >
                       {t.ctRejectMilestone}
                     </button>
                   </span>
+                )}
+                {milestone.status === "rejected" && milestone.rejectReason && (
+                  <p className="w-full rounded-xl bg-ice-soft px-3 py-2 text-sm font-semibold text-ice-deep dark:bg-white/5 dark:text-ice-bright">
+                    {`${t.ctRejectReasonShown}: ${milestone.rejectReason}`}
+                  </p>
+                )}
+                {rejectingId === milestone.id && (
+                  <div className="w-full space-y-3 rounded-2xl bg-white p-4 ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/10">
+                    <div>
+                      <label htmlFor={`reject-cat-${milestone.id}`} className={labelClass}>
+                        {t.ctRejectCategoryLabel}
+                      </label>
+                      <select
+                        id={`reject-cat-${milestone.id}`}
+                        value={rejectCategory}
+                        onChange={(e) => setRejectCategory(e.target.value as RejectCategory)}
+                        className={inputClass}
+                      >
+                        <option value="accuracy">{t.ctRejectCatAccuracy}</option>
+                        <option value="terminology">{t.ctRejectCatTerminology}</option>
+                        <option value="fluency">{t.ctRejectCatFluency}</option>
+                        <option value="format">{t.ctRejectCatFormat}</option>
+                        <option value="other">{t.ctRejectCatOther}</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor={`reject-reason-${milestone.id}`} className={labelClass}>
+                        {t.ctRejectReasonLabel}
+                      </label>
+                      <textarea
+                        id={`reject-reason-${milestone.id}`}
+                        value={rejectReason}
+                        onChange={(e) => setRejectReason(e.target.value)}
+                        rows={3}
+                        className={inputClass}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      disabled={busy !== null || rejectReason.trim().length < 3}
+                      onClick={() => onMilestone(milestone, "reject")}
+                      className="inline-flex min-h-[44px] items-center justify-center rounded-full bg-ice-deep px-5 text-sm font-bold text-white transition hover:bg-ice-deep/90 disabled:opacity-60 dark:bg-ice-bright dark:text-graphite"
+                    >
+                      {t.ctRejectConfirm}
+                    </button>
+                  </div>
                 )}
               </li>
             ))}
@@ -479,57 +536,13 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
       </section>
 
       {isWorker && isActive && contract.type === "translation" && (
-        <section className="mt-6 aks-card p-6 sm:p-7">
-          <h2 className="font-display text-[22px] font-bold tracking-tight text-navy dark:text-white">{t.ctDeliverTitle}</h2>
-          <form onSubmit={onDeliver} className="mt-4 space-y-4" noValidate>
-            <div className="grid gap-4 sm:grid-cols-[10rem_1fr]">
-              <div>
-                <label htmlFor="deliver-number" className={labelClass}>
-                  {t.ctChapterNumber}
-                </label>
-                <input
-                  id="deliver-number"
-                  type="number"
-                  min={1}
-                  step={1}
-                  inputMode="numeric"
-                  value={chapterNumber}
-                  onChange={(e) => setChapterNumber(e.target.value)}
-                  className={inputClass}
-                  required
-                />
-              </div>
-              <div>
-                <label htmlFor="deliver-title" className={labelClass}>
-                  {t.ctChapterTitle}
-                </label>
-                <input
-                  id="deliver-title"
-                  value={chapterTitle}
-                  onChange={(e) => setChapterTitle(e.target.value)}
-                  className={inputClass}
-                  required
-                />
-              </div>
-            </div>
-            <div>
-              <label htmlFor="deliver-body" className={labelClass}>
-                {t.ctChapterBody}
-              </label>
-              <textarea
-                id="deliver-body"
-                value={chapterBody}
-                onChange={(e) => setChapterBody(e.target.value)}
-                rows={10}
-                className={inputClass}
-                required
-              />
-            </div>
-            <button type="submit" disabled={busy !== null} className={primaryButtonClass}>
-              {busy === "deliver" ? t.submitting : t.ctDeliver}
-            </button>
-          </form>
-        </section>
+        <TranslatorWorkbench
+          contractId={contract.id}
+          onDelivered={() => {
+            setSuccess(t.ctDeliveredMsg);
+            void load({ keepOnError: true });
+          }}
+        />
       )}
 
       {(isWriter || isWorker) && (isActive || contract.status === "payment_failed") && (

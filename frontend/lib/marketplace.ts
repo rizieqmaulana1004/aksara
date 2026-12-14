@@ -112,6 +112,8 @@ export interface Milestone {
   status: MilestoneStatus;
   deliveredAt: string | null;
   acceptedAt: string | null;
+  rejectReason: string;
+  rejectCategory: string;
 }
 
 export interface Escrow {
@@ -212,6 +214,8 @@ interface ApiMilestone {
   status: string;
   delivered_at?: string | null;
   accepted_at?: string | null;
+  reject_reason?: string;
+  reject_category?: string;
 }
 
 interface ApiContract extends ApiTerms {
@@ -318,6 +322,8 @@ function toMilestone(api: ApiMilestone): Milestone {
         : "delivered",
     deliveredAt: api.delivered_at ?? null,
     acceptedAt: api.accepted_at ?? null,
+    rejectReason: api.reject_reason ?? "",
+    rejectCategory: api.reject_category ?? "",
   };
 }
 
@@ -585,15 +591,76 @@ export async function acceptMilestone(
   return { milestone: toMilestone(data.milestone), contract: toContract(data.contract) };
 }
 
+export type RejectCategory =
+  | "accuracy"
+  | "terminology"
+  | "fluency"
+  | "format"
+  | "other";
+
 export async function rejectMilestone(
   contractId: string,
   milestoneId: string,
+  reason: string,
+  category: RejectCategory,
 ): Promise<Milestone> {
   const data = await authFetch<{ milestone: ApiMilestone }>(
     contractPath(contractId, `/milestones/${encodeURIComponent(milestoneId)}/reject`),
-    { method: "POST", body: JSON.stringify({}) },
+    { method: "POST", body: JSON.stringify({ reason, category }) },
   );
   return toMilestone(data.milestone);
+}
+
+export interface TranslationSource {
+  chapterNumber: number;
+  title: string;
+  body: string;
+  wordCount: number;
+  language: string;
+}
+
+export async function fetchTranslationSource(
+  contractId: string,
+  chapterNumber: number,
+): Promise<TranslationSource> {
+  const data = await authFetch<{
+    source: {
+      chapter_number: number;
+      title: string;
+      body: string;
+      word_count: number;
+      language: string;
+    };
+  }>(contractPath(contractId, `/chapters/${chapterNumber}/source`));
+  return {
+    chapterNumber: data.source.chapter_number,
+    title: data.source.title,
+    body: data.source.body,
+    wordCount: data.source.word_count,
+    language: data.source.language,
+  };
+}
+
+export async function fetchTranslationDraft(
+  contractId: string,
+  chapterNumber: number,
+): Promise<{ title: string; body: string }> {
+  const data = await authFetch<{ draft: { title: string; body: string } }>(
+    contractPath(contractId, `/drafts/${chapterNumber}`),
+  );
+  return data.draft;
+}
+
+export async function saveTranslationDraft(
+  contractId: string,
+  chapterNumber: number,
+  title: string,
+  body: string,
+): Promise<void> {
+  await authFetch(contractPath(contractId, `/drafts/${chapterNumber}`), {
+    method: "PUT",
+    body: JSON.stringify({ title, body }),
+  });
 }
 
 async function contractAction(

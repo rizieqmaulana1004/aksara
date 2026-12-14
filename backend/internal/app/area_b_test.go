@@ -467,7 +467,9 @@ func TestTranslationQuarantineAndSlugCollision(t *testing.T) {
 	// Reject keeps it quarantined (bulk too).
 	res = do(t, "POST", fmt.Sprintf(
 		"/api/v1/marketplace/contracts/%s/milestones/%s/reject",
-		contractID, milestone["id"]), authorToken, map[string]any{})
+		contractID, milestone["id"]), authorToken, map[string]any{
+		"reason": "istilah belum konsisten", "category": "terminology",
+	})
 	if res.status != 200 {
 		t.Fatalf("reject: %d %s", res.status, res.raw)
 	}
@@ -485,7 +487,9 @@ func TestTranslationQuarantineAndSlugCollision(t *testing.T) {
 	milestone = deliver()
 	res = do(t, "POST", fmt.Sprintf(
 		"/api/v1/marketplace/contracts/%s/milestones/%s/accept",
-		contractID, milestone["id"]), authorToken, map[string]any{})
+		contractID, milestone["id"]), authorToken, map[string]any{
+		"reason": "istilah belum konsisten", "category": "terminology",
+	})
 	if res.status != 200 {
 		t.Fatalf("accept milestone: %d %s", res.status, res.raw)
 	}

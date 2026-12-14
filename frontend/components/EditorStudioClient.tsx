@@ -94,6 +94,7 @@ import {
 } from "./StudioUi";
 import { SuggestionModePanel } from "./SuggestionModePanel";
 import type { ContractStatus } from "@/lib/marketplace";
+import { mirrorStudioTool, syncStudioTool } from "@/lib/studioToolsSync";
 
 interface ChapterBody {
   id: string;
@@ -233,29 +234,47 @@ export function EditorStudioClient({
     void load();
   }, [load]);
 
-  // Per-user local stores: dictionary, deadlines, portfolio.
+  // Per-user stores: dictionary, deadlines, portfolio. localStorage
+  // is the instant cache; the server copy (studio_user_tools) makes
+  // them survive device changes. Server wins, local imports once.
   useEffect(() => {
     if (!user) return;
-    setDictionary(
-      normalizePersonalDictionary(
-        readLocal(`novelovia:editorDictionary:${user.id}`),
-      ),
-    );
-    setDeadlines(readLocal(`novelovia:editorDeadlines:${user.id}`) ?? {});
+    const localDictionary = readLocal(`novelovia:editorDictionary:${user.id}`);
+    setDictionary(normalizePersonalDictionary(localDictionary));
+    void syncStudioTool("dictionary", localDictionary).then((value) => {
+      if (value) setDictionary(normalizePersonalDictionary(value));
+    });
+    const localDeadlines =
+      readLocal<Record<string, string>>(`novelovia:editorDeadlines:${user.id}`) ?? {};
+    setDeadlines(localDeadlines);
+    void syncStudioTool("deadlines", localDeadlines).then((value) => {
+      if (value) setDeadlines(value as Record<string, string>);
+    });
     const saved = readLocal<typeof portfolio>(
       `novelovia:editorPortfolio:${user.id}`,
     );
     if (saved) setPortfolio((prev) => ({ ...prev, ...saved }));
+    void syncStudioTool("portfolio", saved).then((value) => {
+      if (value) {
+        setPortfolio((prev) => ({ ...prev, ...(value as typeof portfolio) }));
+      }
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);
 
   const persistDictionary = (next: PersonalDictionary) => {
     setDictionary(next);
-    if (user) writeLocal(`novelovia:editorDictionary:${user.id}`, next);
+    if (user) {
+      writeLocal(`novelovia:editorDictionary:${user.id}`, next);
+      mirrorStudioTool("dictionary", next);
+    }
   };
   const persistPortfolio = (next: typeof portfolio) => {
     setPortfolio(next);
-    if (user) writeLocal(`novelovia:editorPortfolio:${user.id}`, next);
+    if (user) {
+      writeLocal(`novelovia:editorPortfolio:${user.id}`, next);
+      mirrorStudioTool("portfolio", next);
+    }
   };
 
   /** Chapter body: studio endpoint (author/editor), else public chunks
@@ -451,6 +470,7 @@ export function EditorStudioClient({
     } catch (err) {
       // Contracted editors/translators are read-only on documents.
       writeLocal(`novelovia:styleGuide:${user.id}:${book.novel.slug}`, stamped);
+      mirrorStudioTool("style_guide", stamped, book.novel.slug);
       setGuide(stamped);
       setGuideSource("local");
       setNotice(
@@ -486,12 +506,14 @@ export function EditorStudioClient({
   const persistChecklist = (next: ReviewChecklist) => {
     setChecklist(next);
     if (user && checklistChapterId) {
-      writeLocal(`novelovia:reviewChecklist:${user.id}:${checklistChapterId}`, {
+      const payload = {
         doneIds: next.items.filter((i) => i.done).map((i) => i.id),
         notes: Object.fromEntries(
           next.items.filter((i) => i.note).map((i) => [i.id, i.note]),
         ),
-      });
+      };
+      writeLocal(`novelovia:reviewChecklist:${user.id}:${checklistChapterId}`, payload);
+      mirrorStudioTool("checklist", payload, checklistChapterId);
     }
   };
 
@@ -888,7 +910,10 @@ export function EditorStudioClient({
                               const next = { ...deadlines, [c.id]: e.target.value };
                               if (!e.target.value) delete next[c.id];
                               setDeadlines(next);
-                              if (user) writeLocal(`novelovia:editorDeadlines:${user.id}`, next);
+                              if (user) {
+                                writeLocal(`novelovia:editorDeadlines:${user.id}`, next);
+                                mirrorStudioTool("deadlines", next);
+                              }
                             }}
                             className="min-h-[44px] rounded-xl border border-ice-deep/25 bg-white px-2 text-sm font-semibold text-ink outline-none focus:border-ice dark:border-white/20 dark:bg-graphite dark:text-white"
                           />

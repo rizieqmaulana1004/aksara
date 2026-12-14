@@ -173,7 +173,9 @@ func TestTranslatorBiddingEscrowFlow(t *testing.T) {
 		t.Fatalf("milestone amount = %v, want 80", milestone["amount_coins"])
 	}
 	res = do(t, "POST", fmt.Sprintf("/api/v1/marketplace/contracts/%s/milestones/%s/accept",
-		contractID, milestone["id"]), authorToken, map[string]any{})
+		contractID, milestone["id"]), authorToken, map[string]any{
+		"reason": "istilah belum konsisten", "category": "terminology",
+	})
 	if res.status != http.StatusOK {
 		t.Fatalf("accept milestone: %d %s", res.status, res.raw)
 	}
@@ -191,7 +193,9 @@ func TestTranslatorBiddingEscrowFlow(t *testing.T) {
 		})
 	milestone, _ = res.body["milestone"].(map[string]any)
 	res = do(t, "POST", fmt.Sprintf("/api/v1/marketplace/contracts/%s/milestones/%s/reject",
-		contractID, milestone["id"]), authorToken, map[string]any{})
+		contractID, milestone["id"]), authorToken, map[string]any{
+		"reason": "istilah belum konsisten", "category": "terminology",
+	})
 	if res.status != http.StatusOK {
 		t.Fatalf("reject milestone: %d %s", res.status, res.raw)
 	}
@@ -205,7 +209,9 @@ func TestTranslatorBiddingEscrowFlow(t *testing.T) {
 	}
 	milestone, _ = res.body["milestone"].(map[string]any)
 	res = do(t, "POST", fmt.Sprintf("/api/v1/marketplace/contracts/%s/milestones/%s/accept",
-		contractID, milestone["id"]), authorToken, map[string]any{})
+		contractID, milestone["id"]), authorToken, map[string]any{
+		"reason": "istilah belum konsisten", "category": "terminology",
+	})
 	if res.status != http.StatusOK {
 		t.Fatalf("accept ch2: %d %s", res.status, res.raw)
 	}
@@ -275,7 +281,9 @@ func TestRevenueShareSplitAndRetainer(t *testing.T) {
 		})
 	milestone, _ := res.body["milestone"].(map[string]any)
 	res = do(t, "POST", fmt.Sprintf("/api/v1/marketplace/contracts/%s/milestones/%s/accept",
-		contractID, milestone["id"]), authorToken, map[string]any{})
+		contractID, milestone["id"]), authorToken, map[string]any{
+		"reason": "istilah belum konsisten", "category": "terminology",
+	})
 	if res.status != http.StatusOK {
 		t.Fatalf("accept translated ch1: %d %s", res.status, res.raw)
 	}
@@ -438,7 +446,9 @@ func TestCancelContractRefundsUndeliveredEscrow(t *testing.T) {
 		})
 	milestone, _ := res.body["milestone"].(map[string]any)
 	res = do(t, "POST", fmt.Sprintf("/api/v1/marketplace/contracts/%s/milestones/%s/accept",
-		contractID, milestone["id"]), authorToken, map[string]any{})
+		contractID, milestone["id"]), authorToken, map[string]any{
+		"reason": "istilah belum konsisten", "category": "terminology",
+	})
 	if res.status != http.StatusOK {
 		t.Fatalf("accept ch1: %d %s", res.status, res.raw)
 	}
