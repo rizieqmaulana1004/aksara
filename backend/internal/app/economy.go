@@ -132,7 +132,7 @@ func grantCoinsTx(ctx context.Context, tx pgx.Tx, userID string, amount int64,
 		refIDArg = refID
 	}
 	var insertedAfter int64
-	err := tx.QueryRow(ctx,
+	err = tx.QueryRow(ctx,
 		`INSERT INTO coin_ledger
 		   (user_id, amount, kind, idempotency_key, balance_after, ref_type, ref_id, metadata)
 		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)
