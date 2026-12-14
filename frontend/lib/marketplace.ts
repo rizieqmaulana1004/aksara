@@ -751,3 +751,70 @@ export async function fetchEarnings(): Promise<Earnings> {
     })),
   };
 }
+
+export interface WorkerProfile {
+  capability: "editor" | "translator";
+  headline: string;
+  specialties: string;
+  languages: string;
+  rateNote: string;
+  acceptingJobs: boolean;
+  turnaroundDays: number | null;
+  samples: { title: string; before: string; after: string }[];
+}
+
+interface ApiWorkerProfile {
+  capability: "editor" | "translator";
+  headline: string;
+  specialties: string;
+  languages: string;
+  rate_note: string;
+  accepting_jobs: boolean;
+  turnaround_days: number | null;
+  samples: { title: string; before: string; after: string }[];
+}
+
+function toWorkerProfile(api: ApiWorkerProfile): WorkerProfile {
+  return {
+    capability: api.capability,
+    headline: api.headline,
+    specialties: api.specialties,
+    languages: api.languages,
+    rateNote: api.rate_note,
+    acceptingJobs: api.accepting_jobs,
+    turnaroundDays: api.turnaround_days,
+    samples: api.samples ?? [],
+  };
+}
+
+export async function fetchMyWorkerProfile(
+  capability: "editor" | "translator",
+): Promise<WorkerProfile | null> {
+  const data = await authFetch<{ profile: ApiWorkerProfile | null }>(
+    `/api/v1/me/worker-profile/${capability}`,
+  );
+  return data.profile ? toWorkerProfile(data.profile) : null;
+}
+
+export async function saveWorkerProfile(
+  capability: "editor" | "translator",
+  profile: Omit<WorkerProfile, "capability"> & { bio?: string },
+): Promise<WorkerProfile> {
+  const data = await authFetch<{ profile: ApiWorkerProfile }>(
+    `/api/v1/me/worker-profile/${capability}`,
+    {
+      method: "PUT",
+      body: JSON.stringify({
+        headline: profile.headline,
+        specialties: profile.specialties,
+        languages: profile.languages,
+        rate_note: profile.rateNote,
+        accepting_jobs: profile.acceptingJobs,
+        turnaround_days: profile.turnaroundDays,
+        samples: profile.samples,
+        bio: profile.bio ?? "",
+      }),
+    },
+  );
+  return toWorkerProfile(data.profile);
+}

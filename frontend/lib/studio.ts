@@ -262,6 +262,10 @@ export interface AudiobookProject {
   deliveredChapters: number;
   language: string;
   status: AudiobookProjectStatus;
+  escrowTotal: number;
+  escrowReleased: number;
+  escrowRefunded: number;
+  platformFeePercent: number;
   createdAt: string;
 }
 
@@ -381,6 +385,10 @@ interface ApiAudiobookProject {
   delivered_chapters?: number | null;
   language: string;
   status: string;
+  escrow_total?: number;
+  escrow_released?: number;
+  escrow_refunded?: number;
+  platform_fee_percent?: number;
   created_at: string;
 }
 
@@ -542,6 +550,10 @@ function toAudiobookProject(api: ApiAudiobookProject): AudiobookProject {
     status: statuses.includes(api.status as AudiobookProjectStatus)
       ? (api.status as AudiobookProjectStatus)
       : "active",
+    escrowTotal: api.escrow_total ?? 0,
+    escrowReleased: api.escrow_released ?? 0,
+    escrowRefunded: api.escrow_refunded ?? 0,
+    platformFeePercent: api.platform_fee_percent ?? 30,
     createdAt: api.created_at,
   };
 }
@@ -1164,6 +1176,79 @@ export async function updateAudiobookProgress(
       method: "POST",
       body: JSON.stringify({ delivered_chapters: deliveredChapters }),
     },
+  );
+  return toAudiobookProject(data.project);
+}
+
+export interface AudioDelivery {
+  id: string;
+  chapterNumber: number;
+  durationSeconds: number;
+  status: "submitted" | "accepted" | "revision";
+  revisionReason: string;
+  releasedCoins: number;
+  submittedAt: string;
+}
+
+export async function fetchAudioDeliveries(
+  projectId: string,
+): Promise<AudioDelivery[]> {
+  const data = await authFetch<{
+    deliveries: {
+      id: string;
+      chapter_number: number;
+      duration_seconds: number;
+      status: AudioDelivery["status"];
+      revision_reason: string;
+      released_coins: number;
+      submitted_at: string;
+    }[];
+  }>(`/api/v1/audiobook/projects/${encodeURIComponent(projectId)}/deliveries`);
+  return (data.deliveries ?? []).map((d) => ({
+    id: d.id,
+    chapterNumber: d.chapter_number,
+    durationSeconds: d.duration_seconds,
+    status: d.status,
+    revisionReason: d.revision_reason,
+    releasedCoins: d.released_coins,
+    submittedAt: d.submitted_at,
+  }));
+}
+
+export async function uploadAudioDelivery(
+  projectId: string,
+  chapterNumber: number,
+  file: File,
+  durationSeconds: number,
+): Promise<void> {
+  const form = new FormData();
+  form.append("audio", file);
+  form.append("chapter_number", String(chapterNumber));
+  form.append("duration_seconds", String(Math.round(durationSeconds)));
+  await authFetch(
+    `/api/v1/audiobook/projects/${encodeURIComponent(projectId)}/deliveries`,
+    { method: "POST", body: form },
+  );
+}
+
+export async function reviewAudioDelivery(
+  projectId: string,
+  deliveryId: string,
+  decision: "accept" | "revision",
+  reason = "",
+): Promise<void> {
+  await authFetch(
+    `/api/v1/audiobook/projects/${encodeURIComponent(projectId)}/deliveries/${encodeURIComponent(deliveryId)}/review`,
+    { method: "POST", body: JSON.stringify({ decision, reason }) },
+  );
+}
+
+export async function cancelAudiobookProject(
+  projectId: string,
+): Promise<AudiobookProject> {
+  const data = await authFetch<{ project: ApiAudiobookProject }>(
+    `/api/v1/audiobook/projects/${encodeURIComponent(projectId)}/cancel`,
+    { method: "POST", body: JSON.stringify({}) },
   );
   return toAudiobookProject(data.project);
 }

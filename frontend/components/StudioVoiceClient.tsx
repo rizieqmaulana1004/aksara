@@ -3,7 +3,7 @@
 // Voice Over studio: voice profile (saving activates voice_over),
 // open audiobook jobs + apply, my projects with progress, and the
 // writer side (post a job, review applicants, accept).
-// Honest note in UI: audiobook escrow payments are not live yet.
+// Direct-scheme escrow is live (000031): hold at accept, release per accepted audio chapter.
 
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
@@ -14,6 +14,7 @@ import { MARKET_LANGUAGES } from "@/lib/marketplace";
 import {
   acceptAudiobookApplication,
   applyAudiobookJob,
+  cancelAudiobookProject,
   completeAudiobookProject,
   createAudiobookJob,
   fetchAudiobookJob,
@@ -50,6 +51,7 @@ import {
   studioErrorMessage,
 } from "./StudioUi";
 import { PendingLink } from "./PendingLink";
+import { VoiceDeliveries } from "./VoiceDeliveries";
 
 function jobTerms(t: Dict, job: AudiobookJob, lang: "id" | "en"): string {
   if (job.scheme === "revenue_share") {
@@ -708,16 +710,37 @@ export function StudioVoiceClient() {
                           </button>
                         </>
                       )}
+                      {!isVoiceActor && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void onCompleteProject(project)}
+                          className={secondaryButtonClass}
+                        >
+                          {t.studioCompleteProject}
+                        </button>
+                      )}
                       <button
                         type="button"
                         disabled={busy}
-                        onClick={() => void onCompleteProject(project)}
+                        onClick={() => {
+                          if (!window.confirm(t.voiceConfirmCancelProject)) return;
+                          void cancelAudiobookProject(project.id).then(() =>
+                            setReloadKey((k) => k + 1),
+                          );
+                        }}
                         className={secondaryButtonClass}
                       >
-                        {t.studioCompleteProject}
+                        {t.voiceCancelProject}
                       </button>
                     </div>
                   )}
+                  <VoiceDeliveries
+                    project={project}
+                    isVoiceActor={isVoiceActor}
+                    isWriter={!isVoiceActor}
+                    onChanged={() => setReloadKey((k) => k + 1)}
+                  />
                 </article>
               );
             })}

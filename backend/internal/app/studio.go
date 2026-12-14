@@ -18,16 +18,14 @@ package app
 //   - Audiobook applications are private like marketplace bids: the
 //     writer sees all, an applicant sees only their own.
 //
-// HONEST SCOPE — audiobook money: this slice records agreed terms
-// (price_coins / revenue_share_percent) and tracks delivery progress,
-// but moves NO coins. There is no escrow hold when a job is posted or
-// accepted, no release as chapters are delivered, and no revenue-share
-// split of audiobook income. Wiring audiobook payments into the coin
-// ledger (escrow like translator contracts, split like editor revenue
-// share) is a later slice; until then an audiobook project is a work
-// agreement + progress tracker, not a payment guarantee.
+// Audiobook money (000031): direct-scheme projects hold the full
+// price in escrow at accept and release per accepted audio chapter
+// (fee snapshot, cover-contract pattern). Revenue-share projects
+// snapshot the percent; the unlock split integration is a later
+// slice, so a revenue-share project is not yet a payment guarantee.
 
 import (
+	"database/sql"
 	"errors"
 	"net/http"
 	"regexp"
@@ -38,6 +36,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
+
+	"novelovia/backend/internal/coins"
 )
 
 // --- Capabilities & become-author -----------------------------------------
@@ -978,6 +978,10 @@ type audiobookProject struct {
 	DeliveredChapters   int       `json:"delivered_chapters"`
 	Language            string    `json:"language"`
 	Status              string    `json:"status"`
+	EscrowTotal         int64     `json:"escrow_total"`
+	EscrowReleased      int64     `json:"escrow_released"`
+	EscrowRefunded      int64     `json:"escrow_refunded"`
+	PlatformFeePercent  int       `json:"platform_fee_percent"`
 	CreatedAt           time.Time `json:"created_at"`
 }
 
@@ -988,7 +992,8 @@ SELECT p.id::text, p.job_id::text,
        n.id::text, n.slug, n.title, n.language,
        p.scheme, p.price_coins, p.revenue_share_percent,
        p.chapters_count, p.delivered_chapters, p.language, p.status,
-       p.created_at
+       p.escrow_total, p.escrow_released, p.escrow_refunded,
+       p.platform_fee_percent, p.created_at
   FROM audiobook_projects p
   JOIN users w ON w.id = p.writer_id
   JOIN users v ON v.id = p.voice_actor_id
@@ -1002,7 +1007,8 @@ func scanAudiobookProject(row pgx.Row) (audiobookProject, error) {
 		&p.Novel.ID, &p.Novel.Slug, &p.Novel.Title, &p.Novel.Language,
 		&p.Scheme, &p.PriceCoins, &p.RevenueSharePercent,
 		&p.ChaptersCount, &p.DeliveredChapters, &p.Language, &p.Status,
-		&p.CreatedAt)
+		&p.EscrowTotal, &p.EscrowReleased, &p.EscrowRefunded,
+		&p.PlatformFeePercent, &p.CreatedAt)
 	return p, err
 }
 
@@ -1043,12 +1049,12 @@ func (s *server) acceptAudiobookApplication(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusNotFound, "application_not_found")
 		return
 	}
-	tx, err := s.pool.Begin(r.Context())
+	tx, err := s.sqlDB.BeginTx(r.Context(), nil)
 	if err != nil {
 		s.serverError(w, err)
 		return
 	}
-	defer tx.Rollback(r.Context())
+	defer func() { _ = tx.Rollback() }()
 	// Lock the job row: concurrent accepts serialise, the loser sees a
 	// filled job instead of creating a second project.
 	var (
@@ -1056,13 +1062,13 @@ func (s *server) acceptAudiobookApplication(w http.ResponseWriter, r *http.Reque
 		priceCoins, revenuePercent                  *int
 		chaptersCount                               int
 	)
-	err = tx.QueryRow(r.Context(),
+	err = tx.QueryRowContext(r.Context(),
 		`SELECT writer_id::text, novel_id::text, scheme, price_coins,
 		        revenue_share_percent, chapters_count, language, status
 		   FROM audiobook_jobs WHERE id = $1 FOR UPDATE`, jobID).
 		Scan(&writerID, &novelID, &scheme, &priceCoins, &revenuePercent,
 			&chaptersCount, &language, &status)
-	if errors.Is(err, pgx.ErrNoRows) {
+	if errors.Is(err, sql.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "job_not_found")
 		return
 	}
@@ -1079,11 +1085,11 @@ func (s *server) acceptAudiobookApplication(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	var applicantID, appStatus string
-	err = tx.QueryRow(r.Context(),
+	err = tx.QueryRowContext(r.Context(),
 		`SELECT applicant_id::text, status FROM audiobook_applications
 		  WHERE id = $1 AND job_id = $2 FOR UPDATE`, appID, jobID).
 		Scan(&applicantID, &appStatus)
-	if errors.Is(err, pgx.ErrNoRows) {
+	if errors.Is(err, sql.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "application_not_found")
 		return
 	}
@@ -1095,39 +1101,62 @@ func (s *server) acceptAudiobookApplication(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusConflict, "invalid_state")
 		return
 	}
-	if _, err := tx.Exec(r.Context(),
+	if _, err := tx.ExecContext(r.Context(),
 		`UPDATE audiobook_applications
 		    SET status = 'accepted', updated_at = now() WHERE id = $1`,
 		appID); err != nil {
 		s.serverError(w, err)
 		return
 	}
-	if _, err := tx.Exec(r.Context(),
+	if _, err := tx.ExecContext(r.Context(),
 		`UPDATE audiobook_applications
 		    SET status = 'rejected', updated_at = now()
 		  WHERE job_id = $1 AND status = 'pending'`, jobID); err != nil {
 		s.serverError(w, err)
 		return
 	}
-	if _, err := tx.Exec(r.Context(),
+	if _, err := tx.ExecContext(r.Context(),
 		`UPDATE audiobook_jobs SET status = 'filled', updated_at = now()
 		  WHERE id = $1`, jobID); err != nil {
 		s.serverError(w, err)
 		return
 	}
 	var projectID string
-	err = tx.QueryRow(r.Context(),
+	escrowTotal := int64(0)
+	if scheme == "direct" && priceCoins != nil {
+		escrowTotal = int64(*priceCoins)
+	}
+	err = tx.QueryRowContext(r.Context(),
 		`INSERT INTO audiobook_projects
 		   (job_id, writer_id, voice_actor_id, novel_id, scheme, price_coins,
-		    revenue_share_percent, chapters_count, language)
-		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id::text`,
+		    revenue_share_percent, chapters_count, language,
+		    escrow_total, platform_fee_percent)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id::text`,
 		jobID, writerID, applicantID, novelID, scheme, priceCoins,
-		revenuePercent, chaptersCount, language).Scan(&projectID)
+		revenuePercent, chaptersCount, language,
+		escrowTotal, platformFeePercent).Scan(&projectID)
 	if err != nil {
 		s.serverError(w, err)
 		return
 	}
-	if err := tx.Commit(r.Context()); err != nil {
+	if escrowTotal > 0 {
+		if _, _, err := coins.GrantCoinsTx(r.Context(), tx, coins.Grant{
+			UserID:         writerID,
+			Amount:         -escrowTotal,
+			Kind:           coins.KindEscrowHold,
+			IdempotencyKey: "audiobook-escrow-hold:" + projectID,
+			RefType:        "audiobook_project",
+			RefID:          projectID,
+		}); err != nil {
+			if errors.Is(err, coins.ErrInsufficientBalance) {
+				writeError(w, http.StatusConflict, "insufficient_balance")
+				return
+			}
+			s.serverError(w, err)
+			return
+		}
+	}
+	if err := tx.Commit(); err != nil {
 		s.serverError(w, err)
 		return
 	}
@@ -1316,17 +1345,56 @@ func (s *server) cancelAudiobookProject(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}
-	tag, err := s.pool.Exec(r.Context(),
-		`UPDATE audiobook_projects SET status='cancelled', updated_at=now()
-		  WHERE id=$1 AND status='active'`, p.ID)
+	ctx := r.Context()
+	tx, err := s.sqlDB.BeginTx(ctx, nil)
 	if err != nil {
 		s.serverError(w, err)
 		return
 	}
-	if tag.RowsAffected() == 0 {
+	defer func() { _ = tx.Rollback() }()
+	var escrowTotal, escrowReleased, escrowRefunded int64
+	var status string
+	err = tx.QueryRowContext(ctx, `
+		SELECT escrow_total, escrow_released, escrow_refunded, status
+		  FROM audiobook_projects WHERE id = $1 FOR UPDATE`, p.ID).
+		Scan(&escrowTotal, &escrowReleased, &escrowRefunded, &status)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if status != "active" {
 		writeError(w, http.StatusConflict, "invalid_state")
 		return
 	}
+	// Unreleased escrow returns to the writer; accepted chapters
+	// already paid stay paid.
+	refund := escrowTotal - escrowReleased - escrowRefunded
+	if refund > 0 {
+		if _, _, err := coins.GrantCoinsTx(ctx, tx, coins.Grant{
+			UserID:         p.Writer.ID,
+			Amount:         refund,
+			Kind:           coins.KindEscrowRefund,
+			IdempotencyKey: "audiobook-escrow-refund:" + p.ID,
+			RefType:        "audiobook_project",
+			RefID:          p.ID,
+		}); err != nil {
+			s.serverError(w, err)
+			return
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE audiobook_projects
+		   SET status = 'cancelled', escrow_refunded = escrow_refunded + $2,
+		       updated_at = now()
+		 WHERE id = $1 AND status = 'active'`, p.ID, refund); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := tx.Commit(); err != nil {
+		s.serverError(w, err)
+		return
+	}
 	p.Status = "cancelled"
+	p.EscrowRefunded += refund
 	writeJSON(w, http.StatusOK, map[string]any{"project": p})
 }

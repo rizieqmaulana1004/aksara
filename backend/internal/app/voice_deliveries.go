@@ -1,0 +1,445 @@
+package app
+
+// Audiobook chapter deliveries (migration 000031): the voice actor
+// uploads one audio file per chapter; the writer listens (party-only
+// streaming with range support) and accepts or requests revision
+// with a reason. Accepting releases that chapter's escrow share
+// (worker + platform fee snapshot) in the same transaction.
+// Audio files are paid deliverables: random names on disk, never a
+// public URL — bytes are served only to project parties.
+
+import (
+	"crypto/rand"
+	"database/sql"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/go-chi/chi/v5"
+
+	"novelovia/backend/internal/coins"
+)
+
+const maxAudioBytes = 50 << 20 // 50MB per chapter
+
+var audioNameRe = regexp.MustCompile(`^[a-f0-9]{32}\.(mp3|m4a|wav|ogg)$`)
+
+// Sniffed content type -> stored extension. DetectContentType
+// reports audio/mpeg for MP3, audio/wav (or x-wav), audio/ogg;
+// M4A often sniffs as video/mp4 or application/octet-stream, so the
+// extension is cross-checked with the sniffed family instead of
+// trusting the client name alone.
+func audioExtension(contentType, filename string) (string, bool) {
+	lower := strings.ToLower(filename)
+	switch {
+	case strings.HasPrefix(contentType, "audio/mpeg") && strings.HasSuffix(lower, ".mp3"):
+		return ".mp3", true
+	case (strings.HasPrefix(contentType, "audio/wav") ||
+		strings.HasPrefix(contentType, "audio/x-wav")) && strings.HasSuffix(lower, ".wav"):
+		return ".wav", true
+	case strings.HasPrefix(contentType, "audio/ogg") && strings.HasSuffix(lower, ".ogg"):
+		return ".ogg", true
+	case strings.HasSuffix(lower, ".m4a") &&
+		(strings.HasPrefix(contentType, "audio/mp4") ||
+			strings.HasPrefix(contentType, "video/mp4") ||
+			contentType == "application/octet-stream"):
+		return ".m4a", true
+	}
+	return "", false
+}
+
+func (s *server) audioDir() string {
+	dir := s.cfg.UploadDir
+	if dir == "" {
+		dir = "uploads"
+	}
+	return filepath.Join(dir, "audio")
+}
+
+type audioDelivery struct {
+	ID              string     `json:"id"`
+	ChapterNumber   int        `json:"chapter_number"`
+	DurationSeconds int        `json:"duration_seconds"`
+	Status          string     `json:"status"`
+	RevisionReason  string     `json:"revision_reason"`
+	ReleasedCoins   int64      `json:"released_coins"`
+	SubmittedAt     time.Time  `json:"submitted_at"`
+	ReviewedAt      *time.Time `json:"reviewed_at"`
+}
+
+func (s *server) audioProjectParty(w http.ResponseWriter, r *http.Request) (audiobookProject, user, bool) {
+	u, _ := userFromContext(r.Context())
+	p, ok := s.loadAudiobookProject(w, r, chi.URLParam(r, "id"))
+	if !ok {
+		return p, u, false
+	}
+	if p.Writer.ID != u.ID && p.VoiceActor.ID != u.ID && !isAdmin(u) {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return p, u, false
+	}
+	return p, u, true
+}
+
+// listAudioDeliveries: GET /audiobook/projects/{id}/deliveries
+func (s *server) listAudioDeliveries(w http.ResponseWriter, r *http.Request) {
+	p, _, ok := s.audioProjectParty(w, r)
+	if !ok {
+		return
+	}
+	rows, err := s.pool.Query(r.Context(), `
+		SELECT id::text, chapter_number, duration_seconds, status,
+		       revision_reason, released_coins, submitted_at, reviewed_at
+		  FROM audiobook_deliveries
+		 WHERE project_id = $1
+		 ORDER BY chapter_number ASC`, p.ID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer rows.Close()
+	deliveries := []audioDelivery{}
+	for rows.Next() {
+		var d audioDelivery
+		if err := rows.Scan(&d.ID, &d.ChapterNumber, &d.DurationSeconds,
+			&d.Status, &d.RevisionReason, &d.ReleasedCoins,
+			&d.SubmittedAt, &d.ReviewedAt); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		deliveries = append(deliveries, d)
+	}
+	if err := rows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"deliveries": deliveries})
+}
+
+// uploadAudioDelivery: POST /audiobook/projects/{id}/deliveries
+// multipart: audio file, chapter_number, duration_seconds.
+func (s *server) uploadAudioDelivery(w http.ResponseWriter, r *http.Request) {
+	p, u, ok := s.audioProjectParty(w, r)
+	if !ok {
+		return
+	}
+	if p.VoiceActor.ID != u.ID {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	if p.Status != "active" {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxAudioBytes+(1<<20))
+	if err := r.ParseMultipartForm(8 << 20); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_upload")
+		return
+	}
+	chapterNumber, err := strconv.Atoi(r.FormValue("chapter_number"))
+	if err != nil || chapterNumber < 1 || chapterNumber > p.ChaptersCount {
+		writeError(w, http.StatusBadRequest, "invalid_chapter_number")
+		return
+	}
+	duration, _ := strconv.Atoi(r.FormValue("duration_seconds"))
+	if duration < 0 || duration > 86400 {
+		duration = 0
+	}
+	// An accepted chapter is final; resubmission would double-pay.
+	var existingStatus string
+	err = s.pool.QueryRow(r.Context(), `
+		SELECT status FROM audiobook_deliveries
+		 WHERE project_id = $1 AND chapter_number = $2`,
+		p.ID, chapterNumber).Scan(&existingStatus)
+	if err == nil && existingStatus == "accepted" {
+		writeError(w, http.StatusConflict, "already_accepted")
+		return
+	}
+	file, header, err := r.FormFile("audio")
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_upload")
+		return
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, maxAudioBytes+1))
+	if err != nil || len(data) == 0 {
+		writeError(w, http.StatusBadRequest, "invalid_upload")
+		return
+	}
+	if len(data) > maxAudioBytes {
+		writeError(w, http.StatusRequestEntityTooLarge, "audio_too_large")
+		return
+	}
+	ext, ok := audioExtension(http.DetectContentType(data), header.Filename)
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid_audio_type")
+		return
+	}
+	random := make([]byte, 16)
+	if _, err := rand.Read(random); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	name := hex.EncodeToString(random) + ext
+	dir := s.audioDir()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := os.WriteFile(filepath.Join(dir, name), data, 0o600); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	var deliveryID string
+	err = s.pool.QueryRow(r.Context(), `
+		INSERT INTO audiobook_deliveries
+		  (project_id, chapter_number, audio_name, duration_seconds, status)
+		VALUES ($1, $2, $3, $4, 'submitted')
+		ON CONFLICT (project_id, chapter_number)
+		DO UPDATE SET audio_name = EXCLUDED.audio_name,
+		              duration_seconds = EXCLUDED.duration_seconds,
+		              status = 'submitted', revision_reason = '',
+		              submitted_at = now(), reviewed_at = NULL
+		WHERE audiobook_deliveries.status <> 'accepted'
+		RETURNING id::text`,
+		p.ID, chapterNumber, name, duration).Scan(&deliveryID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	// Progress counter follows submitted-or-accepted chapters.
+	_, _ = s.pool.Exec(r.Context(), `
+		UPDATE audiobook_projects SET
+		  delivered_chapters = (SELECT COUNT(*) FROM audiobook_deliveries
+		                         WHERE project_id = $1),
+		  updated_at = now()
+		 WHERE id = $1`, p.ID)
+	s.notify(r.Context(), p.Writer.ID, u.ID, "audio_delivered", "audiobook",
+		"/studio/voice", map[string]any{
+			"actor_name": u.DisplayName, "novel_title": p.Novel.Title,
+			"chapter_number": chapterNumber,
+		})
+	writeJSON(w, http.StatusCreated, map[string]any{
+		"delivery": map[string]any{
+			"id": deliveryID, "chapter_number": chapterNumber,
+			"status": "submitted",
+		},
+	})
+}
+
+// serveAudioDelivery: GET
+// /audiobook/projects/{id}/deliveries/{deliveryId}/audio — party-only.
+func (s *server) serveAudioDelivery(w http.ResponseWriter, r *http.Request) {
+	p, _, ok := s.audioProjectParty(w, r)
+	if !ok {
+		return
+	}
+	var name string
+	err := s.pool.QueryRow(r.Context(), `
+		SELECT audio_name FROM audiobook_deliveries
+		 WHERE id = $1 AND project_id = $2`,
+		chi.URLParam(r, "deliveryId"), p.ID).Scan(&name)
+	if err != nil || !audioNameRe.MatchString(name) {
+		writeError(w, http.StatusNotFound, "delivery_not_found")
+		return
+	}
+	file, err := os.Open(filepath.Join(s.audioDir(), name))
+	if err != nil {
+		writeError(w, http.StatusNotFound, "delivery_not_found")
+		return
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	http.ServeContent(w, r, name, info.ModTime(), file)
+}
+
+// reviewAudioDelivery: POST
+// /audiobook/projects/{id}/deliveries/{deliveryId}/review
+// Body {decision: "accept"|"revision", reason}. Accept releases the
+// chapter's escrow share: floor(total/chapters), last chapter takes
+// the remainder so shares sum exactly to escrow_total.
+func (s *server) reviewAudioDelivery(w http.ResponseWriter, r *http.Request) {
+	p, u, ok := s.audioProjectParty(w, r)
+	if !ok {
+		return
+	}
+	if p.Writer.ID != u.ID {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	var body struct {
+		Decision string `json:"decision"`
+		Reason   string `json:"reason"`
+	}
+	if !decodeStrict(w, r, &body, 4096, false) {
+		return
+	}
+	body.Reason = strings.TrimSpace(body.Reason)
+	if body.Decision != "accept" && body.Decision != "revision" {
+		writeError(w, http.StatusBadRequest, "invalid_decision")
+		return
+	}
+	if body.Decision == "revision" &&
+		(utf8.RuneCountInString(body.Reason) < 3 ||
+			utf8.RuneCountInString(body.Reason) > 1000) {
+		writeError(w, http.StatusBadRequest, "revision_reason_required")
+		return
+	}
+	deliveryID := chi.URLParam(r, "deliveryId")
+	ctx := r.Context()
+	tx, err := s.sqlDB.BeginTx(ctx, nil)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var chapterNumber int
+	var status string
+	err = tx.QueryRowContext(ctx, `
+		SELECT chapter_number, status FROM audiobook_deliveries
+		 WHERE id = $1 AND project_id = $2 FOR UPDATE`,
+		deliveryID, p.ID).Scan(&chapterNumber, &status)
+	if errors.Is(err, sql.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "delivery_not_found")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if status != "submitted" {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+
+	if body.Decision == "revision" {
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE audiobook_deliveries
+			   SET status = 'revision', revision_reason = $2,
+			       reviewed_at = now()
+			 WHERE id = $1`, deliveryID, body.Reason); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if err := tx.Commit(); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		s.notify(ctx, p.VoiceActor.ID, u.ID, "audio_revision", "audiobook",
+			"/studio/voice", map[string]any{
+				"actor_name": u.DisplayName, "novel_title": p.Novel.Title,
+				"chapter_number": chapterNumber,
+			})
+		writeJSON(w, http.StatusOK, map[string]any{"status": "revision"})
+		return
+	}
+
+	// Accept: release this chapter's share of escrow.
+	var escrowTotal, escrowReleased int64
+	var chaptersCount, feePercent int
+	var projectStatus string
+	err = tx.QueryRowContext(ctx, `
+		SELECT escrow_total, escrow_released, chapters_count,
+		       platform_fee_percent, status
+		  FROM audiobook_projects WHERE id = $1 FOR UPDATE`, p.ID).
+		Scan(&escrowTotal, &escrowReleased, &chaptersCount, &feePercent, &projectStatus)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if projectStatus != "active" {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+	var acceptedCount int
+	if err := tx.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM audiobook_deliveries
+		 WHERE project_id = $1 AND status = 'accepted'`, p.ID).
+		Scan(&acceptedCount); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	share := int64(0)
+	if escrowTotal > 0 && chaptersCount > 0 {
+		if acceptedCount+1 >= chaptersCount {
+			share = escrowTotal - escrowReleased
+		} else {
+			share = escrowTotal / int64(chaptersCount)
+		}
+	}
+	workerAmt, feeAmt := splitFee(share, feePercent)
+	if workerAmt > 0 {
+		if _, _, err := coins.GrantCoinsTx(ctx, tx, coins.Grant{
+			UserID:         p.VoiceActor.ID,
+			Amount:         workerAmt,
+			Kind:           coins.KindEscrowRelease,
+			IdempotencyKey: "audiobook-release:" + deliveryID,
+			RefType:        "audiobook_project",
+			RefID:          p.ID,
+			Metadata: fmt.Sprintf(
+				`{"role":"voice_over","chapter_number":%d,"gross":%d}`,
+				chapterNumber, share),
+		}); err != nil {
+			s.serverError(w, err)
+			return
+		}
+	}
+	if feeAmt > 0 {
+		if _, _, err := coins.GrantCoinsTx(ctx, tx, coins.Grant{
+			UserID:         coins.PlatformUserID,
+			Amount:         feeAmt,
+			Kind:           coins.KindPlatformFee,
+			IdempotencyKey: "audiobook-fee:" + deliveryID,
+			RefType:        "audiobook_project",
+			RefID:          p.ID,
+			Metadata:       fmt.Sprintf(`{"role":"platform","gross":%d}`, share),
+		}); err != nil {
+			s.serverError(w, err)
+			return
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE audiobook_deliveries
+		   SET status = 'accepted', released_coins = $2, reviewed_at = now()
+		 WHERE id = $1`, deliveryID, share); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE audiobook_projects
+		   SET escrow_released = escrow_released + $2, updated_at = now(),
+		       status = CASE WHEN $3 >= chapters_count THEN 'completed'
+		                     ELSE status END
+		 WHERE id = $1`, p.ID, share, acceptedCount+1); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := tx.Commit(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	s.notify(ctx, p.VoiceActor.ID, u.ID, "audio_accepted", "audiobook",
+		"/studio/voice", map[string]any{
+			"actor_name": u.DisplayName, "novel_title": p.Novel.Title,
+			"chapter_number": chapterNumber,
+		})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status": "accepted", "released_coins": share,
+		"worker_coins": workerAmt, "platform_fee_coins": feeAmt,
+	})
+}

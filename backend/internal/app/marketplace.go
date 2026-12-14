@@ -174,9 +174,16 @@ func (s *server) userProfile(w http.ResponseWriter, r *http.Request) {
 	for _, c := range caps {
 		roles = append(roles, c["capability"].(string))
 	}
+	workerProfiles := []workerProfile{}
+	for _, capability := range []string{"editor", "translator"} {
+		if profile, err := s.loadWorkerProfile(r, id, capability); err == nil {
+			workerProfiles = append(workerProfiles, profile)
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"profile": map[string]any{
 		"id": p.ID, "display_name": p.DisplayName, "role": p.Role,
 		"roles": roles, "capabilities": caps, "rating": rating,
+		"worker_profiles": workerProfiles,
 	}})
 }
 

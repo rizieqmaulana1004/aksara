@@ -1,0 +1,175 @@
+"use client";
+
+// Public editor/translator profile editor (000032): headline,
+// specialties, languages, rate note, availability, turnaround, and
+// one before/after sample. Shown on the public user profile.
+
+import { useEffect, useState } from "react";
+import { useI18n } from "@/lib/i18n";
+import {
+  fetchMyWorkerProfile,
+  saveWorkerProfile,
+  type WorkerProfile,
+} from "@/lib/marketplace";
+import { inputClass, labelClass, primaryButtonClass } from "./MarketplaceUi";
+
+export function WorkerProfileForm({
+  capability,
+}: {
+  capability: "editor" | "translator";
+}) {
+  const { t, lang } = useI18n();
+  const L = (id: string, en: string) => (lang === "id" ? id : en);
+  const [form, setForm] = useState<Omit<WorkerProfile, "capability">>({
+    headline: "",
+    specialties: "",
+    languages: "",
+    rateNote: "",
+    acceptingJobs: true,
+    turnaroundDays: null,
+    samples: [],
+  });
+  const [sample, setSample] = useState({ title: "", before: "", after: "" });
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    fetchMyWorkerProfile(capability)
+      .then((profile) => {
+        if (!profile) return;
+        setForm(profile);
+        if (profile.samples[0]) setSample(profile.samples[0]);
+      })
+      .catch(() => undefined);
+  }, [capability]);
+
+  async function onSave() {
+    setBusy(true);
+    setSaved(false);
+    try {
+      const samples =
+        sample.before.trim() || sample.after.trim() ? [sample] : [];
+      await saveWorkerProfile(capability, { ...form, samples });
+      setSaved(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const field = (
+    label: string,
+    key: "headline" | "specialties" | "languages" | "rateNote",
+  ) => (
+    <div>
+      <label htmlFor={`wp-${capability}-${key}`} className={labelClass}>
+        {label}
+      </label>
+      <input
+        id={`wp-${capability}-${key}`}
+        value={form[key]}
+        onChange={(e) => setForm({ ...form, [key]: e.target.value })}
+        className={inputClass}
+      />
+    </div>
+  );
+
+  return (
+    <section className="aks-card p-6 sm:p-7">
+      <h2 className="font-display text-[22px] font-bold tracking-tight text-navy dark:text-white">
+        {L("Profil Publik", "Public Profile")}
+      </h2>
+      <p className="mt-1 text-sm text-ink/60 dark:text-white/60">
+        {L(
+          "Tampil di profil publikmu dan membantu penulis memilihmu.",
+          "Shown on your public profile to help writers choose you.",
+        )}
+      </p>
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        {field(L("Headline", "Headline"), "headline")}
+        {field(L("Spesialisasi", "Specialties"), "specialties")}
+        {field(
+          capability === "translator"
+            ? L("Pasangan bahasa", "Language pairs")
+            : L("Bahasa", "Languages"),
+          "languages",
+        )}
+        {field(L("Catatan tarif", "Rate note"), "rateNote")}
+        <div>
+          <label htmlFor={`wp-${capability}-turnaround`} className={labelClass}>
+            {L("Estimasi pengerjaan (hari)", "Turnaround (days)")}
+          </label>
+          <input
+            id={`wp-${capability}-turnaround`}
+            type="number"
+            min={1}
+            max={365}
+            value={form.turnaroundDays ?? ""}
+            onChange={(e) =>
+              setForm({
+                ...form,
+                turnaroundDays: e.target.value ? Number(e.target.value) : null,
+              })
+            }
+            className={inputClass}
+          />
+        </div>
+        <label className="flex min-h-[48px] items-center gap-3 font-semibold text-ink/80 dark:text-white/80">
+          <input
+            type="checkbox"
+            checked={form.acceptingJobs}
+            onChange={(e) =>
+              setForm({ ...form, acceptingJobs: e.target.checked })
+            }
+            className="h-5 w-5 accent-[#0284c7]"
+          />
+          {L("Sedang menerima pekerjaan", "Accepting jobs")}
+        </label>
+      </div>
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <div>
+          <label htmlFor={`wp-${capability}-before`} className={labelClass}>
+            {capability === "translator"
+              ? L("Contoh: teks sumber", "Sample: source text")
+              : L("Contoh: sebelum edit", "Sample: before edit")}
+          </label>
+          <textarea
+            id={`wp-${capability}-before`}
+            value={sample.before}
+            onChange={(e) => setSample({ ...sample, before: e.target.value })}
+            rows={4}
+            className={inputClass}
+          />
+        </div>
+        <div>
+          <label htmlFor={`wp-${capability}-after`} className={labelClass}>
+            {capability === "translator"
+              ? L("Contoh: hasil terjemahan", "Sample: translation")
+              : L("Contoh: sesudah edit", "Sample: after edit")}
+          </label>
+          <textarea
+            id={`wp-${capability}-after`}
+            value={sample.after}
+            onChange={(e) => setSample({ ...sample, after: e.target.value })}
+            rows={4}
+            className={inputClass}
+          />
+        </div>
+      </div>
+      <div className="mt-5 flex items-center gap-3">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void onSave()}
+          className={primaryButtonClass}
+        >
+          {busy ? t.submitting : t.studioSaveChanges}
+        </button>
+        {saved && (
+          <p className="text-sm font-bold text-ice-deep dark:text-ice-bright" role="status">
+            {t.studioSaved}
+          </p>
+        )}
+      </div>
+    </section>
+  );
+}

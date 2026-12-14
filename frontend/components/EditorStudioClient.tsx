@@ -95,6 +95,7 @@ import {
 import { SuggestionModePanel } from "./SuggestionModePanel";
 import type { ContractStatus } from "@/lib/marketplace";
 import { mirrorStudioTool, syncStudioTool } from "@/lib/studioToolsSync";
+import { WorkerProfileForm } from "./WorkerProfileForm";
 
 interface ChapterBody {
   id: string;
@@ -1363,7 +1364,11 @@ export function EditorStudioClient({
             </>
           )}
 
-          {/* Portfolio / sample edit (local-only, honest) */}
+          <WorkerProfileForm
+            capability={roleFilter === "translator" ? "translator" : "editor"}
+          />
+
+          {/* Portfolio / sample edit (local cache, server-synced) */}
           <StudioSection
             title={
               roleFilter === "translator"
@@ -1371,8 +1376,8 @@ export function EditorStudioClient({
                 : L("Portofolio & Contoh Edit", "Portfolio & Sample Edit")
             }
             subtitle={L(
-              "Tersimpan lokal di perangkat ini saja (belum ada profil publik di server) dan belum tampil ke penulis. Salin untuk dibagikan manual.",
-              "Stored locally on this device only (no public profile on the server yet) and not shown to writers. Copy it to share manually.",
+              "Tersimpan di akunmu dan tersinkron antar perangkat. Untuk tampil ke penulis, isi Profil Publik di atas.",
+              "Saved to your account and synced across devices. To appear to writers, fill in the Public Profile above.",
             )}
             actions={
               <button
