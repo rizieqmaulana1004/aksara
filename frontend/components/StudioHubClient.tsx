@@ -21,6 +21,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type ReactNode,
 } from "react";
 import {
   ApiError,
@@ -105,6 +106,56 @@ const HUB_SECTIONS: HubSection[] = [
   "voice",
   "earnings",
 ];
+
+/* Flat stroke icons per section (same style as AppShell NavIcon).
+   The collapsed panel used to show label initials, which collided
+   (Penulis/Penerjemah/Penghasilan all "P") and meant nothing. */
+const SECTION_ICONS: Record<HubSection, ReactNode> = {
+  // Ringkasan: dashboard grid
+  summary: (
+    <>
+      <rect x="3" y="3" width="7" height="9" rx="1" />
+      <rect x="14" y="3" width="7" height="5" rx="1" />
+      <rect x="14" y="12" width="7" height="9" rx="1" />
+      <rect x="3" y="16" width="7" height="5" rx="1" />
+    </>
+  ),
+  // Penulis: pen (same path as AppShell studio icon)
+  writer: <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />,
+  // Editor: document with check
+  editor: (
+    <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 15l2 2 4-4" />
+  ),
+  // Penerjemah: globe
+  translator: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M3 12h18M12 3c2.5 2.6 3.8 5.7 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3z" />
+    </>
+  ),
+  // Ilustrator: image/palette frame
+  illustrator: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <circle cx="9" cy="10" r="2" />
+      <path d="m4 18 5-5 3 3 4-4 4 4" />
+    </>
+  ),
+  // Voice Over: microphone
+  voice: (
+    <>
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+    </>
+  ),
+  // Penghasilan: coin (same path as AppShell coins icon)
+  earnings: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v10M15 9.2c-.6-.8-1.7-1.2-3-1.2-1.7 0-3 .9-3 2s1.2 1.8 3 2 3 .9 3 2-1.3 2-3 2c-1.3 0-2.4-.4-3-1.2" />
+    </>
+  ),
+};
 
 interface HubRole {
   section: Exclude<HubSection, "summary" | "earnings">;
@@ -1568,6 +1619,7 @@ export function StudioHubClient() {
                   }}
                   type="button"
                   aria-current={isActive ? "page" : undefined}
+                  aria-label={item.label}
                   title={panelCollapsed ? item.label : undefined}
                   onClick={() => selectSection(item.section)}
                   onKeyDown={(event) => onNavKeyDown(event, index)}
@@ -1581,13 +1633,23 @@ export function StudioHubClient() {
                 >
                   <span
                     aria-hidden="true"
-                    className={`grid h-6 w-6 shrink-0 place-items-center rounded-md text-[13px] font-extrabold ${
+                    className={`grid h-7 w-7 shrink-0 place-items-center rounded-md ${
                       isActive
-                        ? "bg-ice-deep text-white dark:bg-ice-bright dark:text-navy-deeper"
+                        ? "bg-ice-calm text-white dark:bg-ice-calm dark:text-white"
                         : "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
-                    } ${panelCollapsed ? "" : "lg:hidden"}`}
+                    }`}
                   >
-                    {item.label.trim()[0] ?? "·"}
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="h-[18px] w-[18px]"
+                    >
+                      {SECTION_ICONS[item.section]}
+                    </svg>
                   </span>
                   <span
                     className={`min-w-0 flex-1 ${
