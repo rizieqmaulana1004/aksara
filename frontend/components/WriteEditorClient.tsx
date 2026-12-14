@@ -7742,6 +7742,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               </p>
               <ul className="space-y-0.5">
                 {[
+                  {
+                    href: "/studio?view=dashboard",
+                    label: s2("studioHome", "Beranda Studio", "Studio Home"),
+                  },
                   { href: "/studio/novels/new", label: t.studioNewNovel },
                   { href: `/studio/novels/${slug}`, label: t.studioNovelSettings },
                   { href: "/studio?view=earnings", label: t.studioEarningsTitle },

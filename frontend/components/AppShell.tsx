@@ -81,6 +81,12 @@ const ICONS = {
       <path d="M12 17h.01" />
     </>
   ),
+  settings: (
+    <>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.9 2.9l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.2a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.9-2.9l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.2a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.9-2.9l.1.1a1.7 1.7 0 0 0 1.9.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.2a1.7 1.7 0 0 0 1 1.5h0a1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.9 2.9l-.1.1a1.7 1.7 0 0 0-.3 1.9v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.2a1.7 1.7 0 0 0-1.4 1z" />
+    </>
+  ),
   logout: <path d="M9 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3M16 17l5-5-5-5M21 12H9" />,
   checkIn: (
     <>
@@ -146,23 +152,9 @@ function useNavItems(): NavItem[] {
       icon: ICONS.studio,
       active: pathname.startsWith("/studio"),
     },
-    {
-      href: "/panduan",
-      label: t.navGuide,
-      icon: ICONS.guide,
-      active: pathname.startsWith("/panduan"),
-    },
-    // Admin panel entry — only for admin/super_admin (API enforces too).
-    ...(isAdminRole(user?.role)
-      ? [
-          {
-            href: "/admin",
-            label: t.navAdmin,
-            icon: ICONS.admin,
-            active: pathname.startsWith("/admin"),
-          },
-        ]
-      : []),
+    // Sidebar final (Maulana): Beranda, Populer, Baru Diperbarui,
+    // Library, Marketplace, Kontrak, Studio — nothing else. Panduan,
+    // Admin, theme and language live in the profile dropdown.
   ];
 }
 
@@ -329,7 +321,7 @@ function SlimFooter() {
 
 /* ---------- shell: top bar + hideable sidebar ---------- */
 
-type OpenMenu = "notif" | "profile" | null;
+type OpenMenu = "notif" | "profile" | "settings" | null;
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { t, lang, setLang } = useI18n();
@@ -358,6 +350,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const notifRef = useRef<HTMLDivElement>(null);
   const profileRef = useRef<HTMLDivElement>(null);
+  const settingsRef = useRef<HTMLDivElement>(null);
 
   // Restore persisted drawer state (default closed on first visit).
   useEffect(() => {
@@ -447,7 +440,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!openMenu) return;
     function onDown(e: MouseEvent) {
-      const root = openMenu === "notif" ? notifRef.current : profileRef.current;
+      const root =
+        openMenu === "notif"
+          ? notifRef.current
+          : openMenu === "settings"
+            ? settingsRef.current
+            : profileRef.current;
       if (root && !root.contains(e.target as Node)) setOpenMenu(null);
     }
     function onKeyDown(e: KeyboardEvent) {
@@ -475,6 +473,60 @@ export function AppShell({ children }: { children: ReactNode }) {
       setCheckingIn(false);
     }
   }
+
+  // Pengaturan section (theme + language + Panduan) — lives in the
+  // profile dropdown; logged-out visitors get the same section from
+  // a gear button so the controls stay reachable. Never in sidebar.
+  const renderSettings = () => (
+    <div className="mt-2 border-t border-ice-deep/10 pt-2 dark:border-white/10">
+      <p className="px-3 pb-1 pt-1 text-xs font-extrabold uppercase tracking-[0.14em] text-ink/50 dark:text-white/50">
+        {t.wrSettings}
+      </p>
+      <div className="flex min-h-[44px] items-center justify-between px-3">
+        <span className="text-[15px] font-semibold text-ink/85 dark:text-white/85">
+          {t.themeLabel}
+          <span className="ml-2 rounded-full bg-ice-soft px-2 py-0.5 text-xs font-extrabold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+            {themeStateLabel}
+          </span>
+        </span>
+        <ThemeToggle />
+      </div>
+      <div className="flex min-h-[44px] items-center justify-between gap-3 px-3">
+        <span className="text-[15px] font-semibold text-ink/85 dark:text-white/85">
+          {t.languageLabel}
+        </span>
+        <div
+          role="group"
+          aria-label={t.languageLabel}
+          className="flex rounded-full bg-ice-soft p-1 text-xs font-extrabold ring-1 ring-ice-deep/20 dark:bg-white/10 dark:ring-white/20"
+        >
+          {(["id", "en"] as Language[]).map((code) => (
+            <button
+              key={code}
+              type="button"
+              aria-pressed={lang === code}
+              onClick={() => setLang(code)}
+              className={`inline-flex min-h-[36px] items-center justify-center rounded-full px-4 uppercase transition ${
+                lang === code
+                  ? "bg-ice-calm text-white dark:bg-ice-calmDark"
+                  : "text-ink/70 hover:text-ice-deep dark:text-white/70 dark:hover:text-white"
+              }`}
+            >
+              {code}
+            </button>
+          ))}
+        </div>
+      </div>
+      <Link
+        href="/panduan"
+        onClick={() => setOpenMenu(null)}
+        className={menuItemClass}
+      >
+        <NavIcon path={ICONS.guide} />
+        {t.navGuide}
+      </Link>
+    </div>
+  );
 
   const iconBtn = "aks-icon-btn";
 
@@ -594,6 +646,28 @@ export function AppShell({ children }: { children: ReactNode }) {
 
             {/* Profile / auth */}
             {!loading && !user && (
+              <div ref={settingsRef} className="relative shrink-0">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setOpenMenu(openMenu === "settings" ? null : "settings")
+                  }
+                  aria-label={t.wrSettings}
+                  aria-haspopup="menu"
+                  aria-expanded={openMenu === "settings"}
+                  className={iconBtn}
+                >
+                  <NavIcon path={ICONS.settings} />
+                </button>
+                {openMenu === "settings" && (
+                  <DropdownPanel label={t.wrSettings}>
+                    {renderSettings()}
+                  </DropdownPanel>
+                )}
+              </div>
+            )}
+
+            {!loading && !user && (
               <div className="flex shrink-0 items-center gap-2">
                 <Link
                   href="/login"
@@ -691,44 +765,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       )}
                     </div>
 
-                    {/* Settings: theme + language */}
-                    <div className="mt-2 border-t border-ice-deep/10 pt-2 dark:border-white/10">
-                      <div className="flex min-h-[44px] items-center justify-between px-3">
-                        <span className="text-[15px] font-semibold text-ink/85 dark:text-white/85">
-                          {t.themeLabel}
-                          <span className="ml-2 rounded-full bg-ice-soft px-2 py-0.5 text-xs font-extrabold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
-                            {themeStateLabel}
-                          </span>
-                        </span>
-                        <ThemeToggle />
-                      </div>
-                      <div className="flex min-h-[44px] items-center justify-between gap-3 px-3">
-                        <span className="text-[15px] font-semibold text-ink/85 dark:text-white/85">
-                          {t.languageLabel}
-                        </span>
-                        <div
-                          role="group"
-                          aria-label={t.languageLabel}
-                          className="flex rounded-full bg-ice-soft p-1 text-xs font-extrabold ring-1 ring-ice-deep/20 dark:bg-white/10 dark:ring-white/20"
-                        >
-                          {(["id", "en"] as Language[]).map((code) => (
-                            <button
-                              key={code}
-                              type="button"
-                              aria-pressed={lang === code}
-                              onClick={() => setLang(code)}
-                              className={`inline-flex min-h-[36px] items-center justify-center rounded-full px-4 uppercase transition ${
-                                lang === code
-                                  ? "bg-ice-calm text-white dark:bg-ice-calmDark"
-                                  : "text-ink/70 hover:text-ice-deep dark:text-white/70 dark:hover:text-white"
-                              }`}
-                            >
-                              {code}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
+                    {renderSettings()}
 
                     {/* Links + logout */}
                     <div className="mt-2 border-t border-ice-deep/10 pt-2 dark:border-white/10">
@@ -823,44 +860,6 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
             <SidebarNav animate={drawerOpen} onNavigate={() => closeDrawer(false)} />
-          </div>
-          {/* Bottom: theme + language only. Profile lives in the top bar. */}
-          <div className="shrink-0 border-t border-ice-deep/10 px-3 py-3 [padding-bottom:calc(0.75rem+env(safe-area-inset-bottom))] dark:border-white/10 [@media(max-height:600px)]:py-1.5">
-            <div className="flex min-h-[44px] items-center justify-between px-3">
-              <span className="text-[15px] font-semibold text-ink/85 dark:text-white/85">
-                {t.themeLabel}
-                <span className="ml-2 rounded-full bg-ice-soft px-2 py-0.5 text-xs font-extrabold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
-                  {themeStateLabel}
-                </span>
-              </span>
-              <ThemeToggle />
-            </div>
-            <div className="flex min-h-[44px] items-center justify-between gap-3 px-3">
-              <span className="text-[15px] font-semibold text-ink/85 dark:text-white/85">
-                {t.languageLabel}
-              </span>
-              <div
-                role="group"
-                aria-label={t.languageLabel}
-                className="flex rounded-full bg-ice-soft p-1 text-xs font-extrabold ring-1 ring-ice-deep/20 dark:bg-white/10 dark:ring-white/20"
-              >
-                {(["id", "en"] as Language[]).map((code) => (
-                  <button
-                    key={code}
-                    type="button"
-                    aria-pressed={lang === code}
-                    onClick={() => setLang(code)}
-                    className={`inline-flex min-h-[36px] items-center justify-center rounded-full px-4 uppercase transition ${
-                      lang === code
-                        ? "bg-ice-calm text-white dark:bg-ice-calmDark"
-                        : "text-ink/70 hover:text-ice-deep dark:text-white/70 dark:hover:text-white"
-                    }`}
-                  >
-                    {code}
-                  </button>
-                ))}
-              </div>
-            </div>
           </div>
         </div>
       </div>

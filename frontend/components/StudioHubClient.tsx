@@ -1,12 +1,14 @@
 "use client";
 
-// Studio landing (all-in-one): authors with novels land on the
-// dashboard (continue writing, today's stats, recent documents,
-// quick actions, chapter stockpile, per-novel export); first-time
-// writers get the dashboard empty state + role studios below.
-// ?view=comments opens the reader-comments inbox, ?view=earnings
-// the earnings + fanfic offers view. Roles are automatic from
-// activity — no activation, no "Peran Kamu" section.
+// Studio landing (all-in-one): plain /studio goes DIRECTLY into the
+// editor workspace — last edited novel/chapter, else the most
+// recent novel's latest chapter (or a new chapter), else the
+// create-novel flow. The dashboard (continue writing, stats, recent
+// documents, stockpile, export, role studios) lives at
+// ?view=dashboard and is never the default landing; ?view=comments
+// opens the reader-comments inbox, ?view=earnings the earnings +
+// fanfic offers view. Roles are automatic from activity — no
+// activation, no "Peran Kamu" section.
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -43,6 +45,7 @@ import { ImportManuscriptModal } from "./ImportManuscriptModal";
 import { ErrorBox, LoginPrompt, filterSelectClass } from "./MarketplaceUi";
 import { PendingLink } from "./PendingLink";
 import { FanficOffersInbox } from "./FanficUi";
+import { MascotStill } from "./MascotAnimation";
 import {
   StudioDashboard,
   type StudioDashboardDocument,
@@ -100,9 +103,12 @@ export function StudioHubClient() {
   const s2 = useStudio2Text();
   const { user, loading: authLoading, setBalance } = useAuth();
   const router = useRouter();
-  const [view, setView] = useState<"dashboard" | "earnings" | "comments">(
-    "dashboard",
-  );
+  // "redirect" = plain /studio: resolve the editor target and go
+  // straight there. Explicit ?view=... opens that view instead.
+  const [view, setView] = useState<
+    "redirect" | "dashboard" | "earnings" | "comments"
+  >("redirect");
+  const [redirectFailed, setRedirectFailed] = useState(false);
   const [novels, setNovels] = useState<StudioNovel[] | null>(null);
   const [novelChapters, setNovelChapters] = useState<NovelChapters[]>([]);
   const [documents, setDocuments] = useState<
@@ -135,7 +141,7 @@ export function StudioHubClient() {
       window.history.replaceState(
         null,
         "",
-        next === "dashboard" ? "/studio" : `/studio?view=${next}`,
+        `/studio?view=${next}`,
       );
       // Inbox/earnings open at the top, not wherever the dashboard
       // happened to be scrolled to.
@@ -146,7 +152,9 @@ export function StudioHubClient() {
 
   useEffect(() => {
     const param = new URLSearchParams(window.location.search).get("view");
-    if (param === "earnings" || param === "comments") setView(param);
+    if (param === "earnings" || param === "comments" || param === "dashboard") {
+      setView(param);
+    }
     try {
       const saved = Number.parseInt(
         localStorage.getItem(DAILY_TARGET_KEY) ?? "",
@@ -176,8 +184,8 @@ export function StudioHubClient() {
   }, [reloadKey, setBalance]);
 
   useEffect(() => {
-    if (user) void loadEarnings();
-  }, [user, loadEarnings]);
+    if (user && view !== "redirect") void loadEarnings();
+  }, [user, view, loadEarnings]);
 
   const loadDashboard = useCallback(async () => {
     try {
@@ -234,8 +242,100 @@ export function StudioHubClient() {
   }, [reloadKey]);
 
   useEffect(() => {
-    if (user) void loadDashboard();
-  }, [user, loadDashboard]);
+    if (user && view !== "redirect") void loadDashboard();
+  }, [user, view, loadDashboard]);
+
+  // Plain /studio: straight into the editor. Last edited
+  // novel/chapter (localStorage, written by the editor) wins; else
+  // the most recently updated novel at its most recently edited
+  // chapter (or "new" when it has none); no novels at all goes to
+  // the create-novel flow.
+  useEffect(() => {
+    if (view !== "redirect" || authLoading || !user) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const mine = await fetchMyNovels();
+        if (cancelled) return;
+        if (mine.length === 0) {
+          router.replace("/studio/novels/new");
+          return;
+        }
+        let slug: string | null = null;
+        let chapter: string | null = null;
+        try {
+          const raw = localStorage.getItem("novelovia:lastWrite");
+          if (raw) {
+            const parsed = JSON.parse(raw) as {
+              slug?: string;
+              chapter?: string;
+            };
+            if (parsed.slug && mine.some((n) => n.slug === parsed.slug)) {
+              slug = parsed.slug;
+              chapter =
+                parsed.chapter &&
+                /^(\d+|new|doc-.+)$/.test(parsed.chapter)
+                  ? parsed.chapter
+                  : null;
+            }
+          }
+        } catch {
+          slug = null;
+          chapter = null;
+        }
+        const novel =
+          mine.find((n) => n.slug === slug) ??
+          [...mine].sort((a, b) =>
+            (b.updatedAt || "").localeCompare(a.updatedAt || ""),
+          )[0];
+        if (chapter && chapter.startsWith("doc-")) {
+          router.replace(
+            `/studio/write/${encodeURIComponent(novel.slug)}/${chapter}`,
+          );
+          return;
+        }
+        const chapters = await fetchStudioChapters(novel.slug).catch(
+          () => [] as StudioChapterMeta[],
+        );
+        if (cancelled) return;
+        const wanted =
+          chapter && /^\d+$/.test(chapter)
+            ? Number.parseInt(chapter, 10)
+            : null;
+        const target =
+          (wanted !== null &&
+            chapters.some((c) => c.number === wanted) &&
+            String(wanted)) ||
+          ([...chapters].sort((a, b) =>
+            (b.updatedAt || "").localeCompare(a.updatedAt || ""),
+          )[0]
+            ? String(
+                [...chapters].sort((a, b) =>
+                  (b.updatedAt || "").localeCompare(a.updatedAt || ""),
+                )[0].number,
+              )
+            : null) ||
+          (novel.latestChapterNumber
+            ? String(novel.latestChapterNumber)
+            : "new");
+        router.replace(
+          `/studio/write/${encodeURIComponent(novel.slug)}/${target}`,
+        );
+      } catch (err) {
+        if (cancelled) return;
+        if (err instanceof ApiError && err.status === 401) {
+          setNeedsLogin(true);
+        } else {
+          // Never strand the writer on a spinner: offer the
+          // dashboard / create flow explicitly.
+          setRedirectFailed(true);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [view, authLoading, user, router, reloadKey]);
 
   const continueTarget = useMemo(() => {
     if (!novels || novels.length === 0) return null;
@@ -456,6 +556,48 @@ export function StudioHubClient() {
     setTargetSaved(true);
   }
 
+  if (view === "redirect" && !needsLogin && user) {
+    return (
+      <div className="flex flex-col items-center px-4 py-16 text-center">
+        <MascotStill variant="bookshelf" className="h-32 w-32" />
+        {redirectFailed ? (
+          <>
+            <p role="alert" className="mt-4 max-w-sm text-sm font-semibold text-ink/75 dark:text-white/75">
+              {s2(
+                "studioRedirectFailed",
+                "Studio gagal dibuka. Coba lagi, atau masuk lewat dashboard.",
+                "Studio failed to open. Try again, or enter via the dashboard.",
+              )}
+            </p>
+            <div className="mt-5 flex flex-wrap justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setRedirectFailed(false);
+                  setReloadKey((k) => k + 1);
+                }}
+                className={primaryButtonClass}
+              >
+                {s2("retry", "Coba Lagi", "Try Again")}
+              </button>
+              <Link
+                href="/studio?view=dashboard"
+                onClick={() => openView("dashboard")}
+                className={secondaryButtonClass}
+              >
+                {s2("openDashboard", "Buka Dashboard", "Open Dashboard")}
+              </Link>
+            </div>
+          </>
+        ) : (
+          <p role="status" className="mt-4 text-sm font-bold text-ink/65 dark:text-white/65">
+            {s2("openingStudio", "Membuka Studio…", "Opening Studio…")}
+          </p>
+        )}
+      </div>
+    );
+  }
+
   if (authLoading || (user && novels === null && view === "dashboard")) {
     return (
       <div className="pb-4">
@@ -536,7 +678,7 @@ export function StudioHubClient() {
           )}
           actions={
             <Link
-              href="/studio"
+              href="/studio?view=dashboard"
               onClick={() => openView("dashboard")}
               className={secondaryButtonClass}
             >
@@ -860,7 +1002,7 @@ export function StudioHubClient() {
           actions={
             <>
               <Link
-                href="/studio"
+                href="/studio?view=dashboard"
                 onClick={() => openView("dashboard")}
                 className={secondaryButtonClass}
               >
