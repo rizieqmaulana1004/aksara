@@ -148,3 +148,29 @@ test("paywalled content renders only with an explicit access grant", () => {
     true,
   );
 });
+
+test("infinite-scroll URL sync adopts the appended chapter, no reset", async () => {
+  const { isInfiniteScrollIdentityChange } = await import("./readerScroll.ts");
+  const prev = { userId: "u1", slug: "novel-a", number: 1 };
+  // replaceState to /chapter/2 after Bab 2 was appended: adopt.
+  assert.equal(
+    isInfiniteScrollIdentityChange(prev, { ...prev, number: 2 }, [1, 2]),
+    true,
+  );
+  // Chapter not loaded yet (real navigation): reset.
+  assert.equal(
+    isInfiniteScrollIdentityChange(prev, { ...prev, number: 5 }, [1, 2]),
+    false,
+  );
+  // Account or novel switch always resets, even if loaded.
+  assert.equal(
+    isInfiniteScrollIdentityChange(prev, { ...prev, userId: "u2", number: 2 }, [1, 2]),
+    false,
+  );
+  assert.equal(
+    isInfiniteScrollIdentityChange(prev, { ...prev, slug: "novel-b", number: 2 }, [1, 2]),
+    false,
+  );
+  // No change at all is not an identity change.
+  assert.equal(isInfiniteScrollIdentityChange(prev, { ...prev }, [1]), false);
+});

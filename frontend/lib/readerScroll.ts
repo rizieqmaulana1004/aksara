@@ -202,3 +202,39 @@ export function mayRenderChapterContent(chapter: {
 }): boolean {
   return !isPaywalledChapter(chapter) || chapter.accessGranted === true;
 }
+
+/** Identity parts that bound every async reader completion. */
+export interface ReaderIdentityParts {
+  userId: string | null;
+  slug: string;
+  number: number;
+}
+
+/**
+ * True when an identity change is only the infinite-scroll URL
+ * catching up with a chapter that is already appended and rendered.
+ *
+ * The scroll tracker rewrites the path with history.replaceState
+ * when the active chapter changes. Next's App Router syncs that
+ * into new route params, so ReaderClient re-renders with the new
+ * chapter number even though no navigation happened. Treating
+ * that as a fresh identity hard-resets the reader (segments
+ * cleared, initial chapter reloaded), which made the appended
+ * chapter vanish and bounced the reader back to the previous
+ * chapter's end. Same account + same novel + target chapter
+ * already loaded means: adopt the new number, keep everything.
+ * A real navigation (chapter list, account switch, novel switch,
+ * or a chapter that is not loaded yet) still resets.
+ */
+export function isInfiniteScrollIdentityChange(
+  prev: ReaderIdentityParts,
+  next: ReaderIdentityParts,
+  loadedNumbers: readonly number[],
+): boolean {
+  return (
+    prev.userId === next.userId &&
+    prev.slug === next.slug &&
+    prev.number !== next.number &&
+    loadedNumbers.includes(next.number)
+  );
+}

@@ -53,6 +53,7 @@ import {
 } from "@/lib/mock";
 import {
   currentSegmentIndex,
+  isInfiniteScrollIdentityChange,
   isPaywalledChapter,
   isReservedReaderHash,
   mayRenderChapterContent,
@@ -420,9 +421,33 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
   // identity's unlocked text, sessions, and progress marks must
   // never be visible to (or credited to) the next identity.
   const resetIdentityRef = useRef(identity);
+  const resetPartsRef = useRef({ userId, slug, number });
   useEffect(() => {
     if (resetIdentityRef.current === identity) return;
+    const prevParts = resetPartsRef.current;
     resetIdentityRef.current = identity;
+    resetPartsRef.current = { userId, slug, number };
+    // Infinite-scroll URL sync is not a navigation: the tracker
+    // replaceState()s the path to the appended chapter, Next syncs
+    // that into new route params, and this component re-renders
+    // with the new number. Hard-resetting here cleared the
+    // appended chapter and bounced the reader back to the
+    // previous chapter's end ("scroll ke bawah gak lanjut").
+    // Adopt the number and keep segments/sessions/position.
+    if (
+      isInfiniteScrollIdentityChange(
+        prevParts,
+        { userId, slug, number },
+        segmentsRef.current.map((s) => s.number),
+      )
+    ) {
+      currentRef.current = number;
+      setCurrentNumber(number);
+      // The reader is already at the right spot; do not let the
+      // refresh-restore effect re-apply a stored position.
+      positionRestoredForRef.current = identity;
+      return;
+    }
     sessionsRef.current.clear();
     loadingNextTokenRef.current += 1;
     loadingNextRef.current = false;
@@ -436,7 +461,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     setActivePara(null);
     setRecommendations([]);
     setRecommendationsMock(false);
-  }, [identity, number]);
+  }, [identity, number, slug, userId]);
 
   useEffect(() => {
     if (!authLoading && !user) {
@@ -557,6 +582,13 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
   }, []);
 
   const loadInitial = useCallback(async () => {
+    // Already rendered (infinite-scroll append whose URL just
+    // caught up, or chapter-list jump to a loaded chapter):
+    // reloading would clear every segment and flash the loader.
+    if (segmentsRef.current.some((s) => s.number === number)) {
+      setInitial({ kind: "ready" });
+      return;
+    }
     const forIdentity = identityRef.current;
     setInitial({ kind: "loading" });
     const result = await fetchSegment(number);
