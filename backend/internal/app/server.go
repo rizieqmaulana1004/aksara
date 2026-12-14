@@ -499,6 +499,7 @@ var errorMessagesID = map[string]string{
 	"invalid_format":              "Format belum didukung. Pakai txt atau md ya.",
 	"title_required":              "Judul bab wajib diisi sebelum diterbitkan.",
 	"body_required":               "Isi bab masih kosong. Tulis dulu sebelum diterbitkan.",
+	"chapter_too_short":           "Bab belum mencapai 1.000 kata. Tambah lagi sebelum diterbitkan atau dijadwalkan ya.",
 	"invalid_unlock_price":        "Harga buka kunci harus 1–1000 koin.",
 	"chapter_exists":              "Nomor bab itu sudah dipakai. Pakai nomor lain ya.",
 	"slug_taken":                  "Alamat novel itu sudah dipakai. Ganti judul/alamatnya ya.",

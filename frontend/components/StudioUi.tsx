@@ -18,6 +18,7 @@ import {
 import { tagLabel, type TagFacet } from "@/lib/tags";
 import { CoverUpload } from "./CoverUpload";
 import { PublishDialog } from "./PublishDialog";
+import { missingChapterWords } from "@/lib/chapterPublish";
 import {
   ErrorBox,
   StatusBadge,
@@ -150,6 +151,8 @@ export function studioErrorMessage(t: Dict, err: unknown): string {
       return t.studioErrChapterExists;
     case "chapter_has_unlocks":
       return t.studioErrChapterHasUnlocks;
+    case "chapter_too_short":
+      return t.errChapterTooShort;
     case "already_applied":
     case "duplicate_application":
       return t.studioErrAlreadyApplied;
@@ -176,7 +179,7 @@ export function StudioHeader({
   return (
     <div className="flex flex-wrap items-end justify-between gap-3 pt-6 sm:pt-8">
       <div className="min-w-0 flex-1 basis-64 max-w-2xl">
-        <h1 className="break-words font-display text-2xl font-extrabold leading-tight tracking-tight text-navy dark:text-white sm:text-[28px]">
+        <h1 className="break-words font-reader text-[32px] font-semibold leading-[1.1] text-ink dark:text-white">
           {title}
         </h1>
         {subtitle && (
@@ -709,7 +712,10 @@ export function ChapterEditorForm({
             {t.studioChapterBody}
           </label>
           <span className="text-sm font-semibold text-ink/55 dark:text-white/55" aria-live="polite">
-            {new Intl.NumberFormat(lang === "id" ? "id-ID" : "en-US").format(words)} {t.words}
+            {`${new Intl.NumberFormat(lang === "id" ? "id-ID" : "en-US").format(words)} ${t.words}`}
+            {!initial.isPublished && missingChapterWords(words) > 0
+              ? ` · ${t.pubMinWordsShort.replace("{missing}", new Intl.NumberFormat(lang === "id" ? "id-ID" : "en-US").format(missingChapterWords(words)))}`
+              : ""}
           </span>
         </div>
         <textarea
@@ -800,6 +806,7 @@ export function ChapterEditorForm({
         <PublishDialog
           initialLocked={value.isLocked}
           initialPrice={value.unlockCostCoins}
+          wordCount={words}
           onCancel={() => setShowPublish(false)}
           onConfirm={(locked, price) => {
             setShowPublish(false);

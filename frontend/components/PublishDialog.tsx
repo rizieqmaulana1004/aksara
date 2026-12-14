@@ -6,20 +6,27 @@
 
 import { useState } from "react";
 import { useI18n } from "@/lib/i18n";
+import { missingChapterWords } from "@/lib/chapterPublish";
 import { ModalShell } from "./ModalShell";
 
 export function PublishDialog({
   initialLocked,
   initialPrice,
+  wordCount,
   onConfirm,
   onCancel,
 }: {
   initialLocked: boolean;
   initialPrice: number;
+  /** Current chapter words; publishing needs at least 1,000. */
+  wordCount: number;
   onConfirm: (locked: boolean, price: number) => void;
   onCancel: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const missing = missingChapterWords(wordCount);
+  const fmt = (n: number) =>
+    n.toLocaleString(lang === "id" ? "id-ID" : "en-US");
   const [locked, setLocked] = useState(initialLocked);
   const [price, setPrice] = useState(
     initialPrice >= 1 && initialPrice <= 1000 ? initialPrice : 10,
@@ -39,6 +46,20 @@ export function PublishDialog({
         <h2 className="font-display text-2xl font-extrabold">{t.pubDialogTitle}</h2>
         <p className="mt-1 text-sm font-semibold text-ink/60 dark:text-white/60">
           {t.pubDialogBody}
+        </p>
+        <p
+          role={missing > 0 ? "alert" : undefined}
+          className={`mt-3 rounded-lg px-3 py-2 text-sm font-bold ${
+            missing > 0
+              ? "bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-200"
+              : "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+          }`}
+        >
+          {missing > 0
+            ? t.pubMinWords
+                .replace("{count}", fmt(wordCount))
+                .replace("{missing}", fmt(missing))
+            : t.pubMinWordsReady.replace("{count}", fmt(wordCount))}
         </p>
         <div className="mt-5 grid gap-2">
           <button
@@ -88,7 +109,7 @@ export function PublishDialog({
         <div className="mt-6 flex gap-2">
           <button
             type="button"
-            disabled={locked && !priceValid}
+            disabled={missing > 0 || (locked && !priceValid)}
             onClick={() => onConfirm(locked, price)}
             className="aks-btn-primary disabled:opacity-50"
           >

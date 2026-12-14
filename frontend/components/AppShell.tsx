@@ -164,7 +164,7 @@ function useNavItems(): NavItem[] {
       href: user ? "/studio" : "/login?next=%2Fstudio",
       label: t.navStudio,
       icon: ICONS.studio,
-      active: pathname === "/studio",
+      active: pathname.startsWith("/studio"),
       children: user
         ? [
             { href: "/studio/editor", label: t.studioOpenEditor },
@@ -197,21 +197,55 @@ function SidebarNav({
   const { t } = useI18n();
   const navItems = useNavItems();
   const pathname = usePathname();
+  // Role studios stay folded away (Maulana, 2026-12-15: the sidebar
+  // got crowded) — the chevron beside Studio expands them, and
+  // they auto-open while inside the Studio area.
+  const inStudio = pathname.startsWith("/studio");
+  const [studioOpen, setStudioOpen] = useState(inStudio);
+  useEffect(() => {
+    if (inStudio) setStudioOpen(true);
+  }, [inStudio]);
   return (
     <nav aria-label={t.navLabel} className="flex flex-col gap-1 px-3 py-4 [@media(max-height:600px)]:gap-0.5 [@media(max-height:600px)]:py-2">
       {navItems.map((item, i) => (
         <div key={item.href} className="flex flex-col gap-1">
-          <PendingLink
-            href={item.href}
-            onClick={onNavigate}
-            aria-current={item.active ? "page" : undefined}
-            style={animate ? { animationDelay: `${60 + i * 35}ms` } : undefined}
-            className={`flex min-h-[44px] items-center gap-3 rounded-lg px-3 text-[15px] transition duration-200 hover:translate-x-0.5 active:scale-[0.99] [@media(max-height:600px)]:min-h-[40px] ${animate ? "aks-nav-item" : ""} ${navLinkClass(item.active)}`}
-          >
-            <NavIcon path={item.icon} />
-            <span className="min-w-0 flex-1 break-words">{item.label}</span>
-          </PendingLink>
-          {item.children?.map((child) => (
+          <div className="flex items-stretch gap-1">
+            <PendingLink
+              href={item.href}
+              onClick={onNavigate}
+              aria-current={item.active ? "page" : undefined}
+              style={animate ? { animationDelay: `${60 + i * 35}ms` } : undefined}
+              className={`flex min-h-[44px] min-w-0 flex-1 items-center gap-3 rounded-lg px-3 text-[15px] transition duration-200 hover:translate-x-0.5 active:scale-[0.99] [@media(max-height:600px)]:min-h-[40px] ${animate ? "aks-nav-item" : ""} ${navLinkClass(item.active)}`}
+            >
+              <NavIcon path={item.icon} />
+              <span className="min-w-0 flex-1 break-words">{item.label}</span>
+            </PendingLink>
+            {item.children && item.children.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setStudioOpen((open) => !open)}
+                aria-expanded={studioOpen}
+                aria-label={studioOpen ? t.navStudioCollapse : t.navStudioExpand}
+                title={studioOpen ? t.navStudioCollapse : t.navStudioExpand}
+                className="grid w-11 shrink-0 place-items-center rounded-lg text-ink/60 transition hover:bg-ice-soft/70 hover:text-ice-deep dark:text-white/60 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className={`h-4 w-4 transition-transform duration-200 ${studioOpen ? "rotate-180" : ""}`}
+                >
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </button>
+            )}
+          </div>
+          {studioOpen &&
+            item.children?.map((child) => (
             <PendingLink
               key={child.href}
               href={child.href}

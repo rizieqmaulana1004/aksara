@@ -25,7 +25,17 @@ type Config struct {
 	// RateLimitDisabled turns off the in-memory rate limiter.
 	// Test-only: never set from the environment.
 	RateLimitDisabled bool
+	// MinChapterWords is the minimum word count a chapter needs
+	// before it may be published or scheduled (Maulana,
+	// 2026-12-15: Novelovia is a novel platform, so 1,000 words
+	// per chapter). Drafts may be shorter; chapters already live
+	// are never pulled back. Load() sets the default; only tests
+	// lower it (short fixture chapters), never the environment.
+	MinChapterWords int
 }
+
+// DefaultMinChapterWords is the publish/schedule word floor.
+const DefaultMinChapterWords = 1000
 
 // DatabaseURL returns DATABASE_URL or an error (used by cmd/migrate,
 // which does not need the JWT secret).
@@ -80,6 +90,7 @@ func Load() (Config, error) {
 		}
 		cfg.AutoMigrate = b
 	}
+	cfg.MinChapterWords = DefaultMinChapterWords
 	cfg.UploadDir = "uploads"
 	if v := strings.TrimSpace(os.Getenv("UPLOAD_DIR")); v != "" {
 		cfg.UploadDir = v

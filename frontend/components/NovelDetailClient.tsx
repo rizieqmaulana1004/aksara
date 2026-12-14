@@ -284,7 +284,8 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
           narrow left stack with an empty right half. */}
       <div
         className={
-          novel.tags.length > 0
+          novel.tags.length > 0 &&
+          (novel.synopsis.trim() !== "" || novel.fanficLicenseEnabled)
             ? "grid gap-x-14 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]"
             : undefined
         }
@@ -340,7 +341,13 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
       {novel.tags.length > 0 && (
         <section aria-label={t.classification} className="mt-12 min-w-0 lg:mt-10">
           <h2 className="aks-section-title">{t.classification}</h2>
-          <dl className="mt-4 border-t border-ice-deep/15 dark:border-white/10">
+          <dl
+            className={`mt-4 border-t border-ice-deep/15 dark:border-white/10 ${
+              novel.synopsis.trim() === "" && !novel.fanficLicenseEnabled
+                ? "lg:grid lg:grid-cols-2 lg:gap-x-14"
+                : ""
+            }`}
+          >
             {FACET_ORDER.map((facet) => {
               const tags = novel.tags.filter((tag) => tag.facet === facet);
               if (tags.length === 0) return null;

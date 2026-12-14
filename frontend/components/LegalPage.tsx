@@ -57,7 +57,7 @@ export function LegalPage({ doc }: { doc: LegalDocId }) {
       >
         {t.legalDraftNotice}
       </p>
-      <h1 className="mt-8 font-display text-4xl font-extrabold tracking-tight text-navy dark:text-white">
+      <h1 className="mt-8 font-reader text-4xl font-semibold leading-[1.1] text-ink dark:text-white">
         {document_.title}
       </h1>
       <p className="mt-2 text-sm font-semibold text-ink/55 dark:text-white/55">
@@ -68,7 +68,7 @@ export function LegalPage({ doc }: { doc: LegalDocId }) {
       </p>
       {document_.sections.map((section) => (
         <section key={section.heading} className="mt-9">
-          <h2 className="border-t border-ice-deep/15 pt-6 font-display text-xl font-extrabold text-navy dark:border-white/10 dark:text-white">
+          <h2 className="border-t border-ice-deep/15 pt-6 font-reader text-2xl font-semibold text-ink dark:border-white/10 dark:text-white">
             {section.heading}
           </h2>
           {section.paragraphs.map((paragraph, i) => (

@@ -961,6 +961,14 @@ func (s *server) createChapter(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	words := countChapterWords(body.Body)
+	if sched.published {
+		// Publish/schedule word floor (1,000 words); drafts are
+		// free to be shorter.
+		if min := s.minChapterPublishWords(); words < min {
+			writeChapterTooShort(w, words, min)
+			return
+		}
+	}
 	tx, err := s.pool.Begin(r.Context())
 	if err != nil {
 		s.serverError(w, err)

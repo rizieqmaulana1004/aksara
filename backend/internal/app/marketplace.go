@@ -1514,6 +1514,23 @@ func (s *server) acceptMilestone(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Publish word floor (1,000 words) applies to translations
+	// too: accepting publishes the chapter, so a short delivery
+	// must be revised first instead of going live under the floor
+	// (escrow stays held; nothing is released on this path).
+	var translatedBody string
+	if err := tx.QueryRowContext(ctx,
+		`SELECT body FROM chapters WHERE id = $1`, chapterID).
+		Scan(&translatedBody); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if words, ok := chapterPublishWordsOK(translatedBody,
+		s.minChapterPublishWords()); !ok {
+		writeChapterTooShort(w, words, s.minChapterPublishWords())
+		return
+	}
+
 	// Mirror the original chapter's lock/price on the translation
 	// and publish it NOW: clear any schedule (a leftover future
 	// scheduled_at would keep the accepted chapter hidden) and the
@@ -2639,6 +2656,17 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "body_required")
 		}
 		return
+	}
+	// Publish/schedule word floor (1,000 words): gates the move
+	// out of draft and edits to a not-yet-live scheduled chapter.
+	// A chapter already live is never pulled back or frozen for
+	// being short — typo fixes on legacy short chapters stay open.
+	if resultSched.published && !curSched.liveVisible(now) {
+		if words, ok := chapterPublishWordsOK(resultBody,
+			s.minChapterPublishWords()); !ok {
+			writeChapterTooShort(w, words, s.minChapterPublishWords())
+			return
+		}
 	}
 	// Quarantined translation drafts publish only via milestone
 	// acceptance (which clears the flag); manual publish/schedule

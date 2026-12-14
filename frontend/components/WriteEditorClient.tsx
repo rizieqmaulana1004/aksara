@@ -63,6 +63,7 @@ import {
 import { LoginPrompt } from "@/components/MarketplaceUi";
 import { studioErrorMessage } from "@/components/StudioUi";
 import { PublishDialog } from "@/components/PublishDialog";
+import { missingChapterWords } from "@/lib/chapterPublish";
 import { StructuredDocEditor } from "@/components/StructuredDocEditor";
 import { OutlineWizard, type WizardAnswers } from "@/components/OutlineWizard";
 import { autofillOutline, type OutlineSources } from "@/lib/outlineAutofill";
@@ -2603,9 +2604,11 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         } else if (userIdRef.current === saveUserId && mountedRef.current) {
           setSaveStatus("error");
           setSaveError(
-            err instanceof ApiError && err.status === 409
-              ? t.wrNumberConflict
-              : t.wrSaveError,
+            err instanceof ApiError && err.code === "chapter_too_short"
+              ? t.errChapterTooShort
+              : err instanceof ApiError && err.status === 409
+                ? t.wrNumberConflict
+                : t.wrSaveError,
           );
         }
         return false;
@@ -3223,6 +3226,39 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           return;
         }
       }
+      // Publish/schedule word floor: warn before sending when a
+      // selected not-yet-live chapter is under 1,000 words (the
+      // backend rejects the whole batch otherwise). The open
+      // chapter uses the live editor count, others the saved one.
+      if (action !== "draft") {
+        const short = chapters.filter(
+          (c) =>
+            bulkSelected.includes(c.id) &&
+            !(
+              c.isPublished &&
+              !(
+                c.scheduledAt &&
+                new Date(c.scheduledAt).getTime() > Date.now()
+              )
+            ) &&
+            missingChapterWords(
+              c.number === chapterNumberRef.current
+                ? wordCount
+                : c.wordCount,
+            ) > 0,
+        );
+        if (short.length > 0) {
+          setToolsNotice(
+            s2(
+              "bulkTooShort",
+              "{count} bab terpilih belum mencapai 1.000 kata, jadi belum bisa diterbitkan/dijadwalkan.",
+              "{count} selected chapters have not reached 1,000 words yet, so they cannot be published/scheduled.",
+              { count: short.length },
+            ),
+          );
+          return;
+        }
+      }
       setBulkBusy(true);
       try {
         if (dirtyRef.current) {
@@ -3262,19 +3298,20 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         );
         setBulkSelected([]);
         setBulkMode(false);
-      } catch {
+      } catch (err) {
         setToolsNotice(
-          s2(
-            "bulkError",
-            "Aksi massal gagal (khusus penulis pemilik novel; bab terkunci butuh harga 1–1000 koin).",
-            "Bulk action failed (novel owner only; locked chapters need a 1–1000 coin price).",
-          ),
+          studioErrorMessage(t, err) ||
+            s2(
+              "bulkError",
+              "Aksi massal gagal (khusus penulis pemilik novel; bab terkunci butuh harga 1–1000 koin).",
+              "Bulk action failed (novel owner only; locked chapters need a 1–1000 coin price).",
+            ),
         );
       } finally {
         setBulkBusy(false);
       }
     },
-    [bulkBusy, bulkSchedule, bulkSelected, s2, saveNow, slug],
+    [bulkBusy, bulkSchedule, bulkSelected, chapters, s2, saveNow, slug, t, wordCount],
   );
 
   // ⋯ menu actions for one chapter: publish / draft / delete.
@@ -7443,6 +7480,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 {wordCount.toLocaleString(lang === "id" ? "id-ID" : "en-US")} {t.words} · {t.wrReadMinutes.replace("{count}", String(readMinutes))}
                 {pageKind === "chapter" && settings.wordTarget > 0 &&
                   ` · ${t.wrTargetProgress.replace("{count}", String(wordCount)).replace("{target}", String(settings.wordTarget))} (${targetPercent}%)`}
+                {pageKind === "chapter" &&
+                  !settings.isPublished &&
+                  missingChapterWords(wordCount) > 0 &&
+                  ` · ${t.pubMinWordsShort.replace("{missing}", missingChapterWords(wordCount).toLocaleString(lang === "id" ? "id-ID" : "en-US"))}`}
               </p>
             </div>
           </details>
@@ -7450,10 +7491,22 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           <button
             type="button"
             onClick={() => void publishToggle()}
+            title={
+              !settings.isPublished && missingChapterWords(wordCount) > 0
+                ? t.pubMinWordsShort.replace(
+                    "{missing}",
+                    missingChapterWords(wordCount).toLocaleString(
+                      lang === "id" ? "id-ID" : "en-US",
+                    ),
+                  )
+                : undefined
+            }
             className={
               settings.isPublished
                 ? "inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-full bg-ice-soft px-3.5 text-sm font-bold text-ice-deep transition hover:bg-ice/25 active:scale-[0.98] dark:bg-ice/15 dark:text-ice-bright"
-                : "inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-full bg-ice-calm px-3.5 text-sm font-extrabold text-white transition hover:bg-ice-deep active:scale-[0.98]"
+                : missingChapterWords(wordCount) > 0
+                  ? "inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-full bg-ice-soft px-3.5 text-sm font-extrabold text-ice-deep ring-1 ring-ice-deep/30 transition hover:bg-ice/25 active:scale-[0.98] dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/40"
+                  : "inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-full bg-ice-calm px-3.5 text-sm font-extrabold text-white transition hover:bg-ice-deep active:scale-[0.98]"
             }
           >
             {settings.isPublished ? `✓ ${t.wrUnpublish}` : t.wrPublish}
@@ -8257,6 +8310,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         <PublishDialog
           initialLocked={settings.isLocked}
           initialPrice={settings.unlockCostCoins}
+          wordCount={wordCount}
           onCancel={() => setShowPublish(false)}
           onConfirm={confirmPublish}
         />
@@ -8554,7 +8608,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                         type="button"
                         disabled={bulkBusy || bulkSelected.length === 0}
                         onClick={() => void runBulkAction("publish")}
-                        className="inline-flex min-h-[40px] items-center rounded-full bg-ice px-3.5 text-sm font-extrabold text-navy-deeper transition hover:bg-ice-bright active:scale-[0.98] disabled:opacity-50"
+                        className="inline-flex min-h-[40px] items-center rounded-full bg-ice-calm px-3.5 text-sm font-extrabold text-white transition hover:bg-ice-calmHover active:scale-[0.98] disabled:opacity-50"
                       >
                         {t.wrPublish}
                       </button>
@@ -8580,7 +8634,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                       type="button"
                       disabled={bulkBusy || bulkSelected.length === 0}
                       onClick={() => void runBulkAction("schedule")}
-                      className="mt-2 inline-flex min-h-[40px] w-full items-center justify-center rounded-full bg-ice px-3.5 text-sm font-extrabold text-navy-deeper transition hover:bg-ice-bright active:scale-[0.98] disabled:opacity-50"
+                      className="mt-2 inline-flex min-h-[40px] w-full items-center justify-center rounded-full bg-ice-calm px-3.5 text-sm font-extrabold text-white transition hover:bg-ice-calmHover active:scale-[0.98] disabled:opacity-50"
                     >
                       {s2("bulkSchedule", "Jadwalkan", "Schedule")}
                     </button>
@@ -8904,7 +8958,12 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                     chapterMenu.chapter.scheduledAt &&
                     new Date(chapterMenu.chapter.scheduledAt).getTime() >
                       Date.now()
-                  ))
+                  )) ||
+                missingChapterWords(
+                  chapterMenu.chapter.number === chapterNumber
+                    ? wordCount
+                    : chapterMenu.chapter.wordCount,
+                ) > 0
               }
               onClick={() => void runChapterMenuAction("publish", chapterMenu.chapter)}
               className="flex min-h-[44px] w-full items-center rounded-lg px-3 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep disabled:opacity-40 dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright"
@@ -8914,6 +8973,30 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 ? s2("publishNow", "Terbitkan Sekarang", "Publish Now")
                 : t.wrPublish}
             </button>
+            {missingChapterWords(
+              chapterMenu.chapter.number === chapterNumber
+                ? wordCount
+                : chapterMenu.chapter.wordCount,
+            ) > 0 &&
+              !(
+                chapterMenu.chapter.isPublished &&
+                !(
+                  chapterMenu.chapter.scheduledAt &&
+                  new Date(chapterMenu.chapter.scheduledAt).getTime() >
+                    Date.now()
+                )
+              ) && (
+                <p className="px-3 pb-1.5 text-xs font-semibold text-ink/55 dark:text-white/55">
+                  {t.pubMinWordsShort.replace(
+                    "{missing}",
+                    missingChapterWords(
+                      chapterMenu.chapter.number === chapterNumber
+                        ? wordCount
+                        : chapterMenu.chapter.wordCount,
+                    ).toLocaleString(lang === "id" ? "id-ID" : "en-US"),
+                  )}
+                </p>
+              )}
             <button
               type="button"
               role="menuitem"
@@ -9093,6 +9176,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 />
                 <p className="mt-1.5 text-[13px] font-medium text-ink/55 dark:text-white/55">
                   {t.wrScheduleHint}
+                  {missingChapterWords(wordCount) > 0 &&
+                    ` ${t.pubMinWordsShort.replace("{missing}", missingChapterWords(wordCount).toLocaleString(lang === "id" ? "id-ID" : "en-US"))}.`}
                 </p>
               </div>
               <div>

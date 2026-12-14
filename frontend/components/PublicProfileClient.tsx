@@ -222,7 +222,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
             {(profile.displayName.trim()[0] ?? "?").toUpperCase()}
           </span>
           <div className="min-w-0 flex-1">
-            <h1 className="break-words font-display text-4xl font-extrabold tracking-tight text-navy dark:text-white">
+            <h1 className="break-words font-reader text-[40px] font-semibold leading-[1.05] text-ink dark:text-white">
               {profile.displayName}
             </h1>
             <p className="mt-2 flex flex-wrap gap-x-2 gap-y-1 text-sm font-bold text-ice-deep dark:text-ice-bright">

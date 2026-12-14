@@ -95,7 +95,11 @@ func setup(t *testing.T) {
 			JWTSecret:         "test-only-jwt-secret-at-least-32-chars",
 			CORSOrigins:       []string{"http://localhost:3000"},
 			RateLimitDisabled: true,
-			UploadDir:         uploadDir,
+			// Fixture chapters are a few words long; the real
+			// 1,000-word publish floor is covered by unit tests
+			// (chapter_guard_test.go) and config.Load defaults.
+			MinChapterWords: 1,
+			UploadDir:       uploadDir,
 		}))
 	})
 	if testSkip != "" {

@@ -30,7 +30,9 @@ const config: Config = {
           soft: "#E0F2FE",
           calm: "#0369A1",
           calmHover: "#075985",
-          calmDark: "#0284C7",
+          // Same calm blue in dark mode too (Maulana, 2026-12-15:
+          // the brighter #0284C7 read as a neon button on graphite).
+          calmDark: "#0369A1",
         },
         // Muted gold, small coin marks only — never a surface fill.
         coin: {

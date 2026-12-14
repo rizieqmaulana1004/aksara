@@ -228,11 +228,47 @@ export function StudioHubClient() {
   const [queues, setQueues] = useState<HubQueues | null | "error">(null);
   const [reloadKey, setReloadKey] = useState(0);
   const navButtonRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  // Side panel (Maulana, 2026-12-15): collapsible on desktop
+  // (persisted), a drawer behind a toggle button on phones so the
+  // content is never squeezed.
+  const [panelCollapsed, setPanelCollapsed] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  useEffect(() => {
+    try {
+      setPanelCollapsed(
+        localStorage.getItem("novelovia:studioPanelCollapsed") === "1",
+      );
+    } catch {
+      // Expanded default stays.
+    }
+  }, []);
+  const togglePanel = useCallback(() => {
+    setPanelCollapsed((prev) => {
+      try {
+        localStorage.setItem(
+          "novelovia:studioPanelCollapsed",
+          prev ? "0" : "1",
+        );
+      } catch {
+        // Preference just will not persist.
+      }
+      return !prev;
+    });
+  }, []);
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") setMobileNavOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mobileNavOpen]);
 
   const selectSection = useCallback(
     (next: HubSection, comments = false) => {
       setSection(next);
       setCommentsOpen(comments);
+      setMobileNavOpen(false);
       window.history.pushState(
         null,
         "",
@@ -745,7 +781,7 @@ export function StudioHubClient() {
 
   const summaryContent = (
     <div>
-      <h2 className="font-display text-xl font-extrabold leading-tight tracking-tight text-navy dark:text-white sm:text-[22px]">
+      <h2 className="font-reader text-[26px] font-semibold leading-tight text-ink dark:text-white">
         {isPureReader
           ? t.hubCreatorPathTitle
           : t.studioGreeting.replace("{name}", user.displayName)}
@@ -873,7 +909,7 @@ export function StudioHubClient() {
     <div>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="font-display text-xl font-extrabold leading-tight tracking-tight text-navy dark:text-white sm:text-[22px]">
+          <h2 className="font-reader text-[26px] font-semibold leading-tight text-ink dark:text-white">
             {s2("quickComments", "Komentar Pembaca", "Reader Comments")}
           </h2>
           <p className="mt-1 max-w-2xl text-sm leading-relaxed text-ink/65 dark:text-white/65">
@@ -1205,7 +1241,7 @@ export function StudioHubClient() {
   // and termbase right here.
   const workerContent = (role: HubRole) => (
     <div>
-      <h2 className="font-display text-xl font-extrabold leading-tight tracking-tight text-navy dark:text-white sm:text-[22px]">
+      <h2 className="font-reader text-[26px] font-semibold leading-tight text-ink dark:text-white">
         {role.title}
       </h2>
       <div className="mt-2 max-w-2xl">{roleStatusLine(role)}</div>
@@ -1254,7 +1290,7 @@ export function StudioHubClient() {
 
   const earningsContent = (
     <div>
-      <h2 className="font-display text-xl font-extrabold leading-tight tracking-tight text-navy dark:text-white sm:text-[22px]">
+      <h2 className="font-reader text-[26px] font-semibold leading-tight text-ink dark:text-white">
         {t.studioEarningsTitle}
       </h2>
       <div className="mt-4">
@@ -1415,13 +1451,112 @@ export function StudioHubClient() {
         }
       />
 
+      {/* Phone: section nav hides behind this toggle (drawer), so
+          the content keeps the full width. */}
+      <div className="mt-5 lg:hidden">
+        <button
+          type="button"
+          onClick={() => setMobileNavOpen(true)}
+          aria-expanded={mobileNavOpen}
+          aria-label={t.studioPanelOpen}
+          className="flex min-h-[44px] w-full items-center gap-2 rounded-lg border border-ice-deep/20 px-3.5 text-left text-[15px] font-bold text-navy transition hover:bg-ice-soft/70 dark:border-white/15 dark:text-white dark:hover:bg-white/10"
+        >
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            className="h-5 w-5 shrink-0 text-ice-deep dark:text-ice-bright"
+          >
+            <path d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+          <span className="min-w-0 flex-1 truncate">
+            {navItems.find((item) => item.section === section)?.label ??
+              t.hubSummary}
+          </span>
+          <span aria-hidden="true" className="shrink-0 text-ink/50 dark:text-white/50">
+            ›
+          </span>
+        </button>
+      </div>
+
       <div className="mt-6 flex flex-col gap-6 lg:flex-row lg:gap-10">
-        {/* Side panel: pinned section nav on desktop, horizontal
-            scroll bar on mobile. */}
-        <aside className="shrink-0 lg:sticky lg:top-20 lg:w-56 lg:self-start">
+        {/* Side panel: pinned + collapsible on desktop, drawer on
+            phones (backdrop/Esc/select closes it). */}
+        {mobileNavOpen && (
+          <button
+            type="button"
+            aria-label={t.studioPanelClose}
+            onClick={() => setMobileNavOpen(false)}
+            className="fixed inset-0 z-[60] bg-navy-deeper/50 dark:bg-black/60 lg:hidden"
+          />
+        )}
+        <aside
+          className={`fixed inset-y-0 left-0 z-[61] w-72 max-w-[85vw] shrink-0 overflow-y-auto bg-white p-4 shadow-lift transition-transform duration-200 dark:bg-graphite lg:sticky lg:top-20 lg:z-auto lg:max-w-none lg:overflow-visible lg:bg-transparent lg:p-0 lg:shadow-none lg:transition-[width] dark:lg:bg-transparent ${
+            mobileNavOpen ? "translate-x-0" : "-translate-x-full"
+          } lg:translate-x-0 lg:self-start ${
+            panelCollapsed ? "lg:w-14" : "lg:w-56"
+          }`}
+        >
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <span
+              className={`text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50 ${
+                panelCollapsed ? "lg:sr-only" : ""
+              }`}
+            >
+              {t.hubSectionNavLabel}
+            </span>
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(false)}
+              aria-label={t.studioPanelClose}
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-ink/70 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright lg:hidden"
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                className="h-5 w-5"
+              >
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              onClick={togglePanel}
+              aria-expanded={!panelCollapsed}
+              aria-label={
+                panelCollapsed ? t.studioPanelExpand : t.studioPanelCollapse
+              }
+              title={
+                panelCollapsed ? t.studioPanelExpand : t.studioPanelCollapse
+              }
+              className="hidden h-11 w-11 shrink-0 place-items-center rounded-lg text-ink/60 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/60 dark:hover:bg-white/10 dark:hover:text-ice-bright lg:grid"
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className={`h-4 w-4 transition-transform duration-200 ${
+                  panelCollapsed ? "rotate-180" : ""
+                }`}
+              >
+                <path d="m14 6-6 6 6 6" />
+              </svg>
+            </button>
+          </div>
           <nav
             aria-label={t.hubSectionNavLabel}
-            className="-mx-4 flex gap-1 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6 lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0 lg:pb-0"
+            className="flex flex-col gap-1"
           >
             {navItems.map((item, index) => {
               const isActive = section === item.section;
@@ -1433,20 +1568,41 @@ export function StudioHubClient() {
                   }}
                   type="button"
                   aria-current={isActive ? "page" : undefined}
+                  title={panelCollapsed ? item.label : undefined}
                   onClick={() => selectSection(item.section)}
                   onKeyDown={(event) => onNavKeyDown(event, index)}
-                  className={`flex min-h-[44px] shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3.5 text-left text-[15px] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice lg:w-full ${
+                  className={`flex min-h-[44px] w-full items-center gap-2 rounded-lg px-3.5 text-left text-[15px] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice ${
+                    panelCollapsed ? "lg:justify-center lg:px-0" : ""
+                  } ${
                     isActive
                       ? "bg-ice-soft font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
                       : "font-semibold text-ink/75 hover:bg-ice-soft/70 hover:text-ice-deep dark:text-white/75 dark:hover:bg-white/10 dark:hover:text-ice-bright"
                   }`}
                 >
-                  <span className="min-w-0 flex-1">{item.label}</span>
+                  <span
+                    aria-hidden="true"
+                    className={`grid h-6 w-6 shrink-0 place-items-center rounded-md text-[13px] font-extrabold ${
+                      isActive
+                        ? "bg-ice-deep text-white dark:bg-ice-bright dark:text-navy-deeper"
+                        : "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+                    } ${panelCollapsed ? "" : "lg:hidden"}`}
+                  >
+                    {item.label.trim()[0] ?? "·"}
+                  </span>
+                  <span
+                    className={`min-w-0 flex-1 ${
+                      panelCollapsed ? "lg:sr-only" : ""
+                    }`}
+                  >
+                    {item.label}
+                  </span>
                   {item.active && (
                     <>
                       <span
                         aria-hidden="true"
-                        className="h-1.5 w-1.5 shrink-0 rounded-full bg-ice-deep dark:bg-ice-bright"
+                        className={`h-1.5 w-1.5 shrink-0 rounded-full bg-ice-deep dark:bg-ice-bright ${
+                          panelCollapsed ? "lg:hidden" : ""
+                        }`}
                       />
                       <span className="sr-only">{t.studioActive}</span>
                     </>

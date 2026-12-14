@@ -43,15 +43,50 @@ package app
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+
+	"novelovia/backend/internal/config"
 )
 
 // errChapterHasUnlocks means the chapter has paying readers and the
 // requested change is blocked (map to 409 chapter_has_unlocks).
 var errChapterHasUnlocks = errors.New("chapter has unlocks")
+
+// minChapterPublishWords is the word floor for publishing or
+// scheduling a chapter (Maulana, 2026-12-15: minimum 1,000 words
+// per chapter, prolog/epilog included). Drafts may be shorter and
+// chapters already live are never pulled back; the gate only runs
+// on the transition into published/scheduled. A zero config value
+// (handlers built without config.Load) still gets the default, so
+// the rule cannot silently vanish.
+func (s *server) minChapterPublishWords() int {
+	if s.cfg.MinChapterWords > 0 {
+		return s.cfg.MinChapterWords
+	}
+	return config.DefaultMinChapterWords
+}
+
+// chapterPublishWordsOK counts body words the same way word_count
+// is stored and reports whether they clear the publish floor.
+func chapterPublishWordsOK(body string, min int) (words int, ok bool) {
+	words = countChapterWords(body)
+	return words, words >= min
+}
+
+// writeChapterTooShort sends 400 chapter_too_short with the counts
+// the editor needs to show "kurang N kata lagi" without guessing.
+func writeChapterTooShort(w http.ResponseWriter, words, min int) {
+	writeErrorFields(w, http.StatusBadRequest, "chapter_too_short",
+		map[string]any{
+			"word_count":    words,
+			"min_words":     min,
+			"missing_words": min - words,
+		})
+}
 
 // guardPurchasedChapter returns errChapterHasUnlocks when the chapter
 // has any chapter_unlocks rows. Call inside the mutation transaction

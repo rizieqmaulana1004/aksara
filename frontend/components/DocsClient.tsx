@@ -119,6 +119,7 @@ const CONTENT: Record<"id" | "en", { title: string; subtitle: string; sections: 
         id: "terbit",
         title: "Menerbitkan bab",
         bullets: [
+          "Setiap bab minimal 1.000 kata untuk bisa diterbitkan atau dijadwalkan (prolog/epilog ikut aturan yang sama). Draf boleh lebih pendek — editor menunjukkan sisa kata yang kurang.",
           "Klik Terbitkan: pilih Gratis atau Terkunci. Kalau terkunci, kamu yang mengatur harga buka babnya dalam koin (1–1.000).",
           "Jadwal terbit bisa diatur di Pengaturan Bab — bab terjadwal tidak tampil ke pembaca sebelum waktunya, lalu muncul sendiri.",
           "Catatan penulis tampil di akhir bab. Pratinjau menunjukkan tampilan persis seperti yang dibaca pembaca.",
@@ -256,6 +257,7 @@ const CONTENT: Record<"id" | "en", { title: string; subtitle: string; sections: 
         id: "terbit",
         title: "Publishing chapters",
         bullets: [
+          "Every chapter needs at least 1,000 words to publish or schedule (prologue/epilogue included). Drafts may be shorter — the editor shows how many words are still missing.",
           "Tap Publish: choose Free or Locked. If locked, you set the unlock price in coins (1–1,000).",
           "Schedule publishing in Chapter Settings — a scheduled chapter stays hidden from readers until its time, then appears on its own.",
           "Author notes show at the chapter's end. Preview shows exactly what readers see.",
@@ -304,7 +306,7 @@ export function DocsClient() {
   return (
     <div className="mx-auto w-full max-w-6xl py-10 sm:py-14">
       <div className="max-w-3xl">
-        <h1 className="font-display text-3xl font-extrabold tracking-tight text-navy dark:text-white sm:text-4xl">
+        <h1 className="font-reader text-4xl font-semibold leading-[1.1] text-ink dark:text-white">
           {content.title}
         </h1>
         <p className="mt-3 text-base font-medium leading-relaxed text-ink/70 dark:text-white/70">
@@ -345,7 +347,7 @@ export function DocsClient() {
               id={section.id}
               className={`${i === 0 ? "" : "mt-14 border-t border-ice-deep/15 pt-10 dark:border-white/10"} scroll-mt-24`}
             >
-              <h2 className="font-display text-2xl font-extrabold tracking-tight text-navy dark:text-white">
+              <h2 className="font-reader text-[28px] font-semibold leading-tight text-ink dark:text-white">
                 <span aria-hidden="true" className="mr-3 text-base font-extrabold tabular-nums text-ice-deep/60 dark:text-ice-bright/70">
                   {String(i + 1).padStart(2, "0")}
                 </span>

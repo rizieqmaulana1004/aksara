@@ -1059,6 +1059,19 @@ func (s *server) bulkChapters(w http.ResponseWriter, r *http.Request) {
 				writeError(w, http.StatusBadRequest, "body_required")
 				return
 			}
+			// Publish/schedule word floor (1,000 words) for
+			// chapters not already live; live ones are never
+			// pulled back for being short.
+			live := t.published &&
+				(t.scheduledAt == nil || !t.scheduledAt.After(now))
+			if !live {
+				if words, ok := chapterPublishWordsOK(t.body,
+					s.minChapterPublishWords()); !ok {
+					writeChapterTooShort(w, words,
+						s.minChapterPublishWords())
+					return
+				}
+			}
 			if (t.locked || t.cost > 0) && (t.cost < 1 || t.cost > 1000) {
 				writeError(w, http.StatusBadRequest, "invalid_unlock_price")
 				return
