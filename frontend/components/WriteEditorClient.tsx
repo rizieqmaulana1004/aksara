@@ -8148,11 +8148,22 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             <button
               type="button"
               role="menuitem"
-              disabled={chapterMenuBusy || chapterMenu.chapter.isPublished}
+              disabled={
+                chapterMenuBusy ||
+                (chapterMenu.chapter.isPublished &&
+                  !(
+                    chapterMenu.chapter.scheduledAt &&
+                    new Date(chapterMenu.chapter.scheduledAt).getTime() >
+                      Date.now()
+                  ))
+              }
               onClick={() => void runChapterMenuAction("publish", chapterMenu.chapter)}
               className="flex min-h-[44px] w-full items-center rounded-lg px-3 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep disabled:opacity-40 dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright"
             >
-              {t.wrPublish}
+              {chapterMenu.chapter.scheduledAt &&
+              new Date(chapterMenu.chapter.scheduledAt).getTime() > Date.now()
+                ? s2("publishNow", "Terbitkan Sekarang", "Publish Now")
+                : t.wrPublish}
             </button>
             <button
               type="button"
