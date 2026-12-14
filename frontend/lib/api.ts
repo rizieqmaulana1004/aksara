@@ -58,6 +58,9 @@ export interface User {
   /** Activity-derived roles from /me (author/translator/editor/...). */
   roles?: string[];
   preferredLanguage: Language;
+  /** From auth responses / GET /me (email_verified); undefined on
+   *  older stored sessions until /me refreshes them. */
+  emailVerified?: boolean;
 }
 
 export interface AuthResponse {
@@ -66,6 +69,10 @@ export interface AuthResponse {
   refreshToken: string;
   tokenType: string;
   expiresIn: number;
+  emailVerified: boolean;
+  /** Dev-only (non-production backend): raw verification token so
+   *  local flows can complete without a mailer. Never log/store. */
+  verificationToken?: string;
 }
 
 export class ApiError extends Error {
@@ -160,11 +167,14 @@ interface ApiAuth {
     role: string;
     roles?: string[];
     preferred_language: string;
+    email_verified?: boolean;
   };
   access_token: string;
   refresh_token: string;
   token_type: string;
   expires_in: number;
+  email_verified?: boolean;
+  verification_token?: string;
 }
 
 // Flat placeholder tone per canonical genre — literal classes for Tailwind.
@@ -303,11 +313,14 @@ function toAuth(api: ApiAuth): AuthResponse {
       role: toRole(api.user.role),
       roles: api.user.roles,
       preferredLanguage: api.user.preferred_language === "en" ? "en" : "id",
+      emailVerified: api.user.email_verified ?? api.email_verified ?? false,
     },
     accessToken: api.access_token,
     refreshToken: api.refresh_token,
     tokenType: api.token_type,
     expiresIn: api.expires_in,
+    emailVerified: api.email_verified ?? api.user.email_verified ?? false,
+    verificationToken: api.verification_token,
   };
 }
 
@@ -437,6 +450,7 @@ export async function fetchMe(): Promise<User> {
       role: string;
       roles?: string[];
       preferred_language: string;
+      email_verified?: boolean;
     };
   }>("/api/v1/me");
   return {
@@ -446,6 +460,7 @@ export async function fetchMe(): Promise<User> {
     role: toRole(data.user.role),
     roles: data.user.roles,
     preferredLanguage: data.user.preferred_language === "en" ? "en" : "id",
+    emailVerified: data.user.email_verified,
   };
 }
 
@@ -500,6 +515,17 @@ async function refreshTokensOnce(): Promise<AuthResponse> {
     body: JSON.stringify({ refresh_token: refreshToken }),
   });
   const auth = toAuth(data); // rotated tokens replace the old pair
+  // Account switch / logout / another tab rotation while this refresh
+  // was in flight: the stored session is no longer the one we
+  // refreshed, so saving would resurrect the previous account over
+  // the current one. Refuse instead; callers must not clear the
+  // (newer) stored session for this error.
+  if (getRefreshToken() !== refreshToken) {
+    throw new ApiError(401, {
+      error: "session_changed",
+      message: "Sesi berubah. Muat ulang untuk melanjutkan.",
+    });
+  }
   saveTokens(auth);
   return auth;
 }
@@ -534,6 +560,7 @@ export function refreshTokens(): Promise<AuthResponse> {
             refreshToken: now,
             tokenType: "Bearer",
             expiresIn: 900,
+            emailVerified: user.emailVerified ?? false,
           };
         }
         return refreshTokensOnce();
@@ -550,7 +577,11 @@ export function refreshTokens(): Promise<AuthResponse> {
 /** True when a refresh failure means the session is really gone
  * (401) vs a transient network/5xx/429 failure worth keeping. */
 function isSessionGone(err: unknown): boolean {
-  return err instanceof ApiError && err.status === 401;
+  // session_changed means a NEWER session exists in storage — it is
+  // very much not gone and must never be cleared by the stale call.
+  return (
+    err instanceof ApiError && err.status === 401 && err.code !== "session_changed"
+  );
 }
 
 export async function logout(): Promise<void> {
@@ -563,8 +594,63 @@ export async function logout(): Promise<void> {
       });
     }
   } finally {
-    clearTokens();
+    // A login as another account may have landed while the logout
+    // request was in flight; only clear if storage still holds the
+    // session we just logged out (or nothing at all).
+    const current = getRefreshToken();
+    if (current === refreshToken || current === null) clearTokens();
   }
+}
+
+export interface VerifyEmailResult {
+  emailVerified: boolean;
+  alreadyVerified: boolean;
+  /** Dev-only raw token from resend (non-production backend). */
+  verificationToken?: string;
+}
+
+/** Consume an email-verification token (POST /auth/verify-email). */
+export async function verifyEmail(token: string): Promise<VerifyEmailResult> {
+  const data = await fetchJson<{
+    ok?: boolean;
+    email_verified?: boolean;
+    already_verified?: boolean;
+  }>("/api/v1/auth/verify-email", {
+    method: "POST",
+    body: JSON.stringify({ token }),
+  });
+  return {
+    emailVerified: Boolean(data.email_verified),
+    alreadyVerified: Boolean(data.already_verified),
+  };
+}
+
+/** Ask the backend for a fresh verification email (session required). */
+export async function resendVerification(): Promise<VerifyEmailResult> {
+  const data = await authFetch<{
+    ok?: boolean;
+    email_verified?: boolean;
+    already_verified?: boolean;
+    verification_token?: string;
+  }>("/api/v1/auth/resend-verification", { method: "POST", body: "{}" });
+  return {
+    emailVerified: Boolean(data.email_verified),
+    alreadyVerified: Boolean(data.already_verified),
+    verificationToken: data.verification_token,
+  };
+}
+
+/**
+ * Novel detail WITH the session attached. Public SSR reads are
+ * anonymous, and the backend redacts fanfic-license deal metadata
+ * (share/terms) for anon — a logged-in reader re-fetches so the
+ * create-fanfic dialog shows the real listed rate.
+ */
+export async function fetchNovelAuthed(slug: string): Promise<Novel> {
+  const data = await authFetch<{ novel: ApiNovel }>(
+    `/api/v1/novels/${encodeURIComponent(slug)}`,
+  );
+  return toNovel(data.novel);
 }
 
 /**
@@ -584,6 +670,9 @@ export async function authFetch<T>(path: string, init: RequestInit = {}): Promis
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
     });
+  const userAtStart = getStoredUser()?.id ?? null;
+  const sessionChanged = () =>
+    (getStoredUser()?.id ?? null) !== userAtStart;
   // No access token but a refresh token exists (e.g. storage was
   // partially cleared): refresh first instead of a doomed request.
   if (!getAccessToken() && getRefreshToken()) {
@@ -598,6 +687,11 @@ export async function authFetch<T>(path: string, init: RequestInit = {}): Promis
   try {
     return await attempt(getAccessToken());
   } catch (err) {
+    if (err instanceof ApiError && err.status === 401 && sessionChanged()) {
+      // The 401 belongs to the previous account; refreshing or
+      // clearing now would act on the new account's session.
+      throw err;
+    }
     if (err instanceof ApiError && err.status === 401 && getRefreshToken()) {
       let auth: AuthResponse;
       try {
@@ -606,9 +700,15 @@ export async function authFetch<T>(path: string, init: RequestInit = {}): Promis
         if (isSessionGone(refreshErr)) clearTokens();
         throw err;
       }
+      if (sessionChanged()) throw err;
       return attempt(auth.accessToken);
     }
-    if (err instanceof ApiError && err.status === 401 && !getRefreshToken()) {
+    if (
+      err instanceof ApiError &&
+      err.status === 401 &&
+      !getRefreshToken() &&
+      !sessionChanged()
+    ) {
       // Access token rejected and nothing to refresh with: the
       // stored user is stale — clear it so UI state agrees.
       clearTokens();
@@ -764,7 +864,10 @@ export async function fetchHomeFeed(filters: NovelFilters = {}): Promise<HomeFee
  * Classification taxonomy grouped by facet (GET /api/v1/tags).
  * Falls back to the built-in catalog when the API is unreachable.
  */
-export async function fetchTags(): Promise<TagFacet[]> {
+export async function fetchTagsWithSource(): Promise<{
+  facets: TagFacet[];
+  source: "api" | "mock";
+}> {
   try {
     const data = await fetchJson<{
       facets: {
@@ -781,10 +884,18 @@ export async function fetchTags(): Promise<TagFacet[]> {
         labelEn: t.label_en,
       })),
     }));
-    return facets.length > 0 ? facets : MOCK_TAG_FACETS;
+    // An empty taxonomy from a live API is not real data either:
+    // the built-in catalog is sample data and must be labeled.
+    return facets.length > 0
+      ? { facets, source: "api" }
+      : { facets: MOCK_TAG_FACETS, source: "mock" };
   } catch {
-    return MOCK_TAG_FACETS;
+    return { facets: MOCK_TAG_FACETS, source: "mock" };
   }
+}
+
+export async function fetchTags(): Promise<TagFacet[]> {
+  return (await fetchTagsWithSource()).facets;
 }
 
 /**
@@ -808,26 +919,33 @@ export interface NovelDetail {
   novel: Novel;
   chapters: ChapterSummary[];
   source: "api" | "mock";
+  /** True when the novel loaded but its chapter list failed: an
+   *  empty `chapters` then means "unknown", not "no chapters". */
+  chaptersError: boolean;
 }
 
 /** Returns null only for a genuine API 404 (or unknown mock slug). */
 export async function fetchNovelDetail(slug: string): Promise<NovelDetail | null> {
   try {
-    const [novelData, chaptersData] = await Promise.all([
+    const [novelData, chaptersResult] = await Promise.all([
       fetchJson<{ novel: ApiNovel }>(`/api/v1/novels/${encodeURIComponent(slug)}`, {
         cache: "no-store",
       }),
       fetchJson<{ chapters: ApiChapter[] }>(
         `/api/v1/novels/${encodeURIComponent(slug)}/chapters`,
         { cache: "no-store" },
-      ).catch(() => ({ chapters: [] as ApiChapter[] })),
+      ).then(
+        (data) => ({ data, failed: false }),
+        () => ({ data: { chapters: [] as ApiChapter[] }, failed: true }),
+      ),
     ]);
     return {
       novel: toNovel(novelData.novel),
-      chapters: (chaptersData.chapters ?? [])
+      chapters: (chaptersResult.data.chapters ?? [])
         .map(toChapter)
         .sort((a, b) => a.number - b.number),
       source: "api",
+      chaptersError: chaptersResult.failed,
     };
   } catch (err) {
     if (err instanceof ApiError && err.status === 404) return null;
@@ -835,20 +953,30 @@ export async function fetchNovelDetail(slug: string): Promise<NovelDetail | null
     console.warn("[novelovia] fetchNovelDetail fallback to mock (API unreachable)");
     const novel = mockNovelBySlug(slug);
     if (!novel) return null;
-    return { novel, chapters: mockChapters(slug), source: "mock" };
+    return { novel, chapters: mockChapters(slug), source: "mock", chaptersError: false };
   }
 }
 
-/** Chapter list for reader prev/next; mock fallback when API is down. */
-export async function fetchChapterList(slug: string): Promise<ChapterSummary[]> {
+/**
+ * Chapter list for reader prev/next. Only network/5xx failure falls
+ * back to mock chapters (source: "mock", must be labeled in the UI);
+ * a 4xx (unknown novel etc.) throws instead of inventing chapters.
+ */
+export async function fetchChapterList(
+  slug: string,
+): Promise<{ chapters: ChapterSummary[]; source: "api" | "mock" }> {
   try {
     const data = await fetchJson<{ chapters: ApiChapter[] }>(
       `/api/v1/novels/${encodeURIComponent(slug)}/chapters`,
       { cache: "no-store" },
     );
-    return (data.chapters ?? []).map(toChapter).sort((a, b) => a.number - b.number);
-  } catch {
-    return mockChapters(slug);
+    return {
+      chapters: (data.chapters ?? []).map(toChapter).sort((a, b) => a.number - b.number),
+      source: "api",
+    };
+  } catch (err) {
+    if (err instanceof ApiError && err.status < 500) throw err;
+    return { chapters: mockChapters(slug), source: "mock" };
   }
 }
 
@@ -1006,15 +1134,26 @@ export interface UnlockResult {
   alreadyUnlocked: boolean;
 }
 
-/** Throws ApiError 402 {error:"insufficient_balance", cost} when balance is short. */
-export async function unlockChapter(chapterId: string): Promise<UnlockResult> {
+/**
+ * Throws ApiError 402 {error:"insufficient_balance", cost} when the
+ * balance is short, and 409 {error:"price_changed", ...current price}
+ * when the author changed the price after the reader saw
+ * `expectedPrice` — the reader must confirm the new price before any
+ * coins move, never silently pay a different amount.
+ */
+export async function unlockChapter(
+  chapterId: string,
+  expectedPrice?: number,
+): Promise<UnlockResult> {
   const data = await authFetch<{
     balance: number;
     unlocked: boolean;
     already_unlocked: boolean;
   }>(`/api/v1/chapters/${encodeURIComponent(chapterId)}/unlock`, {
     method: "POST",
-    body: JSON.stringify({}),
+    body: JSON.stringify(
+      expectedPrice !== undefined ? { expected_price: expectedPrice } : {},
+    ),
   });
   return {
     balance: data.balance,
@@ -1307,7 +1446,10 @@ function toPromoSlide(api: ApiHeroSlide): PromoSlide | null {
  * API down, endpoint missing, empty/invalid list — falls back to the
  * built-in PROMO_SLIDES so the homepage always renders a full hero.
  */
-export async function fetchHeroSlides(): Promise<PromoSlide[]> {
+export async function fetchHeroSlidesWithSource(): Promise<{
+  slides: PromoSlide[];
+  source: "api" | "fallback";
+}> {
   try {
     const data = await fetchJson<{ slides: ApiHeroSlide[] }>(
       "/api/v1/hero-slides",
@@ -1316,11 +1458,17 @@ export async function fetchHeroSlides(): Promise<PromoSlide[]> {
     const slides = (data.slides ?? [])
       .map(toPromoSlide)
       .filter((s): s is PromoSlide => s !== null);
-    return slides.length > 0 ? slides : PROMO_SLIDES;
+    return slides.length > 0
+      ? { slides, source: "api" }
+      : { slides: PROMO_SLIDES, source: "fallback" };
   } catch {
     console.warn("[novelovia] fetchHeroSlides fallback to PROMO_SLIDES (API unreachable)");
-    return PROMO_SLIDES;
+    return { slides: PROMO_SLIDES, source: "fallback" };
   }
+}
+
+export async function fetchHeroSlides(): Promise<PromoSlide[]> {
+  return (await fetchHeroSlidesWithSource()).slides;
 }
 
 function serializeHeroSlideInput(input: Partial<HeroSlideInput>): Record<string, unknown> {
@@ -1441,6 +1589,18 @@ export async function adminSetUserRole(
   const data = await authFetch<{ user: ApiAdminUser }>(
     `/api/v1/admin/users/${encodeURIComponent(id)}/role`,
     { method: "PATCH", body: JSON.stringify({ role }) },
+  );
+  return toAdminUser(data.user);
+}
+
+/** Staff only: grant/revoke the staff-verified partner capability. */
+export async function adminSetUserPartner(
+  id: string,
+  granted: boolean,
+): Promise<AdminUser> {
+  const data = await authFetch<{ user: ApiAdminUser }>(
+    `/api/v1/admin/users/${encodeURIComponent(id)}/partner`,
+    { method: "PATCH", body: JSON.stringify({ granted }) },
   );
   return toAdminUser(data.user);
 }
@@ -2287,13 +2447,52 @@ export interface AcceptAllSuggestionsResult {
   orphaned: number;
   /** Pending comments are left pending by accept-all. */
   skippedComments: number;
+  /** Suggestions whose decide call failed (still pending). */
+  failed: number;
   results: { id: string; chapterId: string; status: SuggestionStatus }[];
 }
 
-/** Novel author only: apply every pending text suggestion on the novel. */
+/**
+ * Novel author only. With `chapterId`, applies only that chapter's
+ * pending text suggestions (the suggestion panel is per-chapter, so
+ * its "Terima Semua" must never rewrite other chapters unseen) by
+ * deciding them one by one; partial failures are counted in
+ * `failed`, never reported as all-or-nothing. Without `chapterId`,
+ * the novel-wide endpoint applies every pending suggestion.
+ */
 export async function acceptAllSuggestions(
   slug: string,
+  chapterId?: string,
 ): Promise<AcceptAllSuggestionsResult> {
+  if (chapterId) {
+    const { suggestions } = await fetchSuggestions(slug, chapterId, {
+      status: "pending",
+    });
+    const textRows = suggestions.filter((s) => s.kind === "suggestion");
+    const skippedComments = suggestions.length - textRows.length;
+    let applied = 0;
+    let orphaned = 0;
+    let failed = 0;
+    const results: AcceptAllSuggestionsResult["results"] = [];
+    for (const row of textRows) {
+      try {
+        const decided = await decideSuggestion(row.id, "accept");
+        applied += 1;
+        results.push({ id: row.id, chapterId, status: decided.suggestion.status });
+      } catch (err) {
+        if (err instanceof ApiError && err.code === "suggestion_orphaned") {
+          orphaned += 1;
+          results.push({ id: row.id, chapterId, status: "orphaned" });
+        } else {
+          failed += 1;
+          results.push({ id: row.id, chapterId, status: "pending" });
+          // Auth/permission failure will hit every remaining row too.
+          if (err instanceof ApiError && (err.status === 401 || err.status === 403)) break;
+        }
+      }
+    }
+    return { applied, orphaned, skippedComments, failed, results };
+  }
   const data = await authFetch<{
     applied?: number;
     orphaned?: number;
@@ -2307,6 +2506,7 @@ export async function acceptAllSuggestions(
     applied: data.applied ?? 0,
     orphaned: data.orphaned ?? 0,
     skippedComments: data.skipped_comments ?? 0,
+    failed: 0,
     results: (data.results ?? []).map((r) => ({
       id: r.id,
       chapterId: r.chapter_id,

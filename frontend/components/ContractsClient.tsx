@@ -3,7 +3,6 @@
 // My contracts dashboard + earnings summary (total earned/spent and the
 // most recent marketplace coin entries).
 
-import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -34,62 +33,78 @@ function ContractCard({ contract, userId }: { contract: Contract; userId: string
   const terms = termsText(t, contract, lang);
   const accepted = contract.milestones.filter((m) => m.status === "accepted").length;
   return (
-    <article className="aks-card group flex flex-col p-4 transition duration-300 hover:-translate-y-1 hover:shadow-lift sm:p-5">
-      <div className="flex flex-wrap items-center gap-2">
-        <StatusBadge label={typeLabel(t, contract.type)} tone="navy" />
-        <StatusBadge label={schemeLabel(t, contract.scheme)} tone="ice" />
-        <StatusBadge
-          label={contractStatusLabel(t, contract.status)}
-          tone={contractStatusTone(contract.status)}
-        />
+    <article className="border-t-2 border-ice-deep/60 py-4 dark:border-ice-bright/50">
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+        <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-ice-deep dark:text-ice-bright">
+          {typeLabel(t, contract.type)}
+          <span aria-hidden="true" className="mx-1.5 text-ink/30 dark:text-white/30">·</span>
+          <span className="font-semibold normal-case tracking-normal text-ink/60 dark:text-white/60">
+            {schemeLabel(t, contract.scheme)}
+          </span>
+        </p>
+        <span className="ml-auto">
+          <StatusBadge
+            label={contractStatusLabel(t, contract.status)}
+            tone={contractStatusTone(contract.status)}
+          />
+        </span>
       </div>
-      <Link href={`/contracts/${contract.id}`}>
-        <h2 className="mt-3 break-words font-display text-xl font-bold leading-snug text-navy dark:text-white transition hover:text-ice-deep dark:hover:text-ice-bright">
+      {/* One link per contract: the title. No duplicate button below. */}
+      <h2 className="mt-2.5 font-display text-xl font-bold leading-snug text-navy dark:text-white">
+        <PendingLink
+          href={`/contracts/${contract.id}`}
+          className="break-words underline-offset-4 transition hover:text-ice-deep hover:underline dark:hover:text-ice-bright"
+        >
           {contract.novel.title}
-        </h2>
-      </Link>
+          <span aria-hidden="true" className="ml-1.5 text-ice-deep/60 dark:text-ice-bright/70">→</span>
+        </PendingLink>
+      </h2>
       <p className="mt-1 text-sm text-ink/70 dark:text-white/70">
         {languageName(contract.sourceLanguage, lang)}
         {contract.targetLanguage ? ` → ${languageName(contract.targetLanguage, lang)}` : ""} ·{" "}
         {isWriter ? t.ctYouWriter : t.ctYouWorker} ·{" "}
         {isWriter ? contract.worker.displayName : contract.writer.displayName}
       </p>
-      {terms && <p className="mt-2 font-semibold text-ice-deep dark:text-ice-bright">{terms}</p>}
-      <dl className="mt-3 grid grid-cols-3 gap-2 text-center [&>*]:min-w-0">
-        <div className="rounded-xl bg-ice-soft/70 dark:bg-graphite/60 px-2 py-3 ring-1 ring-ice-deep/15 dark:ring-white/10 sm:px-3">
-          <dt className="break-words text-[11px] font-semibold uppercase tracking-wide text-ink/55 dark:text-white/55 sm:text-xs">
-            {t.ctEscrowHeld}
-          </dt>
-          <dd className="font-display text-lg font-bold text-navy dark:text-white">
-            {formatCount(contract.escrow.held, lang)}
-          </dd>
-        </div>
-        <div className="rounded-xl bg-ice-soft/70 dark:bg-graphite/60 px-2 py-3 ring-1 ring-ice-deep/15 dark:ring-white/10 sm:px-3">
-          <dt className="break-words text-[11px] font-semibold uppercase tracking-wide text-ink/55 dark:text-white/55 sm:text-xs">
-            {t.ctEscrowReleased}
-          </dt>
-          <dd className="font-display text-lg font-bold text-navy dark:text-white">
-            {formatCount(contract.escrow.released, lang)}
-          </dd>
-        </div>
-        <div className="rounded-xl bg-ice-soft/70 dark:bg-graphite/60 px-2 py-3 ring-1 ring-ice-deep/15 dark:ring-white/10 sm:px-3">
-          <dt className="break-words text-[11px] font-semibold uppercase tracking-wide text-ink/55 dark:text-white/55 sm:text-xs">
-            {t.ctProgress}
-          </dt>
-          <dd className="font-display text-lg font-bold text-navy dark:text-white">
-            {accepted}/{contract.chaptersCount}
-          </dd>
-        </div>
+      {terms && <p className="mt-1.5 font-semibold text-ice-deep dark:text-ice-bright">{terms}</p>}
+      <dl className="mt-3 flex flex-wrap gap-x-7 gap-y-2 border-t border-ice-deep/10 pt-3 dark:border-white/[0.07]">
+        {[
+          { label: t.ctEscrowHeld, value: formatCount(contract.escrow.held, lang) },
+          { label: t.ctEscrowReleased, value: formatCount(contract.escrow.released, lang) },
+          { label: t.ctProgress, value: `${accepted}/${contract.chaptersCount}` },
+        ].map((stat) => (
+          <div key={stat.label}>
+            <dt className="text-[10px] font-bold uppercase tracking-[0.14em] text-ink/50 dark:text-white/50">
+              {stat.label}
+            </dt>
+            <dd className="font-display text-lg font-extrabold tabular-nums text-navy dark:text-white">
+              {stat.value}
+            </dd>
+          </div>
+        ))}
       </dl>
-      <div className="mt-auto pt-4">
-        <PendingLink
-          href={`/contracts/${contract.id}`}
-          className="aks-btn-secondary w-full sm:w-auto"
-        >
-          {t.ctViewContract}
-        </PendingLink>
-      </div>
     </article>
+  );
+}
+
+function ContractsSkeleton({ label }: { label: string }) {
+  return (
+    <div role="status" aria-label={label} className="py-8 sm:py-10">
+      <p className="text-sm font-bold text-ink/60 dark:text-white/60">{label}</p>
+      <div aria-hidden="true" className="mt-5 grid gap-x-8 gap-y-6 sm:grid-cols-2">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="border-t-2 border-ice-deep/30 pt-4 dark:border-ice-bright/30">
+            <div className="aks-skeleton h-3.5 w-2/5" />
+            <div className="aks-skeleton mt-3 h-6 w-4/5" />
+            <div className="aks-skeleton mt-2.5 h-4 w-3/5" />
+            <div className="mt-4 flex gap-7 border-t border-ice-deep/10 pt-3 dark:border-white/[0.07]">
+              <div className="aks-skeleton h-8 w-16" />
+              <div className="aks-skeleton h-8 w-16" />
+              <div className="aks-skeleton h-8 w-16" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -133,11 +148,7 @@ export function ContractsClient() {
   }, [authLoading, user, load]);
 
   if (authLoading) {
-    return (
-      <div className="grid gap-4 py-10 sm:grid-cols-2" aria-label={t.mpLoading}>
-        {[0,1].map((i)=>(<div key={i} aria-hidden="true" className="aks-skeleton h-56" />))}
-      </div>
-    );
+    return <ContractsSkeleton label={t.mpLoading} />;
   }
   if (!user || needsLogin) {
     return <LoginPrompt next="/contracts" />;
@@ -156,7 +167,7 @@ export function ContractsClient() {
       </div>
 
       {earnings && (
-        <section aria-label={t.ctEarnings} className="aks-card aks-card-pad relative mt-6 overflow-hidden text-ink shadow-lift dark:text-white">
+        <section aria-label={t.ctEarnings} className="mt-8 border-y-2 border-ice-deep/70 py-6 text-ink dark:border-ice-bright/60 dark:text-white">
           <h2 className="font-display text-xl font-bold">{t.ctEarnings}</h2>
           <div className="mt-4 grid grid-cols-1 gap-4 min-[560px]:grid-cols-3">
             <div>
@@ -212,24 +223,24 @@ export function ContractsClient() {
 
       {error && <ErrorBox message={error} onRetry={() => setReloadKey((k) => k + 1)} />}
 
-      {!error && contracts === null && (
-        <div className="mt-8 grid gap-4 sm:grid-cols-2" aria-label={t.mpLoading}>{[0,1].map((i)=>(<div key={i} aria-hidden="true" className="aks-skeleton h-48" />))}</div>
-      )}
+      {!error && contracts === null && <ContractsSkeleton label={t.mpLoading} />}
       {!error && contracts !== null && contracts.length === 0 && (
-        <div className="mt-12 text-center">
-          <p className="text-ink/60 dark:text-white/60">{t.ctEmpty}</p>
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-            <PendingLink href="/marketplace" className="aks-btn-primary">
-              {t.navMarketplace} →
-            </PendingLink>
-            <PendingLink href="/studio" className="aks-btn-secondary">
-              {t.studioBackToStudio}
-            </PendingLink>
-          </div>
+        <div className="mt-10 max-w-xl">
+          <h2 className="font-display text-2xl font-extrabold tracking-tight text-navy dark:text-white">
+            {t.ctEmpty}
+          </h2>
+          <p className="mt-2 leading-relaxed text-ink/65 dark:text-white/65">
+            {lang === "id"
+              ? "Kontrak terbentuk saat tawaran diterima di Marketplace. Dana koin ditahan (escrow) sampai bab atau pekerjaan diterima, jadi kedua pihak aman."
+              : "A contract forms when a bid is accepted in the Marketplace. Coins are held (escrow) until the chapter or work is accepted, so both sides are protected."}
+          </p>
+          <PendingLink href="/marketplace" className="aks-btn-primary mt-5">
+            {t.navMarketplace} →
+          </PendingLink>
         </div>
       )}
       {contracts !== null && contracts.length > 0 && (
-        <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-8 grid gap-x-8 gap-y-2 sm:grid-cols-2">
           {contracts.map((contract) => (
             <ContractCard key={contract.id} contract={contract} userId={user.id} />
           ))}

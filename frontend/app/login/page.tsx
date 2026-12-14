@@ -1,4 +1,4 @@
-export const metadata = { title: "Log in — Novelovia" };
+export const metadata = { title: "Masuk — Novelovia" };
 
 import { AuthForm } from "@/components/AuthForm";
 

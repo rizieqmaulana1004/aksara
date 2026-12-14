@@ -19,6 +19,7 @@ import {
   deliverCover,
   fetchCoverJob,
   fetchCoverJobs,
+  fetchCoverPreviewBlobUrl,
   fetchEarningsBreakdown,
   fetchIllustratorProfile,
   fetchMyCoverContracts,
@@ -107,6 +108,81 @@ function jobStatusLabel(t: Dict, status: CoverJob["status"]): string {
 }
 
 const isHttpUrl = (value: string) => /^https?:\/\//i.test(value.trim());
+
+
+/**
+ * Delivered cover figure. Before acceptance the writer only gets
+ * the watermarked preview endpoint (auth required): fetch it with
+ * Authorization and render via blob URL, with the watermark note,
+ * until acceptance unlocks the final URL. The illustrator (and
+ * the writer after completion) sees the final URL directly.
+ */
+function DeliveredCoverPreview({ contract }: { contract: CoverContract }) {
+  const { t } = useI18n();
+  const previewUrl =
+    !contract.deliveredCoverUrl && contract.status !== "completed"
+      ? contract.deliveredCoverPreviewUrl
+      : null;
+  const [blobUrl, setBlobUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!previewUrl) {
+      setBlobUrl(null);
+      setFailed(false);
+      return;
+    }
+    let cancelled = false;
+    let objectUrl: string | null = null;
+    fetchCoverPreviewBlobUrl(previewUrl)
+      .then((url) => {
+        objectUrl = url;
+        if (cancelled) {
+          URL.revokeObjectURL(url);
+          return;
+        }
+        setBlobUrl(url);
+        setFailed(false);
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [previewUrl]);
+
+  const src = contract.deliveredCoverUrl ?? blobUrl;
+  if (!src && !previewUrl) return null;
+  return (
+    <figure className="w-28 shrink-0 sm:w-36">
+      {src ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={src}
+          alt={t.illDeliveredPreview}
+          loading="lazy"
+          className="aspect-[3/4] w-full rounded-xl object-cover ring-1 ring-black/10 dark:ring-white/10"
+        />
+      ) : (
+        <div
+          role="status"
+          className="flex aspect-[3/4] w-full items-center justify-center rounded-xl bg-ice-soft px-3 text-center text-xs font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+        >
+          {failed ? t.readerError : t.loadingChapter}
+        </div>
+      )}
+      <figcaption className="mt-1.5 text-center text-xs font-bold text-ink/55 dark:text-white/55">
+        {t.illDeliveredPreview}
+        {previewUrl && contract.coverPreviewWatermarked && (
+          <span className="mt-1 block font-semibold leading-snug">
+            {t.coverPreviewWatermarked}
+          </span>
+        )}
+      </figcaption>
+    </figure>
+  );
+}
 
 export function StudioIllustratorClient() {
   const { t, lang } = useI18n();
@@ -666,27 +742,17 @@ export function StudioIllustratorClient() {
               const isIllustrator = contract.illustrator.id === user.id;
               const isFinal =
                 contract.status === "completed" || contract.status === "cancelled";
-              const awaiting = Boolean(contract.deliveredCoverUrl) && !isFinal;
+              const hasDelivery = Boolean(
+                contract.deliveredCoverUrl || contract.deliveredCoverPreviewUrl,
+              );
+              const awaiting = hasDelivery && !isFinal;
               return (
                 <li
                   key={contract.id}
                   className="rounded-2xl border border-ice-deep/15 p-5 dark:border-white/10"
                 >
                   <div className="flex flex-wrap gap-5">
-                    {contract.deliveredCoverUrl && (
-                      <figure className="shrink-0">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={contract.deliveredCoverUrl}
-                          alt={t.illDeliveredPreview}
-                          loading="lazy"
-                          className="aspect-[3/4] w-28 rounded-xl object-cover ring-1 ring-black/10 dark:ring-white/10 sm:w-36"
-                        />
-                        <figcaption className="mt-1.5 text-center text-xs font-bold text-ink/55 dark:text-white/55">
-                          {t.illDeliveredPreview}
-                        </figcaption>
-                      </figure>
-                    )}
+                    <DeliveredCoverPreview contract={contract} />
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <h3 className="min-w-0 font-display text-lg font-bold text-navy dark:text-white">
@@ -742,7 +808,7 @@ export function StudioIllustratorClient() {
                             className={labelClass}
                             htmlFor={`deliver-${contract.id}`}
                           >
-                            {contract.deliveredCoverUrl
+                            {hasDelivery
                               ? t.illDeliverRevision
                               : t.illDeliverTitle}{" "}
                             — {t.illCoverUrl}
@@ -768,7 +834,7 @@ export function StudioIllustratorClient() {
                             >
                               {busyKey === `deliver-${contract.id}`
                                 ? t.submitting
-                                : contract.deliveredCoverUrl
+                                : hasDelivery
                                   ? t.illDeliverRevision
                                   : t.illDeliverTitle}
                             </button>

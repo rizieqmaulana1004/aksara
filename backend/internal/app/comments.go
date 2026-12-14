@@ -14,6 +14,7 @@ package app
 // comment data, so comments can never leak locked content.
 
 import (
+	"encoding/base64"
 	"errors"
 	"net/http"
 	"strconv"
@@ -56,9 +57,8 @@ func scanComment(row pgx.Row) (commentJSON, error) {
 // It returns the chapter body (for paragraph-count validation) and
 // false after writing the error response when access is denied:
 // 404 unknown/unpublished chapter, 403 locked and not entitled.
-func (s *server) chapterForComments(w http.ResponseWriter, r *http.Request, u user) (chapterID, body string, ok bool) {
+func (s *server) chapterForComments(w http.ResponseWriter, r *http.Request, u user) (chapterID, body, authorID string, ok bool) {
 	chapterID = chi.URLParam(r, "id")
-	var authorID string
 	var isLocked, entitled bool
 	err := s.pool.QueryRow(r.Context(),
 		`SELECT c.body, c.is_locked, n.author_id::text,
@@ -79,27 +79,146 @@ func (s *server) chapterForComments(w http.ResponseWriter, r *http.Request, u us
 		chapterID, u.ID).Scan(&body, &isLocked, &authorID, &entitled)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "chapter_not_found")
-		return "", "", false
+		return "", "", "", false
 	}
 	if err != nil {
 		// Malformed UUID etc.: treat as not found, leak nothing.
 		writeError(w, http.StatusNotFound, "chapter_not_found")
-		return "", "", false
+		return "", "", "", false
 	}
 	if isLocked && !entitled && authorID != u.ID && !isAdmin(u) {
 		writeError(w, http.StatusForbidden, "chapter_locked")
-		return "", "", false
+		return "", "", "", false
 	}
-	return chapterID, body, true
+	return chapterID, body, authorID, true
+}
+
+// commentPage is one page of comments plus pagination metadata.
+type commentPage struct {
+	comments   []commentJSON
+	total      int64
+	limit      int
+	offset     int
+	nextCursor *string
+}
+
+// parseCommentPagination reads ?limit=&offset=&cursor=. Cursor and
+// offset are mutually exclusive. Defaults: limit 100 (max 200).
+func parseCommentPagination(w http.ResponseWriter, r *http.Request) (limit, offset int, cursorAt *time.Time, cursorID string, ok bool) {
+	q := r.URL.Query()
+	limit = 100
+	if v := q.Get("limit"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > 200 {
+			writeError(w, http.StatusBadRequest, "invalid_query")
+			return 0, 0, nil, "", false
+		}
+		limit = n
+	}
+	if v := q.Get("offset"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 || n > 100000 {
+			writeError(w, http.StatusBadRequest, "invalid_query")
+			return 0, 0, nil, "", false
+		}
+		offset = n
+	}
+	if v := q.Get("cursor"); v != "" {
+		if q.Get("offset") != "" {
+			writeError(w, http.StatusBadRequest, "invalid_query")
+			return 0, 0, nil, "", false
+		}
+		raw, err := base64.RawURLEncoding.DecodeString(v)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_query")
+			return 0, 0, nil, "", false
+		}
+		ts, id, found := strings.Cut(string(raw), "|")
+		at, err := time.Parse(time.RFC3339Nano, ts)
+		if !found || err != nil || !uuidRe.MatchString(id) {
+			writeError(w, http.StatusBadRequest, "invalid_query")
+			return 0, 0, nil, "", false
+		}
+		cursorAt, cursorID = &at, id
+	}
+	return limit, offset, cursorAt, cursorID, true
+}
+
+func encodeCommentCursor(c commentJSON) string {
+	raw := c.CreatedAt.UTC().Format(time.RFC3339Nano) + "|" + c.ID
+	return base64.RawURLEncoding.EncodeToString([]byte(raw))
+}
+
+// queryCommentsPage fetches one page (limit+1 probe for next_cursor)
+// plus the total count for the same filter.
+func (s *server) queryCommentsPage(r *http.Request, chapterID string, para *int,
+	limit, offset int, cursorAt *time.Time, cursorID string) (commentPage, error) {
+	page := commentPage{comments: []commentJSON{}, limit: limit, offset: offset}
+	if err := s.pool.QueryRow(r.Context(),
+		`SELECT COUNT(*) FROM comments
+		  WHERE chapter_id = $1
+		    AND paragraph_index IS NOT DISTINCT FROM $2`,
+		chapterID, para).Scan(&page.total); err != nil {
+		return page, err
+	}
+	var cursorIDArg any
+	if cursorAt != nil {
+		cursorIDArg = cursorID
+	}
+	rows, err := s.pool.Query(r.Context(),
+		`SELECT `+commentCols+`
+		   FROM comments c
+		   JOIN users u ON u.id = c.user_id
+		  WHERE c.chapter_id = $1
+		    AND c.paragraph_index IS NOT DISTINCT FROM $2
+		    AND ($3::timestamptz IS NULL
+		         OR (c.created_at, c.id) > ($3::timestamptz, $4::uuid))
+		  ORDER BY c.created_at ASC, c.id ASC
+		  LIMIT $5 OFFSET $6`,
+		chapterID, para, cursorAt, cursorIDArg, limit+1, offset)
+	if err != nil {
+		return page, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		c, err := scanComment(rows)
+		if err != nil {
+			return page, err
+		}
+		page.comments = append(page.comments, c)
+	}
+	if err := rows.Err(); err != nil {
+		return page, err
+	}
+	if len(page.comments) > limit {
+		page.comments = page.comments[:limit]
+		cursor := encodeCommentCursor(page.comments[limit-1])
+		page.nextCursor = &cursor
+	}
+	return page, nil
+}
+
+func (p commentPage) fields() map[string]any {
+	return map[string]any{
+		"comments": p.comments, "total": p.total,
+		"limit": p.limit, "offset": p.offset,
+		"next_cursor": p.nextCursor,
+	}
 }
 
 // listComments: GET /chapters/{id}/comments
 //   - no query: chapter-level comments + paragraph_counts map
 //     ({"0": 3, "5": 1}) so the reader can badge paragraph icons.
 //   - ?paragraph=N: comments anchored to paragraph N.
+//   - ?limit=&offset= or ?limit=&cursor= paginate either listing;
+//     responses carry total/limit/offset/next_cursor.
 func (s *server) listComments(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	chapterID, _, ok := s.chapterForComments(w, r, u)
+	chapterID, _, _, ok := s.chapterForComments(w, r, u)
+	if !ok {
+		return
+	}
+	limit, offset, cursorAt, cursorID, ok := parseCommentPagination(w, r)
 	if !ok {
 		return
 	}
@@ -111,18 +230,20 @@ func (s *server) listComments(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "invalid_paragraph")
 			return
 		}
-		comments, err := s.queryComments(r, chapterID, &para)
+		page, err := s.queryCommentsPage(r, chapterID, &para,
+			limit, offset, cursorAt, cursorID)
 		if err != nil {
 			s.serverError(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{
-			"comments": comments, "paragraph_index": para,
-		})
+		resp := page.fields()
+		resp["paragraph_index"] = para
+		writeJSON(w, http.StatusOK, resp)
 		return
 	}
 
-	comments, err := s.queryComments(r, chapterID, nil)
+	page, err := s.queryCommentsPage(r, chapterID, nil,
+		limit, offset, cursorAt, cursorID)
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -149,33 +270,9 @@ func (s *server) listComments(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"comments": comments, "paragraph_counts": counts,
-	})
-}
-
-func (s *server) queryComments(r *http.Request, chapterID string, para *int) ([]commentJSON, error) {
-	rows, err := s.pool.Query(r.Context(),
-		`SELECT `+commentCols+`
-		   FROM comments c
-		   JOIN users u ON u.id = c.user_id
-		  WHERE c.chapter_id = $1
-		    AND c.paragraph_index IS NOT DISTINCT FROM $2
-		  ORDER BY c.created_at ASC, c.id ASC
-		  LIMIT 500`, chapterID, para)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	comments := []commentJSON{}
-	for rows.Next() {
-		c, err := scanComment(rows)
-		if err != nil {
-			return nil, err
-		}
-		comments = append(comments, c)
-	}
-	return comments, rows.Err()
+	resp := page.fields()
+	resp["paragraph_counts"] = counts
+	writeJSON(w, http.StatusOK, resp)
 }
 
 type createCommentBody struct {
@@ -186,7 +283,7 @@ type createCommentBody struct {
 // createComment: POST /chapters/{id}/comments (auth).
 func (s *server) createComment(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	chapterID, chapterBody, ok := s.chapterForComments(w, r, u)
+	chapterID, chapterBody, _, ok := s.chapterForComments(w, r, u)
 	if !ok {
 		return
 	}
@@ -221,10 +318,11 @@ func (s *server) createComment(w http.ResponseWriter, r *http.Request) {
 }
 
 // deleteComment: DELETE /chapters/{id}/comments/{commentId}
-// Only the comment's author or staff may delete.
+// The comment's author, the NOVEL's author (moderating their own
+// book's comments), or staff may delete.
 func (s *server) deleteComment(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	chapterID, _, ok := s.chapterForComments(w, r, u)
+	chapterID, _, novelAuthorID, ok := s.chapterForComments(w, r, u)
 	if !ok {
 		return
 	}
@@ -238,7 +336,7 @@ func (s *server) deleteComment(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "comment_not_found")
 		return
 	}
-	if ownerID != u.ID && !isAdmin(u) {
+	if ownerID != u.ID && novelAuthorID != u.ID && !isAdmin(u) {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}

@@ -28,15 +28,15 @@ const reader = Newsreader({
 });
 
 export const metadata: Metadata = {
-  title: "Novelovia — Serial Novels, Worldwide",
+  title: "Novelovia — Novel Berseri untuk Pembaca Global",
   description:
-    "Novelovia is an international serial-novel publishing ecosystem for readers and writers in multiple languages.",
+    "Novelovia adalah ekosistem penerbitan novel berseri internasional untuk pembaca dan penulis dalam berbagai bahasa.",
   // Icons come from file conventions: app/icon.svg (favicon),
   // app/apple-icon.tsx (Apple touch), app/opengraph-image.tsx (OG).
   openGraph: {
-    title: "Novelovia — Serial Novels, Worldwide",
+    title: "Novelovia — Novel Berseri untuk Pembaca Global",
     description:
-      "An international serial-novel publishing ecosystem for readers and writers in multiple languages.",
+      "Ekosistem penerbitan novel berseri internasional untuk pembaca dan penulis dalam berbagai bahasa.",
     siteName: "Novelovia",
     type: "website",
   },

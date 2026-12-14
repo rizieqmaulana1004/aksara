@@ -1,7 +1,12 @@
 import type { BrowseFilters } from "@/components/FilterBar";
 import { HomeClient } from "@/components/HomeClient";
 import type { NovelSort } from "@/lib/api";
-import { fetchBrowseNovels, fetchHeroSlides, fetchHomeFeed, fetchTags } from "@/lib/api";
+import {
+  fetchBrowseNovels,
+  fetchHeroSlidesWithSource,
+  fetchHomeFeed,
+  fetchTagsWithSource,
+} from "@/lib/api";
 import { GENRES, type Genre, type Language } from "@/lib/mock";
 
 // Always re-query the API per request (classification filters come from
@@ -65,12 +70,12 @@ function parseFilters(params: Awaited<HomePageProps["searchParams"]>): BrowseFil
 
 export default async function HomePage({ searchParams }: HomePageProps) {
   const filters = parseFilters(await searchParams);
-  const [feed, browse, catalog, facets, promoSlides] = await Promise.all([
+  const [feed, browse, catalog, tags, hero] = await Promise.all([
     fetchHomeFeed(),
     fetchBrowseNovels(filters),
     fetchBrowseNovels({ sort: "popular" }),
-    fetchTags(),
-    fetchHeroSlides(),
+    fetchTagsWithSource(),
+    fetchHeroSlidesWithSource(),
   ]);
   return (
     <HomeClient
@@ -78,8 +83,14 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       browse={browse.novels}
       catalog={catalog.novels}
       filters={filters}
-      facets={facets}
-      promoSlides={promoSlides}
+      facets={tags.facets}
+      promoSlides={hero.slides}
+      mockParts={{
+        browse: browse.source === "mock",
+        catalog: catalog.source === "mock",
+        tags: tags.source === "mock",
+        hero: hero.source === "fallback",
+      }}
     />
   );
 }

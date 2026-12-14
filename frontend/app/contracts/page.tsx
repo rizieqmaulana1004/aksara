@@ -1,4 +1,4 @@
-export const metadata = { title: "Contracts — Novelovia" };
+export const metadata = { title: "Kontrak — Novelovia" };
 
 import { ContractsClient } from "@/components/ContractsClient";
 

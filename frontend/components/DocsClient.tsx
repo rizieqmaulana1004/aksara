@@ -135,6 +135,16 @@ const CONTENT: Record<"id" | "en", { title: string; subtitle: string; sections: 
         ],
       },
       {
+        id: "koin-penghasilan",
+        title: "Koin, fee platform & dana ditahan",
+        bullets: [
+          "Bab berbayar dibuka pembaca dengan koin. Dari setiap transaksi, fee platform sebesar 30% dipotong untuk Novelovia; sisanya masuk ke kamu dan pihak lain yang berhak (editor, penerjemah, atau penulis asli pada fanfic berlisensi) sesuai kesepakatan.",
+          "Di Marketplace, pembayaran kontrak tidak langsung cair: koinnya ditahan dulu oleh Novelovia (escrow) saat tawaran diterima. Dana baru dicairkan ke pekerja setelah bab/pekerjaan diterima, dan dikembalikan kalau kontrak dibatalkan sebelum pekerjaan diterima.",
+          "Skema pembayaran kontrak ada tiga: bayar langsung per 1.000 kata, bagi hasil dari pendapatan novel, atau lelang tawaran. Editor bisa memakai retainer bulanan plus bagi hasil karena editor bertanggung jawab selama buku berjalan.",
+          "Penghasilan per peran dan riwayat koinmu bisa dilihat di Studio dan halaman Kontrak.",
+        ],
+      },
+      {
         id: "desktop",
         title: "Bonus desktop (opsional)",
         rows: [
@@ -262,6 +272,16 @@ const CONTENT: Record<"id" | "en", { title: string; subtitle: string; sections: 
         ],
       },
       {
+        id: "koin-penghasilan",
+        title: "Coins, platform fee & held funds",
+        bullets: [
+          "Readers unlock paid chapters with coins. A 30% platform fee is taken from every transaction for Novelovia; the rest goes to you and anyone else entitled (editor, translator, or the original author of a licensed fanfic) as agreed.",
+          "In the Marketplace, contract payment does not land immediately: the coins are held by Novelovia (escrow) when a bid is accepted. Funds are released to the worker once the chapter/work is accepted, and returned if the contract is cancelled before acceptance.",
+          "Contracts pay three ways: direct payment per 1,000 words, revenue share on the novel's income, or bidding. Editors can use a monthly retainer plus revenue share, since an editor stays responsible while the book is ongoing.",
+          "Earnings per role and your coin history live in the Studio and on the Contracts page.",
+        ],
+      },
+      {
         id: "desktop",
         title: "Desktop bonus (optional)",
         rows: [
@@ -282,84 +302,110 @@ export function DocsClient() {
   const { lang } = useI18n();
   const content = CONTENT[lang === "en" ? "en" : "id"];
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 py-10 sm:px-6 sm:py-14">
-      <h1 className="font-display text-3xl font-extrabold tracking-tight text-navy dark:text-white sm:text-4xl">
-        {content.title}
-      </h1>
-      <p className="mt-3 text-base font-medium leading-relaxed text-ink/70 dark:text-white/70">
-        {content.subtitle}
-      </p>
+    <div className="mx-auto w-full max-w-6xl py-10 sm:py-14">
+      <div className="max-w-3xl">
+        <h1 className="font-display text-3xl font-extrabold tracking-tight text-navy dark:text-white sm:text-4xl">
+          {content.title}
+        </h1>
+        <p className="mt-3 text-base font-medium leading-relaxed text-ink/70 dark:text-white/70">
+          {content.subtitle}
+        </p>
+      </div>
 
-      <nav aria-label={content.title} className="mt-8 flex flex-wrap gap-2">
-        {content.sections.map((section) => (
-          <a
-            key={section.id}
-            href={`#${section.id}`}
-            className="inline-flex min-h-[44px] items-center rounded-full border border-ice-deep/20 px-4 text-sm font-bold text-ice-deep transition hover:border-ice hover:bg-ice-soft active:scale-[0.98] dark:border-white/15 dark:text-ice-bright dark:hover:bg-ice/10"
-          >
-            {section.title}
-          </a>
-        ))}
-      </nav>
-
-      {content.sections.map((section) => (
-        <section key={section.id} id={section.id} className="mt-12 scroll-mt-24">
-          <h2 className="font-display text-2xl font-extrabold tracking-tight text-navy dark:text-white">
-            {section.title}
-          </h2>
-          {section.intro && (
-            <p className="mt-2 leading-relaxed text-ink/75 dark:text-white/75">
-              {section.intro}
-            </p>
-          )}
-          {section.bullets && (
-            <ul className="mt-4 space-y-2.5">
-              {section.bullets.map((bullet) => (
-                <li
-                  key={bullet}
-                  className="flex gap-3 leading-relaxed text-ink/85 dark:text-white/85"
+      <div className="mt-10 grid gap-10 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-14">
+        {/* Table of contents: a plain list — sticky rail on desktop,
+            two-column index on phones. Never a wall of pills. */}
+        <nav aria-label={content.title} className="lg:sticky lg:top-24 lg:self-start">
+          <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
+            {lang === "en" ? "Contents" : "Daftar isi"}
+          </p>
+          <ol className="mt-3 grid grid-cols-2 gap-x-6 border-t border-ice-deep/15 dark:border-white/10 lg:grid-cols-1">
+            {content.sections.map((section, i) => (
+              <li key={section.id} className="border-b border-ice-deep/10 dark:border-white/[0.07]">
+                <a
+                  href={`#${section.id}`}
+                  className="group flex min-h-[44px] items-baseline gap-2.5 py-2 text-sm font-semibold text-ink/75 transition hover:text-ice-deep dark:text-white/75 dark:hover:text-ice-bright"
                 >
-                  <span aria-hidden="true" className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-ice" />
-                  <span>{bullet}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-          {section.rows && (
-            <dl className="mt-4 overflow-hidden rounded-2xl ring-1 ring-ice-deep/15 dark:ring-white/10">
-              {section.rows.map((row) => (
-                <div
-                  key={row.keys}
-                  className="flex items-center gap-4 px-4 py-3 odd:bg-ice-soft/50 dark:odd:bg-white/5"
-                >
-                  <dt className="w-36 shrink-0 max-sm:w-24">
-                    <kbd className="inline-block rounded-md bg-ice-soft px-2 py-1 font-mono text-sm font-extrabold text-ice-deep ring-1 ring-ice-deep/20 dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/30">
-                      {row.keys}
-                    </kbd>
-                  </dt>
-                  <dd className="min-w-0 flex-1 text-sm font-medium leading-relaxed text-ink/85 dark:text-white/85">
-                    {row.text}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          )}
-        </section>
-      ))}
+                  <span aria-hidden="true" className="shrink-0 font-display text-xs font-extrabold tabular-nums text-ice-deep/60 dark:text-ice-bright/70">
+                    {String(i + 1).padStart(2, "0")}
+                  </span>
+                  <span className="min-w-0 break-words underline-offset-4 group-hover:underline">
+                    {section.title}
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ol>
+        </nav>
 
-      <p className="mt-14 rounded-2xl bg-ice-soft/60 px-5 py-4 font-semibold text-ice-deep dark:bg-ice/10 dark:text-ice-bright">
-        {lang === "en" ? (
-          <>
-            Ready? Open the <Link href="/studio" className="underline underline-offset-4">Studio</Link> and
-            type a comma at a new paragraph.
-          </>
-        ) : (
-          <>
-            Siap? Buka <Link href="/studio" className="underline underline-offset-4">Studio</Link> dan ketik
-            koma di paragraf baru.
-          </>
-        )}
-      </p>
+        <div className="min-w-0 max-w-3xl">
+          {content.sections.map((section, i) => (
+            <section
+              key={section.id}
+              id={section.id}
+              className={`${i === 0 ? "" : "mt-14 border-t border-ice-deep/15 pt-10 dark:border-white/10"} scroll-mt-24`}
+            >
+              <h2 className="font-display text-2xl font-extrabold tracking-tight text-navy dark:text-white">
+                <span aria-hidden="true" className="mr-3 text-base font-extrabold tabular-nums text-ice-deep/60 dark:text-ice-bright/70">
+                  {String(i + 1).padStart(2, "0")}
+                </span>
+                {section.title}
+              </h2>
+              {section.intro && (
+                <p className="mt-3 leading-relaxed text-ink/75 dark:text-white/75">
+                  {section.intro}
+                </p>
+              )}
+              {section.bullets && (
+                <ul className="mt-4 space-y-3">
+                  {section.bullets.map((bullet) => (
+                    <li
+                      key={bullet}
+                      className="flex gap-3 leading-relaxed text-ink/85 dark:text-white/85"
+                    >
+                      <span aria-hidden="true" className="mt-[11px] h-px w-4 shrink-0 bg-ice-deep/60 dark:bg-ice-bright/70" />
+                      <span className="min-w-0">{bullet}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {section.rows && (
+                <dl className="mt-5 border-t border-ice-deep/15 dark:border-white/10">
+                  {section.rows.map((row) => (
+                    <div
+                      key={row.keys}
+                      className="flex items-baseline gap-4 border-b border-ice-deep/10 py-3 dark:border-white/[0.07]"
+                    >
+                      <dt className="w-36 shrink-0 max-sm:w-24">
+                        <kbd className="inline-block rounded border border-ice-deep/25 bg-ice-soft px-2 py-0.5 font-mono text-sm font-bold text-ice-deep dark:border-ice/30 dark:bg-ice/15 dark:text-ice-bright">
+                          {row.keys}
+                        </kbd>
+                      </dt>
+                      <dd className="min-w-0 flex-1 text-sm font-medium leading-relaxed text-ink/85 dark:text-white/85">
+                        {row.text}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+            </section>
+          ))}
+
+          <p className="mt-16 border-y-2 border-ice-deep/70 py-5 font-reader text-lg italic text-ink/85 dark:border-ice-bright/60 dark:text-white/85">
+            {lang === "en" ? (
+              <>
+                Ready? Open the <Link href="/studio" className="font-bold not-italic text-ice-deep underline underline-offset-4 dark:text-ice-bright">Studio</Link> and
+                type a comma at a new paragraph.
+              </>
+            ) : (
+              <>
+                Siap? Buka <Link href="/studio" className="font-bold not-italic text-ice-deep underline underline-offset-4 dark:text-ice-bright">Studio</Link> dan ketik
+                koma di paragraf baru.
+              </>
+            )}
+          </p>
+        </div>
+      </div>
     </div>
   );
 }

@@ -38,22 +38,25 @@ const SWIPE_THRESHOLD_PX = 48;
 
 function NovelSlide({ novel }: { novel: Novel }) {
   const { t, lang } = useI18n();
+  const stats = [
+    {
+      label: t.mpRating,
+      value: formatLikeRating(novel, lang) ?? t.mpNoRating,
+      icon: <StarIcon className="h-4 w-4 shrink-0 text-ice-deep dark:text-ice-bright" />,
+    },
+    {
+      label: t.likesLabel,
+      value: formatCount(novel.likesCount, lang),
+      icon: <HeartIcon filled className="h-4 w-4 shrink-0 text-ice-deep dark:text-ice-bright" />,
+    },
+    { label: t.readersLabel, value: formatCount(novel.readsCount, lang), icon: null },
+    { label: t.chapters, value: formatCount(novel.totalChapters, lang), icon: null },
+  ];
   return (
-    <div className="relative flex h-full flex-col gap-6 p-5 pb-16 sm:flex-row sm:items-center sm:gap-8 sm:p-10 sm:pb-16 lg:gap-10 lg:p-12 lg:pb-16">
-      {novel.coverUrl && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={novel.coverUrl}
-          alt=""
-          aria-hidden="true"
-          draggable={false}
-          className="pointer-events-none absolute inset-0 h-full w-full scale-110 select-none object-cover opacity-0 blur-md dark:opacity-30"
-        />
-      )}
-      <div aria-hidden="true" className="absolute inset-0 bg-white dark:bg-graphite/85" />
+    <div className="relative flex h-full flex-col gap-6 bg-white p-5 pb-16 dark:bg-graphite sm:flex-row sm:items-center sm:gap-8 sm:p-10 sm:pb-16 lg:gap-12 lg:p-12 lg:pb-16">
       <Link
         href={`/novel/${novel.slug}`}
-        className="group relative w-32 shrink-0 self-center transition duration-300 hover:-translate-y-1.5 sm:w-56 lg:w-64"
+        className="group relative w-32 shrink-0 self-center transition duration-300 hover:-translate-y-1 sm:w-52 lg:w-60"
       >
         <NovelCover
           title={novel.title}
@@ -64,68 +67,32 @@ function NovelSlide({ novel }: { novel: Novel }) {
           className="aspect-[3/4] w-full"
         />
       </Link>
-      <div className="relative flex min-w-0 flex-1 flex-col justify-center">
-        <p className="flex flex-wrap items-center gap-2 text-[11px] font-extrabold uppercase tracking-[0.18em] text-ice-deep dark:text-ice-bright">
-          <span className="rounded-full bg-ice px-2.5 py-1 text-navy-deeper shadow-accent">
-            {t.heroKicker}
-          </span>
-          <span>
+      <div className="relative min-w-0 flex-1">
+        <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[11px] font-bold uppercase tracking-[0.18em] text-ice-deep dark:text-ice-bright">
+          <span>{t.heroKicker}</span>
+          <span aria-hidden="true" className="hidden h-px w-10 self-center bg-ice-deep/40 dark:bg-ice-bright/40 sm:block" />
+          <span className="font-semibold normal-case tracking-normal text-ink/60 dark:text-white/60">
             {genreLabel(t, novel.genre)} ·{" "}
-            {novel.language === "en" ? t.languageEn : t.languageId}
+            {novel.language === "en" ? t.languageEn : t.languageId} ·{" "}
+            {novelStatusLabel(t, novel.status)}
           </span>
         </p>
-        <h2 className="mt-4 break-words font-display text-[32px] font-extrabold leading-[1.08] tracking-tight text-balance sm:text-5xl lg:text-6xl">
+        <h2 className="mt-3 break-words font-display text-[30px] font-extrabold leading-[1.1] tracking-tight text-balance sm:text-4xl lg:text-5xl">
           {novel.title}
         </h2>
-        <p className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1 font-semibold text-ink/85 dark:text-white/85">
-          <span>
-            {t.by} <span className="text-ink dark:text-white">{novel.author.displayName}</span>
-          </span>
-          <span aria-hidden="true" className="text-ice">·</span>
-          <span>
-            {formatCount(novel.readsCount, lang)} {t.readersLabel}
-          </span>
-          <span aria-hidden="true" className="text-ice">·</span>
-          <span>
-            {formatCount(novel.totalChapters, lang)} {t.chapters}
-          </span>
-          <span aria-hidden="true" className="text-ice">·</span>
-          <span>{novelStatusLabel(t, novel.status)}</span>
+        <p className="mt-2.5 font-semibold text-ink/75 dark:text-white/75">
+          {t.by} <span className="text-ink dark:text-white">{novel.author.displayName}</span>
         </p>
-        <p className="mt-4 line-clamp-3 text-base leading-relaxed text-ink/85 dark:text-white/85 sm:text-[17px]">
+        <p className="mt-4 line-clamp-3 max-w-2xl font-reader text-[17px] leading-relaxed text-ink/85 dark:text-white/85">
           {novel.synopsis}
         </p>
-        <dl className="mt-6 grid w-full grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
-          {[
-            {
-              label: t.mpRating,
-              value: formatLikeRating(novel, lang) ?? t.mpNoRating,
-              icon: <StarIcon className="h-4 w-4 shrink-0 text-ice" />,
-            },
-            {
-              label: t.likesLabel,
-              value: formatCount(novel.likesCount, lang),
-              icon: <HeartIcon filled className="h-4 w-4 shrink-0 text-ice-deep dark:text-ice-bright" />,
-            },
-            {
-              label: t.readersLabel,
-              value: formatCount(novel.readsCount, lang),
-              icon: null,
-            },
-            {
-              label: t.chapters,
-              value: formatCount(novel.totalChapters, lang),
-              icon: null,
-            },
-          ].map((stat) => (
-            <div
-              key={stat.label}
-              className="min-w-0 rounded-2xl bg-ice-soft px-4 py-3.5 ring-1 ring-ice-deep/10 dark:bg-white/5 dark:ring-white/10"
-            >
-              <dt className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-ink/55 dark:text-white/55">
+        <dl className="mt-6 flex max-w-2xl flex-wrap gap-x-8 gap-y-3 border-t border-ice-deep/15 pt-4 dark:border-white/10">
+          {stats.map((stat) => (
+            <div key={stat.label} className="min-w-0">
+              <dt className="text-[10px] font-bold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
                 {stat.label}
               </dt>
-              <dd className="mt-1 flex items-center gap-1.5 font-display text-lg font-extrabold text-ink dark:text-white">
+              <dd className="mt-0.5 flex items-center gap-1.5 font-display text-lg font-extrabold text-ink dark:text-white">
                 {stat.icon}
                 <span className="truncate">{stat.value}</span>
               </dd>
@@ -134,17 +101,11 @@ function NovelSlide({ novel }: { novel: Novel }) {
         </dl>
         <div className="mt-7 flex flex-wrap gap-3">
           {(novel.totalChapters > 0 || novel.latestChapterNumber !== null) && (
-          <Link
-            href={`/novel/${novel.slug}/chapter/1`}
-            className="inline-flex min-h-[48px] flex-1 items-center justify-center rounded-full bg-ice px-6 font-bold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98] sm:flex-none"
-          >
-            {t.readNow} →
-          </Link>
+            <Link href={`/novel/${novel.slug}/chapter/1`} className="aks-btn-primary flex-1 sm:flex-none">
+              {t.readNow} →
+            </Link>
           )}
-          <Link
-            href={`/novel/${novel.slug}`}
-            className="inline-flex min-h-[48px] flex-1 items-center justify-center rounded-full bg-ice-soft px-6 font-bold ring-1 ring-ice-deep/20 transition hover:bg-ice/25 active:scale-[0.98] dark:bg-white/10 dark:ring-white/35 dark:hover:bg-white/20 sm:flex-none"
-          >
+          <Link href={`/novel/${novel.slug}`} className="aks-btn-secondary min-h-[44px] flex-1 sm:flex-none">
             {t.viewDetail}
           </Link>
         </div>
@@ -155,62 +116,92 @@ function NovelSlide({ novel }: { novel: Novel }) {
 
 function PromoSlideView({ slide }: { slide: PromoSlide }) {
   const { lang } = useI18n();
+  const id = lang === "id";
+  // The right column is real content, not decoration: marketplace
+  // promos list the four creator roles with their studios; event /
+  // writing promos list how taking part works; anything else (admin
+  // custom slides) falls back to its own CTA pair as a plain list.
+  const isMarketplace = slide.ctaHref.startsWith("/marketplace");
+  const rows: { label: string; hint: string; href?: string }[] = isMarketplace
+    ? [
+        { label: id ? "Penerjemah" : "Translator", hint: id ? "Per 1.000 kata, bagi hasil, atau lelang" : "Per 1,000 words, revenue share, or auction", href: "/studio/translator" },
+        { label: "Editor", hint: id ? "Retainer bulanan + bagi hasil" : "Monthly retainer + revenue share", href: "/studio/editor" },
+        { label: id ? "Ilustrator" : "Illustrator", hint: id ? "Cover novel lewat lelang tawaran" : "Novel covers via bidding", href: "/studio/illustrator" },
+        { label: "Voice Over", hint: id ? "Audiobook dari bab-babmu" : "Audiobooks from your chapters", href: "/studio/voice" },
+      ]
+    : slide.ctaHref.startsWith("/register") || slide.id.includes("event") || slide.id.includes("lomba")
+      ? [
+          { label: id ? "Tulis bab pertama" : "Write chapter one", hint: id ? "Gratis untuk semua peserta" : "Free for every entrant", href: "/studio" },
+          { label: id ? "Terbitkan berseri" : "Publish in serial", hint: id ? "Bab berikutnya terkunci koin" : "Later chapters unlock with coins", href: "/panduan#terbit" },
+          { label: id ? "Menangkan koin" : "Win coins", hint: id ? "Plus peluang diterjemahkan" : "Plus a chance to be translated", href: "/marketplace" },
+        ]
+      : [
+          { label: slide.ctaLabel[lang], hint: slide.kicker[lang], href: slide.ctaHref },
+          ...(slide.secondaryLabel && slide.secondaryHref
+            ? [{ label: slide.secondaryLabel[lang], hint: "Novelovia", href: slide.secondaryHref }]
+            : []),
+        ];
   return (
-    <div className="relative flex h-full flex-col justify-center overflow-hidden bg-ice-soft p-5 pb-16 dark:bg-graphite-surface sm:p-10 sm:pb-16 lg:p-12 lg:pb-16">
-      {/* Flat decorative rings + glyph — solid colors, no gradients. */}
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full border-[28px] border-ice/25 dark:border-ice/15"
-      />
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute -bottom-24 right-24 h-48 w-48 rounded-full border-[20px] border-ice/20 dark:border-ice/10"
-      />
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute bottom-10 right-8 hidden select-none font-display text-[120px] font-extrabold leading-none text-ice/30 dark:text-ice/20 sm:block lg:hidden"
-      >
-        {slide.glyph}
-      </span>
-      <div className="relative grid items-stretch gap-8 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="flex min-w-0 flex-col justify-center">
-        <p className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-ice-deep dark:text-ice-bright">
-          <span className="rounded-full bg-ice px-2.5 py-1 text-navy-deeper shadow-accent">
+    <div className="relative flex h-full flex-col justify-center bg-ice-soft/60 p-5 pb-16 dark:bg-graphite-surface sm:p-10 sm:pb-16 lg:p-12 lg:pb-16">
+      <div className="grid items-center gap-8 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-12">
+        <div className="min-w-0">
+          <p className="flex items-center gap-3 text-[11px] font-bold uppercase tracking-[0.18em] text-ice-deep dark:text-ice-bright">
+            <span aria-hidden="true" className="h-px w-10 bg-ice-deep/50 dark:bg-ice-bright/50" />
             {slide.kicker[lang]}
-          </span>
-        </p>
-        <h2 className="mt-4 font-display text-[32px] font-extrabold leading-[1.08] tracking-tight text-balance text-ink dark:text-white sm:text-5xl lg:text-6xl">
-          {slide.title[lang]}
-        </h2>
-        <p className="mt-4 text-base leading-relaxed text-ink/85 dark:text-white/85 sm:text-[17px]">
-          {slide.body[lang]}
-        </p>
-        <div className="mt-7 flex flex-wrap gap-3">
-          <Link
-            href={slide.ctaHref}
-            className="inline-flex min-h-[48px] flex-1 items-center justify-center rounded-full bg-ice px-6 font-bold text-navy-deeper shadow-accent transition hover:bg-ice-bright active:scale-[0.98] sm:flex-none"
-          >
-            {slide.ctaLabel[lang]} →
-          </Link>
-          {slide.secondaryLabel && slide.secondaryHref && (
-            <Link
-              href={slide.secondaryHref}
-              className="inline-flex min-h-[48px] flex-1 items-center justify-center rounded-full bg-white px-6 font-bold ring-1 ring-ice-deep/20 transition hover:bg-ice/25 active:scale-[0.98] dark:bg-white/10 dark:ring-white/35 dark:hover:bg-white/20 sm:flex-none"
-            >
-              {slide.secondaryLabel[lang]}
+          </p>
+          <h2 className="mt-3 font-display text-[30px] font-extrabold leading-[1.1] tracking-tight text-balance text-ink dark:text-white sm:text-4xl lg:text-5xl">
+            {slide.title[lang]}
+          </h2>
+          <p className="mt-4 max-w-xl text-base leading-relaxed text-ink/80 dark:text-white/80 sm:text-[17px]">
+            {slide.body[lang]}
+          </p>
+          <div className="mt-7 flex flex-wrap gap-3">
+            <Link href={slide.ctaHref} className="aks-btn-primary flex-1 sm:flex-none">
+              {slide.ctaLabel[lang]} →
             </Link>
-          )}
+            {slide.secondaryLabel && slide.secondaryHref && (
+              <Link href={slide.secondaryHref} className="aks-btn-secondary min-h-[44px] flex-1 sm:flex-none">
+                {slide.secondaryLabel[lang]}
+              </Link>
+            )}
+          </div>
         </div>
-        </div>
-        <div
-          aria-hidden="true"
-          className="relative hidden min-h-[300px] overflow-hidden rounded-3xl bg-white/70 ring-1 ring-ice-deep/15 dark:bg-white/5 dark:ring-white/10 lg:flex lg:items-center lg:justify-center"
-        >
-          <span className="absolute -right-10 -top-10 h-40 w-40 rounded-full border-[20px] border-ice/30 dark:border-ice/20" />
-          <span className="absolute -bottom-12 -left-8 h-36 w-36 rounded-full border-[16px] border-ice/25 dark:border-ice/15" />
-          <span className="relative select-none font-display text-[128px] font-extrabold leading-none text-ice">
-            {slide.glyph}
-          </span>
+        <div className="border-t-2 border-ice-deep/70 pt-1 dark:border-ice-bright/70 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0 dark:lg:border-white/15">
+          <ul className="divide-y divide-ice-deep/15 dark:divide-white/10">
+            {rows.map((row, i) => {
+              const inner = (
+                <>
+                  <span aria-hidden="true" className="w-6 shrink-0 font-display text-sm font-extrabold text-ice-deep/60 dark:text-ice-bright/70">
+                    {String(i + 1).padStart(2, "0")}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-display text-[15px] font-bold leading-snug text-ink dark:text-white">
+                      {row.label}
+                    </span>
+                    <span className="block text-[13px] font-medium leading-snug text-ink/60 dark:text-white/60">
+                      {row.hint}
+                    </span>
+                  </span>
+                  {row.href && (
+                    <span aria-hidden="true" className="shrink-0 font-bold text-ice-deep/50 transition group-hover:translate-x-0.5 group-hover:text-ice-deep dark:text-ice-bright/60 dark:group-hover:text-ice-bright">
+                      →
+                    </span>
+                  )}
+                </>
+              );
+              return (
+                <li key={row.label}>
+                  {row.href ? (
+                    <Link href={row.href} className="group flex min-h-[52px] items-center gap-3 py-2.5">
+                      {inner}
+                    </Link>
+                  ) : (
+                    <div className="flex min-h-[52px] items-center gap-3 py-2.5">{inner}</div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
         </div>
       </div>
     </div>
@@ -308,7 +299,7 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
-      className="relative mt-7 overflow-hidden rounded-3xl bg-white text-ink shadow-lift ring-1 ring-ice-deep/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-ice dark:bg-graphite dark:text-white dark:ring-white/10"
+      className="relative mt-7 overflow-hidden rounded-xl bg-white text-ink ring-1 ring-ice-deep/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-ice dark:bg-graphite dark:text-white dark:ring-white/10"
     >
       <div
         className="cursor-grab touch-pan-y select-none overflow-hidden active:cursor-grabbing"
@@ -363,7 +354,7 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
 
       {count > 1 && (
         <>
-          <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center justify-center gap-0.5 rounded-full bg-white/80 px-1.5 shadow-card ring-1 ring-ice-deep/10 backdrop-blur-sm dark:bg-graphite-surface/85 dark:ring-white/10">
+          <div className="absolute bottom-1 left-1/2 flex -translate-x-1/2 items-center justify-center">
             {slides.map((slide, i) => (
               <button
                 key={slide.kind === "novel" ? `dot-${slide.novel.id}` : `dot-${slide.id}`}

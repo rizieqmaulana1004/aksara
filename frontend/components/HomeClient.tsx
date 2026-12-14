@@ -26,6 +26,14 @@ interface HomeClientProps {
   facets: TagFacet[];
   /** Admin-managed hero promos (API, or PROMO_SLIDES fallback). */
   promoSlides: PromoSlide[];
+  /** Which sections fell back to sample data (API unreachable), so
+   *  the fallback is labeled instead of passing as real content. */
+  mockParts: {
+    browse: boolean;
+    catalog: boolean;
+    tags: boolean;
+    hero: boolean;
+  };
 }
 
 function filtersToQuery(f: BrowseFilters): string {
@@ -151,7 +159,7 @@ function RankingRow({ novel, rank }: { novel: Novel; rank: number }) {
       onClick={() => open(novel)}
       aria-haspopup="dialog"
       aria-label={`${novel.title} — ${t.quickView}`}
-      className="group flex w-full items-center gap-4 rounded-2xl px-3 py-2 text-left transition duration-200 hover:translate-x-1 hover:bg-ice-soft/70 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice dark:hover:bg-white/5"
+      className="group flex w-full items-center gap-4 rounded-lg px-3 py-2.5 text-left transition duration-200 hover:translate-x-1 hover:bg-ice-soft/70 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice dark:hover:bg-white/5"
     >
       <span
         aria-hidden="true"
@@ -186,7 +194,7 @@ function RankingRow({ novel, rank }: { novel: Novel; rank: number }) {
   );
 }
 
-export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides }: HomeClientProps) {
+export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides, mockParts }: HomeClientProps) {
   const { t } = useI18n();
   const router = useRouter();
   const featured = feed.featured;
@@ -198,7 +206,7 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
   const popularPicks = catalog.slice(0, 10);
   const ratingOf = (n: Novel) => likeRatingOf(n) ?? n.ratingAvg;
   const editorPicks = [...catalog]
-    .filter((n) => ratingOf(n) >= 4.8)
+    .filter((n) => ratingOf(n) >= 4.6)
     .sort((a, b) => b.readsCount - a.readsCount)
     .slice(0, 10);
   const completedPicks = catalog
@@ -222,7 +230,8 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
 
   // Hero carousel = promo space: top novels interleaved with promo slides
   // (event, marketplace, custom). Promos are admin-managed via the API
-  // (fetchHeroSlides in lib/api.ts, PROMO_SLIDES fallback when offline).
+  // (fetchHeroSlidesWithSource in lib/api.ts, PROMO_SLIDES fallback
+  // when offline — labeled in the mock-parts notice above).
   const heroNovels: Novel[] = [];
   for (const novel of [feed.featured, ...feed.popular]) {
     if (novel && !heroNovels.some((n) => n.id === novel.id)) heroNovels.push(novel);
@@ -239,21 +248,28 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
 
   return (
     <div className="pb-4">
-      {feed.source === "mock" && (
-        <p
-          role="status"
-          className="mt-4 rounded-2xl border border-ice/30 bg-ice-soft dark:bg-ice/15 px-4 py-3 text-sm font-semibold text-ice-deep dark:text-ice-bright"
-        >
-          {t.mockNotice}
-        </p>
-      )}
+      {(() => {
+        const parts = [
+          feed.source === "mock" ? t.mockPartFeed : null,
+          mockParts.browse ? t.mockPartBrowse : null,
+          mockParts.catalog ? t.mockPartCatalog : null,
+          mockParts.tags ? t.mockPartTags : null,
+          mockParts.hero ? t.mockPartHero : null,
+        ].filter(Boolean);
+        if (parts.length === 0) return null;
+        return (
+          <p
+            role="status"
+            className="mt-4 rounded-lg border border-ice/30 bg-ice-soft dark:bg-ice/15 px-4 py-3 text-sm font-semibold text-ice-deep dark:text-ice-bright"
+          >
+            {t.mockPartsNotice.replace("{parts}", parts.join(", "))}
+          </p>
+        );
+      })()}
 
       {!featured && (
         <div className="aks-card mt-12 px-5 py-12 text-center">
-          <p aria-hidden="true" className="font-display text-5xl text-navy/25 dark:text-white/25">
-            ❦
-          </p>
-          <p className="mt-3 font-semibold text-ink/60 dark:text-white/60">{t.emptyFeed}</p>
+          <p className="font-reader text-lg italic text-ink/60 dark:text-white/60">{t.emptyFeed}</p>
         </div>
       )}
 
@@ -274,10 +290,7 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
         {filtering &&
           (browse.length === 0 ? (
             <div className="aks-card mt-6 px-5 py-12 text-center">
-              <p aria-hidden="true" className="font-display text-5xl text-navy/25 dark:text-white/25">
-                ❦
-              </p>
-              <p className="mt-3 font-semibold text-ink/60 dark:text-white/60">{t.emptyFeed}</p>
+              <p className="font-reader text-lg italic text-ink/60 dark:text-white/60">{t.emptyFeed}</p>
             </div>
           ) : (
             <div className="aks-stagger mt-6 grid grid-cols-3 gap-x-4 gap-y-6 sm:grid-cols-4 sm:gap-x-6 lg:grid-cols-5">
@@ -310,43 +323,33 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
           {(
             <Reveal ariaLabel={t.exploreGenres} className="mt-14">
               <SectionHeading title={t.exploreGenres} />
-              <div className="aks-stagger mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+              <ul className="aks-stagger mt-4 grid border-t border-ice-deep/15 dark:border-white/10 sm:grid-cols-2 sm:gap-x-10 lg:grid-cols-3">
                 {GENRES.map((genre) => (
-                  <Link
-                    key={genre}
-                    href={`/?genre=${genre}`}
-                    className="group relative flex min-h-[120px] flex-col justify-between overflow-hidden rounded-2xl bg-ice-soft p-4 ring-1 ring-ice-deep/10 transition duration-300 hover:-translate-y-1 hover:bg-ice/25 hover:shadow-lift hover:ring-ice/40 active:scale-[0.99] dark:bg-graphite-surface dark:ring-white/10 dark:hover:bg-ice/15 sm:p-5"
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="pointer-events-none absolute -bottom-8 -right-8 h-24 w-24 rounded-full border-[12px] border-ice/25 transition duration-300 group-hover:border-ice/40 dark:border-ice/15"
-                    />
-                    <span className="relative flex items-start justify-between gap-2">
-                      <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-ice text-navy-deeper shadow-accent transition duration-300 group-hover:-rotate-6 group-hover:scale-105">
+                  <li key={genre} className="border-b border-ice-deep/10 dark:border-white/[0.07]">
+                    <Link
+                      href={`/?genre=${genre}`}
+                      className="group flex min-h-[56px] items-center gap-3.5 py-2 transition hover:bg-ice-soft/50 dark:hover:bg-white/5"
+                    >
+                      <span className="shrink-0 text-ice-deep transition group-hover:text-ice-calm dark:text-ice-bright">
                         <GenreIcon genre={genre} />
                       </span>
-                      <span
-                        aria-hidden="true"
-                        className="font-bold text-ice-deep/50 transition duration-300 group-hover:translate-x-0.5 group-hover:text-ice-deep dark:text-ice-bright/60 dark:group-hover:text-ice-bright"
-                      >
-                        →
-                      </span>
-                    </span>
-                    <span className="relative mt-3 block">
-                      <span className="block break-words font-display text-[17px] font-bold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
+                      <span className="min-w-0 flex-1 break-words font-display text-[16px] font-bold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
                         {genreLabel(t, genre)}
                       </span>
-                    </span>
-                  </Link>
+                      <span aria-hidden="true" className="shrink-0 font-bold text-ink/30 transition group-hover:translate-x-0.5 group-hover:text-ice-deep dark:text-white/30 dark:group-hover:text-ice-bright">
+                        →
+                      </span>
+                    </Link>
+                  </li>
                 ))}
-              </div>
+              </ul>
             </Reveal>
           )}
 
           {top10.length > 0 && (
             <Reveal ariaLabel={t.top10Ranking} className="mt-14">
               <SectionHeading title={t.top10Ranking} viewAllHref="/?browse=1" />
-              <div className="aks-card aks-stagger mt-6 grid gap-x-6 p-2 sm:p-4 lg:grid-cols-2">
+              <div className="aks-stagger mt-4 grid gap-x-10 border-y border-ice-deep/15 py-2 dark:border-white/10 lg:grid-cols-2">
                 {[top10.slice(0, 5), top10.slice(5, 10)].map((column, col) =>
                   column.length === 0 ? null : (
                     <ol key={col} start={col * 5 + 1} className="min-w-0">
@@ -376,50 +379,41 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
       {!filtering && (
         <Reveal
           ariaLabel={t.marketplaceCtaTitle}
-          className="relative mt-14 overflow-hidden rounded-2xl bg-ice-soft p-5 ring-1 ring-ice-deep/10 dark:bg-graphite-surface dark:ring-white/10 sm:p-6"
+          className="mt-16 border-y-2 border-ice-deep/70 py-8 dark:border-ice-bright/60 sm:py-10"
         >
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute -right-14 -top-14 h-52 w-52 rounded-full border-[24px] border-ice/25 dark:border-ice/15"
-          />
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute -bottom-16 left-1/3 h-40 w-40 rounded-full border-[18px] border-ice/20 dark:border-ice/10"
-          />
-          <div className="relative grid items-center gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+          <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-12">
             <div className="min-w-0">
-              <h2 className="font-display text-2xl font-extrabold tracking-tight text-ink dark:text-white sm:text-3xl">
+              <h2 className="max-w-xl font-display text-2xl font-extrabold tracking-tight text-balance text-ink dark:text-white sm:text-3xl">
                 {t.marketplaceCtaTitle}
               </h2>
-              <p className="mt-2 max-w-2xl leading-relaxed text-ink/75 dark:text-white/75">
+              <p className="mt-3 max-w-2xl leading-relaxed text-ink/75 dark:text-white/75">
                 {t.marketplaceCtaBody}
               </p>
-              <Link
-                href="/marketplace"
-                className="aks-btn-primary mt-6"
-              >
+              <Link href="/marketplace" className="aks-btn-primary mt-6">
                 {t.marketplaceCtaButton} →
               </Link>
             </div>
-            <ul className="grid gap-2">
+            <ul className="divide-y divide-ice-deep/15 border-t border-ice-deep/15 dark:divide-white/10 dark:border-white/10 lg:border-t-0">
               {[
-                { label: t.mpTranslator, desc: t.studioRoleTranslatorDesc },
-                { label: t.mpTypeEditor, desc: t.studioRoleEditorDesc },
-                { label: t.studioRoleIllustrator, desc: t.studioRoleIllustratorDesc },
+                { label: t.mpTranslator, desc: t.studioRoleTranslatorDesc, href: "/studio/translator" },
+                { label: t.mpTypeEditor, desc: t.studioRoleEditorDesc, href: "/studio/editor" },
+                { label: t.studioRoleIllustrator, desc: t.studioRoleIllustratorDesc, href: "/studio/illustrator" },
+                { label: t.studioRoleVoice, desc: t.studioRoleVoiceDesc, href: "/studio/voice" },
               ].map((role) => (
-                <li
-                  key={role.label}
-                  className="flex items-center gap-3 rounded-2xl bg-white/80 px-4 py-3 ring-1 ring-ice-deep/10 transition duration-300 hover:-translate-y-0.5 hover:shadow-lift dark:bg-white/5 dark:ring-white/10"
-                >
-                  <span aria-hidden="true" className="h-2.5 w-2.5 shrink-0 rotate-45 bg-ice" />
-                  <span className="min-w-0">
-                    <span className="block font-display text-[15px] font-extrabold text-ink dark:text-white">
-                      {role.label}
+                <li key={role.label}>
+                  <Link href={role.href} className="group flex min-h-[52px] items-center gap-3 py-2.5">
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-display text-[15px] font-bold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
+                        {role.label}
+                      </span>
+                      <span className="block break-words text-[13px] font-medium leading-snug text-ink/60 dark:text-white/60">
+                        {role.desc}
+                      </span>
                     </span>
-                    <span className="block break-words text-[13px] font-semibold leading-snug text-ink/60 dark:text-white/60">
-                      {role.desc}
+                    <span aria-hidden="true" className="shrink-0 font-bold text-ink/30 transition group-hover:translate-x-0.5 group-hover:text-ice-deep dark:text-white/30 dark:group-hover:text-ice-bright">
+                      →
                     </span>
-                  </span>
+                  </Link>
                 </li>
               ))}
             </ul>

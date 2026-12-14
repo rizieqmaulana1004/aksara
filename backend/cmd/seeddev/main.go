@@ -4,20 +4,28 @@
 // production seed (7 novels, migrations) is untouched.
 //
 // This is filler for debugging, NOT launch catalog content: every row
-// is marked (novel slugs start with "dev-", author emails end with
-// "@dev.novelovia.local") and removable with -clean.
+// the seed creates is marked is_dev_seed=true (000021; slugs also start
+// with "dev-" and author emails end with "@dev.novelovia.local" for
+// eyeballing), and -clean removes ONLY marked rows.
 //
-// Safety rails: refuses to run unless SEED_DEV=true, and always
-// refuses when APP_ENV=production.
+// Safety rails (hard guard, both required): SEED_DEV=true AND APP_ENV
+// explicitly one of dev/development/local/test. An unset or production
+// APP_ENV refuses — pointing this at a real database by accident must
+// fail closed, not rely on remembering to set production. Seeding also
+// aborts (whole transaction rolls back) if a dev slug/email collides
+// with an existing row that is NOT marked is_dev_seed, so real content
+// can never be overwritten or deleted by this tool. Requires migration
+// 000021 (is_dev_seed columns): run `go run ./cmd/migrate up` first.
 //
 // Usage:
 //
-//	SEED_DEV=true DATABASE_URL=postgres://... go run ./cmd/seeddev
-//	SEED_DEV=true DATABASE_URL=postgres://... go run ./cmd/seeddev -clean
+//	SEED_DEV=true APP_ENV=dev DATABASE_URL=postgres://... go run ./cmd/seeddev
+//	SEED_DEV=true APP_ENV=dev DATABASE_URL=postgres://... go run ./cmd/seeddev -clean
 package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"log"
@@ -51,15 +59,27 @@ func main() {
 	}
 }
 
+// seedGuardError is the hard environment guard, kept pure for tests:
+// both SEED_DEV=true and an explicitly non-production APP_ENV are
+// required. Anything else — unset, "production", "staging", a typo —
+// refuses.
+func seedGuardError(seedDev, appEnv string) error {
+	if seedDev != "true" {
+		return fmt.Errorf("refusing to run: set SEED_DEV=true to confirm this is a development database")
+	}
+	switch strings.ToLower(strings.TrimSpace(appEnv)) {
+	case "dev", "development", "local", "test":
+		return nil
+	}
+	return fmt.Errorf("refusing to run: APP_ENV must be explicitly dev/development/local/test (got %q); dev seed must never touch a real database", appEnv)
+}
+
 func run(clean bool) error {
 	if err := config.LoadDotEnv(); err != nil {
 		return err
 	}
-	if strings.EqualFold(strings.TrimSpace(os.Getenv("APP_ENV")), "production") {
-		return fmt.Errorf("refusing to run: APP_ENV=production (dev seed must never touch production)")
-	}
-	if os.Getenv("SEED_DEV") != "true" {
-		return fmt.Errorf("refusing to run: set SEED_DEV=true to confirm this is a development database")
+	if err := seedGuardError(os.Getenv("SEED_DEV"), os.Getenv("APP_ENV")); err != nil {
+		return err
 	}
 	databaseURL, err := config.DatabaseURL()
 	if err != nil {
@@ -160,30 +180,44 @@ func generate(now time.Time, tagsByFacet map[string][]string) []devNovel {
 			status = "completed"
 		}
 
-		// Reads: a few viral, most mid, some tiny.
+		// Reads + rating, correlated so the stats stay plausible
+		// (audit 2026-12-14: 1.8jt readers at rating 3.0 read as
+		// fake). A young platform's catalogue: a few hits in the
+		// low hundreds of thousands with strong ratings, most in
+		// the thousands, some tiny. Wide rating spread only where
+		// the audience is small; big audiences are big BECAUSE
+		// readers liked them. ~6% of the tiny tier is unrated.
+		// NOTE: existing dev databases keep their old numbers
+		// until re-seeded (seeddev -clean, then seed again);
+		// migration 000023 rescales already-seeded dev rows.
 		var reads int64
+		var rating float64
 		switch x := r.Intn(100); {
-		case x < 7:
-			reads = 500_000 + int64(r.Intn(1_900_000))
-		case x < 75:
-			reads = 8_000 + int64(math.Pow(r.Float64(), 1.6)*220_000)
-		default:
-			reads = 120 + int64(r.Intn(7_000))
-		}
-		rating := 0.0
-		if r.Intn(100) >= 6 { // ~6% unrated
-			rating = math.Round((3.4+r.Float64()*1.6)*10) / 10
-			if rating > 5 {
-				rating = 5
+		case x < 7: // hits
+			reads = 60_000 + int64(math.Pow(r.Float64(), 1.4)*320_000)
+			rating = 4.3 + r.Float64()*0.6 // 4.3-4.9
+		case x < 75: // mid
+			reads = 1_500 + int64(math.Pow(r.Float64(), 1.6)*55_000)
+			rating = 3.9 + r.Float64()*0.9 // 3.9-4.8
+		default: // tiny
+			reads = 30 + int64(r.Intn(2_800))
+			rating = 3.4 + r.Float64()*1.5 // 3.4-4.9
+			if r.Intn(100) < 20 {
+				rating = 0 // unrated
 			}
 		}
-		// base_likes (000013): legacy likes at 55-95% of reads, tied to
-		// the generated rating (rating/5, capped) so like_rating and
-		// rating_avg roughly agree; unrated novels sit at the floor.
-		// Derived, not drawn from r, so the dataset stays stable.
-		likeFrac := 0.55
+		rating = math.Round(rating*10) / 10
+		if rating > 5 {
+			rating = 5
+		}
+		// base_likes (000013): tied to the generated rating
+		// (rating/5, capped) so like_rating (= likes/reads*5) and
+		// rating_avg agree; unrated novels have no base likes, so
+		// their derived rating is honestly 0. Derived, not drawn
+		// from r, so the dataset stays stable.
+		likeFrac := 0.0
 		if rating > 0 {
-			likeFrac = math.Min(0.95, math.Max(0.55, rating/5))
+			likeFrac = math.Min(0.95, rating/5)
 		}
 		baseLikes := int64(math.Round(float64(reads) * likeFrac))
 
@@ -409,11 +443,19 @@ func seedDev(ctx context.Context, pool *pgxpool.Pool) error {
 		if i%3 == 2 {
 			lang = "en"
 		}
+		// ON CONFLICT ... WHERE is_dev_seed: an existing row with
+		// this email that the seed did not create is never touched;
+		// the upsert then returns no row and seeding aborts.
 		err := tx.QueryRow(ctx, `
-			INSERT INTO users (display_name, email, role, preferred_language)
-			VALUES ($1, $2, 'author', $3)
+			INSERT INTO users (display_name, email, role, preferred_language,
+				is_dev_seed, email_verified_at)
+			VALUES ($1, $2, 'author', $3, true, now())
 			ON CONFLICT (email) DO UPDATE SET display_name = EXCLUDED.display_name
+			WHERE users.is_dev_seed
 			RETURNING id`, authorNames[i%len(authorNames)], email, lang).Scan(&authorIDs[i])
+		if errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("author %d: email %s already exists and is not a dev-seed row; aborting without changes", i, email)
+		}
 		if err != nil {
 			return fmt.Errorf("author %d: %w", i, err)
 		}
@@ -422,20 +464,28 @@ func seedDev(ctx context.Context, pool *pgxpool.Pool) error {
 	totalChapters, totalTags := 0, 0
 	for _, n := range novels {
 		var novelID string
+		// Same collision guard as authors: a real novel that happens
+		// to use a dev-* slug is never overwritten — abort instead.
 		err := tx.QueryRow(ctx, `
 			INSERT INTO novels (slug, title, author_id, genre, language, country,
-				synopsis, cover_url, status, reads_count, rating_avg, base_likes, created_at, updated_at)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+				synopsis, cover_url, status, reads_count, rating_avg, base_likes,
+				created_at, updated_at, is_dev_seed)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,true)
 			ON CONFLICT (slug) DO UPDATE SET
-				title = EXCLUDED.title, synopsis = EXCLUDED.synopsis,
+				title = EXCLUDED.title, author_id = EXCLUDED.author_id,
+				synopsis = EXCLUDED.synopsis,
 				cover_url = EXCLUDED.cover_url, status = EXCLUDED.status,
 				reads_count = EXCLUDED.reads_count, rating_avg = EXCLUDED.rating_avg,
 				base_likes = EXCLUDED.base_likes,
 				updated_at = EXCLUDED.updated_at
+			WHERE novels.is_dev_seed
 			RETURNING id`,
 			n.slug, n.title, authorIDs[n.authorIdx], n.genre, n.language, n.country,
 			n.synopsis, n.coverURL, n.status, n.reads, n.rating, n.baseLikes, n.createdAt, n.updatedAt,
 		).Scan(&novelID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("novel %s: slug already exists and is not a dev-seed row; aborting without changes", n.slug)
+		}
 		if err != nil {
 			return fmt.Errorf("novel %s: %w", n.slug, err)
 		}
@@ -483,7 +533,7 @@ func seedDev(ctx context.Context, pool *pgxpool.Pool) error {
 		slugs[i] = n.slug
 	}
 	if err := deleteDevRows(ctx, tx,
-		`SELECT id FROM novels WHERE slug LIKE 'dev-%' AND slug <> ALL($1)`,
+		`SELECT id FROM novels WHERE is_dev_seed AND slug <> ALL($1)`,
 		`SELECT id FROM users WHERE false AND $1::text[] IS NOT NULL`, slugs); err != nil {
 		return fmt.Errorf("prune stale dev novels: %w", err)
 	}
@@ -493,7 +543,7 @@ func seedDev(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	fmt.Printf("seeddev: %d dev authors, %d dev novels, %d chapters, %d tag assignments (idempotent; rerun refreshes in place)\n",
 		authorCount, len(novels), totalChapters, totalTags)
-	fmt.Println("seeddev: remove anytime with: SEED_DEV=true go run ./cmd/seeddev -clean")
+	fmt.Println("seeddev: remove anytime with: SEED_DEV=true APP_ENV=dev go run ./cmd/seeddev -clean")
 	return nil
 }
 
@@ -521,15 +571,32 @@ func cleanDev(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	defer tx.Rollback(ctx)
 
+	// Marker scope only: a real novel with a dev-* slug or a real
+	// account on the dev domain is never deleted by -clean. A marked
+	// author who also owns a non-dev novel is retained (deleting them
+	// would violate the author FK and take real content with them).
+	userScope := `SELECT id FROM users WHERE is_dev_seed
+		AND NOT EXISTS (SELECT 1 FROM novels
+		                 WHERE author_id = users.id AND NOT is_dev_seed)`
+	var retained int
+	if err := tx.QueryRow(ctx,
+		`SELECT COUNT(*) FROM users WHERE is_dev_seed
+		   AND EXISTS (SELECT 1 FROM novels
+		                WHERE author_id = users.id AND NOT is_dev_seed)`).
+		Scan(&retained); err != nil {
+		return err
+	}
 	if err := deleteDevRows(ctx, tx,
-		`SELECT id FROM novels WHERE slug LIKE 'dev-%'`,
-		`SELECT id FROM users WHERE email LIKE '%`+devDomain+`'`); err != nil {
+		`SELECT id FROM novels WHERE is_dev_seed`, userScope); err != nil {
 		return err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
 	fmt.Println("seeddev -clean: dev novels and dev authors removed (chapters/tags cascade)")
+	if retained > 0 {
+		fmt.Printf("seeddev -clean: retained %d dev-marked author(s) who own non-dev novels\n", retained)
+	}
 	return nil
 }
 

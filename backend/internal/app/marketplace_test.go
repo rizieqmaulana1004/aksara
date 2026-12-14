@@ -159,7 +159,7 @@ func TestTranslatorBiddingEscrowFlow(t *testing.T) {
 		t.Fatalf("outsider contract access: %d, want 403", res.status)
 	}
 
-	// Deliver chapter 1 (milestone 80), writer accepts: worker 72, fee 8.
+	// Deliver chapter 1 (milestone 80), writer accepts: worker 56, fee 24 (30%).
 	res := do(t, "POST", "/api/v1/marketplace/contracts/"+contractID+"/deliver",
 		translatorToken, map[string]any{
 			"chapter_number": 1, "title": "Chapter One",
@@ -177,11 +177,11 @@ func TestTranslatorBiddingEscrowFlow(t *testing.T) {
 	if res.status != http.StatusOK {
 		t.Fatalf("accept milestone: %d %s", res.status, res.raw)
 	}
-	if got := balanceOf(t, translator["id"].(string)); got != 72 {
-		t.Fatalf("translator balance = %d, want 72", got)
+	if got := balanceOf(t, translator["id"].(string)); got != 56 {
+		t.Fatalf("translator balance = %d, want 56", got)
 	}
-	if got := balanceOf(t, platformID) - platformBefore; got != 8 {
-		t.Fatalf("platform fee = %d, want 8", got)
+	if got := balanceOf(t, platformID) - platformBefore; got != 24 {
+		t.Fatalf("platform fee = %d, want 24", got)
 	}
 
 	// Chapter 2: reject, redeliver, accept → auto-complete.
@@ -215,8 +215,8 @@ func TestTranslatorBiddingEscrowFlow(t *testing.T) {
 		escrow["released"] != float64(120) {
 		t.Fatalf("completed contract: status=%v escrow=%v", updated["status"], escrow)
 	}
-	if got := balanceOf(t, translator["id"].(string)); got != 108 {
-		t.Fatalf("translator final = %d, want 108 (72+36)", got)
+	if got := balanceOf(t, translator["id"].(string)); got != 84 {
+		t.Fatalf("translator final = %d, want 84 (56+28)", got)
 	}
 
 	// Translated chapter 2 is published and locked like the original.
@@ -293,16 +293,17 @@ func TestRevenueShareSplitAndRetainer(t *testing.T) {
 	editorContractID := editorContract["id"].(string)
 
 	// Reader unlocks translated chapter 1 for 100:
-	// writer 65 + translator 20 + editor 5 + platform 10 = 100.
+	// writer 45 + translator 20 + editor 5 + platform 30 = 100.
 	chapterID := chapterIDByNumber(t, translated["slug"].(string), 1)
+	verifyEmail(t, reader["id"].(string))
 	authorBefore := balanceOf(t, author["id"].(string))
 	res = do(t, "POST", "/api/v1/chapters/"+chapterID+"/unlock", readerToken,
 		map[string]any{})
 	if res.status != http.StatusOK {
 		t.Fatalf("unlock: %d %s", res.status, res.raw)
 	}
-	if got := balanceOf(t, author["id"].(string)) - authorBefore; got != 65 {
-		t.Fatalf("writer split = %d, want 65", got)
+	if got := balanceOf(t, author["id"].(string)) - authorBefore; got != 45 {
+		t.Fatalf("writer split = %d, want 45", got)
 	}
 	if got := balanceOf(t, translator["id"].(string)); got != 20 {
 		t.Fatalf("translator split = %d, want 20", got)
@@ -310,14 +311,14 @@ func TestRevenueShareSplitAndRetainer(t *testing.T) {
 	if got := balanceOf(t, editor["id"].(string)); got != 5 {
 		t.Fatalf("editor split = %d, want 5", got)
 	}
-	if got := balanceOf(t, platformID) - platformBefore; got != 10 {
-		t.Fatalf("platform split = %d, want 10", got)
+	if got := balanceOf(t, platformID) - platformBefore; got != 30 {
+		t.Fatalf("platform split = %d, want 30", got)
 	}
 	if got := balanceOf(t, reader["id"].(string)); got != 900 {
 		t.Fatalf("reader balance = %d, want 900", got)
 	}
 
-	// Retainer: writer -5, editor +4, platform +1. Idempotent per month.
+	// Retainer: writer -5, editor +3, platform +2 (30% fee). Idempotent per month.
 	authorBefore = balanceOf(t, author["id"].(string))
 	res = do(t, "POST", "/api/v1/marketplace/contracts/"+editorContractID+"/retainer/charge",
 		authorToken, map[string]any{})
@@ -327,16 +328,16 @@ func TestRevenueShareSplitAndRetainer(t *testing.T) {
 	if got := authorBefore - balanceOf(t, author["id"].(string)); got != 5 {
 		t.Fatalf("writer retainer spend = %d, want 5", got)
 	}
-	if got := balanceOf(t, editor["id"].(string)); got != 9 {
-		t.Fatalf("editor after retainer = %d, want 9 (5 split + 4 retainer)", got)
+	if got := balanceOf(t, editor["id"].(string)); got != 8 {
+		t.Fatalf("editor after retainer = %d, want 8 (5 split + 3 retainer)", got)
 	}
 	res = do(t, "POST", "/api/v1/marketplace/contracts/"+editorContractID+"/retainer/charge",
 		authorToken, map[string]any{})
 	if res.status != http.StatusOK || res.body["already_paid"] != true {
 		t.Fatalf("retainer second charge: %d %s", res.status, res.raw)
 	}
-	if got := balanceOf(t, editor["id"].(string)); got != 9 {
-		t.Fatalf("editor after double charge = %d, want 9", got)
+	if got := balanceOf(t, editor["id"].(string)); got != 8 {
+		t.Fatalf("editor after double charge = %d, want 8", got)
 	}
 
 	// Earnings view for the translator.
@@ -430,7 +431,7 @@ func TestCancelContractRefundsUndeliveredEscrow(t *testing.T) {
 		t.Fatalf("author after hold = %d, want 400", got)
 	}
 
-	// Deliver + accept chapter 1 (release 50: worker 45, fee 5).
+	// Deliver + accept chapter 1 (release 50: worker 35, fee 15).
 	res := do(t, "POST", "/api/v1/marketplace/contracts/"+contractID+"/deliver",
 		translatorToken, map[string]any{
 			"chapter_number": 1, "title": "One", "body": strings.Repeat("word ", 900),
@@ -441,8 +442,8 @@ func TestCancelContractRefundsUndeliveredEscrow(t *testing.T) {
 	if res.status != http.StatusOK {
 		t.Fatalf("accept ch1: %d %s", res.status, res.raw)
 	}
-	if got := balanceOf(t, translator["id"].(string)); got != 45 {
-		t.Fatalf("translator = %d, want 45", got)
+	if got := balanceOf(t, translator["id"].(string)); got != 35 {
+		t.Fatalf("translator = %d, want 35", got)
 	}
 
 	// Translator cancels: undelivered 50 refunds to writer.
@@ -503,17 +504,17 @@ func TestMarketplaceGuards(t *testing.T) {
 	}
 	_ = author
 
-	// Split capacity: translator 80% on translated novel + editor 20%
-	// would exceed 100 with the 10% platform fee.
+	// Split capacity: translator 60% on translated novel + editor 20%
+	// would exceed 100 with the 30% platform fee.
 	author2Token, _, author2 := register(t, "author", "id")
 	slug2 := makeNovel(t, author2Token, []int{100}, []bool{false})
 	fund(t, author2["id"].(string), 100)
 	revJob := postJob(t, author2Token, map[string]any{
 		"novel_slug": slug2, "type": "translation", "scheme": "revenue_share",
-		"target_language": "en", "revenue_share_percent": 80, "chapters_count": 1,
+		"target_language": "en", "revenue_share_percent": 60, "chapters_count": 1,
 	})
 	contract := bidAndAccept(t, author2Token, workerToken, revJob["id"].(string),
-		map[string]any{"revenue_share_percent": 80})
+		map[string]any{"revenue_share_percent": 60})
 	translated, _ := contract["translated_novel"].(map[string]any)
 	editorToken, _, _ := register(t, "reader", "en")
 	setCapability(t, editorToken, "editor")

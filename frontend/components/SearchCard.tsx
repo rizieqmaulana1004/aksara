@@ -282,7 +282,7 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                 type="button"
                 aria-label={t.searchClear}
                 onClick={() => setQuery("")}
-                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink/60 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/60 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-ink/60 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/60 dark:hover:bg-white/10 dark:hover:text-ice-bright"
               >
                 <Icon path={ICON.close} className="h-4 w-4" />
               </button>
@@ -373,7 +373,7 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                         <button
                           type="button"
                           onClick={clearHistory}
-                          className="min-h-[44px] rounded-full px-2 text-[12px] font-bold text-ink/55 transition hover:text-ice-deep dark:text-white/55 dark:hover:text-ice-bright"
+                          className="min-h-[44px] rounded-md px-2 text-[12px] font-bold text-ink/55 transition hover:text-ice-deep dark:text-white/55 dark:hover:text-ice-bright"
                         >
                           {t.searchHistoryClear}
                         </button>
@@ -398,7 +398,7 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                             type="button"
                             aria-label={`${t.searchHistoryRemove}: ${term}`}
                             onClick={() => removeHistory(term)}
-                            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink/45 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/45 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+                            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-ink/45 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/45 dark:hover:bg-white/10 dark:hover:text-ice-bright"
                           >
                             <Icon path={ICON.close} className="h-4 w-4" />
                           </button>

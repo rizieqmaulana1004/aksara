@@ -348,7 +348,7 @@ function toContract(api: ApiContract): Contract {
       refunded: api.escrow?.refunded ?? 0,
       held: api.escrow?.held ?? 0,
     },
-    platformFeePercent: api.platform_fee_percent ?? 10,
+    platformFeePercent: api.platform_fee_percent ?? 30,
     status: statuses.includes(api.status as ContractStatus)
       ? (api.status as ContractStatus)
       : "active",

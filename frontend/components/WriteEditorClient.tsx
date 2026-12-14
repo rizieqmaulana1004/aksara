@@ -900,6 +900,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   const [novelTitle, setNovelTitle] = useState(() => prettifySlug(slug));
   const [myNovels, setMyNovels] = useState<StudioNovel[]>([]);
   const [chapters, setChapters] = useState<StudioChapterMeta[]>([]);
+  // Chapter-list load failure is NOT an empty list: the drawer
+  // shows error+retry and a new chapter never defaults to "Bab 1".
+  const [chaptersError, setChaptersError] = useState(false);
+  const chaptersErrorRef = useRef(false);
   const [chapterNumber, setChapterNumber] = useState<number | null>(null);
   const [label, setLabel] = useState(DEFAULT_CHAPTER_LABEL);
   const [numberInput, setNumberInput] = useState("1");
@@ -919,6 +923,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   const [documentId, setDocumentId] = useState<string | null>(null);
   const [documentKind, setDocumentKind] = useState<DocumentKind>("notes");
   const [documents, setDocuments] = useState<NovelDocument[]>([]);
+  const [documentsError, setDocumentsError] = useState(false);
   // Outline/structure pages edit a structured form, not free text.
   const [structuredDoc, setStructuredDoc] = useState<StructuredDoc | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -1168,6 +1173,34 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   const nameSuggestDismissedRef = useRef<string | null>(null);
   const bibleEntriesRef = useRef<BibleEntry[]>([]);
   bibleEntriesRef.current = bibleEntries;
+  // Load generation + page identity (user/slug/chapter): every
+  // async completion and timer is bound to the identity it started
+  // for, so an account switch or navigation can never apply the
+  // previous page's text/state to the new one.
+  const loadGenerationRef = useRef(0);
+  const pageIdentityRef = useRef<string>("");
+  const mountedRef = useRef(true);
+  // Last serialized body for the CURRENT page identity. After
+  // unmount editorRef is null; serializeBody must return this
+  // instead of "" (an empty serialize fed autosave/backup and
+  // wiped the chapter + its backup).
+  const lastBodyRef = useRef<{ identity: string; body: string }>({
+    identity: "",
+    body: "",
+  });
+  const clearEditorTimers = useCallback(() => {
+    for (const ref of [
+      autosaveTimerRef,
+      backupTimerRef,
+      statsTimerRef,
+      historyTimerRef,
+      hoverTimerRef,
+      resumeTimerRef,
+    ]) {
+      if (ref.current) window.clearTimeout(ref.current);
+      ref.current = null;
+    }
+  }, []);
 
   const parsedNumber = Number.parseInt(numberInput, 10);
   const displayNumber = Number.isFinite(parsedNumber) && parsedNumber > 0
@@ -1187,13 +1220,40 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           );
   const readMinutes = Math.max(1, Math.round(wordCount / 200));
 
+  // Local backups are per-account: on a shared device another user
+  // must neither see, restore, overwrite, nor delete this text.
+  // (Pre-fix unscoped keys are deliberately not read: they cannot
+  // be attributed to an account safely.)
   const backupKeyFor = useCallback(
-    (num: number | null) => `novelovia-write:${slug}:${num ?? "new"}`,
+    (num: number | null, forUserId: string | null = userIdRef.current) =>
+      `novelovia-write:${forUserId ?? "anon"}:${slug}:${num ?? "new"}`,
     [slug],
   );
 
+  const clearBackup = useCallback(
+    (num: number | null, forUserId: string | null = userIdRef.current) => {
+      if (!forUserId) return;
+      try {
+        localStorage.removeItem(backupKeyFor(num, forUserId));
+      } catch {
+        // Ignore.
+      }
+      clearDraftBackup(forUserId, slug, num ?? "new");
+    },
+    [backupKeyFor, slug],
+  );
+
   const serializeBody = useCallback((): string => {
-    return editorRef.current ? serializeEditor(editorRef.current) : "";
+    if (editorRef.current) {
+      const body = serializeEditor(editorRef.current);
+      lastBodyRef.current = { identity: pageIdentityRef.current, body };
+      return body;
+    }
+    // Unmounted / editor not rendered: return the last known body
+    // for THIS page, never "" for a chapter that has content.
+    return lastBodyRef.current.identity === pageIdentityRef.current
+      ? lastBodyRef.current.body
+      : "";
   }, []);
 
   const updateStats = useCallback(() => {
@@ -1244,30 +1304,68 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   documentIdRef.current = documentId;
   documentKindRef.current = documentKind;
 
-  const writeBackup = useCallback(() => {
-    if (pageKindRef.current !== "chapter") return;
-    try {
-      const snap = snapshotRef.current;
-      const backup: LocalBackup = {
-        label: snap.label,
-        number: Number.parseInt(snap.numberInput, 10) || 1,
-        title: snap.title,
-        body: serializeBody(),
-        settings: snap.settings,
-        savedAt: new Date().toISOString(),
-      };
-      localStorage.setItem(backupKeyFor(chapterNumberRef.current), JSON.stringify(backup));
-      saveDraftBackup({
-        novelSlug: slug,
-        chapterKey: chapterNumberRef.current ?? "new",
-        title: backup.title,
-        body: backup.body,
-        baseUpdatedAt: baseUpdatedAtRef.current,
-      });
-    } catch {
-      // Storage unavailable/full: server autosave still protects work.
-    }
-  }, [backupKeyFor, serializeBody, slug]);
+  const writeBackup = useCallback(
+    (forUserId: string | null = userIdRef.current) => {
+      if (!forUserId) return;
+      if (pageKindRef.current !== "chapter") return;
+      try {
+        const snap = snapshotRef.current;
+        const body = serializeBody();
+        // Never overwrite a non-empty backup (or the last saved
+        // body) with an empty one: an empty serialize is exactly
+        // how unmount/navigation used to destroy the safety net.
+        if (!body.trim() && !snap.title.trim()) return;
+        if (!body.trim() && lastSavedRef.current?.body.trim()) return;
+        if (!body.trim()) {
+          const existing = loadDraftBackup(
+            forUserId,
+            slug,
+            chapterNumberRef.current ?? "new",
+          );
+          if (existing?.body.trim()) return;
+        }
+        const backup: LocalBackup = {
+          label: snap.label,
+          number: Number.parseInt(snap.numberInput, 10) || 1,
+          title: snap.title,
+          body,
+          settings: snap.settings,
+          savedAt: new Date().toISOString(),
+        };
+        localStorage.setItem(
+          backupKeyFor(chapterNumberRef.current, forUserId),
+          JSON.stringify(backup),
+        );
+        saveDraftBackup({
+          userId: forUserId,
+          novelSlug: slug,
+          chapterKey: chapterNumberRef.current ?? "new",
+          title: backup.title,
+          body: backup.body,
+          baseUpdatedAt: baseUpdatedAtRef.current,
+        });
+      } catch {
+        // Storage unavailable/full: server autosave still protects work.
+      }
+    },
+    [backupKeyFor, serializeBody, slug],
+  );
+
+  // Unmount: cancel every pending timer so nothing fires into a
+  // dead editor (the old autosave timer serialized "" after
+  // unmount, PATCHed an empty body, then deleted the backup).
+  // Flush the local backup synchronously first if dirty.
+  const writeBackupRef = useRef(writeBackup);
+  writeBackupRef.current = writeBackup;
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      if (dirtyRef.current) writeBackupRef.current();
+      mountedRef.current = false;
+      loadGenerationRef.current += 1;
+      clearEditorTimers();
+    };
+  }, [clearEditorTimers]);
 
   type SaveOpts = {
     publish?: boolean;
@@ -1286,13 +1384,27 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   const markDirty = useCallback(() => {
     dirtyRef.current = true;
     setSaveStatus((prev) => (prev === "saving" ? prev : "dirty"));
+    // Timers are bound to the page identity + account they were
+    // scheduled for; a switch/navigation invalidates them even if
+    // a clearTimeout was missed somewhere.
+    const identity = pageIdentityRef.current;
+    const forUserId = userIdRef.current;
+    const stillCurrent = () =>
+      mountedRef.current &&
+      pageIdentityRef.current === identity &&
+      userIdRef.current === forUserId;
     if (backupTimerRef.current) window.clearTimeout(backupTimerRef.current);
-    backupTimerRef.current = window.setTimeout(writeBackup, 400);
+    backupTimerRef.current = window.setTimeout(() => {
+      if (stillCurrent()) writeBackup(forUserId);
+    }, 400);
     if (statsTimerRef.current) window.clearTimeout(statsTimerRef.current);
-    statsTimerRef.current = window.setTimeout(updateStats, 250);
+    statsTimerRef.current = window.setTimeout(() => {
+      if (stillCurrent()) updateStats();
+    }, 250);
     if (!restoringHistoryRef.current) {
       if (historyTimerRef.current) window.clearTimeout(historyTimerRef.current);
       historyTimerRef.current = window.setTimeout(() => {
+        if (!stillCurrent()) return;
         historyRef.current.push(serializeBody());
         setHistoryState({
           canUndo: historyRef.current.canUndo(),
@@ -1302,7 +1414,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     }
     if (autosaveTimerRef.current) window.clearTimeout(autosaveTimerRef.current);
     autosaveTimerRef.current = window.setTimeout(() => {
-      void saveNowRef.current();
+      if (stillCurrent()) void saveNowRef.current();
     }, 1500);
   }, [serializeBody, updateStats, writeBackup]);
 
@@ -1311,6 +1423,31 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   // -------------------------------------------------------------------------
 
   const load = useCallback(async () => {
+    const generation = ++loadGenerationRef.current;
+    const forUserId = userId;
+    const identity = `${forUserId ?? "anon"}:${slug}:${chapterParam}`;
+    // Flush the outgoing page's backup under ITS account before
+    // anything is cleared, then cancel its timers.
+    if (dirtyRef.current && pageIdentityRef.current && pageIdentityRef.current !== identity) {
+      const prevUserId = pageIdentityRef.current.split(":")[0];
+      writeBackup(prevUserId === "anon" ? null : prevUserId);
+    }
+    clearEditorTimers();
+    pageIdentityRef.current = identity;
+    lastBodyRef.current = { identity, body: "" };
+    dirtyRef.current = false;
+    // Clear the previous page/account's content immediately: it
+    // must not stay visible (or saveable) while this load runs.
+    if (editorRef.current) editorRef.current.innerHTML = "";
+    setChapters([]);
+    setChaptersError(false);
+    chaptersErrorRef.current = false;
+    setDocuments([]);
+    setDocumentsError(false);
+    setBibleEntries([]);
+    setMyNovels([]);
+    setTitle("");
+    setRestoreBackup(null);
     setLoadState("loading");
     // Modal open-state is never persisted: a reload/navigation always
     // starts with publish/wizard/picker closed (picker reopens below
@@ -1346,6 +1483,15 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         fetchDocuments(slug),
         docId !== null ? fetchDocument(slug, docId) : Promise.resolve(null),
       ]);
+    // Stale load (account switch / navigation / unmount): drop it
+    // entirely — applying it would show/save the previous text.
+    if (
+      generation !== loadGenerationRef.current ||
+      userIdRef.current !== forUserId ||
+      pageIdentityRef.current !== identity
+    ) {
+      return;
+    }
     if (
       chaptersRes.status === "rejected" &&
       chaptersRes.reason instanceof ApiError &&
@@ -1354,19 +1500,36 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       setLoadState("login");
       return;
     }
+    const chaptersFailed = chaptersRes.status !== "fulfilled";
     const chapterList = chaptersRes.status === "fulfilled" ? chaptersRes.value : [];
     setChapters(chapterList);
+    setChaptersError(chaptersFailed);
+    chaptersErrorRef.current = chaptersFailed;
+    if (chaptersFailed && isNew) {
+      // Next chapter number is unknown without the list; never
+      // present a false "Bab 1" or risk creating a duplicate.
+      // Error page offers retry.
+      setLoadState("error");
+      setNavPending(null);
+      return;
+    }
     if (novelsRes.status === "fulfilled") {
       setMyNovels(novelsRes.value);
       const novel = novelsRes.value.find((n) => n.slug === slug);
       setNovelTitle(novel ? novel.title : prettifySlug(slug));
     }
     // Studio landing reopens the last edited novel/chapter.
+    // Per-account key: another user on this device must not be
+    // routed into this account's novel. (Dashboard reader of the
+    // old unscoped key needs the matching per-user key.)
     try {
-      localStorage.setItem(
-        "novelovia:lastWrite",
-        JSON.stringify({ slug, chapter: chapterParam }),
-      );
+      if (forUserId) {
+        localStorage.setItem(
+          `novelovia:lastWrite:${forUserId}`,
+          JSON.stringify({ slug, chapter: chapterParam }),
+        );
+      }
+      localStorage.removeItem("novelovia:lastWrite");
     } catch {
       // Private mode etc.: landing falls back to most recent novel.
     }
@@ -1380,6 +1543,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     setDocuments(
       documentsRes.status === "fulfilled" ? documentsRes.value : [],
     );
+    setDocumentsError(documentsRes.status !== "fulfilled");
 
     let body = "";
     let loadedLabel = DEFAULT_CHAPTER_LABEL;
@@ -1419,8 +1583,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         structuredDocRef.current = null;
         body = doc.body;
       }
-      loadedNumber =
-        chapterList.length > 0
+      loadedNumber = chaptersFailed
+        ? 0
+        : chapterList.length > 0
           ? Math.max(...chapterList.map((c) => c.number)) + 1
           : 1;
     } else if (num !== null) {
@@ -1451,8 +1616,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     } else {
       chapterIdRef.current = null;
       baseUpdatedAtRef.current = null;
-      loadedNumber =
-        chapterList.length > 0
+      loadedNumber = chaptersFailed
+        ? 0
+        : chapterList.length > 0
           ? Math.max(...chapterList.map((c) => c.number)) + 1
           : 1;
     }
@@ -1489,6 +1655,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     if (editorRef.current) {
       editorRef.current.innerHTML = bodyToHtml(body, lang);
     }
+    lastBodyRef.current = { identity, body };
     historyRef.current.reset(body);
     setHistoryState({ canUndo: false, canRedo: false });
     dirtyRef.current = false;
@@ -1503,6 +1670,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     // title and the restore banner).
     const scrollTopOnOpen = () => {
       requestAnimationFrame(() => {
+        if (generation !== loadGenerationRef.current) return;
         if (scrollRef.current) scrollRef.current.scrollTop = 0;
         lastScrollTopRef.current = 0;
       });
@@ -1522,7 +1690,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       try {
         const rawNew = localStorage.getItem(backupKeyFor(null));
         const legacyNew = rawNew ? (JSON.parse(rawNew) as LocalBackup) : null;
-        const draftNew = loadDraftBackup(slug, "new");
+        const draftNew = loadDraftBackup(forUserId, slug, "new");
         const candidate: LocalBackup | null =
           legacyNew && (legacyNew.body.trim() || legacyNew.title.trim())
             ? legacyNew
@@ -1555,7 +1723,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     try {
       const raw = localStorage.getItem(backupKeyFor(num));
       const legacy = raw ? (JSON.parse(raw) as LocalBackup) : null;
-      const draft = loadDraftBackup(slug, num ?? "new");
+      const draft = loadDraftBackup(forUserId, slug, num ?? "new");
       const decision = decideDraftConflict({
         local: draft,
         serverUpdatedAt: baseUpdatedAtRef.current,
@@ -1582,8 +1750,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       } else if (draft) {
         // Server copy is newer (or identical): the local backup is
         // stale and must not be offered over it.
-        clearDraftBackup(slug, num ?? "new");
-        if (legacy) localStorage.removeItem(backupKeyFor(num));
+        clearBackup(num, forUserId);
       } else if (legacy) {
         const differs =
           legacy.body !== body ||
@@ -1594,7 +1761,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           setDraftDecision("restore-local");
           setRestoreBackup(legacy);
         } else {
-          localStorage.removeItem(backupKeyFor(num));
+          clearBackup(num, forUserId);
         }
       }
     } catch {
@@ -1603,15 +1770,52 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     setLoadState("ready");
     setNavPending(null);
     scrollTopOnOpen();
-  }, [backupKeyFor, chapterParam, slug]);
+  }, [backupKeyFor, chapterParam, clearBackup, clearEditorTimers, slug, userId, writeBackup]);
 
   useEffect(() => {
-    if (!user) return;
-    const key = `${slug}/${chapterParam}`;
+    if (!user) {
+      // Logged out / account removed: invalidate pending loads and
+      // timers so nothing from the old account can fire or apply.
+      loadGenerationRef.current += 1;
+      clearEditorTimers();
+      loadedKeyRef.current = null;
+      return;
+    }
+    const key = `${user.id}/${slug}/${chapterParam}`;
     if (loadedKeyRef.current === key) return;
     loadedKeyRef.current = key;
     void load();
-  }, [user, slug, chapterParam, load]);
+  }, [user, slug, chapterParam, load, clearEditorTimers]);
+
+  // Drawer list retries fetch ONLY the list — a full load() would
+  // clear the editor and lose unsaved text.
+  const retryChapterList = useCallback(async () => {
+    const forIdentity = pageIdentityRef.current;
+    try {
+      const list = await fetchStudioChapters(slug);
+      if (pageIdentityRef.current !== forIdentity) return;
+      setChapters(list);
+      setChaptersError(false);
+      chaptersErrorRef.current = false;
+    } catch {
+      if (pageIdentityRef.current !== forIdentity) return;
+      setChaptersError(true);
+      chaptersErrorRef.current = true;
+    }
+  }, [slug]);
+
+  const retryDocumentList = useCallback(async () => {
+    const forIdentity = pageIdentityRef.current;
+    try {
+      const list = await fetchDocuments(slug);
+      if (pageIdentityRef.current !== forIdentity) return;
+      setDocuments(list);
+      setDocumentsError(false);
+    } catch {
+      if (pageIdentityRef.current !== forIdentity) return;
+      setDocumentsError(true);
+    }
+  }, [slug]);
 
   // Editor preferences (smart quotes). Typewriter centering is
   // always on (Maulana) — no toggle anywhere.
@@ -1795,9 +1999,16 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       recovered?: boolean;
     }): Promise<boolean> => {
       if (loadState !== "ready") return false;
+      if (!mountedRef.current) return false;
       // Unresolved autosave conflict: never retry blindly — the
       // author picks "load server" or "keep mine" (force) first.
       if (conflictRef.current && !opts?.force) return false;
+      const saveUserId = userIdRef.current;
+      const saveIdentity = pageIdentityRef.current;
+      const stillCurrent = () =>
+        mountedRef.current &&
+        userIdRef.current === saveUserId &&
+        pageIdentityRef.current === saveIdentity;
       const snap = snapshotRef.current;
       if (snap.pageKind === "blank") return false;
       if (snap.pageKind === "document") {
@@ -1818,6 +2029,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             title: docTitle,
             body: docBody,
           });
+          if (!stillCurrent()) return true;
           setDocuments((prev) =>
             prev.map((d) =>
               d.id === savedDoc.id ? { ...savedDoc, body: "" } : d,
@@ -1845,13 +2057,15 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             if (autosaveTimerRef.current)
               window.clearTimeout(autosaveTimerRef.current);
             autosaveTimerRef.current = window.setTimeout(() => {
-              void saveNowRef.current();
+              if (stillCurrent()) void saveNowRef.current();
             }, 1500);
           }
           return true;
         } catch {
-          setSaveStatus("error");
-          setSaveError(t.wrSaveError);
+          if (stillCurrent()) {
+            setSaveStatus("error");
+            setSaveError(t.wrSaveError);
+          }
           return false;
         }
       }
@@ -1895,6 +2109,45 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         }
         return false;
       }
+      if (
+        currentNumber !== null &&
+        !bodyToSave.trim() &&
+        lastSavedRef.current?.body.trim()
+      ) {
+        // NEVER PATCH an empty body over an existing chapter with
+        // content. This is the unmount/navigation serialize-"" bug
+        // (and also blocks an accidental select-all-delete autosave
+        // from silently wiping a published chapter). Keep the
+        // local backup; surface an error instead of saving.
+        writeBackup(saveUserId);
+        if (stillCurrent()) {
+          setSaveStatus("error");
+          setSaveError(
+            s2(
+              "emptyBodyBlocked",
+              "Isi bab kosong, jadi tidak disimpan — teks sebelumnya tetap aman di server dan cadangan lokal. Tulis isi bab dulu, atau pulihkan dari cadangan.",
+              "The chapter body is empty, so it was not saved — the previous text stays safe on the server and in the local backup. Write the chapter body first, or restore from backup.",
+            ),
+          );
+        }
+        return false;
+      }
+      if (currentNumber === null && chaptersErrorRef.current) {
+        // Chapter list unknown: creating now could collide with an
+        // existing number. Retry the list load first (drawer).
+        writeBackup(saveUserId);
+        if (stillCurrent()) {
+          setSaveStatus("error");
+          setSaveError(
+            s2(
+              "chapterListUnknownSave",
+              "Daftar bab belum berhasil dimuat, jadi bab baru belum bisa dibuat (nomornya belum pasti). Muat ulang daftar bab di panel Bab & Dokumen.",
+              "The chapter list has not loaded, so a new chapter cannot be created yet (its number is uncertain). Reload the chapter list in the Chapters & Documents panel.",
+            ),
+          );
+        }
+        return false;
+      }
       const titleToSave = hasRealTitle ? cleanSnapTitle : t.wrUntitled;
       const cleanLabel = snap.label.trim() || DEFAULT_CHAPTER_LABEL;
       setSaveStatus("saving");
@@ -1911,18 +2164,18 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             isPublished: false,
             unlockCostCoins: snap.settings.unlockCostCoins,
           });
+          if (userIdRef.current !== saveUserId) return true;
           chapterNumberRef.current = created.number;
           chapterIdRef.current = created.id;
           baseUpdatedAtRef.current = created.updatedAt || null;
           setChapterNumber(created.number);
-          loadedKeyRef.current = `${slug}/${created.number}`;
-          try {
-            localStorage.removeItem(backupKeyFor(null));
-            clearDraftBackup(slug, "new");
-          } catch {
-            // Ignore.
+          loadedKeyRef.current = `${saveUserId}/${slug}/${created.number}`;
+          pageIdentityRef.current = `${saveUserId ?? "anon"}:${slug}:${created.number}`;
+          // Backup is NOT deleted here: the settings PATCH below
+          // can still fail, and a failed save must keep the backup.
+          if (mountedRef.current) {
+            router.replace(`/studio/write/${slug}/${created.number}`);
           }
-          router.replace(`/studio/write/${slug}/${created.number}`);
           // Persist settings the create contract may not carry.
           saved = await patchChapter(slug, created.number, {
             chapterLabel: cleanLabel,
@@ -1955,13 +2208,17 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               ? undefined
               : (baseUpdatedAtRef.current ?? undefined),
           });
-          if (saved.number !== currentNumber) {
+          if (saved.number !== currentNumber && userIdRef.current === saveUserId) {
             chapterNumberRef.current = saved.number;
             setChapterNumber(saved.number);
-            loadedKeyRef.current = `${slug}/${saved.number}`;
-            router.replace(`/studio/write/${slug}/${saved.number}`);
+            loadedKeyRef.current = `${saveUserId}/${slug}/${saved.number}`;
+            pageIdentityRef.current = `${saveUserId ?? "anon"}:${slug}:${saved.number}`;
+            if (mountedRef.current) {
+              router.replace(`/studio/write/${slug}/${saved.number}`);
+            }
           }
         }
+        if (userIdRef.current !== saveUserId) return true;
         chapterIdRef.current = saved.id;
         baseUpdatedAtRef.current = saved.updatedAt || baseUpdatedAtRef.current;
         lastSavedRef.current = { body: bodyToSave, title: titleToSave };
@@ -1993,17 +2250,19 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         if (unchanged) {
           dirtyRef.current = false;
           setSaveStatus("saved");
-          try {
-            localStorage.removeItem(backupKeyFor(chapterNumberRef.current));
-            clearDraftBackup(slug, chapterNumberRef.current ?? "new");
-          } catch {
-            // Ignore.
-          }
+          // Successful save of exactly what's on screen: backup is
+          // now redundant. (Empty-body saves never reach here for
+          // existing chapters; failed saves keep their backup.)
+          clearBackup(chapterNumberRef.current, saveUserId);
+          clearBackup(null, saveUserId);
         } else {
           setSaveStatus("dirty");
+          writeBackup(saveUserId);
           if (autosaveTimerRef.current) window.clearTimeout(autosaveTimerRef.current);
           autosaveTimerRef.current = window.setTimeout(() => {
-            void saveNowRef.current();
+            if (mountedRef.current && userIdRef.current === saveUserId) {
+              void saveNowRef.current();
+            }
           }, 1500);
         }
         return true;
@@ -2021,7 +2280,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               norm(server.body) === norm(bodyToSave) ||
               (lastSavedRef.current !== null &&
                 norm(server.body) === norm(lastSavedRef.current.body));
-            if (own) {
+            if (own && userIdRef.current === saveUserId) {
               baseUpdatedAtRef.current = server.updatedAt || null;
               lastSavedRef.current = { body: server.body, title: server.title };
               return doSaveRef.current({ ...opts, recovered: true });
@@ -2031,6 +2290,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           }
         }
         if (err instanceof ChapterConflictError) {
+          writeBackup(saveUserId);
+          if (userIdRef.current !== saveUserId || !mountedRef.current) return false;
           conflictRef.current = true;
           setConflict({ serverUpdatedAt: err.serverUpdatedAt });
           setSaveStatus("error");
@@ -2041,20 +2302,22 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               "This chapter changed elsewhere. Pick which version to keep in the banner above the editor.",
             ),
           );
-          writeBackup();
           return false;
         }
-        setSaveStatus("error");
-        setSaveError(
-          err instanceof ApiError && err.status === 409
-            ? t.wrNumberConflict
-            : t.wrSaveError,
-        );
-        writeBackup();
+        // Failed save: backup is kept (and refreshed), never deleted.
+        writeBackup(saveUserId);
+        if (userIdRef.current === saveUserId && mountedRef.current) {
+          setSaveStatus("error");
+          setSaveError(
+            err instanceof ApiError && err.status === 409
+              ? t.wrNumberConflict
+              : t.wrSaveError,
+          );
+        }
         return false;
       }
     },
-    [backupKeyFor, blockPublishForTitle, loadState, router, s2, serializeBody, slug, t, writeBackup],
+    [blockPublishForTitle, clearBackup, loadState, router, s2, serializeBody, slug, t, writeBackup],
   );
 
   doSaveRef.current = doSave;
@@ -2083,13 +2346,53 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   );
   saveNowRef.current = saveNow;
 
+  // Flush pending edits before leaving this page. Loops because a
+  // save can finish with newer edits still dirty; gives up (and
+  // the caller stays put) when a save fails — conflict, empty
+  // body, network — instead of navigating away from unsaved text.
+  const flushSave = useCallback(async (): Promise<boolean> => {
+    for (let attempt = 0; attempt < 3 && dirtyRef.current; attempt += 1) {
+      const ok = await saveNow({ manual: true });
+      if (!ok) return false;
+    }
+    return !dirtyRef.current;
+  }, [saveNow]);
+
+  const flushAndNavigate = useCallback(
+    async (href: string, label: string): Promise<boolean> => {
+      setNavPending(label);
+      const ok = await flushSave();
+      if (!ok) {
+        setNavPending(null);
+        setToolsNotice(t.wrSaveError);
+        return false;
+      }
+      setSidebarOpen(false);
+      setChapterMenu(null);
+      router.push(href);
+      return true;
+    },
+    [flushSave, router, t],
+  );
+  const flushAndNavigateRef = useRef(flushAndNavigate);
+  flushAndNavigateRef.current = flushAndNavigate;
+
   // Replace the editor with the server's current chapter (conflict
   // "load server", version restore, find & replace sweep).
   const reloadCurrentChapter = useCallback(async (): Promise<boolean> => {
     const num = chapterNumberRef.current;
     if (num === null) return false;
+    const forIdentity = pageIdentityRef.current;
+    const forUserId = userIdRef.current;
     try {
       const chapter = await fetchStudioChapter(slug, num);
+      if (
+        pageIdentityRef.current !== forIdentity ||
+        userIdRef.current !== forUserId ||
+        !mountedRef.current
+      ) {
+        return false;
+      }
       chapterIdRef.current = chapter.id;
       baseUpdatedAtRef.current = chapter.updatedAt || null;
       lastSavedRef.current = { body: chapter.body, title: chapter.title };
@@ -2108,6 +2411,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       if (editorRef.current) {
         editorRef.current.innerHTML = bodyToHtml(chapter.body, lang);
       }
+      lastBodyRef.current = { identity: forIdentity, body: chapter.body };
       historyRef.current.reset(chapter.body);
       setHistoryState({ canUndo: false, canRedo: false });
       dirtyRef.current = false;
@@ -2116,23 +2420,22 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       setSaveStatus("saved");
       setSaveError(null);
       setLastSavedAt(new Date());
-      try {
-        localStorage.removeItem(backupKeyFor(num));
-        clearDraftBackup(slug, num);
-      } catch {
-        // Ignore.
-      }
+      // Explicit "load server" decision after a successful fetch:
+      // the local backup is intentionally superseded.
+      clearBackup(num, forUserId);
       setChapters((prev) =>
         prev.map((c) => (c.id === chapter.id ? { ...chapter } : c)),
       );
       updateStats();
       return true;
     } catch {
-      setSaveStatus("error");
-      setSaveError(t.wrSaveError);
+      if (pageIdentityRef.current === forIdentity && mountedRef.current) {
+        setSaveStatus("error");
+        setSaveError(t.wrSaveError);
+      }
       return false;
     }
-  }, [backupKeyFor, lang, slug, t, updateStats]);
+  }, [clearBackup, lang, slug, t, updateStats]);
 
   const resolveConflictKeepMine = useCallback(async () => {
     conflictRef.current = false;
@@ -2203,8 +2506,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
 
   // Scene goal persists per chapter in localStorage.
   const sceneGoalKey =
-    pageKind === "chapter" && chapterNumber !== null
-      ? `novelovia:sceneGoal:${slug}:${chapterNumber}`
+    pageKind === "chapter" && chapterNumber !== null && userId
+      ? `novelovia:sceneGoal:${userId}:${slug}:${chapterNumber}`
       : null;
   useEffect(() => {
     if (!sceneGoalKey) {
@@ -2251,13 +2554,23 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
 
   // Comments inbox badge (best-effort; owner-only endpoint).
   useEffect(() => {
-    if (!user) return;
+    if (!user) {
+      setInboxComments([]);
+      setUnreadComments(0);
+      return;
+    }
+    const forUserId = user.id;
+    let cancelled = false;
     fetchAuthorComments({ limit: 100 })
       .then(({ comments: rows, unreadCount }) => {
+        if (cancelled || userIdRef.current !== forUserId) return;
         setInboxComments(rows);
         setUnreadComments(unreadCount);
       })
       .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
   }, [user]);
 
   const loadVersions = useCallback(async () => {
@@ -2273,11 +2586,15 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       );
       return;
     }
+    const forIdentity = pageIdentityRef.current;
     setVersionsLoading(true);
     setVersionsError(null);
     try {
-      setVersions(await fetchChapterVersions(slug, chapterId));
+      const rows = await fetchChapterVersions(slug, chapterId);
+      if (pageIdentityRef.current !== forIdentity) return;
+      setVersions(rows);
     } catch {
+      if (pageIdentityRef.current !== forIdentity) return;
       setVersionsError(
         s2(
           "versionsLoadError",
@@ -2286,11 +2603,12 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         ),
       );
     } finally {
-      setVersionsLoading(false);
+      if (pageIdentityRef.current === forIdentity) setVersionsLoading(false);
     }
   }, [s2, slug]);
 
   const loadInsights = useCallback(async () => {
+    const forIdentity = pageIdentityRef.current;
     setInsightsLoading(true);
     try {
       const characters = bibleEntriesRef.current.filter(
@@ -2330,6 +2648,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           threads = [];
         }
       }
+      if (pageIdentityRef.current !== forIdentity) return;
       setInsights({
         lastAppearances: characterLastAppearances(
           characters.map((entry) => ({ id: entry.id, name: entry.name })),
@@ -2338,7 +2657,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         unresolvedThreads: threads,
       });
     } finally {
-      setInsightsLoading(false);
+      if (pageIdentityRef.current === forIdentity) setInsightsLoading(false);
     }
   }, [chapters, documents, serializeBody, slug]);
 
@@ -2386,8 +2705,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       if (panel === "versions") void loadVersions();
       if (panel === "insights") void loadInsights();
       if (panel === "comments") {
+        const forUserId = userIdRef.current;
         fetchAuthorComments({ limit: 100 })
           .then(({ comments: rows, unreadCount }) => {
+            if (userIdRef.current !== forUserId) return;
             setInboxComments(rows);
             setUnreadComments(unreadCount);
           })
@@ -2722,6 +3043,11 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       setChapterActionNotice(null);
       try {
         await deleteChapter(slug, chapter.number);
+        clearBackup(chapter.number);
+        if (chapter.number === chapterNumberRef.current) {
+          dirtyRef.current = false;
+          clearEditorTimers();
+        }
         const remaining = chapters.filter((c) => c.id !== chapter.id);
         setChapters(remaining);
         setChapterMenu(null);
@@ -2750,7 +3076,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         setChapterMenuBusy(false);
       }
     },
-    [chapterMenuBusy, chapters, router, slug, t],
+    [chapterMenuBusy, chapters, clearBackup, clearEditorTimers, router, slug, t],
   );
 
   const stockpile = chapterStockpile(
@@ -2871,20 +3197,19 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             ? `${label} ${target}`
             : t.wrDocuments,
       );
-      if (dirtyRef.current) {
-        const ok = await saveNow({ manual: true });
-        if (!ok) {
-          // Stay, but say why visibly (drawer notice + save status)
-          // instead of "+ Tambah"/chapter click doing nothing.
-          setNavPending(null);
-          setToolsNotice(t.wrSaveError);
-          return;
-        }
+      const ok = await flushSave();
+      if (!ok) {
+        // Stay, but say why visibly (drawer notice + save status)
+        // instead of "+ Tambah"/chapter click doing nothing.
+        setNavPending(null);
+        setToolsNotice(t.wrSaveError);
+        return;
       }
       setSidebarOpen(false);
+      setChapterMenu(null);
       router.push(`/studio/write/${slug}/${target}`);
     },
-    [chapterParam, label, router, saveNow, slug, t],
+    [chapterParam, flushSave, label, router, slug, t],
   );
 
   // Drawer "+ Tambah": open the page-type popup immediately as an
@@ -2904,25 +3229,25 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     [goToPage],
   );
 
-  // Quick-jump novel switch: save first, like goToPage (the top-bar
-  // select does not, but jumping by keyboard should not lose work).
+  // Novel switch (quick-jump, top-bar select, drawer select):
+  // always flush first; a failed save keeps the author here.
   const goToNovel = useCallback(
     async (novel: StudioNovel) => {
       if (novel.slug === slug) return;
       setNavPending(novel.title);
-      if (dirtyRef.current) {
-        const ok = await saveNow({ manual: true });
-        if (!ok) {
-          setNavPending(null);
-          setToolsNotice(t.wrSaveError);
-          return;
-        }
+      const ok = await flushSave();
+      if (!ok) {
+        setNavPending(null);
+        setToolsNotice(t.wrSaveError);
+        return;
       }
+      setSidebarOpen(false);
+      setChapterMenu(null);
       router.push(
         `/studio/write/${novel.slug}/${novel.latestChapterNumber ?? "new"}`,
       );
     },
-    [router, saveNow, slug, t],
+    [flushSave, router, slug, t],
   );
 
   // "+ Tambah": immediately a new blank page; the popup asks what it
@@ -3029,7 +3354,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         setTitle(doc.title);
         setPickerOpen(false);
         setPickerOverlay(false);
-        loadedKeyRef.current = `${slug}/doc-${doc.id}`;
+        loadedKeyRef.current = `${userIdRef.current}/${slug}/doc-${doc.id}`;
+      pageIdentityRef.current = `${userIdRef.current ?? "anon"}:${slug}:doc-${doc.id}`;
         router.replace(`/studio/write/${slug}/doc-${doc.id}`);
         window.setTimeout(() => titleInputRef.current?.focus(), 50);
       } catch (err) {
@@ -3181,7 +3507,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         setTitle(doc.title);
         setWizardOpen(false);
         setPickerOverlay(false);
-        loadedKeyRef.current = `${slug}/doc-${doc.id}`;
+        loadedKeyRef.current = `${userIdRef.current}/${slug}/doc-${doc.id}`;
+        pageIdentityRef.current = `${userIdRef.current ?? "anon"}:${slug}:doc-${doc.id}`;
         router.replace(`/studio/write/${slug}/doc-${doc.id}`);
       } catch {
         setPickerError(t.wrDocCreateError);
@@ -3214,7 +3541,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       documentKindRef.current = "outline";
       setTitle(doc.title);
       setWizardOpen(false);
-      loadedKeyRef.current = `${slug}/doc-${doc.id}`;
+      loadedKeyRef.current = `${userIdRef.current}/${slug}/doc-${doc.id}`;
+        pageIdentityRef.current = `${userIdRef.current ?? "anon"}:${slug}:doc-${doc.id}`;
       router.replace(`/studio/write/${slug}/doc-${doc.id}`);
     } catch {
       setPickerError(t.wrDocCreateError);
@@ -3286,15 +3614,11 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   }, [displayNumber, markDirty, restoreBackup, updateStats]);
 
   const discardRestore = useCallback(() => {
-    try {
-      localStorage.removeItem(backupKeyFor(chapterNumberRef.current));
-      clearDraftBackup(slug, chapterNumberRef.current ?? "new");
-    } catch {
-      // Ignore.
-    }
+    // Explicit user decision to discard this account's backup.
+    clearBackup(chapterNumberRef.current);
     setRestoreBackup(null);
     setDraftDecision(null);
-  }, [backupKeyFor, slug]);
+  }, [clearBackup]);
 
   // -------------------------------------------------------------------------
   // Editor DOM helpers
@@ -3423,9 +3747,12 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
 
   const scheduleResumeSave = useCallback(() => {
     if (resumeTimerRef.current) return;
+    const identity = pageIdentityRef.current;
     resumeTimerRef.current = window.setTimeout(() => {
       resumeTimerRef.current = null;
-      saveResumeNow();
+      if (mountedRef.current && pageIdentityRef.current === identity) {
+        saveResumeNow();
+      }
     }, 350);
   }, [saveResumeNow]);
 
@@ -4585,10 +4912,19 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           moveBlock(1);
           break;
         case "help":
-          router.push("/panduan");
+          void flushAndNavigateRef.current("/panduan", t.navGuide ?? "Panduan");
           break;
       }
-      markDirty();
+      // Panel/navigation/save commands do not edit the text:
+      // marking dirty here scheduled an autosave (and, after
+      // navigating away, an empty-body PATCH) for no change.
+      const NON_EDITING_COMMANDS = new Set([
+        "versions", "findReplace", "names", "sprint", "sceneGoal",
+        "insights", "commentsPanel", "character", "term", "bible",
+        "settings", "target", "publish", "focus", "preview", "save",
+        "newChapter", "help", "synonym",
+      ]);
+      if (!NON_EDITING_COMMANDS.has(command.id)) markDirty();
     },
     // openPreview is defined below; referenced through closure at call time.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -5829,16 +6165,18 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       }
       if ((e.ctrlKey || e.metaKey) && e.key === "/") {
         e.preventDefault();
-        router.push("/panduan");
+        void flushAndNavigateRef.current("/panduan", t.navGuide ?? "Panduan");
         return;
       }
       if (e.key === "?" && !inField) {
         e.preventDefault();
-        router.push("/panduan");
+        void flushAndNavigateRef.current("/panduan", t.navGuide ?? "Panduan");
         return;
       }
       if (e.key === "Escape") {
-        if (pickerOpen) cancelNewPage();
+        // Chapter ⋯ menu closes first; the drawer stays open.
+        if (chapterMenu) setChapterMenu(null);
+        else if (pickerOpen) cancelNewPage();
         else if (quickJumpOpen) setQuickJumpOpen(false);
         else if (pinPickerOpen) setPinPickerOpen(false);
         else if (menu) setMenu(null);
@@ -5854,6 +6192,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [
     cancelNewPage,
+    chapterMenu,
     focusMode,
     menu,
     pickerOpen,
@@ -6157,15 +6496,35 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               onClick={(e) => {
                 const rect = e.currentTarget.getBoundingClientRect();
                 const menuWidth = 208;
-                const menuHeight = 152;
+                // 3 x 44px items + divider + padding.
+                const menuHeight = 164;
                 const left = Math.max(
                   8,
                   Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 8),
                 );
+                // Flip within the DRAWER's bounds, not just the
+                // viewport: opening downward over the next group
+                // header (or past the drawer footer) reads as the
+                // menu swallowing the drawer chrome.
+                const drawerRect = e.currentTarget
+                  .closest<HTMLElement>("[data-drawer-scroll]")
+                  ?.getBoundingClientRect();
+                const boundTop = Math.max(8, drawerRect?.top ?? 8);
+                const boundBottom = Math.min(
+                  window.innerHeight - 8,
+                  drawerRect?.bottom ?? window.innerHeight - 8,
+                );
+                const belowTop = rect.bottom + 4;
+                const aboveTop = rect.top - menuHeight - 4;
                 const top =
-                  rect.bottom + 4 + menuHeight <= window.innerHeight
-                    ? rect.bottom + 4
-                    : Math.max(8, rect.top - menuHeight - 4);
+                  belowTop + menuHeight <= boundBottom
+                    ? belowTop
+                    : aboveTop >= boundTop
+                      ? aboveTop
+                      : Math.max(
+                          boundTop,
+                          Math.min(belowTop, boundBottom - menuHeight),
+                        );
                 setChapterMenu((prev) =>
                   prev?.chapter.id === chapter.id
                     ? null
@@ -6621,12 +6980,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   title={novelTitle}
                   onChange={(e) => {
                     const next = myNovels.find((n) => n.slug === e.target.value);
-                    if (next) {
-                      setNavPending(next.title);
-                      router.push(
-                        `/studio/write/${next.slug}/${next.latestChapterNumber ?? "new"}`,
-                      );
-                    }
+                    if (next) void goToNovel(next);
                   }}
                   className="min-h-[36px] w-full max-w-[260px] truncate rounded-lg bg-transparent px-1.5 text-sm font-bold text-navy outline-none transition hover:bg-ice-soft focus:bg-ice-soft dark:text-white dark:hover:bg-white/10"
                 >
@@ -6751,7 +7105,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 <span aria-hidden="true" className="flex w-6 shrink-0 justify-center"><RailIcon path={ICON.focus} /></span>
                 <span className="min-w-0 flex-1">{t.wrFocus}</span>
               </button>
-              <button type="button" role="menuitem" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); router.push("/panduan"); }} className="flex min-h-[44px] w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright">
+              <button type="button" role="menuitem" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); void flushAndNavigate("/panduan", t.navGuide ?? "Panduan"); }} className="flex min-h-[44px] w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright">
                 <span aria-hidden="true" className="w-6 shrink-0 text-center text-base font-extrabold">?</span>
                 <span className="min-w-0 flex-1">{t.wrShortcuts}</span>
               </button>
@@ -7692,13 +8046,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 value={slug}
                 onChange={(e) => {
                   const next = myNovels.find((n) => n.slug === e.target.value);
-                  if (next) {
-                    setNavPending(next.title);
-                    setSidebarOpen(false);
-                    router.push(
-                      `/studio/write/${next.slug}/${next.latestChapterNumber ?? "new"}`,
-                    );
-                  }
+                  if (next) void goToNovel(next);
                 }}
                 className="min-h-[44px] w-full rounded-xl border border-ice-deep/25 bg-white px-3 text-sm font-bold text-navy outline-none focus:border-ice dark:border-white/20 dark:bg-graphite dark:text-white"
               >
@@ -7710,7 +8058,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               </select>
             </div>
           )}
-          <div onScroll={() => setChapterMenu(null)} className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-3 pb-6 pt-3 [scroll-padding-block:1rem]">
+          <div data-drawer-scroll onScroll={() => setChapterMenu(null)} className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-3 pb-6 pt-3 [scroll-padding-block:1rem] [scrollbar-width:thin] [scrollbar-color:rgba(3,105,161,0.35)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-ice-deep/30 hover:[&::-webkit-scrollbar-thumb]:bg-ice-deep/50 dark:[&::-webkit-scrollbar-thumb]:bg-white/25 dark:hover:[&::-webkit-scrollbar-thumb]:bg-white/40">
             <DrawerGroup
               title={s2("drawerChaptersDocs", "Bab & Dokumen", "Chapters & Documents")}
               open={drawerGroup === "chapters"}
@@ -7758,6 +8106,42 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               >
                 {chapterActionNotice.message}
               </p>
+            )}
+            {chaptersError && (
+              <div className="mx-1 mb-3 rounded-xl bg-red-50 px-3 py-2.5 text-sm font-semibold text-red-700 dark:bg-red-500/10 dark:text-red-200">
+                <p role="alert">
+                  {s2(
+                    "chapterListLoadError",
+                    "Daftar bab gagal dimuat — ini bukan berarti novelnya belum punya bab.",
+                    "The chapter list failed to load — that does not mean the novel has no chapters.",
+                  )}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void retryChapterList()}
+                  className="mt-2 inline-flex min-h-[44px] items-center rounded-full bg-white px-4 font-extrabold text-red-700 ring-1 ring-red-200 transition hover:bg-red-100 dark:bg-white/10 dark:text-red-100 dark:ring-red-400/40"
+                >
+                  {t.retry}
+                </button>
+              </div>
+            )}
+            {documentsError && (
+              <div className="mx-1 mb-3 rounded-xl bg-red-50 px-3 py-2.5 text-sm font-semibold text-red-700 dark:bg-red-500/10 dark:text-red-200">
+                <p role="alert">
+                  {s2(
+                    "documentListLoadError",
+                    "Daftar dokumen gagal dimuat — dokumenmu tidak hilang, daftarnya saja yang belum tampil.",
+                    "The document list failed to load — your documents are not gone, only the list is missing.",
+                  )}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void retryDocumentList()}
+                  className="mt-2 inline-flex min-h-[44px] items-center rounded-full bg-white px-4 font-extrabold text-red-700 ring-1 ring-red-200 transition hover:bg-red-100 dark:bg-white/10 dark:text-red-100 dark:ring-red-400/40"
+                >
+                  {t.retry}
+                </button>
+              </div>
             )}
             {chapters.length > 0 && (
               <>
@@ -7843,7 +8227,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 <ul className="mb-4 space-y-0.5">{chapters.map(chapterListItem)}</ul>
               </>
             )}
-            {chapters.length === 0 && chapterNumber !== null && (
+            {chapters.length === 0 && chapterNumber !== null && !chaptersError && (
               <StudioEmptyState
                 compact
                 variant="bookshelf"
@@ -8004,9 +8388,12 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 <li>
                   <Link
                     href="/studio?view=dashboard"
-                    onClick={() => {
-                      setNavPending(s2("exportImport", "Ekspor & Impor Naskah", "Export & Import Manuscript"));
-                      setSidebarOpen(false);
+                    onClick={(e) => {
+                      e.preventDefault();
+                      void flushAndNavigate(
+                        "/studio?view=dashboard",
+                        s2("exportImport", "Ekspor & Impor Naskah", "Export & Import Manuscript"),
+                      );
                     }}
                     className="flex min-h-[40px] items-center rounded-lg px-2.5 text-sm font-semibold text-ink/80 transition hover:bg-ice-soft/60 hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-ice-bright"
                   >
@@ -8039,9 +8426,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   <li key={item.label}>
                     <Link
                       href={item.href}
-                      onClick={() => {
-                        setNavPending(item.label);
-                        setSidebarOpen(false);
+                      onClick={(e) => {
+                        e.preventDefault();
+                        void flushAndNavigate(item.href, item.label);
                       }}
                       className="flex min-h-[40px] items-center rounded-lg px-2.5 text-sm font-semibold text-ink/80 transition hover:bg-ice-soft/60 hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-ice-bright"
                     >
@@ -8065,9 +8452,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   <li key={item.label}>
                     <Link
                       href={item.href}
-                      onClick={() => {
-                        setNavPending(item.label);
-                        setSidebarOpen(false);
+                      onClick={(e) => {
+                        e.preventDefault();
+                        void flushAndNavigate(item.href, item.label);
                       }}
                       className="flex min-h-[40px] items-center rounded-lg px-2.5 text-sm font-semibold text-ink/80 transition hover:bg-ice-soft/60 hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-ice-bright"
                     >
@@ -8097,9 +8484,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   <li key={item.label}>
                     <Link
                       href={item.href}
-                      onClick={() => {
-                        setNavPending(item.label);
-                        setSidebarOpen(false);
+                      onClick={(e) => {
+                        e.preventDefault();
+                        void flushAndNavigate(item.href, item.label);
                       }}
                       className="flex min-h-[40px] items-center rounded-lg px-2.5 text-sm font-semibold text-ink/80 transition hover:bg-ice-soft/60 hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-ice-bright"
                     >
@@ -8113,9 +8500,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           <div className="shrink-0 border-t border-ice-deep/10 bg-white px-4 py-3 [padding-bottom:calc(0.75rem+env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-graphite">
             <Link
               href="/studio"
-              onClick={() => {
-                setNavPending(t.navStudio);
-                setSidebarOpen(false);
+              onClick={(e) => {
+                e.preventDefault();
+                void flushAndNavigate("/studio", t.navStudio);
               }}
               className="inline-flex min-h-[44px] items-center rounded-full px-2 text-sm font-extrabold text-ice-deep transition hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-ice/15"
             >
@@ -9070,8 +9457,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                     setRightPanel(null);
                     void goToChapter(full.chapterNumber);
                   } else if (full?.novelSlug && full.chapterNumber !== null) {
-                    router.push(
+                    void flushAndNavigate(
                       `/novel/${full.novelSlug}/chapter/${full.chapterNumber}`,
+                      full.novelTitle || slug,
                     );
                   }
                 }}

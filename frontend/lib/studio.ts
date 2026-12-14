@@ -8,7 +8,11 @@
 // No mock fallback here — studio shows honest error/empty states.
 
 import {
+  API_URL,
+  ApiError,
   authFetch,
+  getAccessToken,
+  refreshTokens,
   resolveCoverUrl,
   toChapterConflictError,
   toRole,
@@ -1226,7 +1230,12 @@ export interface CoverContract {
   priceCoins: number;
   escrow: { total: number; released: number; refunded: number; held: number };
   status: string;
+  /** Final cover URL; null for the writer until acceptance. */
   deliveredCoverUrl: string | null;
+  /** Watermarked preview endpoint (auth required) shown to the
+   *  writer before acceptance; fetch via fetchCoverPreviewBlobUrl. */
+  deliveredCoverPreviewUrl: string | null;
+  coverPreviewWatermarked: boolean;
   createdAt: string;
 }
 
@@ -1278,6 +1287,8 @@ interface ApiCoverContract {
   } | null;
   status: string;
   delivered_cover_url?: string | null;
+  delivered_cover_preview_url?: string | null;
+  cover_preview_watermarked?: boolean | null;
   created_at: string;
 }
 
@@ -1341,9 +1352,38 @@ function toCoverContract(api: ApiCoverContract): CoverContract {
       held: api.escrow?.held ?? 0,
     },
     status: api.status,
-    deliveredCoverUrl: api.delivered_cover_url ?? null,
+    deliveredCoverUrl: resolveCoverUrl(api.delivered_cover_url),
+    deliveredCoverPreviewUrl: api.delivered_cover_preview_url ?? null,
+    coverPreviewWatermarked: Boolean(api.cover_preview_watermarked),
     createdAt: api.created_at,
   };
+}
+
+/**
+ * Fetch the watermarked delivered-cover preview with the session
+ * attached and return a blob object URL for <img src>. The preview
+ * endpoint requires Authorization, so a bare <img src> would 401;
+ * the final URL stays hidden from the writer until acceptance.
+ * Caller owns the object URL and must revoke it.
+ */
+export async function fetchCoverPreviewBlobUrl(
+  previewUrl: string,
+): Promise<string> {
+  const url = previewUrl.startsWith("/") ? `${API_URL}${previewUrl}` : previewUrl;
+  const attempt = (token: string | null) =>
+    fetch(url, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      cache: "no-store",
+    });
+  let res = await attempt(getAccessToken());
+  if (res.status === 401) {
+    const auth = await refreshTokens();
+    res = await attempt(auth.accessToken);
+  }
+  if (!res.ok) {
+    throw new ApiError(res.status, { error: "cover_preview_failed" });
+  }
+  return URL.createObjectURL(await res.blob());
 }
 
 export async function fetchIllustratorProfile(): Promise<IllustratorProfile | null> {

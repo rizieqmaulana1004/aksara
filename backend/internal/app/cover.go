@@ -14,7 +14,8 @@ package app
 // cover contracts into marketplace contract lists. So cover jobs/bids/
 // contracts mirror the marketplace PATTERNS in their own tables, while
 // the money machinery is fully reused: escrow hold/release/refund and
-// the platform fee (coins.DefaultPlatformFeePercent) are coin_ledger
+// the platform fee (30% for new contracts, snapshotted per
+// contract) are coin_ledger
 // rows via coins.GrantCoinsTx in the SAME transaction as the contract
 // state change, ref_type='cover_contract' (which is also how the
 // earnings breakdown classifies escrow_release as illustrator income
@@ -26,10 +27,18 @@ package app
 // against the writer's stated budget.
 
 import (
+	"bytes"
 	"database/sql"
 	"errors"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"image/png"
+	"io"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -453,16 +462,43 @@ func (s *server) createCoverBid(w http.ResponseWriter, r *http.Request) {
 // --- Cover contracts -----------------------------------------------------------
 
 type coverContract struct {
-	ID                string        `json:"id"`
-	JobID             string        `json:"job_id"`
-	Writer            partyRef      `json:"writer"`
-	Illustrator       partyRef      `json:"illustrator"`
-	Novel             coverNovelRef `json:"novel"`
-	PriceCoins        int           `json:"price_coins"`
-	Escrow            escrowView    `json:"escrow"`
-	Status            string        `json:"status"`
-	DeliveredCoverURL *string       `json:"delivered_cover_url"`
-	CreatedAt         time.Time     `json:"created_at"`
+	ID          string        `json:"id"`
+	JobID       string        `json:"job_id"`
+	Writer      partyRef      `json:"writer"`
+	Illustrator partyRef      `json:"illustrator"`
+	Novel       coverNovelRef `json:"novel"`
+	PriceCoins  int           `json:"price_coins"`
+	Escrow      escrowView    `json:"escrow"`
+	// PlatformFeePercent is snapshotted at bid-accept time
+	// (000022): existing contracts keep their agreed fee.
+	PlatformFeePercent int    `json:"platform_fee_percent"`
+	Status             string `json:"status"`
+	// DeliveredCoverURL is the FINAL cover URL. It is hidden from
+	// the writer until the delivery is accepted (status completed)
+	// so an unpaid cover cannot simply be taken and used; before
+	// acceptance the writer gets DeliveredCoverPreviewURL, a
+	// watermarked/downscaled preview endpoint (auth required —
+	// frontend must fetch it with the Authorization header and
+	// render via blob URL, a bare <img src> will 401).
+	DeliveredCoverURL        *string   `json:"delivered_cover_url"`
+	DeliveredCoverPreviewURL *string   `json:"delivered_cover_preview_url"`
+	CoverPreviewWatermarked  bool      `json:"cover_preview_watermarked"`
+	CreatedAt                time.Time `json:"created_at"`
+}
+
+// redactCoverForViewer hides the final delivered URL from the
+// writer until acceptance and points them at the preview endpoint.
+// The illustrator always sees their own delivery.
+func redactCoverForViewer(c *coverContract, viewerID string) {
+	if c.DeliveredCoverURL == nil || c.Status == "completed" {
+		return
+	}
+	preview := "/api/v1/cover-contracts/" + c.ID + "/preview"
+	c.DeliveredCoverPreviewURL = &preview
+	c.CoverPreviewWatermarked = true
+	if viewerID == c.Writer.ID && viewerID != c.Illustrator.ID {
+		c.DeliveredCoverURL = nil
+	}
 }
 
 const coverContractSelect = `
@@ -471,6 +507,7 @@ SELECT c.id::text, c.job_id::text,
        c.illustrator_id::text, i.display_name,
        n.id::text, n.slug, n.title, n.language, n.cover_url,
        c.price_coins, c.escrow_total, c.escrow_released, c.escrow_refunded,
+       c.platform_fee_percent,
        c.status, c.delivered_cover_url, c.created_at
   FROM cover_contracts c
   JOIN users w ON w.id = c.writer_id
@@ -485,6 +522,7 @@ func scanCoverContract(row pgx.Row) (coverContract, error) {
 		&c.Novel.ID, &c.Novel.Slug, &c.Novel.Title, &c.Novel.Language,
 		&c.Novel.CoverURL, &c.PriceCoins,
 		&c.Escrow.Total, &c.Escrow.Released, &c.Escrow.Refunded,
+		&c.PlatformFeePercent,
 		&c.Status, &c.DeliveredCoverURL, &c.CreatedAt)
 	if err == nil {
 		c.Escrow.Held = c.Escrow.Total - c.Escrow.Released - c.Escrow.Refunded
@@ -514,6 +552,7 @@ func (s *server) loadCoverContract(w http.ResponseWriter, r *http.Request, id st
 		writeError(w, http.StatusForbidden, "forbidden")
 		return coverContract{}, false
 	}
+	redactCoverForViewer(&c, u.ID)
 	return c, true
 }
 
@@ -589,10 +628,11 @@ func (s *server) acceptCoverBid(w http.ResponseWriter, r *http.Request) {
 	var contractID string
 	err = tx.QueryRowContext(ctx,
 		`INSERT INTO cover_contracts
-		   (job_id, writer_id, illustrator_id, novel_id, price_coins, escrow_total)
-		 VALUES ($1,$2,$3,$4,$5,$6) RETURNING id::text`,
+		   (job_id, writer_id, illustrator_id, novel_id, price_coins, escrow_total,
+		    platform_fee_percent)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id::text`,
 		jobID, writerID, bidderID, novelID, priceCoins,
-		int64(priceCoins)).Scan(&contractID)
+		int64(priceCoins), platformFeePercent).Scan(&contractID)
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -661,6 +701,7 @@ func (s *server) myCoverContracts(w http.ResponseWriter, r *http.Request) {
 			s.serverError(w, err)
 			return
 		}
+		redactCoverForViewer(&c, u.ID)
 		contracts = append(contracts, c)
 	}
 	if err := rows.Err(); err != nil {
@@ -710,6 +751,7 @@ func (s *server) deliverCover(w http.ResponseWriter, r *http.Request) {
 	}
 	c.DeliveredCoverURL = &body.CoverURL
 	c.Status = "delivered"
+	redactCoverForViewer(&c, u.ID)
 	writeJSON(w, http.StatusOK, map[string]any{"contract": c})
 }
 
@@ -718,7 +760,7 @@ func (s *server) deliverCover(w http.ResponseWriter, r *http.Request) {
 // is released to the illustrator minus the platform fee (fee credited
 // to the platform system user, same split math as milestone release:
 // illustrator gets floor(total x (100-fee)%), platform the remainder),
-// and the contract completes.
+// and the contract completes. The fee is the contract's snapshot.
 func (s *server) acceptCoverDelivery(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	var body struct{}
@@ -747,11 +789,13 @@ func (s *server) acceptCoverDelivery(w http.ResponseWriter, r *http.Request) {
 	var status string
 	var deliveredURL sql.NullString
 	var escrowTotal, escrowReleased, escrowRefunded int64
+	var feePercent int
 	err = tx.QueryRowContext(ctx,
 		`SELECT status, delivered_cover_url, escrow_total,
-		        escrow_released, escrow_refunded
+		        escrow_released, escrow_refunded, platform_fee_percent
 		   FROM cover_contracts WHERE id = $1 FOR UPDATE`, c.ID).
-		Scan(&status, &deliveredURL, &escrowTotal, &escrowReleased, &escrowRefunded)
+		Scan(&status, &deliveredURL, &escrowTotal, &escrowReleased,
+			&escrowRefunded, &feePercent)
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -768,8 +812,7 @@ func (s *server) acceptCoverDelivery(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if held > 0 {
-		illustratorAmt := held * int64(100-coins.DefaultPlatformFeePercent) / 100
-		feeAmt := held - illustratorAmt
+		illustratorAmt, feeAmt := splitFee(held, feePercent)
 		if illustratorAmt > 0 {
 			if _, _, err := coins.GrantCoinsTx(ctx, tx, coins.Grant{
 				UserID:         c.Illustrator.ID,
@@ -969,4 +1012,181 @@ func (s *server) cancelCoverJob(w http.ResponseWriter, r *http.Request) {
 	}
 	j.Status = "cancelled"
 	writeJSON(w, http.StatusOK, map[string]any{"job": j})
+}
+
+// --- Delivered-cover preview (unpaid protection) ----------------------------
+//
+// Before acceptance the writer never receives the final cover URL
+// (see redactCoverForViewer). This endpoint serves a downscaled,
+// diagonally banded (watermarked) rendering instead, party-only and
+// no-store, so the writer can judge the work without being able to
+// lift a usable final file. Only locally uploaded deliveries
+// (/uploads/covers/<random>.jpg|png, via POST /author/cover-upload)
+// can be processed with the stdlib image codecs; external-URL or
+// webp deliveries answer 403 cover_preview_unavailable and the
+// illustrator should redeliver via upload. After acceptance the
+// endpoint serves/redirects to the final cover.
+func (s *server) coverPreview(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	id := chi.URLParam(r, "id")
+	if !uuidRe.MatchString(id) {
+		writeError(w, http.StatusNotFound, "contract_not_found")
+		return
+	}
+	var writerID, illustratorID, status string
+	var deliveredURL *string
+	err := s.pool.QueryRow(r.Context(),
+		`SELECT writer_id::text, illustrator_id::text, status,
+		        delivered_cover_url
+		   FROM cover_contracts WHERE id = $1`, id).
+		Scan(&writerID, &illustratorID, &status, &deliveredURL)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "contract_not_found")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if u.ID != writerID && u.ID != illustratorID && !isAdmin(u) {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	if deliveredURL == nil || *deliveredURL == "" {
+		writeError(w, http.StatusNotFound, "cover_not_delivered")
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if status == "completed" {
+		// Paid: the final cover is the writer's to use.
+		if validCoverURL(*deliveredURL) {
+			name := strings.TrimPrefix(*deliveredURL, "/uploads/covers/")
+			data, err := os.ReadFile(filepath.Join(s.coversDir(), name))
+			if err != nil {
+				writeError(w, http.StatusNotFound, "not_found")
+				return
+			}
+			w.Header().Set("Content-Type", http.DetectContentType(data))
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write(data)
+			return
+		}
+		http.Redirect(w, r, *deliveredURL, http.StatusFound)
+		return
+	}
+	if !validCoverURL(*deliveredURL) {
+		writeError(w, http.StatusForbidden, "cover_preview_unavailable")
+		return
+	}
+	name := strings.TrimPrefix(*deliveredURL, "/uploads/covers/")
+	f, err := os.Open(filepath.Join(s.coversDir(), name))
+	if err != nil {
+		writeError(w, http.StatusNotFound, "not_found")
+		return
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, maxCoverBytes+1))
+	if err != nil || len(data) > maxCoverBytes {
+		writeError(w, http.StatusForbidden, "cover_preview_unavailable")
+		return
+	}
+	var src image.Image
+	switch filepath.Ext(name) {
+	case ".jpg":
+		src, err = jpeg.Decode(bytes.NewReader(data))
+	case ".png":
+		src, err = png.Decode(bytes.NewReader(data))
+	default:
+		err = errors.New("unsupported preview format")
+	}
+	if err != nil {
+		writeError(w, http.StatusForbidden, "cover_preview_unavailable")
+		return
+	}
+	b := src.Bounds()
+	if b.Dx()*b.Dy() > 25_000_000 {
+		writeError(w, http.StatusForbidden, "cover_preview_unavailable")
+		return
+	}
+	preview := watermarkPreview(src, 240)
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, preview, &jpeg.Options{Quality: 55}); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "image/jpeg")
+	w.Header().Set("X-Cover-Preview", "watermarked")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(buf.Bytes())
+}
+
+// watermarkPreview downscales src to maxWidth (box-averaged, so the
+// result is genuinely low-resolution) and overlays translucent
+// diagonal bands. The output is recognizable for review but not
+// usable as a final cover.
+func watermarkPreview(src image.Image, maxWidth int) image.Image {
+	b := src.Bounds()
+	w, h := b.Dx(), b.Dy()
+	if w > maxWidth {
+		h = h * maxWidth / w
+		if h < 1 {
+			h = 1
+		}
+		w = maxWidth
+	}
+	out := image.NewRGBA(image.Rect(0, 0, w, h))
+	// Box-average downscale (also the blur).
+	for y := 0; y < h; y++ {
+		y0 := b.Min.Y + y*b.Dy()/h
+		y1 := b.Min.Y + (y+1)*b.Dy()/h
+		if y1 <= y0 {
+			y1 = y0 + 1
+		}
+		for x := 0; x < w; x++ {
+			x0 := b.Min.X + x*b.Dx()/w
+			x1 := b.Min.X + (x+1)*b.Dx()/w
+			if x1 <= x0 {
+				x1 = x0 + 1
+			}
+			var rSum, gSum, bSum, n uint64
+			for yy := y0; yy < y1; yy++ {
+				for xx := x0; xx < x1; xx++ {
+					r, g, bl, _ := src.At(xx, yy).RGBA()
+					rSum += uint64(r >> 8)
+					gSum += uint64(g >> 8)
+					bSum += uint64(bl >> 8)
+					n++
+				}
+			}
+			out.SetRGBA(x, y, color.RGBA{
+				R: uint8(rSum / n), G: uint8(gSum / n),
+				B: uint8(bSum / n), A: 255,
+			})
+		}
+	}
+	// Diagonal watermark bands: alternating dark/light translucent
+	// stripes across the whole preview.
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			band := (x + y) % 64
+			if band >= 20 {
+				continue
+			}
+			c := out.RGBAAt(x, y)
+			if band < 10 {
+				// Darken toward black by 45%.
+				c.R = uint8(int(c.R) * 55 / 100)
+				c.G = uint8(int(c.G) * 55 / 100)
+				c.B = uint8(int(c.B) * 55 / 100)
+			} else {
+				// Lighten toward white by 45%.
+				c.R = uint8(int(c.R) + (255-int(c.R))*45/100)
+				c.G = uint8(int(c.G) + (255-int(c.G))*45/100)
+				c.B = uint8(int(c.B) + (255-int(c.B))*45/100)
+			}
+			out.SetRGBA(x, y, c)
+		}
+	}
+	return out
 }

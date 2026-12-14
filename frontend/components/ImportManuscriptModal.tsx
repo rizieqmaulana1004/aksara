@@ -59,6 +59,12 @@ export function ImportManuscriptModal({
   const [reading, setReading] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A confirm attempt failed mid-import: chapters are created one
+  // by one by the parent, so some may already exist. Re-confirming
+  // the same selection would duplicate them, so confirm stays
+  // disabled until a different file is chosen (or the modal is
+  // reopened after checking the chapter list).
+  const [confirmFailed, setConfirmFailed] = useState(false);
 
   // Fresh state every time the modal is opened.
   useEffect(() => {
@@ -68,6 +74,7 @@ export function ImportManuscriptModal({
     setError(null);
     setDragging(false);
     setConfirming(false);
+    setConfirmFailed(false);
   }, [open]);
 
   // Esc/backdrop close: ModalShell (disabled while confirming).
@@ -82,6 +89,7 @@ export function ImportManuscriptModal({
 
   async function handleFile(file: File) {
     setError(null);
+    setConfirmFailed(false);
     if (!isSupportedManuscriptFile(file.name, file.type)) {
       setError(
         s2(
@@ -141,7 +149,7 @@ export function ImportManuscriptModal({
   }
 
   async function handleConfirm() {
-    if (!fileName || selected.length === 0) return;
+    if (!fileName || selected.length === 0 || confirming || confirmFailed) return;
     setConfirming(true);
     setError(null);
     try {
@@ -150,13 +158,28 @@ export function ImportManuscriptModal({
         fileName,
       );
       onClose();
-    } catch {
+    } catch (err) {
+      // The parent may report how far it got ({createdCount}); when
+      // it doesn't, be honest that the count is unknown instead of
+      // claiming nothing was created.
+      const createdCount =
+        err && typeof err === "object" && "createdCount" in err
+          ? Number((err as { createdCount?: unknown }).createdCount)
+          : NaN;
+      setConfirmFailed(true);
       setError(
-        s2(
-          "importErrConfirm",
-          "Impor gagal. Bab belum dibuat — coba lagi.",
-          "Import failed. No chapters were created — try again.",
-        ),
+        Number.isFinite(createdCount)
+          ? s2(
+              "importErrPartial",
+              "Impor berhenti di tengah: {count} bab sudah dibuat sebelum gagal. Tombol impor dinonaktifkan untuk pilihan ini supaya tidak dobel — periksa daftar bab, lalu impor sisanya saja bila perlu.",
+              "Import stopped partway: {count} chapter(s) were already created before it failed. Import is disabled for this selection so nothing duplicates — check the chapter list, then import only the remainder if needed.",
+              { count: createdCount },
+            )
+          : s2(
+              "importErrConfirm",
+              "Impor berhenti di tengah dan sebagian bab mungkin sudah dibuat. Jangan impor ulang file yang sama — tombol impor dinonaktifkan untuk pilihan ini supaya tidak dobel. Periksa daftar bab dulu, lalu impor bab yang belum masuk saja.",
+              "Import stopped partway and some chapters may already have been created. Do not re-import the same file — import is disabled for this selection so nothing duplicates. Check the chapter list first, then import only the chapters that are missing.",
+            ),
       );
     } finally {
       setConfirming(false);
@@ -430,11 +453,22 @@ export function ImportManuscriptModal({
           </button>
           <button
             type="button"
-            disabled={busy || confirming || reading || selected.length === 0}
+            disabled={busy || confirming || confirmFailed || reading || selected.length === 0}
+            title={
+              confirmFailed
+                ? s2(
+                    "importConfirmDisabledPartial",
+                    "Dinonaktifkan setelah impor sebagian — periksa daftar bab dulu supaya tidak dobel",
+                    "Disabled after a partial import — check the chapter list first to avoid duplicates",
+                  )
+                : undefined
+            }
             onClick={() => void handleConfirm()}
             className="aks-btn-primary"
           >
-            {confirming
+            {confirmFailed
+              ? s2("importConfirmPartialDone", "Impor Sebagian — Periksa Daftar Bab", "Partially Imported — Check Chapters")
+              : confirming
               ? s2("importConfirming", "Mengimpor…", "Importing…")
               : s2(
                   "importConfirm",

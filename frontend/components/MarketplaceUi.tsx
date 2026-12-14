@@ -22,7 +22,7 @@ export const inputClass = "aks-input";
  *  standard); the chevron comes from the global select rule in
  *  globals.css, so no inline SVG copy to drift out of sync. */
 export const filterSelectClass =
-  "mt-1.5 h-10 w-auto min-w-[160px] rounded-xl border border-ice-deep/25 bg-white py-0 pl-3.5 pr-10 text-base font-semibold text-navy shadow-sm transition hover:border-ice-calm/60 focus:border-ice focus:outline-none focus:ring-4 focus:ring-ice/20 dark:border-white/20 dark:bg-graphite-surface dark:text-white";
+  "mt-1.5 h-11 w-full rounded-lg border border-ice-deep/25 bg-white py-0 pl-3.5 pr-10 text-base font-semibold text-navy shadow-sm transition hover:border-ice-calm/60 focus:border-ice focus:outline-none focus:ring-4 focus:ring-ice/20 dark:border-white/20 dark:bg-graphite-surface dark:text-white";
 export const labelClass = "aks-label";
 export const primaryButtonClass = "aks-btn-primary";
 export const secondaryButtonClass = "aks-btn-secondary";
@@ -127,7 +127,7 @@ const TONE_CLASSES: Record<Tone, string> = {
 export function StatusBadge({ label, tone }: { label: string; tone: Tone }) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wide ring-1 ${TONE_CLASSES[tone]}`}
+      className={`inline-flex items-center gap-1.5 rounded px-2 py-1 text-[11px] font-extrabold uppercase tracking-wide ring-1 ${TONE_CLASSES[tone]}`}
     >
       {label}
     </span>
@@ -258,9 +258,8 @@ export function marketplaceErrorMessage(t: Dict, err: unknown): string {
 export function LoginPrompt({ next }: { next: string }) {
   const { t } = useI18n();
   return (
-    <div className="aks-card mx-auto my-12 max-w-md p-6 py-12 text-center">
-      <p aria-hidden="true" className="font-display text-4xl text-navy/20 dark:text-white/20">❦</p>
-      <p className="aks-section-title mt-3">{t.mpLoginRequired}</p>
+    <div className="mx-auto my-16 max-w-md border-y-2 border-ice-deep/70 py-10 text-center dark:border-ice-bright/60">
+      <p className="aks-section-title">{t.mpLoginRequired}</p>
       <Link
         href={`/login?next=${encodeURIComponent(next)}`}
         className={`mt-5 inline-block ${primaryButtonClass}`}
@@ -283,7 +282,7 @@ export function LoginPrompt({ next }: { next: string }) {
 export function ErrorBox({ message, onRetry }: { message: string; onRetry?: () => void }) {
   const { t } = useI18n();
   return (
-    <div role="alert" className="mt-6 rounded-2xl border border-danger/25 dark:border-danger-bright/30 bg-danger-soft dark:bg-danger/10 p-4 sm:p-6 font-semibold text-danger dark:text-danger-bright shadow-card">
+    <div role="alert" className="mt-6 rounded-lg border border-danger/25 dark:border-danger-bright/30 bg-danger-soft dark:bg-danger/10 p-4 sm:p-6 font-semibold text-danger dark:text-danger-bright shadow-card">
       <p>{message}</p>
       {onRetry && (
         <button
@@ -302,7 +301,7 @@ export function SuccessBox({ message }: { message: string }) {
   return (
     <p
       role="status"
-      className="mt-6 rounded-2xl border border-emerald-200 dark:border-emerald-400/30 bg-emerald-50 dark:bg-emerald-500/10 p-4 sm:p-6 font-semibold text-emerald-800 dark:text-emerald-200 shadow-card"
+      className="mt-6 rounded-lg border border-emerald-200 dark:border-emerald-400/30 bg-emerald-50 dark:bg-emerald-500/10 p-4 sm:p-6 font-semibold text-emerald-800 dark:text-emerald-200 shadow-card"
     >
       {message}
     </p>

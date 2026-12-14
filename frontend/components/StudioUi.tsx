@@ -17,7 +17,6 @@ import {
 } from "@/lib/studio";
 import { tagLabel, type TagFacet } from "@/lib/tags";
 import { CoverUpload } from "./CoverUpload";
-import { LogoLoader } from "@/components/LogoLoader";
 import { PublishDialog } from "./PublishDialog";
 import {
   ErrorBox,
@@ -174,12 +173,10 @@ export function StudioHeader({
   subtitle?: string;
   actions?: ReactNode;
 }) {
-  const { t } = useI18n();
   return (
     <div className="flex flex-wrap items-end justify-between gap-3 pt-6 sm:pt-8">
       <div className="min-w-0 flex-1 basis-64 max-w-2xl">
-        <p className="aks-kicker">{t.studioTitle}</p>
-        <h1 className="mt-1 break-words font-display text-2xl font-extrabold leading-tight tracking-tight text-navy dark:text-white sm:text-[28px]">
+        <h1 className="break-words font-display text-2xl font-extrabold leading-tight tracking-tight text-navy dark:text-white sm:text-[28px]">
           {title}
         </h1>
         {subtitle && (
@@ -205,7 +202,7 @@ export function StudioSection({
   children: ReactNode;
 }) {
   return (
-    <section className="aks-card mt-4 p-4 sm:p-5">
+    <section className="mt-10 border-t border-ice-deep/15 pt-5 dark:border-white/10">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1 basis-56">
           <h2 className="aks-section-title !text-[17px] sm:!text-lg">{title}</h2>
@@ -232,17 +229,14 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="rounded-2xl border border-dashed border-ice-deep/25 px-5 py-6 text-center dark:border-white/20">
-      <p aria-hidden="true" className="font-display text-3xl text-navy/20 dark:text-white/20">
-        ❦
-      </p>
-      <p className="mt-2 break-words font-display text-lg font-bold leading-snug text-navy dark:text-white">{title}</p>
+    <div className="border-y border-ice-deep/10 px-1 py-6 dark:border-white/10">
+      <p className="break-words font-display text-lg font-bold leading-snug text-navy dark:text-white">{title}</p>
       {hint && (
-        <p className="mx-auto mt-1 max-w-md text-sm leading-relaxed text-ink/65 dark:text-white/65">
+        <p className="mt-1 max-w-md text-sm leading-relaxed text-ink/65 dark:text-white/65">
           {hint}
         </p>
       )}
-      {action && <div className="mt-5 flex flex-wrap justify-center gap-2">{action}</div>}
+      {action && <div className="mt-5 flex flex-wrap gap-2">{action}</div>}
     </div>
   );
 }
@@ -251,12 +245,13 @@ export function LoadingCards({ count = 3 }: { count?: number }) {
   const { t } = useI18n();
   return (
     <div role="status" aria-label={t.mpLoading} className="mt-6">
-      <div className="flex justify-center py-4">
-        <LogoLoader className="h-28 w-28" />
-      </div>
-      <div aria-hidden="true" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <p className="text-sm font-bold text-ink/60 dark:text-white/60">{t.mpLoading}</p>
+      <div aria-hidden="true" className="mt-4 divide-y divide-ice-deep/10 border-y border-ice-deep/15 dark:divide-white/[0.07] dark:border-white/10">
         {Array.from({ length: count }, (_, i) => (
-          <div key={i} className="aks-skeleton h-40" />
+          <div key={i} className="py-3.5">
+            <div className="aks-skeleton h-4 w-2/5" />
+            <div className="aks-skeleton mt-2 h-3.5 w-3/5" />
+          </div>
         ))}
       </div>
     </div>

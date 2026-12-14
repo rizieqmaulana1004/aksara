@@ -253,7 +253,7 @@ func TestCoverCommissionFlow(t *testing.T) {
 	}
 
 	// Redeliver v2; writer accepts → cover applied, escrow released
-	// minus 10% fee: illustrator 225, platform 25.
+	// minus 30% fee: illustrator 175, platform 75.
 	res = do(t, "POST", deliverPath, illustratorToken,
 		map[string]any{"cover_url": "https://example.com/cover-v2.jpg"})
 	if res.status != 200 {
@@ -268,11 +268,11 @@ func TestCoverCommissionFlow(t *testing.T) {
 		done["novel"].(map[string]any)["cover_url"] != "https://example.com/cover-v2.jpg" {
 		t.Fatalf("accept delivery: %d %s", res.status, res.raw)
 	}
-	if got := balanceOf(t, illustrator["id"].(string)); got != 225 {
-		t.Fatalf("illustrator balance = %d, want 225 (250 - 10%% fee)", got)
+	if got := balanceOf(t, illustrator["id"].(string)); got != 175 {
+		t.Fatalf("illustrator balance = %d, want 175 (250 - 30%% fee)", got)
 	}
-	if got := balanceOf(t, platformID) - platformBefore; got != 25 {
-		t.Fatalf("platform fee = %d, want 25", got)
+	if got := balanceOf(t, platformID) - platformBefore; got != 75 {
+		t.Fatalf("platform fee = %d, want 75", got)
 	}
 	res = do(t, "GET", "/api/v1/novels/"+slug, "", nil)
 	if res.body["novel"].(map[string]any)["cover_url"] != "https://example.com/cover-v2.jpg" {
@@ -283,13 +283,13 @@ func TestCoverCommissionFlow(t *testing.T) {
 		authorToken, map[string]any{}); res.status != 409 {
 		t.Fatalf("double accept: %d, want 409", res.status)
 	}
-	if got := balanceOf(t, illustrator["id"].(string)); got != 225 {
-		t.Fatalf("illustrator balance after double accept = %d, want 225", got)
+	if got := balanceOf(t, illustrator["id"].(string)); got != 175 {
+		t.Fatalf("illustrator balance after double accept = %d, want 175", got)
 	}
 	// Earnings breakdown classifies the release as illustrator income.
 	res = do(t, "GET", "/api/v1/me/earnings/breakdown", illustratorToken, nil)
 	byRole := res.body["breakdown"].(map[string]any)["by_role"].(map[string]any)
-	if byRole["illustrator"] != float64(225) || byRole["translator"] != float64(0) {
+	if byRole["illustrator"] != float64(175) || byRole["translator"] != float64(0) {
 		t.Fatalf("by_role = %v, want illustrator 225", byRole)
 	}
 }

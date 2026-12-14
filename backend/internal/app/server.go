@@ -79,7 +79,13 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Use(s.rateLimit("auth", 30, time.Minute, ipKey))
 			r.Post("/auth/register", s.register)
 			r.Post("/auth/login", s.login)
+			// Email verification (000021 sybil gate): POST JSON or
+			// GET mail-link token; resend needs a session.
+			r.Post("/auth/verify-email", s.verifyEmail)
+			r.Get("/auth/verify-email", s.verifyEmail)
 		})
+		r.With(s.requireAuth, s.rateLimit("auth", 30, time.Minute, userKey)).
+			Post("/auth/resend-verification", s.resendVerification)
 		r.Group(func(r chi.Router) {
 			r.Use(s.rateLimit("auth-refresh", 300, time.Minute, ipKey))
 			r.Post("/auth/refresh", s.refresh)
@@ -87,6 +93,17 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		})
 
 		r.With(s.requireAuth).Get("/me", s.me)
+		// Profile settings (Pengaturan). Credential changes get a
+		// tight per-user limit (password guessing against the
+		// current-password check).
+		r.With(s.requireAuth, s.rateLimit("profile", 60, time.Minute, userKey)).
+			Patch("/me/profile", s.patchProfile)
+		r.Group(func(r chi.Router) {
+			r.Use(s.requireAuth)
+			r.Use(s.rateLimit("profile-credentials", 10, time.Minute, userKey))
+			r.Post("/me/change-password", s.changePassword)
+			r.Patch("/me/email", s.changeEmail)
+		})
 
 		// Public catalogue reads (metadata only, never chapter bodies).
 		// optionalAuth: anonymous is fine, a token attributes
@@ -285,6 +302,9 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Post("/cover-contracts/{id}/accept", s.acceptCoverDelivery)
 			r.Post("/cover-contracts/{id}/reject", s.rejectCoverDelivery)
 			r.Post("/cover-contracts/{id}/cancel", s.cancelCoverContract)
+			// Watermarked delivered-cover preview (party-only;
+			// final URL hidden from writer until acceptance).
+			r.Get("/cover-contracts/{id}/preview", s.coverPreview)
 		})
 		// Studio novel list + posting jobs/fanfic: no role gate
 		// (roles derive from activity); own-novel checks in handlers.
@@ -314,6 +334,9 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Get("/admin/coin-abuse-flags", s.listAbuseFlags)
 			r.Post("/admin/coin-abuse-flags/{id}/resolve", s.resolveAbuseFlag)
 			r.Post("/admin/coins/adjust", s.adjustCoins)
+			r.Post("/admin/contracts/{id}/dispute-holds/release", s.releaseDisputeHolds)
+			// Partner is staff-verified only: this is its grant path.
+			r.Patch("/admin/users/{id}/partner", s.patchUserPartner)
 		})
 
 		// Super admin only: user listing + role management. No API path
@@ -332,9 +355,15 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Use(s.rateLimit("coins", 120, time.Minute, userKey))
 			r.Post("/coins/check-in", coinMux.ServeHTTP)
 			r.Get("/me/coins", coinMux.ServeHTTP)
-			r.Post("/reading/heartbeat", coinMux.ServeHTTP)
-			r.Post("/reading/complete", coinMux.ServeHTTP)
-			r.Post("/chapters/{id}/unlock", coinMux.ServeHTTP)
+			// Unapproved fanfic earns nothing: guard unlock +
+			// read-reward paths (incl. the original-author
+			// preview exemption in internal/coins).
+			r.With(s.fanficEarningGuard).
+				Post("/reading/heartbeat", coinMux.ServeHTTP)
+			r.With(s.fanficEarningGuard).
+				Post("/reading/complete", coinMux.ServeHTTP)
+			r.With(s.fanficEarningGuard).
+				Post("/chapters/{id}/unlock", coinMux.ServeHTTP)
 		})
 	})
 	return r
@@ -361,34 +390,46 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 // clearer than a raw code ({"error": code, "message": "..."}).
 // Unknown codes fall back to a generic retry message.
 var errorMessagesID = map[string]string{
-	"not_found":              "Data tidak ditemukan.",
-	"novel_not_found":        "Novel tidak ditemukan.",
-	"chapter_not_found":      "Bab tidak ditemukan.",
-	"document_not_found":     "Halaman tidak ditemukan.",
-	"unauthorized":           "Sesi berakhir. Masuk lagi untuk melanjutkan.",
-	"invalid_refresh_token":  "Sesi berakhir. Masuk lagi untuk melanjutkan.",
-	"invalid_credentials":    "Email atau kata sandi salah.",
-	"forbidden":              "Kamu tidak punya akses untuk ini.",
-	"invalid_body":           "Ada isian yang belum valid. Periksa lagi ya.",
-	"invalid_query":          "Permintaan tidak valid.",
-	"invalid_format":         "Format belum didukung. Pakai txt atau md ya.",
-	"title_required":         "Judul bab wajib diisi sebelum diterbitkan.",
-	"body_required":          "Isi bab masih kosong. Tulis dulu sebelum diterbitkan.",
-	"invalid_unlock_price":   "Harga buka kunci harus 1–1000 koin.",
-	"chapter_exists":         "Nomor bab itu sudah dipakai. Pakai nomor lain ya.",
-	"slug_taken":             "Alamat novel itu sudah dipakai. Ganti judul/alamatnya ya.",
-	"email_taken":            "Email itu sudah terdaftar. Coba masuk saja.",
-	"rate_limited":           "Terlalu banyak permintaan. Tunggu sebentar lalu coba lagi.",
-	"conflict":               "Bab berubah di tempat lain. Muat ulang untuk melihat versi terbaru.",
-	"chapter_has_unlocks":    "Bab ini sudah dibeli pembaca, jadi tidak bisa dihapus.",
-	"fanfic_not_eligible":    "Lisensi fanfic baru bisa dibuka setelah 20 bab terbit.",
-	"fanfic_of_fanfic":       "Fanfic dari fanfic tidak bisa dilisensikan.",
-	"fanfic_license_pending": "Fanfic ini belum punya izin terbit dari penulis aslinya.",
-	"invalid_license_share":  "Bagian penulis asli harus 0–80%.",
-	"chapter_locked":         "Bab ini terkunci.",
-	"insufficient_balance":   "Koin kamu belum cukup.",
-	"internal":               "Server lagi bermasalah. Coba lagi sebentar lagi.",
-	"method_not_allowed":     "Permintaan tidak didukung.",
+	"not_found":                   "Data tidak ditemukan.",
+	"novel_not_found":             "Novel tidak ditemukan.",
+	"chapter_not_found":           "Bab tidak ditemukan.",
+	"document_not_found":          "Halaman tidak ditemukan.",
+	"unauthorized":                "Sesi berakhir. Masuk lagi untuk melanjutkan.",
+	"invalid_refresh_token":       "Sesi berakhir. Masuk lagi untuk melanjutkan.",
+	"invalid_credentials":         "Email atau kata sandi salah.",
+	"forbidden":                   "Kamu tidak punya akses untuk ini.",
+	"invalid_body":                "Ada isian yang belum valid. Periksa lagi ya.",
+	"invalid_query":               "Permintaan tidak valid.",
+	"invalid_format":              "Format belum didukung. Pakai txt atau md ya.",
+	"title_required":              "Judul bab wajib diisi sebelum diterbitkan.",
+	"body_required":               "Isi bab masih kosong. Tulis dulu sebelum diterbitkan.",
+	"invalid_unlock_price":        "Harga buka kunci harus 1–1000 koin.",
+	"chapter_exists":              "Nomor bab itu sudah dipakai. Pakai nomor lain ya.",
+	"slug_taken":                  "Alamat novel itu sudah dipakai. Ganti judul/alamatnya ya.",
+	"email_taken":                 "Email itu sudah terdaftar. Coba masuk saja.",
+	"rate_limited":                "Terlalu banyak permintaan. Tunggu sebentar lalu coba lagi.",
+	"conflict":                    "Bab berubah di tempat lain. Muat ulang untuk melihat versi terbaru.",
+	"chapter_has_unlocks":         "Bab ini sudah dibeli pembaca, jadi tidak bisa diubah/ditarik.",
+	"chapter_quarantined":         "Bab terjemahan ini belum diterima, jadi belum bisa diterbitkan.",
+	"invalid_schedule":            "Jadwal terbit tidak valid. Maksimal 5 tahun dari sekarang ya.",
+	"cover_not_delivered":         "Cover belum dikirim ilustrator.",
+	"cover_preview_unavailable":   "Pratinjau cover belum tersedia. Minta ilustrator mengirim lewat unggahan ya.",
+	"password_unchanged":          "Kata sandi baru sama dengan yang lama.",
+	"fanfic_not_eligible":         "Lisensi fanfic baru bisa dibuka setelah 20 bab terbit.",
+	"fanfic_of_fanfic":            "Fanfic dari fanfic tidak bisa dilisensikan.",
+	"fanfic_license_pending":      "Fanfic ini belum punya izin terbit dari penulis aslinya.",
+	"invalid_license_share":       "Bagian penulis asli harus 0–70%.",
+	"chapter_locked":              "Bab ini terkunci.",
+	"insufficient_balance":        "Koin kamu belum cukup.",
+	"price_changed":               "Harga bab ini baru saja berubah. Periksa harga terbarunya ya.",
+	"email_verification_required": "Verifikasi email dulu untuk membuka bab berbayar, atau tunggu akunmu berumur 24 jam.",
+	"invalid_verification_token":  "Tautan verifikasi tidak valid atau sudah kedaluwarsa. Minta tautan baru ya.",
+	"cannot_adjust_own_coins":     "Admin tidak bisa mengubah saldo koinnya sendiri.",
+	"contract_not_found":          "Kontrak tidak ditemukan.",
+	"contract_still_disputed":     "Kontrak masih dalam sengketa, dana tahanannya belum bisa dilepas.",
+	"outcome_mismatch":            "Hasil pelepasan dana tidak cocok dengan status kontrak.",
+	"internal":                    "Server lagi bermasalah. Coba lagi sebentar lagi.",
+	"method_not_allowed":          "Permintaan tidak didukung.",
 }
 
 // writeError sends the contract error shape:

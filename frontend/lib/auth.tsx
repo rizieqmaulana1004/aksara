@@ -63,6 +63,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [checkedInToday, setCheckedInToday] = useState(false);
   const balanceInFlight = useRef<Promise<void> | null>(null);
   const balanceQueued = useRef(false);
+  // Identity of the account React state currently belongs to. Every
+  // async completion (fetchMe, balance, check-in) captures the user
+  // id it started for and applies its result only if that account
+  // is still current — an account switch mid-flight must never show
+  // or persist the previous user's data.
+  const currentUserIdRef = useRef<string | null>(null);
+  const setCurrentUser = useCallback((next: User | null) => {
+    const prevId = currentUserIdRef.current;
+    currentUserIdRef.current = next?.id ?? null;
+    if (prevId !== (next?.id ?? null)) {
+      // Balance/check-in belong to the old account until re-fetched.
+      setBalanceState(null);
+      setCheckedInToday(false);
+      balanceQueued.current = false;
+    }
+    setUser(next);
+  }, []);
 
   // Single source of truth for the header balance. A refresh asked for
   // while one is in flight is QUEUED, not dropped — dropping it left
@@ -74,10 +91,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       balanceQueued.current = true;
       return balanceInFlight.current;
     }
+    const forUserId = getStoredUser()?.id ?? currentUserIdRef.current;
     const run = (async () => {
       try {
         const coins = await getCoins();
-        setBalanceState(coins.balance);
+        if (forUserId && currentUserIdRef.current === forUserId) {
+          setBalanceState(coins.balance);
+        }
       } catch {
         // Best-effort: keep previous value on failure.
       } finally {
@@ -113,11 +133,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // A refresh token alone is still a session (authFetch rotates
     // it on first use) — don't flash a login prompt for it.
     if (stored && (getAccessToken() || getRefreshToken())) {
-      setUser(stored);
+      setCurrentUser(stored);
       void refreshBalance();
       // Refresh activity-derived roles (writer/translator/...).
+      const forUserId = stored.id;
       fetchMe()
         .then((fresh) => {
+          // Logout/account switch while /me was in flight: applying
+          // this would resurrect the previous account over the new
+          // session (state AND stored user).
+          if (currentUserIdRef.current !== forUserId) return;
+          if (getStoredUser()?.id !== forUserId) return;
+          if (fresh.id !== forUserId) return;
           // Keep object identity when nothing changed: a fresh object
           // re-ran every user-keyed effect (session flicker/reloads).
           setUser((prev) =>
@@ -129,15 +156,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           // Session truly gone: authFetch already cleared storage
           // and fired AUTH_CHANGED; mirror it here too so header
           // and page can never disagree (P0-7). Transient errors
-          // keep the stored user.
-          if (err instanceof ApiError && err.status === 401) {
-            setUser(null);
-            setBalanceState(null);
+          // keep the stored user. A 401 for the PREVIOUS account
+          // must not log out the account that replaced it.
+          if (
+            err instanceof ApiError &&
+            err.status === 401 &&
+            err.code !== "session_changed" &&
+            currentUserIdRef.current === forUserId
+          ) {
+            setCurrentUser(null);
           }
         });
     }
     setLoading(false);
-  }, [refreshBalance]);
+  }, [refreshBalance, setCurrentUser]);
 
   // Keep React state in lockstep with stored tokens: login/refresh/
   // logout/session-expired in this tab (AUTH_CHANGED_EVENT) and in
@@ -146,14 +178,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const sync = () => {
       const stored = getStoredUser();
       if (stored && (getAccessToken() || getRefreshToken())) {
-        setUser((prev) =>
-          prev && JSON.stringify(prev) === JSON.stringify(stored)
-            ? prev
-            : stored,
-        );
+        if (currentUserIdRef.current !== stored.id) {
+          setCurrentUser(stored);
+          void refreshBalance();
+        } else {
+          setUser((prev) =>
+            prev && JSON.stringify(prev) === JSON.stringify(stored)
+              ? prev
+              : stored,
+          );
+        }
       } else {
-        setUser(null);
-        setBalanceState(null);
+        setCurrentUser(null);
       }
     };
     window.addEventListener(AUTH_CHANGED_EVENT, sync);
@@ -162,16 +198,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       window.removeEventListener(AUTH_CHANGED_EVENT, sync);
       window.removeEventListener("storage", sync);
     };
-  }, []);
+  }, [refreshBalance, setCurrentUser]);
 
   const login = useCallback(
     async (email: string, password: string) => {
       const auth = await apiLogin(email, password);
-      setUser(auth.user);
+      // A newer login/logout may have superseded this one in flight.
+      if (getStoredUser()?.id !== auth.user.id) return auth.user;
+      setCurrentUser(auth.user);
       void refreshBalance();
       return auth.user;
     },
-    [refreshBalance],
+    [refreshBalance, setCurrentUser],
   );
 
   const register = useCallback(
@@ -183,43 +221,62 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       role: Role;
     }) => {
       const auth = await apiRegister(input);
-      setUser(auth.user);
+      if (getStoredUser()?.id !== auth.user.id) return auth.user;
+      setCurrentUser(auth.user);
       void refreshBalance();
       return auth.user;
     },
-    [refreshBalance],
+    [refreshBalance, setCurrentUser],
   );
 
   const logout = useCallback(async () => {
+    const forUserId = currentUserIdRef.current;
     await apiLogout().catch(() => undefined);
-    setUser(null);
-    setBalanceState(null);
-  }, []);
+    // Only clear React state if nobody logged in as someone else
+    // while the logout request was in flight.
+    if (currentUserIdRef.current === forUserId && !getStoredUser()) {
+      setCurrentUser(null);
+    }
+  }, [setCurrentUser]);
 
   const checkIn = useCallback(async () => {
+    const forUserId = currentUserIdRef.current ?? getStoredUser()?.id ?? null;
     const result = await apiCheckIn();
-    setBalanceState(result.balance);
-    // granted 0 = already checked in today; either way it is done.
-    setCheckedInToday(true);
-    const stored = getStoredUser();
-    if (stored) {
+    if (forUserId) {
+      // Persist against the account that actually checked in, even
+      // if the UI has since switched to another account.
       try {
-        window.localStorage.setItem(checkInKey(stored.id), todayKey());
+        window.localStorage.setItem(checkInKey(forUserId), todayKey());
       } catch {
         // Private mode etc.: in-memory state still disables the button.
       }
     }
-    // Reconcile with the server ledger (single source).
-    void refreshBalance();
+    if (currentUserIdRef.current === forUserId) {
+      setBalanceState(result.balance);
+      // granted 0 = already checked in today; either way it is done.
+      setCheckedInToday(true);
+      // Reconcile with the server ledger (single source).
+      void refreshBalance();
+    }
     return result;
   }, [refreshBalance]);
 
   const setBalance = useCallback((next: number) => setBalanceState(next), []);
 
-  const updateUser = useCallback((next: User) => {
-    updateStoredUser(next);
-    setUser(next);
-  }, []);
+  const updateUser = useCallback(
+    (next: User) => {
+      // Never let a stale caller overwrite a different account.
+      if (
+        currentUserIdRef.current !== null &&
+        currentUserIdRef.current !== next.id
+      ) {
+        return;
+      }
+      updateStoredUser(next);
+      setCurrentUser(next);
+    },
+    [setCurrentUser],
+  );
 
   return (
     <AuthContext.Provider

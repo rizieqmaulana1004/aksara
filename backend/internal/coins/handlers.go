@@ -223,7 +223,8 @@ func (h Handler) meCoins(w http.ResponseWriter, r *http.Request, userID string) 
 	dayKey := "checkin:" + userID + ":" + h.now().In(loc).Format("2006-01-02")
 	err := h.DB.QueryRowContext(ctx,
 		`SELECT COALESCE((SELECT SUM(amount) FROM coin_ledger WHERE user_id = $1), 0),
-		        EXISTS (SELECT 1 FROM coin_ledger WHERE idempotency_key = $2),
+		        EXISTS (SELECT 1 FROM coin_ledger
+		                 WHERE user_id = $1 AND idempotency_key = $2),
 		        COALESCE((SELECT SUM(amount) FROM coin_ledger
 		                   WHERE user_id = $1 AND kind = 'read_reward'
 		                     AND created_at >= $3), 0)`,
@@ -273,14 +274,44 @@ func (h Handler) meCoins(w http.ResponseWriter, r *http.Request, userID string) 
 // POST /api/v1/chapters/{id}/unlock — checks the chapter is published,
 // then spends + records the chapter_unlocks entitlement atomically.
 // Free chapter / author / admin / already entitled: no charge.
+//
+// The body may carry expected_price: the price the reader saw and
+// confirmed. It is never the amount charged (that is always the
+// chapter's server-side price) — it only guards against the price
+// having changed between rendering the paywall and tapping unlock,
+// which answers 409 price_changed with the current cost and charges
+// nothing. A fresh (< 24h) email-unverified account gets
+// 403 email_verification_required for paid chapters (sybil gate);
+// check-in/read rewards still accrue in the meantime.
 func (h Handler) unlock(w http.ResponseWriter, r *http.Request, userID string) {
-	var body struct{}
+	var body struct {
+		ExpectedPrice *int64 `json:"expected_price"`
+	}
 	if !decodeStrict(w, r, &body, true) {
 		return
 	}
-	res, err := UnlockChapterWithEntitlement(r.Context(), h.DB, userID, r.PathValue("id"))
+	if body.ExpectedPrice != nil && *body.ExpectedPrice < 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid_body"})
+		return
+	}
+	res, err := UnlockChapterWithEntitlementExpected(r.Context(), h.DB, userID,
+		r.PathValue("id"), body.ExpectedPrice)
 	if errors.Is(err, ErrChapterNotFound) {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "chapter_not_found"})
+		return
+	}
+	if errors.Is(err, ErrPriceChanged) {
+		writeJSON(w, http.StatusConflict, map[string]any{
+			"error": "price_changed", "cost": res.Cost,
+			"expected_price": *body.ExpectedPrice, "balance": res.Balance,
+		})
+		return
+	}
+	if errors.Is(err, ErrEmailVerificationRequired) {
+		writeJSON(w, http.StatusForbidden, map[string]any{
+			"error": "email_verification_required", "cost": res.Cost,
+			"balance": res.Balance,
+		})
 		return
 	}
 	if errors.Is(err, ErrInsufficientBalance) {
@@ -618,8 +649,8 @@ func (h Handler) complete(w http.ResponseWriter, r *http.Request, userID string)
 		var paid bool
 		_ = tx.QueryRowContext(ctx,
 			`SELECT EXISTS (SELECT 1 FROM coin_ledger
-			  WHERE idempotency_key = $1)`,
-			"read:"+userID+":"+chapterID).Scan(&paid)
+			  WHERE user_id = $1 AND idempotency_key = $2)`,
+			userID, "read:"+userID+":"+chapterID).Scan(&paid)
 		_ = tx.Rollback()
 		reason := "daily_cap_reached"
 		if paid {

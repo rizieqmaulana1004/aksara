@@ -1,4 +1,4 @@
-export const metadata = { title: "Illustrator Studio — Novelovia" };
+export const metadata = { title: "Studio Ilustrator — Novelovia" };
 
 import { StudioIllustratorClient } from "@/components/StudioIllustratorClient";
 

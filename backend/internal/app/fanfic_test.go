@@ -88,11 +88,20 @@ func TestFanficLicensingNegotiationAndSplit(t *testing.T) {
 		t.Fatalf("license state: %v", lic)
 	}
 
-	// Public detail advertises the open license + split.
+	// Public detail advertises that licensing is open, but the
+	// deal metadata (share/terms) is redacted for anonymous
+	// callers; a logged-in prospective fanfic writer sees it.
 	novel := novelOf(t, do(t, "GET", "/api/v1/novels/"+slug, "", nil))
 	if novel["fanfic_license_enabled"] != true ||
-		novel["fanfic_author_share_percent"] != float64(20) {
-		t.Fatalf("public license fields: %v", novel)
+		novel["fanfic_author_share_percent"] != nil ||
+		novel["fanfic_license_terms"] != "" {
+		t.Fatalf("anon license fields not redacted: %v", novel)
+	}
+	novel = novelOf(t, do(t, "GET", "/api/v1/novels/"+slug, fanToken, nil))
+	if novel["fanfic_license_enabled"] != true ||
+		novel["fanfic_author_share_percent"] != float64(20) ||
+		novel["fanfic_license_terms"] != "bebas, jangan ubah ending" {
+		t.Fatalf("authed license fields: %v", novel)
 	}
 	// Licensed browse filter finds it.
 	found := novelsOf(t, do(t, "GET", "/api/v1/novels?fanfic=licensed&q=Original", "", nil))
@@ -190,17 +199,18 @@ func TestFanficLicensingNegotiationAndSplit(t *testing.T) {
 		t.Fatalf("price 1001: %d %s", res.status, res.raw)
 	}
 
-	// Fanfic detail labels the original.
-	novel = novelOf(t, do(t, "GET", "/api/v1/novels/"+fanSlug, "", nil))
+	// Fanfic detail labels the original (deal metadata needs auth).
+	novel = novelOf(t, do(t, "GET", "/api/v1/novels/"+fanSlug, fanToken, nil))
 	fo, _ := novel["fanfic_of"].(map[string]any)
 	if fo == nil || fo["slug"] != slug || novel["fanfic_status"] != "accepted" ||
 		novel["fanfic_agreed_author_share_percent"] != float64(15) {
 		t.Fatalf("fanfic detail linkage: %v", novel)
 	}
 
-	// Reader unlocks for 100: platform 10, original author 15,
-	// fanfic writer remainder 75.
+	// Reader unlocks for 100: platform 30, original author 15,
+	// fanfic writer remainder 55.
 	fund(t, readerID, 500)
+	verifyEmail(t, readerID)
 	chapterID := chapterIDOf(t, fanSlug, 1)
 	origBefore, fanBefore := balanceOf(t, origID), balanceOf(t, fanID)
 	platBefore := balanceOf(t, platformID)
@@ -211,11 +221,11 @@ func TestFanficLicensingNegotiationAndSplit(t *testing.T) {
 	if got := balanceOf(t, origID) - origBefore; got != 15 {
 		t.Fatalf("original author share = %d, want 15", got)
 	}
-	if got := balanceOf(t, fanID) - fanBefore; got != 75 {
-		t.Fatalf("fanfic writer share = %d, want 75", got)
+	if got := balanceOf(t, fanID) - fanBefore; got != 55 {
+		t.Fatalf("fanfic writer share = %d, want 55", got)
 	}
-	if got := balanceOf(t, platformID) - platBefore; got != 10 {
-		t.Fatalf("platform fee = %d, want 10", got)
+	if got := balanceOf(t, platformID) - platBefore; got != 30 {
+		t.Fatalf("platform fee = %d, want 30", got)
 	}
 	// Replay does not pay twice.
 	res = do(t, "POST", "/api/v1/chapters/"+chapterID+"/unlock", readerToken, nil)
@@ -254,6 +264,10 @@ func TestFanficAcceptListedAndRejectReoffer(t *testing.T) {
 		t.Fatalf("accept listed: %d %s", res.status, res.raw)
 	}
 	novel := novelOf(t, do(t, "GET", "/api/v1/novels/"+fanSlug, "", nil))
+	if novel["fanfic_agreed_author_share_percent"] != nil {
+		t.Fatalf("anon agreed share not redacted: %v", novel)
+	}
+	novel = novelOf(t, do(t, "GET", "/api/v1/novels/"+fanSlug, fanToken, nil))
 	if novel["fanfic_agreed_author_share_percent"] != float64(25) {
 		t.Fatalf("agreed snapshot: %v", novel)
 	}
@@ -305,7 +319,7 @@ func TestFanficAcceptListedAndRejectReoffer(t *testing.T) {
 	if res.status != 200 {
 		t.Fatalf("disable license: %d %s", res.status, res.raw)
 	}
-	novel = novelOf(t, do(t, "GET", "/api/v1/novels/"+fanSlug, "", nil))
+	novel = novelOf(t, do(t, "GET", "/api/v1/novels/"+fanSlug, fanToken, nil))
 	if novel["fanfic_agreed_author_share_percent"] != float64(25) {
 		t.Fatalf("snapshot rewritten by license edit: %v", novel)
 	}

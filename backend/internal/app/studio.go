@@ -8,7 +8,8 @@ package app
 // Authz rules, enforced server-side on every handler:
 //   - Open roles (Maulana, 2026-12-13): any reader may become an author
 //     and any user may hold additive capabilities (translator / editor /
-//     voice_over / illustrator / partner). Staff roles (admin / super_admin) are never
+//     voice_over / illustrator; partner is staff-verified only, never
+//     self-assignable). Staff roles (admin / super_admin) are never
 //     self-assignable and are never demoted by become-author.
 //   - Draft chapters are visible only to the novel's owner, staff, or
 //     the editor holding an ACTIVE editor contract on the novel — the
@@ -48,7 +49,9 @@ type capability struct {
 }
 
 // myCapabilities lists the caller's additive roles (translator, editor,
-// voice_over, partner). POST /me/capabilities (setCapability) writes them.
+// voice_over, illustrator, partner). POST /me/capabilities
+// (setCapability) writes the self-assignable ones; partner is
+// staff-granted only and refused there.
 func (s *server) myCapabilities(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	caps, err := s.derivedCapabilities(r.Context(), u.ID)

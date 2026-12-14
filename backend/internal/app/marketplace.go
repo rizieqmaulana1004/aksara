@@ -10,9 +10,12 @@ package app
 //   - Escrow hold/release/refund, retainer and split credits are ledger
 //     rows (internal/coins) written in the SAME database transaction as
 //     the contract state change — never one without the other.
-//   - Platform fee: coins.DefaultPlatformFeePercent (10%, assumption —
-//     Maulana has not decided) on escrow releases, retainers and unlock
-//     splits, credited to the platform system user.
+//   - Platform fee: 30% (Maulana, 2026-12-14; was 10%) on escrow
+//     releases and retainers, credited to the platform system user.
+//     The fee is SNAPSHOTTED per contract at accept time
+//     (contracts.terms.platform_fee_percent; cover contracts have a
+//     column, 000022) so existing contracts keep the fee they were
+//     agreed under. Unlock splits live in internal/coins.
 //   - Only contract parties (or admin) can see contract details/earnings.
 
 import (
@@ -58,6 +61,25 @@ func isUniqueViolation(err error) bool {
 	return errors.As(err, &pgErr) && pgErr.Code == "23505"
 }
 
+// platformFeePercent is the CURRENT platform fee for NEW contracts
+// (Maulana, 2026-12-14: 30%, superseding the old 10% assumption).
+// Releases/retainers on existing contracts use the snapshot taken
+// at accept time (contracts.platform_fee_percent, 000021), never
+// this constant, so a
+// fee change never rewrites a running deal. Worker + fee = 100%.
+const platformFeePercent = 30
+
+// legacyPlatformFeePercent is the fee contracts created before the
+// snapshot existed were agreed under.
+const legacyPlatformFeePercent = 10
+
+// splitFee divides amount into worker share and platform fee at the
+// given percent; the two always sum to amount.
+func splitFee(amount int64, feePercent int) (workerAmt, feeAmt int64) {
+	workerAmt = amount * int64(100-feePercent) / 100
+	return workerAmt, amount - workerAmt
+}
+
 // --- Capabilities & profile ----------------------------------------------
 
 type capabilityBody struct {
@@ -74,11 +96,18 @@ func (s *server) setCapability(w http.ResponseWriter, r *http.Request) {
 	body.Capability = strings.ToLower(strings.TrimSpace(body.Capability))
 	body.Bio = strings.TrimSpace(body.Bio)
 	// 9-role model: reader/author/admin/super_admin are users.role;
-	// translator/editor/voice_over/illustrator/partner are additive
-	// capabilities. partner is defined but inactive until Fase 4.
+	// translator/editor/voice_over/illustrator are additive
+	// capabilities anyone may take. partner (publisher/animator/
+	// short-drama) is staff-verified and NEVER self-assignable:
+	// it can only be granted by staff, so this endpoint refuses it
+	// for everyone, staff included (granting is an admin action on
+	// another user, not a self-service toggle).
+	if body.Capability == "partner" {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
 	if (body.Capability != "translator" && body.Capability != "editor" &&
-		body.Capability != "voice_over" && body.Capability != "illustrator" &&
-		body.Capability != "partner") ||
+		body.Capability != "voice_over" && body.Capability != "illustrator") ||
 		utf8.RuneCountInString(body.Bio) > 1000 {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
@@ -658,7 +687,8 @@ SELECT c.id::text, c.job_id::text, c.type, c.scheme,
        c.source_language, c.target_language, c.price_per_1000_words,
        c.revenue_share_percent, c.retainer_coins_per_month, c.chapters_count,
        c.escrow_total, c.escrow_released, c.escrow_refunded,
-       c.status, c.created_at, c.ended_at
+       c.status, c.created_at, c.ended_at,
+       c.platform_fee_percent
   FROM contracts c
   JOIN users w ON w.id = c.writer_id
   JOIN users k ON k.id = c.worker_id
@@ -668,6 +698,7 @@ SELECT c.id::text, c.job_id::text, c.type, c.scheme,
 func scanContract(row pgx.Row) (contract, error) {
 	var c contract
 	var tnID, tnSlug, tnTitle, tnLang *string
+	var feePercent *int
 	err := row.Scan(&c.ID, &c.JobID, &c.Type, &c.Scheme,
 		&c.Writer.ID, &c.Writer.DisplayName, &c.Worker.ID, &c.Worker.DisplayName,
 		&c.Novel.ID, &c.Novel.Slug, &c.Novel.Title, &c.Novel.Language,
@@ -675,7 +706,7 @@ func scanContract(row pgx.Row) (contract, error) {
 		&c.SourceLanguage, &c.TargetLanguage, &c.PricePer1000Words,
 		&c.RevenueSharePercent, &c.RetainerCoinsPerMonth, &c.ChaptersCount,
 		&c.Escrow.Total, &c.Escrow.Released, &c.Escrow.Refunded,
-		&c.Status, &c.CreatedAt, &c.EndedAt)
+		&c.Status, &c.CreatedAt, &c.EndedAt, &feePercent)
 	if err != nil {
 		return c, err
 	}
@@ -683,7 +714,10 @@ func scanContract(row pgx.Row) (contract, error) {
 		c.TranslatedNovel = &novelRef{ID: *tnID, Slug: *tnSlug, Title: *tnTitle, Language: *tnLang}
 	}
 	c.Escrow.Held = c.Escrow.Total - c.Escrow.Released - c.Escrow.Refunded
-	c.PlatformFeePercent = coins.DefaultPlatformFeePercent
+	c.PlatformFeePercent = legacyPlatformFeePercent
+	if feePercent != nil && *feePercent >= 0 && *feePercent <= 100 {
+		c.PlatformFeePercent = *feePercent
+	}
 	c.Milestones = []milestone{}
 	return c, nil
 }
@@ -901,7 +935,7 @@ func (s *server) acceptBid(w http.ResponseWriter, r *http.Request) {
 		"job_id": j.ID, "bid_id": b.ID, "type": j.Type, "scheme": j.Scheme,
 		"price_per_1000_words": price, "revenue_share_percent": percent,
 		"retainer_coins_per_month": retainer, "chapters_count": j.ChaptersCount,
-		"escrow_total": escrowTotal, "platform_fee_percent": coins.DefaultPlatformFeePercent,
+		"escrow_total": escrowTotal, "platform_fee_percent": platformFeePercent,
 		"chapter_amounts": chapterAmounts,
 	})
 
@@ -949,7 +983,7 @@ func (s *server) acceptBid(w http.ResponseWriter, r *http.Request) {
 	// split the edited novel; translator contracts split the translated
 	// novel (checked again below once its id is known, via the same sum
 	// of editor percents registered against that novel).
-	if percent != nil && *percent+coins.DefaultPlatformFeePercent > 100 {
+	if percent != nil && *percent+platformFeePercent > 100 {
 		writeError(w, http.StatusBadRequest, "split_exceeds_100")
 		return
 	}
@@ -962,9 +996,39 @@ func (s *server) acceptBid(w http.ResponseWriter, r *http.Request) {
 			`SELECT id::text FROM novels
 			  WHERE original_novel_id = $1 AND language = $2`,
 			j.Novel.ID, *j.TargetLanguage).Scan(&existingID)
+		// The translation inherits the source's fanfic linkage: a
+		// translated accepted fanfic keeps paying the original
+		// author their agreed share, and a translated UNaccepted
+		// fanfic stays publish-blocked like its source. Status/share
+		// changes on the source sync to translations in
+		// respondFanficOffer.
+		var srcFanficOf sql.NullString
+		var srcFanficStatus string
+		var srcFanficShare sql.NullInt64
+		if err := tx.QueryRowContext(ctx,
+			`SELECT fanfic_of_novel_id::text, fanfic_status,
+			        fanfic_author_share_percent
+			   FROM novels WHERE id = $1`, j.Novel.ID).
+			Scan(&srcFanficOf, &srcFanficStatus, &srcFanficShare); err != nil {
+			s.serverError(w, err)
+			return
+		}
 		switch {
 		case err == nil:
 			translatedNovelID = existingID
+			if srcFanficOf.Valid {
+				if _, err := tx.ExecContext(ctx,
+					`UPDATE novels
+					    SET fanfic_of_novel_id = $2,
+					        fanfic_status = $3,
+					        fanfic_author_share_percent = $4
+					  WHERE id = $1 AND fanfic_of_novel_id IS NULL`,
+					existingID, srcFanficOf.String, srcFanficStatus,
+					srcFanficShare); err != nil {
+					s.serverError(w, err)
+					return
+				}
+			}
 		case errors.Is(err, sql.ErrNoRows):
 			slug := j.Novel.Slug + "-" + *j.TargetLanguage
 			var genre, synopsis, country string
@@ -980,13 +1044,43 @@ func (s *server) acceptBid(w http.ResponseWriter, r *http.Request) {
 				if attempt > 0 {
 					candidate = fmt.Sprintf("%s-%d", slug, attempt+1)
 				}
+				// A slug collision aborts the whole transaction in
+				// Postgres unless the attempt runs under a
+				// savepoint: without it every retry died with
+				// 25P02 and the accept 500'd after 21 attempts.
+				if _, err := tx.ExecContext(ctx,
+					`SAVEPOINT translated_slug`); err != nil {
+					s.serverError(w, err)
+					return
+				}
 				var id string
 				err = tx.QueryRowContext(ctx,
 					`INSERT INTO novels (slug, title, author_id, genre, language, country,
-					   synopsis, cover_url, status, original_novel_id)
-					 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'ongoing',$9) RETURNING id::text`,
+					   synopsis, cover_url, status, original_novel_id,
+					   fanfic_of_novel_id, fanfic_status,
+					   fanfic_author_share_percent)
+					 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'ongoing',$9,$10,$11,$12)
+					 RETURNING id::text`,
 					candidate, j.Novel.Title, j.Writer.ID, genre,
-					*j.TargetLanguage, country, synopsis, coverURL, j.Novel.ID).Scan(&id)
+					*j.TargetLanguage, country, synopsis, coverURL, j.Novel.ID,
+					srcFanficOf, srcFanficStatus, srcFanficShare).Scan(&id)
+				if err != nil {
+					if _, rbErr := tx.ExecContext(ctx,
+						`ROLLBACK TO SAVEPOINT translated_slug`); rbErr != nil {
+						s.serverError(w, rbErr)
+						return
+					}
+					if !isUniqueViolation(err) || attempt > 20 {
+						s.serverError(w, err)
+						return
+					}
+					continue
+				}
+				if _, err := tx.ExecContext(ctx,
+					`RELEASE SAVEPOINT translated_slug`); err != nil {
+					s.serverError(w, err)
+					return
+				}
 				if err == nil {
 					translatedNovelID = id
 					// Classification carries over to the translation.
@@ -999,10 +1093,6 @@ func (s *server) acceptBid(w http.ResponseWriter, r *http.Request) {
 						return
 					}
 					break
-				}
-				if attempt > 20 {
-					s.serverError(w, err)
-					return
 				}
 			}
 		default:
@@ -1042,7 +1132,7 @@ func (s *server) acceptBid(w http.ResponseWriter, r *http.Request) {
 				s.serverError(w, err)
 				return
 			}
-			if *percent+editorPercent+fanficShare+coins.DefaultPlatformFeePercent > 100 {
+			if *percent+editorPercent+fanficShare+platformFeePercent > 100 {
 				writeError(w, http.StatusBadRequest, "split_exceeds_100")
 				return
 			}
@@ -1066,7 +1156,7 @@ func (s *server) acceptBid(w http.ResponseWriter, r *http.Request) {
 			s.serverError(w, err)
 			return
 		}
-		if *percent+translatorPercent+fanficShare+coins.DefaultPlatformFeePercent > 100 {
+		if *percent+translatorPercent+fanficShare+platformFeePercent > 100 {
 			writeError(w, http.StatusBadRequest, "split_exceeds_100")
 			return
 		}
@@ -1091,12 +1181,14 @@ func (s *server) acceptBid(w http.ResponseWriter, r *http.Request) {
 		`INSERT INTO contracts (job_id, type, scheme, writer_id, worker_id,
 		   novel_id, translated_novel_id, source_language, target_language,
 		   price_per_1000_words, revenue_share_percent,
-		   retainer_coins_per_month, chapters_count, escrow_total, terms)
-		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb)
+		   retainer_coins_per_month, chapters_count, escrow_total, terms,
+		   platform_fee_percent)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb,$16)
 		 RETURNING id::text`,
 		j.ID, j.Type, j.Scheme, j.Writer.ID, b.Bidder.ID, j.Novel.ID,
 		translatedNovelID, j.SourceLanguage, j.TargetLanguage, price, percent,
-		retainer, j.ChaptersCount, escrowTotal, string(terms)).Scan(&contractID)
+		retainer, j.ChaptersCount, escrowTotal, string(terms),
+		platformFeePercent).Scan(&contractID)
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -1285,39 +1377,47 @@ func (s *server) deliverChapter(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Never overwrite a live translated chapter: if this number is
-	// already published (accepted under an earlier contract, or
-	// published by the author) and this contract has no
-	// delivered/rejected milestone for it, delivery is a conflict —
-	// the upsert below would otherwise replace published text
-	// before the writer accepts anything.
-	if existingStatus == "" {
-		var liveExists bool
-		if err := tx.QueryRow(ctx,
-			`SELECT EXISTS (SELECT 1 FROM chapters
-			                 WHERE novel_id = $1 AND number = $2 AND is_published)`,
-			c.TranslatedNovel.ID, body.ChapterNumber).Scan(&liveExists); err != nil {
+	// Never overwrite a live translated chapter. This applies to
+	// REDELIVERY too: a delivered/rejected milestone whose chapter
+	// the author has since published (or scheduled) is live text —
+	// the upsert below would otherwise silently replace what
+	// readers see before the writer accepts anything. Lock the
+	// chapter row so a concurrent publish cannot slip between the
+	// check and the upsert.
+	{
+		var livePublished bool
+		err := tx.QueryRow(ctx,
+			`SELECT is_published FROM chapters
+			  WHERE novel_id = $1 AND number = $2 FOR UPDATE`,
+			c.TranslatedNovel.ID, body.ChapterNumber).Scan(&livePublished)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			s.serverError(w, err)
 			return
 		}
-		if liveExists {
+		if err == nil && livePublished {
 			writeError(w, http.StatusConflict, "invalid_state")
 			return
 		}
 	}
 
-	// Upsert the translated chapter as a draft; publishing happens on
-	// writer acceptance.
+	// Upsert the translated chapter as a QUARANTINED draft:
+	// publishing happens only on writer acceptance (acceptMilestone
+	// clears the flag). Until then the writer cannot publish the
+	// delivered text manually and take the translation unpaid, and
+	// a reject/cancel leaves it quarantined (000022).
 	var chapterID string
 	err = tx.QueryRow(ctx,
 		`INSERT INTO chapters (novel_id, number, title, body, is_locked,
-		   unlock_cost_coins, is_published, word_count, chapter_label, sort_order)
+		   unlock_cost_coins, is_published, word_count, chapter_label, sort_order,
+		   is_quarantined)
 		 VALUES ($1,$2,$3,$4,false,10,false,$5,$6,
-		         (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM chapters WHERE novel_id = $1))
+		         (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM chapters WHERE novel_id = $1),
+		         true)
 		 ON CONFLICT (novel_id, number) DO UPDATE
 		   SET title = EXCLUDED.title, body = EXCLUDED.body,
 		       word_count = EXCLUDED.word_count,
-		       chapter_label = EXCLUDED.chapter_label, updated_at = now()
+		       chapter_label = EXCLUDED.chapter_label,
+		       is_quarantined = true, updated_at = now()
 		 RETURNING id::text`,
 		c.TranslatedNovel.ID, body.ChapterNumber, body.Title, body.Body, words,
 		origLabel).
@@ -1389,16 +1489,27 @@ func (s *server) acceptMilestone(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "invalid_state")
 		return
 	}
+	// Fee snapshot from accept time (existing contracts keep their
+	// agreed fee even after the platform fee changes).
+	var feePercent int
+	if err := tx.QueryRowContext(ctx,
+		`SELECT platform_fee_percent FROM contracts WHERE id = $1`, c.ID).
+		Scan(&feePercent); err != nil {
+		s.serverError(w, err)
+		return
+	}
 	// Publishing the translation must respect the fanfic gate when
-	// the translated novel is itself an unlicensed fanfic.
+	// the translated novel is itself a fanfic: rechecked atomically
+	// inside this tx (license accepted + original still at 20
+	// published chapters), not on a stale unlocked read.
 	if c.TranslatedNovel != nil {
-		blocked, err := s.fanficPublishBlocked(ctx, c.TranslatedNovel.ID)
+		gate, err := fanficPublishGateSQLTx(ctx, tx, c.TranslatedNovel.ID)
 		if err != nil {
 			s.serverError(w, err)
 			return
 		}
-		if blocked {
-			writeError(w, http.StatusForbidden, "fanfic_license_pending")
+		if gate != fanficGateOK {
+			writeFanficGateError(w, gate)
 			return
 		}
 	}
@@ -1427,15 +1538,27 @@ func (s *server) acceptMilestone(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Mirror the original chapter's lock/price on the translation.
-	if _, err := tx.ExecContext(ctx,
+	// Mirror the original chapter's lock/price on the translation
+	// and publish it NOW: clear any schedule (a leftover future
+	// scheduled_at would keep the accepted chapter hidden) and the
+	// delivery quarantine. If the update touches no row (original
+	// chapter deleted/renumbered, translated row gone) the whole
+	// accept fails and rolls back — escrow must never release for
+	// a chapter that did not actually go live.
+	res, err := tx.ExecContext(ctx,
 		`UPDATE chapters t SET is_published = true, published_at = now(),
+		        scheduled_at = NULL, is_quarantined = false,
 		        is_locked = o.is_locked, unlock_cost_coins = o.unlock_cost_coins,
 		        updated_at = now()
 		   FROM chapters o
 		  WHERE t.id = $1 AND o.novel_id = $2 AND o.number = $3`,
-		chapterID, c.Novel.ID, chapterNumber); err != nil {
+		chapterID, c.Novel.ID, chapterNumber)
+	if err != nil {
 		s.serverError(w, err)
+		return
+	}
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		s.serverError(w, errors.New("accept milestone: chapter publish updated 0 rows"))
 		return
 	}
 	if _, err := tx.ExecContext(ctx,
@@ -1460,8 +1583,7 @@ func (s *server) acceptMilestone(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if amount > 0 {
-		workerAmt := amount * int64(100-coins.DefaultPlatformFeePercent) / 100
-		feeAmt := amount - workerAmt
+		workerAmt, feeAmt := splitFee(amount, feePercent)
 		if workerAmt > 0 {
 			if _, _, err := coins.GrantCoinsTx(ctx, tx, coins.Grant{
 				UserID: c.Worker.ID, Amount: workerAmt,
@@ -1552,11 +1674,22 @@ func (s *server) rejectMilestone(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var m milestone
+	// Rejecting keeps the delivered draft quarantined: the writer
+	// cannot publish the rejected translation unpaid (000022).
 	err := s.pool.QueryRow(r.Context(),
-		`UPDATE contract_milestones SET status='rejected', updated_at=now()
-		  WHERE id=$1 AND contract_id=$2 AND status='delivered'
-		  RETURNING id::text, chapter_number, word_count, amount_coins,
-		            status, delivered_at, accepted_at`,
+		`WITH rej AS (
+		   UPDATE contract_milestones SET status='rejected', updated_at=now()
+		    WHERE id=$1 AND contract_id=$2 AND status='delivered'
+		    RETURNING id, chapter_number, word_count, amount_coins,
+		              status, delivered_at, accepted_at,
+		              translated_chapter_id),
+		 quar AS (
+		   UPDATE chapters SET is_quarantined = true, updated_at = now()
+		    WHERE id = (SELECT translated_chapter_id FROM rej)
+		      AND NOT is_published
+		    RETURNING id)
+		 SELECT id::text, chapter_number, word_count, amount_coins,
+		        status, delivered_at, accepted_at FROM rej`,
 		chi.URLParam(r, "milestoneId"), c.ID).
 		Scan(&m.ID, &m.ChapterNumber, &m.WordCount, &m.AmountCoins,
 			&m.Status, &m.DeliveredAt, &m.AcceptedAt)
@@ -1609,6 +1742,22 @@ func refundHeldEscrow(ctx context.Context, tx *sql.Tx, c contract) error {
 	_, err := tx.ExecContext(ctx,
 		`UPDATE contracts SET escrow_refunded = escrow_refunded + $2,
 		        updated_at = now() WHERE id = $1`, c.ID, held)
+	return err
+}
+
+// quarantineContractDrafts flags every not-yet-accepted translated
+// draft of a contract as quarantined (000022): after a cancel the
+// writer must not publish delivered/rejected translation text
+// without paying. Accepted (published) chapters are untouched.
+func quarantineContractDrafts(ctx context.Context, tx *sql.Tx, contractID string) error {
+	_, err := tx.ExecContext(ctx,
+		`UPDATE chapters SET is_quarantined = true, updated_at = now()
+		  WHERE NOT is_published
+		    AND id IN (SELECT translated_chapter_id
+		                 FROM contract_milestones
+		                WHERE contract_id = $1 AND status <> 'accepted'
+		                  AND translated_chapter_id IS NOT NULL)`,
+		contractID)
 	return err
 }
 
@@ -1732,6 +1881,10 @@ func (s *server) cancelContract(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	if err := quarantineContractDrafts(ctx, tx, c.ID); err != nil {
+		s.serverError(w, err)
+		return
+	}
 	if _, err := tx.ExecContext(ctx,
 		`UPDATE contracts SET status='cancelled', ended_at=now(), updated_at=now()
 		  WHERE id=$1`, c.ID); err != nil {
@@ -1818,11 +1971,11 @@ func (s *server) chargeRetainer(ctx context.Context, c contract) (charged, alrea
 	// dying on the unique index), and a contract cancelled after the
 	// caller listed it is never charged.
 	var status, typ string
-	var retainer int
+	var retainer, feePercent int
 	if err := tx.QueryRowContext(ctx,
-		`SELECT status, type, retainer_coins_per_month
+		`SELECT status, type, retainer_coins_per_month, platform_fee_percent
 		   FROM contracts WHERE id = $1 FOR UPDATE`, c.ID).
-		Scan(&status, &typ, &retainer); err != nil {
+		Scan(&status, &typ, &retainer, &feePercent); err != nil {
 		return false, false, err
 	}
 	if typ != "editor" || retainer <= 0 ||
@@ -1843,15 +1996,26 @@ func (s *server) chargeRetainer(ctx context.Context, c contract) (charged, alrea
 	}
 
 	amount := int64(c.RetainerCoinsPerMonth)
-	// Lock the writer balance row so the pre-check cannot race a spend.
+	// Lock the writer balance row so the pre-check cannot race a
+	// spend, but derive the balance from the LEDGER (the source of
+	// truth, same as coins.GrantCoinsTx): the coin_balances cache
+	// can diverge, and trusting it here meant an inflated cache
+	// passed the pre-check, then GrantCoinsTx failed with
+	// ErrInsufficientBalance as a bare 500 — no failed charge
+	// recorded, contract never flipped to payment_failed.
 	if _, err := tx.ExecContext(ctx,
 		`INSERT INTO coin_balances (user_id, balance) VALUES ($1, 0)
 		 ON CONFLICT (user_id) DO NOTHING`, c.Writer.ID); err != nil {
 		return false, false, err
 	}
+	if _, err := tx.ExecContext(ctx,
+		`SELECT balance FROM coin_balances WHERE user_id=$1 FOR UPDATE`,
+		c.Writer.ID); err != nil {
+		return false, false, err
+	}
 	var balance int64
 	if err := tx.QueryRowContext(ctx,
-		`SELECT balance FROM coin_balances WHERE user_id=$1 FOR UPDATE`,
+		`SELECT COALESCE(SUM(amount), 0) FROM coin_ledger WHERE user_id=$1`,
 		c.Writer.ID).Scan(&balance); err != nil {
 		return false, false, err
 	}
@@ -1879,8 +2043,7 @@ func (s *server) chargeRetainer(ctx context.Context, c contract) (charged, alrea
 	}); err != nil {
 		return false, false, err
 	}
-	editorAmt := amount * int64(100-coins.DefaultPlatformFeePercent) / 100
-	feeAmt := amount - editorAmt
+	editorAmt, feeAmt := splitFee(amount, feePercent)
 	if editorAmt > 0 {
 		if _, _, err := coins.GrantCoinsTx(ctx, tx, coins.Grant{
 			UserID: c.Worker.ID, Amount: editorAmt, Kind: coins.KindRetainer,
@@ -2155,6 +2318,65 @@ type editChapterBody struct {
 	BaseUpdatedAt *time.Time `json:"base_updated_at"`
 }
 
+// maxScheduleAhead bounds scheduled_at: a chapter may be scheduled
+// at most five years out (fat-finger years like 9999 are rejected;
+// stockpiled series can still schedule far ahead).
+const maxScheduleAhead = 5 * 366 * 24 * time.Hour
+
+// chapterSchedule is the normalized publish state of a chapter.
+// Canonical states (000022): draft (published=false, both times
+// nil), scheduled (published=true, scheduled_at future,
+// published_at = scheduled_at = go-live), live (published=true,
+// scheduled_at nil, published_at = when it went live).
+type chapterSchedule struct {
+	published   bool
+	scheduledAt *time.Time
+	publishedAt *time.Time
+}
+
+// normalizeChapterSchedule folds the requested is_published /
+// scheduled_at change into the canonical state:
+//   - explicit is_published=false wins: draft, schedule cleared;
+//   - a future scheduled_at implies scheduled-published (the old
+//     is_published=false + future scheduled_at combo was invalid);
+//   - a past scheduled_at means "go live now": schedule cleared;
+//   - published_at always equals the go-live moment.
+func normalizeChapterSchedule(cur chapterSchedule, wantPublished *bool,
+	schedSet bool, schedVal *time.Time, now time.Time) chapterSchedule {
+	published := cur.published
+	if wantPublished != nil {
+		published = *wantPublished
+	}
+	scheduled := cur.scheduledAt
+	if schedSet {
+		scheduled = schedVal
+	}
+	if wantPublished != nil && !*wantPublished {
+		return chapterSchedule{published: false}
+	}
+	if scheduled != nil && scheduled.After(now) {
+		// Scheduled: implies published, go-live = scheduled_at.
+		return chapterSchedule{
+			published: true, scheduledAt: scheduled, publishedAt: scheduled,
+		}
+	}
+	if !published {
+		return chapterSchedule{published: false}
+	}
+	// Live now. Keep the original go-live moment only if the
+	// chapter was already live (not draft, not future-scheduled).
+	if cur.published && cur.publishedAt != nil && !cur.publishedAt.After(now) &&
+		(cur.scheduledAt == nil || !cur.scheduledAt.After(now)) {
+		return chapterSchedule{published: true, publishedAt: cur.publishedAt}
+	}
+	return chapterSchedule{published: true, publishedAt: &now}
+}
+
+// liveVisible reports whether readers can see the chapter now.
+func (c chapterSchedule) liveVisible(now time.Time) bool {
+	return c.published && (c.scheduledAt == nil || !c.scheduledAt.After(now))
+}
+
 // editChapter lets the author, an admin, or the editor holding an ACTIVE
 // editor contract on the novel edit a chapter. A payment_failed contract
 // pauses editor permission until the retainer is paid. Creator Studio
@@ -2277,16 +2499,21 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 	}
 	// Current state drives published_at / novels.updated_at, the
 	// autosave conflict check, version snapshots, and word delta.
-	var wasPublished, curLocked bool
+	var wasPublished, curLocked, curQuarantined, hasUnlocks bool
 	var curCost int
 	var chapterID, curTitle, curBody string
 	var curUpdatedAt time.Time
+	var curScheduledAt, curPublishedAt *time.Time
 	err = s.pool.QueryRow(r.Context(),
 		`SELECT id::text, title, body, is_published, is_locked,
-		        unlock_cost_coins, updated_at
+		        unlock_cost_coins, updated_at, scheduled_at, published_at,
+		        is_quarantined,
+		        EXISTS (SELECT 1 FROM chapter_unlocks cu
+		                 WHERE cu.chapter_id = chapters.id)
 		   FROM chapters WHERE novel_id=$1 AND number=$2`,
 		novelID, number).Scan(&chapterID, &curTitle, &curBody,
-		&wasPublished, &curLocked, &curCost, &curUpdatedAt)
+		&wasPublished, &curLocked, &curCost, &curUpdatedAt,
+		&curScheduledAt, &curPublishedAt, &curQuarantined, &hasUnlocks)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "chapter_not_found")
 		return
@@ -2312,83 +2539,84 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	// A live chapter may not be emptied by autosave either: readers
-	// (some who paid) would be served a blank chapter.
-	if wasPublished && (body.IsPublished == nil || *body.IsPublished) {
-		resultTitle, resultBody := curTitle, curBody
-		if body.Title != nil {
-			resultTitle = *body.Title
-		}
-		if body.Body != nil {
-			resultBody = *body.Body
-		}
-		if strings.TrimSpace(resultTitle) == "" {
-			writeError(w, http.StatusBadRequest, "title_required")
-			return
-		}
-		if strings.TrimSpace(resultBody) == "" {
-			writeError(w, http.StatusBadRequest, "body_required")
-			return
-		}
+	// Schedule validation + normalization (canonical states, see
+	// normalizeChapterSchedule). A schedule more than a year out is
+	// rejected; past schedules normalize to "live now".
+	now := time.Now()
+	if body.ScheduledAt.Set && body.ScheduledAt.Value != nil &&
+		body.ScheduledAt.Value.After(now.Add(maxScheduleAhead)) {
+		writeError(w, http.StatusBadRequest, "invalid_schedule")
+		return
 	}
-	// Publish transition (draft -> live) requires a real title and
-	// body; plain autosaves of a draft chapter may be empty.
-	if body.IsPublished != nil && *body.IsPublished && !wasPublished {
-		resultTitle, resultBody := curTitle, curBody
-		if body.Title != nil {
-			resultTitle = *body.Title
-		}
-		if body.Body != nil {
-			resultBody = *body.Body
-		}
-		if resultTitle == "" {
-			writeError(w, http.StatusBadRequest, "title_required")
-			return
-		}
-		if resultBody == "" {
-			writeError(w, http.StatusBadRequest, "body_required")
-			return
-		}
+	curSched := chapterSchedule{
+		published: wasPublished, scheduledAt: curScheduledAt,
+		publishedAt: curPublishedAt,
 	}
-	// Price 0 on a chapter that ends up unlocked = "no price":
-	// keep the stored price for later instead of failing autosave.
-	if body.UnlockCostCoins != nil && *body.UnlockCostCoins == 0 {
-		endsLocked := curLocked
-		if body.IsLocked != nil {
-			endsLocked = *body.IsLocked
-		}
-		if !endsLocked {
-			body.UnlockCostCoins = nil
-		}
+	resultSched := normalizeChapterSchedule(curSched, body.IsPublished,
+		body.ScheduledAt.Set, body.ScheduledAt.Value, now)
+	resultTitle, resultBody := curTitle, curBody
+	if body.Title != nil {
+		resultTitle = *body.Title
 	}
-	// Author-set lock + price: a locked chapter must carry a price in
-	// 1..1000 (legacy rows priced 0 must be repriced when re-locked or
-	// published locked).
+	if body.Body != nil {
+		resultBody = *body.Body
+	}
+	emptying := strings.TrimSpace(resultTitle) == "" ||
+		strings.TrimSpace(resultBody) == "" ||
+		chapterBodyEmptied(curBody, resultBody)
+	// Purchased-chapter guard (chapter_has_unlocks, same code as
+	// delete): once readers have paid, the author may not unpublish
+	// (incl. scheduling it back into the future), toggle the lock,
+	// change the price, or empty the chapter under them.
 	resultLocked := curLocked
 	if body.IsLocked != nil {
 		resultLocked = *body.IsLocked
+	}
+	// Price 0 on a chapter that ends up unlocked = "no price":
+	// keep the stored price for later instead of failing autosave.
+	if body.UnlockCostCoins != nil && *body.UnlockCostCoins == 0 &&
+		!resultLocked {
+		body.UnlockCostCoins = nil
 	}
 	resultCost := curCost
 	if body.UnlockCostCoins != nil {
 		resultCost = *body.UnlockCostCoins
 	}
-	if resultLocked && (resultCost < 1 || resultCost > 1000) &&
-		(body.IsLocked != nil || body.UnlockCostCoins != nil ||
-			(body.IsPublished != nil && *body.IsPublished)) {
-		writeError(w, http.StatusBadRequest, "invalid_unlock_price")
+	purchasedHarm := (curSched.liveVisible(now) && !resultSched.liveVisible(now)) ||
+		resultLocked != curLocked ||
+		(body.UnlockCostCoins != nil && resultCost != curCost) ||
+		(emptying && resultSched.published)
+	if hasUnlocks && purchasedHarm {
+		writeError(w, http.StatusConflict, "chapter_has_unlocks")
 		return
 	}
-	// Fanfic without an accepted license agreement: drafts only.
-	if body.IsPublished != nil && *body.IsPublished {
-		blocked, err := s.fanficPublishBlocked(r.Context(), novelID)
-		if err != nil {
-			s.serverError(w, err)
-			return
+	// A live (or going-live) chapter may not be emptied: readers
+	// would be served a blank chapter. Draft autosaves may be empty.
+	if resultSched.published &&
+		(strings.TrimSpace(resultTitle) == "" ||
+			strings.TrimSpace(resultBody) == "") {
+		if strings.TrimSpace(resultTitle) == "" {
+			writeError(w, http.StatusBadRequest, "title_required")
+		} else {
+			writeError(w, http.StatusBadRequest, "body_required")
 		}
-		if blocked {
-			writeError(w, http.StatusForbidden, "fanfic_license_pending")
-			return
-		}
+		return
+	}
+	// Quarantined translation drafts publish only via milestone
+	// acceptance (which clears the flag); manual publish/schedule
+	// here would take the translator's work unpaid.
+	if curQuarantined && resultSched.published {
+		writeError(w, http.StatusConflict, "chapter_quarantined")
+		return
+	}
+	// Author-set lock + price: a locked chapter must carry a price in
+	// 1..1000 (legacy rows priced 0 must be repriced when re-locked or
+	// published locked).
+	if resultLocked && (resultCost < 1 || resultCost > 1000) &&
+		(body.IsLocked != nil || body.UnlockCostCoins != nil ||
+			(resultSched.published && !wasPublished)) {
+		writeError(w, http.StatusBadRequest, "invalid_unlock_price")
+		return
 	}
 	// Renumber clash pre-check (the UNIQUE(novel_id, number) constraint
 	// is the race-proof backstop, mapped to 409 below).
@@ -2418,28 +2646,70 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(r.Context())
+	// Lock the chapter row and recheck the guards inside the tx:
+	// an unlock landing after the pre-check (coins locks the same
+	// row) must still block a harmful change, and the fanfic
+	// publish gate is rechecked atomically here (license accepted
+	// + original at 20 published chapters).
+	var lockPublished, lockLocked, lockQuarantined, lockUnlocks bool
+	var lockCost int
+	var lockScheduledAt, lockPublishedAt *time.Time
+	if err := tx.QueryRow(r.Context(),
+		`SELECT is_published, is_locked, unlock_cost_coins,
+		        scheduled_at, published_at, is_quarantined,
+		        EXISTS (SELECT 1 FROM chapter_unlocks cu
+		                 WHERE cu.chapter_id = chapters.id)
+		   FROM chapters WHERE id = $1 FOR UPDATE`, chapterID).
+		Scan(&lockPublished, &lockLocked, &lockCost,
+			&lockScheduledAt, &lockPublishedAt, &lockQuarantined,
+			&lockUnlocks); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	lockSched := chapterSchedule{
+		published: lockPublished, scheduledAt: lockScheduledAt,
+		publishedAt: lockPublishedAt,
+	}
+	// Re-normalize against the locked state so a concurrent
+	// publish/unpublish is not silently reverted by stale input.
+	resultSched = normalizeChapterSchedule(lockSched, body.IsPublished,
+		body.ScheduledAt.Set, body.ScheduledAt.Value, now)
+	if lockUnlocks && ((lockSched.liveVisible(now) && !resultSched.liveVisible(now)) ||
+		resultLocked != lockLocked ||
+		(body.UnlockCostCoins != nil && resultCost != lockCost) ||
+		(emptying && resultSched.published)) {
+		writeError(w, http.StatusConflict, "chapter_has_unlocks")
+		return
+	}
+	if lockQuarantined && resultSched.published {
+		writeError(w, http.StatusConflict, "chapter_quarantined")
+		return
+	}
+	if resultSched.published && !lockPublished {
+		gate, err := fanficPublishGateTx(r.Context(), tx, novelID)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if gate != fanficGateOK {
+			writeFanficGateError(w, gate)
+			return
+		}
+	}
 	chapter, err := scanChapterMeta(tx.QueryRow(r.Context(),
 		`UPDATE chapters SET
 		   title = COALESCE($3, title),
 		   body = COALESCE($4, body),
 		   word_count = COALESCE($5, word_count),
 		   is_locked = COALESCE($6, is_locked),
-		   is_published = COALESCE($7, is_published),
+		   is_published = $7,
 		   unlock_cost_coins = COALESCE($8, unlock_cost_coins),
 		   author_note = COALESCE($9, author_note),
 		   word_target = COALESCE($10, word_target),
 		   chapter_label = COALESCE($13, chapter_label),
 		   number = COALESCE($14, number),
-		   scheduled_at = CASE
-		     WHEN $12 THEN $11::timestamptz
-		     ELSE scheduled_at
-		   END,
-		   published_at = CASE
-		     WHEN $7 IS NULL THEN published_at
-		     WHEN $7 AND published_at IS NULL THEN now()
-		     WHEN NOT $7 THEN NULL
-		     ELSE published_at
-		   END,
+		   scheduled_at = $11::timestamptz,
+		   published_at = $12::timestamptz,
 		   updated_at = now()
 		  WHERE novel_id=$1 AND number=$2
 		    AND ($15::timestamptz IS NULL
@@ -2447,9 +2717,9 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 		            date_trunc('milliseconds', $15::timestamptz))
 		  RETURNING `+chapterMetaCols,
 		novelID, number, body.Title, body.Body, wordCount,
-		body.IsLocked, body.IsPublished, body.UnlockCostCoins,
+		body.IsLocked, resultSched.published, body.UnlockCostCoins,
 		body.AuthorNote, body.WordTarget,
-		body.ScheduledAt.Value, body.ScheduledAt.Set,
+		resultSched.scheduledAt, resultSched.publishedAt,
 		body.ChapterLabel, body.Number, body.BaseUpdatedAt))
 	if errors.Is(err, pgx.ErrNoRows) {
 		// Either the chapter vanished or the atomic conflict guard
@@ -2485,7 +2755,7 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 	if body.Body != nil {
 		newBody = *body.Body
 	}
-	publishing := body.IsPublished != nil && *body.IsPublished && !wasPublished
+	publishing := resultSched.published && !wasPublished
 	switch {
 	case publishing:
 		if err := snapshotChapterVersion(r.Context(), tx, chapterID,
@@ -2529,7 +2799,9 @@ type resolveDisputeBody struct {
 // A disputed contract used to be a dead end — cancel/complete were
 // blocked and no admin path existed, so escrow stayed held forever.
 // resume returns it to active (shares flow again); cancel ends it
-// and refunds held escrow to the writer.
+// and refunds held escrow to the writer. Either way, dispute-held
+// revenue shares are released in the same transaction (resume ->
+// worker, cancel -> writer; coins.ReleaseDisputeHoldsTx).
 func (s *server) resolveDispute(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	if !isAdmin(u) {
@@ -2564,6 +2836,7 @@ func (s *server) resolveDispute(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "invalid_state")
 		return
 	}
+	outcome := "worker" // resume: held shares go to the worker
 	if body.Action == "resume" {
 		if _, err := tx.ExecContext(ctx,
 			`UPDATE contracts SET status='active', updated_at=now() WHERE id=$1`,
@@ -2572,7 +2845,12 @@ func (s *server) resolveDispute(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	} else {
+		outcome = "writer" // cancel: held shares return to the writer
 		if err := refundHeldEscrow(ctx, tx, c); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if err := quarantineContractDrafts(ctx, tx, c.ID); err != nil {
 			s.serverError(w, err)
 			return
 		}
@@ -2582,6 +2860,24 @@ func (s *server) resolveDispute(w http.ResponseWriter, r *http.Request) {
 			s.serverError(w, err)
 			return
 		}
+	}
+	// Release dispute-held revenue shares in the SAME tx as the
+	// state change (cancelled -> writer, resumed -> worker), so a
+	// resolved dispute can never leave holds stranded on the
+	// platform waiting for the separate admin release endpoint
+	// (which stays as an idempotent backstop). Audit-logged too.
+	released, releasedTotal, err := coins.ReleaseDisputeHoldsTx(ctx, tx, c.ID, outcome)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := auditAdminSQLTx(ctx, tx, u.ID, "contract.dispute_resolve",
+		"contract", c.ID, map[string]any{
+			"action": body.Action, "outcome": outcome,
+			"holds_released": released, "holds_total": releasedTotal,
+		}); err != nil {
+		s.serverError(w, err)
+		return
 	}
 	if err := tx.Commit(); err != nil {
 		s.serverError(w, err)

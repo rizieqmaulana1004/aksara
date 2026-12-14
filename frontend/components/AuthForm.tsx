@@ -6,7 +6,7 @@ import { PageLoader } from "@/components/LogoLoader";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState, type FormEvent } from "react";
-import { ApiError, type Role } from "@/lib/api";
+import { ApiError, resendVerification, type Role } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import type { Language } from "@/lib/mock";
@@ -41,6 +41,13 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
   const [role, setRole] = useState<Role>("reader");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  // After register: verification notice (account exists + session
+  // live, email not yet verified) instead of silently landing home.
+  const [verifyNotice, setVerifyNotice] = useState<string | null>(null);
+  const [resendState, setResendState] = useState<
+    "idle" | "pending" | "sent" | "error"
+  >("idle");
+  const [devVerifyToken, setDevVerifyToken] = useState<string | null>(null);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -65,17 +72,23 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
     try {
       if (mode === "login") {
         await login(email.trim(), password);
+        router.push(next);
+        router.refresh();
       } else {
-        await register({
+        const user = await register({
           displayName: displayName.trim(),
           email: email.trim(),
           password,
           preferredLanguage,
           role,
         });
+        if (user.emailVerified === false) {
+          setVerifyNotice(user.email);
+          return;
+        }
+        router.push(next);
+        router.refresh();
       }
-      router.push(next);
-      router.refresh();
     } catch (err) {
       if (err instanceof ApiError) {
         const msg =
@@ -110,8 +123,63 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
           <MascotStill variant="waving" className="-mt-2 h-24 w-24" />
         </div>
         <h1 className="mt-3 font-display text-3xl font-extrabold tracking-tight text-navy dark:text-white">
-          {mode === "login" ? t.loginTitle : t.registerTitle}
+          {verifyNotice ? t.verifyEmailTitle : mode === "login" ? t.loginTitle : t.registerTitle}
         </h1>
+        {verifyNotice ? (
+          <div className="mt-7 space-y-4">
+            <p
+              role="status"
+              className="rounded-2xl border border-ice/30 bg-ice-soft px-4 py-3 text-sm font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+            >
+              {t.verifyEmailNotice.replace("{email}", verifyNotice)}
+            </p>
+            {resendState === "sent" && (
+              <p role="status" className="text-sm font-bold text-emerald-700 dark:text-emerald-300">
+                {t.verifyEmailResent}
+              </p>
+            )}
+            {resendState === "error" && (
+              <p role="alert" className="text-sm font-bold text-red-700 dark:text-red-300">
+                {t.authError}
+              </p>
+            )}
+            {devVerifyToken && (
+              <Link
+                href={`/verify-email?token=${encodeURIComponent(devVerifyToken)}`}
+                className="aks-btn-secondary w-full !py-3 text-center"
+              >
+                {t.verifyEmailTitle} (dev)
+              </Link>
+            )}
+            <button
+              type="button"
+              disabled={resendState === "pending"}
+              onClick={async () => {
+                setResendState("pending");
+                try {
+                  const res = await resendVerification();
+                  setDevVerifyToken(res.verificationToken ?? null);
+                  setResendState("sent");
+                } catch {
+                  setResendState("error");
+                }
+              }}
+              className="aks-btn-secondary w-full !py-3"
+            >
+              {resendState === "pending" ? t.submitting : t.verifyEmailResend}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                router.push(next);
+                router.refresh();
+              }}
+              className="aks-btn-primary w-full !py-3 text-base"
+            >
+              {t.backHome}
+            </button>
+          </div>
+        ) : (
         <form onSubmit={onSubmit} className="mt-7 space-y-5" noValidate>
         {mode === "register" && (
           <div>
@@ -182,7 +250,7 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
                 {(["reader", "author"] as Role[]).map((r) => (
                   <label
                     key={r}
-                    className={`flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-full px-4 text-sm font-bold ring-1 transition active:scale-[0.97] ${
+                    className={`flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-md px-4 text-sm font-bold ring-1 transition active:scale-[0.97] ${
                       role === r
                         ? "bg-ice text-navy-deeper shadow-accent ring-1 ring-ice"
                         : "bg-white dark:bg-graphite-surface text-navy dark:text-white ring-1 ring-ice-deep/15 dark:ring-white/25 hover:text-ice-deep dark:hover:text-ice-bright hover:ring-ice/60"
@@ -216,6 +284,7 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
           {submitting ? t.submitting : mode === "login" ? t.login : t.register}
         </button>
       </form>
+        )}
       <p className="mt-6 text-center text-sm font-semibold text-ink/65 dark:text-white/65">
         {mode === "login" ? (
           <>

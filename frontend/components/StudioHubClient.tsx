@@ -98,6 +98,28 @@ function toInboxComment(comment: AuthorInboxComment): StudioInboxComment {
   };
 }
 
+
+/** Last-edited novel/chapter for THIS account (editor writes
+ *  novelovia:lastWrite:<userId>; the old unscoped key is ignored so
+ *  another account on this device is never routed into it). */
+function readLastWrite(userId: string | undefined): {
+  slug: string | null;
+  chapter: string | null;
+} {
+  if (!userId) return { slug: null, chapter: null };
+  try {
+    const raw = localStorage.getItem(`novelovia:lastWrite:${userId}`);
+    if (!raw) return { slug: null, chapter: null };
+    const parsed = JSON.parse(raw) as { slug?: string; chapter?: string };
+    return {
+      slug: parsed.slug ?? null,
+      chapter: parsed.chapter ?? null,
+    };
+  } catch {
+    return { slug: null, chapter: null };
+  }
+}
+
 export function StudioHubClient() {
   const { t, lang } = useI18n();
   const s2 = useStudio2Text();
@@ -263,25 +285,13 @@ export function StudioHubClient() {
         }
         let slug: string | null = null;
         let chapter: string | null = null;
-        try {
-          const raw = localStorage.getItem("novelovia:lastWrite");
-          if (raw) {
-            const parsed = JSON.parse(raw) as {
-              slug?: string;
-              chapter?: string;
-            };
-            if (parsed.slug && mine.some((n) => n.slug === parsed.slug)) {
-              slug = parsed.slug;
-              chapter =
-                parsed.chapter &&
-                /^(\d+|new|doc-.+)$/.test(parsed.chapter)
-                  ? parsed.chapter
-                  : null;
-            }
-          }
-        } catch {
-          slug = null;
-          chapter = null;
+        const last = readLastWrite(user.id);
+        if (last.slug && mine.some((n) => n.slug === last.slug)) {
+          slug = last.slug;
+          chapter =
+            last.chapter && /^(\d+|new|doc-.+)$/.test(last.chapter)
+              ? last.chapter
+              : null;
         }
         const novel =
           mine.find((n) => n.slug === slug) ??
@@ -341,17 +351,10 @@ export function StudioHubClient() {
     if (!novels || novels.length === 0) return null;
     let slug: string | null = null;
     let chapter: string | null = null;
-    try {
-      const raw = localStorage.getItem("novelovia:lastWrite");
-      if (raw) {
-        const parsed = JSON.parse(raw) as { slug?: string; chapter?: string };
-        if (parsed.slug && novels.some((n) => n.slug === parsed.slug)) {
-          slug = parsed.slug;
-          chapter = parsed.chapter || null;
-        }
-      }
-    } catch {
-      slug = null;
+    const last = readLastWrite(user?.id);
+    if (last.slug && novels.some((n) => n.slug === last.slug)) {
+      slug = last.slug;
+      chapter = last.chapter || null;
     }
     const novel =
       novels.find((n) => n.slug === slug) ??
@@ -370,7 +373,7 @@ export function StudioHubClient() {
       chapters[chapters.length - 1] ??
       null;
     return { novel, meta, chapter: chapter ?? (meta ? String(meta.number) : "new") };
-  }, [novels, novelChapters]);
+  }, [novels, novelChapters, user?.id]);
 
   const recentDocuments = useMemo<StudioDashboardDocument[]>(() => {
     const chapterDocs: (StudioDashboardDocument & { slug: string; num: number })[] =
@@ -441,13 +444,13 @@ export function StudioHubClient() {
     if (!importNovel) return;
     setImportBusy(true);
     setNotice(null);
+    let created = 0;
     try {
       const existing = await fetchStudioChapters(importNovel.slug);
       let nextNumber =
         existing.length > 0
           ? Math.max(...existing.map((c) => c.number)) + 1
           : 1;
-      let created = 0;
       let skipped = 0;
       let firstCreated: number | null = null;
       for (const chapter of imported) {
@@ -492,6 +495,15 @@ export function StudioHubClient() {
       if (firstCreated !== null) {
         router.push(`/studio/write/${importNovel.slug}/${firstCreated}`);
       }
+    } catch (err) {
+      // Partial import: chapters before the failure exist. Refresh
+      // the dashboard and report the count so the modal can warn
+      // against re-importing (duplicates) instead of guessing.
+      if (created > 0) setReloadKey((k) => k + 1);
+      throw Object.assign(
+        err instanceof Error ? err : new Error("import failed"),
+        { createdCount: created },
+      );
     } finally {
       setImportBusy(false);
     }
@@ -831,24 +843,16 @@ export function StudioHubClient() {
           {notice && (
             <p
               role="status"
-              className="mt-4 rounded-2xl border border-ice/40 bg-ice-soft px-4 py-3 text-sm font-semibold text-ice-deep dark:bg-ice/10 dark:text-ice-bright"
+              className="mt-4 rounded-lg border border-ice/40 bg-ice-soft px-4 py-3 text-sm font-semibold text-ice-deep dark:bg-ice/10 dark:text-ice-bright"
             >
               {notice}
             </p>
           )}
 
           {hasNovels && (
-            <section className="aks-card mt-6 p-5 sm:p-6">
+            <section className="mt-10 border-t border-ice-deep/15 pt-5 dark:border-white/10">
               <div className="flex flex-wrap items-center gap-3">
-                <span
-                  className={`rounded-full px-3 py-1 text-xs font-extrabold ${
-                    stockpile.status === "healthy"
-                      ? "bg-ice text-navy-deeper"
-                      : stockpile.status === "low"
-                        ? "bg-ice-soft text-ice-deep dark:bg-white/10 dark:text-ice-bright"
-                        : "bg-white text-ink/60 ring-1 ring-ice-deep/25 dark:bg-graphite dark:text-white/60 dark:ring-white/20"
-                  }`}
-                >
+                <span className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-ice-deep dark:text-ice-bright">
                   {stockpile.status === "empty"
                     ? s2("insightsStockEmpty", "Stok bab kosong", "No chapter stock")
                     : stockpile.status === "low"
@@ -898,14 +902,14 @@ export function StudioHubClient() {
                       onKeyDown={(e) => {
                         if (e.key === "Enter") saveDailyTarget();
                       }}
-                      className="min-h-[44px] w-24 rounded-xl border border-ice-deep/25 bg-white px-3 py-1.5 text-base font-bold text-ink outline-none focus:border-ice dark:border-white/15 dark:bg-graphite dark:text-white"
+                      className="min-h-[44px] w-24 rounded-lg border border-ice-deep/25 bg-white px-3 py-1.5 text-base font-bold text-ink outline-none focus:border-ice dark:border-white/15 dark:bg-graphite dark:text-white"
                     />
                   </label>
                   <button
                     type="button"
                     onClick={saveDailyTarget}
                     disabled={draftTarget.trim() === String(dailyTarget)}
-                    className="inline-flex min-h-[44px] items-center rounded-full bg-ice px-4 text-sm font-extrabold text-navy-deeper transition hover:bg-ice-bright disabled:cursor-not-allowed disabled:opacity-50"
+                    className="aks-btn-primary aks-btn-sm min-h-[44px]"
                   >
                     {s2("saveTarget", "Simpan Target", "Save Target")}
                   </button>
@@ -938,7 +942,7 @@ export function StudioHubClient() {
                         disabled={exporting !== null}
                         aria-busy={exporting === `${novel.slug}-${format}`}
                         onClick={() => void handleExport(novel, format)}
-                        className="inline-flex min-h-[44px] items-center gap-2 rounded-full px-3.5 text-sm font-extrabold text-ice-deep ring-1 ring-ice-deep/30 transition hover:bg-ice-soft disabled:opacity-60 dark:text-ice-bright dark:ring-ice/40 dark:hover:bg-ice/10"
+                        className="aks-btn-secondary aks-btn-sm min-h-[44px]"
                       >
                         {exporting === `${novel.slug}-${format}` ? (
                           <>
@@ -952,7 +956,7 @@ export function StudioHubClient() {
                     ))}
                     <PendingLink
                       href={`/studio/write/${novel.slug}/${novel.latestChapterNumber ?? "new"}`}
-                      className="inline-flex min-h-[44px] items-center rounded-full bg-ice-soft px-3.5 text-sm font-extrabold text-ice-deep transition hover:bg-ice/25 dark:bg-ice/15 dark:text-ice-bright"
+                      className="inline-flex min-h-[44px] items-center text-sm font-bold text-ice-deep underline-offset-4 transition hover:underline dark:text-ice-bright"
                     >
                       {s2("openInEditor", "Buka di Editor", "Open in Editor")}
                     </PendingLink>
@@ -1018,34 +1022,38 @@ export function StudioHubClient() {
 
       {/* Role studios — enter directly, roles derive from activity */}
       <StudioSection title={t.studioRolesTitle}>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
+        <ul className="grid border-t border-ice-deep/15 dark:border-white/10 sm:grid-cols-2 sm:gap-x-10">
           {roleCards.map((card, i) => (
-            <article
+            <li
               key={card.key}
-              className={`flex min-w-0 flex-col rounded-2xl border border-ice-deep/15 bg-white p-5 dark:border-white/10 dark:bg-graphite-surface ${
-                // 5 cards: lg rows of 3 + 2 wide; sm last card spans both.
-                i >= roleCards.length - 2
-                  ? `lg:col-span-3${i === roleCards.length - 1 ? " sm:col-span-2" : ""}`
-                  : "lg:col-span-2"
-              }`}
+              className={`border-b border-ice-deep/10 dark:border-white/[0.07] ${i === 0 ? "sm:col-span-2" : ""}`}
             >
-              <h3 className="break-words font-display text-lg font-bold leading-snug text-navy dark:text-white">
-                {card.title}
-              </h3>
-              <p className="mt-1.5 flex-1 break-words text-sm leading-relaxed text-ink/65 dark:text-white/65">
-                {card.description}
-              </p>
-              <div className="mt-4">
-                <PendingLink
-                  href={card.openHref}
-                  className={`${secondaryButtonClass} max-w-full whitespace-normal text-center`}
-                >
-                  {card.openLabel}
-                </PendingLink>
-              </div>
-            </article>
+              <PendingLink
+                href={card.openHref}
+                className="group flex min-h-[44px] items-start gap-4 py-4"
+              >
+                <span className="min-w-0 flex-1">
+                  <span
+                    className={`block break-words font-display font-bold leading-snug text-navy transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright ${
+                      i === 0 ? "text-[22px]" : "text-[17px]"
+                    }`}
+                  >
+                    {card.title}
+                  </span>
+                  <span className="mt-1 block max-w-xl break-words text-sm leading-relaxed text-ink/65 dark:text-white/65">
+                    {card.description}
+                  </span>
+                  <span className="mt-2 block text-sm font-bold text-ice-deep underline-offset-4 group-hover:underline dark:text-ice-bright">
+                    {card.openLabel} →
+                  </span>
+                </span>
+                <span aria-hidden="true" className="pt-1 font-bold text-ink/30 transition group-hover:translate-x-0.5 group-hover:text-ice-deep dark:text-white/30 dark:group-hover:text-ice-bright">
+                  →
+                </span>
+              </PendingLink>
+            </li>
           ))}
-        </div>
+        </ul>
       </StudioSection>
 
       {/* Earnings */}
@@ -1059,20 +1067,17 @@ export function StudioHubClient() {
           <LoadingCards count={3} />
         ) : (
           <>
-            <dl className="grid grid-cols-3 gap-2 text-center sm:gap-3">
+            <dl className="flex flex-wrap gap-x-10 gap-y-4">
               {[
                 { label: t.yourBalance, value: earnings.balance },
                 { label: t.ctTotalEarned, value: earnings.totalEarned },
                 { label: t.ctTotalSpent, value: earnings.totalSpent },
               ].map((stat) => (
-                <div
-                  key={stat.label}
-                  className="min-w-0 rounded-xl bg-ice-soft/70 px-2 py-3 ring-1 ring-ice-deep/15 dark:bg-graphite/60 dark:ring-white/10 sm:px-3"
-                >
-                  <dt className="break-words text-[11px] font-semibold uppercase tracking-wide text-ink/55 dark:text-white/55 sm:text-xs">
+                <div key={stat.label}>
+                  <dt className="text-[11px] font-bold uppercase tracking-[0.14em] text-ink/50 dark:text-white/50">
                     {stat.label}
                   </dt>
-                  <dd className="mt-0.5 font-display text-xl font-extrabold text-navy dark:text-white sm:text-2xl">
+                  <dd className="mt-0.5 font-display text-[22px] font-extrabold tabular-nums text-navy dark:text-white">
                     {formatCount(stat.value, lang)}{" "}
                     <span className="text-sm font-bold text-ink/55 dark:text-white/55">
                       {t.coins}
@@ -1082,25 +1087,42 @@ export function StudioHubClient() {
               ))}
             </dl>
 
-            <h3 className="mt-6 text-sm font-extrabold uppercase tracking-wide text-ink/55 dark:text-white/55">
-              {t.studioByRole}
-            </h3>
-            <dl className="mt-2 flex flex-wrap gap-2 sm:gap-3">
-              {byRole.map((row) => (
-                <div
-                  key={row.label}
-                  className="min-w-[132px] flex-1 rounded-xl border border-ice-deep/15 px-3 py-2.5 dark:border-white/10"
-                >
-                  <dt className="break-words text-xs font-semibold leading-snug text-ink/60 dark:text-white/60">
-                    {row.label}
-                  </dt>
-                  <dd className="break-words font-display text-lg font-bold leading-tight text-ice-deep dark:text-ice-bright">
-                    {formatCount(row.value, lang)}{" "}
-                    <span className="text-sm font-bold text-ink/55 dark:text-white/55">{t.coins}</span>
-                  </dd>
-                </div>
-              ))}
-            </dl>
+            {earnings.totalEarned === 0 && earnings.totalSpent === 0 ? (
+              <details className="group mt-4">
+                <summary className="inline-flex min-h-[44px] cursor-pointer list-none items-center text-sm font-bold text-ice-deep underline-offset-4 hover:underline dark:text-ice-bright [&::-webkit-details-marker]:hidden">
+                  {lang === "id"
+                    ? "Belum ada penghasilan — lihat cara koin masuk"
+                    : "No earnings yet — see how coins come in"}
+                  <span aria-hidden="true" className="ml-1.5 transition group-open:rotate-180">↓</span>
+                </summary>
+                <p className="mt-1 max-w-2xl text-sm leading-relaxed text-ink/70 dark:text-white/70">
+                  {lang === "id"
+                    ? "Koin masuk dari bab berbayar yang dibuka pembaca dan dari kontrak Marketplace (terjemahan, editor, cover, voice over). Fee platform 30% dipotong dari setiap transaksi; sisanya dibagi sesuai kesepakatan, dan dana kontrak ditahan (escrow) sampai pekerjaan diterima."
+                    : "Coins come in from paid chapters readers unlock and from Marketplace contracts (translation, editing, covers, voice over). A 30% platform fee is taken from each transaction; the rest is split as agreed, and contract funds are held (escrow) until the work is accepted."}
+                </p>
+              </details>
+            ) : (
+              <>
+                <h3 className="mt-6 text-sm font-extrabold uppercase tracking-wide text-ink/55 dark:text-white/55">
+                  {t.studioByRole}
+                </h3>
+                <dl className="mt-2 divide-y divide-ice-deep/10 border-y border-ice-deep/15 dark:divide-white/[0.07] dark:border-white/10">
+                  {byRole
+                    .filter((row) => row.value !== 0)
+                    .map((row) => (
+                      <div key={row.label} className="flex items-baseline justify-between gap-4 py-2.5">
+                        <dt className="min-w-0 break-words text-sm font-semibold text-ink/70 dark:text-white/70">
+                          {row.label}
+                        </dt>
+                        <dd className="shrink-0 font-display text-lg font-bold tabular-nums text-ice-deep dark:text-ice-bright">
+                          {formatCount(row.value, lang)}{" "}
+                          <span className="text-sm font-bold text-ink/55 dark:text-white/55">{t.coins}</span>
+                        </dd>
+                      </div>
+                    ))}
+                </dl>
+              </>
+            )}
 
             <p className="mt-3 text-[13px] font-medium leading-relaxed text-ink/60 dark:text-white/60">
               {lang === "id"
@@ -1162,7 +1184,7 @@ export function StudioHubClient() {
       {hasNovels && (
         <>
           {importOpen && (novels?.length ?? 0) > 1 && (
-            <div className="fixed inset-x-0 top-3 z-[90] mx-auto w-fit max-w-[92vw] rounded-full bg-white px-4 py-2 shadow-lift ring-1 ring-ice-deep/20 dark:bg-graphite-surface dark:ring-white/15">
+            <div className="fixed inset-x-0 top-3 z-[90] mx-auto w-fit max-w-[92vw] rounded-lg bg-white px-4 py-2 shadow-lift ring-1 ring-ice-deep/20 dark:bg-graphite-surface dark:ring-white/15">
               <label className="flex items-center gap-2 text-sm font-bold text-navy dark:text-white">
                 {s2("importInto", "Impor ke novel", "Import into novel")}
                 <select

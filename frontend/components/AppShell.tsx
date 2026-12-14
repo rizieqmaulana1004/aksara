@@ -183,7 +183,7 @@ function SidebarNav({
           onClick={onNavigate}
           aria-current={item.active ? "page" : undefined}
           style={animate ? { animationDelay: `${60 + i * 35}ms` } : undefined}
-          className={`flex min-h-[44px] items-center gap-3 rounded-xl px-3 text-[15px] transition duration-200 hover:translate-x-0.5 active:scale-[0.99] [@media(max-height:600px)]:min-h-[40px] ${animate ? "aks-nav-item" : ""} ${navLinkClass(item.active)}`}
+          className={`flex min-h-[44px] items-center gap-3 rounded-lg px-3 text-[15px] transition duration-200 hover:translate-x-0.5 active:scale-[0.99] [@media(max-height:600px)]:min-h-[40px] ${animate ? "aks-nav-item" : ""} ${navLinkClass(item.active)}`}
         >
           <NavIcon path={item.icon} />
           <span className="min-w-0 flex-1 break-words">{item.label}</span>
@@ -208,7 +208,7 @@ function DropdownPanel({
     <div
       role="menu"
       aria-label={label}
-      className={`aks-dropdown aks-menu-panel absolute right-0 top-[calc(100%+8px)] z-50 max-w-[calc(100vw-32px)] rounded-2xl bg-white p-2 shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15 ${className}`}
+      className={`aks-dropdown aks-menu-panel absolute right-0 top-[calc(100%+8px)] z-50 max-w-[calc(100vw-32px)] rounded-xl bg-white p-2 shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15 ${className}`}
     >
       {children}
     </div>
@@ -229,7 +229,7 @@ function CoinMark() {
 }
 
 const menuItemClass =
-  "flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3 text-[15px] font-semibold text-ink/85 transition duration-200 hover:translate-x-0.5 hover:bg-ice-soft/70 hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright";
+  "flex min-h-[44px] w-full items-center gap-3 rounded-lg px-3 text-[15px] font-semibold text-ink/85 transition duration-200 hover:translate-x-0.5 hover:bg-ice-soft/70 hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright";
 
 /* ---------- slim footer inside main ---------- */
 
@@ -296,7 +296,7 @@ function SlimFooter() {
                   <li key={`${link.href}-${link.label}`}>
                     <PendingLink
                       href={link.href}
-                      className="inline-flex min-h-[36px] items-center rounded-full pr-2 text-sm font-semibold text-ink/75 transition hover:text-ice-deep dark:text-white/75 dark:hover:text-ice-bright"
+                      className="inline-flex min-h-[36px] items-center pr-2 text-sm font-semibold text-ink/75 transition hover:text-ice-deep dark:text-white/75 dark:hover:text-ice-bright"
                     >
                       {link.label}
                     </PendingLink>
@@ -308,7 +308,7 @@ function SlimFooter() {
         </div>
         <div className="mt-8 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-ice-deep/10 pt-5 text-[13px] font-medium text-ink/55 dark:border-white/10 dark:text-white/55">
           <p>
-            © {year} Novelovia.{" "}
+            {"© "}{year} Novelovia.{" "}
             {lang === "id"
               ? "Seluruh hak cipta dilindungi."
               : "All rights reserved."}
@@ -485,7 +485,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="flex min-h-[44px] items-center justify-between px-3">
         <span className="text-[15px] font-semibold text-ink/85 dark:text-white/85">
           {t.themeLabel}
-          <span className="ml-2 rounded-full bg-ice-soft px-2 py-0.5 text-xs font-extrabold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+          <span className="ml-2 text-[13px] font-bold text-ice-deep dark:text-ice-bright">
             {themeStateLabel}
           </span>
         </span>
@@ -498,7 +498,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div
           role="group"
           aria-label={t.languageLabel}
-          className="flex rounded-full bg-ice-soft p-1 text-xs font-extrabold ring-1 ring-ice-deep/20 dark:bg-white/10 dark:ring-white/20"
+          className="flex rounded-lg bg-ice-soft p-1 text-xs font-extrabold ring-1 ring-ice-deep/20 dark:bg-white/10 dark:ring-white/20"
         >
           {(["id", "en"] as Language[]).map((code) => (
             <button
@@ -506,7 +506,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               type="button"
               aria-pressed={lang === code}
               onClick={() => setLang(code)}
-              className={`inline-flex min-h-[36px] items-center justify-center rounded-full px-4 uppercase transition ${
+              className={`inline-flex min-h-[36px] items-center justify-center rounded-md px-4 uppercase transition ${
                 lang === code
                   ? "bg-ice-calm text-white dark:bg-ice-calmDark"
                   : "text-ink/70 hover:text-ice-deep dark:text-white/70 dark:hover:text-white"
@@ -517,6 +517,16 @@ export function AppShell({ children }: { children: ReactNode }) {
           ))}
         </div>
       </div>
+      {user && (
+        <Link
+          href="/pengaturan"
+          onClick={() => setOpenMenu(null)}
+          className={menuItemClass}
+        >
+          <NavIcon path={ICONS.settings} />
+          {lang === "id" ? "Pengaturan Akun" : "Account Settings"}
+        </Link>
+      )}
       <Link
         href="/panduan"
         onClick={() => setOpenMenu(null)}
@@ -540,7 +550,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div>
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-[80] focus:inline-flex focus:min-h-[44px] focus:items-center focus:rounded-full focus:bg-ice-calm focus:px-5 focus:font-bold focus:text-white"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-[80] focus:inline-flex focus:min-h-[44px] focus:items-center focus:rounded-lg focus:bg-ice-calm focus:px-5 focus:font-bold focus:text-white"
       >
         {lang === "id" ? "Lewati ke konten" : "Skip to content"}
       </a>
@@ -556,7 +566,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               aria-expanded={drawerOpen}
               aria-haspopup="dialog"
               title={drawerOpen ? t.sidebarHide : t.sidebarShow}
-              className="aks-icon-btn rounded-xl"
+              className="aks-icon-btn"
             >
               <LogoMark className="h-8 w-8" />
             </button>
@@ -590,7 +600,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             {/* Session still resolving: reserve the space instead of
                 flashing logged-out buttons then swapping (flicker). */}
             {loading && (
-              <span aria-hidden="true" className="aks-skeleton h-11 w-24 shrink-0 rounded-full" />
+              <span aria-hidden="true" className="aks-skeleton h-11 w-24 shrink-0" />
             )}
 
             {/* Coin balance: always visible in the header when signed in */}
@@ -600,7 +610,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 onClick={() => setOpenMenu(openMenu === "profile" ? null : "profile")}
                 aria-label={`${t.yourBalance}: ${balance === null || balance === undefined ? "–" : formatCount(balance, lang)} ${t.coins}`}
                 title={`${t.yourBalance}: ${balance === null || balance === undefined ? "–" : formatCount(balance, lang)} ${t.coins}`}
-                className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full bg-ice/15 px-3 text-sm font-extrabold text-ice-deep ring-1 ring-ice/40 transition hover:bg-ice/25 active:scale-[0.98] dark:text-ice-bright"
+                className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg bg-ice/15 px-3 text-sm font-extrabold text-ice-deep ring-1 ring-ice/40 transition hover:bg-ice/25 active:scale-[0.98] dark:text-ice-bright"
               >
                 <CoinMark />
                 <span key={balance ?? "none"} className="aks-coin-pop">
@@ -630,8 +640,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                   {/* No notifications backend yet: honest empty state,
                       no fake items, no fake badge. */}
                   <div className="flex flex-col items-center px-4 py-8 text-center">
-                    <span className="flex h-12 w-12 items-center justify-center rounded-full bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
-                      <NavIcon path={ICONS.bell} />
+                    <span className="text-ice-deep dark:text-ice-bright">
+                      <NavIcon path={ICONS.bell} className="h-7 w-7" />
                     </span>
                     <p className="mt-3 text-sm font-bold text-ink dark:text-white">
                       {t.notifEmpty}
@@ -733,7 +743,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     {/* Coins + check-in */}
                     <div className="mt-1 border-t border-ice-deep/10 px-1 pt-2 dark:border-white/10">
                       <div
-                        className="flex min-h-[44px] items-center justify-between rounded-xl bg-ice/15 px-3 ring-1 ring-ice/40"
+                        className="flex min-h-[44px] items-center justify-between rounded-lg bg-ice/15 px-3 ring-1 ring-ice/40"
                         aria-label={`${t.yourBalance}: ${balance === null || balance === undefined ? "–" : formatCount(balance, lang)} ${t.coins}`}
                       >
                         <span className="text-sm font-semibold text-ink/75 dark:text-white/75">
@@ -758,7 +768,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       {checkInMsg && (
                         <p
                           role="status"
-                          className="aks-fade-in mt-2 rounded-xl bg-ice-soft px-3 py-2 text-center text-[13px] font-semibold text-ice-deep dark:bg-graphite dark:text-ice-bright"
+                          className="aks-fade-in mt-2 rounded-lg bg-ice-soft px-3 py-2 text-center text-[13px] font-semibold text-ice-deep dark:bg-graphite dark:text-ice-bright"
                         >
                           {checkInMsg}
                         </p>
@@ -853,7 +863,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               type="button"
               onClick={() => closeDrawer()}
               aria-label={t.menuClose}
-              className="aks-icon-btn rounded-xl duration-200 hover:rotate-90"
+              className="aks-icon-btn duration-200 hover:rotate-90"
             >
               <NavIcon path={ICONS.close} />
             </button>

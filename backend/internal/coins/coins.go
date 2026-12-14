@@ -48,6 +48,12 @@ const (
 	KindRevenueShare  = "revenue_share"
 	KindPlatformFee   = "platform_fee"
 	KindRetainer      = "retainer"
+	// Dispute holds (000021): a disputed contract's revenue share is
+	// credited to the platform user as dispute_hold instead of falling
+	// through to the writer; dispute_release is the matching platform
+	// debit when the hold is released after resolution (split.go).
+	KindDisputeHold    = "dispute_hold"
+	KindDisputeRelease = "dispute_release"
 )
 
 // PlatformUserID is the system user (created by 000004_marketplace) that
@@ -57,9 +63,12 @@ const PlatformUserID = "00000000-0000-4000-8000-000000000001"
 
 // DefaultPlatformFeePercent is taken from marketplace payments (escrow
 // releases, retainers) and from chapter-unlock revenue splits.
-// ASSUMPTION (Maulana has not decided): 10%. Change the constant, not
-// the schema.
-const DefaultPlatformFeePercent = 10
+// Set by Maulana 2026-12-14: 30% (supersedes the earlier 10%
+// assumption). Contracts snapshot the fee they were agreed under
+// (contracts.platform_fee_percent, 000021: pre-existing contracts keep
+// 10, new contracts default to this value), so changing this constant
+// only affects new agreements and contract-less unlock splits.
+const DefaultPlatformFeePercent = 30
 
 // Defaults from COIN_SPEC.md §2 (changeable by Maulana's §0 decisions,
 // but they are numbers here — never a schema change).
@@ -94,6 +103,7 @@ var validKinds = map[string]bool{
 	KindPenalty: true, KindEscrowHold: true, KindEscrowRelease: true,
 	KindEscrowRefund: true, KindRevenueShare: true,
 	KindPlatformFee: true, KindRetainer: true,
+	KindDisputeHold: true, KindDisputeRelease: true,
 }
 
 // Grant is one coin movement. Amount > 0 grants, Amount < 0 spends.
@@ -189,7 +199,7 @@ func grantCoinsTx(ctx context.Context, tx *sql.Tx, g Grant) (balanceAfter int64,
 	//    since moved (e.g. a double-click unlock after the first charge
 	//    emptied the balance). Checking the balance first would mistake
 	//    that retry for an overspend.
-	if prev, ok, err := lookupLedger(ctx, tx, g.IdempotencyKey); err != nil {
+	if prev, ok, err := lookupLedger(ctx, tx, g.UserID, g.IdempotencyKey); err != nil {
 		return 0, false, err
 	} else if ok {
 		if prev.amount != g.Amount || prev.kind != g.Kind {
@@ -239,7 +249,7 @@ func grantCoinsTx(ctx context.Context, tx *sql.Tx, g Grant) (balanceAfter int64,
 	err = tx.QueryRowContext(ctx,
 		`INSERT INTO coin_ledger (user_id, amount, kind, idempotency_key, balance_after, ref_type, ref_id, metadata)
 		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)
-		 ON CONFLICT (idempotency_key) DO NOTHING
+		 ON CONFLICT (user_id, idempotency_key) DO NOTHING
 		 RETURNING balance_after`,
 		g.UserID, g.Amount, g.Kind, g.IdempotencyKey, newBalance,
 		refType, refID, metadata).Scan(&insertedAfter)
@@ -249,7 +259,7 @@ func grantCoinsTx(ctx context.Context, tx *sql.Tx, g Grant) (balanceAfter int64,
 		}
 		// Concurrent replay: the key appeared after step 2. Return the
 		// ORIGINAL balance_after; grant nothing, change nothing.
-		prev, ok, err := lookupLedger(ctx, tx, g.IdempotencyKey)
+		prev, ok, err := lookupLedger(ctx, tx, g.UserID, g.IdempotencyKey)
 		if err != nil {
 			return 0, false, err
 		}
@@ -293,11 +303,14 @@ type ledgerRow struct {
 }
 
 // lookupLedger returns the ledger row for an idempotency key, if any.
-func lookupLedger(ctx context.Context, tx *sql.Tx, key string) (ledgerRow, bool, error) {
+// Keys are bound to the user (000021: UNIQUE(user_id, idempotency_key)):
+// the same key under a different user is a different grant, and a replay
+// can only ever return the caller's own balance_after.
+func lookupLedger(ctx context.Context, tx *sql.Tx, userID, key string) (ledgerRow, bool, error) {
 	var row ledgerRow
 	err := tx.QueryRowContext(ctx,
 		`SELECT amount, kind, balance_after FROM coin_ledger
-		  WHERE idempotency_key = $1`, key).
+		  WHERE user_id = $1 AND idempotency_key = $2`, userID, key).
 		Scan(&row.amount, &row.kind, &row.balanceAfter)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -372,9 +385,22 @@ func UnlockChapter(ctx context.Context, db *sql.DB, userID, chapterID string, co
 // indistinguishable from missing ones — no existence leak for drafts).
 var ErrChapterNotFound = errors.New("coins: chapter not found")
 
+// ErrPriceChanged is returned when the caller supplied an expected_price
+// that no longer matches the chapter's current unlock price: nothing is
+// charged, and UnlockResult.Cost carries the current price so the client
+// can re-confirm with the reader instead of silently charging more.
+var ErrPriceChanged = errors.New("coins: unlock price changed")
+
+// ErrEmailVerificationRequired is returned when a fresh (< 24h),
+// email-unverified account tries to unlock a paid chapter (sybil
+// mitigation, 000021). Check-in/read rewards still accrue; spending
+// them on paid chapters waits for verification or account age 24h.
+var ErrEmailVerificationRequired = errors.New("coins: email verification required for paid unlock")
+
 // UnlockResult describes an unlock attempt. Cost is the server-side price
 // actually charged (0 for a free chapter); it is set even when the error
-// is ErrInsufficientBalance so the handler can report it.
+// is ErrInsufficientBalance / ErrPriceChanged /
+// ErrEmailVerificationRequired so the handler can report it.
 type UnlockResult struct {
 	Balance         int64
 	Cost            int64
@@ -382,11 +408,27 @@ type UnlockResult struct {
 	AlreadyUnlocked bool // access already existed; nothing was charged
 }
 
-// UnlockChapterWithEntitlement unlocks one chapter for one user,
+// UnlockChapterWithEntitlement is UnlockChapterWithEntitlementExpected
+// without a client-side price expectation.
+func UnlockChapterWithEntitlement(ctx context.Context, db *sql.DB, userID, chapterID string) (UnlockResult, error) {
+	return UnlockChapterWithEntitlementExpected(ctx, db, userID, chapterID, nil)
+}
+
+// UnlockChapterWithEntitlementExpected unlocks one chapter for one user,
 // atomically: the chapter_unlocks entitlement row and the unlock_spend
 // ledger row commit in the same transaction, or neither does.
 //
-//   - Chapter missing/unpublished -> ErrChapterNotFound.
+//   - Chapter missing/unpublished -> ErrChapterNotFound. The chapter row
+//     is locked FOR UPDATE first, so a concurrent unpublish/schedule/
+//     price change either commits before this transaction reads the
+//     chapter (and the unlock then sees the new state and charges
+//     nothing) or waits until the unlock has committed.
+//   - expectedPrice (when non-nil) is the price the reader confirmed in
+//     the UI. If the chapter would now charge a different amount,
+//     ErrPriceChanged and no charge. No-charge paths (free, entitled,
+//     author, admin) never reject on price: nothing is being charged.
+//   - Fresh unverified accounts (< 24h, email_verified_at NULL) cannot
+//     unlock paid chapters: ErrEmailVerificationRequired, no charge.
 //   - Free chapter, the novel's author, an admin, or an existing
 //     entitlement -> no charge, AlreadyUnlocked=true.
 //   - Locked chapter -> spends the chapter's own unlock_cost_coins
@@ -394,7 +436,7 @@ type UnlockResult struct {
 //     A replayed unlock (ledger key already present but entitlement row
 //     missing, e.g. legacy data) re-creates the entitlement for free.
 //   - Insufficient balance -> ErrInsufficientBalance, no entitlement.
-func UnlockChapterWithEntitlement(ctx context.Context, db *sql.DB, userID, chapterID string) (UnlockResult, error) {
+func UnlockChapterWithEntitlementExpected(ctx context.Context, db *sql.DB, userID, chapterID string, expectedPrice *int64) (UnlockResult, error) {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return UnlockResult{}, err
@@ -402,10 +444,15 @@ func UnlockChapterWithEntitlement(ctx context.Context, db *sql.DB, userID, chapt
 	defer func() { _ = tx.Rollback() }()
 
 	var (
-		locked, published, entitled bool
-		cost                        int64
-		authorID, role, novelID     string
+		locked, published, entitled, freshUnverified bool
+		cost                                         int64
+		authorID, role, novelID                      string
 	)
+	// FOR UPDATE OF c serialises against chapter edits (unpublish,
+	// bulk schedule, price/lock change) that take the same row lock:
+	// if an unpublish commits first, this SELECT re-reads the row
+	// after the lock wait and published=false, so no charge happens
+	// for a chapter that just vanished.
 	err = tx.QueryRowContext(ctx,
 		`SELECT c.is_locked, c.unlock_cost_coins,
 		        c.is_published
@@ -419,13 +466,16 @@ func UnlockChapterWithEntitlement(ctx context.Context, db *sql.DB, userID, chapt
 		               OR u.role IN ('admin', 'super_admin')),
 		        n.author_id, u.role, n.id::text,
 		        EXISTS (SELECT 1 FROM chapter_unlocks cu
-		                 WHERE cu.user_id = $2 AND cu.chapter_id = c.id)
+		                 WHERE cu.user_id = $2 AND cu.chapter_id = c.id),
+		        u.email_verified_at IS NULL
+		          AND u.created_at > now() - interval '24 hours'
 		   FROM chapters c
 		   JOIN novels n ON n.id = c.novel_id
 		   LEFT JOIN novels fo ON fo.id = n.fanfic_of_novel_id
 		   JOIN users u ON u.id = $2
-		  WHERE c.id = $1`, chapterID, userID).
-		Scan(&locked, &cost, &published, &authorID, &role, &novelID, &entitled)
+		  WHERE c.id = $1
+		  FOR UPDATE OF c`, chapterID, userID).
+		Scan(&locked, &cost, &published, &authorID, &role, &novelID, &entitled, &freshUnverified)
 	if err != nil {
 		// Includes malformed UUIDs — not found, not a 500.
 		return UnlockResult{}, ErrChapterNotFound
@@ -461,7 +511,8 @@ func UnlockChapterWithEntitlement(ctx context.Context, db *sql.DB, userID, chapt
 	if cost <= 0 {
 		// Locked but priced at 0: grant the entitlement, charge nothing.
 		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO chapter_unlocks (user_id, chapter_id) VALUES ($1, $2)
+			`INSERT INTO chapter_unlocks (user_id, chapter_id, price_paid_coins)
+			 VALUES ($1, $2, 0)
 			 ON CONFLICT (user_id, chapter_id) DO NOTHING`, userID, chapterID); err != nil {
 			return UnlockResult{}, err
 		}
@@ -469,6 +520,13 @@ func UnlockChapterWithEntitlement(ctx context.Context, db *sql.DB, userID, chapt
 			return UnlockResult{}, err
 		}
 		return res, nil
+	}
+	// From here the unlock would charge `cost` coins.
+	if expectedPrice != nil && *expectedPrice != cost {
+		return res, ErrPriceChanged
+	}
+	if freshUnverified {
+		return res, ErrEmailVerificationRequired
 	}
 
 	balance, charged, err := grantCoinsTx(ctx, tx, Grant{
@@ -482,8 +540,9 @@ func UnlockChapterWithEntitlement(ctx context.Context, db *sql.DB, userID, chapt
 		return res, err
 	}
 	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO chapter_unlocks (user_id, chapter_id) VALUES ($1, $2)
-		 ON CONFLICT (user_id, chapter_id) DO NOTHING`, userID, chapterID); err != nil {
+		`INSERT INTO chapter_unlocks (user_id, chapter_id, price_paid_coins)
+		 VALUES ($1, $2, $3)
+		 ON CONFLICT (user_id, chapter_id) DO NOTHING`, userID, chapterID, cost); err != nil {
 		return UnlockResult{}, err
 	}
 	// Fase 2: the spend is income for the book's parties. Split it in the

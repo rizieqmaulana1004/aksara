@@ -1,4 +1,4 @@
-export const metadata = { title: "Guide — Novelovia" };
+export const metadata = { title: "Panduan — Novelovia" };
 
 import { DocsClient } from "@/components/DocsClient";
 

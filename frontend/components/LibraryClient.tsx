@@ -14,17 +14,18 @@ import { formatChapterTitle } from "@/lib/formatChapter";
 import { useI18n } from "@/lib/i18n";
 import { useLibrary } from "@/lib/library";
 
-// Cover tracks capped at 176px (132px floor on phones so 320px still
-// gets 2 columns, 148px from sm up): never oversized on desktop,
-// never tiny on phones; leftover space centers evenly.
+// Same column rhythm as the homepage grids (3 / 4 / 5) so covers sit
+// at a balanced width at every breakpoint instead of a narrow
+// centered island on desktop.
 const gridClass =
-  "grid grid-cols-[repeat(auto-fill,minmax(132px,176px))] justify-center gap-x-4 gap-y-6 sm:grid-cols-[repeat(auto-fill,minmax(148px,176px))]";
+  "grid grid-cols-3 gap-x-4 gap-y-8 sm:grid-cols-4 sm:gap-x-6 lg:grid-cols-5";
 
 export function LibraryClient() {
   const { t, lang } = useI18n();
   const { user, loading: authLoading } = useAuth();
   const { entries, loading, loadError, refresh, toggle, pending } = useLibrary();
   const [removeError, setRemoveError] = useState(false);
+  const [confirmSlug, setConfirmSlug] = useState<string | null>(null);
 
   return (
     <div className="pb-4 pt-8">
@@ -34,6 +35,7 @@ export function LibraryClient() {
       <p className="mt-2 max-w-xl leading-relaxed text-ink/70 dark:text-white/70">
         {t.librarySubtitle}
       </p>
+      <span aria-hidden="true" className="mt-6 block border-b-2 border-ice-deep/70 dark:border-ice-bright/60" />
 
       {authLoading || (user && entries === null && loading) ? (
         <div aria-label={t.libraryLoading} className="mt-8">
@@ -50,40 +52,88 @@ export function LibraryClient() {
           </p>
         </div>
       ) : !user ? (
-        <div className="aks-card mt-8 px-5 py-12 text-center">
-          <MascotStill variant="waving" className="h-40 w-40" />
-          <p className="mx-auto mt-3 max-w-md font-semibold text-ink/70 dark:text-white/70">
-            {t.libraryLoginBody}
-          </p>
-          <Link href="/login?next=%2Flibrary" className="aks-btn-primary mt-6">
-            {t.login}
-          </Link>
+        <div className="mt-8 grid gap-8 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+          <div>
+            <h2 className="font-display text-2xl font-extrabold tracking-tight text-navy dark:text-white">
+              {lang === "id" ? "Rak bacaanmu, tersimpan rapi" : "Your reading shelf, kept tidy"}
+            </h2>
+            <ol className="mt-4 space-y-2.5 text-[15px] leading-relaxed text-ink/75 dark:text-white/75">
+              {(lang === "id"
+                ? [
+                    "Simpan novel dari halaman detail atau kartu novel.",
+                    "Posisi terakhir membaca tercatat otomatis per bab.",
+                    "Lanjut baca dari Library kapan pun, di perangkat mana pun.",
+                  ]
+                : [
+                    "Save novels from their detail page or card.",
+                    "Your last-read position is kept per chapter, automatically.",
+                    "Pick up from your Library anytime, on any device.",
+                  ]).map((step, i) => (
+                <li key={step} className="flex gap-3">
+                  <span aria-hidden="true" className="font-display font-extrabold text-ice-deep dark:text-ice-bright">
+                    {i + 1}.
+                  </span>
+                  <span>{step}</span>
+                </li>
+              ))}
+            </ol>
+            <p className="mt-4 font-semibold text-ink/70 dark:text-white/70">
+              {t.libraryLoginBody}
+            </p>
+            <Link href="/login?next=%2Flibrary" className="aks-btn-primary mt-5">
+              {t.login}
+            </Link>
+          </div>
+          <MascotStill variant="waving" className="hidden h-44 w-44 sm:block" />
         </div>
       ) : entries === null && loadError ? (
-        <div className="aks-card mt-8 px-5 py-12 text-center">
-          <p role="alert" className="mx-auto max-w-md font-semibold text-ink/80 dark:text-white/80">
+        <div className="mt-8 max-w-xl">
+          <p role="alert" className="font-semibold text-ink/80 dark:text-white/80">
             {t.libraryLoadError}
           </p>
-          <button
-            type="button"
-            onClick={() => void refresh()}
-            className="aks-btn-primary mt-6"
-          >
+          <button type="button" onClick={() => void refresh()} className="aks-btn-primary mt-5">
             {t.retry}
           </button>
         </div>
       ) : entries !== null && entries.length === 0 ? (
-        <div className="aks-card mt-8 px-5 py-12 text-center">
-          <MascotStill variant="waving" className="h-40 w-40" />
-          <h2 className="mt-3 font-display text-2xl font-extrabold text-navy dark:text-white">
-            {t.libraryEmpty}
-          </h2>
-          <p className="mx-auto mt-2 max-w-md font-semibold text-ink/65 dark:text-white/65">
-            {t.libraryEmptyHint}
-          </p>
-          <Link href="/" className="aks-btn-primary mt-6">
-            {t.browseTitle} →
-          </Link>
+        <div className="mt-8 grid gap-8 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+          <div>
+            <h2 className="font-display text-2xl font-extrabold tracking-tight text-navy dark:text-white">
+              {t.libraryEmpty}
+            </h2>
+            <p className="mt-2 max-w-md leading-relaxed text-ink/70 dark:text-white/70">
+              {t.libraryEmptyHint}
+            </p>
+            <ol className="mt-4 space-y-2.5 text-[15px] leading-relaxed text-ink/75 dark:text-white/75">
+              {(lang === "id"
+                ? [
+                    "Jelajahi katalog dan ketuk kartu novel yang menarik.",
+                    "Pilih “Tambah ke Library” di jendela ringkasannya.",
+                    "Novelnya muncul di sini lengkap dengan posisi bacamu.",
+                  ]
+                : [
+                    "Browse the catalog and tap a novel card that catches your eye.",
+                    "Choose “Add to Library” in its quick view.",
+                    "It lands here together with your reading position.",
+                  ]).map((step, i) => (
+                <li key={step} className="flex gap-3">
+                  <span aria-hidden="true" className="font-display font-extrabold text-ice-deep dark:text-ice-bright">
+                    {i + 1}.
+                  </span>
+                  <span>{step}</span>
+                </li>
+              ))}
+            </ol>
+            <div className="mt-6 flex flex-wrap gap-3">
+              <Link href="/" className="aks-btn-primary">
+                {t.browseTitle} →
+              </Link>
+              <Link href="/#popular" className="aks-btn-secondary min-h-[44px]">
+                {t.popular}
+              </Link>
+            </div>
+          </div>
+          <MascotStill variant="waving" className="hidden h-44 w-44 sm:block" />
         </div>
       ) : entries !== null ? (
         <>
@@ -91,7 +141,7 @@ export function LibraryClient() {
             {t.libraryCount.replace("{count}", String(entries.length))}
           </p>
           {removeError && (
-            <p role="alert" className="mt-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800 dark:border-red-400/30 dark:bg-red-500/10 dark:text-red-200">
+            <p role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800 dark:border-red-400/30 dark:bg-red-500/10 dark:text-red-200">
               {lang === "id"
                 ? "Gagal menghapus dari Library. Coba lagi ya."
                 : "Could not remove from Library. Please try again."}
@@ -150,18 +200,48 @@ export function LibraryClient() {
                             ? "Mulai Baca →"
                             : "Start Reading →"}
                       </Link>
-                      <button
-                        type="button"
-                        disabled={pending.has(entry.novel.slug)}
-                        aria-label={`${lang === "id" ? "Hapus dari Library" : "Remove from Library"}: ${entry.novel.title}`}
-                        onClick={() => {
-                          setRemoveError(false);
-                          toggle(entry.novel).catch(() => setRemoveError(true));
-                        }}
-                        className="aks-btn-danger aks-btn-sm w-full"
-                      >
-                        {lang === "id" ? "Hapus" : "Remove"}
-                      </button>
+                      {confirmSlug === entry.novel.slug ? (
+                        <div className="rounded-lg border border-danger/30 bg-danger-soft px-3 py-2.5 dark:border-danger-bright/30 dark:bg-danger/10">
+                          <p className="text-[13px] font-bold leading-snug text-danger dark:text-danger-bright">
+                            {lang === "id"
+                              ? "Hapus novel ini dari Library?"
+                              : "Remove this novel from your Library?"}
+                          </p>
+                          <div className="mt-2 flex gap-2">
+                            <button
+                              type="button"
+                              disabled={pending.has(entry.novel.slug)}
+                              aria-label={`${lang === "id" ? "Ya, hapus dari Library" : "Yes, remove from Library"}: ${entry.novel.title}`}
+                              onClick={() => {
+                                setRemoveError(false);
+                                toggle(entry.novel)
+                                  .then(() => setConfirmSlug(null))
+                                  .catch(() => setRemoveError(true));
+                              }}
+                              className="aks-btn-danger aks-btn-sm flex-1"
+                            >
+                              {lang === "id" ? "Ya, Hapus" : "Yes, Remove"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmSlug(null)}
+                              className="aks-btn-ghost aks-btn-sm flex-1"
+                            >
+                              {lang === "id" ? "Batal" : "Cancel"}
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={pending.has(entry.novel.slug)}
+                          aria-label={`${lang === "id" ? "Hapus dari Library" : "Remove from Library"}: ${entry.novel.title}`}
+                          onClick={() => setConfirmSlug(entry.novel.slug)}
+                          className="aks-btn-ghost aks-btn-sm w-full text-danger hover:bg-danger-soft hover:text-danger dark:text-danger-bright dark:hover:bg-danger/10 dark:hover:text-danger-bright"
+                        >
+                          {lang === "id" ? "Hapus dari Library" : "Remove from Library"}
+                        </button>
+                      )}
                     </div>
                   </div>
                 }

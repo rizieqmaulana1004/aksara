@@ -10,6 +10,10 @@
 // to null/false instead of throwing).
 
 export interface DraftBackup {
+  /** Owner account. Backups are never shared across accounts on a
+   *  shared device: a different user must neither see nor restore
+   *  (nor overwrite/delete) another user's unsaved text. */
+  userId: string;
   novelSlug: string;
   /** Chapter id when known, else its number as a string. */
   chapterKey: string;
@@ -30,8 +34,12 @@ export interface DraftStorage {
 
 const KEY_PREFIX = "novelovia_draft_backup:";
 
-export function draftBackupKey(novelSlug: string, chapterKey: string | number): string {
-  return `${KEY_PREFIX}${novelSlug}:${chapterKey}`;
+export function draftBackupKey(
+  userId: string,
+  novelSlug: string,
+  chapterKey: string | number,
+): string {
+  return `${KEY_PREFIX}${userId}:${novelSlug}:${chapterKey}`;
 }
 
 function defaultStorage(): DraftStorage | null {
@@ -43,6 +51,7 @@ function defaultStorage(): DraftStorage | null {
 }
 
 export interface SaveDraftInput {
+  userId: string;
   novelSlug: string;
   chapterKey: string | number;
   title?: string;
@@ -59,8 +68,9 @@ export function saveDraftBackup(
   storage: DraftStorage | null = defaultStorage(),
   now: Date = new Date(),
 ): DraftBackup | null {
-  if (!storage || !input.novelSlug) return null;
+  if (!storage || !input.userId || !input.novelSlug) return null;
   const backup: DraftBackup = {
+    userId: input.userId,
     novelSlug: input.novelSlug,
     chapterKey: String(input.chapterKey),
     title: input.title ?? "",
@@ -69,7 +79,7 @@ export function saveDraftBackup(
     baseUpdatedAt: input.baseUpdatedAt ?? null,
   };
   try {
-    storage.setItem(draftBackupKey(backup.novelSlug, backup.chapterKey), JSON.stringify(backup));
+    storage.setItem(draftBackupKey(backup.userId, backup.novelSlug, backup.chapterKey), JSON.stringify(backup));
     return backup;
   } catch {
     return null; // quota exceeded — editing must go on regardless
@@ -78,12 +88,13 @@ export function saveDraftBackup(
 
 /** Load a backup; corrupt/foreign values read as null (and are cleared). */
 export function loadDraftBackup(
+  userId: string | null | undefined,
   novelSlug: string,
   chapterKey: string | number,
   storage: DraftStorage | null = defaultStorage(),
 ): DraftBackup | null {
-  if (!storage) return null;
-  const key = draftBackupKey(novelSlug, chapterKey);
+  if (!storage || !userId) return null;
+  const key = draftBackupKey(userId, novelSlug, chapterKey);
   let raw: string | null;
   try {
     raw = storage.getItem(key);
@@ -94,6 +105,7 @@ export function loadDraftBackup(
   try {
     const parsed = JSON.parse(raw) as Partial<DraftBackup>;
     if (
+      (parsed.userId !== undefined && parsed.userId !== userId) ||
       typeof parsed.body !== "string" ||
       typeof parsed.savedAt !== "string" ||
       Number.isNaN(Date.parse(parsed.savedAt))
@@ -101,6 +113,7 @@ export function loadDraftBackup(
       throw new Error("invalid backup");
     }
     return {
+      userId,
       novelSlug,
       chapterKey: String(chapterKey),
       title: typeof parsed.title === "string" ? parsed.title : "",
@@ -121,12 +134,14 @@ export function loadDraftBackup(
 
 /** Drop a backup (after a successful server save or a restore decision). */
 export function clearDraftBackup(
+  userId: string | null | undefined,
   novelSlug: string,
   chapterKey: string | number,
   storage: DraftStorage | null = defaultStorage(),
 ): void {
+  if (!userId) return;
   try {
-    storage?.removeItem(draftBackupKey(novelSlug, chapterKey));
+    storage?.removeItem(draftBackupKey(userId, novelSlug, chapterKey));
   } catch {
     /* ignore */
   }

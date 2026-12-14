@@ -16,8 +16,11 @@ package app
 // kind='novel' + novel_slug exists for future pinning.
 
 import (
+	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -38,6 +41,38 @@ var uuidRe = regexp.MustCompile(
 
 var heroSlideKinds = map[string]bool{
 	"novel": true, "event": true, "marketplace": true, "custom": true,
+}
+
+// --- Admin audit log (000021) ---------------------------------------------
+//
+// Every staff mutation in this file writes one admin_audit_log row in
+// the SAME transaction as the mutation itself, so an admin action that
+// cannot be audited cannot commit. Two variants because this package
+// runs pgx transactions for app tables and database/sql transactions
+// for the coin ledger.
+
+func auditAdminTx(ctx context.Context, tx pgx.Tx, actorID, action, targetType, targetID string, details map[string]any) error {
+	raw, err := json.Marshal(details)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx,
+		`INSERT INTO admin_audit_log (actor_id, action, target_type, target_id, details)
+		 VALUES ($1, $2, $3, $4, $5::jsonb)`,
+		actorID, action, targetType, targetID, string(raw))
+	return err
+}
+
+func auditAdminSQLTx(ctx context.Context, tx *sql.Tx, actorID, action, targetType, targetID string, details map[string]any) error {
+	raw, err := json.Marshal(details)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx,
+		`INSERT INTO admin_audit_log (actor_id, action, target_type, target_id, details)
+		 VALUES ($1, $2, $3, $4, $5::jsonb)`,
+		actorID, action, targetType, targetID, string(raw))
+	return err
 }
 
 // heroSlide is the public shape: no scheduling/audit fields leak.
@@ -380,9 +415,16 @@ func (s *server) createHeroSlide(w http.ResponseWriter, r *http.Request) {
 	}
 	// Default position: end of the rotation (max + 10) when the client
 	// omitted sort_order or sent 0.
+	ctx := r.Context()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
 	if !body.SortOrder.Set || sl.SortOrder == 0 {
 		var maxOrder int
-		err := s.pool.QueryRow(r.Context(),
+		err := tx.QueryRow(ctx,
 			`SELECT COALESCE(MAX(sort_order), 0) FROM hero_slides`).
 			Scan(&maxOrder)
 		if err != nil {
@@ -391,7 +433,7 @@ func (s *server) createHeroSlide(w http.ResponseWriter, r *http.Request) {
 		}
 		sl.SortOrder = maxOrder + 10
 	}
-	created, err := scanAdminSlide(s.pool.QueryRow(r.Context(),
+	created, err := scanAdminSlide(tx.QueryRow(ctx,
 		`INSERT INTO hero_slides (
 		   kind, kicker_id, kicker_en, title_id, title_en, body_id, body_en,
 		   cta_label_id, cta_label_en, cta_href,
@@ -409,6 +451,15 @@ func (s *server) createHeroSlide(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	if err := auditAdminTx(ctx, tx, u.ID, "hero_slide.create", "hero_slide", created.ID,
+		map[string]any{"kind": created.Kind, "title_id": created.TitleID}); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		s.serverError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusCreated, map[string]any{"slide": created})
 }
 
@@ -423,8 +474,15 @@ func (s *server) patchHeroSlide(w http.ResponseWriter, r *http.Request) {
 	if !decodeStrict(w, r, &body, 16384, false) {
 		return
 	}
-	sl, err := scanAdminSlide(s.pool.QueryRow(r.Context(),
-		`SELECT `+heroSlideAdminCols+` FROM hero_slides WHERE id = $1`, id))
+	ctx := r.Context()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	sl, err := scanAdminSlide(tx.QueryRow(ctx,
+		`SELECT `+heroSlideAdminCols+` FROM hero_slides WHERE id = $1 FOR UPDATE`, id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "hero_slide_not_found")
 		return
@@ -444,7 +502,7 @@ func (s *server) patchHeroSlide(w http.ResponseWriter, r *http.Request) {
 	if !s.heroNovelExists(w, r, &sl) {
 		return
 	}
-	updated, err := scanAdminSlide(s.pool.QueryRow(r.Context(),
+	updated, err := scanAdminSlide(tx.QueryRow(ctx,
 		`UPDATE hero_slides SET
 		   kind=$2, kicker_id=$3, kicker_en=$4, title_id=$5, title_en=$6,
 		   body_id=$7, body_en=$8, cta_label_id=$9, cta_label_en=$10,
@@ -467,23 +525,51 @@ func (s *server) patchHeroSlide(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	if err := auditAdminTx(ctx, tx, u.ID, "hero_slide.update", "hero_slide", id,
+		map[string]any{"kind": updated.Kind, "is_active": updated.IsActive}); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		s.serverError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"slide": updated})
 }
 
 func (s *server) deleteHeroSlide(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
 	id := chi.URLParam(r, "id")
 	if !uuidRe.MatchString(id) {
 		writeError(w, http.StatusNotFound, "hero_slide_not_found")
 		return
 	}
-	tag, err := s.pool.Exec(r.Context(),
-		`DELETE FROM hero_slides WHERE id = $1`, id)
+	ctx := r.Context()
+	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		s.serverError(w, err)
 		return
 	}
-	if tag.RowsAffected() == 0 {
+	defer func() { _ = tx.Rollback(ctx) }()
+	var kind, titleID string
+	err = tx.QueryRow(ctx,
+		`DELETE FROM hero_slides WHERE id = $1 RETURNING kind, title_id`, id).
+		Scan(&kind, &titleID)
+	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "hero_slide_not_found")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := auditAdminTx(ctx, tx, u.ID, "hero_slide.delete", "hero_slide", id,
+		map[string]any{"kind": kind, "title_id": titleID}); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		s.serverError(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -556,7 +642,8 @@ func (s *server) moveHeroSlide(w http.ResponseWriter, r *http.Request) {
 	if body.Direction == "down" {
 		neighbour = idx + 1
 	}
-	if neighbour >= 0 && neighbour < len(slides) {
+	moved := neighbour >= 0 && neighbour < len(slides)
+	if moved {
 		slides[idx], slides[neighbour] = slides[neighbour], slides[idx]
 	}
 	for i := range slides {
@@ -568,6 +655,14 @@ func (s *server) moveHeroSlide(w http.ResponseWriter, r *http.Request) {
 			`UPDATE hero_slides
 			    SET sort_order = $2, updated_by = $3, updated_at = now()
 			  WHERE id = $1`, slides[i].ID, want, u.ID); err != nil {
+			s.serverError(w, err)
+			return
+		}
+	}
+
+	if moved {
+		if err := auditAdminTx(r.Context(), tx, u.ID, "hero_slide.move",
+			"hero_slide", id, map[string]any{"direction": body.Direction}); err != nil {
 			s.serverError(w, err)
 			return
 		}
@@ -702,19 +797,136 @@ func (s *server) patchUserRole(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "cannot_change_own_role")
 		return
 	}
-	usr, err := scanAdminUser(s.pool.QueryRow(r.Context(),
-		`WITH upd AS (
-		   UPDATE users SET role = $2, updated_at = now()
-		    WHERE id = $1 AND id <> $3
-		    RETURNING *
-		 )
-		 SELECT `+adminUserCols+` FROM upd u`,
-		id, role, coins.PlatformUserID))
+	ctx := r.Context()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var oldRole string
+	err = tx.QueryRow(ctx,
+		`SELECT role FROM users WHERE id = $1 AND id <> $2 FOR UPDATE`,
+		id, coins.PlatformUserID).Scan(&oldRole)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "user_not_found")
 		return
 	}
 	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if _, err := tx.Exec(ctx,
+		`UPDATE users SET role = $2, updated_at = now() WHERE id = $1`,
+		id, role); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := auditAdminTx(ctx, tx, u.ID, "user.role_change", "user", id,
+		map[string]any{"from": oldRole, "to": role}); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	usr, err := scanAdminUser(tx.QueryRow(ctx,
+		`SELECT `+adminUserCols+` FROM users u WHERE u.id = $1`, id))
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"user": usr})
+}
+
+type patchPartnerBody struct {
+	Granted *bool `json:"granted"`
+}
+
+// patchUserPartner grants/revokes the staff-verified partner
+// capability (publisher/animator/short-drama). Partner is the one
+// capability that is never self-assignable (setCapability rejects
+// it) and never activity-derived (roles.go), so this admin endpoint
+// is its only grant path. The capability row and the audit entry
+// commit in one transaction; the platform system user is untouchable
+// (404, as in patchUserRole). Idempotent: granting an existing
+// partner / revoking a non-partner succeeds and still audits.
+func (s *server) patchUserPartner(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	id := chi.URLParam(r, "id")
+	if !uuidRe.MatchString(id) {
+		writeError(w, http.StatusNotFound, "user_not_found")
+		return
+	}
+	var body patchPartnerBody
+	if !decodeStrict(w, r, &body, 4096, false) {
+		return
+	}
+	if body.Granted == nil {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	ctx := r.Context()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var exists bool
+	err = tx.QueryRow(ctx,
+		`SELECT true FROM users WHERE id = $1 AND id <> $2 FOR UPDATE`,
+		id, coins.PlatformUserID).Scan(&exists)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "user_not_found")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	var wasPartner bool
+	if err := tx.QueryRow(ctx,
+		`SELECT EXISTS (SELECT 1 FROM user_capabilities
+		                 WHERE user_id = $1 AND capability = 'partner')`,
+		id).Scan(&wasPartner); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if *body.Granted {
+		if _, err := tx.Exec(ctx,
+			`INSERT INTO user_capabilities (user_id, capability, bio)
+			 VALUES ($1, 'partner', '')
+			 ON CONFLICT (user_id, capability) DO NOTHING`, id); err != nil {
+			s.serverError(w, err)
+			return
+		}
+	} else {
+		if _, err := tx.Exec(ctx,
+			`DELETE FROM user_capabilities
+			  WHERE user_id = $1 AND capability = 'partner'`, id); err != nil {
+			s.serverError(w, err)
+			return
+		}
+	}
+	action := "user.partner_revoke"
+	if *body.Granted {
+		action = "user.partner_grant"
+	}
+	if err := auditAdminTx(ctx, tx, u.ID, action, "user", id,
+		map[string]any{"capability": "partner",
+			"from": wasPartner, "to": *body.Granted}); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	usr, err := scanAdminUser(tx.QueryRow(ctx,
+		`SELECT `+adminUserCols+` FROM users u WHERE u.id = $1`, id))
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
 		s.serverError(w, err)
 		return
 	}
@@ -786,6 +998,7 @@ type resolveAbuseFlagBody struct {
 }
 
 func (s *server) resolveAbuseFlag(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
 	id := chi.URLParam(r, "id")
 	if !uuidRe.MatchString(id) {
 		writeError(w, http.StatusNotFound, "flag_not_found")
@@ -800,16 +1013,37 @@ func (s *server) resolveAbuseFlag(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
-	tag, err := s.pool.Exec(r.Context(),
-		`UPDATE coin_abuse_flags
-		    SET status = $2, resolved_at = now()
-		  WHERE id = $1 AND status IN ('open', 'reviewed')`, id, status)
+	ctx := r.Context()
+	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		s.serverError(w, err)
 		return
 	}
-	if tag.RowsAffected() == 0 {
+	defer func() { _ = tx.Rollback(ctx) }()
+	var flaggedUserID, reason string
+	err = tx.QueryRow(ctx,
+		`UPDATE coin_abuse_flags
+		    SET status = $2, resolved_at = now()
+		  WHERE id = $1 AND status IN ('open', 'reviewed')
+		  RETURNING user_id::text, reason`, id, status).
+		Scan(&flaggedUserID, &reason)
+	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := auditAdminTx(ctx, tx, u.ID, "coin_abuse_flag.resolve",
+		"coin_abuse_flag", id, map[string]any{
+			"status": status, "flagged_user_id": flaggedUserID, "reason": reason,
+		}); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		s.serverError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "status": status})
@@ -822,11 +1056,20 @@ type adjustCoinsBody struct {
 	IdempotencyKey string `json:"idempotency_key"`
 }
 
+// maxAdminCoinAdjust bounds a single manual adjustment. Chapter prices
+// top out at 1000 coins; 10000 is already a large support correction.
+// Anything bigger should be several deliberate, separately audited
+// adjustments, not one fat-fingered (or compromised-admin) request.
+const maxAdminCoinAdjust = 10000
+
 // adjustCoins: POST /admin/coins/adjust (staff). The one endpoint
 // where an amount comes from the client — because the client is an
-// admin making a deliberate, audited correction. Bounded, reason
-// required, idempotency key required so a retried request cannot
-// adjust twice.
+// admin making a deliberate, audited correction. Guard rails: an admin
+// can never adjust their OWN balance (or the platform user's), the
+// amount is capped (maxAdminCoinAdjust), a reason is required, and the
+// idempotency key is bound to actor+target so one admin's key can
+// never replay another admin's (or another target's) adjustment. The
+// ledger row and the admin_audit_log row commit in one transaction.
 func (s *server) adjustCoins(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	var body adjustCoinsBody
@@ -836,10 +1079,15 @@ func (s *server) adjustCoins(w http.ResponseWriter, r *http.Request) {
 	body.Reason = strings.TrimSpace(body.Reason)
 	if !uuidRe.MatchString(body.UserID) ||
 		strings.EqualFold(body.UserID, coins.PlatformUserID) ||
-		body.Amount == 0 || body.Amount > 1000000 || body.Amount < -1000000 ||
+		body.Amount == 0 || body.Amount > maxAdminCoinAdjust ||
+		body.Amount < -maxAdminCoinAdjust ||
 		body.Reason == "" || utf8.RuneCountInString(body.Reason) > 500 ||
 		len(body.IdempotencyKey) < 8 || len(body.IdempotencyKey) > 128 {
 		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	if strings.EqualFold(body.UserID, u.ID) {
+		writeError(w, http.StatusBadRequest, "cannot_adjust_own_coins")
 		return
 	}
 	var exists bool
@@ -860,14 +1108,25 @@ func (s *server) adjustCoins(w http.ResponseWriter, r *http.Request) {
 	if body.Amount < 0 {
 		kind = coins.KindPenalty
 	}
-	balance, granted, err := coins.GrantCoins(r.Context(), s.sqlDB, coins.Grant{
-		UserID:         body.UserID,
-		Amount:         body.Amount,
-		Kind:           kind,
-		IdempotencyKey: "admin-adjust:" + body.IdempotencyKey,
-		RefType:        "admin_adjustment",
-		RefID:          u.ID,
-		Metadata:       string(meta),
+	ctx := r.Context()
+	tx, err := s.sqlDB.BeginTx(ctx, nil)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer func() { _ = tx.Rollback() }()
+	balance, granted, err := coins.GrantCoinsTx(ctx, tx, coins.Grant{
+		UserID: body.UserID,
+		Amount: body.Amount,
+		Kind:   kind,
+		// Bound to actor + target: the same client key from a
+		// different admin, or for a different user, is a distinct
+		// adjustment; only the exact retry replays.
+		IdempotencyKey: fmt.Sprintf("admin-adjust:%s:%s:%s",
+			u.ID, strings.ToLower(body.UserID), body.IdempotencyKey),
+		RefType:  "admin_adjustment",
+		RefID:    u.ID,
+		Metadata: string(meta),
 	})
 	if errors.Is(err, coins.ErrInsufficientBalance) {
 		writeError(w, http.StatusConflict, "insufficient_balance")
@@ -881,7 +1140,103 @@ func (s *server) adjustCoins(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	if granted {
+		// A replay (granted=false) was already audited by the
+		// original request; auditing again would double-count it.
+		if err := auditAdminSQLTx(ctx, tx, u.ID, "coins.adjust", "user", body.UserID,
+			map[string]any{
+				"amount": body.Amount, "reason": body.Reason,
+				"balance_after": balance,
+			}); err != nil {
+			s.serverError(w, err)
+			return
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		s.serverError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"balance": balance, "granted": granted,
+	})
+}
+
+type releaseDisputeHoldsBody struct {
+	Outcome string `json:"outcome"` // worker | writer
+}
+
+// releaseDisputeHolds: POST /admin/contracts/{id}/dispute-holds/release
+// (staff). While a contract is disputed, its revenue share from chapter
+// unlocks is held by the platform (dispute_hold ledger rows, see
+// coins.ReleaseDisputeHoldsTx). After the dispute is resolved
+// (marketplace resolve: resume -> active, cancel -> cancelled) an admin
+// releases the holds here: outcome "worker" pays the translator/editor,
+// "writer" pays the writer. The outcome must match the resolution
+// (cancelled -> writer, otherwise worker) and the contract must no
+// longer be disputed, so holds can never be released mid-dispute or to
+// the wrong side by a stray request. Re-running is a no-op.
+func (s *server) releaseDisputeHolds(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	id := chi.URLParam(r, "id")
+	if !uuidRe.MatchString(id) {
+		writeError(w, http.StatusNotFound, "contract_not_found")
+		return
+	}
+	var body releaseDisputeHoldsBody
+	if !decodeStrict(w, r, &body, 4096, false) {
+		return
+	}
+	outcome := strings.ToLower(strings.TrimSpace(body.Outcome))
+	if outcome != "worker" && outcome != "writer" {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	ctx := r.Context()
+	tx, err := s.sqlDB.BeginTx(ctx, nil)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer func() { _ = tx.Rollback() }()
+	var status string
+	err = tx.QueryRowContext(ctx,
+		`SELECT status FROM contracts WHERE id = $1 FOR UPDATE`, id).Scan(&status)
+	if errors.Is(err, sql.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "contract_not_found")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if status == "disputed" {
+		writeError(w, http.StatusConflict, "contract_still_disputed")
+		return
+	}
+	if (status == "cancelled") != (outcome == "writer") {
+		writeError(w, http.StatusConflict, "outcome_mismatch")
+		return
+	}
+	released, total, err := coins.ReleaseDisputeHoldsTx(ctx, tx, id, outcome)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if released > 0 {
+		if err := auditAdminSQLTx(ctx, tx, u.ID, "contract.dispute_holds_release",
+			"contract", id, map[string]any{
+				"outcome": outcome, "released": released, "total_coins": total,
+				"contract_status": status,
+			}); err != nil {
+			s.serverError(w, err)
+			return
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok": true, "released": released, "total_coins": total,
 	})
 }

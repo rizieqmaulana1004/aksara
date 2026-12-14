@@ -88,6 +88,11 @@ type InitialState =
   | { kind: "error" };
 
 interface ReadSession {
+  /** Owner identity: a heartbeat session belongs to exactly one
+   *  user + novel + chapter and is never reused across any of them. */
+  userId: string;
+  slug: string;
+  chapterId: string;
   sessionId?: string;
   heartbeatCount: number;
   maxScroll: number;
@@ -270,6 +275,10 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
   const [tail, setTail] = useState<TailState>({ kind: "idle" });
   const [chapters, setChapters] = useState<ChapterSummary[]>([]);
   const [chaptersLoaded, setChaptersLoaded] = useState(false);
+  const [chaptersMock, setChaptersMock] = useState(false);
+  const [chaptersError, setChaptersError] = useState(false);
+  const [chaptersReloadKey, setChaptersReloadKey] = useState(0);
+  const [recommendationsMock, setRecommendationsMock] = useState(false);
   const [currentNumber, setCurrentNumber] = useState(number);
   const [scrollPercent, setScrollPercent] = useState(0);
   const [chapterListOpen, setChapterListOpen] = useState(false);
@@ -325,8 +334,21 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
 
   const segmentRefs = useRef(new Map<number, HTMLElement>());
   const sentinelRef = useRef<HTMLDivElement | null>(null);
-  const sessionsRef = useRef(new Map<number, ReadSession>());
+  const sessionsRef = useRef(new Map<string, ReadSession>());
   const loadingNextRef = useRef(false);
+  const loadingNextTokenRef = useRef(0);
+  // Identity every async completion is bound to. Account switch,
+  // novel switch, or chapter navigation changes it, and stale
+  // completions (content, comments, heartbeat, unlock, balance)
+  // are dropped instead of landing on the new identity's screen.
+  const userId = user?.id ?? null;
+  const identity = `${userId ?? "anon"}:${slug}:${number}`;
+  const identityRef = useRef(identity);
+  identityRef.current = identity;
+  const mockLabel =
+    lang === "id"
+      ? "Data contoh (offline) — API tidak terhubung, ini bukan data asli."
+      : "Sample data (offline) — API unreachable, this is not real data.";
   const segmentsRef = useRef<Segment[]>([]);
   segmentsRef.current = segments;
   const chaptersRef = useRef<ChapterSummary[]>([]);
@@ -349,6 +371,28 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     const panelHeight = paraPanelRef.current?.offsetHeight ?? 440;
     setParaPlacement(placePopover(rect, panelHeight, window.innerWidth, window.innerHeight));
   }, []);
+
+  // Hard reset on account/novel/chapter change: the previous
+  // identity's unlocked text, sessions, and progress marks must
+  // never be visible to (or credited to) the next identity.
+  const resetIdentityRef = useRef(identity);
+  useEffect(() => {
+    if (resetIdentityRef.current === identity) return;
+    resetIdentityRef.current = identity;
+    sessionsRef.current.clear();
+    loadingNextTokenRef.current += 1;
+    loadingNextRef.current = false;
+    setSegments([]);
+    setTail({ kind: "idle" });
+    setInitial({ kind: "loading" });
+    setCurrentNumber(number);
+    currentRef.current = number;
+    setActionMsg(null);
+    setRewardMsg(null);
+    setActivePara(null);
+    setRecommendations([]);
+    setRecommendationsMock(false);
+  }, [identity, number]);
 
   useEffect(() => {
     if (!authLoading && !user) {
@@ -438,20 +482,28 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
   const loadSegmentComments = useCallback((segment: Segment) => {
     if (segment.mock) return;
     const chapterId = segment.content.chapter.id;
+    const forIdentity = identityRef.current;
     fetchChapterComments(chapterId)
       .then(({ comments, paragraphCounts }) => {
+        if (identityRef.current !== forIdentity) return;
         setSegments((prev) =>
           prev.map((s) =>
-            s.number === segment.number ? { ...s, comments, paragraphCounts } : s,
+            s.number === segment.number && s.content.chapter.id === chapterId
+              ? { ...s, comments, paragraphCounts }
+              : s,
           ),
         );
       })
-      .catch(() => setCommentsError(true));
+      .catch(() => {
+        if (identityRef.current === forIdentity) setCommentsError(true);
+      });
   }, []);
 
   const loadInitial = useCallback(async () => {
+    const forIdentity = identityRef.current;
     setInitial({ kind: "loading" });
     const result = await fetchSegment(number);
+    if (identityRef.current !== forIdentity) return;
     if (result.kind === "ready") {
       setSegments([result.segment]);
       setTail({ kind: "idle" });
@@ -467,20 +519,36 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
   }, [fetchSegment, loadSegmentComments, number, router, slug]);
 
   useEffect(() => {
-    if (!authLoading && user) void loadInitial();
-  }, [authLoading, user, loadInitial]);
+    if (!authLoading && userId) void loadInitial();
+    // userId (not the user object): a roles refresh for the same
+    // account must not reload/reset the chapter being read.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authLoading, userId, loadInitial]);
 
   useEffect(() => {
     let cancelled = false;
-    void fetchChapterList(slug).then((list) => {
-      if (cancelled) return;
-      setChapters(list);
-      setChaptersLoaded(true);
-    });
+    setChaptersLoaded(false);
+    setChaptersError(false);
+    setChaptersMock(false);
+    void fetchChapterList(slug)
+      .then(({ chapters: list, source }) => {
+        if (cancelled) return;
+        setChapters(list);
+        setChaptersMock(source === "mock");
+        setChaptersLoaded(true);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        // Failure is NOT an empty chapter list: chaptersLoaded
+        // stays false so end-of-novel is never declared from it,
+        // and the list UI shows error + retry.
+        setChapters([]);
+        setChaptersError(true);
+      });
     return () => {
       cancelled = true;
     };
-  }, [slug]);
+  }, [slug, chaptersReloadKey]);
 
   // Library progress for the chapter first opened.
   const progressNotedRef = useRef<string | null>(null);
@@ -488,7 +556,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     // Only a chapter that actually opened counts as progress: landing
     // on a locked chapter must not overwrite the last-read position.
     if (authLoading || !user || initial.kind !== "ready") return;
-    const key = `${slug}/${number}`;
+    const key = `${user.id}/${slug}/${number}`;
     if (progressNotedRef.current === key) return;
     progressNotedRef.current = key;
     noteProgress(slug, number);
@@ -513,6 +581,8 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
         return;
       }
       if (segmentsRef.current.some((s) => s.number === target)) return;
+      const forIdentity = identityRef.current;
+      const token = ++loadingNextTokenRef.current;
       loadingNextRef.current = true;
       setTail({ kind: "loading", number: target });
       // Let the mascot transition be seen even on fast networks.
@@ -520,7 +590,8 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
         fetchSegment(target),
         new Promise((r) => window.setTimeout(r, 650)),
       ]);
-      loadingNextRef.current = false;
+      if (loadingNextTokenRef.current === token) loadingNextRef.current = false;
+      if (identityRef.current !== forIdentity) return;
       if (result.kind === "ready") {
         setSegments((prev) =>
           prev.some((s) => s.number === target) ? prev : [...prev, result.segment],
@@ -558,6 +629,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
       .then((feed) => {
         if (!cancelled) {
           setRecommendations(feed.popular.filter((n) => n.slug !== slug).slice(0, 4));
+          setRecommendationsMock(feed.source === "mock");
         }
       })
       .catch(() => undefined);
@@ -612,27 +684,46 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     );
   }, [segments]);
 
-  const sessionFor = useCallback((chapterNumber: number): ReadSession => {
-    let session = sessionsRef.current.get(chapterNumber);
-    if (!session) {
-      session = {
-        heartbeatCount: 0,
-        maxScroll: 0,
-        startedAt: Date.now(),
-        lastHeartbeatAt: 0,
-        backoff: false,
-        completeAttempted: false,
-        completeInFlight: false,
-      };
-      sessionsRef.current.set(chapterNumber, session);
-    }
-    return session;
-  }, []);
+  const sessionKey = useCallback(
+    (chapterNumber: number) => `${userId ?? "anon"}:${slug}:${chapterNumber}`,
+    [slug, userId],
+  );
+
+  const sessionFor = useCallback(
+    (chapterNumber: number, chapterId: string): ReadSession => {
+      const key = sessionKey(chapterNumber);
+      let session = sessionsRef.current.get(key);
+      if (
+        !session ||
+        session.userId !== (userId ?? "anon") ||
+        session.slug !== slug ||
+        session.chapterId !== chapterId
+      ) {
+        session = {
+          userId: userId ?? "anon",
+          slug,
+          chapterId,
+          heartbeatCount: 0,
+          maxScroll: 0,
+          startedAt: Date.now(),
+          lastHeartbeatAt: 0,
+          backoff: false,
+          completeAttempted: false,
+          completeInFlight: false,
+        };
+        sessionsRef.current.set(key, session);
+      }
+      return session;
+    },
+    [sessionKey, slug, userId],
+  );
 
   const tryComplete = useCallback(
     async (chapterNumber: number) => {
-      const session = sessionsRef.current.get(chapterNumber);
+      const session = sessionsRef.current.get(sessionKey(chapterNumber));
       if (!session?.sessionId || session.completeInFlight || session.completeAttempted) return;
+      if (session.userId !== (userId ?? "anon") || session.slug !== slug) return;
+      const forIdentity = identityRef.current;
       const elapsed = (Date.now() - session.startedAt) / 1000;
       if (
         session.maxScroll < MIN_SCROLL_PERCENT ||
@@ -645,6 +736,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
       session.completeInFlight = true;
       try {
         const result = await completeReading(session.sessionId);
+        if (identityRef.current !== forIdentity) return;
         if (typeof result.balance === "number") setBalance(result.balance);
         if (result.rewarded) {
           setRewardMsg(`${t.rewardEarned}: +${result.amount ?? 0} ${t.coins}`);
@@ -656,14 +748,15 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
         session.completeInFlight = false;
       }
     },
-    [setBalance, t],
+    [sessionKey, setBalance, slug, t, userId],
   );
 
   const sendBeat = useCallback(
     async (chapterNumber: number) => {
       const segment = segmentsRef.current.find((s) => s.number === chapterNumber);
-      if (!segment || segment.mock) return;
-      const session = sessionFor(chapterNumber);
+      if (!segment || segment.mock || !userId) return;
+      const forIdentity = identityRef.current;
+      const session = sessionFor(chapterNumber, segment.content.chapter.id);
       if (session.backoff) return;
       if (Date.now() - session.lastHeartbeatAt < HEARTBEAT_INTERVAL_MS - 5_000) return;
       session.lastHeartbeatAt = Date.now();
@@ -673,6 +766,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
           chapterId: segment.content.chapter.id,
           scrollPercent: session.maxScroll,
         });
+        if (identityRef.current !== forIdentity) return;
         session.sessionId = result.sessionId;
         session.heartbeatCount = result.heartbeatCount;
         if (result.maxScrollPercent > session.maxScroll) {
@@ -687,7 +781,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
         }
       }
     },
-    [sessionFor],
+    [sessionFor, userId],
   );
 
   // Scroll tracking: current chapter, URL, library progress, heartbeat
@@ -715,8 +809,10 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
           ? segmentScrollPercent(rect.top, rect.height, window.innerHeight)
           : 0;
         setScrollPercent(Math.round(pct));
-        const session = sessionFor(current.number);
-        if (pct > session.maxScroll) session.maxScroll = pct;
+        if (!current.mock && userId) {
+          const session = sessionFor(current.number, current.content.chapter.id);
+          if (pct > session.maxScroll) session.maxScroll = pct;
+        }
 
         if (current.number !== currentRef.current) {
           const previous = currentRef.current;
@@ -749,7 +845,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
       window.clearInterval(heartbeatTimer);
       window.clearInterval(completeTimer);
     };
-  }, [initial.kind, slug, noteProgress, sendBeat, sessionFor, tryComplete]);
+  }, [initial.kind, slug, noteProgress, sendBeat, sessionFor, tryComplete, userId]);
 
   // Paragraph comment popover: Esc + glued to its paragraph.
   useEffect(() => {
@@ -795,15 +891,18 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
       setParaIsSheet(true);
       setParaPlacement(null);
     }
+    const forIdentity = identityRef.current;
     setActivePara({ chapterId, chapterNumber: segment.number, index, text });
     setParaComments([]);
     setParaLoading(true);
     try {
-      setParaComments(await fetchParagraphComments(chapterId, index));
+      const rows = await fetchParagraphComments(chapterId, index);
+      if (identityRef.current !== forIdentity) return;
+      setParaComments(rows);
     } catch {
-      setCommentsError(true);
+      if (identityRef.current === forIdentity) setCommentsError(true);
     } finally {
-      setParaLoading(false);
+      if (identityRef.current === forIdentity) setParaLoading(false);
     }
   }
 
@@ -857,15 +956,17 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     body: string,
     paragraphIndex: number | null,
   ): Promise<boolean> {
+    const forIdentity = identityRef.current;
     try {
       const created = await postComment({
         chapterId: segment.content.chapter.id,
         body,
         paragraphIndex,
       });
+      if (identityRef.current !== forIdentity) return true;
       setSegments((prev) =>
         prev.map((s) => {
-          if (s.number !== segment.number) return s;
+          if (s.number !== segment.number || s.content.chapter.id !== segment.content.chapter.id) return s;
           if (paragraphIndex == null) {
             return { ...s, comments: [...(s.comments ?? []), created] };
           }
@@ -888,11 +989,13 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
   }
 
   async function removeComment(segment: Segment, comment: ChapterComment) {
+    const forIdentity = identityRef.current;
     try {
       await deleteComment(segment.content.chapter.id, comment.id);
+      if (identityRef.current !== forIdentity) return;
       setSegments((prev) =>
         prev.map((s) => {
-          if (s.number !== segment.number) return s;
+          if (s.number !== segment.number || s.content.chapter.id !== segment.content.chapter.id) return s;
           if (comment.paragraphIndex == null) {
             return { ...s, comments: (s.comments ?? []).filter((c) => c.id !== comment.id) };
           }
@@ -914,13 +1017,24 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     }
   }
 
-  async function onUnlock(chapterId: string, chapterNumber: number, isInitial: boolean) {
+  async function onUnlock(
+    chapterId: string,
+    chapterNumber: number,
+    isInitial: boolean,
+    expectedPrice: number,
+    mock: boolean,
+  ) {
+    // A locked mock chapter is sample data: there is nothing real
+    // to unlock and no coins may move for it.
+    if (mock || unlocking) return;
+    const forIdentity = identityRef.current;
     setUnlocking(true);
     setActionMsg(null);
     try {
-      const result = await unlockChapter(chapterId);
+      const result = await unlockChapter(chapterId, expectedPrice);
+      if (identityRef.current !== forIdentity) return;
       setBalance(result.balance);
-      sessionsRef.current.delete(chapterNumber);
+      sessionsRef.current.delete(sessionKey(chapterNumber));
       if (isInitial) {
         await loadInitial();
       } else {
@@ -928,29 +1042,72 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
         await loadNext(chapterNumber);
       }
     } catch (err) {
-      if (err instanceof ApiError && err.status === 402) {
+      if (identityRef.current !== forIdentity) return;
+      if (
+        err instanceof ApiError &&
+        err.status === 409 &&
+        err.code === "price_changed"
+      ) {
+        // Price moved after the reader saw it: no coins moved.
+        // Show the new price and let the reader confirm explicitly
+        // by tapping unlock again — never auto-retry at the new
+        // price.
+        const raw =
+          err.data.unlock_cost_coins ??
+          err.data.current_price ??
+          err.data.price ??
+          err.data.cost ??
+          err.data.expected_price;
+        const newPrice = Number(raw);
+        if (Number.isFinite(newPrice) && newPrice >= 0) {
+          if (isInitial) {
+            setInitial((prev) =>
+              prev.kind === "locked" ? { ...prev, cost: newPrice } : prev,
+            );
+          } else {
+            setTail((prev) =>
+              prev.kind === "locked" ? { ...prev, cost: newPrice } : prev,
+            );
+          }
+          setActionMsg(
+            lang === "id"
+              ? `Harga berubah jadi ${newPrice} ${t.coins}. Belum ada koin terpotong — ketuk Buka Bab lagi kalau kamu setuju dengan harga baru.`
+              : `The price changed to ${newPrice} ${t.coins}. No coins were charged — tap Unlock again if you agree to the new price.`,
+          );
+        } else {
+          setActionMsg(
+            lang === "id"
+              ? "Harga bab ini baru saja berubah dan belum ada koin terpotong. Muat ulang untuk melihat harga terbaru."
+              : "This chapter's price just changed and no coins were charged. Reload to see the current price.",
+          );
+        }
+        void refreshBalance();
+      } else if (err instanceof ApiError && err.status === 402) {
         setActionMsg(`${t.insufficient} (${Number(err.data.cost ?? 0)} ${t.coins})`);
         void refreshBalance();
       } else {
         setActionMsg(t.readerError);
       }
     } finally {
-      setUnlocking(false);
+      if (identityRef.current === forIdentity) setUnlocking(false);
     }
   }
 
   async function onCheckIn() {
+    if (checkingIn || checkedInToday) return;
+    const forIdentity = identityRef.current;
     setCheckingIn(true);
     setActionMsg(null);
     try {
       const result = await checkIn();
+      if (identityRef.current !== forIdentity) return;
       setActionMsg(
         result.granted > 0 ? `${t.checkInDone}: +${result.granted} ${t.coins}` : t.checkInAlready,
       );
     } catch {
-      setActionMsg(t.readerError);
+      if (identityRef.current === forIdentity) setActionMsg(t.readerError);
     } finally {
-      setCheckingIn(false);
+      if (identityRef.current === forIdentity) setCheckingIn(false);
     }
   }
 
@@ -1001,7 +1158,10 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
         )}
         {mock && (
           <p role="status" className="relative mt-4 rounded-2xl border border-ice/30 bg-ice-soft px-4 py-2.5 text-sm font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
-            {t.mockNotice}
+            {mockLabel}{" "}
+            {lang === "id"
+              ? "Bab contoh terkunci tidak bisa dibuka dan tidak memotong koin."
+              : "A locked sample chapter cannot be unlocked and charges no coins."}
           </p>
         )}
         {actionMsg && (
@@ -1012,26 +1172,56 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
         <div className="relative mt-7 flex flex-col justify-center gap-3 sm:flex-row sm:flex-wrap">
           <button
             type="button"
-            onClick={() => void onUnlock(chapterId, chapterNumber, isInitial)}
-            disabled={unlocking || !chapterId || insufficientBalance}
-            className="aks-btn-primary w-full !px-6 sm:w-auto"
+            onClick={() => void onUnlock(chapterId, chapterNumber, isInitial, cost, mock)}
+            disabled={mock || unlocking || !chapterId || insufficientBalance}
+            aria-disabled={mock || unlocking || !chapterId || insufficientBalance}
+            title={
+              mock
+                ? lang === "id"
+                  ? "Data contoh (offline): tidak bisa dibuka"
+                  : "Sample data (offline): cannot be unlocked"
+                : insufficientBalance
+                  ? t.insufficient
+                  : undefined
+            }
+            className="aks-btn-primary w-full !px-6 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
           >
-            {unlocking ? t.unlocking : t.unlock}
+            {mock
+              ? lang === "id"
+                ? "Tidak Bisa Dibuka (Offline)"
+                : "Cannot Unlock (Offline)"
+              : unlocking
+                ? t.unlocking
+                : t.unlock}
           </button>
           <button
             type="button"
             onClick={() => void onCheckIn()}
             disabled={checkingIn || checkedInToday}
+            aria-disabled={checkingIn || checkedInToday}
+            title={
+              checkedInToday
+                ? lang === "id"
+                  ? "Check-in hari ini sudah diambil"
+                  : "Today's check-in is already claimed"
+                : undefined
+            }
             className={
               insufficientBalance
-                ? "aks-btn-primary w-full !px-6 sm:w-auto"
+                ? "aks-btn-primary w-full !px-6 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
                 : "inline-flex min-h-[44px] w-full items-center justify-center rounded-full bg-ice-soft px-6 font-bold ring-1 ring-ice-deep/20 transition hover:bg-ice/25 active:scale-[0.98] disabled:opacity-60 dark:bg-white/10 dark:ring-white/40 dark:hover:bg-white/20 sm:w-auto"
             }
           >
             {checkingIn ? t.submitting : checkedInToday ? t.checkInAlready : t.checkIn}
           </button>
         </div>
-        <p className="relative mt-5 text-xs font-semibold text-ink/60 dark:text-white/60">{t.checkInHint}</p>
+        <p className="relative mt-5 text-xs font-semibold text-ink/60 dark:text-white/60">
+          {checkedInToday
+            ? lang === "id"
+              ? "Check-in hari ini sudah diambil — tombol nonaktif sampai besok."
+              : "Today's check-in is already claimed — the button stays disabled until tomorrow."
+            : t.checkInHint}
+        </p>
       </div>
     );
   }
@@ -1123,6 +1313,31 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
             aria-label={t.chapterList}
             className="aks-dropdown mx-auto mt-4 max-h-72 max-w-md overflow-y-auto rounded-3xl border border-ice-deep/10 bg-white p-2 shadow-lift dark:border-white/10 dark:bg-graphite-surface"
           >
+            {chaptersMock && (
+              <p role="status" className="mx-2 mb-2 rounded-xl bg-ice-soft px-3 py-2 text-xs font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+                {mockLabel}
+              </p>
+            )}
+            {chaptersError ? (
+              <div className="px-3 py-3 text-center">
+                <p role="alert" className="text-sm font-semibold text-ink/75 dark:text-white/75">
+                  {lang === "id"
+                    ? "Daftar bab gagal dimuat — ini bukan berarti novelnya kosong."
+                    : "The chapter list failed to load — that does not mean the novel is empty."}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setChaptersReloadKey((k) => k + 1)}
+                  className="aks-btn-primary mt-3 !min-h-[44px] !px-5 text-sm"
+                >
+                  {t.retry}
+                </button>
+              </div>
+            ) : chaptersLoaded && chapters.length === 0 ? (
+              <p className="px-3 py-3 text-center text-sm font-semibold text-ink/60 dark:text-white/60">
+                {lang === "id" ? "Belum ada bab terbit." : "No published chapters yet."}
+              </p>
+            ) : null}
             {chapters.map((c) => (
               <Link
                 key={c.id}
@@ -1223,7 +1438,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
               </h2>
               {segment.mock && (
                 <p role="status" className="mx-auto mt-4 max-w-md rounded-2xl border border-ice/30 bg-ice-soft px-4 py-2.5 text-center text-sm font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
-                  {t.mockNotice}
+                  {mockLabel}
                 </p>
               )}
             </div>
@@ -1295,11 +1510,13 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
 
             {/* Compact chapter-end row: like + comments toggle. */}
             <div className="mt-10 flex flex-wrap items-center justify-center gap-3">
+              {!segment.mock && (
               <LikeButton
                 slug={content.novel.slug}
                 initialLikes={content.novel.likesCount}
                 initialLiked={content.novel.likedByMe}
               />
+              )}
               {!segment.mock && (
                 <button
                   type="button"
@@ -1419,6 +1636,11 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
               <h3 className="font-display text-xl font-extrabold text-navy dark:text-white">
                 {t.recommendedNovels}
               </h3>
+              {recommendationsMock && (
+                <p role="status" className="mt-2 inline-block rounded-full bg-ice-soft px-3 py-1 text-xs font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+                  {mockLabel}
+                </p>
+              )}
               <ul className="mt-4 grid grid-cols-2 gap-3 min-[375px]:gap-4 sm:grid-cols-4">
                 {recommendations.map((novel) => (
                   <li key={novel.slug}>

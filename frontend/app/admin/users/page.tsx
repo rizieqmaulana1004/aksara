@@ -15,6 +15,7 @@ import {
 import { ErrorBox, SuccessBox, inputClass, primaryButtonClass } from "@/components/MarketplaceUi";
 import {
   adminListUsers,
+  adminSetUserPartner,
   adminSetUserRole,
   type AdminUser,
   type Role,
@@ -94,6 +95,22 @@ function UsersAdmin() {
           .replace("{name}", updated.displayName)
           .replace("{role}", roleLabel(t, updated.role)),
       );
+    } catch (err) {
+      setActionError(adminErrorMessage(t, err));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function togglePartner(target: AdminUser) {
+    const granted = !target.capabilities.includes("partner");
+    setBusyId(target.id);
+    setActionError(null);
+    setNotice(null);
+    try {
+      const updated = await adminSetUserPartner(target.id, granted);
+      setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
+      setNotice(t.adminPartnerUpdated.replace("{name}", updated.displayName));
     } catch (err) {
       setActionError(adminErrorMessage(t, err));
     } finally {
@@ -195,6 +212,16 @@ function UsersAdmin() {
                           {t.adminNoCapabilities}
                         </span>
                       )}
+                      <button
+                        type="button"
+                        disabled={busyId === target.id}
+                        onClick={() => void togglePartner(target)}
+                        className="mt-2 inline-flex min-h-[36px] items-center rounded-full border border-ice-deep/25 px-3 text-xs font-extrabold text-ice-deep transition hover:border-ice hover:bg-ice-soft disabled:opacity-60 dark:border-white/20 dark:text-ice-bright dark:hover:bg-ice/15"
+                      >
+                        {target.capabilities.includes("partner")
+                          ? t.adminPartnerRevoke
+                          : t.adminPartnerGrant}
+                      </button>
                     </td>
                     <td className="whitespace-nowrap px-5 py-4 font-medium text-ink/70 dark:text-white/70">
                       {formatDate(target.createdAt, lang)}

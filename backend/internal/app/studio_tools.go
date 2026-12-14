@@ -300,9 +300,23 @@ func (s *server) restoreChapterVersion(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "title_required")
 		return
 	}
-	if curPublished && strings.TrimSpace(verBody) == "" {
-		writeError(w, http.StatusBadRequest, "body_required")
-		return
+	if curPublished && chapterBodyEmptied(curBody, verBody) {
+		var hasUnlocks bool
+		if err := tx.QueryRow(r.Context(),
+			`SELECT EXISTS (SELECT 1 FROM chapter_unlocks
+			                 WHERE chapter_id = $1)`, chapterID).
+			Scan(&hasUnlocks); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if hasUnlocks {
+			writeError(w, http.StatusConflict, "chapter_has_unlocks")
+			return
+		}
+		if strings.TrimSpace(verBody) == "" {
+			writeError(w, http.StatusBadRequest, "body_required")
+			return
+		}
 	}
 	if err := snapshotChapterVersion(r.Context(), tx, chapterID,
 		curTitle, curBody, "restore", u.ID); err != nil {
@@ -626,7 +640,10 @@ func (s *server) findReplace(w http.ResponseWriter, r *http.Request) {
 	// Lock the novel's chapters so a concurrent autosave cannot be
 	// silently overwritten by the sweep (and vice versa).
 	rows, err := tx.Query(r.Context(),
-		`SELECT id::text, number, title, body FROM chapters
+		`SELECT id::text, number, title, body, is_published,
+		        EXISTS (SELECT 1 FROM chapter_unlocks cu
+		                 WHERE cu.chapter_id = chapters.id)
+		   FROM chapters
 		  WHERE novel_id = $1 ORDER BY sort_order ASC, number ASC
 		  FOR UPDATE`, novelID)
 	if err != nil {
@@ -634,13 +651,15 @@ func (s *server) findReplace(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	type frChapter struct {
-		id, title, body string
-		number          int
+		id, title, body    string
+		number             int
+		published, unlocks bool
 	}
 	var chapters []frChapter
 	for rows.Next() {
 		var c frChapter
-		if err := rows.Scan(&c.id, &c.number, &c.title, &c.body); err != nil {
+		if err := rows.Scan(&c.id, &c.number, &c.title, &c.body,
+			&c.published, &c.unlocks); err != nil {
 			rows.Close()
 			s.serverError(w, err)
 			return
@@ -716,6 +735,19 @@ func (s *server) findReplace(w http.ResponseWriter, r *http.Request) {
 		if utf8.RuneCountInString(newBody) > 200000 {
 			writeError(w, http.StatusBadRequest, "invalid_body")
 			return
+		}
+		// The sweep must not empty a live chapter — least of all
+		// one readers paid to unlock (chapter_has_unlocks; the
+		// shared chapterBodyEmptied also catches shrink-to-stub).
+		if c.published && chapterBodyEmptied(c.body, newBody) {
+			if c.unlocks {
+				writeError(w, http.StatusConflict, "chapter_has_unlocks")
+				return
+			}
+			if strings.TrimSpace(newBody) == "" {
+				writeError(w, http.StatusBadRequest, "body_required")
+				return
+			}
 		}
 		if err := snapshotChapterVersion(r.Context(), tx, c.id,
 			c.title, c.body, "autosave", u.ID); err != nil {
@@ -924,30 +956,38 @@ func (s *server) bulkChapters(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "invalid_body")
 			return
 		}
+		if body.ScheduledAt.After(time.Now().Add(maxScheduleAhead)) {
+			writeError(w, http.StatusBadRequest, "invalid_schedule")
+			return
+		}
 	default:
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
-	if body.Action != "draft" {
-		blocked, err := s.fanficPublishBlocked(r.Context(), novelID)
-		if err != nil {
-			s.serverError(w, err)
-			return
-		}
-		if blocked {
-			writeError(w, http.StatusForbidden, "fanfic_license_pending")
-			return
-		}
-	}
-
 	tx, err := s.pool.Begin(r.Context())
 	if err != nil {
 		s.serverError(w, err)
 		return
 	}
 	defer tx.Rollback(r.Context())
+	// Atomic fanfic publish gate inside the tx (license accepted +
+	// original at 20 published chapters), under the novel row lock.
+	if body.Action != "draft" {
+		gate, err := fanficPublishGateTx(r.Context(), tx, novelID)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if gate != fanficGateOK {
+			writeFanficGateError(w, gate)
+			return
+		}
+	}
 	rows, err := tx.Query(r.Context(),
-		`SELECT id::text, title, body, is_published, is_locked, unlock_cost_coins
+		`SELECT id::text, title, body, is_published, is_locked, unlock_cost_coins,
+		        scheduled_at, is_quarantined,
+		        EXISTS (SELECT 1 FROM chapter_unlocks cu
+		                 WHERE cu.chapter_id = chapters.id)
 		   FROM chapters WHERE novel_id = $1 AND id = ANY($2::uuid[])
 		  FOR UPDATE`, novelID, body.IDs)
 	if err != nil {
@@ -955,15 +995,18 @@ func (s *server) bulkChapters(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	type bulkRow struct {
-		id, title, body   string
-		published, locked bool
-		cost              int
+		id, title, body      string
+		published, locked    bool
+		cost                 int
+		scheduledAt          *time.Time
+		quarantined, unlocks bool
 	}
 	var targets []bulkRow
 	for rows.Next() {
 		var t bulkRow
 		if err := rows.Scan(&t.id, &t.title, &t.body, &t.published,
-			&t.locked, &t.cost); err != nil {
+			&t.locked, &t.cost, &t.scheduledAt, &t.quarantined,
+			&t.unlocks); err != nil {
 			rows.Close()
 			s.serverError(w, err)
 			return
@@ -979,6 +1022,24 @@ func (s *server) bulkChapters(w http.ResponseWriter, r *http.Request) {
 		// Some id is not a chapter of this novel: reject the batch.
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
+	}
+	// Purchased/quarantine guards (all-or-nothing like the rest):
+	// a chapter readers paid for cannot be bulk-unpublished or
+	// bulk-scheduled back into the future (chapter_has_unlocks);
+	// a quarantined translation draft cannot be bulk-published or
+	// scheduled (only milestone acceptance publishes it).
+	now := time.Now()
+	for _, t := range targets {
+		live := t.published &&
+			(t.scheduledAt == nil || !t.scheduledAt.After(now))
+		if t.unlocks && live && body.Action != "publish" {
+			writeError(w, http.StatusConflict, "chapter_has_unlocks")
+			return
+		}
+		if t.quarantined && body.Action != "draft" {
+			writeError(w, http.StatusConflict, "chapter_quarantined")
+			return
+		}
 	}
 	if body.Action != "draft" {
 		for _, t := range targets {
@@ -1001,9 +1062,16 @@ func (s *server) bulkChapters(w http.ResponseWriter, r *http.Request) {
 	var args []any
 	switch body.Action {
 	case "publish":
+		// Go live now: published_at is now unless the chapter was
+		// already live (keep its original go-live moment).
 		update = `UPDATE chapters
 		     SET is_published = true,
-		         published_at = COALESCE(published_at, now()),
+		         published_at = CASE
+		           WHEN is_published
+		                AND (scheduled_at IS NULL OR scheduled_at <= now())
+		                AND published_at IS NOT NULL
+		                AND published_at <= now()
+		           THEN published_at ELSE now() END,
 		         scheduled_at = NULL, updated_at = now()
 		   WHERE novel_id = $1 AND id = ANY($2::uuid[])`
 		args = []any{novelID, body.IDs}
@@ -1014,9 +1082,10 @@ func (s *server) bulkChapters(w http.ResponseWriter, r *http.Request) {
 		   WHERE novel_id = $1 AND id = ANY($2::uuid[])`
 		args = []any{novelID, body.IDs}
 	case "schedule":
+		// published_at = go-live moment = scheduled_at.
 		update = `UPDATE chapters
 		     SET is_published = true,
-		         published_at = COALESCE(published_at, now()),
+		         published_at = $3,
 		         scheduled_at = $3, updated_at = now()
 		   WHERE novel_id = $1 AND id = ANY($2::uuid[])`
 		args = []any{novelID, body.IDs, *body.ScheduledAt}
@@ -1369,28 +1438,32 @@ func (s *server) authorComments(w http.ResponseWriter, r *http.Request) {
 // inboxCommentTarget resolves a comment id that sits on one of the
 // author's novels. Anything else (unknown id, someone else's novel)
 // is a clean 404 so the inbox never leaks other books' comments.
-func (s *server) inboxCommentTarget(w http.ResponseWriter, r *http.Request, u user) (commentID, chapterID string, paragraphIndex *int, ok bool) {
+func (s *server) inboxCommentTarget(w http.ResponseWriter, r *http.Request, u user) (commentID, chapterID string, paragraphIndex *int, chapterLive bool, ok bool) {
 	commentID = chi.URLParam(r, "id")
 	if !uuidRe.MatchString(commentID) {
 		writeError(w, http.StatusNotFound, "comment_not_found")
-		return "", "", nil, false
+		return "", "", nil, false, false
 	}
 	err := s.pool.QueryRow(r.Context(),
-		`SELECT c.chapter_id::text, c.paragraph_index
+		`SELECT c.chapter_id::text, c.paragraph_index,
+		        ch.is_published
+		          AND (ch.scheduled_at IS NULL OR ch.scheduled_at <= now())
+		          AND (n.fanfic_of_novel_id IS NULL
+		               OR n.fanfic_status = 'accepted')
 		   FROM comments c
 		   JOIN chapters ch ON ch.id = c.chapter_id
 		   JOIN novels n ON n.id = ch.novel_id
 		  WHERE c.id = $1 AND n.author_id = $2`, commentID, u.ID).
-		Scan(&chapterID, &paragraphIndex)
+		Scan(&chapterID, &paragraphIndex, &chapterLive)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "comment_not_found")
-		return "", "", nil, false
+		return "", "", nil, false, false
 	}
 	if err != nil {
 		s.serverError(w, err)
-		return "", "", nil, false
+		return "", "", nil, false, false
 	}
-	return commentID, chapterID, paragraphIndex, true
+	return commentID, chapterID, paragraphIndex, chapterLive, true
 }
 
 type replyCommentBody struct {
@@ -1404,8 +1477,16 @@ type replyCommentBody struct {
 // marks the original read.
 func (s *server) replyToComment(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	commentID, chapterID, paragraphIndex, ok := s.inboxCommentTarget(w, r, u)
+	commentID, chapterID, paragraphIndex, chapterLive, ok := s.inboxCommentTarget(w, r, u)
 	if !ok {
+		return
+	}
+	// Reply access mirrors reader comment access: no replies land
+	// on chapters readers cannot see (unpublished, future-scheduled,
+	// or an unaccepted fanfic) — they would surface later out of
+	// context or leak into a hidden book.
+	if !chapterLive {
+		writeError(w, http.StatusNotFound, "chapter_not_found")
 		return
 	}
 	var body replyCommentBody
@@ -1450,7 +1531,7 @@ func (s *server) replyToComment(w http.ResponseWriter, r *http.Request) {
 // markCommentRead: POST /author/comments/{id}/read — idempotent.
 func (s *server) markCommentRead(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	commentID, _, _, ok := s.inboxCommentTarget(w, r, u)
+	commentID, _, _, _, ok := s.inboxCommentTarget(w, r, u)
 	if !ok {
 		return
 	}

@@ -65,7 +65,7 @@ function countryName(code: string, lang: "id" | "en"): string {
 }
 
 const pillClass = (active: boolean) =>
-  `inline-flex min-h-[44px] items-center rounded-full px-3.5 text-sm font-semibold transition active:scale-[0.97] ${
+  `inline-flex min-h-[44px] items-center rounded-md px-3.5 text-sm font-semibold transition active:scale-[0.97] ${
     active
       ? "bg-ice font-bold text-navy-deeper shadow-accent ring-1 ring-ice"
       : "bg-white text-ink/80 ring-1 ring-ice-deep/20 hover:text-ice-deep hover:ring-ice/60 dark:bg-graphite-surface dark:text-white/80 dark:ring-white/20 dark:hover:text-ice-bright"
@@ -198,7 +198,7 @@ export function FilterBar({
             <button
               type="button"
               onClick={() => onChange({ ...EMPTY_FILTERS, sort: filters.sort })}
-              className="inline-flex min-h-[44px] items-center rounded-full px-3 text-sm font-bold text-ice-deep transition hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-white/10"
+              className="inline-flex min-h-[44px] items-center rounded-md px-3 text-sm font-bold text-ice-deep transition hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-white/10"
             >
               {t.filterClear}
             </button>
@@ -207,7 +207,7 @@ export function FilterBar({
             type="button"
             onClick={() => setOpen(false)}
             aria-label={t.filterClose}
-            className="inline-flex h-11 w-11 items-center justify-center rounded-full text-ink/70 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-ink/70 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright"
           >
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="h-5 w-5">
               <path d="M6 6l12 12M18 6L6 18" />
@@ -356,7 +356,7 @@ export function FilterBar({
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
           aria-haspopup="dialog"
-          className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-full px-4 text-sm font-bold transition active:scale-[0.98] ${
+          className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-md px-4 text-sm font-bold transition active:scale-[0.98] ${
             count > 0
               ? "bg-ice text-navy-deeper shadow-accent ring-1 ring-ice"
               : "bg-white text-ink ring-1 ring-ice-deep/20 hover:text-ice-deep hover:ring-ice/60 dark:bg-graphite-surface dark:text-white dark:ring-white/20 dark:hover:text-ice-bright"
@@ -391,7 +391,7 @@ export function FilterBar({
                 onChange({ ...filters, sort: e.target.value as NovelSort })
               }
               aria-label={t.sortLabel}
-              className="min-h-[44px] cursor-pointer appearance-none rounded-full bg-white py-2 pl-4 pr-10 text-sm font-bold text-ink shadow-card ring-1 ring-ice-deep/20 outline-none transition hover:text-ice-deep hover:ring-ice/60 focus:ring-2 focus:ring-ice active:scale-[0.98] dark:bg-graphite-surface dark:text-white dark:ring-white/20 dark:hover:text-ice-bright [&>option]:bg-white [&>option]:text-ink dark:[&>option]:bg-graphite-surface dark:[&>option]:text-white"
+              className="min-h-[44px] cursor-pointer appearance-none rounded-lg bg-white py-2 pl-4 pr-10 text-sm font-bold text-ink shadow-card ring-1 ring-ice-deep/20 outline-none transition hover:text-ice-deep hover:ring-ice/60 focus:ring-2 focus:ring-ice active:scale-[0.98] dark:bg-graphite-surface dark:text-white dark:ring-white/20 dark:hover:text-ice-bright [&>option]:bg-white [&>option]:text-ink dark:[&>option]:bg-graphite-surface dark:[&>option]:text-white"
             >
               <option value="popular">{t.sortPopular}</option>
               <option value="updated">{t.sortUpdated}</option>
@@ -432,7 +432,7 @@ export function FilterBar({
           <button
             type="button"
             onClick={() => onChange({ ...EMPTY_FILTERS, sort: filters.sort })}
-            className="inline-flex min-h-[44px] items-center rounded-full px-2.5 text-[13px] font-bold text-ink/60 underline-offset-2 transition hover:text-ice-deep hover:underline dark:text-white/60 dark:hover:text-ice-bright"
+            className="inline-flex min-h-[44px] items-center rounded-md px-2.5 text-[13px] font-bold text-ink/60 underline-offset-2 transition hover:text-ice-deep hover:underline dark:text-white/60 dark:hover:text-ice-bright"
           >
             {t.filterClear}
           </button>

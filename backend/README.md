@@ -116,5 +116,5 @@ Translator + editor marketplace in `internal/app/marketplace.go`
 earnings) with multi-party unlock revenue splits in
 `internal/coins/split.go`. Canonical 8-role model: reader, author,
 editor, translator, voice_over, partner, admin, super_admin — see the
-root README for the full description, assumptions (10% platform fee
+root README for the full description, assumptions (30% platform fee
 constant, coins-only payments), and endpoint list.

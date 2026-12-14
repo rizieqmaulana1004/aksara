@@ -1,4 +1,4 @@
-export const metadata = { title: "Voice Over Studio — Novelovia" };
+export const metadata = { title: "Studio Voice Over — Novelovia" };
 
 import { StudioVoiceClient } from "@/components/StudioVoiceClient";
 

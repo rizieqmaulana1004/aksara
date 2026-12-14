@@ -78,7 +78,7 @@ func setupDB(t *testing.T) {
 		testDB = db
 		ctx2 := context.Background()
 		// Clean slate, then the real migrations in order.
-		if _, err := testDB.ExecContext(ctx2, `DROP TABLE IF EXISTS bible_entries, fanfic_offers, fanfic_licenses, contract_ratings, retainer_charges, contract_milestones, contracts, job_bids, marketplace_jobs, user_capabilities, chapter_unlocks, coin_abuse_flags, reading_sessions, coin_ledger, coin_balances, reading_progress, library_entries, chapters, novels, refresh_tokens, schema_migrations, users CASCADE`); err != nil {
+		if _, err := testDB.ExecContext(ctx2, `DROP TABLE IF EXISTS admin_audit_log, email_verification_tokens, cover_contracts, cover_bids, cover_jobs, illustrator_profiles, bible_entries, fanfic_offers, fanfic_licenses, contract_ratings, retainer_charges, contract_milestones, contracts, job_bids, marketplace_jobs, user_capabilities, chapter_unlocks, coin_abuse_flags, reading_sessions, coin_ledger, coin_balances, reading_progress, library_entries, chapters, novels, refresh_tokens, schema_migrations, users CASCADE`); err != nil {
 			testSkip = fmt.Sprintf("cannot reset test schema: %v", err)
 			return
 		}
@@ -91,6 +91,11 @@ func setupDB(t *testing.T) {
 			// unlock split reads the fanfic snapshot columns (000014).
 			migrationPath("../../migrations/000012_story_bible.up.sql"),
 			migrationPath("../../migrations/000014_fanfic_licensing.up.sql"),
+			// 000021 adds the
+			// economy-hardening columns the ledger now requires
+			// (user-bound idempotency, dispute kinds, fee snapshot).
+			migrationPath("../../migrations/000008_illustrator.up.sql"),
+			migrationPath("../../migrations/000021_economy_hardening.up.sql"),
 		} {
 			b, err := os.ReadFile(p)
 			if err != nil {
@@ -108,13 +113,16 @@ func setupDB(t *testing.T) {
 	}
 }
 
+// newUser creates a verified reader: fresh unverified accounts are
+// sybil-gated from paid unlocks (000021), which is tested separately
+// with newUnverifiedUser.
 func newUser(t *testing.T) string {
 	t.Helper()
 	setupDB(t)
 	var id string
 	err := testDB.QueryRowContext(context.Background(),
-		`INSERT INTO users (display_name, email, role)
-		 VALUES ('Tes Koin', 'tes-koin-' || gen_random_uuid() || '@novelovia.dev', 'reader')
+		`INSERT INTO users (display_name, email, role, email_verified_at)
+		 VALUES ('Tes Koin', 'tes-koin-' || gen_random_uuid() || '@novelovia.dev', 'reader', now())
 		 RETURNING id`).Scan(&id)
 	if err != nil {
 		t.Fatalf("create test user: %v", err)

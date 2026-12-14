@@ -4,6 +4,8 @@ import (
 	"context"
 	"net"
 	"net/http"
+	"net/netip"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -22,6 +24,11 @@ type user struct {
 	PreferredLanguage string `json:"preferred_language"`
 	// Roles is the activity-derived display list, populated by /me.
 	Roles []string `json:"roles,omitempty"`
+	// EmailVerified mirrors users.email_verified_at. Pointer +
+	// omitempty: only handlers that actually loaded it (/me, auth
+	// responses) expose it, so other user payloads never claim a
+	// false "unverified".
+	EmailVerified *bool `json:"email_verified,omitempty"`
 }
 
 func userFromContext(ctx context.Context) (user, bool) {
@@ -158,8 +165,10 @@ func (s *server) cors(next http.Handler) http.Handler {
 // single Fase 1 instance and is documented as such in backend/README.md:
 // with multiple replicas the effective limit multiplies per replica, and
 // counters reset on restart. Move to Redis (already in docker-compose)
-// before scaling out. Keys use the TCP peer IP only — X-Forwarded-For is
-// deliberately not trusted until a trusted-proxy config exists.
+// before scaling out. Keys use the client IP: the TCP peer, unless the
+// peer is a configured trusted proxy (TRUSTED_PROXY), in which case
+// X-Forwarded-For is honoured. Without TRUSTED_PROXY, XFF is ignored
+// entirely — a client could otherwise spoof it to dodge every limit.
 
 type rateLimiter struct {
 	mu        sync.Mutex
@@ -207,12 +216,85 @@ func (l *rateLimiter) allow(key string, limit int, window time.Duration) (bool, 
 
 type keyFunc func(r *http.Request) string
 
-func ipKey(r *http.Request) string {
+// trustedProxies parses TRUSTED_PROXY once: a comma-separated list
+// of proxy IPs or CIDRs (e.g. "127.0.0.1,10.0.0.0/8"). Empty/unset
+// (the default) trusts nobody. "*" trusts any peer — only safe when
+// the process is unreachable except through the proxy.
+var trustedProxies = sync.OnceValue(func() []netip.Prefix {
+	return parseTrustedProxies(os.Getenv("TRUSTED_PROXY"))
+})
+
+func parseTrustedProxies(raw string) []netip.Prefix {
+	var out []netip.Prefix
+	for _, part := range strings.Split(raw, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" || strings.EqualFold(part, "false") {
+			continue
+		}
+		if part == "*" || strings.EqualFold(part, "true") {
+			out = append(out,
+				netip.MustParsePrefix("0.0.0.0/0"),
+				netip.MustParsePrefix("::/0"))
+			continue
+		}
+		if prefix, err := netip.ParsePrefix(part); err == nil {
+			out = append(out, prefix.Masked())
+			continue
+		}
+		if addr, err := netip.ParseAddr(part); err == nil {
+			out = append(out, netip.PrefixFrom(addr, addr.BitLen()))
+		}
+		// Unparseable entries are ignored (fail closed: that proxy
+		// simply is not trusted).
+	}
+	return out
+}
+
+func isTrustedProxy(addr netip.Addr, trusted []netip.Prefix) bool {
+	for _, prefix := range trusted {
+		if prefix.Contains(addr) {
+			return true
+		}
+	}
+	return false
+}
+
+// clientIP resolves the rate-limit IP. X-Forwarded-For is consulted
+// ONLY when the direct peer is a trusted proxy; then the chain is
+// walked right-to-left past trusted hops and the first untrusted
+// address is the client (spoofed entries left of the real client
+// are ignored).
+func clientIP(r *http.Request, trusted []netip.Prefix) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
-		return r.RemoteAddr
+		host = r.RemoteAddr
+	}
+	peer, err := netip.ParseAddr(host)
+	if err != nil || len(trusted) == 0 || !isTrustedProxy(peer, trusted) {
+		return host
+	}
+	xff := r.Header.Get("X-Forwarded-For")
+	if xff == "" {
+		return host
+	}
+	parts := strings.Split(xff, ",")
+	for i := len(parts) - 1; i >= 0; i-- {
+		addr, err := netip.ParseAddr(strings.TrimSpace(parts[i]))
+		if err != nil {
+			return host
+		}
+		if !isTrustedProxy(addr, trusted) {
+			return addr.String()
+		}
+		if i == 0 {
+			return addr.String()
+		}
 	}
 	return host
+}
+
+func ipKey(r *http.Request) string {
+	return clientIP(r, trustedProxies())
 }
 
 func userKey(r *http.Request) string {

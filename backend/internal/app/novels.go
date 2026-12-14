@@ -193,6 +193,25 @@ func scanNovel(row pgx.Row) (novel, error) {
 	return n, nil
 }
 
+// redactFanficLicenseForAnon hides fanfic-license deal metadata
+// (listed share, terms text, agreed share, negotiation status,
+// eligibility) from anonymous callers on the public catalogue/detail.
+// The enabled flag stays: it is the public "licensing open" teaser
+// that leads to the login CTA, and carries no deal terms. Logged-in
+// callers (prospective fanfic writers, the author, staff) see the
+// full metadata; the frontend re-fetches detail with auth after
+// login because SSR reads are anonymous.
+func redactFanficLicenseForAnon(r *http.Request, n *novel) {
+	if _, ok := userFromContext(r.Context()); ok {
+		return
+	}
+	n.FanficAuthorShare = nil
+	n.FanficLicenseTerms = ""
+	n.FanficEligible = false
+	n.FanficStatus = ""
+	n.FanficAgreedShare = nil
+}
+
 func (s *server) listNovels(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	language := strings.ToLower(strings.TrimSpace(q.Get("language")))
@@ -316,6 +335,7 @@ func (s *server) listNovels(w http.ResponseWriter, r *http.Request) {
 			s.serverError(w, err)
 			return
 		}
+		redactFanficLicenseForAnon(r, &n)
 		novels = append(novels, n)
 	}
 	if err := rows.Err(); err != nil {
@@ -382,6 +402,7 @@ func (s *server) getNovel(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	redactFanficLicenseForAnon(r, &n)
 	writeJSON(w, http.StatusOK, map[string]any{"novel": n})
 }
 
@@ -441,14 +462,26 @@ func (s *server) listChapters(w http.ResponseWriter, r *http.Request) {
 	// Scheduled chapters stay hidden until their time; the author and
 	// staff preview them here (badge via scheduled_at) and in studio.
 	preview := false
-	if u, ok := userFromContext(r.Context()); ok && (u.ID == authorID || isAdmin(u)) {
-		preview = true
+	var viewerID any
+	if u, ok := userFromContext(r.Context()); ok {
+		viewerID = u.ID
+		if u.ID == authorID || isAdmin(u) {
+			preview = true
+		}
 	}
+	// author_note is part of the chapter content: on a LOCKED chapter
+	// it is blanked for anyone who has not unlocked it (author/staff
+	// preview excepted), matching getChapterContent's 403. Free
+	// chapters keep their note — it is shown with the chapter.
 	rows, err := s.pool.Query(r.Context(),
-		`SELECT `+chapterMetaCols+` FROM chapters
+		`SELECT `+chapterMetaCols+`,
+		        EXISTS (SELECT 1 FROM chapter_unlocks cu
+		                 WHERE cu.chapter_id = chapters.id
+		                   AND cu.user_id = $3::uuid)
+		   FROM chapters
 		  WHERE novel_id = $1 AND is_published
 		    AND ($2 OR scheduled_at IS NULL OR scheduled_at <= now())
-		  ORDER BY sort_order ASC, number ASC`, novelID, preview)
+		  ORDER BY sort_order ASC, number ASC`, novelID, preview, viewerID)
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -456,10 +489,18 @@ func (s *server) listChapters(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 	chapters := []chapterMeta{}
 	for rows.Next() {
-		c, err := scanChapterMeta(rows)
+		var c chapterMeta
+		var unlocked bool
+		err := rows.Scan(&c.ID, &c.NovelID, &c.Number, &c.Title, &c.IsLocked,
+			&c.UnlockCostCoins, &c.IsPublished, &c.PublishedAt, &c.WordCount,
+			&c.AuthorNote, &c.WordTarget, &c.ScheduledAt, &c.ChapterLabel,
+			&c.SortOrder, &c.UpdatedAt, &unlocked)
 		if err != nil {
 			s.serverError(w, err)
 			return
+		}
+		if c.IsLocked && !unlocked && !preview {
+			c.AuthorNote = ""
 		}
 		chapters = append(chapters, c)
 	}
@@ -783,7 +824,10 @@ type createChapterBody struct {
 }
 
 // createChapter adds a chapter to the author's own novel (admins may add
-// to any). is_published defaults to false (draft). The author chooses
+// to any). is_published defaults to false (draft); a future
+// scheduled_at implies scheduled-published. The publish state is
+// normalized to the canonical draft/scheduled/live trio (000022, see
+// normalizeChapterSchedule) exactly like editChapter. The author chooses
 // locked/free and the unlock price (1-1000 coins when locked, default
 // 10). The body is markdown-ish plain text: raw HTML is stripped
 // server-side. A fanfic novel without an accepted license agreement
@@ -816,11 +860,29 @@ func (s *server) createChapter(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
-	if body.IsPublished && body.Title == "" {
+	// Schedule validation + normalization (canonical states, same
+	// rules as editChapter): >maxScheduleAhead out is rejected; a
+	// future scheduled_at means scheduled-published even when
+	// is_published was left false (the old false+future combo);
+	// a past scheduled_at on a published chapter means live now
+	// with the schedule cleared; a draft carries no times at all.
+	// published_at is always the go-live moment.
+	now := time.Now()
+	if body.ScheduledAt != nil && body.ScheduledAt.After(now.Add(maxScheduleAhead)) {
+		writeError(w, http.StatusBadRequest, "invalid_schedule")
+		return
+	}
+	var wantPublished *bool
+	if body.ScheduledAt == nil || !body.ScheduledAt.After(now) {
+		wantPublished = &body.IsPublished
+	}
+	sched := normalizeChapterSchedule(chapterSchedule{}, wantPublished,
+		body.ScheduledAt != nil, body.ScheduledAt, now)
+	if sched.published && body.Title == "" {
 		writeError(w, http.StatusBadRequest, "title_required")
 		return
 	}
-	if body.IsPublished && body.Body == "" {
+	if sched.published && body.Body == "" {
 		writeError(w, http.StatusBadRequest, "body_required")
 		return
 	}
@@ -851,22 +913,6 @@ func (s *server) createChapter(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}
-	if body.IsPublished {
-		blocked, err := s.fanficPublishBlocked(r.Context(), novelID)
-		if err != nil {
-			s.serverError(w, err)
-			return
-		}
-		if blocked {
-			writeError(w, http.StatusForbidden, "fanfic_license_pending")
-			return
-		}
-	}
-	var publishedAt *time.Time
-	if body.IsPublished {
-		now := time.Now()
-		publishedAt = &now
-	}
 	words := countChapterWords(body.Body)
 	tx, err := s.pool.Begin(r.Context())
 	if err != nil {
@@ -874,6 +920,22 @@ func (s *server) createChapter(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(r.Context())
+	if sched.published {
+		// Atomic fanfic publish gate in the insert tx (same as
+		// editChapter): locks the novel row and rechecks license
+		// acceptance + the original's 20 published chapters, so a
+		// license revoked between any earlier check and commit
+		// cannot slip a chapter live/scheduled.
+		gate, err := fanficPublishGateTx(r.Context(), tx, novelID)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if gate != fanficGateOK {
+			writeFanficGateError(w, gate)
+			return
+		}
+	}
 	if body.Number == 0 {
 		// Server-assigned number (max+1), serialised on the novel
 		// row so two tabs creating "the next chapter" at once get
@@ -901,8 +963,8 @@ func (s *server) createChapter(w http.ResponseWriter, r *http.Request) {
 		         (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM chapters WHERE novel_id = $1))
 		 RETURNING `+chapterMetaCols,
 		novelID, body.Number, body.Title, body.Body, body.IsLocked, unlockCost,
-		body.IsPublished, publishedAt, words,
-		body.AuthorNote, body.WordTarget, body.ScheduledAt, body.ChapterLabel))
+		sched.published, sched.publishedAt, words,
+		body.AuthorNote, body.WordTarget, sched.scheduledAt, body.ChapterLabel))
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
@@ -912,7 +974,7 @@ func (s *server) createChapter(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	if body.IsPublished {
+	if sched.published {
 		// Born published = a publish snapshot (000017), same as a
 		// draft flipping live in editChapter/bulk.
 		if err := snapshotChapterVersion(r.Context(), tx, chapter.ID,

@@ -4,7 +4,7 @@ package app
 //
 //   - At 20 published chapters the author is offered to open fanfic
 //     licensing and sets author_share_percent (their cut of each
-//     fanfic chapter-unlock gross; platform fee 10% still applies,
+//     fanfic chapter-unlock gross; platform fee 30% still applies,
 //     the fanfic writer keeps the remainder).
 //   - A fanfic creator either accepts the listed split immediately
 //     or counter-offers a different author share. The original author
@@ -12,8 +12,8 @@ package app
 //     the counter or re-offer. The agreed split is snapshotted onto
 //     the fanfic novel, so later license edits never rewrite deals.
 //   - A fanfic without an accepted agreement may hold drafts but
-//     cannot publish chapters (fanficPublishBlocked, enforced in
-//     createChapter/editChapter).
+//     cannot publish chapters (fanficPublishGateTx, enforced
+//     atomically in createChapter/editChapter/bulk).
 //   - Fanfic-of-fanfic is not allowed: licensing is granted by the
 //     original author only, keeping the rights chain one level deep.
 //
@@ -22,8 +22,12 @@ package app
 // GET /me/fanfic-offers is the inbox for both sides.
 
 import (
+	"bytes"
 	"context"
+	"database/sql"
+	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -45,17 +49,145 @@ type fanficLicense struct {
 	UpdatedAt          *time.Time `json:"updated_at"`
 }
 
-// fanficPublishBlocked reports whether a novel is a fanfic still
-// waiting on (or refused) a license agreement.
-func (s *server) fanficPublishBlocked(ctx context.Context, novelID string) (bool, error) {
-	var blocked bool
-	err := s.pool.QueryRow(ctx,
-		`SELECT fanfic_of_novel_id IS NOT NULL AND fanfic_status <> 'accepted'
-		   FROM novels WHERE id = $1`, novelID).Scan(&blocked)
+// fanficGateCode is the publish-gate verdict: "" when publishing may
+// proceed, otherwise the API error code to answer with.
+type fanficGateCode string
+
+const (
+	fanficGateOK            fanficGateCode = ""
+	fanficGatePending       fanficGateCode = "fanfic_license_pending"
+	fanficGateNotEligible   fanficGateCode = "fanfic_not_eligible"
+	fanficGateOriginalCount                = `SELECT COUNT(*) FROM chapters c
+		          WHERE c.novel_id = n.fanfic_of_novel_id AND c.is_published
+		            AND (c.scheduled_at IS NULL OR c.scheduled_at <= now())`
+)
+
+// fanficPublishGateTx is the atomic publish gate: inside the caller's
+// transaction it locks the novel row and rechecks BOTH the license
+// state (fanfic_status must be 'accepted') and the original's
+// 20-published-chapter eligibility, so a license revoked / chapters
+// unpublished between an earlier unlocked check and the publish
+// commit cannot slip a chapter live. Non-fanfic novels always pass.
+// Callers must run it in the same tx that flips is_published.
+func fanficPublishGateTx(ctx context.Context, tx pgx.Tx, novelID string) (fanficGateCode, error) {
+	var isFanfic bool
+	var status string
+	var origPublished int64
+	err := tx.QueryRow(ctx,
+		`SELECT n.fanfic_of_novel_id IS NOT NULL, n.fanfic_status,
+		        (`+fanficGateOriginalCount+`)
+		   FROM novels n WHERE n.id = $1 FOR UPDATE OF n`, novelID).
+		Scan(&isFanfic, &status, &origPublished)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return false, nil
+		return fanficGateOK, nil
 	}
-	return blocked, err
+	if err != nil {
+		return fanficGateOK, err
+	}
+	return fanficGateVerdict(isFanfic, status, origPublished), nil
+}
+
+// fanficPublishGateSQLTx is fanficPublishGateTx for database/sql
+// transactions (marketplace money paths run on sqlDB).
+func fanficPublishGateSQLTx(ctx context.Context, tx *sql.Tx, novelID string) (fanficGateCode, error) {
+	var isFanfic bool
+	var status string
+	var origPublished int64
+	err := tx.QueryRowContext(ctx,
+		`SELECT n.fanfic_of_novel_id IS NOT NULL, n.fanfic_status,
+		        (`+fanficGateOriginalCount+`)
+		   FROM novels n WHERE n.id = $1 FOR UPDATE OF n`, novelID).
+		Scan(&isFanfic, &status, &origPublished)
+	if errors.Is(err, sql.ErrNoRows) {
+		return fanficGateOK, nil
+	}
+	if err != nil {
+		return fanficGateOK, err
+	}
+	return fanficGateVerdict(isFanfic, status, origPublished), nil
+}
+
+func fanficGateVerdict(isFanfic bool, status string, origPublished int64) fanficGateCode {
+	if !isFanfic {
+		return fanficGateOK
+	}
+	if status != "accepted" {
+		return fanficGatePending
+	}
+	if origPublished < fanficLicenseMinChapters {
+		return fanficGateNotEligible
+	}
+	return fanficGateOK
+}
+
+// writeFanficGateError answers a blocked publish gate.
+func writeFanficGateError(w http.ResponseWriter, code fanficGateCode) {
+	writeError(w, http.StatusForbidden, string(code))
+}
+
+// fanficEarningGuard wraps the coin endpoints that can pay a fanfic
+// author or a reader (chapter unlock, reading heartbeat/complete).
+// internal/coins already hides unaccepted fanfics from the public,
+// but it exempts the ORIGINAL author (they may preview the fanfic) —
+// and that exemption let the original author unlock a locked chapter
+// of an unapproved fanfic and pay its writer, or farm read rewards
+// on it. An unapproved fanfic earns nothing from anyone: only its
+// own author (no-charge self access) and staff pass this guard.
+func (s *server) fanficEarningGuard(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		u, ok := userFromContext(r.Context())
+		if !ok || isAdmin(u) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		chapterID := chi.URLParam(r, "id")
+		if chapterID == "" && r.Body != nil {
+			// heartbeat carries chapter_id, complete carries
+			// session_id; peek without consuming the body.
+			raw, err := io.ReadAll(io.LimitReader(r.Body, 8192))
+			if err != nil {
+				writeError(w, http.StatusBadRequest, "invalid_body")
+				return
+			}
+			r.Body = io.NopCloser(bytes.NewReader(raw))
+			var peek struct {
+				ChapterID string `json:"chapter_id"`
+				SessionID string `json:"session_id"`
+			}
+			_ = json.Unmarshal(raw, &peek)
+			chapterID = peek.ChapterID
+			if chapterID == "" && peek.SessionID != "" {
+				_ = s.pool.QueryRow(r.Context(),
+					`SELECT chapter_id::text FROM reading_sessions
+					  WHERE id = $1 AND user_id = $2`,
+					peek.SessionID, u.ID).Scan(&chapterID)
+			}
+		}
+		if chapterID == "" {
+			// Nothing identifiable: the coin handler itself will
+			// reject the malformed request.
+			next.ServeHTTP(w, r)
+			return
+		}
+		var blocked bool
+		err := s.pool.QueryRow(r.Context(),
+			`SELECT n.fanfic_of_novel_id IS NOT NULL
+			        AND n.fanfic_status <> 'accepted'
+			        AND n.author_id <> $2
+			   FROM chapters c JOIN novels n ON n.id = c.novel_id
+			  WHERE c.id = $1`, chapterID, u.ID).Scan(&blocked)
+		if err != nil {
+			// Unknown/malformed chapter: let the coin handler
+			// answer its usual 404 (no existence oracle here).
+			next.ServeHTTP(w, r)
+			return
+		}
+		if blocked {
+			writeError(w, http.StatusForbidden, "fanfic_license_pending")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // ownNovelForFanfic resolves slug + ownership for license settings.
@@ -144,31 +276,41 @@ func (s *server) putFanficLicense(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if body.AuthorSharePercent != nil &&
-		(*body.AuthorSharePercent < 0 || *body.AuthorSharePercent > 80) {
+		(*body.AuthorSharePercent < 0 || *body.AuthorSharePercent > 70) {
 		writeError(w, http.StatusBadRequest, "invalid_license_share")
 		return
 	}
-	sharePercent := 20
-	if current, err := s.loadFanficLicense(r.Context(), novelID); err == nil {
-		sharePercent = current.AuthorSharePercent
+	// Atomic: lock the novel row and recheck eligibility inside the
+	// transaction, so chapters unpublished concurrently cannot race
+	// the 20-chapter gate, and the kept split is read under the lock.
+	tx, err := s.pool.Begin(r.Context())
+	if err != nil {
+		s.serverError(w, err)
+		return
 	}
+	defer tx.Rollback(r.Context())
+	var published int64
+	var isFanfic bool
+	var currentShare int
+	err = tx.QueryRow(r.Context(),
+		`SELECT (SELECT COUNT(*) FROM chapters
+		          WHERE novel_id = n.id AND is_published
+		            AND (scheduled_at IS NULL OR scheduled_at <= now())),
+		        n.fanfic_of_novel_id IS NOT NULL,
+		        COALESCE(fl.author_share_percent, 20)
+		   FROM novels n
+		   LEFT JOIN fanfic_licenses fl ON fl.novel_id = n.id
+		  WHERE n.id = $1 FOR UPDATE OF n`, novelID).
+		Scan(&published, &isFanfic, &currentShare)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	sharePercent := currentShare
 	if body.AuthorSharePercent != nil {
 		sharePercent = *body.AuthorSharePercent
 	}
 	if body.Enabled {
-		var published int64
-		var isFanfic bool
-		err := s.pool.QueryRow(r.Context(),
-			`SELECT (SELECT COUNT(*) FROM chapters
-			          WHERE novel_id = n.id AND is_published
-			            AND (scheduled_at IS NULL OR scheduled_at <= now())),
-			        n.fanfic_of_novel_id IS NOT NULL
-			   FROM novels n WHERE n.id = $1`, novelID).
-			Scan(&published, &isFanfic)
-		if err != nil {
-			s.serverError(w, err)
-			return
-		}
 		if isFanfic {
 			writeError(w, http.StatusForbidden, "fanfic_of_fanfic")
 			return
@@ -182,7 +324,7 @@ func (s *server) putFanficLicense(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if _, err := s.pool.Exec(r.Context(),
+	if _, err := tx.Exec(r.Context(),
 		`INSERT INTO fanfic_licenses (novel_id, enabled, author_share_percent, terms)
 		 VALUES ($1, $2, $3, $4)
 		 ON CONFLICT (novel_id) DO UPDATE
@@ -191,6 +333,10 @@ func (s *server) putFanficLicense(w http.ResponseWriter, r *http.Request) {
 		       terms = EXCLUDED.terms,
 		       updated_at = now()`,
 		novelID, body.Enabled, sharePercent, body.Terms); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := tx.Commit(r.Context()); err != nil {
 		s.serverError(w, err)
 		return
 	}
@@ -248,7 +394,7 @@ func (s *server) createFanfic(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if body.Mode == "counter" && (body.ProposedAuthorSharePercent == nil ||
-		*body.ProposedAuthorSharePercent < 0 || *body.ProposedAuthorSharePercent > 80) {
+		*body.ProposedAuthorSharePercent < 0 || *body.ProposedAuthorSharePercent > 70) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
@@ -287,18 +433,37 @@ func (s *server) createFanfic(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var origID, origAuthorID string
+	// Atomic license recheck: lock the original novel (and its
+	// license row when present) inside the creation transaction and
+	// re-verify enabled + 20 published chapters + the listed split /
+	// terms there. A license disabled or repriced after any earlier
+	// read must not produce an accepted fanfic on stale terms; the
+	// agreed share AND terms text are snapshotted onto the offer.
+	tx, err := s.pool.Begin(r.Context())
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer tx.Rollback(r.Context())
+	var origID, origAuthorID, licTerms string
 	var origIsFanfic, licEnabled bool
 	var licShare int
-	err = s.pool.QueryRow(r.Context(),
+	var origPublished int64
+	err = tx.QueryRow(r.Context(),
 		`SELECT n.id::text, n.author_id::text,
 		        n.fanfic_of_novel_id IS NOT NULL,
 		        COALESCE(fl.enabled, false),
-		        COALESCE(fl.author_share_percent, 20)
+		        COALESCE(fl.author_share_percent, 20),
+		        COALESCE(fl.terms, ''),
+		        (SELECT COUNT(*) FROM chapters c
+		          WHERE c.novel_id = n.id AND c.is_published
+		            AND (c.scheduled_at IS NULL OR c.scheduled_at <= now()))
 		   FROM novels n
 		   LEFT JOIN fanfic_licenses fl ON fl.novel_id = n.id
-		  WHERE n.slug = $1`, origSlug).
-		Scan(&origID, &origAuthorID, &origIsFanfic, &licEnabled, &licShare)
+		  WHERE n.slug = $1
+		  FOR UPDATE OF n`, origSlug).
+		Scan(&origID, &origAuthorID, &origIsFanfic, &licEnabled,
+			&licShare, &licTerms, &origPublished)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "novel_not_found")
 		return
@@ -319,6 +484,14 @@ func (s *server) createFanfic(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "fanfic_license_closed")
 		return
 	}
+	if origPublished < fanficLicenseMinChapters {
+		writeErrorFields(w, http.StatusForbidden,
+			"fanfic_not_eligible", map[string]any{
+				"published_chapters": origPublished,
+				"min_chapters":       fanficLicenseMinChapters,
+			})
+		return
+	}
 
 	proposed := licShare
 	status := "accepted"
@@ -327,16 +500,12 @@ func (s *server) createFanfic(w http.ResponseWriter, r *http.Request) {
 		status = "pending"
 	}
 	var agreed *int
+	agreedTerms := ""
 	if status == "accepted" {
 		agreed = &licShare
+		agreedTerms = licTerms
 	}
 
-	tx, err := s.pool.Begin(r.Context())
-	if err != nil {
-		s.serverError(w, err)
-		return
-	}
-	defer tx.Rollback(r.Context())
 	var fanficID string
 	err = tx.QueryRow(r.Context(),
 		`INSERT INTO novels (slug, title, author_id, genre, language, country,
@@ -360,10 +529,12 @@ func (s *server) createFanfic(w http.ResponseWriter, r *http.Request) {
 	err = tx.QueryRow(r.Context(),
 		`INSERT INTO fanfic_offers (original_novel_id, fanfic_novel_id,
 		                            fanfic_author_id, proposed_author_share_percent,
-		                            agreed_author_share_percent, message, status)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7)
+		                            agreed_author_share_percent, agreed_terms,
+		                            message, status)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 		 RETURNING id::text`,
-		origID, fanficID, u.ID, proposed, agreed, body.Message, status).Scan(&offerID)
+		origID, fanficID, u.ID, proposed, agreed, agreedTerms,
+		body.Message, status).Scan(&offerID)
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -401,26 +572,31 @@ func (s *server) createFanfic(w http.ResponseWriter, r *http.Request) {
 // --- Negotiation inbox -------------------------------------------------------
 
 type fanficOffer struct {
-	ID                         string    `json:"id"`
-	OriginalNovelID            string    `json:"original_novel_id"`
-	OriginalSlug               string    `json:"original_slug"`
-	OriginalTitle              string    `json:"original_title"`
-	OriginalAuthorID           string    `json:"original_author_id"`
-	OriginalAuthorName         string    `json:"original_author_name"`
-	FanficNovelID              string    `json:"fanfic_novel_id"`
-	FanficSlug                 string    `json:"fanfic_slug"`
-	FanficTitle                string    `json:"fanfic_title"`
-	FanficAuthorID             string    `json:"fanfic_author_id"`
-	FanficAuthorName           string    `json:"fanfic_author_name"`
-	ProposedAuthorSharePercent int       `json:"proposed_author_share_percent"`
-	CounterAuthorSharePercent  *int      `json:"counter_author_share_percent"`
-	AgreedAuthorSharePercent   *int      `json:"agreed_author_share_percent"`
-	ListedAuthorSharePercent   int       `json:"listed_author_share_percent"`
-	Message                    string    `json:"message"`
-	Status                     string    `json:"status"`
-	Direction                  string    `json:"direction"` // incoming | outgoing
-	CreatedAt                  time.Time `json:"created_at"`
-	UpdatedAt                  time.Time `json:"updated_at"`
+	ID                         string `json:"id"`
+	OriginalNovelID            string `json:"original_novel_id"`
+	OriginalSlug               string `json:"original_slug"`
+	OriginalTitle              string `json:"original_title"`
+	OriginalAuthorID           string `json:"original_author_id"`
+	OriginalAuthorName         string `json:"original_author_name"`
+	FanficNovelID              string `json:"fanfic_novel_id"`
+	FanficSlug                 string `json:"fanfic_slug"`
+	FanficTitle                string `json:"fanfic_title"`
+	FanficAuthorID             string `json:"fanfic_author_id"`
+	FanficAuthorName           string `json:"fanfic_author_name"`
+	ProposedAuthorSharePercent int    `json:"proposed_author_share_percent"`
+	CounterAuthorSharePercent  *int   `json:"counter_author_share_percent"`
+	AgreedAuthorSharePercent   *int   `json:"agreed_author_share_percent"`
+	ListedAuthorSharePercent   int    `json:"listed_author_share_percent"`
+	// LicenseTerms is the original's CURRENT listed terms (what a
+	// new acceptance would agree to); AgreedTerms is the snapshot
+	// frozen at accept time and never changes afterwards.
+	LicenseTerms string    `json:"license_terms"`
+	AgreedTerms  string    `json:"agreed_terms"`
+	Message      string    `json:"message"`
+	Status       string    `json:"status"`
+	Direction    string    `json:"direction"` // incoming | outgoing
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
 }
 
 const fanficOfferCols = `
@@ -431,6 +607,7 @@ SELECT o.id::text, o.original_novel_id::text, orig.slug, orig.title,
        o.proposed_author_share_percent, o.counter_author_share_percent,
        o.agreed_author_share_percent,
        COALESCE(fl.author_share_percent, 20),
+       COALESCE(fl.terms, ''), o.agreed_terms,
        o.message, o.status, o.created_at, o.updated_at
   FROM fanfic_offers o
   JOIN novels orig ON orig.id = o.original_novel_id
@@ -447,6 +624,7 @@ func scanFanficOffer(row pgx.Row, viewerID string) (fanficOffer, error) {
 		&o.FanficAuthorID, &o.FanficAuthorName,
 		&o.ProposedAuthorSharePercent, &o.CounterAuthorSharePercent,
 		&o.AgreedAuthorSharePercent, &o.ListedAuthorSharePercent,
+		&o.LicenseTerms, &o.AgreedTerms,
 		&o.Message, &o.Status, &o.CreatedAt, &o.UpdatedAt)
 	if err != nil {
 		return o, err
@@ -520,7 +698,7 @@ func (s *server) respondFanficOffer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if body.Action == "counter" && (body.Percent == nil ||
-		*body.Percent < 0 || *body.Percent > 80) {
+		*body.Percent < 0 || *body.Percent > 70) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
@@ -536,18 +714,19 @@ func (s *server) respondFanficOffer(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(r.Context())
 
-	var origAuthorID, fanficAuthorID, fanficNovelID, status string
+	var origAuthorID, fanficAuthorID, fanficNovelID, origNovelID, status string
 	var proposed int
 	var counter *int
 	err = tx.QueryRow(r.Context(),
 		`SELECT orig.author_id::text, o.fanfic_author_id::text,
-		        o.fanfic_novel_id::text, o.status,
+		        o.fanfic_novel_id::text, o.original_novel_id::text, o.status,
 		        o.proposed_author_share_percent, o.counter_author_share_percent
 		   FROM fanfic_offers o
 		   JOIN novels orig ON orig.id = o.original_novel_id
 		  WHERE o.id = $1
 		  FOR UPDATE OF o`, offerID).
-		Scan(&origAuthorID, &fanficAuthorID, &fanficNovelID, &status, &proposed, &counter)
+		Scan(&origAuthorID, &fanficAuthorID, &fanficNovelID, &origNovelID,
+			&status, &proposed, &counter)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "offer_not_found")
 		return
@@ -596,16 +775,50 @@ func (s *server) respondFanficOffer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Accepting freezes the deal: snapshot the license terms text
+	// as it stands NOW (under the original novel's row lock, in this
+	// tx) and recheck the 20-chapter eligibility, so neither a
+	// concurrent terms edit nor mass-unpublishing can change what
+	// was agreed after the fact.
+	agreedTerms := ""
+	if newStatus == "accepted" {
+		var origPublished int64
+		var licTerms string
+		if err := tx.QueryRow(r.Context(),
+			`SELECT (SELECT COUNT(*) FROM chapters c
+			          WHERE c.novel_id = n.id AND c.is_published
+			            AND (c.scheduled_at IS NULL OR c.scheduled_at <= now())),
+			        COALESCE(fl.terms, '')
+			   FROM novels n
+			   LEFT JOIN fanfic_licenses fl ON fl.novel_id = n.id
+			  WHERE n.id = $1 FOR UPDATE OF n`, origNovelID).
+			Scan(&origPublished, &licTerms); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if origPublished < fanficLicenseMinChapters {
+			writeErrorFields(w, http.StatusForbidden,
+				"fanfic_not_eligible", map[string]any{
+					"published_chapters": origPublished,
+					"min_chapters":       fanficLicenseMinChapters,
+				})
+			return
+		}
+		agreedTerms = licTerms
+	}
+
 	if _, err := tx.Exec(r.Context(),
 		`UPDATE fanfic_offers
 		    SET status = $2,
 		        proposed_author_share_percent = $3,
 		        counter_author_share_percent = $4,
 		        agreed_author_share_percent = $5,
+		        agreed_terms = $7,
 		        message = CASE WHEN $6 <> '' THEN $6 ELSE message END,
 		        updated_at = now()
 		  WHERE id = $1`,
-		offerID, newStatus, proposed, counter, agreed, body.Message); err != nil {
+		offerID, newStatus, proposed, counter, agreed, body.Message,
+		agreedTerms); err != nil {
 		s.serverError(w, err)
 		return
 	}
@@ -615,6 +828,20 @@ func (s *server) respondFanficOffer(w http.ResponseWriter, r *http.Request) {
 		        fanfic_author_share_percent = $3,
 		        updated_at = now()
 		  WHERE id = $1`,
+		fanficNovelID, newStatus, agreed); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	// Translations of this fanfic carry a copy of the linkage (see
+	// acceptBid); keep their status/share in sync so an acceptance
+	// unblocks them and a rejection keeps them blocked.
+	if _, err := tx.Exec(r.Context(),
+		`UPDATE novels
+		    SET fanfic_status = $2,
+		        fanfic_author_share_percent = $3,
+		        updated_at = now()
+		  WHERE original_novel_id = $1
+		    AND fanfic_of_novel_id IS NOT NULL`,
 		fanficNovelID, newStatus, agreed); err != nil {
 		s.serverError(w, err)
 		return

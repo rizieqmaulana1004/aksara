@@ -52,8 +52,8 @@ export const PROMO_SLIDES: PromoSlide[] = [
       en: "Take Your Novel Global",
     },
     body: {
-      id: "Cari penerjemah dan editor profesional langsung di Novelovia — bayar per 1.000 kata, bagi hasil, atau lelang. Semua diamankan escrow koin.",
-      en: "Hire professional translators and editors right inside Novelovia — pay per 1,000 words, share revenue, or run an auction. All secured by coin escrow.",
+      id: "Cari penerjemah dan editor profesional langsung di Novelovia — bayar per 1.000 kata, bagi hasil, atau lelang. Dana ditahan (escrow) sampai pekerjaan diterima; fee platform 30%.",
+      en: "Hire professional translators and editors right inside Novelovia — pay per 1,000 words, share revenue, or run an auction. Funds are held (escrow) until the work is accepted; 30% platform fee.",
     },
     ctaLabel: { id: "Buka Marketplace", en: "Open Marketplace" },
     ctaHref: "/marketplace",

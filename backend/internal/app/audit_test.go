@@ -272,9 +272,9 @@ func TestAuditEscrowSnapshotAndBulkEmpty(t *testing.T) {
 	if res.status != 200 {
 		t.Fatalf("accept milestone: %d %s", res.status, res.raw)
 	}
-	// 10 escrowed, 10% platform fee: translator gets 9, platform 1.
-	if got := balanceOf(t, translator["id"].(string)); got != 9 {
-		t.Fatalf("translator balance %d, want 9 (snapshot, not inflated)", got)
+	// 10 escrowed, 30% platform fee: translator gets 7, platform 3.
+	if got := balanceOf(t, translator["id"].(string)); got != 7 {
+		t.Fatalf("translator balance %d, want 7 (snapshot, not inflated)", got)
 	}
 
 	// Bulk publish of an empty chapter is refused.

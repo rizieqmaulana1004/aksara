@@ -8,6 +8,7 @@
 
 import { useState, type ReactNode } from "react";
 import { formatCount, relativeTime, useI18n, wordReadMeta } from "@/lib/i18n";
+import { NovelCover } from "./NovelCover";
 import { StudioEmptyState, useStudio2Text } from "./StudioEmptyState";
 
 export interface StudioDashboardContinue {
@@ -75,52 +76,6 @@ export interface StudioDashboardProps {
   onOpenComments?: () => void;
   /** Unread comment count, shown as a badge on the default action. */
   unreadComments?: number;
-}
-
-function TargetRing({
-  percent,
-  centerLabel,
-  ariaLabel,
-}: {
-  percent: number;
-  centerLabel: string;
-  ariaLabel: string;
-}) {
-  const clamped = Math.max(0, Math.min(100, percent));
-  const radius = 28;
-  const circumference = 2 * Math.PI * radius;
-  const filled = (clamped / 100) * circumference;
-  return (
-    <div
-      role="img"
-      aria-label={ariaLabel}
-      className="relative h-[72px] w-[72px] shrink-0"
-    >
-      <svg viewBox="0 0 72 72" className="h-full w-full -rotate-90">
-        <circle
-          cx="36"
-          cy="36"
-          r={radius}
-          fill="none"
-          strokeWidth="8"
-          className="stroke-ice-soft dark:stroke-white/10"
-        />
-        <circle
-          cx="36"
-          cy="36"
-          r={radius}
-          fill="none"
-          stroke="#38BDF8"
-          strokeWidth="8"
-          strokeLinecap="round"
-          strokeDasharray={`${filled} ${circumference - filled}`}
-        />
-      </svg>
-      <span className="absolute inset-0 flex items-center justify-center font-display text-sm font-extrabold text-navy dark:text-white">
-        {centerLabel}
-      </span>
-    </div>
-  );
 }
 
 const KIND_FALLBACK: Record<string, [string, string]> = {
@@ -209,8 +164,7 @@ export function StudioDashboard({
   return (
     <div className="grid gap-4">
       <header>
-        <p className="aks-kicker">{t.studioTitle}</p>
-        <h1 className="mt-1 font-display text-2xl font-extrabold leading-tight tracking-tight text-navy dark:text-white sm:text-[28px]">
+        <h1 className="font-display text-2xl font-extrabold leading-tight tracking-tight text-navy dark:text-white sm:text-[28px]">
           {authorName
             ? s2("dashboardGreeting", "Halo, {name}", "Hello, {name}", {
                 name: authorName,
@@ -254,23 +208,17 @@ export function StudioDashboard({
         />
       ) : (
         continueWriting && (
-          <section className="aks-card p-4 sm:p-5" aria-label={s2("continueWriting", "Lanjut Menulis", "Continue Writing")}>
+          <section className="border-y-2 border-ice-deep/70 py-5 dark:border-ice-bright/60" aria-label={s2("continueWriting", "Lanjut Menulis", "Continue Writing")}>
             <div className="flex flex-wrap items-center gap-4">
-              {continueWriting.coverUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={continueWriting.coverUrl}
-                  alt=""
-                  className="h-20 w-[60px] shrink-0 rounded-xl object-cover shadow-cover"
-                />
-              ) : (
-                <span
-                  aria-hidden="true"
-                  className="flex h-20 w-[60px] shrink-0 items-center justify-center rounded-xl bg-ice font-display text-2xl font-extrabold text-navy-deeper"
-                >
-                  {continueWriting.novelTitle.charAt(0).toUpperCase() || "N"}
-                </span>
-              )}
+              <NovelCover
+                title={continueWriting.novelTitle}
+                coverUrl={continueWriting.coverUrl ?? null}
+                coverTone=""
+                bare
+                compact
+                alt=""
+                className="aspect-[3/4] w-[60px] shrink-0"
+              />
               <div className="min-w-0 flex-1">
                 <h2 className="break-words font-display text-lg font-extrabold leading-tight text-navy dark:text-white sm:text-xl">
                   {continueWriting.novelTitle}
@@ -335,38 +283,41 @@ export function StudioDashboard({
       )}
 
       <div
-        className={`grid min-w-0 gap-4 ${
-          actions.length > 0 ? "lg:grid-cols-[minmax(0,1fr)_360px]" : ""
+        className={`grid min-w-0 gap-8 ${
+          actions.length > 0 ? "lg:grid-cols-[minmax(0,1fr)_320px]" : ""
         }`}
       >
-        <section className="aks-card min-w-0 p-4 sm:p-5">
+        <section className="min-w-0">
           <h2 className="aks-section-title !text-[17px] sm:!text-lg">
             {s2("statsTitle", "Statistik Hari Ini", "Today's Stats")}
           </h2>
-          <div className="mt-3 flex flex-wrap items-center gap-4">
-            <TargetRing
-              percent={targetPercent}
-              centerLabel={target > 0 ? `${targetPercent}%` : formatCount(stats.wordsToday, lang)}
-              ariaLabel={
-                target > 0
-                  ? s2(
-                      "targetRingLabel",
-                      "{words} dari {target} kata hari ini ({percent}%)",
-                      "{words} of {target} words today ({percent}%)",
-                      {
-                        words: stats.wordsToday,
-                        target,
-                        percent: targetPercent,
-                      },
-                    )
-                  : s2(
-                      "wordsTodayLabel",
-                      "{words} kata hari ini",
-                      "{words} words today",
-                      { words: stats.wordsToday },
-                    )
-              }
-            />
+          {target > 0 && (
+            <div className="mt-3 max-w-xl">
+              <div
+                role="progressbar"
+                aria-valuenow={Math.min(100, targetPercent)}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label={s2(
+                  "targetRingLabel",
+                  "{words} dari {target} kata hari ini ({percent}%)",
+                  "{words} of {target} words today ({percent}%)",
+                  { words: stats.wordsToday, target, percent: targetPercent },
+                )}
+                className="h-1.5 overflow-hidden rounded-full bg-ice-soft dark:bg-white/10"
+              >
+                <div
+                  className="h-full rounded-full bg-ice-deep dark:bg-ice-bright"
+                  style={{ width: `${Math.min(100, targetPercent)}%` }}
+                />
+              </div>
+              <p className="mt-1.5 text-[13px] font-semibold text-ink/60 dark:text-white/60">
+                {formatCount(stats.wordsToday, lang)} / {formatCount(target, lang)}{" "}
+                {lang === "id" ? "kata" : "words"} · {targetPercent}%
+              </p>
+            </div>
+          )}
+          <div className="mt-4">
             <dl
               className={`grid min-w-0 flex-1 grid-cols-2 gap-x-4 gap-y-4 ${
                 stats.totalWords != null && stats.chaptersPublished != null
@@ -424,7 +375,7 @@ export function StudioDashboard({
             </dl>
           </div>
           {target > 0 && targetPercent >= 100 && (
-            <p className="mt-3 rounded-xl bg-ice-soft px-3.5 py-2 text-sm font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+            <p className="mt-3 text-sm font-bold text-ice-deep dark:text-ice-bright">
               {s2(
                 "targetReached",
                 "Target harian tercapai. Velo bangga.",
@@ -435,11 +386,11 @@ export function StudioDashboard({
         </section>
 
         {actions.length > 0 && (
-          <section className="aks-card min-w-0 p-4 sm:p-5">
+          <section className="min-w-0">
             <h2 className="aks-section-title !text-[17px] sm:!text-lg">
               {t.studioQuickTitle}
             </h2>
-            <div className="mt-3 grid gap-2">
+            <div className="mt-2 divide-y divide-ice-deep/10 border-t border-ice-deep/15 dark:divide-white/[0.07] dark:border-white/10">
               {actions.map((action) => (
                 <button
                   key={action.id}
@@ -447,7 +398,7 @@ export function StudioDashboard({
                   disabled={action.disabled || pendingAction !== null}
                   aria-busy={pendingAction === action.id}
                   onClick={() => handleQuickAction(action)}
-                  className="flex min-h-[44px] items-center gap-3 rounded-xl border border-ice-deep/15 px-3.5 py-2 text-left transition hover:border-ice hover:bg-ice-soft/60 disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/10 dark:hover:bg-white/5"
+                  className="group flex min-h-[52px] w-full items-center gap-3 py-2.5 text-left transition hover:bg-ice-soft/50 disabled:cursor-not-allowed disabled:text-ink/35 disabled:hover:bg-transparent dark:hover:bg-white/5 dark:disabled:text-white/30 dark:disabled:hover:bg-transparent"
                 >
                   {action.icon && (
                     <span aria-hidden="true" className="shrink-0 text-ice-deep dark:text-ice-bright">
@@ -479,12 +430,12 @@ export function StudioDashboard({
       </div>
 
       {!isEmpty && (
-        <section className="aks-card p-4 sm:p-5">
+        <section>
           <h2 className="aks-section-title !text-[17px] sm:!text-lg">
             {s2("recentDocuments", "Dokumen Terbaru", "Recent Documents")}
           </h2>
           {recentDocuments.length === 0 ? (
-            <p className="mt-3 rounded-2xl bg-ice-soft/70 px-4 py-5 text-center text-sm font-semibold text-ink/60 ring-1 ring-ice-deep/10 dark:bg-white/5 dark:text-white/60 dark:ring-white/10">
+            <p className="mt-3 border-y border-ice-deep/10 py-5 text-sm font-medium italic text-ink/60 dark:border-white/10 dark:text-white/60">
               {s2(
                 "recentDocumentsEmpty",
                 "Belum ada dokumen yang baru diubah.",

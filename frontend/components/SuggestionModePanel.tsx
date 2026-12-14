@@ -220,6 +220,27 @@ export function SuggestionModePanel({
   const [showFixes, setShowFixes] = useState(false);
   const [showLegend, setShowLegend] = useState(false);
 
+  // Panel identity: suggestions/body belong to one chapter + user.
+  // Async completions from a previous chapter/account are dropped.
+  const identity = `${currentUserId ?? "anon"}:${slug}:${chapterId}`;
+  const identityRef = useRef(identity);
+  identityRef.current = identity;
+  const resetIdentityRef = useRef(identity);
+  useEffect(() => {
+    if (resetIdentityRef.current === identity) return;
+    resetIdentityRef.current = identity;
+    setBody(initialBody);
+    setSuggestions([]);
+    setCounts({ pending: 0, accepted: 0, rejected: 0, orphaned: 0 });
+    setSelectedId(null);
+    setDraft(null);
+    setConfirmAcceptAll(false);
+    setNotice(null);
+    setError(null);
+    // initialBody is the new chapter's body at switch time.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [identity]);
+
   const cardRefs = useRef(new Map<string, HTMLElement>());
   const highlightRefs = useRef(new Map<string, HTMLElement>());
   const panelRef = useRef<HTMLDivElement>(null);
@@ -286,14 +307,17 @@ export function SuggestionModePanel({
   );
 
   const load = useCallback(async () => {
+    const forIdentity = identityRef.current;
     setLoading(true);
     setError(null);
     try {
       const data = await fetchSuggestions(slug, chapterId);
+      if (identityRef.current !== forIdentity) return;
       setSuggestions(data.suggestions);
       setCounts(data.counts);
       onPendingChange?.(data.counts.pending);
     } catch (err) {
+      if (identityRef.current !== forIdentity) return;
       setError(
         err instanceof ApiError && err.status === 403
           ? L(
@@ -303,7 +327,7 @@ export function SuggestionModePanel({
           : L("Gagal memuat saran. Coba lagi.", "Failed to load suggestions. Try again."),
       );
     } finally {
-      setLoading(false);
+      if (identityRef.current === forIdentity) setLoading(false);
     }
   }, [slug, chapterId, L, onPendingChange]);
 
@@ -313,7 +337,9 @@ export function SuggestionModePanel({
 
   const refreshBody = useCallback(async () => {
     if (!fetchBody) return;
+    const forIdentity = identityRef.current;
     const fresh = await fetchBody().catch(() => null);
+    if (identityRef.current !== forIdentity) return;
     if (fresh !== null) {
       setBody(fresh);
       onBodyChanged?.(fresh);
@@ -475,6 +501,7 @@ export function SuggestionModePanel({
     setBatchBusy(true);
     let done = 0;
     let orphaned = 0;
+    let failed = 0;
     for (const sg of rows) {
       try {
         await decideSuggestion(sg.id, action);
@@ -482,35 +509,46 @@ export function SuggestionModePanel({
       } catch (err) {
         if (err instanceof ApiError && err.data.error === "suggestion_orphaned")
           orphaned += 1;
+        else failed += 1;
       }
     }
     setBatchBusy(false);
     setNotice(
       L(
-        `${done} saran ${action === "accept" ? "diterima" : "ditolak"}${orphaned ? `, ${orphaned} orphaned` : ""}.`,
-        `${done} suggestion(s) ${action === "accept" ? "accepted" : "rejected"}${orphaned ? `, ${orphaned} orphaned` : ""}.`,
+        `${done} saran di bab ini ${action === "accept" ? "diterima" : "ditolak"}${orphaned ? `, ${orphaned} orphaned` : ""}${failed ? `, ${failed} gagal (masih pending, belum berubah)` : ""}.`,
+        `${done} suggestion(s) in this chapter ${action === "accept" ? "accepted" : "rejected"}${orphaned ? `, ${orphaned} orphaned` : ""}${failed ? `, ${failed} failed (still pending, unchanged)` : ""}.`,
       ),
     );
     await load();
     if (action === "accept") await refreshBody();
   };
 
+  const pendingTextCount = pending.filter((s) => s.kind === "suggestion").length;
   const runAcceptAll = async () => {
     if (batchBusy) return;
     setBatchBusy(true);
     try {
-      const result = await acceptAllSuggestions(slug);
+      // Per-chapter scope: this panel shows one chapter, so
+      // "Terima Semua" applies only this chapter's pending text
+      // suggestions — never unseen suggestions in other chapters.
+      const result = await acceptAllSuggestions(slug, chapterId);
       setNotice(
         L(
-          `Terima semua: ${result.applied} diterapkan, ${result.orphaned} orphaned, ${result.skippedComments} komentar dilewati (tetap pending).`,
-          `Accept all: ${result.applied} applied, ${result.orphaned} orphaned, ${result.skippedComments} comment(s) skipped (still pending).`,
+          `Terima semua di bab ini: ${result.applied} diterapkan, ${result.orphaned} orphaned, ${result.skippedComments} komentar dilewati (tetap pending)${result.failed ? `, ${result.failed} gagal (masih pending)` : ""}. Bab lain tidak berubah.`,
+          `Accept all in this chapter: ${result.applied} applied, ${result.orphaned} orphaned, ${result.skippedComments} comment(s) skipped (still pending)${result.failed ? `, ${result.failed} failed (still pending)` : ""}. Other chapters are unchanged.`,
         ),
       );
       setConfirmAcceptAll(false);
       await load();
       await refreshBody();
     } catch {
-      setNotice(L("Terima semua gagal.", "Accept all failed."));
+      setNotice(
+        L(
+          "Terima semua di bab ini gagal sebelum selesai. Periksa daftar saran — yang sudah diterima tidak akan diterapkan dua kali.",
+          "Accept all in this chapter failed before finishing. Check the suggestion list — accepted ones will not be applied twice.",
+        ),
+      );
+      await load();
     } finally {
       setBatchBusy(false);
     }
@@ -729,13 +767,19 @@ export function SuggestionModePanel({
           {isNovelAuthor && pending.some((s) => s.kind === "suggestion") &&
             (confirmAcceptAll ? (
               <>
+                <span className="max-w-[220px] text-[12px] font-semibold leading-tight text-ink/65 dark:text-white/65">
+                  {L(
+                    `Terima ${pendingTextCount} saran teks di bab ini saja? Bab lain tidak berubah.`,
+                    `Accept ${pendingTextCount} text suggestion(s) in this chapter only? Other chapters won't change.`,
+                  )}
+                </span>
                 <button
                   type="button"
                   disabled={batchBusy}
                   onClick={() => void runAcceptAll()}
                   className="min-h-[40px] rounded-lg bg-ice px-3 text-[13px] font-bold text-navy-deeper disabled:opacity-50"
                 >
-                  {L("Ya, terima semua", "Yes, accept all")}
+                  {L("Ya, terima semua di bab ini", "Yes, accept all in this chapter")}
                 </button>
                 <button
                   type="button"
@@ -751,7 +795,7 @@ export function SuggestionModePanel({
                 onClick={() => setConfirmAcceptAll(true)}
                 className="min-h-[40px] rounded-lg px-2.5 text-[13px] font-semibold text-ice-deep hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-white/10"
               >
-                {L("Terima Semua", "Accept All")}
+                {L("Terima Semua di Bab Ini", "Accept All in This Chapter")}
               </button>
             ))}
           <button

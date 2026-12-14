@@ -86,23 +86,24 @@
      through the class strings exported from MarketplaceUi). */
   /* Sizing system (Maulana, 2026-12-13): spacing scale
      4/8/12/16/24 only; buttons primary 44 / secondary 40 /
-     small 36; icon buttons 44 touch target; cards rounded-2xl
+     small 36; icon buttons 44 touch target; cards rounded-xl
      with 16 (mobile) / 24 (sm+) padding via .aks-card-pad.
      Positions align to that grid — no one-off sizes. */
   .aks-card {
-    @apply rounded-2xl border border-ice-deep/15 bg-white shadow-card dark:border-white/10 dark:bg-graphite-surface;
+    @apply rounded-xl border border-ice-deep/15 bg-white shadow-card dark:border-white/10 dark:bg-graphite-surface;
   }
   .aks-card-pad {
     @apply p-4 sm:p-6;
   }
   .aks-input {
-    @apply mt-1.5 min-h-[44px] w-full rounded-xl text-base border border-ice-deep/25 bg-white px-3.5 py-2.5 text-ink shadow-sm transition placeholder:text-ink/40 hover:border-ice-deep/40 focus:border-ice focus:outline-none focus:ring-4 focus:ring-ice/20 dark:border-white/15 dark:bg-graphite dark:text-graphite-text dark:placeholder:text-white/40 dark:hover:border-white/30;
+    @apply mt-1.5 min-h-[44px] w-full rounded-lg text-base border border-ice-deep/25 bg-white px-3.5 py-2.5 text-ink shadow-sm transition placeholder:text-ink/40 hover:border-ice-deep/40 focus:border-ice focus:outline-none focus:ring-4 focus:ring-ice/20 dark:border-white/15 dark:bg-graphite dark:text-graphite-text dark:placeholder:text-white/40 dark:hover:border-white/30;
   }
   .aks-label {
     @apply block text-sm font-bold tracking-wide text-navy dark:text-white;
   }
-  /* Radius standard: buttons/pills rounded-full, inputs/selects
-     rounded-xl, cards/panels rounded-2xl. Primary fill is the calm
+  /* Radius standard (anti-template pass): buttons rounded-lg,
+     chips rounded-md, inputs/selects rounded-lg, cards rounded-xl.
+     Pills survive only for true toggles, badges and progress tracks. Primary fill is the calm
      deep ice blue with white text — bright ice (#38BDF8) is kept
      for accents/highlights only, it read as neon at button size. */
   /* Heights: primary 44, secondary/ghost/danger 40, .aks-btn-sm
@@ -110,18 +111,18 @@
      Modal footers keep this hierarchy but share one baseline:
      items-center, gap-2 (8), primary last. */
   .aks-btn-primary {
-    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-ice-calm px-6 py-2.5 text-[15px] font-bold leading-none text-white shadow-accent transition duration-200 hover:bg-ice-calmHover active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 disabled:shadow-none dark:bg-ice-calmDark dark:hover:bg-ice-calm;
+    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-ice-calm px-6 py-2.5 text-[15px] font-bold leading-none text-white transition duration-200 hover:bg-ice-calmHover active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-ink/15 disabled:text-ink/45 disabled:shadow-none disabled:hover:bg-ink/15 disabled:active:scale-100 dark:bg-ice-calmDark dark:hover:bg-ice-calm dark:disabled:bg-white/10 dark:disabled:text-white/40 dark:disabled:hover:bg-white/10;
   }
   .aks-btn-secondary {
-    @apply inline-flex min-h-[40px] items-center justify-center gap-2 rounded-full border border-ice-deep/30 bg-white px-5 py-2 text-sm font-bold leading-none text-navy shadow-card transition hover:border-ice-calm hover:text-ice-deep active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/20 dark:bg-graphite-surface dark:text-white dark:hover:border-ice/60 dark:hover:text-ice-bright;
+    @apply inline-flex min-h-[40px] items-center justify-center gap-2 rounded-lg border border-ice-deep/30 bg-white px-5 py-2 text-sm font-bold leading-none text-navy transition hover:border-ice-calm hover:text-ice-deep active:scale-[0.98] disabled:cursor-not-allowed disabled:border-ink/10 disabled:bg-ink/[0.04] disabled:text-ink/40 disabled:shadow-none disabled:hover:border-ink/10 disabled:hover:text-ink/40 disabled:active:scale-100 dark:border-white/20 dark:bg-graphite-surface dark:text-white dark:hover:border-ice/60 dark:hover:text-ice-bright dark:disabled:border-white/10 dark:disabled:bg-white/[0.04] dark:disabled:text-white/35 dark:disabled:hover:border-white/10 dark:disabled:hover:text-white/35;
   }
   .aks-btn-ghost {
-    @apply inline-flex min-h-[40px] items-center justify-center gap-2 rounded-full px-4 py-2 text-sm font-bold leading-none text-ink/70 transition hover:bg-ice-soft hover:text-ice-deep active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright;
+    @apply inline-flex min-h-[40px] items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-bold leading-none text-ink/70 transition hover:bg-ice-soft hover:text-ice-deep active:scale-[0.98] disabled:cursor-not-allowed disabled:text-ink/35 disabled:hover:bg-transparent disabled:hover:text-ink/35 disabled:active:scale-100 dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright dark:disabled:text-white/30 dark:disabled:hover:bg-transparent dark:disabled:hover:text-white/30;
   }
   /* Destructive: one muted red outline everywhere, never a loud
      filled red (filled stays reserved for final confirm dialogs). */
   .aks-btn-danger {
-    @apply inline-flex min-h-[40px] items-center justify-center gap-2 rounded-full border border-danger/40 bg-white px-5 py-2 text-sm font-bold leading-none text-danger transition hover:bg-danger-soft active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 dark:border-danger-bright/40 dark:bg-transparent dark:text-danger-bright dark:hover:bg-danger/10;
+    @apply inline-flex min-h-[40px] items-center justify-center gap-2 rounded-lg border border-danger/40 bg-white px-5 py-2 text-sm font-bold leading-none text-danger transition hover:bg-danger-soft active:scale-[0.98] disabled:cursor-not-allowed disabled:border-ink/10 disabled:bg-ink/[0.04] disabled:text-ink/40 disabled:hover:bg-ink/[0.04] disabled:active:scale-100 dark:border-danger-bright/40 dark:bg-transparent dark:text-danger-bright dark:hover:bg-danger/10 dark:disabled:border-white/10 dark:disabled:bg-white/[0.04] dark:disabled:text-white/35 dark:disabled:hover:bg-white/[0.04];
   }
   /* Small variant (36) — after the base classes so it wins. */
   .aks-btn-sm {
@@ -129,11 +130,11 @@
   }
   /* Icon-only buttons: 44 touch target, glyph centered. */
   .aks-icon-btn {
-    @apply inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink/80 transition duration-200 hover:bg-ice-soft hover:text-ice-deep active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-ice-bright;
+    @apply inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-ink/80 transition duration-200 hover:bg-ice-soft hover:text-ice-deep active:scale-95 disabled:cursor-not-allowed disabled:text-ink/30 disabled:hover:bg-transparent disabled:hover:text-ink/30 disabled:active:scale-100 dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-ice-bright dark:disabled:text-white/25 dark:disabled:hover:bg-transparent dark:disabled:hover:text-white/25;
   }
   /* Calm pills/toggles: soft ice at rest, calm fill when active. */
   .aks-pill {
-    @apply inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-full bg-ice-soft px-4 py-1.5 text-sm font-bold leading-none text-ice-deep transition hover:bg-ice/25 active:scale-[0.98] dark:bg-ice/15 dark:text-ice-bright dark:hover:bg-ice/25;
+    @apply inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-md bg-ice-soft px-3.5 py-1.5 text-sm font-bold leading-none text-ice-deep transition hover:bg-ice/25 active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-ink/[0.05] disabled:text-ink/35 disabled:hover:bg-ink/[0.05] disabled:active:scale-100 dark:bg-ice/15 dark:text-ice-bright dark:hover:bg-ice/25 dark:disabled:bg-white/[0.05] dark:disabled:text-white/30 dark:disabled:hover:bg-white/[0.05];
   }
   .aks-pill-active {
     @apply bg-ice-calm text-white hover:bg-ice-calmHover dark:bg-ice-calmDark dark:text-white dark:hover:bg-ice-calm;
@@ -164,7 +165,7 @@
     padding-bottom: 0;
   }
   .aks-skeleton {
-    @apply rounded-2xl bg-ice-soft/70 dark:bg-white/[0.07];
+    @apply rounded-lg bg-ice-soft/70 dark:bg-white/[0.07];
   }
   /* Faint ruled lines for cover placeholders — flat SVG pattern. */
   .aks-manuscript-lines {

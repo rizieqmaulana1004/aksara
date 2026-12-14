@@ -25,34 +25,34 @@ const BASE = "2026-12-13T10:00:00.000Z";
 test("save/load/clear roundtrip per novel+chapter", () => {
   const storage = memoryStorage();
   const saved = saveDraftBackup(
-    { novelSlug: "novel-a", chapterKey: 3, title: "Judul", body: "Isi draf", baseUpdatedAt: BASE },
+    { userId: "user-1", novelSlug: "novel-a", chapterKey: 3, title: "Judul", body: "Isi draf", baseUpdatedAt: BASE },
     storage,
     new Date("2026-12-13T11:00:00.000Z"),
   );
   assert.equal(saved?.savedAt, "2026-12-13T11:00:00.000Z");
   assert.equal(saved?.chapterKey, "3");
 
-  const loaded = loadDraftBackup("novel-a", 3, storage);
+  const loaded = loadDraftBackup("user-1", "novel-a", 3, storage);
   assert.deepEqual(loaded, saved);
   // Other novel/chapter untouched.
-  assert.equal(loadDraftBackup("novel-a", 4, storage), null);
-  assert.equal(loadDraftBackup("novel-b", 3, storage), null);
+  assert.equal(loadDraftBackup("user-1", "novel-a", 4, storage), null);
+  assert.equal(loadDraftBackup("user-1", "novel-b", 3, storage), null);
 
-  clearDraftBackup("novel-a", 3, storage);
-  assert.equal(loadDraftBackup("novel-a", 3, storage), null);
+  clearDraftBackup("user-1", "novel-a", 3, storage);
+  assert.equal(loadDraftBackup("user-1", "novel-a", 3, storage), null);
 });
 
 test("key is namespaced", () => {
-  assert.equal(draftBackupKey("slug", "id-1"), "novelovia_draft_backup:slug:id-1");
+  assert.equal(draftBackupKey("user-1", "slug", "id-1"), "novelovia_draft_backup:user-1:slug:id-1");
 });
 
 test("corrupt value loads as null and is cleared", () => {
   const storage = memoryStorage();
-  storage.setItem(draftBackupKey("s", 1), "{not json");
-  assert.equal(loadDraftBackup("s", 1, storage), null);
+  storage.setItem(draftBackupKey("user-1", "s", 1), "{not json");
+  assert.equal(loadDraftBackup("user-1", "s", 1, storage), null);
   assert.equal(storage.map.size, 0);
-  storage.setItem(draftBackupKey("s", 1), JSON.stringify({ body: 42 }));
-  assert.equal(loadDraftBackup("s", 1, storage), null);
+  storage.setItem(draftBackupKey("user-1", "s", 1), JSON.stringify({ body: 42 }));
+  assert.equal(loadDraftBackup("user-1", "s", 1, storage), null);
 });
 
 test("quota failure and missing storage degrade to null, never throw", () => {
@@ -63,10 +63,10 @@ test("quota failure and missing storage degrade to null, never throw", () => {
     },
     removeItem: () => undefined,
   };
-  assert.equal(saveDraftBackup({ novelSlug: "s", chapterKey: 1, body: "x" }, full), null);
-  assert.equal(saveDraftBackup({ novelSlug: "s", chapterKey: 1, body: "x" }, null), null);
-  assert.equal(loadDraftBackup("s", 1, null), null);
-  clearDraftBackup("s", 1, null); // must not throw
+  assert.equal(saveDraftBackup({ userId: "user-1", novelSlug: "s", chapterKey: 1, body: "x" }, full), null);
+  assert.equal(saveDraftBackup({ userId: "user-1", novelSlug: "s", chapterKey: 1, body: "x" }, null), null);
+  assert.equal(loadDraftBackup("user-1", "s", 1, null), null);
+  clearDraftBackup("user-1", "s", 1, null); // must not throw
 });
 
 const local = (savedAt: string, baseUpdatedAt: string | null = BASE, body = "draf lokal") => ({
@@ -159,5 +159,23 @@ test("conflict: nothing on server yet -> restore-local", () => {
   assert.equal(
     decideDraftConflict({ local: local("2026-12-13T11:00:00.000Z"), serverUpdatedAt: null }),
     "restore-local",
+  );
+});
+
+test("backups are per-user: another account cannot see or clear them", () => {
+  const storage = memoryStorage();
+  saveDraftBackup(
+    { userId: "user-1", novelSlug: "novel-a", chapterKey: 3, body: "teks user 1" },
+    storage,
+  );
+  // Same novel+chapter, different account on a shared device.
+  assert.equal(loadDraftBackup("user-2", "novel-a", 3, storage), null);
+  clearDraftBackup("user-2", "novel-a", 3, storage);
+  assert.equal(loadDraftBackup("user-1", "novel-a", 3, storage)?.body, "teks user 1");
+  // No signed-in user: nothing is read or written.
+  assert.equal(loadDraftBackup(null, "novel-a", 3, storage), null);
+  assert.equal(
+    saveDraftBackup({ userId: "", novelSlug: "novel-a", chapterKey: 3, body: "x" }, storage),
+    null,
   );
 });

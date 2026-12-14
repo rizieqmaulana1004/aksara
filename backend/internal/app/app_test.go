@@ -348,7 +348,9 @@ func TestAuthFlowAndRefreshReuse(t *testing.T) {
 		t.Fatalf("me with garbage token: %d, want 401", res.status)
 	}
 
-	// Login, rotate refresh, then reuse the OLD token: family revoked.
+	// Login, rotate refresh. Reusing the OLD token inside the
+	// grace window redeems once (parallel tabs); after the window
+	// it is reuse and the family is revoked.
 	res = do(t, "POST", "/api/v1/auth/login", "", map[string]any{
 		"email": email, "password": "password-tes-123",
 	})
@@ -369,8 +371,22 @@ func TestAuthFlowAndRefreshReuse(t *testing.T) {
 	res = do(t, "POST", "/api/v1/auth/refresh", "", map[string]any{
 		"refresh_token": oldRefresh,
 	})
+	if res.status != 200 {
+		t.Fatalf("grace reuse of rotated token: %d, want 200", res.status)
+	}
+	// Backdate the rotation beyond the grace window: now reuse.
+	if _, err := testPool.Exec(context.Background(),
+		`UPDATE refresh_tokens SET revoked_at = now() - interval '1 minute'
+		  WHERE revoked_reason = 'rotated' AND grace_redeemed_at IS NOT NULL
+		    AND user_id = (SELECT id FROM users WHERE email = $1)`,
+		email); err != nil {
+		t.Fatalf("backdate rotation: %v", err)
+	}
+	res = do(t, "POST", "/api/v1/auth/refresh", "", map[string]any{
+		"refresh_token": oldRefresh,
+	})
 	if res.status != 401 {
-		t.Fatalf("reuse of rotated token: %d, want 401", res.status)
+		t.Fatalf("reuse after grace: %d, want 401", res.status)
 	}
 	res = do(t, "POST", "/api/v1/auth/refresh", "", map[string]any{
 		"refresh_token": newRefresh,
@@ -415,7 +431,8 @@ func chapterIDByNumber(t *testing.T, slug string, number float64) string {
 
 func TestLockedChapterUnlockFlow(t *testing.T) {
 	setup(t)
-	access, _, _ := register(t, "reader", "id")
+	access, _, readerUser := register(t, "reader", "id")
+	verifyEmail(t, readerUser["id"].(string))
 	lockedID := chapterIDByNumber(t, "senja-di-pelabuhan-sunda", 3)
 	freeID := chapterIDByNumber(t, "senja-di-pelabuhan-sunda", 1)
 

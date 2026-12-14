@@ -1,4 +1,4 @@
-export const metadata = { title: "Post a Job — Novelovia" };
+export const metadata = { title: "Pasang Lowongan — Novelovia" };
 
 import { NewJobClient } from "@/components/NewJobClient";
 

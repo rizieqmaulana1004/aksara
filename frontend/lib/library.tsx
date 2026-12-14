@@ -55,31 +55,49 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
-  // Which user's library is cached / in flight, so the GET runs once.
+  // Which user's library is cached / in flight, so the GET runs once
+  // per account. Every async completion is bound to the account it
+  // started for: after an account switch, the previous user's
+  // entries must never land in (or be mutated into) the new user's
+  // library, and an in-flight load for user A must not block user
+  // B's load from ever starting.
   const loadedForRef = useRef<string | null>(null);
-  const inFlightRef = useRef<Promise<void> | null>(null);
+  const entriesForRef = useRef<string | null>(null);
+  const inFlightRef = useRef<{ userId: string; promise: Promise<void> } | null>(
+    null,
+  );
+  const userIdRef = useRef<string | null>(user?.id ?? null);
+  userIdRef.current = user?.id ?? null;
 
   const load = useCallback(async (force = false) => {
     if (!user) return;
-    if (!force && loadedForRef.current === user.id) return;
-    if (inFlightRef.current) return inFlightRef.current;
+    const forUserId = user.id;
+    if (!force && loadedForRef.current === forUserId) return;
+    if (inFlightRef.current?.userId === forUserId) {
+      return inFlightRef.current.promise;
+    }
     setLoading(true);
     const run = (async () => {
       try {
         const next = await fetchLibrary();
-        loadedForRef.current = user.id;
+        if (userIdRef.current !== forUserId) return;
+        loadedForRef.current = forUserId;
+        entriesForRef.current = forUserId;
         setEntries(next);
         setLoadError(false);
       } catch {
-        // Keep any previously loaded entries; surface the error only
-        // when we have nothing to show.
+        if (userIdRef.current !== forUserId) return;
+        // Keep any previously loaded entries for THIS user; surface
+        // the error only when we have nothing to show.
         setLoadError(true);
       } finally {
-        setLoading(false);
-        inFlightRef.current = null;
+        if (inFlightRef.current?.userId === forUserId) {
+          inFlightRef.current = null;
+        }
+        if (userIdRef.current === forUserId) setLoading(false);
       }
     })();
-    inFlightRef.current = run;
+    inFlightRef.current = { userId: forUserId, promise: run };
     return run;
   }, [user]);
 
@@ -88,12 +106,20 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     if (authLoading) return;
     if (!user) {
       loadedForRef.current = null;
+      entriesForRef.current = null;
       setEntries(null);
       setLoadError(false);
+      setPending(new Set());
       return;
     }
-    if (loadedForRef.current !== user.id) {
+    if (entriesForRef.current !== user.id) {
+      // Never render the previous account's library while loading.
+      entriesForRef.current = null;
       setEntries(null);
+      setLoadError(false);
+      setPending(new Set());
+    }
+    if (loadedForRef.current !== user.id) {
       void load();
     }
   }, [authLoading, user, load]);
@@ -106,16 +132,25 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const toggle = useCallback(
     async (novel: Novel) => {
       if (!user || pending.has(novel.slug)) return;
-      const saved = (entries ?? []).some((e) => e.novel.slug === novel.slug);
+      const forUserId = user.id;
+      const saved =
+        entriesForRef.current === forUserId &&
+        (entries ?? []).some((e) => e.novel.slug === novel.slug);
       setPending((prev) => new Set(prev).add(novel.slug));
       try {
         if (saved) {
           await removeFromLibrary(novel.slug);
+          if (userIdRef.current !== forUserId) return;
           setEntries((prev) => (prev ?? []).filter((e) => e.novel.slug !== novel.slug));
         } else {
           await addToLibrary(novel.slug);
+          if (userIdRef.current !== forUserId) return;
+          const hadOwnEntries = entriesForRef.current === forUserId;
+          entriesForRef.current = forUserId;
           setEntries((prev) => {
-            const base = prev ?? [];
+            // prev may still hold the previous account's entries
+            // if the switch-clearing effect has not run yet.
+            const base = hadOwnEntries ? prev ?? [] : [];
             if (base.some((e) => e.novel.slug === novel.slug)) return base;
             return [
               { novel, savedAt: new Date().toISOString(), lastRead: null },
@@ -127,11 +162,13 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
           if (entries === null) void load(true);
         }
       } finally {
-        setPending((prev) => {
-          const next = new Set(prev);
-          next.delete(novel.slug);
-          return next;
-        });
+        if (userIdRef.current === forUserId) {
+          setPending((prev) => {
+            const next = new Set(prev);
+            next.delete(novel.slug);
+            return next;
+          });
+        }
       }
     },
     [user, pending, entries, load],
@@ -140,9 +177,11 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const noteProgress = useCallback(
     (slug: string, chapterNumber: number, percent?: number) => {
       if (!user) return;
+      const forUserId = user.id;
       void postReadingProgress({ novelSlug: slug, chapterNumber, percent }).catch(
         () => undefined,
       );
+      if (entriesForRef.current !== forUserId) return;
       setEntries((prev) =>
         prev === null
           ? prev
@@ -165,9 +204,11 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo<LibraryContextValue>(() => {
-    const bySlug = new Map((entries ?? []).map((e) => [e.novel.slug, e]));
+    const ownEntries =
+      user && entriesForRef.current === user.id ? entries : null;
+    const bySlug = new Map((ownEntries ?? []).map((e) => [e.novel.slug, e]));
     return {
-      entries,
+      entries: ownEntries,
       loading,
       loadError,
       isSaved: (slug) => bySlug.has(slug),
@@ -177,7 +218,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       refresh,
       noteProgress,
     };
-  }, [entries, loading, loadError, pending, toggle, refresh, noteProgress]);
+  }, [entries, loading, loadError, pending, toggle, refresh, noteProgress, user]);
 
   return <LibraryContext.Provider value={value}>{children}</LibraryContext.Provider>;
 }

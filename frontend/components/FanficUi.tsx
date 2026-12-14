@@ -168,7 +168,7 @@ export function FanficLicenseSection({ slug }: { slug: string }) {
           <input
             type="number"
             min={0}
-            max={80}
+            max={70}
             value={share}
             onChange={(e) => setShare(Number(e.target.value))}
             className="aks-input mt-1.5 w-full"
@@ -202,7 +202,7 @@ export function FanficLicenseSection({ slug }: { slug: string }) {
       <button
         type="button"
         onClick={() => void save()}
-        disabled={busy || !license || share < 0 || share > 80}
+        disabled={busy || !license || share < 0 || share > 70}
         aria-busy={busy}
         className="aks-btn-primary mt-5 disabled:opacity-50"
       >
@@ -391,7 +391,7 @@ export function CreateFanficButton({ novel }: { novel: Novel }) {
                       <input
                         type="number"
                         min={0}
-                        max={80}
+                        max={70}
                         value={percent}
                         onChange={(e) => setPercent(Number(e.target.value))}
                         className="aks-input mt-1.5 w-full"
@@ -420,7 +420,7 @@ export function CreateFanficButton({ novel }: { novel: Novel }) {
                     type="button"
                     onClick={() => void submit()}
                     disabled={busy || title.trim() === "" ||
-                      (mode === "counter" && (percent < 0 || percent > 80))}
+                      (mode === "counter" && (percent < 0 || percent > 70))}
                     className="aks-btn-primary disabled:opacity-50"
                   >
                     {t.fanficSubmit}
@@ -597,7 +597,7 @@ export function FanficOffersInbox() {
                     <input
                       type="number"
                       min={0}
-                      max={80}
+                      max={70}
                       value={counterPct[o.id] ?? 15}
                       onChange={(e) =>
                         setCounterPct((prev) => ({
@@ -610,7 +610,11 @@ export function FanficOffersInbox() {
                   </label>
                   <button
                     type="button"
-                    disabled={busyId === o.id}
+                    disabled={
+                      busyId === o.id ||
+                      (counterPct[o.id] ?? 15) < 0 ||
+                      (counterPct[o.id] ?? 15) > 70
+                    }
                     onClick={() => void respond(o, "counter")}
                     className="aks-btn-secondary disabled:opacity-50"
                   >

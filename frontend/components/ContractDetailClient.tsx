@@ -6,7 +6,7 @@
 // both can rate once the contract is completed.
 
 import Link from "next/link";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatCount, relativeTime, useI18n } from "@/lib/i18n";
@@ -57,6 +57,14 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  // Action succeeded but the refetch failed: keep showing the
+  // contract with a "don't repeat the action" warning instead of
+  // replacing the page with a load-error + retry that reads as
+  // "the action failed, try it again".
+  const [reloadWarning, setReloadWarning] = useState<string | null>(null);
+  const identity = `${user?.id ?? "anon"}:${contractId}`;
+  const identityRef = useRef(identity);
+  identityRef.current = identity;
 
   // Deliver form
   const [chapterNumber, setChapterNumber] = useState("");
@@ -67,27 +75,53 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
   const [stars, setStars] = useState(5);
   const [ratingComment, setRatingComment] = useState("");
 
-  const load = useCallback(async () => {
-    setLoadError(null);
-    setNotFound(false);
-    setNeedsLogin(false);
-    try {
-      setContract(await fetchContract(contractId));
-    } catch (err) {
-      if (err instanceof ApiError && (err.status === 404 || err.status === 403)) {
-        setNotFound(true);
-      } else if (err instanceof ApiError && err.status === 401) {
-        setNeedsLogin(true);
-      } else {
-        setLoadError(marketplaceErrorMessage(t, err));
+  const load = useCallback(
+    async (opts?: { keepOnError?: boolean }): Promise<boolean> => {
+      const forIdentity = identityRef.current;
+      if (!opts?.keepOnError) {
+        setLoadError(null);
+        setNotFound(false);
+        setNeedsLogin(false);
       }
-    }
+      try {
+        const fresh = await fetchContract(contractId);
+        if (identityRef.current !== forIdentity) return false;
+        setContract(fresh);
+        setLoadError(null);
+        setReloadWarning(null);
+        return true;
+      } catch (err) {
+        if (identityRef.current !== forIdentity) return false;
+        if (opts?.keepOnError) {
+          // Caller (post-action reload) reports this itself; the
+          // already-loaded contract stays on screen.
+          return false;
+        }
+        if (err instanceof ApiError && (err.status === 404 || err.status === 403)) {
+          setNotFound(true);
+        } else if (err instanceof ApiError && err.status === 401) {
+          setNeedsLogin(true);
+        } else {
+          setLoadError(marketplaceErrorMessage(t, err));
+        }
+        return false;
+      }
+    },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [contractId, reloadKey]);
+    [contractId, reloadKey],
+  );
 
+  const resetIdentityRef = useRef(identity);
   useEffect(() => {
+    if (resetIdentityRef.current !== identity) {
+      resetIdentityRef.current = identity;
+      setContract(null);
+      setSuccess(null);
+      setActionError(null);
+      setReloadWarning(null);
+    }
     void load();
-  }, [load]);
+  }, [identity, load]);
 
   if (authLoading || (!contract && !loadError && !notFound && !needsLogin)) {
     return (
@@ -145,17 +179,36 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
     action: () => Promise<string | null>,
     moneyMoved = false,
   ) {
+    const forIdentity = identityRef.current;
     setBusy(key);
     setActionError(null);
     setSuccess(null);
+    setReloadWarning(null);
+    let message: string | null;
     try {
-      const message = await action();
-      if (message) setSuccess(message);
-      if (moneyMoved) void refreshBalance();
-      await load();
+      message = await action();
     } catch (err) {
-      setActionError(marketplaceErrorMessage(t, err));
-    } finally {
+      if (identityRef.current === forIdentity) {
+        setActionError(marketplaceErrorMessage(t, err));
+        setBusy(null);
+      }
+      return;
+    }
+    // The action itself succeeded from here on. A failed refetch
+    // must never be presented as a failed action inviting a retry
+    // of e.g. a retainer charge or milestone acceptance.
+    if (identityRef.current !== forIdentity) return;
+    if (message) setSuccess(message);
+    if (moneyMoved) void refreshBalance();
+    const reloaded = await load({ keepOnError: true });
+    if (identityRef.current === forIdentity) {
+      if (!reloaded) {
+        setReloadWarning(
+          lang === "id"
+            ? "Aksi berhasil, tapi tampilan gagal dimuat ulang. Jangan ulangi aksinya — muat ulang halaman ini saja untuk melihat keadaan terbaru."
+            : "The action succeeded, but the view failed to reload. Do not repeat the action — just reload this page to see the latest state.",
+        );
+      }
       setBusy(null);
     }
   }
@@ -250,7 +303,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
         </PendingLink>
       </nav>
 
-      <section className="mt-4 relative overflow-hidden rounded-3xl bg-white ring-1 ring-ice-deep/15 dark:bg-graphite dark:ring-white/10 p-6 text-ink dark:text-white shadow-lift sm:p-8">
+      <section className="mt-4 border-b-2 border-ice-deep/70 pb-7 text-ink dark:border-ice-bright/60 dark:text-white">
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge label={typeLabel(t, contract.type)} tone="ice" />
           <StatusBadge label={schemeLabel(t, contract.scheme)} tone="ice" />
@@ -290,6 +343,20 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
       </section>
 
       {success && <SuccessBox message={success} />}
+      {reloadWarning && (
+        <div role="alert" className="mt-4 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900 dark:border-amber-400/30 dark:bg-amber-500/10 dark:text-amber-200">
+          <p>{reloadWarning}</p>
+          <button
+            type="button"
+            onClick={() => void load({ keepOnError: true }).then((ok) => {
+              if (ok) setReloadWarning(null);
+            })}
+            className="mt-2 inline-flex min-h-[44px] items-center rounded-full bg-white px-4 font-extrabold text-amber-900 ring-1 ring-amber-300 transition hover:bg-amber-100 dark:bg-white/10 dark:text-amber-100 dark:ring-amber-400/40"
+          >
+            {lang === "id" ? "Muat Ulang Tampilan Saja" : "Reload View Only"}
+          </button>
+        </div>
+      )}
       {actionError && <ErrorBox message={actionError} />}
 
       <div className="mt-6 grid min-w-0 gap-4 lg:grid-cols-2 [&>*]:min-w-0">
@@ -313,7 +380,12 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
         </section>
 
         <section className="aks-card p-6 sm:p-7">
-          <h2 className="font-display text-[22px] font-bold tracking-tight text-navy dark:text-white">Escrow</h2>
+          <h2 className="font-display text-[22px] font-bold tracking-tight text-navy dark:text-white">{t.ctEscrowTitle}</h2>
+          <p className="mt-1.5 text-sm leading-relaxed text-ink/65 dark:text-white/65">
+            {lang === "id"
+              ? "Koin kontrak ditahan Novelovia dan dicairkan bertahap setiap pekerjaan diterima."
+              : "Contract coins are held by Novelovia and released step by step as work is accepted."}
+          </p>
           <div
             className="mt-3 h-2.5 overflow-hidden rounded-full bg-ice-soft dark:bg-white/10"
             role="progressbar"

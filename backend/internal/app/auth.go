@@ -6,11 +6,13 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
+	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"os"
 	"regexp"
 	"strings"
 	"time"
@@ -148,6 +150,51 @@ type authResponse struct {
 	RefreshToken string `json:"refresh_token"`
 	TokenType    string `json:"token_type"`
 	ExpiresIn    int    `json:"expires_in"`
+	// EmailVerified mirrors users.email_verified_at. A fresh unverified
+	// account (< 24h) can earn coins but cannot unlock paid chapters
+	// (sybil gate in internal/coins).
+	EmailVerified bool `json:"email_verified"`
+	// VerificationToken is the raw email-verification token, returned
+	// ONLY outside production (APP_ENV != production) so local/dev
+	// flows can complete without a mailer. In production it is empty
+	// and the token must reach the user by email (mailer TODO: no
+	// email infrastructure exists yet — the token row is stored
+	// hashed either way and POST /auth/verify-email works).
+	VerificationToken string `json:"verification_token,omitempty"`
+}
+
+// isProductionEnv reports whether APP_ENV marks a production deploy.
+// Unset counts as non-production (local dev), matching seeddev's
+// explicit-allowlist stance in reverse: only an explicit production
+// value hides dev-only affordances like the verification token.
+func boolPtr(b bool) *bool { return &b }
+
+func isProductionEnv() bool {
+	return strings.EqualFold(strings.TrimSpace(os.Getenv("APP_ENV")), "production")
+}
+
+const emailVerificationTTL = 24 * time.Hour
+
+// issueEmailVerificationToken stores a fresh hashed verification token
+// for the user inside tx (invalidating earlier unused ones) and
+// returns the raw token.
+func issueEmailVerificationToken(ctx context.Context, tx pgx.Tx, userID string) (string, error) {
+	raw, hash, err := newRefreshToken()
+	if err != nil {
+		return "", err
+	}
+	if _, err := tx.Exec(ctx,
+		`UPDATE email_verification_tokens SET used_at = now()
+		  WHERE user_id = $1 AND used_at IS NULL`, userID); err != nil {
+		return "", err
+	}
+	if _, err := tx.Exec(ctx,
+		`INSERT INTO email_verification_tokens (token_hash, user_id, expires_at)
+		 VALUES ($1, $2, $3)`,
+		hash, userID, time.Now().Add(emailVerificationTTL)); err != nil {
+		return "", err
+	}
+	return raw, nil
 }
 
 // issueTokens creates a refresh token row (in tx) and signs an access token.
@@ -233,8 +280,15 @@ func (s *server) register(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	ctx := r.Context()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
 	var u user
-	err = s.pool.QueryRow(r.Context(),
+	err = tx.QueryRow(ctx,
 		`INSERT INTO users (display_name, email, password_hash, role, preferred_language)
 		 VALUES ($1, $2, $3, $4, $5)
 		 RETURNING id::text, display_name, email::text, role, preferred_language`,
@@ -249,12 +303,155 @@ func (s *server) register(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	resp, err := s.startSession(r.Context(), u)
+	// New accounts start email-unverified (000021 sybil gate): the
+	// verification token is issued in the same transaction as the
+	// account, so an account never exists without a way to verify.
+	verifyToken, err := issueEmailVerificationToken(ctx, tx, u.ID)
 	if err != nil {
 		s.serverError(w, err)
 		return
 	}
+	familyID, err := newFamilyID()
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	resp, err := s.issueTokens(ctx, tx, u, familyID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	resp.EmailVerified = false
+	resp.User.EmailVerified = boolPtr(false)
+	if !isProductionEnv() {
+		resp.VerificationToken = verifyToken
+	}
 	writeJSON(w, http.StatusCreated, resp)
+}
+
+type verifyEmailBody struct {
+	Token string `json:"token"`
+}
+
+// verifyEmail consumes an email-verification token (POST JSON body or
+// GET ?token= for mail links). Single-use and expiring; unknown,
+// expired and already-used tokens all answer the same generic 400,
+// except a token whose account is already verified (double-clicked
+// mail link), which answers 200 already_verified. No session is
+// issued here — the user keeps the session from register/login.
+func (s *server) verifyEmail(w http.ResponseWriter, r *http.Request) {
+	token := strings.TrimSpace(r.URL.Query().Get("token"))
+	if r.Method == http.MethodPost {
+		var body verifyEmailBody
+		if !decodeStrict(w, r, &body, 4096, false) {
+			return
+		}
+		token = strings.TrimSpace(body.Token)
+	}
+	if token == "" || len(token) > 200 {
+		writeError(w, http.StatusBadRequest, "invalid_verification_token")
+		return
+	}
+	ctx := r.Context()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var userID string
+	var expiresAt time.Time
+	var usedAt, verifiedAt sql.NullTime
+	err = tx.QueryRow(ctx,
+		`SELECT t.user_id::text, t.expires_at, t.used_at, u.email_verified_at
+		   FROM email_verification_tokens t
+		   JOIN users u ON u.id = t.user_id
+		  WHERE t.token_hash = $1
+		  FOR UPDATE OF t`, hashRefreshToken(token)).
+		Scan(&userID, &expiresAt, &usedAt, &verifiedAt)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_verification_token")
+		return
+	}
+	if verifiedAt.Valid {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok": true, "email_verified": true, "already_verified": true,
+		})
+		return
+	}
+	if usedAt.Valid || time.Now().After(expiresAt) {
+		writeError(w, http.StatusBadRequest, "invalid_verification_token")
+		return
+	}
+	if _, err := tx.Exec(ctx,
+		`UPDATE email_verification_tokens SET used_at = now()
+		  WHERE token_hash = $1`, hashRefreshToken(token)); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if _, err := tx.Exec(ctx,
+		`UPDATE users SET email_verified_at = now(), updated_at = now()
+		  WHERE id = $1 AND email_verified_at IS NULL`, userID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok": true, "email_verified": true,
+	})
+}
+
+// resendVerification issues a fresh verification token for the logged-in
+// user (invalidating the previous one). Outside production the raw
+// token is returned in the response (dev flow); in production it must
+// be emailed (mailer TODO, see authResponse.VerificationToken).
+func (s *server) resendVerification(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	var body struct{}
+	if !decodeStrict(w, r, &body, 1024, true) {
+		return
+	}
+	ctx := r.Context()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var verifiedAt sql.NullTime
+	if err := tx.QueryRow(ctx,
+		`SELECT email_verified_at FROM users WHERE id = $1 FOR UPDATE`, u.ID).
+		Scan(&verifiedAt); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if verifiedAt.Valid {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok": true, "email_verified": true, "already_verified": true,
+		})
+		return
+	}
+	token, err := issueEmailVerificationToken(ctx, tx, u.ID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	resp := map[string]any{"ok": true, "email_verified": false}
+	if !isProductionEnv() {
+		resp["verification_token"] = token
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 type loginBody struct {
@@ -274,10 +471,12 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	var u user
 	var passwordHash *string
+	var verifiedAt sql.NullTime
 	err := s.pool.QueryRow(r.Context(),
-		`SELECT id::text, display_name, email::text, role, preferred_language, password_hash
+		`SELECT id::text, display_name, email::text, role, preferred_language, password_hash,
+		        email_verified_at
 		   FROM users WHERE email = $1`, body.Email).
-		Scan(&u.ID, &u.DisplayName, &u.Email, &u.Role, &u.PreferredLanguage, &passwordHash)
+		Scan(&u.ID, &u.DisplayName, &u.Email, &u.Role, &u.PreferredLanguage, &passwordHash, &verifiedAt)
 	stored := dummyHash
 	if err == nil && passwordHash != nil {
 		stored = *passwordHash
@@ -289,11 +488,13 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "invalid_credentials")
 		return
 	}
+	u.EmailVerified = boolPtr(verifiedAt.Valid)
 	resp, err := s.startSession(r.Context(), u)
 	if err != nil {
 		s.serverError(w, err)
 		return
 	}
+	resp.EmailVerified = verifiedAt.Valid
 	writeJSON(w, http.StatusOK, resp)
 }
 
@@ -301,9 +502,21 @@ type refreshBody struct {
 	RefreshToken string `json:"refresh_token"`
 }
 
+// refreshGracePeriod is how long a just-rotated token may be
+// redeemed ONE more time. Parallel refreshes (multiple tabs/panels
+// sharing one stored token) otherwise race: the loser presented a
+// token the winner had just rotated and the reuse defence killed
+// the whole family — a random logout. Inside the grace window the
+// loser gets a fresh token in the same family; replay after the
+// window (or a second grace redemption) is still treated as reuse
+// only once the window has passed.
+const refreshGracePeriod = 30 * time.Second
+
 // refresh rotates the refresh token: the presented token is revoked and a
 // new one in the same family is issued. Presenting an already-revoked
-// token means reuse (possible theft): the whole family is revoked.
+// token means reuse (possible theft): the whole family is revoked —
+// except the one-time grace redemption of a just-rotated token
+// (refreshGracePeriod), which never kills the family.
 func (s *server) refresh(w http.ResponseWriter, r *http.Request) {
 	var body refreshBody
 	if !decodeStrict(w, r, &body, 8192, false) {
@@ -325,49 +538,89 @@ func (s *server) refresh(w http.ResponseWriter, r *http.Request) {
 		userID, familyID string
 		expiresAt        time.Time
 		revokedAt        *time.Time
+		revokedReason    *string
+		graceRedeemedAt  *time.Time
 	)
 	err = tx.QueryRow(ctx,
-		`SELECT user_id::text, family_id::text, expires_at, revoked_at
+		`SELECT user_id::text, family_id::text, expires_at, revoked_at,
+		        revoked_reason, grace_redeemed_at
 		   FROM refresh_tokens WHERE token_hash = $1 FOR UPDATE`,
 		hashRefreshToken(body.RefreshToken)).
-		Scan(&userID, &familyID, &expiresAt, &revokedAt)
+		Scan(&userID, &familyID, &expiresAt, &revokedAt,
+			&revokedReason, &graceRedeemedAt)
 	if err != nil {
 		writeError(w, http.StatusUnauthorized, "invalid_refresh_token")
 		return
 	}
+	graceRedeem := false
 	if revokedAt != nil {
-		// Reuse of a rotated/revoked token: kill the entire family.
-		if _, err := tx.Exec(ctx,
-			`UPDATE refresh_tokens SET revoked_at = now()
-			  WHERE family_id = $1 AND revoked_at IS NULL`, familyID); err != nil {
-			s.serverError(w, err)
+		justRotated := revokedReason != nil && *revokedReason == "rotated" &&
+			time.Since(*revokedAt) <= refreshGracePeriod
+		if justRotated {
+			// Parallel-refresh loser: redeem the grace exactly
+			// once, issue a sibling token, never kill the family.
+			// A repeat inside the window is a plain 401 (the
+			// client already holds a live token from the winner
+			// or the first grace redemption).
+			if graceRedeemedAt != nil || time.Now().After(expiresAt) {
+				writeError(w, http.StatusUnauthorized, "invalid_refresh_token")
+				return
+			}
+			tag, err := tx.Exec(ctx,
+				`UPDATE refresh_tokens SET grace_redeemed_at = now()
+				  WHERE token_hash = $1 AND grace_redeemed_at IS NULL`,
+				hashRefreshToken(body.RefreshToken))
+			if err != nil {
+				s.serverError(w, err)
+				return
+			}
+			if tag.RowsAffected() != 1 {
+				writeError(w, http.StatusUnauthorized, "invalid_refresh_token")
+				return
+			}
+			graceRedeem = true
+		} else {
+			// Reuse of a revoked token: kill the entire family.
+			if _, err := tx.Exec(ctx,
+				`UPDATE refresh_tokens
+				    SET revoked_at = now(), revoked_reason = 'reuse'
+				  WHERE family_id = $1 AND revoked_at IS NULL`, familyID); err != nil {
+				s.serverError(w, err)
+				return
+			}
+			if err := tx.Commit(ctx); err != nil {
+				s.serverError(w, err)
+				return
+			}
+			writeError(w, http.StatusUnauthorized, "invalid_refresh_token")
 			return
 		}
-		if err := tx.Commit(ctx); err != nil {
-			s.serverError(w, err)
-			return
-		}
-		writeError(w, http.StatusUnauthorized, "invalid_refresh_token")
-		return
 	}
 	if time.Now().After(expiresAt) {
 		writeError(w, http.StatusUnauthorized, "invalid_refresh_token")
 		return
 	}
-	if _, err := tx.Exec(ctx,
-		`UPDATE refresh_tokens SET revoked_at = now() WHERE token_hash = $1`,
-		hashRefreshToken(body.RefreshToken)); err != nil {
-		s.serverError(w, err)
-		return
+	if !graceRedeem {
+		if _, err := tx.Exec(ctx,
+			`UPDATE refresh_tokens
+			    SET revoked_at = now(), revoked_reason = 'rotated'
+			  WHERE token_hash = $1`,
+			hashRefreshToken(body.RefreshToken)); err != nil {
+			s.serverError(w, err)
+			return
+		}
 	}
 	var u user
+	var verifiedAt sql.NullTime
 	if err := tx.QueryRow(ctx,
-		`SELECT id::text, display_name, email::text, role, preferred_language
+		`SELECT id::text, display_name, email::text, role, preferred_language,
+		        email_verified_at
 		   FROM users WHERE id = $1`, userID).
-		Scan(&u.ID, &u.DisplayName, &u.Email, &u.Role, &u.PreferredLanguage); err != nil {
+		Scan(&u.ID, &u.DisplayName, &u.Email, &u.Role, &u.PreferredLanguage, &verifiedAt); err != nil {
 		writeError(w, http.StatusUnauthorized, "invalid_refresh_token")
 		return
 	}
+	u.EmailVerified = boolPtr(verifiedAt.Valid)
 	resp, err := s.issueTokens(ctx, tx, u, familyID)
 	if err != nil {
 		s.serverError(w, err)
@@ -377,6 +630,7 @@ func (s *server) refresh(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	resp.EmailVerified = verifiedAt.Valid
 	writeJSON(w, http.StatusOK, resp)
 }
 
@@ -389,7 +643,8 @@ func (s *server) logout(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.RefreshToken != "" {
 		if _, err := s.pool.Exec(r.Context(),
-			`UPDATE refresh_tokens SET revoked_at = now()
+			`UPDATE refresh_tokens
+			    SET revoked_at = now(), revoked_reason = 'logout'
 			  WHERE token_hash = $1 AND revoked_at IS NULL`,
 			hashRefreshToken(body.RefreshToken)); err != nil {
 			s.serverError(w, err)
@@ -403,6 +658,14 @@ func (s *server) me(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	if roles, err := s.derivedRoles(r.Context(), u); err == nil {
 		u.Roles = roles
+	}
+	// email_verified drives the settings/banner resend UI; the
+	// auth middleware does not load it, so fetch it here.
+	var verifiedAt sql.NullTime
+	if err := s.pool.QueryRow(r.Context(),
+		`SELECT email_verified_at FROM users WHERE id = $1`, u.ID).
+		Scan(&verifiedAt); err == nil {
+		u.EmailVerified = boolPtr(verifiedAt.Valid)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"user": u})
 }

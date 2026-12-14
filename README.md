@@ -10,7 +10,7 @@ novel & bab multi-bahasa, sistem koin anti-farming) dan **Fase 2**
 (marketplace penerjemah + editor: tiga skema bayar, escrow, kontrak
 digital, bagi hasil multi-pihak, rating) dan awal **Fase 3** (lisensi
 fanfic, migrasi `000014`): novel dengan ≥20 bab terbit bisa membuka
-lisensi fanfic dengan persentase bagian penulis asli (0–80% dari harga
+lisensi fanfic dengan persentase bagian penulis asli (0–70% dari harga
 buka bab fanfic); pembuat fanfic menerima rate terdaftar atau menawar
 balik, negosiasi di inbox studio, kesepakatan tersnapshot dan tidak
 berubah walau lisensi diedit/dimatikan. Fanfic yang belum sepakat hanya
@@ -32,7 +32,7 @@ Tokoh/Kata), pengaturan novel,
 penghasilan, marketplace/kontrak, studio peran lain). Pencarian
 adalah dropdown kompak di bawah ikon top bar. Loading memakai maskot
 Novelovia membaca buku (data URI `frontend/lib/mascot.ts`). Split buka bab fanfic: penulis fanfic + penulis asli +
-translator/editor (bila ada) + fee platform 10%. Fanfic-dari-fanfic
+translator/editor (bila ada) + fee platform 30%. Fanfic-dari-fanfic
 diblokir. Saat menerbitkan bab, penulis memilih Gratis/Terkunci dan
 mengatur sendiri harga buka bab (1–1.000 koin, default 10) lewat dialog
 publish di editor dan studio. Jembatan penerbit/adaptasi/audiobook
@@ -242,7 +242,7 @@ cek admin.
 
 - Semua uang marketplace adalah **koin** (ledger internal); provider
   pembayaran uang asli belum diputuskan.
-- **Fee platform 10%** (`coins.DefaultPlatformFeePercent`) dari
+- **Fee platform 30%** (`coins.DefaultPlatformFeePercent`) dari
   pencairan escrow, retainer, dan split unlock; dikreditkan ke user
   sistem platform agar teraudit.
 - Escrow cair saat penulis menerima bab; **auto-accept 7 hari belum
@@ -516,7 +516,7 @@ adalah harga per 1.000 kata × bab dengan milestone per bab, sedangkan
 sampul adalah **satu harga total** untuk satu gambar jadi — memaksa
 sampul lewat kolom `price_per_1000_words` akan merusak makna kolom
 itu. Mesin uangnya tetap dipakai ulang penuh: escrow
-hold/release/refund + fee platform 10% adalah baris `coin_ledger`
+hold/release/refund + fee platform 30% adalah baris `coin_ledger`
 (`ref_type='cover_contract'`) dalam transaksi yang sama dengan
 perubahan status kontrak, persis kontrak penerjemah.
 
@@ -548,7 +548,7 @@ perubahan status kontrak, persis kontrak penerjemah.
   URL dibersihkan, escrow tetap tertahan untuk kiriman ulang.
   `POST /cover-contracts/{id}/accept` (penulis) — satu transaksi:
   `novels.cover_url` jadi URL kiriman, escrow cair ke ilustrator
-  dikurangi fee platform 10% (fee masuk user sistem platform),
+  dikurangi fee platform 30% (fee masuk user sistem platform),
   kontrak `completed`.
   `POST /cover-contracts/{id}/cancel` (salah satu pihak, sebelum
   kiriman diterima) → escrow refund penuh ke penulis.

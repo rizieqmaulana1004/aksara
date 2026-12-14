@@ -32,20 +32,41 @@ type SplitShare struct {
 // exactly to gross. Zero-amount shares are omitted (ledger CHECK
 // amount <> 0).
 func ComputeSplit(gross int64, writerID string, translator *SplitShare, editor *SplitShare) []SplitShare {
-	return computeSplit(gross, writerID, translator, editor, nil)
+	return computeSplit(gross, writerID, DefaultPlatformFeePercent, translator, editor, nil)
+}
+
+// ComputeSplitWithFee is ComputeSplit with an explicit platform fee
+// percent — the snapshot a contract was agreed under
+// (contracts.platform_fee_percent), so a fee change never rewrites an
+// existing deal. Worker percents are of gross and stay as agreed; the
+// writer keeps the remainder and shares always sum to gross.
+func ComputeSplitWithFee(gross int64, writerID string, feePercent int, translator *SplitShare, editor *SplitShare) []SplitShare {
+	return computeSplit(gross, writerID, feePercent, translator, editor, nil)
 }
 
 // ComputeSplitFanfic is ComputeSplit plus the original author's
 // licensed fanfic share (Fase 3): original.Percent of gross goes to
 // the original author, the fanfic writer keeps the remainder.
 func ComputeSplitFanfic(gross int64, writerID string, translator, editor, original *SplitShare) []SplitShare {
-	return computeSplit(gross, writerID, translator, editor, original)
+	return computeSplit(gross, writerID, DefaultPlatformFeePercent, translator, editor, original)
 }
 
-func computeSplit(gross int64, writerID string, extras ...*SplitShare) []SplitShare {
-	platformAmt := gross * DefaultPlatformFeePercent / 100
+// ComputeSplitFanficWithFee is ComputeSplitFanfic with a snapshotted
+// platform fee percent (see ComputeSplitWithFee).
+func ComputeSplitFanficWithFee(gross int64, writerID string, feePercent int, translator, editor, original *SplitShare) []SplitShare {
+	return computeSplit(gross, writerID, feePercent, translator, editor, original)
+}
+
+func computeSplit(gross int64, writerID string, feePercent int, extras ...*SplitShare) []SplitShare {
+	if feePercent < 0 {
+		feePercent = 0
+	}
+	if feePercent > 100 {
+		feePercent = 100
+	}
+	platformAmt := gross * int64(feePercent) / 100
 	// Non-writer, non-platform percents may not exceed the remaining
-	// 90%: if translator+editor+original promises add up past it
+	// (100-fee)%: if translator+editor+original promises add up past it
 	// (each was negotiated separately), scale them down
 	// proportionally so the writer remainder never goes negative and
 	// shares still sum exactly to gross.
@@ -54,7 +75,7 @@ func computeSplit(gross int64, writerID string, extras ...*SplitShare) []SplitSh
 		totalExtra += percentOf(e)
 	}
 	scale := 1.0
-	if max := 100 - DefaultPlatformFeePercent; totalExtra > max {
+	if max := 100 - feePercent; totalExtra > max {
 		scale = float64(max) / float64(totalExtra)
 	}
 	var extraShares []SplitShare
@@ -81,7 +102,7 @@ func computeSplit(gross int64, writerID string, extras ...*SplitShare) []SplitSh
 		shares = append(shares, SplitShare{
 			UserID:  writerID,
 			Role:    "writer",
-			Percent: 100 - DefaultPlatformFeePercent - extraPercent,
+			Percent: 100 - feePercent - extraPercent,
 			Amount:  writerAmt,
 		})
 	}
@@ -89,7 +110,7 @@ func computeSplit(gross int64, writerID string, extras ...*SplitShare) []SplitSh
 	if platformAmt > 0 {
 		shares = append(shares, SplitShare{
 			UserID: PlatformUserID, Role: "platform",
-			Percent: DefaultPlatformFeePercent, Amount: platformAmt,
+			Percent: feePercent, Amount: platformAmt,
 		})
 	}
 	return shares
@@ -102,6 +123,21 @@ func percentOf(s *SplitShare) int {
 	return s.Percent
 }
 
+// shareContract is a revenue-share contract that earns from a novel
+// unlock, with its status: a 'disputed' contract still earns its
+// percent, but the coins are held by the platform (dispute_hold)
+// instead of being paid out — or silently falling through to the
+// writer as remainder, which is what excluding disputed contracts
+// from the split used to do.
+type shareContract struct {
+	share      *SplitShare
+	contractID string
+	disputed   bool
+	// feePercent is the platform fee snapshotted when the contract
+	// was agreed (contracts.platform_fee_percent, 000021).
+	feePercent int
+}
+
 // activeShareContract finds the revenue-share contract that earns from a
 // novel unlock: the translator contract whose translated novel this is,
 // or the editor contract responsible for this novel. Editor share
@@ -109,17 +145,23 @@ func percentOf(s *SplitShare) int {
 // editor already did the work). Returns nil when there is none — which
 // includes Fase 1 databases where the contracts table may not exist yet
 // is NOT handled here: migration 000004 is required for Fase 2 unlocks.
-func activeShareContract(ctx context.Context, tx *sql.Tx, query string, novelID string) (*SplitShare, string, error) {
-	var workerID, contractID string
-	var percent int
-	err := tx.QueryRowContext(ctx, query, novelID).Scan(&workerID, &percent, &contractID)
+func activeShareContract(ctx context.Context, tx *sql.Tx, query string, novelID string) (*shareContract, error) {
+	var workerID, contractID, status string
+	var percent, feePercent int
+	err := tx.QueryRowContext(ctx, query, novelID).
+		Scan(&workerID, &percent, &contractID, &status, &feePercent)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, "", nil
+		return nil, nil
 	}
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
-	return &SplitShare{UserID: workerID, Percent: percent}, contractID, nil
+	return &shareContract{
+		share:      &SplitShare{UserID: workerID, Percent: percent},
+		contractID: contractID,
+		disputed:   status == "disputed",
+		feePercent: feePercent,
+	}, nil
 }
 
 // distributeUnlockSplit credits writer/translator/editor/platform for one
@@ -127,26 +169,30 @@ func activeShareContract(ctx context.Context, tx *sql.Tx, query string, novelID 
 // are per reader+chapter+role, so a replayed unlock never pays twice
 // (the caller also only calls this when the spend actually charged).
 func distributeUnlockSplit(ctx context.Context, tx *sql.Tx, readerID, chapterID, novelID, authorID string, gross int64) error {
-	translator, translatorContract, err := activeShareContract(ctx, tx,
-		`SELECT worker_id::text, revenue_share_percent, id::text FROM contracts
+	translatorC, err := activeShareContract(ctx, tx,
+		`SELECT worker_id::text, revenue_share_percent, id::text, status, platform_fee_percent FROM contracts
 		  WHERE translated_novel_id = $1 AND type = 'translation'
-		    AND scheme = 'revenue_share' AND status = 'active'
+		    AND scheme = 'revenue_share' AND status IN ('active', 'disputed')
 		  ORDER BY created_at DESC LIMIT 1`, novelID)
 	if err != nil {
 		return err
 	}
-	if translator != nil {
+	var translator *SplitShare
+	if translatorC != nil {
+		translator = translatorC.share
 		translator.Role = "translator"
 	}
-	editor, editorContract, err := activeShareContract(ctx, tx,
-		`SELECT worker_id::text, revenue_share_percent, id::text FROM contracts
+	editorC, err := activeShareContract(ctx, tx,
+		`SELECT worker_id::text, revenue_share_percent, id::text, status, platform_fee_percent FROM contracts
 		  WHERE novel_id = $1 AND type = 'editor'
-		    AND status IN ('active', 'payment_failed')
+		    AND status IN ('active', 'payment_failed', 'disputed')
 		  ORDER BY created_at DESC LIMIT 1`, novelID)
 	if err != nil {
 		return err
 	}
-	if editor != nil {
+	var editor *SplitShare
+	if editorC != nil {
+		editor = editorC.share
 		editor.Role = "editor"
 	}
 	// Fase 3: a licensed fanfic novel pays the original author their
@@ -172,31 +218,168 @@ func distributeUnlockSplit(ctx context.Context, tx *sql.Tx, readerID, chapterID,
 			Percent: int(originalPercent.Int64),
 		}
 	}
-	contractFor := map[string]string{
-		"translator": translatorContract,
-		"editor":     editorContract,
+	contractFor := map[string]*shareContract{
+		"translator": translatorC,
+		"editor":     editorC,
 	}
-	for _, share := range ComputeSplitFanfic(gross, authorID, translator, editor, original) {
+	// Platform fee: the snapshot from the share contract(s) earning on
+	// this book, so contracts agreed under the old 10% keep it and
+	// only new agreements pay the current 30%. With two contracts
+	// from different eras, the lower snapshot wins — the fee is never
+	// raised above what any party to this book agreed to. No share
+	// contract (plain or fanfic-only book): current default.
+	feePercent := DefaultPlatformFeePercent
+	feeFromContract := false
+	for _, c := range []*shareContract{translatorC, editorC} {
+		if c == nil {
+			continue
+		}
+		if !feeFromContract || c.feePercent < feePercent {
+			feePercent = c.feePercent
+		}
+		feeFromContract = true
+	}
+	for _, share := range ComputeSplitFanficWithFee(gross, authorID, feePercent, translator, editor, original) {
 		kind := KindRevenueShare
 		if share.Role == "platform" {
 			kind = KindPlatformFee
 		}
-		meta, _ := json.Marshal(map[string]any{
+		contractID := ""
+		if c := contractFor[share.Role]; c != nil {
+			contractID = c.contractID
+		}
+		meta := map[string]any{
 			"gross": gross, "percent": share.Percent, "role": share.Role,
-			"contract_id": contractFor[share.Role],
-		})
-		_, _, err := grantCoinsTx(ctx, tx, Grant{
+			"contract_id": contractID,
+		}
+		grant := Grant{
 			UserID:         share.UserID,
 			Amount:         share.Amount,
 			Kind:           kind,
 			IdempotencyKey: fmt.Sprintf("unlock-split:%s:%s:%s", readerID, chapterID, share.Role),
 			RefType:        "chapter",
 			RefID:          chapterID,
-			Metadata:       string(meta),
-		})
-		if err != nil {
+		}
+		// Disputed contract: the worker's percent is computed exactly
+		// as usual (so the writer remainder does NOT absorb it) but
+		// credited to the platform as a dispute_hold, releasable to
+		// the worker or the writer once an admin resolves the dispute
+		// (ReleaseDisputeHoldsTx). ref points at the contract so all
+		// holds for one dispute can be found and released together.
+		if c := contractFor[share.Role]; c != nil && c.disputed {
+			meta["held_for"] = share.UserID
+			meta["chapter_id"] = chapterID
+			grant.UserID = PlatformUserID
+			grant.Kind = KindDisputeHold
+			grant.RefType = "contract"
+			grant.RefID = c.contractID
+		}
+		metaJSON, _ := json.Marshal(meta)
+		grant.Metadata = string(metaJSON)
+		if _, _, err := grantCoinsTx(ctx, tx, grant); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// ErrInvalidDisputeOutcome is returned by ReleaseDisputeHoldsTx for an
+// outcome other than "worker" / "writer".
+var ErrInvalidDisputeOutcome = errors.New("coins: dispute outcome must be worker or writer")
+
+// ReleaseDisputeHoldsTx releases every unreleased dispute_hold recorded
+// against a contract, inside the caller's transaction: the platform is
+// debited (dispute_release) and the recipient credited (revenue_share)
+// per hold. outcome "worker" pays the held-for translator/editor (the
+// dispute resolved in their favour / contract resumed); outcome
+// "writer" pays the contract's writer (contract cancelled). Holds are
+// matched by ref_type='contract' + ref_id, and a hold counts as
+// released once a dispute_release row references it in metadata, so
+// re-running the release is a no-op. Idempotency keys are per hold, so
+// concurrent releases cannot pay twice. Returns how many holds were
+// released and their total. The caller owns tx and must roll back on
+// error; the caller is also responsible for only calling this once the
+// contract is no longer disputed.
+func ReleaseDisputeHoldsTx(ctx context.Context, tx *sql.Tx, contractID, outcome string) (released int, total int64, err error) {
+	if outcome != "worker" && outcome != "writer" {
+		return 0, 0, ErrInvalidDisputeOutcome
+	}
+	var writerID string
+	if err := tx.QueryRowContext(ctx,
+		`SELECT writer_id::text FROM contracts WHERE id = $1`, contractID).
+		Scan(&writerID); err != nil {
+		return 0, 0, err
+	}
+	rows, err := tx.QueryContext(ctx,
+		`SELECT h.id::text, h.amount, COALESCE(h.metadata->>'held_for', ''),
+		        COALESCE(h.metadata->>'role', '')
+		   FROM coin_ledger h
+		  WHERE h.kind = 'dispute_hold' AND h.ref_type = 'contract'
+		    AND h.ref_id = $1
+		    AND NOT EXISTS (
+		      SELECT 1 FROM coin_ledger r
+		       WHERE r.kind = 'dispute_release'
+		         AND r.metadata->>'hold_id' = h.id::text)
+		  ORDER BY h.created_at, h.id`, contractID)
+	if err != nil {
+		return 0, 0, err
+	}
+	type hold struct {
+		id, heldFor, role string
+		amount            int64
+	}
+	var holds []hold
+	for rows.Next() {
+		var hd hold
+		if err := rows.Scan(&hd.id, &hd.amount, &hd.heldFor, &hd.role); err != nil {
+			rows.Close()
+			return 0, 0, err
+		}
+		holds = append(holds, hd)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, 0, err
+	}
+	for _, hd := range holds {
+		recipient := hd.heldFor
+		if outcome == "writer" {
+			recipient = writerID
+		}
+		if recipient == "" {
+			return 0, 0, fmt.Errorf("coins: dispute hold %s has no held_for recipient", hd.id)
+		}
+		meta, _ := json.Marshal(map[string]any{
+			"hold_id": hd.id, "contract_id": contractID,
+			"outcome": outcome, "held_for": hd.heldFor, "role": hd.role,
+		})
+		// Debit the platform hold first: if the platform balance
+		// cannot cover it (should be impossible — holds credited
+		// it), the whole release rolls back instead of minting.
+		if _, _, err := grantCoinsTx(ctx, tx, Grant{
+			UserID:         PlatformUserID,
+			Amount:         -hd.amount,
+			Kind:           KindDisputeRelease,
+			IdempotencyKey: "dispute-release:" + hd.id + ":platform",
+			RefType:        "contract",
+			RefID:          contractID,
+			Metadata:       string(meta),
+		}); err != nil {
+			return 0, 0, err
+		}
+		if _, _, err := grantCoinsTx(ctx, tx, Grant{
+			UserID:         recipient,
+			Amount:         hd.amount,
+			Kind:           KindRevenueShare,
+			IdempotencyKey: "dispute-release:" + hd.id + ":recipient",
+			RefType:        "contract",
+			RefID:          contractID,
+			Metadata:       string(meta),
+		}); err != nil {
+			return 0, 0, err
+		}
+		released++
+		total += hd.amount
+	}
+	return released, total, nil
 }
