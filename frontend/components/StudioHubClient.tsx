@@ -50,6 +50,7 @@ import {
   StudioDashboard,
   type StudioDashboardDocument,
 } from "./StudioDashboard";
+import { StudioAnalytics } from "./StudioAnalytics";
 import { StudioEmptyState, useStudio2Text } from "./StudioEmptyState";
 import {
   LoadingCards,
@@ -1072,6 +1073,9 @@ export function StudioHubClient() {
           ))}
         </ul>
       </StudioSection>
+
+      {/* Reader analytics: real aggregates, per novel + chapter funnel */}
+      <StudioAnalytics />
 
       {/* Earnings */}
       <StudioSection title={t.studioEarningsTitle}>

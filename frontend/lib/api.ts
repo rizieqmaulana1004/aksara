@@ -2308,6 +2308,170 @@ export async function fetchAuthorStats(): Promise<AuthorStats> {
   };
 }
 
+// --- Studio analytics -----------------------------------------------------------
+
+export interface AuthorAnalyticsDay {
+  date: string;
+  newReaders: number;
+  unlocks: number;
+  earningsCoins: number;
+  comments: number;
+  likes: number;
+  saves: number;
+}
+
+export interface AuthorAnalyticsNovel {
+  slug: string;
+  title: string;
+  readers: number;
+  unlocks: number;
+  earningsCoins: number;
+  comments: number;
+  likes: number;
+  saves: number;
+  publishedChapters: number;
+  lastChapterNumber: number;
+}
+
+export interface AuthorAnalyticsChapter {
+  number: number;
+  title: string;
+  isLocked: boolean;
+  unlockCostCoins: number;
+  readersReached: number;
+  readersFinished: number;
+  unlocks: number;
+  earningsCoins: number;
+  comments: number;
+}
+
+export interface AuthorAnalytics {
+  days: number;
+  window: {
+    newReaders: number;
+    unlocks: number;
+    earningsCoins: number;
+    comments: number;
+    likes: number;
+    saves: number;
+  };
+  allTime: {
+    readers: number;
+    unlocks: number;
+    earningsCoins: number;
+    heldCoins: number;
+  };
+  daily: AuthorAnalyticsDay[];
+  novels: AuthorAnalyticsNovel[];
+  chapters: AuthorAnalyticsChapter[];
+}
+
+export async function fetchAuthorAnalytics(
+  days: 7 | 30 | 90,
+  slug?: string,
+): Promise<AuthorAnalytics> {
+  const params = new URLSearchParams({ days: String(days) });
+  if (slug) params.set("slug", slug);
+  const data = await authFetch<{
+    days: number;
+    window: {
+      new_readers: number;
+      unlocks: number;
+      earnings_coins: number;
+      comments: number;
+      likes: number;
+      saves: number;
+    };
+    all_time: {
+      readers: number;
+      unlocks: number;
+      earnings_coins: number;
+      held_coins: number;
+    };
+    daily: {
+      date: string;
+      new_readers: number;
+      unlocks: number;
+      earnings_coins: number;
+      comments: number;
+      likes: number;
+      saves: number;
+    }[];
+    novels: {
+      slug: string;
+      title: string;
+      readers: number;
+      unlocks: number;
+      earnings_coins: number;
+      comments: number;
+      likes: number;
+      saves: number;
+      published_chapters: number;
+      last_chapter_number: number;
+    }[];
+    chapters: {
+      number: number;
+      title: string;
+      is_locked: boolean;
+      unlock_cost_coins: number;
+      readers_reached: number;
+      readers_finished: number;
+      unlocks: number;
+      earnings_coins: number;
+      comments: number;
+    }[];
+  }>(`/api/v1/author/analytics?${params.toString()}`);
+  return {
+    days: data.days,
+    window: {
+      newReaders: data.window.new_readers,
+      unlocks: data.window.unlocks,
+      earningsCoins: data.window.earnings_coins,
+      comments: data.window.comments,
+      likes: data.window.likes,
+      saves: data.window.saves,
+    },
+    allTime: {
+      readers: data.all_time.readers,
+      unlocks: data.all_time.unlocks,
+      earningsCoins: data.all_time.earnings_coins,
+      heldCoins: data.all_time.held_coins,
+    },
+    daily: (data.daily ?? []).map((d) => ({
+      date: d.date,
+      newReaders: d.new_readers,
+      unlocks: d.unlocks,
+      earningsCoins: d.earnings_coins,
+      comments: d.comments,
+      likes: d.likes,
+      saves: d.saves,
+    })),
+    novels: (data.novels ?? []).map((n) => ({
+      slug: n.slug,
+      title: n.title,
+      readers: n.readers,
+      unlocks: n.unlocks,
+      earningsCoins: n.earnings_coins,
+      comments: n.comments,
+      likes: n.likes,
+      saves: n.saves,
+      publishedChapters: n.published_chapters,
+      lastChapterNumber: n.last_chapter_number,
+    })),
+    chapters: (data.chapters ?? []).map((c) => ({
+      number: c.number,
+      title: c.title,
+      isLocked: c.is_locked,
+      unlockCostCoins: c.unlock_cost_coins,
+      readersReached: c.readers_reached,
+      readersFinished: c.readers_finished,
+      unlocks: c.unlocks,
+      earningsCoins: c.earnings_coins,
+      comments: c.comments,
+    })),
+  };
+}
+
 // --- Comments inbox -------------------------------------------------------------
 
 export interface AuthorInboxComment extends ChapterComment {

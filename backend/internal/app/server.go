@@ -252,6 +252,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Post("/author/novels/{slug}/chapters/reorder", s.reorderChapters)
 			r.Post("/author/novels/{slug}/chapters/bulk", s.bulkChapters)
 			r.Get("/author/stats", s.authorStats)
+			r.Get("/author/analytics", s.authorAnalytics)
 			// Editor per-sentence suggestions (000018): author or
 			// actively contracted editor/translator propose + list
 			// (chapter UUID in the {number} segment, like versions);
