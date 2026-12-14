@@ -18,10 +18,31 @@ type manuscriptFinding struct {
 }
 
 var (
-	repeatedWordRe = regexp.MustCompile(`(?i)\b(\p{L}{2,})\s+\1\b`)
+	// Go's RE2 has no backreferences, so repeated words are found
+	// by scanning word tokens (repeatedWordIndexes below).
+	wordTokenRe    = regexp.MustCompile(`\p{L}{2,}`)
 	doubleSpaceRe  = regexp.MustCompile(`[^\s]  +[^\s]`)
 	noSpacePunctRe = regexp.MustCompile(`[.!?][\p{Lu}]`)
 )
+
+// repeatedWordIndexes returns byte offsets where the same word
+// (case-insensitive) appears twice in a row separated only by
+// whitespace — "yang yang", "Dia dia".
+func repeatedWordIndexes(body string, limit int) []int {
+	matches := wordTokenRe.FindAllStringIndex(body, -1)
+	indexes := []int{}
+	for i := 1; i < len(matches) && len(indexes) < limit; i++ {
+		prev, curr := matches[i-1], matches[i]
+		between := body[prev[1]:curr[0]]
+		if strings.TrimSpace(between) != "" {
+			continue
+		}
+		if strings.EqualFold(body[prev[0]:prev[1]], body[curr[0]:curr[1]]) {
+			indexes = append(indexes, prev[0])
+		}
+	}
+	return indexes
+}
 
 func excerptAround(body string, index int) string {
 	runes := []rune(body)
@@ -48,8 +69,8 @@ func checkChapterText(number int, body string) []manuscriptFinding {
 			})
 		}
 	}
-	for _, match := range repeatedWordRe.FindAllStringIndex(body, 5) {
-		add("repeated_word", match[0])
+	for _, index := range repeatedWordIndexes(body, 5) {
+		add("repeated_word", index)
 	}
 	for _, match := range doubleSpaceRe.FindAllStringIndex(body, 3) {
 		add("double_space", match[0])
