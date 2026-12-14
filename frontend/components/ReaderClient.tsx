@@ -978,8 +978,11 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
         window.location.pathname !== expectedPath ||
         window.location.hash !== hash
       ) {
+        // Preserve Next's internal history state: passing null
+        // makes the router treat this as a fresh navigation entry
+        // and remount the reader, discarding appended chapters.
         window.history.replaceState(
-          null,
+          window.history.state,
           "",
           `${expectedPath}${window.location.search}${hash}`,
         );

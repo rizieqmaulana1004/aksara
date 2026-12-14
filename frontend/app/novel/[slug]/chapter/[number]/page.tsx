@@ -31,5 +31,15 @@ export default async function ChapterPage({ params }: ChapterPageProps) {
   // Strict chapter numbers only: "abc", "0", "-1", "1.5", "1x" are a
   // 404, not a silent redirect to chapter 1.
   if (!/^[1-9]\d*$/.test(number)) notFound();
-  return <ReaderClient slug={slug} number={Number.parseInt(number, 10)} />;
+  // Key by slug only: infinite scroll rewrites the chapter number
+  // in the URL via replaceState, and the reader must survive that
+  // param change with its appended segments intact instead of
+  // remounting into a fresh initial load.
+  return (
+    <ReaderClient
+      key={slug}
+      slug={slug}
+      number={Number.parseInt(number, 10)}
+    />
+  );
 }
