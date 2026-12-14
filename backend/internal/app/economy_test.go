@@ -6,6 +6,11 @@ package app
 // mapping. No DB — handlers are covered by the integration suite.
 
 import (
+	"context"
+	"encoding/base64"
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -232,5 +237,78 @@ func TestParseGrossAmountIDR(t *testing.T) {
 		if _, ok := parseGrossAmountIDR(bad); ok {
 			t.Errorf("parseGrossAmountIDR(%q) ok, want invalid", bad)
 		}
+	}
+}
+
+func TestValidateMidtransStatus(t *testing.T) {
+	order := coinOrder{ProviderRef: "NVL-abc", PriceIDR: 15000}
+	good := midtransNotification{
+		OrderID: "NVL-abc", StatusCode: "200", GrossAmount: "15000.00",
+		TransactionStatus: "settlement",
+	}
+	good.SignatureKey = midtransSignature(good.OrderID, good.StatusCode, good.GrossAmount, "test-server-key")
+	if err := validateMidtransStatus(good, order, "test-server-key"); err != nil {
+		t.Errorf("valid status rejected: %v", err)
+	}
+	noSig := good
+	noSig.SignatureKey = ""
+	if err := validateMidtransStatus(noSig, order, "test-server-key"); err != nil {
+		t.Errorf("status without signature rejected: %v", err)
+	}
+	badSig := good
+	badSig.SignatureKey = strings.Repeat("0", 128)
+	if err := validateMidtransStatus(badSig, order, "test-server-key"); err == nil {
+		t.Error("status with wrong signature accepted")
+	}
+	wrongOrder := good
+	wrongOrder.OrderID = "NVL-other"
+	if err := validateMidtransStatus(wrongOrder, order, "test-server-key"); err == nil {
+		t.Error("status for another order accepted")
+	}
+	wrongAmount := noSig
+	wrongAmount.GrossAmount = "99999.00"
+	if err := validateMidtransStatus(wrongAmount, order, "test-server-key"); err == nil {
+		t.Error("status with wrong gross_amount accepted")
+	}
+}
+
+func TestFetchMidtransTransactionStatus(t *testing.T) {
+	var gotPath, gotAuth string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath, gotAuth = r.URL.Path, r.Header.Get("Authorization")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"order_id":"NVL-abc","status_code":"200","gross_amount":"15000.00","transaction_status":"settlement","fraud_status":"accept"}`))
+	}))
+	defer srv.Close()
+	p := &midtransProvider{serverKey: "test-server-key", client: srv.Client(), apiBaseURL: srv.URL}
+	notif, err := p.fetchTransactionStatus(context.Background(), "NVL-abc")
+	if err != nil {
+		t.Fatalf("fetch: %v", err)
+	}
+	if gotPath != "/v2/NVL-abc/status" {
+		t.Errorf("path = %s, want /v2/NVL-abc/status", gotPath)
+	}
+	wantAuth := "Basic " + base64.StdEncoding.EncodeToString([]byte("test-server-key:"))
+	if gotAuth != wantAuth {
+		t.Errorf("auth = %s, want %s", gotAuth, wantAuth)
+	}
+	if midtransOutcome(notif.TransactionStatus, notif.FraudStatus) != "paid" {
+		t.Errorf("settlement did not map to paid: %+v", notif)
+	}
+
+	// Unknown transaction (Snap opened, nothing chosen yet).
+	srv404 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"status_code":"404","status_message":"Transaction doesn't exist."}`))
+	}))
+	defer srv404.Close()
+	p.apiBaseURL = srv404.URL
+	if _, err := p.fetchTransactionStatus(context.Background(), "NVL-abc"); !errors.Is(err, errMidtransNotFound) {
+		t.Errorf("404 body err = %v, want errMidtransNotFound", err)
+	}
+	if (&midtransProvider{}).apiBase() != midtransAPISandboxBase {
+		t.Error("sandbox apiBase wrong")
+	}
+	if (&midtransProvider{production: true}).apiBase() != midtransAPIProductionBase {
+		t.Error("production apiBase wrong")
 	}
 }

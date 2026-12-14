@@ -7,6 +7,7 @@
 //   POST /coins/orders {package_id}
 //   GET  /me/coin-orders
 //   POST /coins/orders/{id}/sandbox-pay
+//   POST /coins/orders/{id}/sync-status
 //   GET  /coins/events
 //   POST /coins/events/{id}/claim
 //   GET  /me/referral
@@ -279,5 +280,42 @@ export async function streakCheckIn(timezone: string): Promise<{
     streak: pickNumber(data, "streak", "current_streak"),
     bonusCoins: pickNumber(data, "bonus_coins"),
     balance: pickNumber(data, "balance"),
+  };
+}
+
+export interface CoinOrderSyncResult {
+  status: string;
+  balance: number;
+  granted: boolean;
+  synced: boolean;
+  mode: string;
+  sandbox: boolean;
+  message: string;
+}
+
+/**
+ * Ask the backend to pull this order's status from Midtrans and
+ * settle it through the webhook path. Needed on localhost, where
+ * Midtrans cannot reach the webhook, so coins would otherwise
+ * never land after a sandbox payment.
+ */
+export async function syncCoinOrderStatus(
+  orderId: string,
+): Promise<CoinOrderSyncResult> {
+  const data = asRecord(
+    await authFetch<unknown>(
+      `/api/v1/coins/orders/${encodeURIComponent(orderId)}/sync-status`,
+      { method: "POST", body: JSON.stringify({}) },
+    ),
+  );
+  const order = pickObject(data, "order");
+  return {
+    status: pickString(data, "status") || pickString(order, "status") || "pending",
+    balance: pickNumber(data, "balance"),
+    granted: pickBool(data, "granted"),
+    synced: pickBool(data, "synced"),
+    mode: pickString(data, "mode"),
+    sandbox: pickBool(data, "sandbox"),
+    message: pickString(data, "message"),
   };
 }

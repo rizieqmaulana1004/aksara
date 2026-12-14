@@ -15,6 +15,7 @@ import { formatIdr } from "@/lib/apiShape";
 import {
   fetchMyCoinOrders,
   sandboxPayCoinOrder,
+  syncCoinOrderStatus,
   type CoinOrder,
 } from "@/lib/coinsApi";
 import { coinStatusLabel } from "@/components/CoinsClient";
@@ -47,6 +48,8 @@ export function SandboxCheckoutClient({ orderId }: { orderId: string }) {
   const [loaded, setLoaded] = useState(false);
   const [instructions, setInstructions] = useState("");
   const [paying, setPaying] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [payError, setPayError] = useState(false);
   const [paidBalance, setPaidBalance] = useState<number | null>(null);
 
@@ -54,13 +57,33 @@ export function SandboxCheckoutClient({ orderId }: { orderId: string }) {
     setLoadError(false);
     try {
       const orders = await fetchMyCoinOrders();
-      setOrder(orders.find((o) => o.id === orderId) ?? null);
+      const found = orders.find((o) => o.id === orderId) ?? null;
+      setOrder(found);
+      // Midtrans webhook cannot reach localhost: pull the status
+      // through the backend so a paid sandbox order settles here.
+      if (
+        found &&
+        found.provider === "midtrans" &&
+        (found.status === "pending" || found.status === "unpaid")
+      ) {
+        try {
+          const result = await syncCoinOrderStatus(orderId);
+          setOrder({ ...found, status: result.status });
+          if (result.granted || result.status === "paid") {
+            setBalance(result.balance);
+            setPaidBalance(result.balance);
+            void refreshBalance();
+          }
+        } catch {
+          // Still pending; the check-status button can retry.
+        }
+      }
     } catch {
       setLoadError(true);
     } finally {
       setLoaded(true);
     }
-  }, [orderId]);
+  }, [orderId, refreshBalance, setBalance]);
 
   useEffect(() => {
     if (user) void load();
@@ -88,6 +111,26 @@ export function SandboxCheckoutClient({ orderId }: { orderId: string }) {
       setPayError(true);
     } finally {
       setPaying(false);
+    }
+  }
+
+  async function onCheckStatus() {
+    setSyncing(true);
+    setSyncNotice(null);
+    try {
+      const result = await syncCoinOrderStatus(orderId);
+      setOrder((prev) => (prev ? { ...prev, status: result.status } : prev));
+      if (result.granted || result.status === "paid") {
+        setBalance(result.balance);
+        setPaidBalance(result.balance);
+        void refreshBalance();
+      } else if (result.status === "pending" || result.status === "unpaid") {
+        setSyncNotice(t["cn.statusStillPending"]);
+      }
+    } catch {
+      setSyncNotice(t["cn.loadError"]);
+    } finally {
+      setSyncing(false);
     }
   }
 
@@ -186,6 +229,11 @@ export function SandboxCheckoutClient({ orderId }: { orderId: string }) {
               )}
             </p>
           )}
+          {syncNotice && (
+            <p role="status" className="mt-5 text-sm font-semibold text-ink/70 dark:text-white/70">
+              {syncNotice}
+            </p>
+          )}
           {payError && (
             <ErrorBox message={t["cn.loadError"]} onRetry={() => setPayError(false)} />
           )}
@@ -195,6 +243,15 @@ export function SandboxCheckoutClient({ orderId }: { orderId: string }) {
               <p className="flex min-h-[44px] items-center font-bold text-emerald-700 dark:text-emerald-300">
                 {t["cn.checkoutPaid"]}
               </p>
+            ) : order?.provider === "midtrans" ? (
+              <button
+                type="button"
+                disabled={syncing}
+                onClick={() => void onCheckStatus()}
+                className={primaryButtonClass}
+              >
+                {syncing ? t["cn.checkingStatus"] : t["cn.checkStatus"]}
+              </button>
             ) : (
               <button
                 type="button"

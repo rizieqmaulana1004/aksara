@@ -24,6 +24,7 @@ import {
   fetchReferral,
   fetchStreak,
   streakCheckIn,
+  syncCoinOrderStatus,
   type CoinEvent,
   type CoinOrder,
   type CoinOrderCreated,
@@ -176,6 +177,8 @@ export function CoinsClient() {
 
   const [orders, setOrders] = useState<CoinOrder[] | null>(null);
   const [ordersError, setOrdersError] = useState(false);
+  const [syncingId, setSyncingId] = useState<string | null>(null);
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
 
   const [events, setEvents] = useState<CoinEvent[] | null>(null);
   const [eventsError, setEventsError] = useState(false);
@@ -200,6 +203,61 @@ export function CoinsClient() {
     }
   }, []);
 
+  // Pull Midtrans status for pending orders through the backend
+  // (webhook cannot reach localhost, so this is how coins land in
+  // local dev). Best-effort: failures leave the order pending and
+  // the manual button can retry.
+  const syncPendingOrders = useCallback(
+    async (list: CoinOrder[]) => {
+      const pending = list
+        .filter(
+          (o) =>
+            o.provider === "midtrans" &&
+            (o.status === "pending" || o.status === "unpaid"),
+        )
+        .slice(0, 5);
+      if (pending.length === 0) return;
+      let changed = false;
+      for (const order of pending) {
+        try {
+          const result = await syncCoinOrderStatus(order.id);
+          if (result.status !== order.status) changed = true;
+          if (result.granted) setBalance(result.balance);
+        } catch {
+          // Keep pending; manual check can retry.
+        }
+      }
+      if (changed) {
+        setOrders(await fetchMyCoinOrders().catch(() => list));
+        void refreshBalance();
+      }
+    },
+    [refreshBalance, setBalance],
+  );
+
+  async function onCheckStatus(order: CoinOrder) {
+    setSyncingId(order.id);
+    setSyncNotice(null);
+    try {
+      const result = await syncCoinOrderStatus(order.id);
+      if (result.granted || result.status === "paid") {
+        setBalance(result.balance);
+        void refreshBalance();
+      } else if (result.status === "pending" || result.status === "unpaid") {
+        setSyncNotice(t["cn.statusStillPending"]);
+      }
+      setOrders((prev) =>
+        (prev ?? []).map((o) =>
+          o.id === order.id ? { ...o, status: result.status } : o,
+        ),
+      );
+    } catch {
+      setSyncNotice(t["cn.loadError"]);
+    } finally {
+      setSyncingId(null);
+    }
+  }
+
   const loadAll = useCallback(async () => {
     const results = await Promise.allSettled([
       fetchCoinPackages(),
@@ -217,6 +275,7 @@ export function CoinsClient() {
     if (ords.status === "fulfilled") {
       setOrders(ords.value);
       setOrdersError(false);
+      void syncPendingOrders(ords.value);
     } else setOrdersError(true);
     if (evts.status === "fulfilled") {
       setEvents(evts.value);
@@ -230,7 +289,7 @@ export function CoinsClient() {
       setReferral(ref.value);
       setReferralError(false);
     } else setReferralError(true);
-  }, []);
+  }, [syncPendingOrders]);
 
   useEffect(() => {
     if (user) void loadAll();
@@ -831,6 +890,11 @@ export function CoinsClient() {
         {tab === "orders" && (
           <section aria-label={t["cn.ordersTitle"]}>
             <h2 className="aks-section-title">{t["cn.ordersTitle"]}</h2>
+            {syncNotice && (
+              <p role="status" className="mt-3 text-sm font-semibold text-ink/70 dark:text-white/70">
+                {syncNotice}
+              </p>
+            )}
             {ordersError ? (
               <ErrorBox message={t["cn.loadError"]} onRetry={() => void loadAll()} />
             ) : orders === null ? (
@@ -863,12 +927,26 @@ export function CoinsClient() {
                         tone={statusTone(order.status)}
                       />
                       {(order.status === "pending" || order.status === "unpaid") && (
-                        <Link
-                          href={`/coins/checkout/${encodeURIComponent(order.id)}`}
-                          className={`${secondaryButtonClass} aks-btn-sm`}
-                        >
-                          {t["cn.continuePay"]}
-                        </Link>
+                        <>
+                          {order.provider === "midtrans" && (
+                            <button
+                              type="button"
+                              disabled={syncingId === order.id}
+                              onClick={() => void onCheckStatus(order)}
+                              className={`${secondaryButtonClass} aks-btn-sm`}
+                            >
+                              {syncingId === order.id
+                                ? t["cn.checkingStatus"]
+                                : t["cn.checkStatus"]}
+                            </button>
+                          )}
+                          <Link
+                            href={`/coins/checkout/${encodeURIComponent(order.id)}`}
+                            className={`${secondaryButtonClass} aks-btn-sm`}
+                          >
+                            {t["cn.continuePay"]}
+                          </Link>
+                        </>
                       )}
                     </span>
                   </li>

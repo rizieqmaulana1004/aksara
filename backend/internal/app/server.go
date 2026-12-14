@@ -462,6 +462,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Use(s.rateLimit("coins", 120, time.Minute, userKey))
 			r.Post("/coins/orders", s.createCoinOrder)
 			r.Post("/coins/orders/{id}/sandbox-pay", s.sandboxPayCoinOrder)
+			r.Post("/coins/orders/{id}/sync-status", s.syncCoinOrderStatus)
 			r.Get("/me/coin-orders", s.myCoinOrders)
 			r.Get("/coins/events", s.listCoinEvents)
 			r.Post("/coins/events/{id}/claim", s.claimCoinEvent)

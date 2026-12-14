@@ -117,6 +117,9 @@ func (p *xenditStubProvider) CreateCheckout(_ context.Context, _ coinOrder, _, _
 const (
 	midtransSnapSandboxBase    = "https://app.sandbox.midtrans.com"
 	midtransSnapProductionBase = "https://app.midtrans.com"
+	// Core API hosts for GET /v2/{order_id}/status (status sync).
+	midtransAPISandboxBase    = "https://api.sandbox.midtrans.com"
+	midtransAPIProductionBase = "https://api.midtrans.com"
 )
 
 type midtransProvider struct {
@@ -125,6 +128,8 @@ type midtransProvider struct {
 	client     *http.Client
 	// baseURL overrides the Snap host (tests); empty = by production.
 	baseURL string
+	// apiBaseURL overrides the Core API host (tests).
+	apiBaseURL string
 }
 
 func (p *midtransProvider) Name() string { return "midtrans" }
@@ -133,6 +138,16 @@ func (p *midtransProvider) Mode() string {
 		return "live"
 	}
 	return "sandbox"
+}
+
+func (p *midtransProvider) apiBase() string {
+	if p.apiBaseURL != "" {
+		return p.apiBaseURL
+	}
+	if p.production {
+		return midtransAPIProductionBase
+	}
+	return midtransAPISandboxBase
 }
 
 func (p *midtransProvider) snapBase() string {
@@ -266,6 +281,75 @@ func midtransOutcome(transactionStatus, fraudStatus string) string {
 		return "refunded"
 	}
 	return "ignore"
+}
+
+var errMidtransNotFound = errors.New("payments: midtrans transaction not found")
+
+// fetchTransactionStatus calls Midtrans Core API
+// GET /v2/{order_id}/status with Basic auth (server key). This is
+// the pull counterpart of the webhook: on localhost the webhook
+// can never arrive, so the owner's browser asks us to sync.
+// A transaction Midtrans does not know yet (Snap opened, no payment
+// method chosen) is errMidtransNotFound, not a failure.
+func (p *midtransProvider) fetchTransactionStatus(ctx context.Context, providerRef string) (midtransNotification, error) {
+	var notif midtransNotification
+	if p.serverKey == "" {
+		return notif, fmt.Errorf("%w: MIDTRANS_SERVER_KEY is empty", errPaymentNotConfigured)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
+		p.apiBase()+"/v2/"+providerRef+"/status", nil)
+	if err != nil {
+		return notif, err
+	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Authorization", "Basic "+
+		base64.StdEncoding.EncodeToString([]byte(p.serverKey+":")))
+	resp, err := p.client.Do(req)
+	if err != nil {
+		return notif, fmt.Errorf("midtrans status: %w", err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+	if err != nil {
+		return notif, err
+	}
+	if resp.StatusCode == http.StatusNotFound {
+		return notif, errMidtransNotFound
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		log.Printf("novelovia: midtrans status failed: status=%d body=%s",
+			resp.StatusCode, truncateForLog(body))
+		return notif, fmt.Errorf("midtrans status: HTTP %d", resp.StatusCode)
+	}
+	if err := json.Unmarshal(body, &notif); err != nil {
+		return notif, fmt.Errorf("midtrans status: decode: %w", err)
+	}
+	// Midtrans also reports unknown transactions as HTTP 200 with
+	// status_code 404 in the body.
+	if notif.StatusCode == "404" || notif.TransactionStatus == "" {
+		return notif, errMidtransNotFound
+	}
+	return notif, nil
+}
+
+// validateMidtransStatus checks a status-API response against the
+// order snapshot before any state change: same order_id, signature
+// valid when present (the direct TLS+Basic-auth call is already
+// trusted, but a present signature must never be wrong), and
+// gross_amount equal to the snapshotted price.
+func validateMidtransStatus(notif midtransNotification, order coinOrder, serverKey string) error {
+	if notif.OrderID != order.ProviderRef {
+		return errors.New("payments: midtrans status order_id mismatch")
+	}
+	if notif.SignatureKey != "" &&
+		!verifyMidtransSignature(notif.OrderID, notif.StatusCode,
+			notif.GrossAmount, serverKey, notif.SignatureKey) {
+		return errors.New("payments: midtrans status signature mismatch")
+	}
+	if amount, ok := parseGrossAmountIDR(notif.GrossAmount); !ok || amount != order.PriceIDR {
+		return errors.New("payments: midtrans status amount mismatch")
+	}
+	return nil
 }
 
 // parseGrossAmountIDR parses Midtrans' gross_amount ("15000.00")
@@ -732,42 +816,164 @@ func (s *server) midtransWebhook(w http.ResponseWriter, r *http.Request, body []
 		return
 	}
 
-	outcome := midtransOutcome(notif.TransactionStatus, notif.FraudStatus)
-	switch outcome {
+	status, _, _, err := s.applyMidtransOutcome(ctx, order, notif, "midtrans_webhook")
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if status == "" {
+		writeJSON(w, http.StatusOK, map[string]any{"ignored": true})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"status": status})
+}
+
+// applyMidtransOutcome is the single settlement path shared by the
+// webhook (push) and the owner status sync (pull): paid settles via
+// settleOrderPaid (order lock + purchase:order:{id} ledger key, so
+// grants happen exactly once however often either path runs),
+// refunded claws back, pending/failed/expired only update a pending
+// order and never downgrade a settled one. status "" = ignored.
+func (s *server) applyMidtransOutcome(ctx context.Context, order coinOrder, notif midtransNotification, source string) (status string, balance int64, granted bool, err error) {
+	switch midtransOutcome(notif.TransactionStatus, notif.FraudStatus) {
 	case "paid":
-		settled, _, _, err := s.settleOrderPaid(ctx, order.ID)
+		settled, bal, gr, err := s.settleOrderPaid(ctx, order.ID)
 		if errors.Is(err, errOrderNotPayable) {
-			// Paid notification for a failed/expired order (e.g.
-			// expired locally, settled at Midtrans anyway): money
+			// Paid for a failed/expired order (e.g. expired
+			// locally, settled at Midtrans anyway): money
 			// moved, so resurrect to paid and grant — refusing
 			// would keep the user's money without coins.
 			settled, err = s.forceSettleOrderPaid(ctx, order.ID)
+			if err == nil {
+				bal, err = coinBalance(ctx, s.pool, order.UserID)
+			}
 		}
 		if err != nil {
-			s.serverError(w, err)
-			return
+			return "", 0, false, err
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"status": settled.Status})
+		return settled.Status, bal, gr, nil
 	case "refunded":
-		status, err := s.refundOrder(ctx, order.ID, "", "midtrans_webhook")
+		status, err := s.refundOrder(ctx, order.ID, "", source)
 		if err != nil {
-			s.serverError(w, err)
-			return
+			return status, 0, false, err
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"status": status})
+		bal, err := coinBalance(ctx, s.pool, order.UserID)
+		return status, bal, false, err
 	case "pending", "failed", "expired":
-		// Status-only update, never a grant, never a downgrade of a
-		// settled order (out-of-order notifications are normal).
+		outcome := midtransOutcome(notif.TransactionStatus, notif.FraudStatus)
 		if _, err := s.pool.Exec(ctx,
 			`UPDATE coin_orders SET status = $2, updated_at = now()
 			  WHERE id = $1 AND status = 'pending'`, order.ID, outcome); err != nil {
-			s.serverError(w, err)
-			return
+			return "", 0, false, err
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"status": outcome})
+		// Report the stored status, not the outcome: a settled
+		// order must not be reported downgraded.
+		var stored string
+		if err := s.pool.QueryRow(ctx,
+			`SELECT status FROM coin_orders WHERE id = $1`, order.ID).Scan(&stored); err != nil {
+			return "", 0, false, err
+		}
+		bal, err := coinBalance(ctx, s.pool, order.UserID)
+		return stored, bal, false, err
 	default:
-		writeJSON(w, http.StatusOK, map[string]any{"ignored": true})
+		return "", 0, false, nil
 	}
+}
+
+// syncCoinOrderStatus: POST /coins/orders/{id}/sync-status (own
+// order only). Pulls the transaction status from Midtrans and runs
+// it through the exact webhook settlement path — this is what makes
+// coins land on localhost, where Midtrans cannot reach the webhook.
+// Without a Midtrans key (local sandbox orders) it answers clearly
+// that this is sandbox mode and nothing was synced.
+func (s *server) syncCoinOrderStatus(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	id := chi.URLParam(r, "id")
+	if !uuidRe.MatchString(id) {
+		writeError(w, http.StatusNotFound, "order_not_found")
+		return
+	}
+	ctx := r.Context()
+	order, err := scanCoinOrder(s.pool.QueryRow(ctx,
+		`SELECT `+coinOrderCols+` FROM coin_orders o WHERE o.id = $1`, id))
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && order.UserID != u.ID) {
+		writeError(w, http.StatusNotFound, "order_not_found")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	balance, err := coinBalance(ctx, s.pool, u.ID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if order.Provider != "midtrans" || s.cfg.MidtransServerKey == "" {
+		order.UserID = ""
+		writeJSON(w, http.StatusOK, map[string]any{
+			"order": order, "status": order.Status, "balance": balance,
+			"granted": false, "synced": false,
+			"provider": order.Provider, "mode": "sandbox", "sandbox": true,
+			"message": "Mode sandbox lokal: pembayaran asli belum aktif, status tidak disinkronkan ke Midtrans.",
+		})
+		return
+	}
+	mode := "sandbox"
+	if s.cfg.MidtransIsProduction {
+		mode = "live"
+	}
+	respond := func(status string, bal int64, granted, synced bool, txStatus string) {
+		order.Status = status
+		order.UserID = ""
+		writeJSON(w, http.StatusOK, map[string]any{
+			"order": order, "status": status, "balance": bal,
+			"granted": granted, "synced": synced,
+			"provider": "midtrans", "mode": mode, "sandbox": mode == "sandbox",
+			"transaction_status": txStatus,
+		})
+	}
+	// Already settled: the ledger grant is final, no API call needed.
+	if order.Status == "paid" || order.Status == "refunded" {
+		respond(order.Status, balance, false, false, "")
+		return
+	}
+	provider := &midtransProvider{
+		serverKey:  s.cfg.MidtransServerKey,
+		production: s.cfg.MidtransIsProduction,
+		client:     &http.Client{Timeout: 15 * time.Second},
+	}
+	notif, err := provider.fetchTransactionStatus(ctx, order.ProviderRef)
+	if errors.Is(err, errMidtransNotFound) {
+		// Snap opened but no payment chosen yet: still pending.
+		respond(order.Status, balance, false, true, "not_found")
+		return
+	}
+	if err != nil {
+		log.Printf("novelovia: midtrans status sync failed: order=%s err=%v", order.ID, err)
+		writeError(w, http.StatusBadGateway, "payment_provider_error")
+		return
+	}
+	if err := validateMidtransStatus(notif, order, s.cfg.MidtransServerKey); err != nil {
+		log.Printf("novelovia: midtrans status sync rejected: order=%s err=%v", order.ID, err)
+		writeError(w, http.StatusBadGateway, "payment_provider_error")
+		return
+	}
+	status, bal, granted, err := s.applyMidtransOutcome(ctx, order, notif, "midtrans_status_sync")
+	if errors.Is(err, coins.ErrInsufficientBalance) {
+		// Refund clawback blocked; order stays paid (flagged for
+		// staff in refundOrder). Not the owner's error to retry.
+		respond(status, balance, false, true, notif.TransactionStatus)
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if status == "" {
+		status, bal = order.Status, balance
+	}
+	respond(status, bal, granted, true, notif.TransactionStatus)
 }
 
 // forceSettleOrderPaid settles a failed/expired order whose payment
