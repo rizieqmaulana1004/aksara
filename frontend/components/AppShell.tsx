@@ -27,6 +27,7 @@ import { PendingLink } from "@/components/PendingLink";
 import { isAdminRole } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatCount, useI18n } from "@/lib/i18n";
+import { checkInToast } from "@/lib/checkInToast";
 import type { Language } from "@/lib/mock";
 
 // Overlay drawer state; fresh key so the old always-open desktop
@@ -308,7 +309,7 @@ function SlimFooter() {
         </div>
         <div className="mt-8 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-ice-deep/10 pt-5 text-[13px] font-medium text-ink/55 dark:border-white/10 dark:text-white/55">
           <p>
-            {"© "}{year} Novelovia.{" "}
+            {`© ${year} Novelovia. `}
             {lang === "id"
               ? "Seluruh hak cipta dilindungi."
               : "All rights reserved."}
@@ -337,6 +338,40 @@ export function AppShell({ children }: { children: ReactNode }) {
   const notifRef = useRef<HTMLDivElement>(null);
   const profileRef = useRef<HTMLDivElement>(null);
   const settingsRef = useRef<HTMLDivElement>(null);
+
+  // Browser tab follows the UI language on static routes (page
+  // metadata is ID-only). Dynamic routes (novel/reader/auth/home/
+  // novel manager) set their own localized title and are skipped.
+  useEffect(() => {
+    if (!pathname) return;
+    const titles: Record<string, [string, string]> = {
+      "/marketplace": ["Marketplace", "Marketplace"],
+      "/marketplace/new": ["Pasang Lowongan", "Post a Job"],
+      "/contracts": ["Kontrak", "Contracts"],
+      "/library": ["Perpustakaan", "Library"],
+      "/panduan": ["Panduan", "Guide"],
+      "/pengaturan": ["Pengaturan Akun", "Account Settings"],
+      "/verify-email": ["Verifikasi Email", "Verify Email"],
+      "/studio": ["Studio", "Studio"],
+      "/studio/novels": ["Novel Saya", "My Novels"],
+      "/studio/novels/new": ["Novel Baru", "New Novel"],
+      "/studio/editor": ["Studio Editor", "Editor Studio"],
+      "/studio/translator": ["Studio Penerjemah", "Translator Studio"],
+      "/studio/voice": ["Studio Voice Over", "Voice Over Studio"],
+      "/studio/illustrator": ["Studio Ilustrator", "Illustrator Studio"],
+      "/admin": ["Admin", "Admin"],
+    };
+    const entry =
+      titles[pathname] ??
+      (pathname.startsWith("/marketplace/jobs/")
+        ? (["Lowongan Marketplace", "Marketplace Job"] as [string, string])
+        : pathname.startsWith("/contracts/")
+          ? (["Detail Kontrak", "Contract Details"] as [string, string])
+          : pathname.startsWith("/admin/")
+            ? (["Admin", "Admin"] as [string, string])
+            : null);
+    if (entry) document.title = `${entry[lang === "id" ? 0 : 1]} — Novelovia`;
+  }, [pathname, lang]);
 
   // Restore persisted drawer state (default closed on first visit).
   useEffect(() => {
@@ -451,7 +486,11 @@ export function AppShell({ children }: { children: ReactNode }) {
     try {
       const result = await checkIn();
       setCheckInMsg(
-        result.granted > 0 ? `${t.checkInDone}: +${formatCount(result.granted, lang)} ${t.coins}` : t.checkInAlready,
+        checkInToast(
+          result.granted,
+          { done: t.checkInDone, already: t.checkInAlready, coins: t.coins },
+          (n) => formatCount(n, lang),
+        ),
       );
     } catch {
       setCheckInMsg(t.checkInError);

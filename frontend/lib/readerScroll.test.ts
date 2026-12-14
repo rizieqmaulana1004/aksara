@@ -7,6 +7,8 @@ import {
   segmentScrollPercent,
   currentSegmentIndex,
   segmentsToCollapse,
+  parseReaderPosition,
+  scrollTopForPercent,
   isPaywalledChapter,
   mayRenderChapterContent,
   NEXT_CHAPTER_PREFETCH_PX,
@@ -58,6 +60,34 @@ test("collapse keeps newest segments rendered", () => {
     ...[2, 3, 4, 5, 6, 7].map((number) => ({ number })),
   ];
   assert.deepEqual(segmentsToCollapse(mixed, 6), []);
+});
+
+test("reader position parse: valid kept+clamped, garbage dropped", () => {
+  assert.deepEqual(parseReaderPosition('{"number":3,"percent":42}'), {
+    number: 3,
+    percent: 42,
+  });
+  assert.deepEqual(parseReaderPosition('{"number":3,"percent":250}'), {
+    number: 3,
+    percent: 100,
+  });
+  assert.equal(parseReaderPosition(null), null);
+  assert.equal(parseReaderPosition("not json"), null);
+  assert.equal(parseReaderPosition('{"number":0,"percent":10}'), null);
+  assert.equal(parseReaderPosition('{"number":1.5,"percent":10}'), null);
+  assert.equal(parseReaderPosition('{"percent":10}'), null);
+});
+
+test("scrollTopForPercent inverts segmentScrollPercent", () => {
+  // Segment top at document y=1000, height 5000, viewport 800:
+  // 50% through = 1000 + 0.5*(5000-800) = 3100, and reading that
+  // position back (rectTop = 1000-3100) yields 50%.
+  const y = scrollTopForPercent(1000, 5000, 800, 50);
+  assert.equal(y, 3100);
+  assert.equal(segmentScrollPercent(1000 - y, 5000, 800), 50);
+  assert.equal(scrollTopForPercent(1000, 5000, 800, 0), 1000);
+  assert.equal(scrollTopForPercent(1000, 5000, 800, 100), 5200);
+  assert.equal(scrollTopForPercent(1000, 500, 800, 80), 1000); // short segment
 });
 
 test("paywall predicate is fail-closed: priced means locked", () => {

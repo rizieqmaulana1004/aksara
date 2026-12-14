@@ -283,7 +283,7 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
               {novel.title}
             </h2>
             <p className="mt-1.5 text-sm font-semibold text-ink/65 dark:text-white/65">
-              {t.by}{" "}
+              {`${t.by} `}
               <span className="font-bold text-ink dark:text-white">
                 {novel.author.displayName}
               </span>
@@ -371,7 +371,7 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
               onClick={onClose}
               className="aks-btn-primary whitespace-nowrap px-4"
             >
-              {lastRead ? t.continueReading : t.read} →
+              {`${lastRead ? t.continueReading : t.read} →`}
             </Link>
           )}
           <Link

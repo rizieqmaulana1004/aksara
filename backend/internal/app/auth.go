@@ -373,8 +373,14 @@ func (s *server) verifyEmail(w http.ResponseWriter, r *http.Request) {
 		  WHERE t.token_hash = $1
 		  FOR UPDATE OF t`, hashRefreshToken(token)).
 		Scan(&userID, &expiresAt, &usedAt, &verifiedAt)
-	if err != nil {
+	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusBadRequest, "invalid_verification_token")
+		return
+	}
+	if err != nil {
+		// Transient DB failure is not a bad token: answer 500 so
+		// the client retries instead of treating the link as dead.
+		s.serverError(w, err)
 		return
 	}
 	if verifiedAt.Valid {
@@ -477,6 +483,14 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		        email_verified_at
 		   FROM users WHERE email = $1`, body.Email).
 		Scan(&u.ID, &u.DisplayName, &u.Email, &u.Role, &u.PreferredLanguage, &passwordHash, &verifiedAt)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		// Database unreachable/slow is not a wrong password:
+		// a 401 here reads as "session/credentials dead" and the
+		// client drops the user at the login form; 500 is
+		// retryable and keeps the session story honest.
+		s.serverError(w, err)
+		return
+	}
 	stored := dummyHash
 	if err == nil && passwordHash != nil {
 		stored = *passwordHash
@@ -510,7 +524,7 @@ type refreshBody struct {
 // loser gets a fresh token in the same family; replay after the
 // window (or a second grace redemption) is still treated as reuse
 // only once the window has passed.
-const refreshGracePeriod = 30 * time.Second
+const refreshGracePeriod = 60 * time.Second
 
 // refresh rotates the refresh token: the presented token is revoked and a
 // new one in the same family is issued. Presenting an already-revoked
@@ -548,8 +562,16 @@ func (s *server) refresh(w http.ResponseWriter, r *http.Request) {
 		hashRefreshToken(body.RefreshToken)).
 		Scan(&userID, &familyID, &expiresAt, &revokedAt,
 			&revokedReason, &graceRedeemedAt)
-	if err != nil {
+	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusUnauthorized, "invalid_refresh_token")
+		return
+	}
+	if err != nil {
+		// Transient DB failure must not look like a dead session:
+		// 401 makes the client discard its refresh token and log
+		// the user out; 500 lets it keep the token and retry, so
+		// a brief API/DB outage does not end the session.
+		s.serverError(w, err)
 		return
 	}
 	graceRedeem := false
@@ -617,7 +639,12 @@ func (s *server) refresh(w http.ResponseWriter, r *http.Request) {
 		        email_verified_at
 		   FROM users WHERE id = $1`, userID).
 		Scan(&u.ID, &u.DisplayName, &u.Email, &u.Role, &u.PreferredLanguage, &verifiedAt); err != nil {
-		writeError(w, http.StatusUnauthorized, "invalid_refresh_token")
+		if errors.Is(err, pgx.ErrNoRows) {
+			// Account deleted: the session really is over.
+			writeError(w, http.StatusUnauthorized, "invalid_refresh_token")
+			return
+		}
+		s.serverError(w, err)
 		return
 	}
 	u.EmailVerified = boolPtr(verifiedAt.Valid)

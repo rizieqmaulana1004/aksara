@@ -96,6 +96,13 @@ export function NewJobClient() {
 
     const slug = novelSlug.trim();
     if (!slug) return setError(t.mpErrSlug);
+    if (!description.trim()) {
+      return setError(
+        lang === "id"
+          ? "Deskripsi wajib diisi — jelaskan kebutuhanmu untuk pelamar."
+          : "Description is required — tell applicants what you need.",
+      );
+    }
     if (type === "translation" && !targetLanguage) return setError(t.mpErrTargetLang);
 
     const chapters = Number(chaptersCount);
@@ -177,7 +184,7 @@ export function NewJobClient() {
           </label>
           {novelsError ? (
             <div role="alert" className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-800 dark:bg-red-500/10 dark:text-red-200">
-              {lang === "id" ? "Daftar novelmu gagal dimuat." : "Your novel list failed to load."}{" "}
+              {`${lang === "id" ? "Daftar novelmu gagal dimuat." : "Your novel list failed to load."} `}
               <button type="button" onClick={() => setNovelsReload((k) => k + 1)} className="font-extrabold underline">
                 {t.retry}
               </button>
@@ -370,7 +377,7 @@ export function NewJobClient() {
 
         <div>
           <label htmlFor="description" className={labelClass}>
-            {t.mpDescription} ({t.mpOptional})
+            {t.mpDescription}
           </label>
           <textarea
             id="description"
@@ -378,6 +385,8 @@ export function NewJobClient() {
             onChange={(e) => setDescription(e.target.value)}
             placeholder={t.mpDescriptionPlaceholder}
             rows={4}
+            required
+            aria-describedby="post-job-hint"
             className={inputClass}
           />
         </div>
@@ -388,23 +397,45 @@ export function NewJobClient() {
           </p>
         )}
 
-        <button
-          type="submit"
-          disabled={submitting || !novelSlug || myNovels === null || myNovels.length === 0}
-          aria-describedby={!novelSlug ? "post-job-hint" : undefined}
-          className={`w-full ${primaryButtonClass} disabled:cursor-not-allowed disabled:opacity-45 disabled:shadow-none`}
-        >
-          {submitting ? t.submitting : t.mpCreateJob}
-        </button>
-        {!novelSlug && (
-          <p id="post-job-hint" className="text-center text-sm font-semibold text-ink/60 dark:text-white/60">
-            {myNovels === null
-              ? t.mpLoading
-              : lang === "id"
-                ? "Buat novel dulu di Studio untuk bisa pasang lowongan."
-                : "Create a novel in Studio first to post a job."}
-          </p>
-        )}
+        {(() => {
+          // Post Job stays disabled until the novel (with its title)
+          // is chosen and the description is written; the hint names
+          // exactly what is still missing.
+          const selectedNovel = myNovels?.find((n) => n.slug === novelSlug);
+          const missing: string[] = [];
+          if (!selectedNovel?.title.trim()) {
+            missing.push(lang === "id" ? "pilih novel" : "choose a novel");
+          }
+          if (!description.trim()) {
+            missing.push(lang === "id" ? "isi deskripsi" : "write a description");
+          }
+          const ready = missing.length === 0 && !submitting;
+          return (
+            <>
+              <button
+                type="submit"
+                disabled={!ready}
+                aria-describedby={missing.length > 0 ? "post-job-hint" : undefined}
+                className={`w-full ${primaryButtonClass} disabled:cursor-not-allowed disabled:opacity-45 disabled:shadow-none`}
+              >
+                {submitting ? t.submitting : t.mpCreateJob}
+              </button>
+              {missing.length > 0 && (
+                <p id="post-job-hint" className="text-center text-sm font-semibold text-ink/60 dark:text-white/60">
+                  {myNovels === null
+                    ? t.mpLoading
+                    : myNovels.length === 0
+                      ? lang === "id"
+                        ? "Buat novel dulu di Studio untuk bisa pasang lowongan."
+                        : "Create a novel in Studio first to post a job."
+                      : lang === "id"
+                        ? `Tinggal ${missing.join(" dan ")} untuk bisa pasang lowongan.`
+                        : `Just ${missing.join(" and ")} to post this job.`}
+                </p>
+              )}
+            </>
+          );
+        })()}
       </form>
     </div>
   );

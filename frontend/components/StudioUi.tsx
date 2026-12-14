@@ -545,7 +545,7 @@ export function NovelFormFields({
       {showCover && (
         <div>
           <span className={labelClass}>
-            {t.studioCoverUpload}{" "}
+            {`${t.studioCoverUpload} `}
             <span className="font-semibold text-ink/50 dark:text-white/50">
               ({t.mpOptional})
             </span>

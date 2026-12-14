@@ -987,7 +987,7 @@ export function EditorStudioClient({
                     {REVIEW_CATEGORIES.map((category) => (
                       <div key={category}>
                         <h3 className="font-display text-base font-extrabold text-navy dark:text-white">
-                          {REVIEW_CATEGORY_LABELS[category][lang]}{" "}
+                          {`${REVIEW_CATEGORY_LABELS[category][lang]} `}
                           <span className="text-sm text-ink/55 dark:text-white/55">
                             {checklistProgress?.byCategory[category].percent}%
                           </span>

@@ -842,7 +842,7 @@ export function StudioVoiceClient() {
             </div>
             <div>
               <label className={labelClass} htmlFor="audiobook-description">
-                {t.mpDescription}{" "}
+                {`${t.mpDescription} `}
                 <span className="font-semibold text-ink/50 dark:text-white/50">
                   ({t.mpOptional})
                 </span>

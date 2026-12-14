@@ -491,7 +491,7 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
               onClick={() => setConnectFromId(selectedNode.id)}
               className={`${toolbarButton} !bg-ice !text-navy-deeper hover:!bg-ice-bright`}
             >
-              {t.wrGraphConnect} →
+              {`${t.wrGraphConnect} →`}
             </button>
             <button
               type="button"

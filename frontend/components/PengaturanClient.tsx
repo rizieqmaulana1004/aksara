@@ -359,7 +359,7 @@ export function PengaturanClient() {
           className="mt-6 rounded-lg border border-ice/30 bg-ice-soft px-4 py-3 dark:bg-ice/15"
         >
           <p className="text-sm font-semibold text-ice-deep dark:text-ice-bright">
-            {t.verifyEmailUnverified}{" "}
+            {`${t.verifyEmailUnverified} `}
             {t.verifyEmailNotice.replace("{email}", user.email)}
           </p>
           <div className="mt-3 flex flex-wrap gap-2">

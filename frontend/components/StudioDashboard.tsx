@@ -312,7 +312,7 @@ export function StudioDashboard({
                 />
               </div>
               <p className="mt-1.5 text-[13px] font-semibold text-ink/60 dark:text-white/60">
-                {formatCount(stats.wordsToday, lang)} / {formatCount(target, lang)}{" "}
+                {formatCount(stats.wordsToday, lang)} / {`${formatCount(target, lang)} `}
                 {lang === "id" ? "kata" : "words"} · {targetPercent}%
               </p>
             </div>
@@ -346,7 +346,7 @@ export function StudioDashboard({
                   {s2("writingStreak", "Runtutan Menulis", "Writing Streak")}
                 </dt>
                 <dd className="mt-0.5 font-display text-xl font-extrabold text-navy dark:text-white">
-                  {formatCount(stats.streakDays, lang)}{" "}
+                  {`${formatCount(stats.streakDays, lang)} `}
                   <span className="text-sm font-bold text-ink/50 dark:text-white/50">
                     {s2("streakDaysUnit", "hari", "days")}
                   </span>

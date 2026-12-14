@@ -48,7 +48,7 @@ var placesID = []string{
 var placesEN = []string{
 	"Lisbon", "Edinburgh", "Kyoto", "Hanoi", "Manila", "Kuala Lumpur",
 	"Singapore", "Bangkok", "the old harbor town", "a village by the river",
-	"the last station on the line", "a city that never quite sleeps",
+	"the town at the end of the line", "a city that never quite sleeps",
 }
 
 func placesFor(lang string) []string {
@@ -68,7 +68,10 @@ func objectsFor(lang, genre string) []string {
 		case "science-fiction":
 			return []string{"the signal", "a damaged core", "the last archive", "a black box"}
 		default:
-			return []string{"an old photograph", "a train ticket", "the family house", "a handwritten recipe"}
+			// Portable objects only: synopsis templates have the
+			// lead carrying/finding the object, so "the family
+			// house" read as broken prose.
+			return []string{"an old photograph", "a train ticket", "the house key", "a handwritten recipe"}
 		}
 	}
 	switch genre {
@@ -77,9 +80,9 @@ func objectsFor(lang, genre string) []string {
 	case "mystery", "thriller", "horror":
 		return []string{"amplop tersegel", "buku kas yang hilang", "kunci kuningan", "surat tanpa nama"}
 	case "science-fiction":
-		return []string{"sinyal itu", "inti mesin yang rusak", "arsip terakhir", "kotak hitam"}
+		return []string{"sinyal misterius", "inti mesin yang rusak", "arsip terakhir", "kotak hitam"}
 	default:
-		return []string{"foto lama", "tiket kereta", "rumah keluarga", "resep tulisan tangan"}
+		return []string{"foto lama", "tiket kereta", "kunci rumah tua", "resep tulisan tangan"}
 	}
 }
 
@@ -161,23 +164,165 @@ func makeTitle(r *rand.Rand, genre, lang string) string {
 
 // --- synopsis --------------------------------------------------------------
 
-// Every template MUST take exactly 4 verbs in mc, place, object, other
-// order — a 3-verb template leaks a Go fmt EXTRA-arg artifact into synopses.
+// makeSynopsis composes a blurb from an opening, a genre hook and a
+// closing (8 x ~3 x 6 combinations per language, before names/place/
+// object vary). The old generator had exactly 3 whole templates per
+// language, so a 60-novel catalogue repeated the same three blurbs
+// with names swapped — near-duplicate synopses across the grid
+// (re-audit 2026-12-14). Placeholders ({mc} etc., substituted like
+// chapter prose) replace fmt %s verbs: a verb/arg mismatch used to
+// leak "%!(EXTRA string=...)" into stored synopses, and placeholders
+// make that failure class impossible. generate() additionally
+// retries on an exact duplicate, so no two dev novels share a blurb.
+// Templates deliberately avoid the old templates' signature phrases
+// so migration 000026 can recognise (and rewrite) pre-fix rows
+// without ever touching a fresh seed.
 func makeSynopsis(r *rand.Rand, lang, genre, mc, other, place, object string) string {
+	var openings, closings []string
+	var hooks map[string][]string
 	if lang == "en" {
-		templates := []string{
-			"When %s returns to %s, %s resurfaces and drags an old promise back into the light. %s is the only one who knows why it was buried, and the truth will cost them both more than either expected.",
-			"%s never planned to stay in %s. Then %s appeared, %s started asking questions, and leaving became the one thing neither of them could do.",
-			"%s arrives in %s holding %s, the one piece everyone thought was lost. %s holds the grudge, and the past is done waiting for either of them.",
+		openings = []string{
+			"When {mc} returns to {place}, word of {object} starts circulating again, and an old promise comes back with it.",
+			"{mc} only meant to pass through {place}. Then {object} turned up, and leaving stopped being simple.",
+			"{mc} arrives in {place} carrying {object} — the one piece everyone believed was lost for good.",
+			"Nobody in {place} expected {mc} back, least of all with {object} in hand.",
+			"A single message brings {mc} back to {place}, where {object} has been waiting longer than anyone admits.",
+			"{mc} swore {place} was finished business, until {object} turned up again.",
+			"Years after leaving {place}, {mc} walks back in holding {object} and a story nobody wants to hear.",
+			"In {place}, {mc} finds {object} exactly where it was left — and that is the problem.",
 		}
-		return fmt.Sprintf(pick(r, templates), mc, place, object, other)
+		hooks = map[string][]string{
+			"romance": {
+				"{other} is still there, still keeping score, and still the only person who can make {mc} stay.",
+				"Every plan {mc} makes runs into {other}, and every old feeling turns out to be less old than expected.",
+				"{other} wants an apology. {mc} wants a second chance. Neither is good at asking.",
+			},
+			"mystery": {
+				"{other} knows more about that night than anyone, and has been lying about it ever since.",
+				"Each answer {mc} digs up points at {other}, and each one contradicts the last.",
+				"Someone in town is counting on {mc} giving up. {other} might be the only one who is not.",
+			},
+			"fantasy": {
+				"The old magic is waking up, and {other} — rival, ally, warning — is already one step ahead.",
+				"{other} guards the last gate, and the price of passing is a memory {mc} cannot afford to lose.",
+				"Prophecies are cheap; surviving one is not, as {other} keeps reminding {mc}.",
+			},
+			"historical": {
+				"At court, {other} smiles like an ally and schemes like an enemy, and {mc} must decide which is true.",
+				"One wrong alliance will cost {mc} everything; {other} is offering exactly that alliance.",
+				"{other} holds the seal, the army and the grudge. {mc} holds the truth, which is worth less every day.",
+			},
+			"thriller": {
+				"{other} is watching, the clock is running, and every exit {mc} finds is already covered.",
+				"One mistake and the whole thing collapses — {other} is making sure {mc} knows it.",
+				"Trusting {other} might be the fastest way out, or the trap itself.",
+			},
+			"horror": {
+				"{other} hears it too, which is somehow worse than hearing it alone.",
+				"The rules are simple, {other} says: never answer, never follow, never stay past dark.",
+				"Whatever followed {mc} home knows {other}'s name now.",
+			},
+			"comedy": {
+				"{other} has a plan. It is a terrible plan, and somehow {mc} is already part of it.",
+				"Between {other}'s schemes and a town full of busybodies, dignity is the first casualty.",
+				"{mc} wanted a quiet life. {other} and the neighbours had other plans.",
+			},
+			"science-fiction": {
+				"{other} decoded half the transmission and refuses to share the rest.",
+				"The colony is running out of everything except secrets, and {other} keeps most of them.",
+				"{mc} has one jump left and {other} has the only chart that might not kill them.",
+			},
+		}
+		closings = []string{
+			"Some debts are paid in coin. This one will be paid in truth.",
+			"By the time the season turns, neither of them will be who they were.",
+			"The past is patient, but it is done waiting.",
+			"What was buried can be dug up. What it costs is another matter.",
+			"One choice will settle everything — and ruin something either way.",
+			"Home, it turns out, is the hardest place to escape.",
+		}
+	} else {
+		openings = []string{
+			"Ketika {mc} kembali ke {place}, kabar soal {object} beredar lagi, dan janji lama ikut terseret bersamanya.",
+			"{mc} hanya berniat singgah sebentar di {place}. Lalu {object} ditemukan, dan pergi tidak lagi sesederhana itu.",
+			"{mc} tiba di {place} sambil membawa {object} — benda yang selama ini dikira lenyap selamanya.",
+			"Tidak ada yang menyangka {mc} akan kembali ke {place}, apalagi sambil membawa {object}.",
+			"Satu pesan pendek membawa {mc} pulang ke {place}, tempat {object} menunggu lebih lama dari yang diakui siapa pun.",
+			"{mc} sudah bersumpah urusannya dengan {place} selesai. {object} ternyata berpendapat lain.",
+			"Bertahun-tahun setelah meninggalkan {place}, {mc} kembali membawa {object} dan cerita yang tidak ingin didengar siapa pun.",
+			"Di {place}, {mc} menemukan {object} persis di tempatnya dulu ditinggalkan — dan justru di situlah masalahnya.",
+		}
+		hooks = map[string][]string{
+			"romance": {
+				"{other} masih di sana, masih mengingat semuanya, dan masih satu-satunya orang yang bisa membuat {mc} bertahan.",
+				"Setiap rencana {mc} selalu berpapasan dengan {other}, dan perasaan lama ternyata tidak setua yang dikira.",
+				"{other} menunggu permintaan maaf. {mc} menginginkan kesempatan kedua. Keduanya sama-sama buruk dalam meminta.",
+			},
+			"mystery": {
+				"{other} tahu lebih banyak soal malam itu daripada siapa pun, dan sejak itu tidak pernah berhenti berbohong.",
+				"Setiap jawaban yang digali {mc} mengarah ke {other}, dan setiap jawaban bertentangan dengan yang sebelumnya.",
+				"Seseorang di kota itu berharap {mc} menyerah. {other} mungkin satu-satunya yang tidak.",
+			},
+			"fantasy": {
+				"Sihir lama mulai bangkit, dan {other} — saingan, sekutu, peringatan — sudah selangkah lebih dulu.",
+				"{other} menjaga gerbang terakhir, dan harga untuk melewatinya adalah kenangan yang tidak sanggup dilepas {mc}.",
+				"Ramalan itu murah; selamat darinya yang mahal, begitu {other} terus mengingatkan {mc}.",
+			},
+			"historical": {
+				"Di istana, {other} tersenyum seperti sekutu dan bersiasat seperti musuh, dan {mc} harus memutuskan mana yang benar.",
+				"Satu persekutuan yang salah akan merenggut segalanya dari {mc}; {other} menawarkan persis persekutuan itu.",
+				"{other} memegang cap, pasukan, dan dendamnya. {mc} memegang kebenaran, yang nilainya menyusut setiap hari.",
+			},
+			"thriller": {
+				"{other} sedang mengawasi, waktu terus berjalan, dan setiap jalan keluar yang ditemukan {mc} sudah dijaga.",
+				"Satu kesalahan dan semuanya runtuh — {other} memastikan {mc} tahu itu.",
+				"Mempercayai {other} mungkin jalan keluar tercepat, atau justru jebakannya sendiri.",
+			},
+			"horror": {
+				"{other} juga mendengarnya, dan itu entah kenapa lebih buruk daripada mendengarnya sendirian.",
+				"Aturannya sederhana, kata {other}: jangan menjawab, jangan mengikuti, jangan tinggal sampai gelap.",
+				"Apa pun yang mengikuti {mc} pulang kini tahu nama {other}.",
+			},
+			"comedy": {
+				"{other} punya rencana. Rencana yang buruk, dan entah bagaimana {mc} sudah termasuk di dalamnya.",
+				"Di antara siasat {other} dan warga yang suka ikut campur, harga diri adalah korban pertama.",
+				"{mc} menginginkan hidup yang tenang. {other} dan para tetangga punya rencana lain.",
+			},
+			"science-fiction": {
+				"{other} berhasil membaca separuh transmisi itu dan menolak membagikan sisanya.",
+				"Koloni itu kehabisan segalanya kecuali rahasia, dan {other} menyimpan sebagian besarnya.",
+				"{mc} hanya punya satu lompatan tersisa, dan {other} memegang satu-satunya peta yang mungkin tidak membunuh mereka.",
+			},
+		}
+		closings = []string{
+			"Sebagian utang dibayar dengan koin. Yang ini akan dibayar dengan kebenaran.",
+			"Sebelum musim berganti, tidak satu pun dari mereka akan tetap sama.",
+			"Masa lalu memang sabar, tapi kesabarannya sudah habis.",
+			"Yang terkubur bisa digali lagi. Harganya adalah perkara lain.",
+			"Satu pilihan akan menyelesaikan semuanya — dan merusak sesuatu, apa pun hasilnya.",
+			"Pulang, ternyata, adalah tempat yang paling sulit ditinggalkan.",
+		}
 	}
-	templates := []string{
-		"Ketika %s kembali ke %s, %s muncul lagi dan menyeret janji lama ke permukaan. Hanya %s yang tahu kenapa benda itu disembunyikan, dan kebenarannya akan menuntut harga yang tidak pernah mereka bayangkan.",
-		"%s tidak pernah berencana tinggal lama di %s. Lalu %s ditemukan, %s mulai bertanya-tanya, dan pergi menjadi satu-satunya hal yang tidak bisa mereka lakukan.",
-		"%s tiba di %s sambil membawa %s, potongan yang selama ini dikira hilang. %s memegang dendamnya, dan masa lalu sudah selesai menunggu mereka berdua.",
+	genreHooks, ok := hooks[genre]
+	if !ok { // contemporary, drama, anything unmapped
+		if lang == "en" {
+			genreHooks = []string{
+				"{other} has built a life on the version of events {mc} is about to ruin.",
+				"Between family expectations and {other}'s silence, {mc} has to choose what to save first.",
+				"{other} asks for one favour. It is never just one favour.",
+			}
+		} else {
+			genreHooks = []string{
+				"{other} sudah membangun hidupnya di atas versi kejadian yang akan dirusak {mc}.",
+				"Di antara tuntutan keluarga dan diamnya {other}, {mc} harus memilih apa yang diselamatkan lebih dulu.",
+				"{other} meminta satu bantuan. Dan bantuan tidak pernah hanya satu.",
+			}
+		}
 	}
-	return fmt.Sprintf(pick(r, templates), mc, place, object, other)
+	replacer := strings.NewReplacer(
+		"{mc}", mc, "{other}", other, "{place}", place, "{object}", object,
+	)
+	return replacer.Replace(pick(r, openings) + " " + pick(r, genreHooks) + " " + pick(r, closings))
 }
 
 // --- chapter prose ---------------------------------------------------------

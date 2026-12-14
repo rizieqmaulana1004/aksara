@@ -18,6 +18,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -71,20 +72,27 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 
 	r.Route("/api/v1", func(r chi.Router) {
 		// Auth: credential endpoints rate limited per IP (stuffing /
-		// signup spam). Refresh/logout get a far higher ceiling:
-		// access tokens live 15 minutes, so a busy Studio session
-		// (autosave + parallel panels) refreshes often, and a 429
-		// there used to look like a random logout (P0-7).
+		// signup spam), each in its OWN bucket: register/verify
+		// count every request, login counts failures only
+		// (rateLimitFailures), so cycling through accounts or
+		// re-logging-in during an audit cannot lock the IP out of
+		// login, and signup spam cannot either. Refresh/logout get
+		// a far higher ceiling: access tokens live 15 minutes, so a
+		// busy Studio session (autosave + parallel panels)
+		// refreshes often, and a 429 there used to look like a
+		// random logout (P0-7).
+		r.With(s.rateLimit("auth-register", 30, time.Minute, ipKey)).
+			Post("/auth/register", s.register)
+		r.With(s.rateLimitFailures("auth-login", 30, time.Minute, ipKey)).
+			Post("/auth/login", s.login)
+		// Email verification (000021 sybil gate): POST JSON or
+		// GET mail-link token; resend needs a session.
 		r.Group(func(r chi.Router) {
-			r.Use(s.rateLimit("auth", 30, time.Minute, ipKey))
-			r.Post("/auth/register", s.register)
-			r.Post("/auth/login", s.login)
-			// Email verification (000021 sybil gate): POST JSON or
-			// GET mail-link token; resend needs a session.
+			r.Use(s.rateLimit("auth-verify", 30, time.Minute, ipKey))
 			r.Post("/auth/verify-email", s.verifyEmail)
 			r.Get("/auth/verify-email", s.verifyEmail)
 		})
-		r.With(s.requireAuth, s.rateLimit("auth", 30, time.Minute, userKey)).
+		r.With(s.requireAuth, s.rateLimit("auth-resend", 30, time.Minute, userKey)).
 			Post("/auth/resend-verification", s.resendVerification)
 		r.Group(func(r chi.Router) {
 			r.Use(s.rateLimit("auth-refresh", 300, time.Minute, ipKey))
@@ -369,10 +377,29 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 	return r
 }
 
+// requestTimeoutForPath: most requests get the tight default, but
+// cover uploads (up to 5MB on a slow connection) and manuscript
+// export (a whole novel assembled + streamed) legitimately run
+// longer; the flat 15s cap cancelled them mid-flight, which read
+// as a hung/failed upload. Those paths get a minute; everything
+// else stays tight so a stuck query cannot pin a connection.
+func requestTimeoutForPath(path string) time.Duration {
+	if strings.HasSuffix(path, "/export") ||
+		strings.HasSuffix(path, "/cover-upload") ||
+		strings.HasSuffix(path, "/cover") {
+		return 60 * time.Second
+	}
+	return 15 * time.Second
+}
+
 func requestTimeout(d time.Duration) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			ctx, cancel := context.WithTimeout(r.Context(), d)
+			timeout := d
+			if long := requestTimeoutForPath(r.URL.Path); long > timeout {
+				timeout = long
+			}
+			ctx, cancel := context.WithTimeout(r.Context(), timeout)
 			defer cancel()
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})

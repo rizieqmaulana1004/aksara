@@ -35,12 +35,22 @@ func run() error {
 		return err
 	}
 	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
+	poolCfg, err := poolConfig(cfg.DatabaseURL)
+	if err != nil {
+		return fmt.Errorf("connect database: %w", err)
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, poolCfg)
 	if err != nil {
 		return fmt.Errorf("connect database: %w", err)
 	}
 	defer pool.Close()
-	if err := pool.Ping(ctx); err != nil {
+	// Bounded startup ping: with an unreachable database the old
+	// context.Background() ping hung forever and the API simply
+	// never came up ("loading" with no error anywhere).
+	pingCtx, cancelPing := context.WithTimeout(ctx, 10*time.Second)
+	err = pool.Ping(pingCtx)
+	cancelPing()
+	if err != nil {
 		return fmt.Errorf("ping database: %w", err)
 	}
 	// The reused coin package works on *sql.DB via the pgx stdlib driver.
@@ -49,6 +59,14 @@ func run() error {
 		return fmt.Errorf("open coin db: %w", err)
 	}
 	defer sqlDB.Close()
+	// Bound the second pool too: database/sql defaults to unlimited
+	// open connections, so app pool + coin pool together could
+	// exhaust a small managed-Postgres connection budget (the
+	// failure then looks like random slow/failed requests).
+	sqlDB.SetMaxOpenConns(5)
+	sqlDB.SetMaxIdleConns(2)
+	sqlDB.SetConnMaxIdleTime(5 * time.Minute)
+	sqlDB.SetConnMaxLifetime(30 * time.Minute)
 
 	if cfg.AutoMigrate {
 		applied, err := migrate.Up(ctx, pool)
@@ -61,11 +79,18 @@ func run() error {
 	}
 
 	srv := &http.Server{
-		Addr:              fmt.Sprintf(":%d", cfg.Port),
-		Handler:           app.New(pool, sqlDB, cfg),
+		Addr:    fmt.Sprintf(":%d", cfg.Port),
+		Handler: app.New(pool, sqlDB, cfg),
+		// ReadHeaderTimeout stays tight (slowloris); Read/Write
+		// must cover the slowest legitimate request — a 5MB
+		// cover upload or a manuscript export on a poor
+		// connection — or the server kills it mid-flight even
+		// though the handler context allows 60s
+		// (requestTimeoutForPath). Per-request context timeouts
+		// still bound handler work.
 		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      30 * time.Second,
+		ReadTimeout:       60 * time.Second,
+		WriteTimeout:      60 * time.Second,
 		IdleTimeout:       60 * time.Second,
 		MaxHeaderBytes:    1 << 20,
 	}
@@ -90,4 +115,29 @@ func run() error {
 		}
 		return err
 	}
+}
+
+// poolConfig parses DATABASE_URL and applies explicit pool bounds.
+// pgxpool defaults (MaxConns = max(4, NumCPU), MinConns = 0) meant
+// the first request after an idle spell paid a fresh TLS+auth
+// handshake to a remote database, and total connections were
+// whatever two pools felt like opening. A small warm floor keeps
+// the common path fast; the ceiling stays modest for managed
+// Postgres connection budgets. A larger pool_max_conns in the
+// DSN is honoured; a smaller one is raised to the floor.
+func poolConfig(databaseURL string) (*pgxpool.Config, error) {
+	cfg, err := pgxpool.ParseConfig(databaseURL)
+	if err != nil {
+		return nil, err
+	}
+	if cfg.MaxConns <= 4 {
+		cfg.MaxConns = 10
+	}
+	if cfg.MinConns < 2 {
+		cfg.MinConns = 2
+	}
+	cfg.MaxConnIdleTime = 5 * time.Minute
+	cfg.MaxConnLifetime = 30 * time.Minute
+	cfg.HealthCheckPeriod = 30 * time.Second
+	return cfg, nil
 }

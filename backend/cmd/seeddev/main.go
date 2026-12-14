@@ -153,6 +153,7 @@ func pickCountry(r *rand.Rand) (string, string) {
 func generate(now time.Time, tagsByFacet map[string][]string) []devNovel {
 	r := rand.New(rand.NewSource(42)) // deterministic dataset
 	usedTitles := map[string]bool{}
+	usedSynopses := map[string]bool{}
 	novels := make([]devNovel, 0, novelCount)
 
 	for i := 0; i < novelCount; i++ {
@@ -237,7 +238,13 @@ func generate(now time.Time, tagsByFacet map[string][]string) []devNovel {
 		gap := latest.Sub(created) / time.Duration(chapterTotal)
 
 		mc := pick(r, namesFor(lang))
+		// other must be a different person: independent picks made
+		// ~1 in 20 novels star the same name twice ("Maya never
+		// planned to stay... Maya started asking questions").
 		other := pick(r, namesFor(lang))
+		for other == mc {
+			other = pick(r, namesFor(lang))
+		}
 		place := pick(r, placesFor(lang))
 		object := pick(r, objectsFor(lang, genre))
 
@@ -265,13 +272,21 @@ func generate(now time.Time, tagsByFacet map[string][]string) []devNovel {
 			})
 		}
 
+		// No two dev novels share a synopsis verbatim; redraw on
+		// collision (bounded — the template space is large).
+		synopsis := makeSynopsis(r, lang, genre, mc, other, place, object)
+		for tries := 0; usedSynopses[synopsis] && tries < 50; tries++ {
+			synopsis = makeSynopsis(r, lang, genre, mc, other, place, object)
+		}
+		usedSynopses[synopsis] = true
+
 		novels = append(novels, devNovel{
 			slug:      slugPrefix + slugify(title),
 			title:     title,
 			genre:     genre,
 			language:  lang,
 			country:   country,
-			synopsis:  makeSynopsis(r, lang, genre, mc, other, place, object),
+			synopsis:  synopsis,
 			coverURL:  makeCoverSVG(title, genre, i),
 			status:    status,
 			authorIdx: r.Intn(authorCount),

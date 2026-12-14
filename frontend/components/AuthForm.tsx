@@ -102,13 +102,17 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
       }
     } catch (err) {
       if (err instanceof ApiError) {
-        const msg =
-          typeof err.data.message === "string"
-            ? err.data.message
-            : typeof err.data.error === "string"
-              ? err.data.error
-              : t.authError;
-        setError(msg);
+        // Backend messages are Indonesian-only; map the machine code
+        // to the UI language so the alert never leaks the other
+        // language (register validation audit finding).
+        const byCode: Record<string, string> = {
+          email_taken: t.authEmailTaken,
+          invalid_credentials: t.authInvalidCredentials,
+          invalid_body: t.authError,
+          invalid_role: t.authError,
+          rate_limited: t.authRateLimited,
+        };
+        setError(byCode[err.code] ?? t.authError);
       } else {
         setError(t.authError);
       }
@@ -329,7 +333,7 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
       <p className="mt-6 text-center text-sm font-semibold text-ink/65 dark:text-white/65">
         {mode === "login" ? (
           <>
-            {t.noAccount}{" "}
+            {`${t.noAccount} `}
             <Link
               href={next !== "/" ? `/register?next=${encodeURIComponent(next)}` : "/register"}
               className="font-extrabold text-ice-deep dark:text-ice-bright hover:underline"
@@ -339,7 +343,7 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
           </>
         ) : (
           <>
-            {t.haveAccount}{" "}
+            {`${t.haveAccount} `}
             <Link
               href={next !== "/" ? `/login?next=${encodeURIComponent(next)}` : "/login"}
               className="font-extrabold text-ice-deep dark:text-ice-bright hover:underline"

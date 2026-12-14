@@ -196,7 +196,7 @@ export function RatingText({ rating }: { rating: Rating }) {
   if (rating.count === 0) return <span>{t.mpNoRating}</span>;
   return (
     <span>
-      ★ {formatDecimal(rating.average, lang)} ({formatCount(rating.count, lang)}{" "}
+      ★ {formatDecimal(rating.average, lang)} ({`${formatCount(rating.count, lang)} `}
       {t.mpReviews})
     </span>
   );
@@ -267,7 +267,7 @@ export function LoginPrompt({ next }: { next: string }) {
         {t.login}
       </Link>
       <p className="mt-5 text-sm font-semibold text-ink/65 dark:text-white/65">
-        {t.noAccount}{" "}
+        {`${t.noAccount} `}
         <Link
           href={`/register?next=${encodeURIComponent(next)}`}
           className="font-extrabold text-ice-deep dark:text-ice-bright hover:underline"

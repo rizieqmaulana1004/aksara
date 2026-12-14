@@ -326,7 +326,7 @@ export function OutlineWizard({
                 {t.wrWizardSkip}
               </button>
               <button type="button" disabled={busy} onClick={() => setStep(step + 1)} className={primaryButton}>
-                {t.wrWizardNext} →
+                {`${t.wrWizardNext} →`}
               </button>
             </>
           ) : (
@@ -354,7 +354,7 @@ export function OutlineWizard({
             className="inline-flex min-h-[36px] items-center gap-1 text-[13px] font-bold text-ink/50 transition hover:text-ice-deep disabled:opacity-60 dark:text-white/50 dark:hover:text-ice-bright"
           >
             {/* No i18n key for this yet; infer from the Next label. */}
-            {t.wrWizardNext === "Lanjut" ? "Cara lain" : "Other ways"}{" "}
+            {`${t.wrWizardNext === "Lanjut" ? "Cara lain" : "Other ways"} `}
             <span aria-hidden="true">{moreOpen ? "▴" : "▾"}</span>
           </button>
         </div>

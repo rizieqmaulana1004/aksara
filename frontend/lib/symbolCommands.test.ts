@@ -155,3 +155,33 @@ test("alias hint follows UI language", async () => {
   assert.equal(aliasHint(bold, "id"), "tebal");
   assert.equal(aliasHint(bold, "en"), "bold");
 });
+
+test("every slash/format/tilde label+desc key exists in both i18n dicts", async () => {
+  // Regression: wrHelpTitle was missing, so the help command fell
+  // back to its first alias in both languages. Labels must resolve
+  // through i18n (garis bawah/coret/urungkan/ulangi in ID,
+  // underline/strikethrough/undo/redo in EN), never a raw alias.
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("./i18n.tsx", import.meta.url), "utf8");
+  const [idDict, enDict] = src.split("\nconst en: Dict = {");
+  const cmds = [
+    ...SLASH_COMMANDS,
+    ...FORMAT_COMMANDS,
+    ...tildeCommands(["tanya"]),
+  ];
+  for (const cmd of cmds) {
+    for (const key of [cmd.labelKey, cmd.descKey]) {
+      if (!key || key.startsWith("tag:") || key.startsWith("lit:")) continue;
+      assert.ok(
+        new RegExp(`^\\s*${key}:`, "m").test(idDict),
+        `${cmd.id}: ${key} missing from ID dict`,
+      );
+      assert.ok(
+        new RegExp(`^\\s*${key}:`, "m").test(enDict),
+        `${cmd.id}: ${key} missing from EN dict`,
+      );
+    }
+    // ID alias first, so ID filtering (garis-bawah, coret, …) works.
+    assert.ok(cmd.aliases.length > 0, `${cmd.id} has no alias`);
+  }
+});

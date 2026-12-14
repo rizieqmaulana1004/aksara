@@ -67,7 +67,7 @@ function AdminDashboard() {
                 {card.body}
               </span>
               <span className="mt-4 inline-block text-sm font-extrabold text-ice-deep dark:text-ice-bright">
-                {t.adminOpen} →
+                {`${t.adminOpen} →`}
               </span>
             </span>
           </Link>

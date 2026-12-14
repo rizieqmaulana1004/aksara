@@ -31,6 +31,12 @@ import {
   TimeoutError,
   withTimeout,
 } from "./loadTimeout";
+import {
+  isTransientApiError,
+  retryDelayMs,
+  shouldRetryRead,
+  sleep,
+} from "./apiRetry";
 
 export type { NovelTag, TagFacet };
 
@@ -337,7 +343,7 @@ function toAuth(api: ApiAuth): AuthResponse {
 // Low-level fetch helpers
 // ---------------------------------------------------------------------------
 
-async function fetchJson<T>(
+async function fetchJsonOnce<T>(
   path: string,
   init: RequestInit = {},
   timeoutMs = 5000,
@@ -386,6 +392,29 @@ async function fetchJson<T>(
     throw err;
   } finally {
     clearTimeout(timeout);
+  }
+}
+
+/**
+ * fetchJsonOnce + bounded retry for idempotent reads. A slow or
+ * briefly unreachable API used to fall straight through to the mock
+ * banner (public reads) or an error state (authed reads) on the
+ * first 5s timeout / connection reset; now a GET gets up to two
+ * more attempts with backoff before any caller decides the API is
+ * really down. Mutations are never replayed here (see apiRetry.ts).
+ */
+async function fetchJson<T>(
+  path: string,
+  init: RequestInit = {},
+  timeoutMs = 5000,
+): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fetchJsonOnce<T>(path, init, timeoutMs);
+    } catch (err) {
+      if (!shouldRetryRead(init.method, err, attempt)) throw err;
+      await sleep(retryDelayMs(attempt));
+    }
   }
 }
 
@@ -540,10 +569,45 @@ async function refreshTokensOnce(): Promise<AuthResponse> {
       message: "Sesi berakhir. Masuk lagi untuk melanjutkan.",
     });
   }
-  const data = await fetchJson<ApiAuth>("/api/v1/auth/refresh", {
-    method: "POST",
-    body: JSON.stringify({ refresh_token: refreshToken }),
-  });
+  // Retry transient failures with backoff: a lost/slow refresh
+  // response is exactly the "session suddenly broken" case, and
+  // replaying the same token is safe — the backend redeems a
+  // just-rotated token once inside its 30s grace window instead
+  // of treating it as reuse. A definitive answer (401/4xx) never
+  // retries. Shorter per-attempt deadlines keep lock-wait +
+  // retries inside REFRESH_TIMEOUT_MS. If every attempt fails
+  // transiently the stored session is KEPT (callers surface a
+  // retryable error, never a forced logout).
+  const sessionChangedError = () =>
+    new ApiError(401, {
+      error: "session_changed",
+      message: "Sesi berubah. Muat ulang untuk melanjutkan.",
+    });
+  let data: ApiAuth | null = null;
+  let lastErr: unknown = null;
+  for (let attempt = 0; attempt < 3 && data === null; attempt++) {
+    if (attempt > 0) {
+      await sleep(attempt === 1 ? 600 : 1500);
+      // Another tab rotated (or logout/account switch) while we
+      // backed off: its newer session must never be acted on.
+      if (getRefreshToken() !== refreshToken) throw sessionChangedError();
+    }
+    try {
+      data = await fetchJson<ApiAuth>(
+        "/api/v1/auth/refresh",
+        {
+          method: "POST",
+          body: JSON.stringify({ refresh_token: refreshToken }),
+        },
+        3000,
+      );
+    } catch (err) {
+      lastErr = err;
+      if (getRefreshToken() !== refreshToken) throw sessionChangedError();
+      if (!isTransientApiError(err)) throw err;
+    }
+  }
+  if (data === null) throw lastErr;
   const auth = toAuth(data); // rotated tokens replace the old pair
   // Account switch / logout / another tab rotation while this refresh
   // was in flight: the stored session is no longer the one we
@@ -777,16 +841,14 @@ export async function authFetch<T>(path: string, init: RequestInit = {}): Promis
         auth = await refreshTokens();
       } catch (refreshErr) {
         if (isSessionGone(refreshErr)) clearTokens();
-        // A timed-out refresh is not a dead session: surface the
-        // retryable timeout, not the original 401 — otherwise
-        // pages misread it as "logged out" and show a login
-        // prompt for a session that is probably still valid.
-        if (
-          refreshErr instanceof ApiError &&
-          refreshErr.code === "timeout"
-        ) {
-          throw refreshErr;
-        }
+        // A transient refresh failure (timeout, network, gateway
+        // 5xx) is not a dead session: surface THAT retryable
+        // error, not the original 401 — otherwise pages misread
+        // it as "logged out" and show a login prompt for a session
+        // that is probably still valid, while the header still
+        // shows the user. Tokens stay stored; only a definitive
+        // refresh 401 (isSessionGone above) clears them.
+        if (isTransientApiError(refreshErr)) throw refreshErr;
         throw err;
       }
       if (sessionChanged()) throw err;

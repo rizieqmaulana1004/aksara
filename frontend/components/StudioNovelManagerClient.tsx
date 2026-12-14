@@ -121,6 +121,15 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
     if (user) void load();
   }, [user, load]);
 
+  // Browser tab follows the UI language (static metadata is ID-only).
+  useEffect(() => {
+    document.title = novel
+      ? `${novel.title} — ${lang === "id" ? "Kelola Novel" : "Manage Novel"} — Novelovia`
+      : lang === "id"
+        ? "Kelola Novel — Novelovia"
+        : "Manage Novel — Novelovia";
+  }, [lang, novel]);
+
   const header = (
     <StudioHeader
       title={novel?.title ?? t.studioMetadataTitle}
@@ -263,11 +272,26 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
       {header}
       {novel && (
         <p className="mt-2 text-[13px] font-semibold text-ink/55 dark:text-white/55">
-          {novelStatusLabel(t, novel.status)} ·{" "}
-          {formatCount(novel.readsCount, lang)} {t.readersLabel} ·{" "}
-          <HeartIcon filled className="inline h-4 w-4 align-[-2px] text-ice-deep dark:text-ice-bright" />{" "}
-          {formatLikeRating(novel) ?? "—"} ·{" "}
-          {formatCount(novel.earningsCoins, lang)} {t.coins} {t.studioEarnings.toLowerCase()}
+          {novelStatusLabel(t, novel.status)}
+          {novel.readsCount > 0 &&
+            ` · ${formatCount(novel.readsCount, lang)} ${t.readersLabel}`}
+          {formatLikeRating(novel) && (
+            <>
+              {" · "}
+              <HeartIcon filled className="inline h-4 w-4 align-[-2px] text-ice-deep dark:text-ice-bright" />{" "}
+              {formatLikeRating(novel)}
+            </>
+          )}
+          {novel.earningsCoins > 0 &&
+            ` · ${formatCount(novel.earningsCoins, lang)} ${t.coins} ${t.studioEarnings.toLowerCase()}`}
+          {novel.readsCount === 0 &&
+            novel.earningsCoins === 0 &&
+            !formatLikeRating(novel) &&
+            ` · ${
+              lang === "id"
+                ? "belum ada pembaca — angka akan muncul setelah bab pertama terbit"
+                : "no readers yet — stats appear after the first chapter is published"
+            }`}
         </p>
       )}
       {notice && <SuccessBox message={notice} />}

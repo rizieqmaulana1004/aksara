@@ -1,49 +1,41 @@
 // Cover-art classification for rendering.
 //
-// Older dev-seed rows still carry a generated SVG data URI with a
-// saturated gradient + giant initial as cover_url. Those rows live in
-// the user's database, so re-seeding is the only way to rewrite them —
-// the UI must not depend on that. Any SVG data URI whose markup uses a
-// gradient fill is treated as "no cover" and the typographic
-// NovelCover placeholder renders instead (title + author + genre on a
-// flat ice/graphite ground). Real uploaded art (http(s), /uploads/…)
-// and the current flat typographic seed SVGs pass through untouched.
+// Generated placeholder covers were stored in cover_url as SVG data
+// URIs by older dev seeds, in several variants over time: saturated
+// pink/purple gradients with bokeh "bubble" circles and a giant
+// initial, solid saturated grounds with circles, CSS-gradient styles,
+// and the later flat typographic seed SVG. Detecting only the
+// <linearGradient>/<radialGradient> tag missed the bubble/solid
+// variants, so pink/purple placeholder art still showed in the
+// catalog. Those rows live in the user's database, so re-seeding is
+// the only way to rewrite them — the UI must not depend on that.
+//
+// Rule: ANY SVG data URI is a generated placeholder, never real
+// cover art. Real covers are uploaded raster files (/uploads/…),
+// external http(s) art, or embedded raster data URIs (the seed
+// novels' JPEG art in lib/covers.ts). SVG placeholders render as the
+// flat typographic NovelCover instead (title + author + genre on an
+// ice/graphite ground) on every surface that goes through
+// usableCoverUrl / NovelCover.
 
-const SVG_DATA_URI = /^data:image\/svg\+xml(?:;[^,]*)?,/i;
-
-/** Decode an SVG data URI payload enough to inspect its markup. */
-function decodeSvgPayload(url: string): string {
-  const comma = url.indexOf(",");
-  if (comma === -1) return "";
-  const meta = url.slice(0, comma);
-  const payload = url.slice(comma + 1);
-  try {
-    if (/;base64/i.test(meta)) {
-      // atob exists in browsers and Node >= 16; payload is ASCII SVG.
-      return atob(payload.replace(/\s/g, ""));
-    }
-    return decodeURIComponent(payload);
-  } catch {
-    // Malformed escape/base64: fall back to the raw payload so plain
-    // (unescaped) markup is still inspected.
-    return payload;
-  }
-}
+const SVG_DATA_URI = /^data:image\/svg(?:\+xml)?(?:;[^,]*)?,/i;
 
 /**
- * True when `url` is a legacy generated cover: an SVG data URI that
- * paints with a linear/radial gradient. Flat SVG covers (the current
- * seed design) return false.
+ * True when `url` is a generated placeholder cover: an SVG data URI
+ * in any encoding (url-escaped, base64, charset meta, any case,
+ * surrounding whitespace).
  */
 export function isLegacyGradientCover(url: string | null | undefined): boolean {
-  if (!url || !SVG_DATA_URI.test(url.trim())) return false;
-  const markup = decodeSvgPayload(url.trim());
-  return /<(?:linear|radial)Gradient[\s>]/i.test(markup);
+  if (!url) return false;
+  return SVG_DATA_URI.test(url.trim());
 }
+
+/** Alias with the broader meaning (all generated SVG placeholders). */
+export const isGeneratedPlaceholderCover = isLegacyGradientCover;
 
 /**
  * The cover URL that may actually render, or null when the stored
- * value is a legacy gradient placeholder (render typographic instead).
+ * value is a generated SVG placeholder (render typographic instead).
  */
 export function usableCoverUrl(
   url: string | null | undefined,

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/http"
 	"net/netip"
@@ -10,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 type ctxKey int
@@ -57,8 +60,16 @@ func (s *server) requireAuth(next http.Handler) http.Handler {
 			`SELECT id::text, display_name, email::text, role, preferred_language
 			   FROM users WHERE id = $1`, claims.Subject).
 			Scan(&u.ID, &u.DisplayName, &u.Email, &u.Role, &u.PreferredLanguage)
-		if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			// Account deleted: session really is over.
 			writeError(w, http.StatusUnauthorized, "unauthorized")
+			return
+		}
+		if err != nil {
+			// Transient DB failure is not an expired session:
+			// 401 sends the client into refresh/logout, 500 lets
+			// it retry with the same token once the API is back.
+			s.serverError(w, err)
 			return
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userCtxKey, u)))
@@ -323,6 +334,81 @@ func (s *server) rateLimit(name string, limit int, window time.Duration, key key
 				return
 			}
 			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// blocked reports whether key is already at limit in its current
+// window, without consuming a slot. Paired with record for
+// failure-only limiting (login): successes never consume, so a
+// busy legitimate session (or an audit cycling through accounts)
+// cannot lock itself out, while credential stuffing still hits
+// the ceiling on failures alone.
+func (l *rateLimiter) blocked(key string, limit int) (bool, time.Duration) {
+	now := time.Now()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	b := l.buckets[key]
+	if b == nil || now.After(b.reset) || b.count < limit {
+		return false, 0
+	}
+	return true, time.Until(b.reset)
+}
+
+// record consumes one slot in key's window (starting it if needed).
+func (l *rateLimiter) record(key string, window time.Duration) {
+	now := time.Now()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	b := l.buckets[key]
+	if b == nil || now.After(b.reset) {
+		l.buckets[key] = &bucket{count: 1, reset: now.Add(window)}
+		return
+	}
+	b.count++
+}
+
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (r *statusRecorder) WriteHeader(status int) {
+	r.status = status
+	r.ResponseWriter.WriteHeader(status)
+}
+
+func (r *statusRecorder) Write(b []byte) (int, error) {
+	if r.status == 0 {
+		r.status = http.StatusOK
+	}
+	return r.ResponseWriter.Write(b)
+}
+
+// rateLimitFailures is rateLimit for credential endpoints: only
+// 401 responses consume the budget. A client already at the
+// failure ceiling gets 429 even with the right password (that is
+// the stuffing lockout), but successful logins are free, so
+// normal use and multi-account auditing never trip it.
+func (s *server) rateLimitFailures(name string, limit int, window time.Duration, key keyFunc) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if s.cfg.RateLimitDisabled {
+				next.ServeHTTP(w, r)
+				return
+			}
+			k := name + ":" + key(r)
+			if blocked, retry := s.limiter.blocked(k, limit); blocked {
+				secs := int(retry.Seconds()) + 1
+				w.Header().Set("Retry-After", strconv.Itoa(secs))
+				writeError(w, http.StatusTooManyRequests, "rate_limited")
+				return
+			}
+			rec := &statusRecorder{ResponseWriter: w}
+			next.ServeHTTP(rec, r)
+			if rec.status == http.StatusUnauthorized {
+				s.limiter.record(k, window)
+			}
 		})
 	}
 }

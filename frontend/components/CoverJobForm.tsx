@@ -154,7 +154,7 @@ export function CoverJobForm({
         </div>
         <div className="sm:col-span-2">
           <label className={labelClass} htmlFor="cover-job-style">
-            {t.illStyleNotes}{" "}
+            {`${t.illStyleNotes} `}
             <span className="font-semibold text-ink/50 dark:text-white/50">
               ({t.mpOptional})
             </span>

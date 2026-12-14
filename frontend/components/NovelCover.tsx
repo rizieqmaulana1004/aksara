@@ -6,9 +6,10 @@
 // shelf of user novels reads as varied books instead of identical
 // template tiles. No giant initial, no rings/circles, no gradients.
 // Title/author overlay typography sits on real art only, over a flat
-// graphite band at the bottom. Legacy gradient SVG covers still stored
-// in older databases are detected (lib/coverArt) and rendered as the
-// typographic placeholder instead of the old giant-letter art.
+// graphite band at the bottom. Generated SVG placeholder covers
+// still stored in older databases (gradient, pink/purple bubble, or
+// flat seed variants) are detected (lib/coverArt) and rendered as
+// this typographic placeholder instead of the old art.
 
 import { usableCoverUrl } from "@/lib/coverArt";
 

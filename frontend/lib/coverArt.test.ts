@@ -35,10 +35,39 @@ test("radial gradient + charset meta is rejected", () => {
   assert.equal(isLegacyGradientCover(url), true);
 });
 
-test("current flat typographic seed SVG passes through", () => {
+test("flat typographic seed SVG is also a placeholder (component renders it)", () => {
   const url = "data:image/svg+xml," + encodeURIComponent(flatSvg);
-  assert.equal(isLegacyGradientCover(url), false);
-  assert.equal(usableCoverUrl(url), url);
+  assert.equal(isLegacyGradientCover(url), true);
+  assert.equal(usableCoverUrl(url), null);
+});
+
+test("pink/purple bubble variant without gradient tag is rejected", () => {
+  // Older seed variant Melfisa still saw in the catalog: solid
+  // saturated ground + translucent circles, no gradient element.
+  const bubbleSvg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800">` +
+    `<rect width="600" height="800" fill="#db2777"/>` +
+    `<circle cx="120" cy="180" r="90" fill="#f472b6" opacity="0.55"/>` +
+    `<circle cx="470" cy="620" r="130" fill="#7c3aed" opacity="0.5"/>` +
+    `<text x="300" y="460" font-size="340" text-anchor="middle" fill="#fff">S</text></svg>`;
+  for (const url of [
+    "data:image/svg+xml," + encodeURIComponent(bubbleSvg),
+    "data:image/svg+xml;base64," + Buffer.from(bubbleSvg).toString("base64"),
+    "  DATA:IMAGE/SVG+XML;charset=utf-8," + encodeURIComponent(bubbleSvg),
+    "data:image/svg," + encodeURIComponent(bubbleSvg),
+  ]) {
+    assert.equal(isLegacyGradientCover(url), true, url.slice(0, 40));
+    assert.equal(usableCoverUrl(url), null);
+  }
+});
+
+test("CSS-gradient style variant is rejected", () => {
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg"><style>.g{fill:linear-gradient(#db2777,#7c3aed)}</style>` +
+    `<rect class="g" width="600" height="800"/></svg>`;
+  const url = "data:image/svg+xml," + encodeURIComponent(svg);
+  assert.equal(isLegacyGradientCover(url), true);
+  assert.equal(usableCoverUrl(url), null);
 });
 
 test("real art URLs pass through untouched", () => {

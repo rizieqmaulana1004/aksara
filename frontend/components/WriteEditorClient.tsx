@@ -53,6 +53,7 @@ import {
   EDITOR_LOAD_SLOW_MS,
   EDITOR_LOAD_TIMEOUT_MS,
 } from "@/lib/loadTimeout";
+import { saveRetryDelayMs, shouldRetrySave, sleep } from "@/lib/apiRetry";
 import { LoginPrompt } from "@/components/MarketplaceUi";
 import { studioErrorMessage } from "@/components/StudioUi";
 import { PublishDialog } from "@/components/PublishDialog";
@@ -810,7 +811,7 @@ function PinnedGraph({
           <ul className="space-y-1">
             {edges.map((edge) => (
               <li key={edge.id}>
-                {titleOf(edge.from)}{" "}
+                {`${titleOf(edge.from)} `}
                 <em className="text-ice-deep dark:text-ice-bright">
                   {graphEdgeLabel(t, edge.label)}
                 </em>{" "}
@@ -1395,6 +1396,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     manual?: boolean;
     force?: boolean;
     recovered?: boolean;
+    /** Internal: transient-failure retry count for this save. */
+    saveAttempt?: number;
   };
   const saveNowRef = useRef<(opts?: SaveOpts) => Promise<boolean>>(
     async () => false,
@@ -1517,15 +1520,56 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       settleLoad(key, "error");
       return;
     }
-    const [novelsRes, chaptersRes, bibleRes, chapterRes, documentsRes, documentRes] =
-      await Promise.allSettled([
-        fetchMyNovels(),
-        fetchStudioChapters(slug),
-        fetchBible(slug),
+    // Essential vs secondary: only the chapter list + the chapter
+    // (or document) itself gate "ready"/typable. Novels/bible/
+    // documents feed drawers and panels — awaiting all six via
+    // allSettled made the editor wait for the SLOWEST panel fetch
+    // (and its retries) before a single keystroke was possible.
+    // Secondary results apply whenever they land, generation-guarded.
+    const settled = <T,>(p: Promise<T>) =>
+      p.then(
+        (value) => ({ status: "fulfilled" as const, value }),
+        (reason: unknown) => ({ status: "rejected" as const, reason }),
+      );
+    const novelsResP = settled(fetchMyNovels());
+    const bibleResP = settled(fetchBible(slug));
+    const documentsResP = settled(fetchDocuments(slug));
+    const [chaptersRes, chapterRes, documentRes] = await Promise.all([
+      settled(fetchStudioChapters(slug)),
+      settled(
         num !== null ? fetchStudioChapter(slug, num) : Promise.resolve(null),
-        fetchDocuments(slug),
+      ),
+      settled(
         docId !== null ? fetchDocument(slug, docId) : Promise.resolve(null),
-      ]);
+      ),
+    ]);
+    void Promise.all([novelsResP, bibleResP, documentsResP]).then(
+      ([novelsRes, bibleRes, documentsRes]) => {
+        if (
+          generation !== loadGenerationRef.current ||
+          userIdRef.current !== forUserId ||
+          pageIdentityRef.current !== identity
+        ) {
+          return;
+        }
+        if (novelsRes.status === "fulfilled") {
+          setMyNovels(novelsRes.value);
+          const novel = novelsRes.value.find((n) => n.slug === slug);
+          setNovelTitle(novel ? novel.title : prettifySlug(slug));
+        }
+        if (bibleRes.status === "fulfilled") {
+          setBibleEntries(bibleRes.value);
+          setBibleError(false);
+        } else {
+          setBibleEntries([]);
+          setBibleError(true);
+        }
+        setDocuments(
+          documentsRes.status === "fulfilled" ? documentsRes.value : [],
+        );
+        setDocumentsError(documentsRes.status !== "fulfilled");
+      },
+    );
     // Stale load (account switch / navigation / unmount): drop it
     // entirely — applying it would show/save the previous text.
     // Dropping is only safe because whoever invalidated this
@@ -1561,11 +1605,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       settleLoad(key, "error");
       return;
     }
-    if (novelsRes.status === "fulfilled") {
-      setMyNovels(novelsRes.value);
-      const novel = novelsRes.value.find((n) => n.slug === slug);
-      setNovelTitle(novel ? novel.title : prettifySlug(slug));
-    }
     // Studio landing reopens the last edited novel/chapter.
     // Per-account key: another user on this device must not be
     // routed into this account's novel. (Dashboard reader of the
@@ -1581,18 +1620,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     } catch {
       // Private mode etc.: landing falls back to most recent novel.
     }
-    if (bibleRes.status === "fulfilled") {
-      setBibleEntries(bibleRes.value);
-      setBibleError(false);
-    } else {
-      setBibleEntries([]);
-      setBibleError(true);
-    }
-    setDocuments(
-      documentsRes.status === "fulfilled" ? documentsRes.value : [],
-    );
-    setDocumentsError(documentsRes.status !== "fulfilled");
-
     let body = "";
     let loadedLabel = DEFAULT_CHAPTER_LABEL;
     let loadedTitle = "";
@@ -2126,6 +2153,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       manual?: boolean;
       force?: boolean;
       recovered?: boolean;
+      saveAttempt?: number;
     }): Promise<boolean> => {
       if (loadState !== "ready") return false;
       if (!mountedRef.current) return false;
@@ -2190,7 +2218,21 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             }, 1500);
           }
           return true;
-        } catch {
+        } catch (err) {
+          // API briefly down while typing: retry the PATCH with
+          // backoff before declaring an error — the text then
+          // saves itself when the API returns, no manual retry.
+          const attempt = opts?.saveAttempt ?? 0;
+          if (stillCurrent() && shouldRetrySave(err, attempt, "patch")) {
+            await sleep(saveRetryDelayMs(attempt));
+            if (stillCurrent()) {
+              return doSaveRef.current({
+                ...opts,
+                saveAttempt: attempt + 1,
+              });
+            }
+            return false;
+          }
           if (stillCurrent()) {
             setSaveStatus("error");
             setSaveError(t.wrSaveError);
@@ -2431,6 +2473,31 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               "This chapter changed elsewhere. Pick which version to keep in the banner above the editor.",
             ),
           );
+          return false;
+        }
+        // Transient failure on an EXISTING chapter's PATCH (API
+        // died briefly mid-typing): back off and retry before
+        // showing an error, so the text saves itself when the API
+        // returns. Create-POST failures never replay (duplicate
+        // risk); conflict/validation answers are definitive.
+        const attempt = opts?.saveAttempt ?? 0;
+        if (
+          stillCurrent() &&
+          shouldRetrySave(
+            err,
+            attempt,
+            // chapterNumberRef covers create-succeeded-then-PATCH-
+            // failed: the retry then PATCHes the created row.
+            currentNumber !== null || chapterNumberRef.current !== null
+              ? "patch"
+              : "create",
+          )
+        ) {
+          writeBackup(saveUserId);
+          await sleep(saveRetryDelayMs(attempt));
+          if (stillCurrent()) {
+            return doSaveRef.current({ ...opts, saveAttempt: attempt + 1 });
+          }
           return false;
         }
         // Failed save: backup is kept (and refreshed), never deleted.

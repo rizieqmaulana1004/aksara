@@ -3,7 +3,7 @@
 // My contracts dashboard + earnings summary (total earned/spent and the
 // most recent marketplace coin entries).
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatCount, relativeTime, useI18n } from "@/lib/i18n";
@@ -120,32 +120,42 @@ export function ContractsClient() {
   const load = useCallback(async () => {
     setError(null);
     setNeedsLogin(false);
-    const [contractsResult, earningsResult] = await Promise.allSettled([
-      fetchMyContracts(),
-      fetchEarningsBreakdown(),
-    ]);
-    if (contractsResult.status === "fulfilled") {
-      setContracts(contractsResult.value);
-    } else if (
-      contractsResult.reason instanceof ApiError &&
-      contractsResult.reason.status === 401
-    ) {
-      setNeedsLogin(true);
-      setContracts([]);
-    } else {
-      setError(marketplaceErrorMessage(t, contractsResult.reason));
-      setContracts([]);
+    // Each panel renders as soon as ITS fetch lands: awaiting both
+    // (allSettled) made the slower earnings summary hold the whole
+    // contract list hostage behind the skeleton.
+    void fetchEarningsBreakdown()
+      .then(setEarnings)
+      .catch(() => setEarnings(null));
+    try {
+      setContracts(await fetchMyContracts());
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        setNeedsLogin(true);
+        setContracts([]);
+      } else {
+        setError(marketplaceErrorMessage(t, err));
+        setContracts([]);
+      }
     }
-    // Earnings is a summary panel — its failure must not hide contracts.
-    setEarnings(earningsResult.status === "fulfilled" ? earningsResult.value : null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reloadKey]);
 
+  // Keyed by user id, not the user object: a /me roles refresh
+  // replaces the object for the SAME account and must not reset
+  // the list to a skeleton + refetch everything.
+  const userId = user?.id ?? null;
+  const loadedForRef = useRef<string | null>(null);
   useEffect(() => {
-    if (authLoading || !user) return;
-    setContracts(null);
+    if (authLoading || !userId) return;
+    // Skeleton only for a different account's first load; an
+    // explicit retry keeps the current list on screen.
+    if (loadedForRef.current !== userId) {
+      loadedForRef.current = userId;
+      setContracts(null);
+      setEarnings(null);
+    }
     void load();
-  }, [authLoading, user, load]);
+  }, [authLoading, userId, load]);
 
   if (authLoading) {
     return <ContractsSkeleton label={t.mpLoading} />;
@@ -166,7 +176,17 @@ export function ContractsClient() {
         </PendingLink>
       </div>
 
-      {earnings && (
+      {earnings &&
+        // Empty state stays human: no row of zeros above it when
+        // there are no contracts and nothing has moved yet. Balance
+        // still shows in the header/profile.
+        !(
+          contracts !== null &&
+          contracts.length === 0 &&
+          earnings.totalEarned === 0 &&
+          earnings.totalSpent === 0 &&
+          earnings.entries.length === 0
+        ) && (
         <section aria-label={t.ctEarnings} className="mt-8 border-y-2 border-ice-deep/70 py-6 text-ink dark:border-ice-bright/60 dark:text-white">
           <h2 className="font-reader text-[24px] font-semibold">{t.ctEarnings}</h2>
           <div className="mt-4 grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:gap-16">
@@ -247,7 +267,7 @@ export function ContractsClient() {
               : "A contract forms when a bid is accepted in the Marketplace. Coins are held (escrow) until the chapter or work is accepted, so both sides are protected."}
           </p>
           <PendingLink href="/marketplace" className="aks-btn-primary mt-5">
-            {t.navMarketplace} →
+            {`${t.navMarketplace} →`}
           </PendingLink>
           </div>
           <div className="border-t-2 border-ice-deep/60 pt-4 dark:border-ice-bright/50 lg:border-l lg:border-t-0 lg:pl-10 lg:pt-0 dark:lg:border-white/15">

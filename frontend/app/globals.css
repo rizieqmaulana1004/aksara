@@ -322,14 +322,12 @@
   }
   .nv-editor .nv-box-system {
     @apply rounded-2xl border-2 border-ice bg-ice-soft/60 text-center dark:bg-ice/10;
-    box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.12);
   }
   .nv-editor .nv-box-note {
     @apply rounded-2xl border-dashed border-ice-deep/30 bg-ice-soft/40 dark:border-ice/40 dark:bg-ice/5;
   }
   .nv-editor .nv-box-status {
     @apply rounded-2xl border-2 border-ice bg-ice-soft/60 dark:bg-ice/10;
-    box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.12);
   }
   .nv-editor .nv-status-head {
     @apply flex flex-wrap items-baseline gap-x-3 gap-y-1;

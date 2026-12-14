@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import {
   FilterBar,
@@ -81,7 +82,7 @@ function SectionHeading({
           href={viewAllHref}
           className="inline-flex min-h-[44px] shrink-0 items-center text-sm font-bold text-ice-deep transition hover:underline dark:text-ice-bright"
         >
-          {t.viewAll} →
+          {`${t.viewAll} →`}
         </Link>
       )}
     </div>
@@ -201,7 +202,14 @@ function RankingRow({ novel, rank }: { novel: Novel; rank: number }) {
 }
 
 export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides, mockParts }: HomeClientProps) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  // Browser tab follows the UI language (static metadata is ID-only).
+  useEffect(() => {
+    document.title =
+      lang === "id"
+        ? "Novelovia — Novel Berseri untuk Pembaca Global"
+        : "Novelovia — Serial Novels for Global Readers";
+  }, [lang]);
   const router = useRouter();
   const featured = feed.featured;
   const filtering =
@@ -407,7 +415,7 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
                 {t.marketplaceCtaBody}
               </p>
               <Link href="/marketplace" className="aks-btn-primary mt-6">
-                {t.marketplaceCtaButton} →
+                {`${t.marketplaceCtaButton} →`}
               </Link>
             </div>
             <ul className="divide-y divide-ice-deep/15 border-t border-ice-deep/15 dark:divide-white/10 dark:border-white/10 lg:border-t-0">

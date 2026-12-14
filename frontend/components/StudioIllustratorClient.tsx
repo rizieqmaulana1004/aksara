@@ -9,6 +9,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ApiError } from "@/lib/api";
+import { usableCoverUrl } from "@/lib/coverArt";
 import { useAuth } from "@/lib/auth";
 import { formatCount, useI18n, type Dict } from "@/lib/i18n";
 import {
@@ -152,7 +153,7 @@ function DeliveredCoverPreview({ contract }: { contract: CoverContract }) {
     };
   }, [previewUrl]);
 
-  const src = contract.deliveredCoverUrl ?? blobUrl;
+  const src = usableCoverUrl(contract.deliveredCoverUrl) ?? blobUrl;
   if (!src && !previewUrl) return null;
   return (
     <figure className="w-28 shrink-0 sm:w-36">

@@ -66,7 +66,7 @@ function JobCard({ job }: { job: Job }) {
       )}
       <div className="mt-auto pt-4">
         <p className="text-sm text-ink/70 dark:text-white/70">
-          {t.by} {job.writer.displayName} · {job.bidCount} {t.mpBids} ·{" "}
+          {`${t.by} ${job.writer.displayName} · ${job.bidCount} ${t.mpBids} · `}
           {relativeTime(job.createdAt, lang)}
         </p>
         <PendingLink
@@ -88,6 +88,7 @@ export function MarketplaceClient() {
   const [sourceLanguage, setSourceLanguage] = useState("");
   const [targetLanguage, setTargetLanguage] = useState("");
   const [jobs, setJobs] = useState<Job[] | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [needsLogin, setNeedsLogin] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
@@ -97,6 +98,7 @@ export function MarketplaceClient() {
     const seq = ++loadSeqRef.current;
     setError(null);
     setNeedsLogin(false);
+    setRefreshing(true);
     try {
       const result = await fetchJobs({
         type: type || undefined,
@@ -116,13 +118,18 @@ export function MarketplaceClient() {
         setError(marketplaceErrorMessage(t, err));
         setJobs([]);
       }
+    } finally {
+      if (loadSeqRef.current === seq) setRefreshing(false);
     }
     // t is stable per language; refetching on language switch is harmless.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [type, scheme, sourceLanguage, targetLanguage, reloadKey]);
 
   useEffect(() => {
-    setJobs(null);
+    // Keep the previous results on screen while a filter change
+    // refetches (aria-busy below); resetting to null flashed the
+    // full skeleton grid on every filter tweak and read as "slow".
+    // The skeleton is only for the very first load (jobs === null).
     void load();
   }, [load]);
 
@@ -202,7 +209,7 @@ export function MarketplaceClient() {
                     {path.desc}
                   </span>
                   <span className="mt-1.5 block text-sm font-bold text-ice-deep underline-offset-4 group-hover:underline dark:text-ice-bright">
-                    {path.cta} →
+                    {`${path.cta} →`}
                   </span>
                 </span>
               </Link>
@@ -213,7 +220,7 @@ export function MarketplaceClient() {
 
       {!authLoading && !user && (
         <p role="status" className="mt-4 rounded-lg border border-ice/30 bg-ice-soft dark:bg-ice/15 px-4 py-3 text-sm font-semibold text-ice-deep dark:text-ice-bright">
-          {t.mpLoginPrompt}{" "}
+          {`${t.mpLoginPrompt} `}
           <Link
             href="/login?next=%2Fmarketplace"
             className="font-extrabold text-ice-deep dark:text-ice-bright underline"
@@ -364,7 +371,10 @@ export function MarketplaceClient() {
       )}
 
       {jobs !== null && jobs.length > 0 && (
-        <div className="mt-6 grid gap-x-8 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
+        <div
+          aria-busy={refreshing}
+          className={`mt-6 grid gap-x-8 gap-y-2 transition-opacity sm:grid-cols-2 lg:grid-cols-3 ${refreshing ? "opacity-60" : ""}`}
+        >
           {jobs.map((job) => (
             <JobCard key={job.id} job={job} />
           ))}

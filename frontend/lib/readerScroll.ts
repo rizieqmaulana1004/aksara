@@ -86,6 +86,52 @@ export function segmentsToCollapse<T extends { number: number; collapsed?: boole
   return rendered.slice(0, rendered.length - max).map((s) => s.number);
 }
 
+/** Saved reading position within one chapter (refresh restore). */
+export interface ReaderPosition {
+  number: number;
+  /** 0..100 through the chapter segment (segmentScrollPercent). */
+  percent: number;
+}
+
+/** Parse a stored position; anything malformed/absurd is dropped. */
+export function parseReaderPosition(raw: string | null): ReaderPosition | null {
+  if (!raw) return null;
+  try {
+    const value = JSON.parse(raw) as Partial<ReaderPosition>;
+    if (
+      typeof value.number !== "number" ||
+      !Number.isInteger(value.number) ||
+      value.number < 1 ||
+      typeof value.percent !== "number" ||
+      !Number.isFinite(value.percent)
+    ) {
+      return null;
+    }
+    return {
+      number: value.number,
+      percent: Math.min(100, Math.max(0, value.percent)),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Inverse of segmentScrollPercent: the window scrollY that puts
+ * the reader `percent` through a segment whose absolute top is
+ * `segmentTop` (document coordinates). Clamped to the segment.
+ */
+export function scrollTopForPercent(
+  segmentTop: number,
+  segmentHeight: number,
+  viewportHeight: number,
+  percent: number,
+): number {
+  const scrollable = Math.max(0, segmentHeight - viewportHeight);
+  const clamped = Math.min(100, Math.max(0, percent));
+  return segmentTop + (clamped / 100) * scrollable;
+}
+
 /**
  * Fail-closed paywall predicate, mirroring the backend: a chapter is
  * paywalled when it is flagged locked OR carries a positive price.

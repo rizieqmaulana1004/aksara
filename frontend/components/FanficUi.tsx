@@ -533,7 +533,7 @@ export function FanficOffersInbox() {
                   {o.fanficTitle}
                 </Link>
                 <span className="text-sm font-semibold text-ink/60 dark:text-white/60">
-                  {t.fanficOf}{" "}
+                  {`${t.fanficOf} `}
                   <Link href={`/novel/${o.originalSlug}`} className="font-bold hover:underline">
                     {o.originalTitle}
                   </Link>

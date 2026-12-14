@@ -137,14 +137,14 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
               {novel.title}
             </h1>
             <p className="mt-3 text-ink/80 dark:text-white/80">
-              {t.by}{" "}
+              {`${t.by} `}
               <span className="font-display text-lg font-bold text-ink dark:text-white">
                 {novel.author.displayName}
               </span>
             </p>
             {novel.fanficOf && (
               <p className="mt-2 flex flex-wrap items-center gap-1.5 text-sm font-bold text-ice-deep dark:text-ice-bright">
-                {t.fanficOf}{" "}
+                {`${t.fanficOf} `}
                 <Link href={`/novel/${novel.fanficOf.slug}`} className="underline-offset-2 hover:underline">
                   {novel.fanficOf.title}
                 </Link>
@@ -233,7 +233,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                   href={`/novel/${novel.slug}/chapter/${chapters[0].number}`}
                   className="aks-btn-primary min-h-[48px] whitespace-nowrap"
                 >
-                  {t.readNow} →
+                  {`${t.readNow} →`}
                 </Link>
               )}
               <LibraryToggleButton novel={novel} />
@@ -413,7 +413,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                   </span>
                   {chapter.isLocked ? (
                     <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-extrabold text-ice-deep dark:text-ice-bright">
-                      <LockIcon /> {t.locked} · {chapter.unlockCostCoins}{" "}
+                      <LockIcon /> {t.locked} · {`${chapter.unlockCostCoins} `}
                       {t.coins}
                     </span>
                   ) : (

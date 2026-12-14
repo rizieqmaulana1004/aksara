@@ -376,7 +376,7 @@ func TestAuthFlowAndRefreshReuse(t *testing.T) {
 	}
 	// Backdate the rotation beyond the grace window: now reuse.
 	if _, err := testPool.Exec(context.Background(),
-		`UPDATE refresh_tokens SET revoked_at = now() - interval '1 minute'
+		`UPDATE refresh_tokens SET revoked_at = now() - interval '5 minutes'
 		  WHERE revoked_reason = 'rotated' AND grace_redeemed_at IS NOT NULL
 		    AND user_id = (SELECT id FROM users WHERE email = $1)`,
 		email); err != nil {

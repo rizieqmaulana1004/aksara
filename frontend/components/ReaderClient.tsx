@@ -55,6 +55,8 @@ import {
   isPaywalledChapter,
   mayRenderChapterContent,
   nextChapterNumber,
+  parseReaderPosition,
+  scrollTopForPercent,
   segmentScrollPercent,
   segmentsToCollapse,
   shouldLoadNext,
@@ -357,6 +359,31 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
   chaptersRef.current = chapters;
   const currentRef = useRef(number);
   const progressMarkRef = useRef<{ number: number; mark: number }>({ number, mark: 0 });
+  // Refresh restore: the URL already carries the ACTIVE chapter
+  // (replaceState below), but the browser's own scroll restoration
+  // is useless here — content loads async and earlier chapters are
+  // not in the DOM after a refresh. Persist {chapter, percent}
+  // per novel and re-apply it once the initial chapter renders.
+  const positionKey = `novelovia:reader-pos:${slug}`;
+  const positionSavedAtRef = useRef(0);
+  const positionRestoredForRef = useRef<string | null>(null);
+  const lastPositionRef = useRef<{ number: number; percent: number } | null>(null);
+  const savePosition = useCallback(
+    (chapterNumber: number, percent: number, force = false) => {
+      const now = Date.now();
+      if (!force && now - positionSavedAtRef.current < 500) return;
+      positionSavedAtRef.current = now;
+      try {
+        window.sessionStorage.setItem(
+          positionKey,
+          JSON.stringify({ number: chapterNumber, percent: Math.round(percent) }),
+        );
+      } catch {
+        // Private mode: refresh falls back to chapter top.
+      }
+    },
+    [positionKey],
+  );
 
   const returnPath = `/novel/${slug}/chapter/${currentNumber}`;
 
@@ -366,7 +393,9 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     const seg = segments.find((s) => s.number === currentNumber) ?? segments[0];
     if (!seg) return;
     const label = seg.content.chapter.chapterLabel ?? (lang === "id" ? "Bab" : "Chapter");
-    document.title = `${seg.content.novel.title} — ${label} ${currentNumber} — Novelovia`;
+    // seg.number, not currentNumber: the fallback segment must not
+    // wear another chapter's number in the tab title.
+    document.title = `${seg.content.novel.title} — ${label} ${seg.number} — Novelovia`;
   }, [segments, currentNumber, lang]);
 
   const recomputeParaPlacement = useCallback(() => {
@@ -808,12 +837,58 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     [sessionFor, userId],
   );
 
+  // Restore the saved position once per identity, after the
+  // initial chapter renders. Skipped for comment deep links
+  // (they scroll to the comment instead) and when the stored
+  // chapter is not the one in the URL (shared link wins).
+  useEffect(() => {
+    if (initial.kind !== "ready") return;
+    if (positionRestoredForRef.current === identity) return;
+    const segment = segments.find((s) => s.number === number);
+    if (!segment) return;
+    positionRestoredForRef.current = identity;
+    if (deepLinkComment) return;
+    let stored: ReturnType<typeof parseReaderPosition> = null;
+    try {
+      stored = parseReaderPosition(window.sessionStorage.getItem(positionKey));
+    } catch {
+      stored = null;
+    }
+    if (!stored || stored.number !== number || stored.percent <= 2) return;
+    const percent = stored.percent;
+    const apply = () => {
+      const el = segmentRefs.current.get(number);
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      window.scrollTo({
+        top: scrollTopForPercent(
+          rect.top + window.scrollY,
+          rect.height,
+          window.innerHeight,
+          percent,
+        ),
+        behavior: "auto",
+      });
+    };
+    const raf = requestAnimationFrame(apply);
+    // Font/image settling can shift the segment after first paint;
+    // re-apply once shortly after unless the reader already moved.
+    const startedAt = Date.now();
+    const timer = window.setTimeout(() => {
+      if (positionSavedAtRef.current <= startedAt) apply();
+    }, 350);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
+    };
+  }, [initial.kind, segments, identity, number, deepLinkComment, positionKey]);
+
   // Scroll tracking: current chapter, URL, library progress, heartbeat
   // scroll depth, and completion checks — all per segment.
   useEffect(() => {
     if (initial.kind !== "ready") return;
     let raf = 0;
-    const onScroll = () => {
+    const onScroll = (fromUser = false) => {
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(() => {
         const rendered = segmentsRef.current;
@@ -833,6 +908,11 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
           ? segmentScrollPercent(rect.top, rect.height, window.innerHeight)
           : 0;
         setScrollPercent(Math.round(pct));
+        // Only real user scrolling updates the saved position: the
+        // tracker's initial programmatic pass (percent 0 at chapter
+        // top) must not overwrite the position a refresh restores.
+        lastPositionRef.current = { number: current.number, percent: pct };
+        if (fromUser) savePosition(current.number, pct);
         if (!current.mock && userId) {
           const session = sessionFor(current.number, current.content.chapter.id);
           if (pct > session.maxScroll) session.maxScroll = pct;
@@ -842,7 +922,14 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
           const previous = currentRef.current;
           currentRef.current = current.number;
           setCurrentNumber(current.number);
-          window.history.replaceState(null, "", `/novel/${slug}/chapter/${current.number}`);
+          // URL follows the ACTIVE chapter (refresh/share land on
+          // it), preserving any comment deep-link query/hash.
+          window.history.replaceState(
+            null,
+            "",
+            `/novel/${slug}/chapter/${current.number}${window.location.search}${window.location.hash}`,
+          );
+          savePosition(current.number, pct, true);
           noteProgress(slug, current.number, Math.round(pct));
           progressMarkRef.current = { number: current.number, mark: Math.floor(pct / 25) };
           void tryComplete(previous);
@@ -857,19 +944,29 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
       });
     };
     onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll);
+    const onUserScroll = () => onScroll(true);
+    const onResize = () => onScroll();
+    // Flush the exact position before a refresh/navigation hides
+    // the page (the 500ms throttle could otherwise lose it).
+    const onPageHide = () => {
+      const last = lastPositionRef.current;
+      if (last) savePosition(last.number, last.percent, true);
+    };
+    window.addEventListener("scroll", onUserScroll, { passive: true });
+    window.addEventListener("resize", onResize);
+    window.addEventListener("pagehide", onPageHide);
     const heartbeatTimer = window.setInterval(() => void sendBeat(currentRef.current), HEARTBEAT_INTERVAL_MS);
     const completeTimer = window.setInterval(() => void tryComplete(currentRef.current), 5_000);
     void sendBeat(currentRef.current);
     return () => {
       cancelAnimationFrame(raf);
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
+      window.removeEventListener("scroll", onUserScroll);
+      window.removeEventListener("resize", onResize);
+      window.removeEventListener("pagehide", onPageHide);
       window.clearInterval(heartbeatTimer);
       window.clearInterval(completeTimer);
     };
-  }, [initial.kind, slug, noteProgress, sendBeat, sessionFor, tryComplete, userId]);
+  }, [initial.kind, slug, noteProgress, savePosition, sendBeat, sessionFor, tryComplete, userId]);
 
   // Paragraph comment popover: Esc + glued to its paragraph.
   useEffect(() => {

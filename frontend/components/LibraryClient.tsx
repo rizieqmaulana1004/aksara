@@ -147,7 +147,7 @@ export function LibraryClient() {
             </ol>
             <div className="mt-6 flex flex-wrap gap-3">
               <Link href="/" className="aks-btn-primary">
-                {t.browseTitle} →
+                {`${t.browseTitle} →`}
               </Link>
               <Link href="/#popular" className="aks-btn-secondary min-h-[44px]">
                 {t.popular}

@@ -1,30 +1,29 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ReaderClient } from "@/components/ReaderClient";
-import { fetchNovelDetail } from "@/lib/api";
 
 interface ChapterPageProps {
   params: Promise<{ slug: string; number: string }>;
 }
 
+// No API fetch for metadata: generateMetadata used to await the
+// full novel detail (novel + chapter list) before the reader shell
+// could stream, adding a whole API round-trip (plus retries when
+// the API was slow) in front of every chapter open — for a title
+// the client replaces with the real novel/chapter title as soon as
+// the segment loads, and follows the ACTIVE chapter from there.
+// The reader is login-gated, so share/SEO value of a fetched
+// title here was minimal next to the loading cost.
 export async function generateMetadata({
   params,
 }: ChapterPageProps): Promise<Metadata> {
-  const { slug, number } = await params;
-  try {
-    const detail = await fetchNovelDetail(slug);
-    if (detail) {
-      const chapter = detail.chapters.find((c) => c.number === Number(number));
-      const label = chapter?.chapterLabel ?? "Bab";
-      return {
-        title: `${detail.novel.title} — ${label} ${number} — Novelovia`,
-        description: detail.novel.synopsis.trim().slice(0, 200) || undefined,
-      };
-    }
-  } catch {
-    // Fall through to the generic title.
-  }
-  return { title: "Novelovia" };
+  const { number } = await params;
+  // Validate here, before the shell streams: notFound() in the
+  // page component lands after the loading shell has flushed and
+  // degrades to a soft-404 (200). Metadata resolves first, so
+  // invalid chapter numbers get a real 404 status.
+  if (!/^[1-9]\d*$/.test(number)) notFound();
+  return { title: `Bab ${number} — Novelovia` };
 }
 
 export default async function ChapterPage({ params }: ChapterPageProps) {

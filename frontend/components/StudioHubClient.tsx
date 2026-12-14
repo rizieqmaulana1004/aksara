@@ -205,11 +205,32 @@ export function StudioHubClient() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reloadKey, setBalance]);
 
+  // Keyed by user id, not the user object: a /me roles refresh for
+  // the same account must not refetch the whole dashboard.
+  const userId = user?.id ?? null;
   useEffect(() => {
-    if (user && view !== "redirect") void loadEarnings();
-  }, [user, view, loadEarnings]);
+    if (userId && view !== "redirect") void loadEarnings();
+  }, [userId, view, loadEarnings]);
 
   const loadDashboard = useCallback(async () => {
+    // Stats + inbox are best-effort and independent of the novel
+    // list: fire them NOW, in parallel, instead of after the
+    // novels -> chapters/documents chain (they used to start only
+    // once that whole waterfall finished).
+    fetchAuthorStats()
+      .then(setStats)
+      .catch(() => setStats(null));
+    setCommentsError(false);
+    fetchAuthorComments({ limit: 100 })
+      .then(({ comments: rows, unreadCount }) => {
+        setComments(rows);
+        setUnreadComments(unreadCount);
+        setCommentsLoaded(true);
+      })
+      .catch(() => {
+        setCommentsLoaded(true);
+        setCommentsError(true);
+      });
     try {
       const mine = await fetchMyNovels();
       setNovels(mine);
@@ -245,27 +266,11 @@ export function StudioHubClient() {
       if (err instanceof ApiError && err.status === 401) setNeedsLogin(true);
       setNovels([]);
     }
-    // Stats + inbox badge are best-effort: the dashboard still works
-    // (zeros / no badge) when an endpoint is unavailable.
-    fetchAuthorStats()
-      .then(setStats)
-      .catch(() => setStats(null));
-    setCommentsError(false);
-    fetchAuthorComments({ limit: 100 })
-      .then(({ comments: rows, unreadCount }) => {
-        setComments(rows);
-        setUnreadComments(unreadCount);
-        setCommentsLoaded(true);
-      })
-      .catch(() => {
-        setCommentsLoaded(true);
-        setCommentsError(true);
-      });
   }, [reloadKey]);
 
   useEffect(() => {
-    if (user && view !== "redirect") void loadDashboard();
-  }, [user, view, loadDashboard]);
+    if (userId && view !== "redirect") void loadDashboard();
+  }, [userId, view, loadDashboard]);
 
   // Plain /studio: straight into the editor. Last edited
   // novel/chapter (localStorage, written by the editor) wins; else
@@ -273,10 +278,20 @@ export function StudioHubClient() {
   // chapter (or "new" when it has none); no novels at all goes to
   // the create-novel flow.
   useEffect(() => {
-    if (view !== "redirect" || authLoading || !user) return;
+    if (view !== "redirect" || authLoading || !userId) return;
     let cancelled = false;
     (async () => {
       try {
+        // The last-edited slug is known before any fetch: start its
+        // chapter list IN PARALLEL with the novel list instead of
+        // waterfalling novels -> chapters (two serial RTTs before
+        // the editor even starts loading).
+        const lastEarly = readLastWrite(userId);
+        const earlyChapters = lastEarly.slug
+          ? fetchStudioChapters(lastEarly.slug).catch(
+              () => null as StudioChapterMeta[] | null,
+            )
+          : null;
         const mine = await fetchMyNovels();
         if (cancelled) return;
         if (mine.length === 0) {
@@ -285,7 +300,7 @@ export function StudioHubClient() {
         }
         let slug: string | null = null;
         let chapter: string | null = null;
-        const last = readLastWrite(user.id);
+        const last = lastEarly;
         if (last.slug && mine.some((n) => n.slug === last.slug)) {
           slug = last.slug;
           chapter =
@@ -304,9 +319,13 @@ export function StudioHubClient() {
           );
           return;
         }
-        const chapters = await fetchStudioChapters(novel.slug).catch(
-          () => [] as StudioChapterMeta[],
-        );
+        const chapters =
+          (novel.slug === lastEarly.slug && earlyChapters
+            ? await earlyChapters
+            : null) ??
+          (await fetchStudioChapters(novel.slug).catch(
+            () => [] as StudioChapterMeta[],
+          ));
         if (cancelled) return;
         const wanted =
           chapter && /^\d+$/.test(chapter)
@@ -345,7 +364,7 @@ export function StudioHubClient() {
     return () => {
       cancelled = true;
     };
-  }, [view, authLoading, user, router, reloadKey]);
+  }, [view, authLoading, userId, router, reloadKey]);
 
   const continueTarget = useMemo(() => {
     if (!novels || novels.length === 0) return null;
@@ -1044,7 +1063,7 @@ export function StudioHubClient() {
                     {card.description}
                   </span>
                   <span className="mt-2 block text-sm font-bold text-ice-deep underline-offset-4 group-hover:underline dark:text-ice-bright">
-                    {card.openLabel} →
+                    {`${card.openLabel} →`}
                   </span>
                 </span>
                 <span aria-hidden="true" className="pt-1 font-bold text-ink/30 transition group-hover:translate-x-0.5 group-hover:text-ice-deep dark:text-white/30 dark:group-hover:text-ice-bright">
@@ -1078,7 +1097,7 @@ export function StudioHubClient() {
                     {stat.label}
                   </dt>
                   <dd className="mt-0.5 font-display text-[22px] font-extrabold tabular-nums text-navy dark:text-white">
-                    {formatCount(stat.value, lang)}{" "}
+                    {`${formatCount(stat.value, lang)} `}
                     <span className="text-sm font-bold text-ink/55 dark:text-white/55">
                       {t.coins}
                     </span>
@@ -1115,7 +1134,7 @@ export function StudioHubClient() {
                           {row.label}
                         </dt>
                         <dd className="shrink-0 font-display text-lg font-bold tabular-nums text-ice-deep dark:text-ice-bright">
-                          {formatCount(row.value, lang)}{" "}
+                          {`${formatCount(row.value, lang)} `}
                           <span className="text-sm font-bold text-ink/55 dark:text-white/55">{t.coins}</span>
                         </dd>
                       </div>
