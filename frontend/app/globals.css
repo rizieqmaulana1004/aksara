@@ -29,8 +29,21 @@
 
   body {
     @apply bg-white font-body text-[15px] leading-6 text-ink antialiased dark:bg-graphite dark:text-graphite-text;
+    /* Variable-font body weight: a hair above regular so copy does
+       not read thin, well below semibold chrome (2026-12-15). */
+    font-weight: 450;
     text-rendering: optimizeLegibility;
     overflow-x: clip;
+  }
+  /* Small screens: slightly larger, slightly heavier body copy —
+     15px/400 Plus Jakarta looked washed out on phones. Buttons and
+     nav carry their own semibold and are unaffected. */
+  @media (max-width: 639px) {
+    body {
+      font-size: 15.5px;
+      line-height: 1.62;
+      font-weight: 460;
+    }
   }
 
   h1, h2, h3 {
@@ -165,7 +178,7 @@
      labels and buttons. Slightly larger than the old sans title
      because serif x-height reads smaller at the same size. */
   .aks-section-title {
-    @apply break-words font-reader text-[24px] font-semibold leading-[1.15] tracking-[-0.01em] text-ink dark:text-white sm:text-[28px];
+    @apply break-words font-reader text-[24px] font-bold leading-[1.15] tracking-[-0.01em] text-ink dark:text-white sm:text-[28px];
   }
   /* Every select gets the same chevron, not only .aks-input forms:
      bare selects (novel switcher, admin, filters) previously fell
@@ -196,23 +209,23 @@
 
   /* ---- Editorial system (2026-12-15 overhaul): one type scale,
      quiet surfaces, ruled tables/lists instead of uniform cards.
-     Page title = Newsreader 30/36; section = .aks-section-title;
-     UI headings semibold Jakarta; meta 13px ink/55; numbers
+     Page title = Newsreader 30/36 bold; section =
+     .aks-section-title bold; UI headings bold/650 Jakarta; meta 13px ink/55; numbers
      tabular. Buttons 40/38/34 semibold (above). ---- */
   .aks-page-title {
-    @apply font-reader text-[30px] font-semibold leading-[1.12] tracking-[-0.015em] text-ink dark:text-white sm:text-[36px];
+    @apply font-reader text-[30px] font-bold leading-[1.12] tracking-[-0.015em] text-ink dark:text-white sm:text-[36px];
   }
   .aks-page-sub {
-    @apply mt-2 max-w-2xl text-[15px] leading-6 text-ink/60 dark:text-white/60;
+    @apply mt-2 max-w-2xl text-[15px] leading-6 text-ink/70 dark:text-white/70;
   }
   .aks-h2 {
-    @apply text-lg font-semibold leading-snug text-ink dark:text-white;
+    @apply text-lg font-bold leading-snug text-ink dark:text-white;
   }
   .aks-h3 {
-    @apply text-[15px] font-semibold leading-snug text-ink dark:text-white;
+    @apply text-[15px] [font-weight:650] leading-snug text-ink dark:text-white;
   }
   .aks-meta {
-    @apply text-[13px] leading-5 text-ink/55 dark:text-white/55;
+    @apply text-[13px] leading-5 text-ink/60 dark:text-white/60;
   }
   .aks-badge {
     @apply inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-[0.06em];
@@ -244,7 +257,7 @@
   }
   /* Definition-list stats: label over tabular number, ruled. */
   .aks-stat-num {
-    @apply text-[22px] font-semibold leading-tight tabular-nums tracking-[-0.01em] text-ink dark:text-white;
+    @apply text-[22px] font-bold leading-tight tabular-nums tracking-[-0.01em] text-ink dark:text-white;
   }
   .aks-stat-label {
     @apply text-[11px] font-semibold uppercase tracking-[0.1em] text-ink/50 dark:text-white/50;
@@ -255,10 +268,10 @@
     @apply border-y border-ink/10 py-8 text-left dark:border-white/10;
   }
   .aks-empty-title {
-    @apply font-reader text-lg font-semibold text-ink dark:text-white;
+    @apply font-reader text-lg font-bold text-ink dark:text-white;
   }
   .aks-empty-sub {
-    @apply mt-1 max-w-md text-sm leading-6 text-ink/55 dark:text-white/55;
+    @apply mt-1 max-w-md text-sm leading-6 text-ink/65 dark:text-white/65;
   }
   /* Inline text link in body copy. */
   .aks-link {

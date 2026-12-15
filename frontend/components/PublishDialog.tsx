@@ -49,7 +49,7 @@ export function PublishDialog({
   return (
     <ModalShell label={t.pubDialogTitle} onClose={onCancel} panelClassName="max-w-md">
       <div>
-        <h2 className="font-reader text-[22px] font-semibold leading-tight text-ink dark:text-white">{t.pubDialogTitle}</h2>
+        <h2 className="font-reader text-[22px] font-bold leading-tight text-ink dark:text-white">{t.pubDialogTitle}</h2>
         <p className="mt-1.5 text-sm leading-6 text-ink/65 dark:text-white/65">
           {t.pubDialogBody}
         </p>

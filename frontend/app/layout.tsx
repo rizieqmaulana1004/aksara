@@ -17,16 +17,18 @@ import "./globals.css";
 // headings — modern, clean, restrained — and Newsreader, a contemporary
 // serif, for the reading column. next/font self-hosts them at build time;
 // CSS stacks in tailwind.config remain as graceful fallbacks.
+// Both families load as variable fonts (no fixed weight list) so the
+// type scale can use in-between weights: body copy sits at 450–460
+// instead of a thin 400 on small screens, while titles take a true
+// 700 and buttons/nav stay at a calm 600 (Maulana, 2026-12-15).
 const body = Plus_Jakarta_Sans({
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800"],
   variable: "--font-body",
   display: "swap",
 });
 
 const reader = Newsreader({
   subsets: ["latin"],
-  weight: ["400", "500", "600"],
   style: ["normal", "italic"],
   variable: "--font-reader",
   display: "swap",

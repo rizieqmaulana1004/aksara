@@ -175,7 +175,7 @@ export function TalentSearch() {
                     ? ` · ${t.pubProfileAccepting}`
                     : ` · ${t.pubProfileNotAccepting}`}
                 </p>
-                <h3 className="mt-1 font-reader text-[20px] font-semibold leading-snug text-ink dark:text-white">
+                <h3 className="mt-1 font-reader text-[20px] font-bold leading-snug text-ink dark:text-white">
                   <Link
                     href={`/users/${encodeURIComponent(card.userId)}`}
                     className="transition after:absolute after:inset-0 hover:text-ice-deep dark:hover:text-ice-bright"

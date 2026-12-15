@@ -182,7 +182,7 @@ export function NovelCover({
                   className={`mb-1 block h-px w-3.5 ${variant.rule}`}
                 />
                 <span
-                  className={`line-clamp-3 break-words font-reader text-[10px] font-semibold leading-tight [overflow-wrap:anywhere] ${variant.title}`}
+                  className={`line-clamp-3 break-words font-reader text-[10px] font-bold leading-tight [overflow-wrap:anywhere] ${variant.title}`}
                 >
                   {title}
                 </span>{" "}
@@ -226,7 +226,7 @@ export function NovelCover({
                       title line and the author row below sit at the
                       same height on every card in the row. */}
                   <span
-                    className={`line-clamp-3 min-h-[4.375rem] break-words font-reader text-[17px] font-semibold leading-snug [overflow-wrap:anywhere] sm:min-h-[4.875rem] sm:text-[19px] ${variant.title}`}
+                    className={`line-clamp-3 min-h-[4.375rem] break-words font-reader text-[17px] font-bold leading-snug [overflow-wrap:anywhere] sm:min-h-[4.875rem] sm:text-[19px] ${variant.title}`}
                   >
                     {title}
                   </span>{" "}
@@ -255,7 +255,7 @@ export function NovelCover({
                     className={`mb-2.5 block h-px w-8 ${variant.rule}`}
                   />
                   <span
-                    className={`line-clamp-4 break-words font-reader text-[15px] font-semibold leading-snug [hyphens:none] sm:text-[19px] ${variant.title}`}
+                    className={`line-clamp-4 break-words font-reader text-[15px] font-bold leading-snug [hyphens:none] sm:text-[19px] ${variant.title}`}
                   >
                     {title}
                   </span>{" "}
@@ -283,7 +283,7 @@ export function NovelCover({
           so no dark band is stacked on top of it. */}
       {artUrl && !bare && (
         <span className="absolute inset-x-0 bottom-0 block bg-graphite/70 py-3 pl-[12%] pr-3 text-left">
-          <span className="line-clamp-2 break-words font-reader text-[16px] font-semibold leading-snug text-white [overflow-wrap:anywhere]">
+          <span className="line-clamp-2 break-words font-reader text-[16px] font-bold leading-snug text-white [overflow-wrap:anywhere]">
             {title}
           </span>{" "}
           {author && (

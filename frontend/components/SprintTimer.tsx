@@ -140,7 +140,7 @@ export function SprintTimer({
           </button>
         ))}
       </div>
-      <p className="mt-5 text-[40px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-ink dark:text-white" aria-live="polite">
+      <p className="mt-5 text-[40px] font-bold leading-none tracking-[-0.02em] tabular-nums text-ink dark:text-white" aria-live="polite">
         {formatClock(remaining)}
       </p>
       {(phase === "running" || phase === "paused") && (

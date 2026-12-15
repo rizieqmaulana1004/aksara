@@ -54,7 +54,7 @@ export function Header() {
       <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 sm:gap-x-6 sm:px-6 sm:py-3 lg:px-8">
         <Link
           href="/"
-          className="inline-flex min-h-[40px] items-center font-display text-2xl font-semibold leading-none tracking-tight sm:text-[28px]"
+          className="inline-flex min-h-[40px] items-center font-display font-bold text-2xl leading-none tracking-tight sm:text-[28px]"
           aria-label="Novelovia"
         >
           Novelovia<span className="text-ice-deep dark:text-ice-bright">.</span>
@@ -175,7 +175,7 @@ export function Footer() {
       />
       <div className="relative mx-auto grid max-w-7xl gap-8 px-4 py-12 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr] lg:px-8">
         <div>
-          <p className="font-display text-3xl font-semibold tracking-tight">
+          <p className="font-display text-3xl font-bold tracking-tight">
             Novelovia<span className="text-ice-deep dark:text-ice-bright">.</span>
           </p>
           <p className="mt-2 max-w-md text-sm leading-relaxed text-ink/70 dark:text-white/70">{t.footerTagline}</p>

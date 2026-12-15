@@ -976,7 +976,7 @@ export function EditorStudioClient({
                           </span>
                         )}
                       </span>
-                      <span className="mt-2 block font-reader text-[20px] font-semibold leading-snug text-ink dark:text-white">
+                      <span className="mt-2 block font-reader text-[20px] font-bold leading-snug text-ink dark:text-white">
                         {b.novel.title}
                       </span>
                       {b.sourceNovel && (

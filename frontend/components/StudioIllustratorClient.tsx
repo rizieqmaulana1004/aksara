@@ -540,7 +540,7 @@ export function StudioIllustratorClient() {
     return (
       <>
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <h3 className="min-w-0 font-reader text-[20px] font-semibold leading-snug text-ink dark:text-white">
+          <h3 className="min-w-0 font-reader text-[20px] font-bold leading-snug text-ink dark:text-white">
             <Link
               href={`/novel/${encodeURIComponent(job.novel.slug)}`}
               className="transition hover:text-ice-deep dark:hover:text-ice-bright"
@@ -613,7 +613,7 @@ export function StudioIllustratorClient() {
           <DeliveredCoverPreview contract={contract} />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <h3 className="min-w-0 font-reader text-[20px] font-semibold leading-snug text-ink dark:text-white">
+              <h3 className="min-w-0 font-reader text-[20px] font-bold leading-snug text-ink dark:text-white">
                 <Link
                   href={`/novel/${encodeURIComponent(contract.novel.slug)}`}
                   className="transition hover:text-ice-deep dark:hover:text-ice-bright"

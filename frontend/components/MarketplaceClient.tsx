@@ -69,7 +69,7 @@ function JobRow({ job }: { job: Job }) {
           </span>
         </p>
         <Link href={`/marketplace/jobs/${job.id}`}>
-          <h2 className="mt-1.5 break-words font-reader text-[20px] font-semibold leading-snug text-ink transition hover:text-ice-deep dark:text-white dark:hover:text-ice-bright">
+          <h2 className="mt-1.5 break-words font-reader text-[20px] font-bold leading-snug text-ink transition hover:text-ice-deep dark:text-white dark:hover:text-ice-bright">
             {job.novel.title}
           </h2>
         </Link>

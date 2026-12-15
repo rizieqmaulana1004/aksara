@@ -575,7 +575,7 @@ function HeroAdmin() {
                         </span>
                       )}
                     </div>
-                    <h3 className="mt-2 font-reader text-lg font-semibold leading-snug text-ink dark:text-white">
+                    <h3 className="mt-2 font-reader text-lg font-bold leading-snug text-ink dark:text-white">
                       {slide.titleId || slide.titleEn}
                     </h3>
                     {slide.titleEn && slide.titleEn !== slide.titleId && (

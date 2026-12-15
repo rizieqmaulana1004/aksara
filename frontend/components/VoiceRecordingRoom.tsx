@@ -450,7 +450,7 @@ export function VoiceRecordingRoom({
 
       {/* Main column: script, recorder, takes */}
       <div className="min-w-0">
-        <h3 className="font-display text-xl font-semibold text-navy dark:text-white">
+        <h3 className="font-display text-xl font-bold text-navy dark:text-white">
           {`${project.novel.title} · ${t.chapter} ${chapter}`}
         </h3>
         {delivery?.status === "revision" && delivery.revisionReason && (

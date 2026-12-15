@@ -110,7 +110,7 @@ function ContractMeta({ contract }: { contract: Contract }) {
           tone={contractStatusTone(contract.status)}
         />
       </div>
-      <h3 className="mt-2 font-reader text-[20px] font-semibold leading-snug text-ink dark:text-white">
+      <h3 className="mt-2 font-reader text-[20px] font-bold leading-snug text-ink dark:text-white">
         {contract.novel.title}
       </h3>
       <p className="aks-meta mt-1">

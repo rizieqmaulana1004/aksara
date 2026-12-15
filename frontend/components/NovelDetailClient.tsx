@@ -156,7 +156,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                 {`${novel.language === "id" && novel.country === "ID" ? countryName(novel.country, lang) : `${novel.language === "en" ? t.languageEn : t.languageId} · ${countryName(novel.country, lang)}`} · ${novelStatusLabel(t, novel.status)}`}
               </span>
             </p>
-            <h1 className="mt-3 break-words font-reader text-[32px] font-semibold leading-[1.12] tracking-[-0.015em] text-balance sm:text-[44px]">
+            <h1 className="mt-3 break-words font-reader text-[32px] font-bold leading-[1.12] tracking-[-0.015em] text-balance sm:text-[44px]">
               {novel.title}
             </h1>
             <p className="mt-3 text-[15px] text-ink/70 dark:text-white/70">

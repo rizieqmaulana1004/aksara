@@ -30,7 +30,7 @@ const hintClass = "aks-meta mt-1.5";
 const sectionClass =
   "border-t border-ink/10 pt-6 first:border-t-0 first:pt-0 dark:border-white/10";
 const sectionTitleClass =
-  "flex flex-wrap items-center gap-2 font-reader text-[20px] font-semibold leading-tight text-ink dark:text-white";
+  "flex flex-wrap items-center gap-2 font-reader text-[20px] font-bold leading-tight text-ink dark:text-white";
 const addButtonClass = "aks-btn-secondary aks-btn-sm";
 const removeButtonClass =
   "aks-icon-btn shrink-0 text-danger hover:bg-danger-soft hover:text-danger dark:text-danger-bright dark:hover:bg-danger/10 dark:hover:text-danger-bright";

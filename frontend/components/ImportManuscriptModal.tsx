@@ -203,7 +203,7 @@ export function ImportManuscriptModal({
         <div className="flex items-start gap-4">
           <MascotStill variant="bookshelf" className="hidden h-14 w-14 shrink-0 sm:block" />
           <div className="min-w-0 flex-1">
-            <h2 className="font-reader text-[22px] font-semibold leading-tight text-ink dark:text-white">
+            <h2 className="font-reader text-[22px] font-bold leading-tight text-ink dark:text-white">
               {s2("importTitle", "Impor Naskah", "Import Manuscript")}
             </h2>
             <p className="mt-1.5 text-sm leading-6 text-ink/65 dark:text-white/65">

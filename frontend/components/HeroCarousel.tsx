@@ -86,7 +86,7 @@ function NovelSlide({ novel }: { novel: Novel }) {
             {`${genreLabel(t, novel.genre)} · ${novel.language === "en" ? t.languageEn : t.languageId} · ${novelStatusLabel(t, novel.status)}`}
           </span>
         </p>
-        <h2 className="mt-3 break-words font-reader text-[28px] font-semibold leading-[1.12] tracking-[-0.01em] text-balance text-ink dark:text-white sm:text-[38px] lg:text-[44px]">
+        <h2 className="mt-3 break-words font-reader text-[28px] font-bold leading-[1.12] tracking-[-0.01em] text-balance text-ink dark:text-white sm:text-[38px] lg:text-[44px]">
           {novel.title}
         </h2>
         <p className="mt-2.5 text-[15px] text-ink/70 dark:text-white/70">
@@ -158,7 +158,7 @@ function PromoSlideView({ slide }: { slide: PromoSlide }) {
             <span aria-hidden="true" className="h-px w-8 bg-ink/25 dark:bg-white/30" />
             {slide.kicker[lang]}
           </p>
-          <h2 className="mt-3 font-reader text-[28px] font-semibold leading-[1.12] tracking-[-0.01em] text-balance text-ink dark:text-white sm:text-[38px] lg:text-[44px]">
+          <h2 className="mt-3 font-reader text-[28px] font-bold leading-[1.12] tracking-[-0.01em] text-balance text-ink dark:text-white sm:text-[38px] lg:text-[44px]">
             {slide.title[lang]}
           </h2>
           <p className="mt-3.5 max-w-xl text-[15px] leading-[1.7] text-ink/75 dark:text-white/75 sm:text-base">

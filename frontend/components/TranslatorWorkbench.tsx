@@ -410,7 +410,7 @@ export function TranslatorWorkbench({
               <h3 className="aks-stat-label">
                 {`${t["tstudio.sourceTitle"]} · ${formatCount(source.wordCount, lang)} ${t["tstudio.words"]}`}
               </h3>
-              <p className="mt-2 font-reader text-[20px] font-semibold leading-snug text-ink dark:text-white">{source.title}</p>
+              <p className="mt-2 font-reader text-[20px] font-bold leading-snug text-ink dark:text-white">{source.title}</p>
               <div className="mt-2 max-h-[560px] overflow-y-auto whitespace-pre-wrap border-l-[3px] border-ink/15 bg-ink/[0.02] px-4 py-3 font-reader text-[16px] leading-relaxed text-ink/85 dark:border-white/15 dark:bg-white/[0.03] dark:text-white/85">
                 {source.body}
               </div>

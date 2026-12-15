@@ -1425,7 +1425,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
             {formatChapterTitle(summary.chapterLabel, summary.number, summary.title)}
           </p>
         )}
-        <h2 className="mt-2 font-reader text-[26px] font-semibold leading-tight text-ink dark:text-white sm:text-[30px]">
+        <h2 className="mt-2 font-reader text-[26px] font-bold leading-tight text-ink dark:text-white sm:text-[30px]">
           {t.mascotLockedTitle}
         </h2>
         <p className="mx-auto mt-2 max-w-sm text-[15px] leading-[1.7] text-ink/75 dark:text-white/75">
@@ -1731,7 +1731,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                 </div>
               )}
               <h2
-                className={`break-words px-1 text-center font-reader font-semibold leading-[1.2] tracking-[-0.01em] text-ink text-balance dark:text-white ${
+                className={`break-words px-1 text-center font-reader font-bold leading-[1.2] tracking-[-0.01em] text-ink text-balance dark:text-white ${
                   segmentIndex === 0 ? "text-[clamp(1.625rem,7vw,2.125rem)]" : "text-[clamp(1.375rem,6vw,1.75rem)]"
                 }`}
               >

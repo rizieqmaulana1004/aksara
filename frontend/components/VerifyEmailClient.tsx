@@ -66,7 +66,7 @@ function VerifyEmailInner() {
         <p aria-hidden="true">
           <Logo markClassName="h-10 w-10" wordmarkClassName="text-3xl" />
         </p>
-        <h1 className="mt-3 font-display text-3xl font-semibold tracking-tight text-navy dark:text-white">
+        <h1 className="mt-3 font-display text-3xl font-bold tracking-tight text-navy dark:text-white">
           {t.verifyEmailTitle}
         </h1>
         <p

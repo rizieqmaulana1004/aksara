@@ -156,7 +156,7 @@ export function FindReplacePanel({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           {!embedded && (
-            <h2 className="font-reader text-[20px] font-semibold leading-tight text-ink dark:text-white">
+            <h2 className="font-reader text-[20px] font-bold leading-tight text-ink dark:text-white">
               {s2("findReplaceTitle", "Cari & Ganti", "Find & Replace")}
             </h2>
           )}

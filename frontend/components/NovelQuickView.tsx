@@ -134,7 +134,7 @@ export function NovelCard({
               <span className="absolute inset-x-0 bottom-0 block bg-graphite/75 p-3 pl-4">
                 {/* Fixed 2-line title zone + one author/readers row:
                     same hierarchy and baselines as placeholder cards. */}
-                <span className="line-clamp-2 min-h-[2.75rem] break-words font-reader text-[16px] font-semibold leading-snug text-white [overflow-wrap:anywhere] sm:min-h-[2.9375rem] sm:text-[17px]">
+                <span className="line-clamp-2 min-h-[2.75rem] break-words font-reader text-[16px] font-bold leading-snug text-white [overflow-wrap:anywhere] sm:min-h-[2.9375rem] sm:text-[17px]">
                   {novel.title}
                 </span>
                 <span className="mt-1.5 flex items-center gap-2">
@@ -299,7 +299,7 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
             </p>
             <h2
               id="aks-quickview-title"
-              className="mt-2.5 break-words font-reader text-[26px] font-semibold leading-[1.15] tracking-[-0.01em] text-ink dark:text-white sm:text-[32px]"
+              className="mt-2.5 break-words font-reader text-[26px] font-bold leading-[1.15] tracking-[-0.01em] text-ink dark:text-white sm:text-[32px]"
             >
               {novel.title}
             </h2>

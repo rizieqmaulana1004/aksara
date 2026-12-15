@@ -50,7 +50,7 @@ function ContractCard({ contract, userId }: { contract: Contract; userId: string
         </span>
       </div>
       {/* One link per contract: the title. No duplicate button below. */}
-      <h2 className="mt-2.5 font-reader text-[22px] font-semibold leading-snug text-ink dark:text-white">
+      <h2 className="mt-2.5 font-reader text-[22px] font-bold leading-snug text-ink dark:text-white">
         <PendingLink
           href={`/contracts/${contract.id}`}
           className="break-words underline-offset-4 transition hover:text-ice-deep hover:underline dark:hover:text-ice-bright"

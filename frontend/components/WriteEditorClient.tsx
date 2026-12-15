@@ -8020,7 +8020,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                       focusEditor();
                     }
                   }}
-                  className="mt-2 w-full border-b-2 border-transparent bg-transparent px-0 font-display text-[22px] font-semibold leading-tight tracking-tight text-navy outline-none transition placeholder:text-ink/30 focus:border-ice dark:text-white dark:placeholder:text-white/30 sm:text-[26px]"
+                  className="mt-2 w-full border-b-2 border-transparent bg-transparent px-0 font-display text-[22px] font-bold leading-tight tracking-tight text-navy outline-none transition placeholder:text-ink/30 focus:border-ice dark:text-white dark:placeholder:text-white/30 sm:text-[26px]"
                 />
                 <p
                   role="status"
@@ -8036,7 +8036,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               key={shakeKey}
               className={shakeKey > 0 && titleError ? "aks-shake" : undefined}
             >
-              <div className="flex flex-nowrap items-baseline gap-x-2 font-display text-[22px] font-semibold leading-tight tracking-tight text-navy dark:text-white sm:text-[26px]">
+              <div className="flex flex-nowrap items-baseline gap-x-2 font-display text-[22px] font-bold leading-tight tracking-tight text-navy dark:text-white sm:text-[26px]">
                 <input
                   aria-label={t.wrChapterLabel}
                   title={t.wrChapterLabel}
@@ -9250,7 +9250,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           className="aks-drawer-panel-right absolute inset-y-0 right-0 flex h-dvh w-[380px] max-w-[92vw] flex-col overflow-hidden border-l border-ice-deep/15 bg-white text-ink shadow-lift dark:border-white/10 dark:bg-graphite dark:text-white"
         >
           <div className="flex shrink-0 items-center justify-between gap-2 border-b border-ice-deep/10 px-5 pb-2 pt-4 dark:border-white/10">
-            <h2 className="min-w-0 flex-1 truncate font-display text-xl font-semibold text-navy dark:text-white">
+            <h2 className="min-w-0 flex-1 truncate font-display text-xl font-bold text-navy dark:text-white">
               {rightPanel === "bible"
                 ? t.wrBible
                 : rightPanel === "comfort"
@@ -10416,7 +10416,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             className="aks-modal-panel max-h-[calc(100dvh-1rem)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-[10px] border border-ice-deep/15 bg-white p-5 shadow-lift dark:border-white/10 dark:bg-graphite sm:max-h-[92dvh] sm:p-6 [@media(max-height:600px)]:p-4"
             onClick={(e) => e.stopPropagation()}
           >
-            <h2 className="font-display text-xl font-semibold tracking-tight text-navy dark:text-white">
+            <h2 className="font-display text-xl font-bold tracking-tight text-navy dark:text-white">
               {cs.pinDocument}
             </h2>
             <p className="mt-1.5 text-sm font-medium leading-relaxed text-ink/65 dark:text-white/65">
@@ -10751,7 +10751,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             <p className="mt-2 text-center text-[11px] font-semibold uppercase tracking-[0.18em] text-ice-deep dark:text-ice-bright">
               {novelTitle}
             </p>
-            <h2 className="mt-3 text-center font-display text-[28px] font-semibold leading-[1.15] tracking-tight text-navy dark:text-white sm:text-4xl">
+            <h2 className="mt-3 text-center font-display text-[28px] font-bold leading-[1.15] tracking-tight text-navy dark:text-white sm:text-4xl">
               {preview.heading}
             </h2>
             <div className="mt-10 space-y-6 font-reader text-lg leading-[1.85] text-ink/95 dark:text-white/95 sm:text-xl sm:leading-[1.9]">

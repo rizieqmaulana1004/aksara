@@ -100,7 +100,7 @@ function JobMeta({ job }: { job: AudiobookJob }) {
           tone={job.status === "open" ? "green" : job.status === "filled" ? "navy" : "muted"}
         />
       </div>
-      <h3 className="mt-2 font-reader text-[20px] font-semibold leading-snug text-ink dark:text-white">
+      <h3 className="mt-2 font-reader text-[20px] font-bold leading-snug text-ink dark:text-white">
         {job.novel.title}
       </h3>
       <p className="aks-meta mt-1">
@@ -808,7 +808,7 @@ export function StudioVoiceClient() {
                       }
                     />
                   </div>
-                  <h3 className="mt-2 font-reader text-[20px] font-semibold leading-snug text-ink dark:text-white">
+                  <h3 className="mt-2 font-reader text-[20px] font-bold leading-snug text-ink dark:text-white">
                     {project.novel.title}
                   </h3>
                   <p className="aks-meta mt-1">

@@ -170,7 +170,7 @@ export function VoiceScriptReader({
         </p>
       )}
 
-      <h3 className="mt-4 font-reader text-2xl font-semibold text-navy dark:text-white">
+      <h3 className="mt-4 font-reader text-2xl font-bold text-navy dark:text-white">
         {title}
       </h3>
       <div

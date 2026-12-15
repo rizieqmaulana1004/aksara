@@ -82,7 +82,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
       {children}
       {pending && (
         <ModalShell label={t.confirmTitle} onClose={() => settle(false)}>
-          <h2 className="font-reader text-[22px] font-semibold leading-tight text-ink dark:text-white">
+          <h2 className="font-reader text-[22px] font-bold leading-tight text-ink dark:text-white">
             {t.confirmTitle}
           </h2>
           <p className="mt-2 whitespace-pre-wrap text-[15px] leading-6 text-ink/70 dark:text-white/70">

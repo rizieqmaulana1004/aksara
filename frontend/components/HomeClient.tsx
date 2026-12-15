@@ -176,7 +176,7 @@ function RankingRow({ novel, rank }: { novel: Novel; rank: number }) {
     >
       <span
         aria-hidden="true"
-        className={`w-8 shrink-0 text-center font-reader text-[26px] font-semibold tabular-nums leading-none ${
+        className={`w-8 shrink-0 text-center font-reader text-[26px] font-bold tabular-nums leading-none ${
           rank <= 3 ? "text-ice-deep dark:text-ice-bright" : "text-ink/30 dark:text-white/30"
         }`}
       >
@@ -482,7 +482,7 @@ export function HomeClient({ feed: ssrFeed, browse: ssrBrowse, catalog: ssrCatal
         >
           <div className="grid gap-6 sm:gap-8 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-12">
             <div className="min-w-0">
-              <h2 className="max-w-xl font-reader text-[26px] font-semibold leading-tight text-balance text-ink dark:text-white sm:text-[30px]">
+              <h2 className="max-w-xl font-reader text-[26px] font-bold leading-tight text-balance text-ink dark:text-white sm:text-[30px]">
                 {t.marketplaceCtaTitle}
               </h2>
               <p className="aks-page-sub max-w-2xl">

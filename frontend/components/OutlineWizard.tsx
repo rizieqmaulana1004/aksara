@@ -121,7 +121,7 @@ export function OutlineWizard({
       >
         {/* Sticky header: title + steps never scroll away. */}
         <div className="shrink-0 border-b border-ink/[0.08] px-5 pb-4 pt-5 dark:border-white/10 [@media(max-height:600px)]:px-4 [@media(max-height:600px)]:pb-2 [@media(max-height:600px)]:pt-3">
-        <h2 className="font-reader text-[22px] font-semibold leading-tight text-ink dark:text-white">
+        <h2 className="font-reader text-[22px] font-bold leading-tight text-ink dark:text-white">
           {t.wrWizardTitle}
         </h2>
         <p className="aks-meta mt-1.5 [@media(max-height:600px)]:hidden">

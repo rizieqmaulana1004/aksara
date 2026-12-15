@@ -97,7 +97,7 @@ export function VersionHistoryPanel({
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="font-reader text-[20px] font-semibold leading-tight text-ink dark:text-white">
+          <h2 className="font-reader text-[20px] font-bold leading-tight text-ink dark:text-white">
             {s2("versionHistoryTitle", "Riwayat Versi", "Version History")}
           </h2>
           <p className="aks-meta mt-1 max-w-prose">

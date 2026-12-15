@@ -32,7 +32,7 @@ export function AdultHiddenCard({ loginNext }: { loginNext: string }) {
   return (
     <div className="aks-card mx-auto my-16 max-w-lg px-6 py-14 text-center">
       <AdultBadge className="inline-block" />
-      <h1 className="mt-4 font-display text-2xl font-semibold text-navy dark:text-white">
+      <h1 className="mt-4 font-display text-2xl font-bold text-navy dark:text-white">
         {id ? "Cerita ini berating 18+" : "This story is rated 18+"}
       </h1>
       <p className="mx-auto mt-2 max-w-md leading-relaxed text-ink/70 dark:text-white/70">
