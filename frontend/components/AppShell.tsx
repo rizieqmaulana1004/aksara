@@ -430,6 +430,26 @@ function SidebarNav({
   useEffect(() => {
     setSearch(window.location.search);
   }, [pathname]);
+  // Admin menu groups (Ringkasan/Moderasi/Katalog/…) are a
+  // one-open accordion (Maulana, 2026-12-15): opening one group
+  // closes the others. The group holding the active section is
+  // open by default; collapsed groups still show their summed
+  // case badge so new cases stay visible.
+  const activeHref = pathname + search;
+  const activeGroup = (() => {
+    for (const item of navItems) {
+      let group = "";
+      for (const child of item.children ?? []) {
+        if (child.heading) group = child.label;
+        else if (child.href === activeHref && group) return group;
+      }
+    }
+    return "";
+  })();
+  // null = follow the active group; a label = user opened that
+  // group; "" = user folded everything.
+  const [openGroup, setOpenGroup] = useState<string | null>(null);
+  const shownGroup = openGroup ?? activeGroup;
   return (
     <nav aria-label={t.navLabel} className="flex flex-col gap-1 px-3 py-4 [@media(max-height:600px)]:gap-0.5 [@media(max-height:600px)]:py-2">
       {navItems.map((item, i) => (
@@ -446,37 +466,54 @@ function SidebarNav({
               <span className="min-w-0 flex-1 break-words">{item.label}</span>
             </PendingLink>
           </div>
-          {item.children?.map((child) =>
-            child.heading || !child.href ? (
-              <p
-                key={`heading-${child.label}`}
-                className="px-3 pb-0.5 pt-3 text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/45 dark:text-white/45"
-              >
-                {child.label}
-              </p>
-            ) : (
-              <PendingLink
-                key={child.href}
-                href={child.href}
-                onClick={onNavigate}
-                aria-current={
-                  pathname + search === child.href ? "page" : undefined
-                }
-                aria-label={
-                  child.badge
-                    ? `${child.label} — ${t.admOpenCases.replace("{count}", String(child.badge))}`
-                    : undefined
-                }
-                className={`flex min-h-[44px] items-center gap-2.5 rounded-lg py-1 pl-8 pr-3 text-sm transition duration-200 hover:translate-x-0.5 [@media(max-height:600px)]:min-h-[40px] ${navLinkClass(pathname + search === child.href)}`}
-              >
-                {child.section && (
-                  <NavIcon path={ADMIN_ICONS[child.section]} className="h-[18px] w-[18px]" />
-                )}
-                <span className="min-w-0 flex-1 break-words">{child.label}</span>
-                {child.badge ? <AdminBadge count={child.badge} /> : null}
-              </PendingLink>
-            ),
-          )}
+          {(() => {
+            // Split flat children into heading groups for the
+            // one-open accordion.
+            const groups: { label: string; items: NonNullable<NavItem["children"]> }[] = [];
+            for (const child of item.children ?? []) {
+              if (child.heading || !child.href) groups.push({ label: child.label, items: [] });
+              else if (groups.length) groups[groups.length - 1].items.push(child);
+            }
+            return groups.map((group) => {
+              const open = shownGroup === group.label;
+              const badgeSum = group.items.reduce((n, c) => n + (c.badge ?? 0), 0);
+              return (
+                <div key={group.label} className="flex flex-col gap-1">
+                  <button
+                    type="button"
+                    aria-expanded={open}
+                    onClick={() => setOpenGroup(open ? "" : group.label)}
+                    className="flex min-h-[40px] w-full items-center gap-2 rounded-lg px-3 pt-1 text-left text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/55 transition duration-200 hover:bg-ice-soft/70 hover:text-ice-deep dark:text-white/55 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+                  >
+                    <span className="min-w-0 flex-1 break-words">{group.label}</span>
+                    {!open && badgeSum ? <AdminBadge count={badgeSum} /> : null}
+                    <svg aria-hidden="true" viewBox="0 0 24 24" className={`h-4 w-4 shrink-0 transition-transform duration-200 ${open ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
+                  </button>
+                  {open &&
+                    group.items.map((child) => (
+                      <PendingLink
+                        key={child.href}
+                        href={child.href!}
+                        onClick={onNavigate}
+                        aria-current={activeHref === child.href ? "page" : undefined}
+                        aria-label={
+                          child.badge
+                            ? `${child.label} — ${t.admOpenCases.replace("{count}", String(child.badge))}`
+                            : undefined
+                        }
+                        className={`flex min-h-[44px] items-center gap-2.5 rounded-lg py-1 pl-8 pr-3 text-sm transition duration-200 hover:translate-x-0.5 [@media(max-height:600px)]:min-h-[40px] ${navLinkClass(activeHref === child.href)}`}
+                      >
+                        {child.section && (
+                          <NavIcon path={ADMIN_ICONS[child.section]} className="h-[18px] w-[18px]" />
+                        )}
+                        <span className="min-w-0 flex-1 break-words">{child.label}</span>
+                        {child.badge ? <AdminBadge count={child.badge} /> : null}
+                      </PendingLink>
+                    ))}
+                </div>
+              );
+            });
+          })()}
         </div>
       ))}
     </nav>
