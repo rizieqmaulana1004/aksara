@@ -7,6 +7,8 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/netip"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -85,6 +87,17 @@ type Config struct {
 	// field (applyStoredPaymentConfig).
 	PaymentProviderFromEnv      bool
 	MidtransIsProductionFromEnv bool
+	// TrustedProxies is TRUSTED_PROXY parsed strictly (see
+	// ParseTrustedProxies): the only peers whose X-Forwarded-For /
+	// X-Forwarded-Proto headers are honoured for rate-limit keys,
+	// abuse signals, and HSTS. Empty (the default) trusts nobody:
+	// behind Caddy/Cloudflare Tunnel that means every visitor
+	// shares the proxy's IP bucket, so production MUST set it to
+	// the proxy's address/range (e.g. 127.0.0.1 for a same-host
+	// cloudflared, the compose network CIDR for Caddy) — and the
+	// backend port must not be reachable except through that
+	// proxy, or anyone can spoof X-Forwarded-For.
+	TrustedProxies []netip.Prefix
 }
 
 // DefaultMinChapterWords is the publish/schedule word floor.
@@ -112,9 +125,21 @@ func Load() (Config, error) {
 	if cfg.DatabaseURL, err = DatabaseURL(); err != nil {
 		return cfg, err
 	}
+	// APP_ENV first: several validations below are strict outside
+	// explicit dev (fail closed, same rule as sandbox payments
+	// and dev verification tokens). Unknown values are refused so
+	// a typo ("prodution") cannot silently change the posture.
+	cfg.AppEnv = strings.ToLower(strings.TrimSpace(os.Getenv("APP_ENV")))
+	switch cfg.AppEnv {
+	case "", "dev", "development", "local", "test",
+		"staging", "production", "prod":
+	default:
+		return cfg, fmt.Errorf("APP_ENV must be dev, staging, or production, got %q",
+			os.Getenv("APP_ENV"))
+	}
 	cfg.JWTSecret = os.Getenv("JWT_SECRET")
-	if len(cfg.JWTSecret) < 32 {
-		return cfg, errors.New("JWT_SECRET is required and must be at least 32 characters")
+	if err := validateJWTSecret(cfg.JWTSecret); err != nil {
+		return cfg, err
 	}
 	cfg.Port = 8080
 	if v := strings.TrimSpace(os.Getenv("PORT")); v != "" {
@@ -134,6 +159,11 @@ func Load() (Config, error) {
 		}
 		if len(cfg.CORSOrigins) == 0 {
 			return cfg, errors.New("CORS_ALLOWED_ORIGINS must list at least one origin")
+		}
+	}
+	for _, origin := range cfg.CORSOrigins {
+		if err := validateCORSOrigin(origin, cfg.IsDev()); err != nil {
+			return cfg, err
 		}
 	}
 	if v := strings.TrimSpace(os.Getenv("AUTO_MIGRATE")); v != "" {
@@ -158,7 +188,6 @@ func Load() (Config, error) {
 		}
 		cfg.MidtransIsProduction = b
 	}
-	cfg.AppEnv = strings.ToLower(strings.TrimSpace(os.Getenv("APP_ENV")))
 	cfg.PaymentProvider = ResolvePaymentProvider(
 		cfg.AppEnv, os.Getenv("PAYMENT_PROVIDER"), cfg.MidtransServerKey)
 	if cfg.PaymentProvider == "" {
@@ -170,7 +199,146 @@ func Load() (Config, error) {
 	cfg.ConfigEncryptionKey = strings.TrimSpace(os.Getenv("PLATFORM_CONFIG_ENCRYPTION_KEY"))
 	cfg.FrontendBaseURL = strings.TrimSuffix(
 		strings.TrimSpace(os.Getenv("FRONTEND_BASE_URL")), "/")
+	if cfg.FrontendBaseURL != "" {
+		if err := validateFrontendBaseURL(cfg.FrontendBaseURL, cfg.IsDev()); err != nil {
+			return cfg, err
+		}
+	}
+	proxies, err := ParseTrustedProxies(os.Getenv("TRUSTED_PROXY"))
+	if err != nil {
+		return cfg, err
+	}
+	if !cfg.IsDev() {
+		for _, p := range proxies {
+			// A wildcard / near-wildcard trust list means any
+			// directly-connected client may spoof its IP and
+			// dodge every rate limit. Only explicit dev (local
+			// tunnel experiments) may do that.
+			if (p.Addr().Is4() && p.Bits() < 8) ||
+				(p.Addr().Is6() && p.Bits() < 16) {
+				return cfg, fmt.Errorf(
+					"TRUSTED_PROXY %s is too broad outside APP_ENV=dev: "+
+						"list the proxy's own IP/CIDR (e.g. 127.0.0.1 for cloudflared)", p)
+			}
+		}
+	}
+	cfg.TrustedProxies = proxies
 	return cfg, nil
+}
+
+// validateJWTSecret: length alone is not entropy — a 32-char
+// placeholder copied from an example ("change-me-...") signs
+// forgeable tokens. Reject known placeholders and near-constant
+// strings; a real random secret passes trivially.
+func validateJWTSecret(secret string) error {
+	if len(secret) < 32 {
+		return errors.New("JWT_SECRET is required and must be at least 32 characters")
+	}
+	lower := strings.ToLower(secret)
+	for _, placeholder := range []string{
+		"change-me", "changeme", "change_me", "your-secret",
+		"your_secret", "placeholder", "example-secret",
+		"default-secret", "jwt-secret-here", "insert-secret",
+	} {
+		if strings.Contains(lower, placeholder) {
+			return errors.New("JWT_SECRET looks like a placeholder; generate a random secret (e.g. openssl rand -hex 32)")
+		}
+	}
+	distinct := map[byte]bool{}
+	for i := 0; i < len(secret); i++ {
+		distinct[secret[i]] = true
+	}
+	if len(distinct) < 8 {
+		return errors.New("JWT_SECRET has too little entropy; generate a random secret (e.g. openssl rand -hex 32)")
+	}
+	return nil
+}
+
+// isLoopbackHost reports whether host (no port) is localhost or a
+// loopback IP — the only hosts allowed plain http outside dev.
+func isLoopbackHost(host string) bool {
+	if strings.EqualFold(host, "localhost") ||
+		strings.HasSuffix(strings.ToLower(host), ".localhost") {
+		return true
+	}
+	addr, err := netip.ParseAddr(host)
+	return err == nil && addr.IsLoopback()
+}
+
+// validateCORSOrigin enforces exact-origin shape: scheme://host[:port]
+// with no path/query/fragment/userinfo and no wildcard. A malformed
+// entry previously never matched any Origin header, so CORS was
+// silently broken (or, for "*", silently trusted by nobody) until
+// someone debugged it in production. Plain http to a non-loopback
+// origin is refused outside dev: session tokens would cross the
+// network in cleartext from that origin.
+func validateCORSOrigin(origin string, dev bool) error {
+	u, err := url.Parse(origin)
+	if err != nil || u.Host == "" || u.User != nil ||
+		u.Path != "" || u.RawQuery != "" ||
+		u.Fragment != "" || strings.Contains(origin, "*") {
+		return fmt.Errorf("CORS_ALLOWED_ORIGINS entry %q is not an exact origin (want scheme://host[:port], no wildcard/path)", origin)
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return fmt.Errorf("CORS_ALLOWED_ORIGINS entry %q must use http or https", origin)
+	}
+	if u.Scheme == "http" && !dev && !isLoopbackHost(u.Hostname()) {
+		return fmt.Errorf("CORS_ALLOWED_ORIGINS entry %q uses plain http outside APP_ENV=dev; use https (or set APP_ENV=dev for local work)", origin)
+	}
+	return nil
+}
+
+// validateFrontendBaseURL guards the base of password-reset /
+// verification links and payment return URLs: a javascript: or
+// cleartext-http base would put account-takeover links on the wire
+// (or worse) in mail we send.
+func validateFrontendBaseURL(raw string, dev bool) error {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || u.User != nil ||
+		u.RawQuery != "" || u.Fragment != "" {
+		return fmt.Errorf("FRONTEND_BASE_URL %q is not a valid base URL", raw)
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return fmt.Errorf("FRONTEND_BASE_URL %q must use http or https", raw)
+	}
+	if u.Scheme == "http" && !dev && !isLoopbackHost(u.Hostname()) {
+		return fmt.Errorf("FRONTEND_BASE_URL %q uses plain http outside APP_ENV=dev; reset links must be https", raw)
+	}
+	return nil
+}
+
+// ParseTrustedProxies parses TRUSTED_PROXY strictly: a
+// comma-separated list of proxy IPs or CIDRs. Unlike the old
+// lenient parse, an unparseable entry is an error — silently
+// ignoring "localhost" or a typo left every visitor sharing the
+// proxy's rate-limit bucket with no signal why. "*" / "true"
+// expand to wildcard prefixes; Load refuses those outside dev.
+// "false"/empty trust nobody.
+func ParseTrustedProxies(raw string) ([]netip.Prefix, error) {
+	var out []netip.Prefix
+	for _, part := range strings.Split(raw, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" || strings.EqualFold(part, "false") {
+			continue
+		}
+		if part == "*" || strings.EqualFold(part, "true") {
+			out = append(out,
+				netip.MustParsePrefix("0.0.0.0/0"),
+				netip.MustParsePrefix("::/0"))
+			continue
+		}
+		if prefix, err := netip.ParsePrefix(part); err == nil {
+			out = append(out, prefix.Masked())
+			continue
+		}
+		if addr, err := netip.ParseAddr(part); err == nil {
+			addr = addr.Unmap()
+			out = append(out, netip.PrefixFrom(addr, addr.BitLen()))
+			continue
+		}
+		return nil, fmt.Errorf("TRUSTED_PROXY entry %q is not an IP or CIDR (e.g. 127.0.0.1 or 172.16.0.0/12)", part)
+	}
+	return out, nil
 }
 
 // IsDev reports whether APP_ENV is explicitly "dev" — the only

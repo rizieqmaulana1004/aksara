@@ -15,6 +15,13 @@ services:
     restart: unless-stopped
     environment:
       DOMAIN: ${DOMAIN:?set DOMAIN in deploy/.env}
+    networks:
+      default:
+        # Fixed address so the backend can trust exactly this proxy
+        # (TRUSTED_PROXY below) instead of a whole subnet. If
+        # 172.28.0.0/16 clashes with the VPS LAN/VPN, change the
+        # subnet + this address + TRUSTED_PROXY together.
+        ipv4_address: 172.28.0.10
     ports:
       - "80:80"
       - "443:443"
@@ -46,9 +53,22 @@ services:
     restart: unless-stopped
     environment:
       PORT: "8080"
+      # Production fail-closed: no sandbox payments, strict CORS /
+      # proxy / secret validation. Never set this to dev on the VPS.
+      APP_ENV: production
       DATABASE_URL: postgres://${POSTGRES_USER:-novelovia}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}@postgres:5432/${POSTGRES_DB:-novelovia}?sslmode=disable
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in deploy/.env}
       CORS_ALLOWED_ORIGINS: https://${DOMAIN:?set DOMAIN in deploy/.env},https://www.${DOMAIN:?set DOMAIN in deploy/.env}
+      # Public site origin for password-reset / payment-finish
+      # links. Derived from DOMAIN; override in deploy/.env only
+      # if the frontend lives on a different origin.
+      FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:-https://${DOMAIN:?set DOMAIN in deploy/.env}}
+      # Only Caddy (fixed 172.28.0.10 on the compose network) may
+      # supply X-Forwarded-For; without this, rate limits and
+      # abuse detection key every visitor to the proxy's IP.
+      # Override in deploy/.env if another proxy/tunnel fronts the
+      # API instead (its own IP/CIDR, never a wildcard).
+      TRUSTED_PROXY: ${TRUSTED_PROXY:-172.28.0.10}
       AUTO_MIGRATE: "true"
       UPLOAD_DIR: /data/uploads
     volumes:
@@ -89,6 +109,14 @@ services:
       interval: 5s
       timeout: 3s
       retries: 12
+
+# Pinned subnet so Caddy's fixed address (TRUSTED_PROXY) is stable
+# across recreates; Docker would otherwise pick a random 172.x/16.
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.28.0.0/16
 
 volumes:
   caddy-data:

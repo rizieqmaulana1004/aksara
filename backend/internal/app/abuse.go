@@ -21,12 +21,15 @@ package app
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -34,6 +37,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
+
+	"novelovia/backend/internal/coins"
 )
 
 // signalHash hashes a signal value for storage/comparison.
@@ -42,10 +47,38 @@ func signalHash(kind, value string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-var botUARe = regexp.MustCompile(`(?i)(bot|crawler|spider|scraper|curl|wget|python-requests|python-urllib|go-http-client|java/|libwww|httpclient|axios|node-fetch|headless|phantom|selenium|puppeteer|playwright)`)
+// botUARe matches automation user-agents. "bot" needs a word
+// boundary on at least one side: the old substring match flagged
+// CUBOT phones (a real Android brand) as bots. A spoofed browser
+// UA evades this entirely — it is one weak signal among several,
+// never a verdict on its own.
+var botUARe = regexp.MustCompile(`(?i)googlebot|bingbot|duckduckbot|baiduspider|yandexbot|facebookexternalhit|twitterbot|linkedinbot|slackbot|discordbot|telegrambot|applebot|semrushbot|ahrefsbot|mj12bot|dotbot|petalbot|bytespider|gptbot|claudebot|ccbot|amazonbot|meta-externalagent|(^|[^a-z])bot([^a-z]|$)|crawler|spider|scraper|scrapy|httrack|curl/|wget|python-requests|python-urllib|aiohttp|go-http-client|java/|okhttp|dart/|libwww|httpclient|axios|node-fetch|postman|insomnia|headless|phantom|selenium|puppeteer|playwright|masscan|zgrab|nikto|sqlmap|nmap`)
 
 func isBotUA(ua string) bool {
-	return ua == "" || botUARe.MatchString(ua)
+	return strings.TrimSpace(ua) == "" || botUARe.MatchString(ua)
+}
+
+// normalizeEmailAlias folds a mailbox to its canonical alias form
+// for multi-account clustering: plus-tags removed everywhere,
+// dots removed in the local part for providers that ignore them
+// (Gmail/Googlemail). Returns "" for a malformed address. Only
+// the hash of this is ever stored (signal_type email_alias).
+func normalizeEmailAlias(email string) string {
+	local, domain, ok := strings.Cut(strings.ToLower(strings.TrimSpace(email)), "@")
+	if !ok || local == "" || domain == "" {
+		return ""
+	}
+	if i := strings.Index(local, "+"); i >= 0 {
+		local = local[:i]
+	}
+	if domain == "gmail.com" || domain == "googlemail.com" {
+		local = strings.ReplaceAll(local, ".", "")
+		domain = "gmail.com"
+	}
+	if local == "" {
+		return ""
+	}
+	return local + "@" + domain
 }
 
 // requestCountry reads CDN geo headers when present (Cloudflare /
@@ -84,7 +117,15 @@ func (sr *signalRecorder) shouldRecord(key string) bool {
 	sr.mu.Lock()
 	defer sr.mu.Unlock()
 	if len(sr.seen) > 50000 {
-		sr.seen = map[string]time.Time{}
+		// Evict only stale entries; wiping the whole map (the
+		// old behaviour) let a flood reset everyone's throttle
+		// and hammer user_signals writes.
+		cutoff := time.Now().Add(-10 * time.Minute)
+		for k, last := range sr.seen {
+			if last.Before(cutoff) {
+				delete(sr.seen, k)
+			}
+		}
 	}
 	if last, ok := sr.seen[key]; ok && time.Since(last) < 10*time.Minute {
 		return false
@@ -124,7 +165,7 @@ func (s *server) recordRequestSignals(r *http.Request, u user) {
 	adblock := r.Header.Get("X-Adblock-Suspected") == "1"
 	country := requestCountry(r)
 	vpn := vpnSuspected(r)
-	key := u.ID + "|" + signalHash("ip", ip) + "|" + device
+	key := u.ID + "|" + signalHash("ip", ip) + "|" + signalHash("device", device)
 	if !signalsSeen.shouldRecord(key) {
 		return
 	}
@@ -133,6 +174,12 @@ func (s *server) recordRequestSignals(r *http.Request, u user) {
 	s.recordSignal(ctx, u.ID, "ip", ip, country, vpn, adblock)
 	if ua != "" {
 		s.recordSignal(ctx, u.ID, "user_agent", ua, country, vpn, adblock)
+		// Same IP *and* exact UA across accounts is a much
+		// stronger cluster signal than a shared NAT IP alone.
+		s.recordSignal(ctx, u.ID, "ip_ua", ip+"|"+ua, country, vpn, adblock)
+	}
+	if alias := normalizeEmailAlias(u.Email); alias != "" {
+		s.recordSignal(ctx, u.ID, "email_alias", alias, country, false, false)
 	}
 	if len(device) >= 16 && len(device) <= 128 {
 		s.recordSignal(ctx, u.ID, "device", device, country, vpn, adblock)
@@ -218,6 +265,12 @@ func riskScoreForShared(shared map[string]int) int {
 	if n := shared["payment_account"]; n >= 2 {
 		score += 35
 	}
+	if n := shared["email_alias"]; n >= 2 {
+		score += 30
+	}
+	if n := shared["ip_ua"]; n >= 3 {
+		score += 15 + min((n-3)*5, 15)
+	}
 	if n := shared["ip"]; n >= 3 {
 		score += 10 + min((n-3)*5, 20)
 	}
@@ -230,10 +283,30 @@ func riskScoreForShared(shared map[string]int) int {
 	return score
 }
 
-// runAbuseScan executes all detectors; returns flags created.
-// Called by staff (POST /admin/abuse/scan) — no background cron
-// surprises, and the scan itself is audit-logged by the handler.
-func (s *server) runAbuseScan(ctx context.Context) (int, error) {
+// runAbuseScan executes all detectors under an advisory lock and
+// returns flags created. Called by staff (POST /admin/abuse/scan,
+// audit-logged by the handler) and by the scheduled monitor
+// (startAbuseMonitor). skipped=true when another instance or a
+// manual scan already holds the lock: flag creation dedups with a
+// NOT EXISTS check that has no unique index behind it, so two
+// overlapping scans could double-flag the same account — the lock
+// is what makes scheduling this safe.
+func (s *server) runAbuseScan(ctx context.Context) (created int, skipped bool, err error) {
+	release, locked, err := s.tryAdvisoryLock(ctx, "novelovia-abuse-scan")
+	if err != nil {
+		return 0, false, err
+	}
+	if !locked {
+		return 0, true, nil
+	}
+	defer release()
+	created, err = s.scanAbuseDetectors(ctx)
+	return created, false, err
+}
+
+// scanAbuseDetectors is the detector pass itself; callers hold the
+// abuse-scan advisory lock (runAbuseScan).
+func (s *server) scanAbuseDetectors(ctx context.Context) (int, error) {
 	created := 0
 	// Purge old access events (privacy retention).
 	_, _ = s.pool.Exec(ctx,
@@ -247,7 +320,8 @@ func (s *server) runAbuseScan(ctx context.Context) (int, error) {
 		   FROM user_signals
 		  WHERE last_seen_at > now() - interval '30 days'
 		    AND signal_type IN ('device','payout_destination',
-		                        'payment_account','ip','user_agent')
+		                        'payment_account','ip','user_agent',
+		                        'ip_ua','email_alias')
 		  GROUP BY signal_type, signal_hash
 		 HAVING COUNT(DISTINCT user_id) >= 2`)
 	if err != nil {
@@ -276,7 +350,7 @@ func (s *server) runAbuseScan(ctx context.Context) (int, error) {
 	perUserRelated := map[string]map[string]bool{}
 	for _, g := range groups {
 		threshold := 2
-		if g.kind == "ip" {
+		if g.kind == "ip" || g.kind == "ip_ua" {
 			threshold = 3
 		}
 		if g.kind == "user_agent" {
@@ -309,7 +383,8 @@ func (s *server) runAbuseScan(ctx context.Context) (int, error) {
 		if shared["device"] >= 2 {
 			reason = "device_sharing"
 		}
-		if shared["payout_destination"] >= 2 || shared["payment_account"] >= 2 {
+		if shared["payout_destination"] >= 2 || shared["payment_account"] >= 2 ||
+			shared["email_alias"] >= 2 {
 			reason = "identity_match"
 		}
 		related := []string{}
@@ -339,11 +414,38 @@ func (s *server) runAbuseScan(ctx context.Context) (int, error) {
 	// (check-in + reading cap) — farming pattern, weak alone.
 	created += s.scanRewardFarming(ctx)
 
-	// 5. Scraper/bot chapter access patterns.
+	// 5. Scraper/bot chapter access patterns (per IP), then the
+	// per-account sequence/bot-UA view of the same events.
 	created += s.scanScrapers(ctx)
+	created += s.scanChapterSequence(ctx)
 
-	// 6. Plagiarism similarity between chapters of different authors.
-	created += s.scanPlagiarism(ctx)
+	// 6. Impossible reading speed / parallel rewarded sessions.
+	created += s.scanImpossibleReading(ctx)
+
+	// 7. Like + rating manipulation (burst likers, new-account
+	// like/read bursts on one novel, self-like clusters,
+	// shared-signal contract/studio ratings).
+	created += s.scanLikeManipulation(ctx)
+	created += s.scanRatingManipulation(ctx)
+
+	// 8. Coin-farming chains (nuyul): check-in/event/unlock
+	// clusters on one device, referral velocity/bursts.
+	created += s.scanCoinFarming(ctx)
+
+	// 9. Account-creation bursts sharing one device/IP.
+	created += s.scanAccountClusters(ctx)
+
+	// 10. Plagiarism similarity between chapters of different authors
+	// (opens review cases, plagiarism.go) + sweep confirmed-case
+	// earnings-redirect debt. Runs under the plagiarism scan lock:
+	// if the plagiarism monitor/manual scan is already doing this
+	// pass, skip it here instead of racing its flag creation.
+	if release, locked, err := s.tryAdvisoryLock(ctx, "novelovia-plagiarism-scan"); err == nil && locked {
+		plagCases, plagFlags := s.scanPlagiarism(ctx)
+		created += plagCases + plagFlags
+		s.sweepConfirmedPlagiarismRedirects(ctx)
+		release()
+	}
 
 	return created, nil
 }
@@ -534,6 +636,641 @@ func (s *server) scanScrapers(ctx context.Context) int {
 	return created
 }
 
+// --- Behaviour detectors (000053) ----------------------------------------
+//
+// Every detector below only creates a review flag with evidence.
+// Nothing here bans, suspends, throttles an account, or touches a
+// balance: staff decide from the queue (abuseFlagAction), per
+// Maulana's flow — system presents evidence, admin decides.
+// Thresholds are deliberately conservative for a small platform:
+// a flag is cheap to dismiss, a false accusation is not. All
+// windows are rolling; createAbuseFlag dedupes one open flag per
+// user+reason per 24h so a script cannot flood the queue.
+
+// scanChapterSequence is the per-account view of chapter access:
+// fast sequential chapter walking (scraper order), high distinct-
+// chapter velocity from one account (rotating IPs evade the
+// per-IP scan), and authenticated bot user-agents.
+func (s *server) scanChapterSequence(ctx context.Context) int {
+	created := 0
+	// Sequential walk: >=20 accesses in 6h, median gap <=4s, and
+	// most steps are chapter n -> n+1 of the same novel. A human
+	// binge-reader pauses minutes per chapter; 4s median over 20
+	// chapters is a script turning pages it cannot have read.
+	rows, err := s.pool.Query(ctx,
+		`WITH ev AS (
+		   SELECT user_id, novel_slug, chapter_number, created_at,
+		          LAG(created_at) OVER w AS prev_at,
+		          LAG(novel_slug) OVER w AS prev_slug,
+		          LAG(chapter_number) OVER w AS prev_num
+		     FROM chapter_access_events
+		    WHERE user_id IS NOT NULL
+		      AND created_at > now() - interval '6 hours'
+		    WINDOW w AS (PARTITION BY user_id ORDER BY created_at)
+		 )
+		 SELECT user_id::text, COUNT(*),
+		        percentile_cont(0.5) WITHIN GROUP
+		          (ORDER BY EXTRACT(EPOCH FROM (created_at - prev_at))),
+		        COUNT(*) FILTER (WHERE novel_slug = prev_slug
+		                           AND chapter_number = prev_num + 1),
+		        COUNT(DISTINCT (novel_slug, chapter_number))
+		   FROM ev WHERE prev_at IS NOT NULL
+		  GROUP BY user_id
+		 HAVING COUNT(*) >= 20
+		    AND percentile_cont(0.5) WITHIN GROUP
+		          (ORDER BY EXTRACT(EPOCH FROM (created_at - prev_at))) <= 4
+		    AND COUNT(*) FILTER (WHERE novel_slug = prev_slug
+		                           AND chapter_number = prev_num + 1)::float
+		        / COUNT(*) >= 0.6`)
+	if err == nil {
+		for rows.Next() {
+			var uid string
+			var accesses, sequential, distinct int
+			var medianGap float64
+			if err := rows.Scan(&uid, &accesses, &medianGap, &sequential, &distinct); err != nil {
+				continue
+			}
+			if createAbuseFlag(ctx, poolExec{s}, uid, "scraper_bot", 70, map[string]any{
+				"detector": "chapter_sequence", "accesses_6h": accesses,
+				"median_gap_seconds": medianGap, "sequential_steps": sequential,
+				"distinct_chapters": distinct,
+			}) {
+				created++
+			}
+		}
+		rows.Close()
+	}
+	// Per-account velocity in the last hour (any order).
+	rows, err = s.pool.Query(ctx,
+		`SELECT user_id::text,
+		        COUNT(DISTINCT (novel_slug, chapter_number)),
+		        COUNT(*) FILTER (WHERE ua_bot), COUNT(*)
+		   FROM chapter_access_events
+		  WHERE user_id IS NOT NULL
+		    AND created_at > now() - interval '1 hour'
+		  GROUP BY user_id
+		 HAVING COUNT(DISTINCT (novel_slug, chapter_number)) >= 25`)
+	if err == nil {
+		for rows.Next() {
+			var uid string
+			var distinct, botHits, hits int
+			if err := rows.Scan(&uid, &distinct, &botHits, &hits); err != nil {
+				continue
+			}
+			score := 60
+			if botHits > 0 {
+				score += 20
+			}
+			if createAbuseFlag(ctx, poolExec{s}, uid, "scraper_bot", min(score, 95),
+				map[string]any{
+					"detector":             "account_chapter_velocity",
+					"distinct_chapters_1h": distinct, "hits_1h": hits,
+					"bot_ua_hits": botHits,
+				}) {
+				created++
+			}
+		}
+		rows.Close()
+	}
+	// Authenticated bot UA: an account whose chapter reads mostly
+	// arrive with an automation user-agent. Weak alone (a legit
+	// API client looks like this), hence bot_activity, not a ban.
+	rows, err = s.pool.Query(ctx,
+		`SELECT user_id::text, COUNT(*) FILTER (WHERE ua_bot), COUNT(*)
+		   FROM chapter_access_events
+		  WHERE user_id IS NOT NULL
+		    AND created_at > now() - interval '24 hours'
+		  GROUP BY user_id
+		 HAVING COUNT(*) FILTER (WHERE ua_bot) >= 10
+		    AND COUNT(*) FILTER (WHERE ua_bot)::float / COUNT(*) >= 0.5`)
+	if err == nil {
+		for rows.Next() {
+			var uid string
+			var botHits, hits int
+			if err := rows.Scan(&uid, &botHits, &hits); err != nil {
+				continue
+			}
+			if createAbuseFlag(ctx, poolExec{s}, uid, "bot_activity", 55,
+				map[string]any{
+					"detector": "bot_user_agent", "bot_ua_hits_24h": botHits,
+					"hits_24h": hits,
+				}) {
+				created++
+			}
+		}
+		rows.Close()
+	}
+	return created
+}
+
+// scanImpossibleReading: rewarded reading sessions completed at
+// speeds no human sustains, and parallel rewarded sessions (one
+// account "reading" several chapters at once). The reward gate
+// itself allows ~1000wpm on a 1,000-word chapter (60s floor), so
+// this detector is the review layer above that floor.
+func (s *server) scanImpossibleReading(ctx context.Context) int {
+	created := 0
+	type evidence struct {
+		fastSessions int
+		maxWPM       float64
+		parallel     int
+	}
+	perUser := map[string]*evidence{}
+	rows, err := s.pool.Query(ctx,
+		`SELECT user_id, fast_sessions, max_wpm FROM (
+		   SELECT rs.user_id::text AS user_id,
+		          COUNT(*) FILTER (
+		            WHERE c.word_count >= 500
+		              AND EXTRACT(EPOCH FROM (rs.rewarded_at - rs.started_at)) > 0
+		              AND c.word_count * 60.0 /
+		                  EXTRACT(EPOCH FROM (rs.rewarded_at - rs.started_at)) > 700
+		          ) AS fast_sessions,
+		          COALESCE(MAX(c.word_count * 60.0 / NULLIF(
+		            EXTRACT(EPOCH FROM (rs.rewarded_at - rs.started_at)), 0)), 0)
+		            AS max_wpm
+		     FROM reading_sessions rs
+		     JOIN chapters c ON c.id = rs.chapter_id
+		    WHERE rs.rewarded_at > now() - interval '7 days'
+		      AND c.word_count > 0
+		    GROUP BY rs.user_id
+		 ) t WHERE fast_sessions >= 3`)
+	if err == nil {
+		for rows.Next() {
+			var uid string
+			var fast int
+			var maxWPM float64
+			if err := rows.Scan(&uid, &fast, &maxWPM); err != nil {
+				continue
+			}
+			perUser[uid] = &evidence{fastSessions: fast, maxWPM: maxWPM}
+		}
+		rows.Close()
+	}
+	rows, err = s.pool.Query(ctx,
+		`SELECT a.user_id::text, COUNT(*)
+		   FROM reading_sessions a
+		   JOIN reading_sessions b
+		     ON b.user_id = a.user_id AND b.id > a.id
+		    AND b.chapter_id <> a.chapter_id
+		    AND b.rewarded_at IS NOT NULL
+		    AND b.started_at < a.rewarded_at
+		    AND a.started_at < b.rewarded_at
+		  WHERE a.rewarded_at > now() - interval '7 days'
+		  GROUP BY a.user_id
+		 HAVING COUNT(*) >= 3`)
+	if err == nil {
+		for rows.Next() {
+			var uid string
+			var pairs int
+			if err := rows.Scan(&uid, &pairs); err != nil {
+				continue
+			}
+			if perUser[uid] == nil {
+				perUser[uid] = &evidence{}
+			}
+			perUser[uid].parallel = pairs
+		}
+		rows.Close()
+	}
+	for uid, ev := range perUser {
+		score := 50
+		if ev.fastSessions >= 5 || ev.parallel >= 5 {
+			score = 70
+		}
+		if ev.maxWPM > 1500 {
+			score += 15
+		}
+		if createAbuseFlag(ctx, poolExec{s}, uid, "impossible_reading",
+			min(score, 95), map[string]any{
+				"detector":         "rewarded_reading_speed",
+				"fast_sessions_7d": ev.fastSessions, "max_wpm": int(ev.maxWPM),
+				"parallel_session_pairs_7d": ev.parallel,
+			}) {
+			created++
+		}
+	}
+	return created
+}
+
+// scanLikeManipulation: burst likers, one novel collecting a
+// burst of likes mostly from brand-new accounts, and likers who
+// share a device/mailbox/IP+UA signal with the novel's author
+// (self-like farm). The beneficiary author is flagged for the
+// novel-level patterns, with liker ids as evidence — flagging
+// every liker would flood the queue and accuse possibly-real
+// new readers.
+func (s *server) scanLikeManipulation(ctx context.Context) int {
+	created := 0
+	rows, err := s.pool.Query(ctx,
+		`SELECT user_id, likes_1h, likes_24h, account_age_days FROM (
+		   SELECT l.user_id::text AS user_id,
+		          COUNT(*) FILTER (WHERE l.created_at > now() - interval '1 hour')
+		            AS likes_1h,
+		          COUNT(*) AS likes_24h,
+		          EXTRACT(EPOCH FROM (now() - u.created_at)) / 86400
+		            AS account_age_days
+		     FROM novel_likes l JOIN users u ON u.id = l.user_id
+		    WHERE l.created_at > now() - interval '24 hours'
+		    GROUP BY l.user_id, u.created_at
+		 ) t WHERE likes_1h >= 25 OR likes_24h >= 60`)
+	if err == nil {
+		for rows.Next() {
+			var uid string
+			var h1, d1 int
+			var ageDays float64
+			if err := rows.Scan(&uid, &h1, &d1, &ageDays); err != nil {
+				continue
+			}
+			score := 55
+			if ageDays < 7 {
+				score += 20
+			}
+			if createAbuseFlag(ctx, poolExec{s}, uid, "like_manipulation",
+				min(score, 95), map[string]any{
+					"detector": "like_burst", "likes_1h": h1, "likes_24h": d1,
+					"account_age_days": int(ageDays),
+				}) {
+				created++
+			}
+		}
+		rows.Close()
+	}
+	rows, err = s.pool.Query(ctx,
+		`SELECT author_id, slug, likes_24h, new_account_likes, likers FROM (
+		   SELECT n.author_id::text AS author_id, n.slug,
+		          COUNT(*) AS likes_24h,
+		          COUNT(*) FILTER (
+		            WHERE u.created_at > l.created_at - interval '7 days')
+		            AS new_account_likes,
+		          (array_agg(l.user_id::text))[1:20] AS likers
+		     FROM novel_likes l
+		     JOIN novels n ON n.id = l.novel_id
+		     JOIN users u ON u.id = l.user_id
+		    WHERE l.created_at > now() - interval '24 hours'
+		      AND l.user_id <> n.author_id
+		    GROUP BY n.author_id, n.slug
+		 ) t WHERE likes_24h >= 10
+		    AND new_account_likes::float / likes_24h >= 0.7`)
+	if err == nil {
+		for rows.Next() {
+			var authorID, slug string
+			var likes, newLikes int
+			var likers []string
+			if err := rows.Scan(&authorID, &slug, &likes, &newLikes, &likers); err != nil {
+				continue
+			}
+			if createAbuseFlag(ctx, poolExec{s}, authorID, "like_manipulation", 65,
+				map[string]any{
+					"detector":   "novel_like_burst_new_accounts",
+					"novel_slug": slug, "likes_24h": likes,
+					"new_account_likes": newLikes, "related_user_ids": likers,
+				}) {
+				created++
+			}
+		}
+		rows.Close()
+	}
+	rows, err = s.pool.Query(ctx,
+		`SELECT n.author_id::text, n.slug, a.signal_type,
+		        COUNT(DISTINCT l.user_id)
+		   FROM novel_likes l
+		   JOIN novels n ON n.id = l.novel_id
+		   JOIN user_signals a ON a.user_id = n.author_id
+		     AND a.signal_type IN ('device', 'ip_ua', 'email_alias')
+		   JOIN user_signals b ON b.user_id = l.user_id
+		     AND b.signal_type = a.signal_type
+		     AND b.signal_hash = a.signal_hash
+		  WHERE l.user_id <> n.author_id
+		    AND l.created_at > now() - interval '30 days'
+		    AND a.last_seen_at > now() - interval '30 days'
+		  GROUP BY n.author_id, n.slug, a.signal_type
+		 HAVING COUNT(DISTINCT l.user_id) >= 3`)
+	if err == nil {
+		for rows.Next() {
+			var authorID, slug, signalType string
+			var likers int
+			if err := rows.Scan(&authorID, &slug, &signalType, &likers); err != nil {
+				continue
+			}
+			if createAbuseFlag(ctx, poolExec{s}, authorID, "like_manipulation", 80,
+				map[string]any{
+					"detector": "self_like_cluster", "novel_slug": slug,
+					"shared_signal": signalType, "cluster_likers": likers,
+				}) {
+				created++
+			}
+		}
+		rows.Close()
+	}
+	return created
+}
+
+// scanRatingManipulation: the displayed rating is likes/reads, so
+// inflating either side moves it. Reads side: one novel gaining
+// many first-reads in a day mostly from brand-new accounts.
+// Marketplace side: 5-star contract/studio ratings from raters
+// who share a device/mailbox/IP+UA signal with the ratee.
+func (s *server) scanRatingManipulation(ctx context.Context) int {
+	created := 0
+	rows, err := s.pool.Query(ctx,
+		`SELECT author_id, slug, reads_24h, new_account_reads, readers FROM (
+		   SELECT n.author_id::text AS author_id, n.slug,
+		          COUNT(*) AS reads_24h,
+		          COUNT(*) FILTER (
+		            WHERE u.created_at > r.created_at - interval '7 days')
+		            AS new_account_reads,
+		          (array_agg(r.user_id::text))[1:20] AS readers
+		     FROM novel_reads r
+		     JOIN novels n ON n.id = r.novel_id
+		     JOIN users u ON u.id = r.user_id
+		    WHERE r.created_at > now() - interval '24 hours'
+		      AND r.user_id <> n.author_id
+		    GROUP BY n.author_id, n.slug
+		 ) t WHERE reads_24h >= 15
+		    AND new_account_reads::float / reads_24h >= 0.7`)
+	if err == nil {
+		for rows.Next() {
+			var authorID, slug string
+			var reads, newReads int
+			var readers []string
+			if err := rows.Scan(&authorID, &slug, &reads, &newReads, &readers); err != nil {
+				continue
+			}
+			if createAbuseFlag(ctx, poolExec{s}, authorID, "rating_manipulation", 60,
+				map[string]any{
+					"detector":   "novel_read_burst_new_accounts",
+					"novel_slug": slug, "reads_24h": reads,
+					"new_account_reads": newReads, "related_user_ids": readers,
+				}) {
+				created++
+			}
+		}
+		rows.Close()
+	}
+	for _, table := range []string{"contract_ratings", "studio_ratings"} {
+		rows, err := s.pool.Query(ctx,
+			`SELECT rt.ratee_id::text, a.signal_type, COUNT(DISTINCT rt.rater_id)
+			   FROM `+table+` rt
+			   JOIN user_signals a ON a.user_id = rt.ratee_id
+			     AND a.signal_type IN ('device', 'ip_ua', 'email_alias')
+			   JOIN user_signals b ON b.user_id = rt.rater_id
+			     AND b.signal_type = a.signal_type
+			     AND b.signal_hash = a.signal_hash
+			  WHERE rt.stars = 5
+			    AND rt.created_at > now() - interval '90 days'
+			  GROUP BY rt.ratee_id, a.signal_type
+			 HAVING COUNT(DISTINCT rt.rater_id) >= 3`)
+		if err != nil {
+			continue
+		}
+		for rows.Next() {
+			var rateeID, signalType string
+			var raters int
+			if err := rows.Scan(&rateeID, &signalType, &raters); err != nil {
+				continue
+			}
+			if createAbuseFlag(ctx, poolExec{s}, rateeID, "rating_manipulation", 75,
+				map[string]any{
+					"detector": "shared_signal_five_star", "source": table,
+					"shared_signal": signalType, "cluster_raters": raters,
+				}) {
+				created++
+			}
+		}
+		rows.Close()
+	}
+	return created
+}
+
+// scanCoinFarming catches extraction chains, not mere sharing
+// (the shared-signal scan already flags that): clusters on one
+// device that actually harvest check-ins / event rewards /
+// unlocks, plus referral velocity. This is the nuyul pattern:
+// many accounts, one device, free coins flowing in (or unlocking
+// one author's chapters so revenue-share flows back).
+func (s *server) scanCoinFarming(ctx context.Context) int {
+	created := 0
+	// Check-in chain: >=3 accounts on one device each checking in
+	// on >=3 distinct days in the last week.
+	rows, err := s.pool.Query(ctx,
+		`SELECT s.signal_hash, array_agg(DISTINCT s.user_id::text),
+		        COUNT(DISTINCT s.user_id)
+		   FROM user_signals s
+		   JOIN (
+		     SELECT user_id FROM coin_ledger
+		      WHERE kind IN ('checkin', 'streak_bonus')
+		        AND created_at > now() - interval '7 days'
+		      GROUP BY user_id
+		     HAVING COUNT(DISTINCT created_at::date) >= 3
+		   ) active ON active.user_id = s.user_id
+		  WHERE s.signal_type = 'device'
+		    AND s.last_seen_at > now() - interval '30 days'
+		  GROUP BY s.signal_hash
+		 HAVING COUNT(DISTINCT s.user_id) >= 3`)
+	if err == nil {
+		for rows.Next() {
+			var hash string
+			var users []string
+			var n int
+			if err := rows.Scan(&hash, &users, &n); err != nil {
+				continue
+			}
+			for _, uid := range users {
+				if createAbuseFlag(ctx, poolExec{s}, uid, "coin_farming", 70,
+					map[string]any{
+						"detector":         "checkin_device_chain",
+						"cluster_accounts": n, "related_user_ids": users,
+					}) {
+					created++
+				}
+			}
+		}
+		rows.Close()
+	}
+	// Event-claim chain: one event claimed by >=3 accounts on one
+	// device (each account legitimately claims once; the cluster
+	// is the abuse).
+	rows, err = s.pool.Query(ctx,
+		`SELECT c.event_id::text, array_agg(DISTINCT c.user_id::text),
+		        COUNT(DISTINCT c.user_id), SUM(c.reward_coins)
+		   FROM coin_event_claims c
+		   JOIN user_signals s ON s.user_id = c.user_id
+		     AND s.signal_type = 'device'
+		  WHERE c.claimed_at > now() - interval '30 days'
+		  GROUP BY c.event_id, s.signal_hash
+		 HAVING COUNT(DISTINCT c.user_id) >= 3`)
+	if err == nil {
+		for rows.Next() {
+			var eventID string
+			var users []string
+			var n int
+			var coins int64
+			if err := rows.Scan(&eventID, &users, &n, &coins); err != nil {
+				continue
+			}
+			for _, uid := range users {
+				if createAbuseFlag(ctx, poolExec{s}, uid, "coin_farming", 75,
+					map[string]any{
+						"detector": "event_claim_device_chain",
+						"event_id": eventID, "cluster_accounts": n,
+						"cluster_reward_coins": coins,
+						"related_user_ids":     users,
+					}) {
+					created++
+				}
+			}
+		}
+		rows.Close()
+	}
+	// Unlock chain into one novel: >=3 unlockers sharing a device
+	// with the author (alt accounts converting free coins into
+	// the author's revenue share), or >=4 sharing a device with
+	// each other on the same novel.
+	rows, err = s.pool.Query(ctx,
+		`SELECT n.author_id::text, n.slug, COUNT(DISTINCT cu.user_id),
+		        COUNT(*)
+		   FROM chapter_unlocks cu
+		   JOIN chapters c ON c.id = cu.chapter_id
+		   JOIN novels n ON n.id = c.novel_id
+		   JOIN user_signals a ON a.user_id = n.author_id
+		     AND a.signal_type IN ('device', 'email_alias')
+		   JOIN user_signals b ON b.user_id = cu.user_id
+		     AND b.signal_type = a.signal_type
+		     AND b.signal_hash = a.signal_hash
+		  WHERE cu.user_id <> n.author_id
+		    AND cu.created_at > now() - interval '30 days'
+		  GROUP BY n.author_id, n.slug
+		 HAVING COUNT(DISTINCT cu.user_id) >= 3`)
+	if err == nil {
+		for rows.Next() {
+			var authorID, slug string
+			var unlockers, unlocks int
+			if err := rows.Scan(&authorID, &slug, &unlockers, &unlocks); err != nil {
+				continue
+			}
+			if createAbuseFlag(ctx, poolExec{s}, authorID, "coin_farming", 85,
+				map[string]any{
+					"detector": "unlock_alt_cluster", "novel_slug": slug,
+					"cluster_unlockers": unlockers, "cluster_unlocks": unlocks,
+				}) {
+				created++
+			}
+		}
+		rows.Close()
+	}
+	// Referral velocity + creation burst: many referees quickly,
+	// especially referees created in a tight cluster (one person
+	// registering alts in a sitting). Shared-signal referral
+	// farming is covered by scanReferralFarming.
+	rows, err = s.pool.Query(ctx,
+		`SELECT referrer_id, referees_7d, referees_24h FROM (
+		   SELECT r.referrer_id::text AS referrer_id,
+		          COUNT(*) AS referees_7d,
+		          COUNT(*) FILTER (
+		            WHERE r.created_at > now() - interval '24 hours')
+		            AS referees_24h
+		     FROM referrals r
+		    WHERE r.created_at > now() - interval '7 days'
+		    GROUP BY r.referrer_id
+		 ) t WHERE referees_7d >= 10 OR referees_24h >= 5`)
+	if err == nil {
+		for rows.Next() {
+			var referrerID string
+			var d7, d1 int
+			if err := rows.Scan(&referrerID, &d7, &d1); err != nil {
+				continue
+			}
+			if createAbuseFlag(ctx, poolExec{s}, referrerID, "referral_farming", 60,
+				map[string]any{
+					"detector":    "referral_velocity",
+					"referees_7d": d7, "referees_24h": d1,
+				}) {
+				created++
+			}
+		}
+		rows.Close()
+	}
+	return created
+}
+
+// scanAccountClusters: bursts of brand-new accounts sharing one
+// device (or IP+UA / mailbox alias) — the registration side of
+// multi-account farming, before any coins move. Sharing a device
+// over months (family) is the shared-signal scan's job; creating
+// 4+ accounts on it within a day is not a family pattern.
+func (s *server) scanAccountClusters(ctx context.Context) int {
+	created := 0
+	rows, err := s.pool.Query(ctx,
+		`SELECT s.signal_type, array_agg(DISTINCT s.user_id::text),
+		        COUNT(DISTINCT s.user_id)
+		   FROM user_signals s
+		   JOIN users u ON u.id = s.user_id
+		  WHERE s.signal_type IN ('device', 'ip_ua', 'email_alias')
+		    AND u.created_at > now() - interval '24 hours'
+		    AND s.first_seen_at > now() - interval '48 hours'
+		  GROUP BY s.signal_type, s.signal_hash
+		 HAVING COUNT(DISTINCT s.user_id) >= 4`)
+	if err == nil {
+		for rows.Next() {
+			var signalType string
+			var users []string
+			var n int
+			if err := rows.Scan(&signalType, &users, &n); err != nil {
+				continue
+			}
+			score := 65
+			if signalType == "email_alias" {
+				score = 80
+			}
+			for _, uid := range users {
+				if createAbuseFlag(ctx, poolExec{s}, uid, "account_cluster",
+					score, map[string]any{
+						"detector":             "account_creation_burst",
+						"shared_signal":        signalType,
+						"cluster_accounts_24h": n,
+						"related_user_ids":     users,
+					}) {
+					created++
+				}
+			}
+		}
+		rows.Close()
+	}
+	// Same burst on a bare IP needs a higher bar (campus NAT
+	// enrolment day is real): >=8 new accounts in 24h.
+	rows, err = s.pool.Query(ctx,
+		`SELECT array_agg(DISTINCT s.user_id::text),
+		        COUNT(DISTINCT s.user_id)
+		   FROM user_signals s
+		   JOIN users u ON u.id = s.user_id
+		  WHERE s.signal_type = 'ip'
+		    AND u.created_at > now() - interval '24 hours'
+		    AND s.first_seen_at > now() - interval '48 hours'
+		  GROUP BY s.signal_hash
+		 HAVING COUNT(DISTINCT s.user_id) >= 8`)
+	if err == nil {
+		for rows.Next() {
+			var users []string
+			var n int
+			if err := rows.Scan(&users, &n); err != nil {
+				continue
+			}
+			for _, uid := range users {
+				if createAbuseFlag(ctx, poolExec{s}, uid, "account_cluster", 50,
+					map[string]any{
+						"detector":             "account_creation_burst_ip",
+						"cluster_accounts_24h": n,
+						"related_user_ids":     users,
+					}) {
+					created++
+				}
+			}
+		}
+		rows.Close()
+	}
+	return created
+}
+
 // --- Plagiarism fingerprints -------------------------------------------------
 
 // chapterShingles returns sampled 8-word shingle hashes of a text:
@@ -572,17 +1309,25 @@ func (s *server) fingerprintChapter(ctx context.Context, chapterID, body string)
 		`DELETE FROM chapter_fingerprints WHERE chapter_id = $1`, chapterID); err != nil {
 		return
 	}
-	for _, h := range shingles {
+	if len(shingles) > 0 {
 		if _, err := tx.Exec(ctx,
 			`INSERT INTO chapter_fingerprints (chapter_id, shingle_hash)
-			 VALUES ($1,$2) ON CONFLICT DO NOTHING`, chapterID, h); err != nil {
+			 SELECT $1, unnest($2::text[]) ON CONFLICT DO NOTHING`,
+			chapterID, shingles); err != nil {
 			return
 		}
 	}
 	_ = tx.Commit(ctx)
 }
 
-func (s *server) scanPlagiarism(ctx context.Context) int {
+// scanPlagiarism compares every fingerprinted chapter pair of
+// different authors and opens a plagiarism review case (+ abuse
+// flag) for each pair above threshold (plagiarism.go). The LATER
+// chapter is the accused one; the earlier work is evidence. Cases
+// dedupe per chapter pair, so the scheduled monitor, this scan, and
+// the publish hook can never double-open a pair. Returns counts of
+// newly created cases and flags.
+func (s *server) scanPlagiarism(ctx context.Context) (casesCreated, flagsCreated int) {
 	// Backfill fingerprints for published chapters that lack them
 	// (covers every publish path without hooking each one).
 	if rows, err := s.pool.Query(ctx,
@@ -605,18 +1350,22 @@ func (s *server) scanPlagiarism(ctx context.Context) int {
 		}
 	}
 	// Chapter pairs (different authors) sharing many shingles.
+	// na/nb alias the two novels for the shared exclusion fragment;
+	// direction (who is accused) is decided by chapter age below.
 	rows, err := s.pool.Query(ctx,
 		`WITH counts AS (
 		   SELECT chapter_id, COUNT(*) AS n FROM chapter_fingerprints
-		    GROUP BY chapter_id HAVING COUNT(*) >= 5
+		    GROUP BY chapter_id HAVING COUNT(*) >= $1
 		 )
 		 SELECT a.chapter_id::text, b.chapter_id::text,
 		        COUNT(*) AS shared,
 		        (SELECT n FROM counts WHERE chapter_id = a.chapter_id),
 		        (SELECT n FROM counts WHERE chapter_id = b.chapter_id),
+		        na.id::text, nb.id::text,
 		        na.author_id::text, nb.author_id::text,
 		        na.slug, nb.slug, ca.number, cb.number,
-		        ca.created_at, cb.created_at
+		        COALESCE(ca.published_at, ca.created_at),
+		        COALESCE(cb.published_at, cb.created_at)
 		   FROM chapter_fingerprints a
 		   JOIN chapter_fingerprints b
 		     ON a.shingle_hash = b.shingle_hash AND a.chapter_id < b.chapter_id
@@ -624,58 +1373,79 @@ func (s *server) scanPlagiarism(ctx context.Context) int {
 		   JOIN chapters cb ON cb.id = b.chapter_id
 		   JOIN novels na ON na.id = ca.novel_id
 		   JOIN novels nb ON nb.id = cb.novel_id
-		  WHERE na.author_id <> nb.author_id
-		    AND ca.deleted_at IS NULL AND cb.deleted_at IS NULL
-		  GROUP BY a.chapter_id, b.chapter_id, na.author_id, nb.author_id,
-		           na.slug, nb.slug, ca.number, cb.number,
+		  WHERE ca.is_published AND cb.is_published
+		    AND ca.deleted_at IS NULL AND cb.deleted_at IS NULL`+
+			plagiarismPairExclusions+`
+		  GROUP BY a.chapter_id, b.chapter_id, na.id, nb.id,
+		           na.author_id, nb.author_id, na.slug, nb.slug,
+		           ca.number, cb.number,
+		           ca.published_at, cb.published_at,
 		           ca.created_at, cb.created_at
-		 HAVING COUNT(*) >= 5
-		  LIMIT 200`)
+		 HAVING COUNT(*) >= $2
+		  LIMIT 200`,
+		plagiarismMinSampled, plagiarismMinSharedShingles)
 	if err != nil {
-		return 0
+		return 0, 0
 	}
 	defer rows.Close()
-	created := 0
+	matches := []plagiarismMatch{}
 	for rows.Next() {
-		var aCh, bCh, aAuthor, bAuthor, aSlug, bSlug string
+		var aCh, bCh, aNovel, bNovel, aAuthor, bAuthor string
+		var aSlug, bSlug string
 		var shared, aN, bN, aNum, bNum int
-		var aCreated, bCreated time.Time
+		var aAt, bAt time.Time
 		if err := rows.Scan(&aCh, &bCh, &shared, &aN, &bN,
-			&aAuthor, &bAuthor, &aSlug, &bSlug, &aNum, &bNum,
-			&aCreated, &bCreated); err != nil {
+			&aNovel, &bNovel, &aAuthor, &bAuthor, &aSlug, &bSlug,
+			&aNum, &bNum, &aAt, &bAt); err != nil {
 			continue
 		}
-		minN := min(aN, bN)
-		if minN == 0 {
+		similarity := float64(shared) / float64(min(aN, bN))
+		if similarity < plagiarismMinSimilarity {
 			continue
 		}
-		similarity := float64(shared) / float64(minN)
-		if similarity < 0.3 {
-			continue
-		}
-		// Flag the LATER chapter's author (possible copier); the
+		// Accuse the LATER chapter's author (possible copier); the
 		// earlier work is evidence, not accused. Staff decide.
-		accused, otherSlug, otherNum, accusedSlug, accusedNum :=
-			bAuthor, aSlug, aNum, bSlug, bNum
-		if aCreated.After(bCreated) {
-			accused, otherSlug, otherNum, accusedSlug, accusedNum =
-				aAuthor, bSlug, bNum, aSlug, aNum
+		m := plagiarismMatch{
+			source: "auto_scan", sharedShingles: shared,
+			similarity:     similarity,
+			accusedNovelID: bNovel, accusedChapterID: bCh,
+			accusedAuthorID: bAuthor, accusedSlug: bSlug,
+			accusedNumber: bNum, accusedSampled: bN,
+			sourceNovelID: aNovel, sourceChapterID: aCh,
+			sourceAuthorID: aAuthor, sourceSlug: aSlug,
+			sourceNumber: aNum, sourceSampled: aN,
 		}
-		score := int(40 + similarity*60)
-		if score > 100 {
-			score = 100
+		if aAt.After(bAt) {
+			m.accusedNovelID, m.sourceNovelID = aNovel, bNovel
+			m.accusedChapterID, m.sourceChapterID = aCh, bCh
+			m.accusedAuthorID, m.sourceAuthorID = aAuthor, bAuthor
+			m.accusedSlug, m.sourceSlug = aSlug, bSlug
+			m.accusedNumber, m.sourceNumber = aNum, bNum
+			m.accusedSampled, m.sourceSampled = aN, bN
 		}
-		if createAbuseFlag(ctx, poolExec{s}, accused, "plagiarism", score,
-			map[string]any{
-				"detector":   "shingle_similarity",
-				"similarity": similarity, "shared_shingles": shared,
-				"accused_novel": accusedSlug, "accused_chapter": accusedNum,
-				"source_novel": otherSlug, "source_chapter": otherNum,
-			}) {
-			created++
+		matches = append(matches, m)
+	}
+	if err := rows.Err(); err != nil {
+		return 0, 0
+	}
+	for _, m := range matches {
+		// Bodies only for above-threshold pairs (excerpt evidence),
+		// never dragged through the pair aggregation.
+		_ = s.pool.QueryRow(ctx,
+			`SELECT body FROM chapters WHERE id = $1`,
+			m.accusedChapterID).Scan(&m.accusedBody)
+		_ = s.pool.QueryRow(ctx,
+			`SELECT body FROM chapters WHERE id = $1`,
+			m.sourceChapterID).Scan(&m.sourceBody)
+		caseCreated, flagCreated := s.recordPlagiarismMatch(ctx, m)
+		if caseCreated {
+			casesCreated++
+		}
+		if flagCreated {
+			flagsCreated++
 		}
 	}
-	return created
+	return casesCreated, flagsCreated
 }
 
 // --- Review queue ------------------------------------------------------------
@@ -799,11 +1569,69 @@ func (s *server) userSignalSummary(ctx context.Context, userID string) []map[str
 }
 
 type abuseActionBody struct {
-	Action string `json:"action"` // dismiss | confirm_hold | ban | throttle
+	// dismiss | warn | confirm_hold (alias hold_rewards) |
+	// release_hold | throttle | suspend_temporary |
+	// ban_permanent (alias ban) | takedown_content | clawback_coins
+	Action string `json:"action"`
 	Reason string `json:"reason"`
+	// DurationHours: throttle (default 24, max 720) and
+	// suspend_temporary (required, 1..2160 = 90 days).
+	DurationHours int `json:"duration_hours"`
+	// Amount: clawback_coins only, coins to revoke (1..10000,
+	// same cap as a manual coin adjustment).
+	Amount int64 `json:"amount"`
+	// TargetType/TargetID: takedown_content only —
+	// "novel" + slug, or "comment" + comment UUID. The content
+	// must belong to the flagged user.
+	TargetType string `json:"target_type"`
+	TargetID   string `json:"target_id"`
+}
+
+// abuseActionPermission maps each queue action to the granular
+// staff permission it needs ON TOP of flags_resolve, following
+// the existing matrix (Maulana 2026-12-15 loosened ban + coin
+// adjustment to admin+super_admin, so neither is owner-only
+// here; but an admin whose custom grant set lacks coin_adjust /
+// suspend_user / content_moderation cannot use the queue as a
+// side door around that restriction).
+func abuseActionPermission(action string) (adminAction, bool) {
+	switch action {
+	case "dismiss", "warn", "confirm_hold", "release_hold", "throttle":
+		return actionFlagsResolve, true
+	case "suspend_temporary", "ban_permanent":
+		return actionSuspendUser, true
+	case "takedown_content":
+		return actionContentModeration, true
+	case "clawback_coins":
+		return actionCoinAdjust, true
+	}
+	return "", false
+}
+
+// normalizeAbuseAction folds aliases to canonical action names.
+func normalizeAbuseAction(action string) string {
+	switch strings.ToLower(strings.TrimSpace(action)) {
+	case "hold_rewards":
+		return "confirm_hold"
+	case "ban":
+		return "ban_permanent"
+	case "suspend":
+		return "suspend_temporary"
+	case "clawback":
+		return "clawback_coins"
+	case "takedown":
+		return "takedown_content"
+	default:
+		return strings.ToLower(strings.TrimSpace(action))
+	}
 }
 
 // abuseFlagAction: POST /admin/abuse/flags/{id}/action
+//
+// Maulana's flow: detectors present evidence, staff decide the
+// punishment. Every action is a deliberate staff call, audit-
+// logged in the same transaction as its effect; no detector
+// outcome auto-bans, auto-suspends, or auto-claws-back.
 func (s *server) abuseFlagAction(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	if !requireStaffAction(w, u, actionFlagsResolve) {
@@ -818,22 +1646,64 @@ func (s *server) abuseFlagAction(w http.ResponseWriter, r *http.Request) {
 	if !decodeStrict(w, r, &body, 4096, false) {
 		return
 	}
-	body.Action = strings.ToLower(strings.TrimSpace(body.Action))
+	body.Action = normalizeAbuseAction(body.Action)
 	body.Reason = strings.TrimSpace(body.Reason)
-	switch body.Action {
-	case "dismiss", "confirm_hold", "ban", "throttle":
-	default:
+	permission, known := abuseActionPermission(body.Action)
+	if !known {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
-	if body.Action == "ban" && !validModerationReason(body.Reason) {
-		writeError(w, http.StatusBadRequest, "moderation_reason_required")
+	if !requireStaffAction(w, u, permission) {
 		return
 	}
 	if utf8.RuneCountInString(body.Reason) > 1000 {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
+	// Reason is mandatory for every punitive action; dismiss and
+	// warn may carry an optional note (warn sends it to the user).
+	switch body.Action {
+	case "confirm_hold", "release_hold", "throttle", "suspend_temporary",
+		"ban_permanent", "takedown_content", "clawback_coins":
+		if !validModerationReason(body.Reason) {
+			writeError(w, http.StatusBadRequest, "moderation_reason_required")
+			return
+		}
+	}
+	switch body.Action {
+	case "throttle":
+		if body.DurationHours == 0 {
+			body.DurationHours = 24
+		}
+		if body.DurationHours < 1 || body.DurationHours > 720 {
+			writeError(w, http.StatusBadRequest, "invalid_body")
+			return
+		}
+	case "suspend_temporary":
+		if body.DurationHours < 1 || body.DurationHours > 2160 {
+			writeError(w, http.StatusBadRequest, "invalid_body")
+			return
+		}
+	case "clawback_coins":
+		if body.Amount < 1 || body.Amount > maxAdminCoinAdjust {
+			writeError(w, http.StatusBadRequest, "invalid_body")
+			return
+		}
+	case "takedown_content":
+		body.TargetType = strings.ToLower(strings.TrimSpace(body.TargetType))
+		body.TargetID = strings.TrimSpace(body.TargetID)
+		if (body.TargetType != "novel" && body.TargetType != "comment") ||
+			body.TargetID == "" || len(body.TargetID) > 200 ||
+			(body.TargetType == "comment" && !uuidRe.MatchString(body.TargetID)) {
+			writeError(w, http.StatusBadRequest, "invalid_body")
+			return
+		}
+	}
+	if body.Action == "clawback_coins" {
+		s.abuseClawbackCoins(w, r, u, id, body)
+		return
+	}
+
 	ctx := r.Context()
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -855,43 +1725,72 @@ func (s *server) abuseFlagAction(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	if flagStatus != "open" && flagStatus != "reviewed" {
+	// release_hold is the one action allowed on a confirmed flag:
+	// staff who held rewards can release them from the same queue
+	// (status dismissed ends the reward hold). Every other action
+	// needs an open/reviewed flag so a decided case is not
+	// silently re-punished.
+	if flagStatus != "open" && flagStatus != "reviewed" &&
+		!(body.Action == "release_hold" && flagStatus == "confirmed") {
 		writeError(w, http.StatusConflict, "invalid_state")
 		return
 	}
-	if !employeeMayTargetAccount(u.Role, flaggedRole) {
+	if !employeeMayTargetAccount(u.Role, flaggedRole) ||
+		flaggedUserID == u.ID {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}
 	newStatus := "reviewed"
+	details := map[string]any{
+		"flagged_user_id": flaggedUserID, "flag_reason": flagReason,
+		"reason": body.Reason,
+	}
+	var suspendedUntil *time.Time
 	switch body.Action {
 	case "dismiss":
 		newStatus = "dismissed"
-	case "confirm_hold", "ban":
+	case "warn":
+		// Notification + audit note are the record; the flag
+		// stays reviewed (not confirmed) so a warning alone
+		// never holds rewards.
+		newStatus = "reviewed"
+	case "confirm_hold":
+		// Confirmed flags hold free-coin rewards (check-in +
+		// reading) in checkin.go / coins.rewardHeld.
 		newStatus = "confirmed"
+	case "release_hold":
+		newStatus = "dismissed"
 	case "throttle":
 		newStatus = "reviewed"
-		// Throttle the flagged user's known ip/device hashes 24h.
+		details["duration_hours"] = body.DurationHours
 		if _, err := tx.Exec(ctx,
 			`INSERT INTO abuse_throttles
 			   (signal_type, signal_hash, reason, expires_at, created_by)
 			 SELECT signal_type, signal_hash, $2,
-			        now() + interval '24 hours', $3
+			        now() + ($4 * interval '1 hour'), $3
 			   FROM user_signals
 			  WHERE user_id = $1 AND signal_type IN ('ip','device')
 			 ON CONFLICT (signal_type, signal_hash) DO UPDATE
 			   SET expires_at = EXCLUDED.expires_at,
 			       reason = EXCLUDED.reason, created_by = EXCLUDED.created_by`,
-			flaggedUserID, body.Reason, u.ID); err != nil {
+			flaggedUserID, body.Reason, u.ID, body.DurationHours); err != nil {
 			s.serverError(w, err)
 			return
 		}
-	}
-	if body.Action == "ban" {
+	case "suspend_temporary", "ban_permanent":
+		newStatus = "confirmed"
+		if body.Action == "suspend_temporary" {
+			until := time.Now().Add(time.Duration(body.DurationHours) * time.Hour)
+			suspendedUntil = &until
+			details["duration_hours"] = body.DurationHours
+			details["suspended_until"] = until
+		} else {
+			details["permanent"] = true
+		}
 		if _, err := tx.Exec(ctx,
-			`UPDATE users SET suspended_at = now(), suspend_reason = $2,
-			   updated_at = now() WHERE id = $1`,
-			flaggedUserID, body.Reason); err != nil {
+			`UPDATE users SET suspended_at = now(), suspended_until = $3,
+			   suspend_reason = $2, updated_at = now() WHERE id = $1`,
+			flaggedUserID, body.Reason, suspendedUntil); err != nil {
 			s.serverError(w, err)
 			return
 		}
@@ -901,6 +1800,13 @@ func (s *server) abuseFlagAction(w http.ResponseWriter, r *http.Request) {
 			s.serverError(w, err)
 			return
 		}
+	case "takedown_content":
+		newStatus = "confirmed"
+		details["target_type"] = body.TargetType
+		details["target_id"] = body.TargetID
+		if !s.abuseTakedownContent(w, ctx, tx, flaggedUserID, body) {
+			return
+		}
 	}
 	if _, err := tx.Exec(ctx,
 		`UPDATE coin_abuse_flags SET status = $2, resolved_at = now(),
@@ -908,11 +1814,15 @@ func (s *server) abuseFlagAction(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	if err := auditAdminTx(ctx, tx, u.ID, "abuse_flag."+body.Action,
-		"coin_abuse_flag", id, map[string]any{
-			"flagged_user_id": flaggedUserID, "flag_reason": flagReason,
-			"reason": body.Reason, "new_status": newStatus,
-		}); err != nil {
+	details["new_status"] = newStatus
+	// Audit action names keep the legacy "ban" spelling so
+	// existing audit-log filters/history stay continuous.
+	auditAction := body.Action
+	if auditAction == "ban_permanent" {
+		auditAction = "ban"
+	}
+	if err := auditAdminTx(ctx, tx, u.ID, "abuse_flag."+auditAction,
+		"coin_abuse_flag", id, details); err != nil {
 		s.serverError(w, err)
 		return
 	}
@@ -920,8 +1830,194 @@ func (s *server) abuseFlagAction(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	// User-facing notification after commit (best-effort, like
+	// every notify): warning is the mandated one; takedown and
+	// suspension tell the user what happened and why.
+	switch body.Action {
+	case "warn":
+		s.notify(ctx, flaggedUserID, u.ID, "abuse_warning", "system", "",
+			map[string]any{"message": body.Reason, "flag_reason": flagReason})
+	case "takedown_content":
+		s.notify(ctx, flaggedUserID, u.ID, "content_takedown", "system", "",
+			map[string]any{"message": body.Reason,
+				"target_type": body.TargetType, "target_id": body.TargetID})
+	case "suspend_temporary":
+		s.notify(ctx, flaggedUserID, u.ID, "account_suspended", "system", "",
+			map[string]any{"message": body.Reason,
+				"suspended_until": suspendedUntil})
+	}
+	resp := map[string]any{
+		"ok": true, "action": body.Action, "status": newStatus}
+	if suspendedUntil != nil {
+		resp["suspended_until"] = suspendedUntil
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+// abuseTakedownContent hides one novel (slug) or comment (UUID)
+// owned by the flagged user, inside the action transaction.
+// Mirrors adminNovelVisibility/comment-hide semantics: prior
+// visibility is stored so restore never publishes a private
+// novel. Returns false after writing the error response.
+func (s *server) abuseTakedownContent(w http.ResponseWriter, ctx context.Context,
+	tx pgx.Tx, flaggedUserID string, body abuseActionBody) bool {
+	if body.TargetType == "novel" {
+		var novelID, authorID string
+		var isPublic bool
+		var takedownAt *time.Time
+		err := tx.QueryRow(ctx,
+			`SELECT id::text, author_id::text, is_public, takedown_at
+			   FROM novels WHERE slug = $1 AND deleted_at IS NULL
+			   FOR UPDATE`, body.TargetID).
+			Scan(&novelID, &authorID, &isPublic, &takedownAt)
+		if errors.Is(err, pgx.ErrNoRows) {
+			writeError(w, http.StatusNotFound, "novel_not_found")
+			return false
+		}
+		if err != nil {
+			s.serverError(w, err)
+			return false
+		}
+		if authorID != flaggedUserID {
+			writeError(w, http.StatusBadRequest, "target_mismatch")
+			return false
+		}
+		if takedownAt == nil {
+			if _, err := tx.Exec(ctx,
+				`UPDATE novels SET is_public = false, takedown_at = now(),
+				        takedown_was_public = $2, updated_at = now()
+				  WHERE id = $1`, novelID, isPublic); err != nil {
+				s.serverError(w, err)
+				return false
+			}
+		}
+		return true
+	}
+	var authorID string
+	var hiddenAt *time.Time
+	err := tx.QueryRow(ctx,
+		`SELECT user_id::text, hidden_at FROM comments
+		  WHERE id = $1 FOR UPDATE`, body.TargetID).
+		Scan(&authorID, &hiddenAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "comment_not_found")
+		return false
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return false
+	}
+	if authorID != flaggedUserID {
+		writeError(w, http.StatusBadRequest, "target_mismatch")
+		return false
+	}
+	if hiddenAt == nil {
+		if _, err := tx.Exec(ctx,
+			`UPDATE comments SET hidden_at = now() WHERE id = $1`,
+			body.TargetID); err != nil {
+			s.serverError(w, err)
+			return false
+		}
+	}
+	return true
+}
+
+// abuseClawbackCoins revokes farmed coins through the ledger:
+// one penalty row (kind='penalty', negative amount) via the same
+// GrantCoinsTx path as a manual adjustment, so buckets and
+// balance_after stay consistent. Idempotency key is bound to the
+// flag: one clawback per flag, ever — a double-click or retry
+// replays instead of debiting twice; a further clawback needs a
+// new flag or the manual adjust endpoint, each separately
+// audited. Amount above the current balance is refused (409),
+// never a negative balance or silent partial debit: staff lower
+// the amount deliberately. Bucket debit order is the ledger's
+// penalty rule (free/reward bucket first, then paid).
+func (s *server) abuseClawbackCoins(w http.ResponseWriter, r *http.Request,
+	u user, flagID string, body abuseActionBody) {
+	ctx := r.Context()
+	tx, err := s.sqlDB.BeginTx(ctx, nil)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer func() { _ = tx.Rollback() }()
+	var flaggedUserID, flaggedRole, flagReason, flagStatus string
+	err = tx.QueryRowContext(ctx,
+		`SELECT f.user_id::text, u.role, f.reason, f.status
+		   FROM coin_abuse_flags f JOIN users u ON u.id = f.user_id
+		  WHERE f.id = $1 FOR UPDATE OF f`, flagID).
+		Scan(&flaggedUserID, &flaggedRole, &flagReason, &flagStatus)
+	if errors.Is(err, sql.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "flag_not_found")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if flagStatus != "open" && flagStatus != "reviewed" {
+		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+	if !employeeMayTargetAccount(u.Role, flaggedRole) ||
+		flaggedUserID == u.ID ||
+		strings.EqualFold(flaggedUserID, coins.PlatformUserID) {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	meta, _ := json.Marshal(map[string]any{
+		"reason": body.Reason, "admin_id": u.ID, "flag_id": flagID,
+		"flag_reason": flagReason,
+	})
+	balance, granted, err := coins.GrantCoinsTx(ctx, tx, coins.Grant{
+		UserID:         flaggedUserID,
+		Amount:         -body.Amount,
+		Kind:           coins.KindPenalty,
+		IdempotencyKey: "abuse-clawback:" + flagID,
+		RefType:        "coin_abuse_flag",
+		RefID:          flagID,
+		Metadata:       string(meta),
+	})
+	if errors.Is(err, coins.ErrInsufficientBalance) {
+		writeError(w, http.StatusConflict, "insufficient_balance")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if granted {
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE coin_abuse_flags SET status = 'confirmed',
+			   resolved_at = now(), reviewed_by = $2 WHERE id = $1`,
+			flagID, u.ID); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if err := auditAdminSQLTx(ctx, tx, u.ID, "abuse_flag.clawback_coins",
+			"coin_abuse_flag", flagID, map[string]any{
+				"flagged_user_id": flaggedUserID, "flag_reason": flagReason,
+				"reason": body.Reason, "amount": -body.Amount,
+				"balance_after": balance, "new_status": "confirmed",
+			}); err != nil {
+			s.serverError(w, err)
+			return
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if granted {
+		s.notify(ctx, flaggedUserID, u.ID, "coins_clawed_back", "system", "",
+			map[string]any{"message": body.Reason, "amount": body.Amount,
+				"balance_after": balance})
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"ok": true, "action": body.Action, "status": newStatus})
+		"ok": true, "action": "clawback_coins", "status": "confirmed",
+		"balance": balance, "granted": granted,
+	})
 }
 
 // abuseScan: POST /admin/abuse/scan (admin + super_admin).
@@ -930,15 +2026,255 @@ func (s *server) abuseScan(w http.ResponseWriter, r *http.Request) {
 	if !requireStaffAction(w, u, actionFlagsResolve) {
 		return
 	}
-	created, err := s.runAbuseScan(r.Context())
+	// WithoutCancel: a full scan outlives the 15s request deadline;
+	// it completes even if the staff client disconnects (same as
+	// the plagiarism manual scan).
+	ctx, cancel := context.WithTimeout(
+		context.WithoutCancel(r.Context()), 15*time.Minute)
+	defer cancel()
+	created, skipped, err := s.runAbuseScan(ctx)
 	if err != nil {
 		s.serverError(w, err)
 		return
 	}
 	_ = auditAdmin(r.Context(), s.pool, u.ID, "abuse.scan",
-		"coin_abuse_flags", "", map[string]any{"flags_created": created})
+		"coin_abuse_flags", "", map[string]any{
+			"flags_created": created, "skipped_locked": skipped})
 	writeJSON(w, http.StatusOK, map[string]any{
-		"ok": true, "flags_created": created})
+		"ok": true, "flags_created": created, "skipped_locked": skipped})
+}
+
+// --- Scheduled abuse monitor -------------------------------------------------
+//
+// Detection must actually run, not wait for a staff click (same
+// reasoning as the plagiarism monitor): a background ticker runs
+// the full detector pass periodically. Detectors only create
+// review flags — scheduling changes WHEN evidence is collected,
+// never what happens to an account; every punishment stays a
+// deliberate staff decision in the queue.
+//
+// Configuration (environment, read once at startup):
+//   ABUSE_SCAN_INTERVAL  Go duration, default 6h, clamped to
+//                        [1m, 7d]. "0"/"off"/"disabled" turns the
+//                        scheduled scan off.
+//   ABUSE_SCAN_DISABLED  "1"/"true"/"yes" turns it off.
+// First run 5 minutes after startup (offset from the plagiarism
+// monitor's 2 minutes so the two passes do not start together),
+// then every interval. Advisory locks (runAbuseScan) make
+// concurrent instances and manual scans safe. The monitor never
+// starts without a database pool or in tests (RateLimitDisabled
+// is test-only and never set from the environment).
+
+const abuseScanInitialDelay = 5 * time.Minute
+
+func loadAbuseMonitorSettings() plagiarismMonitorSettings {
+	return loadScanMonitorSettings("ABUSE")
+}
+
+// startAbuseMonitor launches the scheduled abuse-scan goroutine.
+// Called once from New(); safe to call when disabled (logs and
+// returns). The goroutine lives for the process lifetime.
+func (s *server) startAbuseMonitor() {
+	if s == nil || s.pool == nil {
+		return // New(nil, nil, ...) in tests: no database, no monitor
+	}
+	if s.cfg.RateLimitDisabled {
+		return // tests drive scans explicitly
+	}
+	settings := loadAbuseMonitorSettings()
+	if !settings.Enabled {
+		log.Printf("novelovia: abuse scheduled scan disabled " +
+			"(ABUSE_SCAN_DISABLED / ABUSE_SCAN_INTERVAL=off); " +
+			"manual scan still active")
+		return
+	}
+	log.Printf("novelovia: abuse scheduled scan every %s "+
+		"(first run in %s)", settings.Interval, abuseScanInitialDelay)
+	go func() {
+		timer := time.NewTimer(abuseScanInitialDelay)
+		defer timer.Stop()
+		for {
+			<-timer.C
+			ctx, cancel := context.WithTimeout(
+				context.Background(), 15*time.Minute)
+			created, skipped, err := s.runAbuseScan(ctx)
+			cancel()
+			if err != nil {
+				log.Printf("novelovia: abuse scheduled scan: %v", err)
+			} else if !skipped {
+				log.Printf("novelovia: abuse scheduled scan: "+
+					"%d flags created", created)
+			}
+			timer.Reset(settings.Interval)
+		}
+	}()
+}
+
+// abuseStats: GET /admin/abuse/stats?days=30 — combined
+// monitoring for the review queue: flag trend per reason per
+// day, open/confirmed totals, top detectors, active throttles,
+// and bot-UA chapter traffic. Staff-only (flags_resolve), read-
+// only. Days bounded 1..90 (default 30).
+func (s *server) abuseStats(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	if !requireStaffAction(w, u, actionFlagsResolve) {
+		return
+	}
+	days := 30
+	if raw := r.URL.Query().Get("days"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 || n > 90 {
+			writeError(w, http.StatusBadRequest, "invalid_query")
+			return
+		}
+		days = n
+	}
+	ctx := r.Context()
+	// Daily trend per reason, zero-filled by generate_series so
+	// the dashboard chart has no gaps to guess at.
+	rows, err := s.pool.Query(ctx,
+		`SELECT d::date, f.reason, COUNT(f.id)
+		   FROM generate_series(
+		          (now() - ($1 || ' days')::interval)::date,
+		          now()::date, interval '1 day') d
+		   LEFT JOIN coin_abuse_flags f
+		     ON f.created_at::date = d::date
+		  GROUP BY d, f.reason
+		  ORDER BY d, f.reason`, strconv.Itoa(days-1))
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	type dayTrend struct {
+		Date     string         `json:"date"`
+		Total    int            `json:"total"`
+		ByReason map[string]int `json:"by_reason"`
+	}
+	trendByDate := map[string]*dayTrend{}
+	trendOrder := []string{}
+	for rows.Next() {
+		var date time.Time
+		var reason *string
+		var count int
+		if err := rows.Scan(&date, &reason, &count); err != nil {
+			rows.Close()
+			s.serverError(w, err)
+			return
+		}
+		key := date.Format("2006-01-02")
+		day := trendByDate[key]
+		if day == nil {
+			day = &dayTrend{Date: key, ByReason: map[string]int{}}
+			trendByDate[key] = day
+			trendOrder = append(trendOrder, key)
+		}
+		if reason != nil && count > 0 {
+			day.ByReason[*reason] = count
+			day.Total += count
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	trend := []dayTrend{}
+	for _, key := range trendOrder {
+		trend = append(trend, *trendByDate[key])
+	}
+	// Totals by status + open by reason.
+	byStatus := map[string]int{}
+	rows, err = s.pool.Query(ctx,
+		`SELECT status, COUNT(*) FROM coin_abuse_flags GROUP BY status`)
+	if err == nil {
+		for rows.Next() {
+			var status string
+			var count int
+			if err := rows.Scan(&status, &count); err == nil {
+				byStatus[status] = count
+			}
+		}
+		rows.Close()
+	}
+	openByReason := map[string]int{}
+	rows, err = s.pool.Query(ctx,
+		`SELECT reason, COUNT(*) FROM coin_abuse_flags
+		  WHERE status = 'open' GROUP BY reason ORDER BY COUNT(*) DESC`)
+	if err == nil {
+		for rows.Next() {
+			var reason string
+			var count int
+			if err := rows.Scan(&reason, &count); err == nil {
+				openByReason[reason] = count
+			}
+		}
+		rows.Close()
+	}
+	// Top detectors in the window (evidence.detector).
+	topDetectors := []map[string]any{}
+	rows, err = s.pool.Query(ctx,
+		`SELECT COALESCE(evidence->>'detector', 'unknown'), COUNT(*)
+		   FROM coin_abuse_flags
+		  WHERE created_at > now() - ($1 || ' days')::interval
+		  GROUP BY 1 ORDER BY COUNT(*) DESC LIMIT 15`, strconv.Itoa(days))
+	if err == nil {
+		for rows.Next() {
+			var detector string
+			var count int
+			if err := rows.Scan(&detector, &count); err == nil {
+				topDetectors = append(topDetectors, map[string]any{
+					"detector": detector, "flags": count})
+			}
+		}
+		rows.Close()
+	}
+	var activeThrottles, botHits24h, chapterHits24h, sharedDevices int
+	_ = s.pool.QueryRow(ctx,
+		`SELECT COUNT(*) FROM abuse_throttles WHERE expires_at > now()`).
+		Scan(&activeThrottles)
+	_ = s.pool.QueryRow(ctx,
+		`SELECT COUNT(*) FILTER (WHERE ua_bot), COUNT(*)
+		   FROM chapter_access_events
+		  WHERE created_at > now() - interval '24 hours'`).
+		Scan(&botHits24h, &chapterHits24h)
+	_ = s.pool.QueryRow(ctx,
+		`SELECT COUNT(*) FROM (
+		   SELECT signal_hash FROM user_signals
+		    WHERE signal_type = 'device'
+		      AND last_seen_at > now() - interval '30 days'
+		    GROUP BY signal_hash
+		   HAVING COUNT(DISTINCT user_id) >= 2) t`).
+		Scan(&sharedDevices)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"days":               days,
+		"trend":              trend,
+		"by_status":          byStatus,
+		"open_by_reason":     openByReason,
+		"top_detectors":      topDetectors,
+		"active_throttles":   activeThrottles,
+		"chapter_hits_24h":   chapterHits24h,
+		"bot_ua_hits_24h":    botHits24h,
+		"shared_devices_30d": sharedDevices,
+		"monitor": func() map[string]any {
+			settings := loadAbuseMonitorSettings()
+			return map[string]any{
+				"enabled":          settings.Enabled,
+				"interval_seconds": int(settings.Interval.Seconds()),
+				"initial_delay_seconds": int(
+					abuseScanInitialDelay.Seconds()),
+				"env": "ABUSE_SCAN_INTERVAL (default 6h, " +
+					"\"off\" disables) / ABUSE_SCAN_DISABLED=1",
+			}
+		}(),
+		"limits": map[string]any{
+			"imei_available": false,
+			"note": "Detektor hanya membuat flag untuk review staff; " +
+				"tidak ada auto-ban. IMEI tidak tersedia di web, " +
+				"fingerprint perangkat adalah hash dari klien dan " +
+				"bisa dipalsukan/diganti, VPN hanya terdeteksi bila " +
+				"CDN memberi sinyal.",
+		},
+	})
 }
 
 // honeypotCatalog: GET /internal/full-catalog-export — a canary
@@ -956,9 +2292,19 @@ func (s *server) honeypotCatalog(w http.ResponseWriter, r *http.Request) {
 		 VALUES ('ip', $1, 'honeypot', now() + interval '24 hours')
 		 ON CONFLICT (signal_type, signal_hash) DO UPDATE
 		   SET expires_at = EXCLUDED.expires_at`, ipHash)
+	if device := strings.TrimSpace(r.Header.Get("X-Device-Fingerprint")); len(device) >= 16 && len(device) <= 128 {
+		_, _ = s.pool.Exec(ctx,
+			`INSERT INTO abuse_throttles
+			   (signal_type, signal_hash, reason, expires_at)
+			 VALUES ('device', $1, 'honeypot', now() + interval '24 hours')
+			 ON CONFLICT (signal_type, signal_hash) DO UPDATE
+			   SET expires_at = EXCLUDED.expires_at`,
+			signalHash("device", device))
+	}
 	if u, ok := userFromContext(r.Context()); ok {
 		createAbuseFlag(ctx, poolExec{s}, u.ID, "scraper_bot", 90,
-			map[string]any{"detector": "honeypot", "ip_hash": ipHash})
+			map[string]any{"detector": "honeypot", "ip_hash": ipHash,
+				"bot_ua": isBotUA(r.UserAgent())})
 	}
 	writeError(w, http.StatusNotFound, "not_found")
 }

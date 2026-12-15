@@ -55,6 +55,22 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 	cfg = applyStoredPaymentConfig(pool, cfg)
 	s := &server{pool: pool, sqlDB: sqlDB, cfg: cfg, limiter: newRateLimiter()}
 	mailerServer = s
+	if !cfg.IsDev() && len(cfg.TrustedProxies) == 0 {
+		// Behind Caddy/Cloudflare Tunnel every visitor then
+		// shares the proxy's IP: per-IP rate limits become
+		// global limits and abuse signals lose the real IP.
+		// Not fatal (direct-exposure deploys are legitimate),
+		// but never silent.
+		log.Printf("novelovia: WARNING TRUSTED_PROXY is unset outside dev: " +
+			"if a reverse proxy/tunnel fronts this API, set TRUSTED_PROXY " +
+			"to its IP/CIDR or rate limits and abuse detection key on the proxy")
+	}
+	// Scheduled plagiarism detection (plagiarism.go): periodic
+	// similarity scan + redirect sweep, env-configurable/off-able.
+	s.startPlagiarismMonitor()
+	// Scheduled anti-abuse detection (abuse.go): periodic detector
+	// pass creating review flags only, env-configurable/off-able.
+	s.startAbuseMonitor()
 
 	coinHandler := coins.Handler{
 		DB: sqlDB,
@@ -76,6 +92,12 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 	r.Use(middleware.Recoverer)
 	r.Use(s.securityHeaders)
 	r.Use(s.cors)
+	// Body-size floor under every handler (middleware.go) and a
+	// generous global per-IP ceiling so unrouted/method-mismatch
+	// floods and any route that forgot its own limit still cost
+	// the attacker a budget. Per-route limits below are tighter.
+	r.Use(s.bodyLimit)
+	r.Use(s.rateLimit("global", 3000, time.Minute, ipKey))
 	r.Use(requestTimeout(15 * time.Second))
 	r.NotFound(func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found")
@@ -103,11 +125,23 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		// busy Studio session (autosave + parallel panels)
 		// refreshes often, and a 429 there used to look like a
 		// random logout (P0-7).
-		r.With(s.rateLimit("auth-register", 30, time.Minute, ipKey)).
+		// Per-IP plus per-account (email) buckets: IP-only limits
+		// miss distributed stuffing against one account and
+		// email-bombing one victim (each forgot-password also
+		// invalidates the victim's previous reset link). Login
+		// email buckets count failures only; the account-wide
+		// ceiling is generous so a victim lockout needs sustained
+		// effort and self-resets hourly.
+		r.With(s.rateLimit("auth-register", 15, time.Minute, ipKey),
+			s.rateLimitEmail("auth-register-email", 5, time.Hour, false)).
 			Post("/auth/register", s.register)
-		r.With(s.rateLimitFailures("auth-login", 30, time.Minute, ipKey)).
+		r.With(s.rateLimit("auth-login-attempts", 120, time.Minute, ipKey),
+			s.rateLimitFailures("auth-login", 30, time.Minute, ipKey),
+			s.rateLimitEmailFailures("auth-login-email-ip", 10, 15*time.Minute, true),
+			s.rateLimitEmailFailures("auth-login-email", 100, time.Hour, false)).
 			Post("/auth/login", s.login)
-		r.With(s.rateLimit("auth-forgot-password", 10, time.Minute, ipKey)).
+		r.With(s.rateLimit("auth-forgot-password", 10, time.Minute, ipKey),
+			s.rateLimitEmail("auth-forgot-email", 3, time.Hour, false)).
 			Post("/auth/forgot-password", s.forgotPassword)
 		r.With(s.rateLimit("auth-reset-password", 10, time.Minute, ipKey)).
 			Post("/auth/reset-password", s.resetPassword)
@@ -118,7 +152,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Post("/auth/verify-email", s.verifyEmail)
 			r.Get("/auth/verify-email", s.verifyEmail)
 		})
-		r.With(s.requireAuth, s.rateLimit("auth-resend", 30, time.Minute, userKey)).
+		r.With(s.requireAuth, s.rateLimit("auth-resend", 10, time.Hour, userKey)).
 			Post("/auth/resend-verification", s.resendVerification)
 		r.Group(func(r chi.Router) {
 			r.Use(s.rateLimit("auth-refresh", 300, time.Minute, ipKey))
@@ -126,9 +160,16 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Post("/auth/logout", s.logout)
 		})
 
-		r.With(s.requireAuth).Get("/me", s.me)
+		r.With(s.requireAuth, s.rateLimit("me", 300, time.Minute, userKey)).Get("/me", s.me)
 		r.With(s.requireAuth, rejectStaff, s.rateLimit("reports", 30, time.Minute, userKey)).
 			Post("/reports", s.createReport)
+		// Original-author plagiarism claims (plagiarism.go): login
+		// required (redirect needs a recipient account), same queue
+		// as automatic detections.
+		r.With(s.requireAuth, rejectStaff, s.rateLimit("reports", 30, time.Minute, userKey)).
+			Post("/novels/{slug}/plagiarism-claims", s.createPlagiarismClaim)
+		r.With(s.requireAuth, rejectStaff, s.rateLimit("reports", 30, time.Minute, userKey)).
+			Get("/me/plagiarism-claims", s.myPlagiarismClaims)
 		r.With(s.requireAuth, rejectStaff, s.rateLimit("content", 180, time.Minute, userIPKey)).
 			Get("/novels/{slug}/audiobook", s.listNovelAudiobook)
 		r.With(s.requireAuth, rejectStaff, s.rateLimit("content", 180, time.Minute, userIPKey)).
@@ -189,7 +230,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
 			r.Use(rejectStaff)
-			r.Use(s.rateLimit("likes", 120, time.Minute, userKey))
+			r.Use(s.rateLimit("likes", 60, time.Minute, userKey))
 			r.Post("/novels/{slug}/like", s.likeNovel)
 			r.Delete("/novels/{slug}/like", s.unlikeNovel)
 		})
@@ -262,7 +303,8 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Post("/marketplace/jobs/{id}/cancel", s.cancelJob)
 			r.Get("/me/contracts", s.myContracts)
 			r.Get("/me/earnings", s.myEarnings)
-			r.Get("/me/earnings/export.csv", s.exportEarningsCSV)
+			r.With(s.rateLimit("export", 30, time.Hour, userKey)).
+				Get("/me/earnings/export.csv", s.exportEarningsCSV)
 			r.Get("/marketplace/contracts/{id}", s.getContract)
 			r.Post("/marketplace/contracts/{id}/deliver", s.deliverChapter)
 			r.Get("/marketplace/contracts/{id}/messages", s.listContractMessages)
@@ -356,7 +398,8 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 				s.getChapterVersion)
 			r.Post("/author/novels/{slug}/chapters/{number}/versions/{vid}/restore",
 				s.restoreChapterVersion)
-			r.Get("/author/novels/{slug}/export", s.exportManuscript)
+			r.With(s.rateLimit("export", 30, time.Hour, userKey)).
+				Get("/author/novels/{slug}/export", s.exportManuscript)
 			r.Post("/author/novels/{slug}/find-replace", s.findReplace)
 			r.Post("/author/novels/{slug}/chapters/reorder", s.reorderChapters)
 			r.Post("/author/novels/{slug}/chapters/bulk", s.bulkChapters)
@@ -401,7 +444,8 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Post("/fanfic-offers/{id}/respond", s.respondFanficOffer)
 			r.Get("/me/worker-profile/{capability}", s.myWorkerProfile)
 			r.Put("/me/worker-profile/{capability}", s.putWorkerProfile)
-			r.Post("/me/voice-sample", s.uploadVoiceSample)
+			r.With(s.rateLimit("voice-sample-upload", 10, time.Hour, userKey)).
+				Post("/me/voice-sample", s.uploadVoiceSample)
 			r.Get("/talent", s.searchTalent)
 			r.Get("/audiobook/projects/{id}/chapters/{number}", s.audiobookManuscript)
 			r.Put("/audiobook/projects/{id}/pronunciation", s.putPronunciationNotes)
@@ -418,7 +462,8 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Post("/audiobook/projects/{id}/progress", s.audiobookProgress)
 			r.Post("/audiobook/projects/{id}/complete", s.completeAudiobookProject)
 			r.Get("/audiobook/projects/{id}/deliveries", s.listAudioDeliveries)
-			r.Post("/audiobook/projects/{id}/deliveries", s.uploadAudioDelivery)
+			r.With(s.rateLimit("audio-delivery-upload", 30, time.Hour, userKey)).
+				Post("/audiobook/projects/{id}/deliveries", s.uploadAudioDelivery)
 			r.Get("/audiobook/projects/{id}/deliveries/{deliveryId}/audio", s.serveAudioDelivery)
 			r.Post("/audiobook/projects/{id}/deliveries/{deliveryId}/review", s.reviewAudioDelivery)
 			// Library: saved novels + last-read (reuses Fase 1 tables).
@@ -461,7 +506,9 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		})
 		// Retainer batch processing moves coins for many accounts at
 		// once: owner/cron only, never an employee.
-		r.With(s.requireAuth, requireRole("super_admin")).
+		r.With(s.requireAuth, requireRole("super_admin"),
+			s.rateLimit("admin", 120, time.Minute, userKey),
+			s.auditStaff("retainer.process", "retainers")).
 			Post("/marketplace/retainers/process", s.processRetainers)
 
 		// Admin operations (employee admin + owner super_admin):
@@ -480,7 +527,8 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Get("/admin/coin-abuse-flags", s.listAbuseFlags)
 			r.Post("/admin/coin-abuse-flags/{id}/resolve", s.resolveAbuseFlag)
 			r.Post("/admin/contracts/{id}/dispute-holds/release", s.releaseDisputeHolds)
-			r.Post("/admin/studio-disputes/{refType}/{id}/resolve", s.resolveStudioDispute)
+			r.With(s.auditStaff("studio_dispute.resolve", "studio_dispute")).
+				Post("/admin/studio-disputes/{refType}/{id}/resolve", s.resolveStudioDispute)
 			r.Get("/admin/overview", s.adminOverview)
 			r.Get("/admin/reports", s.listAdminReports)
 			r.Post("/admin/reports/{id}/resolve", s.resolveReport)
@@ -539,16 +587,21 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Use(s.requireAuth)
 			r.Use(rejectStaff)
 			r.Use(s.rateLimit("coins", 120, time.Minute, userKey))
-			r.Post("/coins/orders", s.createCoinOrder)
-			r.Post("/coins/orders/{id}/sandbox-pay", s.sandboxPayCoinOrder)
-			r.Post("/coins/orders/{id}/sync-status", s.syncCoinOrderStatus)
+			r.With(s.rateLimit("coin-orders", 30, time.Minute, userKey)).
+				Post("/coins/orders", s.createCoinOrder)
+			r.With(s.rateLimit("coin-orders", 30, time.Minute, userKey)).
+				Post("/coins/orders/{id}/sandbox-pay", s.sandboxPayCoinOrder)
+			r.With(s.rateLimit("coin-orders", 30, time.Minute, userKey)).
+				Post("/coins/orders/{id}/sync-status", s.syncCoinOrderStatus)
 			r.Get("/me/coin-orders", s.myCoinOrders)
 			r.Get("/coins/events", s.listCoinEvents)
-			r.Post("/coins/events/{id}/claim", s.claimCoinEvent)
+			r.With(s.rateLimit("event-claim", 30, time.Minute, userKey)).
+				Post("/coins/events/{id}/claim", s.claimCoinEvent)
 			r.Get("/me/referral", s.myReferral)
 			r.Get("/me/streak", s.myStreak)
 			r.Post("/me/streak/check-in", s.streakCheckIn)
-			r.Post("/me/payouts", s.createMyPayout)
+			r.With(s.rateLimit("payout-create", 20, time.Hour, userKey)).
+				Post("/me/payouts", s.createMyPayout)
 			r.Get("/me/payouts", s.myPayouts)
 		})
 
@@ -600,8 +653,19 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Post("/admin/moderation/{type}/{id}/restore", s.moderationRestore)
 			r.Post("/admin/moderation/{type}/{id}/delete", s.moderationDelete)
 			r.Get("/admin/abuse/queue", s.listAbuseQueue)
+			r.Get("/admin/abuse/stats", s.abuseStats)
 			r.Post("/admin/abuse/flags/{id}/action", s.abuseFlagAction)
 			r.Post("/admin/abuse/scan", s.abuseScan)
+			// Plagiarism cases + monitoring (plagiarism.go):
+			// detection queue, verdicts, takedown, earnings
+			// redirect, manual scan, dashboard statistics.
+			r.Get("/admin/plagiarism/cases", s.listPlagiarismCases)
+			r.Get("/admin/plagiarism/cases/{id}", s.getPlagiarismCase)
+			r.Post("/admin/plagiarism/cases/{id}/decide", s.decidePlagiarismCase)
+			r.Post("/admin/plagiarism/cases/{id}/takedown", s.takedownPlagiarismCase)
+			r.Post("/admin/plagiarism/cases/{id}/redirect-earnings", s.redirectPlagiarismCaseEarnings)
+			r.Post("/admin/plagiarism/scan", s.scanPlagiarismNow)
+			r.Get("/admin/plagiarism/stats", s.plagiarismStats)
 		})
 
 		// Coin endpoints (internal/coins), authenticated + rate limited.
@@ -623,7 +687,8 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 				Post("/reading/heartbeat", coinMux.ServeHTTP)
 			r.With(s.fanficEarningGuard).
 				Post("/reading/complete", coinMux.ServeHTTP)
-			r.With(s.fanficEarningGuard).
+			r.With(s.fanficEarningGuard,
+				s.rateLimit("chapter-unlock", 60, time.Minute, userKey)).
 				Post("/chapters/{id}/unlock", coinMux.ServeHTTP)
 		})
 	})
@@ -640,7 +705,10 @@ func requestTimeoutForPath(path string) time.Duration {
 	if strings.HasSuffix(path, "/export") ||
 		strings.HasSuffix(path, "/cover-upload") ||
 		strings.HasSuffix(path, "/cover") ||
-		strings.HasSuffix(path, "/avatar") {
+		strings.HasSuffix(path, "/avatar") ||
+		strings.HasSuffix(path, "/voice-sample") ||
+		strings.HasSuffix(path, "/deliveries") ||
+		strings.HasSuffix(path, "/audio") {
 		return 60 * time.Second
 	}
 	return 15 * time.Second
@@ -699,6 +767,12 @@ var errorMessagesID = map[string]string{
 	"invalid_email":                    "Format email tidak valid.",
 	"password_too_short":               "Kata sandi minimal 8 karakter.",
 	"password_too_long":                "Kata sandi maksimal 72 karakter.",
+	"password_too_weak":                "Kata sandi itu terlalu mudah ditebak. Pakai kombinasi yang lebih unik ya.",
+	"body_too_large":                   "Isian terlalu besar. Kecilkan dulu lalu coba lagi ya.",
+	"moderation_reason_required":       "Alasan tindakan wajib diisi.",
+	"flag_not_found":                   "Flag tidak ditemukan.",
+	"target_mismatch":                  "Konten itu bukan milik pengguna yang di-flag.",
+	"invalid_state":                    "Tindakan itu tidak valid untuk status saat ini.",
 	"invalid_language":                 "Pilihan bahasa tidak valid. Pilih Bahasa Indonesia atau Inggris.",
 	"invalid_role":                     "Pilihan peran tidak valid. Pilih Pembaca atau Penulis.",
 	"rate_limited":                     "Terlalu banyak permintaan. Tunggu sebentar lalu coba lagi.",

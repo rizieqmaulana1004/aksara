@@ -170,3 +170,35 @@ func TestCORSAndSecurityHeaders(t *testing.T) {
 		}
 	}
 }
+
+// Regression (2026-12-15 reconciliation): New(nil, nil, ...) without
+// RateLimitDisabled (TestCORSAndSecurityHeaders) used to launch the
+// plagiarism monitor goroutine, which panicked on the nil pool once
+// its initial delay elapsed. Both monitors must no-op without a
+// pool, and their env switches must parse as documented.
+func TestScanMonitorsNilPoolAndEnv(t *testing.T) {
+	s := &server{}
+	s.startPlagiarismMonitor()
+	s.startAbuseMonitor()
+	var nilServer *server
+	nilServer.startPlagiarismMonitor()
+	nilServer.startAbuseMonitor()
+
+	t.Setenv("PLAGIARISM_SCAN_INTERVAL", "off")
+	t.Setenv("ABUSE_SCAN_DISABLED", "1")
+	if loadPlagiarismMonitorSettings().Enabled {
+		t.Fatal("PLAGIARISM_SCAN_INTERVAL=off must disable the monitor")
+	}
+	if loadAbuseMonitorSettings().Enabled {
+		t.Fatal("ABUSE_SCAN_DISABLED=1 must disable the monitor")
+	}
+	t.Setenv("ABUSE_SCAN_DISABLED", "")
+	t.Setenv("ABUSE_SCAN_INTERVAL", "30s")
+	if got := loadAbuseMonitorSettings(); !got.Enabled || got.Interval != time.Minute {
+		t.Fatalf("ABUSE_SCAN_INTERVAL=30s = %+v, want enabled clamped to 1m", got)
+	}
+	t.Setenv("ABUSE_SCAN_INTERVAL", "2h")
+	if got := loadAbuseMonitorSettings(); !got.Enabled || got.Interval != 2*time.Hour {
+		t.Fatalf("ABUSE_SCAN_INTERVAL=2h = %+v, want enabled 2h", got)
+	}
+}

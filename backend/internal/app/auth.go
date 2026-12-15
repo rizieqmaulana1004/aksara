@@ -26,9 +26,33 @@ import (
 const (
 	accessTokenTTL  = 15 * time.Minute
 	refreshTokenTTL = 30 * 24 * time.Hour
-	jwtIssuer       = "novelovia"
-	bcryptCost      = 12
+	// Staff console sessions are the keys to the platform: a
+	// stolen staff refresh token must not live a month. Staff
+	// refresh tokens last 7 days and a staff family dies
+	// absolutely after 30 days however often it rotates;
+	// ordinary readers keep 30-day tokens with a 90-day family
+	// cap, so no session — however actively refreshed — lives
+	// forever without re-entering the password.
+	staffRefreshTokenTTL  = 7 * 24 * time.Hour
+	refreshFamilyMaxAge   = 90 * 24 * time.Hour
+	staffRefreshFamilyMax = 30 * 24 * time.Hour
+	jwtIssuer             = "novelovia"
+	bcryptCost            = 12
 )
+
+func refreshTTLForRole(role string) time.Duration {
+	if role == "admin" || role == "super_admin" {
+		return staffRefreshTokenTTL
+	}
+	return refreshTokenTTL
+}
+
+func refreshFamilyMaxAgeForRole(role string) time.Duration {
+	if role == "admin" || role == "super_admin" {
+		return staffRefreshFamilyMax
+	}
+	return refreshFamilyMaxAge
+}
 
 // dummyHash lets login run a bcrypt comparison even when the account does
 // not exist (or has no password), so response timing does not reveal
@@ -36,6 +60,71 @@ const (
 const dummyHash = "$2a$12$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"
 
 var emailRe = regexp.MustCompile(`^[^@\s]+@[^@\s]+\.[^@\s]+$`)
+
+// commonPasswords is a small denylist of passwords credential
+// stuffers try first (global top lists + Indonesian favourites).
+// Length 8 alone lets "password" and "12345678" through; this is
+// the cheap 90% of a breached-password check without shipping a
+// corpus. Compared case-insensitively, and with trailing digits/
+// punctuation stripped so "Password123!" does not slip past.
+var commonPasswords = map[string]bool{
+	"password": true, "passw0rd": true, "12345678": true,
+	"123456789": true, "1234567890": true, "qwerty123": true,
+	"qwertyuiop": true, "11111111": true, "00000000": true,
+	"iloveyou": true, "princess": true, "football": true,
+	"baseball": true, "sunshine": true, "master123": true,
+	"shadow123": true, "superman": true, "batman123": true,
+	"dragon123": true, "monkey123": true, "letmein123": true,
+	"welcome123": true, "admin123": true, "novelovia": true,
+	"sayangku": true, "sayang123": true, "cintaku123": true,
+	"bismillah": true, "indonesia": true, "jakarta123": true,
+	"rahasia123": true, "passwordku": true, "katasandi": true,
+}
+
+// weakPassword reports whether a NEW password is too guessable to
+// accept at register. It never applies to login (existing
+// passwords keep working) — and, until their handlers adopt this
+// helper, reset/change-password still enforce length only; that
+// inconsistency is deliberate to flag, not hide.
+func weakPassword(password, email, displayName string) bool {
+	lower := strings.ToLower(password)
+	trimmed := strings.TrimRight(lower, "0123456789!@#$%^&*._-")
+	if commonPasswords[lower] || commonPasswords[trimmed] {
+		return true
+	}
+	// All one repeated character ("aaaaaaaa", "111111111").
+	same := true
+	for i := 1; i < len(password); i++ {
+		if password[i] != password[0] {
+			same = false
+			break
+		}
+	}
+	if same {
+		return true
+	}
+	// Straight keyboard/alphabet/digit runs.
+	for _, run := range []string{
+		"0123456789", "9876543210", "abcdefghijklmnopqrstuvwxyz",
+		"zyxwvutsrqponmlkjihgfedcba", "qwertyuiop", "asdfghjkl",
+		"zxcvbnm",
+	} {
+		if strings.Contains(run, lower) && len(lower) >= 8 {
+			return true
+		}
+	}
+	// The account's own identifiers are the first thing a targeted
+	// guesser tries.
+	if local, _, ok := strings.Cut(strings.ToLower(email), "@"); ok &&
+		len(local) >= 4 && strings.Contains(lower, local) {
+		return true
+	}
+	if name := strings.ToLower(strings.TrimSpace(displayName)); len(name) >= 4 &&
+		strings.Contains(lower, name) {
+		return true
+	}
+	return false
+}
 
 // --- JWT (HS256 only) -----------------------------------------------------
 
@@ -88,7 +177,8 @@ func verifyAccessToken(secret, token string) (accessClaims, error) {
 		Alg string `json:"alg"`
 		Typ string `json:"typ"`
 	}
-	if err := json.Unmarshal(headerBytes, &header); err != nil || header.Alg != "HS256" {
+	if err := json.Unmarshal(headerBytes, &header); err != nil ||
+		header.Alg != "HS256" || header.Typ != "JWT" {
 		return accessClaims{}, errInvalidToken
 	}
 	mac := hmac.New(sha256.New, []byte(secret))
@@ -214,7 +304,7 @@ func (s *server) issueTokens(ctx context.Context, tx pgx.Tx, u user, familyID st
 	if _, err := tx.Exec(ctx,
 		`INSERT INTO refresh_tokens (user_id, token_hash, family_id, expires_at)
 		 VALUES ($1, $2, $3, $4)`,
-		u.ID, hash, familyID, time.Now().Add(refreshTokenTTL)); err != nil {
+		u.ID, hash, familyID, time.Now().Add(refreshTTLForRole(u.Role))); err != nil {
 		return authResponse{}, err
 	}
 	access, err := signAccessToken(s.cfg.JWTSecret, u)
@@ -301,6 +391,9 @@ func (s *server) register(w http.ResponseWriter, r *http.Request) {
 		return
 	case len(body.Password) > 72:
 		writeError(w, http.StatusBadRequest, "password_too_long")
+		return
+	case weakPassword(body.Password, body.Email, body.DisplayName):
+		writeError(w, http.StatusBadRequest, "password_too_weak")
 		return
 	case body.PreferredLanguage != "id" && body.PreferredLanguage != "en":
 		writeError(w, http.StatusBadRequest, "invalid_language")
@@ -544,21 +637,23 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body.Email = strings.ToLower(strings.TrimSpace(body.Email))
-	if body.Email == "" || body.Password == "" || len(body.Password) > 72 {
+	if body.Email == "" || len(body.Email) > 254 ||
+		body.Password == "" || len(body.Password) > 72 {
 		writeError(w, http.StatusUnauthorized, "invalid_credentials")
 		return
 	}
 	var u user
 	var passwordHash *string
 	var verifiedAt sql.NullTime
-	var suspendedAt sql.NullTime
+	var suspendedAt, suspendedUntil sql.NullTime
 	err := s.pool.QueryRow(r.Context(),
 		`SELECT id::text, display_name, email::text, role, preferred_language,
 		        show_adult_content, password_hash,
-		        email_verified_at, suspended_at
+		        email_verified_at, suspended_at, suspended_until
 		   FROM users WHERE email = $1 AND deleted_at IS NULL`, body.Email).
 		Scan(&u.ID, &u.DisplayName, &u.Email, &u.Role, &u.PreferredLanguage,
-			&u.ShowAdultContent, &passwordHash, &verifiedAt, &suspendedAt)
+			&u.ShowAdultContent, &passwordHash, &verifiedAt, &suspendedAt,
+			&suspendedUntil)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		// Database unreachable/slow is not a wrong password:
 		// a 401 here reads as "session/credentials dead" and the
@@ -575,18 +670,41 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	// account) and answer with one generic error either way.
 	compareErr := bcrypt.CompareHashAndPassword([]byte(stored), []byte(body.Password))
 	if err != nil || passwordHash == nil || compareErr != nil {
+		// Staff-account guessing is exactly what the audit log
+		// exists to surface; ordinary users' typos are not
+		// recorded (privacy + volume). Best-effort: the 401
+		// must not depend on the audit write.
+		if err == nil && isAdmin(u) {
+			_ = auditAdmin(r.Context(), s.pool, u.ID,
+				"auth.staff_login_failed", "user", u.ID,
+				map[string]any{"ip": ipKey(r)})
+		}
 		writeError(w, http.StatusUnauthorized, "invalid_credentials")
 		return
 	}
-	if suspendedAt.Valid {
+	if suspendedAt.Valid &&
+		!(suspendedUntil.Valid && time.Now().After(suspendedUntil.Time)) {
 		writeError(w, http.StatusForbidden, "account_suspended")
 		return
+	}
+	if suspendedAt.Valid {
+		// Temporary suspension lapsed: clear before issuing a
+		// session so write paths are open again.
+		_, _ = s.pool.Exec(r.Context(),
+			`UPDATE users SET suspended_at = NULL, suspended_until = NULL,
+			        suspend_reason = '', updated_at = now()
+			  WHERE id = $1 AND suspended_until <= now()`, u.ID)
 	}
 	u.EmailVerified = boolPtr(verifiedAt.Valid)
 	resp, err := s.startSession(r.Context(), u)
 	if err != nil {
 		s.serverError(w, err)
 		return
+	}
+	if isAdmin(u) {
+		_ = auditAdmin(r.Context(), s.pool, u.ID,
+			"auth.staff_login", "user", u.ID,
+			map[string]any{"ip": ipKey(r), "role": u.Role})
 	}
 	resp.EmailVerified = verifiedAt.Valid
 	writeJSON(w, http.StatusOK, resp)
@@ -631,17 +749,20 @@ func (s *server) refresh(w http.ResponseWriter, r *http.Request) {
 	var (
 		userID, familyID string
 		expiresAt        time.Time
+		familyStartedAt  time.Time
 		revokedAt        *time.Time
 		revokedReason    *string
 		graceRedeemedAt  *time.Time
 	)
 	err = tx.QueryRow(ctx,
 		`SELECT user_id::text, family_id::text, expires_at, revoked_at,
-		        revoked_reason, grace_redeemed_at
+		        revoked_reason, grace_redeemed_at,
+		        (SELECT MIN(created_at) FROM refresh_tokens f
+		          WHERE f.family_id = refresh_tokens.family_id)
 		   FROM refresh_tokens WHERE token_hash = $1 FOR UPDATE`,
 		hashRefreshToken(body.RefreshToken)).
 		Scan(&userID, &familyID, &expiresAt, &revokedAt,
-			&revokedReason, &graceRedeemedAt)
+			&revokedReason, &graceRedeemedAt, &familyStartedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusUnauthorized, "invalid_refresh_token")
 		return
@@ -683,12 +804,22 @@ func (s *server) refresh(w http.ResponseWriter, r *http.Request) {
 			graceRedeem = true
 		} else {
 			// Reuse of a revoked token: kill the entire family.
-			if _, err := tx.Exec(ctx,
+			tag, err := tx.Exec(ctx,
 				`UPDATE refresh_tokens
 				    SET revoked_at = now(), revoked_reason = 'reuse'
-				  WHERE family_id = $1 AND revoked_at IS NULL`, familyID); err != nil {
+				  WHERE family_id = $1 AND revoked_at IS NULL`, familyID)
+			if err != nil {
 				s.serverError(w, err)
 				return
+			}
+			// Audit only when live tokens actually died: replaying
+			// a long-dead token must not let an attacker flood the
+			// audit log, but the first reuse (possible theft) is
+			// a security event staff should see.
+			if tag.RowsAffected() > 0 {
+				_ = auditAdminTx(ctx, tx, userID,
+					"auth.refresh_reuse", "user", userID,
+					map[string]any{"ip": ipKey(r)})
 			}
 			if err := tx.Commit(ctx); err != nil {
 				s.serverError(w, err)
@@ -713,19 +844,45 @@ func (s *server) refresh(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	var u user
-	var verifiedAt sql.NullTime
+	var verifiedAt, suspendedAt, suspendedUntil sql.NullTime
 	if err := tx.QueryRow(ctx,
 		`SELECT id::text, display_name, email::text, role, preferred_language,
-		        show_adult_content, email_verified_at
+		        show_adult_content, email_verified_at, suspended_at,
+		        suspended_until
 		   FROM users WHERE id = $1 AND deleted_at IS NULL`, userID).
 		Scan(&u.ID, &u.DisplayName, &u.Email, &u.Role, &u.PreferredLanguage,
-			&u.ShowAdultContent, &verifiedAt); err != nil {
+			&u.ShowAdultContent, &verifiedAt, &suspendedAt,
+			&suspendedUntil); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			// Account deleted: the session really is over.
 			writeError(w, http.StatusUnauthorized, "invalid_refresh_token")
 			return
 		}
 		s.serverError(w, err)
+		return
+	}
+	// Suspended accounts cannot refresh (login already refuses
+	// them; suspend normally revokes refresh tokens too, this is
+	// the belt to that braces for any path that sets
+	// suspended_at without revoking). Family-age cap likewise:
+	// rotation must not make a session immortal. Both kill the
+	// family and answer the generic session-over 401.
+	suspensionActive := suspendedAt.Valid &&
+		!(suspendedUntil.Valid && time.Now().After(suspendedUntil.Time))
+	if suspensionActive ||
+		time.Since(familyStartedAt) > refreshFamilyMaxAgeForRole(u.Role) {
+		if _, err := tx.Exec(ctx,
+			`UPDATE refresh_tokens
+			    SET revoked_at = now(), revoked_reason = 'logout'
+			  WHERE family_id = $1 AND revoked_at IS NULL`, familyID); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if err := tx.Commit(ctx); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		writeError(w, http.StatusUnauthorized, "invalid_refresh_token")
 		return
 	}
 	u.EmailVerified = boolPtr(verifiedAt.Valid)
@@ -742,7 +899,11 @@ func (s *server) refresh(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resp)
 }
 
-// logout revokes the presented refresh token. Idempotent: unknown or
+// logout revokes the presented token's whole FAMILY, not just
+// the presented token: after a grace redemption or a theft the
+// family can hold a second live token, and "log out" must end
+// the session, not one branch of it. Other devices (other
+// families) stay signed in. Idempotent: unknown or
 // already-revoked tokens still get 204 (no existence oracle).
 func (s *server) logout(w http.ResponseWriter, r *http.Request) {
 	var body refreshBody
@@ -753,7 +914,9 @@ func (s *server) logout(w http.ResponseWriter, r *http.Request) {
 		if _, err := s.pool.Exec(r.Context(),
 			`UPDATE refresh_tokens
 			    SET revoked_at = now(), revoked_reason = 'logout'
-			  WHERE token_hash = $1 AND revoked_at IS NULL`,
+			  WHERE revoked_at IS NULL AND family_id = (
+			        SELECT family_id FROM refresh_tokens
+			         WHERE token_hash = $1)`,
 			hashRefreshToken(body.RefreshToken)); err != nil {
 			s.serverError(w, err)
 			return

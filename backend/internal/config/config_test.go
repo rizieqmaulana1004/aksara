@@ -34,3 +34,56 @@ func TestResolvePaymentProvider(t *testing.T) {
 		t.Error("IsDev must be true only for explicit dev")
 	}
 }
+
+// Production hardening: exact CORS origins, placeholder JWT
+// secrets, and strict TRUSTED_PROXY parsing fail at startup
+// instead of silently weakening the deployment.
+func TestValidateHardeningConfig(t *testing.T) {
+	if err := validateCORSOrigin("https://novelovia.com", false); err != nil {
+		t.Errorf("https origin rejected: %v", err)
+	}
+	if err := validateCORSOrigin("http://localhost:3000", false); err != nil {
+		t.Errorf("localhost http origin rejected: %v", err)
+	}
+	for _, bad := range []string{
+		"*", "https://*.novelovia.com", "novelovia.com",
+		"https://novelovia.com/path", "https://novelovia.com/",
+		"ftp://novelovia.com", "http://novelovia.com",
+		"https://user@novelovia.com",
+	} {
+		if err := validateCORSOrigin(bad, false); err == nil {
+			t.Errorf("bad CORS origin %q accepted", bad)
+		}
+	}
+	if err := validateCORSOrigin("http://192.168.1.10:3000", true); err != nil {
+		t.Errorf("dev LAN origin rejected: %v", err)
+	}
+	if err := validateFrontendBaseURL("https://novelovia.com", false); err != nil {
+		t.Errorf("https frontend base rejected: %v", err)
+	}
+	if err := validateFrontendBaseURL("http://novelovia.com", false); err == nil {
+		t.Error("cleartext frontend base accepted outside dev")
+	}
+	if err := validateJWTSecret("change-me-please-this-is-long-enough-1234"); err == nil {
+		t.Error("placeholder JWT secret accepted")
+	}
+	if err := validateJWTSecret("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"); err == nil {
+		t.Error("constant JWT secret accepted")
+	}
+	if err := validateJWTSecret("x9K2mQ7pL4vR8nW3zB6cF1hJ5sD0gA9e"); err != nil {
+		t.Errorf("random JWT secret rejected: %v", err)
+	}
+	if _, err := ParseTrustedProxies("127.0.0.1, 172.16.0.0/12"); err != nil {
+		t.Errorf("valid trusted proxies rejected: %v", err)
+	}
+	if _, err := ParseTrustedProxies("localhost"); err == nil {
+		t.Error("hostname trusted proxy accepted")
+	}
+	if _, err := ParseTrustedProxies("10.0.0.0/33"); err == nil {
+		t.Error("invalid CIDR accepted")
+	}
+	prefixes, err := ParseTrustedProxies("*")
+	if err != nil || len(prefixes) != 2 {
+		t.Errorf("wildcard parse = %v, %v", prefixes, err)
+	}
+}

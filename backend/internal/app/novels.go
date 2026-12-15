@@ -1135,6 +1135,14 @@ func (s *server) createChapter(w http.ResponseWriter, r *http.Request) {
 	if sched.liveVisible(now) {
 		s.notifyChapterPublished(r.Context(), chapter.ID, u.ID, u.DisplayName)
 	}
+	// Plagiarism detection at publish (incl. scheduled): fingerprint
+	// + similarity check against other authors, opening a staff
+	// review case on a match. Best-effort and never blocking — the
+	// chapter is already committed and stays published; similarity
+	// is a flag for staff, never a verdict (plagiarism.go).
+	if sched.published {
+		s.checkPlagiarismOnPublish(r.Context(), chapter.ID)
+	}
 	writeJSON(w, http.StatusCreated, map[string]any{"chapter": chapter})
 }
 

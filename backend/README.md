@@ -82,6 +82,16 @@ scraper velocity + honeypot, plagiarism shingle similarity) are
 admin+super_admin. IMEI is not available to websites — device
 detection uses a fingerprint hash; only signal hashes are stored.
 
+Scheduled detection (flags/cases for staff review only, never an
+auto-ban): the plagiarism monitor and the anti-abuse monitor each
+run every 6h by default under PostgreSQL advisory locks (safe
+across instances and against manual scans). Tune or disable via
+env: `PLAGIARISM_SCAN_INTERVAL` / `ABUSE_SCAN_INTERVAL` (Go
+duration, clamped 1m–7d, `off` disables) or
+`PLAGIARISM_SCAN_DISABLED=1` / `ABUSE_SCAN_DISABLED=1`. Manual
+triggers stay available: `POST /admin/plagiarism/scan`,
+`POST /admin/abuse/scan`.
+
 Migrations live in `migrations/` (`000001_init` … `000004_marketplace`,
 each with a `.down.sql`) and are embedded in the binary;
 applied versions are tracked in `schema_migrations`, each migration runs
