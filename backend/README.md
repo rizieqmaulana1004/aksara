@@ -88,8 +88,9 @@ applied versions are tracked in `schema_migrations`, each migration runs
 in its own transaction under an advisory lock. `cmd/migrate down` rolls
 back one migration. The seed is idempotent.
 
-Public-domain launch catalog (10 classics, original Project Gutenberg
-English texts, first 5 chapters each, free, SVG covers):
+Public-domain launch catalog (36 classics, original Project Gutenberg
+English texts, first 20 chapters each = 720 chapters, free, stats start
+at honest zero, SVG covers):
 `go run ./cmd/seedcatalog` (idempotent). Add `-replace` with
 `SEED_CATALOG_REPLACE=true` to also delete dev-seed rows and the 7
 fictional seed novels (conjunctively scoped; real user rows untouched).

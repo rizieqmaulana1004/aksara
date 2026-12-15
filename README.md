@@ -109,12 +109,12 @@ punya password dan tidak bisa login.
 
 ### Katalog domain publik (launch)
 
-Katalog awal berisi **10 novel klasik domain publik** (Pride and
-Prejudice, Alice's Adventures in Wonderland, The Adventures of Sherlock
-Holmes, Frankenstein, Dracula, Moby Dick, Jane Eyre, Great
-Expectations, The Picture of Dorian Gray, Treasure Island) — teks
-Inggris asli dari Project Gutenberg, 5 bab pertama tiap novel, semua
-gratis, cover SVG tipografis ice blue/graphite. Perintahnya idempoten:
+Katalog awal berisi **36 novel klasik domain publik** (Austen, Dickens,
+Dumas, Tolstoy, Dostoevsky, Verne, Twain, Wells, dll) — teks Inggris
+asli dari Project Gutenberg, **20 bab pertama tiap novel** (720 bab),
+semua gratis, statistik pembaca/like/rating mulai dari **0 asli** (tidak
+ada angka karangan), cover SVG tipografis ice blue/graphite, sinopsis
+Bahasa Indonesia. Perintahnya idempoten:
 
 ```bash
 cd backend
@@ -124,7 +124,8 @@ SEED_CATALOG_REPLACE=true go run ./cmd/seedcatalog -replace
 ```
 
 PowerShell: `$env:SEED_CATALOG_REPLACE = "true"` lalu perintah yang sama.
-Penghapusan hanya menyentuh baris bertanda `is_dev_seed` dan 7 novel
+Penghapusan hanya menyentuh baris bertanda `is_dev_seed`, 2 judul PD lama
+(Alice/Sherlock, hanya 12 bab), dan 7 novel
 fiktif yang slug + email penulis seed + tanpa password-nya cocok persis;
 novel/akun pengguna asli tidak disentuh, dan tabrakan slug membatalkan
 seluruh transaksi.

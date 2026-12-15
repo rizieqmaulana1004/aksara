@@ -1,9 +1,10 @@
 // Command seedcatalog fills the launch catalog with public-domain
 // classics and can remove the old fictional/dev seed novels.
 //
-// Catalog: 10 public-domain novels (authors died 70+ years ago; texts
-// are the original English Project Gutenberg editions, first 5 chapters
-// each, embedded in catalog.json). Covers are original typographic SVG
+// Catalog: 36 public-domain novels (authors died 70+ years ago; texts
+// are the original English Project Gutenberg editions, first 20 chapters
+// each, embedded one file per book in catalog/ — a single catalog
+// file was 12MB, too large to push). Covers are original typographic SVG
 // art in covers/ (flat ice blue/graphite), stored as small data URIs in
 // cover_url. Chapters are free (public domain is never paywalled) and
 // stats start at honest zero.
@@ -40,8 +41,30 @@ import (
 	"novelovia/backend/internal/config"
 )
 
-//go:embed catalog.json covers/*.svg
+//go:embed catalog/*.json covers/*.svg
 var assets embed.FS
+
+// loadCatalog reads the per-book files in catalog/ in filename order
+// (NN-<slug>.json), preserving the original catalog order.
+func loadCatalog() ([]book, error) {
+	entries, err := assets.ReadDir("catalog")
+	if err != nil {
+		return nil, err
+	}
+	books := make([]book, 0, len(entries))
+	for _, e := range entries {
+		raw, err := assets.ReadFile("catalog/" + e.Name())
+		if err != nil {
+			return nil, err
+		}
+		var b book
+		if err := json.Unmarshal(raw, &b); err != nil {
+			return nil, fmt.Errorf("catalog/%s: %w", e.Name(), err)
+		}
+		books = append(books, b)
+	}
+	return books, nil
+}
 
 const authorDomain = "@publicdomain.novelovia.local"
 
@@ -96,13 +119,9 @@ func run(replace bool) error {
 	if err := replaceGuardError(replace, os.Getenv("SEED_CATALOG_REPLACE")); err != nil {
 		return err
 	}
-	raw, err := assets.ReadFile("catalog.json")
+	books, err := loadCatalog()
 	if err != nil {
 		return err
-	}
-	var books []book
-	if err := json.Unmarshal(raw, &books); err != nil {
-		return fmt.Errorf("catalog.json: %w", err)
 	}
 	databaseURL, err := config.DatabaseURL()
 	if err != nil {
@@ -121,6 +140,9 @@ func run(replace bool) error {
 	defer tx.Rollback(ctx)
 
 	if replace {
+		if err := deleteObsoleteCatalog(ctx, tx); err != nil {
+			return err
+		}
 		if err := deleteOldSeed(ctx, tx); err != nil {
 			return err
 		}
@@ -206,6 +228,18 @@ func seedBook(ctx context.Context, tx pgx.Tx, b book) (int, error) {
 		}
 	}
 	return len(rows), nil
+}
+
+// deleteObsoleteCatalog removes PD catalog rows dropped from the
+// catalog (Alice/Sherlock: only 12 chapters each, below the 20-chapter
+// standard), scoped to the catalog author accounts (no password).
+func deleteObsoleteCatalog(ctx context.Context, tx pgx.Tx) error {
+	_, err := tx.Exec(ctx, `
+		DELETE FROM novels n USING users u
+		WHERE n.author_id = u.id AND u.password_hash IS NULL
+		  AND u.email = 'pd.' || n.slug || $1
+		  AND n.slug IN ('alice-in-wonderland', 'sherlock-holmes')`, authorDomain)
+	return err
 }
 
 // deleteOldSeed removes dev-seed rows (is_dev_seed marker) and the 7
