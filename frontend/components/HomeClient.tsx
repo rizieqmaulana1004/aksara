@@ -113,7 +113,7 @@ function CategorySection({
   return (
     <Reveal id={id} ariaLabel={title} className="mt-10 scroll-mt-28 sm:mt-14">
       <SectionHeading title={title} count={novels.length} viewAllHref={viewAllHref} />
-      <div className="aks-stagger mt-6 grid grid-cols-3 gap-x-4 gap-y-6 sm:grid-cols-4 sm:gap-x-6 lg:grid-cols-5">
+      <div className="aks-stagger mt-6 grid grid-cols-2 gap-x-4 gap-y-6 min-[480px]:grid-cols-3 sm:grid-cols-4 sm:gap-x-6 lg:grid-cols-5">
         {novels.slice(0, 10).map((novel, i) => (
           <NovelCard
             key={novel.id}
@@ -394,7 +394,7 @@ export function HomeClient({ feed: ssrFeed, browse: ssrBrowse, catalog: ssrCatal
               <p className="font-reader text-lg italic text-ink/60 dark:text-white/60">{t.emptyFeed}</p>
             </div>
           ) : (
-            <div className="aks-stagger mt-6 grid grid-cols-3 gap-x-4 gap-y-6 sm:grid-cols-4 sm:gap-x-6 lg:grid-cols-5">
+            <div className="aks-stagger mt-6 grid grid-cols-2 gap-x-4 gap-y-6 min-[480px]:grid-cols-3 sm:grid-cols-4 sm:gap-x-6 lg:grid-cols-5">
               {browse.map((novel) => (
                 <NovelCard key={novel.id} novel={novel} />
               ))}

@@ -934,12 +934,23 @@ export function CoinsClient() {
             ) : packages.length === 0 ? (
               <EmptyNote text={t["cn.packagesEmpty"]} />
             ) : (
-              <ul className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {packages.map((pkg) => (
-                  <li key={pkg.id} className="aks-card aks-card-pad">
-                    <p className="font-display text-3xl font-extrabold text-navy dark:text-white">
+              <ul className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+                {packages.map((pkg) => {
+                  const perCoin = (p: CoinPackage) =>
+                    p.priceIdr / Math.max(1, p.coins + p.bonusCoins);
+                  const bestValue =
+                    packages.length > 1 &&
+                    perCoin(pkg) === Math.min(...packages.map(perCoin));
+                  return (
+                  <li key={pkg.id} className="aks-card relative p-3.5 sm:p-4">
+                    {bestValue && (
+                      <span className="absolute right-2.5 top-2.5 rounded-full bg-ice px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-navy-deeper">
+                        {t["cn.bestValue"]}
+                      </span>
+                    )}
+                    <p className="font-display text-2xl font-extrabold text-navy dark:text-white sm:text-3xl">
                       {formatCount(pkg.coins, lang)}{" "}
-                      <span className="text-base font-bold text-ink/60 dark:text-white/60">
+                      <span className="text-sm font-bold text-ink/60 dark:text-white/60">
                         {t.coins}
                       </span>
                     </p>
@@ -951,19 +962,20 @@ export function CoinsClient() {
                         )}
                       </p>
                     )}
-                    <p className="mt-3 text-lg font-extrabold text-ink dark:text-white">
+                    <p className="mt-2 text-base font-extrabold text-ink dark:text-white sm:text-lg">
                       {formatIdr(pkg.priceIdr, lang)}
                     </p>
                     <button
                       type="button"
                       disabled={buyingId !== null}
                       onClick={() => void onBuy(pkg)}
-                      className={`${primaryButtonClass} mt-4 w-full`}
+                      className={`${primaryButtonClass} mt-3 min-h-11 w-full px-3 py-2 text-sm`}
                     >
                       {buyingId === pkg.id ? t.submitting : t["cn.buy"]}
                     </button>
                   </li>
-                ))}
+                  );
+                })}
               </ul>
             )}
           </section>

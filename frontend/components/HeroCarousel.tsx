@@ -59,10 +59,10 @@ function NovelSlide({ novel }: { novel: Novel }) {
     { label: t.chapters, value: formatCount(novel.totalChapters, lang), icon: null },
   ];
   return (
-    <div className="relative flex h-full flex-col gap-6 bg-white p-5 pb-16 dark:bg-graphite sm:flex-row sm:items-center sm:gap-8 sm:p-10 sm:pb-16 lg:gap-12 lg:p-12 lg:pb-16">
+    <div className="relative flex h-full flex-col gap-4 bg-white p-5 pb-14 dark:bg-graphite sm:flex-row sm:items-center sm:gap-8 sm:p-10 sm:pb-16 lg:gap-12 lg:p-12 lg:pb-16">
       <Link
         href={`/novel/${novel.slug}`}
-        className="group relative w-32 shrink-0 self-center transition duration-300 hover:-translate-y-1 sm:w-52 lg:w-60"
+        className="group relative w-40 shrink-0 self-start sm:self-center transition duration-300 hover:-translate-y-1 sm:w-52 lg:w-60"
       >
         <NovelCover
           title={novel.title}
@@ -84,7 +84,7 @@ function NovelSlide({ novel }: { novel: Novel }) {
             {`${genreLabel(t, novel.genre)} · ${novel.language === "en" ? t.languageEn : t.languageId} · ${novelStatusLabel(t, novel.status)}`}
           </span>
         </p>
-        <h2 className="mt-3 break-words font-reader text-[34px] font-semibold leading-[1.08] text-balance sm:text-[42px] lg:text-[52px]">
+        <h2 className="mt-3 break-words font-reader text-[28px] font-semibold leading-[1.12] text-balance sm:text-[42px] lg:text-[52px]">
           {novel.title}
         </h2>
         <p className="mt-2.5 font-semibold text-ink/75 dark:text-white/75">
@@ -93,26 +93,26 @@ function NovelSlide({ novel }: { novel: Novel }) {
         <p className="mt-4 line-clamp-2 max-w-xl break-words pr-2 font-reader text-[17px] leading-relaxed text-ink/85 dark:text-white/85">
           {novel.synopsis}
         </p>
-        <dl className="mt-6 flex max-w-2xl flex-wrap gap-x-8 gap-y-3 border-t border-ice-deep/15 pt-4 dark:border-white/10">
+        <dl className="mt-5 grid max-w-2xl grid-cols-4 gap-x-3 gap-y-3 border-t sm:flex sm:flex-wrap sm:gap-x-8 border-ice-deep/15 pt-4 dark:border-white/10">
           {stats.map((stat) => (
             <div key={stat.label} className="min-w-0">
               <dt className="text-[10px] font-bold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
                 {stat.label}
               </dt>
-              <dd className="mt-0.5 flex items-center gap-1.5 font-display text-lg font-extrabold tabular-nums text-ink dark:text-white">
+              <dd className="mt-0.5 flex items-center gap-1.5 font-display text-base font-extrabold sm:text-lg tabular-nums text-ink dark:text-white">
                 {stat.icon}
                 <span className="truncate">{stat.value}</span>
               </dd>
             </div>
           ))}
         </dl>
-        <div className="mt-7 flex flex-wrap gap-3">
+        <div className="mt-6 flex flex-col gap-2.5 min-[420px]:flex-row sm:flex-wrap sm:gap-3">
           {(novel.totalChapters > 0 || novel.latestChapterNumber !== null) && (
-            <Link href={`/novel/${novel.slug}/chapter/1`} className="aks-btn-primary min-w-0 flex-1 px-3 text-center leading-snug sm:flex-none sm:px-6">
+            <Link href={`/novel/${novel.slug}/chapter/1`} className="aks-btn-primary min-w-0 flex-1 whitespace-nowrap px-3 text-center sm:flex-none sm:px-6">
               {`${t.readNow} →`}
             </Link>
           )}
-          <Link href={`/novel/${novel.slug}`} className="aks-btn-secondary min-h-[44px] min-w-0 flex-1 px-3 text-center leading-snug sm:flex-none sm:px-5">
+          <Link href={`/novel/${novel.slug}`} className="aks-btn-secondary min-h-[44px] min-w-0 flex-1 whitespace-nowrap px-3 text-center sm:flex-none sm:px-5">
             {t.viewDetail}
           </Link>
         </div>
@@ -156,18 +156,18 @@ function PromoSlideView({ slide }: { slide: PromoSlide }) {
             <span aria-hidden="true" className="h-px w-10 bg-ice-deep/50 dark:bg-ice-bright/50" />
             {slide.kicker[lang]}
           </p>
-          <h2 className="mt-3 font-reader text-[34px] font-semibold leading-[1.08] text-balance text-ink dark:text-white sm:text-[42px] lg:text-[52px]">
+          <h2 className="mt-3 font-reader text-[28px] font-semibold leading-[1.12] text-balance text-ink dark:text-white sm:text-[42px] lg:text-[52px]">
             {slide.title[lang]}
           </h2>
           <p className="mt-4 max-w-xl text-base leading-relaxed text-ink/80 dark:text-white/80 sm:text-[17px]">
             {slide.body[lang]}
           </p>
-          <div className="mt-7 flex flex-wrap gap-3">
-            <Link href={slide.ctaHref} className="aks-btn-primary min-w-0 flex-1 px-3 text-center leading-snug sm:flex-none sm:px-6">
+          <div className="mt-6 flex flex-col gap-2.5 min-[420px]:flex-row sm:flex-wrap sm:gap-3">
+            <Link href={slide.ctaHref} className="aks-btn-primary min-w-0 flex-1 whitespace-nowrap px-3 text-center sm:flex-none sm:px-6">
               {`${slide.ctaLabel[lang]} →`}
             </Link>
             {slide.secondaryLabel && slide.secondaryHref && (
-              <Link href={slide.secondaryHref} className="aks-btn-secondary min-h-[44px] min-w-0 flex-1 px-3 text-center leading-snug sm:flex-none sm:px-5">
+              <Link href={slide.secondaryHref} className="aks-btn-secondary min-h-[44px] min-w-0 flex-1 whitespace-nowrap px-3 text-center sm:flex-none sm:px-5">
                 {slide.secondaryLabel[lang]}
               </Link>
             )}
