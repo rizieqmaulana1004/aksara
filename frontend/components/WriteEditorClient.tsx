@@ -77,6 +77,7 @@ import {
   NODE_H,
   NODE_W,
   autoLayoutGraph,
+  edgeGeometry,
   emptyGraphNode,
   graphId,
   type ConflictGraph,
@@ -774,23 +775,18 @@ function PinnedGraph({
             const from = byId.get(edge.from);
             const to = byId.get(edge.to);
             if (!from || !to) return null;
-            const x1 = from.x + NODE_W / 2;
-            const y1 = from.y + NODE_H / 2;
-            const x2 = to.x + NODE_W / 2;
-            const y2 = to.y + NODE_H / 2;
+            const geo = edgeGeometry(from, to, edge);
             return (
               <g key={edge.id}>
-                <line
-                  x1={x1}
-                  y1={y1}
-                  x2={x2}
-                  y2={y2}
+                <path
+                  d={geo.d}
+                  fill="none"
                   stroke="#38bdf8"
                   strokeWidth={3}
                 />
                 <text
-                  x={(x1 + x2) / 2}
-                  y={(y1 + y2) / 2 - 6}
+                  x={geo.labelX}
+                  y={geo.labelY - 6}
                   textAnchor="middle"
                   fontSize={19}
                   fontWeight={700}

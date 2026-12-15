@@ -725,7 +725,7 @@
     @apply inline-flex flex-wrap items-center gap-1.5;
   }
   .nv-editor .nv-box-swatch {
-    @apply h-6 w-6 rounded-full ring-1 ring-black/10 transition hover:scale-110 dark:ring-white/20;
+    @apply h-7 w-7 rounded-full ring-1 ring-black/10 transition hover:scale-110 dark:ring-white/20;
   }
   .nv-editor .nv-box-swatch[aria-pressed="true"] {
     @apply ring-2 ring-ice-deep ring-offset-2 ring-offset-white dark:ring-ice-bright dark:ring-offset-graphite;

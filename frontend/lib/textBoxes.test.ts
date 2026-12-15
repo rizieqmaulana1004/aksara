@@ -146,3 +146,89 @@ test("status sheet roundtrip through text-box line", () => {
   }
   assert.equal(parseTextBoxLine("::status:: {bukan json}"), null);
 });
+
+test("colour/model appearance roundtrips for every kind", () => {
+  const boxes: TextBox[] = [
+    {
+      kind: "chat",
+      color: "sage",
+      variant: "lined",
+      bubbles: [{ from: "Raka", side: "right", text: "Hai" }],
+    },
+    {
+      kind: "document",
+      color: "sand",
+      variant: "card",
+      title: "Kontrak",
+      lines: ["Pasal 1"],
+    },
+    {
+      kind: "system",
+      color: "plum",
+      variant: "dark",
+      title: "Notifikasi Sistem",
+      lines: ["Level naik!"],
+    },
+    {
+      kind: "note",
+      color: "rose",
+      variant: "plain",
+      title: "Catatan",
+      lines: ["Hari ini…"],
+    },
+    {
+      kind: "status",
+      color: "graphite",
+      variant: "dark",
+      sheet: {
+        name: "Raka",
+        level: 12,
+        title: "Ksatria Api",
+        stats: [{ label: "HP", value: 80, max: 100 }],
+      },
+    },
+  ];
+  for (const box of boxes) {
+    const line = serializeTextBox(box);
+    assert.equal(line.includes("\n"), false);
+    assert.deepEqual(parseTextBoxLine(line), box, line);
+  }
+  // Appearance fields sit in the payload next to alignment.
+  const line = serializeTextBox({
+    kind: "system",
+    align: "left",
+    color: "sand",
+    variant: "dark",
+    title: "Sistem",
+    lines: ["Quest selesai"],
+  });
+  assert.ok(line.includes('"a":"l"'), line);
+  assert.ok(line.includes('"c":"sand"'), line);
+  assert.ok(line.includes('"m":"dark"'), line);
+});
+
+test("untouched boxes store no appearance fields (legacy bytes)", () => {
+  const line = serializeTextBox({
+    kind: "system",
+    title: "Notifikasi Sistem",
+    lines: ["Halo"],
+  });
+  assert.equal(
+    line,
+    '::sistem:: {"t":"Notifikasi Sistem","l":["Halo"]}',
+  );
+  // Default colour alone also stores nothing; junk is dropped.
+  assert.deepEqual(
+    parseTextBoxLine('::sistem:: {"c":"#f00","m":"glass","t":"S","l":["x"]}'),
+    { kind: "system", title: "S", lines: ["x"] },
+  );
+  assert.deepEqual(
+    parseTextBoxLine('::status:: {"c":"sand","m":"lined","n":"Raka","s":[]}'),
+    {
+      kind: "status",
+      color: "sand",
+      variant: "lined",
+      sheet: { name: "Raka", level: null, title: "", stats: [] },
+    },
+  );
+});
