@@ -55,6 +55,12 @@ interface AuthContextValue {
   checkIn: () => Promise<{ balance: number; granted: number }>;
   /** True once today's check-in is done (persisted per user/day). */
   checkedInToday: boolean;
+  /**
+   * Record today's check-in as done without claiming again — the
+   * streak endpoint and the legacy check-in share one backend core,
+   * so a streak check-in must also disable the daily button.
+   */
+  markCheckedInToday: () => void;
   /** Replace the current user and persist it. */
   updateUser: (user: User) => void;
 }
@@ -287,6 +293,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return result;
   }, [refreshBalance]);
 
+  const markCheckedInToday = useCallback(() => {
+    const forUserId = currentUserIdRef.current;
+    if (!forUserId) return;
+    try {
+      window.localStorage.setItem(checkInKey(forUserId), todayKey());
+    } catch {
+      // Private mode etc.: in-memory state still disables the button.
+    }
+    setCheckedInToday(true);
+  }, []);
+
   const setBalance = useCallback((next: number) => {
     setBalanceState(next);
     // The split no longer matches the new total; hide it until the
@@ -325,6 +342,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         logout,
         checkIn,
         checkedInToday,
+        markCheckedInToday,
         updateUser,
       }}
     >

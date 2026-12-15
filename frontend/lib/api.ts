@@ -44,6 +44,7 @@ import {
   sleep,
 } from "./apiRetry";
 import { normalizeCheckInGranted } from "./checkInToast";
+import { getDeviceSignalHeaders } from "./deviceSignals";
 
 export type { NovelTag, TagFacet };
 
@@ -212,26 +213,22 @@ const TONE_BY_GENRE: Record<Genre, string> = {
 };
 
 function toGenre(raw: string | undefined): Genre {
-  // Accept canonical slugs; map legacy Indonesian slugs defensively.
+  // Genres are admin-managed (taxonomy facet "genre"), so accept any
+  // slug the API sends; only map legacy Indonesian slugs defensively
+  // and fall back when the value is missing/malformed.
   switch (raw) {
-    case "romance":
     case "romansa":
       return "romance";
-    case "mystery":
     case "misteri":
       return "mystery";
-    case "historical":
     case "sejarah":
       return "historical";
-    case "fantasy":
-    case "science-fiction":
-    case "thriller":
-    case "horror":
-    case "comedy":
-    case "drama":
-      return raw;
-    default:
+    case "kontemporer":
       return "contemporary";
+    default:
+      return raw && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(raw)
+        ? raw
+        : "contemporary";
   }
 }
 
@@ -271,7 +268,7 @@ function toNovel(api: ApiNovel): Novel {
       api.cover_url && !api.cover_url.startsWith("/covers/")
         ? resolveCoverUrl(api.cover_url)
         : (seedCoverUrl(api.slug) ?? api.cover_url ?? null),
-    coverTone: TONE_BY_GENRE[genre],
+    coverTone: TONE_BY_GENRE[genre] ?? "bg-[#2A5A84]",
     status:
       api.status === "completed" || api.status === "hiatus"
         ? api.status
@@ -827,14 +824,19 @@ export async function fetchNovelAuthed(slug: string): Promise<Novel> {
  * stay consistent and the next attempt can recover (P0-7).
  */
 export async function authFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const attempt = (token: string | null) =>
-    fetchJson<T>(path, {
+  const attempt = async (token: string | null) => {
+    // Anti-abuse device signals (fingerprint hash + adblock flag);
+    // best-effort, only the hash is sent. See lib/deviceSignals.ts.
+    const signalHeaders = await getDeviceSignalHeaders();
+    return fetchJson<T>(path, {
       ...init,
       headers: {
         ...(init.headers ?? {}),
+        ...signalHeaders,
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
     });
+  };
   const userAtStart = getStoredUser()?.id ?? null;
   const sessionChanged = () =>
     (getStoredUser()?.id ?? null) !== userAtStart;
@@ -988,15 +990,20 @@ export function logSearch(query: string): void {
   const q = query.trim();
   if (!q) return;
   const token = getAccessToken();
-  void fetch(`${API_URL}/api/v1/search/log`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    body: JSON.stringify({ query: q }),
-    keepalive: true,
-  }).catch(() => undefined);
+  void getDeviceSignalHeaders()
+    .then((signalHeaders) =>
+      fetch(`${API_URL}/api/v1/search/log`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...signalHeaders,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ query: q }),
+        keepalive: true,
+      }),
+    )
+    .catch(() => undefined);
 }
 
 /** Recommended novels for the empty search card (popular catalogue). */
@@ -1045,11 +1052,15 @@ export async function fetchTagsWithSource(): Promise<{
     const data = await fetchJson<{
       facets: {
         facet: string;
+        label_id?: string;
+        label_en?: string;
         tags: { slug: string; facet: string; label_id: string; label_en: string }[];
       }[];
     }>("/api/v1/tags", { cache: "no-store" });
     const facets = (data.facets ?? []).map((f) => ({
       facet: f.facet,
+      labelId: f.label_id,
+      labelEn: f.label_en,
       tags: (f.tags ?? []).map((t) => ({
         slug: t.slug,
         facet: t.facet,
@@ -1740,6 +1751,8 @@ export interface AdminUser {
   role: Role;
   capabilities: string[];
   createdAt: string;
+  /** True when the API reports the account as suspended/banned. */
+  suspended: boolean;
 }
 
 interface ApiAdminUser {
@@ -1749,6 +1762,9 @@ interface ApiAdminUser {
   role: string;
   capabilities?: string[] | null;
   created_at?: string | null;
+  suspended?: boolean | null;
+  is_suspended?: boolean | null;
+  suspended_at?: string | null;
 }
 
 function toAdminUser(api: ApiAdminUser): AdminUser {
@@ -1759,10 +1775,11 @@ function toAdminUser(api: ApiAdminUser): AdminUser {
     role: toRole(api.role),
     capabilities: api.capabilities ?? [],
     createdAt: api.created_at ?? "",
+    suspended: Boolean(api.suspended ?? api.is_suspended ?? api.suspended_at),
   };
 }
 
-/** Super admin only. `q` matches name/email server-side. */
+/** Admin + super admin. `q` matches name/email server-side. */
 export async function adminListUsers(q = "", limit = 50): Promise<AdminUser[]> {
   const params = new URLSearchParams();
   if (q.trim()) params.set("q", q.trim());
@@ -2097,20 +2114,22 @@ export function novelExportUrl(slug: string, format: NovelExportFormat = "txt"):
   return `${API_URL}/api/v1/author/novels/${encodeURIComponent(slug)}/export?format=${encodeURIComponent(format)}`;
 }
 
-/** Authenticated export download (refresh-on-401 once, like authFetch). */
-export async function downloadNovelExport(
-  slug: string,
-  format: NovelExportFormat = "txt",
-): Promise<{ blob: Blob; filename: string }> {
-  if (format !== "txt" && format !== "md") {
-    throw new ApiError(400, {
-      error: "invalid_format",
-      message: "Format ekspor belum didukung. Pakai txt atau md ya.",
-    });
-  }
-  const attempt = (token: string | null) =>
-    fetch(novelExportUrl(slug, format), {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
+/**
+ * Authenticated file download (refresh-on-401 once, like authFetch):
+ * fetch an attachment endpoint with the Bearer token and hand back
+ * the blob plus the server's Content-Disposition filename (null when
+ * the server did not name the file). Used for manuscript export and
+ * the official contract document — a plain <a href> would 401.
+ */
+export async function authFetchBlob(
+  path: string,
+): Promise<{ blob: Blob; filename: string | null }> {
+  const attempt = async (token: string | null) =>
+    fetch(`${API_URL}${path}`, {
+      headers: {
+        ...(await getDeviceSignalHeaders()),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
     });
   let res = await attempt(getAccessToken());
   if (res.status === 401 && getRefreshToken()) {
@@ -2128,10 +2147,25 @@ export async function downloadNovelExport(
   }
   const disposition = res.headers.get("Content-Disposition") ?? "";
   const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition);
-  const filename = match
-    ? decodeURIComponent(match[1])
-    : `${slug}.${format === "md" ? "md" : format}`;
+  const filename = match ? decodeURIComponent(match[1]) : null;
   return { blob: await res.blob(), filename };
+}
+
+/** Authenticated export download (refresh-on-401 once, like authFetch). */
+export async function downloadNovelExport(
+  slug: string,
+  format: NovelExportFormat = "txt",
+): Promise<{ blob: Blob; filename: string }> {
+  if (format !== "txt" && format !== "md") {
+    throw new ApiError(400, {
+      error: "invalid_format",
+      message: "Format ekspor belum didukung. Pakai txt atau md ya.",
+    });
+  }
+  const { blob, filename } = await authFetchBlob(
+    `/api/v1/author/novels/${encodeURIComponent(slug)}/export?format=${encodeURIComponent(format)}`,
+  );
+  return { blob, filename: filename ?? `${slug}.${format}` };
 }
 
 // --- Find & replace across a novel -------------------------------------------

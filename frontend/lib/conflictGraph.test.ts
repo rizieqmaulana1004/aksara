@@ -72,3 +72,77 @@ test("auto-layout arranges a tree left-to-right by depth", () => {
   assert.ok(placed.get("alone")!.y > placed.get("root")!.y);
   assert.equal(graphWordCount(graph), 5);
 });
+
+import {
+  NODE_H,
+  NODE_W,
+  centeredGraphView,
+  clampGraphZoom,
+  fitGraphView,
+  graphBounds,
+  zoomGraphViewAt,
+  type GraphNode,
+} from "./conflictGraph.ts";
+
+const node = (id: string, x: number, y: number): GraphNode => ({
+  id,
+  type: "conflict",
+  title: id,
+  note: "",
+  x,
+  y,
+});
+
+test("fitGraphView keeps every node inside the viewport with padding", () => {
+  const nodes = [node("a", -800, -400), node("b", 1200, 900), node("c", 0, 0)];
+  const viewport = { width: 1000, height: 700 };
+  const view = fitGraphView(nodes, viewport, 48);
+  for (const n of nodes) {
+    const left = n.x * view.k + view.x;
+    const top = n.y * view.k + view.y;
+    const right = (n.x + NODE_W) * view.k + view.x;
+    const bottom = (n.y + NODE_H) * view.k + view.y;
+    assert.ok(left >= 47, `left ${left}`);
+    assert.ok(top >= 47, `top ${top}`);
+    assert.ok(right <= viewport.width - 47, `right ${right}`);
+    assert.ok(bottom <= viewport.height - 47, `bottom ${bottom}`);
+  }
+  assert.ok(view.k <= 1);
+});
+
+test("fitGraphView centers a small graph at 100%, empty graph is origin", () => {
+  const viewport = { width: 1200, height: 800 };
+  const view = fitGraphView([node("a", 40, 160)], viewport);
+  assert.equal(view.k, 1);
+  assert.equal((40 + NODE_W / 2) * view.k + view.x, viewport.width / 2);
+  assert.equal((160 + NODE_H / 2) * view.k + view.y, viewport.height / 2);
+  assert.deepEqual(fitGraphView([], viewport), { x: 0, y: 0, k: 1 });
+  assert.equal(graphBounds([]), null);
+});
+
+test("centeredGraphView (100% reset) centers instead of clipping to origin", () => {
+  const nodes = [node("a", 2000, 1500)];
+  const view = centeredGraphView(nodes, { width: 1000, height: 600 }, 1);
+  assert.equal(view.k, 1);
+  assert.equal((2000 + NODE_W / 2) + view.x, 500);
+  assert.equal((1500 + NODE_H / 2) + view.y, 300);
+});
+
+test("zoomGraphViewAt keeps the graph point under the cursor fixed", () => {
+  const view = { x: 120, y: -40, k: 0.8 };
+  const cursor = { x: 430, y: 260 };
+  const before = {
+    x: (cursor.x - view.x) / view.k,
+    y: (cursor.y - view.y) / view.k,
+  };
+  for (const factor of [1.25, 0.8, 3, 0.1]) {
+    const next = zoomGraphViewAt(view, cursor, factor);
+    const after = {
+      x: (cursor.x - next.x) / next.k,
+      y: (cursor.y - next.y) / next.k,
+    };
+    assert.ok(Math.abs(after.x - before.x) < 1e-9);
+    assert.ok(Math.abs(after.y - before.y) < 1e-9);
+    assert.equal(next.k, clampGraphZoom(view.k * factor));
+  }
+});

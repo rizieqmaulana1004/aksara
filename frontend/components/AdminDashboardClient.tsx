@@ -2,13 +2,14 @@
 
 import { useConfirm } from "@/components/ConfirmDialog";
 
-// Admin console additions on /admin: platform dashboard (totals,
-// daily series, report/dispute queues, links to operations/hero/
-// users) plus coin events, content moderation, coin orders/refund,
-// and the coin ledger — one section at a time via ?section=, inside
-// the existing AdminShell. Permission split is honest: refund and
-// the ledger are super-admin only in the UI, and any 403 from the
-// API is surfaced as-is instead of hidden.
+// Admin console on /admin: platform dashboard (totals, daily
+// series, report/dispute queues, section links) plus coin events,
+// packages, rates, payment, finance, coin orders/refund, and the
+// coin ledger — one section at a time via ?section=, inside
+// AdminShell. Taxonomy, integrations, admins/permissions, payouts,
+// and expanded moderation live in AdminDynamicSections. Permission
+// split is honest: owner-only sections are hidden from employees
+// and any 403 from the API is surfaced as-is instead of hidden.
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -19,7 +20,6 @@ import {
   useState,
   type FormEvent,
 } from "react";
-import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import {
   formatCount,
@@ -29,11 +29,24 @@ import {
 } from "@/lib/i18n";
 import { formatIdr, pickString, type ApiRecord } from "@/lib/apiShape";
 import {
+  AdminEmptyNote,
   AdminGuard,
+  AdminLoadingRows,
+  AdminSectionError,
   AdminShell,
+  SuperOnlyNote,
   adminErrorMessage,
+  formatAdminDate,
   type AdminSection,
 } from "@/components/AdminUi";
+import {
+  AdminsSection,
+  AntiAbuseSection,
+  IntegrationsSection,
+  ModerationSection,
+  PayoutsSection,
+  TaxonomySection,
+} from "@/components/AdminDynamicSections";
 import { coinStatusLabel } from "@/components/CoinsClient";
 import { kindLabel } from "@/components/StudioUi";
 import {
@@ -57,21 +70,14 @@ import {
   adminUpdatePaymentConfig,
   adminUpdateRates,
   adminCreateCoinEvent,
-  adminDeleteComment,
   adminListCoinEvents,
   adminListCoinOrders,
-  adminListComments,
-  adminListNovels,
-  adminNovelRestore,
-  adminNovelTakedown,
   adminRefundCoinOrder,
   adminUpdateCoinEvent,
   fetchAdminDashboard,
   type AdminCoinEvent,
   type AdminCoinOrder,
-  type AdminComment,
   type AdminDashboard,
-  type AdminNovel,
   type AdminCoinPackage,
   type AdminFinance,
   type AdminPaymentConfig,
@@ -81,72 +87,12 @@ import {
   type RateField,
 } from "@/lib/adminConsoleApi";
 
-function formatDate(iso: string, lang: UiLanguage): string {
-  if (!iso) return "—";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return new Intl.DateTimeFormat(lang === "id" ? "id-ID" : "en-US", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(date);
-}
-
-function isForbidden(err: unknown): boolean {
-  return err instanceof ApiError && err.status === 403;
-}
-
-function SectionError({
-  error,
-  onRetry,
-}: {
-  error: unknown;
-  onRetry: () => void;
-}) {
-  const { t } = useI18n();
-  if (isForbidden(error)) {
-    return (
-      <p
-        role="alert"
-        className="mt-6 rounded-lg border border-coin/40 bg-coin-soft px-4 py-3 font-semibold text-ink dark:border-coin-bright/40 dark:bg-coin/10 dark:text-coin-bright"
-      >
-        {t["admx.forbiddenSection"]}
-      </p>
-    );
-  }
-  if (error instanceof ApiError && error.status === 404) {
-    return (
-      <p
-        role="alert"
-        className="mt-6 rounded-lg border border-coin/40 bg-coin-soft px-4 py-3 font-semibold text-ink dark:border-coin-bright/40 dark:bg-coin/10 dark:text-coin-bright"
-      >
-        {t["admx.apiUnavailable"].replace("{code}", `404 ${error.code}`)}
-      </p>
-    );
-  }
-  return (
-    <ErrorBox
-      message={`${t["admx.loadError"]} ${adminErrorMessage(t, error)}`}
-      onRetry={onRetry}
-    />
-  );
-}
-
-function EmptyNote({ text }: { text: string }) {
-  return (
-    <p className="border-t border-ice-deep/15 py-5 font-reader text-[17px] italic text-ink/60 dark:border-white/10 dark:text-white/60">
-      {text}
-    </p>
-  );
-}
-
-function LoadingRows() {
-  return (
-    <div aria-busy="true" className="mt-5 grid gap-3">
-      <div className="aks-skeleton h-16" />
-      <div className="aks-skeleton h-16" />
-    </div>
-  );
-}
+// Shared admin helpers live in AdminUi (also used by
+// AdminDynamicSections); local aliases keep call sites short.
+const formatDate = formatAdminDate;
+const SectionError = AdminSectionError;
+const EmptyNote = AdminEmptyNote;
+const LoadingRows = AdminLoadingRows;
 
 // ---------------------------------------------------------------------------
 // Dashboard
@@ -263,15 +209,21 @@ function DashboardSection() {
       title: t.adminHeroCardTitle,
       body: t.adminHeroCardBody,
     },
-    ...(isOwner
-      ? [
-          {
-            href: "/admin/users",
-            title: t.adminUsersCardTitle,
-            body: t.adminUsersCardBody,
-          },
-        ]
-      : []),
+    {
+      href: "/admin/users",
+      title: t.adminUsersCardTitle,
+      body: t.adminUsersCardBody,
+    },
+    {
+      href: "/admin?section=taxonomy",
+      title: t["admx.navTaxonomy"],
+      body: t["admx.taxonomySubtitle"],
+    },
+    {
+      href: "/admin?section=payouts",
+      title: t["admx.navPayouts"],
+      body: t["admx.payoutsSubtitle"],
+    },
     {
       href: "/admin?section=coin-events",
       title: t["admx.navEvents"],
@@ -281,6 +233,11 @@ function DashboardSection() {
       href: "/admin?section=moderation",
       title: t["admx.navModeration"],
       body: t["admx.moderationSubtitle"],
+    },
+    {
+      href: "/admin?section=anti-abuse",
+      title: t["admx.navAntiAbuse"],
+      body: t["admx.antiAbuseSubtitle"],
     },
     {
       href: "/admin?section=packages",
@@ -299,6 +256,16 @@ function DashboardSection() {
     },
     ...(isOwner
       ? [
+          {
+            href: "/admin?section=integrations",
+            title: t["admx.navIntegrations"],
+            body: t["admx.integrationsSubtitle"],
+          },
+          {
+            href: "/admin?section=admins",
+            title: t["admx.navAdmins"],
+            body: t["admx.adminsSubtitle"],
+          },
           {
             href: "/admin?section=finance",
             title: t["admx.navFinance"],
@@ -768,178 +735,6 @@ function CoinEventsSection() {
 }
 
 // ---------------------------------------------------------------------------
-// Moderation
-// ---------------------------------------------------------------------------
-
-function ModerationSection() {
-  const { t, lang } = useI18n();
-  const confirm = useConfirm();
-  const [query, setQuery] = useState("");
-  const [novels, setNovels] = useState<AdminNovel[] | null>(null);
-  const [comments, setComments] = useState<AdminComment[] | null>(null);
-  const [error, setError] = useState<unknown>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [busyKey, setBusyKey] = useState<string | null>(null);
-
-  const load = useCallback(async (q: string) => {
-    setError(null);
-    const [novelResult, commentResult] = await Promise.allSettled([
-      adminListNovels(q),
-      adminListComments(),
-    ]);
-    if (novelResult.status === "fulfilled") setNovels(novelResult.value);
-    else setError(novelResult.reason);
-    if (commentResult.status === "fulfilled") setComments(commentResult.value);
-    else if (novelResult.status === "fulfilled") setError(commentResult.reason);
-  }, []);
-
-  useEffect(() => {
-    void load("");
-  }, [load]);
-
-  async function onNovelAction(novel: AdminNovel) {
-    const confirmText = novel.takenDown
-      ? t["admx.confirmRestore"]
-      : t["admx.confirmTakedown"];
-    if (!(await confirm(confirmText.replace("{title}", novel.title || novel.slug), { destructive: !novel.takenDown })))
-      return;
-    setBusyKey(`novel-${novel.slug}`);
-    setNotice(null);
-    try {
-      if (novel.takenDown) await adminNovelRestore(novel.slug);
-      else await adminNovelTakedown(novel.slug);
-      setNotice(t["admx.actionDone"]);
-      await load(query);
-    } catch (err) {
-      setError(err);
-    } finally {
-      setBusyKey(null);
-    }
-  }
-
-  async function onDeleteComment(comment: AdminComment) {
-    if (!(await confirm(t["admx.confirmDeleteComment"], { destructive: true }))) return;
-    setBusyKey(`comment-${comment.id}`);
-    setNotice(null);
-    try {
-      await adminDeleteComment(comment.id);
-      setNotice(t["admx.deleted"]);
-      setComments((prev) => (prev ?? []).filter((c) => c.id !== comment.id));
-    } catch (err) {
-      setError(err);
-    } finally {
-      setBusyKey(null);
-    }
-  }
-
-  return (
-    <div>
-      {notice && <SuccessBox message={notice} />}
-      {error !== null && <SectionError error={error} onRetry={() => void load(query)} />}
-      <form
-        className="mt-2 flex gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void load(query);
-        }}
-      >
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder={t["admx.novelSearchPlaceholder"]}
-          aria-label={t["admx.novelSearchPlaceholder"]}
-          className={inputClass}
-        />
-        <button type="submit" className={`${primaryButtonClass} shrink-0`}>
-          {t.adminSearch}
-        </button>
-      </form>
-
-      {novels === null && error === null ? (
-        <LoadingRows />
-      ) : novels && novels.length === 0 ? (
-        <EmptyNote text={t["admx.novelsEmpty"]} />
-      ) : novels ? (
-        <ul className="mt-4 divide-y divide-ice-deep/10 dark:divide-white/10">
-          {novels.map((novel) => (
-            <li
-              key={novel.slug}
-              className="flex flex-wrap items-center justify-between gap-3 py-3.5"
-            >
-              <span className="min-w-0">
-                <span className="flex flex-wrap items-center gap-2">
-                  <Link
-                    href={`/novel/${encodeURIComponent(novel.slug)}`}
-                    className="font-bold text-ink underline-offset-4 hover:text-ice-deep hover:underline dark:text-white dark:hover:text-ice-bright"
-                  >
-                    {novel.title || novel.slug}
-                  </Link>
-                  <StatusBadge
-                    label={novel.takenDown ? t["admx.takenDown"] : t["admx.live"]}
-                    tone={novel.takenDown ? "muted" : "green"}
-                  />
-                </span>
-                <span className="mt-0.5 block text-[13px] font-medium text-ink/55 dark:text-white/55">
-                  {`${novel.slug}${novel.authorName ? ` · ${t["admx.author"]}: ${novel.authorName}` : ""}`}
-                </span>
-              </span>
-              <button
-                type="button"
-                disabled={busyKey === `novel-${novel.slug}`}
-                onClick={() => void onNovelAction(novel)}
-                className={`${novel.takenDown ? secondaryButtonClass : "aks-btn-danger"} aks-btn-sm`}
-              >
-                {busyKey === `novel-${novel.slug}`
-                  ? t.submitting
-                  : novel.takenDown
-                    ? t["admx.restore"]
-                    : t["admx.takedown"]}
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-
-      <h2 className="aks-section-title mt-10">{t["admx.commentsTitle"]}</h2>
-      {comments === null && error === null ? (
-        <LoadingRows />
-      ) : comments && comments.length === 0 ? (
-        <EmptyNote text={t["admx.commentsEmpty"]} />
-      ) : comments ? (
-        <ul className="mt-3 divide-y divide-ice-deep/10 dark:divide-white/10">
-          {comments.map((comment) => (
-            <li
-              key={comment.id}
-              className="flex flex-wrap items-start justify-between gap-3 py-3.5"
-            >
-              <span className="min-w-0 flex-1">
-                <span className="block leading-relaxed text-ink/90 dark:text-white/90">
-                  {comment.body}
-                </span>
-                <span className="mt-0.5 block text-[13px] font-medium text-ink/55 dark:text-white/55">
-                  {`${comment.authorName}${comment.novelTitle ? ` · ${comment.novelTitle}` : ""} · ${formatDate(comment.createdAt, lang)}`}
-                </span>
-              </span>
-              <button
-                type="button"
-                disabled={busyKey === `comment-${comment.id}`}
-                onClick={() => void onDeleteComment(comment)}
-                className="aks-btn-danger aks-btn-sm"
-              >
-                {busyKey === `comment-${comment.id}`
-                  ? t.submitting
-                  : t.deleteComment}
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
 // Coin orders + refund
 // ---------------------------------------------------------------------------
 
@@ -985,14 +780,7 @@ function CoinOrdersSection() {
   }
 
   if (!isOwner) {
-    return (
-      <p
-        role="note"
-        className="mt-2 rounded-lg border border-coin/40 bg-coin-soft px-4 py-3 font-semibold text-ink dark:border-coin-bright/40 dark:bg-coin/10 dark:text-coin-bright"
-      >
-        {t["admx.superOnlyNote"]}
-      </p>
-    );
+    return <SuperOnlyNote />;
   }
 
   return (
@@ -1090,14 +878,7 @@ function LedgerSection() {
   }, [isOwner, load]);
 
   if (!isOwner) {
-    return (
-      <p
-        role="note"
-        className="mt-2 rounded-lg border border-coin/40 bg-coin-soft px-4 py-3 font-semibold text-ink dark:border-coin-bright/40 dark:bg-coin/10 dark:text-coin-bright"
-      >
-        {t["admx.superOnlyNote"]}
-      </p>
-    );
+    return <SuperOnlyNote />;
   }
 
   return (
@@ -1406,16 +1187,21 @@ function PackagesSection() {
 
 const RATE_LABEL_KEYS: Record<RateField, keyof Dict> = {
   platform_fee_percent: "admx.ratePlatformFee",
-  unlock_cost_coins: "admx.rateUnlockCost",
   checkin_reward_coins: "admx.rateCheckin",
   reading_reward_coins: "admx.rateReadingReward",
   reading_daily_cap_coins: "admx.rateReadingDailyCap",
   referral_inviter_coins: "admx.rateReferralInviter",
   referral_invitee_coins: "admx.rateReferralInvitee",
+  streak_day7_bonus_coins: "admx.rateStreakDay7",
+  streak_day30_bonus_coins: "admx.rateStreakDay30",
+  unlock_default_cost_coins: "admx.rateUnlockCost",
+  event_reward_max_coins: "admx.rateEventRewardMax",
 };
 
 function RatesSection() {
   const { t } = useI18n();
+  const { user } = useAuth();
+  const isOwner = user?.role === "super_admin";
   const [rates, setRates] = useState<AdminRates | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -1461,6 +1247,14 @@ function RatesSection() {
       {error !== null && (
         <SectionError error={error} onRetry={() => void load()} />
       )}
+      {!isOwner && (
+        <p
+          role="note"
+          className="mt-2 rounded-lg border border-coin/40 bg-coin-soft px-4 py-3 font-semibold text-ink dark:border-coin-bright/40 dark:bg-coin/10 dark:text-coin-bright"
+        >
+          {t["admx.ratesReadOnly"]}
+        </p>
+      )}
       {fields.length === 0 ? (
         <EmptyNote text={t["admx.ratesEmpty"]} />
       ) : (
@@ -1477,6 +1271,7 @@ function RatesSection() {
                   min={0}
                   max={field === "platform_fee_percent" ? 100 : undefined}
                   className={inputClass}
+                  disabled={!isOwner}
                   value={rates[field] ?? 0}
                   onChange={(e) =>
                     setRates((prev) => ({
@@ -1488,11 +1283,13 @@ function RatesSection() {
               </div>
             ))}
           </div>
-          <div>
-            <button type="submit" disabled={saving} className={primaryButtonClass}>
-              {saving ? t.submitting : t["admx.ratesSave"]}
-            </button>
-          </div>
+          {isOwner && (
+            <div>
+              <button type="submit" disabled={saving} className={primaryButtonClass}>
+                {saving ? t.submitting : t["admx.ratesSave"]}
+              </button>
+            </div>
+          )}
         </form>
       )}
     </div>
@@ -1672,14 +1469,7 @@ function FinanceSection() {
   }, [isOwner, load]);
 
   if (!isOwner) {
-    return (
-      <p
-        role="note"
-        className="mt-2 rounded-lg border border-coin/40 bg-coin-soft px-4 py-3 font-semibold text-ink dark:border-coin-bright/40 dark:bg-coin/10 dark:text-coin-bright"
-      >
-        {t["admx.superOnlyNote"]}
-      </p>
-    );
+    return <SuperOnlyNote />;
   }
   if (error !== null && finance === null) {
     return <SectionError error={error} onRetry={() => void load()} />;
@@ -1785,6 +1575,31 @@ const SECTIONS: Record<
     titleKey: "admx.financeTitle",
     subtitleKey: "admx.financeSubtitle",
   },
+  taxonomy: {
+    section: "taxonomy",
+    titleKey: "admx.taxonomyTitle",
+    subtitleKey: "admx.taxonomySubtitle",
+  },
+  integrations: {
+    section: "integrations",
+    titleKey: "admx.integrationsTitle",
+    subtitleKey: "admx.integrationsSubtitle",
+  },
+  admins: {
+    section: "admins",
+    titleKey: "admx.adminsTitle",
+    subtitleKey: "admx.adminsSubtitle",
+  },
+  payouts: {
+    section: "payouts",
+    titleKey: "admx.payoutsTitle",
+    subtitleKey: "admx.payoutsSubtitle",
+  },
+  "anti-abuse": {
+    section: "anti-abuse",
+    titleKey: "admx.antiAbuseTitle",
+    subtitleKey: "admx.antiAbuseSubtitle",
+  },
 };
 
 function AdminConsoleInner() {
@@ -1805,6 +1620,11 @@ function AdminConsoleInner() {
       {config.section === "rates" && <RatesSection />}
       {config.section === "payment" && <PaymentSection />}
       {config.section === "finance" && <FinanceSection />}
+      {config.section === "taxonomy" && <TaxonomySection />}
+      {config.section === "integrations" && <IntegrationsSection />}
+      {config.section === "admins" && <AdminsSection />}
+      {config.section === "payouts" && <PayoutsSection />}
+      {config.section === "anti-abuse" && <AntiAbuseSection />}
     </AdminShell>
   );
 }

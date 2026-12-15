@@ -431,8 +431,9 @@ func TestConsoleUserDetailAndEventDeletePermissions(t *testing.T) {
 	readerID, _ := readerUser["id"].(string)
 
 	path := "/api/v1/admin/users/" + readerID
-	if res := do(t, "GET", path, adminAccess, nil); res.status != 403 {
-		t.Errorf("admin user detail = %d, want 403", res.status)
+	// Maulana 2026-12-15: admin manages users too.
+	if res := do(t, "GET", path, adminAccess, nil); res.status != 200 {
+		t.Errorf("admin user detail = %d, want 200", res.status)
 	}
 	if res := do(t, "GET", path, readerAccess, nil); res.status != 403 {
 		t.Errorf("reader user detail = %d, want 403", res.status)

@@ -10,12 +10,16 @@ import { useI18n, type Dict, type UiLanguage } from "@/lib/i18n";
 import { MARKET_LANGUAGES } from "@/lib/marketplace";
 import {
   uploadCover,
-  STUDIO_GENRES,
   type MyCapability,
   type NovelStatus,
   type StudioCapability,
 } from "@/lib/studio";
-import { tagLabel, type TagFacet } from "@/lib/tags";
+import {
+  genreOptionsFromFacets,
+  tagLabel,
+  withCurrentGenre,
+  type TagFacet,
+} from "@/lib/tags";
 import { humanizeKey } from "@/lib/apiShape";
 import { CoverUpload } from "./CoverUpload";
 import { PublishDialog } from "./PublishDialog";
@@ -289,6 +293,17 @@ export function facetLabel(t: Dict, facet: string): string {
   return key ? String(t[key]) : facet.replace(/_/g, " ");
 }
 
+/** Facet label preferring the admin-managed DB label when present. */
+export function facetDisplayLabel(
+  t: Dict,
+  facet: TagFacet,
+  lang: UiLanguage,
+): string {
+  return (
+    (lang === "id" ? facet.labelId : facet.labelEn) || facetLabel(t, facet.facet)
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Tag picker: compact two-column facet cards (~44px select-like rows).
 // Selected tags summarised as removable pills on top; opening a facet
@@ -306,6 +321,8 @@ export function TagPicker({
 }) {
   const { t, lang } = useI18n();
   const [openFacet, setOpenFacet] = useState<string | null>(null);
+  // Genre is the novel's primary category (its own select), not a tag.
+  const tagFacets = facets.filter((facet) => facet.facet !== "genre");
   const selectedSet = new Set(selected);
   const tagBySlug = new Map(
     facets.flatMap((facet) => facet.tags.map((tag) => [tag.slug, tag] as const)),
@@ -359,7 +376,7 @@ export function TagPicker({
       )}
 
       <div className="mt-3 grid items-start gap-2 sm:grid-cols-2">
-        {facets.map((facet) => {
+        {tagFacets.map((facet) => {
           const chosen = facet.tags.filter((tag) => selectedSet.has(tag.slug));
           const isOpen = openFacet === facet.facet;
           return (
@@ -378,7 +395,7 @@ export function TagPicker({
                 className="flex min-h-[44px] w-full items-center gap-2 rounded-xl px-3 py-2 text-left transition hover:bg-ice-soft/60 dark:hover:bg-white/5"
               >
                 <span className="shrink-0 text-[13px] font-bold text-navy dark:text-white">
-                  {facetLabel(t, facet.facet)}
+                  {facetDisplayLabel(t, facet, lang)}
                 </span>
                 {chosen.length > 0 && (
                   <span className="min-w-0 flex-1 truncate text-right text-[13px] font-semibold text-ice-deep dark:text-ice-bright">
@@ -451,6 +468,9 @@ export function NovelFormFields({
   idPrefix: string;
 }) {
   const { t, lang } = useI18n();
+  // Admin-managed genres (taxonomy facet "genre", DB labels) with
+  // the canonical list as offline fallback.
+  const genreOptions = withCurrentGenre(genreOptionsFromFacets(facets), value.genre);
   const countries = STUDIO_COUNTRIES.includes(value.country)
     ? STUDIO_COUNTRIES
     : [value.country, ...STUDIO_COUNTRIES];
@@ -497,9 +517,9 @@ export function NovelFormFields({
             value={value.genre}
             onChange={(e) => onChange({ genre: e.target.value })}
           >
-            {STUDIO_GENRES.map((genre) => (
-              <option key={genre} value={genre}>
-                {studioGenreLabel(t, genre)}
+            {genreOptions.map((genre) => (
+              <option key={genre.slug} value={genre.slug}>
+                {tagLabel(genre, lang)}
               </option>
             ))}
           </select>

@@ -11,7 +11,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { relativeTime, useI18n } from "@/lib/i18n";
+import { formatCount, relativeTime, useI18n } from "@/lib/i18n";
 import {
   acceptBid,
   cancelJob,
@@ -257,7 +257,7 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
           </Link>
         </h1>
         <p className="mt-2 text-ink/85 dark:text-white/85">
-          {`${languageName(job.sourceLanguage, lang)}${job.targetLanguage ? ` → ${languageName(job.targetLanguage, lang)}` : ""} · ${job.chaptersCount} ${t.chapters} · ${job.bidCount} ${t.mpBids} · ${relativeTime(job.createdAt, lang)}`}
+          {`${languageName(job.sourceLanguage, lang)}${job.targetLanguage ? ` → ${languageName(job.targetLanguage, lang)}` : ""} · ${job.chaptersCount} ${t.chapters} · ${job.bidCount} ${t.mpBids}${job.deadlineDays !== null && job.deadlineDays > 0 ? ` · ${t.mpDeadlineDays.replace("{days}", formatCount(job.deadlineDays, lang))}` : ""} · ${relativeTime(job.createdAt, lang)}`}
         </p>
         {terms && <p className="mt-2 text-lg font-bold text-ice-deep dark:text-ice-bright">{terms}</p>}
         <p className="mt-2 text-sm text-ink/75 dark:text-white/75">

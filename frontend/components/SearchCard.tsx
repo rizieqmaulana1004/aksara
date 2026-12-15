@@ -22,7 +22,9 @@ import {
   type PopularSearch,
 } from "@/lib/api";
 import { genreLabel, useI18n } from "@/lib/i18n";
-import { GENRES, type Novel } from "@/lib/mock";
+import type { Novel } from "@/lib/mock";
+import { tagLabel } from "@/lib/tags";
+import { useGenreOptions } from "@/lib/useGenreOptions";
 
 const HISTORY_KEY = "novelovia-search-history";
 const HISTORY_MAX = 8;
@@ -107,7 +109,10 @@ function SectionTitle({ children, action }: { children: ReactNode; action?: Reac
 }
 
 export function SearchCard({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  // Admin-managed genres (GET /tags facet "genre", DB labels),
+  // fetched when the card opens; canonical list as fallback.
+  const genreOptions = useGenreOptions(open);
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Novel[]>([]);
@@ -490,17 +495,17 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                 <section aria-label={t.searchGenres}>
                   <SectionTitle>{t.searchGenres}</SectionTitle>
                   <div className="mt-2 flex flex-wrap gap-1.5 px-1 pb-1">
-                    {GENRES.map((genre) => (
+                    {genreOptions.map((genre) => (
                       <button
-                        key={genre}
+                        key={genre.slug}
                         type="button"
                         onClick={() => {
                           onClose();
-                          router.push(`/?genre=${genre}`);
+                          router.push(`/?genre=${genre.slug}`);
                         }}
                         className="inline-flex min-h-[44px] items-center rounded-md bg-ice-soft px-3.5 text-sm font-semibold text-ice-deep ring-1 ring-ice-deep/15 transition hover:bg-ice-calm hover:text-white active:scale-[0.97] dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/25 dark:hover:bg-ice-calmDark dark:hover:text-white"
                       >
-                        {genreLabel(t, genre)}
+                        {tagLabel(genre, lang)}
                       </button>
                     ))}
                   </div>

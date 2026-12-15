@@ -206,6 +206,9 @@ func (s *server) searchTalent(w http.ResponseWriter, r *http.Request) {
 			 WHERE ($1 = '' OR wp.capability = $1)
 			   AND (NOT $2 OR wp.accepting_jobs)
 			   AND ($3 = '' OR wp.languages ILIKE '%' || $3 || '%')
+			   AND NOT EXISTS (SELECT 1 FROM content_moderation cm
+			                    WHERE cm.content_type = 'profile'
+			                      AND cm.content_id = 'worker:' || wp.user_id::text || ':' || wp.capability)
 			 ORDER BY wp.updated_at DESC LIMIT 60`,
 			capability, acceptingOnly, language)
 		if err == nil {
@@ -235,6 +238,9 @@ func (s *server) searchTalent(w http.ResponseWriter, r *http.Request) {
 			  JOIN users u ON u.id = vp.user_id
 			 WHERE (NOT $1 OR vp.accepting_jobs)
 			   AND ($2 = '' OR $2 = ANY(vp.languages))
+			   AND NOT EXISTS (SELECT 1 FROM content_moderation cm
+			                    WHERE cm.content_type = 'profile'
+			                      AND cm.content_id = 'voice:' || vp.user_id::text)
 			 ORDER BY vp.updated_at DESC LIMIT 60`,
 			acceptingOnly, language)
 		if err == nil {
@@ -264,6 +270,9 @@ func (s *server) searchTalent(w http.ResponseWriter, r *http.Request) {
 			  FROM illustrator_profiles ip
 			  JOIN users u ON u.id = ip.user_id
 			 WHERE (NOT $1 OR ip.accepting_jobs)
+			   AND NOT EXISTS (SELECT 1 FROM content_moderation cm
+			                    WHERE cm.content_type = 'profile'
+			                      AND cm.content_id = 'illustrator:' || ip.user_id::text)
 			 ORDER BY ip.updated_at DESC LIMIT 60`, acceptingOnly)
 		if err == nil {
 			for rows.Next() {

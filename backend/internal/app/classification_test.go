@@ -32,12 +32,13 @@ func TestClassificationTaxonomyAndFilters(t *testing.T) {
 		t.Fatalf("list tags: %d %s", res.status, res.raw)
 	}
 	facets, _ := res.body["facets"].([]any)
-	if len(facets) != 11 {
-		t.Fatalf("facets = %d, want 11: %s", len(facets), res.raw)
+	// 000047: genre is a dynamic facet too, listed first.
+	if len(facets) != 12 {
+		t.Fatalf("facets = %d, want 12: %s", len(facets), res.raw)
 	}
 	first := facets[0].(map[string]any)
-	if first["facet"] != "mc_type" {
-		t.Fatalf("first facet = %v, want mc_type", first["facet"])
+	if first["facet"] != "genre" {
+		t.Fatalf("first facet = %v, want genre", first["facet"])
 	}
 	foundBadass := false
 	totalTags := 0

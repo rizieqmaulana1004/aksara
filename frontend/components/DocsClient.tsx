@@ -158,6 +158,30 @@ const CONTENT: Record<"id" | "en", { title: string; subtitle: string; sections: 
           { keys: "Esc", text: "Tutup menu/panel, keluar mode fokus" },
         ],
       },
+      {
+        id: "hubungi-kami",
+        title: "Hubungi Kami",
+        intro:
+          "Jalur resmi menghubungi tim Novelovia adalah laporan di dalam platform — laporanmu masuk antrean peninjauan tim dan terhubung langsung ke konten atau kontrak yang bermasalah.",
+        bullets: [
+          "Konten bermasalah (plagiarisme, pelecehan, spam): pakai tombol Laporkan di halaman novel atau pada komentar yang bersangkutan, lalu jelaskan masalahnya.",
+          "Masalah kontrak (penipuan, tidak ada kabar, pelanggaran kesepakatan): buka detail kontraknya, lalu pakai tombol Lapor di seksi Dokumen & Laporan. Untuk dana escrow yang dipersengketakan, ajukan Sengketa dari halaman kontrak yang sama agar tim meninjau buktinya.",
+          "Akun dan keamanan: bila kamu mencurigai akses tidak sah, segera ganti kata sandi dari Pengaturan Akun dan laporkan lewat jalur di atas.",
+          "Pertanyaan umum soal cara memakai Novelovia: mulai dari panduan ini dan halaman Syarat & Ketentuan serta Kebijakan Privasi (tautannya ada di menu profil).",
+        ],
+      },
+      {
+        id: "tentang",
+        title: "Tentang Novelovia",
+        intro:
+          "Novelovia adalah ekosistem penerbitan novel berseri untuk pembaca dan penulis di seluruh dunia.",
+        bullets: [
+          "Pembaca membaca dan membuka bab terkunci dengan koin; penulis menerbitkan karya berseri dan menerima bagian hasil dari setiap bab berbayar.",
+          "Penulis tidak bekerja sendiri: penerjemah, editor, ilustrator, dan pengisi suara bisa diajak bekerja sama lewat Marketplace, dengan pembayaran koin yang ditahan aman (escrow) sampai pekerjaan diterima.",
+          "Kontrak, tenggat, milestone, dan riwayat pembayaran tercatat di platform, dan dokumen kontrak resminya bisa diunduh dari halaman detail kontrak.",
+          "Novelovia dirancang tertutup dan aman: karya, lisensi fanfic, dan adaptasi berjalan di dalam ekosistem agar hak kreator terlindungi dari plagiarisme dan scraping.",
+        ],
+      },
     ],
   },
   en: {
@@ -294,6 +318,30 @@ const CONTENT: Record<"id" | "en", { title: string; subtitle: string; sections: 
           { keys: "Ctrl/⌘ + D", text: "Duplicate paragraph" },
           { keys: "Ctrl/⌘ + / or ?", text: "Open this guide" },
           { keys: "Esc", text: "Close menu/panel, leave focus mode" },
+        ],
+      },
+      {
+        id: "hubungi-kami",
+        title: "Contact Us",
+        intro:
+          "The official way to reach the Novelovia team is a report inside the platform — your report enters the team's review queue, linked directly to the content or contract at issue.",
+        bullets: [
+          "Problem content (plagiarism, harassment, spam): use the Report button on the novel page or on the comment itself, and explain the problem.",
+          "Contract problems (fraud, a party gone silent, broken agreements): open the contract detail and use the Report button in the Document & Report section. For escrow funds in dispute, open a Dispute from the same contract page so the team can review the evidence.",
+          "Account and security: if you suspect unauthorized access, change your password right away in Account Settings and report it through the channels above.",
+          "General questions about using Novelovia: start with this guide and the Terms & Conditions and Privacy Policy pages (linked from the profile menu).",
+        ],
+      },
+      {
+        id: "tentang",
+        title: "About Novelovia",
+        intro:
+          "Novelovia is a serial-novel publishing ecosystem for readers and writers worldwide.",
+        bullets: [
+          "Readers read and unlock locked chapters with coins; writers publish serial work and earn a share of every paid chapter.",
+          "Writers do not work alone: translators, editors, illustrators, and voice actors can be hired through the Marketplace, with coin payment held safely in escrow until the work is accepted.",
+          "Contracts, deadlines, milestones, and payment history are recorded on the platform, and the official contract document can be downloaded from the contract detail page.",
+          "Novelovia is a closed, secure ecosystem by design: works, fanfic licenses, and adaptations stay inside it so creators' rights are protected from plagiarism and scraping.",
         ],
       },
     ],

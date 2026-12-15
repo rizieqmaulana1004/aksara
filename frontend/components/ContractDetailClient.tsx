@@ -47,6 +47,11 @@ import {
 import { PendingLink } from "./PendingLink";
 import { TranslatorWorkbench } from "./TranslatorWorkbench";
 import { ContractMessages } from "./ContractMessages";
+import {
+  ContractDeadlineSection,
+  ContractDocumentReportSection,
+  ContractHistorySection,
+} from "./ContractExtras";
 
 export function ContractDetailClient({ contractId }: { contractId: string }) {
   const { t, lang } = useI18n();
@@ -75,6 +80,10 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
   const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState("");
   const [rejectCategory, setRejectCategory] = useState<RejectCategory>("accuracy");
+
+  // Bumped after deadline-extension actions so the Tenggat/Riwayat
+  // sections refetch alongside the contract itself.
+  const [extrasKey, setExtrasKey] = useState(0);
 
   // Rating form
   const [stars, setStars] = useState(5);
@@ -271,6 +280,11 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
     );
   }
 
+  function onExtrasChanged() {
+    setExtrasKey((k) => k + 1);
+    void load({ keepOnError: true });
+  }
+
   async function onRate(e: FormEvent) {
     e.preventDefault();
     if (!contract) return;
@@ -406,6 +420,13 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
           </dl>
         </section>
       </div>
+
+      <ContractDeadlineSection
+        contract={contract}
+        viewerId={user.id}
+        refreshKey={extrasKey}
+        onChanged={onExtrasChanged}
+      />
 
       <section className="mt-6 aks-card p-6 sm:p-7">
         <h2 className="font-display text-[22px] font-bold tracking-tight text-navy dark:text-white">
@@ -559,6 +580,10 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
           </div>
         </section>
       )}
+
+      <ContractDocumentReportSection contract={contract} />
+
+      <ContractHistorySection contract={contract} refreshKey={extrasKey} />
 
       {contract.myRating ? (
         <section className="mt-6 aks-card p-6 sm:p-7">

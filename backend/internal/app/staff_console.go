@@ -199,49 +199,51 @@ func feePercentTx(ctx context.Context, tx *sql.Tx) int {
 	return fee
 }
 
-// getPlatformSettings: GET /admin/platform-settings (admin +
-// super_admin; the fee rate itself is not secret).
+// getPlatformSettings: GET /admin/rates (admin + super_admin; rates
+// are not secret). All coin rates are console-managed (000047) and
+// read live by check-in/reading/referral/streak/unlock-default/
+// event-cap paths — a PATCH applies to the next grant, no restart.
 func (s *server) getPlatformSettings(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	if !requireStaffAction(w, u, actionPlatformSettingsRead) {
 		return
 	}
+	rates := s.loadCoinRates(r.Context())
 	st, err := s.loadPlatformSettings(r.Context())
-	if err != nil {
-		s.serverError(w, err)
-		return
+	var updatedBy *string
+	var updatedAt time.Time
+	if err == nil {
+		updatedBy, updatedAt = st.UpdatedBy, st.UpdatedAt
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		// Frontend console contract: GET /admin/rates reads
-		// rates.platform_fee_percent. Only the fee is a live
-		// console-managed rate, so only it is returned (the UI
-		// renders only returned fields).
-		"rates":                map[string]any{"platform_fee_percent": st.FeePercent},
-		"platform_fee_percent": st.FeePercent,
-		"applies_to": "kontrak baru (marketplace/cover/audiobook) dan " +
-			"split unlock tanpa kontrak; kontrak berjalan memakai snapshot fee-nya",
-		"updated_by": st.UpdatedBy,
-		"updated_at": st.UpdatedAt,
+		"rates":                rates,
+		"platform_fee_percent": rates.PlatformFeePercent,
+		"applies_to": "kontrak baru dan split unlock tanpa kontrak " +
+			"(fee); grant berikutnya (check-in/reading/referral/streak); " +
+			"bab terkunci baru tanpa harga eksplisit (unlock default); " +
+			"event baru (cap reward). Kontrak berjalan memakai snapshot fee-nya",
+		"applies_immediately": true,
+		"updated_by":          updatedBy,
+		"updated_at":          updatedAt,
 	})
 }
 
 type patchPlatformSettingsBody struct {
-	PlatformFeePercent *int `json:"platform_fee_percent"`
-	// Other rate fields the console UI knows about. They are
-	// compile-time economy constants today, NOT console-managed:
-	// accepting and silently ignoring them would fake a save, so
-	// a PATCH carrying any of them is rejected until they are
-	// wired end to end.
+	PlatformFeePercent   *int `json:"platform_fee_percent"`
 	UnlockCostCoins      *int `json:"unlock_cost_coins"`
+	UnlockDefaultCost    *int `json:"unlock_default_cost_coins"`
 	CheckinRewardCoins   *int `json:"checkin_reward_coins"`
 	ReadingRewardCoins   *int `json:"reading_reward_coins"`
 	ReadingDailyCapCoins *int `json:"reading_daily_cap_coins"`
 	ReferralInviterCoins *int `json:"referral_inviter_coins"`
 	ReferralInviteeCoins *int `json:"referral_invitee_coins"`
+	StreakDay7BonusCoins *int `json:"streak_day7_bonus_coins"`
+	StreakDay30Bonus     *int `json:"streak_day30_bonus_coins"`
+	EventRewardMaxCoins  *int `json:"event_reward_max_coins"`
 }
 
-// patchPlatformSettings: PATCH /admin/platform-settings
-// (super_admin only — the fee is platform revenue policy).
+// patchPlatformSettings: PATCH /admin/rates (super_admin only —
+// rates are money policy). Partial: only sent fields change.
 func (s *server) patchPlatformSettings(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	if !requireStaffAction(w, u, actionPlatformSettingsManage) {
@@ -251,14 +253,34 @@ func (s *server) patchPlatformSettings(w http.ResponseWriter, r *http.Request) {
 	if !decodeStrict(w, r, &body, 4096, false) {
 		return
 	}
-	if body.UnlockCostCoins != nil || body.CheckinRewardCoins != nil ||
-		body.ReadingRewardCoins != nil || body.ReadingDailyCapCoins != nil ||
-		body.ReferralInviterCoins != nil || body.ReferralInviteeCoins != nil {
-		writeError(w, http.StatusBadRequest, "rate_not_configurable")
-		return
+	if body.UnlockDefaultCost == nil {
+		body.UnlockDefaultCost = body.UnlockCostCoins
 	}
-	if body.PlatformFeePercent == nil ||
-		*body.PlatformFeePercent < 0 || *body.PlatformFeePercent > 90 {
+	fields := map[string]*int{
+		"platform_fee_percent":      body.PlatformFeePercent,
+		"checkin_reward_coins":      body.CheckinRewardCoins,
+		"reading_reward_coins":      body.ReadingRewardCoins,
+		"reading_daily_cap_coins":   body.ReadingDailyCapCoins,
+		"referral_inviter_coins":    body.ReferralInviterCoins,
+		"referral_invitee_coins":    body.ReferralInviteeCoins,
+		"streak_day7_bonus_coins":   body.StreakDay7BonusCoins,
+		"streak_day30_bonus_coins":  body.StreakDay30Bonus,
+		"unlock_default_cost_coins": body.UnlockDefaultCost,
+		"event_reward_max_coins":    body.EventRewardMaxCoins,
+	}
+	changed := map[string]any{}
+	for name, v := range fields {
+		if v == nil {
+			continue
+		}
+		rng := rateFieldRanges[name]
+		if *v < rng[0] || *v > rng[1] {
+			writeError(w, http.StatusBadRequest, "invalid_body")
+			return
+		}
+		changed[name] = *v
+	}
+	if len(changed) == 0 {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
@@ -269,24 +291,32 @@ func (s *server) patchPlatformSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	var oldFee int
+	// Lock the singleton, then update only the sent columns. Column
+	// names come from the fixed fields map above, never the client.
+	var lockID int
 	if err := tx.QueryRow(ctx,
-		`SELECT platform_fee_percent FROM platform_settings
-		  WHERE id = 1 FOR UPDATE`).Scan(&oldFee); err != nil {
+		`SELECT id FROM platform_settings WHERE id = 1 FOR UPDATE`).Scan(&lockID); err != nil {
 		s.serverError(w, err)
 		return
+	}
+	for name, v := range fields {
+		if v == nil {
+			continue
+		}
+		if _, err := tx.Exec(ctx,
+			`UPDATE platform_settings SET `+name+` = $1 WHERE id = 1`, *v); err != nil {
+			s.serverError(w, err)
+			return
+		}
 	}
 	if _, err := tx.Exec(ctx,
-		`UPDATE platform_settings
-		    SET platform_fee_percent = $1, updated_by = $2, updated_at = now()
-		  WHERE id = 1`, *body.PlatformFeePercent, u.ID); err != nil {
+		`UPDATE platform_settings SET updated_by = $1, updated_at = now()
+		  WHERE id = 1`, u.ID); err != nil {
 		s.serverError(w, err)
 		return
 	}
-	if err := auditAdminTx(ctx, tx, u.ID, "platform_settings.fee_change",
-		"platform_settings", "1", map[string]any{
-			"from": oldFee, "to": *body.PlatformFeePercent,
-		}); err != nil {
+	if err := auditAdminTx(ctx, tx, u.ID, "platform_settings.rates_change",
+		"platform_settings", "1", changed); err != nil {
 		s.serverError(w, err)
 		return
 	}
@@ -294,11 +324,11 @@ func (s *server) patchPlatformSettings(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	rates := s.loadCoinRates(ctx)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"rates": map[string]any{
-			"platform_fee_percent": *body.PlatformFeePercent},
-		"platform_fee_percent": *body.PlatformFeePercent,
-		"previous_percent":     oldFee,
+		"rates":                rates,
+		"platform_fee_percent": rates.PlatformFeePercent,
+		"applies_immediately":  true,
 	})
 }
 

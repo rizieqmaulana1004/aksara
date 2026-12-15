@@ -42,7 +42,7 @@ import (
 // --- Pure predicates (unit-tested without a DB) ---------------------------
 
 func validReportTargetType(t string) bool {
-	return t == "comment" || t == "novel" || t == "chapter"
+	return t == "comment" || t == "novel" || t == "chapter" || t == "contract"
 }
 
 // validReportAction: dismiss fits any target; hide_comment only a
@@ -68,16 +68,14 @@ func validModerationReason(reason string) bool {
 // canSuspendUser is the hierarchy for suspend/unsuspend. Returns ""
 // when allowed, else the machine error code:
 //   - nobody suspends themselves (no self-lockout / self-unlock);
-//   - suspension is owner-only: an employee (admin) suspends nobody,
-//     not even a regular reader — it is an account-level action;
-//   - the owner may suspend an employee, another super_admin, or a
-//     regular user (targetRole is kept for audit/call-site clarity).
+//   - Maulana 2026-12-15: admin+super_admin may ban users, but an
+//     employee never targets a staff account;
+//   - the owner may suspend anyone but themselves.
 func canSuspendUser(actorID, actorRole, targetID, targetRole string) string {
-	_ = targetRole
 	if strings.EqualFold(actorID, targetID) {
 		return "cannot_suspend_self"
 	}
-	if actorRole != "super_admin" {
+	if !employeeMayTargetAccount(actorRole, targetRole) {
 		return "forbidden"
 	}
 	return ""
@@ -220,6 +218,14 @@ func (s *server) reportTargetOwner(w http.ResponseWriter, r *http.Request, u use
 		  WHERE n.id = $1
 		    AND (` + publicNovel + ` OR n.author_id = $2
 		         OR fo.author_id = $2 OR ` + staff + `)`
+	case "contract":
+		// Owner for abuse-flag purposes is the other party; only a
+		// party (or staff) may report a contract.
+		query = `SELECT CASE WHEN c.writer_id = $2 THEN c.worker_id::text
+		                     ELSE c.writer_id::text END
+		   FROM contracts c
+		  WHERE c.id = $1
+		    AND (c.writer_id = $2 OR c.worker_id = $2 OR ` + staff + `)`
 	case "chapter":
 		query = `SELECT n.author_id::text
 		   FROM chapters c
@@ -286,6 +292,19 @@ func (s *server) createReport(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.serverError(w, err)
 		return
+	}
+	// Plagiarism reports also enter the abuse review queue against
+	// the content owner (flag only — staff decide, no auto-punish).
+	lowerReason := strings.ToLower(body.Reason)
+	if strings.Contains(lowerReason, "plagiar") ||
+		strings.Contains(lowerReason, "menjiplak") ||
+		strings.Contains(lowerReason, "jiplak") ||
+		strings.Contains(lowerReason, "copy") {
+		createAbuseFlag(r.Context(), poolExec{s}, ownerID, "plagiarism", 40,
+			map[string]any{
+				"detector": "user_report", "report_id": rep.ID,
+				"target_type": body.TargetType, "target_id": body.TargetID,
+			})
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"report": rep})
 }

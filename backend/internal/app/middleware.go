@@ -35,9 +35,13 @@ type user struct {
 	// Console-only staff shape (Batch B): admin/super_admin
 	// accounts land on /admin and cannot use the ordinary-user
 	// surface. Filled by decorateUser on every auth load.
-	IsStaff     bool   `json:"is_staff,omitempty"`
-	ConsoleOnly bool   `json:"console_only,omitempty"`
-	LandingPath string `json:"landing_path,omitempty"`
+	// Permissions is the granular admin grant set (000047), loaded
+	// per request for admin accounts. nil = default employee set;
+	// non-nil (possibly empty) = exactly these grants.
+	Permissions []string `json:"permissions,omitempty"`
+	IsStaff     bool     `json:"is_staff,omitempty"`
+	ConsoleOnly bool     `json:"console_only,omitempty"`
+	LandingPath string   `json:"landing_path,omitempty"`
 }
 
 func userFromContext(ctx context.Context) (user, bool) {
@@ -64,7 +68,7 @@ func (s *server) requireAuth(next http.Handler) http.Handler {
 		var u user
 		err = s.pool.QueryRow(r.Context(),
 			`SELECT id::text, display_name, email::text, role, preferred_language
-			   FROM users WHERE id = $1`, claims.Subject).
+			   FROM users WHERE id = $1 AND deleted_at IS NULL`, claims.Subject).
 			Scan(&u.ID, &u.DisplayName, &u.Email, &u.Role, &u.PreferredLanguage)
 		if errors.Is(err, pgx.ErrNoRows) {
 			// Account deleted: session really is over.
@@ -78,7 +82,18 @@ func (s *server) requireAuth(next http.Handler) http.Handler {
 			s.serverError(w, err)
 			return
 		}
+		if u.Role == "admin" {
+			// Granular permissions (000047): rows present = custom
+			// set; a read failure fails closed to no grants beyond
+			// overview rather than widening access.
+			perms, perr := s.loadAdminPermissions(r.Context(), u.ID)
+			if perr != nil {
+				perms = []string{}
+			}
+			u.Permissions = perms
+		}
 		u = decorateUser(u)
+		go s.recordRequestSignals(r, u)
 		s.requireNotSuspended(next).ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userCtxKey, u)))
 	})
 }
@@ -96,7 +111,7 @@ func (s *server) optionalAuth(next http.Handler) http.Handler {
 				var u user
 				err = s.pool.QueryRow(r.Context(),
 					`SELECT id::text, display_name, email::text, role, preferred_language
-					   FROM users WHERE id = $1`, claims.Subject).
+					   FROM users WHERE id = $1 AND deleted_at IS NULL`, claims.Subject).
 					Scan(&u.ID, &u.DisplayName, &u.Email, &u.Role, &u.PreferredLanguage)
 				if err == nil {
 					r = r.WithContext(context.WithValue(r.Context(), userCtxKey, decorateUser(u)))
@@ -121,7 +136,13 @@ func isSuperAdmin(u user) bool { return u.Role == "super_admin" }
 type adminAction string
 
 const (
-	// Employee (admin) + owner.
+	// Employee (admin) + owner. Maulana 2026-12-15 loosened the old
+	// owner-only set: user management (list/create/delete), ban,
+	// coin adjustment, payout confirmation, taxonomy, and content
+	// moderation are admin work too. Money policy (pricing, rates,
+	// gateway/integration secrets, finance/orders), role/partner
+	// changes, retainers, and admin management stay owner-only and
+	// can never be granted to an employee.
 	actionAdminOverview        adminAction = "overview"
 	actionReportsRead          adminAction = "reports_read"
 	actionReportsResolve       adminAction = "reports_resolve"
@@ -132,58 +153,155 @@ const (
 	actionAuditLogRead         adminAction = "audit_log_read"
 	actionCoinPackagesRead     adminAction = "coin_packages_read"
 	actionPlatformSettingsRead adminAction = "platform_settings_read"
-	// Owner (super_admin) only.
-	actionUsersList      adminAction = "users_list"
+	actionUsersList            adminAction = "users_list"
+	actionUsersManage          adminAction = "users_manage"
+	actionCoinAdjust           adminAction = "coin_adjust"
+	actionSuspendUser          adminAction = "suspend_user"
+	actionTaxonomyManage       adminAction = "taxonomy_manage"
+	actionContentModeration    adminAction = "content_moderation"
+	actionPayoutsManage        adminAction = "payouts_manage"
+	// Owner (super_admin) only, never grantable.
 	actionRoleChange     adminAction = "role_change"
 	actionPartnerChange  adminAction = "partner_change"
-	actionCoinAdjust     adminAction = "coin_adjust"
-	actionSuspendUser    adminAction = "suspend_user"
 	actionRetainersBatch adminAction = "retainers_batch"
-	// Console money policy (Batch B): pricing, fee rate, gateway
+	actionAdminsManage   adminAction = "admins_manage"
+	// Console money policy: pricing, rates, gateway/integration
 	// config, revenue/orders — owner only.
 	actionCoinPackagesManage     adminAction = "coin_packages_manage"
 	actionPlatformSettingsManage adminAction = "platform_settings_manage"
 	actionPaymentConfigManage    adminAction = "payment_config_manage"
+	actionIntegrationsManage     adminAction = "integrations_manage"
 	actionFinanceRead            adminAction = "finance_read"
 	actionOrdersRead             adminAction = "orders_read"
 )
 
-// staffCan is the pure permission matrix (unit-tested without a DB).
-// Employees run day-to-day operations; anything that touches an
-// account's role, partner status, coin balance, or suspension — or
-// lists accounts at all — is owner-only.
-func staffCan(actorRole string, action adminAction) bool {
-	switch actorRole {
-	case "super_admin":
-		switch action {
-		case actionAdminOverview, actionReportsRead, actionReportsResolve,
-			actionDisputesResolve, actionHoldsRelease, actionFlagsResolve,
-			actionHeroManage, actionAuditLogRead, actionUsersList,
-			actionRoleChange, actionPartnerChange, actionCoinAdjust,
-			actionSuspendUser, actionRetainersBatch,
-			actionCoinPackagesRead, actionPlatformSettingsRead,
-			actionCoinPackagesManage, actionPlatformSettingsManage,
-			actionPaymentConfigManage, actionFinanceRead, actionOrdersRead:
+// allAdminActionsList is every known permission key, in console
+// display order. Unknown keys are denied for everyone.
+var allAdminActionsList = []adminAction{
+	actionAdminOverview, actionReportsRead, actionReportsResolve,
+	actionDisputesResolve, actionHoldsRelease, actionFlagsResolve,
+	actionHeroManage, actionAuditLogRead, actionCoinPackagesRead,
+	actionPlatformSettingsRead, actionUsersList, actionUsersManage,
+	actionCoinAdjust, actionSuspendUser, actionTaxonomyManage,
+	actionContentModeration, actionPayoutsManage,
+	actionRoleChange, actionPartnerChange, actionRetainersBatch,
+	actionAdminsManage, actionCoinPackagesManage,
+	actionPlatformSettingsManage, actionPaymentConfigManage,
+	actionIntegrationsManage, actionFinanceRead, actionOrdersRead,
+}
+
+// defaultEmployeeActions is what an admin may do when the owner has
+// not set a custom grant set (no admin_permissions rows).
+var defaultEmployeeActions = map[adminAction]bool{
+	actionAdminOverview: true, actionReportsRead: true,
+	actionReportsResolve: true, actionDisputesResolve: true,
+	actionHoldsRelease: true, actionFlagsResolve: true,
+	actionHeroManage: true, actionAuditLogRead: true,
+	actionCoinPackagesRead: true, actionPlatformSettingsRead: true,
+	actionUsersList: true, actionUsersManage: true,
+	actionCoinAdjust: true, actionSuspendUser: true,
+	actionTaxonomyManage: true, actionContentModeration: true,
+	actionPayoutsManage: true,
+}
+
+// grantableToEmployee reports whether the owner may put this
+// permission in an admin's custom set. Owner-only actions are not
+// grantable: granting one would silently make an employee an owner.
+func grantableToEmployee(action adminAction) bool {
+	return defaultEmployeeActions[action]
+}
+
+func knownAdminAction(action adminAction) bool {
+	for _, a := range allAdminActionsList {
+		if a == action {
 			return true
 		}
-		return false
-	case "admin":
-		switch action {
-		case actionAdminOverview, actionReportsRead, actionReportsResolve,
-			actionDisputesResolve, actionHoldsRelease, actionFlagsResolve,
-			actionHeroManage, actionAuditLogRead,
-			actionCoinPackagesRead, actionPlatformSettingsRead:
-			return true
-		}
-		return false
 	}
 	return false
+}
+
+// staffCan is the pure role-level permission matrix (unit-tested
+// without a DB): owner = everything known, employee = the default
+// set. Per-admin custom grants narrow/widen within the grantable
+// set via userCan below.
+func staffCan(actorRole string, action adminAction) bool {
+	if !knownAdminAction(action) {
+		return false
+	}
+	switch actorRole {
+	case "super_admin":
+		return true
+	case "admin":
+		return defaultEmployeeActions[action]
+	}
+	return false
+}
+
+// userCan applies the actor's custom grant set when present
+// (admin_permissions rows loaded in requireAuth). Overview is
+// always allowed for staff so a stripped admin can still land on
+// the console and see why everything else is closed.
+func userCan(u user, action adminAction) bool {
+	if u.Role == "super_admin" {
+		return knownAdminAction(action)
+	}
+	if u.Role != "admin" {
+		return false
+	}
+	if u.Permissions == nil {
+		return defaultEmployeeActions[action]
+	}
+	if action == actionAdminOverview {
+		return true
+	}
+	for _, p := range u.Permissions {
+		if adminAction(p) == action {
+			return grantableToEmployee(action)
+		}
+	}
+	return false
+}
+
+// customPermissionSentinel marks "owner set a custom grant set"
+// even when that set is empty (no rows would mean default set).
+const customPermissionSentinel = "custom_set"
+
+// loadAdminPermissions returns nil,nil when the admin has no custom
+// rows (default set), else the exact granted keys.
+func (s *server) loadAdminPermissions(ctx context.Context, userID string) ([]string, error) {
+	rows, err := s.pool.Query(ctx,
+		`SELECT permission FROM admin_permissions WHERE user_id = $1
+		  ORDER BY permission`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var perms []string
+	custom := false
+	for rows.Next() {
+		var p string
+		if err := rows.Scan(&p); err != nil {
+			return nil, err
+		}
+		if p == customPermissionSentinel {
+			custom = true
+			continue
+		}
+		perms = append(perms, p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if custom && perms == nil {
+		perms = []string{}
+	}
+	return perms, nil
 }
 
 // requireStaffAction writes 403 forbidden and returns false when the
 // actor's role may not perform action.
 func requireStaffAction(w http.ResponseWriter, u user, action adminAction) bool {
-	if !staffCan(u.Role, action) {
+	if !userCan(u, action) {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return false
 	}

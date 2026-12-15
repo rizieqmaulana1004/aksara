@@ -15,8 +15,8 @@ import { Reveal } from "@/components/Reveal";
 import type { PromoSlide } from "@/lib/heroSlides";
 import { allocateHomeSections } from "@/lib/homeSections";
 import { genreLabel, useI18n } from "@/lib/i18n";
-import { GENRES, likeRatingOf, type Genre, type HomeFeed, type Novel } from "@/lib/mock";
-import type { TagFacet } from "@/lib/tags";
+import { likeRatingOf, type Genre, type HomeFeed, type Novel } from "@/lib/mock";
+import { genreOptionsFromFacets, tagLabel, type TagFacet } from "@/lib/tags";
 
 interface HomeClientProps {
   feed: HomeFeed;
@@ -124,7 +124,8 @@ function CategorySection({
   );
 }
 
-const GENRE_ICON_PATHS: Record<Genre, string> = {
+// Icons for the canonical genres; admin-added genres get a book icon.
+const GENRE_ICON_PATHS: Record<string, string> = {
   romance:
     "M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3.4 1-4.5 2.5C10.9 4 9.3 3 7.5 3A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7z",
   mystery: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm10 17-4.3-4.3M11 8v4l2.5 2.5",
@@ -139,6 +140,9 @@ const GENRE_ICON_PATHS: Record<Genre, string> = {
   drama: "M4 5h16v6a8 8 0 0 1-16 0zM8.5 9h.01M15.5 9h.01M9 14.5c1.8 1.2 4.2 1.2 6 0",
 };
 
+const FALLBACK_GENRE_ICON =
+  "M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4a2 2 0 0 0-2-2H6.5A2.5 2.5 0 0 0 4 4.5v15Zm0 0A2.5 2.5 0 0 0 6.5 22H20v-5";
+
 function GenreIcon({ genre }: { genre: Genre }) {
   return (
     <svg
@@ -151,7 +155,7 @@ function GenreIcon({ genre }: { genre: Genre }) {
       strokeLinejoin="round"
       className="h-6 w-6"
     >
-      <path d={GENRE_ICON_PATHS[genre]} />
+      <path d={GENRE_ICON_PATHS[genre] ?? FALLBACK_GENRE_ICON} />
     </svg>
   );
 }
@@ -259,9 +263,11 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
     topRated,
     recentlyUpdated: recentlyUpdatedPicks,
   } = sections;
-  // Genre tiles list every canonical genre. No per-genre counts: the
-  // catalogue fetch is capped (limit 60), so counts derived from it
-  // would understate the real totals.
+  // Genre tiles list the admin-managed genres (taxonomy facet
+  // "genre" from GET /tags, DB labels; canonical fallback offline).
+  // No per-genre counts: the catalogue fetch is capped (limit 60),
+  // so counts derived from it would understate the real totals.
+  const genreOptions = genreOptionsFromFacets(facets);
 
   return (
     <div className="pb-4">
@@ -343,18 +349,18 @@ export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides
             <Reveal ariaLabel={t.exploreGenres} className="mt-14">
               <SectionHeading title={t.exploreGenres} />
               <ul className="aks-stagger mt-4 grid border-t border-ice-deep/15 dark:border-white/10 sm:grid-cols-2 sm:gap-x-10 lg:grid-cols-3">
-                {GENRES.map((genre) => (
-                  <li key={genre} className="border-b border-ice-deep/10 dark:border-white/[0.07]">
+                {genreOptions.map((genre) => (
+                  <li key={genre.slug} className="border-b border-ice-deep/10 dark:border-white/[0.07]">
                     <Link
-                      href={`/?genre=${genre}#browse`}
-                      aria-current={filters.genre === genre ? "true" : undefined}
-                      className={`group flex min-h-[56px] items-center gap-3.5 py-2 transition hover:bg-ice-soft/50 dark:hover:bg-white/5 ${filters.genre === genre ? "bg-ice-soft/70 dark:bg-white/10" : ""}`}
+                      href={`/?genre=${genre.slug}#browse`}
+                      aria-current={filters.genre === genre.slug ? "true" : undefined}
+                      className={`group flex min-h-[56px] items-center gap-3.5 py-2 transition hover:bg-ice-soft/50 dark:hover:bg-white/5 ${filters.genre === genre.slug ? "bg-ice-soft/70 dark:bg-white/10" : ""}`}
                     >
                       <span className="shrink-0 text-ice-deep transition group-hover:text-ice-calm dark:text-ice-bright">
-                        <GenreIcon genre={genre} />
+                        <GenreIcon genre={genre.slug} />
                       </span>
                       <span className="min-w-0 flex-1 break-words font-display text-[16px] font-bold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
-                        {genreLabel(t, genre)}
+                        {tagLabel(genre, lang)}
                       </span>
                       <span aria-hidden="true" className="shrink-0 font-bold text-ink/30 transition group-hover:translate-x-0.5 group-hover:text-ice-deep dark:text-white/30 dark:group-hover:text-ice-bright">{" →"}</span>
                     </Link>

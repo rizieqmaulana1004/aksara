@@ -12,7 +12,46 @@ export interface NovelTag {
 
 export interface TagFacet {
   facet: string;
+  /** Bilingual facet label from the DB (GET /tags); absent in fallback. */
+  labelId?: string;
+  labelEn?: string;
   tags: NovelTag[];
+}
+
+/**
+ * Offline fallback genre list (the canonical ten) with bilingual
+ * labels, used when GET /tags has no genre facet or is unreachable.
+ * The live list is admin-managed in the dashboard taxonomy.
+ */
+export const FALLBACK_GENRE_TAGS: NovelTag[] = [
+  { slug: "romance", facet: "genre", labelId: "Romansa", labelEn: "Romance" },
+  { slug: "mystery", facet: "genre", labelId: "Misteri", labelEn: "Mystery" },
+  { slug: "historical", facet: "genre", labelId: "Fiksi Sejarah", labelEn: "Historical Fiction" },
+  { slug: "contemporary", facet: "genre", labelId: "Kontemporer", labelEn: "Contemporary" },
+  { slug: "fantasy", facet: "genre", labelId: "Fantasi", labelEn: "Fantasy" },
+  { slug: "science-fiction", facet: "genre", labelId: "Fiksi Ilmiah", labelEn: "Science Fiction" },
+  { slug: "thriller", facet: "genre", labelId: "Thriller", labelEn: "Thriller" },
+  { slug: "horror", facet: "genre", labelId: "Horor", labelEn: "Horror" },
+  { slug: "comedy", facet: "genre", labelId: "Komedi", labelEn: "Comedy" },
+  { slug: "drama", facet: "genre", labelId: "Drama", labelEn: "Drama" },
+];
+
+/**
+ * Genre options from the taxonomy facets (facet "genre" from
+ * GET /tags, labels from the DB), falling back to the canonical
+ * list when the facet is missing/empty.
+ */
+export function genreOptionsFromFacets(facets: TagFacet[]): NovelTag[] {
+  const genreFacet = facets.find((facet) => facet.facet === "genre");
+  return genreFacet && genreFacet.tags.length > 0
+    ? genreFacet.tags
+    : FALLBACK_GENRE_TAGS;
+}
+
+/** Keep a novel's current genre selectable even if it left the list. */
+export function withCurrentGenre(options: NovelTag[], slug: string): NovelTag[] {
+  if (!slug || options.some((option) => option.slug === slug)) return options;
+  return [{ slug, facet: "genre", labelId: slug, labelEn: slug }, ...options];
 }
 
 export const FACET_ORDER = [

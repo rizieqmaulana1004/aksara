@@ -5,7 +5,7 @@
 // snake_case wire shapes mapped to camelCase, authenticated calls through
 // authFetch() (refresh-on-401), errors as ApiError with {"error":"code"}.
 
-import { ApiError, authFetch } from "./api";
+import { ApiError, authFetch, authFetchBlob } from "./api";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -91,6 +91,10 @@ export interface Job extends Terms {
   description: string;
   status: JobStatus;
   bidCount: number;
+  /** ISO deadline when the API sends one; null = not provided. */
+  deadlineAt: string | null;
+  /** Deadline in days from contract start (deadline_days); null = none. */
+  deadlineDays: number | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -140,6 +144,8 @@ export interface Contract extends Terms {
   status: ContractStatus;
   milestones: Milestone[];
   myRating: { stars: number; comment: string } | null;
+  /** ISO contract deadline (deadline_at); null = no deadline. */
+  deadlineAt: string | null;
   createdAt: string;
   endedAt: string | null;
 }
@@ -193,6 +199,9 @@ interface ApiJob extends ApiTerms {
   description?: string | null;
   status: string;
   bid_count: number;
+  deadline_days?: number | null;
+  deadline_at?: string | null;
+  ends_at?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -235,6 +244,7 @@ interface ApiContract extends ApiTerms {
   status: string;
   milestones?: ApiMilestone[];
   my_rating: { stars: number; comment?: string | null } | null;
+  deadline_at?: string | null;
   created_at: string;
   ended_at?: string | null;
 }
@@ -282,6 +292,8 @@ function toJob(api: ApiJob): Job {
     status:
       api.status === "filled" || api.status === "cancelled" ? api.status : "open",
     bidCount: api.bid_count ?? 0,
+    deadlineAt: api.deadline_at ?? api.ends_at ?? null,
+    deadlineDays: api.deadline_days ?? null,
     createdAt: api.created_at,
     updatedAt: api.updated_at,
   };
@@ -362,6 +374,7 @@ function toContract(api: ApiContract): Contract {
     myRating: api.my_rating
       ? { stars: api.my_rating.stars, comment: api.my_rating.comment ?? "" }
       : null,
+    deadlineAt: api.deadline_at ?? null,
     createdAt: api.created_at,
     endedAt: api.ended_at ?? null,
   };
@@ -726,6 +739,152 @@ export async function rateContract(
     }),
   });
   return { stars: data.rating.stars, comment: data.rating.comment ?? "" };
+}
+
+// ---------------------------------------------------------------------------
+// Contract extras: official document, history, report, deadline extensions
+// ---------------------------------------------------------------------------
+
+export interface ContractHistoryEvent {
+  at: string;
+  kind: string;
+  detail: string;
+  amountCoins: number | null;
+}
+
+export interface ContractHistory {
+  events: ContractHistoryEvent[];
+  deadlineAt: string | null;
+  /** Signed seconds to the deadline (negative = overdue); null = none. */
+  deadlineRemainingSeconds: number | null;
+  deadlineOverdue: boolean;
+  status: string;
+}
+
+export async function fetchContractHistory(
+  contractId: string,
+): Promise<ContractHistory> {
+  const data = await authFetch<{
+    events?: {
+      at: string;
+      kind: string;
+      detail?: string;
+      amount_coins?: number | null;
+    }[];
+    deadline_at?: string | null;
+    deadline_remaining_seconds?: number | null;
+    deadline_overdue?: boolean;
+    status?: string;
+  }>(contractPath(contractId, "/history"));
+  return {
+    events: (data.events ?? []).map((e) => ({
+      at: e.at,
+      kind: e.kind,
+      detail: e.detail ?? "",
+      amountCoins: e.amount_coins ?? null,
+    })),
+    deadlineAt: data.deadline_at ?? null,
+    deadlineRemainingSeconds: data.deadline_remaining_seconds ?? null,
+    deadlineOverdue: Boolean(data.deadline_overdue),
+    status: data.status ?? "",
+  };
+}
+
+/**
+ * Official contract document (HTML attachment). Fetched as a blob
+ * with the Bearer token — the endpoint 401s on a plain link.
+ */
+export async function downloadContractDocument(
+  contractId: string,
+): Promise<{ blob: Blob; filename: string }> {
+  const { blob, filename } = await authFetchBlob(
+    contractPath(contractId, "/document"),
+  );
+  return {
+    blob,
+    filename: filename ?? `kontrak-novelovia-${contractId.slice(0, 8)}.html`,
+  };
+}
+
+/** Report the contract to the Novelovia team. 409 report_already_open. */
+export async function reportContract(
+  contractId: string,
+  reason: string,
+): Promise<void> {
+  await authFetch(contractPath(contractId, "/report"), {
+    method: "POST",
+    body: JSON.stringify({ reason: reason.trim() }),
+  });
+}
+
+export type DeadlineExtensionStatus = "pending" | "approved" | "rejected";
+
+export interface DeadlineExtension {
+  id: string;
+  requestedBy: string;
+  days: number;
+  reason: string;
+  status: DeadlineExtensionStatus;
+  createdAt: string;
+  decidedAt: string | null;
+}
+
+export async function fetchDeadlineExtensions(
+  contractId: string,
+): Promise<DeadlineExtension[]> {
+  const data = await authFetch<{
+    extensions?: {
+      id: string;
+      requested_by: string;
+      days: number;
+      reason?: string;
+      status: string;
+      created_at: string;
+      decided_at?: string | null;
+    }[];
+  }>(contractPath(contractId, "/deadline-extensions"));
+  return (data.extensions ?? []).map((e) => ({
+    id: e.id,
+    requestedBy: e.requested_by,
+    days: e.days,
+    reason: e.reason ?? "",
+    status:
+      e.status === "approved" || e.status === "rejected"
+        ? e.status
+        : "pending",
+    createdAt: e.created_at,
+    decidedAt: e.decided_at ?? null,
+  }));
+}
+
+/** Ask the other party for more time. 409 extension_already_pending. */
+export async function requestDeadlineExtension(
+  contractId: string,
+  days: number,
+  reason: string,
+): Promise<void> {
+  await authFetch(contractPath(contractId, "/deadline-extension"), {
+    method: "POST",
+    body: JSON.stringify({ days, reason: reason.trim() }),
+  });
+}
+
+/**
+ * Approve/reject an extension — only the other party may decide
+ * (403 forbidden for the requester, 409 extension_already_decided).
+ */
+export async function decideDeadlineExtension(
+  contractId: string,
+  extensionId: string,
+  approve: boolean,
+): Promise<void> {
+  await authFetch(
+    contractPath(
+      contractId,
+      `/deadline-extension/${encodeURIComponent(extensionId)}/${approve ? "approve" : "reject"}`,
+    ),
+    { method: "POST", body: JSON.stringify({}) },
+  );
 }
 
 export async function fetchEarnings(): Promise<Earnings> {

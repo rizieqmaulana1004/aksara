@@ -103,12 +103,27 @@ func envelopeAddress(from string) string {
 // error (logged, nil) so callers never fail a request over mail;
 // a configured-but-failing relay returns the error for the caller
 // to log. The recipient address and token are never logged.
+// mailerServer gives sendMail access to the console-stored SMTP
+// config (000047). Set once in New; nil in unit tests, where the
+// env-only path applies.
+var mailerServer *server
+
 func sendMail(ctx context.Context, to, subject, body string) error {
-	cfg, configured := loadMailerConfig()
+	var cfg mailerConfig
+	var configured bool
+	if mailerServer != nil {
+		cfg, configured = mailerServer.effectiveMailerConfig(ctx)
+	} else {
+		cfg, configured = loadMailerConfig()
+	}
 	if !configured {
-		log.Printf("novelovia: mailer not configured (SMTP_HOST/SMTP_FROM), skipping email %q", subject)
+		log.Printf("novelovia: mailer not configured (SMTP_HOST/SMTP_FROM or console), skipping email %q", subject)
 		return nil
 	}
+	return sendMailWithConfig(ctx, cfg, to, subject, body)
+}
+
+func sendMailWithConfig(ctx context.Context, cfg mailerConfig, to, subject, body string) error {
 	addr := net.JoinHostPort(cfg.host, strconv.Itoa(cfg.port))
 	dialer := &net.Dialer{Timeout: 10 * time.Second}
 	var conn net.Conn

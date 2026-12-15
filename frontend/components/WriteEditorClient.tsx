@@ -7309,6 +7309,12 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
 
   const inputClass =
     "mt-1.5 min-h-[44px] w-full rounded-xl border border-ice-deep/25 bg-white px-3.5 py-2.5 text-base text-ink outline-none transition placeholder:text-ink/40 focus:border-ice focus:ring-4 focus:ring-ice/20 dark:border-white/15 dark:bg-graphite dark:text-white dark:placeholder:text-white/40";
+  // Struktur Konflik is a full-viewport canvas (Maulana, 2026-12-15),
+  // not a document in the centered writing column: no comfort
+  // max-width, no typewriter bottom padding, no page scroll (the
+  // canvas pans/zooms itself), no chapter mobile bar over it.
+  const isStructureDoc =
+    pageKind === "document" && structuredDoc?.format === "structure-v1";
   const labelClass = "block text-sm font-bold tracking-wide text-navy dark:text-white";
 
   return (
@@ -7626,7 +7632,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
 
         {/* Mobile symbol bar: every command reachable by tap, above
             the keyboard area, safe-area aware. Desktop uses the rail. */}
-        {!focusMode && (
+        {!focusMode && !isStructureDoc && (
           <nav
             aria-label={t.wrMobileBarLabel}
             className="fixed inset-x-0 bottom-0 z-30 flex items-stretch gap-1 overflow-x-auto overflow-y-hidden overscroll-contain border-t border-ice-deep/15 bg-white px-2 pt-1.5 [padding-bottom:calc(0.375rem+env(safe-area-inset-bottom))] [scrollbar-width:none] dark:border-white/10 dark:bg-graphite sm:hidden [&>*]:shrink-0"
@@ -7777,7 +7783,11 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         {/* Writing column */}
         <main
           ref={scrollRef}
-          className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto"
+          className={
+            isStructureDoc
+              ? "min-w-0 flex-1 overflow-hidden"
+              : "min-w-0 flex-1 overflow-x-hidden overflow-y-auto"
+          }
           onWheel={(e) => {
             if (e.deltaY < 0) setTypewriterPause("manualScrollUp");
           }}
@@ -7809,13 +7819,17 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           }}
         >
           <div
-            style={comfortColumnStyle(comfort)}
-            className="mx-auto w-full px-5 pb-[45vh] pt-6 transition-[max-width] duration-300 max-sm:pb-[50vh] sm:px-8 sm:pt-9"
+            style={isStructureDoc ? undefined : comfortColumnStyle(comfort)}
+            className={
+              isStructureDoc
+                ? "flex h-full min-h-0 w-full flex-col"
+                : "mx-auto w-full px-5 pb-[45vh] pt-6 transition-[max-width] duration-300 max-sm:pb-[50vh] sm:px-8 sm:pt-9"
+            }
           >
             {/* Heading: chapter = [label] [number] - [title];
                 document = kind chip + plain title; blank = picker. */}
             {pageKind !== "chapter" ? (
-              <div>
+              <div className={isStructureDoc ? "px-4 pt-3 sm:px-5" : undefined}>
                 {pageKind === "document" && (
                   <span className="inline-flex items-center rounded-full bg-ice-soft px-3 py-1 text-xs font-extrabold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
                     {documentKindLabel(t, documentKind)} · {t.wrDocPrivate}
@@ -8158,7 +8172,13 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               )}
 
             {structuredDoc && pageKind === "document" ? (
-              <div className="mt-8">
+              <div
+                className={
+                  structuredDoc.format === "structure-v1"
+                    ? "mt-3 min-h-0 flex-1 border-t border-ice-deep/10 dark:border-white/10"
+                    : "mt-8"
+                }
+              >
                 {structuredDoc.format === "outline-v1" && (
                   <div className="mb-4 flex flex-wrap items-center gap-2">
                     <button
@@ -8538,6 +8558,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             </button>
           </div>
           <div data-drawer-scroll onScroll={() => setChapterMenu(null)} className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-3 pb-6 pt-3 [scroll-padding-block:1rem] [scrollbar-width:thin] [scrollbar-color:rgba(3,105,161,0.35)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-ice-deep/30 hover:[&::-webkit-scrollbar-thumb]:bg-ice-deep/50 dark:[&::-webkit-scrollbar-thumb]:bg-white/25 dark:hover:[&::-webkit-scrollbar-thumb]:bg-white/40">
+            {/* Drawer groups (Maulana, 2026-12-15): only Bab &
+                Dokumen, Alat Tulis, Novel Ini. Uang & Kontrak and
+                Studio Lain were removed — those live on the Studio
+                page the writer came from; their pages are untouched. */}
             <DrawerGroup
               title={s2("drawerChaptersDocs", "Bab & Dokumen", "Chapters & Documents")}
               open={drawerGroup === "chapters"}
@@ -8889,64 +8913,6 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 {[
                   { href: `/studio/novels/${slug}`, label: t.studioNovelSettings },
                   { href: "/studio?view=earnings", label: t.fanficOffersTitle },
-                ].map((item) => (
-                  <li key={item.label}>
-                    <Link
-                      href={item.href}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        void flushAndNavigate(item.href, item.label);
-                      }}
-                      className="flex min-h-[40px] items-center rounded-lg px-2.5 text-sm font-semibold text-ink/80 transition hover:bg-ice-soft/60 hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-ice-bright"
-                    >
-                      {item.label}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </DrawerGroup>
-            <DrawerGroup
-              title={s2("drawerMoneyContracts", "Uang & Kontrak", "Money & Contracts")}
-              open={drawerGroup === "money"}
-              onToggle={() => toggleDrawerGroup("money")}
-            >
-              <ul className="space-y-0.5">
-                {[
-                  { href: "/studio?view=earnings", label: t.studioEarningsTitle },
-                  { href: "/contracts", label: t.studioMyContracts },
-                  { href: "/marketplace", label: t.studioViewMarketplace },
-                ].map((item) => (
-                  <li key={item.label}>
-                    <Link
-                      href={item.href}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        void flushAndNavigate(item.href, item.label);
-                      }}
-                      className="flex min-h-[40px] items-center rounded-lg px-2.5 text-sm font-semibold text-ink/80 transition hover:bg-ice-soft/60 hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-ice-bright"
-                    >
-                      {item.label}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </DrawerGroup>
-            <DrawerGroup
-              title={s2("drawerOtherStudios", "Studio Lain", "Other Studios")}
-              open={drawerGroup === "studios"}
-              onToggle={() => toggleDrawerGroup("studios")}
-            >
-              <ul className="space-y-0.5">
-                {[
-                  {
-                    href: "/studio?view=dashboard",
-                    label: s2("studioHome", "Beranda Studio", "Studio Home"),
-                  },
-                  { href: "/studio/novels/new", label: t.studioNewNovel },
-                  { href: "/studio/editor", label: t.mpTypeEditor },
-                  { href: "/studio/translator", label: t.mpTranslator },
-                  { href: "/studio/illustrator", label: t.studioRoleIllustrator },
-                  { href: "/studio/voice", label: t.studioRoleVoice },
                 ].map((item) => (
                   <li key={item.label}>
                     <Link

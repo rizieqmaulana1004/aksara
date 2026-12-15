@@ -54,9 +54,15 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 	// mid-flight (PATCH reports requires_restart).
 	cfg = applyStoredPaymentConfig(pool, cfg)
 	s := &server{pool: pool, sqlDB: sqlDB, cfg: cfg, limiter: newRateLimiter()}
+	mailerServer = s
 
 	coinHandler := coins.Handler{
 		DB: sqlDB,
+		Rates: func(ctx context.Context) (int64, int64, int64) {
+			r := s.loadCoinRates(ctx)
+			return int64(r.CheckinRewardCoins), int64(r.ReadingRewardCoins),
+				int64(r.ReadingDailyCapCoins)
+		},
 		// The user comes only from RequireAuth's verified JWT context.
 		Auth: func(r *http.Request) (string, bool) {
 			u, ok := userFromContext(r.Context())
@@ -155,6 +161,9 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			// account's profile. Same per-IP public rate limit.
 			r.With(s.optionalAuth, rejectStaff).Get("/users/{id}/profile", s.userProfile)
 			r.With(s.optionalAuth, rejectStaff).Get("/hero-slides", s.listPublicHeroSlides)
+			// Honeypot canary: no human UI links here (hidden +
+			// nofollow in the footer). Hitting it flags/throttles.
+			r.With(s.optionalAuth).Get("/internal/full-catalog-export", s.honeypotCatalog)
 		})
 
 		// Novel likes: idempotent like/unlike, rate limited per user
@@ -252,6 +261,13 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Post("/marketplace/contracts/{id}/dispute", s.disputeContract)
 			r.Post("/marketplace/contracts/{id}/retainer/charge", s.chargeRetainerHandler)
 			r.Post("/marketplace/contracts/{id}/ratings", s.rateContract)
+			r.Get("/marketplace/contracts/{id}/document", s.contractDocument)
+			r.Get("/marketplace/contracts/{id}/history", s.contractHistory)
+			r.Post("/marketplace/contracts/{id}/report", s.reportContract)
+			r.Get("/marketplace/contracts/{id}/deadline-extensions", s.listDeadlineExtensions)
+			r.Post("/marketplace/contracts/{id}/deadline-extension", s.requestDeadlineExtension)
+			r.Post("/marketplace/contracts/{id}/deadline-extension/{eid}/approve", s.decideDeadlineExtension)
+			r.Post("/marketplace/contracts/{id}/deadline-extension/{eid}/reject", s.decideDeadlineExtension)
 			// Editor chapter editing (author/admin/active editor checked
 			// inside the handler, so no role middleware here).
 			r.Patch("/author/novels/{slug}/chapters/{number}", s.editChapter)
@@ -461,8 +477,6 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Use(s.requireAuth)
 			r.Use(requireRole("super_admin"))
 			r.Use(s.rateLimit("admin", 120, time.Minute, userKey))
-			r.Get("/admin/users", s.listAdminUsers)
-			r.Get("/admin/users/{id}", s.adminUserDetail)
 			// Revenue IDR + order list: owner only (Batch B).
 			r.Get("/admin/coin-orders", s.listAdminCoinOrders)
 			r.Post("/admin/coin-orders/{id}/refund", s.refundAdminCoinOrder)
@@ -476,12 +490,19 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Patch("/admin/rates", s.patchPlatformSettings)
 			r.Get("/admin/payment-config", s.getPaymentConfig)
 			r.Patch("/admin/payment-config", s.patchPaymentConfig)
+			// Integrations (SMTP/WhatsApp) + admin management:
+			// owner only, secrets masked/encrypted (000047).
+			r.Get("/admin/integrations", s.getIntegrations)
+			r.Patch("/admin/integrations", s.patchIntegrations)
+			r.Post("/admin/integrations/smtp/test", s.testSMTP)
+			r.Post("/admin/integrations/whatsapp/test", s.testWhatsApp)
+			r.Get("/admin/admins", s.listAdmins)
+			r.Post("/admin/admins", s.createAdmin)
+			r.Patch("/admin/admins/{id}/permissions", s.patchAdminPermissions)
+			r.Delete("/admin/admins/{id}", s.deleteAdmin)
 			r.Patch("/admin/users/{id}/role", s.patchUserRole)
 			// Partner is owner-verified only: this is its grant path.
 			r.Patch("/admin/users/{id}/partner", s.patchUserPartner)
-			r.Post("/admin/coins/adjust", s.adjustCoins)
-			r.Post("/admin/users/{id}/suspend", s.suspendUser)
-			r.Post("/admin/users/{id}/unsuspend", s.unsuspendUser)
 		})
 
 		// Economy (000042): coin packages/orders (Midtrans Snap or
@@ -509,6 +530,8 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Get("/me/referral", s.myReferral)
 			r.Get("/me/streak", s.myStreak)
 			r.Post("/me/streak/check-in", s.streakCheckIn)
+			r.Post("/me/payouts", s.createMyPayout)
+			r.Get("/me/payouts", s.myPayouts)
 		})
 
 		// Admin economy + dashboard (000042): employee admin +
@@ -532,6 +555,35 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Post("/admin/novels/{slug}/restore", s.adminNovelRestore)
 			r.Get("/admin/comments", s.listAdminComments)
 			r.Delete("/admin/comments/{id}", s.deleteAdminComment)
+			// Dynamic dashboard (Maulana 2026-12-15): taxonomy,
+			// user management, ban, coin adjust, payout queue,
+			// content moderation — admin + super_admin, granular
+			// per-admin permissions enforced in handlers.
+			r.Get("/admin/taxonomy", s.listTaxonomy)
+			r.Post("/admin/taxonomy/facets", s.createFacet)
+			r.Patch("/admin/taxonomy/facets/{slug}", s.patchFacet)
+			r.Delete("/admin/taxonomy/facets/{slug}", s.deleteFacet)
+			r.Post("/admin/taxonomy/tags", s.createTag)
+			r.Patch("/admin/taxonomy/tags/{id}", s.patchTag)
+			r.Delete("/admin/taxonomy/tags/{id}", s.deleteTag)
+			r.Get("/admin/users", s.listAdminUsers)
+			r.Post("/admin/users", s.createAdminUser)
+			r.Get("/admin/users/{id}", s.adminUserDetail)
+			r.Delete("/admin/users/{id}", s.deleteAdminUser)
+			r.Post("/admin/users/{id}/suspend", s.suspendUser)
+			r.Post("/admin/users/{id}/unsuspend", s.unsuspendUser)
+			r.Post("/admin/coins/adjust", s.adjustCoins)
+			r.Get("/admin/payouts", s.listAdminPayouts)
+			r.Post("/admin/payouts/{id}/approve", s.approvePayout)
+			r.Post("/admin/payouts/{id}/reject", s.rejectPayout)
+			r.Post("/admin/payouts/{id}/mark-paid", s.markPayoutPaid)
+			r.Get("/admin/moderation/content", s.listModerationContent)
+			r.Post("/admin/moderation/{type}/{id}/takedown", s.moderationTakedown)
+			r.Post("/admin/moderation/{type}/{id}/restore", s.moderationRestore)
+			r.Post("/admin/moderation/{type}/{id}/delete", s.moderationDelete)
+			r.Get("/admin/abuse/queue", s.listAbuseQueue)
+			r.Post("/admin/abuse/flags/{id}/action", s.abuseFlagAction)
+			r.Post("/admin/abuse/scan", s.abuseScan)
 		})
 
 		// Coin endpoints (internal/coins), authenticated + rate limited.

@@ -100,7 +100,7 @@ const likesCountExpr = `(n.base_likes + (SELECT COUNT(*) FROM novel_likes nl
 // rule (alias n = novels): the novel must be public (000025 — first
 // published chapter or explicit author toggle) and, if it is a
 // fanfic, its license must be accepted.
-const publicNovelPredicate = `(n.is_public AND (n.fanfic_of_novel_id IS NULL OR n.fanfic_status = 'accepted'))`
+const publicNovelPredicate = `(n.is_public AND n.deleted_at IS NULL AND n.takedown_at IS NULL AND (n.fanfic_of_novel_id IS NULL OR n.fanfic_status = 'accepted'))`
 
 // novelSelect is the shared projection. The latest chapter is the highest
 // PUBLISHED chapter number (lateral join), with its real title — not a
@@ -264,7 +264,7 @@ func (s *server) listNovels(w http.ResponseWriter, r *http.Request) {
 		offset = n
 	}
 	if (language != "" && !languageRe.MatchString(language)) ||
-		(genre != "" && !genres[genre]) ||
+		(genre != "" && !slugRe.MatchString(genre)) ||
 		(status != "" && status != "ongoing" && status != "completed" && status != "hiatus") ||
 		(country != "" && !countryRe.MatchString(country)) ||
 		(sort != "popular" && sort != "updated" && sort != "latest" && sort != "rating") ||
@@ -536,6 +536,11 @@ func (s *server) listChapters(w http.ResponseWriter, r *http.Request) {
 // user has not unlocked returns 403 with zero content.
 func (s *server) getChapterContent(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
+	if s.isThrottled(r) {
+		w.Header().Set("Retry-After", "3600")
+		writeError(w, http.StatusTooManyRequests, "rate_limited")
+		return
+	}
 	u, _ := userFromContext(r.Context())
 	slug := chi.URLParam(r, "slug")
 	number, err := strconv.Atoi(chi.URLParam(r, "number"))
@@ -562,7 +567,7 @@ func (s *server) getChapterContent(w http.ResponseWriter, r *http.Request) {
 		   FROM novels n
 		   JOIN chapters c ON c.novel_id = n.id
 		   LEFT JOIN novels fo ON fo.id = n.fanfic_of_novel_id
-		  WHERE n.slug = $1 AND c.number = $2 AND c.is_published
+		  WHERE n.slug = $1 AND c.number = $2 AND c.is_published AND n.deleted_at IS NULL AND c.deleted_at IS NULL
 		    AND (c.scheduled_at IS NULL OR c.scheduled_at <= now()
 		         OR n.author_id = $3
 		         OR EXISTS (SELECT 1 FROM users su
@@ -584,6 +589,7 @@ func (s *server) getChapterContent(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	go s.recordChapterAccess(r, u.ID, slug, number)
 	// Fail-closed entitlement predicate: paywalled = is_locked OR
 	// priced. The two must agree (migration 000024 enforces
 	// free => price 0, locked => price 1..1000), but if a row ever
@@ -763,7 +769,7 @@ func (s *server) createNovel(w http.ResponseWriter, r *http.Request) {
 	}
 	if utf8.RuneCountInString(body.Title) < 1 || utf8.RuneCountInString(body.Title) > 200 ||
 		!slugRe.MatchString(body.Slug) || len(body.Slug) > 100 ||
-		!genres[body.Genre] || !languageRe.MatchString(body.Language) ||
+		!s.genreExists(r.Context(), body.Genre) || !languageRe.MatchString(body.Language) ||
 		!countryRe.MatchString(body.Country) ||
 		utf8.RuneCountInString(body.Synopsis) > 5000 ||
 		(body.Status != "ongoing" && body.Status != "completed" && body.Status != "hiatus") {
@@ -926,7 +932,7 @@ func (s *server) createChapter(w http.ResponseWriter, r *http.Request) {
 	// Price 0/omitted means "not priced yet" (free chapter, or the
 	// editor has not set a price): store the default instead of
 	// failing the whole autosave. Only out-of-range prices fail.
-	unlockCost := 10
+	unlockCost := s.loadCoinRates(r.Context()).UnlockDefaultCost
 	if body.UnlockCostCoins != nil && *body.UnlockCostCoins != 0 {
 		unlockCost = *body.UnlockCostCoins
 	}
@@ -1117,7 +1123,7 @@ func (s *server) patchNovel(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.Genre != nil {
 		genre := strings.ToLower(strings.TrimSpace(*body.Genre))
-		if !genres[genre] {
+		if !s.genreExists(r.Context(), genre) {
 			invalid()
 			return
 		}

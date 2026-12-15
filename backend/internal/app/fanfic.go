@@ -400,7 +400,7 @@ func (s *server) createFanfic(w http.ResponseWriter, r *http.Request) {
 	}
 	if utf8.RuneCountInString(body.Title) < 1 || utf8.RuneCountInString(body.Title) > 200 ||
 		!slugRe.MatchString(body.Slug) || len(body.Slug) > 100 ||
-		!genres[body.Genre] || !languageRe.MatchString(body.Language) ||
+		!s.genreExists(r.Context(), body.Genre) || !languageRe.MatchString(body.Language) ||
 		!countryRe.MatchString(body.Country) ||
 		utf8.RuneCountInString(body.Synopsis) > 5000 ||
 		utf8.RuneCountInString(body.Message) > 2000 {

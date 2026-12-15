@@ -33,6 +33,7 @@ import (
 )
 
 type checkInResult struct {
+	CheckinCoins   int64
 	Balance        int64
 	PaidBalance    int64
 	FreeBalance    int64
@@ -56,6 +57,8 @@ func (s *server) performCheckIn(ctx context.Context, u user, requestedTZ string)
 		tz = requestedTZ
 	}
 	res.Timezone = tz
+	rates := s.loadCoinRates(ctx)
+	res.CheckinCoins = int64(rates.CheckinRewardCoins)
 	loc := loadTimezone(tz)
 	now := time.Now()
 	today := dateIn(now, loc)
@@ -155,9 +158,15 @@ func (s *server) performCheckIn(ctx context.Context, u user, requestedTZ string)
 		if balance, err = coinBalance(ctx, tx, u.ID); err != nil {
 			return res, err
 		}
+	} else if rates.CheckinRewardCoins <= 0 {
+		// Console rate 0 disables the check-in grant (streak still
+		// advances below).
+		if balance, err = coinBalance(ctx, tx, u.ID); err != nil {
+			return res, err
+		}
 	} else {
 		var granted bool
-		balance, granted, err = grantCoinsTx(ctx, tx, u.ID, coins.DefaultCheckinAmount,
+		balance, granted, err = grantCoinsTx(ctx, tx, u.ID, int64(rates.CheckinRewardCoins),
 			coins.KindCheckin, "checkin:"+u.ID+":"+today, "streak", "",
 			map[string]any{"date": today, "timezone": tz})
 		if err != nil {
@@ -167,7 +176,7 @@ func (s *server) performCheckIn(ctx context.Context, u user, requestedTZ string)
 	}
 
 	// Streak bonus for the day just reached (idempotent key).
-	if bonus := streakBonus(newCurrent); bonus > 0 && !alreadyToday {
+	if bonus := streakBonusFor(newCurrent, rates); bonus > 0 && !alreadyToday {
 		var granted bool
 		balance, granted, err = grantCoinsTx(ctx, tx, u.ID, bonus,
 			"streak_bonus",
@@ -250,7 +259,7 @@ func (s *server) streakCheckIn(w http.ResponseWriter, r *http.Request) {
 	}
 	var checkinCoins int64
 	if res.CheckinGranted {
-		checkinCoins = coins.DefaultCheckinAmount
+		checkinCoins = res.CheckinCoins
 	}
 	out := map[string]any{
 		"streak": view, "balance": res.Balance,
@@ -282,7 +291,7 @@ func (s *server) legacyCheckIn(w http.ResponseWriter, r *http.Request) {
 	}
 	amount := int64(0)
 	if res.CheckinGranted {
-		amount = coins.DefaultCheckinAmount
+		amount = res.CheckinCoins
 	}
 	out := map[string]any{
 		"balance": res.Balance, "granted": res.CheckinGranted,
@@ -387,13 +396,14 @@ func (s *server) meCoins(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	rates := s.loadCoinRates(ctx)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"balance": balance, "paid_balance": paid, "free_balance": free,
 		"ledger":             ledger,
 		"checked_in_today":   checkedInToday,
-		"checkin_amount":     coins.DefaultCheckinAmount,
-		"read_reward_amount": coins.DefaultReadReward,
+		"checkin_amount":     rates.CheckinRewardCoins,
+		"read_reward_amount": rates.ReadingRewardCoins,
 		"read_earned_today":  readEarnedToday,
-		"daily_read_cap":     coins.DefaultDailyReadCap,
+		"daily_read_cap":     rates.ReadingDailyCapCoins,
 	})
 }

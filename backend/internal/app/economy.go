@@ -666,7 +666,9 @@ type coinEventBody struct {
 	MaxClaims     *int       `json:"max_claims"` // null/absent: PATCH keeps, POST unlimited
 }
 
-func validCoinEvent(ev coinEvent) bool {
+func validCoinEvent(ev coinEvent) bool { return validCoinEventCap(ev, maxEventRewardCoins) }
+
+func validCoinEventCap(ev coinEvent, rewardCap int) bool {
 	if strings.TrimSpace(ev.TitleID) == "" || len(ev.TitleID) > 200 ||
 		strings.TrimSpace(ev.TitleEN) == "" || len(ev.TitleEN) > 200 ||
 		len(ev.DescriptionID) > 2000 || len(ev.DescriptionEN) > 2000 {
@@ -678,7 +680,7 @@ func validCoinEvent(ev coinEvent) bool {
 		return false
 	}
 	if ev.Target < 1 || ev.Target > 100000 ||
-		ev.RewardCoins < 1 || ev.RewardCoins > maxEventRewardCoins {
+		ev.RewardCoins < 1 || ev.RewardCoins > rewardCap {
 		return false
 	}
 	if ev.MaxClaims != nil && *ev.MaxClaims < 1 {
@@ -746,7 +748,7 @@ func (s *server) createAdminCoinEvent(w http.ResponseWriter, r *http.Request) {
 	if body.DescriptionEN == nil {
 		ev.DescriptionEN = ev.DescriptionID
 	}
-	if !validCoinEvent(ev) {
+	if !validCoinEventCap(ev, s.loadCoinRates(r.Context()).EventRewardMaxCoins) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
@@ -823,7 +825,7 @@ func (s *server) patchAdminCoinEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	applyCoinEventBody(&ev, body)
-	if !validCoinEvent(ev) {
+	if !validCoinEventCap(ev, s.loadCoinRates(r.Context()).EventRewardMaxCoins) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
@@ -1042,15 +1044,20 @@ func (s *server) qualifyReferral(ctx context.Context, referralID string) error {
 		}
 		return tx.Commit(ctx)
 	}
-	if _, _, err := grantCoinsTx(ctx, tx, referrerID, referralReferrerReward,
-		"referral_reward", "referral:referrer:"+referralID, "referral", referralID,
-		map[string]any{"role": "referrer", "referee_id": refereeID}); err != nil {
-		return err
+	rates := s.loadCoinRates(ctx)
+	if rates.ReferralInviterCoins > 0 {
+		if _, _, err := grantCoinsTx(ctx, tx, referrerID, int64(rates.ReferralInviterCoins),
+			"referral_reward", "referral:referrer:"+referralID, "referral", referralID,
+			map[string]any{"role": "referrer", "referee_id": refereeID}); err != nil {
+			return err
+		}
 	}
-	if _, _, err := grantCoinsTx(ctx, tx, refereeID, referralRefereeReward,
-		"referral_reward", "referral:referee:"+referralID, "referral", referralID,
-		map[string]any{"role": "referee", "referrer_id": referrerID}); err != nil {
-		return err
+	if rates.ReferralInviteeCoins > 0 {
+		if _, _, err := grantCoinsTx(ctx, tx, refereeID, int64(rates.ReferralInviteeCoins),
+			"referral_reward", "referral:referee:"+referralID, "referral", referralID,
+			map[string]any{"role": "referee", "referrer_id": referrerID}); err != nil {
+			return err
+		}
 	}
 	if _, err := tx.Exec(ctx,
 		`UPDATE referrals SET status = 'rewarded', qualified_at = now(),
@@ -1149,9 +1156,9 @@ func (s *server) myReferral(w http.ResponseWriter, r *http.Request) {
 		"stats": map[string]any{
 			"invited": invited, "pending": pending,
 			"rewarded": rewarded, "capped": capped,
-			"coins_earned":    rewarded * referralReferrerReward,
-			"reward_referrer": referralReferrerReward,
-			"reward_referee":  referralRefereeReward,
+			"coins_earned":    rewarded * int64(s.loadCoinRates(r.Context()).ReferralInviterCoins),
+			"reward_referrer": s.loadCoinRates(r.Context()).ReferralInviterCoins,
+			"reward_referee":  s.loadCoinRates(r.Context()).ReferralInviteeCoins,
 			"daily_cap":       referralDailyCap,
 			"total_cap":       referralTotalCap,
 		},
@@ -1205,7 +1212,8 @@ func (s *server) buildStreakView(ctx context.Context, userID, tz string) (streak
 	view.CurrentStreak = effectiveStreak(storedCurrent, last, today)
 	view.LongestStreak = longest
 	view.TodayCheckedIn = last == today
-	atDay, bonus := nextStreakBonus(view.CurrentStreak)
+	atDay, _ := nextStreakBonus(view.CurrentStreak)
+	bonus := streakBonusFor(atDay, s.loadCoinRates(ctx))
 	view.NextBonus.AtDay = atDay
 	view.NextBonus.Coins = bonus
 
@@ -1565,7 +1573,7 @@ func (s *server) adminNovelRestore(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) adminNovelVisibility(w http.ResponseWriter, r *http.Request, takedown bool) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaff(w, u) || s.rejectIfSuspended(w, r, u) {
+	if !requireStaffAction(w, u, actionContentModeration) || s.rejectIfSuspended(w, r, u) {
 		return
 	}
 	slug := chi.URLParam(r, "slug")
@@ -1724,7 +1732,7 @@ func (s *server) listAdminComments(w http.ResponseWriter, r *http.Request) {
 // employee may not hide a staff account's comment. Audited.
 func (s *server) deleteAdminComment(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaff(w, u) || s.rejectIfSuspended(w, r, u) {
+	if !requireStaffAction(w, u, actionContentModeration) || s.rejectIfSuspended(w, r, u) {
 		return
 	}
 	id := chi.URLParam(r, "id")

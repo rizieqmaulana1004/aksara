@@ -537,7 +537,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	err := s.pool.QueryRow(r.Context(),
 		`SELECT id::text, display_name, email::text, role, preferred_language, password_hash,
 		        email_verified_at, suspended_at
-		   FROM users WHERE email = $1`, body.Email).
+		   FROM users WHERE email = $1 AND deleted_at IS NULL`, body.Email).
 		Scan(&u.ID, &u.DisplayName, &u.Email, &u.Role, &u.PreferredLanguage, &passwordHash, &verifiedAt, &suspendedAt)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		// Database unreachable/slow is not a wrong password:
@@ -697,7 +697,7 @@ func (s *server) refresh(w http.ResponseWriter, r *http.Request) {
 	if err := tx.QueryRow(ctx,
 		`SELECT id::text, display_name, email::text, role, preferred_language,
 		        email_verified_at
-		   FROM users WHERE id = $1`, userID).
+		   FROM users WHERE id = $1 AND deleted_at IS NULL`, userID).
 		Scan(&u.ID, &u.DisplayName, &u.Email, &u.Role, &u.PreferredLanguage, &verifiedAt); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			// Account deleted: the session really is over.

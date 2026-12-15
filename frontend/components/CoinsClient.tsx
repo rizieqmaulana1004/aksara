@@ -1,8 +1,10 @@
 "use client";
 
 // Coins hub (/coins): balance, packages + buy, coin events + claim,
-// check-in streak calendar, referral invite, order history — tabs in
-// one tidy page. Payment provider is Midtrans Snap: when the order
+// check-in streak calendar, referral invite, order history — a side
+// panel like Studio (collapsible on desktop, drawer on phones),
+// section in the URL (?section=buy|events|streak|referral|orders).
+// Payment provider is Midtrans Snap: when the order
 // response carries snap_token + client_key we load Snap.js (sandbox
 // vs production by `mode`) and call snap.pay, falling back to
 // redirect_url; without backend keys the provider is sandbox and the
@@ -11,7 +13,14 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import { useAuth } from "@/lib/auth";
 import { formatCount, useI18n, type Dict, type UiLanguage } from "@/lib/i18n";
 import { formatIdr } from "@/lib/apiShape";
@@ -32,14 +41,55 @@ import {
   type ReferralInfo,
   type StreakInfo,
 } from "@/lib/coinsApi";
+import { DailyCheckIn } from "@/components/DailyCheckIn";
 import {
   ErrorBox,
   StatusBadge,
+  inputClass,
+  labelClass,
   primaryButtonClass,
   secondaryButtonClass,
 } from "@/components/MarketplaceUi";
 
 type Tab = "buy" | "events" | "streak" | "referral" | "orders";
+
+const TABS: Tab[] = ["buy", "events", "streak", "referral", "orders"];
+
+/* Flat stroke icons per section (same style as the Studio panel). */
+const SECTION_ICONS: Record<Tab, ReactNode> = {
+  // Beli Koin: coin
+  buy: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v10M15 9.2c-.6-.8-1.7-1.2-3-1.2-1.7 0-3 .9-3 2s1.2 1.8 3 2 3 .9 3 2-1.3 2-3 2c-1.3 0-2.4-.4-3-1.2" />
+    </>
+  ),
+  // Event: gift
+  events: (
+    <>
+      <rect x="3" y="8" width="18" height="4" rx="1" />
+      <path d="M5 12v9h14v-9M12 8v13M12 8a3 3 0 1 1 3-3c0 2-3 3-3 3Zm0 0a3 3 0 1 0-3-3c0 2 3 3 3 3Z" />
+    </>
+  ),
+  // Streak: calendar check
+  streak: (
+    <>
+      <rect x="3" y="5" width="18" height="16" rx="2" />
+      <path d="M8 3v4M16 3v4M3 10h18M9 16l2 2 4-4" />
+    </>
+  ),
+  // Undang Teman: people
+  referral: (
+    <>
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5M16 5.2a3.5 3.5 0 0 1 0 5.6M18.5 14.7c1.6.8 2.5 2.3 2.5 4.3" />
+    </>
+  ),
+  // Riwayat Order: receipt
+  orders: (
+    <path d="M6 3h12v18l-2-1.5L14 21l-2-1.5L10 21l-2-1.5L6 21zM9 8h6M9 12h6" />
+  ),
+};
 
 interface SnapCallbacks {
   onSuccess?: () => void;
@@ -171,9 +221,120 @@ export function CoinsClient() {
     balanceSplit,
     setBalance,
     refreshBalance,
+    markCheckedInToday,
   } = useAuth();
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("buy");
+  // Side panel like Studio: collapsible on desktop (persisted), a
+  // drawer behind a toggle button on phones so content keeps the
+  // full width. A closed phone drawer is inert + visibility:hidden
+  // so its buttons never stay in the tab order off-screen.
+  const [panelCollapsed, setPanelCollapsed] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [isPhone, setIsPhone] = useState(false);
+  const navButtonRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const mobileToggleRef = useRef<HTMLButtonElement>(null);
+  const mobileCloseRef = useRef<HTMLButtonElement>(null);
+  const asideRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const query = window.matchMedia("(max-width: 1023px)");
+    const apply = () => setIsPhone(query.matches);
+    apply();
+    query.addEventListener("change", apply);
+    return () => query.removeEventListener("change", apply);
+  }, []);
+  const closeMobileNav = useCallback((returnFocus = true) => {
+    setMobileNavOpen(false);
+    if (returnFocus) mobileToggleRef.current?.focus();
+  }, []);
+  useEffect(() => {
+    try {
+      setPanelCollapsed(
+        localStorage.getItem("novelovia:coinsPanelCollapsed") === "1",
+      );
+    } catch {
+      // Expanded default stays.
+    }
+  }, []);
+  const togglePanel = useCallback(() => {
+    setPanelCollapsed((prev) => {
+      try {
+        localStorage.setItem("novelovia:coinsPanelCollapsed", prev ? "0" : "1");
+      } catch {
+        // Preference just will not persist.
+      }
+      return !prev;
+    });
+  }, []);
+  // Drawer open (phones): focus the close button, trap Tab inside
+  // the drawer, Esc closes and returns focus to the toggle.
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    mobileCloseRef.current?.focus();
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") {
+        closeMobileNav();
+        return;
+      }
+      if (event.key !== "Tab" || !asideRef.current) return;
+      const focusables = asideRef.current.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      );
+      const visible = [...focusables].filter(
+        (el) => el.offsetParent !== null,
+      );
+      if (visible.length === 0) return;
+      const first = visible[0];
+      const last = visible[visible.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [mobileNavOpen, closeMobileNav]);
+  const selectSection = useCallback((next: Tab) => {
+    setTab(next);
+    setMobileNavOpen(false);
+    if (window.innerWidth < 1024) mobileToggleRef.current?.focus();
+    window.history.pushState(null, "", `/coins?section=${next}`);
+    window.scrollTo({ top: 0, behavior: "auto" });
+  }, []);
+  // Initial section from the URL + back/forward support. ?tab= is
+  // accepted too, in case an old link used it.
+  useEffect(() => {
+    const apply = () => {
+      const params = new URLSearchParams(window.location.search);
+      const next = params.get("section") ?? params.get("tab");
+      if (next && (TABS as string[]).includes(next)) {
+        setTab(next as Tab);
+      }
+    };
+    apply();
+    window.addEventListener("popstate", apply);
+    return () => window.removeEventListener("popstate", apply);
+  }, []);
+  function onNavKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const delta =
+      event.key === "ArrowDown" || event.key === "ArrowRight"
+        ? 1
+        : event.key === "ArrowUp" || event.key === "ArrowLeft"
+          ? -1
+          : 0;
+    if (delta === 0) return;
+    event.preventDefault();
+    const next = (index + delta + TABS.length) % TABS.length;
+    navButtonRefs.current[next]?.focus();
+  }
 
   const [packages, setPackages] = useState<CoinPackage[] | null>(null);
   // null = mode not known yet. The sandbox banner renders only
@@ -192,6 +353,13 @@ export function CoinsClient() {
   const [events, setEvents] = useState<CoinEvent[] | null>(null);
   const [eventsError, setEventsError] = useState(false);
   const [claimingId, setClaimingId] = useState<string | null>(null);
+  // Event list stays tidy with dozens of admin-created events:
+  // status/type dropdowns + search over compact rows.
+  const [eventQuery, setEventQuery] = useState("");
+  const [eventStatus, setEventStatus] = useState<
+    "all" | "ongoing" | "claimable" | "done"
+  >("all");
+  const [eventType, setEventType] = useState("");
   const [claimNotice, setClaimNotice] = useState<string | null>(null);
 
   const [streak, setStreak] = useState<StreakInfo | null>(null);
@@ -319,12 +487,12 @@ export function CoinsClient() {
         const result = await payWithSnap(order);
         if (result === "success" || result === "pending") {
           await Promise.all([loadOrders(), refreshBalance()]);
-          setTab("orders");
+          selectSection("orders");
           return;
         }
         if (result === "closed") {
           await loadOrders();
-          setTab("orders");
+          selectSection("orders");
           return;
         }
         // "unavailable": fall through to redirect_url below.
@@ -390,6 +558,7 @@ export function CoinsClient() {
       const timezone =
         Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Jakarta";
       const result = await streakCheckIn(timezone);
+      markCheckedInToday();
       setBalance(result.balance);
       const base = t["cn.streakSuccess"]
         .replace("{coins}", formatCount(result.amount, lang))
@@ -406,6 +575,18 @@ export function CoinsClient() {
       setCheckingIn(false);
     }
   }
+
+  // Daily check-in (Beli Koin / Event cards) and the streak share
+  // one backend core: after a claim, resync the streak calendar so
+  // the Streak section already shows today as done.
+  const refreshStreak = useCallback(async () => {
+    try {
+      setStreak(await fetchStreak());
+      setStreakError(false);
+    } catch {
+      // Keep the previous streak view; the claim itself succeeded.
+    }
+  }, []);
 
   async function onCopy(value: string, key: string) {
     try {
@@ -462,6 +643,49 @@ export function CoinsClient() {
     { key: "referral", label: t["cn.tabReferral"] },
     { key: "orders", label: t["cn.tabOrders"] },
   ];
+
+  const eventTypes = [
+    ...new Set((events ?? []).map((event) => event.type).filter(Boolean)),
+  ].sort();
+  const eventState = (event: CoinEvent): "ongoing" | "claimable" | "done" => {
+    if (event.claimed) return "done";
+    if (event.claimable) return "claimable";
+    if (event.endsAt && new Date(event.endsAt).getTime() < Date.now()) {
+      return "done";
+    }
+    return "ongoing";
+  };
+  const filteredEvents = (events ?? [])
+    .filter((event) => {
+      const state = eventState(event);
+      // "Berlangsung" includes claimable events (still running).
+      if (eventStatus === "ongoing" && state === "done") return false;
+      if (eventStatus === "claimable" && state !== "claimable") return false;
+      if (eventStatus === "done" && state !== "done") return false;
+      if (eventType && event.type !== eventType) return false;
+      const query = eventQuery.trim().toLowerCase();
+      if (query) {
+        const haystack =
+          `${event.titleId} ${event.titleEn} ${event.descriptionId} ${event.descriptionEn} ${event.type}`.toLowerCase();
+        if (!haystack.includes(query)) return false;
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      // Claimable first, then soonest ending, then biggest reward.
+      const rank = (event: CoinEvent) =>
+        eventState(event) === "claimable"
+          ? 0
+          : eventState(event) === "ongoing"
+            ? 1
+            : 2;
+      const byRank = rank(a) - rank(b);
+      if (byRank !== 0) return byRank;
+      const endA = a.endsAt ? new Date(a.endsAt).getTime() : Infinity;
+      const endB = b.endsAt ? new Date(b.endsAt).getTime() : Infinity;
+      if (endA !== endB) return endA - endB;
+      return b.rewardCoins - a.rewardCoins;
+    });
 
   const referralLink = referral
     ? referral.linkPath.startsWith("http")
@@ -526,31 +750,178 @@ export function CoinsClient() {
         </p>
       )}
 
-      <nav
-        aria-label={t["cn.title"]}
-        className="mt-6 flex gap-1 overflow-x-auto pb-1"
-      >
-        {tabs.map(({ key, label }) => (
-          <button
-            key={key}
-            type="button"
-            aria-pressed={tab === key}
-            onClick={() => setTab(key)}
-            className={`min-h-[44px] shrink-0 rounded-lg px-4 text-sm transition ${
-              tab === key
-                ? "bg-ice-soft font-extrabold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
-                : "font-semibold text-ink/70 hover:bg-ice-soft/60 hover:text-ice-deep dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright"
-            }`}
+      {/* Phone: section nav hides behind this toggle (drawer), so
+          the content keeps the full width. */}
+      <div className="mt-5 lg:hidden">
+        <button
+          ref={mobileToggleRef}
+          type="button"
+          onClick={() => setMobileNavOpen(true)}
+          aria-expanded={mobileNavOpen}
+          aria-controls="coins-section-drawer"
+          aria-label={t["cn.panelOpen"]}
+          className="flex min-h-[44px] w-full items-center gap-2 rounded-lg border border-ice-deep/20 px-3.5 text-left text-[15px] font-bold text-navy transition hover:bg-ice-soft/70 dark:border-white/15 dark:text-white dark:hover:bg-white/10"
+        >
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            className="h-5 w-5 shrink-0 text-ice-deep dark:text-ice-bright"
           >
-            {label}
-          </button>
-        ))}
-      </nav>
+            <path d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+          <span className="min-w-0 flex-1 truncate">
+            {tabs.find((item) => item.key === tab)?.label ?? t["cn.tabBuy"]}
+          </span>
+          <span aria-hidden="true" className="shrink-0 text-ink/50 dark:text-white/50">
+            ›
+          </span>
+        </button>
+      </div>
 
-      <div className="mt-6">
+      <div className="mt-6 flex flex-col gap-6 lg:flex-row lg:gap-10">
+        {/* Side panel: pinned + collapsible on desktop, drawer on
+            phones (backdrop/Esc/select closes it). */}
+        {mobileNavOpen && (
+          <button
+            type="button"
+            aria-label={t["cn.panelClose"]}
+            onClick={() => closeMobileNav()}
+            className="fixed inset-0 z-[60] bg-navy-deeper/50 dark:bg-black/60 lg:hidden"
+          />
+        )}
+        <aside
+          ref={asideRef}
+          id="coins-section-drawer"
+          inert={isPhone && !mobileNavOpen}
+          aria-hidden={isPhone && !mobileNavOpen}
+          className={`fixed inset-y-0 left-0 z-[61] w-72 max-w-[85vw] shrink-0 overflow-y-auto bg-white p-4 shadow-lift transition-[transform,visibility] duration-200 dark:bg-graphite lg:sticky lg:top-20 lg:z-auto lg:max-w-none lg:overflow-visible lg:bg-transparent lg:p-0 lg:shadow-none lg:transition-[width] dark:lg:bg-transparent ${
+            mobileNavOpen
+              ? "visible translate-x-0"
+              : "invisible -translate-x-full lg:visible"
+          } lg:translate-x-0 lg:self-start ${
+            panelCollapsed ? "lg:w-14" : "lg:w-56"
+          }`}
+        >
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <span
+              className={`text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50 ${
+                panelCollapsed ? "lg:sr-only" : ""
+              }`}
+            >
+              {t["cn.panelLabel"]}
+            </span>
+            <button
+              ref={mobileCloseRef}
+              type="button"
+              onClick={() => closeMobileNav()}
+              aria-label={t["cn.panelClose"]}
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-ink/70 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright lg:hidden"
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                className="h-5 w-5"
+              >
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              onClick={togglePanel}
+              aria-expanded={!panelCollapsed}
+              aria-label={
+                panelCollapsed ? t["cn.panelExpand"] : t["cn.panelCollapse"]
+              }
+              title={
+                panelCollapsed ? t["cn.panelExpand"] : t["cn.panelCollapse"]
+              }
+              className="hidden h-11 w-11 shrink-0 place-items-center rounded-lg text-ink/60 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/60 dark:hover:bg-white/10 dark:hover:text-ice-bright lg:grid"
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className={`h-4 w-4 transition-transform duration-200 ${
+                  panelCollapsed ? "rotate-180" : ""
+                }`}
+              >
+                <path d="m14 6-6 6 6 6" />
+              </svg>
+            </button>
+          </div>
+          <nav aria-label={t["cn.panelLabel"]} className="flex flex-col gap-1">
+            {tabs.map(({ key, label }, index) => {
+              const isActive = tab === key;
+              return (
+                <button
+                  key={key}
+                  ref={(el) => {
+                    navButtonRefs.current[index] = el;
+                  }}
+                  type="button"
+                  aria-current={isActive ? "page" : undefined}
+                  aria-label={label}
+                  title={panelCollapsed ? label : undefined}
+                  onClick={() => selectSection(key)}
+                  onKeyDown={(event) => onNavKeyDown(event, index)}
+                  className={`flex min-h-[44px] w-full items-center gap-2 rounded-lg px-3.5 text-left text-[15px] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice ${
+                    panelCollapsed ? "lg:justify-center lg:px-0" : ""
+                  } ${
+                    isActive
+                      ? "bg-ice-soft font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+                      : "font-semibold text-ink/75 hover:bg-ice-soft/70 hover:text-ice-deep dark:text-white/75 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+                  }`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`grid h-7 w-7 shrink-0 place-items-center rounded-md ${
+                      isActive
+                        ? "bg-ice-calm text-white dark:bg-ice-calm dark:text-white"
+                        : "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+                    }`}
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="h-[18px] w-[18px]"
+                    >
+                      {SECTION_ICONS[key]}
+                    </svg>
+                  </span>
+                  <span
+                    className={`min-w-0 flex-1 ${
+                      panelCollapsed ? "lg:sr-only" : ""
+                    }`}
+                  >
+                    {label}
+                  </span>
+                </button>
+              );
+            })}
+          </nav>
+        </aside>
+
+        <div className="min-w-0 flex-1">
         {tab === "buy" && (
           <section aria-label={t["cn.packagesTitle"]}>
-            <h2 className="aks-section-title">{t["cn.packagesTitle"]}</h2>
+            <DailyCheckIn onCheckedIn={() => void refreshStreak()} />
+            <h2 className="aks-section-title mt-8">{t["cn.packagesTitle"]}</h2>
             {buyError && (
               <ErrorBox message={t["cn.loadError"]} onRetry={() => setBuyError(false)} />
             )}
@@ -600,7 +971,8 @@ export function CoinsClient() {
 
         {tab === "events" && (
           <section aria-label={t["cn.eventsTitle"]}>
-            <h2 className="aks-section-title">{t["cn.eventsTitle"]}</h2>
+            <DailyCheckIn onCheckedIn={() => void refreshStreak()} />
+            <h2 className="aks-section-title mt-8">{t["cn.eventsTitle"]}</h2>
             {claimNotice && (
               <p
                 role="status"
@@ -618,84 +990,194 @@ export function CoinsClient() {
             ) : events.length === 0 ? (
               <EmptyNote text={t["cn.eventsEmpty"]} />
             ) : (
-              <ul className="mt-5 grid gap-4 sm:grid-cols-2">
-                {events.map((event) => {
-                  const title = lang === "id" ? event.titleId : event.titleEn;
-                  const description =
-                    lang === "id" ? event.descriptionId : event.descriptionEn;
-                  const percent =
-                    event.target > 0
-                      ? Math.min(100, (event.progress / event.target) * 100)
-                      : 0;
-                  return (
-                    <li key={event.id} className="aks-card aks-card-pad">
-                      <div className="flex flex-wrap items-start justify-between gap-3">
-                        <h3 className="min-w-0 font-display text-lg font-bold text-navy dark:text-white">
-                          {title}
-                        </h3>
-                        <StatusBadge
-                          label={t["cn.eventReward"].replace(
-                            "{coins}",
-                            formatCount(event.rewardCoins, lang),
-                          )}
-                          tone="ice"
-                        />
-                      </div>
-                      {description && (
-                        <p className="mt-2 text-sm leading-relaxed text-ink/75 dark:text-white/75">
-                          {description}
-                        </p>
-                      )}
-                      {event.target > 0 && (
-                        <>
-                          <div
-                            className="mt-4 h-2.5 overflow-hidden rounded-full bg-ice-soft dark:bg-white/10"
-                            role="progressbar"
-                            aria-valuenow={Math.round(percent)}
-                            aria-valuemin={0}
-                            aria-valuemax={100}
-                            aria-label={title}
-                          >
-                            <div
-                              className="h-full rounded-full bg-ice-calm"
-                              style={{ width: `${percent}%` }}
-                            />
+              <>
+                {/* Dropdown filters + search: the list stays one tidy
+                    column however many events the admin adds. */}
+                <div className="mt-4 flex flex-wrap items-end gap-3">
+                  <div className="min-w-[200px] flex-1">
+                    <label className={labelClass} htmlFor="event-search">
+                      {t["cn.eventSearchPlaceholder"]}
+                    </label>
+                    <input
+                      id="event-search"
+                      type="search"
+                      className={inputClass}
+                      value={eventQuery}
+                      placeholder={t["cn.eventSearchPlaceholder"]}
+                      onChange={(e) => setEventQuery(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass} htmlFor="event-status">
+                      {t["cn.eventFilterStatus"]}
+                    </label>
+                    <select
+                      id="event-status"
+                      className={inputClass}
+                      value={eventStatus}
+                      onChange={(e) =>
+                        setEventStatus(
+                          e.target.value as typeof eventStatus,
+                        )
+                      }
+                    >
+                      <option value="all">{t["cn.eventStatusAll"]}</option>
+                      <option value="ongoing">
+                        {t["cn.eventStatusOngoing"]}
+                      </option>
+                      <option value="claimable">
+                        {t["cn.eventStatusClaimable"]}
+                      </option>
+                      <option value="done">{t["cn.eventStatusDone"]}</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className={labelClass} htmlFor="event-type">
+                      {t["cn.eventFilterType"]}
+                    </label>
+                    <select
+                      id="event-type"
+                      className={inputClass}
+                      value={eventType}
+                      onChange={(e) => setEventType(e.target.value)}
+                    >
+                      <option value="">{t["cn.eventTypeAll"]}</option>
+                      {eventTypes.map((type) => (
+                        <option key={type} value={type}>
+                          {type.replace(/[_-]+/g, " ")}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <p className="pb-3 text-sm font-semibold text-ink/55 dark:text-white/55">
+                    {t["cn.eventsCount"].replace(
+                      "{count}",
+                      formatCount(filteredEvents.length, lang),
+                    )}
+                  </p>
+                </div>
+
+                {filteredEvents.length === 0 ? (
+                  <EmptyNote text={t["cn.eventsNoMatch"]} />
+                ) : (
+                  <ul className="mt-2 divide-y divide-ice-deep/10 dark:divide-white/10">
+                    {filteredEvents.map((event) => {
+                      const title = lang === "id" ? event.titleId : event.titleEn;
+                      const description =
+                        lang === "id" ? event.descriptionId : event.descriptionEn;
+                      const percent =
+                        event.target > 0
+                          ? Math.min(100, (event.progress / event.target) * 100)
+                          : 0;
+                      const state = eventState(event);
+                      return (
+                        <li
+                          key={event.id}
+                          className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3.5"
+                        >
+                          <div className="min-w-0 flex-1 basis-64">
+                            <p className="flex flex-wrap items-center gap-2">
+                              <span className="font-display text-[16px] font-bold leading-snug text-navy dark:text-white">
+                                {title}
+                              </span>
+                              <StatusBadge
+                                label={t["cn.eventReward"].replace(
+                                  "{coins}",
+                                  formatCount(event.rewardCoins, lang),
+                                )}
+                                tone="ice"
+                              />
+                              {state === "claimable" && (
+                                <StatusBadge
+                                  label={t["cn.eventStatusClaimable"]}
+                                  tone="green"
+                                />
+                              )}
+                              {state === "done" && (
+                                <StatusBadge
+                                  label={
+                                    event.claimed
+                                      ? t["cn.claimed"]
+                                      : t["cn.eventStatusDone"]
+                                  }
+                                  tone="muted"
+                                />
+                              )}
+                            </p>
+                            {description && (
+                              <p
+                                className="mt-0.5 line-clamp-2 text-sm leading-relaxed text-ink/70 dark:text-white/70"
+                                title={description}
+                              >
+                                {description}
+                              </p>
+                            )}
+                            <p className="mt-0.5 text-[13px] font-medium text-ink/55 dark:text-white/55">
+                              {[
+                                event.type
+                                  ? event.type.replace(/[_-]+/g, " ")
+                                  : "",
+                                event.target > 0
+                                  ? t["cn.eventProgress"]
+                                      .replace(
+                                        "{progress}",
+                                        formatCount(event.progress, lang),
+                                      )
+                                      .replace(
+                                        "{target}",
+                                        formatCount(event.target, lang),
+                                      )
+                                  : "",
+                                event.endsAt
+                                  ? t["cn.eventEnds"].replace(
+                                      "{date}",
+                                      formatDate(event.endsAt, lang),
+                                    )
+                                  : "",
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </p>
+                            {event.target > 0 && (
+                              <div
+                                className="mt-1.5 h-2 w-full max-w-xs overflow-hidden rounded-full bg-ice-soft dark:bg-white/10"
+                                role="progressbar"
+                                aria-valuenow={Math.round(percent)}
+                                aria-valuemin={0}
+                                aria-valuemax={100}
+                                aria-label={title}
+                              >
+                                <div
+                                  className="h-full rounded-full bg-ice-calm"
+                                  style={{ width: `${percent}%` }}
+                                />
+                              </div>
+                            )}
                           </div>
-                          <p className="mt-1.5 text-sm font-semibold text-ink/65 dark:text-white/65">
-                            {t["cn.eventProgress"]
-                              .replace("{progress}", formatCount(event.progress, lang))
-                              .replace("{target}", formatCount(event.target, lang))}
-                          </p>
-                        </>
-                      )}
-                      {event.endsAt && (
-                        <p className="mt-1 text-sm font-semibold text-ink/55 dark:text-white/55">
-                          {t["cn.eventEnds"].replace(
-                            "{date}",
-                            formatDate(event.endsAt, lang),
-                          )}
-                        </p>
-                      )}
-                      <button
-                        type="button"
-                        disabled={
-                          event.claimed || !event.claimable || claimingId !== null
-                        }
-                        onClick={() => void onClaim(event)}
-                        className={`${event.claimable && !event.claimed ? primaryButtonClass : secondaryButtonClass} mt-4`}
-                      >
-                        {claimingId === event.id
-                          ? t.submitting
-                          : event.claimed
-                            ? t["cn.claimed"]
-                            : event.claimable
-                              ? t["cn.claim"]
-                              : t["cn.notClaimable"]}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
+                          <button
+                            type="button"
+                            disabled={
+                              event.claimed ||
+                              !event.claimable ||
+                              claimingId !== null
+                            }
+                            onClick={() => void onClaim(event)}
+                            className={`${event.claimable && !event.claimed ? primaryButtonClass : secondaryButtonClass} aks-btn-sm shrink-0`}
+                          >
+                            {claimingId === event.id
+                              ? t.submitting
+                              : event.claimed
+                                ? t["cn.claimed"]
+                                : event.claimable
+                                  ? t["cn.claim"]
+                                  : t["cn.notClaimable"]}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </>
             )}
           </section>
         )}
@@ -970,6 +1452,7 @@ export function CoinsClient() {
             )}
           </section>
         )}
+        </div>
       </div>
     </div>
   );

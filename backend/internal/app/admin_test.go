@@ -341,9 +341,9 @@ func TestSuperAdminUserRoles(t *testing.T) {
 	targetID := target["id"].(string)
 	targetEmail := target["email"].(string)
 
-	// Plain admin: no user listing, no role changes.
-	if res := do(t, "GET", "/api/v1/admin/users", adminAccess, nil); res.status != 403 {
-		t.Fatalf("admin GET users: %d, want 403", res.status)
+	// Plain admin: user listing allowed (2026-12-15), role changes not.
+	if res := do(t, "GET", "/api/v1/admin/users", adminAccess, nil); res.status != 200 {
+		t.Fatalf("admin GET users: %d, want 200", res.status)
 	}
 	res := do(t, "PATCH", "/api/v1/admin/users/"+targetID+"/role", adminAccess,
 		map[string]any{"role": "admin"})
@@ -452,12 +452,12 @@ func TestCORSAllowsDelete(t *testing.T) {
 	}
 }
 
-// TestEmployeeAdminPermissions proves Clara's hierarchy at the HTTP
-// layer: an employee (admin) is refused every account-touching action
-// (list/role/partner/adjust/suspend — against readers, other
-// employees, and the owner alike) while keeping the operational
-// queues; the owner (super_admin) keeps all of it but cannot adjust,
-// suspend, or partner-change their own account.
+// TestEmployeeAdminPermissions proves the hierarchy at the HTTP
+// layer (Maulana 2026-12-15): an employee (admin) may list users,
+// adjust a reader's coins, and ban/unban a reader, but never touch
+// staff accounts, roles, partner status, or retainers; the owner
+// (super_admin) keeps all of it but cannot adjust, suspend, or
+// partner-change their own account.
 func TestEmployeeAdminPermissions(t *testing.T) {
 	setup(t)
 	ownerAccess, ownerID := makeStaff(t, "super_admin")
@@ -472,26 +472,40 @@ func TestEmployeeAdminPermissions(t *testing.T) {
 		name, method, path string
 		body               any
 	}{
-		{"list users", "GET", "/api/v1/admin/users", nil},
 		{"role change reader", "PATCH", "/api/v1/admin/users/" + targetID + "/role", map[string]any{"role": "author"}},
 		{"role change owner", "PATCH", "/api/v1/admin/users/" + ownerID + "/role", map[string]any{"role": "reader"}},
 		{"role change other employee", "PATCH", "/api/v1/admin/users/" + otherEmployeeID + "/role", map[string]any{"role": "reader"}},
 		{"partner grant reader", "PATCH", "/api/v1/admin/users/" + targetID + "/partner", map[string]any{"granted": true}},
 		{"partner grant owner", "PATCH", "/api/v1/admin/users/" + ownerID + "/partner", map[string]any{"granted": true}},
 		{"partner revoke other employee", "PATCH", "/api/v1/admin/users/" + otherEmployeeID + "/partner", map[string]any{"granted": false}},
-		{"adjust reader", "POST", "/api/v1/admin/coins/adjust", map[string]any{"user_id": targetID, "amount": 10, "reason": "perm test", "idempotency_key": key + "-a"}},
 		{"adjust owner", "POST", "/api/v1/admin/coins/adjust", map[string]any{"user_id": ownerID, "amount": -10, "reason": "perm test", "idempotency_key": key + "-b"}},
 		{"adjust other employee", "POST", "/api/v1/admin/coins/adjust", map[string]any{"user_id": otherEmployeeID, "amount": 10, "reason": "perm test", "idempotency_key": key + "-c"}},
-		{"suspend reader", "POST", "/api/v1/admin/users/" + targetID + "/suspend", map[string]any{"reason": "perm test reason"}},
 		{"suspend owner", "POST", "/api/v1/admin/users/" + ownerID + "/suspend", map[string]any{"reason": "perm test reason"}},
 		{"suspend other employee", "POST", "/api/v1/admin/users/" + otherEmployeeID + "/suspend", map[string]any{"reason": "perm test reason"}},
-		{"unsuspend reader", "POST", "/api/v1/admin/users/" + targetID + "/unsuspend", map[string]any{}},
 		{"retainers batch", "POST", "/api/v1/marketplace/retainers/process", map[string]any{}},
 	}
 	for _, tc := range denied {
 		if res := do(t, tc.method, tc.path, employeeAccess, tc.body); res.status != 403 {
 			t.Errorf("employee %s: %d %s, want 403", tc.name, res.status, res.raw)
 		}
+	}
+
+	// Employee: user list + reader coin adjust + ban/unban allowed.
+	if res := do(t, "GET", "/api/v1/admin/users", employeeAccess, nil); res.status != 200 {
+		t.Errorf("employee list users: %d %s, want 200", res.status, res.raw)
+	}
+	if res := do(t, "POST", "/api/v1/admin/coins/adjust", employeeAccess,
+		map[string]any{"user_id": targetID, "amount": 10, "reason": "perm test",
+			"idempotency_key": key + "-a"}); res.status != 200 {
+		t.Errorf("employee adjust reader: %d %s, want 200", res.status, res.raw)
+	}
+	if res := do(t, "POST", "/api/v1/admin/users/"+targetID+"/suspend",
+		employeeAccess, map[string]any{"reason": "perm test reason"}); res.status != 200 {
+		t.Errorf("employee suspend reader: %d %s, want 200", res.status, res.raw)
+	}
+	if res := do(t, "POST", "/api/v1/admin/users/"+targetID+"/unsuspend",
+		employeeAccess, map[string]any{}); res.status != 200 {
+		t.Errorf("employee unsuspend reader: %d %s, want 200", res.status, res.raw)
 	}
 
 	// Employee keeps the operational queues.
@@ -512,7 +526,7 @@ func TestEmployeeAdminPermissions(t *testing.T) {
 		"user_id": targetID, "amount": 40, "reason": "perm test owner",
 		"idempotency_key": key + "-owner",
 	})
-	if res.status != 200 || res.body["balance"] != float64(40) {
+	if res.status != 200 || res.body["balance"] != float64(50) {
 		t.Fatalf("owner adjust: %d %s", res.status, res.raw)
 	}
 	res = do(t, "POST", "/api/v1/admin/coins/adjust", ownerAccess, map[string]any{

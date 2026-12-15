@@ -36,6 +36,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"novelovia/backend/internal/coins"
 )
@@ -73,6 +74,20 @@ func auditAdminSQLTx(ctx context.Context, tx *sql.Tx, actorID, action, targetTyp
 		return err
 	}
 	_, err = tx.ExecContext(ctx,
+		`INSERT INTO admin_audit_log (actor_id, action, target_type, target_id, details)
+		 VALUES ($1, $2, $3, $4, $5::jsonb)`,
+		actorID, action, targetType, targetID, string(raw))
+	return err
+}
+
+// auditAdmin writes one audit row outside a transaction (for
+// actions with no DB mutation of their own, e.g. integration tests).
+func auditAdmin(ctx context.Context, pool *pgxpool.Pool, actorID, action, targetType, targetID string, details map[string]any) error {
+	raw, err := json.Marshal(details)
+	if err != nil {
+		return err
+	}
+	_, err = pool.Exec(ctx,
 		`INSERT INTO admin_audit_log (actor_id, action, target_type, target_id, details)
 		 VALUES ($1, $2, $3, $4, $5::jsonb)`,
 		actorID, action, targetType, targetID, string(raw))
@@ -759,7 +774,7 @@ func (s *server) listAdminUsers(w http.ResponseWriter, r *http.Request) {
 		limit = min(n, 200)
 	}
 
-	query := `SELECT ` + adminUserCols + ` FROM users u WHERE u.id <> $1`
+	query := `SELECT ` + adminUserCols + ` FROM users u WHERE u.id <> $1 AND u.deleted_at IS NULL`
 	args := []any{coins.PlatformUserID}
 	if search != "" {
 		esc := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(search)
@@ -1123,7 +1138,7 @@ type adjustCoinsBody struct {
 // adjustments, not one fat-fingered (or compromised-admin) request.
 const maxAdminCoinAdjust = 10000
 
-// adjustCoins: POST /admin/coins/adjust (owner only). The one endpoint
+// adjustCoins: POST /admin/coins/adjust (admin + super_admin; The one endpoint
 // where an amount comes from the client — because the client is the
 // owner making a deliberate, audited correction. Employees are
 // rejected before the body is even read. Guard rails: the owner can
@@ -1155,15 +1170,22 @@ func (s *server) adjustCoins(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "cannot_adjust_own_coins")
 		return
 	}
-	var exists bool
-	if err := s.pool.QueryRow(r.Context(),
-		`SELECT EXISTS (SELECT 1 FROM users WHERE id = $1)`, body.UserID).
-		Scan(&exists); err != nil {
+	var targetRole string
+	err := s.pool.QueryRow(r.Context(),
+		`SELECT role FROM users WHERE id = $1 AND deleted_at IS NULL`,
+		body.UserID).Scan(&targetRole)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "user_not_found")
+		return
+	}
+	if err != nil {
 		s.serverError(w, err)
 		return
 	}
-	if !exists {
-		writeError(w, http.StatusNotFound, "user_not_found")
+	// Maulana 2026-12-15: employees may adjust coins too, but never
+	// a staff account's balance.
+	if !employeeMayTargetAccount(u.Role, targetRole) {
+		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}
 	meta, _ := json.Marshal(map[string]any{

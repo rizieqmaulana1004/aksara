@@ -376,6 +376,15 @@ func (s *server) userProfile(w http.ResponseWriter, r *http.Request) {
 	}
 	workerProfiles := []workerProfile{}
 	for _, capability := range []string{"editor", "translator"} {
+		var takenDown bool
+		_ = s.pool.QueryRow(r.Context(),
+			`SELECT EXISTS (SELECT 1 FROM content_moderation
+			                 WHERE content_type = 'profile'
+			                   AND content_id = 'worker:' || $1::text || ':' || $2)`,
+			id, capability).Scan(&takenDown)
+		if takenDown {
+			continue
+		}
 		if profile, err := s.loadWorkerProfile(r, id, capability); err == nil {
 			workerProfiles = append(workerProfiles, profile)
 		}
@@ -387,7 +396,10 @@ func (s *server) userProfile(w http.ResponseWriter, r *http.Request) {
 			SELECT languages, sample_note, bio, vocal_range, accent,
 			       equipment, rate_note, accepting_jobs, turnaround_days,
 			       sample_audio_name <> ''
-			  FROM voice_profiles WHERE user_id = $1`, id).
+			  FROM voice_profiles WHERE user_id = $1
+			    AND NOT EXISTS (SELECT 1 FROM content_moderation cm
+			                     WHERE cm.content_type = 'profile'
+			                       AND cm.content_id = 'voice:' || $1::text)`, id).
 			Scan(&vp.Languages, &vp.SampleNote, &vp.Bio, &vp.VocalRange,
 				&vp.Accent, &vp.Equipment, &vp.RateNote, &vp.AcceptingJobs,
 				&vp.TurnaroundDays, &vp.HasSample)
@@ -407,7 +419,10 @@ func (s *server) userProfile(w http.ResponseWriter, r *http.Request) {
 		err := s.pool.QueryRow(r.Context(), `
 			SELECT portfolio_urls, styles, bio, rate_note,
 			       accepting_jobs, turnaround_days
-			  FROM illustrator_profiles WHERE user_id = $1`, id).
+			  FROM illustrator_profiles WHERE user_id = $1
+			    AND NOT EXISTS (SELECT 1 FROM content_moderation cm
+			                     WHERE cm.content_type = 'profile'
+			                       AND cm.content_id = 'illustrator:' || $1::text)`, id).
 			Scan(&ip.PortfolioURLs, &ip.Styles, &ip.Bio, &ip.RateNote,
 				&ip.AcceptingJobs, &ip.TurnaroundDays)
 		if err == nil {

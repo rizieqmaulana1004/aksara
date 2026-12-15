@@ -1,18 +1,32 @@
 "use client";
 
-// Struktur Konflik canvas (Maulana, 2026-12-13): visual node
-// tree/graph like MCP node diagrams — Konflik / Petunjuk / Peristiwa
-// / Tokoh / Pengungkapan / Bab nodes connected by labeled lines
-// (menyebabkan / mengarah ke / mengungkap / berhubungan), so mystery
-// writers can see how conflicts and clues interconnect.
+// Struktur Konflik canvas (Maulana, 2026-12-13; full-screen
+// 2026-12-15): visual node tree/graph like MCP node diagrams —
+// Konflik / Petunjuk / Peristiwa / Tokoh / Pengungkapan / Bab nodes
+// connected by labeled lines (menyebabkan / mengarah ke / mengungkap
+// / berhubungan), so mystery writers can see how conflicts and clues
+// interconnect.
 //
+// The canvas fills the whole editor viewport (no small box in the
+// middle): tools live in a side rail like the chapter editor rail
+// (+ Node, Rapikan pohon, Pas Layar, zoom −/100%/+), and the
+// selected node/edge editor floats over the canvas edge instead of
+// shrinking it. Pan/zoom/fit math is in lib/conflictGraph.ts —
+// wheel/pinch zoom keeps the point under the cursor/midpoint fixed,
+// fit keeps every node inside with safe padding, and the first
+// paint fits the graph so no node starts clipped by an edge.
 // SVG-based, pointer events (mouse + touch): drag nodes, drag the
-// background to pan, wheel / buttons / pinch to zoom, tap a node to
-// edit it, "Hubungkan" then tap a target to draw an edge, tap an
-// edge to relabel or delete it, auto-layout arranges a tree.
+// background to pan, tap a node to edit it, "Hubungkan" then tap a
+// target to draw an edge, tap an edge to relabel or delete it.
 // Every change flows up through onChange for the shared autosave.
 
-import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from "react";
 import type { Dict } from "@/lib/i18n";
 import {
   GRAPH_EDGE_LABELS,
@@ -20,12 +34,16 @@ import {
   NODE_H,
   NODE_W,
   autoLayoutGraph,
+  centeredGraphView,
   emptyGraphNode,
+  fitGraphView,
   graphId,
+  zoomGraphViewAt,
   type ConflictGraph,
   type GraphEdgeLabel,
   type GraphNode,
   type GraphNodeType,
+  type GraphView,
 } from "@/lib/conflictGraph";
 
 interface Props {
@@ -84,46 +102,123 @@ export function edgeLabelText(t: Dict, label: GraphEdgeLabel): string {
   }
 }
 
-const toolbarButton =
-  "inline-flex min-h-[44px] items-center justify-center rounded-full border border-ice-deep/25 px-3.5 text-sm font-extrabold text-ice-deep transition hover:border-ice hover:bg-ice-soft active:scale-[0.97] dark:border-white/20 dark:text-ice-bright dark:hover:bg-ice/10";
 const fieldClass =
   "mt-1 w-full rounded-xl border border-ice-deep/25 bg-white px-3 py-2 text-base text-ink outline-none transition focus:border-ice focus:ring-4 focus:ring-ice/20 dark:border-white/15 dark:bg-graphite dark:text-white";
 const labelClass = "block text-[13px] font-extrabold text-navy dark:text-white";
+const panelClass =
+  "aks-fade-in absolute right-3 top-3 z-20 max-h-[calc(100%-24px)] w-[320px] max-w-[calc(100%-24px)] overflow-y-auto overscroll-contain rounded-2xl border border-ice-deep/15 bg-white p-4 shadow-lift dark:border-white/10 dark:bg-graphite-surface max-sm:inset-x-3 max-sm:top-auto max-sm:bottom-3 max-sm:max-h-[55%] max-sm:w-auto";
 
-interface View {
-  x: number;
-  y: number;
-  k: number;
+function RailTool({
+  label,
+  title,
+  primary = false,
+  onClick,
+  children,
+}: {
+  label: string;
+  title?: string;
+  primary?: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={title ?? label}
+      title={title ?? label}
+      onClick={onClick}
+      className={`flex min-h-[52px] w-full flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 transition active:scale-[0.97] ${
+        primary
+          ? "bg-ice-calm text-white hover:bg-ice-deep dark:bg-ice-calmDark dark:hover:bg-ice-calm"
+          : "text-ice-deep hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-ice/10"
+      }`}
+    >
+      {children}
+      <span
+        aria-hidden="true"
+        className="text-center text-[10px] font-extrabold leading-tight"
+      >
+        {label}
+      </span>
+    </button>
+  );
+}
+
+function RailIcon({ path }: { path: ReactNode }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-5 w-5 shrink-0"
+    >
+      {path}
+    </svg>
+  );
 }
 
 export function ConflictGraphEditor({ graph, t, onChange }: Props) {
-  const [view, setView] = useState<View>({ x: 0, y: 0, k: 1 });
+  const [view, setView] = useState<GraphView>({ x: 0, y: 0, k: 1 });
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [connectFromId, setConnectFromId] = useState<string | null>(null);
+  const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0 });
   const svgRef = useRef<SVGSVGElement>(null);
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const fittedRef = useRef(false);
   // Active pointers for drag/pan/pinch.
-  const pointersRef = useRef(
-    new Map<number, { x: number; y: number }>(),
-  );
+  const pointersRef = useRef(new Map<number, { x: number; y: number }>());
   const dragRef = useRef<
     | { kind: "node"; id: string; dx: number; dy: number; moved: boolean }
     | { kind: "pan"; startX: number; startY: number; viewX: number; viewY: number }
-    | { kind: "pinch"; dist: number; k: number }
+    | { kind: "pinch"; dist: number; view: GraphView }
     | null
   >(null);
 
-  const selectedNode =
-    graph.nodes.find((n) => n.id === selectedNodeId) ?? null;
-  const selectedEdge =
-    graph.edges.find((e) => e.id === selectedEdgeId) ?? null;
+  const selectedNode = graph.nodes.find((n) => n.id === selectedNodeId) ?? null;
+  const selectedEdge = graph.edges.find((e) => e.id === selectedEdgeId) ?? null;
 
-  const toGraphCoords = (clientX: number, clientY: number) => {
+  // Track the canvas size so fit/center math uses the real viewport.
+  useEffect(() => {
+    const el = canvasRef.current;
+    if (!el) return;
+    const apply = () =>
+      setCanvasSize({ width: el.clientWidth, height: el.clientHeight });
+    apply();
+    const observer = new ResizeObserver(apply);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  // First paint (and first real graph after an empty one): fit every
+  // node inside the viewport with safe padding — never start with a
+  // node clipped by an edge. Later resizes/pans are the user's.
+  useEffect(() => {
+    if (canvasSize.width <= 0 || canvasSize.height <= 0) return;
+    if (graph.nodes.length === 0) {
+      fittedRef.current = false;
+      return;
+    }
+    if (fittedRef.current) return;
+    fittedRef.current = true;
+    setView(fitGraphView(graph.nodes, canvasSize));
+  }, [canvasSize, graph.nodes]);
+
+  const canvasPoint = (clientX: number, clientY: number) => {
     const rect = svgRef.current?.getBoundingClientRect();
     if (!rect) return { x: 0, y: 0 };
+    return { x: clientX - rect.left, y: clientY - rect.top };
+  };
+
+  const toGraphCoords = (clientX: number, clientY: number) => {
+    const point = canvasPoint(clientX, clientY);
     return {
-      x: (clientX - rect.left - view.x) / view.k,
-      y: (clientY - rect.top - view.y) / view.k,
+      x: (point.x - view.x) / view.k,
+      y: (point.y - view.y) / view.k,
     };
   };
 
@@ -157,13 +252,50 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
     if (connectFromId === id) setConnectFromId(null);
   };
 
-  const onNodePointerDown = (
-    e: ReactPointerEvent,
-    node: GraphNode,
-  ) => {
+  const tidyTree = () => {
+    const nodes = autoLayoutGraph(graph);
+    onChange({ ...graph, nodes });
+    // Refit so the tidied tree is fully visible, nothing clipped.
+    if (canvasSize.width > 0) setView(fitGraphView(nodes, canvasSize));
+  };
+
+  const fitView = () => {
+    if (canvasSize.width > 0) setView(fitGraphView(graph.nodes, canvasSize));
+  };
+
+  const resetZoom = () => {
+    if (canvasSize.width > 0) {
+      setView(centeredGraphView(graph.nodes, canvasSize, 1));
+    } else {
+      setView({ x: 0, y: 0, k: 1 });
+    }
+  };
+
+  const zoomBy = (factor: number) =>
+    setView((v) =>
+      zoomGraphViewAt(
+        v,
+        { x: canvasSize.width / 2, y: canvasSize.height / 2 },
+        factor,
+      ),
+    );
+
+  const startPinchIfTwoPointers = (): boolean => {
+    if (pointersRef.current.size !== 2) return false;
+    const [a, b] = [...pointersRef.current.values()];
+    dragRef.current = {
+      kind: "pinch",
+      dist: Math.hypot(a.x - b.x, a.y - b.y),
+      view,
+    };
+    return true;
+  };
+
+  const onNodePointerDown = (e: ReactPointerEvent, node: GraphNode) => {
     e.stopPropagation();
     (e.target as Element).setPointerCapture?.(e.pointerId);
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (startPinchIfTwoPointers()) return;
     if (connectFromId && connectFromId !== node.id) {
       const exists = graph.edges.some(
         (edge) => edge.from === connectFromId && edge.to === node.id,
@@ -197,15 +329,7 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
   const onBackgroundPointerDown = (e: ReactPointerEvent) => {
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pointersRef.current.size === 2) {
-      const [a, b] = [...pointersRef.current.values()];
-      dragRef.current = {
-        kind: "pinch",
-        dist: Math.hypot(a.x - b.x, a.y - b.y),
-        k: view.k,
-      };
-      return;
-    }
+    if (startPinchIfTwoPointers()) return;
     dragRef.current = {
       kind: "pan",
       startX: e.clientX,
@@ -227,10 +351,10 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
       const [a, b] = [...pointersRef.current.values()];
       const dist = Math.hypot(a.x - b.x, a.y - b.y);
       if (drag.dist > 0) {
-        setView((v) => ({
-          ...v,
-          k: Math.min(2.5, Math.max(0.25, (drag.k * dist) / drag.dist)),
-        }));
+        // Zoom around the moving pinch midpoint, from the view the
+        // pinch started with — the graph tracks the fingers.
+        const mid = canvasPoint((a.x + b.x) / 2, (a.y + b.y) / 2);
+        setView(zoomGraphViewAt(drag.view, mid, dist / drag.dist));
       }
       return;
     }
@@ -257,55 +381,87 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
     if (pointersRef.current.size === 0) dragRef.current = null;
   };
 
-  const zoomBy = (factor: number) =>
-    setView((v) => ({ ...v, k: Math.min(2.5, Math.max(0.25, v.k * factor)) }));
-
   const nodeById = new Map(graph.nodes.map((n) => [n.id, n]));
 
   return (
-    <div>
-      <div className="flex flex-wrap items-center gap-2">
-        <button type="button" onClick={addNode} className={`${toolbarButton} !bg-ice-calm !text-white hover:!bg-ice-deep`}>
-          {t.wrGraphAddNode}
-        </button>
-        <button
-          type="button"
-          onClick={() =>
-            onChange({ ...graph, nodes: autoLayoutGraph(graph) })
-          }
-          className={toolbarButton}
+    <div className="flex h-full min-h-0 w-full">
+      {/* Side tool rail, like the chapter editor rail */}
+      <nav
+        aria-label={t.wrGraphToolsLabel}
+        className="z-30 flex w-[72px] shrink-0 flex-col items-stretch gap-1 overflow-y-auto overflow-x-hidden overscroll-contain border-r border-ice-deep/10 bg-white px-1.5 py-2 [scrollbar-width:none] dark:border-white/10 dark:bg-graphite max-sm:w-16 [&::-webkit-scrollbar]:hidden"
+      >
+        <RailTool label={t.wrGraphAddNode} primary onClick={addNode}>
+          <RailIcon path={<path d="M12 5v14M5 12h14" />} />
+        </RailTool>
+        <RailTool
+          label={t.wrGraphTidyShort}
+          title={t.wrGraphAutoLayout}
+          onClick={tidyTree}
         >
-          {t.wrGraphAutoLayout}
-        </button>
-        <span className="flex-1" />
-        <button type="button" aria-label={t.wrGraphZoomOut} title={t.wrGraphZoomOut} onClick={() => zoomBy(0.8)} className={`${toolbarButton} !px-3`}>
-          −
-        </button>
-        <button type="button" aria-label={t.wrGraphResetView} title={t.wrGraphResetView} onClick={() => setView({ x: 0, y: 0, k: 1 })} className={`${toolbarButton} !px-3`}>
-          {Math.round(view.k * 100)}%
-        </button>
-        <button type="button" aria-label={t.wrGraphZoomIn} title={t.wrGraphZoomIn} onClick={() => zoomBy(1.25)} className={`${toolbarButton} !px-3`}>
-          +
-        </button>
-      </div>
-      {connectFromId && (
-        <p role="status" className="mt-2 rounded-xl bg-ice-soft px-3 py-2 text-sm font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
-          {t.wrGraphConnectHint}
-        </p>
-      )}
+          <RailIcon
+            path={
+              <>
+                <rect x="3" y="4" width="7" height="6" rx="1.5" />
+                <rect x="14" y="14" width="7" height="6" rx="1.5" />
+                <path d="M6.5 10v4a3 3 0 0 0 3 3H14" />
+              </>
+            }
+          />
+        </RailTool>
+        <RailTool label={t.wrGraphFit} onClick={fitView}>
+          <RailIcon
+            path={
+              <path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4" />
+            }
+          />
+        </RailTool>
+        <span
+          aria-hidden="true"
+          className="mx-2 my-1 border-t border-ice-deep/15 dark:border-white/10"
+        />
+        <RailTool
+          label={t.wrGraphZoomOut}
+          onClick={() => zoomBy(0.8)}
+        >
+          <span aria-hidden="true" className="text-xl font-extrabold leading-none">
+            −
+          </span>
+        </RailTool>
+        <RailTool
+          label={`${Math.round(view.k * 100)}%`}
+          title={t.wrGraphResetView}
+          onClick={resetZoom}
+        >
+          <span aria-hidden="true" className="text-[13px] font-extrabold leading-none">
+            1:1
+          </span>
+        </RailTool>
+        <RailTool label={t.wrGraphZoomIn} onClick={() => zoomBy(1.25)}>
+          <span aria-hidden="true" className="text-xl font-extrabold leading-none">
+            +
+          </span>
+        </RailTool>
+      </nav>
 
-      <div className="relative mt-3 overflow-hidden rounded-3xl border border-ice-deep/20 bg-ice-soft/30 dark:border-white/15 dark:bg-white/5">
+      {/* Full-viewport canvas */}
+      <div
+        ref={canvasRef}
+        className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-ice-soft/30 dark:bg-white/5"
+      >
         <svg
           ref={svgRef}
           role="application"
           aria-label={t.wrDocStructure}
-          className="block h-[62dvh] min-h-[420px] w-full touch-none select-none"
+          className="absolute inset-0 block h-full w-full touch-none select-none"
           onPointerDown={onBackgroundPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={endPointer}
           onPointerCancel={endPointer}
           onWheel={(e) => {
-            zoomBy(e.deltaY < 0 ? 1.1 : 0.9);
+            const point = canvasPoint(e.clientX, e.clientY);
+            setView((v) =>
+              zoomGraphViewAt(v, point, e.deltaY < 0 ? 1.1 : 0.9),
+            );
           }}
         >
           <defs>
@@ -320,12 +476,24 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
             >
               <path d="M 0 0 L 10 5 L 0 10 z" fill="#0369A1" />
             </marker>
-            <pattern id="nv-graph-dots" width="28" height="28" patternUnits="userSpaceOnUse">
+            <pattern
+              id="nv-graph-dots"
+              width="28"
+              height="28"
+              patternUnits="userSpaceOnUse"
+            >
               <circle cx="2" cy="2" r="1.6" fill="#38BDF8" opacity="0.35" />
             </pattern>
           </defs>
-          <rect x="-4000" y="-4000" width="12000" height="12000" fill="url(#nv-graph-dots)" />
           <g transform={`translate(${view.x} ${view.y}) scale(${view.k})`}>
+            {/* Dot grid pans/zooms with the graph */}
+            <rect
+              x="-20000"
+              y="-20000"
+              width="40000"
+              height="40000"
+              fill="url(#nv-graph-dots)"
+            />
             {graph.edges.map((edge) => {
               const from = nodeById.get(edge.from);
               const to = nodeById.get(edge.to);
@@ -377,8 +545,7 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
             {graph.nodes.map((node) => {
               const selected = node.id === selectedNodeId;
               const connectSource = node.id === connectFromId;
-              const title =
-                node.title.trim() || nodeTypeLabel(t, node.type);
+              const title = node.title.trim() || nodeTypeLabel(t, node.type);
               const shown =
                 title.length > 26 ? `${title.slice(0, 25)}…` : title;
               return (
@@ -434,116 +601,128 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
             })}
           </g>
         </svg>
+
         {graph.nodes.length === 0 && (
           <p className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center text-sm font-semibold text-ink/60 dark:text-white/60">
             {t.wrGraphEmpty}
           </p>
         )}
-      </div>
+        {connectFromId && (
+          <p
+            role="status"
+            className="absolute left-1/2 top-3 z-20 max-w-[calc(100%-24px)] -translate-x-1/2 rounded-xl bg-ice-soft px-3 py-2 text-center text-sm font-bold text-ice-deep shadow-card dark:bg-ice/15 dark:text-ice-bright"
+          >
+            {t.wrGraphConnectHint}
+          </p>
+        )}
 
-      {selectedNode && (
-        <div className="aks-fade-in mt-3 space-y-3 rounded-3xl border border-ice-deep/15 p-4 dark:border-white/10">
-          <div className="grid gap-3 sm:grid-cols-[180px_1fr]">
+        {selectedNode && (
+          <div className={`${panelClass} space-y-3`}>
+            <div className="grid gap-3">
+              <label className={labelClass}>
+                {t.wrGraphNodeType}
+                <select
+                  value={selectedNode.type}
+                  onChange={(e) =>
+                    updateNode(selectedNode.id, {
+                      type: e.target.value as GraphNodeType,
+                    })
+                  }
+                  className={fieldClass}
+                >
+                  {GRAPH_NODE_TYPES.map((type) => (
+                    <option key={type} value={type}>
+                      {nodeTypeLabel(t, type)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className={labelClass}>
+                {t.wrGraphNodeTitle}
+                <input
+                  value={selectedNode.title}
+                  maxLength={120}
+                  onChange={(e) =>
+                    updateNode(selectedNode.id, { title: e.target.value })
+                  }
+                  className={fieldClass}
+                />
+              </label>
+            </div>
             <label className={labelClass}>
-              {t.wrGraphNodeType}
-              <select
-                value={selectedNode.type}
+              {t.wrGraphNodeNote}
+              <textarea
+                value={selectedNode.note}
+                rows={3}
                 onChange={(e) =>
-                  updateNode(selectedNode.id, {
-                    type: e.target.value as GraphNodeType,
+                  updateNode(selectedNode.id, { note: e.target.value })
+                }
+                className={`${fieldClass} leading-relaxed`}
+              />
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setConnectFromId(selectedNode.id)}
+                className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-full bg-ice px-3.5 text-sm font-extrabold text-navy-deeper transition hover:bg-ice-bright active:scale-[0.97]"
+              >
+                {`${t.wrGraphConnect} →`}
+              </button>
+              <button
+                type="button"
+                onClick={() => deleteNode(selectedNode.id)}
+                className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-full border border-red-300 px-3.5 text-sm font-extrabold text-red-600 transition hover:bg-red-50 active:scale-[0.97] dark:border-red-400/40 dark:text-red-300 dark:hover:bg-red-500/10"
+              >
+                {t.wrGraphDeleteNode}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {selectedEdge && (
+          <div className={panelClass}>
+            <label className={labelClass}>
+              {t.wrGraphEdgeLabel}
+              <select
+                value={selectedEdge.label}
+                onChange={(e) =>
+                  onChange({
+                    ...graph,
+                    edges: graph.edges.map((edge) =>
+                      edge.id === selectedEdge.id
+                        ? {
+                            ...edge,
+                            label: e.target.value as GraphEdgeLabel,
+                          }
+                        : edge,
+                    ),
                   })
                 }
                 className={fieldClass}
               >
-                {GRAPH_NODE_TYPES.map((type) => (
-                  <option key={type} value={type}>
-                    {nodeTypeLabel(t, type)}
+                {GRAPH_EDGE_LABELS.map((label) => (
+                  <option key={label} value={label}>
+                    {edgeLabelText(t, label)}
                   </option>
                 ))}
               </select>
             </label>
-            <label className={labelClass}>
-              {t.wrGraphNodeTitle}
-              <input
-                value={selectedNode.title}
-                maxLength={120}
-                onChange={(e) =>
-                  updateNode(selectedNode.id, { title: e.target.value })
-                }
-                className={fieldClass}
-              />
-            </label>
-          </div>
-          <label className={labelClass}>
-            {t.wrGraphNodeNote}
-            <textarea
-              value={selectedNode.note}
-              rows={3}
-              onChange={(e) =>
-                updateNode(selectedNode.id, { note: e.target.value })
-              }
-              className={`${fieldClass} leading-relaxed`}
-            />
-          </label>
-          <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => setConnectFromId(selectedNode.id)}
-              className={`${toolbarButton} !bg-ice !text-navy-deeper hover:!bg-ice-bright`}
-            >
-              {`${t.wrGraphConnect} →`}
-            </button>
-            <button
-              type="button"
-              onClick={() => deleteNode(selectedNode.id)}
-              className="inline-flex min-h-[44px] items-center justify-center rounded-full border border-red-300 px-3.5 text-sm font-extrabold text-red-600 transition hover:bg-red-50 active:scale-[0.97] dark:border-red-400/40 dark:text-red-300 dark:hover:bg-red-500/10"
-            >
-              {t.wrGraphDeleteNode}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {selectedEdge && (
-        <div className="aks-fade-in mt-3 flex flex-wrap items-end gap-3 rounded-3xl border border-ice-deep/15 p-4 dark:border-white/10">
-          <label className={`${labelClass} min-w-[200px] flex-1`}>
-            {t.wrGraphEdgeLabel}
-            <select
-              value={selectedEdge.label}
-              onChange={(e) =>
+              onClick={() => {
                 onChange({
                   ...graph,
-                  edges: graph.edges.map((edge) =>
-                    edge.id === selectedEdge.id
-                      ? { ...edge, label: e.target.value as GraphEdgeLabel }
-                      : edge,
-                  ),
-                })
-              }
-              className={fieldClass}
+                  edges: graph.edges.filter((e) => e.id !== selectedEdge.id),
+                });
+                setSelectedEdgeId(null);
+              }}
+              className="mt-3 inline-flex min-h-[44px] w-full items-center justify-center rounded-full border border-red-300 px-4 text-sm font-extrabold text-red-600 transition hover:bg-red-50 active:scale-[0.97] dark:border-red-400/40 dark:text-red-300 dark:hover:bg-red-500/10"
             >
-              {GRAPH_EDGE_LABELS.map((label) => (
-                <option key={label} value={label}>
-                  {edgeLabelText(t, label)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button
-            type="button"
-            onClick={() => {
-              onChange({
-                ...graph,
-                edges: graph.edges.filter((e) => e.id !== selectedEdge.id),
-              });
-              setSelectedEdgeId(null);
-            }}
-            className="inline-flex min-h-[44px] items-center justify-center rounded-full border border-red-300 px-4 text-sm font-extrabold text-red-600 transition hover:bg-red-50 active:scale-[0.97] dark:border-red-400/40 dark:text-red-300 dark:hover:bg-red-500/10"
-          >
-            {t.wrGraphDeleteEdge}
-          </button>
-        </div>
-      )}
+              {t.wrGraphDeleteEdge}
+            </button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

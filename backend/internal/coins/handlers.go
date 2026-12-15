@@ -63,6 +63,11 @@ type Handler struct {
 	// UnlockCost is kept for compatibility; the actual price charged is
 	// the chapter's own unlock_cost_coins (server-side, default 10).
 	UnlockCost int64
+	// Rates, when set, supplies live console-managed amounts
+	// (checkin, read reward, daily read cap) per request; zero
+	// values fall back to the fields/defaults above. Wired by the
+	// app server from platform_settings (000047).
+	Rates func(ctx context.Context) (checkin, readReward, dailyReadCap int64)
 }
 
 func (h Handler) now() time.Time {
@@ -72,23 +77,34 @@ func (h Handler) now() time.Time {
 	return time.Now()
 }
 
-func (h Handler) checkinAmount() int64 {
-	if h.CheckinAmount != 0 {
-		return h.CheckinAmount
+func (h Handler) amounts(ctx context.Context) (checkin, readReward, dailyCap int64) {
+	checkin, readReward, dailyCap = h.CheckinAmount, h.ReadReward, h.DailyReadCap
+	if h.Rates != nil {
+		// Console rates are exact: 0 disables that reward.
+		return h.Rates(ctx)
 	}
-	return DefaultCheckinAmount
+	if checkin == 0 {
+		checkin = DefaultCheckinAmount
+	}
+	if readReward == 0 {
+		readReward = DefaultReadReward
+	}
+	if dailyCap == 0 {
+		dailyCap = DefaultDailyReadCap
+	}
+	return checkin, readReward, dailyCap
 }
-func (h Handler) readReward() int64 {
-	if h.ReadReward != 0 {
-		return h.ReadReward
-	}
-	return DefaultReadReward
+func (h Handler) checkinAmount(ctx context.Context) int64 {
+	c, _, _ := h.amounts(ctx)
+	return c
 }
-func (h Handler) dailyReadCap() int64 {
-	if h.DailyReadCap != 0 {
-		return h.DailyReadCap
-	}
-	return DefaultDailyReadCap
+func (h Handler) readReward(ctx context.Context) int64 {
+	_, r, _ := h.amounts(ctx)
+	return r
+}
+func (h Handler) dailyReadCap(ctx context.Context) int64 {
+	_, _, d := h.amounts(ctx)
+	return d
 }
 func (h Handler) unlockCost() int64 {
 	if h.UnlockCost != 0 {
@@ -203,14 +219,14 @@ func (h Handler) checkIn(w http.ResponseWriter, r *http.Request, userID string) 
 		})
 		return
 	}
-	balance, granted, err := CheckIn(r.Context(), h.DB, userID, h.checkinAmount())
+	balance, granted, err := CheckIn(r.Context(), h.DB, userID, h.checkinAmount(r.Context()))
 	if err != nil {
 		h.serverError(w, err)
 		return
 	}
 	amount := int64(0)
 	if granted {
-		amount = h.checkinAmount()
+		amount = h.checkinAmount(r.Context())
 	}
 	resp := map[string]any{"balance": balance, "granted": granted, "amount": amount}
 	if !granted {
@@ -293,10 +309,10 @@ func (h Handler) meCoins(w http.ResponseWriter, r *http.Request, userID string) 
 		"balance": balance, "paid_balance": paidBalance,
 		"free_balance": freeBalance, "ledger": ledger,
 		"checked_in_today":   checkedInToday,
-		"checkin_amount":     h.checkinAmount(),
-		"read_reward_amount": h.readReward(),
+		"checkin_amount":     h.checkinAmount(r.Context()),
+		"read_reward_amount": h.readReward(r.Context()),
 		"read_earned_today":  readEarnedToday,
-		"daily_read_cap":     h.dailyReadCap(),
+		"daily_read_cap":     h.dailyReadCap(r.Context()),
 	})
 }
 
@@ -665,12 +681,16 @@ func (h Handler) complete(w http.ResponseWriter, r *http.Request, userID string)
 		return
 	}
 
+	if h.readReward(r.Context()) <= 0 {
+		reject("reward_disabled")
+		return
+	}
 	// Proof holds. Grant through the ledger (its own transaction);
 	// the session row stays locked here, so a concurrent complete of
 	// the same session waits and then sees rewarded_at. A concurrent
 	// session for the same chapter is stopped by the ledger key.
 	balance, granted, err := GrantReadReward(ctx, h.DB, userID, chapterID,
-		h.readReward(), h.dailyReadCap())
+		h.readReward(r.Context()), h.dailyReadCap(r.Context()))
 	if err != nil {
 		h.serverError(w, err)
 		return
@@ -708,6 +728,6 @@ func (h Handler) complete(w http.ResponseWriter, r *http.Request, userID string)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"rewarded": true, "amount": h.readReward(), "balance": balance,
+		"rewarded": true, "amount": h.readReward(r.Context()), "balance": balance,
 	})
 }

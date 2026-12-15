@@ -20,21 +20,16 @@ import { tagsOf, type NovelTag } from "./tags";
 
 export type { NovelTag };
 
-export type Genre =
-  | "romance"
-  | "mystery"
-  | "historical"
-  | "contemporary"
-  | "fantasy"
-  | "science-fiction"
-  | "thriller"
-  | "horror"
-  | "comedy"
-  | "drama";
+/**
+ * Genre slug. Admin-managed via the dashboard taxonomy (GET /tags
+ * facet "genre"), so this is a loose string; GENRES below is only
+ * the offline fallback list.
+ */
+export type Genre = string;
 export type Language = "id" | "en";
 
-// Same canonical list the backend/studio accept (STUDIO_GENRES) — the
-// public catalogue must not relabel fantasy/thriller/etc. as contemporary.
+// Offline fallback list (mirrors FALLBACK_GENRE_TAGS in lib/tags.ts);
+// the live genre list comes from GET /tags.
 export const GENRES: Genre[] = [
   "romance",
   "mystery",

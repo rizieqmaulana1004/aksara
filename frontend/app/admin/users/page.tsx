@@ -2,12 +2,12 @@
 
 import { useConfirm } from "@/components/ConfirmDialog";
 
-// Admin: users & roles + owner-only dangerous actions (partner,
-// coin adjustment, suspension). Owner (super_admin) only — an
-// employee opening this route directly gets a clear access-denied
-// message, and the API returns 403 for them regardless. Every
-// dangerous action is confirmed first; the owner's own row offers
-// no partner/suspend/adjust controls.
+// Admin: users & roles + dangerous actions (add/delete user,
+// partner, coin adjustment, suspension). Open to admin + super_admin
+// (dynamic dashboard); changing roles stays super-admin only in the
+// UI and the API enforces the matrix regardless. Every dangerous
+// action is confirmed first; your own row and super-admin rows offer
+// no delete/suspend/adjust controls.
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
@@ -17,7 +17,7 @@ import {
   adminErrorMessage,
   roleLabel,
 } from "@/components/AdminUi";
-import { ErrorBox, SuccessBox, inputClass, primaryButtonClass } from "@/components/MarketplaceUi";
+import { ErrorBox, StatusBadge, SuccessBox, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from "@/components/MarketplaceUi";
 import {
   adminListUsers,
   adminSetUserPartner,
@@ -30,6 +30,7 @@ import {
   adminSuspendUser,
   adminUnsuspendUser,
 } from "@/lib/platformApi";
+import { adminCreateUser, adminDeleteUser } from "@/lib/adminConsoleApi";
 import { useAuth } from "@/lib/auth";
 import { useI18n, type UiLanguage } from "@/lib/i18n";
 
@@ -48,6 +49,7 @@ function UsersAdmin() {
   const { t, lang } = useI18n();
   const confirm = useConfirm();
   const { user: me } = useAuth();
+  const isOwner = me?.role === "super_admin";
   const [query, setQuery] = useState("");
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [loading, setLoading] = useState(true);
@@ -64,6 +66,14 @@ function UsersAdmin() {
   const [suspendUserId, setSuspendUserId] = useState("");
   const [suspendReason, setSuspendReason] = useState("");
   const [dangerBusy, setDangerBusy] = useState<string | null>(null);
+  // Add-user form (admin + super_admin).
+  const [newUser, setNewUser] = useState({
+    displayName: "",
+    email: "",
+    password: "",
+    role: "reader" as "reader" | "author",
+  });
+  const [creating, setCreating] = useState(false);
 
   const load = useCallback(
     async (q: string) => {
@@ -144,6 +154,61 @@ function UsersAdmin() {
     }
   }
 
+  async function onCreateUser(e: FormEvent) {
+    e.preventDefault();
+    setCreating(true);
+    setActionError(null);
+    setNotice(null);
+    try {
+      await adminCreateUser({
+        email: newUser.email.trim(),
+        password: newUser.password,
+        display_name: newUser.displayName.trim(),
+        role: newUser.role,
+      });
+      setNewUser({ displayName: "", email: "", password: "", role: "reader" });
+      setNotice(t["admx.userAdded"]);
+      await load(query);
+    } catch (err) {
+      setActionError(adminErrorMessage(t, err));
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  async function onDeleteUser(target: AdminUser) {
+    const confirmed = await confirm(
+      t["admx.userConfirmDelete"]
+        .replace("{name}", target.displayName)
+        .replace("{email}", target.email),
+      { destructive: true },
+    );
+    if (!confirmed) return;
+    setBusyId(target.id);
+    setActionError(null);
+    setNotice(null);
+    try {
+      await adminDeleteUser(target.id);
+      setUsers((prev) => prev.filter((u) => u.id !== target.id));
+      setNotice(t["admx.userDeleted"]);
+    } catch (err) {
+      setActionError(adminErrorMessage(t, err));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  /** Prefill a danger-zone form from a table row and focus it. */
+  function prefillDanger(kind: "adjust" | "suspend", target: AdminUser) {
+    if (kind === "adjust") setAdjustUserId(target.id);
+    else setSuspendUserId(target.id);
+    const field = document.getElementById(
+      kind === "adjust" ? "adjust-amount" : "suspend-reason",
+    );
+    field?.scrollIntoView({ behavior: "smooth", block: "center" });
+    field?.focus({ preventScroll: true });
+  }
+
   const adjustAmountValue = Number(adjustAmount);
   const adjustValid =
     adjustUserId.trim() !== "" &&
@@ -218,6 +283,7 @@ function UsersAdmin() {
         await adminUnsuspendUser(userId);
       }
       setNotice(t.admActionDone);
+      await load(query);
     } catch (err) {
       setActionError(adminErrorMessage(t, err));
     } finally {
@@ -231,6 +297,91 @@ function UsersAdmin() {
       title={t.adminUsersTitle}
       subtitle={t.adminUsersSubtitle}
     >
+
+      <form
+        onSubmit={onCreateUser}
+        className="aks-card aks-card-pad mb-6 grid gap-4"
+      >
+        <h2 className="font-display text-lg font-bold text-navy dark:text-white">
+          {t["admx.userNew"]}
+        </h2>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div>
+            <label className={labelClass} htmlFor="user-new-name">
+              {t.displayName}
+            </label>
+            <input
+              id="user-new-name"
+              className={inputClass}
+              value={newUser.displayName}
+              required
+              autoComplete="off"
+              onChange={(e) =>
+                setNewUser((prev) => ({ ...prev, displayName: e.target.value }))
+              }
+            />
+          </div>
+          <div>
+            <label className={labelClass} htmlFor="user-new-email">
+              {t.email}
+            </label>
+            <input
+              id="user-new-email"
+              type="email"
+              className={inputClass}
+              value={newUser.email}
+              required
+              autoComplete="off"
+              onChange={(e) =>
+                setNewUser((prev) => ({ ...prev, email: e.target.value }))
+              }
+            />
+          </div>
+          <div>
+            <label className={labelClass} htmlFor="user-new-password">
+              {t.password}
+            </label>
+            <input
+              id="user-new-password"
+              type="password"
+              className={inputClass}
+              value={newUser.password}
+              required
+              autoComplete="new-password"
+              onChange={(e) =>
+                setNewUser((prev) => ({ ...prev, password: e.target.value }))
+              }
+            />
+            <p className="mt-1 text-[13px] font-medium text-ink/55 dark:text-white/55">
+              {t["admx.userPasswordHint"]}
+            </p>
+          </div>
+          <div>
+            <label className={labelClass} htmlFor="user-new-role">
+              {t["admx.userRole"]}
+            </label>
+            <select
+              id="user-new-role"
+              className={inputClass}
+              value={newUser.role}
+              onChange={(e) =>
+                setNewUser((prev) => ({
+                  ...prev,
+                  role: e.target.value as "reader" | "author",
+                }))
+              }
+            >
+              <option value="reader">{t.roleReader}</option>
+              <option value="author">{t.roleAuthor}</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <button type="submit" disabled={creating} className={primaryButtonClass}>
+            {creating ? t.submitting : t["admx.userAdd"]}
+          </button>
+        </div>
+      </form>
 
       <form onSubmit={onSearchSubmit} className="flex flex-wrap items-end gap-3" role="search">
         <label className="min-w-[220px] flex-1">
@@ -281,7 +432,7 @@ function UsersAdmin() {
                 <th scope="col" className="px-5 py-3.5">{t.admRoleColumn}</th>
                 <th scope="col" className="px-5 py-3.5">{t.adminCapabilities}</th>
                 <th scope="col" className="px-5 py-3.5">{t.adminJoined}</th>
-                <th scope="col" className="px-5 py-3.5">{t.adminChangeRole}</th>
+                <th scope="col" className="px-5 py-3.5">{isOwner ? t.adminChangeRole : t["admx.userActions"]}</th>
               </tr>
             </thead>
             <tbody>
@@ -306,7 +457,12 @@ function UsersAdmin() {
                       </p>
                     </td>
                     <td className="px-5 py-4">
-                      <RoleBadge role={target.role} />
+                      <span className="flex flex-wrap gap-1.5">
+                        <RoleBadge role={target.role} />
+                        {target.suspended && (
+                          <StatusBadge label={t["admx.userSuspended"]} tone="muted" />
+                        )}
+                      </span>
                     </td>
                     <td className="px-5 py-4">
                       {target.capabilities.length > 0 ? (
@@ -350,26 +506,53 @@ function UsersAdmin() {
                       {formatDate(target.createdAt, lang)}
                     </td>
                     <td className="px-5 py-4">
-                      {locked ? (
-                        <p className="text-xs font-bold text-ink/55 dark:text-white/55">
-                          {isSelf ? t.adminSelfNote : t.adminSuperAdminNote}
-                        </p>
-                      ) : (
-                        <select
-                          aria-label={`${t.adminChangeRole}: ${target.displayName}`}
-                          className="min-h-[44px] rounded-lg border border-ice-deep/25 bg-white px-3.5 font-bold text-navy transition hover:border-ice focus:border-ice focus:outline-none focus:ring-4 focus:ring-ice/20 disabled:opacity-60 dark:border-white/20 dark:bg-graphite dark:text-white"
-                          value={target.role}
-                          disabled={busyId === target.id}
-                          onChange={(e) =>
-                            void changeRole(target, e.target.value as AssignableRole)
-                          }
-                        >
-                          {ASSIGNABLE_ROLES.map((role) => (
-                            <option key={role} value={role}>
-                              {roleLabel(t, role)}
-                            </option>
-                          ))}
-                        </select>
+                      {isOwner &&
+                        (locked ? (
+                          <p className="text-xs font-bold text-ink/55 dark:text-white/55">
+                            {isSelf ? t.adminSelfNote : t.adminSuperAdminNote}
+                          </p>
+                        ) : (
+                          <select
+                            aria-label={`${t.adminChangeRole}: ${target.displayName}`}
+                            className="min-h-[44px] rounded-lg border border-ice-deep/25 bg-white px-3.5 font-bold text-navy transition hover:border-ice focus:border-ice focus:outline-none focus:ring-4 focus:ring-ice/20 disabled:opacity-60 dark:border-white/20 dark:bg-graphite dark:text-white"
+                            value={target.role}
+                            disabled={busyId === target.id}
+                            onChange={(e) =>
+                              void changeRole(target, e.target.value as AssignableRole)
+                            }
+                          >
+                            {ASSIGNABLE_ROLES.map((role) => (
+                              <option key={role} value={role}>
+                                {roleLabel(t, role)}
+                              </option>
+                            ))}
+                          </select>
+                        ))}
+                      {!locked && (
+                        <span className="mt-2 flex flex-wrap gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => prefillDanger("adjust", target)}
+                            className={`${secondaryButtonClass} aks-btn-sm`}
+                          >
+                            {t.admAdjustCoins}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => prefillDanger("suspend", target)}
+                            className={`${secondaryButtonClass} aks-btn-sm`}
+                          >
+                            {target.suspended ? t.admUnsuspendSubmit : t.admSuspendSubmit}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busyId === target.id}
+                            onClick={() => void onDeleteUser(target)}
+                            className="aks-btn-danger aks-btn-sm"
+                          >
+                            {busyId === target.id ? t.submitting : t["admx.userDelete"]}
+                          </button>
+                        </span>
                       )}
                     </td>
                   </tr>
@@ -506,7 +689,7 @@ function UsersAdmin() {
 
 export default function AdminUsersPage() {
   return (
-    <AdminGuard requireSuperAdmin>
+    <AdminGuard>
       <UsersAdmin />
     </AdminGuard>
   );

@@ -10,6 +10,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
+import { tagLabel, withCurrentGenre } from "@/lib/tags";
+import { useGenreOptions } from "@/lib/useGenreOptions";
 import type { Novel } from "@/lib/mock";
 import {
   createFanfic,
@@ -17,7 +19,6 @@ import {
   fetchMyFanficOffers,
   respondFanficOffer,
   saveFanficLicense,
-  STUDIO_GENRES,
   type FanficLicense,
   type FanficOffer,
 } from "@/lib/studio";
@@ -218,7 +219,7 @@ export function FanficLicenseSection({ slug }: { slug: string }) {
 // --- Create fanfic dialog (novel detail) -------------------------------------
 
 export function CreateFanficButton({ novel }: { novel: Novel }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"accept" | "counter">("accept");
@@ -230,6 +231,9 @@ export function CreateFanficButton({ novel }: { novel: Novel }) {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  // Admin-managed genres (GET /tags facet "genre"); fetched lazily
+  // when the dialog opens, canonical list as fallback.
+  const genreOptions = withCurrentGenre(useGenreOptions(open), genre);
 
   const listed = novel.fanficAuthorSharePercent ?? 20;
 
@@ -340,9 +344,9 @@ export function CreateFanficButton({ novel }: { novel: Novel }) {
                     onChange={(e) => setGenre(e.target.value)}
                     className="aks-input mt-1.5 w-full"
                   >
-                    {STUDIO_GENRES.map((g) => (
-                      <option key={g} value={g}>
-                        {g}
+                    {genreOptions.map((option) => (
+                      <option key={option.slug} value={option.slug}>
+                        {tagLabel(option, lang)}
                       </option>
                     ))}
                   </select>

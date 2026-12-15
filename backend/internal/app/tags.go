@@ -26,41 +26,74 @@ type novelTag struct {
 	LabelEN string `json:"label_en"`
 }
 
-// listTags returns the full taxonomy grouped by facet, in facetOrder,
-// tags ordered by sort_order. Public: the filter UI needs it pre-login.
+// listTags returns the active taxonomy grouped by facet, in facet
+// sort order (genre first), tags ordered by sort_order. Public: the
+// filter/publish UI needs it pre-login. Facets/tags are DB rows
+// managed from the dashboard (000047); deactivated ones are hidden.
 func (s *server) listTags(w http.ResponseWriter, r *http.Request) {
-	rows, err := s.pool.Query(r.Context(),
-		`SELECT slug, facet, label_id, label_en FROM tags
-		  ORDER BY sort_order ASC, slug ASC`)
-	if err != nil {
-		s.serverError(w, err)
-		return
+	type facetGroup struct {
+		Facet   string     `json:"facet"`
+		LabelID string     `json:"label_id"`
+		LabelEN string     `json:"label_en"`
+		Tags    []novelTag `json:"tags"`
 	}
-	defer rows.Close()
-	byFacet := map[string][]novelTag{}
-	for rows.Next() {
-		var t novelTag
-		if err := rows.Scan(&t.Slug, &t.Facet, &t.LabelID, &t.LabelEN); err != nil {
+	facets := []facetGroup{}
+	byFacet := map[string]*facetGroup{}
+	rows, err := s.pool.Query(r.Context(),
+		`SELECT slug, label_id, label_en FROM taxonomy_facets
+		  WHERE is_active ORDER BY sort_order, slug`)
+	if err != nil {
+		// Pre-000047 database: fall back to the legacy facet list.
+		for _, facet := range facetOrder {
+			facets = append(facets, facetGroup{Facet: facet, Tags: []novelTag{}})
+		}
+	} else {
+		for rows.Next() {
+			var g facetGroup
+			if err := rows.Scan(&g.Facet, &g.LabelID, &g.LabelEN); err != nil {
+				rows.Close()
+				s.serverError(w, err)
+				return
+			}
+			g.Tags = []novelTag{}
+			facets = append(facets, g)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
 			s.serverError(w, err)
 			return
 		}
-		byFacet[t.Facet] = append(byFacet[t.Facet], t)
 	}
-	if err := rows.Err(); err != nil {
+	for i := range facets {
+		byFacet[facets[i].Facet] = &facets[i]
+	}
+	tagRows, err := s.pool.Query(r.Context(),
+		`SELECT slug, facet, label_id, label_en FROM tags
+		  WHERE is_active ORDER BY sort_order ASC, slug ASC`)
+	if err != nil {
+		// is_active missing pre-000047: retry without it.
+		tagRows, err = s.pool.Query(r.Context(),
+			`SELECT slug, facet, label_id, label_en FROM tags
+			  ORDER BY sort_order ASC, slug ASC`)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+	}
+	defer tagRows.Close()
+	for tagRows.Next() {
+		var t novelTag
+		if err := tagRows.Scan(&t.Slug, &t.Facet, &t.LabelID, &t.LabelEN); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if g := byFacet[t.Facet]; g != nil {
+			g.Tags = append(g.Tags, t)
+		}
+	}
+	if err := tagRows.Err(); err != nil {
 		s.serverError(w, err)
 		return
-	}
-	type facetGroup struct {
-		Facet string     `json:"facet"`
-		Tags  []novelTag `json:"tags"`
-	}
-	facets := []facetGroup{}
-	for _, facet := range facetOrder {
-		tags := byFacet[facet]
-		if tags == nil {
-			tags = []novelTag{}
-		}
-		facets = append(facets, facetGroup{Facet: facet, Tags: tags})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"facets": facets})
 }

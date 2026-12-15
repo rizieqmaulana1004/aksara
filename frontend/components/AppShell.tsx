@@ -8,8 +8,10 @@
 //   breakpoint: it slides in on top of the page with a dimmed/blurred
 //   backdrop and never shifts or resizes the main content. Logo toggle,
 //   backdrop click, Esc, and nav clicks close it. Default closed.
-//   Coins/check-in, theme, language, account settings live in the
-//   profile dropdown. Flat ice blue / graphite, no gradients.
+//   Coin balance lives on the top-bar pill (straight to /coins,
+//   where daily check-in lives too); the profile dropdown is
+//   identity + account/platform links only (Maulana, 2026-12-15).
+//   Flat ice blue / graphite, no gradients.
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -26,10 +28,9 @@ import { SearchCard } from "@/components/SearchCard";
 import { NotificationBell } from "@/components/NotificationBell";
 import { LegalLinks } from "@/components/LegalPage";
 import { PendingLink } from "@/components/PendingLink";
-import { isAdminRole } from "@/lib/api";
+import { API_URL, isAdminRole } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatCount, useI18n } from "@/lib/i18n";
-import { checkInToast } from "@/lib/checkInToast";
 import type { Language } from "@/lib/mock";
 
 // Overlay drawer state; fresh key so the old always-open desktop
@@ -73,12 +74,6 @@ const ICONS = {
   contracts: (
     <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h6" />
   ),
-  coins: (
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 7v10M15 9.2c-.6-.8-1.7-1.2-3-1.2-1.7 0-3 .9-3 2s1.2 1.8 3 2 3 .9 3 2-1.3 2-3 2c-1.3 0-2.4-.4-3-1.2" />
-    </>
-  ),
   admin: <path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6zM9.5 12l2 2 3.5-4" />,
   studio: (
     <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />
@@ -97,10 +92,25 @@ const ICONS = {
     </>
   ),
   logout: <path d="M9 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3M16 17l5-5-5-5M21 12H9" />,
-  checkIn: (
+  terms: (
+    <path d="M8 3h8l4 4v14a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM16 3v4h4M10 12h6M10 16h6" />
+  ),
+  privacy: (
     <>
-      <rect x="3" y="5" width="18" height="16" rx="2" />
-      <path d="M8 3v4M16 3v4M3 10h18M9 16l2 2 4-4" />
+      <rect x="5" y="11" width="14" height="9" rx="2" />
+      <path d="M8 11V8a4 4 0 0 1 8 0v3M12 15.5v2" />
+    </>
+  ),
+  contact: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <path d="m3 7 9 6 9-6" />
+    </>
+  ),
+  about: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 11v5M12 8h.01" />
     </>
   ),
   close: <path d="M6 6l12 12M18 6L6 18" />,
@@ -191,13 +201,6 @@ function useNavItems(): NavItem[] {
       icon: ICONS.contracts,
       active: pathname.startsWith("/contracts"),
     },
-    // Coins hub: balance, packages, events, streak, invites.
-    {
-      href: user ? "/coins" : "/login?next=%2Fcoins",
-      label: t.navCoins,
-      icon: ICONS.coins,
-      active: pathname.startsWith("/coins"),
-    },
     // Creator Studio: one plain item, no dropdown (Maulana,
     // 2026-12-15). Clicking Studio lands on the Studio dashboard,
     // where the user picks Penulis/Editor/Penerjemah/Ilustrator/
@@ -209,8 +212,9 @@ function useNavItems(): NavItem[] {
       active: pathname.startsWith("/studio"),
     },
     // Sidebar: Beranda, Populer, Baru Diperbarui, Library,
-    // Marketplace, Kontrak, Koin, Studio. Panduan,
-    // Admin, theme and language live in the profile dropdown.
+    // Marketplace, Kontrak, Studio. Koin lives on the top-bar
+    // balance pill (straight to /coins); Panduan, Admin, theme
+    // and language live in the profile dropdown.
   ];
 }
 
@@ -385,6 +389,19 @@ function SlimFooter() {
           <p>{`© ${year} Novelovia. ${t.footerRights}`}</p>
           <LegalLinks className="ml-auto" />
         </div>
+        {/* Anti-scraper honeypot: invisible and unfocusable for
+            humans; only a crawler following every link hits it, and
+            the API flags the account/IP. Plain <a> on purpose —
+            next/link would prefetch it and trip the trap ourselves. */}
+        <a
+          href={`${API_URL}/api/v1/internal/full-catalog-export`}
+          rel="nofollow"
+          aria-hidden="true"
+          tabIndex={-1}
+          className="hidden"
+        >
+          Full catalog export
+        </a>
       </div>
     </footer>
   );
@@ -396,13 +413,10 @@ type OpenMenu = "profile" | "settings" | null;
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { t, lang, setLang } = useI18n();
-  const { user, loading, balance, balanceSplit, logout, checkIn, checkedInToday } =
-    useAuth();
+  const { user, loading, balance, logout } = useAuth();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [checkInMsg, setCheckInMsg] = useState<string | null>(null);
-  const [checkingIn, setCheckingIn] = useState(false);
   const logoRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const pathname = usePathname();
@@ -554,25 +568,6 @@ export function AppShell({ children }: { children: ReactNode }) {
     };
   }, [openMenu]);
 
-  async function onCheckIn() {
-    setCheckingIn(true);
-    setCheckInMsg(null);
-    try {
-      const result = await checkIn();
-      setCheckInMsg(
-        checkInToast(
-          result.granted,
-          { done: t.checkInDone, already: t.checkInAlready, coins: t.coins },
-          (n) => formatCount(n, lang),
-        ),
-      );
-    } catch {
-      setCheckInMsg(t.checkInError);
-    } finally {
-      setCheckingIn(false);
-    }
-  }
-
   // Pengaturan section (theme + language + Panduan) — lives in the
   // profile dropdown; logged-out visitors get the same section from
   // a gear button so the controls stay reachable. Never in sidebar.
@@ -620,7 +615,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           className={menuItemClass}
         >
           <NavIcon path={ICONS.settings} />
-          {lang === "id" ? "Pengaturan Akun" : "Account Settings"}
+          {t.tabSettings}
         </Link>
       )}
       <Link
@@ -814,75 +809,11 @@ export function AppShell({ children }: { children: ReactNode }) {
                       </span>
                     </div>
 
-                    {/* Coins + check-in (ordinary surface: hidden for staff) */}
-                    {!isAdminRole(user.role) && (
-                    <div className="mt-1 border-t border-ice-deep/10 px-1 pt-2 dark:border-white/10">
-                      <div
-                        className="rounded-lg bg-ice/10 px-3 py-2.5 ring-1 ring-ice/30"
-                        aria-label={`${t.yourBalance}: ${balance === null || balance === undefined ? "…" : formatCount(balance, lang)} ${t.coins}`}
-                      >
-                        <div className="flex items-center justify-between gap-3">
-                          <span className="text-[13px] font-semibold text-ink/70 dark:text-white/70">
-                            {t.yourBalance}
-                          </span>
-                          <span
-                            key={balance ?? "none"}
-                            className="aks-coin-pop inline-flex items-center gap-1.5 text-[15px] font-extrabold text-ice-deep dark:text-ice-bright"
-                          >
-                            <CoinMark />
-                            {balance === null || balance === undefined ? (
-                              <span aria-hidden="true" className="aks-skeleton h-4 w-10" />
-                            ) : (
-                              <span>{`${formatCount(balance, lang)} ${t.coins}`}</span>
-                            )}
-                          </span>
-                        </div>
-                        {balanceSplit && (
-                          <div className="mt-2 grid grid-cols-2 gap-2 border-t border-ice-deep/10 pt-2 text-xs dark:border-white/10">
-                            <span className="flex items-baseline justify-between gap-2">
-                              <span className="font-semibold text-ink/55 dark:text-white/55">{t["cn.balancePaid"]}</span>
-                              <span className="font-bold text-ink/80 dark:text-white/80">{formatCount(balanceSplit.paid, lang)}</span>
-                            </span>
-                            <span className="flex items-baseline justify-between gap-2">
-                              <span className="font-semibold text-ink/55 dark:text-white/55">{t["cn.balanceFree"]}</span>
-                              <span className="font-bold text-ink/80 dark:text-white/80">{formatCount(balanceSplit.free, lang)}</span>
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={onCheckIn}
-                        disabled={checkingIn || checkedInToday}
-                        className="aks-btn-primary mt-2 min-h-[40px] w-full text-sm"
-                      >
-                        <NavIcon path={ICONS.checkIn} className="h-[18px] w-[18px]" />
-                        {checkingIn ? t.submitting : checkedInToday ? t.checkInAlready : t.checkIn}
-                      </button>
-                      {checkInMsg && (
-                        <p
-                          role="status"
-                          className="aks-fade-in mt-2 rounded-lg bg-ice-soft px-3 py-2 text-center text-[13px] font-semibold text-ice-deep dark:bg-graphite dark:text-ice-bright"
-                        >
-                          {checkInMsg}
-                        </p>
-                      )}
-                    </div>
-                    )}
-
-                    <div className="mt-2 border-t border-ice-deep/10 pt-2 dark:border-white/10">
-                      <Link href="/pengaturan" onClick={() => setOpenMenu(null)} className={menuItemClass}>
-                        <NavIcon path={ICONS.settings} />
-                        {lang === "id" ? "Pengaturan Akun" : "Account Settings"}
-                      </Link>
-                      <Link href="/panduan" onClick={() => setOpenMenu(null)} className={menuItemClass}>
-                        <NavIcon path={ICONS.guide} />
-                        {t.navGuide}
-                      </Link>
-                    </div>
-
-                    {/* Links + logout */}
-                    <div className="mt-2 border-t border-ice-deep/10 pt-2 dark:border-white/10">
+                    {/* Account: profile + settings. No coin balance
+                        or check-in here (Maulana, 2026-12-15) — the
+                        balance is on the top-bar pill and check-in
+                        lives on /coins. */}
+                    <div className="mt-1 border-t border-ice-deep/10 pt-2 dark:border-white/10">
                       <Link
                         href={`/users/${encodeURIComponent(user.id)}`}
                         onClick={() => setOpenMenu(null)}
@@ -891,36 +822,37 @@ export function AppShell({ children }: { children: ReactNode }) {
                         <NavIcon path={ICONS.user} />
                         {t.hubMyProfile}
                       </Link>
-                      {!isAdminRole(user.role) && (
-                      <Link
-                        href="/studio"
-                        onClick={() => setOpenMenu(null)}
-                        className={menuItemClass}
-                      >
-                        <NavIcon path={ICONS.studio} />
-                        {t.navStudio}
+                      <Link href="/pengaturan" onClick={() => setOpenMenu(null)} className={menuItemClass}>
+                        <NavIcon path={ICONS.settings} />
+                        {t.tabSettings}
                       </Link>
-                      )}
-                      {!isAdminRole(user.role) && (
-                      <Link
-                        href="/contracts"
-                        onClick={() => setOpenMenu(null)}
-                        className={menuItemClass}
-                      >
-                        <NavIcon path={ICONS.contracts} />
-                        {t.navContracts}
+                    </div>
+
+                    {/* Platform: legal, help, contact, about */}
+                    <div className="mt-2 border-t border-ice-deep/10 pt-2 dark:border-white/10">
+                      <Link href="/legal/terms" onClick={() => setOpenMenu(null)} className={menuItemClass}>
+                        <NavIcon path={ICONS.terms} />
+                        {t.menuTerms}
                       </Link>
-                      )}
-                      {!isAdminRole(user.role) && (
-                      <Link
-                        href="/marketplace"
-                        onClick={() => setOpenMenu(null)}
-                        className={menuItemClass}
-                      >
-                        <NavIcon path={ICONS.marketplace} />
-                        {t.navMarketplace}
+                      <Link href="/legal/privacy" onClick={() => setOpenMenu(null)} className={menuItemClass}>
+                        <NavIcon path={ICONS.privacy} />
+                        {t.legalPrivacy}
                       </Link>
-                      )}
+                      <Link href="/panduan" onClick={() => setOpenMenu(null)} className={menuItemClass}>
+                        <NavIcon path={ICONS.guide} />
+                        {t.menuHelpGuide}
+                      </Link>
+                      <Link href="/panduan#hubungi-kami" onClick={() => setOpenMenu(null)} className={menuItemClass}>
+                        <NavIcon path={ICONS.contact} />
+                        {t.menuContact}
+                      </Link>
+                      <Link href="/panduan#tentang" onClick={() => setOpenMenu(null)} className={menuItemClass}>
+                        <NavIcon path={ICONS.about} />
+                        {t.menuAbout}
+                      </Link>
+                    </div>
+
+                    <div className="mt-2 border-t border-ice-deep/10 pt-2 dark:border-white/10">
                       {isAdminRole(user.role) && (
                         <Link
                           href="/admin"

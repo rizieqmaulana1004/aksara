@@ -56,6 +56,27 @@ idempotent per order. Without a server key the API stays in local
 sandbox mode (`provider:"sandbox"`, `mode:"sandbox"` in responses)
 so the purchase flow can be tested end-to-end with no real money.
 
+### Dynamic dashboard config (000047) + anti-abuse (000048)
+
+Everything operational is console-managed: novel taxonomy
+(genre/theme/facets/tags), coin rates (check-in/reading/referral/
+streak/unlock default/event cap), coin package prices, payment
+gateway, SMTP, and WhatsApp Business API. Super_admin fills
+integrations in the dashboard; secrets are AES-256-GCM-encrypted
+at rest (key: `PLATFORM_CONFIG_ENCRYPTION_KEY`, >= 32 chars, env
+only) and masked on read. Environment variables always win field
+by field (`SMTP_*`, `WHATSAPP_PHONE_NUMBER_ID`,
+`WHATSAPP_BUSINESS_ACCOUNT_ID`, `WHATSAPP_ACCESS_TOKEN`,
+`MIDTRANS_*`); rates/SMTP/WhatsApp apply immediately, payment
+gateway changes apply at restart (never swap the live gateway
+mid-flight). Admins get granular per-admin permissions from the
+super_admin; user management, ban, coin adjustment, payout
+confirmation queue, content moderation, and the anti-abuse review
+queue (shared device/IP signals, referral/reading farming,
+scraper velocity + honeypot, plagiarism shingle similarity) are
+admin+super_admin. IMEI is not available to websites — device
+detection uses a fingerprint hash; only signal hashes are stored.
+
 Migrations live in `migrations/` (`000001_init` … `000004_marketplace`,
 each with a `.down.sql`) and are embedded in the binary;
 applied versions are tracked in `schema_migrations`, each migration runs

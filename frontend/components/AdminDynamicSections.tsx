@@ -1,0 +1,2079 @@
+"use client";
+
+// Dynamic-dashboard admin sections (Maulana, 2026-12-15): taxonomy
+// (Kategori), integrations (SMTP + WhatsApp), admins & permissions,
+// payouts, expanded content moderation, and the anti-abuse review
+// queue. One primary action per
+// section, compact forms, flat ice blue / graphite. The API enforces
+// the role matrix; integrations/admins are super-admin only in the UI
+// too and are never even fetched for plain admins.
+
+import {
+  useCallback,
+  useEffect,
+  useState,
+  type FormEvent,
+} from "react";
+import { useAuth } from "@/lib/auth";
+import { formatCount, useI18n } from "@/lib/i18n";
+import { formatIdr } from "@/lib/apiShape";
+import {
+  AdminEmptyNote,
+  AdminLoadingRows,
+  AdminSectionError,
+  RoleBadge,
+  SuperOnlyNote,
+  adminErrorMessage,
+  formatAdminDate,
+} from "@/components/AdminUi";
+import { useConfirm } from "@/components/ConfirmDialog";
+import {
+  ErrorBox,
+  StatusBadge,
+  SuccessBox,
+  inputClass,
+  labelClass,
+  primaryButtonClass,
+  secondaryButtonClass,
+} from "@/components/MarketplaceUi";
+import {
+  MODERATION_TYPES,
+  adminAbuseFlagAction,
+  adminAbuseQueue,
+  adminAbuseScan,
+  adminCreateAdmin,
+  adminCreateTaxonomyFacet,
+  adminCreateTaxonomyTag,
+  adminDeleteTaxonomyFacet,
+  adminDeleteTaxonomyTag,
+  adminGetIntegrations,
+  adminGetTaxonomy,
+  adminListAdmins,
+  adminListPayouts,
+  adminModerationAction,
+  adminModerationContent,
+  adminPayoutAction,
+  adminRevokeAdmin,
+  adminTestSmtp,
+  adminTestWhatsapp,
+  adminUpdateAdminPermissions,
+  adminUpdateIntegrations,
+  adminUpdateTaxonomyFacet,
+  adminUpdateTaxonomyTag,
+  type AdminAccount,
+  type AdminIntegrations,
+  type AdminPayout,
+  type AdminTaxonomyFacet,
+  type AdminTaxonomyTag,
+  type AvailablePermission,
+  type IntegrationsInput,
+  type ModerationAction,
+  type ModerationItem,
+  type ModerationType,
+  type PayoutAction,
+  type AbuseAction,
+  type AbuseFlag,
+} from "@/lib/adminConsoleApi";
+import type { Role } from "@/lib/api";
+
+const smallSecondary = `${secondaryButtonClass} aks-btn-sm`;
+const smallDanger = "aks-btn-danger aks-btn-sm";
+
+// ---------------------------------------------------------------------------
+// Taxonomy (Kategori): facet + tag CRUD
+// ---------------------------------------------------------------------------
+
+interface FacetForm {
+  slug: string;
+  labelId: string;
+  labelEn: string;
+  sortOrder: number;
+}
+
+interface TagForm {
+  facet: string;
+  slug: string;
+  labelId: string;
+  labelEn: string;
+  sortOrder: number;
+}
+
+const emptyFacetForm: FacetForm = { slug: "", labelId: "", labelEn: "", sortOrder: 0 };
+const emptyTagForm: TagForm = { facet: "", slug: "", labelId: "", labelEn: "", sortOrder: 0 };
+
+export function TaxonomySection() {
+  const { t, lang } = useI18n();
+  const confirm = useConfirm();
+  const [facets, setFacets] = useState<AdminTaxonomyFacet[] | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [facetForm, setFacetForm] = useState<FacetForm>(emptyFacetForm);
+  const [editingFacet, setEditingFacet] = useState<string | null>(null);
+  const [tagForm, setTagForm] = useState<TagForm | null>(null);
+  const [editingTagId, setEditingTagId] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setError(null);
+    try {
+      setFacets(await adminGetTaxonomy());
+    } catch (err) {
+      setError(err);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  // Edit/new forms live above the list; bring them into view.
+  const scrollToForm = (id: string) => {
+    window.setTimeout(() => {
+      document
+        .getElementById(id)
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 0);
+  };
+
+  const facetLabel = (facet: AdminTaxonomyFacet) =>
+    (lang === "id" ? facet.labelId : facet.labelEn) || facet.slug;
+  const tagLabel = (tag: AdminTaxonomyTag) =>
+    (lang === "id" ? tag.labelId : tag.labelEn) || tag.slug;
+
+  async function run(key: string, action: () => Promise<void>, done: string) {
+    setBusyKey(key);
+    setActionError(null);
+    setNotice(null);
+    try {
+      await action();
+      setNotice(done);
+      await load();
+      return true;
+    } catch (err) {
+      // 409 facet_has_tags / tag_in_use land here with a plain message.
+      setActionError(adminErrorMessage(t, err));
+      return false;
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  async function onFacetSubmit(e: FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    const ok = await run(
+      "facet-form",
+      async () => {
+        if (editingFacet) {
+          await adminUpdateTaxonomyFacet(editingFacet, {
+            label_id: facetForm.labelId.trim(),
+            label_en: facetForm.labelEn.trim(),
+            sort_order: facetForm.sortOrder,
+          });
+        } else {
+          await adminCreateTaxonomyFacet({
+            slug: facetForm.slug.trim(),
+            label_id: facetForm.labelId.trim(),
+            label_en: facetForm.labelEn.trim(),
+            sort_order: facetForm.sortOrder,
+          });
+        }
+      },
+      t["admx.taxFacetSaved"],
+    );
+    setSaving(false);
+    if (ok) {
+      setFacetForm(emptyFacetForm);
+      setEditingFacet(null);
+    }
+  }
+
+  async function onTagSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!tagForm) return;
+    setSaving(true);
+    const ok = await run(
+      "tag-form",
+      async () => {
+        if (editingTagId) {
+          await adminUpdateTaxonomyTag(editingTagId, {
+            label_id: tagForm.labelId.trim(),
+            label_en: tagForm.labelEn.trim(),
+            sort_order: tagForm.sortOrder,
+          });
+        } else {
+          await adminCreateTaxonomyTag({
+            facet: tagForm.facet,
+            slug: tagForm.slug.trim(),
+            label_id: tagForm.labelId.trim(),
+            label_en: tagForm.labelEn.trim(),
+            sort_order: tagForm.sortOrder,
+          });
+        }
+      },
+      t["admx.taxTagSaved"],
+    );
+    setSaving(false);
+    if (ok) {
+      setTagForm(null);
+      setEditingTagId(null);
+    }
+  }
+
+  async function onDeleteFacet(facet: AdminTaxonomyFacet) {
+    if (
+      !(await confirm(
+        t["admx.taxConfirmDeleteFacet"].replace("{name}", facetLabel(facet)),
+        { destructive: true },
+      ))
+    ) {
+      return;
+    }
+    await run(
+      `facet-del-${facet.slug}`,
+      () => adminDeleteTaxonomyFacet(facet.slug),
+      t["admx.deleted"],
+    );
+  }
+
+  async function onDeleteTag(tag: AdminTaxonomyTag) {
+    if (
+      !(await confirm(
+        t["admx.taxConfirmDeleteTag"].replace("{name}", tagLabel(tag)),
+        { destructive: true },
+      ))
+    ) {
+      return;
+    }
+    await run(`tag-del-${tag.id}`, () => adminDeleteTaxonomyTag(tag.id), t["admx.deleted"]);
+  }
+
+  if (error !== null && facets === null) {
+    return <AdminSectionError error={error} onRetry={() => void load()} />;
+  }
+
+  const labelFields = (
+    prefix: string,
+    labelId: string,
+    labelEn: string,
+    sortOrder: number,
+    patch: (next: { labelId?: string; labelEn?: string; sortOrder?: number }) => void,
+  ) => (
+    <>
+      <div>
+        <label className={labelClass} htmlFor={`${prefix}-label-id`}>
+          {t["admx.taxLabelId"]}
+        </label>
+        <input
+          id={`${prefix}-label-id`}
+          className={inputClass}
+          value={labelId}
+          required
+          onChange={(e) => patch({ labelId: e.target.value })}
+        />
+      </div>
+      <div>
+        <label className={labelClass} htmlFor={`${prefix}-label-en`}>
+          {t["admx.taxLabelEn"]}
+        </label>
+        <input
+          id={`${prefix}-label-en`}
+          className={inputClass}
+          value={labelEn}
+          required
+          onChange={(e) => patch({ labelEn: e.target.value })}
+        />
+      </div>
+      <div>
+        <label className={labelClass} htmlFor={`${prefix}-sort`}>
+          {t["admx.taxSortOrder"]}
+        </label>
+        <input
+          id={`${prefix}-sort`}
+          type="number"
+          className={inputClass}
+          value={sortOrder}
+          onChange={(e) => patch({ sortOrder: Number(e.target.value) || 0 })}
+        />
+      </div>
+    </>
+  );
+
+  return (
+    <div>
+      {notice && <SuccessBox message={notice} />}
+      {actionError && <ErrorBox message={actionError} />}
+      {error !== null && facets !== null && (
+        <AdminSectionError error={error} onRetry={() => void load()} />
+      )}
+
+      <form id="tax-facet-form" onSubmit={onFacetSubmit} className="aks-card aks-card-pad mt-2 grid gap-4">
+        <h2 className="font-display text-lg font-bold text-navy dark:text-white">
+          {editingFacet ? t["admx.taxFacetEdit"] : t["admx.taxFacetNew"]}
+        </h2>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div>
+            <label className={labelClass} htmlFor="tax-facet-slug">
+              {t["admx.taxSlug"]}
+            </label>
+            <input
+              id="tax-facet-slug"
+              className={inputClass}
+              value={facetForm.slug}
+              required
+              disabled={editingFacet !== null}
+              pattern="[a-z0-9]+(-[a-z0-9]+)*"
+              autoComplete="off"
+              onChange={(e) => setFacetForm((prev) => ({ ...prev, slug: e.target.value }))}
+            />
+            <p className="mt-1 text-[13px] font-medium text-ink/55 dark:text-white/55">
+              {t["admx.taxSlugHint"]}
+            </p>
+          </div>
+          {labelFields(
+            "tax-facet",
+            facetForm.labelId,
+            facetForm.labelEn,
+            facetForm.sortOrder,
+            (next) => setFacetForm((prev) => ({ ...prev, ...next })),
+          )}
+        </div>
+        <div className="flex flex-wrap gap-3">
+          <button type="submit" disabled={saving} className={primaryButtonClass}>
+            {saving ? t.submitting : t["admx.taxFacetSave"]}
+          </button>
+          {editingFacet && (
+            <button
+              type="button"
+              onClick={() => {
+                setEditingFacet(null);
+                setFacetForm(emptyFacetForm);
+              }}
+              className={secondaryButtonClass}
+            >
+              {t.cancel}
+            </button>
+          )}
+        </div>
+      </form>
+
+      {tagForm && (
+        <form id="tax-tag-form" onSubmit={onTagSubmit} className="aks-card aks-card-pad mt-4 grid gap-4">
+          <h2 className="font-display text-lg font-bold text-navy dark:text-white">
+            {editingTagId ? t["admx.taxTagEdit"] : t["admx.taxTagNew"]}
+            {` — ${tagForm.facet}`}
+          </h2>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+              <label className={labelClass} htmlFor="tax-tag-slug">
+                {t["admx.taxSlug"]}
+              </label>
+              <input
+                id="tax-tag-slug"
+                className={inputClass}
+                value={tagForm.slug}
+                required
+                disabled={editingTagId !== null}
+                pattern="[a-z0-9]+(-[a-z0-9]+)*"
+                autoComplete="off"
+                onChange={(e) =>
+                  setTagForm((prev) => (prev ? { ...prev, slug: e.target.value } : prev))
+                }
+              />
+              <p className="mt-1 text-[13px] font-medium text-ink/55 dark:text-white/55">
+                {t["admx.taxSlugHint"]}
+              </p>
+            </div>
+            {labelFields("tax-tag", tagForm.labelId, tagForm.labelEn, tagForm.sortOrder, (next) =>
+              setTagForm((prev) => (prev ? { ...prev, ...next } : prev)),
+            )}
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <button type="submit" disabled={saving} className={primaryButtonClass}>
+              {saving ? t.submitting : t["admx.taxTagSave"]}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setTagForm(null);
+                setEditingTagId(null);
+              }}
+              className={secondaryButtonClass}
+            >
+              {t.cancel}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {facets === null ? (
+        <AdminLoadingRows />
+      ) : facets.length === 0 ? (
+        <AdminEmptyNote text={t["admx.taxEmpty"]} />
+      ) : (
+        <div className="mt-6 grid gap-4">
+          {facets.map((facet) => (
+            <section key={facet.slug} className="aks-card aks-card-pad" aria-label={facetLabel(facet)}>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <span className="min-w-0">
+                  <span className="flex flex-wrap items-center gap-2">
+                    <strong className="font-display text-lg text-navy dark:text-white">
+                      {facetLabel(facet)}
+                    </strong>
+                    {facet.isSystem && <StatusBadge label={t["admx.taxSystem"]} tone="ice" />}
+                    <StatusBadge
+                      label={facet.isActive ? t.adminActive : t.adminInactive}
+                      tone={facet.isActive ? "green" : "muted"}
+                    />
+                  </span>
+                  <span className="mt-0.5 block text-[13px] font-medium text-ink/55 dark:text-white/55">
+                    {`${facet.slug} · ${t["admx.taxTagCount"].replace("{count}", formatCount(facet.tags.length, lang))}`}
+                  </span>
+                </span>
+                <span className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    className={smallSecondary}
+                    onClick={() => {
+                      setEditingTagId(null);
+                      setTagForm({ ...emptyTagForm, facet: facet.slug });
+                      scrollToForm("tax-tag-form");
+                    }}
+                  >
+                    {t["admx.taxTagNew"]}
+                  </button>
+                  <button
+                    type="button"
+                    className={smallSecondary}
+                    onClick={() => {
+                      setEditingFacet(facet.slug);
+                      setFacetForm({
+                        slug: facet.slug,
+                        labelId: facet.labelId,
+                        labelEn: facet.labelEn,
+                        sortOrder: facet.sortOrder,
+                      });
+                      scrollToForm("tax-facet-form");
+                    }}
+                  >
+                    {t.adminEdit}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyKey === `facet-toggle-${facet.slug}`}
+                    className={smallSecondary}
+                    onClick={() =>
+                      void run(
+                        `facet-toggle-${facet.slug}`,
+                        () =>
+                          adminUpdateTaxonomyFacet(facet.slug, {
+                            is_active: !facet.isActive,
+                          }),
+                        t["admx.actionDone"],
+                      )
+                    }
+                  >
+                    {facet.isActive ? t["admx.eventDeactivate"] : t["admx.eventActivate"]}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyKey === `facet-del-${facet.slug}`}
+                    className={smallDanger}
+                    onClick={() => void onDeleteFacet(facet)}
+                  >
+                    {t["admx.delete"]}
+                  </button>
+                </span>
+              </div>
+
+              {facet.tags.length === 0 ? (
+                <p className="mt-3 text-sm font-medium text-ink/55 dark:text-white/55">
+                  {t["admx.taxTagsEmpty"]}
+                </p>
+              ) : (
+                <ul className="mt-3 divide-y divide-ice-deep/10 dark:divide-white/10">
+                  {facet.tags.map((tag) => (
+                    <li
+                      key={tag.id || tag.slug}
+                      className="flex flex-wrap items-center justify-between gap-3 py-2.5"
+                    >
+                      <span className="min-w-0">
+                        <span className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold text-ink dark:text-white">
+                            {tagLabel(tag)}
+                          </span>
+                          {!tag.isActive && (
+                            <StatusBadge label={t.adminInactive} tone="muted" />
+                          )}
+                        </span>
+                        <span className="block text-[13px] font-medium text-ink/55 dark:text-white/55">
+                          {`${tag.slug} · ${t["admx.taxUsage"].replace("{count}", formatCount(tag.usageCount, lang))}`}
+                        </span>
+                      </span>
+                      <span className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          className={smallSecondary}
+                          onClick={() => {
+                            setEditingTagId(tag.id);
+                            setTagForm({
+                              facet: facet.slug,
+                              slug: tag.slug,
+                              labelId: tag.labelId,
+                              labelEn: tag.labelEn,
+                              sortOrder: tag.sortOrder,
+                            });
+                            scrollToForm("tax-tag-form");
+                          }}
+                        >
+                          {t.adminEdit}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyKey === `tag-toggle-${tag.id}`}
+                          className={smallSecondary}
+                          onClick={() =>
+                            void run(
+                              `tag-toggle-${tag.id}`,
+                              () =>
+                                adminUpdateTaxonomyTag(tag.id, {
+                                  is_active: !tag.isActive,
+                                }),
+                              t["admx.actionDone"],
+                            )
+                          }
+                        >
+                          {tag.isActive ? t["admx.eventDeactivate"] : t["admx.eventActivate"]}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyKey === `tag-del-${tag.id}`}
+                          className={smallDanger}
+                          onClick={() => void onDeleteTag(tag)}
+                        >
+                          {t["admx.delete"]}
+                        </button>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Integrations (SMTP + WhatsApp, super admin)
+// ---------------------------------------------------------------------------
+
+interface IntegrationsForm {
+  smtpHost: string;
+  smtpPort: string;
+  smtpUsername: string;
+  smtpFrom: string;
+  smtpPassword: string;
+  clearSmtpPassword: boolean;
+  waPhoneId: string;
+  waBusinessId: string;
+  waAccessToken: string;
+  clearWaAccessToken: boolean;
+  waVerifyToken: string;
+  clearWaVerifyToken: boolean;
+}
+
+const emptyIntegrationsForm: IntegrationsForm = {
+  smtpHost: "",
+  smtpPort: "",
+  smtpUsername: "",
+  smtpFrom: "",
+  smtpPassword: "",
+  clearSmtpPassword: false,
+  waPhoneId: "",
+  waBusinessId: "",
+  waAccessToken: "",
+  clearWaAccessToken: false,
+  waVerifyToken: "",
+  clearWaVerifyToken: false,
+};
+
+export function IntegrationsSection() {
+  const { t } = useI18n();
+  const { user } = useAuth();
+  const isOwner = user?.role === "super_admin";
+  const [config, setConfig] = useState<AdminIntegrations | null>(null);
+  const [form, setForm] = useState<IntegrationsForm>(emptyIntegrationsForm);
+  const [error, setError] = useState<unknown>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [smtpTestTo, setSmtpTestTo] = useState("");
+  const [waTest, setWaTest] = useState({ to: "", template: "", language: "id" });
+  const [testing, setTesting] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setError(null);
+    try {
+      const loaded = await adminGetIntegrations();
+      setConfig(loaded);
+      setForm({
+        ...emptyIntegrationsForm,
+        smtpHost: loaded.smtp.host,
+        smtpPort: loaded.smtp.port > 0 ? String(loaded.smtp.port) : "",
+        smtpUsername: loaded.smtp.username,
+        smtpFrom: loaded.smtp.from,
+        waPhoneId: loaded.whatsapp.phoneNumberId,
+        waBusinessId: loaded.whatsapp.businessAccountId,
+      });
+    } catch (err) {
+      setError(err);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isOwner) void load();
+  }, [isOwner, load]);
+
+  if (!isOwner) return <SuperOnlyNote />;
+  if (error !== null && config === null) {
+    return <AdminSectionError error={error} onRetry={() => void load()} />;
+  }
+  if (config === null) return <AdminLoadingRows />;
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setActionError(null);
+    setNotice(null);
+    const port = Number(form.smtpPort);
+    const input: IntegrationsInput = {
+      smtp_host: form.smtpHost.trim(),
+      ...(Number.isInteger(port) && port > 0 ? { smtp_port: port } : {}),
+      smtp_username: form.smtpUsername.trim(),
+      smtp_from: form.smtpFrom.trim(),
+      whatsapp_phone_number_id: form.waPhoneId.trim(),
+      whatsapp_business_account_id: form.waBusinessId.trim(),
+      // Secrets are write-only: send only a typed replacement, or an
+      // explicit clear flag. Blank never overwrites the stored value.
+      ...(form.smtpPassword ? { smtp_password: form.smtpPassword } : {}),
+      ...(form.clearSmtpPassword && !form.smtpPassword
+        ? { clear_smtp_password: true }
+        : {}),
+      ...(form.waAccessToken
+        ? { whatsapp_access_token: form.waAccessToken }
+        : {}),
+      ...(form.clearWaAccessToken && !form.waAccessToken
+        ? { clear_whatsapp_access_token: true }
+        : {}),
+      ...(form.waVerifyToken
+        ? { whatsapp_verify_token: form.waVerifyToken }
+        : {}),
+      ...(form.clearWaVerifyToken && !form.waVerifyToken
+        ? { clear_whatsapp_verify_token: true }
+        : {}),
+    };
+    try {
+      await adminUpdateIntegrations(input);
+      setNotice(t["admx.intSaved"]);
+      await load();
+    } catch (err) {
+      setActionError(adminErrorMessage(t, err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function onTest(kind: "smtp" | "whatsapp") {
+    setTesting(kind);
+    setActionError(null);
+    setNotice(null);
+    try {
+      if (kind === "smtp") {
+        await adminTestSmtp(smtpTestTo.trim());
+      } else {
+        await adminTestWhatsapp({
+          to: waTest.to.trim(),
+          template_name: waTest.template.trim(),
+          language_code: waTest.language.trim() || "id",
+        });
+      }
+      setNotice(t["admx.intTestSent"]);
+    } catch (err) {
+      setActionError(adminErrorMessage(t, err));
+    } finally {
+      setTesting(null);
+    }
+  }
+
+  const textField = (
+    id: string,
+    label: string,
+    value: string,
+    patch: (value: string) => void,
+    extra: { type?: string; autoComplete?: string; inputMode?: "numeric" } = {},
+  ) => (
+    <div>
+      <label className={labelClass} htmlFor={id}>
+        {label}
+      </label>
+      <input
+        id={id}
+        className={inputClass}
+        value={value}
+        type={extra.type ?? "text"}
+        autoComplete={extra.autoComplete ?? "off"}
+        inputMode={extra.inputMode}
+        onChange={(e) => patch(e.target.value)}
+      />
+    </div>
+  );
+
+  const secretField = (
+    id: string,
+    label: string,
+    value: string,
+    patch: (value: string) => void,
+    configured: boolean,
+    masked: string,
+    clear: boolean,
+    setClear: (value: boolean) => void,
+  ) => (
+    <div>
+      <label className={labelClass} htmlFor={id}>
+        {label}
+      </label>
+      <input
+        id={id}
+        className={inputClass}
+        type="password"
+        autoComplete="new-password"
+        value={value}
+        placeholder={configured ? masked || "••••••••" : ""}
+        onChange={(e) => patch(e.target.value)}
+      />
+      <p className="mt-1 text-[13px] font-medium text-ink/55 dark:text-white/55">
+        {configured
+          ? t["admx.intSecretConfigured"].replace("{masked}", masked || "••••••••")
+          : t["admx.intSecretNotConfigured"]}{" "}
+        {t["admx.intSecretHint"]}
+      </p>
+      {configured && (
+        <label className="mt-1 flex min-h-[44px] cursor-pointer items-center gap-2.5 text-sm font-semibold text-ink/85 dark:text-white/85">
+          <input
+            type="checkbox"
+            checked={clear}
+            onChange={(e) => setClear(e.target.checked)}
+            className="h-5 w-5 accent-ice-deep"
+          />
+          {t["admx.intClearSecret"]}
+        </label>
+      )}
+    </div>
+  );
+
+  const envNote = (overrides: string[]) =>
+    overrides.length > 0 ? (
+      <p className="mt-2 rounded-lg border border-coin/40 bg-coin-soft px-3.5 py-2.5 text-sm font-semibold text-ink dark:border-coin-bright/40 dark:bg-coin/10 dark:text-coin-bright">
+        {t["admx.intEnvOverrides"].replace("{fields}", overrides.join(", "))}
+      </p>
+    ) : null;
+
+  return (
+    <div>
+      {notice && <SuccessBox message={notice} />}
+      {actionError && <ErrorBox message={actionError} />}
+      {error !== null && (
+        <AdminSectionError error={error} onRetry={() => void load()} />
+      )}
+      <p className="mt-2 rounded-lg border border-ice/30 bg-ice-soft px-4 py-3 text-sm font-semibold leading-relaxed text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+        {t["admx.intEnvNote"]}{" "}
+        {config.encryptionConfigured
+          ? t["admx.intEncryptionOn"]
+          : t["admx.intEncryptionOff"]}
+      </p>
+
+      <form onSubmit={onSubmit} className="mt-4 grid gap-4">
+        <section className="aks-card aks-card-pad" aria-label={t["admx.intSmtpTitle"]}>
+          <h2 className="font-display text-lg font-bold text-navy dark:text-white">
+            {t["admx.intSmtpTitle"]}
+          </h2>
+          {envNote(config.smtp.envOverrides)}
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            {textField("int-smtp-host", t["admx.intSmtpHost"], form.smtpHost, (v) =>
+              setForm((prev) => ({ ...prev, smtpHost: v })),
+            )}
+            {textField(
+              "int-smtp-port",
+              t["admx.intSmtpPort"],
+              form.smtpPort,
+              (v) => setForm((prev) => ({ ...prev, smtpPort: v })),
+              { type: "number", inputMode: "numeric" },
+            )}
+            {textField("int-smtp-username", t["admx.intSmtpUsername"], form.smtpUsername, (v) =>
+              setForm((prev) => ({ ...prev, smtpUsername: v })),
+            )}
+            {textField("int-smtp-from", t["admx.intSmtpFrom"], form.smtpFrom, (v) =>
+              setForm((prev) => ({ ...prev, smtpFrom: v })),
+              { type: "email" },
+            )}
+            {secretField(
+              "int-smtp-password",
+              t["admx.intSmtpPasswordNew"],
+              form.smtpPassword,
+              (v) => setForm((prev) => ({ ...prev, smtpPassword: v })),
+              config.smtp.passwordConfigured,
+              config.smtp.passwordMasked,
+              form.clearSmtpPassword,
+              (v) => setForm((prev) => ({ ...prev, clearSmtpPassword: v })),
+            )}
+          </div>
+          <div className="mt-4 flex flex-wrap items-end gap-2">
+            <div className="min-w-[220px] flex-1">
+              <label className={labelClass} htmlFor="int-smtp-test-to">
+                {t["admx.intTestTo"]}
+              </label>
+              <input
+                id="int-smtp-test-to"
+                type="email"
+                className={inputClass}
+                value={smtpTestTo}
+                autoComplete="off"
+                onChange={(e) => setSmtpTestTo(e.target.value)}
+              />
+            </div>
+            <button
+              type="button"
+              disabled={testing !== null || smtpTestTo.trim() === ""}
+              onClick={() => void onTest("smtp")}
+              className={secondaryButtonClass}
+            >
+              {testing === "smtp" ? t.submitting : t["admx.intSendTest"]}
+            </button>
+          </div>
+        </section>
+
+        <section className="aks-card aks-card-pad" aria-label={t["admx.intWhatsappTitle"]}>
+          <h2 className="font-display text-lg font-bold text-navy dark:text-white">
+            {t["admx.intWhatsappTitle"]}
+          </h2>
+          {envNote(config.whatsapp.envOverrides)}
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            {textField("int-wa-phone", t["admx.intWaPhoneId"], form.waPhoneId, (v) =>
+              setForm((prev) => ({ ...prev, waPhoneId: v })),
+            )}
+            {textField("int-wa-business", t["admx.intWaBusinessId"], form.waBusinessId, (v) =>
+              setForm((prev) => ({ ...prev, waBusinessId: v })),
+            )}
+            {secretField(
+              "int-wa-access",
+              t["admx.intWaAccessTokenNew"],
+              form.waAccessToken,
+              (v) => setForm((prev) => ({ ...prev, waAccessToken: v })),
+              config.whatsapp.accessTokenConfigured,
+              config.whatsapp.accessTokenMasked,
+              form.clearWaAccessToken,
+              (v) => setForm((prev) => ({ ...prev, clearWaAccessToken: v })),
+            )}
+            {secretField(
+              "int-wa-verify",
+              t["admx.intWaVerifyTokenNew"],
+              form.waVerifyToken,
+              (v) => setForm((prev) => ({ ...prev, waVerifyToken: v })),
+              config.whatsapp.verifyTokenConfigured,
+              config.whatsapp.verifyTokenMasked,
+              form.clearWaVerifyToken,
+              (v) => setForm((prev) => ({ ...prev, clearWaVerifyToken: v })),
+            )}
+          </div>
+          <div className="mt-4 grid gap-4 sm:grid-cols-3">
+            {textField("int-wa-test-to", t["admx.intWaTestTo"], waTest.to, (v) =>
+              setWaTest((prev) => ({ ...prev, to: v })),
+            )}
+            {textField("int-wa-template", t["admx.intWaTemplate"], waTest.template, (v) =>
+              setWaTest((prev) => ({ ...prev, template: v })),
+            )}
+            {textField("int-wa-language", t["admx.intWaLanguage"], waTest.language, (v) =>
+              setWaTest((prev) => ({ ...prev, language: v })),
+            )}
+          </div>
+          <div className="mt-3">
+            <button
+              type="button"
+              disabled={
+                testing !== null || waTest.to.trim() === "" || waTest.template.trim() === ""
+              }
+              onClick={() => void onTest("whatsapp")}
+              className={secondaryButtonClass}
+            >
+              {testing === "whatsapp" ? t.submitting : t["admx.intSendTest"]}
+            </button>
+          </div>
+        </section>
+
+        <div>
+          <button type="submit" disabled={saving} className={primaryButtonClass}>
+            {saving ? t.submitting : t["admx.intSave"]}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Admins & permissions (super admin)
+// ---------------------------------------------------------------------------
+
+export function AdminsSection() {
+  const { t, lang } = useI18n();
+  const confirm = useConfirm();
+  const { user: me } = useAuth();
+  const isOwner = me?.role === "super_admin";
+  const [admins, setAdmins] = useState<AdminAccount[] | null>(null);
+  const [available, setAvailable] = useState<AvailablePermission[]>([]);
+  const [drafts, setDrafts] = useState<Record<string, string[]>>({});
+  const [error, setError] = useState<unknown>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [form, setForm] = useState({
+    displayName: "",
+    email: "",
+    password: "",
+    permissions: [] as string[],
+  });
+  const [saving, setSaving] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setError(null);
+    try {
+      const data = await adminListAdmins();
+      setAdmins(data.admins);
+      setAvailable(data.availablePermissions);
+      setDrafts(
+        Object.fromEntries(data.admins.map((admin) => [admin.id, admin.permissions])),
+      );
+    } catch (err) {
+      setError(err);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isOwner) void load();
+  }, [isOwner, load]);
+
+  if (!isOwner) return <SuperOnlyNote />;
+  if (error !== null && admins === null) {
+    return <AdminSectionError error={error} onRetry={() => void load()} />;
+  }
+
+  const permissionLabel = (permission: AvailablePermission) =>
+    (lang === "id" ? permission.labelId : permission.labelEn) || permission.key;
+
+  function togglePermission(list: string[], key: string): string[] {
+    return list.includes(key) ? list.filter((item) => item !== key) : [...list, key];
+  }
+
+  const permissionCheckboxes = (
+    idPrefix: string,
+    selected: string[],
+    onToggle: (key: string) => void,
+    disabled = false,
+  ) => (
+    <fieldset>
+      <legend className={labelClass}>{t["admx.admAdminPermissions"]}</legend>
+      <div className="mt-1 grid gap-1 sm:grid-cols-2">
+        {available.map((permission) => {
+          const locked = disabled || !permission.grantable;
+          return (
+            <label
+              key={permission.key}
+              className={`flex min-h-[44px] items-center gap-2.5 rounded-lg px-2 text-sm font-semibold ${
+                locked
+                  ? "text-ink/45 dark:text-white/45"
+                  : "cursor-pointer text-ink/85 hover:bg-ice-soft/60 dark:text-white/85 dark:hover:bg-white/5"
+              }`}
+            >
+              <input
+                id={`${idPrefix}-${permission.key}`}
+                type="checkbox"
+                checked={selected.includes(permission.key)}
+                disabled={locked}
+                onChange={() => onToggle(permission.key)}
+                className="h-5 w-5 shrink-0 accent-ice-deep"
+              />
+              <span className="min-w-0">
+                {permissionLabel(permission)}
+                {!permission.grantable && (
+                  <span className="block text-[12px] font-medium text-ink/50 dark:text-white/50">
+                    {t["admx.admAdminNotGrantable"]}
+                  </span>
+                )}
+              </span>
+            </label>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+
+  async function onCreate(e: FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setActionError(null);
+    setNotice(null);
+    try {
+      await adminCreateAdmin({
+        email: form.email.trim(),
+        password: form.password,
+        display_name: form.displayName.trim(),
+        permissions: form.permissions,
+      });
+      setForm({ displayName: "", email: "", password: "", permissions: [] });
+      setNotice(t["admx.admAdminAdded"]);
+      await load();
+    } catch (err) {
+      setActionError(adminErrorMessage(t, err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function runAdminAction(
+    id: string,
+    action: () => Promise<void>,
+    done: string,
+  ) {
+    setBusyId(id);
+    setActionError(null);
+    setNotice(null);
+    try {
+      await action();
+      setNotice(done);
+      await load();
+    } catch (err) {
+      setActionError(adminErrorMessage(t, err));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function onRevoke(admin: AdminAccount) {
+    if (
+      !(await confirm(
+        t["admx.admAdminConfirmRevoke"].replace("{name}", admin.displayName || admin.email),
+        { destructive: true },
+      ))
+    ) {
+      return;
+    }
+    await runAdminAction(
+      admin.id,
+      () => adminRevokeAdmin(admin.id),
+      t["admx.admAdminRevoked"],
+    );
+  }
+
+  return (
+    <div>
+      {notice && <SuccessBox message={notice} />}
+      {actionError && <ErrorBox message={actionError} />}
+      {error !== null && admins !== null && (
+        <AdminSectionError error={error} onRetry={() => void load()} />
+      )}
+
+      <form onSubmit={onCreate} className="aks-card aks-card-pad mt-2 grid gap-4">
+        <h2 className="font-display text-lg font-bold text-navy dark:text-white">
+          {t["admx.admAdminNew"]}
+        </h2>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <div>
+            <label className={labelClass} htmlFor="admin-new-name">
+              {t.displayName}
+            </label>
+            <input
+              id="admin-new-name"
+              className={inputClass}
+              value={form.displayName}
+              required
+              autoComplete="off"
+              onChange={(e) => setForm((prev) => ({ ...prev, displayName: e.target.value }))}
+            />
+          </div>
+          <div>
+            <label className={labelClass} htmlFor="admin-new-email">
+              {t.email}
+            </label>
+            <input
+              id="admin-new-email"
+              type="email"
+              className={inputClass}
+              value={form.email}
+              required
+              autoComplete="off"
+              onChange={(e) => setForm((prev) => ({ ...prev, email: e.target.value }))}
+            />
+          </div>
+          <div>
+            <label className={labelClass} htmlFor="admin-new-password">
+              {t.password}
+            </label>
+            <input
+              id="admin-new-password"
+              type="password"
+              className={inputClass}
+              value={form.password}
+              required
+              autoComplete="new-password"
+              onChange={(e) => setForm((prev) => ({ ...prev, password: e.target.value }))}
+            />
+            <p className="mt-1 text-[13px] font-medium text-ink/55 dark:text-white/55">
+              {t["admx.admAdminPasswordHint"]}
+            </p>
+          </div>
+        </div>
+        {available.length > 0 &&
+          permissionCheckboxes("admin-new-perm", form.permissions, (key) =>
+            setForm((prev) => ({
+              ...prev,
+              permissions: togglePermission(prev.permissions, key),
+            })),
+          )}
+        <div>
+          <button type="submit" disabled={saving} className={primaryButtonClass}>
+            {saving ? t.submitting : t["admx.admAdminAdd"]}
+          </button>
+        </div>
+      </form>
+
+      {admins === null ? (
+        <AdminLoadingRows />
+      ) : admins.length === 0 ? (
+        <AdminEmptyNote text={t["admx.admAdminEmpty"]} />
+      ) : (
+        <div className="mt-6 grid gap-4">
+          {admins.map((admin) => {
+            const isSuper = admin.role === "super_admin";
+            const isSelf = me !== null && admin.id === me.id;
+            const draft = drafts[admin.id] ?? admin.permissions;
+            return (
+              <section
+                key={admin.id}
+                className="aks-card aks-card-pad"
+                aria-label={admin.displayName || admin.email}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <span className="min-w-0">
+                    <span className="flex flex-wrap items-center gap-2">
+                      <strong className="font-display text-lg text-navy dark:text-white">
+                        {admin.displayName || admin.email}
+                      </strong>
+                      <RoleBadge role={(isSuper ? "super_admin" : "admin") as Role} />
+                      <StatusBadge
+                        label={
+                          admin.permissionsCustom
+                            ? t["admx.admAdminPermissionsCustom"]
+                            : t["admx.admAdminPermissionsDefault"]
+                        }
+                        tone={admin.permissionsCustom ? "ice" : "muted"}
+                      />
+                    </span>
+                    <span className="mt-0.5 block break-all text-[13px] font-medium text-ink/55 dark:text-white/55">
+                      {`${admin.email}${admin.createdAt ? ` · ${formatAdminDate(admin.createdAt, lang)}` : ""}`}
+                    </span>
+                  </span>
+                  {!isSuper && !isSelf && (
+                    <button
+                      type="button"
+                      disabled={busyId === admin.id}
+                      className={smallDanger}
+                      onClick={() => void onRevoke(admin)}
+                    >
+                      {t["admx.admAdminRevoke"]}
+                    </button>
+                  )}
+                </div>
+                {available.length > 0 && (
+                  <div className="mt-3">
+                    {permissionCheckboxes(
+                      `admin-perm-${admin.id}`,
+                      draft,
+                      (key) =>
+                        setDrafts((prev) => ({
+                          ...prev,
+                          [admin.id]: togglePermission(draft, key),
+                        })),
+                      isSuper,
+                    )}
+                    {!isSuper && (
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          disabled={busyId === admin.id}
+                          className={smallSecondary}
+                          onClick={() =>
+                            void runAdminAction(
+                              admin.id,
+                              () =>
+                                adminUpdateAdminPermissions(admin.id, {
+                                  permissions: draft,
+                                }),
+                              t["admx.admAdminPermissionsSaved"],
+                            )
+                          }
+                        >
+                          {busyId === admin.id
+                            ? t.submitting
+                            : t["admx.admAdminSavePermissions"]}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyId === admin.id || !admin.permissionsCustom}
+                          className={smallSecondary}
+                          onClick={() =>
+                            void runAdminAction(
+                              admin.id,
+                              () =>
+                                adminUpdateAdminPermissions(admin.id, { reset: true }),
+                              t["admx.admAdminPermissionsSaved"],
+                            )
+                          }
+                        >
+                          {t["admx.admAdminResetPermissions"]}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </section>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Payouts (Penarikan)
+// ---------------------------------------------------------------------------
+
+const PAYOUT_STATUSES = ["", "pending", "approved", "paid", "rejected"] as const;
+
+export function PayoutsSection() {
+  const { t, lang } = useI18n();
+  const confirm = useConfirm();
+  const [status, setStatus] = useState<string>("");
+  const [payouts, setPayouts] = useState<AdminPayout[] | null>(null);
+  const [engineLive, setEngineLive] = useState(false);
+  const [note, setNote] = useState("");
+  const [error, setError] = useState<unknown>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const load = useCallback(async (statusFilter: string) => {
+    setError(null);
+    try {
+      const data = await adminListPayouts(statusFilter);
+      setPayouts(data.payouts);
+      setEngineLive(data.payoutEngineLive);
+    } catch (err) {
+      setError(err);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load(status);
+  }, [load, status]);
+
+  const statusLabel = (value: string) => {
+    switch (value) {
+      case "pending":
+        return t["admx.payStatusPending"];
+      case "approved":
+        return t["admx.payStatusApproved"];
+      case "rejected":
+        return t["admx.payStatusRejected"];
+      case "paid":
+        return t["admx.payStatusPaid"];
+      default:
+        return value;
+    }
+  };
+
+  async function onAction(payout: AdminPayout, action: PayoutAction) {
+    const amount = formatIdr(payout.amountIdr, lang);
+    const name = payout.displayName || payout.email;
+    const confirmText =
+      action === "approve"
+        ? t["admx.payConfirmApprove"]
+        : action === "reject"
+          ? t["admx.payConfirmReject"]
+          : t["admx.payConfirmMarkPaid"];
+    if (
+      !(await confirm(
+        confirmText.replace("{amount}", amount).replace("{name}", name),
+        { destructive: action === "reject" },
+      ))
+    ) {
+      return;
+    }
+    setBusyId(payout.id);
+    setActionError(null);
+    setNotice(null);
+    try {
+      await adminPayoutAction(payout.id, action, note);
+      setNote("");
+      setNotice(t["admx.payDone"]);
+      await load(status);
+    } catch (err) {
+      setActionError(adminErrorMessage(t, err));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  return (
+    <div>
+      {notice && <SuccessBox message={notice} />}
+      {actionError && <ErrorBox message={actionError} />}
+      {!engineLive && payouts !== null && (
+        <p
+          role="note"
+          className="mt-2 rounded-lg border border-coin/40 bg-coin-soft px-4 py-3 text-sm font-semibold leading-relaxed text-ink dark:border-coin-bright/40 dark:bg-coin/10 dark:text-coin-bright"
+        >
+          {t["admx.payEngineNotLive"]}
+        </p>
+      )}
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <div>
+          <label className={labelClass} htmlFor="payout-status">
+            {t.admStatusLabel}
+          </label>
+          <select
+            id="payout-status"
+            className={inputClass}
+            value={status}
+            onChange={(e) => setStatus(e.target.value)}
+          >
+            {PAYOUT_STATUSES.map((value) => (
+              <option key={value || "all"} value={value}>
+                {value === "" ? t["admx.payStatusAll"] : statusLabel(value)}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className={labelClass} htmlFor="payout-note">
+            {t["admx.payNote"]}
+          </label>
+          <input
+            id="payout-note"
+            className={inputClass}
+            value={note}
+            maxLength={500}
+            onChange={(e) => setNote(e.target.value)}
+          />
+        </div>
+      </div>
+
+      {error !== null && payouts === null ? (
+        <AdminSectionError error={error} onRetry={() => void load(status)} />
+      ) : payouts === null ? (
+        <AdminLoadingRows />
+      ) : payouts.length === 0 ? (
+        <AdminEmptyNote text={t["admx.payEmpty"]} />
+      ) : (
+        <>
+          {error !== null && (
+            <AdminSectionError error={error} onRetry={() => void load(status)} />
+          )}
+          <ul className="mt-4 divide-y divide-ice-deep/10 dark:divide-white/10">
+            {payouts.map((payout) => (
+              <li
+                key={payout.id}
+                className="flex flex-wrap items-center justify-between gap-3 py-4"
+              >
+                <span className="min-w-0">
+                  <span className="flex flex-wrap items-center gap-2">
+                    <strong className="text-ink dark:text-white">
+                      {`${formatIdr(payout.amountIdr, lang)} · ${t["admx.payCoins"].replace("{coins}", formatCount(payout.coins, lang))}`}
+                    </strong>
+                    <StatusBadge
+                      label={statusLabel(payout.status)}
+                      tone={
+                        payout.status === "paid" || payout.status === "approved"
+                          ? "green"
+                          : payout.status === "rejected"
+                            ? "muted"
+                            : "ice"
+                      }
+                    />
+                  </span>
+                  <span className="mt-0.5 block text-[13px] font-medium leading-relaxed text-ink/55 dark:text-white/55">
+                    {[
+                      payout.displayName,
+                      payout.email,
+                      payout.method
+                        ? `${t["admx.payMethod"]}: ${payout.method}`
+                        : "",
+                      payout.destination
+                        ? `${t["admx.payDestination"]}: ${payout.destination}`
+                        : "",
+                      formatAdminDate(payout.createdAt, lang),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                  {payout.note && (
+                    <span className="block text-[13px] font-medium text-ink/55 dark:text-white/55">
+                      {`${t["admx.payNote"]}: ${payout.note}`}
+                    </span>
+                  )}
+                  {payout.reviewedBy && (
+                    <span className="block text-[13px] font-medium text-ink/55 dark:text-white/55">
+                      {t["admx.payReviewedBy"]
+                        .replace("{name}", payout.reviewedBy)
+                        .replace("{date}", formatAdminDate(payout.reviewedAt, lang))}
+                    </span>
+                  )}
+                </span>
+                <span className="flex flex-wrap gap-2">
+                  {payout.status === "pending" && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={busyId === payout.id}
+                        className={smallSecondary}
+                        onClick={() => void onAction(payout, "approve")}
+                      >
+                        {busyId === payout.id ? t.submitting : t["admx.payApprove"]}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId === payout.id}
+                        className={smallDanger}
+                        onClick={() => void onAction(payout, "reject")}
+                      >
+                        {t["admx.payReject"]}
+                      </button>
+                    </>
+                  )}
+                  {payout.status === "approved" && (
+                    <button
+                      type="button"
+                      disabled={busyId === payout.id}
+                      className={smallSecondary}
+                      onClick={() => void onAction(payout, "mark-paid")}
+                    >
+                      {busyId === payout.id ? t.submitting : t["admx.payMarkPaid"]}
+                    </button>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Expanded moderation
+// ---------------------------------------------------------------------------
+
+export function ModerationSection() {
+  const { t } = useI18n();
+  const confirm = useConfirm();
+  const [type, setType] = useState<ModerationType>("novel");
+  const [query, setQuery] = useState("");
+  const [items, setItems] = useState<ModerationItem[] | null>(null);
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<unknown>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
+
+  const load = useCallback(async (nextType: ModerationType, q: string) => {
+    setError(null);
+    try {
+      setItems(await adminModerationContent(nextType, q));
+    } catch (err) {
+      setError(err);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load(type, "");
+    // Search runs on submit; switching type reloads with a blank query.
+    setQuery("");
+  }, [load, type]);
+
+  const typeLabel = (value: ModerationType) => {
+    switch (value) {
+      case "chapter":
+        return t["admx.modTypeChapter"];
+      case "comment":
+        return t["admx.modTypeComment"];
+      case "audiobook":
+        return t["admx.modTypeAudiobook"];
+      case "cover":
+        return t["admx.modTypeCover"];
+      case "listing":
+        return t["admx.modTypeListing"];
+      case "profile":
+        return t["admx.modTypeProfile"];
+      default:
+        return t["admx.modTypeNovel"];
+    }
+  };
+
+  const isTakenDown = (item: ModerationItem) =>
+    ["taken_down", "takedown", "hidden", "removed", "suspended"].includes(
+      item.status.toLowerCase(),
+    );
+
+  async function onAction(item: ModerationItem, action: ModerationAction) {
+    // Reason is mandatory for takedown/delete (API enforces it too).
+    if (action !== "restore" && reason.trim() === "") {
+      setActionError(t["admx.modReasonRequired"]);
+      return;
+    }
+    const title = item.title || item.id;
+    const confirmText =
+      action === "takedown"
+        ? t["admx.modConfirmTakedown"]
+        : action === "restore"
+          ? t["admx.modConfirmRestore"]
+          : t["admx.modConfirmDelete"];
+    if (
+      !(await confirm(confirmText.replace("{title}", title), {
+        destructive: action !== "restore",
+      }))
+    ) {
+      return;
+    }
+    const key = `${item.type}-${item.id}-${action}`;
+    setBusyKey(key);
+    setActionError(null);
+    setNotice(null);
+    try {
+      await adminModerationAction(item.type || type, item.id, action, reason);
+      setNotice(action === "delete" ? t["admx.deleted"] : t["admx.actionDone"]);
+      if (action !== "restore") setReason("");
+      await load(type, query);
+    } catch (err) {
+      setActionError(adminErrorMessage(t, err));
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  return (
+    <div>
+      {notice && <SuccessBox message={notice} />}
+      {actionError && <ErrorBox message={actionError} />}
+      <form
+        className="mt-2 flex flex-wrap gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void load(type, query);
+        }}
+      >
+        <select
+          value={type}
+          onChange={(e) => setType(e.target.value as ModerationType)}
+          aria-label={t["admx.navModeration"]}
+          className={`${inputClass} w-auto shrink-0`}
+        >
+          {MODERATION_TYPES.map((value) => (
+            <option key={value} value={value}>
+              {typeLabel(value)}
+            </option>
+          ))}
+        </select>
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={t["admx.modSearchPlaceholder"]}
+          aria-label={t["admx.modSearchPlaceholder"]}
+          className={`${inputClass} min-w-[200px] flex-1`}
+        />
+        <button type="submit" className={`${primaryButtonClass} shrink-0`}>
+          {t.adminSearch}
+        </button>
+      </form>
+
+      <div className="mt-4 max-w-2xl">
+        <label className={labelClass} htmlFor="mod-reason">
+          {t["admx.modReason"]}
+        </label>
+        <input
+          id="mod-reason"
+          className={inputClass}
+          value={reason}
+          maxLength={500}
+          onChange={(e) => setReason(e.target.value)}
+        />
+        <p className="mt-1 text-[13px] font-medium text-ink/55 dark:text-white/55">
+          {t["admx.modReasonHint"]}
+        </p>
+      </div>
+
+      {error !== null && items === null ? (
+        <AdminSectionError error={error} onRetry={() => void load(type, query)} />
+      ) : items === null ? (
+        <AdminLoadingRows />
+      ) : items.length === 0 ? (
+        <AdminEmptyNote text={t["admx.modEmpty"]} />
+      ) : (
+        <>
+          {error !== null && (
+            <AdminSectionError error={error} onRetry={() => void load(type, query)} />
+          )}
+          <ul className="mt-4 divide-y divide-ice-deep/10 dark:divide-white/10">
+            {items.map((item) => {
+              const takenDown = isTakenDown(item);
+              const busy = busyKey?.startsWith(`${item.type}-${item.id}-`) ?? false;
+              return (
+                <li
+                  key={`${item.type}-${item.id}`}
+                  className="flex flex-wrap items-center justify-between gap-3 py-3.5"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="flex flex-wrap items-center gap-2">
+                      <strong className="text-ink dark:text-white">
+                        {item.title || item.id}
+                      </strong>
+                      <StatusBadge
+                        label={
+                          takenDown
+                            ? t["admx.takenDown"]
+                            : item.status || t["admx.live"]
+                        }
+                        tone={takenDown ? "muted" : "green"}
+                      />
+                    </span>
+                    <span className="mt-0.5 block text-[13px] font-medium leading-relaxed text-ink/55 dark:text-white/55">
+                      {[
+                        item.id,
+                        item.ownerName
+                          ? t["admx.modOwner"].replace("{name}", item.ownerName)
+                          : "",
+                        item.detail,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  </span>
+                  <span className="flex flex-wrap gap-2">
+                    {takenDown ? (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        className={smallSecondary}
+                        onClick={() => void onAction(item, "restore")}
+                      >
+                        {busy ? t.submitting : t["admx.restore"]}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        className={smallDanger}
+                        onClick={() => void onAction(item, "takedown")}
+                      >
+                        {busy ? t.submitting : t["admx.takedown"]}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={busy}
+                      className={smallDanger}
+                      onClick={() => void onAction(item, "delete")}
+                    >
+                      {t["admx.modDelete"]}
+                    </button>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Anti-abuse review queue (admin + super admin)
+// ---------------------------------------------------------------------------
+
+export function AntiAbuseSection() {
+  const { t, lang } = useI18n();
+  const confirm = useConfirm();
+  const [status, setStatus] = useState("open");
+  const [flags, setFlags] = useState<AbuseFlag[] | null>(null);
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<unknown>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [scanning, setScanning] = useState(false);
+
+  const load = useCallback(async (statusFilter: string) => {
+    setError(null);
+    try {
+      setFlags(await adminAbuseQueue(statusFilter));
+    } catch (err) {
+      setError(err);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load(status);
+  }, [load, status]);
+
+  const riskTone = (score: number): "red" | "ice" | "green" =>
+    score >= 80 ? "red" : score >= 50 ? "ice" : "green";
+
+  const statusLabel = (value: string) => {
+    switch (value.toLowerCase()) {
+      case "open":
+        return t["admx.queueStatusOpen"];
+      case "dismissed":
+        return t["admx.abuseStatusDismissed"];
+      case "confirmed":
+      case "confirm_hold":
+      case "held":
+        return t["admx.abuseStatusConfirmed"];
+      case "banned":
+        return t["admx.abuseStatusBanned"];
+      case "throttled":
+      case "throttle":
+        return t["admx.abuseStatusThrottled"];
+      default:
+        return value;
+    }
+  };
+
+  // Flag reasons arrive as codes (scraper_bot, plagiarism, ...);
+  // show the localized label, free-text reasons pass through as-is.
+  const reasonLabel = (reason: string) => {
+    switch (reason.trim().toLowerCase()) {
+      case "scraper_bot":
+        return t["admx.abuseReasonScraperBot"];
+      case "plagiarism":
+        return t["admx.abuseReasonPlagiarism"];
+      case "shared_device":
+        return t["admx.abuseReasonSharedDevice"];
+      case "shared_ip":
+        return t["admx.abuseReasonSharedIp"];
+      case "coin_farming":
+        return t["admx.abuseReasonCoinFarming"];
+      case "multi_account":
+        return t["admx.abuseReasonMultiAccount"];
+      default:
+        return reason;
+    }
+  };
+
+  async function onScan() {
+    setScanning(true);
+    setActionError(null);
+    setNotice(null);
+    try {
+      const created = await adminAbuseScan();
+      setNotice(
+        t["admx.abuseScanDone"].replace("{count}", formatCount(created, lang)),
+      );
+      await load(status);
+    } catch (err) {
+      setActionError(adminErrorMessage(t, err));
+    } finally {
+      setScanning(false);
+    }
+  }
+
+  async function onAction(flag: AbuseFlag, action: AbuseAction) {
+    if (reason.trim() === "") {
+      setActionError(t["admx.abuseReasonRequired"]);
+      return;
+    }
+    const name = flag.displayName || flag.email || flag.userId;
+    const confirmText =
+      action === "dismiss"
+        ? t["admx.abuseConfirmDismiss"]
+        : action === "confirm_hold"
+          ? t["admx.abuseConfirmHold"]
+          : action === "throttle"
+            ? t["admx.abuseConfirmThrottle"]
+            : t["admx.abuseConfirmBan"];
+    if (
+      !(await confirm(confirmText.replace("{name}", name), {
+        destructive: action === "ban",
+      }))
+    ) {
+      return;
+    }
+    setBusyKey(`${flag.id}-${action}`);
+    setActionError(null);
+    setNotice(null);
+    try {
+      await adminAbuseFlagAction(flag.id, action, reason);
+      setReason("");
+      setNotice(t["admx.abuseActionDone"]);
+      await load(status);
+    } catch (err) {
+      setActionError(adminErrorMessage(t, err));
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  return (
+    <div>
+      {notice && <SuccessBox message={notice} />}
+      {actionError && <ErrorBox message={actionError} />}
+      <p
+        role="note"
+        className="mt-2 rounded-lg border border-ice/30 bg-ice-soft px-4 py-3 text-sm font-semibold leading-relaxed text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+      >
+        {t["admx.abuseNote"]}
+      </p>
+
+      <div className="mt-4 flex flex-wrap items-end gap-3">
+        <div>
+          <label className={labelClass} htmlFor="abuse-status">
+            {t.admStatusLabel}
+          </label>
+          <select
+            id="abuse-status"
+            className={inputClass}
+            value={status}
+            onChange={(e) => setStatus(e.target.value)}
+          >
+            <option value="open">{t["admx.abuseQueueOpen"]}</option>
+            <option value="">{t["admx.abuseQueueAll"]}</option>
+          </select>
+        </div>
+        <div className="min-w-[220px] flex-1">
+          <label className={labelClass} htmlFor="abuse-reason">
+            {t["admx.abuseReason"]}
+          </label>
+          <input
+            id="abuse-reason"
+            className={inputClass}
+            value={reason}
+            maxLength={500}
+            onChange={(e) => setReason(e.target.value)}
+          />
+        </div>
+        <button
+          type="button"
+          disabled={scanning}
+          onClick={() => void onScan()}
+          className={primaryButtonClass}
+        >
+          {scanning ? t.submitting : t["admx.abuseScan"]}
+        </button>
+      </div>
+      <p className="mt-1.5 text-[13px] font-medium text-ink/55 dark:text-white/55">
+        {t["admx.abuseReasonHint"]}
+      </p>
+
+      {error !== null && flags === null ? (
+        <AdminSectionError error={error} onRetry={() => void load(status)} />
+      ) : flags === null ? (
+        <AdminLoadingRows />
+      ) : flags.length === 0 ? (
+        <AdminEmptyNote text={t["admx.abuseEmpty"]} />
+      ) : (
+        <>
+          {error !== null && (
+            <AdminSectionError error={error} onRetry={() => void load(status)} />
+          )}
+          <div className="mt-4 grid gap-4">
+            {flags.map((flag) => {
+              const busy = busyKey?.startsWith(`${flag.id}-`) ?? false;
+              const isOpen = flag.status.toLowerCase() === "open" || flag.status === "";
+              return (
+                <section
+                  key={flag.id}
+                  className="aks-card aks-card-pad"
+                  aria-label={flag.displayName || flag.email || flag.id}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <span className="min-w-0">
+                      <span className="flex flex-wrap items-center gap-2">
+                        <strong className="font-display text-lg text-navy dark:text-white">
+                          {flag.displayName || flag.email || flag.userId}
+                        </strong>
+                        <StatusBadge
+                          label={t["admx.abuseRisk"].replace(
+                            "{score}",
+                            formatCount(flag.riskScore, lang),
+                          )}
+                          tone={riskTone(flag.riskScore)}
+                        />
+                        {flag.status && (
+                          <StatusBadge
+                            label={statusLabel(flag.status)}
+                            tone={isOpen ? "ice" : "muted"}
+                          />
+                        )}
+                      </span>
+                      <span className="mt-0.5 block break-all text-[13px] font-medium text-ink/55 dark:text-white/55">
+                        {[
+                          flag.email,
+                          flag.userId,
+                          flag.createdAt
+                            ? formatAdminDate(flag.createdAt, lang)
+                            : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>
+                    </span>
+                    {isOpen && (
+                      <span className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          className={smallSecondary}
+                          onClick={() => void onAction(flag, "dismiss")}
+                        >
+                          {busy ? t.submitting : t["admx.abuseDismiss"]}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          className={smallSecondary}
+                          onClick={() => void onAction(flag, "confirm_hold")}
+                        >
+                          {t["admx.abuseHold"]}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          className={smallSecondary}
+                          onClick={() => void onAction(flag, "throttle")}
+                        >
+                          {t["admx.abuseThrottle"]}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          className={smallDanger}
+                          onClick={() => void onAction(flag, "ban")}
+                        >
+                          {t["admx.abuseBan"]}
+                        </button>
+                      </span>
+                    )}
+                  </div>
+
+                  {flag.reason && (
+                    <p className="mt-3 leading-relaxed text-ink/90 dark:text-white/90">
+                      <span className="font-bold">{reasonLabel(flag.reason)}</span>
+                      {reasonLabel(flag.reason) !== flag.reason && (
+                        <span className="text-ink/50 dark:text-white/50">
+                          {` (${flag.reason})`}
+                        </span>
+                      )}
+                    </p>
+                  )}
+                  {flag.evidence && (
+                    <p className="mt-2 break-words text-sm font-medium leading-relaxed text-ink/65 dark:text-white/65">
+                      <span className="font-bold">{`${t["admx.abuseEvidence"]}: `}</span>
+                      {flag.evidence}
+                    </p>
+                  )}
+
+                  {flag.relatedAccounts.length > 0 && (
+                    <div className="mt-3">
+                      <h3 className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
+                        {t["admx.abuseRelated"]}
+                      </h3>
+                      <ul className="mt-1.5 flex flex-wrap gap-1.5">
+                        {flag.relatedAccounts.map((account) => (
+                          <li
+                            key={account.id || account.email}
+                            className="rounded-full bg-ice-soft px-2.5 py-1 text-[12px] font-bold text-ice-deep ring-1 ring-ice/35 dark:bg-ice/15 dark:text-ice-bright"
+                          >
+                            {account.displayName || account.email || account.id}
+                            {account.displayName && account.email
+                              ? ` · ${account.email}`
+                              : ""}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {flag.signals.length > 0 && (
+                    <div className="mt-3">
+                      <h3 className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
+                        {t["admx.abuseSignals"]}
+                      </h3>
+                      <ul className="mt-1.5 divide-y divide-ice-deep/10 dark:divide-white/10">
+                        {flag.signals.map((signal, index) => (
+                          <li
+                            key={`${signal.type}-${index}`}
+                            className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2 text-sm"
+                          >
+                            <span className="font-bold text-ink dark:text-white">
+                              {signal.type.replace(/_/g, " ")}
+                            </span>
+                            <span className="font-medium text-ink/60 dark:text-white/60">
+                              {[
+                                signal.sharedUsers > 0
+                                  ? t["admx.abuseSharedUsers"].replace(
+                                      "{count}",
+                                      formatCount(signal.sharedUsers, lang),
+                                    )
+                                  : "",
+                                signal.country
+                                  ? t["admx.abuseCountry"].replace(
+                                      "{country}",
+                                      signal.country,
+                                    )
+                                  : "",
+                                signal.lastSeen
+                                  ? t["admx.abuseLastSeen"].replace(
+                                      "{date}",
+                                      formatAdminDate(signal.lastSeen, lang),
+                                    )
+                                  : "",
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </span>
+                            {signal.vpnSuspected && (
+                              <StatusBadge label={t["admx.abuseVpn"]} tone="red" />
+                            )}
+                            {signal.adblockSuspected && (
+                              <StatusBadge label={t["admx.abuseAdblock"]} tone="ice" />
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </section>
+              );
+            })}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

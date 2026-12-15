@@ -11,8 +11,8 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { ApiError, isAdminRole, type Role } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { useI18n, type Dict } from "@/lib/i18n";
-import { StatusBadge, errorCode, primaryButtonClass, secondaryButtonClass } from "@/components/MarketplaceUi";
+import { useI18n, type Dict, type UiLanguage } from "@/lib/i18n";
+import { ErrorBox, StatusBadge, errorCode, primaryButtonClass, secondaryButtonClass } from "@/components/MarketplaceUi";
 
 export function roleLabel(t: Dict, role: Role): string {
   switch (role) {
@@ -49,6 +49,10 @@ export function adminErrorMessage(t: Dict, err: unknown): string {
       return t.admErrSuspendSelf;
     case "cannot_change_own_partner":
       return t.admErrPartnerSelf;
+    case "facet_has_tags":
+      return t["admx.taxErrFacetHasTags"];
+    case "tag_in_use":
+      return t["admx.taxErrTagInUse"];
     case "invalid_role":
       return t.errInvalidRole;
     case "forbidden":
@@ -65,6 +69,85 @@ export function adminErrorMessage(t: Dict, err: unknown): string {
       }
       return `${t.errGeneric} (${code})`;
   }
+}
+
+
+/** Shared date formatting for admin lists. */
+export function formatAdminDate(iso: string, lang: UiLanguage): string {
+  if (!iso) return "—";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return new Intl.DateTimeFormat(lang === "id" ? "id-ID" : "en-US", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(date);
+}
+
+/** Honest section-level error: 403 / 404 get plain explanations. */
+export function AdminSectionError({
+  error,
+  onRetry,
+}: {
+  error: unknown;
+  onRetry: () => void;
+}) {
+  const { t } = useI18n();
+  if (error instanceof ApiError && error.status === 403) {
+    return (
+      <p
+        role="alert"
+        className="mt-6 rounded-lg border border-coin/40 bg-coin-soft px-4 py-3 font-semibold text-ink dark:border-coin-bright/40 dark:bg-coin/10 dark:text-coin-bright"
+      >
+        {t["admx.forbiddenSection"]}
+      </p>
+    );
+  }
+  if (error instanceof ApiError && error.status === 404) {
+    return (
+      <p
+        role="alert"
+        className="mt-6 rounded-lg border border-coin/40 bg-coin-soft px-4 py-3 font-semibold text-ink dark:border-coin-bright/40 dark:bg-coin/10 dark:text-coin-bright"
+      >
+        {t["admx.apiUnavailable"].replace("{code}", `404 ${error.code}`)}
+      </p>
+    );
+  }
+  return (
+    <ErrorBox
+      message={`${t["admx.loadError"]} ${adminErrorMessage(t, error)}`}
+      onRetry={onRetry}
+    />
+  );
+}
+
+export function AdminEmptyNote({ text }: { text: string }) {
+  return (
+    <p className="border-t border-ice-deep/15 py-5 font-reader text-[17px] italic text-ink/60 dark:border-white/10 dark:text-white/60">
+      {text}
+    </p>
+  );
+}
+
+export function AdminLoadingRows() {
+  return (
+    <div aria-busy="true" className="mt-5 grid gap-3">
+      <div className="aks-skeleton h-16" />
+      <div className="aks-skeleton h-16" />
+    </div>
+  );
+}
+
+/** Plain note for owner-only sections opened by an employee. */
+export function SuperOnlyNote() {
+  const { t } = useI18n();
+  return (
+    <p
+      role="note"
+      className="mt-2 rounded-lg border border-coin/40 bg-coin-soft px-4 py-3 font-semibold text-ink dark:border-coin-bright/40 dark:bg-coin/10 dark:text-coin-bright"
+    >
+      {t["admx.superOnlyNote"]}
+    </p>
+  );
 }
 
 function AdminLoading() {
@@ -160,23 +243,28 @@ export type AdminSection =
   | "reports"
   | "disputes"
   | "holds"
-  | "coin-events"
   | "moderation"
+  | "anti-abuse"
+  | "taxonomy"
+  | "hero"
   | "packages"
   | "rates"
-  | "payment"
+  | "coin-events"
+  | "payouts"
   | "finance"
   | "coin-orders"
   | "ledger"
+  | "payment"
+  | "integrations"
+  | "admins"
   | "users"
-  | "hero"
   | "audit";
 
 /**
  * One shell for the whole admin area: sticky side panel on desktop,
  * horizontal bar on mobile, exactly one section visible at a time and
- * the section lives in the URL. Employees never see the owner-only
- * "Pengguna & Peran" entry (the API refuses them regardless).
+ * the section lives in the URL. Employees never see owner-only
+ * entries (the API refuses them regardless).
  */
 export function AdminShell({
   active,
@@ -192,11 +280,12 @@ export function AdminShell({
   const { t } = useI18n();
   const { user } = useAuth();
   const isOwner = user?.role === "super_admin";
-  // Grouped nav (Batch D): the 11-15 console entries read as five
-  // tidy groups instead of one long list. Revenue/orders/ledger/
-  // users are owner-only — employees never see those entries, and
-  // the API refuses them regardless.
+  // Grouped nav: console entries read as tidy groups instead of one
+  // long list; owner-only entries never render for employees.
   type NavItem = { section: AdminSection; href: string; label: string };
+  // Dynamic dashboard: users/taxonomy/payouts are open to admins too;
+  // integrations and admin permissions stay super-admin only, as do
+  // finance/orders/ledger. The API enforces all of it regardless.
   const groups: { label: string; items: NavItem[] }[] = [
     {
       label: t["admx.groupOverview"],
@@ -232,6 +321,22 @@ export function AdminShell({
           href: "/admin?section=moderation",
           label: t["admx.navModeration"],
         },
+        {
+          section: "anti-abuse",
+          href: "/admin?section=anti-abuse",
+          label: t["admx.navAntiAbuse"],
+        },
+      ],
+    },
+    {
+      label: t["admx.groupCatalog"],
+      items: [
+        {
+          section: "taxonomy",
+          href: "/admin?section=taxonomy",
+          label: t["admx.navTaxonomy"],
+        },
+        { section: "hero", href: "/admin/hero", label: t.adminHeroCardTitle },
       ],
     },
     {
@@ -254,11 +359,16 @@ export function AdminShell({
         },
       ],
     },
-    ...(isOwner
-      ? [
-          {
-            label: t["admx.groupFinance"],
-            items: [
+    {
+      label: t["admx.groupFinance"],
+      items: [
+        {
+          section: "payouts",
+          href: "/admin?section=payouts",
+          label: t["admx.navPayouts"],
+        },
+        ...(isOwner
+          ? [
               {
                 section: "finance" as AdminSection,
                 href: "/admin?section=finance",
@@ -274,10 +384,10 @@ export function AdminShell({
                 href: "/admin?section=ledger",
                 label: t["admx.navLedger"],
               },
-            ],
-          },
-        ]
-      : []),
+            ]
+          : []),
+      ],
+    },
     {
       label: t["admx.groupSystem"],
       items: [
@@ -289,13 +399,22 @@ export function AdminShell({
         ...(isOwner
           ? [
               {
-                section: "users" as AdminSection,
-                href: "/admin/users",
-                label: t.adminUsersCardTitle,
+                section: "integrations" as AdminSection,
+                href: "/admin?section=integrations",
+                label: t["admx.navIntegrations"],
+              },
+              {
+                section: "admins" as AdminSection,
+                href: "/admin?section=admins",
+                label: t["admx.navAdmins"],
               },
             ]
           : []),
-        { section: "hero", href: "/admin/hero", label: t.adminHeroCardTitle },
+        {
+          section: "users",
+          href: "/admin/users",
+          label: t.adminUsersCardTitle,
+        },
         {
           section: "audit",
           href: "/admin/operations?section=audit",

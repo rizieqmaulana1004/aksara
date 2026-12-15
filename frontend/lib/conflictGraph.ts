@@ -236,3 +236,119 @@ export function graphWordCount(graph: ConflictGraph): number {
     0,
   );
 }
+
+/* ------------------------------------------------------------------ */
+/* Canvas view math: pan/zoom/fit so nodes never clip the edges.      */
+/* Screen = graph * k + (x, y). Pure + unit-tested.                   */
+/* ------------------------------------------------------------------ */
+
+export interface GraphView {
+  x: number;
+  y: number;
+  k: number;
+}
+
+export const GRAPH_MIN_ZOOM = 0.25;
+export const GRAPH_MAX_ZOOM = 2.5;
+/** Safe screen padding kept around the graph on fit (px). */
+export const GRAPH_FIT_PADDING = 48;
+
+export function clampGraphZoom(k: number): number {
+  if (!Number.isFinite(k) || k <= 0) return 1;
+  return Math.min(GRAPH_MAX_ZOOM, Math.max(GRAPH_MIN_ZOOM, k));
+}
+
+export interface GraphBounds {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+}
+
+export function graphBounds(
+  nodes: readonly GraphNode[],
+): GraphBounds | null {
+  if (nodes.length === 0) return null;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const n of nodes) {
+    minX = Math.min(minX, n.x);
+    minY = Math.min(minY, n.y);
+    maxX = Math.max(maxX, n.x + NODE_W);
+    maxY = Math.max(maxY, n.y + NODE_H);
+  }
+  return { minX, minY, maxX, maxY };
+}
+
+/**
+ * View that fits every node inside the viewport with safe padding,
+ * centered. Never upscales past 100% (a small graph sits at natural
+ * size in the middle); a huge graph zooms out to the min clamp.
+ */
+export function fitGraphView(
+  nodes: readonly GraphNode[],
+  viewport: { width: number; height: number },
+  padding: number = GRAPH_FIT_PADDING,
+): GraphView {
+  const bounds = graphBounds(nodes);
+  if (!bounds || viewport.width <= 0 || viewport.height <= 0) {
+    return { x: 0, y: 0, k: 1 };
+  }
+  const availW = Math.max(40, viewport.width - padding * 2);
+  const availH = Math.max(40, viewport.height - padding * 2);
+  const k = Math.min(
+    1,
+    clampGraphZoom(
+      Math.min(
+        availW / (bounds.maxX - bounds.minX),
+        availH / (bounds.maxY - bounds.minY),
+      ),
+    ),
+  );
+  return {
+    k,
+    x: viewport.width / 2 - ((bounds.minX + bounds.maxX) / 2) * k,
+    y: viewport.height / 2 - ((bounds.minY + bounds.maxY) / 2) * k,
+  };
+}
+
+/**
+ * View at a fixed zoom (the 100% reset) centered on the graph, so
+ * resetting never throws nodes off-screen the way origin-reset did.
+ */
+export function centeredGraphView(
+  nodes: readonly GraphNode[],
+  viewport: { width: number; height: number },
+  k: number = 1,
+): GraphView {
+  const zoom = clampGraphZoom(k);
+  const bounds = graphBounds(nodes);
+  if (!bounds || viewport.width <= 0 || viewport.height <= 0) {
+    return { x: viewport.width / 2, y: viewport.height / 2, k: zoom };
+  }
+  return {
+    k: zoom,
+    x: viewport.width / 2 - ((bounds.minX + bounds.maxX) / 2) * zoom,
+    y: viewport.height / 2 - ((bounds.minY + bounds.maxY) / 2) * zoom,
+  };
+}
+
+/**
+ * Zoom by `factor` keeping the graph point under the screen point
+ * (cursor / pinch midpoint / canvas center) exactly where it is.
+ */
+export function zoomGraphViewAt(
+  view: GraphView,
+  point: { x: number; y: number },
+  factor: number,
+): GraphView {
+  const k = clampGraphZoom(view.k * factor);
+  const ratio = k / view.k;
+  return {
+    k,
+    x: point.x - (point.x - view.x) * ratio,
+    y: point.y - (point.y - view.y) * ratio,
+  };
+}

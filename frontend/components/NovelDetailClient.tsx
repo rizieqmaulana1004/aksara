@@ -348,7 +348,17 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                 : ""
             }`}
           >
-            {FACET_ORDER.map((facet) => {
+            {[
+              // Known facets first in canonical order, then any
+              // admin-added facet present on this novel (genre is
+              // the primary category, shown separately).
+              ...FACET_ORDER,
+              ...[...new Set(novel.tags.map((tag) => tag.facet))].filter(
+                (facet) =>
+                  facet !== "genre" &&
+                  !(FACET_ORDER as readonly string[]).includes(facet),
+              ),
+            ].map((facet) => {
               const tags = novel.tags.filter((tag) => tag.facet === facet);
               if (tags.length === 0) return null;
               return (

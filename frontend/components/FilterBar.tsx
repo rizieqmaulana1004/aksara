@@ -9,8 +9,8 @@
 import { useState } from "react";
 import type { NovelSort } from "@/lib/api";
 import { genreLabel, useI18n, type Dict } from "@/lib/i18n";
-import { GENRES, LANGUAGES, type Genre, type Language } from "@/lib/mock";
-import { tagLabel, type TagFacet } from "@/lib/tags";
+import { LANGUAGES, type Genre, type Language } from "@/lib/mock";
+import { genreOptionsFromFacets, tagLabel, type TagFacet } from "@/lib/tags";
 import { ModalShell } from "./ModalShell";
 
 export interface BrowseFilters {
@@ -115,6 +115,10 @@ export function FilterBar({
   // returning focus to the Filter button on close.
 
   const tagBySlug = new Map(facets.flatMap((f) => f.tags.map((tag) => [tag.slug, tag])));
+  // Genres are admin-managed taxonomy (facet "genre" from GET /tags,
+  // DB labels); the facet itself is not repeated as a tag section.
+  const genreOptions = genreOptionsFromFacets(facets);
+  const tagFacets = facets.filter((facet) => facet.facet !== "genre");
 
   function toggleTag(slug: string) {
     const tags = filters.tags.includes(slug)
@@ -132,9 +136,10 @@ export function FilterBar({
     });
   }
   if (filters.genre) {
+    const genreTag = genreOptions.find((option) => option.slug === filters.genre);
     activePills.push({
       key: "genre",
-      label: genreLabel(t, filters.genre),
+      label: genreTag ? tagLabel(genreTag, lang) : genreLabel(t, filters.genre),
       clear: () => onChange({ ...filters, genre: undefined }),
     });
   }
@@ -212,17 +217,20 @@ export function FilterBar({
           >
             {t.allGenres}
           </button>
-          {GENRES.map((g) => (
+          {genreOptions.map((genre) => (
             <button
-              key={g}
+              key={genre.slug}
               type="button"
-              aria-pressed={filters.genre === g}
+              aria-pressed={filters.genre === genre.slug}
               onClick={() =>
-                onChange({ ...filters, genre: filters.genre === g ? undefined : g })
+                onChange({
+                  ...filters,
+                  genre: filters.genre === genre.slug ? undefined : genre.slug,
+                })
               }
-              className={pillClass(filters.genre === g)}
+              className={pillClass(filters.genre === genre.slug)}
             >
-              {genreLabel(t, g)}
+              {tagLabel(genre, lang)}
             </button>
           ))}
         </Section>
@@ -311,10 +319,15 @@ export function FilterBar({
           ))}
         </Section>
 
-        {facets.map((facet) => (
+        {tagFacets.map((facet) => (
           <Section
             key={facet.facet}
-            title={FACET_LABEL_KEY[facet.facet] ? String(t[FACET_LABEL_KEY[facet.facet]]) : facet.facet.replace(/_/g, " ")}
+            title={
+              (lang === "id" ? facet.labelId : facet.labelEn) ||
+              (FACET_LABEL_KEY[facet.facet]
+                ? String(t[FACET_LABEL_KEY[facet.facet]])
+                : facet.facet.replace(/_/g, " "))
+            }
           >
             {facet.tags.map((tag) => (
               <button

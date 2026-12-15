@@ -111,6 +111,9 @@ const acceptedAudioQuery = `
 	    ON c.novel_id = p.novel_id AND c.number = d.chapter_number
 	 WHERE p.novel_id = $1
 	   AND p.status <> 'cancelled'
+   AND NOT EXISTS (SELECT 1 FROM content_moderation cm
+                    WHERE cm.content_type = 'audiobook'
+                      AND cm.content_id = p.id::text)
 	   AND d.status = 'accepted'
 	   AND c.is_published
 	   AND (c.scheduled_at IS NULL OR c.scheduled_at <= now()

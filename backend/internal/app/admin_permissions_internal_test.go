@@ -12,24 +12,11 @@ import (
 	"testing"
 )
 
-var allAdminActions = []adminAction{
-	actionAdminOverview, actionReportsRead, actionReportsResolve,
-	actionDisputesResolve, actionHoldsRelease, actionFlagsResolve,
-	actionHeroManage, actionAuditLogRead, actionUsersList,
-	actionRoleChange, actionPartnerChange, actionCoinAdjust,
-	actionSuspendUser, actionRetainersBatch,
-	actionCoinPackagesRead, actionPlatformSettingsRead,
-	actionCoinPackagesManage, actionPlatformSettingsManage,
-	actionPaymentConfigManage, actionFinanceRead, actionOrdersRead,
-}
+var allAdminActions = allAdminActionsList
 
-var employeeActions = map[adminAction]bool{
-	actionAdminOverview: true, actionReportsRead: true,
-	actionReportsResolve: true, actionDisputesResolve: true,
-	actionHoldsRelease: true, actionFlagsResolve: true,
-	actionHeroManage: true, actionAuditLogRead: true,
-	actionCoinPackagesRead: true, actionPlatformSettingsRead: true,
-}
+// Maulana 2026-12-15: user management, ban, coin adjust, taxonomy,
+// content moderation, payout confirmation are employee work too.
+var employeeActions = defaultEmployeeActions
 
 func TestStaffCanMatrix(t *testing.T) {
 	for _, action := range allAdminActions {
@@ -55,8 +42,10 @@ func TestRequireStaffActionWrites403(t *testing.T) {
 	employee := user{ID: "e1", Role: "admin"}
 	owner := user{ID: "o1", Role: "super_admin"}
 	for _, action := range []adminAction{
-		actionUsersList, actionRoleChange, actionPartnerChange,
-		actionCoinAdjust, actionSuspendUser, actionRetainersBatch,
+		actionRoleChange, actionPartnerChange, actionRetainersBatch,
+		actionAdminsManage, actionIntegrationsManage,
+		actionCoinPackagesManage, actionPlatformSettingsManage,
+		actionPaymentConfigManage, actionFinanceRead, actionOrdersRead,
 	} {
 		rec := httptest.NewRecorder()
 		if requireStaffAction(rec, employee, action) {
@@ -102,7 +91,7 @@ func TestEmployeeMayTargetAccount(t *testing.T) {
 	}
 }
 
-func TestCanSuspendUserOwnerOnly(t *testing.T) {
+func TestCanSuspendUserHierarchy2026(t *testing.T) {
 	const (
 		employee = "11111111-1111-4111-8111-111111111111"
 		owner    = "33333333-3333-4333-8333-333333333333"
@@ -115,8 +104,8 @@ func TestCanSuspendUserOwnerOnly(t *testing.T) {
 		targetID, targetRole string
 		wantCode             string
 	}{
-		{"employee cannot suspend reader", employee, "admin", reader, "reader", "forbidden"},
-		{"employee cannot suspend author", employee, "admin", reader, "author", "forbidden"},
+		{"employee suspends reader", employee, "admin", reader, "reader", ""},
+		{"employee suspends author", employee, "admin", reader, "author", ""},
 		{"employee cannot suspend employee", employee, "admin", owner2, "admin", "forbidden"},
 		{"employee cannot suspend owner", employee, "admin", owner, "super_admin", "forbidden"},
 		{"owner suspends reader", owner, "super_admin", reader, "reader", ""},

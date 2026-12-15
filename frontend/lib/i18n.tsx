@@ -50,6 +50,13 @@ export function genreLabel(t: Dict, genre: Genre): string {
       return t.genreComedy;
     case "drama":
       return t.genreDrama;
+    default:
+      // Admin-added genre without a dictionary entry: prettify the
+      // slug. Surfaces with taxonomy data prefer the DB label.
+      return genre
+        .split("-")
+        .map((word) => (word ? word[0].toUpperCase() + word.slice(1) : word))
+        .join(" ");
   }
 }
 

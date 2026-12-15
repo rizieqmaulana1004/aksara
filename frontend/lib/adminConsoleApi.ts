@@ -308,15 +308,21 @@ export async function adminUpdateCoinPackage(
   });
 }
 
-/** Known rate fields; only fields the API returns are rendered. */
+/**
+ * Rate fields from the dynamic-dashboard contract; only fields the
+ * API returns are rendered (and only those are PATCHed back).
+ */
 export const RATE_FIELDS = [
   "platform_fee_percent",
-  "unlock_cost_coins",
   "checkin_reward_coins",
   "reading_reward_coins",
   "reading_daily_cap_coins",
   "referral_inviter_coins",
   "referral_invitee_coins",
+  "streak_day7_bonus_coins",
+  "streak_day30_bonus_coins",
+  "unlock_default_cost_coins",
+  "event_reward_max_coins",
 ] as const;
 
 export type RateField = (typeof RATE_FIELDS)[number];
@@ -416,4 +422,552 @@ export async function adminGetFinance(): Promise<AdminFinance> {
     refunds: pickNullableNumber(source, "refunds", "orders_refunded"),
     coinsSold: pickNullableNumber(source, "coins_sold"),
   };
+}
+
+// ---------------------------------------------------------------------------
+// Dynamic dashboard (Maulana, 2026-12-15): everything configurable from
+// the console — taxonomy, integrations, admins/permissions, users,
+// payouts, expanded moderation. Contract (all under /api/v1, Bearer):
+//   GET/POST/PATCH/DELETE /admin/taxonomy[/facets[/{slug}]|/tags[/{id}]]
+//   GET/PATCH /admin/integrations, POST .../smtp/test, .../whatsapp/test
+//   GET/POST /admin/admins, PATCH /admin/admins/{id}/permissions,
+//     DELETE /admin/admins/{id}          (super_admin only)
+//   POST /admin/users, DELETE /admin/users/{id}   (admin + super_admin)
+//   GET /admin/payouts?status=, POST /admin/payouts/{id}/approve|
+//     reject|mark-paid
+//   GET /admin/moderation/content?type=&q=,
+//     POST /admin/moderation/{type}/{id}/takedown|restore|delete
+// Secrets are write-only: the API returns configured flags + masked
+// values, never the secret itself.
+// ---------------------------------------------------------------------------
+
+export interface AdminTaxonomyTag {
+  id: string;
+  slug: string;
+  facet: string;
+  labelId: string;
+  labelEn: string;
+  sortOrder: number;
+  isActive: boolean;
+  usageCount: number;
+}
+
+export interface AdminTaxonomyFacet {
+  slug: string;
+  labelId: string;
+  labelEn: string;
+  sortOrder: number;
+  isActive: boolean;
+  isSystem: boolean;
+  tags: AdminTaxonomyTag[];
+}
+
+export async function adminGetTaxonomy(): Promise<AdminTaxonomyFacet[]> {
+  const data = await authFetch<unknown>("/api/v1/admin/taxonomy");
+  return pickRows(data, "facets", "items").map((row) => ({
+    slug: pickString(row, "slug", "facet"),
+    labelId: pickString(row, "label_id"),
+    labelEn: pickString(row, "label_en"),
+    sortOrder: pickNumber(row, "sort_order"),
+    isActive: row.is_active === undefined ? true : pickBool(row, "is_active"),
+    isSystem: pickBool(row, "is_system"),
+    tags: pickRows(row, "tags").map((tag) => ({
+      id: pickString(tag, "id"),
+      slug: pickString(tag, "slug"),
+      facet: pickString(tag, "facet") || pickString(row, "slug", "facet"),
+      labelId: pickString(tag, "label_id"),
+      labelEn: pickString(tag, "label_en"),
+      sortOrder: pickNumber(tag, "sort_order"),
+      isActive: tag.is_active === undefined ? true : pickBool(tag, "is_active"),
+      usageCount: pickNumber(tag, "usage_count"),
+    })),
+  }));
+}
+
+export interface TaxonomyFacetInput {
+  slug: string;
+  label_id: string;
+  label_en: string;
+  sort_order: number;
+}
+
+export async function adminCreateTaxonomyFacet(
+  input: TaxonomyFacetInput,
+): Promise<void> {
+  await authFetch("/api/v1/admin/taxonomy/facets", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function adminUpdateTaxonomyFacet(
+  slug: string,
+  input: Partial<Omit<TaxonomyFacetInput, "slug">> & { is_active?: boolean },
+): Promise<void> {
+  await authFetch(
+    `/api/v1/admin/taxonomy/facets/${encodeURIComponent(slug)}`,
+    { method: "PATCH", body: JSON.stringify(input) },
+  );
+}
+
+/** 409 facet_has_tags when the facet still has tags. */
+export async function adminDeleteTaxonomyFacet(slug: string): Promise<void> {
+  await authFetch(
+    `/api/v1/admin/taxonomy/facets/${encodeURIComponent(slug)}`,
+    { method: "DELETE" },
+  );
+}
+
+export interface TaxonomyTagInput {
+  facet: string;
+  slug: string;
+  label_id: string;
+  label_en: string;
+  sort_order: number;
+}
+
+export async function adminCreateTaxonomyTag(
+  input: TaxonomyTagInput,
+): Promise<void> {
+  await authFetch("/api/v1/admin/taxonomy/tags", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function adminUpdateTaxonomyTag(
+  id: string,
+  input: Partial<Omit<TaxonomyTagInput, "facet" | "slug">> & {
+    is_active?: boolean;
+  },
+): Promise<void> {
+  await authFetch(`/api/v1/admin/taxonomy/tags/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
+/** 409 tag_in_use when novels still carry the tag. */
+export async function adminDeleteTaxonomyTag(id: string): Promise<void> {
+  await authFetch(`/api/v1/admin/taxonomy/tags/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+}
+
+// --- Integrations (super_admin) ---------------------------------------------
+
+export interface AdminIntegrations {
+  smtp: {
+    host: string;
+    port: number;
+    username: string;
+    from: string;
+    passwordConfigured: boolean;
+    passwordMasked: string;
+    envOverrides: string[];
+  };
+  whatsapp: {
+    phoneNumberId: string;
+    businessAccountId: string;
+    accessTokenConfigured: boolean;
+    accessTokenMasked: string;
+    verifyTokenConfigured: boolean;
+    verifyTokenMasked: string;
+    envOverrides: string[];
+  };
+  encryptionConfigured: boolean;
+}
+
+function pickStringList(row: ApiRecord, key: string): string[] {
+  const value = row[key];
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string")
+    : [];
+}
+
+export async function adminGetIntegrations(): Promise<AdminIntegrations> {
+  const data = asRecord(await authFetch<unknown>("/api/v1/admin/integrations"));
+  const smtp = asRecord(data.smtp);
+  const whatsapp = asRecord(data.whatsapp);
+  return {
+    smtp: {
+      host: pickString(smtp, "host"),
+      port: pickNumber(smtp, "port"),
+      username: pickString(smtp, "username"),
+      from: pickString(smtp, "from"),
+      passwordConfigured: pickBool(smtp, "password_configured"),
+      passwordMasked: pickString(smtp, "password_masked"),
+      envOverrides: pickStringList(smtp, "env_overrides"),
+    },
+    whatsapp: {
+      phoneNumberId: pickString(whatsapp, "phone_number_id"),
+      businessAccountId: pickString(whatsapp, "business_account_id"),
+      accessTokenConfigured: pickBool(whatsapp, "access_token_configured"),
+      accessTokenMasked: pickString(whatsapp, "access_token_masked"),
+      verifyTokenConfigured: pickBool(whatsapp, "verify_token_configured"),
+      verifyTokenMasked: pickString(whatsapp, "verify_token_masked"),
+      envOverrides: pickStringList(whatsapp, "env_overrides"),
+    },
+    encryptionConfigured: pickBool(data, "encryption_configured"),
+  };
+}
+
+export interface IntegrationsInput {
+  smtp_host?: string;
+  smtp_port?: number;
+  smtp_username?: string;
+  smtp_from?: string;
+  /** Write-only; only sent when the admin typed a replacement. */
+  smtp_password?: string;
+  clear_smtp_password?: boolean;
+  whatsapp_phone_number_id?: string;
+  whatsapp_business_account_id?: string;
+  whatsapp_access_token?: string;
+  clear_whatsapp_access_token?: boolean;
+  whatsapp_verify_token?: string;
+  clear_whatsapp_verify_token?: boolean;
+}
+
+export async function adminUpdateIntegrations(
+  input: IntegrationsInput,
+): Promise<void> {
+  await authFetch("/api/v1/admin/integrations", {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function adminTestSmtp(to: string): Promise<void> {
+  await authFetch("/api/v1/admin/integrations/smtp/test", {
+    method: "POST",
+    body: JSON.stringify({ to }),
+  });
+}
+
+export async function adminTestWhatsapp(input: {
+  to: string;
+  template_name: string;
+  language_code: string;
+}): Promise<void> {
+  await authFetch("/api/v1/admin/integrations/whatsapp/test", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+// --- Admins & permissions (super_admin) --------------------------------------
+
+export interface AdminAccount {
+  id: string;
+  displayName: string;
+  email: string;
+  role: string;
+  createdAt: string;
+  permissions: string[];
+  permissionsCustom: boolean;
+}
+
+export interface AvailablePermission {
+  key: string;
+  labelId: string;
+  labelEn: string;
+  grantable: boolean;
+}
+
+export async function adminListAdmins(): Promise<{
+  admins: AdminAccount[];
+  availablePermissions: AvailablePermission[];
+}> {
+  const data = await authFetch<unknown>("/api/v1/admin/admins");
+  return {
+    admins: pickRows(data, "admins", "items").map((row) => ({
+      id: pickString(row, "id"),
+      displayName: pickString(row, "display_name", "name"),
+      email: pickString(row, "email"),
+      role: pickString(row, "role"),
+      createdAt: pickString(row, "created_at"),
+      permissions: pickStringList(row, "permissions"),
+      permissionsCustom: pickBool(row, "permissions_custom"),
+    })),
+    availablePermissions: pickRows(data, "available_permissions").map(
+      (row) => ({
+        key: pickString(row, "key"),
+        labelId: pickString(row, "label_id"),
+        labelEn: pickString(row, "label_en"),
+        grantable: row.grantable === undefined ? true : pickBool(row, "grantable"),
+      }),
+    ),
+  };
+}
+
+export async function adminCreateAdmin(input: {
+  email: string;
+  password: string;
+  display_name: string;
+  permissions: string[];
+}): Promise<void> {
+  await authFetch("/api/v1/admin/admins", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function adminUpdateAdminPermissions(
+  id: string,
+  input: { permissions: string[] } | { reset: true },
+): Promise<void> {
+  await authFetch(
+    `/api/v1/admin/admins/${encodeURIComponent(id)}/permissions`,
+    { method: "PATCH", body: JSON.stringify(input) },
+  );
+}
+
+/** Revokes admin access (the account itself stays a regular user). */
+export async function adminRevokeAdmin(id: string): Promise<void> {
+  await authFetch(`/api/v1/admin/admins/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+}
+
+// --- Users (admin + super_admin) ----------------------------------------------
+
+export async function adminCreateUser(input: {
+  email: string;
+  password: string;
+  display_name: string;
+  role: "reader" | "author";
+}): Promise<void> {
+  await authFetch("/api/v1/admin/users", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function adminDeleteUser(id: string): Promise<void> {
+  await authFetch(`/api/v1/admin/users/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+}
+
+// --- Payouts -------------------------------------------------------------------
+
+export interface AdminPayout {
+  id: string;
+  userId: string;
+  displayName: string;
+  email: string;
+  coins: number;
+  amountIdr: number;
+  method: string;
+  destination: string;
+  status: string;
+  note: string;
+  reviewedBy: string;
+  reviewedAt: string;
+  createdAt: string;
+}
+
+export async function adminListPayouts(status: string): Promise<{
+  payouts: AdminPayout[];
+  payoutEngineLive: boolean;
+}> {
+  const query = status ? `?status=${encodeURIComponent(status)}` : "";
+  const data = asRecord(
+    await authFetch<unknown>(`/api/v1/admin/payouts${query}`),
+  );
+  return {
+    payouts: pickRows(data, "payouts", "items").map((row) => ({
+      id: pickString(row, "id"),
+      userId: pickString(row, "user_id"),
+      displayName: pickString(row, "display_name", "user_name"),
+      email: pickString(row, "email"),
+      coins: pickNumber(row, "coins"),
+      amountIdr: pickNumber(row, "amount_idr"),
+      method: pickString(row, "method"),
+      destination: pickString(row, "destination"),
+      status: pickString(row, "status"),
+      note: pickString(row, "note"),
+      reviewedBy: pickString(row, "reviewed_by"),
+      reviewedAt: pickString(row, "reviewed_at"),
+      createdAt: pickString(row, "created_at"),
+    })),
+    payoutEngineLive: pickBool(data, "payout_engine_live"),
+  };
+}
+
+export type PayoutAction = "approve" | "reject" | "mark-paid";
+
+export async function adminPayoutAction(
+  id: string,
+  action: PayoutAction,
+  note: string,
+): Promise<void> {
+  await authFetch(
+    `/api/v1/admin/payouts/${encodeURIComponent(id)}/${action}`,
+    {
+      method: "POST",
+      body: JSON.stringify(note.trim() ? { note: note.trim() } : {}),
+    },
+  );
+}
+
+// --- Expanded moderation ---------------------------------------------------------
+
+export const MODERATION_TYPES = [
+  "novel",
+  "chapter",
+  "comment",
+  "audiobook",
+  "cover",
+  "listing",
+  "profile",
+] as const;
+
+export type ModerationType = (typeof MODERATION_TYPES)[number];
+
+export interface ModerationItem {
+  type: string;
+  id: string;
+  title: string;
+  ownerName: string;
+  status: string;
+  detail: string;
+}
+
+export async function adminModerationContent(
+  type: ModerationType,
+  q: string,
+): Promise<ModerationItem[]> {
+  const params = new URLSearchParams({ type });
+  if (q.trim()) params.set("q", q.trim());
+  const data = await authFetch<unknown>(
+    `/api/v1/admin/moderation/content?${params.toString()}`,
+  );
+  return pickRows(data, "items", "content").map((row) => ({
+    type: pickString(row, "type") || type,
+    id: pickString(row, "id", "slug"),
+    title: pickString(row, "title", "name"),
+    ownerName: pickString(row, "owner_name", "author_name", "display_name"),
+    status: pickString(row, "status"),
+    detail: pickString(row, "detail", "description", "body"),
+  }));
+}
+
+export type ModerationAction = "takedown" | "restore" | "delete";
+
+/** Reason is required by the API for takedown/delete. */
+export async function adminModerationAction(
+  type: string,
+  id: string,
+  action: ModerationAction,
+  reason: string,
+): Promise<void> {
+  await authFetch(
+    `/api/v1/admin/moderation/${encodeURIComponent(type)}/${encodeURIComponent(id)}/${action}`,
+    {
+      method: "POST",
+      body: JSON.stringify(reason.trim() ? { reason: reason.trim() } : {}),
+    },
+  );
+}
+
+// --- Anti-abuse review queue (admin + super_admin) ---------------------------
+//   GET  /admin/abuse/queue?status=open
+//   POST /admin/abuse/flags/{id}/action {action, reason}
+//   POST /admin/abuse/scan -> {created}
+// Signals come from the client headers (X-Device-Fingerprint hash,
+// X-Adblock-Suspected) plus server-side IP/behavior checks. IMEI is
+// not available to websites; the fingerprint hash is the device hint.
+
+export interface AbuseRelatedAccount {
+  id: string;
+  displayName: string;
+  email: string;
+}
+
+export interface AbuseSignal {
+  type: string;
+  sharedUsers: number;
+  lastSeen: string;
+  country: string;
+  vpnSuspected: boolean;
+  adblockSuspected: boolean;
+}
+
+export interface AbuseFlag {
+  id: string;
+  userId: string;
+  displayName: string;
+  email: string;
+  reason: string;
+  riskScore: number;
+  /** Evidence as display text (string, or JSON for structured data). */
+  evidence: string;
+  status: string;
+  createdAt: string;
+  relatedAccounts: AbuseRelatedAccount[];
+  signals: AbuseSignal[];
+}
+
+function evidenceText(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (value === null || value === undefined) return "";
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return "";
+  }
+}
+
+export async function adminAbuseQueue(status: string): Promise<AbuseFlag[]> {
+  const query = status ? `?status=${encodeURIComponent(status)}` : "";
+  const data = await authFetch<unknown>(`/api/v1/admin/abuse/queue${query}`);
+  return pickRows(data, "flags", "items").map((row) => ({
+    id: pickString(row, "id"),
+    userId: pickString(row, "user_id"),
+    displayName: pickString(row, "display_name", "user_name"),
+    email: pickString(row, "email"),
+    reason: pickString(row, "reason"),
+    riskScore: pickNumber(row, "risk_score"),
+    evidence: evidenceText(row.evidence),
+    status: pickString(row, "status"),
+    createdAt: pickString(row, "created_at"),
+    relatedAccounts: pickRows(row, "related_accounts").map((account) => ({
+      id: pickString(account, "id"),
+      displayName: pickString(account, "display_name", "name"),
+      email: pickString(account, "email"),
+    })),
+    signals: pickRows(row, "signals").map((signal) => ({
+      type: pickString(signal, "type"),
+      sharedUsers: pickNumber(signal, "shared_users"),
+      lastSeen: pickString(signal, "last_seen"),
+      country: pickString(signal, "country"),
+      vpnSuspected: pickBool(signal, "vpn_suspected"),
+      adblockSuspected: pickBool(signal, "adblock_suspected"),
+    })),
+  }));
+}
+
+export type AbuseAction = "dismiss" | "confirm_hold" | "throttle" | "ban";
+
+export async function adminAbuseFlagAction(
+  id: string,
+  action: AbuseAction,
+  reason: string,
+): Promise<void> {
+  await authFetch(`/api/v1/admin/abuse/flags/${encodeURIComponent(id)}/action`, {
+    method: "POST",
+    body: JSON.stringify({ action, reason: reason.trim() }),
+  });
+}
+
+/** Runs the abuse scan; returns how many new flags were created. */
+export async function adminAbuseScan(): Promise<number> {
+  const data = asRecord(
+    await authFetch<unknown>("/api/v1/admin/abuse/scan", {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+  );
+  return pickNumber(data, "created");
 }

@@ -230,8 +230,10 @@ func TestHealthAndSeedCatalogue(t *testing.T) {
 	if got := novelsOf(t, do(t, "GET", "/api/v1/novels?q=nirmala", "", nil)); len(got) != 1 {
 		t.Fatalf("q=nirmala: %d novels, want 1", len(got))
 	}
-	if res := do(t, "GET", "/api/v1/novels?genre=romansa", "", nil); res.status != 400 {
-		t.Fatalf("legacy genre slug: %d, want 400 (%s)", res.status, res.raw)
+	// 000047 dynamic genre: unknown slug filters to empty, not 400 —
+	// admin-added genres must work without a code list.
+	if got := novelsOf(t, do(t, "GET", "/api/v1/novels?genre=romansa", "", nil)); len(got) != 0 {
+		t.Fatalf("unknown genre slug: %d novels, want 0", len(got))
 	}
 	if res := do(t, "GET", "/api/v1/novels?sort=newest", "", nil); res.status != 400 {
 		t.Fatalf("bad sort: %d, want 400", res.status)

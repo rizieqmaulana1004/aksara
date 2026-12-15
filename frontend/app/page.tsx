@@ -7,7 +7,7 @@ import {
   fetchHomeFeed,
   fetchTagsWithSource,
 } from "@/lib/api";
-import { GENRES, type Genre, type Language } from "@/lib/mock";
+import type { Language } from "@/lib/mock";
 
 // Always re-query the API per request (classification filters come from
 // searchParams, so filtered views are shareable URLs). Every fetch falls
@@ -35,7 +35,10 @@ function parseFilters(params: Awaited<HomePageProps["searchParams"]>): BrowseFil
   const filters: BrowseFilters = { tags: [], sort: "popular" };
   const q = params.q?.trim().slice(0, 80);
   if (q) filters.q = q;
-  if (GENRES.includes(params.genre as Genre)) filters.genre = params.genre as Genre;
+  // Genres are admin-managed taxonomy; accept any well-formed slug.
+  if (params.genre && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(params.genre)) {
+    filters.genre = params.genre;
+  }
   if (params.language === "id" || params.language === "en") {
     filters.language = params.language as Language;
   }
