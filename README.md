@@ -107,6 +107,28 @@ terkunci (10 koin)** supaya alur check-in → unlock bisa langsung dicoba:
 daftar akun → check-in (+10) → buka bab 3 (−10). Akun seed penulis tidak
 punya password dan tidak bisa login.
 
+### Katalog domain publik (launch)
+
+Katalog awal berisi **10 novel klasik domain publik** (Pride and
+Prejudice, Alice's Adventures in Wonderland, The Adventures of Sherlock
+Holmes, Frankenstein, Dracula, Moby Dick, Jane Eyre, Great
+Expectations, The Picture of Dorian Gray, Treasure Island) — teks
+Inggris asli dari Project Gutenberg, 5 bab pertama tiap novel, semua
+gratis, cover SVG tipografis ice blue/graphite. Perintahnya idempoten:
+
+```bash
+cd backend
+go run ./cmd/seedcatalog            # isi / refresh katalog PD
+# Sekalian hapus seed dev + 7 novel fiktif lama (ter-gate, hanya baris seed):
+SEED_CATALOG_REPLACE=true go run ./cmd/seedcatalog -replace
+```
+
+PowerShell: `$env:SEED_CATALOG_REPLACE = "true"` lalu perintah yang sama.
+Penghapusan hanya menyentuh baris bertanda `is_dev_seed` dan 7 novel
+fiktif yang slug + email penulis seed + tanpa password-nya cocok persis;
+novel/akun pengguna asli tidak disentuh, dan tabrakan slug membatalkan
+seluruh transaksi.
+
 ### Data dev buat debugging (opsional, bukan katalog launch)
 
 7 novel terlalu sedikit buat men-debug grid 10/kategori, pencarian,
