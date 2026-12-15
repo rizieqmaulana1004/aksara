@@ -40,8 +40,13 @@ export function ChapterPreviewClient({
   const [publishError, setPublishError] = useState<string | null>(null);
   const editorHref = `/studio/write/${slug}/${chapterParam}`;
   const chapterNumber = Number.parseInt(chapterParam, 10);
+  // Private documents (doc-<uuid>: Struktur Konflik/Outline/Catatan/
+  // Tokoh) are not chapters — never preview or publish them, even
+  // via a direct URL or a stale sessionStorage payload.
+  const isDocument = chapterParam.startsWith("doc-");
 
   useEffect(() => {
+    if (isDocument) return;
     let cancelled = false;
     try {
       const raw = sessionStorage.getItem(chapterPreviewKey(slug, chapterParam));
@@ -88,7 +93,7 @@ export function ChapterPreviewClient({
     };
     // t only supplies the untitled fallback label.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slug, chapterParam, chapterNumber]);
+  }, [slug, chapterParam, chapterNumber, isDocument]);
 
   const confirmPublish = useCallback(
     async (locked: boolean, price: number) => {
@@ -135,7 +140,7 @@ export function ChapterPreviewClient({
             {t.wrPreview}
           </span>
           <span className="flex-1 sm:hidden" />
-          {payload?.isChapter &&
+          {!isDocument && payload?.isChapter &&
             (payload.isPublished ? (
               <span className="aks-badge shrink-0 bg-ice-soft px-2 py-1 text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
                 <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5"><path d="m5 13 4 4L19 7" /></svg>
@@ -163,7 +168,19 @@ export function ChapterPreviewClient({
       </header>
 
       <main className="mx-auto w-full max-w-[760px] px-5 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-10 sm:px-8">
-        {loadError ? (
+        {isDocument ? (
+          <div className="aks-empty">
+            <p className="aks-empty-title">{t.wrPreviewDocumentOnly}</p>
+            <button
+              type="button"
+              onClick={() => router.push(editorHref)}
+              className="aks-btn-primary mt-5"
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px] shrink-0"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>
+              {t.wrBackToEditor}
+            </button>
+          </div>
+        ) : loadError ? (
           <div className="aks-empty">
             <p className="aks-empty-title">
               {t.wrPreviewLoadError}
@@ -217,7 +234,7 @@ export function ChapterPreviewClient({
                 <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px] shrink-0"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>
                 {t.wrBackToEditor}
               </Link>
-              {payload.isChapter && !payload.isPublished && (
+              {!isDocument && payload.isChapter && !payload.isPublished && (
                 <button
                   type="button"
                   disabled={publishing || !Number.isFinite(chapterNumber)}
@@ -232,7 +249,7 @@ export function ChapterPreviewClient({
         )}
       </main>
 
-      {showPublish && payload && (
+      {!isDocument && showPublish && payload && (
         <PublishDialog
           initialLocked={payload.isLocked}
           initialPrice={payload.unlockCostCoins}
