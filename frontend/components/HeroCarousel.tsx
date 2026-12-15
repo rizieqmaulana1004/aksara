@@ -3,10 +3,11 @@
 // Homepage hero carousel — Novelovia's promo space. Rotates featured-novel
 // slides and promo slides (events, marketplace) in one sliding banner.
 // Polite rotation: a long interval, pausing on hover, keyboard focus,
-// touch/drag, and for a good while after any manual navigation, plus
-// an explicit pause/play button; prefers-reduced-motion disables
-// auto-advance entirely. Supports dots, swipe/drag (touch + desktop
-// mouse), and keyboard navigation. No prev/next arrows by design
+// touch/drag, and for a good while after any manual navigation;
+// prefers-reduced-motion disables auto-advance entirely. No play/pause
+// button or dot indicators by design (Maulana, 2026-12-15) — autoplay,
+// swipe/drag (touch + desktop mouse), and keyboard navigation only.
+// No prev/next arrows by design
 // (Maulana, 2026-12-13).
 
 import Link from "next/link";
@@ -217,10 +218,9 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
   const { t, lang } = useI18n();
   const [index, setIndex] = useState(0);
   // Separate pause sources so leaving with the mouse cannot cancel a
-  // pause the reader asked for by navigating or pressing pause.
+  // pause the reader asked for by navigating.
   const [hoverPaused, setHoverPaused] = useState(false);
   const [focusPaused, setFocusPaused] = useState(false);
-  const [userPaused, setUserPaused] = useState(false);
   const [resumeAt, setResumeAt] = useState(0);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [dragX, setDragX] = useState<number | null>(null);
@@ -274,8 +274,7 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
     return () => mq.removeEventListener("change", update);
   }, []);
 
-  const paused =
-    hoverPaused || focusPaused || userPaused || dragX !== null;
+  const paused = hoverPaused || focusPaused || dragX !== null;
 
   // Auto-advance; resets whenever the slide changes or pause state
   // flips. After manual navigation the first advance waits out the
@@ -404,69 +403,6 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
           ))}
         </div>
       </div>
-
-      {count > 1 && !reducedMotion && (
-        <button
-          type="button"
-          onClick={() => setUserPaused((v) => !v)}
-          aria-pressed={userPaused}
-          aria-label={
-            userPaused
-              ? lang === "id"
-                ? "Putar lagi slide utama"
-                : "Resume hero slides"
-              : lang === "id"
-                ? "Jeda slide utama"
-                : "Pause hero slides"
-          }
-          title={
-            userPaused
-              ? lang === "id"
-                ? "Putar lagi"
-                : "Resume"
-              : lang === "id"
-                ? "Jeda"
-                : "Pause"
-          }
-          className="absolute bottom-1.5 right-2 flex h-11 w-11 items-center justify-center rounded-lg text-ink/55 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/55 dark:hover:bg-white/10 dark:hover:text-ice-bright"
-        >
-          {userPaused ? (
-            <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4">
-              <path d="M8 5.5v13l11-6.5z" />
-            </svg>
-          ) : (
-            <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4">
-              <rect x="6" y="5" width="4" height="14" rx="1" />
-              <rect x="14" y="5" width="4" height="14" rx="1" />
-            </svg>
-          )}
-        </button>
-      )}
-      {count > 1 && (
-        <>
-          <div className="absolute bottom-1 left-1/2 flex -translate-x-1/2 items-center justify-center">
-            {slides.map((slide, i) => (
-              <button
-                key={slide.kind === "novel" ? `dot-${slide.novel.id}` : `dot-${slide.id}`}
-                type="button"
-                aria-label={`${t.heroGoToSlide} ${i + 1}`}
-                aria-current={i === index}
-                onClick={() => goManual(i)}
-                className="flex h-11 w-10 items-center justify-center"
-              >
-                <span
-                  aria-hidden="true"
-                  className={`block h-2 rounded-full transition-all duration-300 ${
-                    i === index
-                      ? "w-7 bg-ice"
-                      : "w-2 bg-ink/25 hover:bg-ice/60 dark:bg-white/30 dark:hover:bg-ice/70"
-                  }`}
-                />
-              </button>
-            ))}
-          </div>
-        </>
-      )}
     </section>
   );
 }

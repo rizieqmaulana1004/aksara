@@ -75,14 +75,17 @@ interface FilterOption {
 
 /** One facet as a foldable checklist. Categories are admin-managed and
     can grow to dozens of tags per facet, so: the section collapses
-    (accordion), long lists get an in-facet search, and the option list
-    scrolls inside a bounded height instead of exploding the dialog. */
+    (accordion, one open at a time — Maulana, 2026-12-15), long lists
+    get an in-facet search, and the option list scrolls inside a
+    bounded height instead of exploding the dialog. Open state is
+    owned by FilterBar so opening one section closes the others. */
 function Section({
   title,
   type,
   name,
   options,
-  defaultOpen = true,
+  open,
+  onToggle,
   searchPlaceholder,
   noMatchLabel,
 }: {
@@ -90,11 +93,11 @@ function Section({
   type: "radio" | "checkbox";
   name: string;
   options: FilterOption[];
-  defaultOpen?: boolean;
+  open: boolean;
+  onToggle: () => void;
   searchPlaceholder: string;
   noMatchLabel: string;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
   const [query, setQuery] = useState("");
   const selected = options.filter((o) => o.checked && o.key !== "__all").length;
   const searchable = options.length > 8;
@@ -109,7 +112,7 @@ function Section({
         <button
           type="button"
           aria-expanded={open}
-          onClick={() => setOpen((v) => !v)}
+          onClick={onToggle}
           className="flex min-h-[36px] w-full items-center gap-2 rounded-md text-left text-[11px] font-extrabold uppercase tracking-[0.18em] text-ink/50 transition hover:text-ice-deep dark:text-white/50 dark:hover:text-ice-bright"
         >
           <span className="min-w-0 flex-1 truncate">{title}</span>
@@ -223,6 +226,15 @@ export function FilterBar({
   // Draft edits inside the dialog; nothing reaches the URL/results
   // until Terapkan. Reset clears the draft, closing discards it.
   const [draft, setDraft] = useState<BrowseFilters>(filters);
+  // Accordion: exactly one section open at a time (or none).
+  const [openSection, setOpenSection] = useState<string | null>(
+    "filter-genre",
+  );
+  const sectionProps = (name: string) => ({
+    open: openSection === name,
+    onToggle: () =>
+      setOpenSection((cur) => (cur === name ? null : name)),
+  });
   const count = activeFilterCount(filters);
   // The panel renders through ModalShell, which portals to <body>:
   // as an absolutely-positioned popover inside the browse section
@@ -356,6 +368,7 @@ export function FilterBar({
           title={t.genreFilterLabel}
           type="radio"
           name="filter-genre"
+          {...sectionProps("filter-genre")}
           searchPlaceholder={t.filterSearchOption}
           noMatchLabel={t.filterNoMatch}
           options={[
@@ -378,6 +391,7 @@ export function FilterBar({
           title={t.statusLabel}
           type="radio"
           name="filter-status"
+          {...sectionProps("filter-status")}
           searchPlaceholder={t.filterSearchOption}
           noMatchLabel={t.filterNoMatch}
           options={[
@@ -406,6 +420,7 @@ export function FilterBar({
           title={t.novelLanguage}
           type="radio"
           name="filter-language"
+          {...sectionProps("filter-language")}
           searchPlaceholder={t.filterSearchOption}
           noMatchLabel={t.filterNoMatch}
           options={[
@@ -428,6 +443,7 @@ export function FilterBar({
           title={t.countryLabel}
           type="radio"
           name="filter-country"
+          {...sectionProps("filter-country")}
           searchPlaceholder={t.filterSearchOption}
           noMatchLabel={t.filterNoMatch}
           options={[
@@ -446,7 +462,7 @@ export function FilterBar({
           ]}
         />
 
-        {tagFacets.map((facet, index) => (
+        {tagFacets.map((facet) => (
           <Section
             key={facet.facet}
             title={
@@ -457,11 +473,9 @@ export function FilterBar({
             }
             type="checkbox"
             name={`filter-${facet.facet}`}
+            {...sectionProps(`filter-${facet.facet}`)}
             searchPlaceholder={t.filterSearchOption}
             noMatchLabel={t.filterNoMatch}
-            defaultOpen={
-              index < 2 || facet.tags.some((tag) => draft.tags.includes(tag.slug))
-            }
             options={facet.tags.map((tag) => ({
               key: tag.slug,
               label: tagLabel(tag, lang),
