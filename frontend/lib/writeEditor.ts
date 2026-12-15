@@ -34,7 +34,20 @@ import {
   type TextBox,
   type TextBoxKind,
 } from "./textBoxes";
-import { statusSheetRenderData } from "./statusSheet";
+import { statusBarPercent, statusSheetRenderData } from "./statusSheet";
+import {
+  DEFAULT_TEXT_BOX_COLOR,
+  DEFAULT_TEXT_BOX_VARIANT,
+  TEXT_BOX_COLORS,
+  TEXT_BOX_COLOR_LABELS,
+  TEXT_BOX_COLOR_SWATCHES,
+  TEXT_BOX_VARIANTS,
+  TEXT_BOX_VARIANT_LABELS,
+  isTextBoxColor,
+  isTextBoxVariant,
+  type TextBoxColor,
+  type TextBoxVariant,
+} from "./textBoxStyle";
 import {
   defaultAlignForKind,
   isTextAlign,
@@ -96,6 +109,20 @@ export interface TextBoxLabels {
   removeRow: string;
   senderPlaceholder: string;
   addStat: string;
+  /** Style-bar group label ("Warna & model kotak"). */
+  style: string;
+  colors: Record<TextBoxColor, string>;
+  variants: Record<TextBoxVariant, string>;
+}
+
+function styleLabels(lang: "id" | "en"): Pick<TextBoxLabels, "colors" | "variants"> {
+  const colors = {} as Record<TextBoxColor, string>;
+  for (const color of TEXT_BOX_COLORS) colors[color] = TEXT_BOX_COLOR_LABELS[color][lang];
+  const variants = {} as Record<TextBoxVariant, string>;
+  for (const variant of TEXT_BOX_VARIANTS) {
+    variants[variant] = TEXT_BOX_VARIANT_LABELS[variant][lang];
+  }
+  return { colors, variants };
 }
 
 export const TEXT_BOX_LABELS: Record<"id" | "en", TextBoxLabels> = {
@@ -106,6 +133,8 @@ export const TEXT_BOX_LABELS: Record<"id" | "en", TextBoxLabels> = {
     removeRow: "Hapus baris ini",
     senderPlaceholder: "Nama pengirim",
     addStat: "+ Stat",
+    style: "Warna & model kotak",
+    ...styleLabels("id"),
   },
   en: {
     addBubble: "+ Message",
@@ -114,6 +143,8 @@ export const TEXT_BOX_LABELS: Record<"id" | "en", TextBoxLabels> = {
     removeRow: "Remove this row",
     senderPlaceholder: "Sender name",
     addStat: "+ Stat",
+    style: "Box colour & style",
+    ...styleLabels("en"),
   },
 };
 
@@ -153,8 +184,7 @@ export function statusRowHtml(
   labels: TextBoxLabels,
 ): string {
   const max = stat.max !== null && stat.max !== undefined && stat.max > 0 ? stat.max : null;
-  const percent =
-    max !== null ? Math.min(100, Math.max(0, (stat.value / max) * 100)) : null;
+  const percent = max !== null ? statusBarPercent(`${stat.value}/${max}`) : null;
   const display = max !== null ? `${stat.value}/${max}` : `${stat.value}`;
   return (
     `<div class="nv-status-row">` +
@@ -168,14 +198,58 @@ export function statusRowHtml(
   );
 }
 
+/**
+ * Compact appearance bar inside the box (colour dots + model
+ * chips). Editor-only chrome: contenteditable="false", hidden
+ * until the box is active (data-active, globals.css), and ignored
+ * by the serializer. Clicks land in handleBoxAction
+ * ("color"/"variant") in WriteEditorClient.
+ */
+export function boxStyleBarHtml(box: TextBox, labels: TextBoxLabels): string {
+  const color = box.color ?? DEFAULT_TEXT_BOX_COLOR;
+  const variant = box.variant ?? DEFAULT_TEXT_BOX_VARIANT;
+  const dots = TEXT_BOX_COLORS.map(
+    (value) =>
+      `<button type="button" class="nv-box-swatch" contenteditable="false" ` +
+      `data-box-action="color" data-value="${value}" ` +
+      `style="background:${TEXT_BOX_COLOR_SWATCHES[value]}" ` +
+      `title="${escapeHtml(labels.colors[value])}" ` +
+      `aria-label="${escapeHtml(labels.colors[value])}" ` +
+      `aria-pressed="${value === color}"></button>`,
+  ).join("");
+  const chips = TEXT_BOX_VARIANTS.map(
+    (value) =>
+      `<button type="button" class="nv-box-variant" contenteditable="false" ` +
+      `data-box-action="variant" data-value="${value}" ` +
+      `aria-pressed="${value === variant}">${escapeHtml(labels.variants[value])}</button>`,
+  ).join("");
+  return (
+    `<div class="nv-box-stylebar" contenteditable="false" role="group" ` +
+    `aria-label="${escapeHtml(labels.style)}">` +
+    `<span class="nv-box-stylebar-label">${escapeHtml(labels.style)}</span>` +
+    `<span class="nv-box-swatches">${dots}</span>` +
+    `<span class="nv-box-variants">${chips}</span></div>`
+  );
+}
+
+/** data-box-color / data-box-variant attrs for a customized box. */
+function boxLookAttrs(box: TextBox): string {
+  const color = box.color ? ` data-box-color="${box.color}"` : "";
+  const variant = box.variant ? ` data-box-variant="${box.variant}"` : "";
+  return color + variant;
+}
+
 /** Boxed template → editable editor block HTML. */
 export function textBoxToHtml(box: TextBox, labels: TextBoxLabels): string {
-  const alignAttr = ` data-align="${box.align ?? defaultAlignForKind(box.kind)}"`;
+  const alignAttr =
+    ` data-align="${box.align ?? defaultAlignForKind(box.kind)}"` +
+    boxLookAttrs(box);
+  const styleBar = boxStyleBarHtml(box, labels);
   if (box.kind === "status") {
     const data = statusSheetRenderData(box.sheet);
     const rows = box.sheet.stats.map((stat) => statusRowHtml(stat, labels)).join("");
     return (
-      `<div data-kind="status"${alignAttr} class="nv-box nv-box-status">` +
+      `<div data-kind="status"${alignAttr} class="nv-box nv-box-status">${styleBar}` +
       `<div class="nv-status-head">` +
       `<span class="nv-box-name nv-status-name" data-placeholder="${escapeHtml(labels.senderPlaceholder)}">${inlineToHtml(box.sheet.name)}</span>` +
       `<span class="nv-status-level">${escapeHtml(data.levelLabel ?? "")}</span></div>` +
@@ -187,13 +261,13 @@ export function textBoxToHtml(box: TextBox, labels: TextBoxLabels): string {
   if (box.kind === "chat") {
     const rows = box.bubbles.map((bubble) => chatBubbleHtml(bubble, labels)).join("");
     return (
-      `<div data-kind="chat"${alignAttr} class="nv-box nv-box-chat">${rows}` +
+      `<div data-kind="chat"${alignAttr} class="nv-box nv-box-chat">${styleBar}${rows}` +
       `<button type="button" class="nv-box-add" contenteditable="false" data-box-action="add">${escapeHtml(labels.addBubble)}</button></div>`
     );
   }
   const lines = box.lines.map((line) => boxLineHtml(line, labels)).join("");
   return (
-    `<div data-kind="${box.kind}"${alignAttr} class="nv-box nv-box-${box.kind}">` +
+    `<div data-kind="${box.kind}"${alignAttr} class="nv-box nv-box-${box.kind}">${styleBar}` +
     `<div class="nv-box-title">${inlineToHtml(box.title) || "<br>"}</div>${lines}` +
     `<button type="button" class="nv-box-add" contenteditable="false" data-box-action="add">${escapeHtml(labels.addLine)}</button></div>`
   );
@@ -406,9 +480,24 @@ function blockAlignOf(node: DomNodeLike, kind: string): TextAlign {
   return isTextAlign(raw) ? raw : defaultAlignForKind(kind);
 }
 
+/** Author-chosen colour/model stamped on the editor box element. */
+function boxLookOf(block: DomNodeLike): { color?: TextBoxColor; variant?: TextBoxVariant } {
+  const color =
+    block.dataset?.boxColor ?? block.getAttribute?.("data-box-color") ?? undefined;
+  const variant =
+    block.dataset?.boxVariant ??
+    block.getAttribute?.("data-box-variant") ??
+    undefined;
+  return {
+    ...(isTextBoxColor(color) ? { color } : {}),
+    ...(isTextBoxVariant(variant) ? { variant } : {}),
+  };
+}
+
 /** Editor box block → its one stored line ("" when completely empty). */
 function serializeBoxBlock(block: DomNodeLike, kind: TextBoxKind): string {
   const align = blockAlignOf(block, kind);
+  const look = boxLookOf(block);
   const children = block.childNodes ?? [];
   if (kind === "status") {
     let name = "";
@@ -420,6 +509,7 @@ function serializeBoxBlock(block: DomNodeLike, kind: TextBoxKind): string {
       for (let i = 0; i < kids.length; i++) {
         const child = kids[i];
         if (child.nodeType !== 1) continue;
+        if (hasClass(child, "nv-box-stylebar")) continue;
         if (hasClass(child, "nv-status-name")) name = inlineOf(child);
         else if (hasClass(child, "nv-status-level")) {
           const digits = (child.textContent ?? "").replace(/[^0-9]/g, "");
@@ -442,6 +532,7 @@ function serializeBoxBlock(block: DomNodeLike, kind: TextBoxKind): string {
     return serializeTextBox({
       kind,
       align,
+      ...look,
       sheet: { name, level, title: sheetTitle, stats },
     });
   }
@@ -458,7 +549,7 @@ function serializeBoxBlock(block: DomNodeLike, kind: TextBoxKind): string {
       bubbles.push({ from, side: side === "right" ? "right" : "left", text });
     }
     if (bubbles.length === 0) return "";
-    return serializeTextBox({ kind, align, bubbles });
+    return serializeTextBox({ kind, align, ...look, bubbles });
   }
   let title = "";
   const lines: string[] = [];
@@ -475,7 +566,7 @@ function serializeBoxBlock(block: DomNodeLike, kind: TextBoxKind): string {
     }
   }
   if (!title && lines.length === 0) return "";
-  return serializeTextBox({ kind, align, title, lines });
+  return serializeTextBox({ kind, align, ...look, title, lines });
 }
 
 /**

@@ -259,6 +259,7 @@ import {
   serializeEditor,
   statusRowHtml,
 } from "@/lib/writeEditor";
+import { statusBarPercent } from "@/lib/statusSheet";
 import {
   serializeTextBox,
   textBoxTemplate,
@@ -4894,12 +4895,58 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     [focusBoxField, lang, markDirty],
   );
 
+  // Status-box bars are rendered once from the initial value; keep
+  // each fill following the value/maximum as the author edits it
+  // (clamped 0..max by statusBarPercent, empty without a maximum).
+  const syncStatusBars = useCallback(() => {
+    const root = editorRef.current;
+    if (!root) return;
+    root.querySelectorAll<HTMLElement>(".nv-status-row").forEach((row) => {
+      const bar = row.querySelector<HTMLElement>(".nv-status-bar");
+      const value = row.querySelector<HTMLElement>(".nv-status-value");
+      if (!bar || !value) return;
+      const percent = statusBarPercent(value.textContent ?? "");
+      let fill = bar.querySelector<HTMLElement>(".nv-status-fill");
+      if (percent === null) {
+        fill?.remove();
+        bar.classList.add("nv-status-bar-empty");
+        return;
+      }
+      bar.classList.remove("nv-status-bar-empty");
+      if (!fill) {
+        fill = document.createElement("span");
+        fill.className = "nv-status-fill";
+        bar.appendChild(fill);
+      }
+      fill.style.width = `${percent}%`;
+    });
+  }, []);
+
   // Clicks on the in-box action buttons (add / switch side / remove).
   const handleBoxAction = useCallback(
     (button: HTMLElement): boolean => {
       const box = button.closest<HTMLElement>(".nv-box");
       if (!box) return false;
       const action = button.dataset.boxAction;
+      if (action === "color" || action === "variant") {
+        // Appearance bar: stamp the choice on the box element; the
+        // serializer stores it in the payload ("c"/"m") and the
+        // shared CSS repaints editor + reader identically.
+        const value = button.dataset.value;
+        if (!value) return false;
+        if (action === "color") box.dataset.boxColor = value;
+        else box.dataset.boxVariant = value;
+        box
+          .querySelectorAll<HTMLElement>(`[data-box-action="${action}"]`)
+          .forEach((peer) =>
+            peer.setAttribute(
+              "aria-pressed",
+              String(peer.dataset.value === value),
+            ),
+          );
+        markDirty();
+        return true;
+      }
       if (action === "add") {
         addBoxRow(box);
         return true;
@@ -4936,12 +4983,13 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             );
           }
         }
+        syncStatusBars();
         markDirty();
         return true;
       }
       return false;
     },
-    [addBoxRow, focusBoxField, markDirty],
+    [addBoxRow, focusBoxField, markDirty, syncStatusBars],
   );
 
   // Enter inside a box: title/name → first body field; bubble/line →
@@ -6071,6 +6119,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         setTypewriterPause("type");
       }
       centerCaretLine();
+      syncStatusBars();
       setIsEmpty((editorRef.current?.textContent ?? "").trim().length === 0);
       markDirty();
     },
@@ -6089,6 +6138,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       markDirty,
       placeCaret,
       setTypewriterPause,
+      syncStatusBars,
     ],
   );
 
@@ -6436,6 +6486,11 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         if (!editor.contains(sel.anchorNode)) return;
         savedRangeRef.current = sel.getRangeAt(0).cloneRange();
         const block = currentBlock();
+        // The active text box shows its colour/model style bar.
+        editor.querySelectorAll<HTMLElement>(".nv-box").forEach((box) => {
+          const active = box === block ? "true" : "false";
+          if (box.dataset.active !== active) box.dataset.active = active;
+        });
         if (block) {
           const index = Array.from(editor.children).indexOf(block);
           if (index >= 0 && index !== activeBlockRef.current) {

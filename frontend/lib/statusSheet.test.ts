@@ -8,6 +8,7 @@ import {
   serializeStatusSheet,
   statusSheetPlainText,
   statusSheetRenderData,
+  statusBarPercent,
   statusSheetTemplate,
   type StatusSheet,
 } from "./statusSheet.ts";
@@ -91,4 +92,18 @@ test("template + plain text", () => {
   assert.deepEqual(parseStatusSheetLine(serializeStatusSheet(id)), id);
   assert.ok(statusSheetPlainText(sheet).includes("Raka Lv. 12"));
   assert.ok(statusSheetPlainText(sheet).includes("HP 80/100"));
+});
+
+test("bar percent follows value/maximum as edited, clamped 0..max", () => {
+  assert.equal(statusBarPercent("100/100"), 100);
+  assert.equal(statusBarPercent("30/50"), 60);
+  assert.equal(statusBarPercent("0/50"), 0);
+  assert.equal(statusBarPercent(" 25 / 50 "), 50);
+  assert.equal(statusBarPercent("2,5/10"), 25);
+  assert.equal(statusBarPercent("80/50"), 100);
+  assert.equal(statusBarPercent("-5/50"), 0);
+  assert.equal(statusBarPercent("45"), null);
+  assert.equal(statusBarPercent("30/0"), null);
+  assert.equal(statusBarPercent("30/"), null);
+  assert.equal(statusBarPercent(""), null);
 });

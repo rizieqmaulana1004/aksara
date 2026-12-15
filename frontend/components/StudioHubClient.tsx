@@ -55,7 +55,17 @@ import {
   type StudioChapterMeta,
   type StudioNovel,
 } from "@/lib/studio";
-import { fetchMyContracts } from "@/lib/marketplace";
+import { fetchMyContracts, type Contract } from "@/lib/marketplace";
+import {
+  activeContracts,
+  deadlineDays,
+  novelTotals,
+  topNovels,
+} from "@/lib/studioSummary";
+import type {
+  AudiobookProject,
+  CoverContract,
+} from "@/lib/studio";
 import { CommentsInbox, type StudioInboxComment } from "./CommentsInbox";
 import { AuthorTodayQueue } from "./AuthorTodayQueue";
 import {
@@ -349,6 +359,15 @@ export function StudioHubClient() {
   // so trusting it alone marked active profiles "Belum aktif".
   const [capabilities, setCapabilities] = useState<string[]>([]);
   const [queues, setQueues] = useState<HubQueues | null | "error">(null);
+  // Raw contract lists for the Ringkasan dashboard (active
+  // contracts block); counts above derive from the same fetch.
+  const [dashContracts, setDashContracts] = useState<Contract[] | null>(null);
+  const [dashCoverContracts, setDashCoverContracts] = useState<
+    CoverContract[] | null
+  >(null);
+  const [dashAudiobooks, setDashAudiobooks] = useState<
+    AudiobookProject[] | null
+  >(null);
   const [reloadKey, setReloadKey] = useState(0);
   const navButtonRefs = useRef<(HTMLButtonElement | null)[]>([]);
   // Side panel (Maulana, 2026-12-15): collapsible on desktop
@@ -608,6 +627,9 @@ export function StudioHubClient() {
     ])
       .then(([contracts, coverContracts, audiobookProjects]) => {
         if (cancelled) return;
+        setDashContracts(contracts);
+        setDashCoverContracts(coverContracts);
+        setDashAudiobooks(audiobookProjects);
         setQueues(
           hubQueueCounts({
             userId,
@@ -1271,6 +1293,266 @@ export function StudioHubClient() {
     </section>
   );
 
+  // --- Ringkasan dashboard blocks (Maulana, 2026-12-15) ---
+  // Real data only: author stats, own novels, own contracts.
+  const totals = novelTotals(novels ?? []);
+  const top = topNovels(novels ?? [], 5);
+  const openContracts = activeContracts(dashContracts ?? [], 6);
+  const openCover = (dashCoverContracts ?? []).filter((c) =>
+    ["active", "disputed", "delivered"].includes(c.status),
+  );
+  const openAudio = (dashAudiobooks ?? []).filter((c) =>
+    ["active", "disputed"].includes(c.status),
+  );
+  const contractsLoading =
+    dashContracts === null && queues !== "error";
+  const contractStatusLabel = (status: string) =>
+    status === "disputed"
+      ? t.ctStatusDisputed
+      : status === "delivered"
+        ? t.ctStatusActive
+        : t.ctStatusActive;
+  const deadlineLabel = (deadlineAt: string | null) => {
+    const days = deadlineDays(deadlineAt);
+    if (days === null) return t.hubDashNoDeadline;
+    if (days === 0) return t.hubDashDeadlineToday;
+    if (days < 0)
+      return t.hubDashDeadlineOverdue.replace("{days}", String(-days));
+    return t.hubDashDeadlineIn.replace("{days}", String(days));
+  };
+
+  const todayBlock = activeSections.writer ? (
+    <section aria-label={t.hubDashTodayTitle} className="mt-8">
+      <h3 className="aks-h2">{t.hubDashTodayTitle}</h3>
+      <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-4 border-y aks-divider py-4 sm:grid-cols-4">
+        {[
+          {
+            label: t.hubDashWordsToday,
+            value: formatCount(stats?.wordsToday ?? 0, lang),
+          },
+          {
+            label: t.hubDashDailyTarget,
+            value: formatCount(dailyTarget, lang),
+          },
+          {
+            label: t.hubDashStreak,
+            value: t.hubDashStreakDays.replace(
+              "{count}",
+              String(stats?.currentStreak ?? 0),
+            ),
+          },
+          {
+            label: t.hubDashUnreadComments,
+            value: formatCount(unreadComments, lang),
+          },
+        ].map((stat) => (
+          <div key={stat.label} className="min-w-0">
+            <dt className="aks-stat-label">{stat.label}</dt>
+            <dd className="aks-stat-num mt-1 tabular-nums">{stat.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  ) : null;
+
+  const novelPerfBlock = activeSections.writer ? (
+    <section aria-label={t.hubDashNovelsTitle} className="mt-10">
+      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+        <h3 className="aks-h2">{t.hubDashNovelsTitle}</h3>
+        <PendingLink
+          href="/studio/novels"
+          className="aks-link ml-auto text-sm font-semibold"
+        >
+          {t.studioManageNovelsTitle}
+        </PendingLink>
+      </div>
+      <p className="aks-meta mt-1 max-w-2xl">{t.hubDashNovelsHint}</p>
+      <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-5">
+        {[
+          { label: t.hubDashReaders, value: totals.readers },
+          { label: t.hubDashLikes, value: totals.likes },
+          { label: t.hubDashChaptersPublished, value: totals.publishedChapters },
+          { label: t.hubDashChaptersDraft, value: totals.draftChapters },
+          { label: t.hubDashNovelEarnings, value: totals.earningsCoins },
+        ].map((stat) => (
+          <div key={stat.label} className="min-w-0">
+            <dt className="aks-stat-label">{stat.label}</dt>
+            <dd className="aks-stat-num mt-1 tabular-nums">
+              {formatCount(stat.value, lang)}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {novels === null ? (
+        <LoadingCards count={2} />
+      ) : top.length === 0 ? (
+        <p className="aks-empty mt-4">
+          <span className="aks-empty-title">{t.hubDashNoNovels}</span>
+        </p>
+      ) : (
+        <div className="mt-4 overflow-x-auto">
+          <table className="aks-table [&_td:first-child]:pl-0 [&_td:last-child]:pr-0">
+            <thead>
+              <tr>
+                <th className="text-left">{t.hubDashNovelsTitle}</th>
+                <th className="text-right">{t.hubDashReaders}</th>
+                <th className="hidden text-right min-[480px]:table-cell">{t.hubDashLikes}</th>
+                <th className="hidden text-right sm:table-cell">{t.hubDashRating}</th>
+                <th className="text-right">{t.chapters}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {top.map((novel) => (
+                <tr key={novel.id}>
+                  <td className="min-w-0">
+                    <PendingLink
+                      href={`/studio/novels/${novel.slug}`}
+                      className="aks-link font-semibold"
+                    >
+                      {novel.title}
+                    </PendingLink>
+                  </td>
+                  <td className="text-right tabular-nums">{formatCount(novel.readsCount, lang)}</td>
+                  <td className="hidden text-right tabular-nums min-[480px]:table-cell">{formatCount(novel.likesCount, lang)}</td>
+                  <td className="hidden text-right tabular-nums sm:table-cell">
+                    {novel.likeRating !== null
+                      ? novel.likeRating.toFixed(1)
+                      : t.hubDashNoRating}
+                  </td>
+                  <td className="text-right tabular-nums">
+                    {formatCount(novel.publishedChapters, lang)}
+                    {novel.draftChapters > 0
+                      ? ` (+${formatCount(novel.draftChapters, lang)})`
+                      : ""}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  ) : null;
+
+  const contractsBlock = (
+    <section aria-label={t.hubDashContractsTitle} className="mt-10">
+      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+        <h3 className="aks-h2">{t.hubDashContractsTitle}</h3>
+        <PendingLink
+          href="/contracts"
+          className="aks-link ml-auto text-sm font-semibold"
+        >
+          {t.hubDashViewAllContracts}
+        </PendingLink>
+      </div>
+      <p className="aks-meta mt-1 max-w-2xl">{t.hubDashContractsHint}</p>
+      {queues === "error" ? (
+        <div className="mt-4">
+          <ErrorBox
+            message={t.hubEarningsChartError}
+            onRetry={() => setReloadKey((k) => k + 1)}
+          />
+        </div>
+      ) : contractsLoading ? (
+        <LoadingCards count={2} />
+      ) : openContracts.length === 0 &&
+        openCover.length === 0 &&
+        openAudio.length === 0 ? (
+        <p className="aks-empty mt-4">
+          <span className="aks-empty-title">{t.hubDashNoContracts}</span>
+        </p>
+      ) : (
+        <ul className="mt-3 divide-y divide-ink/10 border-y aks-divider dark:divide-white/[0.07]">
+          {openContracts.map((contract) => (
+            <li key={contract.id}>
+              <PendingLink
+                href={`/contracts/${contract.id}`}
+                className="flex min-h-[52px] flex-wrap items-center gap-x-3 gap-y-1 py-2.5"
+              >
+                <span className="min-w-0 flex-1 basis-56">
+                  <span className="block truncate font-semibold text-ink/90 dark:text-white/90">
+                    {contract.novel.title}
+                  </span>
+                  <span className="aks-meta block truncate">
+                    {contract.type === "editor"
+                      ? t.mpTypeEditor
+                      : t.mpTranslator}
+                    {" · "}
+                    {contract.writer.id === user.id
+                      ? t.hubDashAsWriter
+                      : t.hubDashAsWorker}
+                  </span>
+                </span>
+                <span className="aks-badge">{contractStatusLabel(contract.status)}</span>
+                <span
+                  className={`text-sm font-semibold tabular-nums ${
+                    (deadlineDays(contract.deadlineAt) ?? 1) < 0
+                      ? "text-danger dark:text-danger-bright"
+                      : "text-ink/70 dark:text-white/70"
+                  }`}
+                >
+                  {deadlineLabel(contract.deadlineAt)}
+                </span>
+              </PendingLink>
+            </li>
+          ))}
+          {openCover.map((contract) => (
+            <li key={contract.id}>
+              <PendingLink
+                href="/studio/illustrator"
+                className="flex min-h-[52px] flex-wrap items-center gap-x-3 gap-y-1 py-2.5"
+              >
+                <span className="min-w-0 flex-1 basis-56">
+                  <span className="block truncate font-semibold text-ink/90 dark:text-white/90">
+                    {contract.novel.title}
+                  </span>
+                  <span className="aks-meta block truncate">
+                    {t.hubDashCoverContract}
+                    {" · "}
+                    {contract.writer.id === user.id
+                      ? t.hubDashAsWriter
+                      : t.hubDashAsWorker}
+                  </span>
+                </span>
+                <span className="aks-badge">{contractStatusLabel(contract.status)}</span>
+                <span className="text-sm font-semibold text-ink/70 dark:text-white/70">
+                  {t.hubDashNoDeadline}
+                </span>
+              </PendingLink>
+            </li>
+          ))}
+          {openAudio.map((project) => (
+            <li key={project.id}>
+              <PendingLink
+                href="/studio/voice"
+                className="flex min-h-[52px] flex-wrap items-center gap-x-3 gap-y-1 py-2.5"
+              >
+                <span className="min-w-0 flex-1 basis-56">
+                  <span className="block truncate font-semibold text-ink/90 dark:text-white/90">
+                    {project.novel.title}
+                  </span>
+                  <span className="aks-meta block truncate">
+                    {t.hubDashAudiobook}
+                    {" · "}
+                    {project.writer.id === user.id
+                      ? t.hubDashAsWriter
+                      : t.hubDashAsWorker}
+                    {" · "}
+                    {`${formatCount(project.deliveredChapters, lang)}/${formatCount(project.chaptersCount, lang)} ${t.chapters}`}
+                  </span>
+                </span>
+                <span className="aks-badge">{contractStatusLabel(project.status)}</span>
+                <span className="text-sm font-semibold text-ink/70 dark:text-white/70">
+                  {t.hubDashNoDeadline}
+                </span>
+              </PendingLink>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+
   const summaryContent = (
     <div>
       <h2 className="aks-section-title">
@@ -1283,14 +1565,9 @@ export function StudioHubClient() {
           {t.hubCreatorPathBody}
         </p>
       )}
-      {activeSections.writer && (
-        <div className="mt-6">
-          <AuthorTodayQueue userId={user.id} />
-        </div>
-      )}
 
       {continueTarget && (
-        <p className="mt-4">
+        <p className="mt-5">
           <PendingLink
             href={`/studio/write/${continueTarget.novel.slug}/${continueTarget.chapter}`}
             className={primaryButtonClass}
@@ -1299,6 +1576,19 @@ export function StudioHubClient() {
           </PendingLink>
         </p>
       )}
+
+      {todayBlock}
+
+      {activeSections.writer && (
+        <div className="mt-8">
+          <AuthorTodayQueue userId={user.id} />
+        </div>
+      )}
+
+      <div className="grid gap-x-10 xl:grid-cols-2">
+        <div className="min-w-0">{novelPerfBlock}</div>
+        <div className="min-w-0">{contractsBlock}</div>
+      </div>
 
       {earningsBlock}
     </div>

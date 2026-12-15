@@ -463,7 +463,7 @@
     @apply bg-transparent ring-0 dark:bg-transparent;
   }
   .nv-editor .nv-status-fill {
-    @apply block h-full rounded-full bg-ice;
+    @apply block h-full rounded-full bg-ice transition-[width] duration-150;
   }
   .nv-editor .nv-status-value {
     @apply shrink-0 text-sm font-extrabold tabular-nums text-navy dark:text-white;
@@ -553,6 +553,192 @@
   }
   .nv-editor .nv-box-add {
     @apply mt-1 inline-flex min-h-[36px] items-center rounded-full border border-dashed border-ice-deep/30 px-3.5 text-sm font-extrabold text-ice-deep transition hover:border-ice hover:bg-ice-soft dark:border-ice/40 dark:text-ice-bright dark:hover:bg-ice/10;
+  }
+
+  /* Author-customized text-box appearance (lib/textBoxStyle.ts):
+     colour palette + model, shared verbatim by the editor boxes
+     (.nv-editor .nv-box) and the reader/preview cards (.nv-box in
+     lib/formatChapter.tsx) via data-box-color / data-box-variant.
+     Untouched boxes carry neither attribute and keep the classic
+     per-kind ice-blue look above. */
+  .nv-box {
+    --box-accent: #38bdf8;
+    --box-strong: #0369a1;
+    --box-tint: rgba(56, 189, 248, 0.1);
+    --box-border: rgba(3, 105, 161, 0.28);
+    --box-dark-bg: #0b2a3f;
+    --box-on-accent: #082f49;
+  }
+  .dark .nv-box {
+    --box-strong: #7dd3fc;
+    --box-tint: rgba(56, 189, 248, 0.12);
+    --box-border: rgba(56, 189, 248, 0.35);
+  }
+  .nv-box[data-box-color="graphite"] {
+    --box-accent: #64748b; --box-strong: #334155;
+    --box-tint: rgba(100, 116, 139, 0.1); --box-border: rgba(51, 65, 85, 0.28);
+    --box-dark-bg: #1c1c1f; --box-on-accent: #f8fafc;
+  }
+  .dark .nv-box[data-box-color="graphite"] {
+    --box-strong: #cbd5e1; --box-border: rgba(148, 163, 184, 0.35);
+  }
+  .nv-box[data-box-color="sand"] {
+    --box-accent: #c8a165; --box-strong: #8a6d3b;
+    --box-tint: rgba(200, 161, 101, 0.14); --box-border: rgba(138, 109, 59, 0.32);
+    --box-dark-bg: #2e2417; --box-on-accent: #2e2417;
+  }
+  .dark .nv-box[data-box-color="sand"] {
+    --box-strong: #e3c491; --box-border: rgba(200, 161, 101, 0.4);
+  }
+  .nv-box[data-box-color="sage"] {
+    --box-accent: #7d9b76; --box-strong: #4c6b4f;
+    --box-tint: rgba(125, 155, 118, 0.14); --box-border: rgba(76, 107, 79, 0.32);
+    --box-dark-bg: #1e2a20; --box-on-accent: #1e2a20;
+  }
+  .dark .nv-box[data-box-color="sage"] {
+    --box-strong: #a9c4a4; --box-border: rgba(125, 155, 118, 0.4);
+  }
+  .nv-box[data-box-color="rose"] {
+    --box-accent: #c98a94; --box-strong: #96505e;
+    --box-tint: rgba(201, 138, 148, 0.14); --box-border: rgba(150, 80, 94, 0.32);
+    --box-dark-bg: #2f1e23; --box-on-accent: #2f1e23;
+  }
+  .dark .nv-box[data-box-color="rose"] {
+    --box-strong: #e3b3bc; --box-border: rgba(201, 138, 148, 0.4);
+  }
+  .nv-box[data-box-color="plum"] {
+    --box-accent: #9a7bb8; --box-strong: #6d4c7d;
+    --box-tint: rgba(154, 123, 184, 0.14); --box-border: rgba(109, 76, 125, 0.32);
+    --box-dark-bg: #271d33; --box-on-accent: #271d33;
+  }
+  .dark .nv-box[data-box-color="plum"] {
+    --box-strong: #c4a9dd; --box-border: rgba(154, 123, 184, 0.4);
+  }
+  /* Colour only (no model chosen): re-tint the classic kind card. */
+  .nv-box[data-box-color]:not([data-box-variant]) {
+    background-color: var(--box-tint);
+    border-color: var(--box-border);
+  }
+  /* Models. Plain: no card chrome. Lined: accent rule. Card:
+     tinted card. Dark: deep tinted panel, light text in both
+     site themes. */
+  .nv-box[data-box-variant="plain"] {
+    background-color: transparent;
+    border-color: transparent;
+    box-shadow: none;
+    border-radius: 0;
+    padding-left: 0;
+    padding-right: 0;
+  }
+  .nv-box[data-box-variant="lined"] {
+    background-color: transparent;
+    border-color: transparent;
+    border-left: 3px solid var(--box-accent);
+    box-shadow: none;
+    border-radius: 0;
+    padding-left: 1rem;
+    padding-right: 0;
+  }
+  .nv-box[data-box-variant="card"] {
+    background-color: var(--box-tint);
+    border: 1px solid var(--box-border);
+    border-radius: 1rem;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+  }
+  .nv-box[data-box-variant="dark"] {
+    background-color: var(--box-dark-bg);
+    border: 1px solid var(--box-border);
+    border-radius: 1rem;
+    box-shadow: none;
+    color: #f5f2ea;
+  }
+  /* Accent recolours inside a customized box (either attribute). */
+  .nv-box[data-box-color] .nv-box-title,
+  .nv-box[data-box-variant] .nv-box-title,
+  .nv-box[data-box-color] .nv-box-name,
+  .nv-box[data-box-variant] .nv-box-name,
+  .nv-box[data-box-color] .nv-status-label,
+  .nv-box[data-box-variant] .nv-status-label {
+    color: var(--box-strong);
+  }
+  .nv-box[data-box-variant="dark"] .nv-box-title,
+  .nv-box[data-box-variant="dark"] .nv-box-name,
+  .nv-box[data-box-variant="dark"] .nv-status-label,
+  .nv-box[data-box-variant="dark"] .nv-status-name,
+  .nv-box[data-box-variant="dark"] .nv-status-value {
+    color: #f5f2ea;
+  }
+  .nv-box[data-box-variant="dark"] .nv-box-title {
+    border-bottom-color: rgba(245, 242, 234, 0.18);
+  }
+  .nv-box[data-box-color] .nv-chat-bubble[data-side="right"],
+  .nv-box[data-box-variant] .nv-chat-bubble[data-side="right"],
+  .nv-editor .nv-box[data-box-color] .nv-chat-row[data-side="right"] .nv-chat-bubble,
+  .nv-editor .nv-box[data-box-variant] .nv-chat-row[data-side="right"] .nv-chat-bubble {
+    background-color: var(--box-accent);
+    border-color: transparent;
+    color: var(--box-on-accent);
+  }
+  .nv-box[data-box-variant="dark"] .nv-chat-bubble[data-side="left"],
+  .nv-editor .nv-box[data-box-variant="dark"] .nv-chat-row[data-side="left"] .nv-chat-bubble {
+    background-color: rgba(245, 242, 234, 0.09);
+    border-color: rgba(245, 242, 234, 0.16);
+    color: #f5f2ea;
+  }
+  .nv-box[data-box-color] .nv-status-fill,
+  .nv-box[data-box-variant] .nv-status-fill,
+  .nv-box[data-box-color] .nv-status-level,
+  .nv-box[data-box-variant] .nv-status-level {
+    background-color: var(--box-accent);
+    color: var(--box-on-accent);
+  }
+  .nv-box[data-box-variant="dark"] .nv-status-bar {
+    background-color: rgba(245, 242, 234, 0.16);
+    --tw-ring-color: rgba(245, 242, 234, 0.18);
+  }
+  .nv-editor .nv-box[data-box-color] .nv-box-add,
+  .nv-editor .nv-box[data-box-variant] .nv-box-add {
+    border-color: var(--box-border);
+    color: var(--box-strong);
+  }
+  .nv-editor .nv-box[data-box-variant="dark"] .nv-box-add {
+    color: #f5f2ea;
+  }
+  /* Style bar: only while the box is the active block. */
+  .nv-editor .nv-box-stylebar {
+    display: none;
+  }
+  .nv-editor .nv-box[data-active="true"] .nv-box-stylebar {
+    @apply mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-ice-deep/10 pb-2.5 font-sans dark:border-white/10;
+  }
+  .nv-editor .nv-box[data-box-variant="dark"] .nv-box-stylebar {
+    border-bottom-color: rgba(245, 242, 234, 0.18);
+  }
+  .nv-editor .nv-box-stylebar-label {
+    @apply text-[11px] font-semibold uppercase tracking-[0.14em] text-ink/55 dark:text-white/55;
+  }
+  .nv-editor .nv-box[data-box-variant="dark"] .nv-box-stylebar-label {
+    color: rgba(245, 242, 234, 0.65);
+  }
+  .nv-editor .nv-box-swatches,
+  .nv-editor .nv-box-variants {
+    @apply inline-flex flex-wrap items-center gap-1.5;
+  }
+  .nv-editor .nv-box-swatch {
+    @apply h-6 w-6 rounded-full ring-1 ring-black/10 transition hover:scale-110 dark:ring-white/20;
+  }
+  .nv-editor .nv-box-swatch[aria-pressed="true"] {
+    @apply ring-2 ring-ice-deep ring-offset-2 ring-offset-white dark:ring-ice-bright dark:ring-offset-graphite;
+  }
+  .nv-editor .nv-box-variant {
+    @apply min-h-[28px] rounded-full border border-ice-deep/20 px-2.5 text-xs font-semibold text-ink/70 transition hover:border-ice-deep/40 dark:border-white/15 dark:text-white/70;
+  }
+  .nv-editor .nv-box[data-box-variant="dark"] .nv-box-variant {
+    border-color: rgba(245, 242, 234, 0.3);
+    color: rgba(245, 242, 234, 0.85);
+  }
+  .nv-editor .nv-box-variant[aria-pressed="true"] {
+    @apply border-ice-deep bg-ice-soft text-ice-deep dark:border-ice-bright dark:bg-ice/15 dark:text-ice-bright;
   }
   /* Empty-editor placeholder (data-empty toggled by the component). */
   .nv-editor[data-empty="true"]::before {

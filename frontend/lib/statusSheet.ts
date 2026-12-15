@@ -122,13 +122,17 @@ export function parseStatusSheetLine(line: string): StatusSheet | null {
 }
 
 /** Serialize a status sheet to its one stored line. `alignCode`
- * ("l"|"c"|"r"|"j") stores a per-box alignment override in "a". */
+ * ("l"|"c"|"r"|"j") stores a per-box alignment override in "a";
+ * `lookFields` carries the appearance fields ("c"/"m",
+ * lib/textBoxStyle.ts) when the author customized the box. */
 export function serializeStatusSheet(
   sheet: StatusSheet,
   alignCode?: string,
+  lookFields?: Record<string, string>,
 ): string {
   const payload: Record<string, unknown> = { n: sheet.name };
   if (alignCode) payload.a = alignCode;
+  if (lookFields) Object.assign(payload, lookFields);
   if (sheet.level !== null && sheet.level !== undefined) {
     payload.lv = Math.min(MAX_LEVEL, Math.max(0, Math.floor(sheet.level)));
   }
@@ -193,4 +197,21 @@ export function statusSheetPlainText(sheet: StatusSheet): string {
     (row) => `${row.label} ${row.display}`,
   );
   return [head, ...rows].filter(Boolean).join(" ");
+}
+
+/**
+ * Bar fill percent for a status value as typed in the editor
+ * ("30/50" → 60). Null when there is no usable maximum (plain
+ * number, max 0, or half-typed text), so the bar renders empty.
+ * The value is clamped to 0..max: "-5/50" → 0, "80/50" → 100.
+ */
+export function statusBarPercent(raw: string): number | null {
+  const match = raw
+    .trim()
+    .match(/^(-?[0-9]+(?:[.,][0-9]+)?)\s*\/\s*([0-9]+(?:[.,][0-9]+)?)$/);
+  if (!match) return null;
+  const value = Number(match[1].replace(",", "."));
+  const max = Number(match[2].replace(",", "."));
+  if (!Number.isFinite(value) || !Number.isFinite(max) || max <= 0) return null;
+  return Math.min(100, Math.max(0, (value / max) * 100));
 }
