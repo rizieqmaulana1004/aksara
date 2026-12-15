@@ -32,7 +32,7 @@ export function AdultHiddenCard({ loginNext }: { loginNext: string }) {
   return (
     <div className="aks-card mx-auto my-16 max-w-lg px-6 py-14 text-center">
       <AdultBadge className="inline-block" />
-      <h1 className="mt-4 font-display text-2xl font-extrabold text-navy dark:text-white">
+      <h1 className="mt-4 font-display text-2xl font-semibold text-navy dark:text-white">
         {id ? "Cerita ini berating 18+" : "This story is rated 18+"}
       </h1>
       <p className="mx-auto mt-2 max-w-md leading-relaxed text-ink/70 dark:text-white/70">
@@ -143,7 +143,7 @@ export function AdultContentGate({ slug }: { slug: string }) {
   }
   return (
     <div role="status" className="mx-auto max-w-md py-20 text-center">
-      <p className="text-sm font-bold text-ink/60 dark:text-white/60">
+      <p className="text-sm font-semibold text-ink/60 dark:text-white/60">
         {lang === "id" ? "Memuat…" : "Loading…"}
       </p>
       <div aria-hidden="true" className="mx-auto mt-6 max-w-xs space-y-3">

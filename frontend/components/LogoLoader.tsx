@@ -29,7 +29,7 @@ export function LogoLoader({
     >
       <MascotStill variant="reading" className={className} />
       {label !== "" && (
-        <span className="text-sm font-bold text-ink/60 dark:text-white/60">
+        <span className="text-sm font-semibold text-ink/60 dark:text-white/60">
           {text}…
         </span>
       )}
@@ -65,7 +65,7 @@ export function SkeletonLines({
   const text = label ?? t.mpLoading;
   return (
     <div role="status" aria-label={text} aria-busy="true" className={className}>
-      <p className="text-sm font-bold text-ink/60 dark:text-white/60">{text}</p>
+      <p className="text-sm font-semibold text-ink/60 dark:text-white/60">{text}</p>
       <div aria-hidden="true" className="mt-3 space-y-2.5">
         {Array.from({ length: lines }, (_, i) => (
           <div

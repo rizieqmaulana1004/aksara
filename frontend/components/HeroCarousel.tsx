@@ -49,21 +49,21 @@ function NovelSlide({ novel }: { novel: Novel }) {
     {
       label: t.mpRating,
       value: formatLikeRating(novel, lang) ?? t.mpNoRating,
-      icon: <StarIcon className="h-4 w-4 shrink-0 text-ice-deep dark:text-ice-bright" />,
+      icon: <StarIcon className="h-[18px] w-[18px] shrink-0 text-ice-deep dark:text-ice-bright" />,
     },
     {
       label: t.likesLabel,
       value: formatCount(novel.likesCount, lang),
-      icon: <HeartIcon filled className="h-4 w-4 shrink-0 text-ice-deep dark:text-ice-bright" />,
+      icon: <HeartIcon filled className="h-[18px] w-[18px] shrink-0 text-ice-deep dark:text-ice-bright" />,
     },
     { label: t.readersLabel, value: formatCount(novel.readsCount, lang), icon: null },
     { label: t.chapters, value: formatCount(novel.totalChapters, lang), icon: null },
   ];
   return (
-    <div className="relative flex h-full flex-col gap-4 bg-white p-5 pb-14 dark:bg-graphite sm:flex-row sm:items-center sm:gap-8 sm:p-10 sm:pb-16 lg:gap-12 lg:p-12 lg:pb-16">
+    <div className="relative flex h-full flex-col gap-5 bg-white p-5 dark:bg-graphite sm:flex-row sm:items-center sm:gap-8 sm:p-8 lg:gap-12 lg:p-10">
       <Link
         href={`/novel/${novel.slug}`}
-        className="group relative w-40 shrink-0 self-start sm:self-center transition duration-300 hover:-translate-y-1 sm:w-52 lg:w-60"
+        className="group relative w-36 shrink-0 self-start sm:self-center sm:w-48 lg:w-56"
       >
         <NovelCover
           title={novel.title}
@@ -79,29 +79,29 @@ function NovelSlide({ novel }: { novel: Novel }) {
         )}
       </Link>
       <div className="relative min-w-0 flex-1">
-        <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[11px] font-bold uppercase tracking-[0.18em] text-ice-deep dark:text-ice-bright">
+        <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-ice-deep dark:text-ice-bright">
           <span>{t.heroKicker}</span>
-          <span aria-hidden="true" className="hidden h-px w-10 self-center bg-ice-deep/40 dark:bg-ice-bright/40 sm:block" />
+          <span aria-hidden="true" className="hidden h-px w-8 self-center bg-ink/20 dark:bg-white/25 sm:block" />
           <span className="font-semibold normal-case tracking-normal text-ink/60 dark:text-white/60">
             {`${genreLabel(t, novel.genre)} · ${novel.language === "en" ? t.languageEn : t.languageId} · ${novelStatusLabel(t, novel.status)}`}
           </span>
         </p>
-        <h2 className="mt-3 break-words font-reader text-[28px] font-semibold leading-[1.12] text-balance sm:text-[42px] lg:text-[52px]">
+        <h2 className="mt-3 break-words font-reader text-[28px] font-semibold leading-[1.12] tracking-[-0.01em] text-balance text-ink dark:text-white sm:text-[38px] lg:text-[44px]">
           {novel.title}
         </h2>
-        <p className="mt-2.5 font-semibold text-ink/75 dark:text-white/75">
-          <span className="text-ink dark:text-white">{`${t.by} ${novel.author.displayName}`}</span>
+        <p className="mt-2.5 text-[15px] text-ink/70 dark:text-white/70">
+          <span className="font-semibold text-ink dark:text-white">{`${t.by} ${novel.author.displayName}`}</span>
         </p>
-        <p className="mt-4 line-clamp-2 max-w-xl break-words pr-2 font-reader text-[17px] leading-relaxed text-ink/85 dark:text-white/85">
+        <p className="mt-3.5 line-clamp-2 max-w-xl break-words pr-2 font-reader text-[17px] leading-[1.65] text-ink/80 dark:text-white/80">
           {novel.synopsis}
         </p>
-        <dl className="mt-5 grid max-w-2xl grid-cols-4 gap-x-3 gap-y-3 border-t sm:flex sm:flex-wrap sm:gap-x-8 border-ice-deep/15 pt-4 dark:border-white/10">
+        <dl className="mt-5 grid max-w-2xl grid-cols-4 gap-x-3 gap-y-3 border-t border-ink/10 pt-4 dark:border-white/10 sm:flex sm:flex-wrap sm:gap-x-8">
           {stats.map((stat) => (
             <div key={stat.label} className="min-w-0">
-              <dt className="text-[10px] font-bold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
+              <dt className="aks-stat-label">
                 {stat.label}
               </dt>
-              <dd className="mt-0.5 flex items-center gap-1.5 font-display text-base font-extrabold sm:text-lg tabular-nums text-ink dark:text-white">
+              <dd className="aks-stat-num mt-1 flex items-center gap-1.5 text-[19px]">
                 {stat.icon}
                 <span className="truncate">{stat.value}</span>
               </dd>
@@ -114,7 +114,7 @@ function NovelSlide({ novel }: { novel: Novel }) {
               {`${t.readNow} →`}
             </Link>
           )}
-          <Link href={`/novel/${novel.slug}`} className="aks-btn-secondary min-h-[44px] min-w-0 flex-1 whitespace-nowrap px-3 text-center sm:flex-none sm:px-5">
+          <Link href={`/novel/${novel.slug}`} className="aks-btn-secondary min-w-0 flex-1 whitespace-nowrap px-3 text-center sm:flex-none sm:px-5">
             {t.viewDetail}
           </Link>
         </div>
@@ -151,17 +151,17 @@ function PromoSlideView({ slide }: { slide: PromoSlide }) {
             : []),
         ];
   return (
-    <div className="relative flex h-full flex-col justify-center bg-ice-soft/60 p-5 pb-16 dark:bg-graphite-surface sm:p-10 sm:pb-16 lg:p-12 lg:pb-16">
+    <div className="relative flex h-full flex-col justify-center bg-ice-soft/50 p-5 dark:bg-graphite-surface sm:p-8 lg:p-10">
       <div className="grid items-center gap-8 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-12">
         <div className="min-w-0">
-          <p className="flex items-center gap-3 text-[11px] font-bold uppercase tracking-[0.18em] text-ice-deep dark:text-ice-bright">
-            <span aria-hidden="true" className="h-px w-10 bg-ice-deep/50 dark:bg-ice-bright/50" />
+          <p className="flex items-center gap-3 text-[11px] font-semibold uppercase tracking-[0.1em] text-ice-deep dark:text-ice-bright">
+            <span aria-hidden="true" className="h-px w-8 bg-ink/25 dark:bg-white/30" />
             {slide.kicker[lang]}
           </p>
-          <h2 className="mt-3 font-reader text-[28px] font-semibold leading-[1.12] text-balance text-ink dark:text-white sm:text-[42px] lg:text-[52px]">
+          <h2 className="mt-3 font-reader text-[28px] font-semibold leading-[1.12] tracking-[-0.01em] text-balance text-ink dark:text-white sm:text-[38px] lg:text-[44px]">
             {slide.title[lang]}
           </h2>
-          <p className="mt-4 max-w-xl text-base leading-relaxed text-ink/80 dark:text-white/80 sm:text-[17px]">
+          <p className="mt-3.5 max-w-xl text-[15px] leading-[1.7] text-ink/75 dark:text-white/75 sm:text-base">
             {slide.body[lang]}
           </p>
           <div className="mt-6 flex flex-col gap-2.5 min-[420px]:flex-row sm:flex-wrap sm:gap-3">
@@ -169,37 +169,37 @@ function PromoSlideView({ slide }: { slide: PromoSlide }) {
               {`${slide.ctaLabel[lang]} →`}
             </Link>
             {slide.secondaryLabel && slide.secondaryHref && (
-              <Link href={slide.secondaryHref} className="aks-btn-secondary min-h-[44px] min-w-0 flex-1 whitespace-nowrap px-3 text-center sm:flex-none sm:px-5">
+              <Link href={slide.secondaryHref} className="aks-btn-secondary min-w-0 flex-1 whitespace-nowrap px-3 text-center sm:flex-none sm:px-5">
                 {slide.secondaryLabel[lang]}
               </Link>
             )}
           </div>
         </div>
-        <div className="border-t-2 border-ice-deep/70 pt-1 dark:border-ice-bright/70 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0 dark:lg:border-white/15">
-          <ul className="divide-y divide-ice-deep/15 dark:divide-white/10">
+        <div className="border-t border-ink/15 pt-1 dark:border-white/15 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0">
+          <ul className="divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
             {rows.map((row, i) => {
               const inner = (
                 <>
-                  <span aria-hidden="true" className="w-6 shrink-0 font-display text-sm font-extrabold text-ice-deep/60 dark:text-ice-bright/70">
+                  <span aria-hidden="true" className="w-6 shrink-0 text-sm tabular-nums font-semibold text-ice-deep/60 dark:text-ice-bright/70">
                     {String(i + 1).padStart(2, "0")}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block font-display text-[15px] font-bold leading-snug text-ink dark:text-white">
+                    <span className="block text-[15px] font-semibold leading-snug text-ink dark:text-white">
                       {row.label}
                     </span>{" "}
-                    <span className="block text-[13px] font-medium leading-snug text-ink/60 dark:text-white/60">
+                    <span className="aks-meta block">
                       {row.hint}
                     </span>
                   </span>
                   {row.href && (
-                    <span aria-hidden="true" className="shrink-0 font-bold text-ice-deep/50 transition group-hover:translate-x-0.5 group-hover:text-ice-deep dark:text-ice-bright/60 dark:group-hover:text-ice-bright">{" →"}</span>
+                    <span aria-hidden="true" className="shrink-0 font-semibold text-ice-deep/50 transition group-hover:translate-x-0.5 group-hover:text-ice-deep dark:text-ice-bright/60 dark:group-hover:text-ice-bright">{" →"}</span>
                   )}
                 </>
               );
               return (
                 <li key={row.label}>
                   {row.href ? (
-                    <Link href={row.href} className="group flex min-h-[52px] items-center gap-3 py-2.5">
+                    <Link href={row.href} className="group flex min-h-[52px] items-center gap-3 px-2 py-2.5 transition-colors hover:bg-ink/[0.03] dark:hover:bg-white/[0.04]">
                       {inner}
                     </Link>
                   ) : (
@@ -350,7 +350,7 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
           setFocusPaused(false);
         }
       }}
-      className="relative mt-7 overflow-hidden rounded-xl bg-white text-ink ring-1 ring-ice-deep/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-ice dark:bg-graphite dark:text-white dark:ring-white/10"
+      className="relative mt-6 overflow-hidden rounded-lg border border-ink/10 bg-white text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-ice dark:border-white/10 dark:bg-graphite dark:text-white"
     >
       <div
         className="cursor-grab touch-pan-y select-none overflow-hidden active:cursor-grabbing"

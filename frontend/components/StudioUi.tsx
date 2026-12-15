@@ -189,11 +189,11 @@ export function StudioHeader({
   return (
     <div className="flex flex-wrap items-end justify-between gap-3 pt-6 sm:pt-8">
       <div className="min-w-0 flex-1 basis-64 max-w-2xl">
-        <h1 className="break-words font-reader text-[32px] font-semibold leading-[1.1] text-ink dark:text-white">
+        <h1 className="aks-page-title break-words">
           {title}
         </h1>
         {subtitle && (
-          <p className="mt-1 text-sm leading-relaxed text-ink/65 dark:text-white/65">
+          <p className="aks-page-sub">
             {subtitle}
           </p>
         )}
@@ -224,19 +224,19 @@ export function StudioSection({
     <section
       className={`${className} min-w-0 ${
         hideTitleOnMobile
-          ? "pt-1 xl:border-t xl:border-ice-deep/15 xl:pt-5 dark:xl:border-white/10"
-          : "border-t border-ice-deep/15 pt-5 dark:border-white/10"
+          ? "pt-1 xl:border-t aks-divider xl:pt-5"
+          : "border-t aks-divider pt-5"
       }`}
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1 basis-56">
           <h2
-            className={`aks-section-title !text-[17px] sm:!text-lg ${hideTitleOnMobile ? "hidden xl:block" : ""}`}
+            className={`aks-h2 ${hideTitleOnMobile ? "hidden xl:block" : ""}`}
           >
             {title}
           </h2>
           {subtitle && (
-            <p className="mt-1 text-sm leading-relaxed text-ink/65 dark:text-white/65">
+            <p className="aks-meta mt-1 max-w-2xl">
               {subtitle}
             </p>
           )}
@@ -258,14 +258,10 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="border-y border-ice-deep/10 px-1 py-6 dark:border-white/10">
-      <p className="break-words font-display text-lg font-bold leading-snug text-navy dark:text-white">{title}</p>
-      {hint && (
-        <p className="mt-1 max-w-md text-sm leading-relaxed text-ink/65 dark:text-white/65">
-          {hint}
-        </p>
-      )}
-      {action && <div className="mt-5 flex flex-wrap gap-2">{action}</div>}
+    <div className="aks-empty">
+      <p className="aks-empty-title break-words">{title}</p>
+      {hint && <p className="aks-empty-sub">{hint}</p>}
+      {action && <div className="mt-4 flex flex-wrap gap-2">{action}</div>}
     </div>
   );
 }
@@ -274,8 +270,8 @@ export function LoadingCards({ count = 3 }: { count?: number }) {
   const { t } = useI18n();
   return (
     <div role="status" aria-label={t.mpLoading} className="mt-6">
-      <p className="text-sm font-bold text-ink/60 dark:text-white/60">{t.mpLoading}</p>
-      <div aria-hidden="true" className="mt-4 divide-y divide-ice-deep/10 border-y border-ice-deep/15 dark:divide-white/[0.07] dark:border-white/10">
+      <p className="text-sm font-semibold text-ink/60 dark:text-white/60">{t.mpLoading}</p>
+      <div aria-hidden="true" className="mt-4 divide-y divide-ink/10 border-y aks-divider dark:divide-white/[0.07]">
         {Array.from({ length: count }, (_, i) => (
           <div key={i} className="py-3.5">
             <div className="aks-skeleton h-4 w-2/5" />
@@ -353,13 +349,13 @@ export function TagPicker({
     <div>
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
         <span className={labelClass}>{t.studioTagsTitle}</span>
-        <span className="text-[13px] font-semibold text-ink/55 dark:text-white/55" aria-live="polite">
+        <span className="aks-meta font-semibold" aria-live="polite">
           {selected.length > 0
             ? t.studioTagsSelected.replace("{count}", String(selected.length))
             : t.studioTagsNone}
         </span>
       </div>
-      <p className="mt-0.5 text-[13px] leading-snug text-ink/55 dark:text-white/55">
+      <p className="mt-0.5 aks-meta">
         {t.studioTagsHint}
       </p>
 
@@ -375,10 +371,10 @@ export function TagPicker({
                   onClick={() => toggle(slug)}
                   aria-label={`${t.studioDelete}: ${label}`}
                   title={tag ? facetLabel(t, tag.facet) : undefined}
-                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-ice-soft py-1 pl-3 pr-2 text-[13px] font-bold leading-none text-ice-deep transition hover:bg-ice/25 active:scale-[0.98] dark:bg-ice/15 dark:text-ice-bright dark:hover:bg-ice/25"
+                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-md bg-ice-soft py-1 pl-3 pr-2 text-[13px] font-semibold leading-none text-ice-deep transition hover:bg-ice/25 active:scale-[0.98] dark:bg-ice/15 dark:text-ice-bright dark:hover:bg-ice/25"
                 >
                   {label}
-                  <span aria-hidden="true" className="text-sm font-extrabold leading-none">
+                  <span aria-hidden="true" className="text-sm font-semibold leading-none">
                     ×
                   </span>
                 </button>
@@ -395,19 +391,19 @@ export function TagPicker({
           return (
             <div
               key={facet.facet}
-              className={`rounded-xl border transition ${
+              className={`rounded-lg border transition ${
                 isOpen
-                  ? "border-ice-deep/35 dark:border-ice/40"
-                  : "border-ice-deep/15 dark:border-white/10"
+                  ? "border-ink/25 dark:border-white/25"
+                  : "border-ink/10 dark:border-white/10"
               }`}
             >
               <button
                 type="button"
                 aria-expanded={isOpen}
                 onClick={() => setOpenFacet(isOpen ? null : facet.facet)}
-                className="flex min-h-[44px] w-full items-center gap-2 rounded-xl px-3 py-2 text-left transition hover:bg-ice-soft/60 dark:hover:bg-white/5"
+                className="flex min-h-[44px] w-full items-center gap-2 rounded-lg px-3 py-2 text-left transition hover:bg-ink/[0.03] dark:hover:bg-white/[0.04]"
               >
-                <span className="shrink-0 text-[13px] font-bold text-navy dark:text-white">
+                <span className="shrink-0 aks-h3 !text-[13px]">
                   {facetDisplayLabel(t, facet, lang)}
                 </span>
                 {chosen.length > 0 && (
@@ -432,10 +428,10 @@ export function TagPicker({
                         type="button"
                         aria-pressed={active}
                         onClick={() => toggle(tag.slug)}
-                        className={`inline-flex min-h-[40px] items-center rounded-full px-3 py-1.5 text-[13px] font-bold leading-none transition active:scale-[0.98] sm:min-h-[36px] ${
+                        className={`inline-flex min-h-[38px] items-center rounded-md px-3 py-1.5 text-[13px] font-semibold leading-none transition active:scale-[0.98] sm:min-h-[36px] ${
                           active
                             ? "bg-ice-calm text-white hover:bg-ice-calmHover dark:bg-ice-calmDark dark:hover:bg-ice-calm"
-                            : "bg-ice-soft/70 text-ink/75 hover:bg-ice/25 hover:text-ice-deep dark:bg-white/[0.07] dark:text-white/75 dark:hover:bg-ice/20 dark:hover:text-ice-bright"
+                            : "bg-ink/[0.03] text-ink/75 hover:bg-ice/25 hover:text-ice-deep dark:bg-white/[0.07] dark:text-white/75 dark:hover:bg-ice/20 dark:hover:text-ice-bright"
                         }`}
                       >
                         {tagLabel(tag, lang)}
@@ -710,11 +706,11 @@ export function ChapterEditorForm({
   }
 
   const toggleRow =
-    "flex min-h-[44px] cursor-pointer items-center justify-between gap-3 rounded-xl border border-ice-deep/15 px-3.5 py-2 dark:border-white/10";
+    "flex min-h-[48px] cursor-pointer items-center justify-between gap-3 border-y aks-divider px-1 py-2";
   // Proper switch shape for the publish/locked toggles: pill track +
   // sliding knob (native checkbox semantics kept for a11y/forms).
   const switchClass =
-    "relative h-7 w-12 shrink-0 cursor-pointer appearance-none rounded-full bg-ice-soft ring-1 ring-ice-deep/25 transition-colors duration-300 after:absolute after:left-1 after:top-1 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow-card after:ring-1 after:ring-ice-deep/20 after:transition-transform after:duration-300 checked:bg-ice-deep checked:after:translate-x-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice-deep/60 dark:bg-graphite-raised dark:ring-white/20 dark:after:bg-graphite-muted dark:after:ring-white/25 dark:checked:bg-ice-deep dark:checked:after:bg-ice-bright";
+    "relative h-7 w-12 shrink-0 cursor-pointer appearance-none rounded-full bg-ink/[0.08] ring-1 ring-ink/15 transition-colors duration-300 after:absolute after:left-1 after:top-1 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow-card after:ring-1 after:ring-ink/10 after:transition-transform after:duration-300 checked:bg-ice-calm checked:after:translate-x-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice-deep/60 dark:bg-graphite-raised dark:ring-white/20 dark:after:bg-graphite-muted dark:after:ring-white/25 dark:checked:bg-ice-calm dark:checked:after:bg-ice-bright";
 
   return (
     <form onSubmit={handleSubmit} className="grid gap-4" noValidate>
@@ -753,7 +749,7 @@ export function ChapterEditorForm({
           <label className={labelClass} htmlFor={`${idPrefix}-body`}>
             {t.studioChapterBody}
           </label>
-          <span className="text-sm font-semibold text-ink/55 dark:text-white/55" aria-live="polite">
+          <span className="aks-meta font-semibold tabular-nums" aria-live="polite">
             {`${new Intl.NumberFormat(lang === "id" ? "id-ID" : "en-US").format(words)} ${t.words}`}
             {!initial.isPublished && missingChapterWords(words) > 0
               ? ` · ${t.pubMinWordsShort.replace("{missing}", new Intl.NumberFormat(lang === "id" ? "id-ID" : "en-US").format(missingChapterWords(words)))}`
@@ -771,7 +767,7 @@ export function ChapterEditorForm({
       {mode !== "editor" && (
         <div className="grid gap-3 sm:grid-cols-2">
           <label className={toggleRow}>
-            <span className="text-sm font-bold text-navy dark:text-white">
+            <span className="aks-h3">
               {t.studioPublishToggle}
             </span>
             <input
@@ -782,7 +778,7 @@ export function ChapterEditorForm({
             />
           </label>
           <label className={toggleRow}>
-            <span className="text-sm font-bold text-navy dark:text-white">
+            <span className="aks-h3">
               {t.studioLockedToggle}
             </span>
             <input
@@ -821,7 +817,7 @@ export function ChapterEditorForm({
                   setValue((v) => ({ ...v, unlockCostCoins: Number(e.target.value) }))
                 }
               />
-              <p className="mt-1 text-sm text-ink/60 dark:text-white/60">
+              <p className="aks-meta mt-1">
                 {t.studioUnlockCostHint}
               </p>
             </div>

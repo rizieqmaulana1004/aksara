@@ -24,8 +24,7 @@ function itemId(): string {
   return `scene-${Date.now().toString(36)}-${seq.toString(36)}`;
 }
 
-const fieldClass =
-  "mt-1.5 min-h-[44px] w-full rounded-xl border border-ice-deep/25 bg-white px-3.5 py-2.5 text-base text-ink shadow-sm transition placeholder:text-ink/40 hover:border-ice-deep/40 focus:border-ice focus:outline-none focus:ring-4 focus:ring-ice/20 disabled:opacity-60 dark:border-white/15 dark:bg-graphite dark:text-white dark:placeholder:text-white/40";
+const fieldClass = "aks-input resize-y leading-6";
 
 export function SceneGoalCard({
   value,
@@ -72,14 +71,14 @@ export function SceneGoalCard({
   return (
     <section className={`aks-card p-4 sm:p-5 ${className}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-display text-lg font-bold text-navy dark:text-white">
+        <h3 className="aks-h3">
           {s2("sceneGoalTitle", "Tujuan Adegan", "Scene Goal")}
         </h3>
         <span
-          className={`rounded-full px-3 py-1 text-xs font-extrabold ${
+          className={`aks-badge px-2 py-1 normal-case tracking-normal tabular-nums ${
             completion.isComplete
-              ? "bg-ice text-navy-deeper"
-              : "bg-ice-soft text-ice-deep dark:bg-white/10 dark:text-ice-bright"
+              ? "bg-ice-calm text-white"
+              : "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
           }`}
         >
           {completion.isComplete
@@ -88,13 +87,13 @@ export function SceneGoalCard({
         </span>
       </div>
       <div
-        className="mt-3 h-2 overflow-hidden rounded-full bg-ice-soft dark:bg-white/10"
+        className="mt-3 h-1 overflow-hidden rounded-full bg-ink/[0.08] dark:bg-white/10"
         role="progressbar"
         aria-valuenow={completion.percent}
         aria-valuemin={0}
         aria-valuemax={100}
       >
-        <div className="h-full rounded-full bg-ice transition-all" style={{ width: `${completion.percent}%` }} />
+        <div className="h-full rounded-full bg-ice-calm transition-[width] duration-300" style={{ width: `${completion.percent}%` }} />
       </div>
       <div className="mt-4 space-y-4">
         {fields.map((field) => (
@@ -116,12 +115,12 @@ export function SceneGoalCard({
         {completion.checklistTotal > 0 &&
           ` (${completion.checklistDone}/${completion.checklistTotal})`}
       </p>
-      <ul className="mt-2 space-y-1">
+      <ul className="mt-1 divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
         {value.checklist.map((item) => (
-          <li key={item.id} className="flex min-h-[44px] items-center gap-2">
+          <li key={item.id} className="flex min-h-[40px] items-center gap-2.5 py-1">
             <input
               type="checkbox"
-              className="h-5 w-5 shrink-0 accent-ice-deep"
+              className="h-[18px] w-[18px] shrink-0 accent-[#0369a1]"
               checked={item.done}
               disabled={readOnly}
               onChange={() => onChange(toggleSceneChecklistItem(value, item.id))}
@@ -133,7 +132,7 @@ export function SceneGoalCard({
             {!readOnly && (
               <button
                 type="button"
-                className="min-h-[44px] shrink-0 rounded-full px-3 text-sm font-bold text-ice-deep hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-white/10"
+                className="aks-btn-ghost aks-btn-sm shrink-0 text-danger hover:bg-danger-soft hover:text-danger dark:text-danger-bright dark:hover:bg-danger/10 dark:hover:text-danger-bright"
                 onClick={() =>
                   onChange({ ...value, checklist: value.checklist.filter((i) => i.id !== item.id) })
                 }
@@ -146,9 +145,9 @@ export function SceneGoalCard({
         ))}
       </ul>
       {!readOnly && (
-        <div className="mt-2 flex gap-2">
+        <div className="mt-3 flex gap-2">
           <input
-            className={`${fieldClass} mt-0 flex-1`}
+            className="aks-input !mt-0 min-w-0 flex-1"
             value={draft}
             placeholder={s2("sceneGoalAddHint", "Tambah poin checklist…", "Add a checklist item…")}
             onChange={(e) => setDraft(e.target.value)}
@@ -159,7 +158,7 @@ export function SceneGoalCard({
               }
             }}
           />
-          <button type="button" className="aks-btn-secondary min-h-[44px] shrink-0" onClick={addItem} disabled={!draft.trim()}>
+          <button type="button" className="aks-btn-secondary min-h-[40px] shrink-0" onClick={addItem} disabled={!draft.trim()}>
             {s2("sceneGoalAdd", "Tambah", "Add")}
           </button>
         </div>

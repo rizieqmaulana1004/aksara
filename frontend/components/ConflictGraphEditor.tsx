@@ -56,20 +56,20 @@ interface Props {
 // gradients). Text stays ink/navy for legibility in both themes;
 // the type chip carries the color.
 const NODE_FILL: Record<GraphNodeType, string> = {
-  conflict: "#FEE2E2",
-  clue: "#FEF3C7",
-  event: "#E0F2FE",
-  character: "#EDE9FE",
-  revelation: "#D1FAE5",
-  chapter: "#F1F5F9",
+  conflict: "#FEF3F2",
+  clue: "#FAF3DF",
+  event: "#F0F9FF",
+  character: "#EEF1F4",
+  revelation: "#E0F2FE",
+  chapter: "#FFFFFF",
 };
 const NODE_STROKE: Record<GraphNodeType, string> = {
-  conflict: "#DC2626",
-  clue: "#D97706",
+  conflict: "#B42318",
+  clue: "#A97B24",
   event: "#0284C7",
-  character: "#7C3AED",
-  revelation: "#059669",
-  chapter: "#64748B",
+  character: "#4E5A66",
+  revelation: "#0369A1",
+  chapter: "#94A3B8",
 };
 
 export function nodeTypeLabel(t: Dict, type: GraphNodeType): string {
@@ -102,11 +102,10 @@ export function edgeLabelText(t: Dict, label: GraphEdgeLabel): string {
   }
 }
 
-const fieldClass =
-  "mt-1 w-full rounded-xl border border-ice-deep/25 bg-white px-3 py-2 text-base text-ink outline-none transition focus:border-ice focus:ring-4 focus:ring-ice/20 dark:border-white/15 dark:bg-graphite dark:text-white";
-const labelClass = "block text-[13px] font-extrabold text-navy dark:text-white";
+const fieldClass = "aks-input";
+const labelClass = "aks-label";
 const panelClass =
-  "aks-fade-in absolute right-3 top-3 z-20 max-h-[calc(100%-24px)] w-[320px] max-w-[calc(100%-24px)] overflow-y-auto overscroll-contain rounded-2xl border border-ice-deep/15 bg-white p-4 shadow-lift dark:border-white/10 dark:bg-graphite-surface max-sm:inset-x-3 max-sm:top-auto max-sm:bottom-3 max-sm:max-h-[55%] max-sm:w-auto";
+  "aks-fade-in absolute right-3 top-3 z-20 max-h-[calc(100%-24px)] w-[320px] max-w-[calc(100%-24px)] overflow-y-auto overscroll-contain rounded-lg border border-ink/10 bg-white p-4 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite-surface max-sm:inset-x-3 max-sm:top-auto max-sm:bottom-3 max-sm:max-h-[55%] max-sm:w-auto";
 
 function RailTool({
   label,
@@ -127,16 +126,16 @@ function RailTool({
       aria-label={title ?? label}
       title={title ?? label}
       onClick={onClick}
-      className={`flex min-h-[52px] w-full flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 transition active:scale-[0.97] ${
+      className={`flex min-h-[52px] w-full flex-col items-center justify-center gap-1 rounded-lg px-1 py-1.5 transition-colors ${
         primary
-          ? "bg-ice-calm text-white hover:bg-ice-deep dark:bg-ice-calmDark dark:hover:bg-ice-calm"
-          : "text-ice-deep hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-ice/10"
+          ? "bg-ice-calm text-white hover:bg-ice-calmHover"
+          : "text-ink/65 hover:bg-ink/[0.04] hover:text-ink dark:text-white/65 dark:hover:bg-white/[0.06] dark:hover:text-white"
       }`}
     >
       {children}
       <span
         aria-hidden="true"
-        className="text-center text-[10px] font-extrabold leading-tight"
+        className="text-center text-[10px] font-semibold leading-tight"
       >
         {label}
       </span>
@@ -151,10 +150,10 @@ function RailIcon({ path }: { path: ReactNode }) {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="2"
+      strokeWidth="1.75"
       strokeLinecap="round"
       strokeLinejoin="round"
-      className="h-5 w-5 shrink-0"
+      className="h-[18px] w-[18px] shrink-0"
     >
       {path}
     </svg>
@@ -388,7 +387,7 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
       {/* Side tool rail, like the chapter editor rail */}
       <nav
         aria-label={t.wrGraphToolsLabel}
-        className="z-30 flex w-[72px] shrink-0 flex-col items-stretch gap-1 overflow-y-auto overflow-x-hidden overscroll-contain border-r border-ice-deep/10 bg-white px-1.5 py-2 [scrollbar-width:none] dark:border-white/10 dark:bg-graphite max-sm:w-16 [&::-webkit-scrollbar]:hidden"
+        className="z-30 flex w-16 shrink-0 flex-col items-stretch gap-0.5 overflow-y-auto overflow-x-hidden overscroll-contain border-r border-ink/10 bg-white px-1.5 py-2 [scrollbar-width:none] dark:border-white/10 dark:bg-graphite [&::-webkit-scrollbar]:hidden"
       >
         <RailTool label={t.wrGraphAddNode} primary onClick={addNode}>
           <RailIcon path={<path d="M12 5v14M5 12h14" />} />
@@ -417,36 +416,32 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
         </RailTool>
         <span
           aria-hidden="true"
-          className="mx-2 my-1 border-t border-ice-deep/15 dark:border-white/10"
+          className="mx-2 my-1.5 border-t border-ink/10 dark:border-white/10"
         />
         <RailTool
           label={t.wrGraphZoomOut}
           onClick={() => zoomBy(0.8)}
         >
-          <span aria-hidden="true" className="text-xl font-extrabold leading-none">
-            −
-          </span>
+          <RailIcon path={<path d="M5 12h14" />} />
         </RailTool>
         <RailTool
           label={`${Math.round(view.k * 100)}%`}
           title={t.wrGraphResetView}
           onClick={resetZoom}
         >
-          <span aria-hidden="true" className="text-[13px] font-extrabold leading-none">
+          <span aria-hidden="true" className="text-xs font-semibold leading-none tabular-nums">
             1:1
           </span>
         </RailTool>
         <RailTool label={t.wrGraphZoomIn} onClick={() => zoomBy(1.25)}>
-          <span aria-hidden="true" className="text-xl font-extrabold leading-none">
-            +
-          </span>
+          <RailIcon path={<path d="M12 5v14M5 12h14" />} />
         </RailTool>
       </nav>
 
       {/* Full-viewport canvas */}
       <div
         ref={canvasRef}
-        className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-ice-soft/30 dark:bg-white/5"
+        className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-ink/[0.02] dark:bg-white/[0.02]"
       >
         <svg
           ref={svgRef}
@@ -482,7 +477,7 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
               height="28"
               patternUnits="userSpaceOnUse"
             >
-              <circle cx="2" cy="2" r="1.6" fill="#38BDF8" opacity="0.35" />
+              <circle cx="2" cy="2" r="1.3" fill="#0369A1" opacity="0.18" />
             </pattern>
           </defs>
           <g transform={`translate(${view.x} ${view.y}) scale(${view.k})`}>
@@ -523,8 +518,8 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
                   <path
                     d={path}
                     fill="none"
-                    stroke={selected ? "#DC2626" : "#0369A1"}
-                    strokeWidth={selected ? 3.5 : 2.5}
+                    stroke={selected ? "#B42318" : "#0369A1"}
+                    strokeWidth={selected ? 2.5 : 1.75}
                     markerEnd="url(#nv-graph-arrow)"
                     pointerEvents="none"
                   />
@@ -533,8 +528,8 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
                     y={(y1 + y2) / 2 - 8}
                     textAnchor="middle"
                     fontSize={13}
-                    fontWeight={700}
-                    fill={selected ? "#DC2626" : "#0369A1"}
+                    fontWeight={600}
+                    fill={selected ? "#B42318" : "#4E5A66"}
                     pointerEvents="none"
                   >
                     {edgeLabelText(t, edge.label)}
@@ -558,23 +553,23 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
                   <rect
                     width={NODE_W}
                     height={NODE_H}
-                    rx={16}
+                    rx={8}
                     fill={NODE_FILL[node.type]}
                     stroke={
                       connectSource
-                        ? "#DC2626"
+                        ? "#B42318"
                         : selected
                           ? "#0369A1"
                           : NODE_STROKE[node.type]
                     }
-                    strokeWidth={selected || connectSource ? 3.5 : 2}
+                    strokeWidth={selected || connectSource ? 2.5 : 1.5}
                   />
                   <text
                     x={14}
                     y={24}
-                    fontSize={11}
-                    fontWeight={800}
-                    letterSpacing={1}
+                    fontSize={10.5}
+                    fontWeight={600}
+                    letterSpacing={0.8}
                     fill={NODE_STROKE[node.type]}
                   >
                     {nodeTypeLabel(t, node.type).toUpperCase()}
@@ -583,18 +578,18 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
                     x={14}
                     y={48}
                     fontSize={15}
-                    fontWeight={700}
-                    fill="#0F172A"
+                    fontWeight={600}
+                    fill="#21262B"
                   >
                     {shown}
                   </text>
                   <circle
                     cx={NODE_W}
                     cy={NODE_H / 2}
-                    r={7}
-                    fill="#38BDF8"
+                    r={5}
+                    fill="#FFFFFF"
                     stroke="#0369A1"
-                    strokeWidth={2}
+                    strokeWidth={1.75}
                   />
                 </g>
               );
@@ -603,14 +598,14 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
         </svg>
 
         {graph.nodes.length === 0 && (
-          <p className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center text-sm font-semibold text-ink/60 dark:text-white/60">
+          <p className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center font-reader text-lg font-medium text-ink/55 dark:text-white/55">
             {t.wrGraphEmpty}
           </p>
         )}
         {connectFromId && (
           <p
             role="status"
-            className="absolute left-1/2 top-3 z-20 max-w-[calc(100%-24px)] -translate-x-1/2 rounded-xl bg-ice-soft px-3 py-2 text-center text-sm font-bold text-ice-deep shadow-card dark:bg-ice/15 dark:text-ice-bright"
+            className="absolute left-1/2 top-3 z-20 max-w-[calc(100%-24px)] -translate-x-1/2 rounded-lg border border-ice-deep/25 bg-white px-3.5 py-2 text-center text-[13px] font-semibold text-ice-deep shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-ice/30 dark:bg-graphite-surface dark:text-ice-bright"
           >
             {t.wrGraphConnectHint}
           </p>
@@ -657,21 +652,22 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
                 onChange={(e) =>
                   updateNode(selectedNode.id, { note: e.target.value })
                 }
-                className={`${fieldClass} leading-relaxed`}
+                className="aks-input resize-y leading-6"
               />
             </label>
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={() => setConnectFromId(selectedNode.id)}
-                className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-full bg-ice px-3.5 text-sm font-extrabold text-navy-deeper transition hover:bg-ice-bright active:scale-[0.97]"
+                className="aks-btn-primary flex-1"
               >
-                {`${t.wrGraphConnect} →`}
+                {t.wrGraphConnect}
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
               </button>
               <button
                 type="button"
                 onClick={() => deleteNode(selectedNode.id)}
-                className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-full border border-red-300 px-3.5 text-sm font-extrabold text-red-600 transition hover:bg-red-50 active:scale-[0.97] dark:border-red-400/40 dark:text-red-300 dark:hover:bg-red-500/10"
+                className="aks-btn-danger flex-1"
               >
                 {t.wrGraphDeleteNode}
               </button>
@@ -716,7 +712,7 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
                 });
                 setSelectedEdgeId(null);
               }}
-              className="mt-3 inline-flex min-h-[44px] w-full items-center justify-center rounded-full border border-red-300 px-4 text-sm font-extrabold text-red-600 transition hover:bg-red-50 active:scale-[0.97] dark:border-red-400/40 dark:text-red-300 dark:hover:bg-red-500/10"
+              className="aks-btn-danger mt-3 w-full"
             >
               {t.wrGraphDeleteEdge}
             </button>

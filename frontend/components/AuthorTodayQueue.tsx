@@ -80,23 +80,23 @@ export function AuthorTodayQueue({ userId }: { userId: string }) {
 
   return (
     <section aria-label={tx("astudio.title")} className="min-w-0">
-      <h2 className="font-display text-lg font-bold text-navy dark:text-white">
+      <h2 className="aks-h2">
         {tx("astudio.title")}
       </h2>
-      <p className="mt-1 max-w-xl text-sm leading-relaxed text-ink/60 dark:text-white/60">
+      <p className="aks-meta mt-1 max-w-xl">
         {tx("astudio.hint")}
       </p>
 
       {failed && !result ? (
         <div
           role="alert"
-          className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 font-semibold text-red-800 dark:border-red-400/30 dark:bg-red-500/10 dark:text-red-200"
+          className="mt-4 border-l-[3px] border-danger bg-danger-soft px-4 py-3 font-semibold text-danger dark:border-danger-bright dark:bg-danger/10 dark:text-danger-bright"
         >
           <p>{tx("astudio.partialError")}</p>
           <button
             type="button"
             onClick={() => void load()}
-            className="mt-2 inline-flex min-h-[44px] items-center rounded-full bg-red-800 px-4 text-sm font-bold text-white transition hover:bg-red-900"
+            className="aks-btn-secondary mt-2"
           >
             {tx("astudio.retry")}
           </button>
@@ -112,7 +112,7 @@ export function AuthorTodayQueue({ userId }: { userId: string }) {
           {result.failedSources.length > 0 && (
             <p
               role="alert"
-              className="mt-4 text-sm font-bold text-danger dark:text-danger-bright"
+              className="mt-4 text-sm font-semibold text-danger dark:text-danger-bright"
             >
               {tx("astudio.partialError")}{" "}
               <button
@@ -125,18 +125,18 @@ export function AuthorTodayQueue({ userId }: { userId: string }) {
             </p>
           )}
           {result.items.length === 0 ? (
-            <div className="mt-4 border-y border-ice-deep/10 px-1 py-6 dark:border-white/10">
-              <p className="font-display text-lg font-bold text-navy dark:text-white">
+            <div className="aks-empty mt-4">
+              <p className="aks-empty-title">
                 {tx("astudio.empty")}
               </p>
-              <p className="mt-1 max-w-md text-sm leading-relaxed text-ink/65 dark:text-white/65">
+              <p className="aks-empty-sub">
                 {result.noScheduled
                   ? tx("astudio.noScheduled")
                   : tx("astudio.emptyHint")}
               </p>
             </div>
           ) : (
-            <ul className="mt-4 divide-y divide-ice-deep/10 border-y border-ice-deep/10 dark:divide-white/[0.07] dark:border-white/10">
+            <ul className="mt-4 divide-y divide-ink/10 border-y aks-divider dark:divide-white/[0.07]">
               {result.items.map((item, index) => {
                 const titleKey = KIND_TITLE[item.kind];
                 const showTitle =
@@ -145,7 +145,7 @@ export function AuthorTodayQueue({ userId }: { userId: string }) {
                 return (
                   <li key={item.id} className="py-1">
                     {showTitle && (
-                      <h3 className="pt-3 text-[13px] font-extrabold text-ice-deep dark:text-ice-bright">
+                      <h3 className="aks-stat-label pt-3">
                         {tx(titleKey)}
                       </h3>
                     )}
@@ -161,7 +161,7 @@ export function AuthorTodayQueue({ userId }: { userId: string }) {
                       </p>
                       <PendingLink
                         href={item.href}
-                        className="inline-flex min-h-[44px] shrink-0 items-center rounded-full border border-ice-deep/25 px-4 text-sm font-bold text-ice-deep transition hover:bg-ice-soft dark:border-white/20 dark:text-ice-bright dark:hover:bg-white/10"
+                        className="aks-btn-secondary aks-btn-sm shrink-0"
                       >
                         {tx(item.actionKey)}
                       </PendingLink>
@@ -172,7 +172,7 @@ export function AuthorTodayQueue({ userId }: { userId: string }) {
             </ul>
           )}
           {result.items.length > 0 && result.noScheduled && (
-            <p className="mt-3 text-sm font-semibold text-ink/60 dark:text-white/60">
+            <p className="aks-meta mt-3 font-semibold">
               {tx("astudio.noScheduled")}
             </p>
           )}

@@ -148,16 +148,16 @@ export function TermbaseManager({
   return (
     <StudioSection title={title} subtitle={subtitle} className={sectionClassName} hideTitleOnMobile={hideTitleOnMobile}>
       {!locked && novels === null && !loadError ? (
-        <p role="status" className="text-sm font-bold text-ink/60 dark:text-white/60">
+        <p role="status" className="text-sm font-semibold text-ink/60 dark:text-white/60">
           {t.mpLoading}
         </p>
       ) : !locked && novels !== null && novels.length === 0 && !loadError ? (
-        <p className="max-w-md text-sm leading-relaxed text-ink/65 dark:text-white/65">
+        <div className="aks-empty"><p className="aks-empty-sub !mt-0">
           {L(
             "Belum ada novel. Termbase melekat per novel, jadi buat novel dulu baru isi istilahnya.",
             "No novel yet. The termbase belongs to a novel, so create one first, then add its terms.",
           )}
-        </p>
+        </p></div>
       ) : (
         <>
           {!locked && novels && novels.length > 0 && (
@@ -165,7 +165,7 @@ export function TermbaseManager({
               value={slug}
               onChange={(e) => setSlug(e.target.value)}
               aria-label={title}
-              className="min-h-[44px] max-w-full rounded-lg border border-ice-deep/25 bg-white px-3 font-bold text-ink dark:border-white/20 dark:bg-graphite dark:text-white"
+              className="min-h-[40px] max-w-full rounded-lg border border-ink/15 bg-white px-3 font-semibold text-ink dark:border-white/20 dark:bg-graphite dark:text-white"
             >
               {novels.map((novel) => (
                 <option key={novel.slug} value={novel.slug}>
@@ -178,18 +178,18 @@ export function TermbaseManager({
           {loadError ? (
             <ErrorBox message={t.mpLoadError} onRetry={() => void loadEntries()} />
           ) : entries === null ? (
-            <p role="status" className="mt-4 text-sm font-bold text-ink/60 dark:text-white/60">
+            <p role="status" className="mt-4 text-sm font-semibold text-ink/60 dark:text-white/60">
               {t.mpLoading}
             </p>
           ) : entries.length === 0 ? (
-            <p className="mt-4 max-w-md text-sm leading-relaxed text-ink/65 dark:text-white/65">
+            <div className="aks-empty mt-4"><p className="aks-empty-sub !mt-0">
               {L(
                 "Termbase masih kosong. Tambahkan istilah pertama di bawah — misalnya nama tokoh dan padanan bakunya.",
                 "The termbase is still empty. Add the first term below — a character name and its fixed equivalent, for example.",
               )}
-            </p>
+            </p></div>
           ) : (
-            <dl className="mt-4 divide-y divide-ice-deep/10 border-y border-ice-deep/10 dark:divide-white/[0.07] dark:border-white/10">
+            <dl className="mt-4 divide-y divide-ink/10 border-y aks-divider dark:divide-white/[0.07]">
               {entries.map((entry) => (
                 <div
                   key={entry.id}
@@ -200,11 +200,11 @@ export function TermbaseManager({
                   </dt>
                   <dd className="min-w-0 flex-1 text-sm text-ink/75 dark:text-white/75">
                     <span aria-hidden="true" className="mr-2 text-ice-deep dark:text-ice-bright">{" →"}</span>
-                    <span className="font-bold text-ice-deep dark:text-ice-bright">
+                    <span className="font-semibold text-ice-deep dark:text-ice-bright">
                       {entry.targetTerm}
                     </span>
                     {entry.note && (
-                      <span className="block text-ink/60 dark:text-white/60">
+                      <span className="aks-meta block">
                         {entry.note}
                       </span>
                     )}

@@ -70,19 +70,19 @@ function SectionHeading({
       <h2 className="aks-section-title">
         {title}
         {count !== undefined && count > 0 && (
-          <span className="ml-2.5 align-middle font-body text-[13px] font-bold tabular-nums text-ice-deep dark:text-ice-bright">
+          <span className="ml-2.5 align-middle font-body text-[13px] font-semibold tabular-nums text-ice-deep dark:text-ice-bright">
             {` ${count} ${t.fixNovels}`}
           </span>
         )}
       </h2>
       <span
         aria-hidden="true"
-        className="mb-2 hidden h-px flex-1 bg-ice-soft dark:bg-white/15 sm:block"
+        className="mb-2 hidden h-px flex-1 bg-ink/10 dark:bg-white/10 sm:block"
       />
       {viewAllHref && (
         <Link
           href={viewAllHref}
-          className="inline-flex min-h-[44px] shrink-0 items-center text-sm font-bold text-ice-deep transition hover:underline dark:text-ice-bright"
+          className="inline-flex min-h-[38px] shrink-0 items-center text-sm font-semibold text-ice-deep underline-offset-4 transition hover:underline dark:text-ice-bright"
         >
           {`${t.viewAll} →`}
         </Link>
@@ -155,7 +155,7 @@ function GenreIcon({ genre }: { genre: Genre }) {
       strokeWidth="1.8"
       strokeLinecap="round"
       strokeLinejoin="round"
-      className="h-6 w-6"
+      className="h-5 w-5"
     >
       <path d={GENRE_ICON_PATHS[genre] ?? FALLBACK_GENRE_ICON} />
     </svg>
@@ -172,7 +172,7 @@ function RankingRow({ novel, rank }: { novel: Novel; rank: number }) {
       onClick={() => open(novel)}
       aria-haspopup="dialog"
       aria-label={`${novel.title} — ${t.quickView}`}
-      className="group flex w-full items-center gap-4 rounded-lg px-3 py-2.5 text-left transition duration-200 hover:translate-x-1 hover:bg-ice-soft/70 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice dark:hover:bg-white/5"
+      className="group flex w-full items-center gap-4 rounded-md px-2 py-2.5 text-left transition-colors hover:bg-ink/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice dark:hover:bg-white/[0.04]"
     >
       <span
         aria-hidden="true"
@@ -194,10 +194,10 @@ function RankingRow({ novel, rank }: { novel: Novel; rank: number }) {
         className="aspect-[3/4] w-12 shrink-0"
       />
       <span className="min-w-0 flex-1">
-        <span className="line-clamp-2 font-display text-[16px] font-bold leading-snug text-navy transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
+        <span className="line-clamp-2 font-reader text-[17px] font-semibold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
           {novel.title}
         </span>{" "}
-        <span className="mt-0.5 block truncate text-[13px] font-semibold text-ink/55 dark:text-white/55">
+        <span className="aks-meta mt-0.5 block truncate">
           {`${novel.author.displayName} · ${genreLabel(t, novel.genre)}`}
         </span>
       </span>
@@ -361,7 +361,7 @@ export function HomeClient({ feed: ssrFeed, browse: ssrBrowse, catalog: ssrCatal
         return (
           <p
             role="status"
-            className="mt-4 rounded-lg border border-ice/30 bg-ice-soft dark:bg-ice/15 px-4 py-3 text-sm font-semibold text-ice-deep dark:text-ice-bright"
+            className="mt-4 border-l-2 border-ice-deep/60 py-1 pl-3 text-sm font-medium text-ink/70 dark:border-ice-bright/60 dark:text-white/70"
           >
             {t.mockPartsNotice.replace("{parts}", parts.join(", "))}
           </p>
@@ -369,8 +369,8 @@ export function HomeClient({ feed: ssrFeed, browse: ssrBrowse, catalog: ssrCatal
       })()}
 
       {!featured && (
-        <div className="aks-card mt-12 px-5 py-12 text-center">
-          <p className="font-reader text-lg italic text-ink/60 dark:text-white/60">{t.emptyFeed}</p>
+        <div className="aks-empty mt-12">
+          <p className="aks-empty-title">{t.emptyFeed}</p>
         </div>
       )}
 
@@ -390,8 +390,8 @@ export function HomeClient({ feed: ssrFeed, browse: ssrBrowse, catalog: ssrCatal
         </div>
         {filtering &&
           (browse.length === 0 ? (
-            <div className="aks-card mt-6 px-5 py-12 text-center">
-              <p className="font-reader text-lg italic text-ink/60 dark:text-white/60">{t.emptyFeed}</p>
+            <div className="aks-empty mt-6">
+              <p className="aks-empty-title">{t.emptyFeed}</p>
             </div>
           ) : (
             <div className="aks-stagger mt-6 grid grid-cols-2 gap-x-4 gap-y-6 min-[480px]:grid-cols-3 sm:grid-cols-4 sm:gap-x-6 lg:grid-cols-5">
@@ -423,21 +423,21 @@ export function HomeClient({ feed: ssrFeed, browse: ssrBrowse, catalog: ssrCatal
           {(
             <Reveal ariaLabel={t.exploreGenres} className="mt-10 sm:mt-14">
               <SectionHeading title={t.exploreGenres} />
-              <ul className="aks-stagger mt-4 grid border-t border-ice-deep/15 dark:border-white/10 sm:grid-cols-2 sm:gap-x-10 lg:grid-cols-3">
+              <ul className="aks-stagger mt-4 grid border-t border-ink/10 dark:border-white/10 sm:grid-cols-2 sm:gap-x-10 lg:grid-cols-3">
                 {genreOptions.map((genre) => (
-                  <li key={genre.slug} className="border-b border-ice-deep/10 dark:border-white/[0.07]">
+                  <li key={genre.slug} className="border-b border-ink/[0.07] dark:border-white/[0.07]">
                     <Link
                       href={`/?genre=${genre.slug}#browse`}
                       aria-current={filters.genre === genre.slug ? "true" : undefined}
-                      className={`group flex min-h-[56px] items-center gap-3.5 py-2 transition hover:bg-ice-soft/50 dark:hover:bg-white/5 ${filters.genre === genre.slug ? "bg-ice-soft/70 dark:bg-white/10" : ""}`}
+                      className={`group flex min-h-[52px] items-center gap-3 px-2 py-2 transition-colors hover:bg-ink/[0.03] dark:hover:bg-white/[0.04] ${filters.genre === genre.slug ? "bg-ice-soft/60 dark:bg-ice/10" : ""}`}
                     >
-                      <span className="shrink-0 text-ice-deep transition group-hover:text-ice-calm dark:text-ice-bright">
+                      <span className="shrink-0 text-ink/45 transition group-hover:text-ice-deep dark:text-white/45 dark:group-hover:text-ice-bright">
                         <GenreIcon genre={genre.slug} />
                       </span>
-                      <span className="min-w-0 flex-1 break-words font-display text-[16px] font-bold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
+                      <span className="min-w-0 flex-1 break-words text-[15px] font-semibold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
                         {tagLabel(genre, lang)}
                       </span>
-                      <span aria-hidden="true" className="shrink-0 font-bold text-ink/30 transition group-hover:translate-x-0.5 group-hover:text-ice-deep dark:text-white/30 dark:group-hover:text-ice-bright">{" →"}</span>
+                      <span aria-hidden="true" className="shrink-0 font-semibold text-ink/30 transition group-hover:translate-x-0.5 group-hover:text-ice-deep dark:text-white/30 dark:group-hover:text-ice-bright">{" →"}</span>
                     </Link>
                   </li>
                 ))}
@@ -448,7 +448,7 @@ export function HomeClient({ feed: ssrFeed, browse: ssrBrowse, catalog: ssrCatal
           {top10.length > 0 && (
             <Reveal ariaLabel={t.top10Ranking} className="mt-10 sm:mt-14">
               <SectionHeading title={t.top10Ranking} viewAllHref="/?browse=1" />
-              <div className="aks-stagger mt-4 grid gap-x-10 border-y border-ice-deep/15 py-2 dark:border-white/10 lg:grid-cols-2">
+              <div className="aks-stagger mt-4 grid gap-x-10 border-y border-ink/10 py-2 dark:border-white/10 lg:grid-cols-2">
                 {[top10.slice(0, 5), top10.slice(5, 10)].map((column, col) =>
                   column.length === 0 ? null : (
                     <ol key={col} start={col * 5 + 1} className="min-w-0">
@@ -478,14 +478,14 @@ export function HomeClient({ feed: ssrFeed, browse: ssrBrowse, catalog: ssrCatal
       {!filtering && (
         <Reveal
           ariaLabel={t.marketplaceCtaTitle}
-          className="mt-12 border-y-2 border-ice-deep/70 py-7 dark:border-ice-bright/60 sm:mt-16 sm:py-10"
+          className="mt-12 border-t border-ink/15 py-8 dark:border-white/15 sm:mt-16 sm:py-10"
         >
           <div className="grid gap-6 sm:gap-8 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-12">
             <div className="min-w-0">
-              <h2 className="max-w-xl font-reader text-[28px] font-semibold leading-tight text-balance text-ink dark:text-white sm:text-[32px]">
+              <h2 className="max-w-xl font-reader text-[26px] font-semibold leading-tight text-balance text-ink dark:text-white sm:text-[30px]">
                 {t.marketplaceCtaTitle}
               </h2>
-              <p className="mt-3 max-w-2xl leading-relaxed text-ink/75 dark:text-white/75">
+              <p className="aks-page-sub max-w-2xl">
                 {t.marketplaceCtaBody}
               </p>
               {/* Mobile: full-width stacked buttons — side by side
@@ -499,13 +499,13 @@ export function HomeClient({ feed: ssrFeed, browse: ssrBrowse, catalog: ssrCatal
                 </Link>
                 <Link
                   href="/marketplace/new"
-                  className="aks-btn-secondary min-h-[44px] w-full text-center leading-snug sm:w-auto"
+                  className="aks-btn-secondary w-full text-center leading-snug sm:w-auto"
                 >
                   {t.mpPostJob}
                 </Link>
               </div>
             </div>
-            <ul className="divide-y divide-ice-deep/15 border-t border-ice-deep/15 dark:divide-white/10 dark:border-white/10 lg:border-t-0">
+            <ul className="divide-y divide-ink/[0.07] border-t border-ink/10 dark:divide-white/[0.07] dark:border-white/10 lg:border-t-0">
               {[
                 { label: t.mpTranslator, desc: t.studioRoleTranslatorDesc, href: "/studio/translator" },
                 { label: t.mpTypeEditor, desc: t.studioRoleEditorDesc, href: "/studio/editor" },
@@ -513,22 +513,22 @@ export function HomeClient({ feed: ssrFeed, browse: ssrBrowse, catalog: ssrCatal
                 { label: t.studioRoleVoice, desc: t.studioRoleVoiceDesc, href: "/studio/voice" },
               ].map((role, i) => (
                 <li key={role.label}>
-                  <Link href={role.href} className="group flex min-h-[56px] items-center gap-3.5 py-3">
+                  <Link href={role.href} className="group flex min-h-[52px] items-center gap-3.5 px-2 py-3 transition-colors hover:bg-ink/[0.03] dark:hover:bg-white/[0.04]">
                     <span
                       aria-hidden="true"
-                      className="w-7 shrink-0 font-display text-sm font-extrabold tabular-nums text-ice-deep dark:text-ice-bright"
+                      className="w-7 shrink-0 text-sm font-semibold tabular-nums text-ice-deep dark:text-ice-bright"
                     >
                       {String(i + 1).padStart(2, "0")}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block font-display text-[16px] font-bold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
+                      <span className="block text-[15px] font-semibold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
                         {role.label}
                       </span>{" "}
-                      <span className="mt-0.5 block break-words text-[13.5px] font-medium leading-relaxed text-ink/60 dark:text-white/60">
+                      <span className="aks-meta mt-0.5 block break-words">
                         {role.desc}
                       </span>
                     </span>
-                    <span aria-hidden="true" className="shrink-0 font-bold text-ink/30 transition group-hover:translate-x-0.5 group-hover:text-ice-deep dark:text-white/30 dark:group-hover:text-ice-bright">{" →"}</span>
+                    <span aria-hidden="true" className="shrink-0 font-semibold text-ink/30 transition group-hover:translate-x-0.5 group-hover:text-ice-deep dark:text-white/30 dark:group-hover:text-ice-bright">{" →"}</span>
                   </Link>
                 </li>
               ))}

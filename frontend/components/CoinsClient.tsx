@@ -206,9 +206,7 @@ function SectionSkeleton() {
 
 function EmptyNote({ text }: { text: string }) {
   return (
-    <p className="border-t border-ice-deep/15 py-5 font-reader text-[17px] italic text-ink/60 dark:border-white/10 dark:text-white/60">
-      {text}
-    </p>
+    <div className="aks-empty mt-5"><p className="aks-empty-sub mt-0">{text}</p></div>
   );
 }
 
@@ -612,9 +610,9 @@ export function CoinsClient() {
 
   if (!user) {
     return (
-      <div className="mx-auto my-16 max-w-md border-y-2 border-ice-deep/70 py-10 text-center dark:border-ice-bright/60">
+      <div className="aks-empty mx-auto my-16 max-w-md text-center">
         <p className="aks-section-title">{t["cn.loginRequired"]}</p>
-        <p className="mt-2 text-sm leading-relaxed text-ink/70 dark:text-white/70">
+        <p className="aks-empty-sub mx-auto">
           {t["cn.loginRequiredBody"]}
         </p>
         <Link
@@ -623,11 +621,11 @@ export function CoinsClient() {
         >
           {t.login}
         </Link>
-        <p className="mt-5 text-sm font-semibold text-ink/65 dark:text-white/65">
+        <p className="aks-meta mt-5">
           {`${t.noAccount} `}
           <Link
             href="/register?next=%2Fcoins"
-            className="font-extrabold text-ice-deep hover:underline dark:text-ice-bright"
+            className="aks-link"
           >
             {t.register}
           </Link>
@@ -699,39 +697,39 @@ export function CoinsClient() {
     <div className="pb-16">
       <div className="mt-10">
         <p className="aks-kicker">{t.navCoins}</p>
-        <h1 className="mt-1 font-display text-3xl font-extrabold tracking-tight text-navy dark:text-white sm:text-4xl">
+        <h1 className="aks-page-title mt-1">
           {t["cn.title"]}
         </h1>
-        <p className="mt-2 max-w-2xl text-ink/75 dark:text-white/75">
+        <p className="aks-page-sub">
           {t["cn.subtitle"]}
         </p>
       </div>
 
-      <div className="mt-6 flex flex-wrap items-end justify-between gap-4 border-y border-ice-deep/15 py-5 dark:border-white/10">
+      <div className="mt-6 flex flex-wrap items-end justify-between gap-4 border-y border-ink/10 py-5 dark:border-white/10">
         <div>
-          <p className="text-xs font-extrabold uppercase tracking-wide text-ink/55 dark:text-white/55">
+          <p className="aks-stat-label">
             {t["cn.balance"]}
           </p>
-          <p className="mt-1 font-display text-4xl font-extrabold text-ice-deep dark:text-ice-bright">
+          <p className="mt-1 text-4xl font-semibold tabular-nums tracking-[-0.01em] text-ice-deep dark:text-ice-bright">
             {balance === null ? (
               <span aria-hidden="true" className="aks-skeleton inline-block h-9 w-24" />
             ) : (
               <>
                 {formatCount(balance, lang)}{" "}
-                <span className="text-lg font-bold">{t.coins}</span>
+                <span className="text-lg font-semibold">{t.coins}</span>
               </>
             )}
           </p>
           {balanceSplit && (
-            <p className="mt-1 text-sm font-semibold text-ink/65 dark:text-white/65">
+            <p className="aks-meta mt-1 font-semibold tabular-nums">
               {`${t["cn.balancePaid"]}: ${formatCount(balanceSplit.paid, lang)} · ${t["cn.balanceFree"]}: ${formatCount(balanceSplit.free, lang)}`}
             </p>
           )}
         </div>
         {streak && (
-          <p className="text-sm font-semibold text-ink/65 dark:text-white/65">
+          <p className="aks-meta font-semibold">
             {`${t["cn.streakCurrent"]}: `}
-            <strong className="text-navy dark:text-white">
+            <strong className="tabular-nums text-ink dark:text-white">
               {t["cn.streakDays"].replace(
                 "{count}",
                 formatCount(streak.currentStreak, lang),
@@ -744,7 +742,7 @@ export function CoinsClient() {
       {(providerMode === "sandbox" || providerMode === "test") && (
         <p
           role="note"
-          className="mt-5 rounded-lg border border-coin/40 bg-coin-soft px-4 py-3 text-sm font-bold text-ink dark:border-coin-bright/40 dark:bg-coin/10 dark:text-coin-bright"
+          className="mt-5 rounded-lg border border-coin/40 bg-coin-soft px-4 py-3 text-sm font-semibold text-ink dark:border-coin-bright/40 dark:bg-coin/10 dark:text-coin-bright"
         >
           {t["cn.sandboxBanner"]}
         </p>
@@ -760,7 +758,7 @@ export function CoinsClient() {
           aria-expanded={mobileNavOpen}
           aria-controls="coins-section-drawer"
           aria-label={t["cn.panelOpen"]}
-          className="flex min-h-[44px] w-full items-center gap-2 rounded-lg border border-ice-deep/20 px-3.5 text-left text-[15px] font-bold text-navy transition hover:bg-ice-soft/70 dark:border-white/15 dark:text-white dark:hover:bg-white/10"
+          className="flex min-h-[40px] w-full items-center gap-2 rounded-lg border border-ink/15 px-3.5 text-left text-[15px] font-semibold text-ink transition hover:bg-ice-soft/70 dark:border-white/15 dark:text-white dark:hover:bg-white/10"
         >
           <svg
             aria-hidden="true"
@@ -808,7 +806,7 @@ export function CoinsClient() {
         >
           <div className="mb-2 flex items-center justify-between gap-2">
             <span
-              className={`text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50 ${
+              className={`aks-kicker ${
                 panelCollapsed ? "lg:sr-only" : ""
               }`}
             >
@@ -819,7 +817,7 @@ export function CoinsClient() {
               type="button"
               onClick={() => closeMobileNav()}
               aria-label={t["cn.panelClose"]}
-              className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-ink/70 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright lg:hidden"
+              className="aks-icon-btn shrink-0 lg:hidden"
             >
               <svg
                 aria-hidden="true"
@@ -843,7 +841,7 @@ export function CoinsClient() {
               title={
                 panelCollapsed ? t["cn.panelExpand"] : t["cn.panelCollapse"]
               }
-              className="hidden h-11 w-11 shrink-0 place-items-center rounded-lg text-ink/60 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/60 dark:hover:bg-white/10 dark:hover:text-ice-bright lg:grid"
+              className="aks-icon-btn hidden shrink-0 lg:grid"
             >
               <svg
                 aria-hidden="true"
@@ -876,17 +874,17 @@ export function CoinsClient() {
                   title={panelCollapsed ? label : undefined}
                   onClick={() => selectSection(key)}
                   onKeyDown={(event) => onNavKeyDown(event, index)}
-                  className={`flex min-h-[44px] w-full items-center gap-2 rounded-lg px-3.5 text-left text-[15px] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice ${
+                  className={`flex min-h-[40px] w-full items-center gap-2 rounded-lg px-3.5 text-left text-[15px] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice ${
                     panelCollapsed ? "lg:justify-center lg:px-0" : ""
                   } ${
                     isActive
-                      ? "bg-ice-soft font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+                      ? "bg-ice-soft font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
                       : "font-semibold text-ink/75 hover:bg-ice-soft/70 hover:text-ice-deep dark:text-white/75 dark:hover:bg-white/10 dark:hover:text-ice-bright"
                   }`}
                 >
                   <span
                     aria-hidden="true"
-                    className={`grid h-7 w-7 shrink-0 place-items-center rounded-md ${
+                    className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${
                       isActive
                         ? "bg-ice-calm text-white dark:bg-ice-calm dark:text-white"
                         : "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
@@ -944,32 +942,32 @@ export function CoinsClient() {
                   return (
                   <li key={pkg.id} className="aks-card relative p-3.5 sm:p-4">
                     {bestValue && (
-                      <span className="absolute right-2.5 top-2.5 rounded-full bg-ice px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-navy-deeper">
+                      <span className="aks-badge absolute right-2.5 top-2.5 bg-ice text-navy-deeper">
                         {t["cn.bestValue"]}
                       </span>
                     )}
-                    <p className="font-display text-2xl font-extrabold text-navy dark:text-white sm:text-3xl">
+                    <p className="aks-stat-num sm:text-[28px]">
                       {formatCount(pkg.coins, lang)}{" "}
-                      <span className="text-sm font-bold text-ink/60 dark:text-white/60">
+                      <span className="text-sm font-semibold text-ink/60 dark:text-white/60">
                         {t.coins}
                       </span>
                     </p>
                     {pkg.bonusCoins > 0 && (
-                      <p className="mt-1 text-sm font-bold text-ice-deep dark:text-ice-bright">
+                      <p className="mt-1 text-sm font-semibold tabular-nums text-ice-deep dark:text-ice-bright">
                         {t["cn.bonus"].replace(
                           "{coins}",
                           formatCount(pkg.bonusCoins, lang),
                         )}
                       </p>
                     )}
-                    <p className="mt-2 text-base font-extrabold text-ink dark:text-white sm:text-lg">
+                    <p className="mt-2 text-base font-semibold tabular-nums text-ink dark:text-white sm:text-lg">
                       {formatIdr(pkg.priceIdr, lang)}
                     </p>
                     <button
                       type="button"
                       disabled={buyingId !== null}
                       onClick={() => void onBuy(pkg)}
-                      className={`${primaryButtonClass} mt-3 min-h-11 w-full px-3 py-2 text-sm`}
+                      className={`${primaryButtonClass} mt-3 w-full`}
                     >
                       {buyingId === pkg.id ? t.submitting : t["cn.buy"]}
                     </button>
@@ -988,7 +986,7 @@ export function CoinsClient() {
             {claimNotice && (
               <p
                 role="status"
-                className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 font-semibold text-emerald-800 dark:border-emerald-400/30 dark:bg-emerald-500/10 dark:text-emerald-200"
+                className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800 dark:border-emerald-400/30 dark:bg-emerald-500/10 dark:text-emerald-200"
               >
                 {claimNotice}
               </p>
@@ -1061,7 +1059,7 @@ export function CoinsClient() {
                       ))}
                     </select>
                   </div>
-                  <p className="pb-3 text-sm font-semibold text-ink/55 dark:text-white/55">
+                  <p className="aks-meta pb-3 font-semibold tabular-nums">
                     {t["cn.eventsCount"].replace(
                       "{count}",
                       formatCount(filteredEvents.length, lang),
@@ -1072,7 +1070,7 @@ export function CoinsClient() {
                 {filteredEvents.length === 0 ? (
                   <EmptyNote text={t["cn.eventsNoMatch"]} />
                 ) : (
-                  <ul className="mt-2 divide-y divide-ice-deep/10 dark:divide-white/10">
+                  <ul className="mt-2 divide-y divide-ink/10 dark:divide-white/10">
                     {filteredEvents.map((event) => {
                       const title = lang === "id" ? event.titleId : event.titleEn;
                       const description =
@@ -1089,7 +1087,7 @@ export function CoinsClient() {
                         >
                           <div className="min-w-0 flex-1 basis-64">
                             <p className="flex flex-wrap items-center gap-2">
-                              <span className="font-display text-[16px] font-bold leading-snug text-navy dark:text-white">
+                              <span className="aks-h3">
                                 {title}
                               </span>
                               <StatusBadge
@@ -1124,7 +1122,7 @@ export function CoinsClient() {
                                 {description}
                               </p>
                             )}
-                            <p className="mt-0.5 text-[13px] font-medium text-ink/55 dark:text-white/55">
+                            <p className="mt-0.5 aks-meta">
                               {[
                                 event.type
                                   ? event.type.replace(/[_-]+/g, " ")
@@ -1200,7 +1198,7 @@ export function CoinsClient() {
             {streakNotice && (
               <p
                 role="status"
-                className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 font-semibold text-emerald-800 dark:border-emerald-400/30 dark:bg-emerald-500/10 dark:text-emerald-200"
+                className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800 dark:border-emerald-400/30 dark:bg-emerald-500/10 dark:text-emerald-200"
               >
                 {streakNotice}
               </p>
@@ -1213,12 +1211,12 @@ export function CoinsClient() {
               </div>
             ) : (
               <div className="mt-5">
-                <dl className="flex flex-wrap gap-x-10 gap-y-3 border-y border-ice-deep/10 py-4 dark:border-white/10">
+                <dl className="flex flex-wrap gap-x-10 gap-y-3 border-y border-ink/10 py-4 dark:border-white/10">
                   <div>
-                    <dt className="text-xs font-semibold text-ink/55 dark:text-white/55">
+                    <dt className="aks-stat-label">
                       {t["cn.streakCurrent"]}
                     </dt>
-                    <dd className="font-display text-2xl font-extrabold text-ice-deep dark:text-ice-bright">
+                    <dd className="aks-stat-num mt-0.5 text-ice-deep dark:text-ice-bright">
                       {t["cn.streakDays"].replace(
                         "{count}",
                         formatCount(streak.currentStreak, lang),
@@ -1226,10 +1224,10 @@ export function CoinsClient() {
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-xs font-semibold text-ink/55 dark:text-white/55">
+                    <dt className="aks-stat-label">
                       {t["cn.streakLongest"]}
                     </dt>
-                    <dd className="font-display text-2xl font-extrabold text-navy dark:text-white">
+                    <dd className="aks-stat-num mt-0.5">
                       {t["cn.streakDays"].replace(
                         "{count}",
                         formatCount(streak.longestStreak, lang),
@@ -1238,7 +1236,7 @@ export function CoinsClient() {
                   </div>
                   {streak.nextBonus && (
                     <div>
-                      <dt className="text-xs font-semibold text-ink/55 dark:text-white/55">
+                      <dt className="aks-stat-label">
                         {t["cn.streakNextBonus"]
                           .replace("{coins}", formatCount(streak.nextBonus.coins, lang))
                           .replace("{day}", formatCount(streak.nextBonus.atDay, lang))}
@@ -1259,7 +1257,7 @@ export function CoinsClient() {
                           ? t["cn.calendarChecked"]
                           : t["cn.calendarMissed"]
                         ).replace("{date}", formatDate(day.date, lang))}
-                        className={`flex h-10 w-10 items-center justify-center rounded-lg text-sm font-bold ${
+                        className={`flex h-10 w-10 items-center justify-center rounded-lg text-sm font-semibold ${
                           day.checked
                             ? "bg-ice-calm text-white"
                             : "bg-ice-soft/60 text-ink/45 dark:bg-white/[0.06] dark:text-white/40"
@@ -1271,7 +1269,7 @@ export function CoinsClient() {
                   </ul>
                 )}
                 {streak.timezone && (
-                  <p className="mt-3 text-sm font-semibold text-ink/55 dark:text-white/55">
+                  <p className="aks-meta mt-3 font-semibold">
                     {t["cn.streakTimezone"].replace("{timezone}", streak.timezone)}
                   </p>
                 )}
@@ -1295,7 +1293,7 @@ export function CoinsClient() {
         {tab === "referral" && (
           <section aria-label={t["cn.referralTitle"]}>
             <h2 className="aks-section-title">{t["cn.referralTitle"]}</h2>
-            <p className="mt-1.5 max-w-2xl text-sm font-semibold leading-relaxed text-ink/65 dark:text-white/65">
+            <p className="aks-page-sub">
               {t["cn.referralHint"]}
             </p>
             {referralError ? (
@@ -1310,7 +1308,7 @@ export function CoinsClient() {
                   <div>
                     <p className="aks-label">{t["cn.referralCode"]}</p>
                     <div className="mt-1.5 flex gap-2">
-                      <code className="flex min-h-[44px] flex-1 items-center rounded-lg border border-ice-deep/20 bg-ice-soft/50 px-3.5 font-display text-lg font-extrabold tracking-widest text-ice-deep dark:border-white/15 dark:bg-white/[0.06] dark:text-ice-bright">
+                      <code className="flex min-h-[40px] flex-1 items-center rounded-lg border border-ink/15 bg-ice-soft/50 px-3.5 text-lg font-semibold tracking-widest text-ice-deep dark:border-white/15 dark:bg-white/[0.06] dark:text-ice-bright">
                         {referral.code || "—"}
                       </code>
                       <button
@@ -1326,7 +1324,7 @@ export function CoinsClient() {
                   <div>
                     <p className="aks-label">{t["cn.referralLink"]}</p>
                     <div className="mt-1.5 flex gap-2">
-                      <code className="flex min-h-[44px] min-w-0 flex-1 items-center truncate rounded-lg border border-ice-deep/20 bg-ice-soft/50 px-3.5 text-sm font-semibold text-ice-deep dark:border-white/15 dark:bg-white/[0.06] dark:text-ice-bright">
+                      <code className="flex min-h-[40px] min-w-0 flex-1 items-center truncate rounded-lg border border-ink/15 bg-ice-soft/50 px-3.5 text-sm font-semibold text-ice-deep dark:border-white/15 dark:bg-white/[0.06] dark:text-ice-bright">
                         {referralLink}
                       </code>
                       <button
@@ -1341,11 +1339,11 @@ export function CoinsClient() {
                   </div>
                 </div>
                 {copied === "failed" && (
-                  <p role="alert" className="mt-2 text-sm font-bold text-danger dark:text-danger-bright">
+                  <p role="alert" className="mt-2 text-sm font-semibold text-danger dark:text-danger-bright">
                     {t["cn.copyFailed"]}
                   </p>
                 )}
-                <dl className="mt-6 flex flex-wrap gap-x-10 gap-y-3 border-y border-ice-deep/10 py-4 dark:border-white/10">
+                <dl className="mt-6 flex flex-wrap gap-x-10 gap-y-3 border-y border-ink/10 py-4 dark:border-white/10">
                   {(
                     [
                       [t["cn.referralInvited"], referral.stats.invited],
@@ -1355,32 +1353,32 @@ export function CoinsClient() {
                     ] as const
                   ).map(([label, value]) => (
                     <div key={label}>
-                      <dt className="text-xs font-semibold text-ink/55 dark:text-white/55">
+                      <dt className="aks-stat-label">
                         {label}
                       </dt>
-                      <dd className="font-display text-2xl font-extrabold text-navy dark:text-white">
+                      <dd className="aks-stat-num mt-0.5">
                         {formatCount(value, lang)}
                       </dd>
                     </div>
                   ))}
                 </dl>
-                <h3 className="mt-6 font-display text-lg font-bold text-navy dark:text-white">
+                <h3 className="mt-6 aks-h3">
                   {t["cn.referralHistory"]}
                 </h3>
                 {referral.history.length === 0 ? (
                   <EmptyNote text={t["cn.referralEmpty"]} />
                 ) : (
-                  <ul className="mt-3 divide-y divide-ice-deep/10 dark:divide-white/10">
+                  <ul className="mt-3 divide-y divide-ink/10 dark:divide-white/10">
                     {referral.history.map((row, i) => (
                       <li
                         key={`${row.displayName}-${row.createdAt}-${i}`}
                         className="flex flex-wrap items-center justify-between gap-3 py-3"
                       >
                         <span className="min-w-0">
-                          <span className="block font-bold text-ink dark:text-white">
+                          <span className="block font-semibold text-ink dark:text-white">
                             {row.displayName || "—"}
                           </span>
-                          <span className="block text-[13px] font-medium text-ink/55 dark:text-white/55">
+                          <span className="block aks-meta">
                             {formatDate(row.createdAt, lang)}
                             {row.rewardCoins > 0 &&
                               ` · +${formatCount(row.rewardCoins, lang)} ${t.coins}`}
@@ -1416,21 +1414,24 @@ export function CoinsClient() {
             ) : orders.length === 0 ? (
               <EmptyNote text={t["cn.ordersEmpty"]} />
             ) : (
-              <ul className="mt-5 divide-y divide-ice-deep/10 dark:divide-white/10">
+              <div className="mt-5 overflow-x-auto">
+              <table className="aks-table">
+                <caption className="sr-only">{t["cn.ordersTitle"]}</caption>
+                <tbody>
                 {orders.map((order) => (
-                  <li
-                    key={order.id}
-                    className="flex flex-wrap items-center justify-between gap-3 py-4"
-                  >
-                    <span className="min-w-0">
-                      <span className="block font-bold text-ink dark:text-white">
+                  <tr key={order.id}>
+                    <td className="!pl-0">
+                    <span className="block min-w-0">
+                      <span className="block font-semibold tabular-nums text-ink dark:text-white">
                         {`${formatCount(order.coins, lang)} ${t.coins} · ${formatIdr(order.priceIdr, lang)}`}
                       </span>
-                      <span className="block text-[13px] font-medium text-ink/55 dark:text-white/55">
+                      <span className="block aks-meta">
                         {`${t["cn.orderId"].replace("{id}", order.id)}${order.provider ? ` · ${order.provider}` : ""} · ${formatDate(order.createdAt, lang)}`}
                       </span>
                     </span>
-                    <span className="flex items-center gap-2">
+                    </td>
+                    <td className="!pr-0">
+                    <span className="flex flex-wrap items-center justify-end gap-2">
                       <StatusBadge
                         label={coinStatusLabel(t, order.status)}
                         tone={statusTone(order.status)}
@@ -1458,9 +1459,12 @@ export function CoinsClient() {
                         </>
                       )}
                     </span>
-                  </li>
+                    </td>
+                  </tr>
                 ))}
-              </ul>
+                </tbody>
+              </table>
+              </div>
             )}
           </section>
         )}

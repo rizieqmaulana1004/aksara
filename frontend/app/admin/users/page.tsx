@@ -17,7 +17,7 @@ import {
   adminErrorMessage,
   roleLabel,
 } from "@/components/AdminUi";
-import { ErrorBox, StatusBadge, SuccessBox, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from "@/components/MarketplaceUi";
+import { ErrorBox, StatusBadge, SuccessBox, inputClass, labelClass, primaryButtonClass } from "@/components/MarketplaceUi";
 import {
   adminListUsers,
   adminSetUserPartner,
@@ -302,7 +302,7 @@ function UsersAdmin() {
         onSubmit={onCreateUser}
         className="aks-card aks-card-pad mb-6 grid gap-4"
       >
-        <h2 className="font-display text-lg font-bold text-navy dark:text-white">
+        <h2 className="aks-h2">
           {t["admx.userNew"]}
         </h2>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -352,7 +352,7 @@ function UsersAdmin() {
                 setNewUser((prev) => ({ ...prev, password: e.target.value }))
               }
             />
-            <p className="mt-1 text-[13px] font-medium text-ink/55 dark:text-white/55">
+            <p className="aks-meta mt-1">
               {t["admx.userPasswordHint"]}
             </p>
           </div>
@@ -403,10 +403,11 @@ function UsersAdmin() {
       {actionError && <ErrorBox message={actionError} />}
 
       {loading && (
-        <div className="mt-6 flex flex-col gap-3" aria-busy="true">
-          <div className="aks-skeleton h-20" />
-          <div className="aks-skeleton h-20" />
-          <div className="aks-skeleton h-20" />
+        <div className="mt-6 flex flex-col gap-2" aria-busy="true">
+          <div className="aks-skeleton h-12" />
+          <div className="aks-skeleton h-12" />
+          <div className="aks-skeleton h-12" />
+          <div className="aks-skeleton h-12" />
         </div>
       )}
 
@@ -415,24 +416,21 @@ function UsersAdmin() {
       )}
 
       {!loading && !loadError && users.length === 0 && (
-        <div className="aks-card mt-6 px-6 py-14 text-center">
-          <p aria-hidden="true" className="font-display text-5xl text-navy/25 dark:text-white/25">
-            ◎
-          </p>
-          <p className="mt-3 font-semibold text-ink/60 dark:text-white/60">{t.adminUsersEmpty}</p>
+        <div className="aks-empty mt-6">
+          <p className="aks-empty-title">{t.adminUsersEmpty}</p>
         </div>
       )}
 
       {!loading && users.length > 0 && (
         <div className="aks-card mt-6 overflow-x-auto">
-          <table className="w-full min-w-[720px] text-left text-sm">
+          <table className="aks-table min-w-[880px] [&_td]:align-middle">
             <thead>
-              <tr className="border-b border-ice-deep/15 text-[11px] font-extrabold uppercase tracking-[0.14em] text-ice-deep dark:border-white/10 dark:text-ice-bright">
-                <th scope="col" className="px-5 py-3.5">{t.displayName}</th>
-                <th scope="col" className="px-5 py-3.5">{t.admRoleColumn}</th>
-                <th scope="col" className="px-5 py-3.5">{t.adminCapabilities}</th>
-                <th scope="col" className="px-5 py-3.5">{t.adminJoined}</th>
-                <th scope="col" className="px-5 py-3.5">{isOwner ? t.adminChangeRole : t["admx.userActions"]}</th>
+              <tr>
+                <th scope="col">{t.displayName}</th>
+                <th scope="col">{t.admRoleColumn}</th>
+                <th scope="col">{t.adminCapabilities}</th>
+                <th scope="col">{t.adminJoined}</th>
+                <th scope="col">{isOwner ? t.adminChangeRole : t["admx.userActions"]}</th>
               </tr>
             </thead>
             <tbody>
@@ -441,22 +439,19 @@ function UsersAdmin() {
                 const isSuperAdmin = target.role === "super_admin";
                 const locked = isSelf || isSuperAdmin;
                 return (
-                  <tr
-                    key={target.id}
-                    className="border-b border-ice-deep/10 align-top last:border-0 dark:border-white/10"
-                  >
-                    <td className="px-5 py-4">
-                      <p className="font-display text-base font-bold text-navy dark:text-white">
+                  <tr key={target.id}>
+                    <td>
+                      <p className="max-w-[260px] truncate font-semibold text-ink dark:text-white" title={target.displayName}>
                         {target.displayName}
                       </p>
-                      <p className="mt-0.5 break-all font-medium text-ink/60 dark:text-white/60">
+                      <p className="aks-meta max-w-[260px] truncate" title={target.email}>
                         {target.email}
                       </p>
-                      <p className="mt-0.5 break-all text-xs font-medium text-ink/45 dark:text-white/45">
+                      <p className="aks-id max-w-[260px] truncate" title={target.id}>
                         {target.id}
                       </p>
                     </td>
-                    <td className="px-5 py-4">
+                    <td className="whitespace-nowrap">
                       <span className="flex flex-wrap gap-1.5">
                         <RoleBadge role={target.role} />
                         {target.suspended && (
@@ -464,25 +459,23 @@ function UsersAdmin() {
                         )}
                       </span>
                     </td>
-                    <td className="px-5 py-4">
+                    <td>
                       {target.capabilities.length > 0 ? (
-                        <span className="flex flex-wrap gap-1.5">
+                        <span className="flex flex-wrap gap-1">
                           {target.capabilities.map((cap) => (
                             <span
                               key={cap}
-                              className="rounded-full bg-ice-soft px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wide text-ice-deep ring-1 ring-ice/35 dark:bg-ice/15 dark:text-ice-bright"
+                              className="aks-badge bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
                             >
                               {cap}
                             </span>
                           ))}
                         </span>
                       ) : (
-                        <span className="font-medium text-ink/45 dark:text-white/45">
-                          {t.adminNoCapabilities}
-                        </span>
+                        <span className="aks-meta">{t.adminNoCapabilities}</span>
                       )}
                       {isSelf ? (
-                        <p className="mt-2 text-xs font-bold leading-relaxed text-ink/55 dark:text-white/55">
+                        <p className="aks-meta mt-1.5 max-w-[220px]">
                           {t.admSelfActionNote}
                         </p>
                       ) : (
@@ -490,10 +483,10 @@ function UsersAdmin() {
                           type="button"
                           disabled={busyId === target.id}
                           onClick={() => void togglePartner(target)}
-                          className={`mt-2 inline-flex min-h-[44px] items-center rounded-lg px-3.5 text-xs font-extrabold transition disabled:opacity-60 ${
+                          className={`aks-btn-ghost aks-btn-sm mt-1 px-2 whitespace-nowrap ${
                             target.capabilities.includes("partner")
-                              ? "border border-red-600/35 text-red-700 hover:bg-red-50 dark:border-red-400/35 dark:text-red-300 dark:hover:bg-red-500/10"
-                              : "border border-ice-deep/25 text-ice-deep hover:border-ice hover:bg-ice-soft dark:border-white/20 dark:text-ice-bright dark:hover:bg-ice/15"
+                              ? "text-danger hover:bg-danger-soft hover:text-danger dark:text-danger-bright dark:hover:bg-danger/10 dark:hover:text-danger-bright"
+                              : "text-ice-deep hover:bg-ice-soft hover:text-ice-deep dark:text-ice-bright dark:hover:bg-ice/10 dark:hover:text-ice-bright"
                           }`}
                         >
                           {target.capabilities.includes("partner")
@@ -502,19 +495,20 @@ function UsersAdmin() {
                         </button>
                       )}
                     </td>
-                    <td className="whitespace-nowrap px-5 py-4 font-medium text-ink/70 dark:text-white/70">
+                    <td className="whitespace-nowrap tabular-nums text-ink/70 dark:text-white/70">
                       {formatDate(target.createdAt, lang)}
                     </td>
-                    <td className="px-5 py-4">
+                    <td>
+                      <div className="flex flex-nowrap items-center gap-1">
                       {isOwner &&
                         (locked ? (
-                          <p className="text-xs font-bold text-ink/55 dark:text-white/55">
+                          <p className="aks-meta max-w-[180px]">
                             {isSelf ? t.adminSelfNote : t.adminSuperAdminNote}
                           </p>
                         ) : (
                           <select
                             aria-label={`${t.adminChangeRole}: ${target.displayName}`}
-                            className="min-h-[44px] rounded-lg border border-ice-deep/25 bg-white px-3.5 font-bold text-navy transition hover:border-ice focus:border-ice focus:outline-none focus:ring-4 focus:ring-ice/20 disabled:opacity-60 dark:border-white/20 dark:bg-graphite dark:text-white"
+                            className="h-[34px] shrink-0 rounded-lg border border-ink/15 bg-white pl-2.5 pr-8 text-[13px] font-semibold text-ink transition hover:border-ink/35 focus:border-ice-deep focus:outline-none focus:ring-2 focus:ring-ice/25 disabled:opacity-60 dark:border-white/20 dark:bg-graphite dark:text-white"
                             value={target.role}
                             disabled={busyId === target.id}
                             onChange={(e) =>
@@ -529,18 +523,18 @@ function UsersAdmin() {
                           </select>
                         ))}
                       {!locked && (
-                        <span className="mt-2 flex flex-wrap gap-1.5">
+                        <>
                           <button
                             type="button"
                             onClick={() => prefillDanger("adjust", target)}
-                            className={`${secondaryButtonClass} aks-btn-sm`}
+                            className="aks-btn-ghost aks-btn-sm px-2 whitespace-nowrap"
                           >
                             {t.admAdjustCoins}
                           </button>
                           <button
                             type="button"
                             onClick={() => prefillDanger("suspend", target)}
-                            className={`${secondaryButtonClass} aks-btn-sm`}
+                            className="aks-btn-ghost aks-btn-sm px-2 whitespace-nowrap"
                           >
                             {target.suspended ? t.admUnsuspendSubmit : t.admSuspendSubmit}
                           </button>
@@ -548,12 +542,13 @@ function UsersAdmin() {
                             type="button"
                             disabled={busyId === target.id}
                             onClick={() => void onDeleteUser(target)}
-                            className="aks-btn-danger aks-btn-sm"
+                            className="aks-btn-danger aks-btn-sm px-2.5 whitespace-nowrap"
                           >
                             {busyId === target.id ? t.submitting : t["admx.userDelete"]}
                           </button>
-                        </span>
+                        </>
                       )}
+                      </div>
                     </td>
                   </tr>
                 );
@@ -565,17 +560,17 @@ function UsersAdmin() {
 
       <section
         aria-label={t.admDangerZone}
-        className="mt-12 border-t-2 border-red-600/25 pt-8 dark:border-red-400/25"
+        className="mt-12 border-t border-danger/25 pt-8 dark:border-danger-bright/25"
       >
         <h2 className="aks-section-title">{t.admDangerZone}</h2>
-        <p className="mt-1.5 max-w-2xl text-sm font-semibold leading-relaxed text-ink/65 dark:text-white/65">
+        <p className="mt-1.5 max-w-2xl text-sm leading-6 text-ink/60 dark:text-white/60">
           {t.admDangerHint}
         </p>
 
-        <h3 className="mt-8 font-display text-lg font-extrabold text-navy dark:text-white">
+        <h3 className="aks-h3 mt-8">
           {t.admAdjustCoins}
         </h3>
-        <p className="mt-1 max-w-2xl text-sm font-semibold leading-relaxed text-ink/65 dark:text-white/65">
+        <p className="mt-1 max-w-2xl text-sm leading-6 text-ink/60 dark:text-white/60">
           {t.admAdjustHint}
         </p>
         <form onSubmit={onAdjustSubmit} className="mt-4 grid max-w-2xl gap-4">
@@ -618,24 +613,24 @@ function UsersAdmin() {
               maxLength={500}
             />
           </div>
-          <p className="text-sm font-semibold text-ink/60 dark:text-white/60">
+          <p className="aks-meta">
             {t.admAdjustInvalidHint}
           </p>
           <div>
             <button
               type="submit"
               disabled={!adjustValid || dangerBusy !== null}
-              className="aks-btn-danger min-h-[44px]"
+              className="aks-btn-danger"
             >
               {t.admAdjustSubmit}
             </button>
           </div>
         </form>
 
-        <h3 className="mt-10 font-display text-lg font-extrabold text-navy dark:text-white">
+        <h3 className="aks-h3 mt-10">
           {t.admSuspend}
         </h3>
-        <p className="mt-1 max-w-2xl text-sm font-semibold leading-relaxed text-ink/65 dark:text-white/65">
+        <p className="mt-1 max-w-2xl text-sm leading-6 text-ink/60 dark:text-white/60">
           {t.admSuspendHint}
         </p>
         <div className="mt-4 grid max-w-2xl gap-4">
@@ -664,12 +659,12 @@ function UsersAdmin() {
             />
           </div>
         </div>
-        <div className="mt-4 flex flex-wrap gap-2.5">
+        <div className="mt-4 flex flex-wrap gap-2">
           <button
             type="button"
             disabled={!suspendValid || dangerBusy !== null}
             onClick={() => void onSuspend(true)}
-            className="aks-btn-danger min-h-[44px]"
+            className="aks-btn-danger"
           >
             {t.admSuspendSubmit}
           </button>
@@ -677,7 +672,7 @@ function UsersAdmin() {
             type="button"
             disabled={!unsuspendValid || dangerBusy !== null}
             onClick={() => void onSuspend(false)}
-            className="aks-btn-secondary min-h-[44px]"
+            className="aks-btn-secondary"
           >
             {t.admUnsuspendSubmit}
           </button>

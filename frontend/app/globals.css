@@ -28,11 +28,15 @@
   }
 
   body {
-    @apply bg-white font-body text-ink antialiased dark:bg-graphite dark:text-graphite-text;
+    @apply bg-white font-body text-[15px] leading-6 text-ink antialiased dark:bg-graphite dark:text-graphite-text;
     text-rendering: optimizeLegibility;
     overflow-x: clip;
   }
 
+  h1, h2, h3 {
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+  }
   ::selection {
     background: #bae6fd;
     color: #030f26;
@@ -94,74 +98,74 @@
 @layer components {
   /* Shared surfaces & controls (marketplace/contracts/auth reuse these
      through the class strings exported from MarketplaceUi). */
-  /* Sizing system (Maulana, 2026-12-13): spacing scale
-     4/8/12/16/24 only; buttons primary 44 / secondary 40 /
-     small 36; icon buttons 44 touch target; cards rounded-xl
-     with 16 (mobile) / 24 (sm+) padding via .aks-card-pad.
+  /* Sizing system: spacing scale 4/8/12/16/24 only; buttons
+     primary 40 / secondary+ghost+danger 38 / small 34, all
+     semibold; icon buttons 40; cards radius 8 (rounded-lg)
+     with a hairline border and 16/20 padding via .aks-card-pad.
      Positions align to that grid — no one-off sizes. */
-  /* Editorial surface: hairline border, modest 10px radius, no drop
+  /* Editorial surface: hairline border, 8px radius, no drop
      shadow — cards read as ruled paper, not floating SaaS panels.
-     Radius varies by function (buttons/inputs lg, chips md, covers
-     asymmetric, cards 10px) instead of one uniform rounded-xl. */
+     Radius varies by function (buttons/inputs/cards lg, chips md,
+     covers asymmetric) instead of one uniform rounded-xl. */
   .aks-card {
-    @apply rounded-[10px] border border-ice-deep/15 bg-white dark:border-white/10 dark:bg-graphite-surface;
+    @apply rounded-lg border border-ink/10 bg-white dark:border-white/10 dark:bg-graphite-surface;
   }
   .aks-card-pad {
-    @apply p-4 sm:p-6;
+    @apply p-4 sm:p-5;
   }
   .aks-input {
-    @apply mt-1.5 min-h-[44px] w-full rounded-lg text-base border border-ice-deep/25 bg-white px-3.5 py-2.5 text-ink shadow-sm transition placeholder:text-ink/40 hover:border-ice-deep/40 focus:border-ice focus:outline-none focus:ring-4 focus:ring-ice/20 dark:border-white/15 dark:bg-graphite dark:text-graphite-text dark:placeholder:text-white/40 dark:hover:border-white/30;
+    @apply mt-1.5 min-h-[40px] w-full rounded-lg border border-ink/15 bg-white px-3 py-2 text-[15px] leading-6 text-ink transition placeholder:text-ink/35 hover:border-ink/30 focus:border-ice-deep focus:outline-none focus:ring-2 focus:ring-ice/25 dark:border-white/15 dark:bg-graphite dark:text-graphite-text dark:placeholder:text-white/35 dark:hover:border-white/30;
   }
   .aks-label {
-    @apply block text-sm font-bold tracking-wide text-navy dark:text-white;
+    @apply block text-[13px] font-semibold text-ink/75 dark:text-white/75;
   }
   /* Radius standard (anti-template pass): buttons rounded-lg,
-     chips rounded-md, inputs/selects rounded-lg, cards rounded-xl.
-     Pills survive only for true toggles, badges and progress tracks. Primary fill is the calm
+     chips rounded-md, inputs/selects rounded-lg, cards rounded-lg.
+     Pills survive only for true toggles and progress tracks. Primary fill is the calm
      deep ice blue with white text — bright ice (#38BDF8) is kept
      for accents/highlights only, it read as neon at button size. */
-  /* Heights: primary 44, secondary/ghost/danger 40, .aks-btn-sm
-     36 (modifier, combine: class="aks-btn-primary aks-btn-sm").
+  /* Heights: primary 40, secondary/ghost/danger 38, .aks-btn-sm
+     34 (modifier, combine: class="aks-btn-primary aks-btn-sm").
      Modal footers keep this hierarchy but share one baseline:
      items-center, gap-2 (8), primary last. */
   .aks-btn-primary {
-    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-ice-calm px-6 py-2.5 text-[15px] font-bold leading-none text-white transition duration-200 hover:bg-ice-calmHover active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-ink/15 disabled:text-ink/45 disabled:shadow-none disabled:hover:bg-ink/15 disabled:active:scale-100 dark:bg-ice-calm dark:hover:bg-ice-calmHover dark:disabled:bg-white/10 dark:disabled:text-white/40 dark:disabled:hover:bg-white/10;
+    @apply inline-flex min-h-[40px] items-center justify-center gap-2 rounded-lg bg-ice-calm px-5 py-2 text-sm font-semibold leading-none text-white transition duration-200 hover:bg-ice-calmHover active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-ink/15 disabled:text-ink/45 disabled:shadow-none disabled:hover:bg-ink/15 disabled:active:scale-100 dark:bg-ice-calm dark:hover:bg-ice-calmHover dark:disabled:bg-white/10 dark:disabled:text-white/40 dark:disabled:hover:bg-white/10;
   }
   .aks-btn-secondary {
-    @apply inline-flex min-h-[40px] items-center justify-center gap-2 rounded-lg border border-ice-deep/30 bg-white px-5 py-2 text-sm font-bold leading-none text-navy transition hover:border-ice-calm hover:text-ice-deep active:scale-[0.98] disabled:cursor-not-allowed disabled:border-ink/10 disabled:bg-ink/[0.04] disabled:text-ink/40 disabled:shadow-none disabled:hover:border-ink/10 disabled:hover:text-ink/40 disabled:active:scale-100 dark:border-white/20 dark:bg-graphite-surface dark:text-white dark:hover:border-ice/60 dark:hover:text-ice-bright dark:disabled:border-white/10 dark:disabled:bg-white/[0.04] dark:disabled:text-white/35 dark:disabled:hover:border-white/10 dark:disabled:hover:text-white/35;
+    @apply inline-flex min-h-[38px] items-center justify-center gap-2 rounded-lg border border-ink/15 bg-white px-4 py-2 text-sm font-semibold leading-none text-ink transition hover:border-ink/35 hover:text-ink active:scale-[0.98] disabled:cursor-not-allowed disabled:border-ink/10 disabled:bg-ink/[0.04] disabled:text-ink/40 disabled:shadow-none disabled:hover:border-ink/10 disabled:hover:text-ink/40 disabled:active:scale-100 dark:border-white/20 dark:bg-graphite-surface dark:text-white dark:hover:border-ice/60 dark:hover:text-ice-bright dark:disabled:border-white/10 dark:disabled:bg-white/[0.04] dark:disabled:text-white/35 dark:disabled:hover:border-white/10 dark:disabled:hover:text-white/35;
   }
   .aks-btn-ghost {
-    @apply inline-flex min-h-[40px] items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-bold leading-none text-ink/70 transition hover:bg-ice-soft hover:text-ice-deep active:scale-[0.98] disabled:cursor-not-allowed disabled:text-ink/35 disabled:hover:bg-transparent disabled:hover:text-ink/35 disabled:active:scale-100 dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright dark:disabled:text-white/30 dark:disabled:hover:bg-transparent dark:disabled:hover:text-white/30;
+    @apply inline-flex min-h-[38px] items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold leading-none text-ink/70 transition hover:bg-ink/[0.05] hover:text-ink active:scale-[0.98] disabled:cursor-not-allowed disabled:text-ink/35 disabled:hover:bg-transparent disabled:hover:text-ink/35 disabled:active:scale-100 dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-white dark:disabled:text-white/30 dark:disabled:hover:bg-transparent dark:disabled:hover:text-white/30;
   }
   /* Destructive: one muted red outline everywhere, never a loud
      filled red (filled stays reserved for final confirm dialogs). */
   .aks-btn-danger {
-    @apply inline-flex min-h-[40px] items-center justify-center gap-2 rounded-lg border border-danger/40 bg-white px-5 py-2 text-sm font-bold leading-none text-danger transition hover:bg-danger-soft active:scale-[0.98] disabled:cursor-not-allowed disabled:border-ink/10 disabled:bg-ink/[0.04] disabled:text-ink/40 disabled:hover:bg-ink/[0.04] disabled:active:scale-100 dark:border-danger-bright/40 dark:bg-transparent dark:text-danger-bright dark:hover:bg-danger/10 dark:disabled:border-white/10 dark:disabled:bg-white/[0.04] dark:disabled:text-white/35 dark:disabled:hover:bg-white/[0.04];
+    @apply inline-flex min-h-[38px] items-center justify-center gap-2 rounded-lg border border-danger/35 bg-white px-4 py-2 text-sm font-semibold leading-none text-danger transition hover:bg-danger-soft active:scale-[0.98] disabled:cursor-not-allowed disabled:border-ink/10 disabled:bg-ink/[0.04] disabled:text-ink/40 disabled:hover:bg-ink/[0.04] disabled:active:scale-100 dark:border-danger-bright/40 dark:bg-transparent dark:text-danger-bright dark:hover:bg-danger/10 dark:disabled:border-white/10 dark:disabled:bg-white/[0.04] dark:disabled:text-white/35 dark:disabled:hover:bg-white/[0.04];
   }
-  /* Small variant (36) — after the base classes so it wins. */
+  /* Small variant (34) — after the base classes so it wins. */
   .aks-btn-sm {
-    @apply min-h-[36px] px-4 py-1.5 text-[13px];
+    @apply min-h-[34px] px-3.5 py-1.5 text-[13px];
   }
-  /* Icon-only buttons: 44 touch target, glyph centered. */
+  /* Icon-only buttons: 40px, glyph centered. */
   .aks-icon-btn {
-    @apply inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-ink/80 transition duration-200 hover:bg-ice-soft hover:text-ice-deep active:scale-95 disabled:cursor-not-allowed disabled:text-ink/30 disabled:hover:bg-transparent disabled:hover:text-ink/30 disabled:active:scale-100 dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-ice-bright dark:disabled:text-white/25 dark:disabled:hover:bg-transparent dark:disabled:hover:text-white/25;
+    @apply inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-ink/70 transition duration-200 hover:bg-ink/[0.05] hover:text-ink active:scale-95 disabled:cursor-not-allowed disabled:text-ink/30 disabled:hover:bg-transparent disabled:hover:text-ink/30 disabled:active:scale-100 dark:text-white/75 dark:hover:bg-white/10 dark:hover:text-white dark:disabled:text-white/25 dark:disabled:hover:bg-transparent dark:disabled:hover:text-white/25;
   }
   /* Calm pills/toggles: soft ice at rest, calm fill when active. */
   .aks-pill {
-    @apply inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-md bg-ice-soft px-3.5 py-1.5 text-sm font-bold leading-none text-ice-deep transition hover:bg-ice/25 active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-ink/[0.05] disabled:text-ink/35 disabled:hover:bg-ink/[0.05] disabled:active:scale-100 dark:bg-ice/15 dark:text-ice-bright dark:hover:bg-ice/25 dark:disabled:bg-white/[0.05] dark:disabled:text-white/30 dark:disabled:hover:bg-white/[0.05];
+    @apply inline-flex min-h-[34px] items-center justify-center gap-1.5 rounded-md bg-ink/[0.05] px-3 py-1.5 text-[13px] font-semibold leading-none text-ink/75 transition hover:bg-ink/[0.09] active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-ink/[0.05] disabled:text-ink/35 disabled:hover:bg-ink/[0.05] disabled:active:scale-100 dark:bg-white/[0.07] dark:text-white/80 dark:hover:bg-white/[0.12] dark:disabled:bg-white/[0.05] dark:disabled:text-white/30 dark:disabled:hover:bg-white/[0.05];
   }
   .aks-pill-active {
     @apply bg-ice-calm text-white hover:bg-ice-calmHover dark:bg-ice-calmDark dark:text-white dark:hover:bg-ice-calm;
   }
   .aks-kicker {
-    @apply text-[11px] font-bold uppercase tracking-[0.18em] text-ice-deep dark:text-ice-bright;
+    @apply text-[11px] font-semibold uppercase tracking-[0.14em] text-ink/50 dark:text-white/50;
   }
   /* Section titles are set in Newsreader — the literary serif is
      Novelovia's editorial voice; Plus Jakarta stays for UI chrome,
      labels and buttons. Slightly larger than the old sans title
      because serif x-height reads smaller at the same size. */
   .aks-section-title {
-    @apply break-words font-reader text-[25px] font-semibold leading-[1.15] text-ink dark:text-white sm:text-[29px];
+    @apply break-words font-reader text-[24px] font-semibold leading-[1.15] tracking-[-0.01em] text-ink dark:text-white sm:text-[28px];
   }
   /* Every select gets the same chevron, not only .aks-input forms:
      bare selects (novel switcher, admin, filters) previously fell
@@ -178,7 +182,7 @@
     background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%237dd3fc' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   }
   select.aks-input {
-    height: 2.75rem;
+    height: 2.5rem;
     padding-top: 0;
     padding-bottom: 0;
   }
@@ -189,6 +193,78 @@
   .aks-manuscript-lines {
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='23'%3E%3Crect y='22' width='8' height='1' fill='rgba(255,255,255,0.08)'/%3E%3C/svg%3E");
   }
+
+  /* ---- Editorial system (2026-12-15 overhaul): one type scale,
+     quiet surfaces, ruled tables/lists instead of uniform cards.
+     Page title = Newsreader 30/36; section = .aks-section-title;
+     UI headings semibold Jakarta; meta 13px ink/55; numbers
+     tabular. Buttons 40/38/34 semibold (above). ---- */
+  .aks-page-title {
+    @apply font-reader text-[30px] font-semibold leading-[1.12] tracking-[-0.015em] text-ink dark:text-white sm:text-[36px];
+  }
+  .aks-page-sub {
+    @apply mt-2 max-w-2xl text-[15px] leading-6 text-ink/60 dark:text-white/60;
+  }
+  .aks-h2 {
+    @apply text-lg font-semibold leading-snug text-ink dark:text-white;
+  }
+  .aks-h3 {
+    @apply text-[15px] font-semibold leading-snug text-ink dark:text-white;
+  }
+  .aks-meta {
+    @apply text-[13px] leading-5 text-ink/55 dark:text-white/55;
+  }
+  .aks-badge {
+    @apply inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-[0.06em];
+  }
+  /* Raw identifiers (UUIDs, slugs): small mono meta, never body
+     size. Add truncate + a max-w at the use site in tables. */
+  .aks-id {
+    @apply font-mono text-[11px] leading-4 text-ink/45 dark:text-white/45;
+  }
+  .aks-divider {
+    @apply border-ink/10 dark:border-white/10;
+  }
+  /* Ruled data table: quiet header, hairline rows, no zebra, no
+     card-per-row. Wrap in overflow-x-auto. */
+  .aks-table {
+    @apply w-full border-collapse text-left text-sm;
+  }
+  .aks-table th {
+    @apply border-b border-ink/15 px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-ink/50 dark:border-white/15 dark:text-white/50;
+  }
+  .aks-table td {
+    @apply border-b border-ink/[0.07] px-3 py-2.5 align-top dark:border-white/[0.07];
+  }
+  .aks-table tbody tr:last-child td {
+    @apply border-b-0;
+  }
+  .aks-table tbody tr {
+    @apply transition-colors hover:bg-ink/[0.025] dark:hover:bg-white/[0.03];
+  }
+  /* Definition-list stats: label over tabular number, ruled. */
+  .aks-stat-num {
+    @apply text-[22px] font-semibold leading-tight tabular-nums tracking-[-0.01em] text-ink dark:text-white;
+  }
+  .aks-stat-label {
+    @apply text-[11px] font-semibold uppercase tracking-[0.1em] text-ink/50 dark:text-white/50;
+  }
+  /* Empty state: one quiet ruled block, left-aligned, no dashed
+     box, no giant icon. */
+  .aks-empty {
+    @apply border-y border-ink/10 py-8 text-left dark:border-white/10;
+  }
+  .aks-empty-title {
+    @apply font-reader text-lg font-semibold text-ink dark:text-white;
+  }
+  .aks-empty-sub {
+    @apply mt-1 max-w-md text-sm leading-6 text-ink/55 dark:text-white/55;
+  }
+  /* Inline text link in body copy. */
+  .aks-link {
+    @apply font-semibold text-ice-deep underline decoration-ice/50 underline-offset-[3px] transition hover:decoration-ice-deep dark:text-ice-bright dark:decoration-ice/40;
+  }
+
   /* ---- Motion system (Maulana, 2026-12-13): tasteful, professional.
      Sidebar overlays the page (never shifts it); entrances are a short
      fade + rise; dropdowns/modal pop gently. No bounce, no gradients.
@@ -694,12 +770,6 @@
       max-height: 100dvh;
     }
   }
-  @media (max-height: 600px) {
-    .aks-card {
-      border-radius: 1rem;
-    }
-  }
-
   @media (prefers-reduced-motion: reduce) {
     html {
       scroll-behavior: auto;

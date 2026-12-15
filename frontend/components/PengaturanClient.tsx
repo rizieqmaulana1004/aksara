@@ -89,12 +89,12 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <section className="grid gap-4 border-t border-ice-deep/15 py-8 dark:border-white/10 lg:grid-cols-[300px_minmax(0,1fr)] lg:gap-16">
+    <section className="grid gap-4 border-t aks-divider py-8 lg:grid-cols-[300px_minmax(0,1fr)] lg:gap-16">
       <div>
-        <h2 className="font-reader text-[23px] font-semibold leading-tight text-ink dark:text-white">
+        <h2 className="aks-section-title">
           {title}
         </h2>
-        <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-ink/65 dark:text-white/65">
+        <p className="aks-meta mt-1.5 max-w-sm">
           {hint}
         </p>
       </div>
@@ -108,7 +108,7 @@ function StateNote({ state }: { state: FormState }) {
     return (
       <p
         role="status"
-        className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm font-semibold text-emerald-800 dark:border-emerald-400/30 dark:bg-emerald-500/10 dark:text-emerald-200"
+        className="mt-3 border-l-[3px] border-emerald-600 bg-emerald-50 px-3.5 py-2.5 text-sm font-semibold text-emerald-800 dark:border-emerald-400 dark:bg-emerald-500/10 dark:text-emerald-200"
       >
         {state.message}
       </p>
@@ -118,7 +118,7 @@ function StateNote({ state }: { state: FormState }) {
     return (
       <p
         role="alert"
-        className="mt-3 rounded-lg border border-danger/25 bg-danger-soft px-3.5 py-2.5 text-sm font-semibold text-danger dark:border-danger-bright/30 dark:bg-danger/10 dark:text-danger-bright"
+        className="mt-3 border-l-[3px] border-danger bg-danger-soft px-3.5 py-2.5 text-sm font-semibold text-danger dark:border-danger-bright dark:bg-danger/10 dark:text-danger-bright"
       >
         {state.message}
       </p>
@@ -364,7 +364,7 @@ export function PengaturanClient() {
   if (loading) {
     return (
       <div role="status" aria-label={t.settingsLoading} className="py-10">
-        <p className="text-sm font-bold text-ink/60 dark:text-white/60">
+        <p className="text-sm font-semibold text-ink/60 dark:text-white/60">
           {id ? "Memuat pengaturan…" : "Loading settings…"}
         </p>
         <div aria-hidden="true" className="mt-6 max-w-md space-y-3">
@@ -378,11 +378,11 @@ export function PengaturanClient() {
 
   if (!user) {
     return (
-      <div className="mx-auto my-16 max-w-md border-y-2 border-ice-deep/70 py-10 text-center dark:border-ice-bright/60">
-        <h1 className="font-display text-2xl font-extrabold tracking-tight text-navy dark:text-white">
+      <div className="mx-auto my-16 max-w-md border-y aks-divider py-10 text-center">
+        <h1 className="aks-page-title">
           {id ? "Pengaturan Akun" : "Account Settings"}
         </h1>
-        <p className="mt-2 leading-relaxed text-ink/65 dark:text-white/65">
+        <p className="aks-page-sub mx-auto text-center">
           {id
             ? "Masuk dulu untuk mengubah nama tampilan, email, dan kata sandimu."
             : "Sign in first to change your display name, email, and password."}
@@ -396,20 +396,20 @@ export function PengaturanClient() {
 
   return (
     <div className="pb-4 pt-8">
-      <h1 className="font-reader text-[34px] font-semibold leading-tight text-ink dark:text-white sm:text-[40px]">
+      <h1 className="aks-page-title">
         {id ? "Pengaturan Akun" : "Account Settings"}
       </h1>
-      <p className="mt-2 max-w-xl leading-relaxed text-ink/70 dark:text-white/70">
+      <p className="aks-page-sub">
         {id
           ? "Nama tampilan yang dilihat pembaca, email untuk masuk, dan kata sandimu."
           : "The display name readers see, the email you sign in with, and your password."}
       </p>
-      <span aria-hidden="true" className="mt-6 block border-b-2 border-ice-deep/70 dark:border-ice-bright/60" />
+      <span aria-hidden="true" className="mt-6 block border-b aks-divider" />
 
       {user.emailVerified === false && (
         <div
           role="status"
-          className="mt-6 rounded-lg border border-ice/30 bg-ice-soft px-4 py-3 dark:bg-ice/15"
+          className="mt-6 border-l-[3px] border-ice-calm bg-ice-soft/60 px-4 py-3 dark:border-ice dark:bg-ice/10"
         >
           <p className="text-sm font-semibold text-ice-deep dark:text-ice-bright">
             {`${t.verifyEmailUnverified} `}
@@ -467,20 +467,20 @@ export function PengaturanClient() {
             : "Theme and interface language on this device."
         }
       >
-        <div className="flex min-h-[44px] items-center justify-between gap-3">
-          <span className="text-[15px] font-semibold text-ink/85 dark:text-white/85">
+        <div className="flex min-h-[48px] items-center justify-between gap-3 border-b aks-divider py-2">
+          <span className="aks-h3">
             {id ? "Tema" : "Theme"}
           </span>
           <ThemeToggle />
         </div>
-        <div className="mt-2 flex min-h-[44px] items-center justify-between gap-3">
-          <span className="text-[15px] font-semibold text-ink/85 dark:text-white/85">
+        <div className="flex min-h-[48px] items-center justify-between gap-3 border-b aks-divider py-2">
+          <span className="aks-h3">
             {t.languageLabel}
           </span>
           <div
             role="group"
             aria-label={t.languageLabel}
-            className="flex rounded-lg bg-ice-soft p-1 text-xs font-extrabold ring-1 ring-ice-deep/20 dark:bg-white/10 dark:ring-white/20"
+            className="flex rounded-lg bg-ink/[0.04] p-1 text-xs font-semibold ring-1 ring-ink/10 dark:bg-white/[0.06] dark:ring-white/15"
           >
             {(["id", "en"] as UiLanguage[]).map((code) => (
               <button
@@ -518,11 +518,11 @@ export function PengaturanClient() {
           }
           disabled={contentState.kind === "pending"}
           onClick={() => void toggleShowAdult()}
-          className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-lg text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice disabled:opacity-60"
+          className="flex min-h-[48px] w-full items-center justify-between gap-3 border-y aks-divider px-1 py-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice disabled:opacity-60"
         >
-          <span className="text-[15px] font-semibold text-ink/85 dark:text-white/85">
+          <span className="aks-h3">
             {id ? "Tampilkan cerita dewasa (18+)" : "Show adult stories (18+)"}
-            <span className="mt-0.5 block text-sm font-medium leading-relaxed text-ink/60 dark:text-white/60">
+            <span className="aks-meta mt-0.5 block font-medium">
               {id
                 ? "Mati secara bawaan; cerita 18+ tidak muncul sampai kamu mengaktifkannya."
                 : "Off by default; 18+ stories do not appear until you turn this on."}

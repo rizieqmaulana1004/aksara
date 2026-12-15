@@ -210,11 +210,11 @@ function spanPriority(sg: ChapterSuggestion): number {
 function highlightClass(sg: ChapterSuggestion, active: boolean): string {
   const ring = active ? " ring-2 ring-ice-deep dark:ring-ice-bright" : "";
   if (sg.status === "pending" && sg.kind === "suggestion")
-    return `bg-[#fde047]/70 text-inherit dark:bg-[#facc15]/35${ring}`;
+    return `bg-[#fef08a]/60 text-inherit dark:bg-[#facc15]/30${ring}`;
   if (sg.status === "pending")
-    return `bg-ice/40 text-inherit underline decoration-ice-deep decoration-2 underline-offset-4 dark:bg-ice/30${ring}`;
+    return `bg-ice/30 text-inherit underline decoration-ice-deep/70 decoration-2 underline-offset-4 dark:bg-ice/25${ring}`;
   if (sg.status === "accepted")
-    return `bg-emerald-300/40 text-inherit dark:bg-emerald-400/20${ring}`;
+    return `bg-emerald-200/50 text-inherit dark:bg-emerald-400/20${ring}`;
   return `bg-slate-300/40 text-inherit line-through decoration-slate-400/70 dark:bg-white/10${ring}`;
 }
 
@@ -767,7 +767,7 @@ export function SuggestionModePanel({
   const renderMentionText = (text: string) =>
     text.split(/(@[\p{L}\p{N}_][\p{L}\p{N}_ ]*)/gu).map((part, i) =>
       part.startsWith("@") && part.length > 1 ? (
-        <span key={i} className="font-extrabold text-ice-deep dark:text-ice-bright">
+        <span key={i} className="font-semibold text-ice-deep dark:text-ice-bright">
           {part}
         </span>
       ) : (
@@ -798,8 +798,8 @@ export function SuggestionModePanel({
     >
       {/* Slim header: title · pending count · quiet actions.
           Legend + keyboard hint live in the (i) popover. */}
-      <div className="relative flex items-center gap-1 border-b border-ice-deep/10 px-4 py-1.5 dark:border-white/10">
-        <h2 className="min-w-0 truncate text-[15px] font-bold text-navy dark:text-white">
+      <div className="relative flex items-center gap-1 border-b border-ink/10 px-4 py-2 dark:border-white/10">
+        <h2 className="min-w-0 truncate text-[15px] font-semibold text-ink dark:text-white">
           {L("Mode Saran", "Suggestion Mode")}
           {chapterTitle && (
             <span className="font-medium text-ink/50 dark:text-white/50">
@@ -807,7 +807,7 @@ export function SuggestionModePanel({
             </span>
           )}
         </h2>
-        <span className="ml-2 shrink-0 text-[13px] font-medium text-ink/55 dark:text-white/55">
+        <span className="ml-2 shrink-0 text-[13px] tabular-nums text-ink/55 dark:text-white/55">
           {counts.pending} {L("pending", "pending")}
           <span className="hidden sm:inline">
             {" · "}{L("Review", "Review")} {progress.percent}%
@@ -828,14 +828,14 @@ export function SuggestionModePanel({
                   type="button"
                   disabled={batchBusy}
                   onClick={() => void runAcceptAll()}
-                  className="min-h-[40px] rounded-lg bg-ice px-3 text-[13px] font-bold text-navy-deeper disabled:opacity-50"
+                  className="aks-btn-primary aks-btn-sm"
                 >
                   {L("Ya, terima semua di bab ini", "Yes, accept all in this chapter")}
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmAcceptAll(false)}
-                  className="min-h-[40px] rounded-lg px-2.5 text-[13px] font-semibold text-ink/60 hover:bg-ice-soft dark:text-white/60 dark:hover:bg-white/10"
+                  className="aks-btn-ghost aks-btn-sm"
                 >
                   {L("Batal", "Cancel")}
                 </button>
@@ -844,7 +844,7 @@ export function SuggestionModePanel({
               <button
                 type="button"
                 onClick={() => setConfirmAcceptAll(true)}
-                className="min-h-[40px] rounded-lg px-2.5 text-[13px] font-semibold text-ice-deep hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-white/10"
+                className="aks-btn-ghost aks-btn-sm text-ice-deep hover:text-ice-deep dark:text-ice-bright dark:hover:text-ice-bright"
               >
                 {L("Terima Semua di Bab Ini", "Accept All in This Chapter")}
               </button>
@@ -854,9 +854,9 @@ export function SuggestionModePanel({
             onClick={() => void load()}
             aria-label={L("Muat ulang", "Reload")}
             title={L("Muat ulang", "Reload")}
-            className="flex h-10 w-10 items-center justify-center rounded-lg text-base text-ink/55 hover:bg-ice-soft hover:text-ink dark:text-white/55 dark:hover:bg-white/10 dark:hover:text-white"
+            className="aks-icon-btn"
           >
-            <span aria-hidden="true">↻</span>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 4v5h-5" /></svg>
           </button>
           <button
             type="button"
@@ -864,21 +864,22 @@ export function SuggestionModePanel({
             aria-expanded={showLegend}
             aria-label={L("Keterangan warna & pintasan", "Highlight legend & shortcuts")}
             title={L("Keterangan warna & pintasan", "Highlight legend & shortcuts")}
-            className={`flex h-10 w-10 items-center justify-center rounded-lg text-[15px] hover:bg-ice-soft dark:hover:bg-white/10 ${
+            className={`aks-icon-btn ${
               showLegend
                 ? "text-ice-deep dark:text-ice-bright"
                 : "text-ink/55 hover:text-ink dark:text-white/55 dark:hover:text-white"
             }`}
           >
-            <span aria-hidden="true">ⓘ</span>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg>
           </button>
           {onClose && (
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[40px] rounded-lg px-2.5 text-[13px] font-semibold text-ink/70 hover:bg-ice-soft dark:text-white/70 dark:hover:bg-white/10"
+              className="aks-btn-ghost aks-btn-sm"
             >
-              {L("Tutup", "Close")} <span aria-hidden="true">✕</span>
+              {L("Tutup", "Close")}
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]"><path d="M6 6l12 12M18 6L6 18" /></svg>
             </button>
           )}
         </span>
@@ -892,17 +893,17 @@ export function SuggestionModePanel({
               onClick={() => setShowLegend(false)}
               className="fixed inset-0 z-40 cursor-default"
             />
-            <div className="aks-fade-in absolute right-4 top-full z-50 mt-1 w-64 rounded-xl border border-ice-deep/15 bg-white p-3.5 shadow-lift dark:border-white/15 dark:bg-graphite">
-              <p className="text-xs font-bold uppercase tracking-wide text-ink/50 dark:text-white/50">
+            <div className="aks-fade-in absolute right-4 top-full z-50 mt-1 w-64 rounded-lg border border-ink/10 bg-white p-3.5 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite-surface">
+              <p className="aks-kicker">
                 {L("Keterangan", "Legend")}
               </p>
               <ul className="mt-2 space-y-1.5 text-[13px] font-medium text-ink/75 dark:text-white/75">
-                <li><mark className="mr-1.5 rounded-[3px] bg-[#fde047]/70 px-1 dark:bg-[#facc15]/35">Aa</mark>{L("Saran pending", "Pending suggestion")}</li>
-                <li><mark className="mr-1.5 rounded-[3px] bg-ice/40 px-1">Aa</mark>{L("Komentar", "Comment")}</li>
-                <li><mark className="mr-1.5 rounded-[3px] bg-emerald-300/40 px-1">Aa</mark>{L("Diterima", "Accepted")}</li>
+                <li><mark className="mr-1.5 rounded-[3px] bg-[#fef08a]/60 px-1 dark:bg-[#facc15]/30">Aa</mark>{L("Saran pending", "Pending suggestion")}</li>
+                <li><mark className="mr-1.5 rounded-[3px] bg-ice/30 px-1">Aa</mark>{L("Komentar", "Comment")}</li>
+                <li><mark className="mr-1.5 rounded-[3px] bg-emerald-200/50 px-1">Aa</mark>{L("Diterima", "Accepted")}</li>
                 <li><mark className="mr-1.5 rounded-[3px] bg-slate-300/40 px-1 line-through dark:bg-white/10">Aa</mark>{L("Ditolak/orphaned", "Rejected/orphaned")}</li>
               </ul>
-              <p className="mt-3 border-t border-ice-deep/10 pt-2.5 text-xs leading-relaxed text-ink/55 dark:border-white/10 dark:text-white/55">
+              <p className="mt-3 border-t border-ink/[0.08] pt-2.5 text-xs leading-5 text-ink/55 dark:border-white/10 dark:text-white/55">
                 {L("Pilih teks untuk mengusulkan · j/k atau ↑/↓ pindah", "Select text to propose · j/k or ↑/↓ move")}
                 {isNovelAuthor ? L(" · a terima · r tolak", " · a accept · r reject") : ""}
               </p>
@@ -912,12 +913,12 @@ export function SuggestionModePanel({
       </div>
 
       {notice && (
-        <p role="status" className="mx-4 mt-3 rounded-xl bg-ice-soft px-3 py-2 text-sm font-semibold text-ice-deep dark:bg-ice/10 dark:text-ice-bright">
+        <p role="status" className="mx-4 mt-3 rounded-lg border border-ice-deep/20 bg-ice-soft/60 px-3.5 py-2.5 text-sm font-medium leading-6 text-ice-deep dark:border-ice/25 dark:bg-ice/10 dark:text-ice-bright">
           {notice}
         </p>
       )}
       {error && (
-        <p role="alert" className="mx-4 mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm font-bold text-red-700 dark:bg-red-500/10 dark:text-red-300">
+        <p role="alert" className="mx-4 mt-3 rounded-lg border border-danger/25 bg-danger-soft px-3.5 py-2.5 text-sm font-medium leading-6 text-danger dark:border-danger-bright/30 dark:bg-danger/10 dark:text-danger-bright">
           {error}
         </p>
       )}
@@ -930,7 +931,7 @@ export function SuggestionModePanel({
           onTouchEnd={captureSelection}
         >
           {paragraphs.length === 0 ? (
-            <p className="text-sm font-semibold text-ink/60 dark:text-white/60">
+            <p className="aks-meta">
               {L("Bab ini masih kosong.", "This chapter is empty.")}
             </p>
           ) : (
@@ -941,10 +942,10 @@ export function SuggestionModePanel({
                     key={i}
                     data-para-index={i}
                     data-box="true"
-                    className="mb-4 rounded-xl border border-ice-deep/20 bg-ice-soft/60 px-4 py-3 dark:border-ice-bright/25 dark:bg-ice/10"
+                    className="mb-4 rounded-lg border border-ink/10 bg-ink/[0.02] px-4 py-3 dark:border-white/10 dark:bg-white/[0.03]"
                   >
                     {paragraph.box.title && (
-                      <p className="font-display text-[15px] font-extrabold text-ice-deep dark:text-ice-bright">
+                      <p className="font-body text-[13px] font-semibold uppercase tracking-[0.06em] text-ink/70 dark:text-white/70">
                         {paragraph.box.title}
                       </p>
                     )}
@@ -973,8 +974,8 @@ export function SuggestionModePanel({
         </div>
 
         {/* Right anchored list */}
-        <aside className="flex min-h-0 flex-col border-t border-ice-deep/15 dark:border-white/10 lg:border-l lg:border-t-0">
-          <div className="flex gap-1 border-b border-ice-deep/10 px-3 dark:border-white/10" role="tablist" aria-label={L("Filter saran", "Suggestion filter")}>
+        <aside className="flex min-h-0 flex-col border-t border-ink/10 dark:border-white/10 lg:border-l lg:border-t-0">
+          <div className="flex gap-1 border-b border-ink/[0.08] px-3 dark:border-white/10" role="tablist" aria-label={L("Filter saran", "Suggestion filter")}>
             {(
               [
                 ["pending", `${L("Pending", "Pending")} (${counts.pending})`],
@@ -989,9 +990,9 @@ export function SuggestionModePanel({
                 role="tab"
                 aria-selected={filter === tab}
                 onClick={() => setFilter(tab)}
-                className={`-mb-px min-h-[42px] border-b-2 px-2.5 text-[13px] transition ${
+                className={`-mb-px min-h-[40px] border-b-2 px-2.5 text-[13px] tabular-nums transition-colors ${
                   filter === tab
-                    ? "border-ice font-bold text-ice-deep dark:text-ice-bright"
+                    ? "border-ice-calm font-semibold text-ice-deep dark:border-ice dark:text-ice-bright"
                     : "border-transparent font-medium text-ink/55 hover:text-ink dark:text-white/55 dark:hover:text-white"
                 }`}
               >
@@ -1003,8 +1004,8 @@ export function SuggestionModePanel({
           {/* Batch by type / proposer (author) + common fixes */}
           <div className="px-4">
             {isNovelAuthor && (batchGroups.length > 0 || proposerGroups.length > 0) && (
-              <div className="border-b border-ice-deep/10 py-2.5 dark:border-white/10">
-                <p className="text-xs font-bold uppercase tracking-wide text-ink/50 dark:text-white/50">
+              <div className="border-b border-ink/[0.08] py-3 dark:border-white/10">
+                <p className="aks-kicker">
                   {L("Batch per tipe", "Batch by type")}
                 </p>
                 <div className="mt-2 space-y-1.5">
@@ -1012,13 +1013,13 @@ export function SuggestionModePanel({
                     const rows = pending.filter((sg) => sg.kind === group.type);
                     return (
                       <div key={group.key} className="flex items-center gap-1.5 text-sm">
-                        <span className="min-w-0 flex-1 text-[13px] font-medium text-navy dark:text-white">
+                        <span className="min-w-0 flex-1 text-[13px] font-medium tabular-nums text-ink dark:text-white">
                           {group.type === "comment" ? L("Komentar", "Comments") : L("Saran teks", "Text suggestions")} · {group.count}
                         </span>
-                        <button type="button" disabled={batchBusy} onClick={() => void decideBatch(rows, "accept")} className="min-h-[36px] rounded-lg px-2.5 text-xs font-bold text-emerald-600 hover:bg-emerald-50 disabled:opacity-50 dark:text-emerald-300 dark:hover:bg-emerald-400/10">
+                        <button type="button" disabled={batchBusy} onClick={() => void decideBatch(rows, "accept")} className="min-h-[34px] rounded-md px-2 text-xs font-semibold text-ice-deep transition-colors hover:bg-ice-soft disabled:opacity-50 dark:text-ice-bright dark:hover:bg-white/10">
                           {group.type === "comment" ? L("Selesaikan", "Resolve") : L("Terima", "Accept")}
                         </button>
-                        <button type="button" disabled={batchBusy} onClick={() => void decideBatch(rows, "reject")} className="min-h-[36px] rounded-lg px-2.5 text-xs font-bold text-red-600 hover:bg-red-50 disabled:opacity-50 dark:text-red-300 dark:hover:bg-red-400/10">
+                        <button type="button" disabled={batchBusy} onClick={() => void decideBatch(rows, "reject")} className="min-h-[34px] rounded-md px-2 text-xs font-semibold text-danger transition-colors hover:bg-danger-soft disabled:opacity-50 dark:text-danger-bright dark:hover:bg-danger/10">
                           {L("Tolak", "Reject")}
                         </button>
                       </div>
@@ -1026,13 +1027,13 @@ export function SuggestionModePanel({
                   })}
                   {proposerGroups.map(([name, rows]) => (
                     <div key={name} className="flex items-center gap-1.5 text-sm">
-                      <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-navy dark:text-white">
+                      <span className="min-w-0 flex-1 truncate text-[13px] font-medium tabular-nums text-ink dark:text-white">
                         {name} · {rows.length}
                       </span>
-                      <button type="button" disabled={batchBusy} onClick={() => void decideBatch(rows, "accept")} className="min-h-[36px] rounded-lg px-2.5 text-xs font-bold text-emerald-600 hover:bg-emerald-50 disabled:opacity-50 dark:text-emerald-300 dark:hover:bg-emerald-400/10">
+                      <button type="button" disabled={batchBusy} onClick={() => void decideBatch(rows, "accept")} className="min-h-[34px] rounded-md px-2 text-xs font-semibold text-ice-deep transition-colors hover:bg-ice-soft disabled:opacity-50 dark:text-ice-bright dark:hover:bg-white/10">
                         {L("Terima", "Accept")}
                       </button>
-                      <button type="button" disabled={batchBusy} onClick={() => void decideBatch(rows, "reject")} className="min-h-[36px] rounded-lg px-2.5 text-xs font-bold text-red-600 hover:bg-red-50 disabled:opacity-50 dark:text-red-300 dark:hover:bg-red-400/10">
+                      <button type="button" disabled={batchBusy} onClick={() => void decideBatch(rows, "reject")} className="min-h-[34px] rounded-md px-2 text-xs font-semibold text-danger transition-colors hover:bg-danger-soft disabled:opacity-50 dark:text-danger-bright dark:hover:bg-danger/10">
                         {L("Tolak", "Reject")}
                       </button>
                     </div>
@@ -1041,24 +1042,24 @@ export function SuggestionModePanel({
               </div>
             )}
 
-            <div className="border-b border-ice-deep/10 dark:border-white/10">
+            <div className="border-b border-ink/[0.08] dark:border-white/10">
               <button
                 type="button"
                 aria-expanded={showFixes}
                 onClick={() => setShowFixes((v) => !v)}
-                className="flex min-h-[42px] w-full items-center gap-1.5 text-left"
+                className="flex min-h-[40px] w-full items-center gap-1.5 text-left"
               >
-                <span className="text-[13px] font-semibold text-navy dark:text-white">
+                <span className="text-[13px] font-semibold text-ink dark:text-white">
                   {L("Perbaikan umum", "Common fixes")}
                 </span>
                 <span className="text-[13px] font-medium text-ink/45 dark:text-white/45">
                   · {freshFixes.length}
                 </span>
-                <span aria-hidden="true" className="ml-auto text-xs text-ink/45 dark:text-white/45">{showFixes ? "▾" : "▸"}</span>
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className={`ml-auto h-4 w-4 shrink-0 text-ink/45 transition-transform duration-200 dark:text-white/45 ${showFixes ? "rotate-180" : "-rotate-90"}`}><path d="m6 9 6 6 6-6" /></svg>
               </button>
               {showFixes && (
                 <div className="space-y-1 pb-3">
-                  <p className="pb-1 text-xs leading-relaxed text-ink/55 dark:text-white/55">
+                  <p className="pb-1 text-xs leading-5 text-ink/55 dark:text-white/55">
                     {L(
                       "Satu klik membuat saran batch (dialog, spasi ganda, kapital) untuk diputuskan penulis — teks tidak diubah langsung.",
                       "One click creates batch suggestions (dialogue, double spaces, capitalization) for the author to decide — text is never changed directly.",
@@ -1069,22 +1070,22 @@ export function SuggestionModePanel({
                     if (rows.length === 0) return null;
                     return (
                       <div key={kind} className="flex items-center gap-1.5 text-sm">
-                        <span className="min-w-0 flex-1 text-[13px] font-medium text-navy dark:text-white">
+                        <span className="min-w-0 flex-1 text-[13px] font-medium tabular-nums text-ink dark:text-white">
                           {FIX_KIND_LABEL[kind][lang]} · {rows.length}
                         </span>
-                        <button type="button" disabled={batchBusy} onClick={() => void createFixSuggestions(kind)} className="min-h-[36px] rounded-lg px-2.5 text-xs font-bold text-ice-deep hover:bg-ice-soft disabled:opacity-50 dark:text-ice-bright dark:hover:bg-white/10">
+                        <button type="button" disabled={batchBusy} onClick={() => void createFixSuggestions(kind)} className="min-h-[34px] rounded-md px-2 text-xs font-semibold text-ice-deep transition-colors hover:bg-ice-soft disabled:opacity-50 dark:text-ice-bright dark:hover:bg-white/10">
                           {L("Buat saran", "Create")}
                         </button>
                       </div>
                     );
                   })}
                   {freshFixes.length > 0 && (
-                    <button type="button" disabled={batchBusy} onClick={() => void createFixSuggestions()} className="min-h-[38px] w-full rounded-lg bg-ice text-[13px] font-bold text-navy-deeper disabled:opacity-50">
+                    <button type="button" disabled={batchBusy} onClick={() => void createFixSuggestions()} className="aks-btn-primary aks-btn-sm mt-1 w-full">
                       {L(`Buat semua (${freshFixes.length})`, `Create all (${freshFixes.length})`)}
                     </button>
                   )}
                   {freshFixes.length === 0 && (
-                    <p className="text-[13px] font-medium text-ink/55 dark:text-white/55">
+                    <p className="aks-meta">
                       {L("Tidak ada perbaikan umum baru.", "No new common fixes.")}
                     </p>
                   )}
@@ -1093,20 +1094,20 @@ export function SuggestionModePanel({
             </div>
           </div>
 
-          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3">
+          <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-3 py-3">
             {loading ? (
               <SkeletonLines
                 label={L("Memuat saran…", "Loading suggestions…")}
                 lines={4}
               />
             ) : visible.length === 0 ? (
-              <div className="px-4 py-10 text-center">
-                <p className="text-sm font-medium text-ink/60 dark:text-white/60">
+              <div className="px-1 py-8 text-left">
+                <p className="font-reader text-[17px] font-semibold text-ink dark:text-white">
                   {filter === "pending"
                     ? L("Tidak ada yang pending.", "Nothing pending.")
                     : L("Belum ada saran di filter ini.", "No suggestions in this filter.")}
                 </p>
-                <p className="mx-auto mt-1.5 max-w-[36ch] text-xs leading-relaxed text-ink/45 dark:text-white/45">
+                <p className="mt-1.5 max-w-[36ch] text-[13px] leading-5 text-ink/55 dark:text-white/55">
                   {L("Pilih teks di kiri untuk mengusulkan saran atau komentar · j/k atau ↑/↓ pindah", "Select text on the left to propose a suggestion or comment · j/k or ↑/↓ move")}
                   {isNovelAuthor ? L(" · a terima · r tolak", " · a accept · r reject") : ""}
                 </p>
@@ -1128,35 +1129,35 @@ export function SuggestionModePanel({
                       if (el) cardRefs.current.set(sg.id, el);
                     }}
                     onClick={() => selectAndScrollHighlight(sg.id)}
-                    className={`cursor-pointer rounded-2xl border p-3.5 transition ${
+                    className={`cursor-pointer rounded-lg border p-3.5 transition-colors ${
                       selectedId === sg.id
-                        ? "border-ice bg-ice-soft/60 ring-1 ring-ice dark:bg-ice/10"
-                        : "border-ice-deep/15 hover:border-ice/60 dark:border-white/10"
+                        ? "border-ice-deep/50 bg-ice-soft/40 ring-1 ring-ice-deep/30 dark:border-ice/50 dark:bg-ice/[0.08] dark:ring-ice/30"
+                        : "border-ink/10 hover:border-ink/25 dark:border-white/10 dark:hover:border-white/25"
                     }`}
                   >
                     <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                      <span className={`rounded-full px-2 py-0.5 font-extrabold ${
+                      <span className={`aks-badge ${
                         sg.kind === "comment"
-                          ? "bg-ice/30 text-ice-deep dark:text-ice-bright"
-                          : "bg-[#fde047]/80 text-navy-deeper"
+                          ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+                          : "bg-[#fef9c3] text-[#854d0e] dark:bg-yellow-400/15 dark:text-yellow-200"
                       }`}>
                         {sg.kind === "comment" ? L("Komentar", "Comment") : L("Saran", "Suggestion")}
                       </span>
-                      <span className="font-bold text-ink/60 dark:text-white/60">{statusLabel(sg)}</span>
-                      <span className="ml-auto font-semibold text-ink/50 dark:text-white/50">
+                      <span className="font-medium text-ink/55 dark:text-white/55">{statusLabel(sg)}</span>
+                      <span className="ml-auto font-medium tabular-nums text-ink/45 dark:text-white/45">
                         ¶{sg.paragraphIndex + 1}
                       </span>
                     </div>
-                    <p className="mt-1.5 text-[13px] font-bold text-navy dark:text-white">
+                    <p className="mt-2 text-[13px] font-semibold text-ink dark:text-white">
                       {sg.authorName || L("Tanpa nama", "Unnamed")}
                     </p>
-                    <blockquote className="mt-1 border-l-[3px] border-ice pl-2.5 text-sm italic leading-relaxed text-ink/75 dark:text-white/75">
+                    <blockquote className="mt-1 border-l-2 border-ice-deep/40 pl-2.5 font-reader text-[15px] italic leading-6 text-ink/75 dark:border-ice/50 dark:text-white/75">
                       “{sg.quotedText}”
                     </blockquote>
 
                     {diff && (
-                      <div className="mt-2 rounded-xl bg-white/70 px-2.5 py-2 text-sm leading-relaxed dark:bg-white/5">
-                        <p className="mb-1 text-[11px] font-extrabold uppercase tracking-wide text-ink/50 dark:text-white/50">
+                      <div className="mt-2.5 rounded-md bg-ink/[0.03] px-2.5 py-2 text-sm leading-6 dark:bg-white/[0.04]">
+                        <p className="aks-kicker mb-1 tabular-nums">
                           Diff · +{diff.stats.addedWords} / −{diff.stats.removedWords} {L("kata", "words")}
                         </p>
                         <p className="whitespace-pre-wrap break-words">
@@ -1164,13 +1165,13 @@ export function SuggestionModePanel({
                             seg.kind === "equal" ? (
                               <span key={i}>{seg.text}</span>
                             ) : seg.kind === "removed" ? (
-                              <del key={i} className="rounded-[3px] bg-red-200/70 px-px text-red-800 line-through dark:bg-red-500/25 dark:text-red-200">{seg.text}</del>
+                              <del key={i} className="rounded-[3px] bg-danger/15 px-px text-danger line-through dark:bg-danger/25 dark:text-danger-bright">{seg.text}</del>
                             ) : (
-                              <ins key={i} className="rounded-[3px] bg-emerald-200/80 px-px font-semibold text-emerald-900 no-underline dark:bg-emerald-400/25 dark:text-emerald-100">{seg.text}</ins>
+                              <ins key={i} className="rounded-[3px] bg-emerald-200/60 px-px font-semibold text-emerald-900 no-underline dark:bg-emerald-400/25 dark:text-emerald-100">{seg.text}</ins>
                             ),
                           )}
                           {sg.replacementText === "" && (
-                            <span className="font-bold text-red-600 dark:text-red-300"> {L("(hapus span ini)", "(delete this span)")}</span>
+                            <span className="font-semibold text-danger dark:text-danger-bright"> {L("(hapus span ini)", "(delete this span)")}</span>
                           )}
                         </p>
                       </div>
@@ -1182,10 +1183,10 @@ export function SuggestionModePanel({
                     )}
 
                     {sg.replies.length > 0 && (
-                      <ul className="mt-2.5 space-y-2 border-t border-ice-deep/10 pt-2.5 dark:border-white/10">
+                      <ul className="mt-2.5 space-y-2 border-t border-ink/[0.08] pt-2.5 dark:border-white/10">
                         {sg.replies.map((reply) => (
                           <li key={reply.id} className="text-sm leading-relaxed">
-                            <span className="font-extrabold text-navy dark:text-white">{reply.authorName}: </span>
+                            <span className="font-semibold text-ink dark:text-white">{reply.authorName}: </span>
                             <span className="whitespace-pre-wrap break-words text-ink/85 dark:text-white/85">
                               {renderMentionText(reply.body)}
                             </span>
@@ -1196,16 +1197,17 @@ export function SuggestionModePanel({
 
                     {sg.status === "pending" && isNovelAuthor && (
                       <div className="mt-3 flex gap-1.5" onClick={(e) => e.stopPropagation()}>
-                        <button type="button" disabled={busyId === sg.id} onClick={() => void decide(sg, "accept")} className="min-h-[44px] flex-1 rounded-full bg-emerald-500 px-3 text-sm font-extrabold text-white disabled:opacity-50">
-                          {sg.kind === "comment" ? L("✓ Selesaikan", "✓ Resolve") : L("✓ Terima", "✓ Accept")}
+                        <button type="button" disabled={busyId === sg.id} onClick={() => void decide(sg, "accept")} className="aks-btn-primary flex-1">
+                          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]"><path d="m5 13 4 4L19 7" /></svg>
+                          {sg.kind === "comment" ? L("Selesaikan", "Resolve") : L("Terima", "Accept")}
                         </button>
-                        <button type="button" disabled={busyId === sg.id} onClick={() => void decide(sg, "reject")} className="min-h-[44px] flex-1 rounded-full border border-red-300 px-3 text-sm font-extrabold text-red-600 disabled:opacity-50 dark:border-red-400/40 dark:text-red-300">
+                        <button type="button" disabled={busyId === sg.id} onClick={() => void decide(sg, "reject")} className="aks-btn-danger flex-1">
                           {L("Tolak", "Reject")}
                         </button>
                       </div>
                     )}
                     {sg.status === "pending" && !isNovelAuthor && (
-                      <p className="mt-2 text-xs font-semibold text-ink/55 dark:text-white/55">
+                      <p className="aks-meta mt-2">
                         {L("Keputusan akhir di penulis novel.", "The novel author decides.")}
                       </p>
                     )}
@@ -1229,7 +1231,7 @@ export function SuggestionModePanel({
                                       [sg.id]: replyText.replace(/@[\p{L}\p{N}_ ]*$/u, `@${name} `),
                                     }))
                                   }
-                                  className="min-h-[44px] rounded-full bg-ice-soft px-2.5 text-xs font-extrabold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+                                  className="aks-pill aks-btn-sm"
                                 >
                                   @{name}
                                 </button>
@@ -1250,9 +1252,9 @@ export function SuggestionModePanel({
                             }}
                             placeholder={L("Balas… (@ untuk mention)", "Reply… (@ to mention)")}
                             aria-label={L("Balasan", "Reply")}
-                            className="min-h-[44px] min-w-0 flex-1 rounded-full border border-ice-deep/25 bg-white px-3 text-sm font-medium text-ink outline-none focus:border-ice dark:border-white/20 dark:bg-graphite dark:text-white"
+                            className="aks-input !mt-0 min-w-0 flex-1 text-sm"
                           />
-                          <button type="button" disabled={!replyText.trim() || busyId === sg.id} onClick={() => void submitReply(sg)} className="min-h-[44px] shrink-0 rounded-full bg-ice px-3.5 text-sm font-extrabold text-navy-deeper disabled:opacity-50">
+                          <button type="button" disabled={!replyText.trim() || busyId === sg.id} onClick={() => void submitReply(sg)} className="aks-btn-primary shrink-0">
                             {L("Kirim", "Send")}
                           </button>
                         </div>
@@ -1271,13 +1273,13 @@ export function SuggestionModePanel({
         <div
           role="dialog"
           aria-label={L("Usulkan saran", "Propose a suggestion")}
-          className="aks-fade-in fixed z-[90] w-[320px] max-w-[calc(100vw-24px)] rounded-3xl border border-ice-deep/20 bg-white p-4 shadow-lift dark:border-white/15 dark:bg-graphite"
+          className="aks-fade-in fixed z-[90] w-[320px] max-w-[calc(100vw-24px)] rounded-lg border border-ink/10 bg-white p-4 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite-surface"
           style={{ left: draft.x, top: Math.max(12, draft.y) }}
         >
-          <p className="max-h-16 overflow-y-auto border-l-[3px] border-[#facc15] pl-2.5 text-sm italic leading-relaxed text-ink/75 dark:text-white/75">
+          <p className="max-h-16 overflow-y-auto border-l-2 border-[#eab308] pl-2.5 font-reader text-[15px] italic leading-6 text-ink/75 dark:text-white/75">
             “{draft.text}”
           </p>
-          <div className="mt-3 flex gap-1.5">
+          <div className="mt-3 flex gap-1 rounded-lg border border-ink/10 bg-ink/[0.03] p-1 dark:border-white/10 dark:bg-white/[0.04]">
             {(
               [
                 ["suggestion", L("Pengganti", "Replacement")],
@@ -1289,12 +1291,10 @@ export function SuggestionModePanel({
                 type="button"
                 aria-pressed={draftKind === kind}
                 onClick={() => setDraftKind(kind)}
-                className={`min-h-[44px] flex-1 rounded-full text-sm font-extrabold ${
+                className={`min-h-[34px] flex-1 rounded-md text-[13px] font-semibold transition-colors ${
                   draftKind === kind
-                    ? kind === "comment"
-                      ? "bg-ice text-navy-deeper"
-                      : "bg-[#fde047] text-navy-deeper"
-                    : "bg-ice-soft text-ice-deep dark:bg-white/10 dark:text-white/80"
+                    ? "bg-ice-calm text-white"
+                    : "text-ink/65 hover:bg-white hover:text-ink dark:text-white/65 dark:hover:bg-white/10 dark:hover:text-white"
                 }`}
               >
                 {label}
@@ -1303,28 +1303,28 @@ export function SuggestionModePanel({
           </div>
           {draftKind === "suggestion" ? (
             <>
-              <label className="mt-3 block text-xs font-extrabold uppercase tracking-wide text-ink/55 dark:text-white/55">
+              <label className="aks-label mt-3">
                 {L("Teks pengganti (kosong = hapus)", "Replacement text (empty = delete)")}
                 <textarea
                   value={draftText}
                   onChange={(e) => setDraftText(e.target.value)}
                   rows={3}
                   autoFocus
-                  className="mt-1 w-full rounded-xl border border-ice-deep/25 bg-white px-3 py-2 text-sm font-medium normal-case tracking-normal text-ink outline-none focus:border-ice dark:border-white/20 dark:bg-graphite dark:text-white"
+                  className="aks-input resize-y text-sm leading-6"
                 />
               </label>
-              <label className="mt-2 block text-xs font-extrabold uppercase tracking-wide text-ink/55 dark:text-white/55">
+              <label className="aks-label mt-3">
                 {L("Catatan (opsional)", "Note (optional)")}
                 <input
                   value={draftComment}
                   onChange={(e) => setDraftComment(e.target.value)}
                   placeholder={L("Kenapa diubah?", "Why this change?")}
-                  className="mt-1 min-h-[44px] w-full rounded-xl border border-ice-deep/25 bg-white px-3 text-sm font-medium normal-case tracking-normal text-ink outline-none focus:border-ice dark:border-white/20 dark:bg-graphite dark:text-white"
+                  className="aks-input text-sm"
                 />
               </label>
             </>
           ) : (
-            <label className="mt-3 block text-xs font-extrabold uppercase tracking-wide text-ink/55 dark:text-white/55">
+            <label className="aks-label mt-3">
               {L("Komentar", "Comment")}
               <textarea
                 value={draftComment}
@@ -1332,7 +1332,7 @@ export function SuggestionModePanel({
                 rows={3}
                 autoFocus
                 placeholder={L("Tulis komentar untuk span ini…", "Comment on this span…")}
-                className="mt-1 w-full rounded-xl border border-ice-deep/25 bg-white px-3 py-2 text-sm font-medium normal-case tracking-normal text-ink outline-none focus:border-ice dark:border-white/20 dark:bg-graphite dark:text-white"
+                className="aks-input resize-y text-sm leading-6"
               />
             </label>
           )}
@@ -1345,14 +1345,14 @@ export function SuggestionModePanel({
                 (draftKind === "comment" && !draftComment.trim())
               }
               onClick={() => void submitDraft()}
-              className="min-h-[42px] flex-1 rounded-full bg-ice text-sm font-extrabold text-navy-deeper disabled:opacity-50"
+              className="aks-btn-primary flex-1"
             >
               {draftKind === "comment" ? L("Kirim komentar", "Post comment") : L("Usulkan", "Propose")}
             </button>
             <button
               type="button"
               onClick={() => setDraft(null)}
-              className="min-h-[42px] rounded-full px-4 text-sm font-bold text-ink/70 hover:bg-ice-soft dark:text-white/70 dark:hover:bg-white/10"
+              className="aks-btn-ghost"
             >
               {L("Batal", "Cancel")}
             </button>

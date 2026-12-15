@@ -297,19 +297,19 @@ export function TranslatorWorkbench({
           : t["tstudio.stateNotStarted"];
 
   return (
-    <section className="mt-6 aks-card p-6 sm:p-7">
-      <h2 className="font-display text-[22px] font-bold tracking-tight text-navy dark:text-white">
+    <section className="mt-6 border-t aks-divider pt-6">
+      <h2 className="aks-section-title">
         {t["tstudio.title"]}
       </h2>
-      <p className="mt-1 text-sm text-ink/60 dark:text-white/60">{t["tstudio.hint"]}</p>
+      <p className="aks-meta mt-1 max-w-2xl">{t["tstudio.hint"]}</p>
 
       {/* Queue + progress + deadline */}
-      <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-semibold text-ink/70 dark:text-white/70">
+      <div className="aks-meta mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 font-semibold tabular-nums">
         <span>
           {t["tstudio.progress"]} {progress.accepted}/{progress.total} · {progress.percent}%
         </span>
         {progress.revision > 0 && (
-          <span className="font-extrabold text-red-700 dark:text-red-300">
+          <span className="font-semibold text-red-700 dark:text-red-300">
             {progress.revision} {t["tstudio.stateRevision"]}
           </span>
         )}
@@ -323,17 +323,17 @@ export function TranslatorWorkbench({
         )}
       </div>
       <div
-        className="mt-2 h-2.5 overflow-hidden rounded-full bg-ice-soft dark:bg-white/10"
+        className="mt-2 h-1 overflow-hidden rounded-full bg-ink/10 dark:bg-white/10"
         role="progressbar"
         aria-valuenow={progress.percent}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-label={t["tstudio.progress"]}
       >
-        <div className="h-full rounded-full bg-ice transition-all" style={{ width: `${progress.percent}%` }} />
+        <div className="h-full rounded-full bg-ice-calm transition-all dark:bg-ice" style={{ width: `${progress.percent}%` }} />
       </div>
       {queue.length === 0 ? (
-        <p className="mt-3 text-sm text-ink/65 dark:text-white/65">{t["tstudio.queueEmpty"]}</p>
+        <div className="aks-empty mt-4"><p className="aks-empty-sub !mt-0">{t["tstudio.queueEmpty"]}</p></div>
       ) : (
         <ul className="mt-3 flex flex-wrap gap-2" aria-label={t["tstudio.queue"]}>
           {queue.map((row) => (
@@ -342,10 +342,10 @@ export function TranslatorWorkbench({
                 type="button"
                 onClick={() => void loadChapter(row.number)}
                 aria-pressed={loadedNumber === row.number}
-                className={`min-h-[44px] rounded-full border px-3.5 text-sm font-bold transition ${
+                className={`min-h-[38px] rounded-md border px-3.5 text-sm font-semibold transition ${
                   loadedNumber === row.number
-                    ? "border-ice bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
-                    : "border-ice-deep/20 text-ink/75 hover:border-ice dark:border-white/15 dark:text-white/75"
+                    ? "border-ice-calm bg-ice-soft text-ice-deep dark:border-ice dark:bg-ice/15 dark:text-ice-bright"
+                    : "border-ink/15 text-ink/75 hover:border-ink/35 hover:text-ink dark:border-white/15 dark:text-white/75 dark:hover:text-white"
                 }`}
               >
                 {row.number} · {stateLabel(row.state)}
@@ -374,12 +374,12 @@ export function TranslatorWorkbench({
         <button
           type="button"
           onClick={() => void loadChapter(Number(chapterNumber))}
-          className="inline-flex min-h-[48px] items-center rounded-full bg-ice-soft px-5 font-bold text-ice-deep transition hover:bg-ice-soft/70 dark:bg-white/10 dark:text-ice-bright"
+          className="aks-btn-secondary"
         >
           {t["tstudio.loadChapter"]}
         </button>
         {loadedNumber !== null && (
-          <p className="text-sm font-semibold text-ink/55 dark:text-white/55" role="status">
+          <p className="aks-meta font-semibold" role="status">
             {saveState === "saving"
               ? t["tstudio.autosaving"]
               : saveState === "saved"
@@ -391,12 +391,12 @@ export function TranslatorWorkbench({
         )}
       </div>
       {error && (
-        <p className="mt-3 text-sm font-bold text-red-700 dark:text-red-300" role="alert">
+        <p className="mt-3 text-sm font-semibold text-red-700 dark:text-red-300" role="alert">
           {error}
         </p>
       )}
       {currentMilestone?.status === "rejected" && (
-        <p role="note" className="mt-3 rounded-xl bg-red-50 px-4 py-3 text-sm leading-relaxed text-red-800 dark:bg-red-500/10 dark:text-red-200">
+        <p role="note" className="mt-3 border-l-[3px] border-danger bg-danger-soft px-4 py-3 text-sm leading-relaxed text-danger dark:border-danger-bright dark:bg-danger/10 dark:text-danger-bright">
           <strong>{t["tstudio.rejectReason"]}:</strong>{" "}
           {currentMilestone.rejectCategory ? `[${currentMilestone.rejectCategory}] ` : ""}
           {currentMilestone.rejectReason || t["tstudio.rejectNoReason"]}
@@ -407,16 +407,16 @@ export function TranslatorWorkbench({
         <>
           <div className="mt-5 grid gap-5 lg:grid-cols-2">
             <div>
-              <h3 className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-ice-deep dark:text-ice-bright">
+              <h3 className="aks-stat-label">
                 {`${t["tstudio.sourceTitle"]} · ${formatCount(source.wordCount, lang)} ${t["tstudio.words"]}`}
               </h3>
-              <p className="mt-2 font-display text-lg font-bold text-navy dark:text-white">{source.title}</p>
-              <div className="mt-2 max-h-[560px] overflow-y-auto whitespace-pre-wrap rounded-2xl bg-ice-soft/60 p-4 font-serif text-[15px] leading-relaxed text-ink/85 dark:bg-white/5 dark:text-white/85">
+              <p className="mt-2 font-reader text-[20px] font-semibold leading-snug text-ink dark:text-white">{source.title}</p>
+              <div className="mt-2 max-h-[560px] overflow-y-auto whitespace-pre-wrap border-l-[3px] border-ink/15 bg-ink/[0.02] px-4 py-3 font-reader text-[16px] leading-relaxed text-ink/85 dark:border-white/15 dark:bg-white/[0.03] dark:text-white/85">
                 {source.body}
               </div>
             </div>
             <div>
-              <h3 className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-ice-deep dark:text-ice-bright">
+              <h3 className="aks-stat-label">
                 {`${t["tstudio.targetTitle"]} · ${formatCount(countWords(body), lang)} ${t["tstudio.words"]}`}
                 {qa.ratio !== null ? ` · ${Math.round(qa.ratio * 100)}%` : ""}
               </h3>
@@ -444,7 +444,7 @@ export function TranslatorWorkbench({
                   setBody(e.target.value);
                 }}
                 rows={18}
-                className={`${inputClass} font-serif leading-relaxed`}
+                className={`${inputClass} font-reader leading-relaxed`}
               />
               {/* Find/replace on the target draft */}
               <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
@@ -452,7 +452,7 @@ export function TranslatorWorkbench({
                 <input value={replace} onChange={(e) => setReplace(e.target.value)} placeholder={t["tstudio.replace"]} aria-label={t["tstudio.replace"]} className={inputClass} />
                 <button
                   type="button"
-                  className={`${secondaryButtonClass} min-h-[44px]`}
+                  className={secondaryButtonClass}
                   disabled={!find || replacePreview.count === 0}
                   onClick={() => {
                     dirtyRef.current = true;
@@ -466,14 +466,14 @@ export function TranslatorWorkbench({
           </div>
 
           {/* QA */}
-          <div className="mt-5 rounded-2xl border border-ice-deep/12 p-4 dark:border-white/10" role="status">
-            <h3 className="font-display text-base font-extrabold text-navy dark:text-white">{t["tstudio.qaTitle"]}</h3>
+          <div className="mt-5 border-y aks-divider py-4" role="status">
+            <h3 className="aks-h3">{t["tstudio.qaTitle"]}</h3>
             {qa.missingTerms.length === 0 &&
             qa.missingNumbers.length === 0 &&
             qa.extraNumbers.length === 0 &&
             qa.untranslatedParagraphs.length === 0 &&
             !qa.ratioWarning ? (
-              <p className="mt-1 text-sm font-semibold text-ink/65 dark:text-white/65">{t["tstudio.qaClean"]}</p>
+              <p className="aks-meta mt-1 font-semibold">{t["tstudio.qaClean"]}</p>
             ) : (
               <ul className="mt-1.5 list-disc space-y-1 pl-5 text-sm font-medium text-ink/80 dark:text-white/80">
                 {qa.missingTerms.map((term) => (
@@ -520,15 +520,15 @@ export function TranslatorWorkbench({
                 rows={4}
                 className={inputClass}
               />
-              <p className="mt-1 text-xs font-semibold text-ink/55 dark:text-white/55">{t["tstudio.notesLocal"]}</p>
+              <p className="aks-meta mt-1">{t["tstudio.notesLocal"]}</p>
             </div>
             {/* Draft versions */}
             <div>
-              <h3 className="font-display text-base font-extrabold text-navy dark:text-white">{t["tstudio.versions"]}</h3>
+              <h3 className="aks-h3">{t["tstudio.versions"]}</h3>
               {versions.length === 0 ? (
-                <p className="mt-1 text-sm text-ink/65 dark:text-white/65">{t["tstudio.versionsEmpty"]}</p>
+                <p className="aks-meta mt-1">{t["tstudio.versionsEmpty"]}</p>
               ) : (
-                <ul className="mt-1 divide-y divide-ice-deep/10 dark:divide-white/10">
+                <ul className="mt-1 divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
                   {versions.slice(0, 10).map((version) => (
                     <li key={version.id} className="flex flex-wrap items-center gap-2 py-1.5 text-sm">
                       <span className="min-w-0 flex-1 font-medium text-ink/80 dark:text-white/80">
@@ -536,7 +536,7 @@ export function TranslatorWorkbench({
                       </span>
                       <button
                         type="button"
-                        className={`${secondaryButtonClass} min-h-[44px]`}
+                        className={secondaryButtonClass}
                         onClick={async () => {
                           try {
                             const full = await fetchDraftVersionBody(contractId, loadedNumber, version.id);
@@ -561,23 +561,23 @@ export function TranslatorWorkbench({
             type="button"
             disabled={delivering || !title.trim() || !body.trim()}
             onClick={() => void onDeliver()}
-            className={`${primaryButtonClass} mt-5 min-h-[48px]`}
+            className={`${primaryButtonClass} mt-5`}
           >
             {delivering ? t["tstudio.delivering"] : t["tstudio.deliver"]}
           </button>
-          <p className="mt-2 text-xs font-semibold text-ink/55 dark:text-white/55">{t["tstudio.deliverHint"]}</p>
+          <p className="aks-meta mt-2">{t["tstudio.deliverHint"]}</p>
         </>
       )}
 
       {/* Termbase */}
-      <div className="mt-6 border-t border-ice-deep/10 pt-5 dark:border-white/10">
-        <h3 className="font-display text-lg font-bold text-navy dark:text-white">{t["tstudio.termbaseTitle"]}</h3>
+      <div className="mt-6 border-t aks-divider pt-5">
+        <h3 className="aks-h2">{t["tstudio.termbaseTitle"]}</h3>
         {terms.length === 0 ? (
-          <p className="mt-2 text-sm text-ink/60 dark:text-white/60">{t["tstudio.termbaseEmpty"]}</p>
+          <p className="aks-meta mt-2">{t["tstudio.termbaseEmpty"]}</p>
         ) : (
           <ul className="mt-3 flex flex-wrap gap-2">
             {terms.map((term) => (
-              <li key={term.id} className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-ice-soft px-3 py-1.5 text-sm font-semibold text-ice-deep dark:bg-white/5 dark:text-ice-bright">
+              <li key={term.id} className="inline-flex min-h-[38px] items-center gap-2 rounded-md bg-ice-soft px-3 py-1.5 text-sm font-semibold text-ice-deep dark:bg-ice/10 dark:text-ice-bright">
                 {`${term.sourceTerm} → ${term.targetTerm}`}
                 <button
                   type="button"
@@ -586,7 +586,7 @@ export function TranslatorWorkbench({
                     await deleteTermbaseEntry(novelSlug, term.id);
                     await loadTerms();
                   }}
-                  className="min-h-[44px] px-1 font-extrabold"
+                  className="min-h-[38px] px-1 font-semibold"
                 >
                   ×
                 </button>
@@ -606,7 +606,7 @@ export function TranslatorWorkbench({
               setNewTarget("");
               await loadTerms();
             }}
-            className={`${primaryButtonClass} min-h-[44px]`}
+            className={primaryButtonClass}
           >
             {t["tstudio.termbaseAdd"]}
           </button>
@@ -614,12 +614,12 @@ export function TranslatorWorkbench({
       </div>
 
       {/* Writer tools: name generator + bible/documents (read-only) */}
-      <div className="mt-6 grid gap-5 border-t border-ice-deep/10 pt-5 dark:border-white/10 lg:grid-cols-2">
+      <div className="mt-6 grid gap-5 border-t aks-divider pt-5 lg:grid-cols-2">
         <div>
-          <h3 className="font-display text-lg font-bold text-navy dark:text-white">{t["tstudio.nameGenerator"]}</h3>
+          <h3 className="aks-h2">{t["tstudio.nameGenerator"]}</h3>
           <button
             type="button"
-            className={`${secondaryButtonClass} mt-2 min-h-[44px]`}
+            className={`${secondaryButtonClass} mt-2`}
             onClick={() =>
               setNames(
                 generateNames({
@@ -637,7 +637,7 @@ export function TranslatorWorkbench({
                 <li key={name.full}>
                   <button
                     type="button"
-                    className="min-h-[44px] rounded-full bg-ice-soft px-3 text-sm font-bold text-ice-deep dark:bg-white/5 dark:text-ice-bright"
+                    className="min-h-[38px] rounded-md bg-ice-soft px-3 text-sm font-semibold text-ice-deep transition hover:bg-ice/25 dark:bg-ice/10 dark:text-ice-bright"
                     onClick={() => insertAtCursor(name.full)}
                     title={t["tstudio.nameInsert"]}
                   >
@@ -649,26 +649,26 @@ export function TranslatorWorkbench({
           )}
         </div>
         <div>
-          <h3 className="font-display text-lg font-bold text-navy dark:text-white">{t["tstudio.bibleDocs"]}</h3>
-          <p className="mt-1 text-xs font-semibold text-ink/55 dark:text-white/55">{t["tstudio.bibleDocsReadOnly"]}</p>
+          <h3 className="aks-h2">{t["tstudio.bibleDocs"]}</h3>
+          <p className="aks-meta mt-1">{t["tstudio.bibleDocsReadOnly"]}</p>
           {bible.length === 0 && documents.length === 0 ? (
-            <p className="mt-2 text-sm text-ink/60 dark:text-white/60">{t["tstudio.bibleDocsEmpty"]}</p>
+            <p className="aks-meta mt-2">{t["tstudio.bibleDocsEmpty"]}</p>
           ) : (
             <>
-              <ul className="mt-2 max-h-48 space-y-1 overflow-y-auto text-sm">
+              <ul className="mt-2 max-h-48 divide-y divide-ink/10 overflow-y-auto border-y aks-divider text-sm dark:divide-white/10">
                 {bible.map((entry) => (
-                  <li key={entry.id} className="rounded-xl bg-ice-soft/60 px-3 py-2 dark:bg-white/5">
-                    <strong className="text-navy dark:text-white">{entry.name}</strong>
+                  <li key={entry.id} className="px-1 py-2.5">
+                    <strong className="font-reader text-[16px] font-semibold text-ink dark:text-white">{entry.name}</strong>
                     {entry.summary ? <span className="text-ink/75 dark:text-white/75"> — {entry.summary}</span> : null}
                   </li>
                 ))}
               </ul>
-              <ul className="mt-2 space-y-1 text-sm">
+              <ul className="mt-2 divide-y divide-ink/10 border-y aks-divider text-sm dark:divide-white/10">
                 {documents.map((doc) => (
                   <li key={doc.id}>
                     <button
                       type="button"
-                      className="min-h-[44px] font-bold text-ice-deep underline-offset-4 hover:underline dark:text-ice-bright"
+                      className="aks-link inline-flex min-h-[38px] items-center"
                       onClick={async () => {
                         try {
                           setOpenDocument(await fetchDocument(novelSlug, doc.id));
@@ -683,7 +683,7 @@ export function TranslatorWorkbench({
                 ))}
               </ul>
               {openDocument && (
-                <pre className="mt-2 max-h-64 overflow-y-auto whitespace-pre-wrap rounded-2xl bg-ice-soft/60 p-4 text-sm leading-relaxed text-ink/85 dark:bg-white/5 dark:text-white/85">
+                <pre className="mt-2 max-h-64 overflow-y-auto whitespace-pre-wrap border-l-[3px] border-ink/15 bg-ink/[0.02] px-4 py-3 font-reader text-[16px] leading-relaxed text-ink/85 dark:border-white/15 dark:bg-white/[0.03] dark:text-white/85">
                   {openDocument.body}
                 </pre>
               )}

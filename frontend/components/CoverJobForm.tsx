@@ -53,8 +53,8 @@ export function CoverJobForm({
 
   if (!novelSlug && novels !== undefined && novels.length === 0) {
     return (
-      <div>
-        <p className="text-sm font-semibold text-ink/65 dark:text-white/65">
+      <div className="aks-empty">
+        <p className="aks-empty-sub mt-0">
           {t.illNoNovels}
         </p>
         <Link href="/studio/novels/new" className={`${primaryButtonClass} mt-4`}>
@@ -159,7 +159,7 @@ export function CoverJobForm({
         <div className="sm:col-span-2">
           <label className={labelClass} htmlFor="cover-job-style">
             {`${t.illStyleNotes} `}
-            <span className="font-semibold text-ink/50 dark:text-white/50">
+            <span className="font-normal text-ink/50 dark:text-white/50">
               ({t.mpOptional})
             </span>
           </label>
@@ -182,7 +182,7 @@ export function CoverJobForm({
           <input id="cover-job-revisions" type="number" min={0} max={20} value={revisions} onChange={(e) => setRevisions(e.target.value)} className={inputClass} />
         </div>
       </div>
-      <p className="mt-3 text-[13px] font-medium leading-relaxed text-ink/60 dark:text-white/60">
+      <p className="mt-3 aks-meta">
         {t.illEscrowNote}
       </p>
       <div className="mt-5 flex flex-wrap gap-2">

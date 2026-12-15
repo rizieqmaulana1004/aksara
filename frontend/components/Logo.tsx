@@ -33,7 +33,7 @@ export function LogoMark({ className = "h-8 w-8" }: { className?: string }) {
 export function LogoWordmark({ className = "text-[22px]" }: { className?: string }) {
   return (
     <span
-      className={`font-display font-extrabold leading-[1.15] tracking-tight text-[#2F3B47] dark:text-white ${className}`}
+      className={`font-display font-semibold leading-[1.15] tracking-tight text-[#2F3B47] dark:text-white ${className}`}
     >
       Novelo<span className="text-ice">v</span>ia
     </span>

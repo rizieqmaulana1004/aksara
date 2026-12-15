@@ -109,7 +109,7 @@ export function CoverUpload({
           onDragLeave={() => setDragging(false)}
           onDrop={onDrop}
           aria-label={shown ? t.studioCoverReplace : t.studioCoverUpload}
-          className={`relative aspect-[3/4] w-32 shrink-0 overflow-hidden rounded-2xl border-2 border-dashed transition sm:w-36 ${
+          className={`relative aspect-[3/4] w-32 shrink-0 overflow-hidden rounded-lg border-2 border-dashed transition sm:w-36 ${
             dragging
               ? "border-ice bg-ice-soft dark:bg-ice/15"
               : "border-ice-deep/25 hover:border-ice dark:border-white/25"
@@ -137,18 +137,18 @@ export function CoverUpload({
                 alt=""
                 className="absolute inset-0 h-full w-full"
               />
-              <span className="absolute inset-x-2 bottom-2 rounded-md bg-graphite/75 px-2 py-1.5 text-center text-xs font-extrabold text-white">
+              <span className="absolute inset-x-2 bottom-2 rounded-md bg-graphite/75 px-2 py-1.5 text-center text-xs font-semibold text-white">
                 {busy ? t.studioCoverUploading : t.studioCoverUpload}
               </span>
             </>
           ) : (
-            <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 px-3 text-center text-sm font-extrabold text-ice-deep dark:text-ice-bright">
+            <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 px-3 text-center text-sm font-semibold text-ice-deep dark:text-ice-bright">
               <span aria-hidden="true" className="text-2xl">⬆</span>
               {busy ? t.studioCoverUploading : t.studioCoverUpload}
             </span>
           )}
           {busy && shown && (
-            <span className="absolute inset-0 flex items-center justify-center bg-navy-deeper/50 text-sm font-extrabold text-white">
+            <span className="absolute inset-0 flex items-center justify-center bg-navy-deeper/50 text-sm font-semibold text-white">
               {t.studioCoverUploading}
             </span>
           )}
@@ -163,7 +163,7 @@ export function CoverUpload({
                 type="button"
                 disabled={busy}
                 onClick={() => inputRef.current?.click()}
-                className="inline-flex min-h-[44px] items-center rounded-full border border-ice-deep/25 px-4 text-sm font-bold text-navy transition hover:border-ice hover:text-ice-deep disabled:opacity-50 dark:border-white/20 dark:text-white dark:hover:text-ice-bright"
+                className="inline-flex min-h-[44px] items-center rounded-full border border-ice-deep/25 px-4 text-sm font-semibold text-navy transition hover:border-ice hover:text-ice-deep disabled:opacity-50 dark:border-white/20 dark:text-white dark:hover:text-ice-bright"
               >
                 {t.studioCoverReplace}
               </button>
@@ -172,7 +172,7 @@ export function CoverUpload({
                   type="button"
                   disabled={busy}
                   onClick={() => void handleRemove()}
-                  className="inline-flex min-h-[44px] items-center rounded-full border border-red-300 px-4 text-sm font-bold text-red-700 transition hover:bg-red-50 disabled:opacity-50 dark:border-red-400/40 dark:text-red-300 dark:hover:bg-red-500/10"
+                  className="inline-flex min-h-[44px] items-center rounded-full border border-red-300 px-4 text-sm font-semibold text-red-700 transition hover:bg-red-50 disabled:opacity-50 dark:border-red-400/40 dark:text-red-300 dark:hover:bg-red-500/10"
                 >
                   {t.studioCoverRemove}
                 </button>
@@ -201,7 +201,7 @@ export function CoverUpload({
           {noCoverHref ? (
             <Link
               href={noCoverHref}
-              className="font-extrabold text-ice-deep hover:underline dark:text-ice-bright"
+              className="font-semibold text-ice-deep hover:underline dark:text-ice-bright"
             >
               {t.studioNoCoverYet}
             </Link>
@@ -209,7 +209,7 @@ export function CoverUpload({
             <button
               type="button"
               onClick={onNoCover}
-              className="font-extrabold text-ice-deep hover:underline dark:text-ice-bright"
+              className="font-semibold text-ice-deep hover:underline dark:text-ice-bright"
             >
               {t.studioNoCoverYet}
             </button>

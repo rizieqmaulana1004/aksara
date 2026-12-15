@@ -144,43 +144,39 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
   const labelClass = "aks-label";
 
   return (
-    <div className="mx-auto max-w-md py-12 sm:py-16">
-      <div className="aks-card relative overflow-hidden p-6 sm:p-9">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-1.5 bg-ice"
-        />
+    <div className="mx-auto max-w-md py-10 sm:py-14">
+      <div className="aks-card p-6 sm:p-8">
         <div className="flex items-start justify-between gap-4">
           <p aria-hidden="true">
-            <Logo markClassName="h-10 w-10" wordmarkClassName="text-3xl" />
+            <Logo markClassName="h-9 w-9" wordmarkClassName="text-2xl" />
           </p>
-          <MascotStill variant="waving" className="-mt-2 h-24 w-24" />
+          <MascotStill variant="waving" className="-mt-1 h-20 w-20" />
         </div>
-        <h1 className="mt-3 font-display text-3xl font-extrabold tracking-tight text-navy dark:text-white">
+        <h1 className="aks-page-title mt-4 text-[28px] sm:text-[32px]">
           {verifyNotice ? t.verifyEmailTitle : mode === "login" ? t.loginTitle : t.registerTitle}
         </h1>
         {verifyNotice ? (
-          <div className="mt-7 space-y-4">
+          <div className="mt-6 space-y-4">
             <p
               role="status"
-              className="rounded-2xl border border-ice/30 bg-ice-soft px-4 py-3 text-sm font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+              className="border-l-2 border-ice-deep/60 py-1 pl-3 text-sm leading-6 text-ink/80 dark:border-ice-bright/60 dark:text-white/80"
             >
               {t.verifyEmailNotice.replace("{email}", verifyNotice)}
             </p>
             {resendState === "sent" && (
-              <p role="status" className="text-sm font-bold text-emerald-700 dark:text-emerald-300">
+              <p role="status" className="text-sm font-medium text-emerald-700 dark:text-emerald-300">
                 {t.verifyEmailResent}
               </p>
             )}
             {resendState === "error" && (
-              <p role="alert" className="text-sm font-bold text-red-700 dark:text-red-300">
+              <p role="alert" className="text-sm font-medium text-danger dark:text-danger-bright">
                 {t.authError}
               </p>
             )}
             {devVerifyToken && (
               <Link
                 href={`/verify-email?token=${encodeURIComponent(devVerifyToken)}`}
-                className="aks-btn-secondary w-full !py-3 text-center"
+                className="aks-btn-secondary w-full"
               >
                 {t.verifyEmailTitle} (dev)
               </Link>
@@ -198,7 +194,7 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
                   setResendState("error");
                 }
               }}
-              className="aks-btn-secondary w-full !py-3"
+              className="aks-btn-secondary w-full"
             >
               {resendState === "pending" ? t.submitting : t.verifyEmailResend}
             </button>
@@ -208,17 +204,17 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
                 router.push(next);
                 router.refresh();
               }}
-              className="aks-btn-primary w-full !py-3 text-base"
+              className="aks-btn-primary w-full"
             >
               {t.backHome}
             </button>
           </div>
         ) : (
-        <form onSubmit={onSubmit} className="mt-7 space-y-5" noValidate>
+        <form onSubmit={onSubmit} className="mt-6 space-y-5" noValidate>
         {mode === "register" && referralCode && (
           <p
             role="note"
-            className="rounded-2xl border border-ice/30 bg-ice-soft px-4 py-3 text-sm font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+            className="border-l-2 border-ice-deep/60 py-1 pl-3 text-sm leading-6 text-ink/80 dark:border-ice-bright/60 dark:text-white/80"
           >
             {t["cn.registerReferralNote"].replace("{code}", referralCode)}
           </p>
@@ -243,7 +239,7 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
               required
             />
             {fieldErrors.displayName && (
-              <p id="display-name-error" role="alert" className="mt-1.5 text-sm font-semibold text-red-700 dark:text-red-300">
+              <p id="display-name-error" role="alert" className="mt-1.5 text-sm font-medium text-danger dark:text-danger-bright">
                 {t[fieldErrors.displayName]}
               </p>
             )}
@@ -269,7 +265,7 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
             required
           />
           {fieldErrors.email && (
-            <p id="email-error" role="alert" className="mt-1.5 text-sm font-semibold text-red-700 dark:text-red-300">
+            <p id="email-error" role="alert" className="mt-1.5 text-sm font-medium text-danger dark:text-danger-bright">
               {t[fieldErrors.email]}
             </p>
           )}
@@ -294,7 +290,7 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
             required
           />
           {fieldErrors.password && (
-            <p id="password-error" role="alert" className="mt-1.5 text-sm font-semibold text-red-700 dark:text-red-300">
+            <p id="password-error" role="alert" className="mt-1.5 text-sm font-medium text-danger dark:text-danger-bright">
               {t[fieldErrors.password]}
             </p>
           )}
@@ -302,7 +298,7 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
             <p className="mt-2 text-right">
               <Link
                 href="/forgot-password"
-                className="inline-flex min-h-[32px] items-center text-sm font-extrabold text-ice-deep hover:underline dark:text-ice-bright"
+                className="inline-flex min-h-[34px] items-center text-sm font-semibold text-ice-deep underline-offset-4 hover:underline dark:text-ice-bright"
               >
                 {t.forgotPassword}
               </Link>
@@ -332,10 +328,10 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
                 {(["reader", "author"] as Role[]).map((r) => (
                   <label
                     key={r}
-                    className={`flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-md px-4 text-sm font-bold ring-1 transition active:scale-[0.97] ${
+                    className={`flex min-h-[38px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold transition active:scale-[0.98] ${
                       role === r
-                        ? "bg-ice-calm text-white ring-1 ring-ice-calm"
-                        : "bg-white dark:bg-graphite-surface text-navy dark:text-white ring-1 ring-ice-deep/15 dark:ring-white/25 hover:text-ice-deep dark:hover:text-ice-bright hover:ring-ice/60"
+                        ? "bg-ice-calm text-white"
+                        : "border border-ink/15 bg-white text-ink hover:border-ink/35 dark:border-white/20 dark:bg-graphite-surface dark:text-white dark:hover:border-ice/60"
                     }`}
                   >
                     <input
@@ -352,7 +348,7 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
               </div>
             </fieldset>
             <div>
-              <label className="flex cursor-pointer items-start gap-3 text-sm font-semibold leading-relaxed text-ink/80 dark:text-white/80">
+              <label className="flex cursor-pointer items-start gap-3 text-sm leading-6 text-ink/80 dark:text-white/80">
                 <input
                   type="checkbox"
                   name="legal_agree"
@@ -365,14 +361,14 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
                   }}
                   aria-invalid={Boolean(fieldErrors.legal)}
                   aria-describedby={fieldErrors.legal ? "legal-agree-error" : undefined}
-                  className="mt-0.5 h-5 w-5 shrink-0 accent-ice-deep"
+                  className="mt-0.5 h-[18px] w-[18px] shrink-0 accent-[#0369A1]"
                 />
                 <span>
                   {t.legalAgreeBefore}
                   <Link
                     href="/legal/terms"
                     target="_blank"
-                    className="font-extrabold text-ice-deep underline-offset-2 hover:underline dark:text-ice-bright"
+                    className="aks-link"
                   >
                     {t.legalTerms}
                   </Link>
@@ -380,7 +376,7 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
                   <Link
                     href="/legal/privacy"
                     target="_blank"
-                    className="font-extrabold text-ice-deep underline-offset-2 hover:underline dark:text-ice-bright"
+                    className="aks-link"
                   >
                     {t.legalPrivacy}
                   </Link>
@@ -388,7 +384,7 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
                 </span>
               </label>
               {fieldErrors.legal && (
-                <p id="legal-agree-error" role="alert" className="mt-1.5 text-sm font-semibold text-red-700 dark:text-red-300">
+                <p id="legal-agree-error" role="alert" className="mt-1.5 text-sm font-medium text-danger dark:text-danger-bright">
                   {t[fieldErrors.legal]}
                 </p>
               )}
@@ -396,26 +392,26 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
           </>
         )}
         {error && (
-          <p role="alert" className="rounded-2xl border border-red-200 dark:border-red-400/30 bg-red-50 dark:bg-red-500/10 px-4 py-3 text-sm font-semibold text-red-800 dark:text-red-200">
+          <p role="alert" className="rounded-lg border border-danger/30 bg-danger-soft px-4 py-3 text-sm font-medium text-danger dark:border-danger-bright/30 dark:bg-danger/10 dark:text-danger-bright">
             {t[error]}
           </p>
         )}
         <button
           type="submit"
           disabled={submitting}
-          className="aks-btn-primary w-full !py-3 text-base"
+          className="aks-btn-primary w-full"
         >
           {submitting ? t.submitting : mode === "login" ? t.login : t.register}
         </button>
       </form>
         )}
-      <p className="mt-6 text-center text-sm font-semibold text-ink/65 dark:text-white/65">
+      <p className="aks-meta mt-6 border-t border-ink/10 pt-5 text-center dark:border-white/10">
         {mode === "login" ? (
           <>
             {`${t.noAccount} `}
             <Link
               href={next !== "/" ? `/register?next=${encodeURIComponent(next)}` : "/register"}
-              className="font-extrabold text-ice-deep dark:text-ice-bright hover:underline"
+              className="aks-link"
             >
               {t.register}
             </Link>
@@ -425,7 +421,7 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
             {`${t.haveAccount} `}
             <Link
               href={next !== "/" ? `/login?next=${encodeURIComponent(next)}` : "/login"}
-              className="font-extrabold text-ice-deep dark:text-ice-bright hover:underline"
+              className="aks-link"
             >
               {t.login}
             </Link>

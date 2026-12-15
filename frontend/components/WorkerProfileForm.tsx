@@ -79,18 +79,18 @@ export function WorkerProfileForm({
   );
 
   return (
-    <section className="aks-card p-6 sm:p-7">
-      <h2 className="font-display text-[22px] font-bold tracking-tight text-navy dark:text-white">
+    <section className="aks-card aks-card-pad">
+      <h2 className="aks-h2">
         {L("Profil Publik", "Public Profile")}
       </h2>
-      <p className="mt-1 text-sm text-ink/60 dark:text-white/60">
+      <p className="aks-meta mt-1">
         {L(
           "Tampil di profil publikmu dan membantu penulis memilihmu.",
           "Shown on your public profile to help writers choose you.",
         )}
       </p>
       {loadError && (
-        <p role="alert" className="mt-3 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800 dark:border-red-500/40 dark:bg-red-500/10 dark:text-red-200">
+        <p role="alert" className="mt-3 rounded-lg border border-danger/30 bg-danger-soft px-4 py-3 text-sm font-semibold text-danger dark:border-danger-bright/30 dark:bg-danger-soft0/10 dark:text-danger-bright">
           {t.hubProfileLoadError}
         </p>
       )}
@@ -123,14 +123,14 @@ export function WorkerProfileForm({
             className={inputClass}
           />
         </div>
-        <label className="flex min-h-[48px] items-center gap-3 font-semibold text-ink/80 dark:text-white/80">
+        <label className="flex min-h-[40px] items-center gap-3 font-semibold text-ink/80 dark:text-white/80">
           <input
             type="checkbox"
             checked={form.acceptingJobs}
             onChange={(e) =>
               setForm({ ...form, acceptingJobs: e.target.checked })
             }
-            className="h-5 w-5 accent-[#0284c7]"
+            className="h-5 w-5 accent-[#0369a1]"
           />
           {L("Sedang menerima pekerjaan", "Accepting jobs")}
         </label>
@@ -186,12 +186,12 @@ export function WorkerProfileForm({
           {busy ? t.submitting : t.studioSaveChanges}
         </button>
         {saved && (
-          <p className="text-sm font-bold text-ice-deep dark:text-ice-bright" role="status">
+          <p className="text-sm font-semibold text-ice-deep dark:text-ice-bright" role="status">
             {t.studioSaved}
           </p>
         )}
         {saveError && (
-          <p className="text-sm font-bold text-red-700 dark:text-red-300" role="alert">
+          <p className="text-sm font-semibold text-danger dark:text-danger-bright" role="alert">
             {t.hubProfileSaveError}
           </p>
         )}

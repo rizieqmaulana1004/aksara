@@ -12,7 +12,7 @@ import type { ReactNode } from "react";
 import { ApiError, isAdminRole, type Role } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useI18n, type Dict, type UiLanguage } from "@/lib/i18n";
-import { ErrorBox, StatusBadge, errorCode, primaryButtonClass, secondaryButtonClass } from "@/components/MarketplaceUi";
+import { ErrorBox, errorCode, primaryButtonClass, secondaryButtonClass } from "@/components/MarketplaceUi";
 
 export function roleLabel(t: Dict, role: Role): string {
   switch (role) {
@@ -27,11 +27,37 @@ export function roleLabel(t: Dict, role: Role): string {
   }
 }
 
+export type AdminBadgeTone = "green" | "navy" | "ice" | "red" | "muted";
+
+const ADMIN_BADGE_TONES: Record<AdminBadgeTone, string> = {
+  green:
+    "bg-emerald-50 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-200",
+  navy: "bg-ice-soft text-navy dark:bg-white/10 dark:text-white",
+  ice: "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright",
+  red: "bg-danger-soft text-danger dark:bg-danger/15 dark:text-danger-bright",
+  muted: "bg-ink/[0.06] text-ink/60 dark:bg-white/[0.08] dark:text-white/60",
+};
+
+/** Compact console badge (.aks-badge): small, flat, no ring box. */
+export function AdminBadge({
+  label,
+  tone,
+}: {
+  label: string;
+  tone: AdminBadgeTone;
+}) {
+  return (
+    <span className={`aks-badge shrink-0 whitespace-nowrap ${ADMIN_BADGE_TONES[tone]}`}>
+      {label}
+    </span>
+  );
+}
+
 export function RoleBadge({ role }: { role: Role }) {
   const { t } = useI18n();
-  const tone =
+  const tone: AdminBadgeTone =
     role === "super_admin" ? "ice" : role === "admin" ? "navy" : role === "author" ? "green" : "muted";
-  return <StatusBadge label={roleLabel(t, role)} tone={tone} />;
+  return <AdminBadge label={roleLabel(t, role)} tone={tone} />;
 }
 
 /** Human-readable, localized message for an admin API failure. */
@@ -96,7 +122,7 @@ export function AdminSectionError({
     return (
       <p
         role="alert"
-        className="mt-6 rounded-lg border border-coin/40 bg-coin-soft px-4 py-3 font-semibold text-ink dark:border-coin-bright/40 dark:bg-coin/10 dark:text-coin-bright"
+        className="mt-6 border-l-2 border-coin bg-coin-soft/60 px-3.5 py-2.5 text-sm font-semibold leading-6 text-ink dark:border-coin-bright dark:bg-coin/10 dark:text-coin-bright"
       >
         {t["admx.forbiddenSection"]}
       </p>
@@ -106,7 +132,7 @@ export function AdminSectionError({
     return (
       <p
         role="alert"
-        className="mt-6 rounded-lg border border-coin/40 bg-coin-soft px-4 py-3 font-semibold text-ink dark:border-coin-bright/40 dark:bg-coin/10 dark:text-coin-bright"
+        className="mt-6 border-l-2 border-coin bg-coin-soft/60 px-3.5 py-2.5 text-sm font-semibold leading-6 text-ink dark:border-coin-bright dark:bg-coin/10 dark:text-coin-bright"
       >
         {t["admx.apiUnavailable"].replace("{code}", `404 ${error.code}`)}
       </p>
@@ -122,17 +148,25 @@ export function AdminSectionError({
 
 export function AdminEmptyNote({ text }: { text: string }) {
   return (
-    <p className="border-t border-ice-deep/15 py-5 font-reader text-[17px] italic text-ink/60 dark:border-white/10 dark:text-white/60">
-      {text}
-    </p>
+    <div className="aks-empty mt-4">
+      <p className="aks-empty-title">{text}</p>
+    </div>
   );
 }
 
 export function AdminLoadingRows() {
   return (
-    <div aria-busy="true" className="mt-5 grid gap-3">
-      <div className="aks-skeleton h-16" />
-      <div className="aks-skeleton h-16" />
+    <div
+      aria-busy="true"
+      className="mt-4 divide-y divide-ink/[0.07] border-y border-ink/10 dark:divide-white/[0.07] dark:border-white/10"
+    >
+      {[0, 1, 2].map((row) => (
+        <div key={row} className="flex items-center gap-4 py-3.5">
+          <div className="aks-skeleton h-4 w-40 max-w-[40%]" />
+          <div className="aks-skeleton h-4 w-24 max-w-[25%]" />
+          <div className="aks-skeleton ml-auto h-4 w-16" />
+        </div>
+      ))}
     </div>
   );
 }
@@ -143,7 +177,7 @@ export function SuperOnlyNote() {
   return (
     <p
       role="note"
-      className="mt-2 rounded-lg border border-coin/40 bg-coin-soft px-4 py-3 font-semibold text-ink dark:border-coin-bright/40 dark:bg-coin/10 dark:text-coin-bright"
+      className="mt-2 border-l-2 border-coin bg-coin-soft/60 px-3.5 py-2.5 text-sm font-semibold leading-6 text-ink dark:border-coin-bright dark:bg-coin/10 dark:text-coin-bright"
     >
       {t["admx.superOnlyNote"]}
     </p>
@@ -155,11 +189,8 @@ function AdminLoading() {
   return (
     <div className="py-10" aria-busy="true">
       <p className="aks-kicker">{t.navAdmin}</p>
-      <p className="mt-2 font-semibold text-ink/65 dark:text-white/65">{t.adminLoading}</p>
-      <div className="mt-6 grid gap-4 sm:grid-cols-2">
-        <div className="aks-skeleton h-36" />
-        <div className="aks-skeleton h-36" />
-      </div>
+      <p className="aks-meta mt-2 font-semibold">{t.adminLoading}</p>
+      <AdminLoadingRows />
     </div>
   );
 }
@@ -175,15 +206,27 @@ function AdminForbidden({
   const { t } = useI18n();
   const pathname = usePathname();
   return (
-    <div className="aks-card mx-auto my-14 max-w-md px-6 py-14 text-center">
-      <p aria-hidden="true" className="font-display text-5xl text-ice-deep dark:text-ice-bright">
-        ⚿
-      </p>
-      <p className="aks-section-title mt-4">{t.adminForbiddenTitle}</p>
-      <p className="mt-2 text-sm leading-relaxed text-ink/70 dark:text-white/70">
+    <div className="aks-empty mx-auto my-14 max-w-md">
+      <svg
+        aria-hidden="true"
+        width="18"
+        height="18"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="text-ice-deep dark:text-ice-bright"
+      >
+        <rect x="4" y="11" width="16" height="10" rx="2" />
+        <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+      </svg>
+      <p className="aks-empty-title mt-3">{t.adminForbiddenTitle}</p>
+      <p className="aks-empty-sub">
         {ownerOnly ? t.admOwnerOnlyNote : t.adminForbiddenBody}
       </p>
-      <div className="mt-6 flex flex-wrap justify-center gap-3">
+      <div className="mt-5 flex flex-wrap gap-2">
         {!loggedIn && (
           <Link
             href={`/login?next=${encodeURIComponent(pathname)}`}
@@ -199,7 +242,7 @@ function AdminForbidden({
         )}
         <Link
           href="/"
-          className={`${secondaryButtonClass} min-h-[44px]`}
+          className={secondaryButtonClass}
         >
           {t.backHome}
         </Link>
@@ -431,27 +474,31 @@ export function AdminShell({
   const { t } = useI18n();
   const { user } = useAuth();
   return (
-    <div className="pb-6">
-      <div className="mt-10">
+    <div className="pb-10">
+      <div className="mt-8 border-b border-ink/10 pb-5 dark:border-white/10">
         <p className="aks-kicker">{t.navAdmin}</p>
-        <h1 className="mt-1 font-display text-3xl font-extrabold tracking-tight text-navy dark:text-white sm:text-4xl">
-          {title}
-        </h1>
-        <p className="mt-2 max-w-2xl text-ink/75 dark:text-white/75">{subtitle}</p>
+        <h1 className="aks-page-title mt-1.5">{title}</h1>
+        <p className="aks-page-sub">{subtitle}</p>
         {user && (
-          <p className="mt-4 flex flex-wrap items-center gap-2.5 text-sm font-semibold text-ink/75 dark:text-white/75">
-            <span>
-              {user.displayName} · {user.email}
+          <p className="aks-meta mt-3.5 flex flex-wrap items-center gap-x-2 gap-y-1.5">
+            <span className="font-semibold text-ink/75 dark:text-white/75">
+              {user.displayName}
             </span>
-            <span aria-hidden="true" className="text-ink/35 dark:text-white/35">
-              |
+            <span aria-hidden="true" className="text-ink/30 dark:text-white/30">
+              ·
+            </span>
+            <span className="max-w-[16rem] truncate" title={user.email}>
+              {user.email}
+            </span>
+            <span aria-hidden="true" className="text-ink/30 dark:text-white/30">
+              ·
             </span>
             <span>{t.adminYourRole}:</span>
             <RoleBadge role={user.role} />
           </p>
         )}
       </div>
-      <div className="mt-8 min-w-0">{children}</div>
+      <div className="mt-6 min-w-0">{children}</div>
     </div>
   );
 }

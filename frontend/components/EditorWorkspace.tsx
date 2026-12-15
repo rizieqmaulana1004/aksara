@@ -196,7 +196,7 @@ export function EditorWorkspace({
       <div className="flex flex-wrap items-center gap-3">
         <p className="min-w-0 flex-1 text-sm font-medium text-ink/70 dark:text-white/70">
           {t["estudio.wsHint"]}{" "}
-          <strong className="text-navy dark:text-white">
+          <strong className="text-ink dark:text-white">
             {formatCount(countWords(body), lang)} →{" "}
             {formatCount(countWords(working), lang)} {t["estudio.words"]}
           </strong>
@@ -206,12 +206,12 @@ export function EditorWorkspace({
         </button>
       </div>
       {notice && (
-        <p role="status" className="rounded-xl bg-ice-soft px-4 py-3 text-sm font-bold text-ice-deep dark:bg-ice/10 dark:text-ice-bright">
+        <p role="status" className="border-l-[3px] border-ice-calm bg-ice-soft/60 px-4 py-3 text-sm font-semibold text-ice-deep dark:border-ice dark:bg-ice/10 dark:text-ice-bright">
           {notice}
         </p>
       )}
       {error && (
-        <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-bold text-red-700 dark:bg-red-500/10 dark:text-red-300">
+        <p role="alert" className="border-l-[3px] border-danger bg-danger-soft px-4 py-3 text-sm font-semibold text-danger dark:border-danger-bright dark:bg-danger/10 dark:text-danger-bright">
           {error}
         </p>
       )}
@@ -226,7 +226,7 @@ export function EditorWorkspace({
           value={working}
           onChange={(e) => setWorking(e.target.value)}
           rows={16}
-          className={`${inputClass} font-serif leading-relaxed`}
+          className={`${inputClass} font-reader leading-relaxed`}
         />
         <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
           <div>
@@ -243,7 +243,7 @@ export function EditorWorkspace({
           </div>
           <button
             type="button"
-            className={`${secondaryButtonClass} min-h-[44px]`}
+            className={secondaryButtonClass}
             disabled={!find || replacePreview.count === 0}
             onClick={() => setWorking(replacePreview.result)}
           >
@@ -255,7 +255,7 @@ export function EditorWorkspace({
             type="checkbox"
             checked={wholeWord}
             onChange={(e) => setWholeWord(e.target.checked)}
-            className="h-5 w-5 accent-[#0284c7]"
+            className="h-5 w-5 accent-[#0369a1]"
           />
           {t["estudio.wsWholeWord"]}
         </label>
@@ -267,7 +267,7 @@ export function EditorWorkspace({
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <button
             type="button"
-            className={`${primaryButtonClass} min-h-[44px]`}
+            className={primaryButtonClass}
             disabled={busy !== null || !diff.aligned || diff.changed.length === 0}
             onClick={() => void submitMilestone()}
           >
@@ -288,21 +288,21 @@ export function EditorWorkspace({
 
       {/* Termbase consistency on the working copy */}
       <div>
-        <h3 className="font-display text-base font-extrabold text-navy dark:text-white">
+        <h3 className="aks-h3">
           {t["estudio.wsTermConsistency"]} ({termIssues.length})
         </h3>
         {terms.length === 0 ? (
-          <p className="mt-1 text-sm text-ink/65 dark:text-white/65">{t["estudio.wsTermEmpty"]}</p>
+          <p className="aks-meta mt-1">{t["estudio.wsTermEmpty"]}</p>
         ) : termIssues.length === 0 ? (
-          <p className="mt-1 text-sm font-semibold text-ink/65 dark:text-white/65">{t["estudio.wsTermClean"]}</p>
+          <p className="aks-meta mt-1 font-semibold">{t["estudio.wsTermClean"]}</p>
         ) : (
-          <ul className="mt-2 space-y-1.5 text-sm">
+          <ul className="mt-2 divide-y divide-ink/10 border-y aks-divider text-sm dark:divide-white/10">
             {termIssues.map((issue) => (
-              <li key={`${issue.found}-${issue.preferred}`} className="rounded-xl bg-ice-soft/60 px-3 py-2 font-medium text-ink/85 dark:bg-white/5 dark:text-white/85">
+              <li key={`${issue.found}-${issue.preferred}`} className="px-1 py-2.5 font-medium text-ink/85 dark:text-white/85">
                 “{issue.found}” → <strong>{issue.preferred}</strong> · {issue.count}×
                 <button
                   type="button"
-                  className="ml-2 min-h-[44px] font-bold text-ice-deep underline-offset-4 hover:underline dark:text-ice-bright"
+                  className="aks-link ml-2 inline-flex min-h-[38px] items-center"
                   onClick={() =>
                     setWorking(
                       findReplaceLiteral(working, issue.found, issue.preferred, {
@@ -322,22 +322,22 @@ export function EditorWorkspace({
 
       {/* Paragraph comments (party-only) */}
       <div>
-        <h3 className="font-display text-base font-extrabold text-navy dark:text-white">
+        <h3 className="aks-h3">
           {t["estudio.wsParagraphComments"]}
         </h3>
-        <p className="mt-1 text-sm text-ink/65 dark:text-white/65">{t["estudio.wsParagraphHint"]}</p>
-        <ol className="mt-3 space-y-3">
+        <p className="aks-meta mt-1">{t["estudio.wsParagraphHint"]}</p>
+        <ol className="mt-3 divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
           {paragraphs.map((paragraph, index) => {
             const rows = commentsByParagraph.get(index) ?? [];
             return (
-              <li key={index} className="rounded-2xl border border-ice-deep/12 p-3 dark:border-white/10">
-                <p className="font-serif text-[15px] leading-relaxed text-ink/90 dark:text-white/90">
-                  <span className="mr-2 text-xs font-extrabold text-ice-deep dark:text-ice-bright">¶{index + 1}</span>
+              <li key={index} className="px-1 py-4">
+                <p className="font-reader text-[16px] leading-relaxed text-ink/90 dark:text-white/90">
+                  <span className="aks-meta mr-2 font-semibold text-ice-deep dark:text-ice-bright">¶{index + 1}</span>
                   {paragraph}
                 </p>
                 {rows.map((comment) => (
-                  <div key={comment.id} className="mt-2 rounded-xl bg-ice-soft/60 px-3 py-2 text-sm dark:bg-white/5">
-                    <p className="font-bold text-navy dark:text-white">
+                  <div key={comment.id} className="mt-2 border-l-2 border-ice-calm py-1 pl-3 text-sm dark:border-ice">
+                    <p className="font-semibold text-ink dark:text-white">
                       {comment.authorName}{" "}
                       <span className="font-semibold text-ink/55 dark:text-white/55">
                         · {comment.status} · {formatDate(comment.createdAt, lang)}
@@ -345,7 +345,7 @@ export function EditorWorkspace({
                     </p>
                     <p className="mt-0.5 whitespace-pre-wrap text-ink/85 dark:text-white/85">{comment.comment}</p>
                     {comment.replies.map((reply) => (
-                      <p key={reply.id} className="mt-1.5 border-l-2 border-ice pl-2 text-ink/80 dark:text-white/80">
+                      <p key={reply.id} className="mt-1.5 border-l-2 border-ink/20 pl-2 text-ink/80 dark:border-white/20 dark:text-white/80">
                         <strong>{reply.authorName}:</strong> {reply.body}
                       </p>
                     ))}
@@ -359,7 +359,7 @@ export function EditorWorkspace({
                       />
                       <button
                         type="button"
-                        className={`${secondaryButtonClass} min-h-[44px] shrink-0`}
+                        className={`${secondaryButtonClass} shrink-0`}
                         disabled={!(replyDraft[comment.id] ?? "").trim() || busy !== null}
                         onClick={async () => {
                           setBusy(`reply-${comment.id}`);
@@ -389,7 +389,7 @@ export function EditorWorkspace({
                   />
                   <button
                     type="button"
-                    className={`${secondaryButtonClass} min-h-[44px] shrink-0`}
+                    className={`${secondaryButtonClass} shrink-0`}
                     disabled={!(commentDraft[index] ?? "").trim() || busy !== null}
                     onClick={() => void postParagraphComment(index)}
                   >
@@ -404,15 +404,15 @@ export function EditorWorkspace({
 
       {/* Version history (read-only for the contracted editor) */}
       <div>
-        <h3 className="font-display text-base font-extrabold text-navy dark:text-white">
+        <h3 className="aks-h3">
           {t["estudio.wsVersions"]}
         </h3>
         {versions === null ? (
-          <p className="mt-1 text-sm text-ink/65 dark:text-white/65">{t["estudio.loading"]}</p>
+          <p className="aks-meta mt-1">{t["estudio.loading"]}</p>
         ) : versions.length === 0 ? (
-          <p className="mt-1 text-sm text-ink/65 dark:text-white/65">{t["estudio.wsVersionsEmpty"]}</p>
+          <p className="aks-meta mt-1">{t["estudio.wsVersionsEmpty"]}</p>
         ) : (
-          <ul className="mt-2 divide-y divide-ice-deep/10 dark:divide-white/10">
+          <ul className="mt-2 divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
             {versions.map((version) => (
               <li key={version.id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
                 <span className="min-w-0 flex-1 font-medium text-ink/80 dark:text-white/80">
@@ -420,7 +420,7 @@ export function EditorWorkspace({
                 </span>
                 <button
                   type="button"
-                  className={`${secondaryButtonClass} min-h-[44px]`}
+                  className={secondaryButtonClass}
                   onClick={async () => {
                     try {
                       const full = await fetchChapterVersionBody(slug, chapter.id, version.id);
@@ -438,11 +438,11 @@ export function EditorWorkspace({
         )}
         {versionBody !== null && (
           <div className="mt-3">
-            <p className="text-sm font-bold text-navy dark:text-white">
+            <p className="aks-h3">
               {t["estudio.wsVersionReadOnly"]} · {formatCount(countWords(versionBody), lang)}{" "}
               {t["estudio.words"]}
             </p>
-            <pre className="mt-2 max-h-96 overflow-y-auto whitespace-pre-wrap rounded-2xl bg-ice-soft/60 p-4 font-serif text-[15px] leading-relaxed text-ink/85 dark:bg-white/5 dark:text-white/85">
+            <pre className="mt-2 max-h-96 overflow-y-auto whitespace-pre-wrap border-l-[3px] border-ink/15 bg-ink/[0.02] px-4 py-3 font-reader text-[16px] leading-relaxed text-ink/85 dark:border-white/15 dark:bg-white/[0.03] dark:text-white/85">
               {versionBody}
             </pre>
           </div>

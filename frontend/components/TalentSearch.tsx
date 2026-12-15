@@ -16,7 +16,7 @@ import { ErrorBox, languageName } from "./MarketplaceUi";
 const ROLES = ["editor", "translator", "voice_over", "illustrator"] as const;
 
 const selectClass =
-  "min-h-[48px] rounded-lg border border-ice-deep/25 bg-white px-3 font-bold text-ink dark:border-white/20 dark:bg-graphite dark:text-white";
+  "min-h-[40px] rounded-lg border border-ink/15 bg-white px-3 text-[15px] font-semibold text-ink transition hover:border-ink/30 focus:border-ice-deep focus:outline-none focus:ring-2 focus:ring-ice/25 dark:border-white/15 dark:bg-graphite dark:text-white dark:hover:border-white/30";
 
 export function TalentSearch() {
   const { t, lang } = useI18n();
@@ -70,8 +70,8 @@ export function TalentSearch() {
   };
 
   return (
-    <section aria-label={t.talentTitle} className="border-t-2 border-ice-deep/60 pt-5 dark:border-ice-bright/50">
-      <h2 className="font-reader text-[25px] font-semibold leading-tight text-ink dark:text-white">
+    <section aria-label={t.talentTitle} className="border-t border-ink/10 pt-5 dark:border-white/10">
+      <h2 className="aks-section-title">
         {t.talentTitle}
       </h2>
       <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -101,7 +101,7 @@ export function TalentSearch() {
             </option>
           ))}
         </select>
-        <label className="flex min-h-[48px] items-center gap-2 font-semibold text-ink/80 dark:text-white/80">
+        <label className="flex min-h-[40px] items-center gap-2 font-semibold text-ink/80 dark:text-white/80">
           <input
             type="checkbox"
             checked={accepting}
@@ -116,10 +116,10 @@ export function TalentSearch() {
         <ErrorBox message={t.mpLoadError} onRetry={() => void load()} />
       ) : cards === null ? (
         <div role="status" aria-label={t.mpLoading} className="mt-5">
-          <p className="text-sm font-bold text-ink/60 dark:text-white/60">{t.mpLoading}</p>
+          <p className="aks-meta font-semibold">{t.mpLoading}</p>
           <div aria-hidden="true" className="mt-3 grid gap-x-10 sm:grid-cols-2">
             {[0, 1, 2, 3].map((i) => (
-              <div key={i} className="border-t border-ice-deep/10 py-4 dark:border-white/[0.07]">
+              <div key={i} className="border-t border-ink/10 py-4 dark:border-white/[0.07]">
                 <div className="aks-skeleton h-5 w-2/5" />
                 <div className="aks-skeleton mt-2 h-3.5 w-3/5" />
               </div>
@@ -127,11 +127,11 @@ export function TalentSearch() {
           </div>
         </div>
       ) : cards.length === 0 ? (
-        <div className="mt-5 border-y border-ice-deep/10 px-1 py-6 dark:border-white/10">
-          <p className="font-display text-lg font-bold text-navy dark:text-white">
+        <div className="aks-empty mt-5">
+          <p className="aks-h3">
             {L("Belum ada talenta yang cocok", "No matching talent yet")}
           </p>
-          <p className="mt-1 max-w-md text-sm leading-relaxed text-ink/65 dark:text-white/65">
+          <p className="aks-empty-sub">
             {L(
               "Coba longgarkan filter peran atau bahasa, atau tampilkan juga yang sedang tidak menerima pekerjaan.",
               "Try loosening the role or language filter, or include people who are not currently accepting work.",
@@ -146,12 +146,12 @@ export function TalentSearch() {
       ) : (
         <>
           {error && (
-            <p role="alert" className="mt-4 text-sm font-bold text-danger dark:text-danger-bright">
+            <p role="alert" className="mt-4 text-sm font-semibold text-danger dark:text-danger-bright">
               {t.mpLoadError}{" "}
               <button
                 type="button"
                 onClick={() => void load()}
-                className="underline underline-offset-4"
+                className="aks-link"
               >
                 {t.retry}
               </button>
@@ -164,9 +164,9 @@ export function TalentSearch() {
             {cards.map((card) => (
               <li
                 key={`${card.capability}-${card.userId}`}
-                className="relative border-b border-ice-deep/10 py-4 dark:border-white/[0.07]"
+                className="relative border-b border-ink/10 py-4 dark:border-white/[0.07]"
               >
-                <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-ice-deep dark:text-ice-bright">
+                <p className="aks-kicker text-ice-deep dark:text-ice-bright">
                   {roleLabel(card.capability)}
                   {card.ratingCount > 0
                     ? ` · ★ ${formatDecimal(card.ratingAverage, lang)} (${formatCount(card.ratingCount, lang)})`
@@ -188,7 +188,7 @@ export function TalentSearch() {
                     {card.headline}
                   </p>
                 )}
-                <p className="mt-1 text-sm font-semibold text-ink/60 dark:text-white/60">
+                <p className="aks-meta mt-1 font-semibold">
                   {[
                     card.languages
                       .map((code) => languageName(code.trim(), lang))

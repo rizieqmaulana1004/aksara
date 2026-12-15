@@ -12,7 +12,7 @@ export function AdultBadge({ className = "" }: { className?: string }) {
     <span
       role="img"
       aria-label={lang === "id" ? "Cerita dewasa 18+" : "Adult story 18+"}
-      className={`rounded bg-navy-deeper/85 px-2 py-0.5 text-xs font-extrabold text-white ${className}`}
+      className={`rounded bg-navy-deeper/85 px-2 py-0.5 text-xs font-semibold text-white ${className}`}
     >
       18+
     </span>

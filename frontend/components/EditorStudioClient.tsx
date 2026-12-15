@@ -785,7 +785,7 @@ export function EditorStudioClient({
         </>
       )}
       {notice && (
-        <p role="status" className="mt-6 rounded-3xl border border-ice/40 bg-ice-soft px-5 py-4 font-semibold text-ice-deep dark:bg-ice/10 dark:text-ice-bright">
+        <p role="status" className="mt-6 border-l-[3px] border-ice-calm bg-ice-soft/60 px-4 py-3 font-semibold text-ice-deep dark:border-ice dark:bg-ice/10 dark:text-ice-bright">
           {notice}
         </p>
       )}
@@ -811,31 +811,31 @@ export function EditorStudioClient({
                   type="button"
                   aria-pressed={section === key}
                   onClick={() => setSection(key)}
-                  className={`min-h-[44px] shrink-0 rounded-xl px-4 text-left text-sm font-bold transition lg:w-full ${
+                  className={`min-h-[44px] shrink-0 rounded-lg px-4 text-left text-sm font-semibold transition lg:w-full ${
                     section === key
-                      ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
-                      : "text-ink/70 hover:bg-ice-soft/60 dark:text-white/70 dark:hover:bg-white/5"
+                      ? "bg-ice-soft/70 text-ice-deep dark:bg-ice/10 dark:text-ice-bright"
+                      : "text-ink/70 hover:bg-ink/[0.03] hover:text-ink dark:text-white/70 dark:hover:bg-white/[0.05] dark:hover:text-white"
                   }`}
                 >
                   {label}
                 </button>
               ))}
             </nav>
-            <dl className="mt-4 hidden space-y-2 border-t border-ice-deep/10 pt-4 text-sm dark:border-white/10 lg:block">
+            <dl className="mt-4 hidden space-y-4 border-t aks-divider pt-4 lg:block">
               <div>
-                <dt className="font-semibold text-ink/55 dark:text-white/55">
+                <dt className="aks-stat-label">
                   {t["estudio.navEarnings"]}
                 </dt>
-                <dd className="font-display text-xl font-extrabold text-navy dark:text-white">
+                <dd className="aks-stat-num mt-1">
                   {formatCount(roleEarnings ?? dashboard.earnings.totalEarned, lang)}{" "}
                   {t.coins}
                 </dd>
               </div>
               <div>
-                <dt className="font-semibold text-ink/55 dark:text-white/55">
+                <dt className="aks-stat-label">
                   {t["estudio.pendingSuggestions"]}
                 </dt>
-                <dd className="font-display text-xl font-extrabold text-navy dark:text-white">
+                <dd className="aks-stat-num mt-1">
                   {formatCount(stats.pending, lang)}
                 </dd>
               </div>
@@ -844,31 +844,31 @@ export function EditorStudioClient({
           <div className="min-w-0">
           {/* Stats + earnings */}
           <div className={section === "earnings" ? "" : "hidden"}>
-          <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-6 flex flex-wrap gap-x-10 gap-y-4 border-y aks-divider py-4">
             {[
               [L("Saran pending", "Pending suggestions"), formatCount(stats.pending, lang)],
               [L("Diterima / ditolak", "Accepted / rejected"), `${stats.accepted} / ${stats.rejected}`],
               [L("Progress review", "Review progress"), `${overallProgress?.percent ?? 0}%`],
               [roleFilter === "translator" ? L("Penghasilan translator", "Translator earnings") : L("Penghasilan editor + translator", "Editor + translator earnings"), `${formatCount(roleEarnings ?? dashboard.earnings.totalEarned, lang)} ${t.coins}`],
             ].map(([label, value]) => (
-              <div key={label} className="aks-card min-w-0 p-4">
-                <p className="text-xs font-extrabold uppercase tracking-wide text-ink/55 dark:text-white/55">{label}</p>
-                <p className="mt-1 break-words font-display text-2xl font-extrabold leading-tight text-navy dark:text-white">{value}</p>
+              <div key={label} className="min-w-0">
+                <p className="aks-stat-label">{label}</p>
+                <p className="aks-stat-num mt-1 break-words">{value}</p>
               </div>
             ))}
           </div>
-          <p className="mt-3 text-sm font-semibold text-ink/65 dark:text-white/65">
+          <p className="aks-meta mt-3 font-semibold tabular-nums">
             {`${L("Rincian penghasilan", "Earnings breakdown")}: ${L("escrow cair", "escrow released")} ${formatCount(dashboard.earnings.byKind.escrowRelease, lang)} · ${L("bagi hasil", "revenue share")} ${formatCount(dashboard.earnings.byKind.revenueShare, lang)} · retainer ${formatCount(dashboard.earnings.byKind.retainer, lang)} ${t.coins}${stats.orphaned > 0 ? ` · ${stats.orphaned} orphaned` : ""} · `}
             <PendingLink
               href="/studio?section=earnings"
-              className="font-bold text-ice-deep underline-offset-4 hover:underline dark:text-ice-bright"
+              className="aks-link"
             >
               {t.hubEarningsLink}
             </PendingLink>
           </p>
           {overallProgress && (
-            <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-ice-soft dark:bg-white/10" role="progressbar" aria-valuenow={Math.round(overallProgress.percent)} aria-valuemin={0} aria-valuemax={100} aria-label={L("Progress review", "Review progress")}>
-              <div className="h-full rounded-full bg-ice transition-all" style={{ width: `${overallProgress.percent}%` }} />
+            <div className="mt-3 h-1 overflow-hidden rounded-full bg-ink/10 dark:bg-white/10" role="progressbar" aria-valuenow={Math.round(overallProgress.percent)} aria-valuemin={0} aria-valuemax={100} aria-label={L("Progress review", "Review progress")}>
+              <div className="h-full rounded-full bg-ice-calm transition-all dark:bg-ice" style={{ width: `${overallProgress.percent}%` }} />
             </div>
           )}
 
@@ -876,7 +876,7 @@ export function EditorStudioClient({
           <div className={section === "queue" ? "" : "hidden"}>
             {studioNotifications.length > 0 && (
               <StudioSection title={t["estudio.notificationsTitle"]}>
-                <ul className="divide-y divide-ice-deep/10 dark:divide-white/10">
+                <ul className="divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
                   {studioNotifications.map((n) => (
                     <li key={n.id} className="py-2 text-sm">
                       <PendingLink
@@ -949,7 +949,7 @@ export function EditorStudioClient({
                 }
               />
             ) : (
-              <div className="grid gap-3 lg:grid-cols-2">
+              <div className="divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
                 {books.map((b) => {
                   const progress = reviewProgress({
                     total: b.stats.proposed,
@@ -961,34 +961,34 @@ export function EditorStudioClient({
                       type="button"
                       onClick={() => setSelectedContract(b.contractId)}
                       aria-pressed={book?.contractId === b.contractId}
-                      className={`rounded-3xl border p-4 text-left transition ${
+                      className={`w-full border-l-[3px] py-4 pl-3 pr-1 text-left transition ${
                         book?.contractId === b.contractId
-                          ? "border-ice bg-ice-soft/60 ring-1 ring-ice dark:bg-ice/10"
-                          : "border-ice-deep/15 hover:border-ice/60 dark:border-white/10"
+                          ? "border-ice-calm bg-ice-soft/50 dark:border-ice dark:bg-ice/10"
+                          : "border-transparent hover:bg-ink/[0.03] dark:hover:bg-white/[0.04]"
                       }`}
                     >
                       <span className="flex flex-wrap items-center gap-1.5">
                         <StatusBadge label={b.role === "translator" ? "Translator" : "Editor"} tone="ice" />
                         <StatusBadge label={contractStatusLabel(t, b.status as ContractStatus)} tone={contractStatusTone(b.status as ContractStatus)} />
                         {b.pendingSuggestions > 0 && (
-                          <span className="rounded-full bg-[#fde047] px-2 py-0.5 text-xs font-extrabold text-navy-deeper">
+                          <span className="aks-badge bg-[#fde047] text-navy-deeper">
                             {`${b.pendingSuggestions} ${t.editorPendingLabel}`}
                           </span>
                         )}
                       </span>
-                      <span className="mt-2 block font-display text-lg font-extrabold leading-snug text-navy dark:text-white">
+                      <span className="mt-2 block font-reader text-[20px] font-semibold leading-snug text-ink dark:text-white">
                         {b.novel.title}
                       </span>
                       {b.sourceNovel && (
-                        <span className="block text-sm font-semibold text-ink/60 dark:text-white/60">
+                        <span className="aks-meta block font-semibold">
                           ← {b.sourceNovel.title} ({languageName(b.sourceNovel.language, lang)})
                         </span>
                       )}
-                      <span className="mt-1 block text-sm font-medium text-ink/70 dark:text-white/70">
+                      <span className="aks-meta mt-1 block">
                         {`${t.mpWriter}: ${b.writer.displayName} · ${b.chapters.length} ${L("bab", "chapters")} · ${L("penghasilan", "earned")} ${formatCount(b.earningsCoins, lang)} ${t.coins}`}
                       </span>
-                      <span className="mt-1 block text-sm font-medium text-ink/70 dark:text-white/70">{termsLine(b)}</span>
-                      <span className="mt-1 block text-xs font-semibold text-ink/55 dark:text-white/55">
+                      <span className="aks-meta mt-1 block">{termsLine(b)}</span>
+                      <span className="aks-meta mt-1 block tabular-nums">
                         Escrow: {formatCount(b.terms.escrow.held, lang)} {L("ditahan", "held")} / {`${formatCount(b.terms.escrow.total, lang)} ${t.coins}`}
                         {" · "}{L("sejak", "since")} {formatDate(b.terms.startedAt, lang)}
                         {b.terms.endedAt ? ` – ${formatDate(b.terms.endedAt, lang)}` : ""}
@@ -1011,19 +1011,19 @@ export function EditorStudioClient({
               title={L("Bab Menunggu Review", "Chapters Awaiting Review")}
               subtitle={L("Bab dengan saran/komentar pending, terbanyak dulu.", "Chapters with pending suggestions/comments, most first.")}
             >
-              <ul className="divide-y divide-ice-deep/10 dark:divide-white/10">
+              <ul className="divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
                 {awaiting.slice(0, 20).map(({ book: b, chapter: c }) => (
                   <li key={`${b.contractId}-${c.id}`} className="flex flex-wrap items-center gap-2 py-2.5">
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-bold text-navy dark:text-white">
+                      <span className="block truncate font-reader text-[16px] font-semibold text-ink dark:text-white">
                         {b.novel.title} · {c.number}. {c.title}
                       </span>
-                      <span className="block text-xs font-semibold text-ink/55 dark:text-white/55">
+                      <span className="aks-meta block">
                         {`${c.pendingSuggestions} ${t.editorPendingLabel} (${c.myPendingSuggestions} ${L("dari kamu", "yours")}) · ${formatCount(c.wordCount, lang)} ${L("kata", "words")}`}
                       </span>
                     </span>
                     <button type="button" disabled={openingId === c.id} onClick={() => void openSuggestionMode(b, c)} className={primaryButtonClass}>
-                      <span aria-hidden="true" className="mr-1.5 rounded-[3px] bg-[#fde047]/90 px-1 text-xs font-extrabold text-navy-deeper">Aa</span>
+                      <span aria-hidden="true" className="mr-1.5 rounded-[3px] bg-[#fde047]/90 px-1 text-xs font-semibold text-navy-deeper">Aa</span>
                       {L("Mode Saran", "Suggestions")}
                     </button>
                   </li>
@@ -1056,14 +1056,14 @@ export function EditorStudioClient({
                 {book.chapters.length === 0 ? (
                   <EmptyState title={L("Belum ada bab", "No chapters yet")} />
                 ) : (
-                  <ul className="divide-y divide-ice-deep/10 dark:divide-white/10">
+                  <ul className="divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
                     {deadlineQueue.map(({ chapter: c, state, dueInDays }) => (
                       <li key={c.id} className="flex flex-wrap items-center gap-2 py-2.5">
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate font-bold text-navy dark:text-white">
+                          <span className="block truncate font-reader text-[16px] font-semibold text-ink dark:text-white">
                             {c.number}. {c.title}
                           </span>
-                          <span className="block text-xs font-semibold text-ink/55 dark:text-white/55">
+                          <span className="aks-meta block">
                             {c.isPublished ? L("Terbit", "Published") : L("Draf", "Draft")}
                             {c.isLocked ? ` · ${L("terkunci", "locked")}` : ""} · {formatCount(c.wordCount, lang)} {L("kata", "words")}
                             {c.pendingSuggestions > 0 ? ` · ${c.pendingSuggestions} ${t.editorPendingLabel}` : ""}
@@ -1074,7 +1074,7 @@ export function EditorStudioClient({
                                 : ""}
                           </span>
                         </span>
-                        <label className="flex items-center gap-1 text-xs font-bold text-ink/60 dark:text-white/60">
+                        <label className="aks-meta flex items-center gap-1 font-semibold">
                           {L("Deadline", "Deadline")}
                           <input
                             type="date"
@@ -1088,7 +1088,7 @@ export function EditorStudioClient({
                                 mirrorStudioTool("deadlines", next);
                               }
                             }}
-                            className="min-h-[44px] rounded-xl border border-ice-deep/25 bg-white px-2 text-sm font-semibold text-ink outline-none focus:border-ice dark:border-white/20 dark:bg-graphite dark:text-white"
+                            className="min-h-[40px] rounded-lg border border-ink/15 bg-white px-2 text-sm font-semibold text-ink outline-none focus:border-ice-deep dark:border-white/20 dark:bg-graphite dark:text-white"
                           />
                         </label>
                         <button type="button" onClick={() => openChecklist(c.id)} className={secondaryButtonClass}>
@@ -1103,10 +1103,10 @@ export function EditorStudioClient({
                           {t["estudio.wsTitle"]}
                         </button>
                         <button type="button" disabled={openingId === c.id} onClick={() => void openSuggestionMode(book, c)} className={primaryButtonClass}>
-                          <span aria-hidden="true" className="mr-1.5 rounded-[3px] bg-[#fde047]/90 px-1 text-xs font-extrabold text-navy-deeper">Aa</span>
+                          <span aria-hidden="true" className="mr-1.5 rounded-[3px] bg-[#fde047]/90 px-1 text-xs font-semibold text-navy-deeper">Aa</span>
                           {L("Mode Saran", "Suggestions")}
                           {c.pendingSuggestions > 0 && (
-                            <span className="ml-1.5 rounded-full bg-[#fde047] px-2 py-0.5 text-xs font-extrabold text-navy-deeper">{c.pendingSuggestions}</span>
+                            <span className="aks-badge ml-1.5 bg-[#fde047] text-navy-deeper">{c.pendingSuggestions}</span>
                           )}
                         </button>
                       </li>
@@ -1114,7 +1114,7 @@ export function EditorStudioClient({
                   </ul>
                 )}
                 {book.chapters.length > MAX_BODY_CHAPTERS && (
-                  <p className="mt-3 text-xs font-semibold text-ink/55 dark:text-white/55">
+                  <p className="aks-meta mt-3">
                     {L(
                       `Pemeriksa memuat maks ${MAX_BODY_CHAPTERS} bab pertama.`,
                       `Checkers load at most the first ${MAX_BODY_CHAPTERS} chapters.`,
@@ -1203,18 +1203,18 @@ export function EditorStudioClient({
                   ))}
                 </div>
                 {forecast && (
-                  <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                  <div className="mt-4 flex flex-wrap gap-x-10 gap-y-4 border-y aks-divider py-4">
                     {(["low", "base", "high"] as const).map((name) => {
                       const scenario = forecast.scenarios[name];
                       return (
-                        <div key={name} className="rounded-2xl border border-ice-deep/15 p-4 dark:border-white/10">
-                          <p className="text-xs font-extrabold uppercase tracking-wide text-ink/55 dark:text-white/55">
+                        <div key={name} className="min-w-0">
+                          <p className="aks-stat-label">
                             {name === "low" ? L("Rendah", "Low") : name === "base" ? L("Dasar", "Base") : L("Tinggi", "High")} · {formatCount(scenario.projectedUnlocks, lang)} unlock
                           </p>
-                          <p className="mt-1 font-display text-2xl font-extrabold text-navy dark:text-white">
+                          <p className="mt-1 aks-stat-num">
                             {`${formatCount(scenario.totalCoins, lang)} ${t.coins}`}
                           </p>
-                          <p className="mt-1 text-xs font-semibold leading-relaxed text-ink/60 dark:text-white/60">
+                          <p className="aks-meta mt-1 max-w-xs">
                             {L("bagi hasil", "share")} {formatCount(scenario.shareCoins, lang)} · retainer {formatCount(scenario.retainerCoins, lang)} · escrow {formatCount(scenario.fixedCoins, lang)}
                             {scenario.monthlyAverageCoins !== null &&
                               ` · ±${formatCount(Math.round(scenario.monthlyAverageCoins), lang)}/${L("bulan", "month")}`}
@@ -1237,7 +1237,7 @@ export function EditorStudioClient({
                     "Stored locally per chapter on this device.",
                   )}
                   actions={
-                    <span className="rounded-full bg-ice-soft px-3 py-1.5 text-sm font-extrabold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+                    <span className="aks-badge bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
                       {checklistProgress?.done}/{checklistProgress?.total} · {checklistProgress?.percent}%
                     </span>
                   }
@@ -1245,23 +1245,23 @@ export function EditorStudioClient({
                   <div className="grid gap-4 md:grid-cols-2">
                     {REVIEW_CATEGORIES.map((category) => (
                       <div key={category}>
-                        <h3 className="font-display text-base font-extrabold text-navy dark:text-white">
+                        <h3 className="aks-h3">
                           {`${REVIEW_CATEGORY_LABELS[category][lang]} `}
-                          <span className="text-sm text-ink/55 dark:text-white/55">
+                          <span className="aks-meta">
                             {checklistProgress?.byCategory[category].percent}%
                           </span>
                         </h3>
-                        <ul className="mt-2 space-y-2">
+                        <ul className="mt-2 divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
                           {checklist.items
                             .filter((item) => item.category === category)
                             .map((item) => (
-                              <li key={item.id} className="rounded-2xl border border-ice-deep/12 p-3 dark:border-white/10">
+                              <li key={item.id} className="px-1 py-3">
                                 <label className="flex cursor-pointer items-start gap-2.5">
                                   <input
                                     type="checkbox"
                                     checked={item.done}
                                     onChange={() => persistChecklist(toggleReviewItem(checklist, item.id))}
-                                    className="mt-1 h-5 w-5 shrink-0 accent-[#0284c7]"
+                                    className="mt-1 h-5 w-5 shrink-0 accent-[#0369a1]"
                                   />
                                   <span className={`text-sm font-semibold leading-relaxed ${item.done ? "text-ink/45 line-through dark:text-white/45" : "text-ink/85 dark:text-white/85"}`}>
                                     {item.label[lang]}
@@ -1272,7 +1272,7 @@ export function EditorStudioClient({
                                   onChange={(e) => persistChecklist(setReviewItemNote(checklist, item.id, e.target.value))}
                                   placeholder={L("Catatan…", "Note…")}
                                   aria-label={L("Catatan checklist", "Checklist note")}
-                                  className="mt-2 min-h-[44px] w-full rounded-xl border border-ice-deep/20 bg-white px-3 text-sm font-medium text-ink outline-none focus:border-ice dark:border-white/15 dark:bg-graphite dark:text-white"
+                                  className="aks-input mt-2"
                                 />
                               </li>
                             ))}
@@ -1297,15 +1297,15 @@ export function EditorStudioClient({
                 {bodies.length > 0 && (
                   <div className="grid gap-5 lg:grid-cols-2">
                     <div>
-                      <h3 className="font-display text-base font-extrabold text-navy dark:text-white">
+                      <h3 className="aks-h3">
                         {L("Konsistensi", "Consistency")} ({consistency.length})
                       </h3>
                       {consistency.length === 0 ? (
-                        <p className="mt-2 text-sm font-semibold text-ink/60 dark:text-white/60">{L("Tidak ada varian ejaan mencurigakan.", "No suspicious spelling variants.")}</p>
+                        <p className="aks-meta mt-2 font-semibold">{L("Tidak ada varian ejaan mencurigakan.", "No suspicious spelling variants.")}</p>
                       ) : (
-                        <ul className="mt-2 space-y-1.5 text-sm">
+                        <ul className="mt-2 divide-y divide-ink/10 border-y aks-divider text-sm dark:divide-white/10">
                           {consistency.slice(0, 25).map((issue, i) => (
-                            <li key={i} className="rounded-xl bg-ice-soft/60 px-3 py-2 font-medium text-ink/85 dark:bg-white/5 dark:text-white/85">
+                            <li key={i} className="px-1 py-2.5 font-medium text-ink/85 dark:text-white/85">
                               {`“${issue.variant}” → `}
                               <strong>{issue.suggestion}</strong>
                               {` · ${issue.totalCount}× · ${issue.chapters.map((c) => `${L("bab", "ch")} ${c.chapterNumber}`).join(", ")}`}
@@ -1313,15 +1313,15 @@ export function EditorStudioClient({
                           ))}
                         </ul>
                       )}
-                      <h3 className="mt-5 font-display text-base font-extrabold text-navy dark:text-white">
+                      <h3 className="mt-5 aks-h3">
                         {L("Ejaan style guide", "Style-guide spelling")} ({spellingViolations.length})
                       </h3>
                       {spellingViolations.length === 0 ? (
-                        <p className="mt-2 text-sm font-semibold text-ink/60 dark:text-white/60">{L("Tidak ada pelanggaran pilihan ejaan.", "No spelling-choice violations.")}</p>
+                        <p className="aks-meta mt-2 font-semibold">{L("Tidak ada pelanggaran pilihan ejaan.", "No spelling-choice violations.")}</p>
                       ) : (
-                        <ul className="mt-2 space-y-1.5 text-sm">
+                        <ul className="mt-2 divide-y divide-ink/10 border-y aks-divider text-sm dark:divide-white/10">
                           {spellingViolations.map((v, i) => (
-                            <li key={i} className="rounded-xl bg-ice-soft/60 px-3 py-2 font-medium text-ink/85 dark:bg-white/5 dark:text-white/85">
+                            <li key={i} className="px-1 py-2.5 font-medium text-ink/85 dark:text-white/85">
                               “{v.found}” → <strong>{v.preferred}</strong> · {v.count}×
                             </li>
                           ))}
@@ -1329,33 +1329,33 @@ export function EditorStudioClient({
                       )}
                     </div>
                     <div>
-                      <h3 className="font-display text-base font-extrabold text-navy dark:text-white">
+                      <h3 className="aks-h3">
                         {L("Tanda baca dialog", "Dialogue punctuation")} ({dialogueIssues.length})
                       </h3>
                       {dialogueIssues.length === 0 ? (
-                        <p className="mt-2 text-sm font-semibold text-ink/60 dark:text-white/60">{L("Dialog rapi.", "Dialogue looks clean.")}</p>
+                        <p className="aks-meta mt-2 font-semibold">{L("Dialog rapi.", "Dialogue looks clean.")}</p>
                       ) : (
-                        <ul className="mt-2 space-y-1.5 text-sm">
+                        <ul className="mt-2 divide-y divide-ink/10 border-y aks-divider text-sm dark:divide-white/10">
                           {dialogueIssues.slice(0, 25).map((issue, i) => (
-                            <li key={i} className="rounded-xl bg-ice-soft/60 px-3 py-2 font-medium text-ink/85 dark:bg-white/5 dark:text-white/85">
+                            <li key={i} className="px-1 py-2.5 font-medium text-ink/85 dark:text-white/85">
                               <strong>{L("Bab", "Ch")} {issue.chapterNumber} ¶{issue.paragraphIndex + 1}</strong> — {issue.message[lang]}
-                              <span className="block truncate text-xs text-ink/55 dark:text-white/55">{issue.excerpt}</span>
+                              <span className="aks-meta block truncate font-reader italic">{issue.excerpt}</span>
                             </li>
                           ))}
                         </ul>
                       )}
-                      <h3 className="mt-5 font-display text-base font-extrabold text-navy dark:text-white">
+                      <h3 className="mt-5 aks-h3">
                         {L("Keterbacaan per bab", "Readability per chapter")}
                       </h3>
-                      <ul className="mt-2 space-y-1.5 text-sm">
+                      <ul className="mt-2 divide-y divide-ink/10 border-y aks-divider text-sm dark:divide-white/10">
                         {readability.map(({ chapterNumber, hint }) => (
-                          <li key={chapterNumber} className="flex flex-wrap items-center gap-2 rounded-xl bg-ice-soft/60 px-3 py-2 font-medium text-ink/85 dark:bg-white/5 dark:text-white/85">
+                          <li key={chapterNumber} className="flex flex-wrap items-center gap-2 px-1 py-2.5 font-medium text-ink/85 dark:text-white/85">
                             <strong>{L("Bab", "Ch")} {chapterNumber}</strong>
-                            <span className="rounded-full bg-ice px-2 py-0.5 text-xs font-extrabold text-navy-deeper">{hint.score} · {hint.label[lang]}</span>
-                            <span className="text-xs text-ink/60 dark:text-white/60">
+                            <span className="aks-badge bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright">{hint.score} · {hint.label[lang]}</span>
+                            <span className="aks-meta">
                               ±{hint.avgSentenceLength} {L("kata/kalimat", "words/sentence")} · dialog {hint.dialoguePercent}%
                             </span>
-                            <span className="w-full text-xs text-ink/55 dark:text-white/55">{hint.hint[lang]}</span>
+                            <span className="aks-meta w-full">{hint.hint[lang]}</span>
                           </li>
                         ))}
                       </ul>
@@ -1383,27 +1383,27 @@ export function EditorStudioClient({
                 ) : (
                   <div className="grid gap-5 lg:grid-cols-2">
                     <div>
-                      <h3 className="font-display text-base font-extrabold text-navy dark:text-white">{L("Pilihan ejaan", "Spelling choices")}</h3>
-                      <ul className="mt-2 space-y-1.5 text-sm">
+                      <h3 className="aks-h3">{L("Pilihan ejaan", "Spelling choices")}</h3>
+                      <ul className="mt-2 divide-y divide-ink/10 border-y aks-divider text-sm dark:divide-white/10">
                         {guide.spellingChoices.map((choice) => (
-                          <li key={choice.preferred} className="flex items-center gap-2 rounded-xl bg-ice-soft/60 px-3 py-2 font-medium text-ink/85 dark:bg-white/5 dark:text-white/85">
+                          <li key={choice.preferred} className="flex items-center gap-2 px-1 py-2.5 font-medium text-ink/85 dark:text-white/85">
                             <span className="min-w-0 flex-1">
                               <strong>{choice.preferred}</strong>
                               {choice.avoid.length > 0 && <> ≠ {choice.avoid.join(", ")}</>}
-                              {choice.note && <span className="block text-xs text-ink/55 dark:text-white/55">{choice.note}</span>}
+                              {choice.note && <span className="aks-meta block">{choice.note}</span>}
                             </span>
                             <button
                               type="button"
                               aria-label={L("Hapus", "Remove")}
                               onClick={() => setGuide({ ...guide, spellingChoices: guide.spellingChoices.filter((c) => c.preferred !== choice.preferred) })}
-                              className="min-h-[44px] shrink-0 rounded-full px-2.5 font-extrabold text-red-600 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-500/10"
+                              className="aks-btn-danger aks-btn-sm shrink-0"
                             >
                               ×
                             </button>
                           </li>
                         ))}
                         {guide.spellingChoices.length === 0 && (
-                          <li className="text-sm font-semibold text-ink/60 dark:text-white/60">{L("Belum ada — tambah di bawah, mis. “di mana” ≠ “dimana”.", "None yet — add below, e.g. “di mana” ≠ “dimana”.")}</li>
+                          <li className="aks-meta px-1 py-2.5 font-semibold">{L("Belum ada — tambah di bawah, mis. “di mana” ≠ “dimana”.", "None yet — add below, e.g. “di mana” ≠ “dimana”.")}</li>
                         )}
                       </ul>
                       <div className="mt-3 grid gap-2 sm:grid-cols-3">
@@ -1425,13 +1425,13 @@ export function EditorStudioClient({
                           {L("Tambah", "Add")}
                         </button>
                       </div>
-                      <h3 className="mt-5 font-display text-base font-extrabold text-navy dark:text-white">
+                      <h3 className="mt-5 aks-h3">
                         {L("Glosarium (dari Kata)", "Glossary (from Kata)")} ({guide.glossary.length})
                       </h3>
-                      <ul className="mt-2 max-h-64 space-y-1.5 overflow-y-auto text-sm">
+                      <ul className="mt-2 max-h-64 divide-y divide-ink/10 overflow-y-auto border-y aks-divider text-sm dark:divide-white/10">
                         {guide.glossary.map((term) => (
-                          <li key={term.term} className="rounded-xl bg-ice-soft/60 px-3 py-2 dark:bg-white/5">
-                            <strong className="text-navy dark:text-white">{term.term}</strong>
+                          <li key={term.term} className="px-1 py-2.5">
+                            <strong className="font-reader text-[16px] font-semibold text-ink dark:text-white">{term.term}</strong>
                             <input
                               value={term.definition}
                               onChange={(e) =>
@@ -1444,21 +1444,21 @@ export function EditorStudioClient({
                               }
                               placeholder={L("Definisi…", "Definition…")}
                               aria-label={`${L("Definisi", "Definition")} ${term.term}`}
-                              className="mt-1 min-h-[44px] w-full rounded-lg border border-ice-deep/20 bg-white px-2.5 text-sm font-medium text-ink outline-none focus:border-ice dark:border-white/15 dark:bg-graphite dark:text-white"
+                              className="aks-input mt-1"
                             />
                           </li>
                         ))}
                         {guide.glossary.length === 0 && (
-                          <li className="text-sm font-semibold text-ink/60 dark:text-white/60">{L("Kata panel novel ini masih kosong.", "This novel's Kata panel is empty.")}</li>
+                          <li className="aks-meta px-1 py-2.5 font-semibold">{L("Kata panel novel ini masih kosong.", "This novel's Kata panel is empty.")}</li>
                         )}
                       </ul>
                     </div>
                     <div>
-                      <h3 className="font-display text-base font-extrabold text-navy dark:text-white">{L("Catatan suara tokoh", "Character voice notes")}</h3>
-                      <ul className="mt-2 max-h-80 space-y-2 overflow-y-auto">
+                      <h3 className="aks-h3">{L("Catatan suara tokoh", "Character voice notes")}</h3>
+                      <ul className="mt-2 max-h-80 divide-y divide-ink/10 overflow-y-auto border-y aks-divider dark:divide-white/10">
                         {guide.characterVoices.map((voice) => (
-                          <li key={voice.characterId ?? voice.characterName} className="rounded-xl bg-ice-soft/60 px-3 py-2.5 dark:bg-white/5">
-                            <strong className="text-navy dark:text-white">{voice.characterName}</strong>
+                          <li key={voice.characterId ?? voice.characterName} className="px-1 py-3">
+                            <strong className="font-reader text-[16px] font-semibold text-ink dark:text-white">{voice.characterName}</strong>
                             <textarea
                               value={voice.voice}
                               onChange={(e) =>
@@ -1467,12 +1467,12 @@ export function EditorStudioClient({
                               rows={2}
                               placeholder={L("Suara tokoh: formal, kalimat pendek…", "Voice: formal, short sentences…")}
                               aria-label={`${L("Suara", "Voice")} ${voice.characterName}`}
-                              className="mt-1 w-full rounded-lg border border-ice-deep/20 bg-white px-2.5 py-2 text-sm font-medium text-ink outline-none focus:border-ice dark:border-white/15 dark:bg-graphite dark:text-white"
+                              className="aks-input mt-1"
                             />
                           </li>
                         ))}
                         {guide.characterVoices.length === 0 && (
-                          <li className="text-sm font-semibold text-ink/60 dark:text-white/60">{L("Tokoh panel novel ini masih kosong.", "This novel's Tokoh panel is empty.")}</li>
+                          <li className="aks-meta px-1 py-2.5 font-semibold">{L("Tokoh panel novel ini masih kosong.", "This novel's Tokoh panel is empty.")}</li>
                         )}
                       </ul>
                       <label className={`${labelClass} mt-4`}>
@@ -1504,11 +1504,11 @@ export function EditorStudioClient({
                   />
                   {searchResult && (
                     <>
-                      <p className="mt-3 text-sm font-bold text-navy dark:text-white">
+                      <p className="mt-3 text-sm font-semibold text-ink dark:text-white">
                         {searchResult.total} {L("hasil", "hit(s)")}
                         {searchResult.truncated ? ` (${L("ditampilkan", "showing")} ${searchResult.hits.length})` : ""}
                       </p>
-                      <ul className="mt-2 max-h-80 space-y-1.5 overflow-y-auto text-sm">
+                      <ul className="mt-2 max-h-80 divide-y divide-ink/10 overflow-y-auto border-y aks-divider text-sm dark:divide-white/10">
                         {searchResult.hits.slice(0, 50).map((hit, i) => {
                           const chapter = book.chapters.find((c) => c.id === hit.chapterId);
                           return (
@@ -1517,7 +1517,7 @@ export function EditorStudioClient({
                                 type="button"
                                 disabled={!chapter}
                                 onClick={() => chapter && void openSuggestionMode(book, chapter)}
-                                className="w-full rounded-xl bg-ice-soft/60 px-3 py-2 text-left font-medium text-ink/85 transition hover:bg-ice-soft dark:bg-white/5 dark:text-white/85 dark:hover:bg-ice/10"
+                                className="w-full px-1 py-2.5 text-left font-medium text-ink/85 transition hover:bg-ink/[0.03] dark:text-white/85 dark:hover:bg-white/[0.04]"
                               >
                                 <strong>{L("Bab", "Ch")} {hit.chapterNumber} ¶{hit.paragraphIndex + 1}</strong> — {hit.snippet}
                               </button>
@@ -1569,25 +1569,25 @@ export function EditorStudioClient({
                         type="button"
                         title={L("Klik untuk hapus", "Click to remove")}
                         onClick={() => persistDictionary(removeDictionaryWords(dictionary, [word], new Date().toISOString()))}
-                        className="min-h-[44px] rounded-full bg-ice-soft px-2.5 text-[13px] font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+                        className="min-h-[38px] rounded-md bg-ice-soft px-2.5 text-[13px] font-semibold text-ice-deep transition hover:bg-ice/25 dark:bg-ice/15 dark:text-ice-bright"
                       >
                         {word} ×
                       </button>
                     ))}
                     {dictionary.words.length === 0 && (
-                      <p className="text-sm font-semibold text-ink/60 dark:text-white/60">{L("Kamus masih kosong.", "Dictionary is empty.")}</p>
+                      <p className="aks-meta font-semibold">{L("Kamus masih kosong.", "Dictionary is empty.")}</p>
                     )}
                   </div>
                   {unknownWords.length > 0 && (
                     <>
-                      <h3 className="mt-4 font-display text-base font-extrabold text-navy dark:text-white">{L("Kandidat kata baru", "New-word candidates")}</h3>
+                      <h3 className="mt-4 aks-h3">{L("Kandidat kata baru", "New-word candidates")}</h3>
                       <div className="mt-2 flex flex-wrap gap-1.5">
                         {unknownWords.map((unknown) => (
                           <button
                             key={unknown.normalized}
                             type="button"
                             onClick={() => persistDictionary(addDictionaryWords(dictionary, [unknown.word], new Date().toISOString()))}
-                            className="min-h-[44px] rounded-full border border-ice-deep/25 px-2.5 text-[13px] font-bold text-ink/75 transition hover:border-ice hover:text-ice-deep dark:border-white/20 dark:text-white/75 dark:hover:text-ice-bright"
+                            className="min-h-[38px] rounded-md border border-ink/15 px-2.5 text-[13px] font-semibold text-ink/75 transition hover:border-ink/35 hover:text-ink dark:border-white/20 dark:text-white/75 dark:hover:text-white"
                           >
                             + {unknown.word} · {unknown.count}×
                           </button>
@@ -1671,11 +1671,11 @@ export function EditorStudioClient({
               </label>
             </div>
             {sampleDiff && (
-              <div className="mt-3 rounded-2xl border border-ice-deep/15 p-4 dark:border-white/10">
-                <p className="text-xs font-extrabold uppercase tracking-wide text-ink/55 dark:text-white/55">
+              <div className="mt-3 border-l-[3px] border-ice-calm bg-ink/[0.02] px-4 py-3 dark:border-ice dark:bg-white/[0.03]">
+                <p className="aks-stat-label">
                   Diff · +{sampleDiff.stats.addedWords} / −{sampleDiff.stats.removedWords} {L("kata", "words")}
                 </p>
-                <p className="mt-1.5 whitespace-pre-wrap break-words leading-relaxed text-ink/90 dark:text-white/90">
+                <p className="mt-1.5 whitespace-pre-wrap break-words font-reader text-[16px] leading-relaxed text-ink/90 dark:text-white/90">
                   {sampleDiff.segments.map((seg, i) =>
                     seg.kind === "equal" ? (
                       <span key={i}>{seg.text}</span>
@@ -1717,11 +1717,11 @@ export function EditorStudioClient({
       </div>
       {dashboard && books.length === 0 && (
         <>
-          <p className="mt-6 max-w-2xl text-sm leading-relaxed text-ink/70 dark:text-white/70">
+          <p className="aks-meta mt-6 max-w-2xl">
             {t.hubNoContractTools}{" "}
             <PendingLink
               href="/studio?section=earnings"
-              className="font-bold text-ice-deep underline-offset-4 hover:underline dark:text-ice-bright"
+              className="aks-link"
             >
               {t.hubEarningsLink}
             </PendingLink>

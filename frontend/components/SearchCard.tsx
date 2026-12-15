@@ -123,7 +123,7 @@ const ICON = {
 function SectionTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
     <div className="flex items-center justify-between gap-3 px-1">
-      <h3 className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-ink/50 dark:text-white/50">
+      <h3 className="aks-stat-label">
         {children}
       </h3>
       {action}
@@ -267,8 +267,8 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
   }
 
   const rowClass = (isActive: boolean) =>
-    `flex min-h-[56px] w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition ${
-      isActive ? "bg-ice-soft dark:bg-ice/15" : "hover:bg-ice-soft/60 dark:hover:bg-white/5"
+    `flex min-h-[52px] w-full items-center gap-3 rounded-md px-2 py-2 text-left transition-colors ${
+      isActive ? "bg-ice-soft/80 dark:bg-ice/15" : "hover:bg-ink/[0.03] dark:hover:bg-white/[0.04]"
     }`;
 
   return (
@@ -281,11 +281,11 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
         className="absolute inset-0 h-full w-full cursor-default"
       />
       <div className="pointer-events-none relative flex justify-end px-3 sm:px-4">
-        <div className="aks-dropdown pointer-events-auto mt-[60px] flex max-h-[min(70dvh,560px)] w-[min(400px,100%)] flex-col overflow-hidden rounded-[10px] bg-white shadow-card ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15">
+        <div className="aks-dropdown pointer-events-auto mt-[60px] flex max-h-[min(70dvh,560px)] w-[min(400px,100%)] flex-col overflow-hidden rounded-lg border border-ink/10 bg-white dark:border-white/10 dark:bg-graphite-surface">
           {/* Input row */}
-          <div className="flex items-center gap-2 border-b border-ice-deep/10 px-4 py-3 dark:border-white/10">
-            <span className="text-ice-deep dark:text-ice-bright">
-              <Icon path={ICON.search} />
+          <div className="flex items-center gap-2 border-b border-ink/10 px-4 py-2.5 dark:border-white/10">
+            <span className="text-ink/45 dark:text-white/45">
+              <Icon path={ICON.search} className="h-5 w-5" />
             </span>
             <label className="sr-only" htmlFor="novelovia-search">
               {t.searchLabel}
@@ -303,21 +303,21 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
               aria-controls="novelovia-search-results"
               aria-activedescendant={active >= 0 ? `novelovia-search-opt-${active}` : undefined}
               autoComplete="off"
-              className="min-h-[44px] min-w-0 flex-1 bg-transparent text-base font-semibold text-ink outline-none placeholder:font-medium placeholder:text-ink/45 dark:text-white dark:placeholder:text-white/45"
+              className="min-h-[40px] min-w-0 flex-1 bg-transparent text-[15px] font-medium text-ink outline-none placeholder:text-ink/40 dark:text-white dark:placeholder:text-white/40"
             />
             {query && (
               <button
                 type="button"
                 aria-label={t.searchClear}
                 onClick={() => setQuery("")}
-                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-ink/60 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/60 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+                className="aks-icon-btn"
               >
-                <Icon path={ICON.close} className="h-4 w-4" />
+                <Icon path={ICON.close} className="h-[18px] w-[18px]" />
               </button>
             )}
             <kbd
               aria-hidden="true"
-              className="hidden shrink-0 rounded-md bg-ice-soft px-1.5 py-0.5 text-[11px] font-bold text-ink/55 ring-1 ring-ice-deep/15 dark:bg-white/10 dark:text-white/55 dark:ring-white/15 sm:block"
+              className="hidden shrink-0 rounded border border-ink/15 px-1.5 py-0.5 text-[11px] font-semibold text-ink/50 dark:border-white/20 dark:text-white/50 sm:block"
             >
               ESC
             </kbd>
@@ -328,21 +328,21 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
             {typing ? (
               <div id="novelovia-search-results" role="listbox" aria-label={t.searchLabel}>
                 {loading && results.length === 0 ? (
-                  <p role="status" className="px-3 py-3 text-sm font-semibold text-ink/60 dark:text-white/60">
+                  <p role="status" className="aks-meta px-2 py-3">
                     {t.searchSearching}
                   </p>
                 ) : searchError ? (
-                  <p role="alert" className="px-3 py-3 text-sm font-semibold text-red-700 dark:text-red-300">
+                  <p role="alert" className="px-2 py-3 text-sm font-medium text-danger dark:text-danger-bright">
                     {t.searchError}
                   </p>
                 ) : results.length === 0 ? (
-                  <p className="px-3 py-3 text-sm font-semibold text-ink/60 dark:text-white/60">
+                  <p className="aks-empty-sub px-2 py-3">
                     {t.searchEmpty}
                   </p>
                 ) : (
                   <>
                     {resultsMock && (
-                      <p role="status" className="mx-1 mb-2 rounded-xl bg-ice-soft px-3 py-2 text-[13px] font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+                      <p role="status" className="aks-meta mx-1 mb-2 border-l-2 border-ice-deep/50 py-0.5 pl-2.5 dark:border-ice-bright/50">
                         {t.mockNotice}
                       </p>
                     )}
@@ -359,16 +359,16 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                       >
                         <SearchCover novel={novel} />
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-bold text-ink dark:text-white">
+                          <span className="block truncate font-reader text-[16px] font-semibold leading-snug text-ink dark:text-white">
                             {novel.title}
                           </span>{" "}
-                          <span className="block truncate text-[13px] font-semibold text-ink/60 dark:text-white/60">
+                          <span className="aks-meta block truncate">
                             {`${novel.author.displayName} · ${genreLabel(t, novel.genre)}`}
                           </span>
                         </span>
                         {formatLikeRating(novel) !== null && (
-                          <span className="flex shrink-0 items-center gap-1 text-[13px] font-bold text-ink/70 dark:text-white/70">
-                            <HeartIcon filled className="h-3.5 w-3.5 text-ice-deep dark:text-ice-bright" />
+                          <span className="flex shrink-0 items-center gap-1 text-[13px] font-semibold tabular-nums text-ink/65 dark:text-white/65">
+                            <HeartIcon filled className="h-[18px] w-[18px] text-ice-deep dark:text-ice-bright" />
                             {formatLikeRating(novel)}
                           </span>
                         )}
@@ -377,16 +377,16 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                     <button
                       type="button"
                       onClick={() => commitSearch(query)}
-                      className="mt-1 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-ice-soft px-3 text-sm font-bold text-ice-deep transition hover:bg-ice/25 dark:bg-ice/15 dark:text-ice-bright dark:hover:bg-ice/25"
+                      className="mt-1 flex min-h-[40px] w-full items-center justify-center gap-2 rounded-md border-t border-ink/10 px-3 text-sm font-semibold text-ice-deep transition-colors hover:bg-ink/[0.03] dark:border-white/10 dark:text-ice-bright dark:hover:bg-white/[0.04]"
                     >
                       {t.searchSeeAll}
-                      <Icon path={ICON.arrow} className="h-4 w-4" />
+                      <Icon path={ICON.arrow} className="h-[18px] w-[18px]" />
                     </button>
                   </>
                 )}
               </div>
             ) : (
-              <div className="flex flex-col gap-5">
+              <div className="flex flex-col gap-6">
                 {history.length > 0 && (
                   <section aria-label={t.searchHistory}>
                     <SectionTitle
@@ -394,7 +394,7 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                         <button
                           type="button"
                           onClick={clearHistory}
-                          className="min-h-[44px] rounded-md px-2 text-[12px] font-bold text-ink/55 transition hover:text-ice-deep dark:text-white/55 dark:hover:text-ice-bright"
+                          className="min-h-[34px] rounded-md px-2 text-[13px] font-semibold text-ink/55 transition hover:text-ice-deep dark:text-white/55 dark:hover:text-ice-bright"
                         >
                           {t.searchHistoryClear}
                         </button>
@@ -408,7 +408,7 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                           <button
                             type="button"
                             onClick={() => commitSearch(term)}
-                            className="flex min-h-[44px] min-w-0 flex-1 items-center gap-3 rounded-xl px-2 text-left text-[15px] font-semibold text-ink/85 transition hover:bg-ice-soft/70 hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/5 dark:hover:text-ice-bright"
+                            className="flex min-h-[40px] min-w-0 flex-1 items-center gap-3 rounded-md px-2 text-left text-[15px] font-medium text-ink/85 transition-colors hover:bg-ink/[0.03] hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/[0.04] dark:hover:text-ice-bright"
                           >
                             <span className="text-ink/40 dark:text-white/40">
                               <Icon path={ICON.clock} className="h-[18px] w-[18px]" />
@@ -419,9 +419,9 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                             type="button"
                             aria-label={`${t.searchHistoryRemove}: ${term}`}
                             onClick={() => removeHistory(term)}
-                            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-ink/45 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/45 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+                            className="aks-icon-btn text-ink/45 hover:text-ice-deep dark:text-white/45 dark:hover:text-ice-bright"
                           >
-                            <Icon path={ICON.close} className="h-4 w-4" />
+                            <Icon path={ICON.close} className="h-[18px] w-[18px]" />
                           </button>
                         </li>
                       ))}
@@ -438,11 +438,11 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                           <button
                             type="button"
                             onClick={() => commitSearch(item.query)}
-                            className="flex min-h-[44px] w-full items-center gap-3 rounded-xl px-2 text-left transition hover:bg-ice-soft/70 dark:hover:bg-white/5"
+                            className="flex min-h-[40px] w-full items-center gap-3 rounded-md px-2 text-left transition-colors hover:bg-ink/[0.03] dark:hover:bg-white/[0.04]"
                           >
                             <span
                               aria-hidden="true"
-                              className={`w-5 shrink-0 text-center text-sm font-extrabold ${
+                              className={`w-5 shrink-0 text-center font-reader text-[16px] font-semibold tabular-nums ${
                                 i < 3
                                   ? "text-ice-deep dark:text-ice-bright"
                                   : "text-ink/40 dark:text-white/40"
@@ -450,12 +450,12 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                             >
                               {i + 1}
                             </span>
-                            <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-ink/85 dark:text-white/85">
+                            <span className="min-w-0 flex-1 truncate text-[15px] font-medium text-ink/85 dark:text-white/85">
                               {item.query}
                             </span>
                             {i < 3 && (
                               <span className="text-ice-deep dark:text-ice-bright">
-                                <Icon path={ICON.flame} className="h-4 w-4" />
+                                <Icon path={ICON.flame} className="h-[18px] w-[18px]" />
                               </span>
                             )}
                           </button>
@@ -478,16 +478,16 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                         >
                           <SearchCover novel={novel} />
                           <span className="min-w-0 flex-1">
-                            <span className="block truncate text-sm font-bold text-ink dark:text-white">
+                            <span className="block truncate font-reader text-[16px] font-semibold leading-snug text-ink dark:text-white">
                               {novel.title}
                             </span>{" "}
-                            <span className="block truncate text-[13px] font-semibold text-ink/60 dark:text-white/60">
+                            <span className="aks-meta block truncate">
                               {`${novel.author.displayName} · ${genreLabel(t, novel.genre)}`}
                             </span>
                           </span>
                           {formatLikeRating(novel) !== null && (
-                            <span className="flex shrink-0 items-center gap-1 text-[13px] font-bold text-ink/70 dark:text-white/70">
-                              <HeartIcon filled className="h-3.5 w-3.5 text-ice-deep dark:text-ice-bright" />
+                            <span className="flex shrink-0 items-center gap-1 text-[13px] font-semibold tabular-nums text-ink/65 dark:text-white/65">
+                              <HeartIcon filled className="h-[18px] w-[18px] text-ice-deep dark:text-ice-bright" />
                               {formatLikeRating(novel)}
                             </span>
                           )}
@@ -499,7 +499,7 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
 
                 <section aria-label={t.searchGenres}>
                   <SectionTitle>{t.searchGenres}</SectionTitle>
-                  <div className="mt-2 flex flex-wrap gap-1.5 px-1 pb-1">
+                  <div className="mt-2.5 flex flex-wrap gap-1.5 px-1 pb-1">
                     {genreOptions.map((genre) => (
                       <button
                         key={genre.slug}
@@ -508,7 +508,7 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                           onClose();
                           router.push(`/?genre=${genre.slug}`);
                         }}
-                        className="inline-flex min-h-[44px] items-center rounded-md bg-ice-soft px-3.5 text-sm font-semibold text-ice-deep ring-1 ring-ice-deep/15 transition hover:bg-ice-calm hover:text-white active:scale-[0.97] dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/25 dark:hover:bg-ice-calmDark dark:hover:text-white"
+                        className="aks-pill"
                       >
                         {tagLabel(genre, lang)}
                       </button>

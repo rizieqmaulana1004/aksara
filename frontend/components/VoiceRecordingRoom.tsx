@@ -318,7 +318,7 @@ export function VoiceRecordingRoom({
     <div className="grid gap-6 lg:grid-cols-[19rem_minmax(0,1fr)]">
       {/* Side panel: queue + chapters */}
       <nav aria-label={vt(t, "vstudio.queueTitle")} className="lg:sticky lg:top-4 lg:self-start">
-        <h3 className="text-sm font-extrabold uppercase tracking-wide text-ink/60 dark:text-white/60">
+        <h3 className="text-sm font-semibold uppercase tracking-wide text-ink/60 dark:text-white/60">
           {vt(t, "vstudio.queueTitle")}
         </h3>
         <ul className="mt-2 divide-y divide-ice-deep/10 dark:divide-white/10">
@@ -342,7 +342,7 @@ export function VoiceRecordingRoom({
                       : "hover:bg-ice-soft/60 dark:hover:bg-white/5"
                   }`}
                 >
-                  <span className="font-display text-base font-bold leading-snug text-navy dark:text-white">
+                  <span className="font-display text-base font-semibold leading-snug text-navy dark:text-white">
                     {p.novel.title}
                   </span>
                   <span className="text-sm font-semibold text-ink/65 dark:text-white/65">
@@ -359,7 +359,7 @@ export function VoiceRecordingRoom({
           })}
         </ul>
 
-        <h3 className="mt-5 text-sm font-extrabold uppercase tracking-wide text-ink/60 dark:text-white/60">
+        <h3 className="mt-5 text-sm font-semibold uppercase tracking-wide text-ink/60 dark:text-white/60">
           {vt(t, "vstudio.chaptersTitle")}
         </h3>
         <ul className="mt-2 grid grid-cols-2 gap-1.5 lg:grid-cols-1">
@@ -379,7 +379,7 @@ export function VoiceRecordingRoom({
                         : "hover:bg-ice-soft/60 dark:hover:bg-white/5"
                     }`}
                   >
-                    <span className="font-bold text-navy dark:text-white">
+                    <span className="font-semibold text-navy dark:text-white">
                       {`${t.chapter} ${n}`}
                     </span>
                     <StatusBadge label={vt(t, STATUS_KEY[status])} tone={STATUS_TONE[status]} />
@@ -395,7 +395,7 @@ export function VoiceRecordingRoom({
             <dt className="font-semibold text-ink/65 dark:text-white/65">
               {vt(t, "vstudio.deadline")}
             </dt>
-            <dd className="font-bold text-navy dark:text-white">
+            <dd className="font-semibold text-navy dark:text-white">
               {meta?.deadlineAt
                 ? formatDate(meta.deadlineAt, lang)
                 : vt(t, "vstudio.deadlineNone")}
@@ -406,7 +406,7 @@ export function VoiceRecordingRoom({
               <dt className="font-semibold text-ink/65 dark:text-white/65">
                 {vt(t, "vstudio.earningsShare")}
               </dt>
-              <dd className="font-bold text-navy dark:text-white">
+              <dd className="font-semibold text-navy dark:text-white">
                 {`${project.revenueSharePercent ?? 0}%`}
               </dd>
             </div>
@@ -416,7 +416,7 @@ export function VoiceRecordingRoom({
                 <dt className="font-semibold text-ink/65 dark:text-white/65">
                   {vt(t, "vstudio.earningsHeld")}
                 </dt>
-                <dd className="font-bold text-navy dark:text-white">
+                <dd className="font-semibold text-navy dark:text-white">
                   {`${formatCount(Math.max(0, held), lang)} ${t.coins}`}
                 </dd>
               </div>
@@ -424,7 +424,7 @@ export function VoiceRecordingRoom({
                 <dt className="font-semibold text-ink/65 dark:text-white/65">
                   {vt(t, "vstudio.earningsReleased")}
                 </dt>
-                <dd className="font-bold text-navy dark:text-white">
+                <dd className="font-semibold text-navy dark:text-white">
                   {`${formatCount(project.escrowReleased, lang)} ${t.coins}`}
                 </dd>
               </div>
@@ -435,7 +435,7 @@ export function VoiceRecordingRoom({
               <dt className="font-semibold text-ink/65 dark:text-white/65">
                 {vt(t, "vstudio.revisionsIncluded")}
               </dt>
-              <dd className="font-bold text-navy dark:text-white">
+              <dd className="font-semibold text-navy dark:text-white">
                 {meta?.revisionsIncluded}
               </dd>
             </div>
@@ -450,7 +450,7 @@ export function VoiceRecordingRoom({
 
       {/* Main column: script, recorder, takes */}
       <div className="min-w-0">
-        <h3 className="font-display text-xl font-bold text-navy dark:text-white">
+        <h3 className="font-display text-xl font-semibold text-navy dark:text-white">
           {`${project.novel.title} · ${t.chapter} ${chapter}`}
         </h3>
         {delivery?.status === "revision" && delivery.revisionReason && (
@@ -463,24 +463,24 @@ export function VoiceRecordingRoom({
           </p>
         )}
         {notice && (
-          <p role="status" className="mt-3 text-sm font-bold text-emerald-700 dark:text-emerald-300">
+          <p role="status" className="mt-3 text-sm font-semibold text-emerald-700 dark:text-emerald-300">
             {notice}
           </p>
         )}
         {error && (
-          <p role="alert" className="mt-3 text-sm font-bold text-red-700 dark:text-red-300">
+          <p role="alert" className="mt-3 text-sm font-semibold text-red-700 dark:text-red-300">
             {error}
           </p>
         )}
 
         <section aria-label={vt(t, "vstudio.scriptTitle")} className="mt-5">
-          <h4 className="text-sm font-extrabold uppercase tracking-wide text-ink/60 dark:text-white/60">
+          <h4 className="text-sm font-semibold uppercase tracking-wide text-ink/60 dark:text-white/60">
             {vt(t, "vstudio.scriptTitle")}
           </h4>
           <div className="mt-2">
             {scriptError ? (
               <div>
-                <p role="alert" className="text-sm font-bold text-red-700 dark:text-red-300">
+                <p role="alert" className="text-sm font-semibold text-red-700 dark:text-red-300">
                   {vt(t, "vstudio.scriptError")}
                 </p>
                 <button
@@ -508,7 +508,7 @@ export function VoiceRecordingRoom({
         </section>
 
         <section aria-label={vt(t, "vstudio.recorderTitle")} className="mt-7 border-t border-ice-deep/10 pt-5 dark:border-white/10">
-          <h4 className="text-sm font-extrabold uppercase tracking-wide text-ink/60 dark:text-white/60">
+          <h4 className="text-sm font-semibold uppercase tracking-wide text-ink/60 dark:text-white/60">
             {vt(t, "vstudio.recorderTitle")}
           </h4>
           <div className="mt-2">
@@ -529,13 +529,13 @@ export function VoiceRecordingRoom({
                 if (file) void sendUpload(file);
                 e.target.value = "";
               }}
-              className="block min-h-[48px] w-full max-w-md text-sm font-semibold text-ink/80 file:mr-3 file:min-h-[44px] file:rounded-full file:border-0 file:bg-ice-soft file:px-4 file:font-bold file:text-ice-deep dark:text-white/80 dark:file:bg-white/10 dark:file:text-ice-bright"
+              className="block min-h-[48px] w-full max-w-md text-sm font-semibold text-ink/80 file:mr-3 file:min-h-[44px] file:rounded-full file:border-0 file:bg-ice-soft file:px-4 file:font-semibold file:text-ice-deep dark:text-white/80 dark:file:bg-white/10 dark:file:text-ice-bright"
             />
           </div>
         </section>
 
         <section aria-label={vt(t, "vstudio.takesTitle")} className="mt-7 border-t border-ice-deep/10 pt-5 dark:border-white/10">
-          <h4 className="text-sm font-extrabold uppercase tracking-wide text-ink/60 dark:text-white/60">
+          <h4 className="text-sm font-semibold uppercase tracking-wide text-ink/60 dark:text-white/60">
             {vt(t, "vstudio.takesTitle")}
           </h4>
           {takes.length === 0 ? (
@@ -547,7 +547,7 @@ export function VoiceRecordingRoom({
               {takes.map((take) => (
                 <li key={take.id} className="py-3">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-bold text-navy dark:text-white">{take.name}</span>
+                    <span className="font-semibold text-navy dark:text-white">{take.name}</span>
                     <span className="text-sm font-semibold text-ink/65 dark:text-white/65">
                       {`${formatDuration(take.durationSeconds)} · ${formatDate(new Date(take.createdAt).toISOString(), lang)}`}
                     </span>
@@ -602,7 +602,7 @@ export function VoiceRecordingRoom({
                             void refreshQueue();
                           });
                         }}
-                        className="inline-flex min-h-[48px] items-center rounded-full px-5 font-bold text-red-700 ring-1 ring-red-700/30 transition hover:bg-red-50 dark:text-red-300 dark:ring-red-300/30 dark:hover:bg-red-950/40"
+                        className="inline-flex min-h-[48px] items-center rounded-full px-5 font-semibold text-red-700 ring-1 ring-red-700/30 transition hover:bg-red-50 dark:text-red-300 dark:ring-red-300/30 dark:hover:bg-red-950/40"
                       >
                         {vt(t, "vstudio.takeDelete")}
                       </button>
@@ -619,13 +619,13 @@ export function VoiceRecordingRoom({
 
         {history.length > 0 && (
           <section aria-label={vt(t, "vstudio.historyTitle")} className="mt-7 border-t border-ice-deep/10 pt-5 dark:border-white/10">
-            <h4 className="text-sm font-extrabold uppercase tracking-wide text-ink/60 dark:text-white/60">
+            <h4 className="text-sm font-semibold uppercase tracking-wide text-ink/60 dark:text-white/60">
               {vt(t, "vstudio.historyTitle")}
             </h4>
             <ul className="mt-3 space-y-3">
               {history.map((d) => (
                 <li key={d.id} className="text-sm leading-relaxed">
-                  <span className="font-bold text-navy dark:text-white">
+                  <span className="font-semibold text-navy dark:text-white">
                     {`${t.chapter} ${d.chapterNumber} · ${vt(t, STATUS_KEY[d.status])}`}
                   </span>
                   <span className="font-semibold text-ink/65 dark:text-white/65">

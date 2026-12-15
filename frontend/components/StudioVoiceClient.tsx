@@ -100,13 +100,13 @@ function JobMeta({ job }: { job: AudiobookJob }) {
           tone={job.status === "open" ? "green" : job.status === "filled" ? "navy" : "muted"}
         />
       </div>
-      <h3 className="mt-2 font-display text-xl font-bold leading-snug text-navy dark:text-white">
+      <h3 className="mt-2 font-reader text-[20px] font-semibold leading-snug text-ink dark:text-white">
         {job.novel.title}
       </h3>
-      <p className="mt-1 text-sm text-ink/70 dark:text-white/70">
+      <p className="aks-meta mt-1">
         {`${t.mpWriter}: ${job.writer.displayName} · ${languageName(job.language, lang)} · ${job.chaptersCount} ${t.chapters} · ${t.studioApplicationsCount.replace("{count}", String(job.applicationCount))}`}
       </p>
-      <p className="mt-1.5 font-semibold text-ice-deep dark:text-ice-bright">
+      <p className="mt-1.5 text-[15px] font-semibold tabular-nums text-ice-deep dark:text-ice-bright">
         {jobTerms(t, job, lang)}
       </p>
       {job.description && (
@@ -470,7 +470,7 @@ export function StudioVoiceClient() {
   return (
     <div className="pb-4">
       {header}
-      <p className="mt-4 rounded-2xl border border-ice-deep/20 bg-ice-soft/60 px-4 py-3 text-sm font-medium leading-relaxed text-ink/75 dark:border-ice/25 dark:bg-ice/10 dark:text-white/75">
+      <p className="mt-4 border-l-[3px] border-ice-calm bg-ice-soft/60 px-4 py-3 text-sm font-medium leading-relaxed text-ink/75 dark:border-ice dark:bg-ice/10 dark:text-white/75">
         {t.studioAudiobookNote}
       </p>
       {notice && <SuccessBox message={notice} />}
@@ -510,7 +510,7 @@ export function StudioVoiceClient() {
           <form onSubmit={onSaveProfile} noValidate className="grid gap-5">
             <fieldset>
               <legend className={labelClass}>{t.studioVoiceLanguages}</legend>
-              <p className="mt-1 text-sm text-ink/60 dark:text-white/60">
+              <p className="aks-meta mt-1">
                 {t.studioVoiceLanguagesHint}
               </p>
               <div className="mt-2 grid gap-x-4 sm:grid-cols-3 lg:grid-cols-4">
@@ -529,7 +529,7 @@ export function StudioVoiceClient() {
                             : prev.filter((c) => c !== code),
                         )
                       }
-                      className="h-5 w-5 shrink-0 accent-ice-deep"
+                      className="h-5 w-5 shrink-0 accent-[#0369a1]"
                     />
                     {languageName(code, lang)}
                   </label>
@@ -560,7 +560,7 @@ export function StudioVoiceClient() {
                 onChange={(e) => setBio(e.target.value)}
               />
             </div>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
               <div>
                 <label htmlFor="voice-range" className={labelClass}>{t.profileVocalRange}</label>
                 <input id="voice-range" value={vocalRange} onChange={(e) => setVocalRange(e.target.value)} className={inputClass} />
@@ -582,7 +582,7 @@ export function StudioVoiceClient() {
                 <input id="voice-turnaround" type="number" min={1} max={365} value={turnaroundDays} onChange={(e) => setTurnaroundDays(e.target.value)} className={inputClass} />
               </div>
               <label className="flex min-h-[48px] items-center gap-2 font-semibold text-ink/80 dark:text-white/80">
-                <input type="checkbox" checked={acceptingJobs} onChange={(e) => setAcceptingJobs(e.target.checked)} className="h-5 w-5 accent-[#0284c7]" />
+                <input type="checkbox" checked={acceptingJobs} onChange={(e) => setAcceptingJobs(e.target.checked)} className="h-5 w-5 accent-[#0369a1]" />
                 {t.talentAccepting}
               </label>
             </div>
@@ -592,14 +592,14 @@ export function StudioVoiceClient() {
               </button>
             </div>
           </form>
-          <div className="mt-5 border-t border-ice-deep/10 pt-4 dark:border-white/10">
-            <h3 className="font-display text-lg font-bold text-navy dark:text-white">
+          <div className="mt-5 border-t aks-divider pt-4">
+            <h3 className="aks-h2">
               {t.voiceSampleTitle}
             </h3>
-            <p className="mt-1 text-sm text-ink/60 dark:text-white/60">
+            <p className="aks-meta mt-1">
               {t.voiceSampleHint}
             </p>
-            <label className="mt-3 inline-flex min-h-[48px] cursor-pointer items-center rounded-full bg-ice-soft px-5 font-bold text-ice-deep transition hover:bg-ice-soft/70 dark:bg-white/10 dark:text-ice-bright">
+            <label className="aks-btn-secondary mt-3 cursor-pointer">
               {t.voiceSampleUpload}
               <input
                 type="file"
@@ -614,10 +614,10 @@ export function StudioVoiceClient() {
               />
             </label>
             <div className="mt-4 max-w-xl">
-              <h4 className="text-sm font-extrabold text-navy dark:text-white">
+              <h4 className="aks-h3">
                 {vt(t, "vstudio.sampleRecord")}
               </h4>
-              <p className="mt-1 text-sm text-ink/60 dark:text-white/60">
+              <p className="aks-meta mt-1">
                 {vt(t, "vstudio.sampleRecordHint")}
               </p>
               <div className="mt-2">
@@ -643,7 +643,7 @@ export function StudioVoiceClient() {
                 className="mt-3 min-h-[44px] w-full max-w-md"
               />
             ) : (
-              <p className="mt-3 text-sm text-ink/60 dark:text-white/60">
+              <p className="aks-meta mt-3">
                 {t.profVoiceNoSample}
               </p>
             )}
@@ -655,12 +655,12 @@ export function StudioVoiceClient() {
       {/* Open jobs */}
       <StudioSection title={t.studioAudiobookOpenJobs}>
         <div className="mb-4 flex flex-wrap gap-3">
-          <label className="text-sm font-bold text-ink/70 dark:text-white/70">
+          <label className="text-sm font-semibold text-ink/70 dark:text-white/70">
             {t.studioFilterLanguage}
             <select
               value={filterLanguage}
               onChange={(e) => setFilterLanguage(e.target.value)}
-              className="ml-2 min-h-[44px] rounded-xl border border-ice-deep/25 bg-white px-2 font-bold text-ink dark:border-white/20 dark:bg-graphite dark:text-white"
+              className="ml-2 min-h-[40px] rounded-lg border border-ink/15 bg-white px-2 font-semibold text-ink dark:border-white/20 dark:bg-graphite dark:text-white"
             >
               <option value="">{t.studioFilterAll}</option>
               {[...new Set((openJobs ?? []).map((job) => job.language))].map(
@@ -672,12 +672,12 @@ export function StudioVoiceClient() {
               )}
             </select>
           </label>
-          <label className="text-sm font-bold text-ink/70 dark:text-white/70">
+          <label className="text-sm font-semibold text-ink/70 dark:text-white/70">
             {t.mpSchemeDirect} / {t.mpSchemeRevenueShare}
             <select
               value={filterScheme}
               onChange={(e) => setFilterScheme(e.target.value)}
-              className="ml-2 min-h-[44px] rounded-xl border border-ice-deep/25 bg-white px-2 font-bold text-ink dark:border-white/20 dark:bg-graphite dark:text-white"
+              className="ml-2 min-h-[40px] rounded-lg border border-ink/15 bg-white px-2 font-semibold text-ink dark:border-white/20 dark:bg-graphite dark:text-white"
             >
               <option value="">{t.studioFilterAll}</option>
               <option value="direct">{t.mpSchemeDirect}</option>
@@ -690,7 +690,7 @@ export function StudioVoiceClient() {
         ) : openJobs.length === 0 ? (
           <EmptyState title={t.studioAudiobookOpenJobsEmpty} />
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
             {openJobs
               .filter(
                 (job) =>
@@ -703,16 +703,16 @@ export function StudioVoiceClient() {
               return (
                 <article
                   key={job.id}
-                  className="flex flex-col rounded-2xl border border-ice-deep/15 p-5 dark:border-white/10"
+                  className="flex flex-col py-4"
                 >
                   <JobMeta job={job} />
-                  <div className="mt-auto pt-4">
+                  <div className="mt-3">
                     {isMine ? (
                       <p className="text-sm font-semibold text-ink/60 dark:text-white/60">
                         {t.ctYouWriter}
                       </p>
                     ) : applied ? (
-                      <p className="text-sm font-bold text-emerald-700 dark:text-emerald-300">
+                      <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">
                         {t.studioAppliedMsg}
                       </p>
                     ) : applyingJobId === job.id ? (
@@ -773,14 +773,14 @@ export function StudioVoiceClient() {
         ) : projects.length === 0 ? (
           <EmptyState title={t.studioAudiobookProjectsEmpty} />
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
             {projects.map((project) => {
               const isVoiceActor = project.voiceActor.id === user.id;
               const busy = projectBusyId === project.id;
               return (
                 <article
                   key={project.id}
-                  className="flex flex-col rounded-2xl border border-ice-deep/15 p-5 dark:border-white/10"
+                  className="flex flex-col py-4"
                 >
                   <div className="flex flex-wrap items-center gap-2">
                     <StatusBadge
@@ -808,24 +808,24 @@ export function StudioVoiceClient() {
                       }
                     />
                   </div>
-                  <h3 className="mt-2 font-display text-xl font-bold leading-snug text-navy dark:text-white">
+                  <h3 className="mt-2 font-reader text-[20px] font-semibold leading-snug text-ink dark:text-white">
                     {project.novel.title}
                   </h3>
-                  <p className="mt-1 text-sm text-ink/70 dark:text-white/70">
+                  <p className="aks-meta mt-1">
                     {`${t.studioProjectWriter}: ${project.writer.displayName} · ${t.studioProjectVoiceActor}: ${project.voiceActor.displayName}${isVoiceActor ? ` (${t.studioYouVoiceActor})` : ` (${t.ctYouWriter})`}`}
                   </p>
-                  <p className="mt-1.5 font-semibold text-ice-deep dark:text-ice-bright">
+                  <p className="mt-1.5 text-[15px] font-semibold tabular-nums text-ice-deep dark:text-ice-bright">
                     {projectTerms(t, project, lang)} · {languageName(project.language, lang)}
                   </p>
-                  <p className="mt-2 text-sm font-semibold text-ink/70 dark:text-white/70">
+                  <p className="aks-meta mt-2 font-semibold tabular-nums">
                     {`${t.ctProgress}: ${t.studioProgressOf.replace("{done}", String(project.deliveredChapters)).replace("{total}", String(project.chaptersCount))}`}
                   </p>
                   <div
                     aria-hidden="true"
-                    className="mt-2 h-2 overflow-hidden rounded-full bg-ice-soft dark:bg-white/10"
+                    className="mt-2 h-1 overflow-hidden rounded-full bg-ink/10 dark:bg-white/10"
                   >
                     <div
-                      className="h-full rounded-full bg-ice"
+                      className="h-full rounded-full bg-ice-calm dark:bg-ice"
                       style={{
                         width: `${
                           project.chaptersCount > 0
@@ -839,7 +839,7 @@ export function StudioVoiceClient() {
                     />
                   </div>
                   {project.status === "active" && (
-                    <div className="mt-auto flex flex-wrap items-end gap-2 pt-4">
+                    <div className="mt-3 flex flex-wrap items-end gap-2">
                       {isVoiceActor && (
                         <>
                           <div className="w-36">
@@ -1050,7 +1050,7 @@ export function StudioVoiceClient() {
                 onChange={(e) => setJobDescription(e.target.value)}
               />
             </div>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
               <div>
                 <label className={labelClass} htmlFor="audiobook-deadline">{t.jobDeadlineDays}</label>
                 <input id="audiobook-deadline" type="number" min={1} max={365} value={jobDeadlineDays} onChange={(e) => setJobDeadlineDays(e.target.value)} className={inputClass} />
@@ -1076,14 +1076,14 @@ export function StudioVoiceClient() {
         ) : myJobs.length === 0 ? (
           <EmptyState title={t.studioMyAudiobookJobsEmpty} />
         ) : (
-          <div className="grid gap-4">
+          <div className="divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
             {myJobs.map((job) => (
               <article
                 key={job.id}
-                className="rounded-2xl border border-ice-deep/15 p-5 dark:border-white/10"
+                className="py-4"
               >
                 <JobMeta job={job} />
-                <p className="mt-1 text-[13px] font-medium text-ink/55 dark:text-white/55">
+                <p className="mt-1 aks-meta">
                   {formatDate(job.createdAt, lang)}
                 </p>
                 <div className="mt-4">
@@ -1100,21 +1100,21 @@ export function StudioVoiceClient() {
                   </button>
                 </div>
                 {applicants[job.id] && (
-                  <div className="mt-4 border-t border-ice-deep/10 pt-4 dark:border-white/10">
+                  <div className="mt-4 border-t aks-divider pt-4">
                     {applicants[job.id].length === 0 ? (
                       <p className="text-sm font-semibold text-ink/60 dark:text-white/60">
                         {t.studioNoApplicants}
                       </p>
                     ) : (
-                      <ul className="grid gap-3">
+                      <ul className="divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
                         {applicants[job.id].map((application) => (
                           <li
                             key={application.id}
-                            className="flex flex-wrap items-start justify-between gap-3 rounded-xl bg-ice-soft/50 px-4 py-3 dark:bg-graphite/60"
+                            className="flex flex-wrap items-start justify-between gap-3 px-1 py-3"
                           >
                             <span className="min-w-0 flex-1">
                               <span className="flex flex-wrap items-center gap-2">
-                                <strong className="text-navy dark:text-white">
+                                <strong className="font-reader text-[16px] font-semibold text-ink dark:text-white">
                                   {application.applicant.displayName}
                                 </strong>
                                 <StatusBadge
@@ -1141,7 +1141,7 @@ export function StudioVoiceClient() {
                                   {application.message}
                                 </span>
                               )}
-                              <span className="mt-1 block text-[13px] font-medium text-ink/55 dark:text-white/55">
+                              <span className="mt-1 block aks-meta">
                                 {formatDate(application.createdAt, lang)}
                               </span>
                             </span>

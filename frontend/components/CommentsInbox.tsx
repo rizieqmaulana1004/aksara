@@ -82,28 +82,24 @@ export function CommentsInbox({
   }
 
   const tabClass = (active: boolean) =>
-    `min-h-[44px] rounded-full px-4 py-1.5 text-sm font-extrabold transition ${
-      active
-        ? "bg-ice text-navy-deeper"
-        : "border border-ice-deep/25 bg-white text-navy hover:border-ice dark:border-white/20 dark:bg-graphite-surface dark:text-white"
-    }`;
+    `aks-pill min-h-[38px] px-4 text-sm ${active ? "aks-pill-active" : ""}`;
 
   return (
     <section
-      className="aks-card p-5 sm:p-6"
+      className="border-t aks-divider pt-5"
       aria-label={s2("commentsInboxTitle", "Kotak Komentar", "Comments Inbox")}
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="aks-section-title !text-[20px] sm:!text-[22px]">
+          <h2 className="aks-h2">
             {s2("commentsInboxTitle", "Kotak Komentar", "Comments Inbox")}
             {unreadCount > 0 && (
-              <span className="ml-2 rounded-full bg-ice px-2.5 py-0.5 align-middle text-xs font-extrabold text-navy-deeper">
+              <span className="aks-badge ml-2 bg-ice-calm align-middle text-white">
                 {formatCount(unreadCount, lang)}
               </span>
             )}
           </h2>
-          <p className="mt-1 text-sm leading-relaxed text-ink/65 dark:text-white/65">
+          <p className="aks-meta mt-1 max-w-2xl">
             {s2(
               "commentsInboxHint",
               "Komentar pembaca di semua novelmu. Balas langsung dari sini.",
@@ -115,7 +111,7 @@ export function CommentsInbox({
           <button
             type="button"
             onClick={() => void onMarkAllRead()}
-            className="aks-btn-secondary !min-h-[44px] !px-4 text-sm"
+            className="aks-btn-secondary"
           >
             {s2("commentsMarkAllRead", "Tandai Semua Dibaca", "Mark All Read")}
           </button>
@@ -169,7 +165,7 @@ export function CommentsInbox({
           />
         </div>
       ) : (
-        <ul className="mt-4 grid gap-3">
+        <ul className="mt-4 divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
           {visible.map((comment) => {
             const replyOpen = replyOpenId === comment.id;
             const draft = drafts[comment.id] ?? "";
@@ -185,10 +181,10 @@ export function CommentsInbox({
             return (
               <li
                 key={comment.id}
-                className={`rounded-2xl border px-4 py-3.5 ${
+                className={`border-l-[3px] py-4 pl-3 pr-1 ${
                   comment.isRead
-                    ? "border-ice-deep/15 dark:border-white/10"
-                    : "border-ice bg-ice-soft/50 dark:bg-ice/10"
+                    ? "border-transparent"
+                    : "border-ice-calm bg-ice-soft/40 dark:border-ice dark:bg-ice/[0.07]"
                 }`}
               >
                 <div className="flex items-start gap-3">
@@ -202,13 +198,13 @@ export function CommentsInbox({
                   ) : (
                     <span
                       aria-hidden="true"
-                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ice font-display text-base font-extrabold text-navy-deeper"
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ice-soft font-reader text-base font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
                     >
                       {comment.authorName.charAt(0).toUpperCase() || "?"}
                     </span>
                   )}
                   <div className="min-w-0 flex-1">
-                    <p className="flex flex-wrap items-center gap-x-2 text-[15px] font-bold text-navy dark:text-white">
+                    <p className="flex flex-wrap items-center gap-x-2 text-[15px] font-semibold text-ink dark:text-white">
                       {!comment.isRead && (
                         <span
                           role="img"
@@ -217,17 +213,17 @@ export function CommentsInbox({
                         />
                       )}
                       <span className="truncate">{comment.authorName}</span>
-                      <span className="text-sm font-semibold text-ink/50 dark:text-white/50">
+                      <span className="aks-meta font-semibold">
                         {relativeTime(comment.createdAt, lang)}
                       </span>
                     </p>
                     {context && (
-                      <p className="break-words text-sm font-semibold leading-snug text-ice-deep dark:text-ice-bright">
+                      <p className="aks-meta break-words font-semibold text-ice-deep dark:text-ice-bright">
                         {context}
                       </p>
                     )}
                     {comment.paragraphExcerpt && (
-                      <blockquote className="mt-2 border-l-4 border-ice pl-3 text-sm italic leading-relaxed text-ink/70 dark:text-white/70">
+                      <blockquote className="mt-2 border-l-2 border-ink/20 pl-3 font-reader text-[15px] italic leading-relaxed text-ink/70 dark:border-white/20 dark:text-white/70">
                         {comment.paragraphExcerpt}
                       </blockquote>
                     )}
@@ -235,7 +231,7 @@ export function CommentsInbox({
                       {comment.body}
                     </p>
                     {sentId === comment.id && !replyOpen && (
-                      <p className="mt-2 text-sm font-bold text-ice-deep dark:text-ice-bright">
+                      <p className="mt-2 text-sm font-semibold text-ice-deep dark:text-ice-bright">
                         {s2("commentReplySent", "Balasan terkirim.", "Reply sent.")}
                       </p>
                     )}
@@ -247,7 +243,7 @@ export function CommentsInbox({
                           setReplyOpenId(replyOpen ? null : comment.id);
                           setSentId(null);
                         }}
-                        className="aks-btn-secondary !min-h-[44px] !px-4 !py-1.5 text-sm"
+                        className="aks-btn-secondary aks-btn-sm"
                       >
                         {s2("commentReply", "Balas", "Reply")}
                         {comment.replyCount != null && comment.replyCount > 0
@@ -258,7 +254,7 @@ export function CommentsInbox({
                         <button
                           type="button"
                           onClick={() => void onMarkRead(comment)}
-                          className="aks-btn-secondary !min-h-[44px] !px-4 !py-1.5 text-sm"
+                          className="aks-btn-secondary aks-btn-sm"
                         >
                           {s2("commentMarkRead", "Tandai Dibaca", "Mark Read")}
                         </button>
@@ -266,7 +262,7 @@ export function CommentsInbox({
                       {comment.href ? (
                         <PendingLink
                           href={comment.href}
-                          className="aks-btn-secondary !min-h-[44px] !px-4 !py-1.5 text-sm"
+                          className="aks-btn-secondary aks-btn-sm"
                         >
                           {s2("commentOpenContext", "Lihat di Bab", "View in Chapter")}
                         </PendingLink>
@@ -274,7 +270,7 @@ export function CommentsInbox({
                         <button
                           type="button"
                           onClick={() => onOpenComment(comment)}
-                          className="aks-btn-secondary !min-h-[44px] !px-4 !py-1.5 text-sm"
+                          className="aks-btn-secondary aks-btn-sm"
                         >
                           {s2("commentOpenContext", "Lihat di Bab", "View in Chapter")}
                         </button>
@@ -321,7 +317,7 @@ export function CommentsInbox({
                             type="button"
                             disabled={sending || draft.trim().length === 0}
                             onClick={() => void handleReply(comment)}
-                            className="aks-btn-primary !min-h-[44px] !px-4 !py-1.5 text-sm"
+                            className="aks-btn-primary aks-btn-sm"
                           >
                             {sending ? t.postingComment : t.postComment}
                           </button>
@@ -329,7 +325,7 @@ export function CommentsInbox({
                             type="button"
                             disabled={sending}
                             onClick={() => setReplyOpenId(null)}
-                            className="aks-btn-secondary !min-h-[44px] !px-4 !py-1.5 text-sm"
+                            className="aks-btn-secondary aks-btn-sm"
                           >
                             {t.studioCancel}
                           </button>

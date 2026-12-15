@@ -129,15 +129,15 @@ function StatsGrid({ stats }: { stats: StatPairs | null }) {
   }
   if (stats.length === 0) return <EmptyNote text={t["srole.statsEmpty"]} />;
   return (
-    <dl className="flex flex-wrap gap-x-10 gap-y-3 border-y border-ice-deep/10 py-4 dark:border-white/10">
+    <dl className="flex flex-wrap gap-x-10 gap-y-3 border-y aks-divider py-4">
       {stats.map(([key, value]) => {
         const labelKey = STAT_LABEL_KEYS[key];
         return (
           <div key={key}>
-            <dt className="text-xs font-semibold text-ink/55 dark:text-white/55">
+            <dt className="aks-stat-label">
               {labelKey ? t[labelKey] : humanizeKey(key, lang)}
             </dt>
-            <dd className="font-display text-2xl font-extrabold text-navy dark:text-white">
+            <dd className="aks-stat-num mt-1">
               {formatCount(value, lang)}
             </dd>
           </div>
@@ -149,15 +149,15 @@ function StatsGrid({ stats }: { stats: StatPairs | null }) {
 
 function EmptyNote({ text }: { text: string }) {
   return (
-    <p className="border-t border-ice-deep/15 py-4 font-reader text-[16px] italic text-ink/60 dark:border-white/10 dark:text-white/60">
-      {text}
-    </p>
+    <div className="aks-empty !py-5">
+      <p className="aks-empty-sub !mt-0 italic">{text}</p>
+    </div>
   );
 }
 
 function SubHeading({ children }: { children: ReactNode }) {
   return (
-    <h3 className="mt-7 font-display text-base font-bold text-navy first:mt-0 dark:text-white">
+    <h3 className="aks-h3 mt-7 first:mt-0">
       {children}
     </h3>
   );
@@ -256,18 +256,18 @@ export function EditorRolePanel() {
       ) : queue.length === 0 ? (
         <EmptyNote text={t["srole.queueEmpty"]} />
       ) : (
-        <ul className="mt-2 divide-y divide-ice-deep/10 dark:divide-white/10">
+        <ul className="mt-2 divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
           {queue.map((item) => (
             <li
               key={item.id || item.title}
               className="flex flex-wrap items-center justify-between gap-3 py-3"
             >
               <span className="min-w-0">
-                <span className="block font-bold text-ink dark:text-white">
+                <span className="block font-reader text-[16px] font-semibold text-ink dark:text-white">
                   {item.title}
                 </span>
                 {(item.detail || item.dueAt) && (
-                  <span className="block text-[13px] font-medium text-ink/55 dark:text-white/55">
+                  <span className="block aks-meta">
                     {item.detail}
                     {item.detail && item.dueAt && " · "}
                     {item.dueAt &&
@@ -292,17 +292,17 @@ export function EditorRolePanel() {
       ) : notes.length === 0 ? (
         <EmptyNote text={t["srole.notesEmpty"]} />
       ) : (
-        <ul className="mt-2 divide-y divide-ice-deep/10 dark:divide-white/10">
+        <ul className="mt-2 divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
           {notes.map((note) => (
             <li key={note.id || `${note.title}-${note.createdAt}`} className="py-3">
               {note.title && (
-                <p className="font-bold text-ink dark:text-white">{note.title}</p>
+                <p className="font-reader text-[16px] font-semibold text-ink dark:text-white">{note.title}</p>
               )}
-              <p className="whitespace-pre-wrap leading-relaxed text-ink/85 dark:text-white/85">
+              <p className="whitespace-pre-wrap font-reader text-[16px] leading-relaxed text-ink/85 dark:text-white/85">
                 {note.body}
               </p>
               {note.createdAt && (
-                <p className="mt-0.5 text-[13px] font-medium text-ink/55 dark:text-white/55">
+                <p className="mt-0.5 aks-meta">
                   {dateLabel(note.createdAt, lang)}
                 </p>
               )}
@@ -432,18 +432,18 @@ export function TranslatorRolePanel() {
       ) : entries.length === 0 ? (
         <EmptyNote text={t["srole.glossaryEmpty"]} />
       ) : (
-        <ul className="mt-2 divide-y divide-ice-deep/10 dark:divide-white/10">
+        <ul className="mt-2 divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
           {entries.map((entry) => (
             <li
               key={entry.id || `${entry.sourceTerm}-${entry.targetTerm}`}
               className="flex flex-wrap items-center justify-between gap-3 py-3"
             >
               <span className="min-w-0">
-                <span className="font-bold text-ink dark:text-white">
+                <span className="font-reader text-[16px] font-semibold text-ink dark:text-white">
                   {`${entry.sourceTerm} → ${entry.targetTerm}`}
                 </span>
                 {entry.note && (
-                  <span className="block text-[13px] font-medium text-ink/55 dark:text-white/55">
+                  <span className="block aks-meta">
                     {entry.note}
                   </span>
                 )}
@@ -600,7 +600,7 @@ export function IllustratorRolePanel() {
           {items.map((item) => (
             <li
               key={item.id || item.imageUrl}
-              className="aks-card overflow-hidden"
+              className="min-w-0"
             >
               {item.imageUrl && (
                 // Portfolio images are author-supplied URLs; plain img
@@ -610,13 +610,13 @@ export function IllustratorRolePanel() {
                   src={item.imageUrl}
                   alt={item.title}
                   loading="lazy"
-                  className="aspect-[4/3] w-full object-cover"
+                  className="aspect-[4/3] w-full rounded-lg object-cover"
                 />
               )}
-              <div className="p-4">
-                <p className="font-bold text-ink dark:text-white">{item.title}</p>
+              <div className="pt-3">
+                <p className="font-reader text-[16px] font-semibold text-ink dark:text-white">{item.title}</p>
                 {item.description && (
-                  <p className="mt-1 text-sm leading-relaxed text-ink/70 dark:text-white/70">
+                  <p className="aks-meta mt-1">
                     {item.description}
                   </p>
                 )}
@@ -796,21 +796,21 @@ export function VoiceRolePanel() {
       ) : sessions.length === 0 ? (
         <EmptyNote text={t["srole.sessionsEmpty"]} />
       ) : (
-        <ul className="mt-2 divide-y divide-ice-deep/10 dark:divide-white/10">
+        <ul className="mt-2 divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
           {sessions.map((session) => (
             <li
               key={session.id || `${session.createdAt}-${session.minutes}`}
               className="flex flex-wrap items-center justify-between gap-3 py-3"
             >
               <span className="min-w-0">
-                <span className="block font-bold text-ink dark:text-white">
+                <span className="block font-reader text-[16px] font-semibold text-ink dark:text-white">
                   {session.title ||
                     t["srole.minutes"].replace(
                       "{count}",
                       formatCount(session.minutes, lang),
                     )}
                 </span>
-                <span className="block text-[13px] font-medium text-ink/55 dark:text-white/55">
+                <span className="block aks-meta">
                   {dateLabel(session.createdAt, lang)}
                   {session.note && ` · ${session.note}`}
                 </span>
@@ -871,21 +871,21 @@ export function VoiceRolePanel() {
       ) : entries.length === 0 ? (
         <EmptyNote text={t["srole.pronunciationEmpty"]} />
       ) : (
-        <ul className="mt-2 divide-y divide-ice-deep/10 dark:divide-white/10">
+        <ul className="mt-2 divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
           {entries.map((entry) => (
             <li
               key={entry.id || entry.word}
               className="flex flex-wrap items-center justify-between gap-3 py-3"
             >
               <span className="min-w-0">
-                <span className="font-bold text-ink dark:text-white">
+                <span className="font-reader text-[16px] font-semibold text-ink dark:text-white">
                   {entry.word}
                 </span>{" "}
                 <span className="font-reader italic text-ice-deep dark:text-ice-bright">
                   {entry.pronunciation}
                 </span>
                 {entry.note && (
-                  <span className="block text-[13px] font-medium text-ink/55 dark:text-white/55">
+                  <span className="block aks-meta">
                     {entry.note}
                   </span>
                 )}

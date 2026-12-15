@@ -103,7 +103,7 @@ export function IllustratorUpload({
 
   return (
     <div className="mt-4 border-t border-ice-deep/10 pt-4 dark:border-white/10">
-      <h4 className="text-sm font-extrabold text-navy dark:text-white">
+      <h4 className="text-sm font-semibold text-navy dark:text-white">
         {hasDelivery ? t.illDeliverRevision : tx("istudio.uploadTitle")}
       </h4>
       <p className="mt-1 max-w-xl text-[13px] leading-relaxed text-ink/60 dark:text-white/60">
@@ -150,7 +150,7 @@ export function IllustratorUpload({
             <button
               type="button"
               onClick={() => setUrlMode(true)}
-              className="mt-2 flex min-h-[44px] items-center text-sm font-bold text-ice-deep underline-offset-4 hover:underline dark:text-ice-bright"
+              className="mt-2 flex min-h-[44px] items-center text-sm font-semibold text-ice-deep underline-offset-4 hover:underline dark:text-ice-bright"
             >
               {tx("istudio.uploadOrUrl")}
             </button>
@@ -175,7 +175,7 @@ export function IllustratorUpload({
           <button
             type="button"
             onClick={() => setUrlMode(false)}
-            className="mt-1 flex min-h-[44px] items-center text-sm font-bold text-ice-deep underline-offset-4 hover:underline dark:text-ice-bright"
+            className="mt-1 flex min-h-[44px] items-center text-sm font-semibold text-ice-deep underline-offset-4 hover:underline dark:text-ice-bright"
           >
             {tx("istudio.uploadChoose")}
           </button>

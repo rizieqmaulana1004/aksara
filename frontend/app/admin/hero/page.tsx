@@ -349,10 +349,10 @@ function HeroAdmin() {
         <form
           ref={formRef}
           onSubmit={onSubmit}
-          className="aks-card mt-6 scroll-mt-28 p-5 sm:p-6"
+          className="aks-card aks-card-pad mt-6 scroll-mt-28"
           aria-label={editingId ? t.adminEditSlide : t.adminCreateSlide}
         >
-          <h2 className="font-display text-xl font-extrabold text-navy dark:text-white">
+          <h2 className="aks-h2">
             {editingId ? t.adminEditSlide : t.adminCreateSlide}
           </h2>
 
@@ -403,7 +403,7 @@ function HeroAdmin() {
                   placeholder="senja-di-peron-tua"
                 />
               </label>
-              <p className="mt-1.5 text-sm font-medium text-ink/60 dark:text-white/60">
+              <p className="aks-meta mt-1.5">
                 {t.adminNovelSlugHint}
               </p>
             </div>
@@ -488,10 +488,10 @@ function HeroAdmin() {
             </label>
           </div>
 
-          <label className="mt-5 flex min-h-[44px] cursor-pointer items-center gap-2.5 font-bold text-navy dark:text-white">
+          <label className="mt-5 flex min-h-[38px] cursor-pointer items-center gap-2.5 text-sm font-semibold text-ink dark:text-white">
             <input
               type="checkbox"
-              className="h-5 w-5 accent-ice"
+              className="h-4 w-4 accent-ice-calm"
               checked={form.isActive}
               onChange={(e) => setField("isActive", e.target.checked)}
             />
@@ -500,7 +500,7 @@ function HeroAdmin() {
 
           {formError && <ErrorBox message={formError} />}
 
-          <div className="mt-5 flex flex-wrap gap-3">
+          <div className="mt-5 flex flex-wrap gap-2">
             <button type="submit" disabled={saving} className={primaryButtonClass}>
               {saving ? t.submitting : t.adminSaveSlide}
             </button>
@@ -511,7 +511,7 @@ function HeroAdmin() {
                 setFormOpen(false);
                 setEditingId(null);
               }}
-              className={`${secondaryButtonClass} min-h-[44px]`}
+              className={secondaryButtonClass}
             >
               {t.adminCancel}
             </button>
@@ -520,10 +520,10 @@ function HeroAdmin() {
       )}
 
       {loading && (
-        <div className="mt-6 flex flex-col gap-4" aria-busy="true">
-          <div className="aks-skeleton h-28" />
-          <div className="aks-skeleton h-28" />
-          <div className="aks-skeleton h-28" />
+        <div className="mt-6 flex flex-col gap-3" aria-busy="true">
+          <div className="aks-skeleton h-24" />
+          <div className="aks-skeleton h-24" />
+          <div className="aks-skeleton h-24" />
         </div>
       )}
 
@@ -534,26 +534,21 @@ function HeroAdmin() {
       )}
 
       {!loading && !loadError && slides.length === 0 && (
-        <div className="aks-card mt-6 px-6 py-14 text-center">
-          <p aria-hidden="true" className="font-display text-5xl text-navy/25 dark:text-white/25">
-            ✦
-          </p>
-          <p className="mx-auto mt-3 max-w-md font-semibold text-ink/60 dark:text-white/60">
-            {t.adminSlidesEmpty}
-          </p>
+        <div className="aks-empty mt-6">
+          <p className="aks-empty-title">{t.adminSlidesEmpty}</p>
         </div>
       )}
 
       {!loading && slides.length > 0 && (
-        <ul className="mt-6 flex flex-col gap-4">
+        <ul className="mt-6 flex flex-col gap-3">
           {slides.map((slide, index) => {
             const busy = busyId === slide.id;
             return (
-              <li key={slide.id} className="aks-card p-5">
+              <li key={slide.id} className="aks-card aks-card-pad">
                 <div className="flex items-start gap-4">
                   <span
                     aria-hidden="true"
-                    className="hidden h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-ice-soft font-display text-2xl font-extrabold text-ice-deep dark:bg-ice/15 dark:text-ice-bright sm:flex"
+                    className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-ice-soft font-reader text-xl font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright sm:flex"
                   >
                     {slide.glyph.trim() || "✦"}
                   </span>
@@ -571,50 +566,46 @@ function HeroAdmin() {
                                 : "navy"
                         }
                       />
-                      <span className="text-xs font-extrabold uppercase tracking-wide text-ink/50 dark:text-white/50">
+                      <span className="aks-stat-label">
                         {t.adminSortOrder} {slide.sortOrder}
                       </span>
                       {slide.novelSlug && (
-                        <span className="truncate text-xs font-bold text-ink/55 dark:text-white/55">
+                        <span className="aks-id truncate">
                           /novel/{slide.novelSlug}
                         </span>
                       )}
                     </div>
-                    <h3 className="mt-2 font-display text-lg font-extrabold leading-snug text-navy dark:text-white">
+                    <h3 className="mt-2 font-reader text-lg font-semibold leading-snug text-ink dark:text-white">
                       {slide.titleId || slide.titleEn}
                     </h3>
                     {slide.titleEn && slide.titleEn !== slide.titleId && (
-                      <p className="truncate text-sm font-semibold text-ink/60 dark:text-white/60">
+                      <p className="aks-meta truncate">
                         {slide.titleEn}
                       </p>
                     )}
-                    <p className="mt-1.5 text-sm font-medium text-ink/65 dark:text-white/65">
-                      <span className="font-bold">{t.adminSchedule}:</span>{" "}
+                    <p className="aks-meta mt-1.5">
+                      <span className="font-semibold text-ink/70 dark:text-white/70">{t.adminSchedule}:</span>{" "}
                       {scheduleText(t, lang, slide)}
                     </p>
                   </div>
                 </div>
 
-                <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-ice-deep/10 pt-4 dark:border-white/10">
+                <div className="mt-4 flex flex-wrap items-center gap-1.5 border-t border-ink/[0.07] pt-3 dark:border-white/[0.07]">
                   <button
                     type="button"
                     aria-pressed={slide.isActive}
                     disabled={busy}
                     onClick={() => void toggleActive(slide)}
-                    className={`inline-flex min-h-[44px] items-center gap-2 rounded-full px-3.5 text-sm font-extrabold transition active:scale-[0.97] disabled:opacity-60 ${
-                      slide.isActive
-                        ? "bg-ice-calm text-white"
-                        : "bg-ink/10 text-ink/60 ring-1 ring-ink/15 dark:bg-white/10 dark:text-white/60 dark:ring-white/15"
-                    }`}
+                    className={`aks-pill ${slide.isActive ? "aks-pill-active" : ""}`}
                   >
                     <span
                       aria-hidden="true"
-                      className={`h-2 w-2 rounded-full ${slide.isActive ? "bg-navy-deeper" : "bg-ink/40 dark:bg-white/40"}`}
+                      className={`h-1.5 w-1.5 rounded-full ${slide.isActive ? "bg-white" : "bg-ink/40 dark:bg-white/40"}`}
                     />
                     {slide.isActive ? t.adminActive : t.adminInactive}
                   </button>
 
-                  <span className="mx-1 hidden h-6 w-px bg-ice-deep/15 dark:bg-white/15 sm:block" aria-hidden="true" />
+                  <span className="mx-1 hidden h-5 w-px bg-ink/10 dark:bg-white/10 sm:block" aria-hidden="true" />
 
                   <button
                     type="button"
@@ -622,7 +613,7 @@ function HeroAdmin() {
                     title={t.adminMoveUp}
                     disabled={busy || index === 0}
                     onClick={() => void move(slide, "up")}
-                    className="inline-flex h-11 w-11 items-center justify-center rounded-full font-extrabold text-ice-deep ring-1 ring-ice-deep/25 transition hover:bg-ice-soft active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 dark:text-ice-bright dark:ring-white/20 dark:hover:bg-white/10"
+                    className="aks-icon-btn h-9 w-9 text-sm"
                   >
                     ↑
                   </button>
@@ -632,7 +623,7 @@ function HeroAdmin() {
                     title={t.adminMoveDown}
                     disabled={busy || index === slides.length - 1}
                     onClick={() => void move(slide, "down")}
-                    className="inline-flex h-11 w-11 items-center justify-center rounded-full font-extrabold text-ice-deep ring-1 ring-ice-deep/25 transition hover:bg-ice-soft active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 dark:text-ice-bright dark:ring-white/20 dark:hover:bg-white/10"
+                    className="aks-icon-btn h-9 w-9 text-sm"
                   >
                     ↓
                   </button>
@@ -643,7 +634,7 @@ function HeroAdmin() {
                     type="button"
                     disabled={busy}
                     onClick={() => openEdit(slide)}
-                    className="inline-flex min-h-[44px] items-center rounded-full px-3.5 text-sm font-extrabold text-ice-deep ring-1 ring-ice-deep/25 transition hover:bg-ice-soft active:scale-[0.97] disabled:opacity-60 dark:text-ice-bright dark:ring-white/20 dark:hover:bg-white/10"
+                    className="aks-btn-ghost aks-btn-sm"
                   >
                     {t.adminEdit}
                   </button>
@@ -651,7 +642,7 @@ function HeroAdmin() {
                     type="button"
                     disabled={busy}
                     onClick={() => remove(slide)}
-                    className="inline-flex min-h-[44px] items-center rounded-full px-3.5 text-sm font-extrabold text-red-700 ring-1 ring-red-600/30 transition hover:bg-red-50 active:scale-[0.97] disabled:opacity-60 dark:text-red-300 dark:ring-red-400/30 dark:hover:bg-red-500/10"
+                    className="aks-btn-danger aks-btn-sm"
                   >
                     {t.adminDelete}
                   </button>

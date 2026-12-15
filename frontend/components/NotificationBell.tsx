@@ -147,11 +147,11 @@ export function NotificationBell({ icon }: { icon: React.ReactNode }) {
         aria-label={t.notifications}
         aria-haspopup="menu"
         aria-expanded={open}
-        className="relative grid min-h-[44px] min-w-[44px] place-items-center rounded-full text-ink/70 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+        className="aks-icon-btn relative"
       >
         {icon}
         {unread > 0 && (
-          <span className="absolute right-1 top-1 grid min-h-[18px] min-w-[18px] place-items-center rounded-full bg-ice-deep px-1 text-[10px] font-extrabold tabular-nums text-white dark:bg-ice-bright dark:text-graphite">
+          <span className="absolute -right-0.5 -top-0.5 grid min-h-[18px] min-w-[18px] place-items-center rounded-full bg-danger px-1 text-[10px] font-semibold tabular-nums text-white ring-2 ring-white dark:ring-graphite">
             {unread > 99 ? "99+" : unread}
           </span>
         )}
@@ -160,17 +160,17 @@ export function NotificationBell({ icon }: { icon: React.ReactNode }) {
         <div
           role="menu"
           aria-label={t.notifications}
-          className="aks-dropdown aks-menu-panel fixed inset-x-3 top-[60px] z-50 w-auto rounded-[10px] bg-white p-2 shadow-card ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15 sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+8px)] sm:w-[340px] sm:max-w-[calc(100vw-32px)]"
+          className="aks-dropdown aks-menu-panel fixed inset-x-3 top-[60px] z-50 w-auto rounded-lg border border-ink/10 bg-white p-1.5 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite-surface sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+8px)] sm:w-[340px] sm:max-w-[calc(100vw-32px)]"
         >
-          <div className="flex items-center justify-between px-3 pb-1 pt-2">
-            <p className="text-sm font-extrabold text-ink dark:text-white">
+          <div className="flex items-center justify-between gap-2 border-b border-ink/[0.08] px-2.5 py-2 dark:border-white/10">
+            <p className="text-sm font-semibold text-ink dark:text-white">
               {t.notifications}
             </p>
             <div className="flex gap-1">
               {unread > 0 && (
                 <button
                   type="button"
-                  className="min-h-[36px] rounded-full px-2 text-xs font-bold text-ice-deep hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-white/10"
+                  className="min-h-[32px] rounded-md px-2 text-xs font-semibold text-ice-deep transition-colors hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-white/10"
                   onClick={async () => {
                     setUnread(await markNotificationsRead("all"));
                     setItems((prev) => prev.map((n) => ({ ...n, read: true })));
@@ -182,7 +182,7 @@ export function NotificationBell({ icon }: { icon: React.ReactNode }) {
               <button
                 type="button"
                 aria-expanded={showPrefs}
-                className="min-h-[36px] rounded-full px-2 text-xs font-bold text-ice-deep hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-white/10"
+                className="min-h-[32px] rounded-md px-2 text-xs font-semibold text-ice-deep transition-colors hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-white/10"
                 onClick={() => void togglePrefs()}
               >
                 {t.notifPreferences}
@@ -191,10 +191,10 @@ export function NotificationBell({ icon }: { icon: React.ReactNode }) {
           </div>
 
           {showPrefs && prefs && (
-            <ul className="border-b border-ice-deep/10 px-3 py-2 dark:border-white/10">
+            <ul className="border-b border-ink/[0.08] px-2.5 py-1.5 dark:border-white/10">
               {CATEGORIES.map((category) => (
                 <li key={category}>
-                  <label className="flex min-h-[40px] cursor-pointer items-center justify-between gap-3 text-sm font-semibold text-ink dark:text-white">
+                  <label className="flex min-h-[38px] cursor-pointer items-center justify-between gap-3 rounded-md px-1 text-sm font-medium text-ink transition-colors hover:bg-ink/[0.03] dark:text-white dark:hover:bg-white/[0.04]">
                     {categoryLabel(category)}
                     <input
                       type="checkbox"
@@ -212,7 +212,7 @@ export function NotificationBell({ icon }: { icon: React.ReactNode }) {
                           );
                         }
                       }}
-                      className="h-5 w-5 accent-[#0369a1]"
+                      className="h-[18px] w-[18px] shrink-0 accent-[#0369a1]"
                     />
                   </label>
                 </li>
@@ -221,16 +221,16 @@ export function NotificationBell({ icon }: { icon: React.ReactNode }) {
           )}
 
           {items.length === 0 ? (
-            <div className="flex flex-col items-center px-4 py-8 text-center">
-              <p className="text-sm font-bold text-ink dark:text-white">
+            <div className="px-3 py-7 text-left">
+              <p className="font-reader text-[17px] font-semibold text-ink dark:text-white">
                 {t.notifEmpty}
               </p>
-              <p className="mt-1 text-[13px] font-medium text-ink/60 dark:text-white/60">
+              <p className="mt-1 max-w-[32ch] text-[13px] leading-5 text-ink/55 dark:text-white/55">
                 {t.notifEmptyHint}
               </p>
             </div>
           ) : (
-            <ul className="max-h-[380px] overflow-y-auto">
+            <ul className="max-h-[380px] overflow-y-auto py-1">
               {items.map((n) => (
                 <li key={n.id}>
                   <Link
@@ -246,22 +246,22 @@ export function NotificationBell({ icon }: { icon: React.ReactNode }) {
                         );
                       }
                     }}
-                    className={`flex min-h-[48px] items-start gap-2 rounded-lg px-3 py-2.5 text-sm transition hover:bg-ice-soft dark:hover:bg-white/5 ${
+                    className={`flex items-start gap-2.5 rounded-md px-2.5 py-2 text-sm leading-5 transition-colors hover:bg-ink/[0.04] dark:hover:bg-white/[0.06] ${
                       n.read
                         ? "font-medium text-ink/65 dark:text-white/65"
-                        : "font-bold text-ink dark:text-white"
+                        : "font-semibold text-ink dark:text-white"
                     }`}
                   >
-                    {!n.read && (
-                      <span
-                        aria-hidden="true"
-                        className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-ice-deep dark:bg-ice-bright"
-                      />
-                    )}
+                    <span
+                      aria-hidden="true"
+                      className={`mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full ${
+                        n.read ? "bg-transparent" : "bg-ice-calm dark:bg-ice"
+                      }`}
+                    />
                     <span className="min-w-0 flex-1 break-words">
                       {labelFor(n)}
                       <span
-                        className="block text-xs font-medium text-ink/45 dark:text-white/45"
+                        className="mt-0.5 block text-xs font-normal text-ink/50 dark:text-white/50"
                         title={new Intl.DateTimeFormat(
                           lang === "id" ? "id-ID" : "en-US",
                           { dateStyle: "medium", timeStyle: "short" },

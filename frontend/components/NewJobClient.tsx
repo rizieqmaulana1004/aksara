@@ -181,38 +181,38 @@ export function NewJobClient() {
   return (
     <div className="mx-auto max-w-2xl py-8 sm:py-10">
       <nav aria-label={t.mpBackToMarketplace} className="flex flex-wrap gap-2">
-        <PendingLink href="/marketplace" className="inline-flex min-h-[44px] items-center rounded-full px-3 text-sm font-extrabold text-ice-deep transition hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-ice/10">
+        <PendingLink href="/marketplace" className="aks-btn-ghost aks-btn-sm">
           ← {t.mpBackToMarketplace}
         </PendingLink>
-        <PendingLink href="/studio" className="inline-flex min-h-[44px] items-center rounded-full px-3 text-sm font-extrabold text-ice-deep transition hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-ice/10">
+        <PendingLink href="/studio" className="aks-btn-ghost aks-btn-sm">
           {t.studioBackToStudio}
         </PendingLink>
       </nav>
-      <h1 className="mt-3 font-display text-[32px] font-extrabold tracking-tight text-navy dark:text-white text-balance sm:text-5xl">
+      <h1 className="aks-page-title mt-3 text-balance">
         {t.mpNewTitle}
       </h1>
-      <p className="mt-2 text-ink/75 dark:text-white/75">{t.mpNewSubtitle}</p>
+      <p className="aks-page-sub">{t.mpNewSubtitle}</p>
 
-      <form onSubmit={onSubmit} className="mt-6 space-y-5 aks-card p-6 sm:p-7" noValidate>
+      <form onSubmit={onSubmit} className="mt-6 space-y-5 aks-card aks-card-pad" noValidate>
         <div>
           <label htmlFor="novel-slug" className={labelClass}>
             {lang === "id" ? "Novel kamu" : "Your novel"}
           </label>
           {novelsError ? (
-            <div role="alert" className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-800 dark:bg-red-500/10 dark:text-red-200">
+            <div role="alert" className="rounded-lg bg-danger-soft px-4 py-3 text-sm font-semibold text-danger dark:bg-danger-soft0/10 dark:text-danger-bright">
               {`${lang === "id" ? "Daftar novelmu gagal dimuat." : "Your novel list failed to load."} `}
-              <button type="button" onClick={() => setNovelsReload((k) => k + 1)} className="font-extrabold underline">
+              <button type="button" onClick={() => setNovelsReload((k) => k + 1)} className="font-semibold underline">
                 {t.retry}
               </button>
             </div>
           ) : myNovels === null ? (
             <SkeletonLines label={t.mpLoading} lines={1} />
           ) : myNovels.length === 0 ? (
-            <p className="rounded-2xl bg-ice-soft px-4 py-3 text-sm font-semibold text-ice-deep dark:bg-ice/10 dark:text-ice-bright">
+            <p className="rounded-lg bg-ice-soft px-4 py-3 text-sm font-semibold text-ice-deep dark:bg-ice/10 dark:text-ice-bright">
               {lang === "id"
                 ? "Kamu belum punya novel. Buat novel dulu di Studio, lalu pasang lowongan untuk novel itu."
                 : "You have no novels yet. Create one in Studio first, then post a job for it."}{" "}
-              <PendingLink href="/studio/novels/new" className="font-extrabold underline">
+              <PendingLink href="/studio/novels/new" className="font-semibold underline">
                 {lang === "id" ? "Buat novel" : "Create a novel"}
               </PendingLink>
             </p>
@@ -239,10 +239,10 @@ export function NewJobClient() {
             {typeOptions.map((option) => (
               <label
                 key={option.value}
-                className={`flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold ${
+                className={`flex min-h-[38px] cursor-pointer items-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold transition ${
                   type === option.value
-                    ? "bg-ice-calm text-white ring-1 ring-ice-calm dark:bg-ice-calmDark dark:ring-ice-calmDark"
-                    : "bg-white dark:bg-graphite-surface text-navy dark:text-white ring-1 ring-ice-deep/15 dark:ring-white/25 transition hover:text-ice-deep dark:hover:text-ice-bright hover:ring-ice/60"
+                    ? "border-ice-calm bg-ice-calm text-white dark:border-ice-calmDark dark:bg-ice-calmDark"
+                    : "border-ink/15 bg-white text-ink hover:border-ice/60 hover:text-ice-deep dark:border-white/20 dark:bg-graphite-surface dark:text-white dark:hover:text-ice-bright"
                 }`}
               >
                 <input
@@ -267,12 +267,12 @@ export function NewJobClient() {
               return (
                 <label
                   key={option.value}
-                  className={`flex min-h-[44px] items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold ${
+                  className={`flex min-h-[38px] items-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold transition ${
                     disabled
                       ? "cursor-not-allowed border border-ink/15 dark:border-white/15 bg-ink/5 dark:bg-white/5 text-ink/40 dark:text-white/40"
                       : scheme === option.value
-                        ? "cursor-pointer bg-ice-calm text-white ring-1 ring-ice-calm dark:bg-ice-calmDark dark:ring-ice-calmDark"
-                        : "cursor-pointer bg-white dark:bg-graphite-surface text-navy dark:text-white ring-1 ring-ice-deep/15 dark:ring-white/25 transition hover:text-ice-deep dark:hover:text-ice-bright hover:ring-ice/60"
+                        ? "cursor-pointer border-ice-calm bg-ice-calm text-white dark:border-ice-calmDark dark:bg-ice-calmDark"
+                        : "cursor-pointer border-ink/15 bg-white text-ink hover:border-ice/60 hover:text-ice-deep dark:border-white/20 dark:bg-graphite-surface dark:text-white dark:hover:text-ice-bright"
                   }`}
                 >
                   <input
@@ -289,7 +289,7 @@ export function NewJobClient() {
               );
             })}
           </div>
-          {type === "editor" && <p className="mt-2 text-xs text-ink/60 dark:text-white/60">{t.mpEditorSchemeNote}</p>}
+          {type === "editor" && <p className="aks-meta mt-2">{t.mpEditorSchemeNote}</p>}
         </fieldset>
 
         {type === "translation" && (
@@ -332,7 +332,7 @@ export function NewJobClient() {
               required={scheme === "direct"}
             />
             {scheme === "bidding" && (
-              <p className="mt-1 text-xs text-ink/60 dark:text-white/60">{t.mpBiddingPriceHint}</p>
+              <p className="aks-meta mt-1">{t.mpBiddingPriceHint}</p>
             )}
           </div>
         )}
@@ -419,7 +419,7 @@ export function NewJobClient() {
         </div>
 
         {error && (
-          <p role="alert" className="rounded-2xl border border-red-200 dark:border-red-400/30 bg-red-50 dark:bg-red-500/10 px-4 py-3 text-sm font-semibold text-red-800 dark:text-red-200">
+          <p role="alert" className="rounded-lg border border-danger/25 dark:border-danger-bright/30 bg-danger-soft dark:bg-danger-soft0/10 px-4 py-3 text-sm font-semibold text-danger dark:text-danger-bright">
             {error}
           </p>
         )}
@@ -443,12 +443,12 @@ export function NewJobClient() {
                 type="submit"
                 disabled={!ready}
                 aria-describedby={missing.length > 0 ? "post-job-hint" : undefined}
-                className={`w-full ${primaryButtonClass} disabled:cursor-not-allowed disabled:opacity-45 disabled:shadow-none`}
+                className={`w-full ${primaryButtonClass}`}
               >
                 {submitting ? t.submitting : t.mpCreateJob}
               </button>
               {missing.length > 0 && (
-                <p id="post-job-hint" className="text-center text-sm font-semibold text-ink/60 dark:text-white/60">
+                <p id="post-job-hint" className="aks-meta text-center font-semibold">
                   {myNovels === null
                     ? t.mpLoading
                     : myNovels.length === 0

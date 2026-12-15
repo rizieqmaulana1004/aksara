@@ -41,9 +41,9 @@ import {
   secondaryButtonClass,
 } from "./MarketplaceUi";
 
-const sectionClass = "mt-6 aks-card p-6 sm:p-7";
+const sectionClass = "mt-6 aks-card aks-card-pad";
 const titleClass =
-  "font-display text-[22px] font-bold tracking-tight text-navy dark:text-white";
+  "aks-h2";
 
 function formatDateTime(iso: string, lang: UiLanguage): string {
   const date = new Date(iso);
@@ -232,7 +232,7 @@ export function ContractDeadlineSection({
                 )}
               </p>
               <p
-                className={`mt-1 font-display text-xl font-extrabold tracking-tight ${
+                className={`aks-stat-num mt-1 ${
                   overdue
                     ? "text-danger dark:text-danger-bright"
                     : "text-ice-deep dark:text-ice-bright"
@@ -284,7 +284,7 @@ export function ContractDeadlineSection({
       {formOpen && canRequest && (
         <form
           onSubmit={onRequest}
-          className="mt-4 space-y-3 rounded-[10px] bg-white p-4 ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/10"
+          className="mt-4 space-y-3 rounded-lg border border-ink/10 bg-white p-4 dark:border-white/10 dark:bg-graphite-surface"
         >
           <div className="grid gap-3 sm:grid-cols-[180px_minmax(0,1fr)]">
             <div>
@@ -346,10 +346,10 @@ export function ContractDeadlineSection({
             return (
               <li
                 key={extension.id}
-                className="border-t border-ice-deep/15 py-4 dark:border-white/10"
+                className="border-t border-ink/10 py-4 dark:border-white/10"
               >
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-display text-lg font-bold text-navy dark:text-white">
+                  <span className="aks-h3">
                     {t.ctExtensionDaysLabel.replace(
                       "{days}",
                       formatCount(extension.days, lang),
@@ -371,7 +371,7 @@ export function ContractDeadlineSection({
                           : "ice"
                     }
                   />
-                  <span className="text-sm text-ink/65 dark:text-white/65">
+                  <span className="aks-meta">
                     {`${t.ctExtensionRequestedBy.replace("{name}", requesterName(extension.requestedBy))} · ${relativeTime(extension.createdAt, lang)}`}
                   </span>
                 </div>
@@ -405,7 +405,7 @@ export function ContractDeadlineSection({
                         type="button"
                         disabled={busy !== null}
                         onClick={() => void onDecide(extension, false)}
-                        className="aks-btn-danger min-h-[44px] px-5"
+                        className="aks-btn-danger"
                       >
                         {t.ctExtensionReject}
                       </button>
@@ -506,7 +506,7 @@ export function ContractDocumentReportSection({
             setReportOpen(true);
             setReportError(null);
           }}
-          className="aks-btn-danger min-h-[44px] px-5"
+          className="aks-btn-danger"
         >
           {t.ctReportButton}
         </button>
@@ -533,7 +533,7 @@ export function ContractDocumentReportSection({
           closeDisabled={reportBusy}
         >
           <form onSubmit={onReport}>
-            <h3 className="font-display text-xl font-bold tracking-tight text-navy dark:text-white">
+            <h3 className="aks-h2">
               {t.ctReportTitle}
             </h3>
             <p className="mt-1.5 text-sm leading-relaxed text-ink/65 dark:text-white/65">
@@ -640,7 +640,7 @@ export function ContractHistorySection({
           {t.mpLoading}
         </p>
       ) : events.length === 0 ? (
-        <p className="mt-3 text-ink/60 dark:text-white/60">{t.ctHistoryEmpty}</p>
+        <div className="aks-empty mt-4"><p className="aks-empty-sub mt-0">{t.ctHistoryEmpty}</p></div>
       ) : (
         <>
           <ol className="mt-2">
@@ -651,7 +651,7 @@ export function ContractHistorySection({
               return (
                 <li
                   key={`${event.at}-${event.kind}-${index}`}
-                  className="flex gap-3 border-t border-ice-deep/15 py-3 dark:border-white/10"
+                  className="flex gap-3 border-t border-ink/10 py-3 dark:border-white/10"
                 >
                   <span
                     aria-hidden="true"
@@ -668,8 +668,8 @@ export function ContractHistorySection({
                         <span
                           className={
                             event.amountCoins > 0
-                              ? "font-bold text-emerald-700 dark:text-emerald-300"
-                              : "font-bold text-ink/70 dark:text-white/70"
+                              ? "font-semibold text-emerald-700 dark:text-emerald-300"
+                              : "font-semibold text-ink/70 dark:text-white/70"
                           }
                         >
                           {`${event.amountCoins > 0 ? "+" : "−"}${formatCount(Math.abs(event.amountCoins), lang)} ${t.coins}`}
@@ -683,7 +683,7 @@ export function ContractHistorySection({
                         {event.detail}
                       </p>
                     )}
-                    <p className="mt-0.5 text-[13px] font-medium text-ink/50 dark:text-white/50">
+                    <p className="mt-0.5 aks-meta">
                       {`${formatDateTime(event.at, lang)} · ${relativeTime(event.at, lang)}`}
                     </p>
                   </div>

@@ -82,7 +82,7 @@ export function VoiceScriptReader({
   }
 
   const toggleClass = (on: boolean) =>
-    `inline-flex min-h-[44px] items-center rounded-full px-4 text-sm font-bold ring-1 transition ${
+    `inline-flex min-h-[44px] items-center rounded-full px-4 text-sm font-semibold ring-1 transition ${
       on
         ? "bg-ice-deep text-white ring-ice-deep dark:bg-ice dark:text-navy dark:ring-ice"
         : "bg-white text-ice-deep ring-ice-deep/25 hover:bg-ice-soft dark:bg-graphite-surface dark:text-ice-bright dark:ring-white/15"
@@ -121,7 +121,7 @@ export function VoiceScriptReader({
             aria-label={vt(t, "vstudio.textSmaller")}
             disabled={sizeIdx === 0}
             onClick={() => setSize(sizeIdx - 1)}
-            className="inline-flex h-11 w-11 items-center justify-center rounded-full text-base font-bold text-ice-deep ring-1 ring-ice-deep/25 transition hover:bg-ice-soft disabled:opacity-40 dark:text-ice-bright dark:ring-white/15"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-full text-base font-semibold text-ice-deep ring-1 ring-ice-deep/25 transition hover:bg-ice-soft disabled:opacity-40 dark:text-ice-bright dark:ring-white/15"
           >
             A−
           </button>
@@ -130,7 +130,7 @@ export function VoiceScriptReader({
             aria-label={vt(t, "vstudio.textLarger")}
             disabled={sizeIdx === SIZES.length - 1}
             onClick={() => setSize(sizeIdx + 1)}
-            className="inline-flex h-11 w-11 items-center justify-center rounded-full text-lg font-bold text-ice-deep ring-1 ring-ice-deep/25 transition hover:bg-ice-soft disabled:opacity-40 dark:text-ice-bright dark:ring-white/15"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-full text-lg font-semibold text-ice-deep ring-1 ring-ice-deep/25 transition hover:bg-ice-soft disabled:opacity-40 dark:text-ice-bright dark:ring-white/15"
           >
             A+
           </button>
@@ -175,7 +175,7 @@ export function VoiceScriptReader({
       </h3>
       <div
         ref={scrollRef}
-        className="mt-2 max-h-[52vh] overflow-y-auto rounded-2xl border border-ice-deep/15 bg-white px-5 py-4 dark:border-white/10 dark:bg-graphite-surface sm:px-7"
+        className="mt-2 max-h-[52vh] overflow-y-auto rounded-lg border border-ice-deep/15 bg-white px-5 py-4 dark:border-white/10 dark:bg-graphite-surface sm:px-7"
       >
         {paragraphs.map((paragraph, i) => (
           <p

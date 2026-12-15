@@ -112,16 +112,16 @@ export function ManuscriptCheck({
       {!locked && novelsError ? (
         <ErrorBox message={t.mpLoadError} onRetry={() => void loadNovels()} />
       ) : !locked && novels === null ? (
-        <p role="status" className="text-sm font-bold text-ink/60 dark:text-white/60">
+        <p role="status" className="text-sm font-semibold text-ink/60 dark:text-white/60">
           {t.mpLoading}
         </p>
       ) : !locked && novels !== null && novels.length === 0 ? (
-        <p className="max-w-md text-sm leading-relaxed text-ink/65 dark:text-white/65">
+        <div className="aks-empty"><p className="aks-empty-sub !mt-0">
           {L(
             "Belum ada novel untuk diperiksa. Buat novel pertamamu, lalu pemeriksa ini membaca semua babnya.",
             "No novel to check yet. Create your first novel and this checker will read every chapter.",
           )}
-        </p>
+        </p></div>
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-3">
@@ -134,7 +134,7 @@ export function ManuscriptCheck({
                   setRunError(false);
                 }}
                 aria-label={t.checkTitle}
-                className="min-h-[44px] max-w-full rounded-lg border border-ice-deep/25 bg-white px-3 font-bold text-ink dark:border-white/20 dark:bg-graphite dark:text-white"
+                className="min-h-[40px] max-w-full rounded-lg border border-ink/15 bg-white px-3 font-semibold text-ink dark:border-white/20 dark:bg-graphite dark:text-white"
               >
                 {novels.map((novel) => (
                   <option key={novel.slug} value={novel.slug}>
@@ -152,7 +152,7 @@ export function ManuscriptCheck({
               {running ? t.mpLoading : t.checkRun}
             </button>
             {result && (
-              <p className="text-sm font-bold text-ink/70 dark:text-white/70" role="status">
+              <p className="aks-meta font-semibold tabular-nums" role="status">
                 {`${formatCount(result.chaptersChecked, lang)} ${t.checkChapters} · ${formatCount(result.findings.length, lang)} ${t.checkFindings}`}
               </p>
             )}
@@ -163,44 +163,44 @@ export function ManuscriptCheck({
           )}
 
           {result && result.findings.length === 0 && (
-            <p className="mt-4 text-sm font-semibold text-ink/70 dark:text-white/70">
+            <div className="aks-empty mt-4"><p className="aks-empty-sub !mt-0">
               {t.checkClean}
-            </p>
+            </p></div>
           )}
           {result && result.findings.length > 0 && (
             <>
-              <p className="mt-4 text-sm font-semibold text-ink/60 dark:text-white/60">
+              <p className="aks-meta mt-4 font-semibold">
                 {L(
                   `Menampilkan ${formatCount(shown, lang)} dari ${formatCount(result.findings.length, lang)} temuan. Perbaiki yang teratas dulu, lalu periksa lagi.`,
                   `Showing ${formatCount(shown, lang)} of ${formatCount(result.findings.length, lang)} findings. Fix the top ones first, then check again.`,
                 )}
               </p>
-              <ul className="mt-2 divide-y divide-ice-deep/10 border-y border-ice-deep/10 dark:divide-white/[0.07] dark:border-white/10">
+              <ul className="mt-2 divide-y divide-ink/10 border-y aks-divider dark:divide-white/[0.07]">
                 {result.findings.slice(0, MAX_SHOWN).map((finding, index) => (
                   <li
                     key={`${finding.chapterNumber}-${finding.kind}-${index}`}
                     className="py-3 text-sm"
                   >
                     <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                      <span className="font-extrabold text-ice-deep dark:text-ice-bright">
+                      <span className="aks-badge bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
                         {`${t.chapter} ${finding.chapterNumber} · ${kindLabel(finding.kind)}`}
                       </span>
                       <Link
                         href={`/novel/${encodeURIComponent(slug)}/chapter/${finding.chapterNumber}`}
-                        className="font-bold text-ink/70 underline-offset-4 transition hover:text-ice-deep hover:underline dark:text-white/70 dark:hover:text-ice-bright"
+                        className="aks-link"
                       >
                         {L("Baca babnya", "Read the chapter")}
                       </Link>
                       {!locked && (
                         <Link
                           href={`/studio/write/${encodeURIComponent(slug)}/${finding.chapterNumber}`}
-                          className="font-bold text-ink/70 underline-offset-4 transition hover:text-ice-deep hover:underline dark:text-white/70 dark:hover:text-ice-bright"
+                          className="aks-link"
                         >
                           {L("Buka di editor", "Open in editor")}
                         </Link>
                       )}
                     </p>
-                    <p className="mt-0.5 break-words font-reader text-[15px] leading-relaxed text-ink/75 dark:text-white/75">
+                    <p className="mt-1.5 break-words border-l-2 border-ink/15 pl-3 font-reader text-[16px] italic leading-relaxed text-ink/75 dark:border-white/15 dark:text-white/75">
                       {finding.excerpt}
                     </p>
                   </li>

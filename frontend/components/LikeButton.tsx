@@ -150,7 +150,7 @@ export function LikeButton({
         aria-pressed={liked}
         aria-label={`${liked ? t.likedNovel : t.likeNovel} — ${t.likesCount.replace("{count}", String(likes))}`}
         title={!user && !loading ? t.likeLoginPrompt : liked ? t.likedNovel : t.likeNovel}
-        className={`inline-flex min-h-[44px] items-center gap-1.5 text-sm font-extrabold ring-1 transition duration-200 active:scale-[0.97] disabled:opacity-60 ${
+        className={`inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold ring-1 transition duration-200 active:scale-[0.97] disabled:opacity-60 ${
           compact ? "rounded-lg px-3" : "gap-2 rounded-full px-4"
         } ${
           liked
@@ -163,11 +163,11 @@ export function LikeButton({
         </span>
         {formatCount(likes, lang)}
         {!compact && (
-          <span className="font-bold">{liked ? t.likedNovel : t.likesLabel}</span>
+          <span className="font-semibold">{liked ? t.likedNovel : t.likesLabel}</span>
         )}
       </button>
       {error && (
-        <span role="alert" className="text-xs font-bold text-red-600 dark:text-red-400">
+        <span role="alert" className="text-xs font-semibold text-red-600 dark:text-red-400">
           {t.likeError}
         </span>
       )}

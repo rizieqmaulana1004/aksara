@@ -34,9 +34,9 @@ export function StudioQueueSummary({
   return (
     <section
       aria-label={h2("queueTitle", "Antrean kerja", "Work queue")}
-      className="mt-8 border-t border-ice-deep/15 pt-5 dark:border-white/10"
+      className="mt-8 border-t aks-divider pt-5"
     >
-      <h3 className="text-sm font-extrabold uppercase tracking-wide text-ink/55 dark:text-white/55">
+      <h3 className="aks-h3">
         {h2("queueTitle", "Antrean kerja", "Work queue")}
       </h3>
       {queue === null ? (
@@ -52,7 +52,7 @@ export function StudioQueueSummary({
           )}
         </p>
       ) : queue.open === 0 ? (
-        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-ink/65 dark:text-white/65">
+        <p className="aks-meta mt-2 max-w-2xl">
           {h2(
             "queueEmpty",
             "Belum ada kontrak berjalan. Job yang kamu menangkan di Marketplace akan muncul di sini dan di studiomu.",
@@ -62,7 +62,7 @@ export function StudioQueueSummary({
       ) : (
         <p className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[15px] font-semibold text-ink/80 dark:text-white/80">
           <span>
-            <strong className="font-display text-xl font-extrabold tabular-nums text-navy dark:text-white">
+            <strong className="aks-stat-num">
               {formatCount(queue.open, lang)}
             </strong>{" "}
             {h2(
@@ -72,7 +72,7 @@ export function StudioQueueSummary({
             )}
           </span>
           {queue.disputed > 0 && (
-            <span className="font-bold text-red-700 dark:text-red-300">
+            <span className="font-semibold text-red-700 dark:text-red-300">
               {h2("queueDisputed", "{count} dalam sengketa", "{count} disputed", {
                 count: formatCount(queue.disputed, lang),
               })}
@@ -80,7 +80,7 @@ export function StudioQueueSummary({
           )}
           <PendingLink
             href={studioHref}
-            className="inline-flex min-h-[44px] items-center font-bold text-ice-deep underline-offset-4 transition hover:underline dark:text-ice-bright"
+            className="aks-link inline-flex min-h-[44px] items-center"
           >
             {`${openLabel} →`}
           </PendingLink>

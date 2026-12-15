@@ -66,12 +66,12 @@ function VerifyEmailInner() {
         <p aria-hidden="true">
           <Logo markClassName="h-10 w-10" wordmarkClassName="text-3xl" />
         </p>
-        <h1 className="mt-3 font-display text-3xl font-extrabold tracking-tight text-navy dark:text-white">
+        <h1 className="mt-3 font-display text-3xl font-semibold tracking-tight text-navy dark:text-white">
           {t.verifyEmailTitle}
         </h1>
         <p
           role={state === "invalid" || state === "missing" ? "alert" : "status"}
-          className={`mt-5 rounded-2xl border px-4 py-3 text-sm font-semibold ${
+          className={`mt-5 rounded-lg border px-4 py-3 text-sm font-semibold ${
             ok
               ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-400/30 dark:bg-emerald-500/10 dark:text-emerald-200"
               : state === "pending"
@@ -85,12 +85,12 @@ function VerifyEmailInner() {
         {(state === "invalid" || state === "missing") && user && (
           <div className="mt-5 space-y-3">
             {resendState === "sent" && (
-              <p role="status" className="text-sm font-bold text-emerald-700 dark:text-emerald-300">
+              <p role="status" className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">
                 {t.verifyEmailResent}
               </p>
             )}
             {resendState === "error" && (
-              <p role="alert" className="text-sm font-bold text-red-700 dark:text-red-300">
+              <p role="alert" className="text-sm font-semibold text-red-700 dark:text-red-300">
                 {t.authError}
               </p>
             )}

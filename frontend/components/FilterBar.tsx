@@ -113,11 +113,11 @@ function Section({
           type="button"
           aria-expanded={open}
           onClick={onToggle}
-          className="flex min-h-[36px] w-full items-center gap-2 rounded-md text-left text-[11px] font-extrabold uppercase tracking-[0.18em] text-ink/50 transition hover:text-ice-deep dark:text-white/50 dark:hover:text-ice-bright"
+          className="flex min-h-[38px] w-full items-center gap-2 rounded-md px-1 text-left text-sm font-semibold text-ink transition-colors hover:text-ice-deep dark:text-white dark:hover:text-ice-bright"
         >
           <span className="min-w-0 flex-1 truncate">{title}</span>
           {selected > 0 && (
-            <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-ice-calm px-1 text-[11px] font-extrabold normal-case tracking-normal text-white">
+            <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded bg-ice-calm px-1 text-[11px] font-semibold tabular-nums text-white">
               {selected}
             </span>
           )}
@@ -129,7 +129,7 @@ function Section({
             strokeWidth="2.5"
             strokeLinecap="round"
             strokeLinejoin="round"
-            className={`h-4 w-4 shrink-0 transition-transform ${open ? "rotate-180" : ""}`}
+            className={`h-[18px] w-[18px] shrink-0 text-ink/45 transition-transform dark:text-white/45 ${open ? "rotate-180" : ""}`}
           >
             <path d="m6 9 6 6 6-6" />
           </svg>
@@ -144,7 +144,7 @@ function Section({
               onChange={(e) => setQuery(e.target.value)}
               placeholder={searchPlaceholder}
               aria-label={`${searchPlaceholder}: ${title}`}
-              className="mb-1.5 min-h-[40px] w-full rounded-lg bg-white px-3 text-sm font-medium text-ink ring-1 ring-ice-deep/20 outline-none transition placeholder:text-ink/40 focus:ring-2 focus:ring-ice dark:bg-graphite-surface dark:text-white dark:ring-white/20 dark:placeholder:text-white/40"
+              className="aks-input mb-1.5 mt-0 text-sm"
             />
           )}
           <div className="flex max-h-60 flex-col overflow-y-auto overscroll-contain pr-1">
@@ -160,7 +160,7 @@ function Section({
               </CheckOption>
             ))}
             {visible.length === 0 && (
-              <p className="px-2 py-2 text-sm font-medium text-ink/50 dark:text-white/50">
+              <p className="aks-meta px-2 py-2">
                 {noMatchLabel}
               </p>
             )}
@@ -189,9 +189,9 @@ function CheckOption({
 }) {
   return (
     <label
-      className={`flex min-h-[40px] cursor-pointer items-center gap-2.5 rounded-md px-2 text-sm transition hover:bg-ice-soft/70 dark:hover:bg-white/5 ${
+      className={`flex min-h-[38px] cursor-pointer items-center gap-2.5 rounded-md px-2 text-sm transition-colors hover:bg-ink/[0.03] dark:hover:bg-white/[0.04] ${
         checked
-          ? "bg-ice-soft font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+          ? "font-semibold text-ice-deep dark:text-ice-bright"
           : "font-medium text-ink/80 dark:text-white/80"
       }`}
     >
@@ -348,22 +348,22 @@ export function FilterBar({
   const panel = (
     <div>
       <div className="flex items-center justify-between gap-3">
-        <h3 className="font-display text-lg font-extrabold text-ink dark:text-white">
+        <h3 className="aks-h2">
           {t.filterTitle}
         </h3>
         <button
           type="button"
           onClick={() => setOpen(false)}
           aria-label={t.filterClose}
-          className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-ink/70 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+          className="aks-icon-btn"
         >
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="h-5 w-5">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" className="h-5 w-5">
             <path d="M6 6l12 12M18 6L6 18" />
           </svg>
         </button>
       </div>
 
-      <div className="mt-4 grid items-start gap-x-8 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="mt-5 grid items-start gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
         <Section
           title={t.genreFilterLabel}
           type="radio"
@@ -486,8 +486,8 @@ export function FilterBar({
         ))}
       </div>
 
-      <div className="sticky -bottom-4 -mx-4 mt-6 border-t border-ice-deep/15 bg-white px-4 pb-4 pt-4 dark:border-white/10 dark:bg-graphite sm:-bottom-6 sm:-mx-6 sm:px-6 sm:pb-6">
-        <p className="text-sm font-semibold text-ink/60 dark:text-white/60" aria-live="polite">
+      <div className="sticky -bottom-4 -mx-4 mt-6 border-t border-ink/10 bg-white px-4 pb-4 pt-4 dark:border-white/10 dark:bg-graphite sm:-bottom-6 sm:-mx-6 sm:px-6 sm:pb-6">
+        <p className="aks-meta" aria-live="polite">
           {draftCount > 0
             ? `${t.filterActive.replace("{count}", String(draftCount))}: ${draftSummary.join(", ")}`
             : t.filterNoneActive}
@@ -526,32 +526,32 @@ export function FilterBar({
           onClick={() => { setDraft(filters); setOpen((v) => !v); }}
           aria-expanded={open}
           aria-haspopup="dialog"
-          className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-md px-4 text-sm font-bold transition active:scale-[0.98] ${
+          className={`inline-flex min-h-[38px] shrink-0 items-center gap-2 rounded-lg px-4 text-sm font-semibold transition active:scale-[0.98] ${
             count > 0
-              ? "bg-ice-calm text-white ring-1 ring-ice-calm dark:bg-ice-calmDark dark:ring-ice-calmDark"
-              : "bg-white text-ink ring-1 ring-ice-deep/20 hover:text-ice-deep hover:ring-ice/60 dark:bg-graphite-surface dark:text-white dark:ring-white/20 dark:hover:text-ice-bright"
+              ? "bg-ice-calm text-white hover:bg-ice-calmHover dark:bg-ice-calmDark"
+              : "border border-ink/15 bg-white text-ink hover:border-ink/35 dark:border-white/20 dark:bg-graphite-surface dark:text-white dark:hover:border-ice/60 dark:hover:text-ice-bright"
           }`}
         >
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]">
             <path d="M4 6h16M7 12h10M10 18h4" />
           </svg>
           {t.filter}
           {count > 0 && " "}
           {count > 0 && (
-            <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-navy-deeper px-1 text-[11px] font-extrabold text-ice-bright">
+            <span className="flex h-5 min-w-5 items-center justify-center rounded bg-white/20 px-1 text-[11px] font-semibold tabular-nums text-white">
               {count}
             </span>
           )}
         </button>
 
-        <p className="min-w-0 flex-1 truncate text-sm font-semibold text-ink/55 dark:text-white/55">
+        <p className="aks-meta min-w-0 flex-1 truncate tabular-nums">
           {t.filterResults.replace(
             "{count}",
             resultCapped ? `${resultCount}+` : String(resultCount),
           )}
         </p>
 
-        <label className="flex shrink-0 items-center gap-2 text-sm font-semibold text-ink/70 dark:text-white/70">
+        <label className="flex shrink-0 items-center gap-2 text-sm font-medium text-ink/60 dark:text-white/60">
           <span className="hidden sm:inline">{t.sortLabel}</span>
           {/* Sort select dressed as the same pill as the filter chips:
               native select (a11y/keyboard intact), custom chevron. */}
@@ -562,7 +562,7 @@ export function FilterBar({
                 onChange({ ...filters, sort: e.target.value as NovelSort })
               }
               aria-label={t.sortLabel}
-              className="min-h-[44px] cursor-pointer appearance-none rounded-lg bg-white py-2 pl-4 pr-10 text-sm font-bold text-ink shadow-card ring-1 ring-ice-deep/20 outline-none transition hover:text-ice-deep hover:ring-ice/60 focus:ring-2 focus:ring-ice active:scale-[0.98] dark:bg-graphite-surface dark:text-white dark:ring-white/20 dark:hover:text-ice-bright [&>option]:bg-white [&>option]:text-ink dark:[&>option]:bg-graphite-surface dark:[&>option]:text-white"
+              className="min-h-[38px] cursor-pointer appearance-none rounded-lg border border-ink/15 bg-white py-2 pl-3.5 pr-9 text-sm font-semibold text-ink outline-none transition hover:border-ink/35 focus:border-ice-deep focus:ring-2 focus:ring-ice/25 dark:border-white/20 dark:bg-graphite-surface dark:text-white dark:hover:border-ice/60 [&>option]:bg-white [&>option]:text-ink dark:[&>option]:bg-graphite-surface dark:[&>option]:text-white"
             >
               <option value="popular">{t.sortPopular}</option>
               <option value="updated">{t.sortUpdated}</option>
@@ -577,7 +577,7 @@ export function FilterBar({
               strokeWidth="2.5"
               strokeLinecap="round"
               strokeLinejoin="round"
-              className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ice-deep dark:text-ice-bright"
+              className="pointer-events-none absolute right-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-ink/45 dark:text-white/45"
             >
               <path d="m6 9 6 6 6-6" />
             </svg>
@@ -594,7 +594,7 @@ export function FilterBar({
               type="button"
               onClick={pill.clear}
               aria-label={`${t.filterClear}: ${pill.label}`}
-              className="aks-fade-in inline-flex min-h-[44px] max-w-full items-center gap-1.5 rounded-full bg-ice-soft px-3 text-[13px] font-bold text-ice-deep ring-1 ring-ice/40 transition hover:bg-ice/25 active:scale-[0.97] dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/30"
+              className="aks-fade-in aks-pill max-w-full !bg-ice-soft text-ice-deep hover:!bg-ice/25 dark:!bg-ice/15 dark:text-ice-bright dark:hover:!bg-ice/25"
             >
               <span className="min-w-0 truncate">{pill.label}</span>
               <span aria-hidden="true" className="shrink-0 text-base leading-none">×</span>
@@ -603,7 +603,7 @@ export function FilterBar({
           <button
             type="button"
             onClick={() => onChange({ ...EMPTY_FILTERS, sort: filters.sort })}
-            className="inline-flex min-h-[44px] items-center rounded-md px-2.5 text-[13px] font-bold text-ink/60 underline-offset-2 transition hover:text-ice-deep hover:underline dark:text-white/60 dark:hover:text-ice-bright"
+            className="inline-flex min-h-[34px] items-center rounded-md px-2.5 text-[13px] font-semibold text-ink/60 underline-offset-4 transition hover:text-ice-deep hover:underline dark:text-white/60 dark:hover:text-ice-bright"
           >
             {t.filterClear}
           </button>

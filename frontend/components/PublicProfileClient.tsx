@@ -82,11 +82,11 @@ function turnaroundText(t: Dict, lang: UiLanguage, days: number): string {
 
 function DetailRow({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="grid gap-1 border-b border-ice-deep/10 py-3 dark:border-white/[0.07] sm:grid-cols-[180px_minmax(0,1fr)] sm:gap-5">
-      <dt className="text-[11px] font-bold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
+    <div className="grid gap-1 border-b border-ink/[0.07] py-3 dark:border-white/[0.07] sm:grid-cols-[180px_minmax(0,1fr)] sm:gap-5">
+      <dt className="aks-stat-label pt-0.5">
         {label}
       </dt>
-      <dd className="min-w-0 font-semibold text-ink/85 dark:text-white/85">
+      <dd className="min-w-0 text-[15px] font-medium leading-6 text-ink/85 dark:text-white/85">
         {children}
       </dd>
     </div>
@@ -97,10 +97,10 @@ function AcceptingBadge({ accepting }: { accepting: boolean }) {
   const { t } = useI18n();
   return (
     <span
-      className={`inline-flex min-h-[28px] items-center rounded-full border px-3 py-1 text-[13px] font-extrabold ${
+      className={`aks-badge normal-case tracking-normal ${
         accepting
-          ? "border-ice-deep/40 bg-ice-soft text-ice-deep dark:border-ice-bright/40 dark:bg-ice/15 dark:text-ice-bright"
-          : "border-ink/15 text-ink/55 dark:border-white/15 dark:text-white/55"
+          ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+          : "bg-ink/[0.05] text-ink/55 dark:bg-white/[0.07] dark:text-white/55"
       }`}
     >
       {accepting ? t.pubProfileAccepting : t.pubProfileNotAccepting}
@@ -110,9 +110,9 @@ function AcceptingBadge({ accepting }: { accepting: boolean }) {
 
 function EmptyNote({ children }: { children: ReactNode }) {
   return (
-    <p className="mt-3 font-reader text-[17px] italic leading-relaxed text-ink/60 dark:text-white/60">
-      {children}
-    </p>
+    <div className="aks-empty mt-4">
+      <p className="aks-empty-sub mt-0">{children}</p>
+    </div>
   );
 }
 
@@ -164,23 +164,29 @@ export function PublicProfileClient({ userId }: { userId: string }) {
   if (state === "loading") {
     return (
       <div className="py-10" aria-busy="true">
-        <div className="aks-skeleton h-10 w-64" />
-        <div className="aks-skeleton mt-4 h-24" />
-        <div className="aks-skeleton mt-4 h-40" />
+        <div className="flex items-start gap-5">
+          <div className="aks-skeleton h-16 w-16 shrink-0 rounded-full" />
+          <div className="min-w-0 flex-1">
+            <div className="aks-skeleton h-9 w-64 max-w-full" />
+            <div className="aks-skeleton mt-3 h-4 w-40 max-w-full" />
+          </div>
+        </div>
+        <div className="aks-skeleton mt-10 h-4 w-full" />
+        <div className="aks-skeleton mt-3 h-4 w-2/3" />
       </div>
     );
   }
 
   if (state !== "ready" || !profile) {
     return (
-      <div className="aks-card mx-auto my-14 max-w-md px-6 py-14 text-center">
-        <p className="aks-section-title">
+      <div className="aks-empty mx-auto my-14 max-w-md">
+        <p className="aks-empty-title">
           {state === "notFound"
             ? t.pubProfileNotFound
             : t.pubProfileLoadError}
         </p>
-        <div className="mt-6 flex flex-wrap justify-center gap-3">
-          <Link href="/" className="aks-btn-secondary min-h-[44px]">
+        <div className="mt-6 flex flex-wrap gap-3">
+          <Link href="/" className="aks-btn-secondary">
             {t.backHome}
           </Link>
         </div>
@@ -213,19 +219,19 @@ export function PublicProfileClient({ userId }: { userId: string }) {
 
   return (
     <div className="pb-6 pt-6 sm:pt-10">
-      <header className="border-b-2 border-ice-deep/70 pb-6 dark:border-ice-bright/60 sm:pb-8">
+      <header className="border-b border-ink/15 pb-6 dark:border-white/15 sm:pb-8">
         <div className="flex flex-wrap items-center gap-4 sm:items-start sm:gap-5">
           <span
             aria-hidden="true"
-            className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-ice-soft font-display text-xl font-extrabold text-ice-deep dark:bg-ice/15 dark:text-ice-bright sm:h-16 sm:w-16 sm:text-2xl"
+            className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-ice-soft font-reader text-xl font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright sm:h-16 sm:w-16 sm:text-2xl"
           >
             {(profile.displayName.trim()[0] ?? "?").toUpperCase()}
           </span>
           <div className="min-w-0 flex-1">
-            <h1 className="break-words font-reader text-[26px] font-semibold leading-[1.12] text-ink [overflow-wrap:anywhere] dark:text-white sm:text-[40px] sm:leading-[1.05]">
+            <h1 className="aks-page-title break-words [overflow-wrap:anywhere]">
               {profile.displayName}
             </h1>
-            <p className="mt-2 flex flex-wrap gap-x-2 gap-y-1 text-sm font-bold text-ice-deep dark:text-ice-bright">
+            <p className="mt-2 flex flex-wrap gap-x-2 gap-y-1 text-sm font-semibold text-ink/75 dark:text-white/75">
               {profile.roles.map((role, i) => (
                 <span key={role} className="inline-flex items-center gap-2">
                   {i > 0 && (
@@ -240,7 +246,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
                 </span>
               ))}
             </p>
-            <p className="mt-2 text-sm font-semibold text-ink/65 dark:text-white/65">
+            <p className="aks-meta mt-1.5 tabular-nums">
               {profile.ratingCount > 0
                 ? `${t.mpRating} ★ ${formatDecimal(profile.ratingAverage, lang)} · ${formatCount(profile.ratingCount, lang)} ${t.mpReviews}`
                 : t.mpNoRating}
@@ -254,23 +260,23 @@ export function PublicProfileClient({ userId }: { userId: string }) {
           </div>
           {isSelf ? (
             <div className="flex shrink-0 flex-wrap gap-3">
-              <Link href="/pengaturan" className="aks-btn-primary min-h-[44px]">
+              <Link href="/pengaturan" className="aks-btn-primary">
                 {t.profEditProfile}
               </Link>
-              <Link href="/studio" className="aks-btn-secondary min-h-[44px]">
+              <Link href="/studio" className="aks-btn-secondary">
                 {t.profOpenStudio}
               </Link>
             </div>
           ) : (
             hireable &&
             (user ? (
-              <Link href="/marketplace" className="aks-btn-primary min-h-[44px] shrink-0">
+              <Link href="/marketplace" className="aks-btn-primary shrink-0">
                 {`${t.pubProfileHire} →`}
               </Link>
             ) : (
               <Link
                 href={`/login?next=${encodeURIComponent("/marketplace")}`}
-                className="aks-btn-primary min-h-[44px] shrink-0"
+                className="aks-btn-primary shrink-0"
               >
                 {`${prefixedText(t, lang, "prof2", "hireLogin", "Masuk untuk merekrut", "Log in to hire")} →`}
               </Link>
@@ -278,15 +284,15 @@ export function PublicProfileClient({ userId }: { userId: string }) {
           )}
         </div>
         {profile.capabilities.some((c) => c.bio.trim()) && (
-          <dl className="mt-6 space-y-3">
+          <dl className="mt-6 divide-y divide-ink/[0.07] border-t border-ink/10 dark:divide-white/[0.07] dark:border-white/10">
             {profile.capabilities
               .filter((c) => c.bio.trim())
               .map((c) => (
-                <div key={c.capability} className="flex flex-wrap gap-x-3">
-                  <dt className="text-sm font-extrabold text-navy dark:text-white">
+                <div key={c.capability} className="grid gap-1 py-3 sm:grid-cols-[180px_minmax(0,1fr)] sm:gap-5">
+                  <dt className="aks-h3">
                     {capabilityLabel(t, c.capability)}
                   </dt>
-                  <dd className="min-w-0 flex-1 leading-relaxed text-ink/80 dark:text-white/80">
+                  <dd className="min-w-0 text-[15px] leading-[1.7] text-ink/80 dark:text-white/80">
                     {c.bio}
                   </dd>
                 </div>
@@ -308,11 +314,11 @@ export function PublicProfileClient({ userId }: { userId: string }) {
             <AcceptingBadge accepting={worker.acceptingJobs} />
           </div>
           {worker.headline && (
-            <p className="mt-2 font-reader text-[18px] italic leading-relaxed text-ink/85 dark:text-white/85">
+            <p className="mt-2 max-w-2xl font-reader text-[18px] italic leading-[1.65] text-ink/85 dark:text-white/85">
               {worker.headline}
             </p>
           )}
-          <dl className="mt-4 border-t border-ice-deep/15 dark:border-white/10">
+          <dl className="mt-4 border-t border-ink/10 dark:border-white/10">
             {worker.specialties && (
               <DetailRow label={t.pubProfileSpecialties}>
                 {worker.specialties}
@@ -336,7 +342,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
             )}
           </dl>
           <div className="mt-6">
-            <h3 className="font-display text-lg font-extrabold text-navy dark:text-white">
+            <h3 className="aks-h2">
               {t.pubProfileSamples}
             </h3>
             {worker.samples.length === 0 ? (
@@ -346,16 +352,16 @@ export function PublicProfileClient({ userId }: { userId: string }) {
                 {worker.samples.map((sample, i) => (
                   <article
                     key={`${sample.title}-${i}`}
-                    className="border-l-2 border-ice-deep/50 pl-4 dark:border-ice-bright/50"
+                    className="border-l border-ink/15 pl-4 dark:border-white/15"
                   >
                     {sample.title && (
-                      <p className="font-bold text-navy dark:text-white">
+                      <p className="aks-h3">
                         {sample.title}
                       </p>
                     )}
                     {sample.before && (
                       <p className="mt-1.5 text-sm leading-relaxed text-ink/65 dark:text-white/65">
-                        <span className="font-extrabold">
+                        <span className="font-semibold">
                           {`${t.pubProfileBefore}: `}
                         </span>
                         {sample.before}
@@ -363,7 +369,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
                     )}
                     {sample.after && (
                       <p className="mt-1 text-sm leading-relaxed text-ink/85 dark:text-white/85">
-                        <span className="font-extrabold">
+                        <span className="font-semibold">
                           {`${t.pubProfileAfter}: `}
                         </span>
                         {sample.after}
@@ -389,12 +395,12 @@ export function PublicProfileClient({ userId }: { userId: string }) {
             {voice && <AcceptingBadge accepting={voice.acceptingJobs} />}
           </div>
           {voice?.bio.trim() && voice.bio.trim() !== capabilityBio("voice_over") && (
-            <p className="mt-2 max-w-2xl leading-relaxed text-ink/80 dark:text-white/80">
+            <p className="mt-2 max-w-2xl text-[15px] leading-[1.7] text-ink/80 dark:text-white/80">
               {voice.bio}
             </p>
           )}
           {voice && (
-            <dl className="mt-4 border-t border-ice-deep/15 dark:border-white/10">
+            <dl className="mt-4 border-t border-ink/10 dark:border-white/10">
               {voice.vocalRange && (
                 <DetailRow label={t.profVoiceRange}>{voice.vocalRange}</DetailRow>
               )}
@@ -422,7 +428,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
             </dl>
           )}
           <div className="mt-6">
-            <h3 className="font-display text-lg font-extrabold text-navy dark:text-white">
+            <h3 className="aks-h2">
               {t.pubProfileVoiceSample}
             </h3>
             {voice?.hasSample && !voiceSampleFailed ? (
@@ -432,12 +438,12 @@ export function PublicProfileClient({ userId }: { userId: string }) {
                   controls
                   preload="none"
                   onError={() => setVoiceSampleFailed(true)}
-                  className="mt-3 min-h-[44px] w-full max-w-xl"
+                  className="mt-3 w-full max-w-xl"
                   aria-label={t.pubProfileVoiceSample}
                 />
                 {voice.sampleNote && (
                   <p className="mt-2 text-sm leading-relaxed text-ink/65 dark:text-white/65">
-                    <span className="font-extrabold">{`${t.profSampleNote}: `}</span>
+                    <span className="font-semibold">{`${t.profSampleNote}: `}</span>
                     {voice.sampleNote}
                   </p>
                 )}
@@ -466,12 +472,12 @@ export function PublicProfileClient({ userId }: { userId: string }) {
           </div>
           {illustrator?.bio.trim() &&
             illustrator.bio.trim() !== capabilityBio("illustrator") && (
-              <p className="mt-2 max-w-2xl leading-relaxed text-ink/80 dark:text-white/80">
+              <p className="mt-2 max-w-2xl text-[15px] leading-[1.7] text-ink/80 dark:text-white/80">
                 {illustrator.bio}
               </p>
             )}
           {illustrator && (
-            <dl className="mt-4 border-t border-ice-deep/15 dark:border-white/10">
+            <dl className="mt-4 border-t border-ink/10 dark:border-white/10">
               {illustrator.styles.length > 0 && (
                 <DetailRow label={t.profStyles}>
                   {illustrator.styles.join(", ")}
@@ -490,7 +496,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
             </dl>
           )}
           <div className="mt-6">
-            <h3 className="font-display text-lg font-extrabold text-navy dark:text-white">
+            <h3 className="aks-h2">
               {t.profPortfolio}
             </h3>
             {portfolio.length === 0 ? (
@@ -503,7 +509,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
                       href={url}
                       target="_blank"
                       rel="noreferrer"
-                      className="block min-h-[44px] overflow-hidden rounded-lg border border-ice-deep/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice-deep dark:border-white/10 dark:focus-visible:ring-ice-bright"
+                      className="block overflow-hidden rounded-lg border border-ink/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice dark:border-white/10"
                     >
                       {/* Portfolio URLs are illustrator-supplied https
                           links (validated server-side); plain img so a
@@ -535,7 +541,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
         {profile.novels.length === 0 ? (
           <EmptyNote>{t.profNoNovels}</EmptyNote>
         ) : (
-          <ul className="mt-4 border-t border-ice-deep/15 dark:border-white/10">
+          <ul className="mt-4 border-t border-ink/10 dark:border-white/10">
             {profile.novels.map((novel) => {
               const genreKey = GENRE_LABEL_KEY[novel.genre];
               const meta = [
@@ -558,11 +564,11 @@ export function PublicProfileClient({ userId }: { userId: string }) {
               return (
                 <li
                   key={novel.id}
-                  className="border-b border-ice-deep/10 dark:border-white/[0.07]"
+                  className="border-b border-ink/[0.07] dark:border-white/[0.07]"
                 >
                   <Link
                     href={`/novel/${novel.slug}`}
-                    className="flex min-h-[44px] items-center gap-4 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice-deep dark:focus-visible:ring-ice-bright"
+                    className="group flex items-center gap-4 px-2 py-3 transition-colors hover:bg-ink/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice dark:hover:bg-white/[0.04]"
                   >
                     {novel.coverUrl ? (
                       /* eslint-disable-next-line @next/next/no-img-element */
@@ -570,25 +576,25 @@ export function PublicProfileClient({ userId }: { userId: string }) {
                         src={novel.coverUrl}
                         alt=""
                         loading="lazy"
-                        className="h-[72px] w-[54px] shrink-0 rounded-md border border-ice-deep/15 object-cover dark:border-white/10"
+                        className="h-[72px] w-[54px] shrink-0 rounded-r-md rounded-l-[3px] border border-ink/10 object-cover dark:border-white/10"
                       />
                     ) : (
                       <span
                         aria-hidden="true"
-                        className="flex h-[72px] w-[54px] shrink-0 items-center justify-center rounded-md bg-ice-soft px-1 text-center font-reader text-[13px] font-semibold leading-tight text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+                        className="flex h-[72px] w-[54px] shrink-0 items-center justify-center rounded-r-md rounded-l-[3px] bg-ice-soft px-1.5 text-center font-reader text-[13px] font-semibold leading-tight text-ink dark:bg-graphite-raised dark:text-white"
                       >
                         {novel.title}
                       </span>
                     )}
                     <span className="min-w-0 flex-1">
-                      <span className="block font-reader text-[19px] font-semibold leading-snug text-ink dark:text-white">
+                      <span className="block font-reader text-[19px] font-semibold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
                         {novel.title}
                       </span>
-                      <span className="mt-0.5 block text-sm font-semibold text-ink/60 dark:text-white/60">
+                      <span className="aks-meta mt-0.5 block tabular-nums">
                         {meta}
                       </span>
                       {novel.synopsis && (
-                        <span className="mt-1 line-clamp-2 block text-sm leading-relaxed text-ink/70 dark:text-white/70">
+                        <span className="mt-1 line-clamp-2 block max-w-2xl text-sm leading-6 text-ink/70 dark:text-white/70">
                           {novel.synopsis}
                         </span>
                       )}
@@ -606,14 +612,14 @@ export function PublicProfileClient({ userId }: { userId: string }) {
         {profile.reviews.length === 0 ? (
           <EmptyNote>{t.profNoReviews}</EmptyNote>
         ) : (
-          <ul className="mt-4 border-t border-ice-deep/15 dark:border-white/10">
+          <ul className="mt-4 border-t border-ink/10 dark:border-white/10">
             {profile.reviews.map((review, i) => (
               <li
                 key={`${review.raterName}-${review.createdAt}-${i}`}
-                className="border-b border-ice-deep/10 py-4 dark:border-white/[0.07]"
+                className="border-b border-ink/[0.07] py-4 dark:border-white/[0.07]"
               >
                 <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                  <span className="font-extrabold text-navy dark:text-white">
+                  <span className="font-semibold text-ink dark:text-white">
                     {review.raterName}
                   </span>
                   <span
@@ -622,18 +628,18 @@ export function PublicProfileClient({ userId }: { userId: string }) {
                       "{stars}",
                       formatCount(review.stars, lang),
                     )}
-                    className="font-bold text-ice-deep dark:text-ice-bright"
+                    className="font-semibold tabular-nums text-ice-deep dark:text-ice-bright"
                   >
                     {`★ ${formatCount(review.stars, lang)}`}
                   </span>
                   {review.createdAt && (
-                    <span className="text-sm font-semibold text-ink/55 dark:text-white/55">
+                    <span className="aks-meta">
                       {formatDate(review.createdAt, lang)}
                     </span>
                   )}
                 </p>
                 {review.comment && (
-                  <p className="mt-1.5 max-w-2xl leading-relaxed text-ink/80 dark:text-white/80">
+                  <p className="mt-1.5 max-w-2xl text-[15px] leading-[1.7] text-ink/80 dark:text-white/80">
                     {review.comment}
                   </p>
                 )}

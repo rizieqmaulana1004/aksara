@@ -71,7 +71,7 @@ export function StudioAnalytics({ sectionClassName, hideTitleOnMobile }: { secti
   if (!data) {
     return (
       <StudioSection title={t.studioAnalyticsTitle} className={sectionClassName} hideTitleOnMobile={hideTitleOnMobile}>
-        <p role="status" className="text-sm font-bold text-ink/60 dark:text-white/60">
+        <p role="status" className="text-sm font-semibold text-ink/60 dark:text-white/60">
           {t.mpLoading}
         </p>
         <div className="aks-skeleton mt-3 h-40 rounded-lg" aria-hidden="true" />
@@ -109,11 +109,11 @@ export function StudioAnalytics({ sectionClassName, hideTitleOnMobile }: { secti
   return (
     <StudioSection title={t.studioAnalyticsTitle} className={sectionClassName} hideTitleOnMobile={hideTitleOnMobile}>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="max-w-xl text-sm text-ink/60 dark:text-white/60">
+        <p className="aks-meta max-w-xl">
           {t.studioAnalyticsHint}
         </p>
         <div
-          className="flex overflow-hidden rounded-full border border-ice-deep/20 dark:border-white/15"
+          className="flex overflow-hidden rounded-lg border border-ink/15 dark:border-white/15"
           role="group"
           aria-label={t.studioAnalyticsTitle}
         >
@@ -123,10 +123,10 @@ export function StudioAnalytics({ sectionClassName, hideTitleOnMobile }: { secti
               type="button"
               aria-pressed={days === option}
               onClick={() => setDays(option)}
-              className={`min-h-[44px] px-4 text-sm font-bold transition ${
+              className={`min-h-[44px] px-4 text-sm font-semibold transition ${
                 days === option
-                  ? "bg-ice-deep text-white dark:bg-ice-bright dark:text-graphite"
-                  : "text-ice-deep hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-white/10"
+                  ? "bg-ice-calm text-white"
+                  : "text-ink/70 hover:bg-ink/[0.04] hover:text-ink dark:text-white/70 dark:hover:bg-white/[0.05] dark:hover:text-white"
               }`}
             >
               {option === 7
@@ -140,7 +140,7 @@ export function StudioAnalytics({ sectionClassName, hideTitleOnMobile }: { secti
       </div>
 
       {error && data && (
-        <p role="alert" className="mt-3 text-sm font-bold text-danger dark:text-danger-bright">
+        <p role="alert" className="mt-3 text-sm font-semibold text-danger dark:text-danger-bright">
           {t.mpLoadError}{" "}
           <button type="button" onClick={() => void load()} className="underline underline-offset-4">
             {t.retry}
@@ -149,19 +149,17 @@ export function StudioAnalytics({ sectionClassName, hideTitleOnMobile }: { secti
       )}
 
       {empty ? (
-        <p className="mt-4 border-y border-ice-deep/10 px-1 py-3 text-sm font-semibold text-ink/70 dark:border-white/10 dark:text-white/70">
-          {t.studioAnalyticsEmpty}
-        </p>
+        <div className="aks-empty mt-4"><p className="aks-empty-sub !mt-0">{t.studioAnalyticsEmpty}</p></div>
       ) : (
         <>
           {/* Editorial number row: inline definition list, no card grid */}
-          <dl className="mt-5 flex flex-wrap gap-x-10 gap-y-4 border-y border-ice-deep/10 py-4 dark:border-white/10">
+          <dl className="mt-5 flex flex-wrap gap-x-10 gap-y-4 border-y aks-divider py-4">
             {stats.map((stat) => (
               <div key={stat.label}>
-                <dt className="text-[11px] font-bold uppercase tracking-[0.14em] text-ink/50 dark:text-white/50">
+                <dt className="aks-stat-label">
                   {stat.label}
                 </dt>
-                <dd className="mt-0.5 font-display text-[22px] font-extrabold tabular-nums text-navy dark:text-white">
+                <dd className="aks-stat-num mt-1">
                   {stat.value}
                 </dd>
               </div>
@@ -169,7 +167,7 @@ export function StudioAnalytics({ sectionClassName, hideTitleOnMobile }: { secti
           </dl>
 
           <div
-            className="mt-5 flex h-28 items-end gap-1"
+            className="mt-5 flex h-28 items-end gap-1 border-b aks-divider"
             role="img"
             aria-label={`${t.studioAnalyticsNewReaders} + ${t.studioAnalyticsUnlocks}`}
           >
@@ -182,7 +180,7 @@ export function StudioAnalytics({ sectionClassName, hideTitleOnMobile }: { secti
                   title={`${day.date}: ${day.newReaders} ${t.studioAnalyticsNewReaders}, ${day.unlocks} ${t.studioAnalyticsUnlocks}, ${day.earningsCoins} ${t.coins}`}
                 >
                   <div
-                    className="w-full rounded-t bg-ice-deep/80 transition group-hover:bg-ice-deep dark:bg-ice-bright/70 dark:group-hover:bg-ice-bright"
+                    className="w-full rounded-t-[3px] bg-ice-deep/60 transition group-hover:bg-ice-deep dark:bg-ice/50 dark:group-hover:bg-ice"
                     style={{
                       height: `${Math.max(3, (total / maxDaily) * 100)}%`,
                       minHeight: total > 0 ? 6 : 3,
@@ -196,7 +194,7 @@ export function StudioAnalytics({ sectionClassName, hideTitleOnMobile }: { secti
           {hasDailyViews && (
             <>
               <div
-                className="mt-5 flex h-20 items-end gap-1"
+                className="mt-5 flex h-20 items-end gap-1 border-b aks-divider"
                 role="img"
                 aria-label={`${t.studioAnalyticsViews} + ${t.studioAnalyticsPaywallHits}`}
               >
@@ -207,7 +205,7 @@ export function StudioAnalytics({ sectionClassName, hideTitleOnMobile }: { secti
                     title={`${day.date}: ${day.views} ${t.studioAnalyticsViews}, ${day.paywallHits} ${t.studioAnalyticsPaywallHits}`}
                   >
                     <div
-                      className="w-full rounded-t bg-ice-soft ring-1 ring-inset ring-ice-deep/25 transition group-hover:bg-ice/30 dark:bg-white/10 dark:ring-white/20"
+                      className="w-full rounded-t-[3px] bg-ink/10 transition group-hover:bg-ink/15 dark:bg-white/10 dark:group-hover:bg-white/15"
                       style={{
                         height: `${Math.max(3, (day.views / maxDailyViews) * 100)}%`,
                         minHeight: day.views > 0 ? 6 : 3,
@@ -216,7 +214,7 @@ export function StudioAnalytics({ sectionClassName, hideTitleOnMobile }: { secti
                     {day.paywallHits > 0 && (
                       <div
                         aria-hidden="true"
-                        className="absolute inset-x-0 bottom-0 rounded-t bg-ice-deep dark:bg-ice-bright"
+                        className="absolute inset-x-0 bottom-0 rounded-t-[3px] bg-ice-calm dark:bg-ice"
                         style={{
                           height: `${Math.max(6, (day.paywallHits / maxDailyViews) * 100)}%`,
                         }}
@@ -225,20 +223,20 @@ export function StudioAnalytics({ sectionClassName, hideTitleOnMobile }: { secti
                   </div>
                 ))}
               </div>
-              <p className="mt-2 flex flex-wrap gap-x-4 text-xs font-semibold text-ink/60 dark:text-white/60">
+              <p className="aks-meta mt-2 flex flex-wrap gap-x-4 font-semibold">
                 <span>
-                  <span aria-hidden="true" className="mr-1.5 inline-block h-2.5 w-2.5 rounded-[2px] bg-ice-soft ring-1 ring-ice-deep/25 dark:bg-white/10 dark:ring-white/20" />
+                  <span aria-hidden="true" className="mr-1.5 inline-block h-2.5 w-2.5 rounded-[2px] bg-ink/10 dark:bg-white/10" />
                   {t.studioAnalyticsViews}
                 </span>
                 <span>
-                  <span aria-hidden="true" className="mr-1.5 inline-block h-2.5 w-2.5 rounded-[2px] bg-ice-deep dark:bg-ice-bright" />
+                  <span aria-hidden="true" className="mr-1.5 inline-block h-2.5 w-2.5 rounded-[2px] bg-ice-calm dark:bg-ice" />
                   {t.studioAnalyticsPaywallHits}
                 </span>
               </p>
             </>
           )}
 
-          <p className="mt-3 text-sm text-ink/60 dark:text-white/60">
+          <p className="aks-meta mt-3 tabular-nums">
             {`${t.studioAnalyticsAllTime}: ${formatCount(data.allTime.readers, lang)} ${t.studioAnalyticsNewReaders.toLowerCase()} · ${formatCount(data.allTime.unlocks, lang)} ${t.studioAnalyticsUnlocks.toLowerCase()} · ${formatCount(data.allTime.earningsCoins, lang)} ${t.coins}`}
             {data.allTime.heldCoins > 0
               ? ` · ${t.studioAnalyticsHeld}: ${formatCount(data.allTime.heldCoins, lang)} ${t.coins}`
@@ -247,41 +245,39 @@ export function StudioAnalytics({ sectionClassName, hideTitleOnMobile }: { secti
 
           {data.novels.length > 0 && (
             <div className="mt-6 overflow-x-auto">
-              <h3 className="font-display text-base font-extrabold text-navy dark:text-white">
+              <h3 className="aks-h3">
                 {t.studioAnalyticsPerNovel}
               </h3>
-              <table className="mt-2 w-full min-w-[560px] text-left text-sm">
+              <table className="aks-table mt-2 min-w-[560px] [&_td:first-child]:pl-0 [&_td:last-child]:pr-0 [&_th:first-child]:pl-0 [&_th:last-child]:pr-0">
                 <thead>
-                  <tr className="border-b border-ice-deep/15 text-[11px] uppercase tracking-[0.12em] text-ink/50 dark:border-white/10 dark:text-white/50">
-                    <th className="py-2 pr-3 font-bold">{t.studioNovelsTitle}</th>
-                    <th className="py-2 pr-3 text-right font-bold">{t.studioAnalyticsNewReaders}</th>
-                    <th className="py-2 pr-3 text-right font-bold">{t.studioAnalyticsUnlocks}</th>
-                    <th className="py-2 pr-3 text-right font-bold">{t.studioAnalyticsEarnings}</th>
-                    <th className="py-2 text-right font-bold">{t.studioAnalyticsComments}</th>
+                  <tr>
+                    <th>{t.studioNovelsTitle}</th>
+                    <th className="text-right">{t.studioAnalyticsNewReaders}</th>
+                    <th className="text-right">{t.studioAnalyticsUnlocks}</th>
+                    <th className="text-right">{t.studioAnalyticsEarnings}</th>
+                    <th className="text-right">{t.studioAnalyticsComments}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {data.novels.map((novel) => (
                     <tr
                       key={novel.slug}
-                      className={`border-b border-ice-deep/10 dark:border-white/5 ${
-                        slug === novel.slug ? "bg-ice-soft/70 dark:bg-white/5" : ""
-                      }`}
+                      className={slug === novel.slug ? "bg-ice-soft/60 dark:bg-ice/10" : undefined}
                     >
-                      <td className="py-2.5 pr-3">
+                      <td>
                         <button
                           type="button"
                           onClick={() => setSlug(novel.slug)}
-                          className="font-bold text-ice-deep underline-offset-4 hover:underline dark:text-ice-bright"
+                          className="font-reader text-[16px] font-semibold text-ink underline-offset-4 hover:text-ice-deep hover:underline dark:text-white dark:hover:text-ice-bright"
                           aria-pressed={slug === novel.slug}
                         >
                           {novel.title}
                         </button>
                       </td>
-                      <td className="py-2.5 pr-3 text-right tabular-nums">{formatCount(novel.readers, lang)}</td>
-                      <td className="py-2.5 pr-3 text-right tabular-nums">{formatCount(novel.unlocks, lang)}</td>
-                      <td className="py-2.5 pr-3 text-right font-bold tabular-nums">{formatCount(novel.earningsCoins, lang)}</td>
-                      <td className="py-2.5 text-right tabular-nums">{formatCount(novel.comments, lang)}</td>
+                      <td className="text-right tabular-nums">{formatCount(novel.readers, lang)}</td>
+                      <td className="text-right tabular-nums">{formatCount(novel.unlocks, lang)}</td>
+                      <td className="text-right font-semibold tabular-nums">{formatCount(novel.earningsCoins, lang)}</td>
+                      <td className="text-right tabular-nums">{formatCount(novel.comments, lang)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -291,18 +287,18 @@ export function StudioAnalytics({ sectionClassName, hideTitleOnMobile }: { secti
 
           {data.chapters.length > 0 && (
             <div className="mt-6 overflow-x-auto">
-              <h3 className="font-display text-base font-extrabold text-navy dark:text-white">
+              <h3 className="aks-h3">
                 {t.studioAnalyticsPerChapter}
               </h3>
-              <table className="mt-2 w-full min-w-[640px] text-left text-sm">
+              <table className="aks-table mt-2 min-w-[640px] [&_td:first-child]:pl-0 [&_td:last-child]:pr-0 [&_th:first-child]:pl-0 [&_th:last-child]:pr-0">
                 <thead>
-                  <tr className="border-b border-ice-deep/15 text-[11px] uppercase tracking-[0.12em] text-ink/50 dark:border-white/10 dark:text-white/50">
-                    <th className="py-2 pr-3 font-bold">{t.chapter}</th>
-                    <th className="py-2 pr-3 text-right font-bold">{t.studioAnalyticsReached}</th>
-                    <th className="py-2 pr-3 text-right font-bold">{t.studioAnalyticsFinished}</th>
-                    <th className="py-2 pr-3 text-right font-bold">{t.studioAnalyticsDropOff}</th>
-                    <th className="py-2 pr-3 text-right font-bold">{t.studioAnalyticsUnlocks}</th>
-                    <th className="py-2 text-right font-bold">{t.studioAnalyticsEarnings}</th>
+                  <tr>
+                    <th>{t.chapter}</th>
+                    <th className="text-right">{t.studioAnalyticsReached}</th>
+                    <th className="text-right">{t.studioAnalyticsFinished}</th>
+                    <th className="text-right">{t.studioAnalyticsDropOff}</th>
+                    <th className="text-right">{t.studioAnalyticsUnlocks}</th>
+                    <th className="text-right">{t.studioAnalyticsEarnings}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -319,24 +315,21 @@ export function StudioAnalytics({ sectionClassName, hideTitleOnMobile }: { secti
                           )
                         : null;
                     return (
-                      <tr
-                        key={chapter.number}
-                        className="border-b border-ice-deep/10 dark:border-white/5"
-                      >
-                        <td className="max-w-[260px] truncate py-2.5 pr-3 font-semibold">
+                      <tr key={chapter.number}>
+                        <td className="max-w-[260px] truncate font-semibold">
                           {`${chapter.number}. ${chapter.title} · ${
                             chapter.isLocked
                               ? `${t.studioAnalyticsLocked} ${chapter.unlockCostCoins} ${t.coins}`
                               : t.studioAnalyticsFree
                           }`}
                         </td>
-                        <td className="py-2.5 pr-3 text-right tabular-nums">{formatCount(chapter.readersReached, lang)}</td>
-                        <td className="py-2.5 pr-3 text-right tabular-nums">{formatCount(chapter.readersFinished, lang)}</td>
-                        <td className="py-2.5 pr-3 text-right tabular-nums">
+                        <td className="text-right tabular-nums">{formatCount(chapter.readersReached, lang)}</td>
+                        <td className="text-right tabular-nums">{formatCount(chapter.readersFinished, lang)}</td>
+                        <td className="text-right tabular-nums">
                           {drop === null ? "—" : `${drop}%`}
                         </td>
-                        <td className="py-2.5 pr-3 text-right tabular-nums">{formatCount(chapter.unlocks, lang)}</td>
-                        <td className="py-2.5 text-right font-bold tabular-nums">{formatCount(chapter.earningsCoins, lang)}</td>
+                        <td className="text-right tabular-nums">{formatCount(chapter.unlocks, lang)}</td>
+                        <td className="text-right font-semibold tabular-nums">{formatCount(chapter.earningsCoins, lang)}</td>
                       </tr>
                     );
                   })}

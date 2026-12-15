@@ -101,9 +101,9 @@ export function NovelCard({
         onClick={() => open(novel)}
         aria-haspopup="dialog"
         aria-label={`${novel.title}${adult ? " (18+)" : ""}, ${formatCount(novel.readsCount, lang)} ${t.readersLabel} — ${t.quickView}`}
-        className="block w-full rounded-md text-left transition duration-200 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+        className="block w-full rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
       >
-        <span className="relative block transition duration-300 ease-out group-hover:-translate-y-1">
+        <span className="relative block">
           <NovelCover
             title={novel.title}
             author={novel.author.displayName}
@@ -138,7 +138,7 @@ export function NovelCard({
                   {novel.title}
                 </span>
                 <span className="mt-1.5 flex items-center gap-2">
-                  <span className="min-w-0 flex-1 truncate text-[10px] font-bold uppercase leading-snug tracking-[0.12em] text-white/75">
+                  <span className="min-w-0 flex-1 truncate text-[10px] font-semibold uppercase leading-snug tracking-[0.12em] text-white/75">
                     {novel.author.displayName}
                   </span>
                   <span className="flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-semibold tabular-nums text-white/85">
@@ -150,7 +150,7 @@ export function NovelCard({
             )}
             {(novel.fanficOf || novel.fanficLicenseEnabled) && (
               <span
-                className={`absolute left-2 whitespace-nowrap rounded bg-ice px-2 py-0.5 text-[11px] font-extrabold text-navy-deeper ${
+                className={`aks-badge absolute left-2 whitespace-nowrap bg-ice text-navy-deeper ${
                   rank !== undefined ? "top-11" : "top-2"
                 }`}
               >
@@ -158,7 +158,7 @@ export function NovelCard({
               </span>
             )}
             {rating !== null && (
-              <span className="absolute right-2 top-2 flex items-center gap-1 whitespace-nowrap rounded bg-navy-deeper/85 px-2 py-0.5 text-xs font-extrabold tabular-nums text-white">
+              <span className="absolute right-2 top-2 flex items-center gap-1 whitespace-nowrap rounded bg-graphite/85 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-white">
                 <StarIcon className="h-3 w-3 shrink-0 text-ice-bright" />
                 {rating}
               </span>
@@ -174,7 +174,7 @@ export function NovelCard({
           {rank !== undefined && (
             <span
               aria-hidden="true"
-              className="absolute left-2 top-2 flex h-8 w-8 items-center justify-center rounded bg-ice-calm font-display text-sm font-extrabold text-white ring-1 ring-black/10 dark:bg-ice-calmDark"
+              className="absolute left-2 top-2 flex h-7 w-7 items-center justify-center rounded bg-ice-calm text-[13px] font-semibold tabular-nums text-white dark:bg-ice-calmDark"
             >
               {rank}
             </span>
@@ -251,14 +251,14 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
         role="dialog"
         aria-modal="true"
         aria-labelledby="aks-quickview-title"
-        className="aks-modal-panel relative max-h-[92dvh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-t-xl bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-ink shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:text-white dark:ring-white/10 sm:rounded-xl sm:p-6 sm:pb-[max(1.5rem,env(safe-area-inset-bottom))]"
+        className="aks-modal-panel relative max-h-[92dvh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-t-lg border border-ink/10 bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-ink dark:border-white/10 dark:bg-graphite-surface dark:text-white sm:rounded-lg sm:p-6 sm:pb-[max(1.5rem,env(safe-area-inset-bottom))]"
       >
         <button
           ref={closeRef}
           type="button"
           onClick={onClose}
           aria-label={t.close}
-          className="aks-icon-btn absolute right-2 top-2 hover:rotate-90 sm:right-3 sm:top-3"
+          className="aks-icon-btn absolute right-2 top-2 sm:right-3 sm:top-3"
         >
           <svg
             aria-hidden="true"
@@ -290,7 +290,7 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
             )}
           </div>
           <div className="min-w-0 flex-1 pr-10 sm:pr-12">
-            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-ice-deep dark:text-ice-bright">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-ice-deep dark:text-ice-bright">
               {genreLabel(t, novel.genre)}
               <span aria-hidden="true" className="mx-2 text-ink/30 dark:text-white/30">{" · "}</span>
               <span className="font-semibold normal-case tracking-normal text-ink/60 dark:text-white/60">
@@ -299,16 +299,16 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
             </p>
             <h2
               id="aks-quickview-title"
-              className="mt-3 break-words font-display text-2xl font-extrabold leading-tight tracking-tight text-navy dark:text-white sm:text-3xl"
+              className="mt-2.5 break-words font-reader text-[26px] font-semibold leading-[1.15] tracking-[-0.01em] text-ink dark:text-white sm:text-[32px]"
             >
               {novel.title}
             </h2>
-            <p className="mt-1.5 text-sm font-semibold text-ink/65 dark:text-white/65">
+            <p className="aks-meta mt-1.5">
               {`${t.by} ${novel.author.displayName}`}
             </p>
 
             {lastRead && (
-              <p className="mt-3 text-sm font-bold text-ice-deep dark:text-ice-bright">
+              <p className="mt-3 text-sm font-semibold text-ice-deep dark:text-ice-bright">
                 {`${t.lastRead}: ${formatChapterTitle(lastRead.chapterLabel, lastRead.chapterNumber, lastRead.chapterTitle)} · ${Math.min(100, Math.max(1, Math.round(lastRead.overallPercent)))}%`}
               </p>
             )}
@@ -317,47 +317,47 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
 
         {/* Full modal width, not squeezed beside the cover: 4 stat
         columns next to a 96px cover overlapped on phones. */}
-        <dl className="mt-5 grid grid-cols-4 gap-x-3 gap-y-4 border-t border-ice-deep/10 pt-4 dark:border-white/10">
+        <dl className="mt-5 grid grid-cols-4 gap-x-3 gap-y-4 border-t border-ink/10 pt-4 dark:border-white/10">
           <div className="min-w-0">
-            <dt className="truncate text-[10px] font-extrabold uppercase tracking-[0.08em] sm:text-[11px] sm:tracking-[0.16em] text-ink/50 dark:text-white/50">
+            <dt className="aks-stat-label truncate">
               {t.mpRating}
             </dt>
-            <dd className="flex items-center gap-1 whitespace-nowrap font-display text-[15px] font-extrabold tabular-nums sm:gap-1.5 sm:text-lg text-ice-deep dark:text-ice-bright">
-              <StarIcon className="h-4 w-4 shrink-0 text-ice" />
+            <dd className="aks-stat-num mt-1 flex items-center gap-1 whitespace-nowrap text-[17px] text-ice-deep dark:text-ice-bright sm:gap-1.5 sm:text-[19px]">
+              <StarIcon className="h-[18px] w-[18px] shrink-0 text-ice-deep dark:text-ice-bright" />
               {formatLikeRating(novel) ?? (
-                <span className="text-sm font-bold text-ink/55 dark:text-white/55">
+                <span className="text-sm font-semibold text-ink/55 dark:text-white/55">
                   {t.mpNoRating}
                 </span>
               )}
             </dd>
           </div>
           <div className="min-w-0">
-            <dt className="truncate text-[10px] font-extrabold uppercase tracking-[0.08em] sm:text-[11px] sm:tracking-[0.16em] text-ink/50 dark:text-white/50">
+            <dt className="aks-stat-label truncate">
               {t.likesLabel}
             </dt>
-            <dd className="flex items-center gap-1 whitespace-nowrap font-display text-[15px] font-extrabold tabular-nums sm:gap-1.5 sm:text-lg">
-              <HeartIcon filled className="h-4 w-4 shrink-0 text-ice-deep dark:text-ice-bright" />
+            <dd className="aks-stat-num mt-1 flex items-center gap-1 whitespace-nowrap text-[17px] sm:gap-1.5 sm:text-[19px]">
+              <HeartIcon filled className="h-[18px] w-[18px] shrink-0 text-ice-deep dark:text-ice-bright" />
               {formatCount(novel.likesCount, lang)}
             </dd>
           </div>
           <div className="min-w-0">
-            <dt className="truncate text-[10px] font-extrabold uppercase tracking-[0.08em] sm:text-[11px] sm:tracking-[0.16em] text-ink/50 dark:text-white/50">
+            <dt className="aks-stat-label truncate">
               {t.readersLabel}
             </dt>
-            <dd className="whitespace-nowrap font-display text-[15px] font-extrabold tabular-nums sm:text-lg">
+            <dd className="aks-stat-num mt-1 whitespace-nowrap text-[17px] sm:text-[19px]">
               {formatCount(novel.readsCount, lang)}
             </dd>
           </div>
           <div className="min-w-0">
-            <dt className="truncate text-[10px] font-extrabold uppercase tracking-[0.08em] sm:text-[11px] sm:tracking-[0.16em] text-ink/50 dark:text-white/50">
+            <dt className="aks-stat-label truncate">
               {t.chapters}
             </dt>
-            <dd className="whitespace-nowrap font-display text-[15px] font-extrabold tabular-nums sm:text-lg">{chapterCount}</dd>
+            <dd className="aks-stat-num mt-1 whitespace-nowrap text-[17px] sm:text-[19px]">{chapterCount}</dd>
           </div>
         </dl>
 
         {novel.tags.length > 0 && (
-          <p className="mt-4 truncate text-[13px] font-semibold text-ink/55 dark:text-white/55">
+          <p className="aks-meta mt-4 truncate">
             {novel.tags
               .slice(0, 4)
               .map((tag) => tagLabel(tag, lang))
@@ -367,11 +367,11 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
         )}
 
         {novel.synopsis && (
-          <div className="mt-4 border-t border-ice-deep/10 pt-4 dark:border-white/10">
+          <div className="mt-4 border-t border-ink/10 pt-4 dark:border-white/10">
             <SynopsisText
               text={novel.synopsis}
               clampClass="line-clamp-3"
-              className="text-[15px] leading-relaxed text-ink/85 dark:text-white/85"
+              className="font-reader text-[16px] leading-[1.7] text-ink/85 dark:text-white/85"
             />
           </div>
         )}
@@ -389,7 +389,7 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
           <Link
             href={`/novel/${novel.slug}`}
             onClick={onClose}
-            className="aks-btn-secondary min-h-[44px] min-w-0 flex-1 basis-[calc(50%-4px)] whitespace-nowrap px-4 sm:flex-none sm:basis-auto"
+            className="aks-btn-secondary min-w-0 flex-1 basis-[calc(50%-4px)] whitespace-nowrap px-4 sm:flex-none sm:basis-auto"
           >
             {t.viewDetail}
           </Link>
@@ -397,7 +397,7 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
             <LibraryToggleButton
               novel={novel}
               onNavigate={onClose}
-              className="min-h-[44px] whitespace-nowrap px-4"
+              className="whitespace-nowrap px-4"
             />
           </div>
           <LikeButton

@@ -28,8 +28,7 @@ export interface NameGeneratorPanelProps {
   className?: string;
 }
 
-const selectClass =
-  "min-h-[44px] w-full rounded-xl border border-ice-deep/25 bg-white px-3 py-2 text-base font-semibold text-ink dark:border-white/15 dark:bg-graphite dark:text-white";
+const selectClass = "aks-input";
 
 export function NameGeneratorPanel({
   onInsertCharacter,
@@ -95,7 +94,7 @@ export function NameGeneratorPanel({
     <section className={className} aria-label={s2("nameGenTitle", "Generator Nama Tokoh", "Character Name Generator")}>
       <button
         type="button"
-        className="aks-btn-primary min-h-[44px] w-full"
+        className="aks-btn-primary w-full"
         onClick={() => regenerate(origin, gender, genre)}
       >
         {s2("nameGenGenerate", "Buat Nama", "Generate")}
@@ -150,16 +149,16 @@ export function NameGeneratorPanel({
           </select>
         </label>
       </div>
-      <ul className="mt-2 divide-y divide-ice-deep/10 dark:divide-white/10">
+      <ul className="mt-2 divide-y divide-ink/[0.08] dark:divide-white/10">
         {names.map((name) => (
-          <li key={name.full} className="py-2.5">
-            <p className="break-words font-reader text-[17px] font-semibold leading-snug text-navy dark:text-white">
+          <li key={name.full} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2.5">
+            <p className="min-w-0 flex-1 break-words font-reader text-[17px] font-semibold leading-snug text-ink dark:text-white">
               {name.full}
             </p>
-            <div className="mt-1.5 flex flex-wrap gap-2">
+            <div className="flex shrink-0 flex-wrap gap-1">
               <button
                 type="button"
-                className="inline-flex min-h-[44px] items-center whitespace-nowrap rounded-[10px] px-3 text-sm font-bold text-ice-deep ring-1 ring-ice-deep/25 transition hover:bg-ice-soft dark:text-ice-bright dark:ring-white/20 dark:hover:bg-white/10"
+                className="aks-btn-ghost aks-btn-sm whitespace-nowrap"
                 onClick={() => void copy(name)}
               >
                 {copied === name.full
@@ -169,7 +168,7 @@ export function NameGeneratorPanel({
               {onInsertCharacter && (
                 <button
                   type="button"
-                  className="inline-flex min-h-[44px] items-center whitespace-nowrap rounded-[10px] bg-ice-deep px-3 text-sm font-bold text-white transition hover:bg-ice-deep/90"
+                  className="aks-btn-secondary aks-btn-sm whitespace-nowrap"
                   onClick={() => onInsertCharacter(name)}
                 >
                   {s2("nameGenInsert", "Jadikan Tokoh", "Add as Character")}

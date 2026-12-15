@@ -50,22 +50,22 @@ export function EditorQueue({
     }
   };
   return (
-    <ul className="divide-y divide-ice-deep/10 dark:divide-white/10">
+    <ul className="divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
       {items.slice(0, 40).map((item) => (
         <li
           key={`${item.book.contractId}-${item.chapter.id}`}
           className="flex flex-wrap items-center gap-3 py-3"
         >
           <div className="min-w-0 flex-1">
-            <p className="truncate font-bold text-navy dark:text-white">
+            <p className="truncate font-reader text-[16px] font-semibold text-ink dark:text-white">
               {item.book.novel.title} · {item.chapter.number}. {item.chapter.title}
             </p>
-            <p className="mt-0.5 flex flex-wrap gap-x-2 text-[13px] font-medium text-ink/65 dark:text-white/65">
+            <p className="aks-meta mt-0.5 flex flex-wrap gap-x-2">
               <span
                 className={
                   item.state === "revision"
-                    ? "font-extrabold text-red-700 dark:text-red-300"
-                    : "font-bold text-ice-deep dark:text-ice-bright"
+                    ? "font-semibold text-red-700 dark:text-red-300"
+                    : "font-semibold text-ice-deep dark:text-ice-bright"
                 }
               >
                 {stateLabel(item)}
@@ -84,7 +84,7 @@ export function EditorQueue({
                 </span>
               )}
               {item.deadlineAt && (
-                <span className={item.overdue ? "font-extrabold text-red-700 dark:text-red-300" : ""}>
+                <span className={item.overdue ? "font-semibold text-red-700 dark:text-red-300" : ""}>
                   {t["estudio.deadline"]} {formatDate(item.deadlineAt, lang)}
                   {item.deadlineSource === "local" ? ` (${t["estudio.deadlineLocal"]})` : ""}
                   {item.overdue
@@ -99,7 +99,7 @@ export function EditorQueue({
               </span>
             </p>
             {item.state === "revision" && item.milestone && (
-              <p className="mt-1 text-[13px] leading-relaxed text-ink/75 dark:text-white/75" role="note">
+              <p className="aks-meta mt-1.5 border-l-2 border-danger pl-3 dark:border-danger-bright" role="note">
                 <strong>{t["estudio.rejectReason"]}:</strong>{" "}
                 {item.milestone.rejectCategory
                   ? `[${item.milestone.rejectCategory}] `
@@ -117,7 +117,7 @@ export function EditorQueue({
           </button>
           <button
             type="button"
-            className={`${primaryButtonClass} min-h-[44px]`}
+            className={primaryButtonClass}
             disabled={openingId === item.chapter.id}
             onClick={() => onOpen(item.book, item.chapter)}
           >

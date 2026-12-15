@@ -45,7 +45,7 @@ import { formatCount, useI18n } from "@/lib/i18n";
 // sidebar preference does not auto-open the overlay on first visit.
 const SIDEBAR_KEY = "novelovia-sidebar-overlay";
 
-/* ---------- flat stroke icons (20px, currentColor) ---------- */
+/* ---------- flat stroke icons (18-20px, 1.75 stroke, currentColor) ---------- */
 
 function NavIcon({ path, className = "h-5 w-5" }: { path: ReactNode; className?: string }) {
   return (
@@ -54,7 +54,7 @@ function NavIcon({ path, className = "h-5 w-5" }: { path: ReactNode; className?:
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="2"
+      strokeWidth="1.75"
       strokeLinecap="round"
       strokeLinejoin="round"
       className={`${className} shrink-0`}
@@ -304,7 +304,7 @@ function AdminBadge({ count, className = "" }: { count: number; className?: stri
   return (
     <span
       aria-hidden="true"
-      className={`inline-flex min-h-[20px] min-w-[20px] shrink-0 items-center justify-center rounded-full bg-red-600 px-1 text-[11px] font-extrabold leading-none text-white ${className}`}
+      className={`inline-flex min-h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-semibold leading-none tabular-nums text-white ${className}`}
     >
       {count > 99 ? "99+" : count}
     </span>
@@ -406,8 +406,8 @@ function useNavItems(badges: AdminBadges = {}): NavItem[] {
 
 const navLinkClass = (active: boolean) =>
   active
-    ? "bg-ice-soft font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
-    : "font-semibold text-ink/75 hover:bg-ice-soft/70 hover:text-ice-deep dark:text-white/75 dark:hover:bg-white/10 dark:hover:text-ice-bright";
+    ? "relative bg-ice-soft/80 font-semibold text-ice-deep before:absolute before:left-0 before:top-1/2 before:h-5 before:w-[3px] before:-translate-y-1/2 before:rounded-r-full before:bg-ice-calm dark:bg-ice/10 dark:text-ice-bright dark:before:bg-ice"
+    : "font-medium text-ink/70 hover:bg-ink/[0.04] hover:text-ink dark:text-white/70 dark:hover:bg-white/[0.06] dark:hover:text-white";
 
 /* ---------- sidebar: navigation only ---------- */
 
@@ -451,7 +451,7 @@ function SidebarNav({
   const [openGroup, setOpenGroup] = useState<string | null>(null);
   const shownGroup = openGroup ?? activeGroup;
   return (
-    <nav aria-label={t.navLabel} className="flex flex-col gap-1 px-3 py-4 [@media(max-height:600px)]:gap-0.5 [@media(max-height:600px)]:py-2">
+    <nav aria-label={t.navLabel} className="flex flex-col gap-0.5 px-3 py-3 [@media(max-height:600px)]:py-2">
       {navItems.map((item, i) => (
         <div key={item.href} className="flex flex-col gap-1">
           <div className="flex items-stretch gap-1">
@@ -460,7 +460,7 @@ function SidebarNav({
               onClick={onNavigate}
               aria-current={item.active ? "page" : undefined}
               style={animate ? { animationDelay: `${60 + i * 35}ms` } : undefined}
-              className={`flex min-h-[44px] min-w-0 flex-1 items-center gap-3 rounded-lg px-3 text-[15px] transition duration-200 hover:translate-x-0.5 active:scale-[0.99] [@media(max-height:600px)]:min-h-[40px] ${animate ? "aks-nav-item" : ""} ${navLinkClass(item.active)}`}
+              className={`flex min-h-[40px] min-w-0 flex-1 items-center gap-3 rounded-lg px-3 text-sm transition-colors duration-150 ${animate ? "aks-nav-item" : ""} ${navLinkClass(item.active)}`}
             >
               <NavIcon path={item.icon} />
               <span className="min-w-0 flex-1 break-words">{item.label}</span>
@@ -483,11 +483,11 @@ function SidebarNav({
                     type="button"
                     aria-expanded={open}
                     onClick={() => setOpenGroup(open ? "" : group.label)}
-                    className="flex min-h-[40px] w-full items-center gap-2 rounded-lg px-3 pt-1 text-left text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/55 transition duration-200 hover:bg-ice-soft/70 hover:text-ice-deep dark:text-white/55 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+                    className="mt-2 flex min-h-[36px] w-full items-center gap-2 rounded-lg px-3 text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-ink/50 transition-colors duration-150 hover:bg-ink/[0.04] hover:text-ink dark:text-white/50 dark:hover:bg-white/[0.06] dark:hover:text-white"
                   >
                     <span className="min-w-0 flex-1 break-words">{group.label}</span>
                     {!open && badgeSum ? <AdminBadge count={badgeSum} /> : null}
-                    <svg aria-hidden="true" viewBox="0 0 24 24" className={`h-4 w-4 shrink-0 transition-transform duration-200 ${open ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
+                    <svg aria-hidden="true" viewBox="0 0 24 24" className={`h-[18px] w-[18px] shrink-0 transition-transform duration-200 ${open ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
                   </button>
                   {open &&
                     group.items.map((child) => (
@@ -501,7 +501,7 @@ function SidebarNav({
                             ? `${child.label} — ${t.admOpenCases.replace("{count}", String(child.badge))}`
                             : undefined
                         }
-                        className={`flex min-h-[44px] items-center gap-2.5 rounded-lg py-1 pl-8 pr-3 text-sm transition duration-200 hover:translate-x-0.5 [@media(max-height:600px)]:min-h-[40px] ${navLinkClass(activeHref === child.href)}`}
+                        className={`flex min-h-[38px] items-center gap-2.5 rounded-lg py-1 pl-6 pr-3 text-sm transition-colors duration-150 ${navLinkClass(activeHref === child.href)}`}
                       >
                         {child.section && (
                           <NavIcon path={ADMIN_ICONS[child.section]} className="h-[18px] w-[18px]" />
@@ -538,14 +538,14 @@ function AdminIconRail({ badges }: { badges: AdminBadges }) {
   return (
     <nav
       aria-label={t.admRailLabel}
-      className="fixed inset-y-0 left-0 z-30 flex w-14 flex-col items-center gap-1 overflow-y-auto overscroll-contain border-r border-ice-deep/15 bg-white px-1.5 pb-3 pt-[68px] dark:border-white/10 dark:bg-graphite"
+      className="fixed inset-y-0 left-0 z-30 flex w-14 flex-col items-center gap-0.5 overflow-y-auto overscroll-contain border-r border-ink/10 bg-white px-1.5 pb-3 pt-[68px] dark:border-white/10 dark:bg-graphite"
     >
       {groups.map((group, gi) => (
         <div key={group.label} className="flex flex-col items-center gap-1">
           {gi > 0 && (
             <span
               aria-hidden="true"
-              className="my-1 h-px w-7 bg-ice-deep/15 dark:bg-white/10"
+              className="my-1.5 h-px w-7 bg-ink/10 dark:bg-white/10"
             />
           )}
           {group.items.map((item) => {
@@ -561,7 +561,7 @@ function AdminIconRail({ badges }: { badges: AdminBadges }) {
                 aria-label={label}
                 aria-current={active ? "page" : undefined}
                 title={label}
-                className={`group relative flex h-11 w-11 shrink-0 items-center justify-center rounded-lg transition duration-200 active:scale-[0.97] [&>span.animate-spin]:hidden ${navLinkClass(active)}`}
+                className={`group relative flex h-10 w-10 shrink-0 items-center justify-center rounded-lg transition-colors duration-150 [&>span.animate-spin]:hidden ${navLinkClass(active)}`}
               >
                 <NavIcon path={ADMIN_ICONS[item.section]} />
                 {badge ? (
@@ -572,7 +572,7 @@ function AdminIconRail({ badges }: { badges: AdminBadges }) {
                 ) : null}
                 <span
                   aria-hidden="true"
-                  className="pointer-events-none absolute left-[calc(100%+10px)] top-1/2 z-50 hidden -translate-y-1/2 whitespace-nowrap rounded-md bg-navy px-2.5 py-1.5 text-xs font-bold text-white shadow-card group-hover:block group-focus-visible:block dark:bg-white dark:text-navy"
+                  className="pointer-events-none absolute left-[calc(100%+10px)] top-1/2 z-50 hidden -translate-y-1/2 whitespace-nowrap rounded-md bg-ink px-2.5 py-1.5 text-xs font-medium text-white shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] group-hover:block group-focus-visible:block dark:bg-white dark:text-ink"
                 >
                   {label}
                 </span>
@@ -604,7 +604,7 @@ function DropdownPanel({
     <div
       role="menu"
       aria-label={label}
-      className={`aks-dropdown aks-menu-panel fixed inset-x-3 top-[60px] z-50 w-auto max-w-none rounded-[10px] bg-white p-2 shadow-card ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15 sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+8px)] sm:max-w-[calc(100vw-32px)] ${className}`}
+      className={`aks-dropdown aks-menu-panel fixed inset-x-3 top-[60px] z-50 w-auto max-w-none rounded-lg border border-ink/10 bg-white p-1.5 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite-surface sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+8px)] sm:max-w-[calc(100vw-32px)] ${className}`}
     >
       {children}
     </div>
@@ -615,17 +615,23 @@ function DropdownPanel({
    navy/ice so gold never becomes a surface color. */
 function CoinMark() {
   return (
-    <span
+    <svg
       aria-hidden="true"
-      className="grid h-4 w-4 shrink-0 place-items-center rounded-full bg-coin-soft text-[8px] font-extrabold leading-none text-coin ring-1 ring-coin/45 dark:bg-coin/15 dark:text-coin-bright dark:ring-coin-bright/40"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      className="h-[18px] w-[18px] shrink-0 text-coin dark:text-coin-bright"
     >
-      ◉
-    </span>
+      <circle cx="12" cy="12" r="8.5" />
+      <circle cx="12" cy="12" r="3" fill="currentColor" stroke="none" />
+    </svg>
   );
 }
 
 const menuItemClass =
-  "flex min-h-[40px] w-full items-center gap-3 rounded-lg px-3 text-sm font-semibold text-ink/85 transition duration-200 hover:translate-x-0.5 hover:bg-ice-soft/70 hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright";
+  "flex min-h-[38px] w-full items-center gap-2.5 rounded-md px-2.5 text-sm font-medium text-ink/85 transition-colors duration-150 hover:bg-ink/[0.04] hover:text-ink dark:text-white/85 dark:hover:bg-white/[0.06] dark:hover:text-white [&>svg]:h-[18px] [&>svg]:w-[18px] [&>svg]:text-ink/50 dark:[&>svg]:text-white/50";
 
 /* ---------- slim footer inside main ---------- */
 
@@ -671,14 +677,14 @@ function SlimFooter() {
     },
   ];
   return (
-    <footer className="mt-20 border-t border-ice-deep/15 dark:border-white/10">
+    <footer className="mt-16 border-t border-ink/10 dark:border-white/10">
       <div className="mx-auto w-full max-w-7xl px-4 pb-8 pt-10 sm:px-6 lg:px-8">
         <div className="grid grid-cols-2 gap-x-6 gap-y-8 md:grid-cols-[1.7fr_1fr_1fr_1fr]">
           {/* Brand: overflow visible + shrink-0 so the mark/wordmark
               can never be clipped by the grid cell. */}
           <div className="col-span-2 min-w-0 overflow-visible md:col-span-1">
             <Logo markClassName="h-8 w-8" wordmarkClassName="text-[22px]" />
-            <p className="mt-3 max-w-xs text-sm leading-relaxed text-ink/65 dark:text-white/65">
+            <p className="mt-3 max-w-xs text-sm leading-6 text-ink/60 dark:text-white/60">
               {t.footerTagline}
             </p>
           </div>
@@ -688,7 +694,7 @@ function SlimFooter() {
               aria-label={column.title}
               className="min-w-0"
             >
-              <h2 className="text-xs font-extrabold uppercase tracking-[0.16em] text-ice-deep dark:text-ice-bright">
+              <h2 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink/50 dark:text-white/50">
                 {column.title}
               </h2>
               <ul className="mt-2">
@@ -696,7 +702,7 @@ function SlimFooter() {
                   <li key={`${link.href}-${link.label}`}>
                     <PendingLink
                       href={link.href}
-                      className="inline-flex min-h-[36px] items-center pr-2 text-sm font-semibold text-ink/75 transition hover:text-ice-deep dark:text-white/75 dark:hover:text-ice-bright"
+                      className="inline-flex min-h-[34px] items-center pr-2 text-sm font-medium text-ink/70 transition-colors hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright"
                     >
                       {link.label}
                     </PendingLink>
@@ -706,7 +712,7 @@ function SlimFooter() {
             </nav>
           ))}
         </div>
-        <div className="mt-8 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-ice-deep/10 pt-5 text-[13px] font-medium text-ink/55 dark:border-white/10 dark:text-white/55">
+        <div className="mt-8 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-ink/[0.08] pt-5 text-[13px] text-ink/55 dark:border-white/10 dark:text-white/55">
           <p>{`© ${year} Novelovia. ${t.footerRights}`}</p>
           <LegalLinks className="ml-auto" />
         </div>
@@ -901,7 +907,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div>
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-[80] focus:inline-flex focus:min-h-[44px] focus:items-center focus:rounded-lg focus:bg-ice-calm focus:px-5 focus:font-bold focus:text-white"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-[80] focus:inline-flex focus:min-h-[40px] focus:items-center focus:rounded-lg focus:bg-ice-calm focus:px-5 focus:text-sm focus:font-semibold focus:text-white"
       >
         {lang === "id" ? "Lewati ke konten" : "Skip to content"}
       </a>
@@ -912,8 +918,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         className={`flex min-h-screen min-w-0 flex-col ${isStaff && !drawerOpen ? "pl-14" : ""}`}
       >
         {/* Top bar: logo toggle + name, search, notifications, profile */}
-        <header className="sticky top-0 z-40 border-b border-ice-deep/15 bg-white dark:border-white/10 dark:bg-graphite">
-          <div className="flex h-14 min-w-0 items-center gap-2 px-3 sm:px-4">
+        <header className="sticky top-0 z-40 border-b border-ink/10 bg-white dark:border-white/10 dark:bg-graphite">
+          <div className="flex h-14 min-w-0 items-center gap-1.5 px-3 sm:px-4">
             <button
               ref={logoRef}
               type="button"
@@ -929,7 +935,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Link
               href="/"
               aria-label="Novelovia"
-              className="hidden min-h-[44px] shrink-0 items-center min-[560px]:inline-flex"
+              className="hidden min-h-[40px] shrink-0 items-center min-[560px]:inline-flex"
             >
               <LogoWordmark className="text-[22px]" />
             </Link>
@@ -956,7 +962,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             {/* Session still resolving: reserve the space instead of
                 flashing logged-out buttons then swapping (flicker). */}
             {loading && (
-              <span aria-hidden="true" className="aks-skeleton h-11 w-24 shrink-0" />
+              <span aria-hidden="true" className="aks-skeleton h-10 w-24 shrink-0" />
             )}
 
             {/* Coin balance: always visible in the header when signed in.
@@ -969,7 +975,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 onClick={() => setOpenMenu(null)}
                 aria-label={`${t.yourBalance}: ${balance === null || balance === undefined ? "…" : formatCount(balance, lang)} ${t.coins}`}
                 title={`${t.yourBalance}: ${balance === null || balance === undefined ? "…" : formatCount(balance, lang)} ${t.coins}`}
-                className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg bg-ice/15 px-3 text-sm font-extrabold text-ice-deep ring-1 ring-ice/40 transition hover:bg-ice/25 active:scale-[0.98] dark:text-ice-bright"
+                className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg border border-ink/10 bg-white px-3 text-sm font-semibold tabular-nums text-ink transition-colors hover:border-ice-deep/40 hover:text-ice-deep dark:border-white/15 dark:bg-graphite-surface dark:text-white dark:hover:border-ice/50 dark:hover:text-ice-bright"
               >
                 <CoinMark />
                 {balance === null || balance === undefined ? (
@@ -981,7 +987,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     {formatCount(balance, lang)}
                   </span>
                 )}
-                <span className="hidden font-bold sm:inline">{t.coins}</span>
+                <span className="hidden font-medium text-ink/55 dark:text-white/55 sm:inline">{t.coins}</span>
               </Link>
             )}
 
@@ -1014,25 +1020,25 @@ export function AppShell({ children }: { children: ReactNode }) {
                   aria-label={t.profileLabel}
                   aria-haspopup="menu"
                   aria-expanded={openMenu === "profile"}
-                  className="flex h-11 w-11 items-center justify-center rounded-full bg-ice-soft text-sm font-extrabold text-ice-deep ring-1 ring-ice-deep/20 transition hover:bg-ice/25 dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/30 dark:hover:bg-ice/25"
+                  className="flex h-10 w-10 items-center justify-center rounded-full bg-ice-soft text-[13px] font-semibold text-ice-deep ring-1 ring-inset ring-ice-deep/15 transition-colors hover:bg-ice/25 dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/25 dark:hover:bg-ice/25"
                 >
                   {user.displayName.trim().charAt(0).toUpperCase() || "A"}
                 </button>
                 {openMenu === "profile" && (
                   <DropdownPanel label={t.profileLabel}>
                     {/* Identity */}
-                    <div className="flex items-center gap-3 px-3 py-2">
+                    <div className="flex items-center gap-3 px-2.5 py-2.5">
                       <span
                         aria-hidden="true"
-                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ice-soft text-sm font-extrabold text-ice-deep ring-1 ring-ice-deep/20 dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/30"
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ice-soft text-[13px] font-semibold text-ice-deep ring-1 ring-inset ring-ice-deep/15 dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/25"
                       >
                         {user.displayName.trim().charAt(0).toUpperCase() || "A"}
                       </span>
                       <span className="min-w-0">
-                        <span className="block truncate text-sm font-bold text-ink dark:text-white">
+                        <span className="block truncate text-sm font-semibold text-ink dark:text-white">
                           {user.displayName}
                         </span>
-                        <span className="block text-xs font-semibold text-ink/60 dark:text-white/60">
+                        <span className="block truncate text-xs text-ink/55 dark:text-white/55">
                           {(user.roles && user.roles.length > 0 ? user.roles : [user.role])
                             .map((r) =>
                               r === "translator"
@@ -1056,7 +1062,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                         or check-in here (Maulana, 2026-12-15) — the
                         balance is on the top-bar pill and check-in
                         lives on /coins. */}
-                    <div className="mt-1 border-t border-ice-deep/10 pt-2 dark:border-white/10">
+                    <div className="mt-1.5 border-t border-ink/[0.08] pt-1.5 dark:border-white/10">
                       <Link
                         href={`/users/${encodeURIComponent(user.id)}`}
                         onClick={() => setOpenMenu(null)}
@@ -1072,7 +1078,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     </div>
 
                     {/* Platform: legal, help, contact, about */}
-                    <div className="mt-2 border-t border-ice-deep/10 pt-2 dark:border-white/10">
+                    <div className="mt-1.5 border-t border-ink/[0.08] pt-1.5 dark:border-white/10">
                       <Link href="/legal/terms" onClick={() => setOpenMenu(null)} className={menuItemClass}>
                         <NavIcon path={ICONS.terms} />
                         {t.menuTerms}
@@ -1095,7 +1101,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       </Link>
                     </div>
 
-                    <div className="mt-2 border-t border-ice-deep/10 pt-2 dark:border-white/10">
+                    <div className="mt-1.5 border-t border-ink/[0.08] pt-1.5 dark:border-white/10">
                       {isAdminRole(user.role) && (
                         <Link
                           href="/admin"
@@ -1156,7 +1162,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           tabIndex={drawerOpen ? 0 : -1}
           onClick={() => closeDrawer()}
           data-open={drawerOpen}
-          className="aks-drawer-backdrop absolute inset-0 h-full w-full cursor-default bg-navy-deeper/55 dark:bg-black/65"
+          className="aks-drawer-backdrop absolute inset-0 h-full w-full cursor-default bg-ink/45 dark:bg-black/60"
         />
         <div
           role="dialog"
@@ -1164,16 +1170,16 @@ export function AppShell({ children }: { children: ReactNode }) {
           aria-label={t.navLabel}
           inert={!drawerOpen}
           data-open={drawerOpen}
-          className="aks-drawer-panel absolute inset-y-0 left-0 flex h-dvh w-[280px] max-w-[85vw] flex-col overflow-hidden border-r border-ice-deep/15 bg-white text-ink shadow-lift dark:border-white/10 dark:bg-graphite dark:text-white"
+          className="aks-drawer-panel absolute inset-y-0 left-0 flex h-dvh w-[264px] max-w-[85vw] flex-col overflow-hidden border-r border-ink/10 bg-white text-ink shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite dark:text-white"
         >
-          <div className="flex shrink-0 items-center justify-between px-3 pt-3 [@media(max-height:600px)]:pt-2">
+          <div className="flex h-14 shrink-0 items-center justify-between border-b border-ink/[0.08] px-4 dark:border-white/10">
             <Logo />
             <button
               ref={closeRef}
               type="button"
               onClick={() => closeDrawer()}
               aria-label={t.menuClose}
-              className="aks-icon-btn duration-200 hover:rotate-90"
+              className="aks-icon-btn"
             >
               <NavIcon path={ICONS.close} />
             </button>

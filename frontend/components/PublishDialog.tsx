@@ -34,25 +34,31 @@ export function PublishDialog({
   const priceValid = Number.isInteger(price) && price >= 1 && price <= 1000;
 
   const optionClass = (active: boolean) =>
-    `w-full rounded-2xl border p-4 text-left transition ${
+    `flex w-full items-start gap-3 rounded-lg border p-4 text-left transition ${
       active
-        ? "border-ice bg-ice-soft dark:bg-ice/15"
-        : "border-ice-deep/15 hover:border-ice/60 dark:border-white/15"
+        ? "border-ice-deep/60 bg-ice-soft/60 dark:border-ice/50 dark:bg-ice/10"
+        : "border-ink/15 hover:border-ink/30 dark:border-white/15 dark:hover:border-white/35"
+    }`;
+  const radioClass = (active: boolean) =>
+    `mt-0.5 grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full border ${
+      active
+        ? "border-ice-calm bg-ice-calm"
+        : "border-ink/30 bg-white dark:border-white/35 dark:bg-transparent"
     }`;
 
   return (
     <ModalShell label={t.pubDialogTitle} onClose={onCancel} panelClassName="max-w-md">
       <div>
-        <h2 className="font-display text-2xl font-extrabold">{t.pubDialogTitle}</h2>
-        <p className="mt-1 text-sm font-semibold text-ink/60 dark:text-white/60">
+        <h2 className="font-reader text-[22px] font-semibold leading-tight text-ink dark:text-white">{t.pubDialogTitle}</h2>
+        <p className="mt-1.5 text-sm leading-6 text-ink/65 dark:text-white/65">
           {t.pubDialogBody}
         </p>
         <p
           role={missing > 0 ? "alert" : undefined}
-          className={`mt-3 rounded-lg px-3 py-2 text-sm font-bold ${
+          className={`mt-4 rounded-lg border px-3 py-2.5 text-sm font-medium leading-6 ${
             missing > 0
-              ? "bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-200"
-              : "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+              ? "border-amber-600/25 bg-amber-50 text-amber-800 dark:border-amber-400/25 dark:bg-amber-500/10 dark:text-amber-200"
+              : "border-ice-deep/20 bg-ice-soft/60 text-ice-deep dark:border-ice/25 dark:bg-ice/10 dark:text-ice-bright"
           }`}
         >
           {missing > 0
@@ -68,9 +74,14 @@ export function PublishDialog({
             onClick={() => setLocked(false)}
             className={optionClass(!locked)}
           >
-            <span className="block font-display text-lg font-extrabold">{t.pubFree}</span>
-            <span className="mt-0.5 block text-sm font-semibold text-ink/60 dark:text-white/60">
-              {t.pubFreeHint}
+            <span aria-hidden="true" className={radioClass(!locked)}>
+              {!locked && <span className="h-1.5 w-1.5 rounded-full bg-white" />}
+            </span>
+            <span className="min-w-0">
+              <span className="block text-[15px] font-semibold text-ink dark:text-white">{t.pubFree}</span>
+              <span className="mt-0.5 block text-sm leading-6 text-ink/60 dark:text-white/60">
+                {t.pubFreeHint}
+              </span>
             </span>
           </button>
           <button
@@ -79,11 +90,17 @@ export function PublishDialog({
             onClick={() => setLocked(true)}
             className={optionClass(locked)}
           >
-            <span className="block font-display text-lg font-extrabold">
-              🔒 {t.pubLocked}
+            <span aria-hidden="true" className={radioClass(locked)}>
+              {locked && <span className="h-1.5 w-1.5 rounded-full bg-white" />}
             </span>
-            <span className="mt-0.5 block text-sm font-semibold text-ink/60 dark:text-white/60">
-              {t.pubLockedHint}
+            <span className="min-w-0">
+              <span className="flex items-center gap-1.5 text-[15px] font-semibold text-ink dark:text-white">
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px] shrink-0 text-ink/55 dark:text-white/55"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
+                {t.pubLocked}
+              </span>
+              <span className="mt-0.5 block text-sm leading-6 text-ink/60 dark:text-white/60">
+                {t.pubLockedHint}
+              </span>
             </span>
           </button>
         </div>
@@ -101,22 +118,22 @@ export function PublishDialog({
               className="aks-input mt-1.5 w-full"
               aria-invalid={!priceValid}
             />
-            <span className="mt-1 block text-sm font-semibold text-ink/60 dark:text-white/60">
+            <span className="mt-1.5 block text-[13px] leading-5 text-ink/60 dark:text-white/60">
               {priceValid ? t.pubPriceHint : t.pubPriceError}
             </span>
           </label>
         )}
-        <div className="mt-6 flex gap-2">
+        <div className="mt-6 flex items-center justify-end gap-2">
+          <button type="button" onClick={onCancel} className="aks-btn-secondary">
+            {t.pubCancel}
+          </button>
           <button
             type="button"
             disabled={missing > 0 || (locked && !priceValid)}
             onClick={() => onConfirm(locked, price)}
-            className="aks-btn-primary disabled:opacity-50"
+            className="aks-btn-primary"
           >
             {t.pubConfirm}
-          </button>
-          <button type="button" onClick={onCancel} className="aks-btn-secondary">
-            {t.pubCancel}
           </button>
         </div>
       </div>

@@ -150,17 +150,17 @@ export function FindReplacePanel({
 
   return (
     <section
-      className={embedded ? "" : "aks-card p-5 sm:p-6"}
+      className={embedded ? "" : "aks-card aks-card-pad"}
       aria-label={s2("findReplaceTitle", "Cari & Ganti", "Find & Replace")}
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           {!embedded && (
-            <h2 className="aks-section-title !text-[20px] sm:!text-[22px]">
+            <h2 className="font-reader text-[20px] font-semibold leading-tight text-ink dark:text-white">
               {s2("findReplaceTitle", "Cari & Ganti", "Find & Replace")}
             </h2>
           )}
-          <p className="mt-1 text-sm leading-relaxed text-ink/65 dark:text-white/65">
+          <p className="aks-meta mt-1 max-w-prose">
             {s2(
               "findReplaceHint",
               "Berlaku untuk semua bab novel ini. Pratinjau jumlah kemunculan per bab tampil sebelum kamu mengganti.",
@@ -169,7 +169,7 @@ export function FindReplacePanel({
           </p>
         </div>
         {onClose && (
-          <button type="button" onClick={onClose} className="aks-btn-secondary !min-h-[44px] !px-4">
+          <button type="button" onClick={onClose} className="aks-btn-ghost aks-btn-sm shrink-0">
             {t.close}
           </button>
         )}
@@ -218,9 +218,9 @@ export function FindReplacePanel({
         </div>
       </div>
 
-      <div className="mt-5" aria-live="polite">
+      <div className="mt-5 border-t border-ink/[0.08] pt-4 dark:border-white/10" aria-live="polite">
         {query.length === 0 ? (
-          <p className="text-sm font-semibold text-ink/60 dark:text-white/60">
+          <p className="aks-meta">
             {s2(
               "findEmptyQuery",
               "Ketik kata yang dicari untuk melihat pratinjau per bab.",
@@ -228,7 +228,7 @@ export function FindReplacePanel({
             )}
           </p>
         ) : totalMatches === 0 ? (
-          <p className="text-sm font-semibold text-ink/60 dark:text-white/60">
+          <p className="aks-meta">
             {s2(
               "findNoMatches",
               "“{query}” tidak ditemukan di bab mana pun.",
@@ -238,7 +238,7 @@ export function FindReplacePanel({
           </p>
         ) : (
           <>
-            <p className="text-sm font-extrabold text-navy dark:text-white">
+            <p className="text-sm font-semibold tabular-nums text-ink dark:text-white">
               {s2(
                 "findMatchSummary",
                 "{count} kemunculan di {chapters} bab",
@@ -249,18 +249,18 @@ export function FindReplacePanel({
                 },
               )}
             </p>
-            <ul className="mt-2 max-h-64 divide-y divide-ice-deep/10 overflow-y-auto dark:divide-white/10">
+            <ul className="mt-1 max-h-64 divide-y divide-ink/[0.07] overflow-y-auto dark:divide-white/[0.07]">
               {preview
                 .filter((row) => row.count > 0)
                 .map(({ chapter, count }) => (
                   <li
                     key={chapter.id}
-                    className="flex min-h-[44px] items-center gap-3 py-2"
+                    className="flex min-h-[38px] items-center gap-3 py-1.5"
                   >
-                    <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink/85 dark:text-white/85">
+                    <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink/85 dark:text-white/85">
                       {[chapter.label, chapter.title].filter(Boolean).join(" — ")}
                     </span>
-                    <span className="shrink-0 rounded-full bg-ice-soft px-2.5 py-1 text-xs font-extrabold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+                    <span className="shrink-0 text-[13px] font-semibold tabular-nums text-ice-deep dark:text-ice-bright">
                       {formatCount(count, lang)}×
                     </span>
                   </li>
@@ -271,22 +271,22 @@ export function FindReplacePanel({
       </div>
 
       {notice && (
-        <p className="mt-4 rounded-2xl bg-ice-soft px-4 py-3 text-sm font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+        <p className="mt-4 rounded-lg border border-ice-deep/20 bg-ice-soft/60 px-3.5 py-2.5 text-sm font-medium leading-6 text-ice-deep dark:border-ice/25 dark:bg-ice/10 dark:text-ice-bright">
           {notice}
         </p>
       )}
       {error && (
         <p
           role="alert"
-          className="mt-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800 dark:border-red-400/30 dark:bg-red-500/10 dark:text-red-200"
+          className="mt-4 rounded-lg border border-danger/25 bg-danger-soft px-3.5 py-2.5 text-sm font-medium leading-6 text-danger dark:border-danger-bright/30 dark:bg-danger/10 dark:text-danger-bright"
         >
           {error}
         </p>
       )}
 
       {confirming ? (
-        <div className="mt-5 rounded-2xl border border-ice bg-ice-soft/70 px-4 py-3 dark:bg-ice/10">
-          <p className="text-sm font-semibold leading-relaxed text-navy dark:text-white">
+        <div className="mt-5 rounded-lg border border-ice-deep/25 bg-ice-soft/50 p-4 dark:border-ice/25 dark:bg-ice/[0.08]">
+          <p className="text-sm font-medium leading-6 text-ink dark:text-white">
             {replacement.length === 0
               ? s2(
                   "findReplaceConfirmDelete",
@@ -306,29 +306,29 @@ export function FindReplacePanel({
                   },
                 )}
           </p>
-          <div className="mt-3 flex flex-wrap gap-2">
+          <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+            <button
+              type="button"
+              disabled={replacing}
+              onClick={() => setConfirming(false)}
+              className="aks-btn-secondary"
+            >
+              {t.studioCancel}
+            </button>
             <button
               type="button"
               disabled={!canReplace}
               onClick={() => void handleReplaceAll()}
-              className="aks-btn-primary !min-h-[44px] !px-4 !py-1.5 text-sm"
+              className="aks-btn-primary"
             >
               {replacing
                 ? s2("findReplacing", "Mengganti…", "Replacing…")
                 : s2("findReplaceYes", "Ya, Ganti Semua", "Yes, Replace All")}
             </button>
-            <button
-              type="button"
-              disabled={replacing}
-              onClick={() => setConfirming(false)}
-              className="aks-btn-secondary !min-h-[44px] !px-4 !py-1.5 text-sm"
-            >
-              {t.studioCancel}
-            </button>
           </div>
         </div>
       ) : (
-        <div className="sticky bottom-0 mt-5 flex flex-wrap gap-2 border-t border-ice-deep/10 bg-white py-3 dark:border-white/10 dark:bg-graphite">
+        <div className="sticky bottom-0 mt-5 flex flex-wrap justify-end gap-2 border-t border-ink/[0.08] bg-white py-3 dark:border-white/10 dark:bg-graphite">
           <button
             type="button"
             disabled={!canReplace}

@@ -64,7 +64,7 @@ function Section({
     <section aria-label={title} className="mt-10 first:mt-0">
       {title && <h2 className="aks-section-title">{title}</h2>}
       {hint && (
-        <p className="mt-1.5 max-w-2xl text-sm font-semibold leading-relaxed text-ink/65 dark:text-white/65">
+        <p className="mt-1.5 max-w-2xl text-sm leading-6 text-ink/60 dark:text-white/60">
           {hint}
         </p>
       )}
@@ -75,9 +75,9 @@ function Section({
 
 function EmptyNote({ text }: { text: string }) {
   return (
-    <p className="border-t border-ice-deep/15 py-5 font-reader text-[17px] italic text-ink/60 dark:border-white/10 dark:text-white/60">
-      {text}
-    </p>
+    <div className="aks-empty">
+      <p className="aks-empty-title">{text}</p>
+    </div>
   );
 }
 
@@ -342,23 +342,23 @@ function OperationsAdmin() {
           type="button"
           onClick={() => void load()}
           disabled={loading}
-          className="aks-btn-secondary min-h-[44px]"
+          className="aks-btn-secondary"
         >
           {loading ? t.mpLoading : t.admRefresh}
         </button>
       </div>
       {loadError && (
-        <div className="mt-5">
+        <div className="mt-4">
           <ErrorBox message={loadError} />
         </div>
       )}
       {actionError && (
-        <div className="mt-5">
+        <div className="mt-4">
           <ErrorBox message={actionError} />
         </div>
       )}
       {notice && (
-        <div className="mt-5">
+        <div className="mt-4">
           <SuccessBox message={notice} />
         </div>
       )}
@@ -368,16 +368,16 @@ function OperationsAdmin() {
         {scalarOverview.length === 0 ? (
           <EmptyNote text={t.admOverviewEmpty} />
         ) : (
-          <dl className="grid gap-x-10 border-t border-ice-deep/15 dark:border-white/10 sm:grid-cols-2 lg:grid-cols-3">
+          <dl className="grid gap-x-10 border-t border-ink/10 dark:border-white/10 sm:grid-cols-2 lg:grid-cols-3">
             {scalarOverview.map(([key, value]) => (
               <div
                 key={key}
-                className="flex items-baseline justify-between gap-4 border-b border-ice-deep/10 py-3 dark:border-white/[0.07]"
+                className="flex items-baseline justify-between gap-4 border-b border-ink/[0.07] py-2.5 dark:border-white/[0.07]"
               >
-                <dt className="text-sm font-bold text-ink/65 dark:text-white/65">
+                <dt className="text-sm text-ink/60 dark:text-white/60">
                   {key}
                 </dt>
-                <dd className="font-display text-xl font-extrabold tabular-nums text-navy dark:text-white">
+                <dd className="aks-stat-num text-lg">
                   {value}
                 </dd>
               </div>
@@ -392,47 +392,47 @@ function OperationsAdmin() {
         {reports.length === 0 ? (
           <EmptyNote text={t.admReportsEmpty} />
         ) : (
-          <ul className="border-t border-ice-deep/15 dark:border-white/10">
+          <ul className="border-t border-ink/10 dark:border-white/10">
             {reports.map((report) => (
               <li
                 key={report.id}
-                className="border-b border-ice-deep/10 py-4 dark:border-white/[0.07]"
+                className="border-b border-ink/[0.07] py-3.5 dark:border-white/[0.07]"
               >
                 <p className="flex flex-wrap items-baseline gap-x-3 text-sm">
-                  <strong className="font-extrabold text-navy dark:text-white">
+                  <strong className="font-semibold text-ink dark:text-white">
                     {report.targetType || t.admTarget}
                   </strong>
-                  <span className="break-all font-semibold text-ink/60 dark:text-white/60">
+                  <span className="aks-id break-all">
                     {report.targetId}
                   </span>
-                  <span className="font-semibold text-ink/50 dark:text-white/50">
+                  <span className="aks-meta">
                     {`${t.admStatusLabel}: ${report.status}`}
                   </span>
                   {report.createdAt && (
-                    <time className="font-semibold text-ink/50 dark:text-white/50">
+                    <time className="aks-meta tabular-nums">
                       {formatDate(report.createdAt, lang)}
                     </time>
                   )}
                 </p>
                 {report.context && (
-                  <p className="mt-1 font-semibold text-ink/80 dark:text-white/80">
+                  <p className="mt-1 text-sm font-semibold text-ink dark:text-white">
                     {report.context}
                   </p>
                 )}
-                <p className="mt-1 leading-relaxed text-ink/85 dark:text-white/85">
+                <p className="mt-1 text-sm leading-6 text-ink/80 dark:text-white/80">
                   {report.reason}
                 </p>
                 {report.reporterName && (
-                  <p className="mt-1 text-sm font-semibold text-ink/55 dark:text-white/55">
+                  <p className="aks-meta mt-1">
                     {`${t.mpWriter}: ${report.reporterName}`}
                   </p>
                 )}
-                <div className="mt-3 flex flex-wrap gap-2.5">
+                <div className="mt-3 flex flex-wrap gap-2">
                   <button
                     type="button"
                     disabled={busy !== null}
                     onClick={() => resolveReport(report, "dismiss")}
-                    className="aks-btn-secondary min-h-[44px]"
+                    className="aks-btn-secondary aks-btn-sm"
                   >
                     {t.admReportDismiss}
                   </button>
@@ -441,7 +441,7 @@ function OperationsAdmin() {
                       type="button"
                       disabled={busy !== null}
                       onClick={() => resolveReport(report, "hide_comment")}
-                      className="aks-btn-secondary min-h-[44px]"
+                      className="aks-btn-secondary aks-btn-sm"
                     >
                       {t.admReportHideComment}
                     </button>
@@ -452,7 +452,7 @@ function OperationsAdmin() {
                       type="button"
                       disabled={busy !== null}
                       onClick={() => resolveReport(report, "takedown_novel")}
-                      className="aks-btn-danger min-h-[44px]"
+                      className="aks-btn-danger aks-btn-sm"
                     >
                       {t.admReportTakedown}
                     </button>
@@ -469,17 +469,17 @@ function OperationsAdmin() {
         <>
       <Section title={t.admDisputes} hint={t.admDisputesHint}>
         {disputes.length > 0 && (
-          <ul className="mb-6 border-t border-ice-deep/15 dark:border-white/10">
+          <ul className="mb-6 border-t border-ink/10 dark:border-white/10">
             {disputes.map((dispute) => (
               <li
                 key={`${dispute.refType}-${dispute.id}`}
-                className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-ice-deep/10 py-3.5 dark:border-white/[0.07]"
+                className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-ink/[0.07] py-3 dark:border-white/[0.07]"
               >
                 <span className="min-w-0 flex-1">
-                  <span className="block font-bold text-navy dark:text-white">
+                  <span className="block truncate text-sm font-semibold text-ink dark:text-white">
                     {dispute.label}
                   </span>
-                  <span className="block break-all text-sm font-semibold text-ink/55 dark:text-white/55">
+                  <span className="aks-meta block break-all">
                     {dispute.refType === "cover_contract"
                       ? t.admDisputeCover
                       : t.admDisputeAudiobook}
@@ -494,7 +494,7 @@ function OperationsAdmin() {
                   onClick={() =>
                     resolveDispute(dispute.refType, dispute.id, "worker")
                   }
-                  className="aks-btn-secondary min-h-[44px]"
+                  className="aks-btn-secondary aks-btn-sm"
                 >
                   {t.admOutcomeWorker}
                 </button>
@@ -504,7 +504,7 @@ function OperationsAdmin() {
                   onClick={() =>
                     resolveDispute(dispute.refType, dispute.id, "writer")
                   }
-                  className="aks-btn-secondary min-h-[44px]"
+                  className="aks-btn-secondary aks-btn-sm"
                 >
                   {t.admOutcomeWriter}
                 </button>
@@ -542,12 +542,12 @@ function OperationsAdmin() {
             />
           </div>
         </div>
-        <div className="mt-3 flex flex-wrap gap-2.5">
+        <div className="mt-3 flex flex-wrap gap-2">
           <button
             type="button"
             disabled={busy !== null || !disputeId.trim()}
             onClick={() => resolveDispute(disputeRefType, disputeId, "worker")}
-            className="aks-btn-primary min-h-[44px]"
+            className="aks-btn-primary"
           >
             {`${t.admResolve}: ${t.admOutcomeWorker}`}
           </button>
@@ -555,7 +555,7 @@ function OperationsAdmin() {
             type="button"
             disabled={busy !== null || !disputeId.trim()}
             onClick={() => resolveDispute(disputeRefType, disputeId, "writer")}
-            className="aks-btn-secondary min-h-[44px]"
+            className="aks-btn-secondary"
           >
             {`${t.admResolve}: ${t.admOutcomeWriter}`}
           </button>
@@ -565,17 +565,17 @@ function OperationsAdmin() {
         {contractDisputes.length === 0 ? (
           <EmptyNote text={t.admContractDisputesEmpty} />
         ) : (
-        <ul className="border-t border-ice-deep/15 dark:border-white/10">
+        <ul className="border-t border-ink/10 dark:border-white/10">
           {contractDisputes.map((dispute) => (
             <li
               key={dispute.id}
-              className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-ice-deep/10 py-3.5 dark:border-white/[0.07]"
+              className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-ink/[0.07] py-3 dark:border-white/[0.07]"
             >
               <span className="min-w-0 flex-1">
-                <span className="block font-bold text-navy dark:text-white">
+                <span className="block truncate text-sm font-semibold text-ink dark:text-white">
                   {dispute.label}
                 </span>
-                <span className="block break-all text-sm font-semibold text-ink/55 dark:text-white/55">
+                <span className="aks-meta block break-all">
                   {dispute.escrowHeld > 0 &&
                     `${t.admEscrowHeld.replace("{coins}", String(dispute.escrowHeld))} · `}
                   {dispute.id}
@@ -589,7 +589,7 @@ function OperationsAdmin() {
                     await adminResolveContractDispute(dispute.id, "resume");
                   })
                 }
-                className="aks-btn-secondary min-h-[44px]"
+                className="aks-btn-secondary aks-btn-sm"
               >
                 {t.admResumeContract}
               </button>
@@ -601,7 +601,7 @@ function OperationsAdmin() {
                     await adminResolveContractDispute(dispute.id, "cancel");
                   })
                 }
-                className="aks-btn-danger min-h-[44px]"
+                className="aks-btn-danger aks-btn-sm"
               >
                 {t.admCancelContract}
               </button>
@@ -617,17 +617,17 @@ function OperationsAdmin() {
         <>
       <Section title={t.admHoldRelease} hint={t.admHoldHint}>
         {holdGroups.length > 0 && (
-          <ul className="mb-6 border-t border-ice-deep/15 dark:border-white/10">
+          <ul className="mb-6 border-t border-ink/10 dark:border-white/10">
             {holdGroups.map((hold) => (
               <li
                 key={hold.contractId}
-                className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-ice-deep/10 py-3.5 dark:border-white/[0.07]"
+                className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-ink/[0.07] py-3 dark:border-white/[0.07]"
               >
                 <span className="min-w-0 flex-1">
-                  <span className="block break-all font-bold text-navy dark:text-white">
+                  <span className="aks-id block break-all">
                     {hold.contractId}
                   </span>
-                  <span className="block text-sm font-semibold text-ink/55 dark:text-white/55">
+                  <span className="aks-meta block">
                     {`${hold.status} · ${hold.holds} · ${hold.totalCoins} ${t.coins}`}
                   </span>
                 </span>
@@ -647,7 +647,7 @@ function OperationsAdmin() {
                         },
                       )
                     }
-                    className="aks-btn-secondary min-h-[44px]"
+                    className="aks-btn-secondary aks-btn-sm"
                   >
                     {outcome === "worker"
                       ? t.admOutcomeWorker
@@ -670,7 +670,7 @@ function OperationsAdmin() {
             autoComplete="off"
           />
         </div>
-        <div className="mt-3 flex flex-wrap gap-2.5">
+        <div className="mt-3 flex flex-wrap gap-2">
           {(["worker", "writer"] as DisputeOutcome[]).map((outcome) => (
             <button
               key={outcome}
@@ -687,8 +687,8 @@ function OperationsAdmin() {
               }
               className={
                 outcome === "worker"
-                  ? "aks-btn-primary min-h-[44px]"
-                  : "aks-btn-secondary min-h-[44px]"
+                  ? "aks-btn-primary"
+                  : "aks-btn-secondary"
               }
             >
               {outcome === "worker" ? t.admOutcomeWorker : t.admOutcomeWriter}
@@ -700,34 +700,34 @@ function OperationsAdmin() {
         {flags.length === 0 ? (
           <EmptyNote text={t.admAbuseEmpty} />
         ) : (
-          <ul className="border-t border-ice-deep/15 dark:border-white/10">
+          <ul className="border-t border-ink/10 dark:border-white/10">
             {flags.map((flag) => (
               <li
                 key={flag.id}
-                className="border-b border-ice-deep/10 py-4 dark:border-white/[0.07]"
+                className="border-b border-ink/[0.07] py-3.5 dark:border-white/[0.07]"
               >
                 <p className="flex flex-wrap items-baseline gap-x-3 text-sm">
-                  <strong className="font-extrabold text-navy dark:text-white">
+                  <strong className="font-semibold text-ink dark:text-white">
                     {flag.displayName}
                   </strong>
-                  <span className="break-all font-semibold text-ink/60 dark:text-white/60">
+                  <span className="aks-id break-all">
                     {flag.userId}
                   </span>
                   {flag.createdAt && (
-                    <time className="font-semibold text-ink/50 dark:text-white/50">
+                    <time className="aks-meta tabular-nums">
                       {formatDate(flag.createdAt, lang)}
                     </time>
                   )}
                 </p>
-                <p className="mt-1 leading-relaxed text-ink/85 dark:text-white/85">
+                <p className="mt-1 text-sm leading-6 text-ink/80 dark:text-white/80">
                   {flag.reason}
                 </p>
                 {flag.evidence && flag.evidence !== "{}" && (
-                  <p className="mt-1 break-all text-sm font-semibold text-ink/55 dark:text-white/55">
+                  <p className="aks-id mt-1 break-all">
                     {flag.evidence}
                   </p>
                 )}
-                <div className="mt-3 flex flex-wrap gap-2.5">
+                <div className="mt-3 flex flex-wrap gap-2">
                   {(
                     [
                       ["reviewed", t.admFlagReviewed],
@@ -746,8 +746,8 @@ function OperationsAdmin() {
                       }
                       className={
                         status === "confirmed"
-                          ? "aks-btn-danger min-h-[44px]"
-                          : "aks-btn-secondary min-h-[44px]"
+                          ? "aks-btn-danger aks-btn-sm"
+                          : "aks-btn-secondary aks-btn-sm"
                       }
                     >
                       {label}
@@ -767,33 +767,33 @@ function OperationsAdmin() {
         {audit.length === 0 ? (
           <EmptyNote text={t.admAuditEmpty} />
         ) : (
-          <ul className="border-t border-ice-deep/15 dark:border-white/10">
+          <ul className="border-t border-ink/10 dark:border-white/10">
             {audit.map((entry) => (
               <li
                 key={entry.id}
-                className="border-b border-ice-deep/10 py-3 dark:border-white/[0.07]"
+                className="border-b border-ink/[0.07] py-2.5 dark:border-white/[0.07]"
               >
                 <p className="flex flex-wrap items-baseline gap-x-3 text-sm">
-                  <strong className="font-extrabold text-navy dark:text-white">
+                  <strong className="font-semibold text-ink dark:text-white">
                     {entry.action}
                   </strong>
-                  <span className="break-all font-semibold text-ink/60 dark:text-white/60">
+                  <span className="aks-id break-all">
                     {entry.targetType}
                     {entry.targetId ? ` · ${entry.targetId}` : ""}
                   </span>
                   {(entry.actorName || entry.actorId) && (
-                    <span className="break-all font-semibold text-ink/55 dark:text-white/55">
+                    <span className="aks-id break-all">
                       {entry.actorName || entry.actorId}
                     </span>
                   )}
                   {entry.createdAt && (
-                    <time className="font-semibold text-ink/50 dark:text-white/50">
+                    <time className="aks-meta tabular-nums">
                       {formatDate(entry.createdAt, lang)}
                     </time>
                   )}
                 </p>
                 {entry.details && entry.details !== "{}" && (
-                  <p className="mt-1 break-all text-sm font-semibold text-ink/55 dark:text-white/55">
+                  <p className="aks-id mt-1 break-all">
                     {entry.details}
                   </p>
                 )}

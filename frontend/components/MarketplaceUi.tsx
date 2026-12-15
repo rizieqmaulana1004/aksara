@@ -18,11 +18,10 @@ import type {
 } from "@/lib/marketplace";
 
 export const inputClass = "aks-input";
-/** Filter selects: rounded-xl like every input/select (radius
- *  standard); the chevron comes from the global select rule in
- *  globals.css, so no inline SVG copy to drift out of sync. */
-export const filterSelectClass =
-  "mt-1.5 h-11 w-full rounded-lg border border-ice-deep/25 bg-white py-0 pl-3.5 pr-10 text-base font-semibold text-navy shadow-sm transition hover:border-ice-calm/60 focus:border-ice focus:outline-none focus:ring-4 focus:ring-ice/20 dark:border-white/20 dark:bg-graphite-surface dark:text-white";
+/** Filter selects share the one input style (40px, hairline);
+ *  the chevron comes from the global select rule in globals.css,
+ *  so no inline SVG copy to drift out of sync. */
+export const filterSelectClass = "aks-input font-semibold";
 export const labelClass = "aks-label";
 export const primaryButtonClass = "aks-btn-primary";
 export const secondaryButtonClass = "aks-btn-secondary";
@@ -117,17 +116,17 @@ export function milestoneStatusLabel(t: Dict, status: MilestoneStatus): string {
 type Tone = "green" | "navy" | "ice" | "red" | "muted";
 
 const TONE_CLASSES: Record<Tone, string> = {
-  green: "bg-emerald-100 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 ring-1 ring-emerald-600/25 dark:ring-emerald-400/30",
-  navy: "bg-ice-soft dark:bg-white/10 text-navy dark:text-white ring-1 ring-ice-deep/15 dark:ring-white/20",
-  ice: "bg-ice-soft dark:bg-ice/15 text-ice-deep dark:text-ice-bright ring-1 ring-ice/35",
-  red: "bg-danger-soft dark:bg-danger/15 text-danger dark:text-danger-bright ring-1 ring-danger/25 dark:ring-danger-bright/30",
-  muted: "bg-ink/10 dark:bg-white/10 text-ink/60 dark:text-white/60 ring-1 ring-ink/15 dark:ring-white/15",
+  green: "bg-emerald-100 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-200",
+  navy: "bg-ice-soft dark:bg-white/10 text-ink dark:text-white",
+  ice: "bg-ice-soft dark:bg-ice/15 text-ice-deep dark:text-ice-bright",
+  red: "bg-danger-soft dark:bg-danger/15 text-danger dark:text-danger-bright",
+  muted: "bg-ink/[0.06] dark:bg-white/10 text-ink/60 dark:text-white/60",
 };
 
 export function StatusBadge({ label, tone }: { label: string; tone: Tone }) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded px-2 py-1 text-[11px] font-extrabold uppercase tracking-wide ring-1 ${TONE_CLASSES[tone]}`}
+      className={`aks-badge ${TONE_CLASSES[tone]}`}
     >
       {label}
     </span>
@@ -258,7 +257,7 @@ export function marketplaceErrorMessage(t: Dict, err: unknown): string {
 export function LoginPrompt({ next }: { next: string }) {
   const { t } = useI18n();
   return (
-    <div className="mx-auto my-16 max-w-md border-y-2 border-ice-deep/70 py-10 text-center dark:border-ice-bright/60">
+    <div className="aks-empty mx-auto my-16 max-w-md text-center">
       <p className="aks-section-title">{t.mpLoginRequired}</p>
       <Link
         href={`/login?next=${encodeURIComponent(next)}`}
@@ -266,11 +265,11 @@ export function LoginPrompt({ next }: { next: string }) {
       >
         {t.login}
       </Link>
-      <p className="mt-5 text-sm font-semibold text-ink/65 dark:text-white/65">
+      <p className="mt-5 aks-meta">
         {`${t.noAccount} `}
         <Link
           href={`/register?next=${encodeURIComponent(next)}`}
-          className="font-extrabold text-ice-deep dark:text-ice-bright hover:underline"
+          className="aks-link"
         >
           {t.register}
         </Link>
@@ -282,7 +281,7 @@ export function LoginPrompt({ next }: { next: string }) {
 export function ErrorBox({ message, onRetry }: { message: string; onRetry?: () => void }) {
   const { t } = useI18n();
   return (
-    <div role="alert" className="mt-6 rounded-lg border border-danger/25 dark:border-danger-bright/30 bg-danger-soft dark:bg-danger/10 p-4 sm:p-6 font-semibold text-danger dark:text-danger-bright shadow-card">
+    <div role="alert" className="mt-6 rounded-lg border border-danger/25 dark:border-danger-bright/30 bg-danger-soft dark:bg-danger/10 px-4 py-3 text-sm font-semibold text-danger dark:text-danger-bright">
       <p>{message}</p>
       {onRetry && (
         <button
@@ -301,7 +300,7 @@ export function SuccessBox({ message }: { message: string }) {
   return (
     <p
       role="status"
-      className="mt-6 rounded-lg border border-emerald-200 dark:border-emerald-400/30 bg-emerald-50 dark:bg-emerald-500/10 p-4 sm:p-6 font-semibold text-emerald-800 dark:text-emerald-200 shadow-card"
+      className="mt-6 rounded-lg border border-emerald-200 dark:border-emerald-400/30 bg-emerald-50 dark:bg-emerald-500/10 px-4 py-3 text-sm font-semibold text-emerald-800 dark:text-emerald-200"
     >
       {message}
     </p>

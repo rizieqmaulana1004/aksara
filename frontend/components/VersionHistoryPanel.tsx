@@ -92,15 +92,15 @@ export function VersionHistoryPanel({
 
   return (
     <section
-      className="aks-card p-5 sm:p-6"
+      className="aks-card aks-card-pad"
       aria-label={s2("versionHistoryTitle", "Riwayat Versi", "Version History")}
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="aks-section-title !text-[20px] sm:!text-[22px]">
+          <h2 className="font-reader text-[20px] font-semibold leading-tight text-ink dark:text-white">
             {s2("versionHistoryTitle", "Riwayat Versi", "Version History")}
           </h2>
-          <p className="mt-1 text-sm leading-relaxed text-ink/65 dark:text-white/65">
+          <p className="aks-meta mt-1 max-w-prose">
             {s2(
               "versionHistoryHint",
               "Selisih kata dihitung terhadap teks saat ini ({count} kata). Memulihkan versi tidak menghapus versi lain.",
@@ -110,7 +110,7 @@ export function VersionHistoryPanel({
           </p>
         </div>
         {onClose && (
-          <button type="button" onClick={onClose} className="aks-btn-secondary !min-h-[44px] !px-4">
+          <button type="button" onClick={onClose} className="aks-btn-ghost aks-btn-sm shrink-0">
             {t.close}
           </button>
         )}
@@ -119,7 +119,7 @@ export function VersionHistoryPanel({
       {error && (
         <p
           role="alert"
-          className="mt-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800 dark:border-red-400/30 dark:bg-red-500/10 dark:text-red-200"
+          className="mt-4 rounded-lg border border-danger/25 bg-danger-soft px-3.5 py-2.5 text-sm font-medium leading-6 text-danger dark:border-danger-bright/30 dark:bg-danger/10 dark:text-danger-bright"
         >
           {error}
         </p>
@@ -143,7 +143,7 @@ export function VersionHistoryPanel({
           />
         </div>
       ) : (
-        <ul className="mt-4 divide-y divide-ice-deep/10 dark:divide-white/10">
+        <ul className="mt-2 divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
           {sorted.map((version) => {
             const isCurrent =
               version.isCurrent || version.id === currentVersionId;
@@ -161,33 +161,35 @@ export function VersionHistoryPanel({
             return (
               <li
                 key={version.id}
-                className={`py-3.5 ${
+                className={`py-3 ${
                   previewId === version.id
-                    ? "-mx-3 rounded-2xl bg-ice-soft/70 px-3 dark:bg-ice/10"
+                    ? "-mx-2 rounded-lg bg-ice-soft/50 px-2 dark:bg-ice/[0.08]"
                     : ""
                 }`}
               >
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                   <span
                     aria-hidden="true"
-                    className={`h-2.5 w-2.5 shrink-0 rounded-full ${
-                      isCurrent ? "bg-ice" : "bg-ice-deep/30 dark:bg-white/25"
+                    className={`h-2 w-2 shrink-0 rounded-full ${
+                      isCurrent
+                        ? "bg-ice-calm ring-4 ring-ice-soft dark:bg-ice dark:ring-ice/15"
+                        : "bg-ink/25 dark:bg-white/30"
                     }`}
                   />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-[15px] font-bold text-navy dark:text-white">
+                    <p className="truncate text-[15px] font-semibold tabular-nums text-ink dark:text-white">
                       {formatDate(version.createdAt, lang)}
-                      <span className="font-semibold text-ink/55 dark:text-white/55">
+                      <span className="font-normal text-ink/55 dark:text-white/55">
                         {" "}
                         · {relativeTime(version.createdAt, lang)}
                       </span>
                       {isCurrent && (
-                        <span className="ml-2 rounded-full bg-ice px-2 py-0.5 align-middle text-[11px] font-extrabold uppercase tracking-wide text-navy-deeper">
+                        <span className="aks-badge ml-2 bg-ice-soft align-middle text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
                           {s2("versionCurrent", "Saat ini", "Current")}
                         </span>
                       )}
                     </p>
-                    <p className="truncate text-sm font-semibold text-ink/60 dark:text-white/60">
+                    <p className="mt-0.5 truncate text-[13px] leading-5 tabular-nums text-ink/60 dark:text-white/60">
                       {[
                         sourceLabel,
                         version.title,
@@ -198,12 +200,12 @@ export function VersionHistoryPanel({
                     </p>
                   </div>
                   <span
-                    className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-extrabold ${
+                    className={`shrink-0 text-[13px] font-semibold tabular-nums ${
                       diff > 0
-                        ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+                        ? "text-ice-deep dark:text-ice-bright"
                         : diff < 0
-                          ? "bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-300"
-                          : "bg-ice-soft/60 text-ink/55 dark:bg-white/10 dark:text-white/55"
+                          ? "text-danger dark:text-danger-bright"
+                          : "text-ink/50 dark:text-white/50"
                     }`}
                     aria-label={s2(
                       "versionDiffLabel",
@@ -224,7 +226,7 @@ export function VersionHistoryPanel({
                           setPreviewId(version.id);
                           onPreview(version);
                         }}
-                        className="aks-btn-secondary !min-h-[44px] !px-4 !py-1.5 text-sm"
+                        className="aks-btn-secondary aks-btn-sm"
                       >
                         {t.wrPreview}
                       </button>
@@ -234,7 +236,7 @@ export function VersionHistoryPanel({
                         type="button"
                         disabled={busy}
                         onClick={() => setConfirmId(version.id)}
-                        className="aks-btn-secondary !min-h-[44px] !px-4 !py-1.5 text-sm"
+                        className="aks-btn-secondary aks-btn-sm"
                       >
                         {s2("versionRestore", "Pulihkan", "Restore")}
                       </button>
@@ -242,8 +244,8 @@ export function VersionHistoryPanel({
                   </div>
                 </div>
                 {confirming && (
-                  <div className="mt-3 rounded-2xl border border-ice bg-ice-soft/70 px-4 py-3 dark:bg-ice/10">
-                    <p className="text-sm font-semibold leading-relaxed text-navy dark:text-white">
+                  <div className="mt-3 rounded-lg border border-ice-deep/25 bg-ice-soft/50 p-4 dark:border-ice/25 dark:bg-ice/[0.08]">
+                    <p className="text-sm font-medium leading-6 text-ink dark:text-white">
                       {s2(
                         "versionRestoreConfirm",
                         "Pulihkan versi {date}? Teks saat ini akan diganti — versi yang sekarang tetap tersimpan di riwayat.",
@@ -251,24 +253,24 @@ export function VersionHistoryPanel({
                         { date: formatDate(version.createdAt, lang) },
                       )}
                     </p>
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void handleRestore(version)}
-                        className="aks-btn-primary !min-h-[44px] !px-4 !py-1.5 text-sm"
-                      >
-                        {busy
-                          ? s2("versionRestoring", "Memulihkan…", "Restoring…")
-                          : s2("versionRestoreYes", "Ya, Pulihkan", "Yes, Restore")}
-                      </button>
+                    <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
                       <button
                         type="button"
                         disabled={busy}
                         onClick={() => setConfirmId(null)}
-                        className="aks-btn-secondary !min-h-[44px] !px-4 !py-1.5 text-sm"
+                        className="aks-btn-secondary"
                       >
                         {t.studioCancel}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleRestore(version)}
+                        className="aks-btn-primary"
+                      >
+                        {busy
+                          ? s2("versionRestoring", "Memulihkan…", "Restoring…")
+                          : s2("versionRestoreYes", "Ya, Pulihkan", "Yes, Restore")}
                       </button>
                     </div>
                   </div>

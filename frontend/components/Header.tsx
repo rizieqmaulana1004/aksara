@@ -54,7 +54,7 @@ export function Header() {
       <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 sm:gap-x-6 sm:px-6 sm:py-3 lg:px-8">
         <Link
           href="/"
-          className="inline-flex min-h-[40px] items-center font-display text-2xl font-extrabold leading-none tracking-tight sm:text-[28px]"
+          className="inline-flex min-h-[40px] items-center font-display text-2xl font-semibold leading-none tracking-tight sm:text-[28px]"
           aria-label="Novelovia"
         >
           Novelovia<span className="text-ice-deep dark:text-ice-bright">.</span>
@@ -81,7 +81,7 @@ export function Header() {
           <div
             role="group"
             aria-label={t.languageLabel}
-            className="flex rounded-md bg-ice-soft dark:bg-white/10 p-0.5 text-xs font-extrabold ring-1 ring-ice-deep/20 dark:ring-white/20"
+            className="flex rounded-md bg-ice-soft dark:bg-white/10 p-0.5 text-xs font-semibold ring-1 ring-ice-deep/20 dark:ring-white/20"
           >
             {(["id", "en"] as Language[]).map((code) => (
               <button
@@ -104,13 +104,13 @@ export function Header() {
             <>
               <Link
                 href="/login"
-                className="inline-flex min-h-[40px] items-center rounded-lg px-3 text-sm font-bold text-ink/85 dark:text-white/85 transition hover:bg-ice-soft dark:hover:bg-white/10 hover:text-ice-deep dark:hover:text-ice-bright"
+                className="inline-flex min-h-[40px] items-center rounded-lg px-3 text-sm font-semibold text-ink/85 dark:text-white/85 transition hover:bg-ice-soft dark:hover:bg-white/10 hover:text-ice-deep dark:hover:text-ice-bright"
               >
                 {t.login}
               </Link>
               <Link
                 href="/register"
-                className="inline-flex min-h-[40px] items-center rounded-lg bg-ice-calm px-4 text-sm font-bold text-white transition hover:bg-ice-calmHover active:scale-[0.98] dark:bg-ice-calmDark dark:hover:bg-ice-calm"
+                className="inline-flex min-h-[40px] items-center rounded-lg bg-ice-calm px-4 text-sm font-semibold text-white transition hover:bg-ice-calmHover active:scale-[0.98] dark:bg-ice-calmDark dark:hover:bg-ice-calm"
               >
                 {t.register}
               </Link>
@@ -123,7 +123,7 @@ export function Header() {
                 {user.displayName}
               </span>
               <span
-                className="inline-flex min-h-[36px] items-center rounded-md bg-ice/15 px-3 text-sm font-extrabold tabular-nums text-ice-deep dark:text-ice-bright ring-1 ring-ice/40"
+                className="inline-flex min-h-[36px] items-center rounded-md bg-ice/15 px-3 text-sm font-semibold tabular-nums text-ice-deep dark:text-ice-bright ring-1 ring-ice/40"
                 aria-label={`${t.yourBalance}: ${balance === null || balance === undefined ? "–" : formatCount(balance, lang)} ${t.coins}`}
               >
                 {balance === null || balance === undefined
@@ -135,14 +135,14 @@ export function Header() {
                 type="button"
                 onClick={onCheckIn}
                 disabled={checkingIn}
-                className="inline-flex min-h-[40px] items-center rounded-lg bg-ice-calm px-3.5 text-sm font-bold text-white transition hover:bg-ice-calmHover active:scale-[0.98] disabled:opacity-60 dark:bg-ice-calmDark dark:hover:bg-ice-calm"
+                className="inline-flex min-h-[40px] items-center rounded-lg bg-ice-calm px-3.5 text-sm font-semibold text-white transition hover:bg-ice-calmHover active:scale-[0.98] disabled:opacity-60 dark:bg-ice-calmDark dark:hover:bg-ice-calm"
               >
                 {checkingIn ? t.submitting : t.checkIn}
               </button>
               <button
                 type="button"
                 onClick={() => void logout()}
-                className="inline-flex min-h-[40px] items-center rounded-lg px-2.5 text-sm font-bold text-ink/75 dark:text-white/75 transition hover:bg-ice-soft dark:hover:bg-white/10 hover:text-ice-deep dark:hover:text-ice-bright"
+                className="inline-flex min-h-[40px] items-center rounded-lg px-2.5 text-sm font-semibold text-ink/75 dark:text-white/75 transition hover:bg-ice-soft dark:hover:bg-white/10 hover:text-ice-deep dark:hover:text-ice-bright"
               >
                 {t.logout}
               </button>
@@ -175,13 +175,13 @@ export function Footer() {
       />
       <div className="relative mx-auto grid max-w-7xl gap-8 px-4 py-12 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr] lg:px-8">
         <div>
-          <p className="font-display text-3xl font-extrabold tracking-tight">
+          <p className="font-display text-3xl font-semibold tracking-tight">
             Novelovia<span className="text-ice-deep dark:text-ice-bright">.</span>
           </p>
           <p className="mt-2 max-w-md text-sm leading-relaxed text-ink/70 dark:text-white/70">{t.footerTagline}</p>
         </div>
         <nav aria-label={lang === "id" ? "Navigasi kaki halaman" : "Footer navigation"} className="text-sm">
-          <p className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-ice-deep dark:text-ice-bright">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-ice-deep dark:text-ice-bright">
             Novelovia
           </p>
           <ul className="mt-2 space-y-0.5 font-semibold text-ink/80 dark:text-white/80">
@@ -203,7 +203,7 @@ export function Footer() {
           </ul>
         </nav>
         <nav aria-label={t.navMarketplace} className="text-sm">
-          <p className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-ice-deep dark:text-ice-bright">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-ice-deep dark:text-ice-bright">
             {t.navMarketplace}
           </p>
           <ul className="mt-2 space-y-0.5 font-semibold text-ink/80 dark:text-white/80">

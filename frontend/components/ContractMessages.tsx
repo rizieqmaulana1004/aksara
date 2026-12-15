@@ -48,12 +48,12 @@ export function ContractMessages({
   }
 
   return (
-    <section className="mt-6 aks-card p-6 sm:p-7">
-      <h2 className="font-display text-[22px] font-bold tracking-tight text-navy dark:text-white">
+    <section className="mt-6 aks-card aks-card-pad">
+      <h2 className="aks-h2">
         {t.ctMessagesTitle}
       </h2>
       {messages.length === 0 ? (
-        <p className="mt-3 text-ink/60 dark:text-white/60">{t.ctNoMessages}</p>
+        <div className="aks-empty mt-4"><p className="aks-empty-sub mt-0">{t.ctNoMessages}</p></div>
       ) : (
         <ul className="mt-4 space-y-3">
           {messages.map((message) => {
@@ -61,16 +61,16 @@ export function ContractMessages({
             return (
               <li
                 key={message.id}
-                className={`max-w-[85%] rounded-2xl p-3 ${
+                className={`max-w-[85%] rounded-lg px-3.5 py-2.5 ${
                   mine
-                    ? "ml-auto bg-ice-deep text-white dark:bg-ice-bright dark:text-graphite"
-                    : "bg-ice-soft/70 text-ink dark:bg-white/5 dark:text-white"
+                    ? "ml-auto bg-ice-calm text-white"
+                    : "bg-ink/[0.04] text-ink dark:bg-white/[0.06] dark:text-white"
                 }`}
               >
-                <p className="text-xs font-extrabold opacity-75">
+                <p className="text-xs font-semibold opacity-70">
                   {`${message.senderName} · ${relativeTime(message.createdAt, lang)}`}
                 </p>
-                <p className="mt-1 whitespace-pre-wrap text-sm font-medium">
+                <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed">
                   {message.body}
                 </p>
               </li>
@@ -87,7 +87,7 @@ export function ContractMessages({
           }}
           placeholder={t.ctMessagePlaceholder}
           aria-label={t.ctMessagesTitle}
-          className={`${inputClass} min-w-0 flex-1 basis-56`}
+          className={`${inputClass} mt-0 min-w-0 flex-1 basis-56`}
         />
         <button
           type="button"

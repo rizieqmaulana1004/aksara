@@ -73,7 +73,7 @@ export function ThemeToggle() {
   }
 
   const optionClass =
-    "inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-md px-3 text-[13px] font-bold transition active:scale-[0.97]";
+    "inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-md px-3 text-[13px] font-semibold transition active:scale-[0.97]";
 
   return (
     <div

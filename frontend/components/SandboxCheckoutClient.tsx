@@ -153,10 +153,10 @@ export function SandboxCheckoutClient({ orderId }: { orderId: string }) {
     <div className="mx-auto max-w-lg pb-16">
       <div className="mt-10">
         <p className="aks-kicker">{t.navCoins}</p>
-        <h1 className="mt-1 font-display text-3xl font-extrabold tracking-tight text-navy dark:text-white">
+        <h1 className="aks-page-title mt-1">
           {t["cn.checkoutTitle"]}
         </h1>
-        <p className="mt-2 text-ink/75 dark:text-white/75">
+        <p className="aks-page-sub">
           {t["cn.checkoutBody"]}
         </p>
       </div>
@@ -167,7 +167,7 @@ export function SandboxCheckoutClient({ orderId }: { orderId: string }) {
       {loaded && order && order.provider !== "midtrans" && (
         <p
           role="note"
-          className="mt-5 rounded-lg border border-coin/40 bg-coin-soft px-4 py-3 text-sm font-bold text-ink dark:border-coin-bright/40 dark:bg-coin/10 dark:text-coin-bright"
+          className="mt-5 rounded-lg border border-coin/40 bg-coin-soft px-4 py-3 text-sm font-semibold text-ink dark:border-coin-bright/40 dark:bg-coin/10 dark:text-coin-bright"
         >
           {t["cn.sandboxBanner"]}
         </p>
@@ -181,7 +181,7 @@ export function SandboxCheckoutClient({ orderId }: { orderId: string }) {
         <div className="aks-card aks-card-pad mt-6">
           <dl className="grid gap-3">
             <div className="flex items-center justify-between gap-4">
-              <dt className="text-sm font-semibold text-ink/60 dark:text-white/60">
+              <dt className="aks-meta font-semibold">
                 {t["cn.orderId"].replace("{id}", orderId)}
               </dt>
               <dd>
@@ -194,19 +194,19 @@ export function SandboxCheckoutClient({ orderId }: { orderId: string }) {
             {order && (
               <>
                 <div className="flex items-center justify-between gap-4">
-                  <dt className="text-sm font-semibold text-ink/60 dark:text-white/60">
+                  <dt className="aks-meta font-semibold">
                     {t.coins}
                   </dt>
-                  <dd className="font-display text-xl font-extrabold text-navy dark:text-white">
+                  <dd className="aks-stat-num">
                     {`${formatCount(order.coins, lang)} ${t.coins}`}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-4">
-                  <dt className="text-sm font-semibold text-ink/60 dark:text-white/60">
+                  <dt className="aks-meta font-semibold">
                     {formatDate(order.createdAt, lang)}
                     {order.provider && ` · ${order.provider}`}
                   </dt>
-                  <dd className="font-display text-xl font-extrabold text-navy dark:text-white">
+                  <dd className="aks-stat-num">
                     {formatIdr(order.priceIdr, lang)}
                   </dd>
                 </div>
@@ -215,7 +215,7 @@ export function SandboxCheckoutClient({ orderId }: { orderId: string }) {
           </dl>
 
           {instructions && (
-            <div className="mt-5 border-t border-ice-deep/10 pt-4 dark:border-white/10">
+            <div className="mt-5 border-t border-ink/10 pt-4 dark:border-white/10">
               <p className="aks-label">{t["cn.checkoutInstructions"]}</p>
               <p className="mt-1.5 whitespace-pre-wrap text-sm leading-relaxed text-ink/80 dark:text-white/80">
                 {instructions}
@@ -245,7 +245,7 @@ export function SandboxCheckoutClient({ orderId }: { orderId: string }) {
 
           <div className="mt-6 flex flex-wrap gap-3">
             {alreadyPaid ? (
-              <p className="flex min-h-[44px] items-center font-bold text-emerald-700 dark:text-emerald-300">
+              <p className="flex min-h-[40px] items-center font-semibold text-emerald-700 dark:text-emerald-300">
                 {t["cn.checkoutPaid"]}
               </p>
             ) : order?.provider === "midtrans" ? (

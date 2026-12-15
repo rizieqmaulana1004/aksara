@@ -18,6 +18,7 @@ import { useAuth } from "@/lib/auth";
 import { formatCount, useI18n } from "@/lib/i18n";
 import { formatIdr } from "@/lib/apiShape";
 import {
+  AdminBadge,
   AdminEmptyNote,
   AdminLoadingRows,
   AdminSectionError,
@@ -29,7 +30,6 @@ import {
 import { useConfirm } from "@/components/ConfirmDialog";
 import {
   ErrorBox,
-  StatusBadge,
   SuccessBox,
   inputClass,
   labelClass,
@@ -77,6 +77,7 @@ import {
 import type { Role } from "@/lib/api";
 
 const smallSecondary = `${secondaryButtonClass} aks-btn-sm`;
+const smallGhost = "aks-btn-ghost aks-btn-sm";
 const smallDanger = "aks-btn-danger aks-btn-sm";
 
 // ---------------------------------------------------------------------------
@@ -309,8 +310,8 @@ export function TaxonomySection() {
         <AdminSectionError error={error} onRetry={() => void load()} />
       )}
 
-      <form id="tax-facet-form" onSubmit={onFacetSubmit} className="aks-card aks-card-pad mt-2 grid gap-4">
-        <h2 className="font-display text-lg font-bold text-navy dark:text-white">
+      <form id="tax-facet-form" onSubmit={onFacetSubmit} className="mt-2 grid gap-4 border-y border-ink/10 py-5 dark:border-white/10">
+        <h2 className="aks-h3">
           {editingFacet ? t["admx.taxFacetEdit"] : t["admx.taxFacetNew"]}
         </h2>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -328,7 +329,7 @@ export function TaxonomySection() {
               autoComplete="off"
               onChange={(e) => setFacetForm((prev) => ({ ...prev, slug: e.target.value }))}
             />
-            <p className="mt-1 text-[13px] font-medium text-ink/55 dark:text-white/55">
+            <p className="aks-meta mt-1.5">
               {t["admx.taxSlugHint"]}
             </p>
           </div>
@@ -340,7 +341,7 @@ export function TaxonomySection() {
             (next) => setFacetForm((prev) => ({ ...prev, ...next })),
           )}
         </div>
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-wrap gap-2">
           <button type="submit" disabled={saving} className={primaryButtonClass}>
             {saving ? t.submitting : t["admx.taxFacetSave"]}
           </button>
@@ -360,8 +361,8 @@ export function TaxonomySection() {
       </form>
 
       {tagForm && (
-        <form id="tax-tag-form" onSubmit={onTagSubmit} className="aks-card aks-card-pad mt-4 grid gap-4">
-          <h2 className="font-display text-lg font-bold text-navy dark:text-white">
+        <form id="tax-tag-form" onSubmit={onTagSubmit} className="mt-4 grid gap-4 border-y border-ink/10 py-5 dark:border-white/10">
+          <h2 className="aks-h3">
             {editingTagId ? t["admx.taxTagEdit"] : t["admx.taxTagNew"]}
             {` — ${tagForm.facet}`}
           </h2>
@@ -382,7 +383,7 @@ export function TaxonomySection() {
                   setTagForm((prev) => (prev ? { ...prev, slug: e.target.value } : prev))
                 }
               />
-              <p className="mt-1 text-[13px] font-medium text-ink/55 dark:text-white/55">
+              <p className="aks-meta mt-1.5">
                 {t["admx.taxSlugHint"]}
               </p>
             </div>
@@ -390,7 +391,7 @@ export function TaxonomySection() {
               setTagForm((prev) => (prev ? { ...prev, ...next } : prev)),
             )}
           </div>
-          <div className="flex flex-wrap gap-3">
+          <div className="flex flex-wrap gap-2">
             <button type="submit" disabled={saving} className={primaryButtonClass}>
               {saving ? t.submitting : t["admx.taxTagSave"]}
             </button>
@@ -413,26 +414,26 @@ export function TaxonomySection() {
       ) : facets.length === 0 ? (
         <AdminEmptyNote text={t["admx.taxEmpty"]} />
       ) : (
-        <div className="mt-6 grid gap-4">
+        <div className="mt-6 border-b border-ink/10 dark:border-white/10">
           {facets.map((facet) => (
-            <section key={facet.slug} className="aks-card aks-card-pad" aria-label={facetLabel(facet)}>
+            <section key={facet.slug} className="border-t border-ink/10 py-5 dark:border-white/10" aria-label={facetLabel(facet)}>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <span className="min-w-0">
                   <span className="flex flex-wrap items-center gap-2">
-                    <strong className="font-display text-lg text-navy dark:text-white">
+                    <strong className="aks-h3">
                       {facetLabel(facet)}
                     </strong>
-                    {facet.isSystem && <StatusBadge label={t["admx.taxSystem"]} tone="ice" />}
-                    <StatusBadge
+                    {facet.isSystem && <AdminBadge label={t["admx.taxSystem"]} tone="ice" />}
+                    <AdminBadge
                       label={facet.isActive ? t.adminActive : t.adminInactive}
                       tone={facet.isActive ? "green" : "muted"}
                     />
                   </span>
-                  <span className="mt-0.5 block text-[13px] font-medium text-ink/55 dark:text-white/55">
+                  <span className="aks-meta mt-0.5 block">
                     {`${facet.slug} · ${t["admx.taxTagCount"].replace("{count}", formatCount(facet.tags.length, lang))}`}
                   </span>
                 </span>
-                <span className="flex flex-wrap gap-2">
+                <span className="flex shrink-0 flex-wrap gap-1">
                   <button
                     type="button"
                     className={smallSecondary}
@@ -446,7 +447,7 @@ export function TaxonomySection() {
                   </button>
                   <button
                     type="button"
-                    className={smallSecondary}
+                    className={smallGhost}
                     onClick={() => {
                       setEditingFacet(facet.slug);
                       setFacetForm({
@@ -463,7 +464,7 @@ export function TaxonomySection() {
                   <button
                     type="button"
                     disabled={busyKey === `facet-toggle-${facet.slug}`}
-                    className={smallSecondary}
+                    className={smallGhost}
                     onClick={() =>
                       void run(
                         `facet-toggle-${facet.slug}`,
@@ -489,15 +490,15 @@ export function TaxonomySection() {
               </div>
 
               {facet.tags.length === 0 ? (
-                <p className="mt-3 text-sm font-medium text-ink/55 dark:text-white/55">
+                <p className="aks-meta mt-3">
                   {t["admx.taxTagsEmpty"]}
                 </p>
               ) : (
-                <ul className="mt-3 divide-y divide-ice-deep/10 dark:divide-white/10">
+                <ul className="mt-3 divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
                   {facet.tags.map((tag) => (
                     <li
                       key={tag.id || tag.slug}
-                      className="flex flex-wrap items-center justify-between gap-3 py-2.5"
+                      className="flex flex-wrap items-center justify-between gap-3 py-3"
                     >
                       <span className="min-w-0">
                         <span className="flex flex-wrap items-center gap-2">
@@ -505,17 +506,17 @@ export function TaxonomySection() {
                             {tagLabel(tag)}
                           </span>
                           {!tag.isActive && (
-                            <StatusBadge label={t.adminInactive} tone="muted" />
+                            <AdminBadge label={t.adminInactive} tone="muted" />
                           )}
                         </span>
-                        <span className="block text-[13px] font-medium text-ink/55 dark:text-white/55">
+                        <span className="aks-meta block">
                           {`${tag.slug} · ${t["admx.taxUsage"].replace("{count}", formatCount(tag.usageCount, lang))}`}
                         </span>
                       </span>
-                      <span className="flex flex-wrap gap-2">
+                      <span className="flex shrink-0 flex-wrap gap-1">
                         <button
                           type="button"
-                          className={smallSecondary}
+                          className={smallGhost}
                           onClick={() => {
                             setEditingTagId(tag.id);
                             setTagForm({
@@ -533,7 +534,7 @@ export function TaxonomySection() {
                         <button
                           type="button"
                           disabled={busyKey === `tag-toggle-${tag.id}`}
-                          className={smallSecondary}
+                          className={smallGhost}
                           onClick={() =>
                             void run(
                               `tag-toggle-${tag.id}`,
@@ -756,19 +757,19 @@ export function IntegrationsSection() {
         placeholder={configured ? masked || "••••••••" : ""}
         onChange={(e) => patch(e.target.value)}
       />
-      <p className="mt-1 text-[13px] font-medium text-ink/55 dark:text-white/55">
+      <p className="aks-meta mt-1.5">
         {configured
           ? t["admx.intSecretConfigured"].replace("{masked}", masked || "••••••••")
           : t["admx.intSecretNotConfigured"]}{" "}
         {t["admx.intSecretHint"]}
       </p>
       {configured && (
-        <label className="mt-1 flex min-h-[44px] cursor-pointer items-center gap-2.5 text-sm font-semibold text-ink/85 dark:text-white/85">
+        <label className="mt-1 flex min-h-[38px] cursor-pointer items-center gap-2.5 text-sm font-semibold text-ink/85 dark:text-white/85">
           <input
             type="checkbox"
             checked={clear}
             onChange={(e) => setClear(e.target.checked)}
-            className="h-5 w-5 accent-ice-deep"
+            className="h-4 w-4 shrink-0 accent-ice-deep"
           />
           {t["admx.intClearSecret"]}
         </label>
@@ -778,7 +779,7 @@ export function IntegrationsSection() {
 
   const envNote = (overrides: string[]) =>
     overrides.length > 0 ? (
-      <p className="mt-2 rounded-lg border border-coin/40 bg-coin-soft px-3.5 py-2.5 text-sm font-semibold text-ink dark:border-coin-bright/40 dark:bg-coin/10 dark:text-coin-bright">
+      <p className="mt-2 border-l-2 border-coin bg-coin-soft/60 px-3.5 py-2.5 text-sm font-semibold leading-6 text-ink dark:border-coin-bright dark:bg-coin/10 dark:text-coin-bright">
         {t["admx.intEnvOverrides"].replace("{fields}", overrides.join(", "))}
       </p>
     ) : null;
@@ -790,16 +791,16 @@ export function IntegrationsSection() {
       {error !== null && (
         <AdminSectionError error={error} onRetry={() => void load()} />
       )}
-      <p className="mt-2 rounded-lg border border-ice/30 bg-ice-soft px-4 py-3 text-sm font-semibold leading-relaxed text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+      <p className="mt-2 border-l-2 border-ice bg-ice-soft/60 px-3.5 py-2.5 text-sm font-semibold leading-6 text-ice-deep dark:bg-ice/10 dark:text-ice-bright">
         {t["admx.intEnvNote"]}{" "}
         {config.encryptionConfigured
           ? t["admx.intEncryptionOn"]
           : t["admx.intEncryptionOff"]}
       </p>
 
-      <form onSubmit={onSubmit} className="mt-4 grid gap-4">
-        <section className="aks-card aks-card-pad" aria-label={t["admx.intSmtpTitle"]}>
-          <h2 className="font-display text-lg font-bold text-navy dark:text-white">
+      <form onSubmit={onSubmit} className="mt-4">
+        <section className="border-t border-ink/10 py-5 dark:border-white/10" aria-label={t["admx.intSmtpTitle"]}>
+          <h2 className="aks-h3">
             {t["admx.intSmtpTitle"]}
           </h2>
           {envNote(config.smtp.envOverrides)}
@@ -857,8 +858,8 @@ export function IntegrationsSection() {
           </div>
         </section>
 
-        <section className="aks-card aks-card-pad" aria-label={t["admx.intWhatsappTitle"]}>
-          <h2 className="font-display text-lg font-bold text-navy dark:text-white">
+        <section className="border-t border-ink/10 py-5 dark:border-white/10" aria-label={t["admx.intWhatsappTitle"]}>
+          <h2 className="aks-h3">
             {t["admx.intWhatsappTitle"]}
           </h2>
           {envNote(config.whatsapp.envOverrides)}
@@ -915,7 +916,7 @@ export function IntegrationsSection() {
           </div>
         </section>
 
-        <div>
+        <div className="border-t border-ink/10 pt-5 dark:border-white/10">
           <button type="submit" disabled={saving} className={primaryButtonClass}>
             {saving ? t.submitting : t["admx.intSave"]}
           </button>
@@ -987,13 +988,13 @@ export function AdminsSection() {
   ) => (
     <fieldset>
       <legend className={labelClass}>{t["admx.admAdminPermissions"]}</legend>
-      <div className="mt-1 grid gap-1 sm:grid-cols-2">
+      <div className="mt-1.5 grid gap-x-6 sm:grid-cols-2">
         {available.map((permission) => {
           const locked = disabled || !permission.grantable;
           return (
             <label
               key={permission.key}
-              className={`flex min-h-[44px] items-center gap-2.5 rounded-lg px-2 text-sm font-semibold ${
+              className={`flex min-h-[38px] items-center gap-2.5 rounded-md px-2 py-1 text-sm font-semibold ${
                 locked
                   ? "text-ink/45 dark:text-white/45"
                   : "cursor-pointer text-ink/85 hover:bg-ice-soft/60 dark:text-white/85 dark:hover:bg-white/5"
@@ -1005,12 +1006,12 @@ export function AdminsSection() {
                 checked={selected.includes(permission.key)}
                 disabled={locked}
                 onChange={() => onToggle(permission.key)}
-                className="h-5 w-5 shrink-0 accent-ice-deep"
+                className="h-4 w-4 shrink-0 accent-ice-deep"
               />
               <span className="min-w-0">
                 {permissionLabel(permission)}
                 {!permission.grantable && (
-                  <span className="block text-[12px] font-medium text-ink/50 dark:text-white/50">
+                  <span className="aks-meta block text-xs">
                     {t["admx.admAdminNotGrantable"]}
                   </span>
                 )}
@@ -1087,8 +1088,8 @@ export function AdminsSection() {
         <AdminSectionError error={error} onRetry={() => void load()} />
       )}
 
-      <form onSubmit={onCreate} className="aks-card aks-card-pad mt-2 grid gap-4">
-        <h2 className="font-display text-lg font-bold text-navy dark:text-white">
+      <form onSubmit={onCreate} className="mt-2 grid max-w-4xl gap-4 border-y border-ink/10 py-5 dark:border-white/10">
+        <h2 className="aks-h3">
           {t["admx.admAdminNew"]}
         </h2>
         <div className="grid gap-4 sm:grid-cols-3">
@@ -1132,7 +1133,7 @@ export function AdminsSection() {
               autoComplete="new-password"
               onChange={(e) => setForm((prev) => ({ ...prev, password: e.target.value }))}
             />
-            <p className="mt-1 text-[13px] font-medium text-ink/55 dark:text-white/55">
+            <p className="aks-meta mt-1.5">
               {t["admx.admAdminPasswordHint"]}
             </p>
           </div>
@@ -1156,7 +1157,7 @@ export function AdminsSection() {
       ) : admins.length === 0 ? (
         <AdminEmptyNote text={t["admx.admAdminEmpty"]} />
       ) : (
-        <div className="mt-6 grid gap-4">
+        <div className="mt-6 border-b border-ink/10 dark:border-white/10">
           {admins.map((admin) => {
             const isSuper = admin.role === "super_admin";
             const isSelf = me !== null && admin.id === me.id;
@@ -1164,17 +1165,17 @@ export function AdminsSection() {
             return (
               <section
                 key={admin.id}
-                className="aks-card aks-card-pad"
+                className="border-t border-ink/10 py-5 dark:border-white/10"
                 aria-label={admin.displayName || admin.email}
               >
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <span className="min-w-0">
                     <span className="flex flex-wrap items-center gap-2">
-                      <strong className="font-display text-lg text-navy dark:text-white">
+                      <strong className="aks-h3">
                         {admin.displayName || admin.email}
                       </strong>
                       <RoleBadge role={(isSuper ? "super_admin" : "admin") as Role} />
-                      <StatusBadge
+                      <AdminBadge
                         label={
                           admin.permissionsCustom
                             ? t["admx.admAdminPermissionsCustom"]
@@ -1183,7 +1184,10 @@ export function AdminsSection() {
                         tone={admin.permissionsCustom ? "ice" : "muted"}
                       />
                     </span>
-                    <span className="mt-0.5 block break-all text-[13px] font-medium text-ink/55 dark:text-white/55">
+                    <span
+                      className="aks-meta mt-0.5 block max-w-xl truncate"
+                      title={admin.email}
+                    >
                       {`${admin.email}${admin.createdAt ? ` · ${formatAdminDate(admin.createdAt, lang)}` : ""}`}
                     </span>
                   </span>
@@ -1211,7 +1215,7 @@ export function AdminsSection() {
                       isSuper,
                     )}
                     {!isSuper && (
-                      <div className="mt-3 flex flex-wrap gap-2">
+                      <div className="mt-3 flex flex-wrap gap-1">
                         <button
                           type="button"
                           disabled={busyId === admin.id}
@@ -1346,12 +1350,12 @@ export function PayoutsSection() {
       {!engineLive && payouts !== null && (
         <p
           role="note"
-          className="mt-2 rounded-lg border border-coin/40 bg-coin-soft px-4 py-3 text-sm font-semibold leading-relaxed text-ink dark:border-coin-bright/40 dark:bg-coin/10 dark:text-coin-bright"
+          className="mt-2 border-l-2 border-coin bg-coin-soft/60 px-3.5 py-2.5 text-sm font-semibold leading-6 text-ink dark:border-coin-bright dark:bg-coin/10 dark:text-coin-bright"
         >
           {t["admx.payEngineNotLive"]}
         </p>
       )}
-      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+      <div className="mt-4 grid max-w-3xl gap-4 sm:grid-cols-2">
         <div>
           <label className={labelClass} htmlFor="payout-status">
             {t.admStatusLabel}
@@ -1394,29 +1398,25 @@ export function PayoutsSection() {
           {error !== null && (
             <AdminSectionError error={error} onRetry={() => void load(status)} />
           )}
-          <ul className="mt-4 divide-y divide-ice-deep/10 dark:divide-white/10">
+          <div className="mt-4 overflow-x-auto">
+            <table className="aks-table min-w-[640px]">
+              <thead>
+                <tr>
+                  <th scope="col">{t["admx.payoutsTitle"]}</th>
+                  <th scope="col">{t.admStatusLabel}</th>
+                  <th scope="col" className="text-right">
+                    <span className="sr-only">{t["admx.payApprove"]}</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
             {payouts.map((payout) => (
-              <li
-                key={payout.id}
-                className="flex flex-wrap items-center justify-between gap-3 py-4"
-              >
-                <span className="min-w-0">
-                  <span className="flex flex-wrap items-center gap-2">
-                    <strong className="text-ink dark:text-white">
+              <tr key={payout.id}>
+                <td className="min-w-0">
+                    <strong className="font-semibold tabular-nums text-ink dark:text-white">
                       {`${formatIdr(payout.amountIdr, lang)} · ${t["admx.payCoins"].replace("{coins}", formatCount(payout.coins, lang))}`}
                     </strong>
-                    <StatusBadge
-                      label={statusLabel(payout.status)}
-                      tone={
-                        payout.status === "paid" || payout.status === "approved"
-                          ? "green"
-                          : payout.status === "rejected"
-                            ? "muted"
-                            : "ice"
-                      }
-                    />
-                  </span>
-                  <span className="mt-0.5 block text-[13px] font-medium leading-relaxed text-ink/55 dark:text-white/55">
+                  <span className="aks-meta mt-0.5 block">
                     {[
                       payout.displayName,
                       payout.email,
@@ -1432,19 +1432,32 @@ export function PayoutsSection() {
                       .join(" · ")}
                   </span>
                   {payout.note && (
-                    <span className="block text-[13px] font-medium text-ink/55 dark:text-white/55">
+                    <span className="aks-meta block">
                       {`${t["admx.payNote"]}: ${payout.note}`}
                     </span>
                   )}
                   {payout.reviewedBy && (
-                    <span className="block text-[13px] font-medium text-ink/55 dark:text-white/55">
+                    <span className="aks-meta block">
                       {t["admx.payReviewedBy"]
                         .replace("{name}", payout.reviewedBy)
                         .replace("{date}", formatAdminDate(payout.reviewedAt, lang))}
                     </span>
                   )}
-                </span>
-                <span className="flex flex-wrap gap-2">
+                </td>
+                <td className="align-middle">
+                    <AdminBadge
+                      label={statusLabel(payout.status)}
+                      tone={
+                        payout.status === "paid" || payout.status === "approved"
+                          ? "green"
+                          : payout.status === "rejected"
+                            ? "muted"
+                            : "ice"
+                      }
+                    />
+                </td>
+                <td className="whitespace-nowrap text-right align-middle">
+                <span className="inline-flex gap-1">
                   {payout.status === "pending" && (
                     <>
                       <button
@@ -1476,9 +1489,12 @@ export function PayoutsSection() {
                     </button>
                   )}
                 </span>
-              </li>
+                </td>
+              </tr>
             ))}
-          </ul>
+              </tbody>
+            </table>
+          </div>
         </>
       )}
     </div>
@@ -1581,7 +1597,7 @@ export function ModerationSection() {
       {notice && <SuccessBox message={notice} />}
       {actionError && <ErrorBox message={actionError} />}
       <form
-        className="mt-2 flex flex-wrap gap-2"
+        className="mt-2 flex max-w-3xl flex-wrap items-center gap-2"
         onSubmit={(e) => {
           e.preventDefault();
           void load(type, query);
@@ -1623,7 +1639,7 @@ export function ModerationSection() {
           maxLength={500}
           onChange={(e) => setReason(e.target.value)}
         />
-        <p className="mt-1 text-[13px] font-medium text-ink/55 dark:text-white/55">
+        <p className="aks-meta mt-1.5">
           {t["admx.modReasonHint"]}
         </p>
       </div>
@@ -1639,32 +1655,29 @@ export function ModerationSection() {
           {error !== null && (
             <AdminSectionError error={error} onRetry={() => void load(type, query)} />
           )}
-          <ul className="mt-4 divide-y divide-ice-deep/10 dark:divide-white/10">
+          <div className="mt-4 overflow-x-auto">
+            <table className="aks-table min-w-[600px]">
+              <thead>
+                <tr>
+                  <th scope="col">{t["admx.moderationTitle"]}</th>
+                  <th scope="col">{t.admStatusLabel}</th>
+                  <th scope="col" className="text-right">
+                    <span className="sr-only">{t["admx.takedown"]}</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
             {items.map((item) => {
               const takenDown = isTakenDown(item);
               const busy = busyKey?.startsWith(`${item.type}-${item.id}-`) ?? false;
               return (
-                <li
-                  key={`${item.type}-${item.id}`}
-                  className="flex flex-wrap items-center justify-between gap-3 py-3.5"
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="flex flex-wrap items-center gap-2">
-                      <strong className="text-ink dark:text-white">
+                <tr key={`${item.type}-${item.id}`}>
+                  <td className="min-w-0">
+                      <strong className="font-semibold text-ink dark:text-white">
                         {item.title || item.id}
                       </strong>
-                      <StatusBadge
-                        label={
-                          takenDown
-                            ? t["admx.takenDown"]
-                            : item.status || t["admx.live"]
-                        }
-                        tone={takenDown ? "muted" : "green"}
-                      />
-                    </span>
-                    <span className="mt-0.5 block text-[13px] font-medium leading-relaxed text-ink/55 dark:text-white/55">
+                    <span className="aks-meta mt-0.5 block">
                       {[
-                        item.id,
                         item.ownerName
                           ? t["admx.modOwner"].replace("{name}", item.ownerName)
                           : "",
@@ -1673,8 +1686,25 @@ export function ModerationSection() {
                         .filter(Boolean)
                         .join(" · ")}
                     </span>
-                  </span>
-                  <span className="flex flex-wrap gap-2">
+                    <span
+                      className="mt-0.5 block max-w-[18rem] truncate font-mono text-xs text-ink/45 dark:text-white/45"
+                      title={item.id}
+                    >
+                      {item.id}
+                    </span>
+                  </td>
+                  <td className="align-middle">
+                      <AdminBadge
+                        label={
+                          takenDown
+                            ? t["admx.takenDown"]
+                            : item.status || t["admx.live"]
+                        }
+                        tone={takenDown ? "muted" : "green"}
+                      />
+                  </td>
+                  <td className="whitespace-nowrap text-right align-middle">
+                  <span className="inline-flex gap-1">
                     {takenDown ? (
                       <button
                         type="button"
@@ -1703,10 +1733,13 @@ export function ModerationSection() {
                       {t["admx.modDelete"]}
                     </button>
                   </span>
-                </li>
+                  </td>
+                </tr>
               );
             })}
-          </ul>
+              </tbody>
+            </table>
+          </div>
         </>
       )}
     </div>
@@ -1845,12 +1878,12 @@ export function AntiAbuseSection() {
       {actionError && <ErrorBox message={actionError} />}
       <p
         role="note"
-        className="mt-2 rounded-lg border border-ice/30 bg-ice-soft px-4 py-3 text-sm font-semibold leading-relaxed text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+        className="mt-2 border-l-2 border-ice bg-ice-soft/60 px-3.5 py-2.5 text-sm font-semibold leading-6 text-ice-deep dark:bg-ice/10 dark:text-ice-bright"
       >
         {t["admx.abuseNote"]}
       </p>
 
-      <div className="mt-4 flex flex-wrap items-end gap-3">
+      <div className="mt-4 flex max-w-3xl flex-wrap items-end gap-3">
         <div>
           <label className={labelClass} htmlFor="abuse-status">
             {t.admStatusLabel}
@@ -1886,7 +1919,7 @@ export function AntiAbuseSection() {
           {scanning ? t.submitting : t["admx.abuseScan"]}
         </button>
       </div>
-      <p className="mt-1.5 text-[13px] font-medium text-ink/55 dark:text-white/55">
+      <p className="aks-meta mt-1.5">
         {t["admx.abuseReasonHint"]}
       </p>
 
@@ -1901,23 +1934,23 @@ export function AntiAbuseSection() {
           {error !== null && (
             <AdminSectionError error={error} onRetry={() => void load(status)} />
           )}
-          <div className="mt-4 grid gap-4">
+          <div className="mt-4 border-b border-ink/10 dark:border-white/10">
             {flags.map((flag) => {
               const busy = busyKey?.startsWith(`${flag.id}-`) ?? false;
               const isOpen = flag.status.toLowerCase() === "open" || flag.status === "";
               return (
                 <section
                   key={flag.id}
-                  className="aks-card aks-card-pad"
+                  className="border-t border-ink/10 py-5 dark:border-white/10"
                   aria-label={flag.displayName || flag.email || flag.id}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <span className="min-w-0">
                       <span className="flex flex-wrap items-center gap-2">
-                        <strong className="font-display text-lg text-navy dark:text-white">
+                        <strong className="aks-h3">
                           {flag.displayName || flag.email || flag.userId}
                         </strong>
-                        <StatusBadge
+                        <AdminBadge
                           label={t["admx.abuseRisk"].replace(
                             "{score}",
                             formatCount(flag.riskScore, lang),
@@ -1925,13 +1958,16 @@ export function AntiAbuseSection() {
                           tone={riskTone(flag.riskScore)}
                         />
                         {flag.status && (
-                          <StatusBadge
+                          <AdminBadge
                             label={statusLabel(flag.status)}
                             tone={isOpen ? "ice" : "muted"}
                           />
                         )}
                       </span>
-                      <span className="mt-0.5 block break-all text-[13px] font-medium text-ink/55 dark:text-white/55">
+                      <span
+                        className="aks-meta mt-0.5 block max-w-xl truncate"
+                        title={flag.userId || flag.email}
+                      >
                         {[
                           flag.email,
                           flag.userId,
@@ -1944,11 +1980,11 @@ export function AntiAbuseSection() {
                       </span>
                     </span>
                     {isOpen && (
-                      <span className="flex flex-wrap gap-2">
+                      <span className="flex shrink-0 flex-wrap gap-1">
                         <button
                           type="button"
                           disabled={busy}
-                          className={smallSecondary}
+                          className={smallGhost}
                           onClick={() => void onAction(flag, "dismiss")}
                         >
                           {busy ? t.submitting : t["admx.abuseDismiss"]}
@@ -1956,7 +1992,7 @@ export function AntiAbuseSection() {
                         <button
                           type="button"
                           disabled={busy}
-                          className={smallSecondary}
+                          className={smallGhost}
                           onClick={() => void onAction(flag, "confirm_hold")}
                         >
                           {t["admx.abuseHold"]}
@@ -1964,7 +2000,7 @@ export function AntiAbuseSection() {
                         <button
                           type="button"
                           disabled={busy}
-                          className={smallSecondary}
+                          className={smallGhost}
                           onClick={() => void onAction(flag, "throttle")}
                         >
                           {t["admx.abuseThrottle"]}
@@ -1982,8 +2018,8 @@ export function AntiAbuseSection() {
                   </div>
 
                   {flag.reason && (
-                    <p className="mt-3 leading-relaxed text-ink/90 dark:text-white/90">
-                      <span className="font-bold">{reasonLabel(flag.reason)}</span>
+                    <p className="mt-3 text-sm leading-6 text-ink/90 dark:text-white/90">
+                      <span className="font-semibold">{reasonLabel(flag.reason)}</span>
                       {reasonLabel(flag.reason) !== flag.reason && (
                         <span className="text-ink/50 dark:text-white/50">
                           {` (${flag.reason})`}
@@ -1992,22 +2028,22 @@ export function AntiAbuseSection() {
                     </p>
                   )}
                   {flag.evidence && (
-                    <p className="mt-2 break-words text-sm font-medium leading-relaxed text-ink/65 dark:text-white/65">
-                      <span className="font-bold">{`${t["admx.abuseEvidence"]}: `}</span>
+                    <p className="aks-meta mt-2 break-words">
+                      <span className="font-semibold">{`${t["admx.abuseEvidence"]}: `}</span>
                       {flag.evidence}
                     </p>
                   )}
 
                   {flag.relatedAccounts.length > 0 && (
                     <div className="mt-3">
-                      <h3 className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
+                      <h3 className="aks-stat-label">
                         {t["admx.abuseRelated"]}
                       </h3>
                       <ul className="mt-1.5 flex flex-wrap gap-1.5">
                         {flag.relatedAccounts.map((account) => (
                           <li
                             key={account.id || account.email}
-                            className="rounded-full bg-ice-soft px-2.5 py-1 text-[12px] font-bold text-ice-deep ring-1 ring-ice/35 dark:bg-ice/15 dark:text-ice-bright"
+                            className="aks-badge max-w-full truncate bg-ice-soft normal-case tracking-normal text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
                           >
                             {account.displayName || account.email || account.id}
                             {account.displayName && account.email
@@ -2021,19 +2057,19 @@ export function AntiAbuseSection() {
 
                   {flag.signals.length > 0 && (
                     <div className="mt-3">
-                      <h3 className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
+                      <h3 className="aks-stat-label">
                         {t["admx.abuseSignals"]}
                       </h3>
-                      <ul className="mt-1.5 divide-y divide-ice-deep/10 dark:divide-white/10">
+                      <ul className="mt-1.5 divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
                         {flag.signals.map((signal, index) => (
                           <li
                             key={`${signal.type}-${index}`}
                             className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2 text-sm"
                           >
-                            <span className="font-bold text-ink dark:text-white">
+                            <span className="font-semibold text-ink dark:text-white">
                               {signal.type.replace(/_/g, " ")}
                             </span>
-                            <span className="font-medium text-ink/60 dark:text-white/60">
+                            <span className="aks-meta">
                               {[
                                 signal.sharedUsers > 0
                                   ? t["admx.abuseSharedUsers"].replace(
@@ -2058,10 +2094,10 @@ export function AntiAbuseSection() {
                                 .join(" · ")}
                             </span>
                             {signal.vpnSuspected && (
-                              <StatusBadge label={t["admx.abuseVpn"]} tone="red" />
+                              <AdminBadge label={t["admx.abuseVpn"]} tone="red" />
                             )}
                             {signal.adblockSuspected && (
-                              <StatusBadge label={t["admx.abuseAdblock"]} tone="ice" />
+                              <AdminBadge label={t["admx.abuseAdblock"]} tone="ice" />
                             )}
                           </li>
                         ))}

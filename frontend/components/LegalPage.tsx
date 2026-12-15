@@ -35,7 +35,7 @@ export function LegalLinks({ className = "" }: { className?: string }) {
           <li key={doc}>
             <Link
               href={`/legal/${doc}`}
-              className="inline-flex min-h-[32px] items-center text-sm font-bold text-ink/65 underline-offset-4 transition hover:text-ice-deep hover:underline dark:text-white/65 dark:hover:text-ice-bright"
+              className="inline-flex min-h-[34px] items-center text-sm font-medium text-ink/65 underline-offset-4 transition hover:text-ice-deep hover:underline dark:text-white/65 dark:hover:text-ice-bright"
             >
               {String(t[DOC_LABEL_KEY[doc]])}
             </Link>
@@ -50,38 +50,38 @@ export function LegalPage({ doc }: { doc: LegalDocId }) {
   const { t, lang } = useI18n();
   const document_ = LEGAL_CONTENT[lang][doc];
   return (
-    <div className="mx-auto max-w-3xl pb-6 pt-10">
+    <div className="mx-auto max-w-3xl pb-6 pt-8 sm:pt-10">
       <p
         role="note"
-        className="rounded-lg border border-ice/40 bg-ice-soft px-4 py-3 text-sm font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+        className="border-l-2 border-ice-deep/60 py-1 pl-3 text-sm leading-6 text-ink/75 dark:border-ice-bright/60 dark:text-white/75"
       >
         {t.legalDraftNotice}
       </p>
-      <h1 className="mt-8 font-reader text-4xl font-semibold leading-[1.1] text-ink dark:text-white">
+      <h1 className="aks-page-title mt-8">
         {document_.title}
       </h1>
-      <p className="mt-2 text-sm font-semibold text-ink/55 dark:text-white/55">
+      <p className="aks-meta mt-2 tabular-nums">
         {`${t.legalUpdated}: ${LEGAL_UPDATED}`}
       </p>
-      <p className="mt-6 font-reader text-[18px] leading-[1.8] text-ink/90 dark:text-white/90">
+      <p className="mt-6 border-t border-ink/10 pt-6 font-reader text-[18px] leading-[1.75] text-ink/90 dark:border-white/10 dark:text-white/90">
         {document_.intro}
       </p>
       {document_.sections.map((section) => (
-        <section key={section.heading} className="mt-9">
-          <h2 className="border-t border-ice-deep/15 pt-6 font-reader text-2xl font-semibold text-ink dark:border-white/10 dark:text-white">
+        <section key={section.heading} className="mt-10">
+          <h2 className="aks-section-title border-t border-ink/10 pt-6 dark:border-white/10">
             {section.heading}
           </h2>
           {section.paragraphs.map((paragraph, i) => (
             <p
               key={i}
-              className="mt-3 leading-[1.75] text-ink/85 dark:text-white/85"
+              className="mt-3 text-[15px] leading-[1.8] text-ink/85 dark:text-white/85"
             >
               {paragraph}
             </p>
           ))}
         </section>
       ))}
-      <div className="mt-12 border-t border-ice-deep/15 pt-6 dark:border-white/10">
+      <div className="mt-12 border-t border-ink/10 pt-5 dark:border-white/10">
         <LegalLinks />
       </div>
     </div>

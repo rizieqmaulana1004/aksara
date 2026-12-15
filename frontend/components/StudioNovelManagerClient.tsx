@@ -148,16 +148,16 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
       subtitle={novel ? t.studioManageNovelsTitle : t.studioManageNovelsSubtitle}
       actions={
         <>
-          <PendingLink href="/studio" className="inline-flex min-h-[36px] items-center px-1 text-[13px] font-bold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright">
+          <PendingLink href="/studio" className="inline-flex min-h-[38px] items-center px-1 text-[13px] font-semibold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright">
             {t.studioBackToStudio}
           </PendingLink>
-          <PendingLink href="/studio/novels" className="inline-flex min-h-[36px] items-center px-1 text-[13px] font-bold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright">
+          <PendingLink href="/studio/novels" className="inline-flex min-h-[38px] items-center px-1 text-[13px] font-semibold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright">
             {t.studioOpenWriter}
           </PendingLink>
           {novel && (
             <PendingLink
               href={`/novel/${encodeURIComponent(novel.slug)}`}
-              className="inline-flex min-h-[36px] items-center px-1 text-[13px] font-bold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright"
+              className="inline-flex min-h-[38px] items-center px-1 text-[13px] font-semibold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright"
             >
               {t.studioViewPublic}
             </PendingLink>
@@ -283,14 +283,14 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
     <div className="pb-4">
       {header}
       {novel && (
-        <p className="mt-2 text-[13px] font-semibold text-ink/55 dark:text-white/55">
+        <p className="mt-2 aks-meta font-semibold">
           {novelStatusLabel(t, novel.status)}
           {novel.readsCount > 0 &&
             ` · ${formatCount(novel.readsCount, lang)} ${t.readersLabel}`}
           {formatLikeRating(novel) && (
             <>
               {" · "}
-              <HeartIcon filled className="inline h-4 w-4 align-[-2px] text-ice-deep dark:text-ice-bright" />{" "}
+              <HeartIcon filled className="inline h-[18px] w-[18px] align-[-3px] text-ice-deep dark:text-ice-bright" />{" "}
               {formatLikeRating(novel)}
             </>
           )}
@@ -324,7 +324,7 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
               <button
                 type="button"
                 onClick={() => setShowNewChapter(true)}
-                className="inline-flex min-h-[36px] items-center px-1 text-[13px] font-bold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright"
+                className="inline-flex min-h-[38px] items-center px-1 text-[13px] font-semibold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright"
               >
                 {t.studioNewChapter}
               </button>
@@ -341,20 +341,20 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
             title={t.studioNoChapters}
           />
         ) : (
-          <ul className="divide-y divide-ice-deep/10 dark:divide-white/10">
+          <ul className="divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
             {chapters.map((chapter) => (
               <li
                 key={chapter.id}
-                className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2.5"
+                className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-3"
               >
-                <span className="w-10 shrink-0 font-display text-base font-extrabold text-ice-deep dark:text-ice-bright">
+                <span className="w-10 shrink-0 text-[15px] font-semibold tabular-nums text-ink/50 dark:text-white/50">
                   {chapter.number}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block break-words text-[15px] font-bold leading-snug text-navy dark:text-white">
+                  <span className="block break-words font-reader text-[16px] font-semibold leading-snug text-ink dark:text-white">
                     {formatChapterTitle(chapter.chapterLabel, chapter.number, chapter.title)}
                   </span>
-                  <span className="block text-[13px] font-medium text-ink/55 dark:text-white/55">
+                  <span className="block aks-meta">
                     {`${formatCount(chapter.wordCount, lang)} ${t.words}`}
                     {" · "}
                     {chapter.isPublished &&
@@ -384,7 +384,7 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
                   <button
                     type="button"
                     onClick={() => void onEditChapter(chapter)}
-                    className="inline-flex min-h-[40px] items-center px-2 text-sm font-bold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright"
+                    className="inline-flex min-h-[40px] items-center px-2 text-sm font-semibold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright"
                   >
                     {t.studioEdit}
                   </button>
@@ -392,7 +392,7 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
                     type="button"
                     aria-label={`${t.studioDeleteChapter}: ${chapter.number}`}
                     onClick={() => void onDeleteChapter(chapter)}
-                    className="inline-flex min-h-[40px] items-center px-2 text-sm font-bold text-red-700/80 transition hover:text-red-700 dark:text-red-300/80 dark:hover:text-red-300"
+                    className="inline-flex min-h-[40px] items-center px-2 text-sm font-semibold text-red-700/80 transition hover:text-red-700 dark:text-red-300/80 dark:hover:text-red-300"
                   >
                     {t.studioDelete}
                   </button>
@@ -403,8 +403,8 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
         )}
 
         {editing && editingNumber !== null && (
-          <div className="mt-4 border-t border-ice-deep/10 pt-4 dark:border-white/10">
-            <h3 className="mb-3 font-display text-base font-bold text-navy dark:text-white">
+          <div className="mt-4 border-t aks-divider pt-4">
+            <h3 className="mb-3 aks-h3">
               {t.studioEditChapter} — {t.chapter} {editingNumber}
             </h3>
             <ChapterEditorForm
@@ -437,8 +437,8 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
         )}
 
         {showNewChapter && (
-          <div className="mt-4 border-t border-ice-deep/10 pt-4 dark:border-white/10">
-            <h3 className="mb-3 font-display text-base font-bold text-navy dark:text-white">
+          <div className="mt-4 border-t aks-divider pt-4">
+            <h3 className="mb-3 aks-h3">
               {t.studioNewChapter}
             </h3>
             <ChapterEditorForm
@@ -507,7 +507,7 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
                   setSavingMeta(false);
                 }
               }}
-              className="inline-flex min-h-[44px] items-center rounded-md px-4 text-sm font-bold text-ice-deep ring-1 ring-ice-deep/25 transition hover:bg-ice-soft disabled:opacity-45 dark:text-ice-bright dark:ring-white/25 dark:hover:bg-white/10"
+              className="aks-btn-secondary"
             >
               {novel.isPublic
                 ? lang === "id" ? "Jadikan Privat" : "Make Private"
@@ -532,12 +532,12 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
                   ` · ${novel.tags.map((tag) => (lang === "id" ? tag.labelId : tag.labelEn)).join(", ")}`}
               </p>
               {novel.synopsis && (
-                <p className="mt-2 line-clamp-3 max-w-2xl text-sm leading-relaxed text-ink/60 dark:text-white/60">
+                <p className="mt-2 line-clamp-3 max-w-2xl font-reader text-[16px] leading-relaxed text-ink/70 dark:text-white/70">
                   {novel.synopsis}
                 </p>
               )}
               <div className="mt-4 flex flex-wrap items-center gap-3">
-                <label className="flex items-center gap-2 text-sm font-bold text-ink/70 dark:text-white/70">
+                <label className="flex items-center gap-2 text-sm font-semibold text-ink/70 dark:text-white/70">
                   {t.statusLabel}
                   <select
                     value={novel.status}
@@ -560,7 +560,7 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
                         setSavingMeta(false);
                       }
                     }}
-                    className="min-h-[44px] rounded-md border border-ice-deep/20 bg-transparent px-2 text-sm font-bold text-ink dark:border-white/20 dark:bg-graphite dark:text-white"
+                    className="min-h-[40px] rounded-lg border border-ink/15 bg-transparent px-2 text-sm font-semibold text-ink dark:border-white/20 dark:bg-graphite dark:text-white"
                   >
                     <option value="ongoing">{t.ongoing}</option>
                     <option value="completed">{t.completed}</option>
@@ -570,12 +570,12 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
                 <button
                   type="button"
                   onClick={() => setEditingDetail(true)}
-                  className="inline-flex min-h-[44px] items-center px-1 text-sm font-bold text-ice-deep transition hover:underline dark:text-ice-bright"
+                  className="inline-flex min-h-[44px] items-center px-1 text-sm font-semibold text-ice-deep transition hover:underline dark:text-ice-bright"
                 >
                   {t.studioEditDetail}
                 </button>
               </div>
-              <p className="mt-2 text-[13px] font-medium text-ink/50 dark:text-white/50">
+              <p className="mt-2 aks-meta">
                 {t.studioDetailSummary}
               </p>
             </div>
@@ -598,7 +598,7 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
               <button
                 type="button"
                 onClick={() => setEditingDetail(false)}
-                className="inline-flex min-h-[44px] items-center px-1 text-sm font-bold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright"
+                className="inline-flex min-h-[44px] items-center px-1 text-sm font-semibold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright"
               >
                 {t.studioCancel}
               </button>
@@ -638,11 +638,11 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
             onNoCover={() => setShowCoverJob((v) => !v)}
           />
           {showCoverJob && (
-            <div className="mt-4 border-t border-ice-deep/10 pt-4 dark:border-white/10">
-              <h3 className="mb-1 font-display text-base font-bold text-navy dark:text-white">
+            <div className="mt-4 border-t aks-divider pt-4">
+              <h3 className="mb-1 aks-h3">
                 {t.illPostJob}
               </h3>
-              <p className="mb-3 text-sm text-ink/65 dark:text-white/65">
+              <p className="aks-meta mb-3">
                 {t.illPostJobHint}
               </p>
               <CoverJobForm novelSlug={novel.slug} />
@@ -683,7 +683,7 @@ function AccordionSection({
   children: React.ReactNode;
 }) {
   return (
-    <section className="mt-2 border-t border-ice-deep/15 dark:border-white/10">
+    <section className="mt-2 border-t aks-divider">
       <button
         type="button"
         aria-expanded={open}
@@ -691,9 +691,9 @@ function AccordionSection({
         className="flex min-h-[52px] w-full items-center justify-between gap-3 py-2 text-left"
       >
         <span className="min-w-0">
-          <span className="aks-section-title !text-[17px] sm:!text-lg">{title}</span>
+          <span className="aks-h2">{title}</span>
           {summary && !open && (
-            <span className="ml-2 text-[13px] font-semibold text-ink/55 dark:text-white/55">
+            <span className="ml-2 aks-meta font-semibold">
               {summary}
             </span>
           )}

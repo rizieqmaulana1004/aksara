@@ -169,7 +169,7 @@ export function NovelCover({
             <span className="absolute inset-0 flex flex-col justify-between py-2 pl-[19%] pr-1.5">
               {genre ? (
                 <span
-                  className={`line-clamp-1 text-[6px] font-bold uppercase leading-tight tracking-[0.18em] ${variant.meta}`}
+                  className={`line-clamp-1 text-[6px] font-semibold uppercase leading-tight tracking-[0.12em] ${variant.meta}`}
                 >
                   {genre}
                 </span>
@@ -188,7 +188,7 @@ export function NovelCover({
                 </span>{" "}
                 {author && (
                   <span
-                    className={`mt-1 line-clamp-2 break-words text-[6px] font-bold uppercase leading-tight tracking-[0.14em] ${variant.meta}`}
+                    className={`mt-1 line-clamp-2 break-words text-[6px] font-semibold uppercase leading-tight tracking-[0.14em] ${variant.meta}`}
                   >
                     {author}
                   </span>
@@ -203,10 +203,10 @@ export function NovelCover({
             >
               {genre ? (
                 <span
-                  className={`line-clamp-2 break-words text-[10px] font-bold uppercase leading-snug ${
+                  className={`line-clamp-2 break-words text-[10px] font-semibold uppercase leading-snug ${
                     card
-                      ? "min-h-[1.75rem] tracking-[0.16em]"
-                      : "tracking-[0.22em]"
+                      ? "min-h-[1.75rem] tracking-[0.12em]"
+                      : "tracking-[0.14em]"
                   } ${reserveTopLeft ? "pl-5" : ""} ${
                     reserveTopRight ? "pr-14" : ""
                   } ${variant.meta}`}
@@ -233,7 +233,7 @@ export function NovelCover({
                   <span className="mt-2 flex min-h-[1.75rem] items-end gap-2">
                     {author ? (
                       <span
-                        className={`line-clamp-2 min-w-0 flex-1 break-words text-[10px] font-bold uppercase leading-snug tracking-[0.12em] ${variant.meta}`}
+                        className={`line-clamp-2 min-w-0 flex-1 break-words text-[10px] font-semibold uppercase leading-snug tracking-[0.12em] ${variant.meta}`}
                       >
                         {author}
                       </span>
@@ -241,7 +241,7 @@ export function NovelCover({
                       <span aria-hidden="true" className="flex-1" />
                     )}
                     {readsLabel && (
-                      <span className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded bg-white px-1.5 py-0.5 text-[11px] font-bold tabular-nums text-ice-deep ring-1 ring-ice-deep/15 dark:bg-graphite dark:text-ice-bright dark:ring-white/15">
+                      <span className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded bg-white/90 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-ink/70 ring-1 ring-ink/10 dark:bg-graphite dark:text-white/75 dark:ring-white/15">
                         <EyeIcon />
                         {readsLabel}
                       </span>
@@ -261,7 +261,7 @@ export function NovelCover({
                   </span>{" "}
                   {author && (
                     <span
-                      className={`mt-2 line-clamp-2 break-words text-[10px] font-bold uppercase leading-snug tracking-[0.18em] ${variant.meta}`}
+                      className={`mt-2 line-clamp-2 break-words text-[10px] font-semibold uppercase leading-snug tracking-[0.12em] ${variant.meta}`}
                     >
                       {author}
                     </span>
@@ -287,7 +287,7 @@ export function NovelCover({
             {title}
           </span>{" "}
           {author && (
-            <span className="mt-1 line-clamp-1 break-words text-[10px] font-bold uppercase leading-snug tracking-[0.14em] text-ice-bright">
+            <span className="mt-1 line-clamp-1 break-words text-[10px] font-semibold uppercase leading-snug tracking-[0.14em] text-ice-bright">
               {author}
             </span>
           )}

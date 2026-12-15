@@ -40,7 +40,7 @@ export function SynopsisText({
           aria-expanded={expanded}
           aria-controls={regionId}
           onClick={() => setExpanded((v) => !v)}
-          className="mt-1.5 inline-flex min-h-[44px] items-center text-sm font-bold text-ice-deep underline-offset-4 transition hover:underline dark:text-ice-bright"
+          className="mt-1.5 inline-flex min-h-[44px] items-center text-sm font-semibold text-ice-deep underline-offset-4 transition hover:underline dark:text-ice-bright"
         >
           {expanded
             ? lang === "id"

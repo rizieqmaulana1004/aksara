@@ -253,7 +253,7 @@ export function VoiceRecorder({
         {permissionLabel}
       </p>
       {error && (
-        <p role="alert" className="mt-2 text-sm font-bold text-red-700 dark:text-red-300">
+        <p role="alert" className="mt-2 text-sm font-semibold text-red-700 dark:text-red-300">
           {error}
         </p>
       )}
@@ -262,7 +262,7 @@ export function VoiceRecorder({
         <div className="mt-3">
           <label
             htmlFor="voice-input-device"
-            className="mb-1 block text-sm font-bold text-ink/80 dark:text-white/80"
+            className="mb-1 block text-sm font-semibold text-ink/80 dark:text-white/80"
           >
             {vt(t, "vstudio.inputDevice")}
           </label>
@@ -323,7 +323,7 @@ export function VoiceRecorder({
             </button>
           </>
         )}
-        <span className="text-lg font-bold tabular-nums text-navy dark:text-white" aria-live="off">
+        <span className="text-lg font-semibold tabular-nums text-navy dark:text-white" aria-live="off">
           {formatDuration(elapsed)}
         </span>
         <span aria-live="polite" className="text-sm font-semibold text-ink/70 dark:text-white/70">
@@ -336,7 +336,7 @@ export function VoiceRecorder({
       </div>
 
       <div className="mt-3 max-w-md">
-        <span className="text-xs font-bold uppercase tracking-wide text-ink/55 dark:text-white/55">
+        <span className="text-xs font-semibold uppercase tracking-wide text-ink/55 dark:text-white/55">
           {vt(t, "vstudio.levelLabel")}
         </span>
         <div

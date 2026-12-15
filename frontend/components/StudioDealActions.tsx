@@ -59,7 +59,7 @@ export function StudioDealActions({
 
   if (status === "disputed") {
     return (
-      <p className="mt-3 text-sm font-bold text-ice-deep dark:text-ice-bright" role="status">
+      <p className="mt-3 text-sm font-semibold text-ice-deep dark:text-ice-bright" role="status">
         {t.studioDisputed}
       </p>
     );
@@ -68,12 +68,12 @@ export function StudioDealActions({
     if (rated) return null;
     return (
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <label className="text-sm font-bold text-ink/70 dark:text-white/70">
+        <label className="text-sm font-semibold text-ink/70 dark:text-white/70">
           {t.studioRatePartner}
           <select
             value={stars}
             onChange={(e) => setStars(Number(e.target.value))}
-            className="ml-2 min-h-[44px] rounded-xl border border-ice-deep/25 bg-white px-2 font-bold text-ink dark:border-white/20 dark:bg-graphite dark:text-white"
+            className="ml-2 min-h-[44px] rounded-xl border border-ice-deep/25 bg-white px-2 font-semibold text-ink dark:border-white/20 dark:bg-graphite dark:text-white"
             aria-label={t.studioRatePrompt}
           >
             {[5, 4, 3, 2, 1].map((value) => (

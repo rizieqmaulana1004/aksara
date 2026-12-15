@@ -29,6 +29,7 @@ import {
 } from "@/lib/i18n";
 import { formatIdr, pickString, type ApiRecord } from "@/lib/apiShape";
 import {
+  AdminBadge,
   AdminEmptyNote,
   AdminGuard,
   AdminLoadingRows,
@@ -51,7 +52,6 @@ import { coinStatusLabel } from "@/components/CoinsClient";
 import { kindLabel } from "@/components/StudioUi";
 import {
   ErrorBox,
-  StatusBadge,
   SuccessBox,
   inputClass,
   labelClass,
@@ -282,13 +282,11 @@ function DashboardSection() {
 
   return (
     <div>
-      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <dl className="grid grid-cols-2 gap-x-6 border-y border-ink/10 dark:border-white/10 lg:grid-cols-4">
         {totals.map(([label, value]) => (
-          <div key={label} className="aks-card min-w-0 p-4">
-            <dt className="text-xs font-extrabold uppercase tracking-wide text-ink/55 dark:text-white/55">
-              {label}
-            </dt>
-            <dd className="mt-1 break-words font-display text-2xl font-extrabold leading-tight text-navy dark:text-white">
+          <div key={label} className="min-w-0 py-4">
+            <dt className="aks-stat-label">{label}</dt>
+            <dd className="aks-stat-num mt-1 break-words">
               {formatCount(value, lang)}
             </dd>
           </div>
@@ -296,48 +294,48 @@ function DashboardSection() {
       </dl>
 
       <section aria-label={t["admx.seriesTitle"]} className="mt-10">
-        <h2 className="aks-section-title">{t["admx.seriesTitle"]}</h2>
+        <h2 className="aks-h2">{t["admx.seriesTitle"]}</h2>
         {series.length === 0 ? (
           <EmptyNote text={t["admx.seriesEmpty"]} />
         ) : (
           <>
-            <p className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm font-semibold text-ink/65 dark:text-white/65">
+            <p className="aks-meta mt-2 flex flex-wrap gap-x-5 gap-y-1 font-semibold">
               <span className="inline-flex items-center gap-2">
-                <span aria-hidden="true" className="h-2.5 w-2.5 rounded-sm bg-ice-calm" />
+                <span aria-hidden="true" className="h-2 w-2 rounded-[2px] bg-ice-calm" />
                 {t["admx.seriesSignups"]}
               </span>
               <span className="inline-flex items-center gap-2">
-                <span aria-hidden="true" className="h-2.5 w-2.5 rounded-sm bg-coin" />
+                <span aria-hidden="true" className="h-2 w-2 rounded-[2px] bg-coin" />
                 {t["admx.seriesOrders"]}
               </span>
             </p>
-            <ul className="mt-4 divide-y divide-ice-deep/10 dark:divide-white/10">
+            <ul className="mt-3 divide-y divide-ink/[0.07] border-y border-ink/10 dark:divide-white/[0.07] dark:border-white/10">
               {series.map((day) => (
                 <li
                   key={day.date}
                   className="grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-3 py-2 sm:grid-cols-[9rem_minmax(0,1fr)]"
                 >
-                  <span className="text-sm font-semibold text-ink/65 dark:text-white/65">
+                  <span className="aks-meta truncate font-semibold">
                     {formatDate(day.date, lang)}
                   </span>
                   <span className="grid gap-1">
                     <span className="flex items-center gap-2">
                       <span
                         aria-hidden="true"
-                        className="h-2.5 rounded-sm bg-ice-calm"
+                        className="h-2 min-w-0 rounded-[2px] bg-ice-calm"
                         style={{ width: `${(day.signups / maxValue) * 100}%` }}
                       />
-                      <span className="text-sm font-bold text-ink dark:text-white">
+                      <span className="shrink-0 text-[13px] font-semibold tabular-nums text-ink dark:text-white">
                         {formatCount(day.signups, lang)}
                       </span>
                     </span>
                     <span className="flex items-center gap-2">
                       <span
                         aria-hidden="true"
-                        className="h-2.5 rounded-sm bg-coin"
+                        className="h-2 min-w-0 rounded-[2px] bg-coin"
                         style={{ width: `${(day.orders / maxValue) * 100}%` }}
                       />
-                      <span className="text-sm font-bold text-ink dark:text-white">
+                      <span className="shrink-0 text-[13px] font-semibold tabular-nums text-ink dark:text-white">
                         {formatCount(day.orders, lang)}
                       </span>
                     </span>
@@ -350,8 +348,8 @@ function DashboardSection() {
       </section>
 
       <section aria-label={t["admx.queuesTitle"]} className="mt-10">
-        <h2 className="aks-section-title">{t["admx.queuesTitle"]}</h2>
-        <div className="mt-4 grid gap-6 lg:grid-cols-2">
+        <h2 className="aks-h2">{t["admx.queuesTitle"]}</h2>
+        <div className="mt-3 grid gap-x-10 gap-y-6 lg:grid-cols-2">
           {(
             [
               [
@@ -369,10 +367,10 @@ function DashboardSection() {
             ] as const
           ).map(([label, rows, href, queueKind]) => (
             <div key={label}>
-              <h3 className="font-display text-lg font-bold text-navy dark:text-white">
+              <h3 className="aks-h3">
                 <Link
                   href={href}
-                  className="underline-offset-4 hover:text-ice-deep hover:underline dark:hover:text-ice-bright"
+                  className="underline-offset-4 transition hover:text-ice-deep hover:underline dark:hover:text-ice-bright"
                 >
                   {label}
                 </Link>
@@ -380,19 +378,15 @@ function DashboardSection() {
               {rows.length === 0 ? (
                 <EmptyNote text={t["admx.queueEmpty"]} />
               ) : (
-                <ul className="mt-2 divide-y divide-ice-deep/10 dark:divide-white/10">
+                <ul className="mt-1 divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
                   {rows.slice(0, 8).map((row, i) => {
                     const { title, meta } = queueRowLabel(t, lang, row, queueKind);
                     return (
-                      <li key={pickString(row, "id") || i} className="py-2.5">
-                        <p className="font-semibold text-ink dark:text-white">
+                      <li key={pickString(row, "id") || i} className="min-w-0 py-3">
+                        <p className="truncate text-sm font-semibold text-ink dark:text-white" title={title}>
                           {title}
                         </p>
-                        {meta && (
-                          <p className="text-[13px] font-medium text-ink/55 dark:text-white/55">
-                            {meta}
-                          </p>
-                        )}
+                        {meta && <p className="aks-meta mt-0.5 truncate">{meta}</p>}
                       </li>
                     );
                   })}
@@ -404,20 +398,36 @@ function DashboardSection() {
       </section>
 
       <section aria-label={t["admx.linksTitle"]} className="mt-10">
-        <h2 className="aks-section-title">{t["admx.linksTitle"]}</h2>
-        <ul className="mt-4 grid gap-3 sm:grid-cols-2">
+        <h2 className="aks-h2">{t["admx.linksTitle"]}</h2>
+        <ul className="mt-2 grid gap-x-10 sm:grid-cols-2">
           {links.map((link) => (
-            <li key={link.href}>
+            <li key={link.href} className="border-b border-ink/[0.07] dark:border-white/[0.07]">
               <Link
                 href={link.href}
-                className="aks-card aks-card-pad block transition hover:border-ice/60"
+                className="group flex items-center justify-between gap-4 py-3.5"
               >
-                <span className="font-display text-lg font-bold text-navy dark:text-white">
-                  {link.title}
+                <span className="min-w-0">
+                  <span className="aks-h3 block transition group-hover:text-ice-deep dark:group-hover:text-ice-bright">
+                    {link.title}
+                  </span>
+                  <span className="aks-meta mt-0.5 line-clamp-2 block">
+                    {link.body}
+                  </span>
                 </span>
-                <span className="mt-1 block text-sm leading-relaxed text-ink/70 dark:text-white/70">
-                  {link.body}
-                </span>
+                <svg
+                  aria-hidden="true"
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="shrink-0 text-ink/35 transition group-hover:text-ice-deep dark:text-white/35 dark:group-hover:text-ice-bright"
+                >
+                  <path d="m9 6 6 6-6 6" />
+                </svg>
               </Link>
             </li>
           ))}
@@ -561,9 +571,9 @@ function CoinEventsSection() {
           )}
           <form
             onSubmit={onSubmit}
-            className="aks-card aks-card-pad mt-2 grid gap-4"
+            className="mt-2 grid max-w-3xl gap-4 border-y border-ink/10 py-5 dark:border-white/10"
           >
-            <h2 className="font-display text-lg font-bold text-navy dark:text-white">
+            <h2 className="aks-h3">
               {editingId ? `${t.adminEdit} Event` : t["admx.eventNew"]}
             </h2>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -644,18 +654,18 @@ function CoinEventsSection() {
                 />
               </div>
             </div>
-            <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 text-sm font-semibold text-ink/85 dark:text-white/85">
+            <label className="flex min-h-[38px] cursor-pointer items-center gap-2.5 text-sm font-semibold text-ink/85 dark:text-white/85">
               <input
                 type="checkbox"
                 checked={form.active}
                 onChange={(e) =>
                   setForm((prev) => ({ ...prev, active: e.target.checked }))
                 }
-                className="h-5 w-5 accent-ice-deep"
+                className="h-4 w-4 shrink-0 accent-ice-deep"
               />
               {t.adminActive}
             </label>
-            <div className="flex flex-wrap gap-3">
+            <div className="flex flex-wrap gap-2">
               <button type="submit" disabled={saving} className={primaryButtonClass}>
                 {saving ? t.submitting : t["admx.eventSave"]}
               </button>
@@ -679,35 +689,44 @@ function CoinEventsSection() {
           ) : events.length === 0 ? (
             <EmptyNote text={t["admx.eventsEmpty"]} />
           ) : (
-            <ul className="mt-6 divide-y divide-ice-deep/10 dark:divide-white/10">
+            <div className="mt-6 overflow-x-auto">
+              <table className="aks-table min-w-[560px]">
+                <thead>
+                  <tr>
+                    <th scope="col">{t["admx.eventsTitle"]}</th>
+                    <th scope="col">{t.admStatusLabel}</th>
+                    <th scope="col" className="text-right">
+                      <span className="sr-only">{t.adminEdit}</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
               {events.map((event) => (
-                <li
-                  key={event.id}
-                  className="flex flex-wrap items-center justify-between gap-3 py-4"
-                >
-                  <span className="min-w-0">
-                    <span className="flex flex-wrap items-center gap-2">
-                      <strong className="text-ink dark:text-white">
+                <tr key={event.id}>
+                  <td className="min-w-0">
+                      <strong className="font-semibold text-ink dark:text-white">
                         {lang === "id" ? event.titleId : event.titleEn}
                       </strong>
-                      <StatusBadge
-                        label={event.active ? t.adminActive : t.adminInactive}
-                        tone={event.active ? "green" : "muted"}
-                      />
-                    </span>
-                    <span className="mt-0.5 block text-[13px] font-medium text-ink/55 dark:text-white/55">
+                    <span className="aks-meta mt-0.5 block">
                       {event.type} · {t["cn.eventReward"].replace("{coins}", formatCount(event.rewardCoins, lang))}
                       {event.target > 0 &&
                         ` · ${t["admx.eventTarget"]} ${formatCount(event.target, lang)}`}
                       {event.endsAt &&
                         ` · ${t["cn.eventEnds"].replace("{date}", formatDate(event.endsAt, lang))}`}
                     </span>
-                  </span>
-                  <span className="flex gap-2">
+                  </td>
+                  <td className="align-middle">
+                      <AdminBadge
+                        label={event.active ? t.adminActive : t.adminInactive}
+                        tone={event.active ? "green" : "muted"}
+                      />
+                  </td>
+                  <td className="whitespace-nowrap text-right align-middle">
+                  <span className="inline-flex gap-1">
                     <button
                       type="button"
                       onClick={() => startEdit(event)}
-                      className={`${secondaryButtonClass} aks-btn-sm`}
+                      className="aks-btn-ghost aks-btn-sm"
                     >
                       {t.adminEdit}
                     </button>
@@ -715,7 +734,7 @@ function CoinEventsSection() {
                       type="button"
                       disabled={busyId === event.id}
                       onClick={() => void onToggleActive(event)}
-                      className={`${secondaryButtonClass} aks-btn-sm`}
+                      className="aks-btn-ghost aks-btn-sm"
                     >
                       {busyId === event.id
                         ? t.submitting
@@ -724,9 +743,12 @@ function CoinEventsSection() {
                           : t["admx.eventActivate"]}
                     </button>
                   </span>
-                </li>
+                  </td>
+                </tr>
               ))}
-            </ul>
+                </tbody>
+              </table>
+            </div>
           )}
         </>
       )}
@@ -797,25 +819,41 @@ function CoinOrdersSection() {
           {error !== null && (
             <SectionError error={error} onRetry={() => void load()} />
           )}
-          <ul className="mt-4 divide-y divide-ice-deep/10 dark:divide-white/10">
+          <div className="mt-4 overflow-x-auto">
+            <table className="aks-table min-w-[560px]">
+              <thead>
+                <tr>
+                  <th scope="col">{t["admx.ordersTitle"]}</th>
+                  <th scope="col">{t.admStatusLabel}</th>
+                  <th scope="col" className="text-right">
+                    <span className="sr-only">{t["admx.refund"]}</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
             {orders.map((order) => (
-              <li
-                key={order.id}
-                className="flex flex-wrap items-center justify-between gap-3 py-3.5"
-              >
-                <span className="min-w-0">
-                  <span className="block font-bold text-ink dark:text-white">
+              <tr key={order.id}>
+                <td className="min-w-0">
+                  <span className="block font-semibold tabular-nums text-ink dark:text-white">
                     {`${formatCount(order.coins, lang)} ${t.coins} · ${formatIdr(order.priceIdr, lang)}`}
                   </span>
-                  <span className="mt-0.5 block text-[13px] font-medium text-ink/55 dark:text-white/55">
-                    {`${t["cn.orderId"].replace("{id}", order.id)}${order.userName ? ` · ${order.userName}` : ""}${order.provider ? ` · ${order.provider}` : ""} · ${formatDate(order.createdAt, lang)}`}
+                  <span className="aks-meta mt-0.5 block">
+                    {`${order.userName ? `${order.userName} · ` : ""}${order.provider ? `${order.provider} · ` : ""}${formatDate(order.createdAt, lang)}`}
                   </span>
-                </span>
-                <span className="flex items-center gap-2">
-                  <StatusBadge
+                  <span
+                    className="mt-0.5 block max-w-[18rem] truncate font-mono text-xs text-ink/45 dark:text-white/45"
+                    title={order.id}
+                  >
+                    {t["cn.orderId"].replace("{id}", order.id)}
+                  </span>
+                </td>
+                <td className="align-middle">
+                  <AdminBadge
                     label={coinStatusLabel(t, order.status)}
                     tone={order.status === "paid" ? "green" : "muted"}
                   />
+                </td>
+                <td className="whitespace-nowrap text-right align-middle">
                   {isOwner && order.status === "paid" && (
                     <button
                       type="button"
@@ -826,10 +864,12 @@ function CoinOrdersSection() {
                       {busyId === order.id ? t.submitting : t["admx.refund"]}
                     </button>
                   )}
-                </span>
-              </li>
+                </td>
+              </tr>
             ))}
-          </ul>
+              </tbody>
+            </table>
+          </div>
         </>
       )}
     </div>
@@ -884,7 +924,7 @@ function LedgerSection() {
   return (
     <div>
       <form
-        className="mt-2 flex gap-2"
+        className="mt-2 flex max-w-xl items-center gap-2"
         onSubmit={(e) => {
           e.preventDefault();
           void load(kind);
@@ -915,34 +955,32 @@ function LedgerSection() {
         <EmptyNote text={t["admx.ledgerEmpty"]} />
       ) : (
         <div className="mt-4 overflow-x-auto">
-          <table className="w-full min-w-[560px] text-left text-sm">
+          <table className="aks-table min-w-[560px]">
             <thead>
-              <tr className="border-b border-ice-deep/15 text-xs font-extrabold uppercase tracking-wide text-ink/55 dark:border-white/10 dark:text-white/55">
-                <th className="py-2.5 pr-4">{t["admx.ledgerWhen"]}</th>
-                <th className="py-2.5 pr-4">{t["admx.ledgerUser"]}</th>
-                <th className="py-2.5 pr-4">{t["admx.ledgerKind"]}</th>
-                <th className="py-2.5 text-right">{t["admx.ledgerAmount"]}</th>
+              <tr>
+                <th scope="col" className="whitespace-nowrap">{t["admx.ledgerWhen"]}</th>
+                <th scope="col">{t["admx.ledgerUser"]}</th>
+                <th scope="col">{t["admx.ledgerKind"]}</th>
+                <th scope="col" className="text-right">{t["admx.ledgerAmount"]}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-ice-deep/10 dark:divide-white/10">
+            <tbody>
               {entries.map((entry) => (
                 <tr key={entry.id || `${entry.createdAt}-${kindLabel(t, entry.kind, lang)}`}>
-                  <td className="py-2.5 pr-4 font-medium text-ink/70 dark:text-white/70">
+                  <td className="aks-meta whitespace-nowrap">
                     {formatDate(entry.createdAt, lang)}
                   </td>
-                  <td className="py-2.5 pr-4 font-semibold text-ink dark:text-white">
+                  <td className="min-w-0 font-semibold text-ink dark:text-white">
                     {entry.userName || "—"}
                     {entry.reason && (
-                      <span className="block text-[13px] font-medium text-ink/55 dark:text-white/55">
+                      <span className="aks-meta mt-0.5 block font-normal">
                         {entry.reason}
                       </span>
                     )}
                   </td>
-                  <td className="py-2.5 pr-4 font-medium text-ink/70 dark:text-white/70">
-                    {entry.kind}
-                  </td>
+                  <td className="aks-meta whitespace-nowrap">{entry.kind}</td>
                   <td
-                    className={`py-2.5 text-right font-display font-extrabold ${
+                    className={`whitespace-nowrap text-right font-semibold tabular-nums ${
                       entry.amount < 0
                         ? "text-danger dark:text-danger-bright"
                         : "text-ice-deep dark:text-ice-bright"
@@ -1070,8 +1108,8 @@ function PackagesSection() {
       {error !== null && (
         <SectionError error={error} onRetry={() => void load()} />
       )}
-      <form onSubmit={onSubmit} className="aks-card aks-card-pad mt-2 grid gap-4">
-        <h2 className="font-display text-lg font-bold text-navy dark:text-white">
+      <form onSubmit={onSubmit} className="mt-2 grid max-w-3xl gap-4 border-y border-ink/10 py-5 dark:border-white/10">
+        <h2 className="aks-h3">
           {editingId ? `${t.adminEdit} — ${t["admx.navPackages"]}` : t["admx.packageNew"]}
         </h2>
         <div className="grid gap-4 sm:grid-cols-3">
@@ -1079,18 +1117,18 @@ function PackagesSection() {
           {numberField(t["admx.packageBonus"], "bonusCoins")}
           {numberField(t["admx.packagePrice"], "priceIdr")}
         </div>
-        <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 text-sm font-semibold text-ink/85 dark:text-white/85">
+        <label className="flex min-h-[38px] cursor-pointer items-center gap-2.5 text-sm font-semibold text-ink/85 dark:text-white/85">
           <input
             type="checkbox"
             checked={form.active}
             onChange={(e) =>
               setForm((prev) => ({ ...prev, active: e.target.checked }))
             }
-            className="h-5 w-5 accent-ice-deep"
+            className="h-4 w-4 shrink-0 accent-ice-deep"
           />
           {t.adminActive}
         </label>
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-wrap gap-2">
           <button type="submit" disabled={saving} className={primaryButtonClass}>
             {saving ? t.submitting : t["admx.packageSave"]}
           </button>
@@ -1114,23 +1152,25 @@ function PackagesSection() {
       ) : packages.length === 0 ? (
         <EmptyNote text={t["admx.packagesEmpty"]} />
       ) : (
-        <ul className="mt-6 divide-y divide-ice-deep/10 dark:divide-white/10">
+        <div className="mt-6 overflow-x-auto">
+          <table className="aks-table min-w-[520px]">
+            <thead>
+              <tr>
+                <th scope="col">{t["admx.packagesTitle"]}</th>
+                <th scope="col">{t.admStatusLabel}</th>
+                <th scope="col" className="text-right">
+                  <span className="sr-only">{t.adminEdit}</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
           {packages.map((pkg) => (
-            <li
-              key={pkg.id}
-              className="flex flex-wrap items-center justify-between gap-3 py-4"
-            >
-              <span className="min-w-0">
-                <span className="flex flex-wrap items-center gap-2">
-                  <strong className="text-ink dark:text-white">
+            <tr key={pkg.id}>
+              <td className="min-w-0">
+                  <strong className="font-semibold tabular-nums text-ink dark:text-white">
                     {`${formatCount(pkg.coins, lang)} ${t.coins}`}
                   </strong>
-                  <StatusBadge
-                    label={pkg.active ? t.adminActive : t.adminInactive}
-                    tone={pkg.active ? "green" : "muted"}
-                  />
-                </span>
-                <span className="mt-0.5 block text-[13px] font-medium text-ink/55 dark:text-white/55">
+                <span className="aks-meta mt-0.5 block tabular-nums">
                   {[
                     formatIdr(pkg.priceIdr, lang),
                     pkg.bonusCoins > 0
@@ -1143,8 +1183,15 @@ function PackagesSection() {
                     .filter(Boolean)
                     .join(" · ")}
                 </span>
-              </span>
-              <span className="flex gap-2">
+              </td>
+              <td className="align-middle">
+                  <AdminBadge
+                    label={pkg.active ? t.adminActive : t.adminInactive}
+                    tone={pkg.active ? "green" : "muted"}
+                  />
+              </td>
+              <td className="whitespace-nowrap text-right align-middle">
+              <span className="inline-flex gap-1">
                 <button
                   type="button"
                   onClick={() => {
@@ -1156,7 +1203,7 @@ function PackagesSection() {
                       active: pkg.active,
                     });
                   }}
-                  className={`${secondaryButtonClass} aks-btn-sm`}
+                  className="aks-btn-ghost aks-btn-sm"
                 >
                   {t.adminEdit}
                 </button>
@@ -1164,7 +1211,7 @@ function PackagesSection() {
                   type="button"
                   disabled={busyId === pkg.id}
                   onClick={() => void onToggleActive(pkg)}
-                  className={`${secondaryButtonClass} aks-btn-sm`}
+                  className="aks-btn-ghost aks-btn-sm"
                 >
                   {busyId === pkg.id
                     ? t.submitting
@@ -1173,9 +1220,12 @@ function PackagesSection() {
                       : t["admx.eventActivate"]}
                 </button>
               </span>
-            </li>
+              </td>
+            </tr>
           ))}
-        </ul>
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   );
@@ -1250,7 +1300,7 @@ function RatesSection() {
       {!isOwner && (
         <p
           role="note"
-          className="mt-2 rounded-lg border border-coin/40 bg-coin-soft px-4 py-3 font-semibold text-ink dark:border-coin-bright/40 dark:bg-coin/10 dark:text-coin-bright"
+          className="mt-2 max-w-3xl border-l-2 border-coin bg-coin-soft/60 px-3.5 py-2.5 text-sm font-semibold leading-6 text-ink dark:border-coin-bright dark:bg-coin/10 dark:text-coin-bright"
         >
           {t["admx.ratesReadOnly"]}
         </p>
@@ -1258,7 +1308,7 @@ function RatesSection() {
       {fields.length === 0 ? (
         <EmptyNote text={t["admx.ratesEmpty"]} />
       ) : (
-        <form onSubmit={onSubmit} className="aks-card aks-card-pad mt-2 grid gap-4">
+        <form onSubmit={onSubmit} className="mt-2 grid max-w-3xl gap-4 border-y border-ink/10 py-5 dark:border-white/10">
           <div className="grid gap-4 sm:grid-cols-2">
             {fields.map((field) => (
               <div key={field}>
@@ -1368,7 +1418,7 @@ function PaymentSection() {
       {error !== null && (
         <SectionError error={error} onRetry={() => void load()} />
       )}
-      <form onSubmit={onSubmit} className="aks-card aks-card-pad mt-2 grid gap-4">
+      <form onSubmit={onSubmit} className="mt-2 grid max-w-3xl gap-4 border-y border-ink/10 py-5 dark:border-white/10">
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <label className={labelClass} htmlFor="payment-provider">
@@ -1429,7 +1479,7 @@ function PaymentSection() {
                 setForm((prev) => ({ ...prev, serverKey: e.target.value }))
               }
             />
-            <p className="mt-1 text-[13px] font-medium text-ink/55 dark:text-white/55">
+            <p className="aks-meta mt-1.5">
               {t["admx.paymentServerKeyHint"]}
             </p>
           </div>
@@ -1497,20 +1547,16 @@ function FinanceSection() {
       {cards.length === 0 ? (
         <EmptyNote text={t["admx.financeEmpty"]} />
       ) : (
-        <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <dl className="grid grid-cols-2 gap-x-6 border-y border-ink/10 dark:border-white/10 lg:grid-cols-4">
           {cards.map(([label, value]) => (
-            <div key={label} className="aks-card min-w-0 p-4">
-              <dt className="text-xs font-extrabold uppercase tracking-wide text-ink/55 dark:text-white/55">
-                {label}
-              </dt>
-              <dd className="mt-1 break-words font-display text-2xl font-extrabold leading-tight text-navy dark:text-white">
-                {value}
-              </dd>
+            <div key={label} className="min-w-0 py-4">
+              <dt className="aks-stat-label">{label}</dt>
+              <dd className="aks-stat-num mt-1 break-words">{value}</dd>
             </div>
           ))}
         </dl>
       )}
-      <p className="mt-6 flex flex-wrap gap-3">
+      <p className="mt-6 flex flex-wrap gap-2">
         <Link href="/admin?section=coin-orders" className={secondaryButtonClass}>
           {t["admx.navOrders"]}
         </Link>

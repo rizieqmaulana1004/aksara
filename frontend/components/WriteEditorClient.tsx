@@ -557,13 +557,13 @@ function PinnedSection({
 }) {
   return (
     <section
-      className={`rounded-2xl border p-3.5 ${
+      className={`rounded-[10px] border p-3.5 ${
         highlight
           ? "border-ice bg-ice-soft/70 dark:bg-ice/10"
-          : "border-ice-deep/12 dark:border-white/10"
+          : "border-ink/10 dark:border-white/10"
       }`}
     >
-      <h3 className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-ice-deep dark:text-ice-bright">
+      <h3 className="text-[11px] font-semibold uppercase tracking-[0.16em] text-ice-deep dark:text-ice-bright">
         {label}
       </h3>
       <div className="mt-1.5 text-sm leading-relaxed text-ink/85 dark:text-white/85">
@@ -762,7 +762,7 @@ function PinnedGraph({
   };
   return (
     <div className="space-y-3">
-      <div className="overflow-hidden rounded-2xl border border-ice-deep/12 bg-ice-soft/40 dark:border-white/10 dark:bg-white/5">
+      <div className="overflow-hidden rounded-[10px] border border-ink/10 bg-ice-soft/40 dark:border-white/10 dark:bg-white/5">
         <svg
           viewBox={`${minX} ${minY} ${width} ${height}`}
           className="block h-auto max-h-[320px] w-full"
@@ -846,7 +846,7 @@ function PinnedGraph({
               <strong className="font-display text-navy dark:text-white">
                 {node.title.trim() || graphNodeTypeLabel(t, node.type)}
               </strong>
-              <span className="ml-2 rounded-full bg-ice-soft px-2 py-0.5 text-[11px] font-extrabold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+              <span className="ml-2 rounded-full bg-ice-soft px-2 py-0.5 text-[11px] font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
                 {graphNodeTypeLabel(t, node.type)}
               </span>
               {node.note.trim() && (
@@ -900,11 +900,11 @@ function DrawerGroup({
         type="button"
         aria-expanded={open}
         onClick={onToggle}
-        className="flex min-h-[44px] w-full items-center gap-2 rounded-lg px-2 text-left text-sm font-extrabold text-navy transition hover:bg-ice-soft hover:text-ice-deep dark:text-white dark:hover:bg-white/10 dark:hover:text-ice-bright"
+        className="flex min-h-[44px] w-full items-center gap-2 rounded-lg px-2 text-left text-sm font-semibold text-navy transition hover:bg-ice-soft hover:text-ice-deep dark:text-white dark:hover:bg-white/10 dark:hover:text-ice-bright"
       >
         <span className="min-w-0 flex-1">{title}</span>
         {badge !== undefined && badge > 0 && (
-          <span className="shrink-0 rounded-full bg-ice px-2 py-0.5 text-xs font-extrabold text-navy-deeper">
+          <span className="shrink-0 rounded-full bg-ice px-2 py-0.5 text-xs font-semibold text-navy-deeper">
             {badge}
           </span>
         )}
@@ -941,7 +941,7 @@ function DrawerRow({
       >
         <span className="min-w-0 flex-1">{label}</span>
         {badge !== undefined && badge > 0 && (
-          <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-extrabold ${badgeClassName}`}>
+          <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${badgeClassName}`}>
             {badge}
           </span>
         )}
@@ -6780,7 +6780,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       // viewport height. Mobile uses the 48px bottom bar instead.
       className={`flex h-[clamp(26px,calc((100dvh_-_5.5rem)/15),36px)] w-9 shrink-0 items-center justify-center rounded-lg text-[16px] leading-none transition duration-150 active:scale-95 disabled:cursor-not-allowed disabled:opacity-30 disabled:saturate-0 [&_svg]:h-[clamp(18px,3.4dvh,22px)] [&_svg]:w-[clamp(18px,3.4dvh,22px)] ${
         active && !disabled
-          ? "bg-ice-soft font-extrabold text-ice-deep dark:bg-ice/20 dark:text-ice-bright"
+          ? "bg-ice-soft font-semibold text-ice-deep dark:bg-ice/20 dark:text-ice-bright"
           : "text-ink/80 hover:bg-ice-soft/70 hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-ice-bright"
       }`}
     >
@@ -6828,7 +6828,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         <div
           className={`flex w-full items-start gap-1.5 rounded-xl px-2 py-1 transition duration-150 ${
             active
-              ? "bg-ice-soft font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+              ? "bg-ice-soft font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
               : "font-semibold text-ink/80 hover:bg-ice-soft/60 hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-ice-bright"
           }`}
         >
@@ -6898,7 +6898,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               </span>
             )}
             <span
-              className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-extrabold ${
+              className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                 scheduled
                   ? "bg-ice text-navy-deeper"
                   : chapter.isPublished
@@ -6970,7 +6970,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                     : { chapter, top, left },
                 );
               }}
-              className="flex h-10 w-9 shrink-0 items-center justify-center rounded-lg text-lg font-extrabold leading-none text-ink/55 transition hover:bg-ice-soft hover:text-ice-deep active:scale-95 dark:text-white/55 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+              className="flex h-10 w-9 shrink-0 items-center justify-center rounded-lg text-lg font-semibold leading-none text-ink/55 transition hover:bg-ice-soft hover:text-ice-deep active:scale-95 dark:text-white/55 dark:hover:bg-white/10 dark:hover:text-ice-bright"
             >
               <span aria-hidden="true">⋯</span>
             </button>
@@ -6981,7 +6981,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 type="button"
                 aria-label={s2("moveChapterUp", "Naikkan bab", "Move chapter up")}
                 onClick={() => moveChapterInList(chapter.id, -1)}
-                className="flex h-6 w-8 items-center justify-center rounded-md text-sm font-extrabold text-ice-deep transition hover:bg-ice-soft active:scale-95 dark:text-ice-bright dark:hover:bg-ice/15"
+                className="flex h-6 w-8 items-center justify-center rounded-md text-sm font-semibold text-ice-deep transition hover:bg-ice-soft active:scale-95 dark:text-ice-bright dark:hover:bg-ice/15"
               >
                 ↑
               </button>
@@ -6989,7 +6989,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 type="button"
                 aria-label={s2("moveChapterDown", "Turunkan bab", "Move chapter down")}
                 onClick={() => moveChapterInList(chapter.id, 1)}
-                className="flex h-6 w-8 items-center justify-center rounded-md text-sm font-extrabold text-ice-deep transition hover:bg-ice-soft active:scale-95 dark:text-ice-bright dark:hover:bg-ice/15"
+                className="flex h-6 w-8 items-center justify-center rounded-md text-sm font-semibold text-ice-deep transition hover:bg-ice-soft active:scale-95 dark:text-ice-bright dark:hover:bg-ice/15"
               >
                 ↓
               </button>
@@ -7087,13 +7087,13 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     if (pinState === "error" && !pinnedDoc) {
       return (
         <div>
-          <p role="alert" className="text-sm font-bold text-red-600 dark:text-red-400">
+          <p role="alert" className="text-sm font-semibold text-red-600 dark:text-red-400">
             {cs.pinError}
           </p>
           <button
             type="button"
             onClick={() => void loadPinnedDoc(true)}
-            className="mt-3 inline-flex min-h-[40px] items-center rounded-full bg-ice px-4 text-sm font-extrabold text-navy-deeper transition hover:bg-ice-bright active:scale-[0.98]"
+            className="mt-3 inline-flex min-h-[40px] items-center rounded-full bg-ice px-4 text-sm font-semibold text-navy-deeper transition hover:bg-ice-bright active:scale-[0.98]"
           >
             {cs.pinRetry}
           </button>
@@ -7134,12 +7134,12 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   })();
 
   const pinnedHeader = (onClose?: () => void) => (
-    <div className="flex shrink-0 flex-wrap items-start gap-x-2 gap-y-1 border-b border-ice-deep/12 px-4 py-3 dark:border-white/10">
+    <div className="flex shrink-0 flex-wrap items-start gap-x-2 gap-y-1 border-b border-ink/10 px-4 py-3 dark:border-white/10">
       <span className="mt-0.5 hidden shrink-0 text-ice-deep dark:text-ice-bright min-[420px]:block">
         <RailIcon path={ICON.pin} />
       </span>
       <div className="min-w-[150px] flex-1">
-        <p className="truncate font-display text-[16px] font-extrabold leading-tight text-navy dark:text-white" title={pinnedTitle}>
+        <p className="truncate font-display text-[16px] font-semibold leading-tight text-navy dark:text-white" title={pinnedTitle}>
           {pinnedTitle}
         </p>
         <p className="truncate text-xs font-semibold text-ink/55 dark:text-white/55">
@@ -7164,7 +7164,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               setPinnedMobileOpen(false);
               void goToPage(`doc-${pin.documentId}`);
             }}
-            className="inline-flex min-h-[40px] shrink-0 items-center rounded-full px-3 text-[13px] font-extrabold text-ice-deep transition hover:bg-ice-soft active:scale-[0.98] dark:text-ice-bright dark:hover:bg-ice/15"
+            className="inline-flex min-h-[40px] shrink-0 items-center rounded-full px-3 text-[13px] font-semibold text-ice-deep transition hover:bg-ice-soft active:scale-[0.98] dark:text-ice-bright dark:hover:bg-ice/15"
           >
             {cs.openDocument}
           </button>
@@ -7185,7 +7185,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           title={cs.closePanel}
           aria-label={cs.closePanel}
           onClick={onClose}
-          className="inline-flex min-h-[40px] shrink-0 items-center rounded-full bg-ice-soft px-3 text-[13px] font-extrabold text-ice-deep transition active:scale-[0.98] dark:bg-ice/15 dark:text-ice-bright"
+          className="inline-flex min-h-[40px] shrink-0 items-center rounded-full bg-ice-soft px-3 text-[13px] font-semibold text-ice-deep transition active:scale-[0.98] dark:bg-ice/15 dark:text-ice-bright"
         >
           {cs.closePanel}
         </button>
@@ -7362,10 +7362,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   ) => (
     <div>
       <div className="flex items-baseline justify-between gap-3">
-        <label className="text-sm font-bold text-navy dark:text-white" htmlFor={`wr-comfort-${idKey}`}>
+        <label className="text-sm font-semibold text-navy dark:text-white" htmlFor={`wr-comfort-${idKey}`}>
           {label}
         </label>
-        <span className="text-sm font-extrabold tabular-nums text-ice-deep dark:text-ice-bright">
+        <span className="text-sm font-semibold tabular-nums text-ice-deep dark:text-ice-bright">
           {format(value)}
         </span>
       </div>
@@ -7390,7 +7390,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   // canvas pans/zooms itself), no chapter mobile bar over it.
   const isStructureDoc =
     pageKind === "document" && structuredDoc?.format === "structure-v1";
-  const labelClass = "block text-sm font-bold tracking-wide text-navy dark:text-white";
+  const labelClass = "block text-sm font-semibold tracking-wide text-navy dark:text-white";
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-white text-ink transition-colors duration-300 dark:bg-graphite dark:text-white">
@@ -7423,7 +7423,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                     const next = myNovels.find((n) => n.slug === e.target.value);
                     if (next) void goToNovel(next);
                   }}
-                  className="min-h-[36px] w-full max-w-[260px] truncate rounded-lg bg-transparent px-1.5 text-sm font-bold text-navy outline-none transition hover:bg-ice-soft focus:bg-ice-soft dark:text-white dark:hover:bg-white/10"
+                  className="min-h-[36px] w-full max-w-[260px] truncate rounded-lg bg-transparent px-1.5 text-sm font-semibold text-navy outline-none transition hover:bg-ice-soft focus:bg-ice-soft dark:text-white dark:hover:bg-white/10"
                 >
                   {myNovels.map((n) => (
                     <option key={n.id} value={n.slug}>
@@ -7434,7 +7434,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               </>
             ) : (
               <p
-                className="truncate px-1.5 text-sm font-bold leading-tight text-navy dark:text-white"
+                className="truncate px-1.5 text-sm font-semibold leading-tight text-navy dark:text-white"
                 title={novelTitle}
               >
                 {novelTitle}
@@ -7462,7 +7462,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             title={saveStatus === "error" ? (saveError ?? t.wrSaveError) : saveStatusText}
             className={`inline-flex max-w-[180px] shrink items-center gap-1.5 truncate px-1 text-xs font-medium max-[560px]:max-w-[110px] max-[420px]:hidden ${
               saveStatus === "error"
-                ? "font-bold text-red-600 dark:text-red-300"
+                ? "font-semibold text-red-600 dark:text-red-300"
                 : saveStatus === "dirty" || saveStatus === "saving"
                   ? "text-ice-deep dark:text-ice-bright"
                   : "text-ink/50 dark:text-white/50"
@@ -7480,7 +7480,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               <button
                 type="button"
                 onClick={() => void saveNow({ manual: true })}
-                className="shrink-0 rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-extrabold text-white transition hover:bg-red-500 active:scale-95"
+                className="shrink-0 rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-semibold text-white transition hover:bg-red-500 active:scale-95"
               >
                 {t.retry}
               </button>
@@ -7492,7 +7492,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             <summary
               aria-label={lang === "id" ? "Menu lainnya" : "More actions"}
               title={lang === "id" ? "Menu lainnya" : "More actions"}
-              className="flex h-10 w-10 cursor-pointer list-none items-center justify-center rounded-lg text-xl font-extrabold leading-none text-navy transition hover:bg-ice-soft hover:text-ice-deep active:scale-95 dark:text-white dark:hover:bg-white/10 dark:hover:text-ice-bright [&::-webkit-details-marker]:hidden"
+              className="flex h-10 w-10 cursor-pointer list-none items-center justify-center rounded-lg text-xl font-semibold leading-none text-navy transition hover:bg-ice-soft hover:text-ice-deep active:scale-95 dark:text-white dark:hover:bg-white/10 dark:hover:text-ice-bright [&::-webkit-details-marker]:hidden"
             >
               <span aria-hidden="true">⋯</span>
               {pendingSuggestions !== null && pendingSuggestions > 0 && (
@@ -7521,15 +7521,15 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); void openSuggestionMode(); }}
                   className="flex min-h-[44px] w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright"
                 >
-                  <span aria-hidden="true" className="w-6 shrink-0 text-center"><span className="rounded-[3px] bg-[#fde047]/80 px-1 text-xs font-extrabold text-navy-deeper">✎</span></span>
+                  <span aria-hidden="true" className="w-6 shrink-0 text-center"><span className="rounded-[3px] bg-[#fde047]/80 px-1 text-xs font-semibold text-navy-deeper">✎</span></span>
                   <span className="min-w-0 flex-1">{s2("suggestionMode", "Mode Saran", "Suggestions")}</span>
                   {pendingSuggestions !== null && pendingSuggestions > 0 && (
-                    <span className="shrink-0 rounded-full bg-[#fde047] px-2 py-0.5 text-xs font-extrabold text-navy-deeper">{pendingSuggestions}</span>
+                    <span className="shrink-0 rounded-full bg-[#fde047] px-2 py-0.5 text-xs font-semibold text-navy-deeper">{pendingSuggestions}</span>
                   )}
                 </button>
               )}
               <button type="button" role="menuitem" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); setRightPanel("comfort"); }} className="flex min-h-[44px] w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright">
-                <span aria-hidden="true" className="w-6 shrink-0 text-center text-sm font-extrabold">Aa</span>
+                <span aria-hidden="true" className="w-6 shrink-0 text-center text-sm font-semibold">Aa</span>
                 <span className="min-w-0 flex-1">{cs.comfort}</span>
               </button>
               <div aria-hidden="true" className="mx-2 my-1.5 h-px bg-ice-deep/10 dark:bg-white/10" />
@@ -7544,14 +7544,14 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               <button type="button" role="menuitem" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); setQuickJumpQuery(""); setQuickJumpIndex(0); setQuickJumpOpen(true); }} className="flex min-h-[44px] w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright">
                 <span aria-hidden="true" className="flex w-6 shrink-0 justify-center"><RailIcon path={ICON.search} /></span>
                 <span className="min-w-0 flex-1">{cs.quickJump}</span>
-                <kbd className="shrink-0 rounded bg-ice-soft px-1.5 py-0.5 font-mono text-[11px] font-bold text-ice-deep dark:bg-white/10 dark:text-ice-bright">Ctrl+P</kbd>
+                <kbd className="shrink-0 rounded bg-ice-soft px-1.5 py-0.5 font-mono text-[11px] font-semibold text-ice-deep dark:bg-white/10 dark:text-ice-bright">Ctrl+P</kbd>
               </button>
               <button type="button" role="menuitem" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); setFocusMode(true); }} className="flex min-h-[44px] w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright">
                 <span aria-hidden="true" className="flex w-6 shrink-0 justify-center"><RailIcon path={ICON.focus} /></span>
                 <span className="min-w-0 flex-1">{t.wrFocus}</span>
               </button>
               <button type="button" role="menuitem" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); void flushAndNavigate("/panduan", t.navGuide ?? "Panduan"); }} className="flex min-h-[44px] w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright">
-                <span aria-hidden="true" className="w-6 shrink-0 text-center text-base font-extrabold">?</span>
+                <span aria-hidden="true" className="w-6 shrink-0 text-center text-base font-semibold">?</span>
                 <span className="min-w-0 flex-1">{t.wrShortcuts}</span>
               </button>
               {pageKind === "document" && (
@@ -7590,10 +7590,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             }
             className={
               settings.isPublished
-                ? "inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-full bg-ice-soft px-3.5 text-sm font-bold text-ice-deep transition hover:bg-ice/25 active:scale-[0.98] dark:bg-ice/15 dark:text-ice-bright"
+                ? "inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-full bg-ice-soft px-3.5 text-sm font-semibold text-ice-deep transition hover:bg-ice/25 active:scale-[0.98] dark:bg-ice/15 dark:text-ice-bright"
                 : missingChapterWords(wordCount) > 0
-                  ? "inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-full bg-ice-soft px-3.5 text-sm font-extrabold text-ice-deep ring-1 ring-ice-deep/30 transition hover:bg-ice/25 active:scale-[0.98] dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/40"
-                  : "inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-full bg-ice-calm px-3.5 text-sm font-extrabold text-white transition hover:bg-ice-deep active:scale-[0.98]"
+                  ? "inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-full bg-ice-soft px-3.5 text-sm font-semibold text-ice-deep ring-1 ring-ice-deep/30 transition hover:bg-ice/25 active:scale-[0.98] dark:bg-ice/15 dark:text-ice-bright dark:ring-ice/40"
+                  : "inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-full bg-ice-calm px-3.5 text-sm font-semibold text-white transition hover:bg-ice-deep active:scale-[0.98]"
             }
           >
             {settings.isPublished ? `✓ ${t.wrUnpublish}` : t.wrPublish}
@@ -7651,7 +7651,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         <div
           role="status"
           aria-live="polite"
-          className="aks-fade-in z-40 flex shrink-0 items-center gap-2 border-b border-ice/30 bg-ice-soft px-4 py-1.5 text-[13px] font-extrabold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+          className="aks-fade-in z-40 flex shrink-0 items-center gap-2 border-b border-ice/30 bg-ice-soft px-4 py-1.5 text-[13px] font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
         >
           <span aria-hidden="true" className="aks-coin-pop inline-block h-2 w-2 rounded-full bg-ice-deep dark:bg-ice-bright" />
           <span className="min-w-0 truncate">
@@ -7666,12 +7666,12 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             aria-label={t.wrShortcuts}
             className="z-30 flex min-h-0 w-11 shrink-0 flex-col items-center gap-0 overflow-y-auto overflow-x-hidden overscroll-contain border-r border-ice-deep/10 bg-white px-1 py-1.5 [scrollbar-width:none] dark:border-white/10 dark:bg-graphite max-sm:hidden [@media(max-height:640px)]:py-1 [&::-webkit-scrollbar]:hidden"
           >
-            {railButton(`${t.wrBold} (\`${lang === "id" ? "tebal" : "bold"})`, <span className="text-[17px] font-extrabold leading-none">B</span>, () => exec("bold"), marks.bold)}
+            {railButton(`${t.wrBold} (\`${lang === "id" ? "tebal" : "bold"})`, <span className="text-[17px] font-semibold leading-none">B</span>, () => exec("bold"), marks.bold)}
             {railButton(`${t.wrItalic} (\`${lang === "id" ? "miring" : "italic"})`, <span className="font-reader text-[18px] italic leading-none">I</span>, () => exec("italic"), marks.italic)}
             {railButton(`${t.wrUnderline} (\`${t.cmdAliasUnderline})`, <span className="text-[17px] leading-none underline decoration-2 underline-offset-4">U</span>, () => exec("underline"), marks.underline)}
             {railButton(`${t.wrStrike} (\`${t.cmdAliasStrike})`, <span className="text-[17px] leading-none line-through decoration-2">S</span>, () => exec("strikeThrough"), marks.strike)}
             {railDivider}
-            {railButton(t.wrHeading, <span className="font-display text-[18px] font-extrabold leading-none">§</span>, () =>
+            {railButton(t.wrHeading, <span className="font-display text-[18px] font-semibold leading-none">§</span>, () =>
               setBlockKind(marks.kind === "heading" ? "paragraph" : "heading"),
               marks.kind === "heading",
             )}
@@ -7681,7 +7681,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             )}
             {railButton(t.wrDivider, <span aria-hidden="true" className="text-[18px] leading-none">❦</span>, insertDivider)}
             {railDivider}
-            {railButton(`${t.wrDialogButton} (${t.dialogAtStartShort})`, <span aria-hidden="true" className="font-reader text-lg font-extrabold">❝</span>, openDialogueHelper, dialogueMenu !== null)}
+            {railButton(`${t.wrDialogButton} (${t.dialogAtStartShort})`, <span aria-hidden="true" className="font-reader text-lg font-semibold">❝</span>, openDialogueHelper, dialogueMenu !== null)}
             {railButton(t.wrBox, <RailIcon path={ICON.box} />, () => setBoxMenuOpen((open) => !open), boxMenuOpen, false, "data-box-menu")}
             {railButton(`${ALIGN_LABELS[marks.align][lang]} — ${t.alignCycleHint}`, <AlignIcon align={marks.align} />, cycleAlign, marks.align !== defaultAlignForKind(marks.kind))}
             {railDivider}
@@ -7699,7 +7699,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             role="tooltip"
             aria-hidden="true"
             style={{ top: railTip.top }}
-            className="pointer-events-none fixed left-12 z-[70] -translate-y-1/2 whitespace-nowrap rounded-md bg-graphite px-2.5 py-1.5 text-xs font-bold text-white shadow-lift dark:bg-white dark:text-graphite max-sm:hidden"
+            className="pointer-events-none fixed left-12 z-[70] -translate-y-1/2 whitespace-nowrap rounded-md bg-graphite px-2.5 py-1.5 text-xs font-semibold text-white shadow-lift dark:bg-white dark:text-graphite max-sm:hidden"
           >
             {railTip.label}
           </span>
@@ -7727,7 +7727,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               title={`${t.wrDialogButton} — ${t.dialogAtParagraphStart}`}
               onMouseDown={(e) => e.preventDefault()}
               onClick={openDialogueHelper}
-              className="flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl bg-ice-calm px-1 text-[11px] font-extrabold text-white transition active:scale-95 dark:bg-ice-calmDark"
+              className="flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl bg-ice-calm px-1 text-[11px] font-semibold text-white transition active:scale-95 dark:bg-ice-calmDark"
             >
               <span aria-hidden="true" className="font-reader text-lg leading-none">❝</span>
               {t.wrDialogButton}
@@ -7748,8 +7748,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 onClick={() => insertTrigger(item.char)}
                 className="flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl bg-ice-soft text-ice-deep transition active:scale-95 dark:bg-ice/15 dark:text-ice-bright"
               >
-                <span aria-hidden="true" className="font-mono text-lg font-extrabold leading-none">{item.char}</span>
-                <span aria-hidden="true" className="text-[11px] font-bold leading-none">{item.short}</span>
+                <span aria-hidden="true" className="font-mono text-lg font-semibold leading-none">{item.char}</span>
+                <span aria-hidden="true" className="text-[11px] font-semibold leading-none">{item.short}</span>
               </button>
             ))}
             <button
@@ -7762,7 +7762,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl transition active:scale-95 ${boxMenuOpen ? "bg-ice-soft text-ice-deep dark:bg-ice/20 dark:text-ice-bright" : "text-ink/75 dark:text-white/75"}`}
             >
               <RailIcon path={ICON.box} />
-              <span aria-hidden="true" className="text-[11px] font-bold leading-none">{lang === "id" ? "Kotak" : "Box"}</span>
+              <span aria-hidden="true" className="text-[11px] font-semibold leading-none">{lang === "id" ? "Kotak" : "Box"}</span>
             </button>
             <button
               type="button"
@@ -7770,10 +7770,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               aria-pressed={marks.bold}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => exec("bold")}
-              className={`flex min-h-[48px] flex-col items-center justify-center rounded-xl text-lg font-extrabold transition active:scale-95 ${marks.bold ? "bg-ice-soft text-ice-deep dark:bg-ice/20 dark:text-ice-bright" : "text-ink/75 dark:text-white/75"}`}
+              className={`flex min-h-[48px] flex-col items-center justify-center rounded-xl text-lg font-semibold transition active:scale-95 ${marks.bold ? "bg-ice-soft text-ice-deep dark:bg-ice/20 dark:text-ice-bright" : "text-ink/75 dark:text-white/75"}`}
             >
-              <span aria-hidden="true" className="text-lg font-extrabold leading-none">B</span>
-              <span aria-hidden="true" className="text-[11px] font-bold leading-none">{lang === "id" ? "Tebal" : "Bold"}</span>
+              <span aria-hidden="true" className="text-lg font-semibold leading-none">B</span>
+              <span aria-hidden="true" className="text-[11px] font-semibold leading-none">{lang === "id" ? "Tebal" : "Bold"}</span>
             </button>
             <button
               type="button"
@@ -7784,7 +7784,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               className={`flex min-h-[48px] flex-col items-center justify-center rounded-xl font-reader text-lg italic transition active:scale-95 ${marks.italic ? "bg-ice-soft text-ice-deep dark:bg-ice/20 dark:text-ice-bright" : "text-ink/75 dark:text-white/75"}`}
             >
               <span aria-hidden="true" className="font-reader text-lg italic leading-none">I</span>
-              <span aria-hidden="true" className="text-[11px] font-bold leading-none">{lang === "id" ? "Miring" : "Italic"}</span>
+              <span aria-hidden="true" className="text-[11px] font-semibold leading-none">{lang === "id" ? "Miring" : "Italic"}</span>
             </button>
             <button
               type="button"
@@ -7795,7 +7795,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl transition active:scale-95 ${marks.align !== defaultAlignForKind(marks.kind) ? "bg-ice-soft text-ice-deep dark:bg-ice/20 dark:text-ice-bright" : "text-ink/75 dark:text-white/75"}`}
             >
               <AlignIcon align={marks.align} />
-              <span aria-hidden="true" className="text-[11px] font-bold leading-none">{lang === "id" ? "Rata" : "Align"}</span>
+              <span aria-hidden="true" className="text-[11px] font-semibold leading-none">{lang === "id" ? "Rata" : "Align"}</span>
             </button>
             <button
               type="button"
@@ -7806,7 +7806,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               className="flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl text-ink/75 transition active:scale-95 disabled:opacity-30 dark:text-white/75"
             >
               <RailIcon path={ICON.undo} />
-              <span aria-hidden="true" className="text-[11px] font-bold leading-none">{lang === "id" ? "Urung" : "Undo"}</span>
+              <span aria-hidden="true" className="text-[11px] font-semibold leading-none">{lang === "id" ? "Urung" : "Undo"}</span>
             </button>
             <button
               type="button"
@@ -7817,7 +7817,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               className="flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl text-ink/75 transition active:scale-95 disabled:opacity-30 dark:text-white/75"
             >
               <RailIcon path={ICON.redo} />
-              <span aria-hidden="true" className="text-[11px] font-bold leading-none">{lang === "id" ? "Ulang" : "Redo"}</span>
+              <span aria-hidden="true" className="text-[11px] font-semibold leading-none">{lang === "id" ? "Ulang" : "Redo"}</span>
             </button>
           </nav>
         )}
@@ -7833,9 +7833,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 ? { transform: `translateY(-${keyboardInset}px)` }
                 : undefined
             }
-            className="aks-fade-in aks-menu-panel fixed bottom-[7.75rem] left-2 right-2 z-40 rounded-2xl border border-ice-deep/15 bg-white p-2 shadow-xl transition-transform duration-150 dark:border-white/10 dark:bg-graphite-surface sm:bottom-6 sm:left-16 sm:right-auto sm:w-80 [@media(max-height:600px)]:bottom-20"
+            className="aks-fade-in aks-menu-panel fixed bottom-[7.75rem] left-2 right-2 z-40 rounded-[10px] border border-ice-deep/15 bg-white p-2 shadow-xl transition-transform duration-150 dark:border-white/10 dark:bg-graphite-surface sm:bottom-6 sm:left-16 sm:right-auto sm:w-80 [@media(max-height:600px)]:bottom-20"
           >
-            <p className="px-3 pb-1 pt-2 text-xs font-extrabold uppercase tracking-[0.16em] text-ice-deep dark:text-ice-bright">
+            <p className="px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-[0.16em] text-ice-deep dark:text-ice-bright">
               {t.wrBox}
             </p>
             {(
@@ -7861,9 +7861,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 role="menuitem"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => insertTextBox(item.kind)}
-                className="flex min-h-[48px] w-full flex-col items-start justify-center rounded-2xl px-3 py-2 text-left transition hover:bg-ice-soft active:scale-[0.99] dark:hover:bg-ice/10"
+                className="flex min-h-[48px] w-full flex-col items-start justify-center rounded-[10px] px-3 py-2 text-left transition hover:bg-ice-soft active:scale-[0.99] dark:hover:bg-ice/10"
               >
-                <span className="text-sm font-extrabold text-ink dark:text-white">{item.label}</span>
+                <span className="text-sm font-semibold text-ink dark:text-white">{item.label}</span>
                 <span className="text-xs font-semibold text-ink/60 dark:text-white/60">{item.desc}</span>
               </button>
             ))}
@@ -7921,7 +7921,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             {pageKind !== "chapter" ? (
               <div className={isStructureDoc ? "px-4 pt-3 sm:px-5" : undefined}>
                 {pageKind === "document" && (
-                  <span className="inline-flex items-center rounded-full bg-ice-soft px-3 py-1 text-xs font-extrabold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+                  <span className="inline-flex items-center rounded-full bg-ice-soft px-3 py-1 text-xs font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
                     {documentKindLabel(t, documentKind)} · {t.wrDocPrivate}
                   </span>
                 )}
@@ -7946,7 +7946,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                       focusEditor();
                     }
                   }}
-                  className="mt-2 w-full border-b-2 border-transparent bg-transparent px-0 font-display text-[22px] font-extrabold leading-tight tracking-tight text-navy outline-none transition placeholder:text-ink/30 focus:border-ice dark:text-white dark:placeholder:text-white/30 sm:text-[26px]"
+                  className="mt-2 w-full border-b-2 border-transparent bg-transparent px-0 font-display text-[22px] font-semibold leading-tight tracking-tight text-navy outline-none transition placeholder:text-ink/30 focus:border-ice dark:text-white dark:placeholder:text-white/30 sm:text-[26px]"
                 />
                 <p
                   role="status"
@@ -7962,7 +7962,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               key={shakeKey}
               className={shakeKey > 0 && titleError ? "aks-shake" : undefined}
             >
-              <div className="flex flex-nowrap items-baseline gap-x-2 font-display text-[22px] font-extrabold leading-tight tracking-tight text-navy dark:text-white sm:text-[26px]">
+              <div className="flex flex-nowrap items-baseline gap-x-2 font-display text-[22px] font-semibold leading-tight tracking-tight text-navy dark:text-white sm:text-[26px]">
                 <input
                   aria-label={t.wrChapterLabel}
                   title={t.wrChapterLabel}
@@ -8034,7 +8034,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 />
               </div>
               {titleError && (
-                <p role="alert" className="mt-2 text-sm font-bold text-red-600 dark:text-red-400">
+                <p role="alert" className="mt-2 text-sm font-semibold text-red-600 dark:text-red-400">
                   {t.wrTitleRequired}
                 </p>
               )}
@@ -8060,7 +8060,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   <button
                     type="button"
                     onClick={() => void saveNow({ manual: true })}
-                    className="ml-2 rounded-full bg-red-600 px-2.5 py-1 text-[11px] font-extrabold text-white active:scale-95"
+                    className="ml-2 rounded-full bg-red-600 px-2.5 py-1 text-[11px] font-semibold text-white active:scale-95"
                   >
                     {t.retry}
                   </button>
@@ -8072,7 +8072,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             {conflict && (
               <div
                 role="alert"
-                className="aks-fade-in sticky top-3 z-20 mt-6 rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800 shadow-card dark:border-red-400/40 dark:bg-red-500/10 dark:text-red-200"
+                className="aks-fade-in sticky top-3 z-20 mt-6 rounded-[10px] border border-red-300 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800 shadow-card dark:border-red-400/40 dark:bg-red-500/10 dark:text-red-200"
               >
                 <p>
                   {s2(
@@ -8091,14 +8091,14 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   <button
                     type="button"
                     onClick={() => void reloadCurrentChapter()}
-                    className="inline-flex min-h-[40px] items-center rounded-full bg-ice px-4 font-extrabold text-navy-deeper transition hover:bg-ice-bright active:scale-[0.98]"
+                    className="inline-flex min-h-[40px] items-center rounded-full bg-ice px-4 font-semibold text-navy-deeper transition hover:bg-ice-bright active:scale-[0.98]"
                   >
                     {s2("conflictLoadServer", "Muat Versi Server", "Load Server Version")}
                   </button>
                   <button
                     type="button"
                     onClick={() => void resolveConflictKeepMine()}
-                    className="inline-flex min-h-[40px] items-center rounded-full px-4 font-extrabold text-red-700 ring-1 ring-red-300 transition hover:bg-white/60 active:scale-[0.98] dark:text-red-200 dark:hover:bg-white/10"
+                    className="inline-flex min-h-[40px] items-center rounded-full px-4 font-semibold text-red-700 ring-1 ring-red-300 transition hover:bg-white/60 active:scale-[0.98] dark:text-red-200 dark:hover:bg-white/10"
                   >
                     {s2("conflictKeepMine", "Timpa dengan Punyaku", "Overwrite with Mine")}
                   </button>
@@ -8109,7 +8109,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             {toolsNotice && !sidebarOpen && (
               <p
                 role="status"
-                className="aks-fade-in mt-6 rounded-2xl border border-ice/40 bg-ice-soft px-4 py-3 text-sm font-semibold text-ice-deep dark:bg-ice/10 dark:text-ice-bright"
+                className="aks-fade-in mt-6 rounded-[10px] border border-ice/40 bg-ice-soft px-4 py-3 text-sm font-semibold text-ice-deep dark:bg-ice/10 dark:text-ice-bright"
               >
                 {toolsNotice}
               </p>
@@ -8118,13 +8118,13 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             {saveStatus === "error" && saveError && !conflict && (
               <div
                 role="alert"
-                className="aks-fade-in sticky top-3 z-20 mt-6 flex flex-wrap items-center gap-3 rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800 shadow-card dark:border-red-400/40 dark:bg-red-500/10 dark:text-red-200"
+                className="aks-fade-in sticky top-3 z-20 mt-6 flex flex-wrap items-center gap-3 rounded-[10px] border border-red-300 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800 shadow-card dark:border-red-400/40 dark:bg-red-500/10 dark:text-red-200"
               >
                 <span className="min-w-0 flex-1">{saveError}</span>
                 <button
                   type="button"
                   onClick={() => void saveNow({ manual: true })}
-                  className="inline-flex min-h-[40px] items-center rounded-full bg-red-600 px-4 font-extrabold text-white transition hover:bg-red-500 active:scale-[0.98]"
+                  className="inline-flex min-h-[40px] items-center rounded-full bg-red-600 px-4 font-semibold text-white transition hover:bg-red-500 active:scale-[0.98]"
                 >
                   {t.retry}
                 </button>
@@ -8134,7 +8134,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             {restoreBackup && (
               <div
                 role="status"
-                className="aks-fade-in sticky top-3 z-20 mt-6 flex flex-wrap items-center gap-3 rounded-2xl border border-ice/40 bg-ice-soft px-4 py-3 text-sm font-semibold text-ice-deep shadow-card dark:bg-ice/10 dark:text-ice-bright"
+                className="aks-fade-in sticky top-3 z-20 mt-6 flex flex-wrap items-center gap-3 rounded-[10px] border border-ice/40 bg-ice-soft px-4 py-3 text-sm font-semibold text-ice-deep shadow-card dark:bg-ice/10 dark:text-ice-bright"
               >
                 <span className="min-w-0 flex-1">
                   {draftDecision === "conflict-both-changed"
@@ -8158,14 +8158,14 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 <button
                   type="button"
                   onClick={applyRestore}
-                  className="inline-flex min-h-[40px] items-center rounded-full bg-ice px-4 font-extrabold text-navy-deeper transition hover:bg-ice-bright active:scale-[0.98]"
+                  className="inline-flex min-h-[40px] items-center rounded-full bg-ice px-4 font-semibold text-navy-deeper transition hover:bg-ice-bright active:scale-[0.98]"
                 >
                   {t.wrRestore}
                 </button>
                 <button
                   type="button"
                   onClick={discardRestore}
-                  className="inline-flex min-h-[40px] items-center rounded-full px-3 font-bold transition hover:bg-white/60 dark:hover:bg-white/10"
+                  className="inline-flex min-h-[40px] items-center rounded-full px-3 font-semibold transition hover:bg-white/60 dark:hover:bg-white/10"
                 >
                   {t.wrDiscardLocal}
                 </button>
@@ -8175,7 +8175,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             {longParagraph && (
               <p
                 role="status"
-                className="mt-6 rounded-2xl border border-ice/40 bg-ice-soft px-4 py-3 text-sm font-semibold text-ice-deep dark:bg-ice/10 dark:text-ice-bright"
+                className="mt-6 rounded-[10px] border border-ice/40 bg-ice-soft px-4 py-3 text-sm font-semibold text-ice-deep dark:bg-ice/10 dark:text-ice-bright"
               >
                 {t.wrLongParagraph}
               </p>
@@ -8187,17 +8187,17 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 writingHints.fillers.length > 0 ||
                 writingHints.longParagraphs.length > 0 ||
                 writingHints.longSentences.length > 0) && (
-                <div className="mt-4 rounded-2xl border border-ice-deep/15 bg-ice-soft/40 px-4 py-2.5 text-sm dark:border-white/10 dark:bg-white/5">
+                <div className="mt-4 rounded-[10px] border border-ice-deep/15 bg-ice-soft/40 px-4 py-2.5 text-sm dark:border-white/10 dark:bg-white/5">
                   <button
                     type="button"
                     aria-expanded={hintsOpen}
                     onClick={() => setHintsOpen((prev) => !prev)}
-                    className="flex min-h-[36px] w-full items-center gap-2 text-left font-bold text-ice-deep dark:text-ice-bright"
+                    className="flex min-h-[36px] w-full items-center gap-2 text-left font-semibold text-ice-deep dark:text-ice-bright"
                   >
                     <span className="min-w-0 flex-1">
                       {s2("hintsTitle", "Petunjuk menulis", "Writing hints")}
                     </span>
-                    <span className="shrink-0 rounded-full bg-ice px-2 py-0.5 text-xs font-extrabold text-navy-deeper">
+                    <span className="shrink-0 rounded-full bg-ice px-2 py-0.5 text-xs font-semibold text-navy-deeper">
                       {writingHints.repeated.length +
                         writingHints.fillers.length +
                         writingHints.longParagraphs.length +
@@ -8275,14 +8275,14 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                       type="button"
                       onClick={() => void resyncOutline()}
                       title={t.wrOutlineResyncHint}
-                      className="inline-flex min-h-[40px] items-center justify-center rounded-full border border-ice-deep/25 px-4 text-sm font-extrabold text-ice-deep transition hover:border-ice hover:bg-ice-soft active:scale-[0.98] dark:border-white/20 dark:text-ice-bright dark:hover:bg-ice/10"
+                      className="inline-flex min-h-[40px] items-center justify-center rounded-full border border-ice-deep/25 px-4 text-sm font-semibold text-ice-deep transition hover:border-ice hover:bg-ice-soft active:scale-[0.98] dark:border-white/20 dark:text-ice-bright dark:hover:bg-ice/10"
                     >
                       ↻ {t.wrOutlineResync}
                     </button>
                     <button
                       type="button"
                       onClick={() => setWizardOpen(true)}
-                      className="inline-flex min-h-[40px] items-center justify-center rounded-full px-4 text-sm font-extrabold text-ink/70 transition hover:bg-ice-soft hover:text-ice-deep active:scale-[0.98] dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+                      className="inline-flex min-h-[40px] items-center justify-center rounded-full px-4 text-sm font-semibold text-ink/70 transition hover:bg-ice-soft hover:text-ice-deep active:scale-[0.98] dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright"
                     >
                       {t.wrWizardOpen}
                     </button>
@@ -8457,11 +8457,11 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           onClick={() => setFocusMode(false)}
           title={t.wrExitFocus}
           aria-label={t.wrExitFocus}
-          className="aks-fade-in fixed bottom-5 right-5 z-40 inline-flex min-h-[44px] items-center gap-2 rounded-full bg-ice-calm px-4 text-sm font-extrabold text-white transition hover:bg-ice-deep active:scale-[0.98]"
+          className="aks-fade-in fixed bottom-5 right-5 z-40 inline-flex min-h-[44px] items-center gap-2 rounded-full bg-ice-calm px-4 text-sm font-semibold text-white transition hover:bg-ice-deep active:scale-[0.98]"
         >
           <RailIcon path={ICON.focus} />
           {t.wrExitFocus}
-          <kbd className="rounded-md bg-navy-deeper/15 px-1.5 py-0.5 font-mono text-[11px] font-extrabold">
+          <kbd className="rounded-md bg-navy-deeper/15 px-1.5 py-0.5 font-mono text-[11px] font-semibold">
             Esc
           </kbd>
         </button>
@@ -8490,18 +8490,18 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           }}
         >
           <div
-            className="aks-fade-in flex max-h-[calc(100dvh-1rem)] w-full max-w-sm flex-col overflow-hidden rounded-2xl border border-ice-deep/15 bg-white shadow-lift dark:border-white/10 dark:bg-graphite sm:max-h-[92dvh] [@media(max-height:600px)]:max-h-[calc(100dvh-1rem)]"
+            className="aks-fade-in flex max-h-[calc(100dvh-1rem)] w-full max-w-sm flex-col overflow-hidden rounded-[10px] border border-ice-deep/15 bg-white shadow-lift dark:border-white/10 dark:bg-graphite sm:max-h-[92dvh] [@media(max-height:600px)]:max-h-[calc(100dvh-1rem)]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 pb-2">
-            <h2 className="text-base font-extrabold tracking-tight text-navy dark:text-white">
+            <h2 className="text-base font-semibold tracking-tight text-navy dark:text-white">
               {t.wrNewPageTitle}
             </h2>
             <p className="mt-0.5 text-xs font-medium leading-relaxed text-ink/55 dark:text-white/55 [@media(max-height:600px)]:hidden">
               {t.wrNewPageHint}
             </p>
             {pickerError && (
-              <p role="alert" className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm font-bold text-red-700 dark:bg-red-500/10 dark:text-red-300">
+              <p role="alert" className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 dark:bg-red-500/10 dark:text-red-300">
                 {pickerError}
               </p>
             )}
@@ -8522,11 +8522,11 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                     onClick={() => void chooseNewPage(option.choice)}
                     className="flex min-h-[48px] w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition hover:bg-ice-soft/70 active:scale-[0.99] disabled:opacity-60 dark:hover:bg-ice/10"
                   >
-                    <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-ice-soft text-sm font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+                    <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-ice-soft text-sm font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
                       {option.icon}
                     </span>
                     <span className="min-w-0">
-                      <span className="block text-sm font-bold text-navy dark:text-white">
+                      <span className="block text-sm font-semibold text-navy dark:text-white">
                         {option.label}
                       </span>
                       <span className="block truncate text-xs font-medium leading-snug text-ink/55 dark:text-white/55 [@media(max-height:600px)]:hidden">
@@ -8544,7 +8544,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 type="button"
                 disabled={pickerBusy}
                 onClick={cancelNewPage}
-                className="aks-btn-ghost w-full font-extrabold ring-1 ring-ice-deep/20 dark:ring-white/20"
+                className="aks-btn-ghost w-full font-semibold ring-1 ring-ice-deep/20 dark:ring-white/20"
               >
                 {t.wrNewPageCancel}
               </button>
@@ -8609,7 +8609,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               <RailIcon path={ICON.close} />
             </button>
           </div>
-          <p className="shrink-0 truncate px-4 pt-1.5 text-sm font-bold text-navy dark:text-white" title={novelTitle}>
+          <p className="shrink-0 truncate px-4 pt-1.5 text-sm font-semibold text-navy dark:text-white" title={novelTitle}>
             {novelTitle}
           </p>
           {myNovels.length > 1 && (
@@ -8624,7 +8624,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   const next = myNovels.find((n) => n.slug === e.target.value);
                   if (next) void goToNovel(next);
                 }}
-                className="min-h-[44px] w-full rounded-xl border border-ice-deep/25 bg-white px-3 text-sm font-bold text-navy outline-none focus:border-ice dark:border-white/20 dark:bg-graphite dark:text-white"
+                className="min-h-[44px] w-full rounded-xl border border-ice-deep/25 bg-white px-3 text-sm font-semibold text-navy outline-none focus:border-ice dark:border-white/20 dark:bg-graphite dark:text-white"
               >
                 {myNovels.map((n) => (
                   <option key={n.id} value={n.slug}>
@@ -8641,7 +8641,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             <button
               type="button"
               onClick={openNewPagePicker}
-              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-ice px-4 text-sm font-extrabold text-navy-deeper transition hover:bg-ice-bright active:scale-[0.98]"
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-ice px-4 text-sm font-semibold text-navy-deeper transition hover:bg-ice-bright active:scale-[0.98]"
             >
               <RailIcon path={ICON.plus} />
               {t.wrAddMenu}
@@ -8659,14 +8659,14 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             >
             {pageKind === "chapter" && chapterNumber === null && (
               <>
-                <p className="px-2 pb-1 text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
+                <p className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
                   {t.wrDrafts}
                 </p>
                 <ul className="mb-4">
                   <li>
                     <span
                       aria-current="true"
-                      className="flex items-center gap-2 rounded-xl bg-ice-soft px-3 py-2.5 font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+                      className="flex items-center gap-2 rounded-xl bg-ice-soft px-3 py-2.5 font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
                     >
                       <span className="min-w-0 flex-1 truncate text-[15px]">
                         {headingPreview}
@@ -8700,7 +8700,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 <button
                   type="button"
                   onClick={() => void retryChapterList()}
-                  className="mt-2 inline-flex min-h-[44px] items-center rounded-full bg-white px-4 font-extrabold text-red-700 ring-1 ring-red-200 transition hover:bg-red-100 dark:bg-white/10 dark:text-red-100 dark:ring-red-400/40"
+                  className="mt-2 inline-flex min-h-[44px] items-center rounded-full bg-white px-4 font-semibold text-red-700 ring-1 ring-red-200 transition hover:bg-red-100 dark:bg-white/10 dark:text-red-100 dark:ring-red-400/40"
                 >
                   {t.retry}
                 </button>
@@ -8718,7 +8718,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 <button
                   type="button"
                   onClick={() => void retryDocumentList()}
-                  className="mt-2 inline-flex min-h-[44px] items-center rounded-full bg-white px-4 font-extrabold text-red-700 ring-1 ring-red-200 transition hover:bg-red-100 dark:bg-white/10 dark:text-red-100 dark:ring-red-400/40"
+                  className="mt-2 inline-flex min-h-[44px] items-center rounded-full bg-white px-4 font-semibold text-red-700 ring-1 ring-red-200 transition hover:bg-red-100 dark:bg-white/10 dark:text-red-100 dark:ring-red-400/40"
                 >
                   {t.retry}
                 </button>
@@ -8727,14 +8727,14 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             {chapters.length > 0 && (
               <>
                 <div className="flex items-center gap-1.5 px-2 pb-1.5">
-                  <p className="min-w-0 flex-1 text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
+                  <p className="min-w-0 flex-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
                     {s2("chapterListTitle", "Daftar Bab", "Chapters")}
                   </p>
                   <button
                     type="button"
                     aria-pressed={reorderMode}
                     onClick={() => setReorderMode((prev) => !prev)}
-                    className={`inline-flex min-h-[32px] items-center rounded-lg px-2 text-xs font-bold transition active:scale-[0.98] ${
+                    className={`inline-flex min-h-[32px] items-center rounded-lg px-2 text-xs font-semibold transition active:scale-[0.98] ${
                       reorderMode
                         ? "bg-ice text-navy-deeper"
                         : "text-ink/55 hover:bg-ice-soft hover:text-ice-deep dark:text-white/55 dark:hover:bg-white/10 dark:hover:text-ice-bright"
@@ -8749,7 +8749,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                       setBulkMode((prev) => !prev);
                       setBulkSelected([]);
                     }}
-                    className={`inline-flex min-h-[32px] items-center rounded-lg px-2 text-xs font-bold transition active:scale-[0.98] ${
+                    className={`inline-flex min-h-[32px] items-center rounded-lg px-2 text-xs font-semibold transition active:scale-[0.98] ${
                       bulkMode
                         ? "bg-ice text-navy-deeper"
                         : "text-ink/55 hover:bg-ice-soft hover:text-ice-deep dark:text-white/55 dark:hover:bg-white/10 dark:hover:text-ice-bright"
@@ -8759,8 +8759,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   </button>
                 </div>
                 {bulkMode && (
-                  <div className="mb-3 rounded-2xl border border-ice-deep/15 bg-ice-soft/50 p-3 dark:border-white/10 dark:bg-white/5">
-                    <p className="text-sm font-bold text-navy dark:text-white">
+                  <div className="mb-3 rounded-[10px] border border-ice-deep/15 bg-ice-soft/50 p-3 dark:border-white/10 dark:bg-white/5">
+                    <p className="text-sm font-semibold text-navy dark:text-white">
                       {s2(
                         "bulkSelectedCount",
                         "{count} bab dipilih",
@@ -8773,7 +8773,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                         type="button"
                         disabled={bulkBusy || bulkSelected.length === 0}
                         onClick={() => void runBulkAction("publish")}
-                        className="inline-flex min-h-[40px] items-center rounded-full bg-ice-calm px-3.5 text-sm font-extrabold text-white transition hover:bg-ice-calmHover active:scale-[0.98] disabled:opacity-50"
+                        className="inline-flex min-h-[40px] items-center rounded-full bg-ice-calm px-3.5 text-sm font-semibold text-white transition hover:bg-ice-calmHover active:scale-[0.98] disabled:opacity-50"
                       >
                         {t.wrPublish}
                       </button>
@@ -8781,12 +8781,12 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                         type="button"
                         disabled={bulkBusy || bulkSelected.length === 0}
                         onClick={() => void runBulkAction("draft")}
-                        className="inline-flex min-h-[40px] items-center rounded-full px-3.5 text-sm font-extrabold text-ice-deep ring-1 ring-ice-deep/30 transition hover:bg-ice-soft active:scale-[0.98] disabled:opacity-50 dark:text-ice-bright dark:ring-ice/40 dark:hover:bg-ice/10"
+                        className="inline-flex min-h-[40px] items-center rounded-full px-3.5 text-sm font-semibold text-ice-deep ring-1 ring-ice-deep/30 transition hover:bg-ice-soft active:scale-[0.98] disabled:opacity-50 dark:text-ice-bright dark:ring-ice/40 dark:hover:bg-ice/10"
                       >
                         {s2("bulkDraft", "Jadikan Draf", "Move to Draft")}
                       </button>
                     </div>
-                    <label className="mt-3 block text-xs font-extrabold uppercase tracking-wide text-ink/55 dark:text-white/55">
+                    <label className="mt-3 block text-xs font-semibold uppercase tracking-wide text-ink/55 dark:text-white/55">
                       {s2("bulkScheduleLabel", "Jadwalkan terbit", "Schedule release")}
                       <input
                         type="datetime-local"
@@ -8799,7 +8799,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                       type="button"
                       disabled={bulkBusy || bulkSelected.length === 0}
                       onClick={() => void runBulkAction("schedule")}
-                      className="mt-2 inline-flex min-h-[40px] w-full items-center justify-center rounded-full bg-ice-calm px-3.5 text-sm font-extrabold text-white transition hover:bg-ice-calmHover active:scale-[0.98] disabled:opacity-50"
+                      className="mt-2 inline-flex min-h-[40px] w-full items-center justify-center rounded-full bg-ice-calm px-3.5 text-sm font-semibold text-white transition hover:bg-ice-calmHover active:scale-[0.98] disabled:opacity-50"
                     >
                       {s2("bulkSchedule", "Jadwalkan", "Schedule")}
                     </button>
@@ -8822,7 +8822,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             )}
             {documents.length > 0 && (
               <>
-                <p className="px-2 pb-1 pt-4 text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
+                <p className="px-2 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
                   {t.wrDocuments} · {t.wrDocPrivate}
                 </p>
                 {DOCUMENT_KINDS.map((kind) => {
@@ -8830,7 +8830,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   if (docs.length === 0) return null;
                   return (
                     <div key={kind} className="mb-3">
-                      <p className="px-2 pb-0.5 text-xs font-extrabold text-ice-deep dark:text-ice-bright">
+                      <p className="px-2 pb-0.5 text-xs font-semibold text-ice-deep dark:text-ice-bright">
                         {documentKindLabel(t, kind)}
                       </p>
                       <ul className="space-y-0.5">
@@ -8847,7 +8847,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                                 onClick={() => void goToPage(`doc-${doc.id}`)}
                                 className={`flex min-w-0 flex-1 items-start gap-2 rounded-xl px-3 py-2.5 text-left transition duration-150 ${
                                   active
-                                    ? "bg-ice-soft font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+                                    ? "bg-ice-soft font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
                                     : "font-semibold text-ink/80 hover:bg-ice-soft/60 hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-ice-bright"
                                 }`}
                               >
@@ -9027,7 +9027,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 e.preventDefault();
                 void flushAndNavigate("/studio", t.navStudio);
               }}
-              className="inline-flex min-h-[44px] items-center rounded-full px-2 text-sm font-extrabold text-ice-deep transition hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-ice/15"
+              className="inline-flex min-h-[44px] items-center rounded-full px-2 text-sm font-semibold text-ice-deep transition hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-ice/15"
             >
               ← {t.navStudio}
             </Link>
@@ -9169,7 +9169,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           className="aks-drawer-panel-right absolute inset-y-0 right-0 flex h-dvh w-[380px] max-w-[92vw] flex-col overflow-hidden border-l border-ice-deep/15 bg-white text-ink shadow-lift dark:border-white/10 dark:bg-graphite dark:text-white"
         >
           <div className="flex shrink-0 items-center justify-between gap-2 border-b border-ice-deep/10 px-5 pb-2 pt-4 dark:border-white/10">
-            <h2 className="min-w-0 flex-1 truncate font-display text-xl font-extrabold text-navy dark:text-white">
+            <h2 className="min-w-0 flex-1 truncate font-display text-xl font-semibold text-navy dark:text-white">
               {rightPanel === "bible"
                 ? t.wrBible
                 : rightPanel === "comfort"
@@ -9214,7 +9214,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                       type="button"
                       aria-pressed={settings.isLocked === option.locked}
                       onClick={() => updateSettings({ isLocked: option.locked })}
-                      className={`min-h-[48px] rounded-xl px-3 text-sm font-bold ring-1 transition active:scale-[0.98] ${
+                      className={`min-h-[48px] rounded-xl px-3 text-sm font-semibold ring-1 transition active:scale-[0.98] ${
                         settings.isLocked === option.locked
                           ? "bg-ice-soft text-ice-deep ring-ice dark:bg-ice/15 dark:text-ice-bright"
                           : "text-ink/75 ring-ice-deep/20 hover:ring-ice dark:text-white/75 dark:ring-white/20"
@@ -9251,7 +9251,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 </p>
               </div>
               <label className="flex min-h-[48px] cursor-pointer items-center justify-between gap-3 rounded-xl border border-ice-deep/15 px-4 dark:border-white/10">
-                <span className="text-sm font-bold text-navy dark:text-white">
+                <span className="text-sm font-semibold text-navy dark:text-white">
                   {t.wrPublishToggle}
                 </span>
                 <input
@@ -9328,7 +9328,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               </div>
               <div className="space-y-2 border-t border-ice-deep/10 pt-5 dark:border-white/10">
                 <label className="flex min-h-[48px] cursor-pointer items-center justify-between gap-3 rounded-xl border border-ice-deep/15 px-4 dark:border-white/10">
-                  <span className="text-sm font-bold text-navy dark:text-white">
+                  <span className="text-sm font-semibold text-navy dark:text-white">
                     {t.wrSmartQuotes}
                   </span>
                   <input
@@ -9344,7 +9344,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 <button
                   type="button"
                   onClick={() => setRightPanel("comfort")}
-                  className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-ice-deep/15 px-4 text-sm font-extrabold text-ice-deep transition hover:bg-ice-soft active:scale-[0.98] dark:border-white/10 dark:text-ice-bright dark:hover:bg-ice/10"
+                  className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-ice-deep/15 px-4 text-sm font-semibold text-ice-deep transition hover:bg-ice-soft active:scale-[0.98] dark:border-white/10 dark:text-ice-bright dark:hover:bg-ice/10"
                 >
                   <span className="font-display">Aa</span>
                   {cs.comfort}
@@ -9393,7 +9393,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               <div
                 aria-hidden="true"
                 style={comfortEditorStyle(comfort)}
-                className={`rounded-2xl border border-ice-deep/12 px-4 py-3 font-reader text-ink/90 transition-colors duration-300 dark:border-white/10 dark:text-white/90 ${
+                className={`rounded-[10px] border border-ink/10 px-4 py-3 font-reader text-ink/90 transition-colors duration-300 dark:border-white/10 dark:text-white/90 ${
                   comfort.warmTint
                     ? "bg-[#fdf3d8] dark:bg-[#33270f]"
                     : "bg-ice-soft/40 dark:bg-white/5"
@@ -9403,7 +9403,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               </div>
               <label className="flex min-h-[48px] cursor-pointer items-center justify-between gap-3 rounded-xl border border-ice-deep/15 px-4 py-2 dark:border-white/10">
                 <span>
-                  <span className="block text-sm font-bold text-navy dark:text-white">
+                  <span className="block text-sm font-semibold text-navy dark:text-white">
                     {cs.warmTint}
                   </span>
                   <span className="block text-[13px] font-medium text-ink/55 dark:text-white/55">
@@ -9419,7 +9419,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               </label>
               <label className="flex min-h-[48px] cursor-pointer items-center justify-between gap-3 rounded-xl border border-ice-deep/15 px-4 py-2 dark:border-white/10">
                 <span>
-                  <span className="block text-sm font-bold text-navy dark:text-white">
+                  <span className="block text-sm font-semibold text-navy dark:text-white">
                     {cs.dimParagraphs}
                   </span>
                   <span className="block text-[13px] font-medium text-ink/55 dark:text-white/55">
@@ -9438,13 +9438,13 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               <button
                 type="button"
                 onClick={() => setPinPickerOpen(true)}
-                className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full px-4 text-sm font-extrabold text-ice-deep ring-1 ring-ice-deep/30 transition hover:bg-ice-soft active:scale-[0.98] dark:text-ice-bright dark:ring-ice/40 dark:hover:bg-ice/10"
+                className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold text-ice-deep ring-1 ring-ice-deep/30 transition hover:bg-ice-soft active:scale-[0.98] dark:text-ice-bright dark:ring-ice/40 dark:hover:bg-ice/10"
               >
                 <RailIcon path={ICON.pin} />
                 {cs.pinDocument}
               </button>
               <div className="space-y-2 border-t border-ice-deep/10 pt-5 dark:border-white/10">
-                <h3 className="text-sm font-extrabold uppercase tracking-wide text-ink/55 dark:text-white/55">
+                <h3 className="text-sm font-semibold uppercase tracking-wide text-ink/55 dark:text-white/55">
                   {s2("microTitle", "Bantuan Menulis Otomatis", "Writing Helpers")}
                 </h3>
                 <p className="text-[13px] font-medium leading-relaxed text-ink/55 dark:text-white/55">
@@ -9482,7 +9482,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                     key={row.key}
                     className="flex min-h-[48px] cursor-pointer items-center justify-between gap-3 rounded-xl border border-ice-deep/15 px-4 py-2 dark:border-white/10"
                   >
-                    <span className="text-sm font-bold text-navy dark:text-white">
+                    <span className="text-sm font-semibold text-navy dark:text-white">
                       {row.label}
                     </span>
                     <input
@@ -9494,7 +9494,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   </label>
                 ))}
                 <label className="flex min-h-[48px] cursor-pointer items-center justify-between gap-3 rounded-xl border border-ice-deep/15 px-4 py-2 dark:border-white/10">
-                  <span className="text-sm font-bold text-navy dark:text-white">
+                  <span className="text-sm font-semibold text-navy dark:text-white">
                     {s2("microHints", "Petunjuk menulis (kata berulang, pengisi, kalimat panjang)", "Writing hints (repeated/filler/long)")}
                   </span>
                   <input
@@ -9514,7 +9514,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   />
                 </label>
                 <label className="flex min-h-[48px] cursor-pointer items-center justify-between gap-3 rounded-xl border border-ice-deep/15 px-4 py-2 dark:border-white/10">
-                  <span className="text-sm font-bold text-navy dark:text-white">
+                  <span className="text-sm font-semibold text-navy dark:text-white">
                     {s2("microNameSuggest", "Saran nama Tokoh saat mengetik", "Character name suggestions while typing")}
                   </span>
                   <input
@@ -9537,7 +9537,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               <button
                 type="button"
                 onClick={() => updateComfort(DEFAULT_COMFORT)}
-                className="inline-flex min-h-[44px] w-full items-center justify-center rounded-full px-4 text-sm font-extrabold text-ink/70 transition hover:bg-ice-soft hover:text-ice-deep active:scale-[0.98] dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+                className="inline-flex min-h-[44px] w-full items-center justify-center rounded-full px-4 text-sm font-semibold text-ink/70 transition hover:bg-ice-soft hover:text-ice-deep active:scale-[0.98] dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright"
               >
                 {cs.resetComfort}
               </button>
@@ -9563,7 +9563,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                         setPickerOpen(true);
                       }
                     }}
-                    className="inline-flex min-h-[40px] items-center rounded-full px-2 text-sm font-extrabold text-ice-deep transition hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-ice/15"
+                    className="inline-flex min-h-[40px] items-center rounded-full px-2 text-sm font-semibold text-ice-deep transition hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-ice/15"
                   >
                     ← {t.wrBible}
                   </button>
@@ -9656,7 +9656,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                         const entry = bibleEntries.find((e) => e.id === bibleForm.id);
                         if (entry) void removeBibleEntry(entry);
                       }}
-                      className="inline-flex min-h-[44px] w-full items-center justify-center rounded-full border border-red-300 px-4 text-sm font-bold text-red-700 transition hover:bg-red-50 dark:border-red-400/40 dark:text-red-300 dark:hover:bg-red-500/10"
+                      className="inline-flex min-h-[44px] w-full items-center justify-center rounded-full border border-red-300 px-4 text-sm font-semibold text-red-700 transition hover:bg-red-50 dark:border-red-400/40 dark:text-red-300 dark:hover:bg-red-500/10"
                     >
                       {t.wrBibleDelete}
                     </button>
@@ -9679,7 +9679,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                       <button
                         type="button"
                         onClick={() => openBibleForm({ kind: "character" })}
-                        className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-ice-calm px-3 text-sm font-extrabold text-white transition hover:bg-ice-deep active:scale-[0.98]"
+                        className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-ice-calm px-3 text-sm font-semibold text-white transition hover:bg-ice-deep active:scale-[0.98]"
                       >
                         <RailIcon path={ICON.plus} />
                         {t.wrBibleNewCharacter}
@@ -9687,7 +9687,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                       <button
                         type="button"
                         onClick={() => openBibleForm({ kind: "term" })}
-                        className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full px-3 text-sm font-extrabold text-ice-deep ring-1 ring-ice-deep/30 transition hover:bg-ice-soft active:scale-[0.98] dark:text-ice-bright dark:ring-ice/40 dark:hover:bg-ice/10"
+                        className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full px-3 text-sm font-semibold text-ice-deep ring-1 ring-ice-deep/30 transition hover:bg-ice-soft active:scale-[0.98] dark:text-ice-bright dark:ring-ice/40 dark:hover:bg-ice/10"
                       >
                         <RailIcon path={ICON.plus} />
                         {t.wrBibleNewTerm}
@@ -9700,7 +9700,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                         setRightPanel(null);
                         choosePin(pin?.kind === "bible" ? null : { kind: "bible" });
                       }}
-                      className={`inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full px-3 text-sm font-extrabold transition active:scale-[0.98] ${
+                      className={`inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full px-3 text-sm font-semibold transition active:scale-[0.98] ${
                         pin?.kind === "bible"
                           ? "bg-ice-soft text-ice-deep ring-1 ring-ice dark:bg-ice/15 dark:text-ice-bright"
                           : "text-ice-deep ring-1 ring-ice-deep/30 hover:bg-ice-soft dark:text-ice-bright dark:ring-ice/40 dark:hover:bg-ice/10"
@@ -9735,16 +9735,16 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                         if (group.length === 0) return null;
                         return (
                           <section key={kind} className="mb-5">
-                            <h3 className="pb-2 text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
+                            <h3 className="pb-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
                               {bibleKindLabel(t, kind)}
                             </h3>
                             <ul className="space-y-2">
                               {group.map((entry) => (
                                 <li
                                   key={entry.id}
-                                  className="rounded-2xl border border-ice-deep/15 p-3.5 dark:border-white/10"
+                                  className="rounded-[10px] border border-ice-deep/15 p-3.5 dark:border-white/10"
                                 >
-                                  <p className="font-display text-[16px] font-bold text-navy dark:text-white">
+                                  <p className="font-display text-[16px] font-semibold text-navy dark:text-white">
                                     {entry.name}
                                   </p>
                                   {entry.summary && (
@@ -9759,14 +9759,14 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                                         setRightPanel(null);
                                         insertToken(entry);
                                       }}
-                                      className="inline-flex min-h-[36px] items-center rounded-full bg-ice-soft px-3 text-[13px] font-extrabold text-ice-deep transition hover:bg-ice/25 dark:bg-ice/15 dark:text-ice-bright"
+                                      className="inline-flex min-h-[36px] items-center rounded-full bg-ice-soft px-3 text-[13px] font-semibold text-ice-deep transition hover:bg-ice/25 dark:bg-ice/15 dark:text-ice-bright"
                                     >
                                       @ {t.wrBibleInsert}
                                     </button>
                                     <button
                                       type="button"
                                       onClick={() => openBibleForm({ entry })}
-                                      className="inline-flex min-h-[36px] items-center rounded-full px-3 text-[13px] font-bold text-ink/75 ring-1 ring-ice-deep/20 transition hover:text-ice-deep dark:text-white/75 dark:ring-white/20 dark:hover:text-ice-bright"
+                                      className="inline-flex min-h-[36px] items-center rounded-full px-3 text-[13px] font-semibold text-ink/75 ring-1 ring-ice-deep/20 transition hover:text-ice-deep dark:text-white/75 dark:ring-white/20 dark:hover:text-ice-bright"
                                     >
                                       {t.studioEdit}
                                     </button>
@@ -9774,7 +9774,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                                       type="button"
                                       aria-label={`${t.wrBibleDelete}: ${entry.name}`}
                                       onClick={() => void removeBibleEntry(entry)}
-                                      className="inline-flex min-h-[36px] items-center rounded-full px-3 text-[13px] font-bold text-red-700 ring-1 ring-red-300 transition hover:bg-red-50 dark:text-red-300 dark:ring-red-400/40 dark:hover:bg-red-500/10"
+                                      className="inline-flex min-h-[36px] items-center rounded-full px-3 text-[13px] font-semibold text-red-700 ring-1 ring-red-300 transition hover:bg-red-50 dark:text-red-300 dark:ring-red-400/40 dark:hover:bg-red-500/10"
                                     >
                                       {t.studioDelete}
                                     </button>
@@ -9804,7 +9804,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   <button
                     type="button"
                     onClick={() => void loadVersions()}
-                    className="mt-3 inline-flex min-h-[40px] items-center rounded-full bg-ice px-4 text-sm font-extrabold text-navy-deeper transition hover:bg-ice-bright active:scale-[0.98]"
+                    className="mt-3 inline-flex min-h-[40px] items-center rounded-full bg-ice px-4 text-sm font-semibold text-navy-deeper transition hover:bg-ice-bright active:scale-[0.98]"
                   >
                     {t.retry}
                   </button>
@@ -9837,7 +9837,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 )}
               </p>
               {frError && (
-                <p role="alert" className="mb-3 rounded-2xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-800 dark:bg-red-500/10 dark:text-red-200">
+                <p role="alert" className="mb-3 rounded-[10px] bg-red-50 px-4 py-3 text-sm font-semibold text-red-800 dark:bg-red-500/10 dark:text-red-200">
                   {frError}
                 </p>
               )}
@@ -9962,7 +9962,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               <button
                 type="button"
                 onClick={() => void loadInsights()}
-                className="mt-3 inline-flex min-h-[40px] items-center rounded-full px-4 text-sm font-extrabold text-ice-deep ring-1 ring-ice-deep/30 transition hover:bg-ice-soft active:scale-[0.98] dark:text-ice-bright dark:ring-ice/40 dark:hover:bg-ice/10"
+                className="mt-3 inline-flex min-h-[40px] items-center rounded-full px-4 text-sm font-semibold text-ice-deep ring-1 ring-ice-deep/30 transition hover:bg-ice-soft active:scale-[0.98] dark:text-ice-bright dark:ring-ice/40 dark:hover:bg-ice/10"
               >
                 {s2("insightsRefresh", "Muat Ulang", "Refresh")}
               </button>
@@ -10034,12 +10034,12 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   ? t.wrSymbolTildeDesc
                   : t.wrSymbolSlashDesc
           }
-          className="aks-popover fixed z-[60] flex w-[320px] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-2xl bg-white shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15"
+          className="aks-popover fixed z-[60] flex w-[320px] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-[10px] bg-white shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15"
           style={{ left: menu.x, top: menu.y, maxHeight: menu.maxHeight }}
         >
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5">
           <div className="px-3 pb-1.5 pt-2">
-            <p className="text-sm font-extrabold text-navy dark:text-white">
+            <p className="text-sm font-semibold text-navy dark:text-white">
               {menu.kind === "mention"
                 ? t.wrMenuMentionTitle
                 : menu.kind === "format"
@@ -10077,7 +10077,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   {option.type === "entry" ? (
                     <>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-bold">
+                        <span className="block truncate text-sm font-semibold">
                           {option.entry.name}
                         </span>
                         {option.entry.summary && (
@@ -10086,12 +10086,12 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                           </span>
                         )}
                       </span>
-                      <span className="shrink-0 rounded-full bg-ice/20 px-2 py-0.5 text-[11px] font-extrabold">
+                      <span className="shrink-0 rounded-full bg-ice/20 px-2 py-0.5 text-[11px] font-semibold">
                         {bibleKindLabel(t, option.entry.kind)}
                       </span>
                     </>
                   ) : (
-                    <span className="text-sm font-bold">
+                    <span className="text-sm font-semibold">
                       + {option.name
                         ? (option.kind === "character" ? t.wrBibleCreateCharacter : t.wrBibleCreateTerm).replace("{name}", option.name)
                         : option.kind === "character"
@@ -10116,7 +10116,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 return (
                   <div key={command.id}>
                     {showGroup && (
-                      <p className="px-3 pb-1 pt-2.5 text-[11px] font-extrabold uppercase tracking-[0.14em] text-ink/50 dark:text-white/50">
+                      <p className="px-3 pb-1 pt-2.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-ink/50 dark:text-white/50">
                         {groupLabel(command.group)}
                       </p>
                     )}
@@ -10137,7 +10137,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                       }`}
                     >
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-bold">
+                        <span className="block truncate text-sm font-semibold">
                           {commandLabel(command)}
                         </span>
                         {desc && (
@@ -10156,7 +10156,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               })
             ))}
           </div>
-          <p className="shrink-0 border-t border-ice-deep/10 px-3 py-2 text-[11px] font-bold text-ink/50 dark:border-white/10 dark:text-white/50">
+          <p className="shrink-0 border-t border-ice-deep/10 px-3 py-2 text-[11px] font-semibold text-ink/50 dark:border-white/10 dark:text-white/50">
             ↑↓ {lang === "id" ? "pilih" : "select"} · Enter {lang === "id" ? "pakai" : "use"} · Esc {lang === "id" ? "tutup" : "close"}
           </p>
         </div>
@@ -10168,10 +10168,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           data-editor-menu
           role="listbox"
           aria-label={s2("nameSuggestTitle", "Saran Tokoh", "Character suggestions")}
-          className="aks-popover fixed z-[60] w-[280px] max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain rounded-2xl bg-white p-1.5 shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15"
+          className="aks-popover fixed z-[60] w-[280px] max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain rounded-[10px] bg-white p-1.5 shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15"
           style={{ left: nameSuggest.x, top: nameSuggest.y, maxHeight: nameSuggest.maxHeight }}
         >
-          <p className="px-3 pb-1 pt-2 text-[11px] font-extrabold uppercase tracking-[0.14em] text-ink/50 dark:text-white/50">
+          <p className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-ink/50 dark:text-white/50">
             {s2("nameSuggestTitle", "Saran Tokoh", "Character suggestions")} · Tab
           </p>
           {nameSuggest.suggestions.map((suggestion, i) => (
@@ -10191,10 +10191,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   : "text-ink/85 dark:text-white/85"
               }`}
             >
-              <span className="min-w-0 flex-1 truncate text-sm font-bold">
+              <span className="min-w-0 flex-1 truncate text-sm font-semibold">
                 {suggestion.name}
               </span>
-              <span className="shrink-0 rounded-full bg-ice/20 px-2 py-0.5 text-[11px] font-extrabold">
+              <span className="shrink-0 rounded-full bg-ice/20 px-2 py-0.5 text-[11px] font-semibold">
                 {t.wrBibleKindCharacter}
               </span>
             </button>
@@ -10210,10 +10210,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           aria-label={s2("synonymTitle", "Sinonim {word}", "Synonyms for {word}", {
             word: synonymPopup.word,
           })}
-          className="aks-popover aks-menu-panel fixed z-[60] w-[320px] max-w-[calc(100vw-16px)] rounded-2xl bg-white p-3 shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15"
+          className="aks-popover aks-menu-panel fixed z-[60] w-[320px] max-w-[calc(100vw-16px)] rounded-[10px] bg-white p-3 shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15"
           style={{ left: synonymPopup.x, top: synonymPopup.y }}
         >
-          <p className="px-1 text-[11px] font-extrabold uppercase tracking-[0.14em] text-ink/50 dark:text-white/50">
+          <p className="px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-ink/50 dark:text-white/50">
             {s2("synonymTitle", "Sinonim {word}", "Synonyms for {word}", {
               word: synonymPopup.word,
             })}
@@ -10225,7 +10225,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => applySynonym(synonym)}
-                className="inline-flex min-h-[40px] items-center rounded-full bg-ice-soft px-3.5 text-sm font-extrabold text-ice-deep transition hover:bg-ice/25 active:scale-[0.98] dark:bg-ice/15 dark:text-ice-bright"
+                className="inline-flex min-h-[40px] items-center rounded-full bg-ice-soft px-3.5 text-sm font-semibold text-ice-deep transition hover:bg-ice/25 active:scale-[0.98] dark:bg-ice/15 dark:text-ice-bright"
               >
                 {synonym}
               </button>
@@ -10241,10 +10241,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           data-editor-menu
           role="listbox"
           aria-label={t.wrDialogueTags}
-          className="aks-popover fixed z-[60] w-[260px] max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain rounded-2xl bg-white p-1.5 shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15"
+          className="aks-popover fixed z-[60] w-[260px] max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain rounded-[10px] bg-white p-1.5 shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15"
           style={{ left: dialogueMenu.x, top: dialogueMenu.y, maxHeight: dialogueMenu.maxHeight }}
         >
-          <p className="px-3 pb-1 pt-2 text-[11px] font-extrabold uppercase tracking-[0.14em] text-ink/50 dark:text-white/50">
+          <p className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-ink/50 dark:text-white/50">
             {t.wrDialogueTags} · <span className="normal-case tracking-normal">{t.dialogAtParagraphStart}</span>
           </p>
           {dialogueOptions.map((option, i) => (
@@ -10259,7 +10259,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 setDialogueMenu((prev) => (prev ? { ...prev, index: i } : prev))
               }
               onClick={() => chooseDialogue(option)}
-              className={`flex min-h-[36px] w-full items-center rounded-xl px-3 text-left text-sm font-bold transition ${
+              className={`flex min-h-[36px] w-full items-center rounded-xl px-3 text-left text-sm font-semibold transition ${
                 i === dialogueMenu.index
                   ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
                   : "text-ink/85 dark:text-white/85"
@@ -10277,17 +10277,17 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           data-editor-menu
           role="dialog"
           aria-label={tokenPopover.name}
-          className="aks-popover aks-menu-panel fixed z-[60] w-[320px] max-w-[calc(100vw-16px)] rounded-2xl bg-white p-4 shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15"
+          className="aks-popover aks-menu-panel fixed z-[60] w-[320px] max-w-[calc(100vw-16px)] rounded-[10px] bg-white p-4 shadow-lift ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15"
           style={{ left: tokenPopover.x, top: tokenPopover.y }}
           onMouseLeave={() => setTokenPopover(null)}
         >
           {tokenPopover.entry ? (
             <>
               <p className="flex items-center gap-2">
-                <span className="min-w-0 flex-1 truncate font-display text-lg font-extrabold text-navy dark:text-white">
+                <span className="min-w-0 flex-1 truncate font-display text-lg font-semibold text-navy dark:text-white">
                   {tokenPopover.entry.name}
                 </span>
-                <span className="shrink-0 rounded-full bg-ice-soft px-2 py-0.5 text-[11px] font-extrabold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+                <span className="shrink-0 rounded-full bg-ice-soft px-2 py-0.5 text-[11px] font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
                   {bibleKindLabel(t, tokenPopover.entry.kind)}
                 </span>
               </p>
@@ -10308,7 +10308,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   setTokenPopover(null);
                   if (entry) openBibleForm({ entry });
                 }}
-                className="mt-3 inline-flex min-h-[40px] items-center rounded-full bg-ice-soft px-4 text-sm font-extrabold text-ice-deep transition hover:bg-ice/25 dark:bg-ice/15 dark:text-ice-bright"
+                className="mt-3 inline-flex min-h-[40px] items-center rounded-full bg-ice-soft px-4 text-sm font-semibold text-ice-deep transition hover:bg-ice/25 dark:bg-ice/15 dark:text-ice-bright"
               >
                 {t.wrBibleEdit}
               </button>
@@ -10332,10 +10332,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           onClick={() => setPinPickerOpen(false)}
         >
           <div
-            className="aks-modal-panel max-h-[calc(100dvh-1rem)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-ice-deep/15 bg-white p-5 shadow-lift dark:border-white/10 dark:bg-graphite sm:max-h-[92dvh] sm:p-6 [@media(max-height:600px)]:p-4"
+            className="aks-modal-panel max-h-[calc(100dvh-1rem)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-[10px] border border-ice-deep/15 bg-white p-5 shadow-lift dark:border-white/10 dark:bg-graphite sm:max-h-[92dvh] sm:p-6 [@media(max-height:600px)]:p-4"
             onClick={(e) => e.stopPropagation()}
           >
-            <h2 className="font-display text-xl font-extrabold tracking-tight text-navy dark:text-white">
+            <h2 className="font-display text-xl font-semibold tracking-tight text-navy dark:text-white">
               {cs.pinDocument}
             </h2>
             <p className="mt-1.5 text-sm font-medium leading-relaxed text-ink/65 dark:text-white/65">
@@ -10347,7 +10347,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   type="button"
                   aria-pressed={pin?.kind === "bible"}
                   onClick={() => choosePin({ kind: "bible" })}
-                  className={`flex min-h-[52px] w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left transition active:scale-[0.99] ${
+                  className={`flex min-h-[52px] w-full items-center gap-3 rounded-[10px] border px-4 py-3 text-left transition active:scale-[0.99] ${
                     pin?.kind === "bible"
                       ? "border-ice bg-ice-soft dark:bg-ice/15"
                       : "border-ice-deep/20 hover:border-ice hover:bg-ice-soft/60 dark:border-white/15 dark:hover:bg-ice/10"
@@ -10357,7 +10357,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                     <RailIcon path={ICON.bible} />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[15px] font-extrabold text-navy dark:text-white">
+                    <span className="block text-[15px] font-semibold text-navy dark:text-white">
                       {t.wrBible}
                     </span>
                     <span className="block text-[13px] font-medium text-ink/60 dark:text-white/60">
@@ -10365,7 +10365,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                     </span>
                   </span>
                   {pin?.kind === "bible" && (
-                    <span className="shrink-0 rounded-full bg-ice-calm px-2.5 py-1 text-[11px] font-extrabold text-white dark:bg-ice-calmDark">
+                    <span className="shrink-0 rounded-full bg-ice-calm px-2.5 py-1 text-[11px] font-semibold text-white dark:bg-ice-calmDark">
                       {cs.pinned}
                     </span>
                   )}
@@ -10385,7 +10385,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                           onClick={() =>
                             choosePin({ kind: "document", documentId: doc.id })
                           }
-                          className={`flex min-h-[52px] w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left transition active:scale-[0.99] ${
+                          className={`flex min-h-[52px] w-full items-center gap-3 rounded-[10px] border px-4 py-3 text-left transition active:scale-[0.99] ${
                             isPinned
                               ? "border-ice bg-ice-soft dark:bg-ice/15"
                               : "border-ice-deep/20 hover:border-ice hover:bg-ice-soft/60 dark:border-white/15 dark:hover:bg-ice/10"
@@ -10395,7 +10395,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                             <RailIcon path={ICON.pin} />
                           </span>
                           <span className="min-w-0 flex-1">
-                            <span className="block truncate text-[15px] font-extrabold text-navy dark:text-white">
+                            <span className="block truncate text-[15px] font-semibold text-navy dark:text-white">
                               {doc.title.trim() || documentKindLabel(t, doc.kind)}
                             </span>
                             <span className="block text-[13px] font-medium text-ink/60 dark:text-white/60">
@@ -10403,7 +10403,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                             </span>
                           </span>
                           {isPinned && (
-                            <span className="shrink-0 rounded-full bg-ice-calm px-2.5 py-1 text-[11px] font-extrabold text-white dark:bg-ice-calmDark">
+                            <span className="shrink-0 rounded-full bg-ice-calm px-2.5 py-1 text-[11px] font-semibold text-white dark:bg-ice-calmDark">
                               {cs.pinned}
                             </span>
                           )}
@@ -10422,7 +10422,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               <button
                 type="button"
                 onClick={() => choosePin(null)}
-                className="aks-btn-danger mt-4 w-full px-4 text-sm font-extrabold"
+                className="aks-btn-danger mt-4 w-full px-4 text-sm font-semibold"
               >
                 {cs.unpin}
               </button>
@@ -10430,7 +10430,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             <button
               type="button"
               onClick={() => setPinPickerOpen(false)}
-              className="aks-btn-ghost mt-2 w-full font-extrabold"
+              className="aks-btn-ghost mt-2 w-full font-semibold"
             >
               {t.wrNewPageCancel}
             </button>
@@ -10448,10 +10448,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           onClick={() => setQuickJumpOpen(false)}
         >
           <div
-            className="aks-modal-panel flex max-h-[calc(100dvh-1rem)] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-ice-deep/15 bg-white shadow-lift dark:border-white/10 dark:bg-graphite"
+            className="aks-modal-panel flex max-h-[calc(100dvh-1rem)] w-full max-w-xl flex-col overflow-hidden rounded-[10px] border border-ice-deep/15 bg-white shadow-lift dark:border-white/10 dark:bg-graphite"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center gap-2 border-b border-ice-deep/12 px-4 dark:border-white/10">
+            <div className="flex items-center gap-2 border-b border-ink/10 px-4 dark:border-white/10">
               <span className="shrink-0 text-ice-deep dark:text-ice-bright">
                 <RailIcon path={ICON.search} />
               </span>
@@ -10501,7 +10501,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 }}
                 className="min-h-[56px] min-w-0 flex-1 bg-transparent text-base font-semibold text-ink outline-none placeholder:text-ink/40 dark:text-white dark:placeholder:text-white/40"
               />
-              <kbd className="shrink-0 rounded-md bg-ice-soft px-2 py-1 font-mono text-[11px] font-extrabold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+              <kbd className="shrink-0 rounded-md bg-ice-soft px-2 py-1 font-mono text-[11px] font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
                 Ctrl+P
               </kbd>
             </div>
@@ -10519,7 +10519,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   <div key={item.id}>
                     {!quickJumpQuery &&
                       (i === 0 || quickJumpRanked[i - 1].group !== item.group) && (
-                        <p className="px-3 pb-1 pt-2.5 text-[11px] font-extrabold uppercase tracking-[0.14em] text-ink/50 dark:text-white/50">
+                        <p className="px-3 pb-1 pt-2.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-ink/50 dark:text-white/50">
                           {item.group}
                         </p>
                       )}
@@ -10537,7 +10537,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                       }`}
                     >
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-bold">
+                        <span className="block truncate text-sm font-semibold">
                           {item.label}
                         </span>
                         {item.hint && (
@@ -10547,7 +10547,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                         )}
                       </span>
                       {quickJumpQuery && (
-                        <span className="shrink-0 rounded-full bg-ice/20 px-2 py-0.5 text-[11px] font-extrabold">
+                        <span className="shrink-0 rounded-full bg-ice/20 px-2 py-0.5 text-[11px] font-semibold">
                           {item.group}
                         </span>
                       )}
@@ -10556,7 +10556,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 ))
               )}
             </div>
-            <p className="border-t border-ice-deep/12 px-4 py-2.5 text-xs font-semibold text-ink/50 dark:border-white/10 dark:text-white/50">
+            <p className="border-t border-ink/10 px-4 py-2.5 text-xs font-semibold text-ink/50 dark:border-white/10 dark:text-white/50">
               {cs.quickJumpHint}
             </p>
           </div>
@@ -10572,7 +10572,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           onClick={() => setPinnedMobileOpen(true)}
           aria-label={`${cs.openPinned}: ${pinnedTitle}`}
           title={`${cs.openPinned}: ${pinnedTitle}`}
-          className="aks-fade-in fixed bottom-24 right-4 z-40 inline-flex min-h-[48px] max-w-[70vw] items-center gap-2 rounded-full bg-ice-calm px-4 text-sm font-extrabold text-white transition hover:bg-ice-deep active:scale-[0.98] lg:hidden"
+          className="aks-fade-in fixed bottom-24 right-4 z-40 inline-flex min-h-[48px] max-w-[70vw] items-center gap-2 rounded-full bg-ice-calm px-4 text-sm font-semibold text-white transition hover:bg-ice-deep active:scale-[0.98] lg:hidden"
         >
           <RailIcon path={ICON.pin} />
           <span className="truncate">{pinnedTitle}</span>
@@ -10653,7 +10653,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           onClick={() => setPreview(null)}
         >
           <div
-            className="aks-modal-panel mx-auto h-dvh w-full overflow-y-auto overscroll-contain bg-white px-5 pb-[calc(7rem+env(safe-area-inset-bottom))] pt-[calc(1.25rem+env(safe-area-inset-top))] shadow-lift dark:bg-graphite-surface sm:my-6 sm:h-auto sm:max-h-[calc(100dvh-3rem)] sm:w-[min(760px,calc(100vw-24px))] sm:rounded-3xl sm:px-12 sm:py-10"
+            className="aks-modal-panel mx-auto h-dvh w-full overflow-y-auto overscroll-contain bg-white px-5 pb-[calc(7rem+env(safe-area-inset-bottom))] pt-[calc(1.25rem+env(safe-area-inset-top))] shadow-lift dark:bg-graphite-surface sm:my-6 sm:h-auto sm:max-h-[calc(100dvh-3rem)] sm:w-[min(760px,calc(100vw-24px))] sm:rounded-xl sm:px-12 sm:py-10"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="sticky top-0 z-10 -mx-1 flex items-start justify-between gap-3 bg-white/95 px-1 pb-2 backdrop-blur dark:bg-graphite-surface/95">
@@ -10667,10 +10667,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 <RailIcon path={ICON.close} />
               </button>
             </div>
-            <p className="mt-2 text-center text-[11px] font-extrabold uppercase tracking-[0.18em] text-ice-deep dark:text-ice-bright">
+            <p className="mt-2 text-center text-[11px] font-semibold uppercase tracking-[0.18em] text-ice-deep dark:text-ice-bright">
               {novelTitle}
             </p>
-            <h2 className="mt-3 text-center font-display text-[28px] font-extrabold leading-[1.15] tracking-tight text-navy dark:text-white sm:text-4xl">
+            <h2 className="mt-3 text-center font-display text-[28px] font-semibold leading-[1.15] tracking-tight text-navy dark:text-white sm:text-4xl">
               {preview.heading}
             </h2>
             <div className="mt-10 space-y-6 font-reader text-lg leading-[1.85] text-ink/95 dark:text-white/95 sm:text-xl sm:leading-[1.9]">

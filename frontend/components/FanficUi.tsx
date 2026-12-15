@@ -76,8 +76,8 @@ export function FanficLicenseSection({ slug }: { slug: string }) {
 
   if (loading && !license) {
     return (
-      <section aria-label={t.fanficLicenseTitle} aria-busy="true" className="aks-card p-5 sm:p-6">
-        <h2 className="aks-section-title">{t.fanficLicenseTitle}</h2>
+      <section aria-label={t.fanficLicenseTitle} aria-busy="true" className="aks-card aks-card-pad">
+        <h2 className="aks-h2">{t.fanficLicenseTitle}</h2>
         <div aria-hidden="true" className="mt-4 grid gap-3">
           <div className="aks-skeleton h-11" />
           <div className="aks-skeleton h-24" />
@@ -91,9 +91,9 @@ export function FanficLicenseSection({ slug }: { slug: string }) {
 
   if (loadError && !license) {
     return (
-      <section aria-label={t.fanficLicenseTitle} className="aks-card p-5 sm:p-6">
-        <h2 className="aks-section-title">{t.fanficLicenseTitle}</h2>
-        <div role="alert" className="mt-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 font-semibold text-red-800 dark:border-red-400/30 dark:bg-red-500/10 dark:text-red-200">
+      <section aria-label={t.fanficLicenseTitle} className="aks-card aks-card-pad">
+        <h2 className="aks-h2">{t.fanficLicenseTitle}</h2>
+        <div role="alert" className="mt-4 rounded-lg border border-danger/25 bg-danger-soft px-4 py-3 font-semibold text-danger dark:border-danger-bright/30 dark:bg-danger-soft0/10 dark:text-danger-bright">
           <p>
             {lang === "id"
               ? "Pengaturan lisensi gagal dimuat. Pengaturanmu tidak berubah — coba muat ulang."
@@ -102,7 +102,7 @@ export function FanficLicenseSection({ slug }: { slug: string }) {
           <button
             type="button"
             onClick={() => setReloadKey((k) => k + 1)}
-            className="mt-3 inline-flex min-h-[44px] items-center rounded-full bg-red-800 px-4 text-sm font-bold text-white transition hover:bg-red-900"
+            className="aks-btn-danger aks-btn-sm mt-3"
           >
             {t.retry}
           </button>
@@ -131,11 +131,11 @@ export function FanficLicenseSection({ slug }: { slug: string }) {
   };
 
   return (
-    <section aria-label={t.fanficLicenseTitle} className="aks-card p-5 sm:p-6">
-      <h2 className="aks-section-title">{t.fanficLicenseTitle}</h2>
+    <section aria-label={t.fanficLicenseTitle} className="aks-card aks-card-pad">
+      <h2 className="aks-h2">{t.fanficLicenseTitle}</h2>
       {license?.eligible && !license.enabled && (
-        <div className="mt-4 rounded-2xl border border-ice/40 bg-ice-soft px-4 py-3 dark:bg-ice/15">
-          <p className="font-display font-extrabold text-ice-deep dark:text-ice-bright">
+        <div className="mt-4 rounded-lg border border-ink/10 bg-ice-soft px-4 py-3 dark:border-white/10 dark:bg-ice/15">
+          <p className="aks-h3 text-ice-deep dark:text-ice-bright">
             {t.fanficEligibleBanner.replace(
               "{count}",
               String(license.publishedChapters),
@@ -153,13 +153,13 @@ export function FanficLicenseSection({ slug }: { slug: string }) {
             .replace("{count}", String(license.publishedChapters))}
         </p>
       )}
-      <label className="mt-5 flex min-h-[44px] cursor-pointer items-center gap-3 font-bold">
+      <label className="mt-5 flex min-h-[40px] cursor-pointer items-center gap-3 text-[15px] font-semibold">
         <input
           type="checkbox"
           checked={enabled}
           disabled={!license?.eligible && !enabled}
           onChange={(e) => setEnabled(e.target.checked)}
-          className="h-5 w-5 accent-[#38bdf8]"
+          className="h-5 w-5 accent-[#0369a1]"
         />
         {t.fanficEnable}
       </label>
@@ -172,7 +172,7 @@ export function FanficLicenseSection({ slug }: { slug: string }) {
             max={70}
             value={share}
             onChange={(e) => setShare(Number(e.target.value))}
-            className="aks-input mt-1.5 w-full"
+            className="aks-input"
           />
         </label>
         <label className="block">
@@ -183,7 +183,7 @@ export function FanficLicenseSection({ slug }: { slug: string }) {
             maxLength={2000}
             placeholder={t.fanficTermsPlaceholder}
             onChange={(e) => setTerms(e.target.value)}
-            className="aks-input mt-1.5 w-full"
+            className="aks-input"
           />
         </label>
       </div>
@@ -191,12 +191,12 @@ export function FanficLicenseSection({ slug }: { slug: string }) {
         {t.fanficShareHint}
       </p>
       {msg && (
-        <p role="status" className="mt-3 text-sm font-bold text-emerald-700 dark:text-emerald-300">
+        <p role="status" className="mt-3 text-sm font-semibold text-emerald-700 dark:text-emerald-300">
           {msg}
         </p>
       )}
       {err && (
-        <p role="alert" className="mt-3 text-sm font-bold text-rose-600 dark:text-rose-300">
+        <p role="alert" className="mt-3 text-sm font-semibold text-danger dark:text-danger-bright">
           {err}
         </p>
       )}
@@ -208,7 +208,7 @@ export function FanficLicenseSection({ slug }: { slug: string }) {
         className="aks-btn-primary mt-5 disabled:opacity-50"
       >
         {busy && (
-          <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+          <span aria-hidden="true" className="h-[18px] w-[18px] animate-spin rounded-full border-2 border-current border-t-transparent" />
         )}
         {busy ? t.studioSaving : t.fanficSave}
       </button>
@@ -288,23 +288,23 @@ export function CreateFanficButton({ novel }: { novel: Novel }) {
           onClick={() => setOpen(false)}
         >
           <div
-            className="aks-modal-panel max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white p-6 shadow-lift dark:bg-graphite sm:rounded-3xl"
+            className="aks-modal-panel max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-lg bg-white p-5 shadow-lift dark:bg-graphite sm:rounded-lg sm:p-6"
             onClick={(e) => e.stopPropagation()}
           >
-            <h2 className="font-display text-2xl font-extrabold">
+            <h2 className="aks-section-title">
               {t.fanficCreate}
             </h2>
             <p className="mt-1 text-sm font-semibold text-ink/60 dark:text-white/60">
               {`${t.fanficOf} ${novel.title} · ${t.fanficListedRate.replace("{percent}", String(listed))}`}
             </p>
             {novel.fanficLicenseTerms && (
-              <p className="mt-2 rounded-xl bg-ice-soft px-3 py-2 text-sm font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+              <p className="mt-2 rounded-lg border border-ink/10 bg-ice-soft px-3 py-2 text-sm font-semibold tabular-nums text-ice-deep dark:border-white/10 dark:bg-ice/15 dark:text-ice-bright">
                 {novel.fanficLicenseTerms}
               </p>
             )}
             {done ? (
               <>
-                <p role="status" className="mt-5 font-bold text-emerald-700 dark:text-emerald-300">
+                <p role="status" className="mt-5 font-semibold text-emerald-700 dark:text-emerald-300">
                   {done}
                 </p>
                 <div className="mt-5 flex gap-2">
@@ -323,7 +323,7 @@ export function CreateFanficButton({ novel }: { novel: Novel }) {
                   <input
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
-                    className="aks-input mt-1.5 w-full"
+                    className="aks-input"
                     maxLength={200}
                   />
                 </label>
@@ -333,7 +333,7 @@ export function CreateFanficButton({ novel }: { novel: Novel }) {
                     value={synopsis}
                     onChange={(e) => setSynopsis(e.target.value)}
                     rows={3}
-                    className="aks-input mt-1.5 w-full"
+                    className="aks-input"
                     maxLength={5000}
                   />
                 </label>
@@ -342,7 +342,7 @@ export function CreateFanficButton({ novel }: { novel: Novel }) {
                   <select
                     value={genre}
                     onChange={(e) => setGenre(e.target.value)}
-                    className="aks-input mt-1.5 w-full"
+                    className="aks-input"
                   >
                     {genreOptions.map((option) => (
                       <option key={option.slug} value={option.slug}>
@@ -356,16 +356,16 @@ export function CreateFanficButton({ novel }: { novel: Novel }) {
                     type="button"
                     onClick={() => setMode("accept")}
                     aria-pressed={mode === "accept"}
-                    className={`rounded-2xl border p-3 text-left transition ${
+                    className={`rounded-lg border p-3 text-left transition ${
                       mode === "accept"
-                        ? "border-ice bg-ice-soft dark:bg-ice/15"
-                        : "border-ice-deep/15 dark:border-white/15"
+                        ? "border-ice-calm bg-ice-soft dark:border-ice dark:bg-ice/15"
+                        : "border-ink/15 hover:border-ink/35 dark:border-white/15 dark:hover:border-white/35"
                     }`}
                   >
-                    <span className="block font-display font-extrabold">
+                    <span className="aks-h3 block">
                       {t.fanficAcceptRate.replace("{percent}", String(listed))}
                     </span>
-                    <span className="mt-1 block text-sm font-semibold text-ink/60 dark:text-white/60">
+                    <span className="aks-meta mt-1 block">
                       {t.fanficAcceptHint}
                     </span>
                   </button>
@@ -373,16 +373,16 @@ export function CreateFanficButton({ novel }: { novel: Novel }) {
                     type="button"
                     onClick={() => setMode("counter")}
                     aria-pressed={mode === "counter"}
-                    className={`rounded-2xl border p-3 text-left transition ${
+                    className={`rounded-lg border p-3 text-left transition ${
                       mode === "counter"
-                        ? "border-ice bg-ice-soft dark:bg-ice/15"
-                        : "border-ice-deep/15 dark:border-white/15"
+                        ? "border-ice-calm bg-ice-soft dark:border-ice dark:bg-ice/15"
+                        : "border-ink/15 hover:border-ink/35 dark:border-white/15 dark:hover:border-white/35"
                     }`}
                   >
-                    <span className="block font-display font-extrabold">
+                    <span className="aks-h3 block">
                       {t.fanficCounterRate}
                     </span>
-                    <span className="mt-1 block text-sm font-semibold text-ink/60 dark:text-white/60">
+                    <span className="aks-meta mt-1 block">
                       {t.fanficCounterHint}
                     </span>
                   </button>
@@ -397,7 +397,7 @@ export function CreateFanficButton({ novel }: { novel: Novel }) {
                         max={70}
                         value={percent}
                         onChange={(e) => setPercent(Number(e.target.value))}
-                        className="aks-input mt-1.5 w-full"
+                        className="aks-input"
                       />
                     </label>
                     <label className="block">
@@ -407,14 +407,14 @@ export function CreateFanficButton({ novel }: { novel: Novel }) {
                         onChange={(e) => setMessage(e.target.value)}
                         rows={2}
                         placeholder={t.fanficMessagePlaceholder}
-                        className="aks-input mt-1.5 w-full"
+                        className="aks-input"
                         maxLength={2000}
                       />
                     </label>
                   </>
                 )}
                 {err && (
-                  <p role="alert" className="text-sm font-bold text-rose-600 dark:text-rose-300">
+                  <p role="alert" className="text-sm font-semibold text-danger dark:text-danger-bright">
                     {err}
                   </p>
                 )}
@@ -424,7 +424,7 @@ export function CreateFanficButton({ novel }: { novel: Novel }) {
                     onClick={() => void submit()}
                     disabled={busy || title.trim() === "" ||
                       (mode === "counter" && (percent < 0 || percent > 70))}
-                    className="aks-btn-primary disabled:opacity-50"
+                    className="aks-btn-primary"
                   >
                     {t.fanficSubmit}
                   </button>
@@ -466,14 +466,14 @@ export function FanficOffersInbox() {
   if (!offers) return null;
   if (loadFailed) {
     return (
-      <section aria-label={t.fanficOffersTitle} className="aks-card p-5 sm:p-6">
-        <h2 className="aks-section-title">{t.fanficOffersTitle}</h2>
-        <div role="alert" className="mt-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 font-semibold text-red-800 dark:border-red-400/30 dark:bg-red-500/10 dark:text-red-200">
+      <section aria-label={t.fanficOffersTitle} className="aks-card aks-card-pad">
+        <h2 className="aks-h2">{t.fanficOffersTitle}</h2>
+        <div role="alert" className="mt-4 rounded-lg border border-danger/25 bg-danger-soft px-4 py-3 font-semibold text-danger dark:border-danger-bright/30 dark:bg-danger-soft0/10 dark:text-danger-bright">
           <p>{t.fanficError}</p>
           <button
             type="button"
             onClick={load}
-            className="mt-3 inline-flex min-h-[44px] items-center rounded-full bg-red-800 px-4 text-sm font-bold text-white transition hover:bg-red-900"
+            className="aks-btn-danger aks-btn-sm mt-3"
           >
             {t.retry}
           </button>
@@ -506,22 +506,22 @@ export function FanficOffersInbox() {
   };
 
   return (
-    <section aria-label={t.fanficOffersTitle} className="aks-card p-5 sm:p-6">
+    <section aria-label={t.fanficOffersTitle} className="aks-card aks-card-pad">
       <h2 className="aks-section-title">
         {t.fanficOffersTitle}
         {pending > 0 && " "}
         {pending > 0 && (
-          <span className="ml-2 rounded-full bg-ice px-2.5 py-0.5 align-middle text-sm font-extrabold text-navy-deeper">
+          <span className="aks-badge ml-2 bg-ice align-middle text-navy-deeper">
             {pending}
           </span>
         )}
       </h2>
       {err && (
-        <p role="alert" className="mt-3 text-sm font-bold text-rose-600 dark:text-rose-300">
+        <p role="alert" className="mt-3 text-sm font-semibold text-danger dark:text-danger-bright">
           {err}
         </p>
       )}
-      <ul className="mt-4 divide-y divide-ice-deep/10 dark:divide-white/10">
+      <ul className="mt-4 divide-y divide-ink/10 dark:divide-white/10">
         {offers.map((o) => {
           const myTurn =
             (o.status === "pending" && o.direction === "incoming") ||
@@ -532,17 +532,17 @@ export function FanficOffersInbox() {
               <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                 <Link
                   href={`/novel/${o.fanficSlug}`}
-                  className="font-display font-extrabold hover:text-ice-deep dark:hover:text-ice-bright"
+                  className="aks-h3 transition hover:text-ice-deep dark:hover:text-ice-bright"
                 >
                   {o.fanficTitle}
                 </Link>
                 <span className="text-sm font-semibold text-ink/60 dark:text-white/60">
                   {`${t.fanficOf} `}
-                  <Link href={`/novel/${o.originalSlug}`} className="font-bold hover:underline">
+                  <Link href={`/novel/${o.originalSlug}`} className="font-semibold hover:underline">
                     {o.originalTitle}
                   </Link>
                 </span>
-                <span className="rounded-full bg-ice-soft px-2.5 py-0.5 text-xs font-extrabold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+                <span className="aks-badge bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
                   {o.direction === "incoming" ? t.fanficOfferIncoming : t.fanficOfferOutgoing}
                   {" · "}
                   {statusLabel(t, o.status)}
@@ -582,7 +582,7 @@ export function FanficOffersInbox() {
                         type="button"
                         disabled={busyId === o.id}
                         onClick={() => void respond(o, "accept")}
-                        className="aks-btn-primary disabled:opacity-50"
+                        className="aks-btn-primary"
                       >
                         {t.fanficAccept}
                       </button>
@@ -590,13 +590,13 @@ export function FanficOffersInbox() {
                         type="button"
                         disabled={busyId === o.id}
                         onClick={() => void respond(o, "reject")}
-                        className="aks-btn-secondary disabled:opacity-50"
+                        className="aks-btn-secondary"
                       >
                         {t.fanficReject}
                       </button>
                     </>
                   )}
-                  <label className="flex items-center gap-2 text-sm font-bold">
+                  <label className="flex items-center gap-2 text-sm font-semibold">
                     {t.fanficCounterPercent}
                     <input
                       type="number"
@@ -609,7 +609,7 @@ export function FanficOffersInbox() {
                           [o.id]: Number(e.target.value),
                         }))
                       }
-                      className="aks-input w-20"
+                      className="aks-input mt-0 w-20"
                     />
                   </label>
                   <button
@@ -620,7 +620,7 @@ export function FanficOffersInbox() {
                       (counterPct[o.id] ?? 15) > 70
                     }
                     onClick={() => void respond(o, "counter")}
-                    className="aks-btn-secondary disabled:opacity-50"
+                    className="aks-btn-secondary"
                   >
                     {t.fanficCounter}
                   </button>

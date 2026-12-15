@@ -23,23 +23,22 @@ interface Props {
   onChange: (next: StructuredDoc) => void;
 }
 
-const fieldClass =
-  "mt-1.5 w-full rounded-xl border border-ice-deep/25 bg-white px-3.5 py-2.5 text-base leading-relaxed text-ink outline-none transition placeholder:text-ink/35 focus:border-ice focus:ring-4 focus:ring-ice/20 dark:border-white/15 dark:bg-graphite dark:text-white dark:placeholder:text-white/35";
-const labelClass = "block text-sm font-extrabold tracking-wide text-navy dark:text-white";
-const hintClass = "mt-0.5 text-[13px] font-medium text-ink/55 dark:text-white/55";
+const fieldClass = "aks-input resize-y leading-6";
+const labelClass = "aks-label";
+const hintClass = "aks-meta mt-1.5";
+// Ruled sections instead of card-in-card: hairline rule + serif title.
 const sectionClass =
-  "rounded-3xl border border-ice-deep/15 p-4 dark:border-white/10 sm:p-5";
+  "border-t border-ink/10 pt-6 first:border-t-0 first:pt-0 dark:border-white/10";
 const sectionTitleClass =
-  "font-display text-lg font-extrabold tracking-tight text-navy dark:text-white";
-const addButtonClass =
-  "inline-flex min-h-[44px] items-center justify-center rounded-full border border-ice-deep/25 px-4 text-sm font-extrabold text-ice-deep transition hover:border-ice hover:bg-ice-soft active:scale-[0.98] dark:border-white/20 dark:text-ice-bright dark:hover:bg-ice/10";
+  "flex flex-wrap items-center gap-2 font-reader text-[20px] font-semibold leading-tight text-ink dark:text-white";
+const addButtonClass = "aks-btn-secondary aks-btn-sm";
 const removeButtonClass =
-  "inline-flex min-h-[44px] items-center rounded-full px-3 text-[13px] font-bold text-red-600 transition hover:bg-red-50 active:scale-95 dark:text-red-300 dark:hover:bg-red-500/10";
+  "aks-icon-btn shrink-0 text-danger hover:bg-danger-soft hover:text-danger dark:text-danger-bright dark:hover:bg-danger/10 dark:hover:text-danger-bright";
 
 function AutoBadge({ t }: { t: Dict }) {
   return (
-    <span className="ml-2 inline-flex items-center rounded-full bg-ice-soft px-2 py-0.5 align-middle text-[11px] font-extrabold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
-      ✦ {t.wrAutoFilled}
+    <span className="aks-badge bg-ice-soft align-middle text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+      {t.wrAutoFilled}
     </span>
   );
 }
@@ -91,7 +90,7 @@ function OutlineForm({
   const set = (patch: Partial<OutlineDoc>) => onChange({ ...doc, ...patch });
   const auto = (key: string) => (doc.autoFilled ?? []).includes(key);
   return (
-    <div className="space-y-5">
+    <div className="space-y-8">
       <section className={`${sectionClass} space-y-4`}>
         <Field
           auto={auto("logline")}
@@ -150,7 +149,7 @@ function OutlineForm({
           return (
             <div
               key={i}
-              className="space-y-3 rounded-2xl bg-ice-soft/50 p-4 dark:bg-ice/5"
+              className="space-y-3 rounded-lg border border-ink/10 p-4 dark:border-white/10"
             >
               <div className="flex items-center gap-2">
                 <input
@@ -158,7 +157,7 @@ function OutlineForm({
                   placeholder={t.wrOutlineCharName}
                   value={character.name}
                   onChange={(e) => update({ name: e.target.value })}
-                  className={`${fieldClass} mt-0 flex-1 font-bold`}
+                  className="aks-input !mt-0 min-w-0 flex-1 font-reader text-[17px] font-semibold"
                 />
                 {doc.characters.length > 1 && (
                   <button
@@ -172,7 +171,7 @@ function OutlineForm({
                     }
                     className={removeButtonClass}
                   >
-                    ✕
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" className="h-[18px] w-[18px]"><path d="M6 6l12 12M18 6L6 18" /></svg>
                   </button>
                 )}
               </div>
@@ -208,7 +207,7 @@ function OutlineForm({
           return (
             <div
               key={i}
-              className="space-y-3 rounded-2xl bg-ice-soft/50 p-4 dark:bg-ice/5"
+              className="space-y-3 rounded-lg border border-ink/10 p-4 dark:border-white/10"
             >
               <div className="flex items-center gap-2">
                 <input
@@ -216,7 +215,7 @@ function OutlineForm({
                   placeholder={`${t.wrOutlineVolumeTitle} ${i + 1}`}
                   value={volume.title}
                   onChange={(e) => update({ title: e.target.value })}
-                  className={`${fieldClass} mt-0 flex-1 font-bold`}
+                  className="aks-input !mt-0 min-w-0 flex-1 font-reader text-[17px] font-semibold"
                 />
                 {doc.volumes.length > 1 && (
                   <button
@@ -228,7 +227,7 @@ function OutlineForm({
                     }
                     className={removeButtonClass}
                   >
-                    ✕
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" className="h-[18px] w-[18px]"><path d="M6 6l12 12M18 6L6 18" /></svg>
                   </button>
                 )}
               </div>
@@ -262,17 +261,17 @@ function OutlineForm({
           return (
             <div
               key={i}
-              className="space-y-3 rounded-2xl bg-ice-soft/50 p-4 dark:bg-ice/5"
+              className="space-y-3 rounded-lg border border-ink/10 p-4 dark:border-white/10"
             >
               <div className="flex items-center gap-2">
-                <label className="flex items-center gap-2 text-sm font-extrabold text-navy dark:text-white">
+                <label className="flex items-center gap-2 text-[13px] font-semibold text-ink/75 dark:text-white/75">
                   {t.wrBeatChapter}
                   <input
                     aria-label={t.wrBeatChapter}
                     inputMode="numeric"
                     value={beat.chapter}
                     onChange={(e) => update({ chapter: e.target.value })}
-                    className={`${fieldClass} mt-0 w-20 text-center font-bold`}
+                    className="aks-input !mt-0 w-20 text-center font-semibold tabular-nums"
                   />
                 </label>
                 <span className="flex-1" />
@@ -288,7 +287,7 @@ function OutlineForm({
                     }
                     className={removeButtonClass}
                   >
-                    ✕
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" className="h-[18px] w-[18px]"><path d="M6 6l12 12M18 6L6 18" /></svg>
                   </button>
                 )}
               </div>

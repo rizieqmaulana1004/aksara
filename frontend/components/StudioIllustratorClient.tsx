@@ -178,12 +178,12 @@ function DeliveredCoverPreview({ contract }: { contract: IllustratorContract }) 
       ) : (
         <div
           role="status"
-          className="flex aspect-[3/4] w-full items-center justify-center rounded-lg bg-ice-soft px-3 text-center text-xs font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+          className="flex aspect-[3/4] w-full items-center justify-center rounded-lg bg-ink/[0.04] px-3 text-center font-reader text-sm font-semibold text-ink/45 dark:bg-white/[0.06] dark:text-white/45"
         >
           {failed ? t.readerError : t.loadingChapter}
         </div>
       )}
-      <figcaption className="mt-1.5 text-center text-xs font-bold text-ink/55 dark:text-white/55">
+      <figcaption className="aks-meta mt-1.5 text-center font-semibold">
         {t.illDeliveredPreview}
         {previewUrl && contract.coverPreviewWatermarked && (
           <span className="mt-1 block font-semibold leading-snug">
@@ -540,7 +540,7 @@ export function StudioIllustratorClient() {
     return (
       <>
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <h3 className="min-w-0 font-display text-lg font-bold text-navy dark:text-white">
+          <h3 className="min-w-0 font-reader text-[20px] font-semibold leading-snug text-ink dark:text-white">
             <Link
               href={`/novel/${encodeURIComponent(job.novel.slug)}`}
               className="transition hover:text-ice-deep dark:hover:text-ice-bright"
@@ -561,14 +561,14 @@ export function StudioIllustratorClient() {
             tone={job.status === "open" ? "green" : "muted"}
           />
         </div>
-        <p className="mt-1 text-sm font-semibold text-ink/60 dark:text-white/60">
+        <p className="aks-meta mt-1 font-semibold">
           {`${t.mpWriter}: ${job.writer.displayName} · ${t.illBudget}: `}
-          <span className="font-extrabold text-ice-deep dark:text-ice-bright">
+          <span className="font-semibold text-ice-deep dark:text-ice-bright">
             {`${formatCount(job.budgetCoins, lang)} ${t.coins}`}
           </span>
           {` · ${t.illBidsCount.replace("{count}", String(job.bidCount))} · ${formatDate(job.createdAt, lang)}`}
         </p>
-        <p className="mt-1 text-sm font-semibold text-ink/60 dark:text-white/60">
+        <p className="aks-meta mt-1 font-semibold">
           {job.deadlineDays
             ? tx("istudio.jobTerms", {
                 days: job.deadlineDays,
@@ -580,13 +580,13 @@ export function StudioIllustratorClient() {
         </p>
         {job.brief && (
           <p className="mt-3 text-sm leading-relaxed text-ink/85 dark:text-white/85">
-            <span className="font-extrabold">{tx("istudio.brief")}: </span>
+            <span className="font-semibold">{tx("istudio.brief")}: </span>
             {job.brief}
           </p>
         )}
         {job.styleNotes && (
           <p className="mt-1.5 text-sm leading-relaxed text-ink/70 dark:text-white/70">
-            <span className="font-extrabold">{tx("istudio.styleNotes")}: </span>
+            <span className="font-semibold">{tx("istudio.styleNotes")}: </span>
             {job.styleNotes}
           </p>
         )}
@@ -607,13 +607,13 @@ export function StudioIllustratorClient() {
     return (
       <li
         key={contract.id}
-        className="rounded-lg border border-ice-deep/15 p-5 dark:border-white/10"
+        className="py-4"
       >
         <div className="flex flex-wrap gap-5">
           <DeliveredCoverPreview contract={contract} />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <h3 className="min-w-0 font-display text-lg font-bold text-navy dark:text-white">
+              <h3 className="min-w-0 font-reader text-[20px] font-semibold leading-snug text-ink dark:text-white">
                 <Link
                   href={`/novel/${encodeURIComponent(contract.novel.slug)}`}
                   className="transition hover:text-ice-deep dark:hover:text-ice-bright"
@@ -626,11 +626,11 @@ export function StudioIllustratorClient() {
                 tone={contractStatusTone(contract.status)}
               />
             </div>
-            <p className="mt-1 text-sm font-semibold text-ink/60 dark:text-white/60">
+            <p className="aks-meta mt-1 font-semibold">
               {`${t.mpWriter}: ${contract.writer.displayName} · ${t.studioRoleIllustrator}: ${contract.illustrator.displayName}`}
             </p>
             <p
-              className={`mt-1 text-sm font-bold ${
+              className={`mt-1 text-sm font-semibold ${
                 deadlineState(contract.deadlineAt, new Date()).kind === "overdue" &&
                 !isFinal
                   ? "text-danger dark:text-danger-bright"
@@ -651,17 +651,17 @@ export function StudioIllustratorClient() {
                 </>
               )}
             </p>
-            <dl className="mt-3 flex flex-wrap gap-x-8 gap-y-2 border-y border-ice-deep/10 py-3 dark:border-white/10">
+            <dl className="mt-3 flex flex-wrap gap-x-8 gap-y-2 border-y aks-divider py-3">
               {[
                 { label: t.illPrice, value: contract.priceCoins },
                 { label: tx("istudio.escrowHeld"), value: contract.escrow.held },
                 { label: t.ctEscrowReleased, value: contract.escrow.released },
               ].map((stat) => (
                 <div key={stat.label}>
-                  <dt className="text-xs font-semibold text-ink/55 dark:text-white/55">
+                  <dt className="aks-stat-label">
                     {stat.label}
                   </dt>
-                  <dd className="font-display text-base font-extrabold text-navy dark:text-white">
+                  <dd className="aks-stat-num mt-0.5 !text-lg">
                     {`${formatCount(stat.value, lang)} ${t.coins}`}
                   </dd>
                 </div>
@@ -669,19 +669,19 @@ export function StudioIllustratorClient() {
             </dl>
             {contract.brief && (
               <p className="mt-3 text-sm leading-relaxed text-ink/85 dark:text-white/85">
-                <span className="font-extrabold">{tx("istudio.brief")}: </span>
+                <span className="font-semibold">{tx("istudio.brief")}: </span>
                 {contract.brief}
               </p>
             )}
             {contract.styleNotes && (
               <p className="mt-1.5 text-sm leading-relaxed text-ink/70 dark:text-white/70">
-                <span className="font-extrabold">{tx("istudio.styleNotes")}: </span>
+                <span className="font-semibold">{tx("istudio.styleNotes")}: </span>
                 {contract.styleNotes}
               </p>
             )}
             {contract.rejectReason && !isFinal && (
-              <p className="mt-3 rounded-lg bg-ice-soft px-3 py-2 text-sm leading-relaxed text-ink/85 dark:bg-ice/10 dark:text-white/85">
-                <span className="font-extrabold">
+              <p className="mt-3 border-l-[3px] border-ice-calm bg-ice-soft/60 px-3 py-2 text-sm leading-relaxed text-ink/85 dark:border-ice dark:bg-ice/10 dark:text-white/85">
+                <span className="font-semibold">
                   {`${tx("istudio.lastRejectReason")}: `}
                 </span>
                 {contract.rejectReason}
@@ -696,7 +696,7 @@ export function StudioIllustratorClient() {
             {isIllustrator && !isFinal && (
               <>
                 {awaiting && (
-                  <p className="mt-3 text-sm font-bold text-ice-deep dark:text-ice-bright">
+                  <p className="mt-3 text-sm font-semibold text-ice-deep dark:text-ice-bright">
                     {tx("istudio.deliveredWaiting")}
                   </p>
                 )}
@@ -725,7 +725,7 @@ export function StudioIllustratorClient() {
                     type="button"
                     disabled={busyKey === `reject-${contract.id}` || revisionsLeft <= 0}
                     onClick={() => void contractAction(contract, "reject")}
-                    className="inline-flex min-h-[44px] items-center justify-center rounded-full border border-red-300 px-5 font-bold text-red-700 transition hover:bg-red-50 disabled:opacity-60 dark:border-red-400/40 dark:text-red-300 dark:hover:bg-red-500/10"
+                    className="aks-btn-danger"
                   >
                     {t.illRejectCover}
                   </button>
@@ -758,7 +758,7 @@ export function StudioIllustratorClient() {
   return (
     <div className="pb-4">
       {header}
-      <p className="mt-3 max-w-2xl text-[13px] font-medium leading-relaxed text-ink/60 dark:text-white/60">
+      <p className="aks-meta mt-3 max-w-2xl">
         {t.illEscrowNote}
       </p>
       {notice && <SuccessBox message={notice} />}
@@ -777,8 +777,8 @@ export function StudioIllustratorClient() {
                     onClick={() => selectSection(item.section)}
                     className={`flex min-h-[44px] w-full items-center whitespace-nowrap rounded-lg px-3.5 text-left text-sm transition lg:whitespace-normal ${
                       current
-                        ? "bg-ice-soft font-extrabold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
-                        : "font-semibold text-ink/70 hover:bg-ice-soft/60 hover:text-ice-deep dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+                        ? "bg-ice-soft/70 font-semibold text-ice-deep dark:bg-ice/10 dark:text-ice-bright"
+                        : "font-semibold text-ink/70 hover:bg-ink/[0.03] hover:text-ink dark:text-white/70 dark:hover:bg-white/[0.05] dark:hover:text-white"
                     }`}
                   >
                     {item.label}
@@ -792,19 +792,19 @@ export function StudioIllustratorClient() {
         <div className="min-w-0">
           {section === "queue" && (
             <section aria-label={tx("istudio.queueTitle")}>
-              <h2 className="font-display text-lg font-bold text-navy dark:text-white">
+              <h2 className="aks-h2">
                 {tx("istudio.queueTitle")}
               </h2>
-              <p className="mt-1 max-w-xl text-sm leading-relaxed text-ink/60 dark:text-white/60">
+              <p className="aks-meta mt-1 max-w-xl">
                 {tx("istudio.queueHint")}
               </p>
               {earningsSummary && (
-                <dl className="mt-4 flex flex-wrap gap-x-10 gap-y-3 border-y border-ice-deep/10 py-4 dark:border-white/10">
+                <dl className="mt-4 flex flex-wrap gap-x-10 gap-y-3 border-y aks-divider py-4">
                   <div>
-                    <dt className="text-xs font-semibold text-ink/55 dark:text-white/55">
+                    <dt className="aks-stat-label">
                       {tx("istudio.earningsTitle")} · {tx("istudio.earningsTotal")}
                     </dt>
-                    <dd className="font-display text-xl font-extrabold text-ice-deep dark:text-ice-bright">
+                    <dd className="aks-stat-num mt-1 text-ice-deep dark:text-ice-bright">
                       {formatCount(
                         illustratorEarnings ?? earningsSummary.releasedCoins,
                         lang,
@@ -813,18 +813,18 @@ export function StudioIllustratorClient() {
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-xs font-semibold text-ink/55 dark:text-white/55">
+                    <dt className="aks-stat-label">
                       {tx("istudio.earningsHeld")}
                     </dt>
-                    <dd className="font-display text-xl font-extrabold text-navy dark:text-white">
+                    <dd className="aks-stat-num mt-1">
                       {`${formatCount(earningsSummary.heldCoins, lang)} ${t.coins}`}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-xs font-semibold text-ink/55 dark:text-white/55">
+                    <dt className="aks-stat-label">
                       {tx("istudio.earningsActive")}
                     </dt>
-                    <dd className="font-display text-xl font-extrabold text-navy dark:text-white">
+                    <dd className="aks-stat-num mt-1">
                       {formatCount(earningsSummary.activeCount, lang)}
                     </dd>
                   </div>
@@ -847,18 +847,18 @@ export function StudioIllustratorClient() {
                   }
                 />
               ) : (
-                <ul className="mt-5 space-y-4">{myCommissions.map(contractCard)}</ul>
+                <ul className="mt-2 divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">{myCommissions.map(contractCard)}</ul>
               )}
 
               {writerCommissions.length > 0 && (
                 <div className="mt-10">
-                  <h2 className="font-display text-lg font-bold text-navy dark:text-white">
+                  <h2 className="aks-h2">
                     {tx("istudio.writerSideTitle")}
                   </h2>
-                  <p className="mt-1 max-w-xl text-sm leading-relaxed text-ink/60 dark:text-white/60">
+                  <p className="aks-meta mt-1 max-w-xl">
                     {tx("istudio.writerSideHint")}
                   </p>
-                  <ul className="mt-5 space-y-4">
+                  <ul className="mt-2 divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
                     {writerCommissions.map(contractCard)}
                   </ul>
                 </div>
@@ -868,16 +868,16 @@ export function StudioIllustratorClient() {
 
           {section === "jobs" && (
             <section aria-label={t.illOpenJobs}>
-              <h2 className="font-display text-lg font-bold text-navy dark:text-white">
+              <h2 className="aks-h2">
                 {t.illOpenJobs}
               </h2>
               <div className="mt-4">
-                <label className="text-sm font-bold text-ink/70 dark:text-white/70">
+                <label className="text-sm font-semibold text-ink/70 dark:text-white/70">
                   {t.studioFilterLanguage}
                   <select
                     value={jobLanguage}
                     onChange={(e) => setJobLanguage(e.target.value)}
-                    className="ml-2 min-h-[44px] rounded-lg border border-ice-deep/25 bg-white px-2 font-bold text-ink dark:border-white/20 dark:bg-graphite dark:text-white"
+                    className="ml-2 min-h-[40px] rounded-lg border border-ink/15 bg-white px-2 font-semibold text-ink dark:border-white/20 dark:bg-graphite dark:text-white"
                   >
                     <option value="">{t.studioFilterAll}</option>
                     {[...new Set((openJobs ?? []).map((job) => job.novel.language))].map(
@@ -895,7 +895,7 @@ export function StudioIllustratorClient() {
               ) : openJobs.length === 0 ? (
                 <EmptyState title={t.illOpenJobsEmpty} hint={t.illOpenJobsHint} />
               ) : (
-                <ul className="mt-5 space-y-4">
+                <ul className="mt-2 divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
                   {openJobs
                     .filter((job) => !jobLanguage || job.novel.language === jobLanguage)
                     .map((job) => {
@@ -904,16 +904,16 @@ export function StudioIllustratorClient() {
                       return (
                         <li
                           key={job.id}
-                          className="rounded-lg border border-ice-deep/15 p-5 dark:border-white/10"
+                          className="py-4"
                         >
                           {jobMeta(job)}
                           <div className="mt-4">
                             {own ? (
-                              <p className="text-sm font-semibold text-ink/60 dark:text-white/60">
+                              <p className="aks-meta font-semibold">
                                 {t.illOwnJob}
                               </p>
                             ) : placed ? (
-                              <p className="text-sm font-bold text-ice-deep dark:text-ice-bright">
+                              <p className="text-sm font-semibold text-ice-deep dark:text-ice-bright">
                                 {t.mpBidSubmitted}
                               </p>
                             ) : biddingJobId === job.id ? (
@@ -923,7 +923,7 @@ export function StudioIllustratorClient() {
                                   void onPlaceBid(job);
                                 }}
                                 noValidate
-                                className="grid gap-4 border-t border-ice-deep/10 pt-4 dark:border-white/10 sm:grid-cols-[180px_1fr]"
+                                className="grid gap-4 border-t aks-divider pt-4 sm:grid-cols-[180px_1fr]"
                               >
                                 <div>
                                   <label className={labelClass} htmlFor={`bid-price-${job.id}`}>
@@ -994,10 +994,10 @@ export function StudioIllustratorClient() {
 
           {section === "portfolio" && (
             <section aria-label={t.illProfileTitle}>
-              <h2 className="font-display text-lg font-bold text-navy dark:text-white">
+              <h2 className="aks-h2">
                 {t.illProfileTitle}
               </h2>
-              <p className="mt-1 max-w-xl text-sm leading-relaxed text-ink/60 dark:text-white/60">
+              <p className="aks-meta mt-1 max-w-xl">
                 {t.illProfileHint}
               </p>
               {!profileLoaded ? (
@@ -1006,7 +1006,7 @@ export function StudioIllustratorClient() {
                 <form onSubmit={onSaveProfile} noValidate className="mt-5">
                   <fieldset>
                     <legend className={labelClass}>{t.illPortfolioUrls}</legend>
-                    <p className="mt-1 text-[13px] font-medium text-ink/55 dark:text-white/55">
+                    <p className="mt-1 aks-meta">
                       {t.illPortfolioHint} {tx("istudio.portfolioOrderHint")}
                     </p>
                     <div className="mt-3 space-y-3">
@@ -1023,7 +1023,7 @@ export function StudioIllustratorClient() {
                           ) : (
                             <span
                               aria-hidden="true"
-                              className="flex aspect-[3/4] w-14 shrink-0 items-center justify-center rounded-lg bg-ice-soft font-display text-lg font-extrabold text-ice-deep/50 ring-1 ring-ice-deep/15 dark:bg-white/10 dark:text-ice-bright/50 dark:ring-white/10"
+                              className="flex aspect-[3/4] w-14 shrink-0 items-center justify-center rounded-lg bg-ink/[0.04] font-reader text-lg font-semibold text-ink/40 ring-1 ring-ink/10 dark:bg-white/10 dark:text-white/40 dark:ring-white/10"
                             >
                               {i + 1}
                             </span>
@@ -1051,7 +1051,7 @@ export function StudioIllustratorClient() {
                               onClick={() =>
                                 setUrls((prev) => movePortfolioItem(prev, i, -1))
                               }
-                              className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-ice-deep/25 text-ice-deep transition hover:bg-ice-soft disabled:opacity-40 dark:border-white/20 dark:text-ice-bright dark:hover:bg-white/10"
+                              className="aks-icon-btn border border-ink/15 text-ice-deep dark:border-white/20 dark:text-ice-bright"
                             >
                               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="h-5 w-5">
                                 <path d="M6 15l6-6 6 6" />
@@ -1064,7 +1064,7 @@ export function StudioIllustratorClient() {
                               onClick={() =>
                                 setUrls((prev) => movePortfolioItem(prev, i, 1))
                               }
-                              className="mt-1 inline-flex h-11 w-11 items-center justify-center rounded-lg border border-ice-deep/25 text-ice-deep transition hover:bg-ice-soft disabled:opacity-40 dark:border-white/20 dark:text-ice-bright dark:hover:bg-white/10"
+                              className="aks-icon-btn mt-1 border border-ink/15 text-ice-deep dark:border-white/20 dark:text-ice-bright"
                             >
                               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="h-5 w-5">
                                 <path d="M6 9l6 6 6-6" />
@@ -1078,7 +1078,7 @@ export function StudioIllustratorClient() {
                               onClick={() =>
                                 setUrls((prev) => prev.filter((_, j) => j !== i))
                               }
-                              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-red-300 text-red-700 transition hover:bg-red-50 dark:border-red-400/40 dark:text-red-300 dark:hover:bg-red-500/10"
+                              className="aks-icon-btn shrink-0 border border-danger/35 text-danger dark:border-danger-bright/40 dark:text-danger-bright"
                             >
                               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="h-5 w-5">
                                 <path d="M6 6l12 12M18 6L6 18" />
@@ -1112,7 +1112,7 @@ export function StudioIllustratorClient() {
                         className={inputClass}
                         placeholder="anime, watercolor"
                       />
-                      <p className="mt-1.5 text-[13px] font-medium text-ink/55 dark:text-white/55">
+                      <p className="mt-1.5 aks-meta">
                         {t.illStylesHint}
                       </p>
                     </div>
@@ -1160,7 +1160,7 @@ export function StudioIllustratorClient() {
                         type="checkbox"
                         checked={acceptingJobs}
                         onChange={(e) => setAcceptingJobs(e.target.checked)}
-                        className="h-5 w-5 accent-[#0284c7]"
+                        className="h-5 w-5 accent-[#0369a1]"
                       />
                       {t.talentAccepting}
                     </label>
@@ -1177,10 +1177,10 @@ export function StudioIllustratorClient() {
 
           {section === "myjobs" && (
             <section aria-label={t.illMyJobs}>
-              <h2 className="font-display text-lg font-bold text-navy dark:text-white">
+              <h2 className="aks-h2">
                 {t.illMyJobs}
               </h2>
-              <p className="mt-1 max-w-xl text-sm leading-relaxed text-ink/60 dark:text-white/60">
+              <p className="aks-meta mt-1 max-w-xl">
                 {t.illMyJobsHint}
               </p>
               {myJobs === null ? (
@@ -1188,14 +1188,14 @@ export function StudioIllustratorClient() {
               ) : myJobs.length === 0 ? (
                 <EmptyState title={t.illMyJobsEmpty} />
               ) : (
-                <ul className="mt-5 space-y-4">
+                <ul className="mt-2 divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
                   {myJobs.map((job) => {
                     const expanded = expandedJobId === job.id;
                     const bids = bidsByJob[job.id];
                     return (
                       <li
                         key={job.id}
-                        className="rounded-lg border border-ice-deep/15 p-5 dark:border-white/10"
+                        className="py-4"
                       >
                         {jobMeta(job)}
                         <div className="mt-4">
@@ -1213,27 +1213,27 @@ export function StudioIllustratorClient() {
                           </button>
                         </div>
                         {expanded && bids && (
-                          <div className="mt-4 border-t border-ice-deep/10 pt-4 dark:border-white/10">
+                          <div className="mt-4 border-t aks-divider pt-4">
                             {bids.length === 0 ? (
-                              <p className="text-sm font-semibold text-ink/60 dark:text-white/60">
+                              <p className="aks-meta font-semibold">
                                 {t.mpNoBids}
                               </p>
                             ) : (
-                              <ul className="divide-y divide-ice-deep/10 dark:divide-white/10">
+                              <ul className="divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
                                 {bids.map((bid) => (
                                   <li key={bid.id} className="py-3.5">
                                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-                                      <span className="font-bold text-navy dark:text-white">
+                                      <span className="font-reader text-[16px] font-semibold text-ink dark:text-white">
                                         {bid.bidder.displayName}
                                       </span>
-                                      <span className="font-display font-extrabold text-ice-deep dark:text-ice-bright">
+                                      <span className="font-semibold tabular-nums text-ice-deep dark:text-ice-bright">
                                         {`${formatCount(bid.priceCoins, lang)} ${t.coins}`}
                                       </span>
                                       <StatusBadge
                                         label={bidStatusLabel(t, bid.status)}
                                         tone={bidStatusTone(bid.status)}
                                       />
-                                      <span className="text-[13px] font-medium text-ink/50 dark:text-white/50">
+                                      <span className="aks-meta">
                                         {formatDate(bid.createdAt, lang)}
                                       </span>
                                     </div>
@@ -1266,17 +1266,17 @@ export function StudioIllustratorClient() {
                 </ul>
               )}
 
-              <div className="mt-8 border-t border-ice-deep/10 pt-6 dark:border-white/10">
-                <h3 className="font-display text-lg font-bold text-navy dark:text-white">
+              <div className="mt-8 border-t aks-divider pt-6">
+                <h3 className="aks-h2">
                   {t.illPostJob}
                 </h3>
-                <p className="mb-4 mt-1 text-sm leading-relaxed text-ink/65 dark:text-white/65">
+                <p className="aks-meta mb-4 mt-1">
                   {t.illPostJobHint}
                 </p>
                 {myNovelsError ? (
                   <div
                     role="alert"
-                    className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 font-semibold text-red-800 dark:border-red-400/30 dark:bg-red-500/10 dark:text-red-200"
+                    className="border-l-[3px] border-danger bg-danger-soft px-4 py-3 font-semibold text-danger dark:border-danger-bright dark:bg-danger/10 dark:text-danger-bright"
                   >
                     <p>
                       {lang === "id"
@@ -1286,7 +1286,7 @@ export function StudioIllustratorClient() {
                     <button
                       type="button"
                       onClick={() => setReloadKey((k) => k + 1)}
-                      className="mt-3 inline-flex min-h-[44px] items-center rounded-full bg-red-800 px-4 text-sm font-bold text-white transition hover:bg-red-900"
+                      className="aks-btn-secondary mt-3"
                     >
                       {t.retry}
                     </button>

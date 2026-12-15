@@ -113,7 +113,7 @@ export function VoiceDeliveries({
 
   return (
     <div className="mt-4 border-t border-ice-deep/10 pt-4 dark:border-white/10">
-      <h4 className="text-sm font-extrabold text-navy dark:text-white">
+      <h4 className="text-sm font-semibold text-navy dark:text-white">
         {t.voiceDeliveriesTitle}
       </h4>
       {project.escrowTotal > 0 && (
@@ -122,7 +122,7 @@ export function VoiceDeliveries({
         </p>
       )}
       {error && (
-        <p className="mt-2 text-sm font-bold text-red-700 dark:text-red-300" role="alert">
+        <p className="mt-2 text-sm font-semibold text-red-700 dark:text-red-300" role="alert">
           {error}
         </p>
       )}
@@ -131,9 +131,9 @@ export function VoiceDeliveries({
           {deliveries.map((delivery) => (
             <li
               key={delivery.id}
-              className="rounded-2xl bg-ice-soft/60 p-3 dark:bg-white/5"
+              className="rounded-lg bg-ice-soft/60 p-3 dark:bg-white/5"
             >
-              <p className="text-sm font-bold text-navy dark:text-white">
+              <p className="text-sm font-semibold text-navy dark:text-white">
                 {`${t.chapter} ${delivery.chapterNumber} · ${statusLabel(delivery)}`}
                 {delivery.releasedCoins > 0
                   ? ` · ${formatCount(delivery.releasedCoins, lang)} ${t.coins}`
@@ -154,7 +154,7 @@ export function VoiceDeliveries({
                 <button
                   type="button"
                   onClick={() => void play(delivery)}
-                  className="mt-2 inline-flex min-h-[44px] items-center rounded-full bg-white px-4 text-sm font-bold text-ice-deep ring-1 ring-ice-deep/20 transition hover:bg-ice-soft dark:bg-graphite-surface dark:text-ice-bright dark:ring-white/15"
+                  className="mt-2 inline-flex min-h-[44px] items-center rounded-full bg-white px-4 text-sm font-semibold text-ice-deep ring-1 ring-ice-deep/20 transition hover:bg-ice-soft dark:bg-graphite-surface dark:text-ice-bright dark:ring-white/15"
                 >
                   {`${t.readNow} ▶`}
                 </button>
@@ -177,7 +177,7 @@ export function VoiceDeliveries({
                         revisionFor === delivery.id ? null : delivery.id,
                       )
                     }
-                    className="inline-flex min-h-[48px] items-center rounded-full bg-white px-5 font-bold text-ice-deep ring-1 ring-ice-deep/20 transition hover:bg-ice-soft dark:bg-graphite-surface dark:text-ice-bright dark:ring-white/15"
+                    className="inline-flex min-h-[48px] items-center rounded-full bg-white px-5 font-semibold text-ice-deep ring-1 ring-ice-deep/20 transition hover:bg-ice-soft dark:bg-graphite-surface dark:text-ice-bright dark:ring-white/15"
                   >
                     {t.voiceRequestRevision}
                   </button>
@@ -242,13 +242,13 @@ export function VoiceDeliveries({
             setManuscript(result);
             setPronunciation(result.pronunciationNotes);
           }}
-          className="inline-flex min-h-[44px] items-center rounded-full bg-ice-soft px-4 text-sm font-bold text-ice-deep transition hover:bg-ice-soft/70 disabled:opacity-60 dark:bg-white/10 dark:text-ice-bright"
+          className="inline-flex min-h-[44px] items-center rounded-full bg-ice-soft px-4 text-sm font-semibold text-ice-deep transition hover:bg-ice-soft/70 disabled:opacity-60 dark:bg-white/10 dark:text-ice-bright"
         >
           {t.voiceManuscript}
         </button>
         {manuscript && (
           <div className="mt-3">
-            <p className="font-display text-lg font-bold text-navy dark:text-white">
+            <p className="font-display text-lg font-semibold text-navy dark:text-white">
               {manuscript.title}
             </p>
             {manuscript.pronunciationNotes && (
@@ -256,7 +256,7 @@ export function VoiceDeliveries({
                 {`${t.voicePronunciation}: ${manuscript.pronunciationNotes}`}
               </p>
             )}
-            <div className="mt-2 max-h-[420px] overflow-y-auto whitespace-pre-wrap rounded-2xl bg-ice-soft/60 p-4 font-serif text-[15px] leading-relaxed text-ink/85 dark:bg-white/5 dark:text-white/85">
+            <div className="mt-2 max-h-[420px] overflow-y-auto whitespace-pre-wrap rounded-lg bg-ice-soft/60 p-4 font-serif text-[15px] leading-relaxed text-ink/85 dark:bg-white/5 dark:text-white/85">
               {manuscript.body}
             </div>
           </div>

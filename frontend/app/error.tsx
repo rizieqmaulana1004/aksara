@@ -15,18 +15,18 @@ export default function ErrorPage({
 }) {
   const { t } = useI18n();
   return (
-    <div className="aks-card mx-auto my-16 max-w-lg px-6 py-14 text-center">
+    <div className="mx-auto max-w-lg py-16 text-center">
       <MascotStill variant="bookshelf" className="h-36 w-36" />
-      <h1 className="mt-4 font-display text-3xl font-extrabold tracking-tight text-navy dark:text-white">
+      <h1 className="aks-page-title mt-5">
         {t.errorTitle}
       </h1>
       <p
         role="alert"
-        className="mx-auto mt-2 max-w-sm font-semibold text-ink/65 dark:text-white/65"
+        className="aks-page-sub mx-auto max-w-md"
       >
         {t.errorBody}
       </p>
-      <div className="mt-7 flex flex-wrap justify-center gap-3">
+      <div className="mt-7 flex flex-wrap justify-center gap-2">
         <button type="button" onClick={reset} className="aks-btn-primary">
           {t.retry}
         </button>

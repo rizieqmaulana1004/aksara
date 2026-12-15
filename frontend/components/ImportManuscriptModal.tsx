@@ -201,12 +201,12 @@ export function ImportManuscriptModal({
     >
       <div className="flex max-h-[calc(92dvh-3rem)] flex-col">
         <div className="flex items-start gap-4">
-          <MascotStill variant="bookshelf" className="hidden h-20 w-20 sm:block" />
+          <MascotStill variant="bookshelf" className="hidden h-14 w-14 shrink-0 sm:block" />
           <div className="min-w-0 flex-1">
-            <h2 className="font-display text-2xl font-extrabold text-navy dark:text-white">
+            <h2 className="font-reader text-[22px] font-semibold leading-tight text-ink dark:text-white">
               {s2("importTitle", "Impor Naskah", "Import Manuscript")}
             </h2>
-            <p className="mt-1 text-sm font-semibold leading-relaxed text-ink/60 dark:text-white/60">
+            <p className="mt-1.5 text-sm leading-6 text-ink/65 dark:text-white/65">
               {novelTitle
                 ? s2(
                     "importSubtitleNovel",
@@ -226,9 +226,9 @@ export function ImportManuscriptModal({
             onClick={onClose}
             disabled={confirming}
             aria-label={t.close}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-ice-deep/20 text-lg font-bold text-navy transition hover:border-ice dark:border-white/20 dark:text-white"
+            className="aks-icon-btn shrink-0"
           >
-            ×
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" className="h-5 w-5"><path d="M6 6l12 12M18 6L6 18" /></svg>
           </button>
         </div>
 
@@ -259,13 +259,14 @@ export function ImportManuscriptModal({
               const file = e.dataTransfer.files?.[0];
               if (file) void handleFile(file);
             }}
-            className={`cursor-pointer rounded-2xl border-2 border-dashed px-5 py-8 text-center transition ${
+            className={`cursor-pointer rounded-lg border border-dashed px-5 py-7 text-center transition-colors ${
               dragging
-                ? "border-ice bg-ice-soft dark:bg-ice/15"
-                : "border-ice-deep/30 hover:border-ice hover:bg-ice-soft/50 dark:border-white/25 dark:hover:bg-white/5"
+                ? "border-ice-deep bg-ice-soft/70 dark:border-ice dark:bg-ice/10"
+                : "border-ink/25 hover:border-ice-deep/50 hover:bg-ice-soft/40 dark:border-white/25 dark:hover:border-ice/50 dark:hover:bg-white/[0.04]"
             }`}
           >
-            <p className="font-display text-lg font-bold text-navy dark:text-white">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="mx-auto h-5 w-5 text-ink/45 dark:text-white/45"><path d="M12 16V4M7 9l5-5 5 5" /><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" /></svg>
+            <p className="mt-2.5 break-words text-[15px] font-semibold text-ink dark:text-white">
               {reading
                 ? s2("importReading", "Membaca file…", "Reading file…")
                 : fileName
@@ -276,7 +277,7 @@ export function ImportManuscriptModal({
                       "Drag a file here, or click to choose",
                     )}
             </p>
-            <p className="mt-1 text-sm font-semibold text-ink/55 dark:text-white/55">
+            <p className="aks-meta mt-1">
               {fileName
                 ? s2(
                     "importDropReplace",
@@ -307,7 +308,7 @@ export function ImportManuscriptModal({
           {error && (
             <p
               role="alert"
-              className="mt-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800 dark:border-red-400/30 dark:bg-red-500/10 dark:text-red-200"
+              className="mt-4 rounded-lg border border-danger/25 bg-danger-soft px-3.5 py-2.5 text-sm font-medium leading-6 text-danger dark:border-danger-bright/30 dark:bg-danger/10 dark:text-danger-bright"
             >
               {error}
             </p>
@@ -316,7 +317,7 @@ export function ImportManuscriptModal({
           {rows.length > 0 && (
             <div className="mt-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="font-display text-lg font-extrabold text-navy dark:text-white">
+                <h3 className="aks-h3">
                   {s2(
                     "importPreviewTitle",
                     "Pratinjau Bab ({count})",
@@ -330,7 +331,7 @@ export function ImportManuscriptModal({
                     onClick={() =>
                       setRows((prev) => prev.map((r) => ({ ...r, included: true })))
                     }
-                    className="aks-btn-secondary !min-h-[44px] !px-3.5 !py-1.5 text-sm"
+                    className="aks-btn-ghost aks-btn-sm"
                   >
                     {s2("importSelectAll", "Pilih Semua", "Select All")}
                   </button>
@@ -339,23 +340,19 @@ export function ImportManuscriptModal({
                     onClick={() =>
                       setRows((prev) => prev.map((r) => ({ ...r, included: false })))
                     }
-                    className="aks-btn-secondary !min-h-[44px] !px-3.5 !py-1.5 text-sm"
+                    className="aks-btn-ghost aks-btn-sm"
                   >
                     {s2("importSelectNone", "Kosongkan", "Select None")}
                   </button>
                 </div>
               </div>
-              <ul className="mt-3 grid gap-2">
+              <ul className="mt-3 divide-y divide-ink/[0.08] border-y border-ink/[0.08] dark:divide-white/10 dark:border-white/10">
                 {rows.map((row, index) => (
                   <li
                     key={`${row.chapter.label}-${row.chapter.number}-${index}`}
-                    className={`rounded-2xl border px-4 py-3 ${
-                      row.included
-                        ? "border-ice-deep/20 dark:border-white/15"
-                        : "border-ice-deep/10 opacity-60 dark:border-white/10"
-                    }`}
+                    className={`py-3 ${row.included ? "" : "opacity-55"}`}
                   >
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-2.5">
                       <input
                         type="checkbox"
                         checked={row.included}
@@ -372,9 +369,9 @@ export function ImportManuscriptModal({
                             ),
                           )
                         }
-                        className="h-6 w-6 shrink-0 accent-ice-deep"
+                        className="h-[18px] w-[18px] shrink-0 accent-[#0369a1]"
                       />
-                      <span className="shrink-0 rounded-full bg-ice-soft px-2.5 py-1 text-xs font-extrabold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+                      <span className="aks-badge shrink-0 bg-ice-soft px-2 py-1 normal-case tracking-normal text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
                         {chapterHeading(row.chapter)}
                       </span>
                       <input
@@ -399,18 +396,18 @@ export function ImportManuscriptModal({
                             ),
                           )
                         }
-                        className="aks-input !mt-0 min-w-0 flex-1 !min-h-[44px] !py-1.5"
+                        className="aks-input !mt-0 min-w-0 flex-1"
                       />
-                      <span className="shrink-0 text-sm font-bold text-ink/55 dark:text-white/55">
+                      <span className="shrink-0 whitespace-nowrap text-[13px] tabular-nums text-ink/55 dark:text-white/55">
                         {`${formatCount(row.chapter.wordCount, lang)} ${t.words}`}
                       </span>
                     </div>
                     {row.chapter.body.trim() ? (
-                      <p className="mt-2 line-clamp-2 pl-9 text-sm leading-relaxed text-ink/60 dark:text-white/60">
+                      <p className="mt-2 line-clamp-2 pl-[30px] font-reader text-[15px] leading-6 text-ink/65 dark:text-white/65">
                         {row.chapter.body.replace(/\s+/g, " ").slice(0, 220)}
                       </p>
                     ) : (
-                      <p className="mt-2 pl-9 text-sm font-semibold text-red-700 dark:text-red-300">
+                      <p className="mt-2 pl-[30px] text-sm font-medium text-danger dark:text-danger-bright">
                         {s2(
                           "importChapterEmptyBody",
                           "Bab ini tidak punya isi — tidak dipilih secara bawaan.",
@@ -425,8 +422,8 @@ export function ImportManuscriptModal({
           )}
         </div>
 
-        <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-ice-deep/10 pt-4 dark:border-white/10">
-          <p className="mr-auto text-sm font-bold text-ink/65 dark:text-white/65" aria-live="polite">
+        <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-ink/[0.08] pt-4 dark:border-white/10">
+          <p className="aks-meta mr-auto tabular-nums" aria-live="polite">
             {rows.length > 0
               ? s2(
                   "importSelectedSummary",

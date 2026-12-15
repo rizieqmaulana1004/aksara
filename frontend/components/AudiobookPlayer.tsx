@@ -101,7 +101,7 @@ export function AudiobookPlayer({ slug }: { slug: string }) {
           aria-hidden="true"
           className="mb-2 hidden h-px flex-1 bg-ice-soft dark:bg-white/15 sm:block"
         />
-        <span className="mb-1 text-sm font-bold text-ink/50 dark:text-white/50">
+        <span className="mb-1 text-sm font-semibold text-ink/50 dark:text-white/50">
           {`${chapters.length} ${t.chapters}`}
         </span>
       </div>
@@ -118,7 +118,7 @@ export function AudiobookPlayer({ slug }: { slug: string }) {
                 <span className="w-10 shrink-0 text-center font-reader text-[17px] font-semibold tabular-nums text-ink/40 dark:text-white/40">
                   {chapter.chapterNumber}
                 </span>
-                <span className="min-w-0 flex-1 font-display text-[17px] font-bold text-navy dark:text-white">
+                <span className="min-w-0 flex-1 font-display text-[17px] font-semibold text-navy dark:text-white">
                   {chapter.title
                     ? `${t.chapter} ${chapter.chapterNumber} — ${chapter.title}`
                     : `${t.chapter} ${chapter.chapterNumber}`}
@@ -142,7 +142,7 @@ export function AudiobookPlayer({ slug }: { slug: string }) {
                     </button>
                   )
                 ) : (
-                  <span className="inline-flex shrink-0 items-center gap-1.5 text-sm font-bold text-ink/55 dark:text-white/55">
+                  <span className="inline-flex shrink-0 items-center gap-1.5 text-sm font-semibold text-ink/55 dark:text-white/55">
                     <LockIcon />
                     {chapter.unlockCostCoins > 0
                       ? `${t.locked} · ${chapter.unlockCostCoins} ${t.coins}`

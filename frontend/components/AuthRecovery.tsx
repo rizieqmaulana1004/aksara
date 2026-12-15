@@ -32,7 +32,7 @@ function RecoveryCard({
         <p aria-hidden="true">
           <Logo markClassName="h-10 w-10" wordmarkClassName="text-3xl" />
         </p>
-        <h1 className="mt-3 font-display text-3xl font-extrabold tracking-tight text-navy dark:text-white">
+        <h1 className="mt-3 font-display text-3xl font-semibold tracking-tight text-navy dark:text-white">
           {title}
         </h1>
         {children}
@@ -45,7 +45,7 @@ function ErrorNote({ text }: { text: string }) {
   return (
     <p
       role="alert"
-      className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800 dark:border-red-400/30 dark:bg-red-500/10 dark:text-red-200"
+      className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800 dark:border-red-400/30 dark:bg-red-500/10 dark:text-red-200"
     >
       {text}
     </p>
@@ -56,7 +56,7 @@ function SuccessNote({ text }: { text: string }) {
   return (
     <p
       role="status"
-      className="rounded-2xl border border-ice/30 bg-ice-soft px-4 py-3 text-sm font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+      className="rounded-lg border border-ice/30 bg-ice-soft px-4 py-3 text-sm font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
     >
       {text}
     </p>
@@ -163,7 +163,7 @@ export function ForgotPasswordForm() {
       <p className="mt-6 text-center text-sm font-semibold text-ink/65 dark:text-white/65">
         <Link
           href="/login"
-          className="font-extrabold text-ice-deep hover:underline dark:text-ice-bright"
+          className="font-semibold text-ice-deep hover:underline dark:text-ice-bright"
         >
           {t.backToLogin}
         </Link>
@@ -294,7 +294,7 @@ function ResetPasswordInner() {
       <p className="mt-6 text-center text-sm font-semibold text-ink/65 dark:text-white/65">
         <Link
           href="/forgot-password"
-          className="font-extrabold text-ice-deep hover:underline dark:text-ice-bright"
+          className="font-semibold text-ice-deep hover:underline dark:text-ice-bright"
         >
           {t.forgotPassword}
         </Link>

@@ -55,9 +55,9 @@ function JobRow({ job }: { job: Job }) {
   const { t, lang } = useI18n();
   const terms = termsText(t, job, lang);
   return (
-    <article className="group grid gap-x-6 gap-y-3 border-b border-ice-deep/10 py-4 dark:border-white/[0.07] sm:grid-cols-[minmax(0,1fr)_190px]">
+    <article className="group grid gap-x-6 gap-y-3 border-b border-ink/10 py-4 dark:border-white/[0.07] sm:grid-cols-[minmax(0,1fr)_190px]">
       <div className="min-w-0">
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-bold uppercase tracking-[0.14em] text-ice-deep dark:text-ice-bright">
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 aks-kicker text-ice-deep dark:text-ice-bright">
           {typeLabel(t, job.type)}
           <span aria-hidden="true" className="text-ink/30 dark:text-white/30">{"·"}</span>
           <span className="font-semibold normal-case tracking-normal text-ink/60 dark:text-white/60">
@@ -78,7 +78,7 @@ function JobRow({ job }: { job: Job }) {
             {job.description}
           </p>
         )}
-        <p className="mt-2 text-[13px] font-medium text-ink/55 dark:text-white/55">
+        <p className="mt-2 aks-meta">
           {[
             `${t.by} ${job.writer.displayName}`,
             `${formatCount(job.chaptersCount, lang)} ${t.chapters}`,
@@ -93,19 +93,19 @@ function JobRow({ job }: { job: Job }) {
           tone={jobStatusTone(job.status)}
         />
         {terms && (
-          <p className="font-display text-[15px] font-extrabold leading-snug text-ice-deep dark:text-ice-bright">
+          <p className="text-[15px] font-semibold leading-snug tabular-nums text-ice-deep dark:text-ice-bright">
             {terms}
           </p>
         )}
         {job.deadlineAt ? (
-          <p className="text-[13px] font-semibold text-ink/60 dark:text-white/60">
+          <p className="aks-meta font-semibold">
             {t.mpDeadline.replace(
               "{date}",
               formatDeadline(job.deadlineAt, lang),
             )}
           </p>
         ) : job.deadlineDays !== null && job.deadlineDays > 0 ? (
-          <p className="text-[13px] font-semibold text-ink/60 dark:text-white/60">
+          <p className="aks-meta font-semibold">
             {t.mpDeadlineDays.replace(
               "{days}",
               formatCount(job.deadlineDays, lang),
@@ -278,10 +278,10 @@ export function MarketplaceClient() {
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
         <div className="min-w-0">
           <p className="aks-kicker">{t.navMarketplace}</p>
-          <h1 className="mt-1 font-display text-2xl font-extrabold tracking-tight text-navy dark:text-white sm:text-3xl">
+          <h1 className="aks-page-title mt-1">
             {t.mpTitle}
           </h1>
-          <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-ink/70 dark:text-white/70">
+          <p className="aks-page-sub">
             {t.mpSubtitle}
           </p>
         </div>
@@ -297,20 +297,20 @@ export function MarketplaceClient() {
 
       {/* Illustrator + Voice Over live in their studios, not the job
           board — one slim line of links, not a big block. */}
-      <p className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 border-y border-ice-deep/10 py-2.5 text-sm dark:border-white/10">
-        <span className="font-bold text-ink/60 dark:text-white/60">
+      <p className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 border-y border-ink/10 py-2.5 text-sm dark:border-white/10">
+        <span className="font-semibold text-ink/60 dark:text-white/60">
           {`${t.mpOtherPaths}:`}
         </span>
         <Link
           href="/studio/illustrator"
-          className="inline-flex min-h-[44px] items-center font-bold text-ice-deep underline-offset-4 transition hover:underline dark:text-ice-bright"
+          className="aks-link inline-flex min-h-[38px] items-center"
         >
           {`${t.studioOpenIllustrator} →`}
         </Link>
         <span aria-hidden="true" className="text-ink/30 dark:text-white/30">{"·"}</span>
         <Link
           href="/studio/voice"
-          className="inline-flex min-h-[44px] items-center font-bold text-ice-deep underline-offset-4 transition hover:underline dark:text-ice-bright"
+          className="aks-link inline-flex min-h-[38px] items-center"
         >
           {`${t.studioOpenVoice} →`}
         </Link>
@@ -321,7 +321,7 @@ export function MarketplaceClient() {
           {`${t.mpLoginPrompt} `}
           <Link
             href="/login?next=%2Fmarketplace"
-            className="font-extrabold text-ice-deep underline dark:text-ice-bright"
+            className="aks-link"
           >
             {t.login}
           </Link>
@@ -333,14 +333,14 @@ export function MarketplaceClient() {
             grid above the list on phones. */}
         <aside className="lg:sticky lg:top-24">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
+            <h2 className="aks-kicker">
               {t.mpFilters}
             </h2>
             {hasFilters && (
               <button
                 type="button"
                 onClick={clearFilters}
-                className="inline-flex min-h-[44px] items-center rounded-md px-2 text-[13px] font-bold text-ice-deep transition hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-white/10"
+                className="aks-btn-ghost aks-btn-sm"
               >
                 {t.filterClear}
               </button>
@@ -411,11 +411,11 @@ export function MarketplaceClient() {
 
           {/* Saved search, compact, under the filters it saves. */}
           {user && (
-            <div className="mt-5 border-t border-ice-deep/10 pt-4 dark:border-white/10">
+            <div className="mt-5 border-t border-ink/10 pt-4 dark:border-white/10">
               {savedSearch ? (
                 <>
                   <p className="text-sm leading-relaxed text-ink/75 dark:text-white/75">
-                    <span className="font-extrabold text-ink dark:text-white">
+                    <span className="font-semibold text-ink dark:text-white">
                       {lang === "id" ? "Pencarian tersimpan: " : "Saved search: "}
                     </span>
                     {savedSummary(savedSearch)}
@@ -465,14 +465,14 @@ export function MarketplaceClient() {
         {/* Job list column */}
         <div className="min-w-0">
           {jobs !== null && jobs.length > 0 && (
-            <p className="text-sm font-semibold text-ink/60 dark:text-white/60" aria-live="polite">
+            <p className="aks-meta font-semibold" aria-live="polite">
               {t.mpJobsCount.replace("{count}", formatCount(jobs.length, lang))}
               {refreshing ? ` · ${t.mpLoading}` : ""}
             </p>
           )}
 
           {needsLogin && (
-            <div className="py-10 text-center">
+            <div className="aks-empty text-center">
               <p className="aks-section-title">{t.mpLoginRequired}</p>
               <Link href="/login?next=%2Fmarketplace" className={`mt-5 inline-block ${primaryButtonClass}`}>
                 {t.login}
@@ -491,13 +491,13 @@ export function MarketplaceClient() {
           )}
 
           {!needsLogin && !error && jobs !== null && jobs.length === 0 && (
-            <div className="border-t border-ice-deep/15 pt-6 dark:border-white/10">
+            <div className="aks-empty">
               {hasFilters ? (
                 <>
-                  <h2 className="font-reader text-[24px] font-semibold leading-tight text-ink dark:text-white">
+                  <h2 className="aks-empty-title">
                     {lang === "id" ? "Tidak ada yang cocok" : "No matches"}
                   </h2>
-                  <p className="mt-2 max-w-md leading-relaxed text-ink/65 dark:text-white/65">
+                  <p className="aks-empty-sub">
                     {t.mpEmpty}
                   </p>
                   <button
@@ -510,10 +510,10 @@ export function MarketplaceClient() {
                 </>
               ) : (
                 <>
-                  <h2 className="font-reader text-[24px] font-semibold leading-tight text-ink dark:text-white">
+                  <h2 className="aks-empty-title">
                     {lang === "id" ? "Belum ada lowongan terbuka" : "No open jobs yet"}
                   </h2>
-                  <p className="mt-2 max-w-md leading-relaxed text-ink/65 dark:text-white/65">
+                  <p className="aks-empty-sub">
                     {lang === "id"
                       ? "Marketplace masih sepi. Jadi yang pertama pasang lowongan buat cari penerjemah atau editor — tawaran masuk, kamu pilih, lalu dana ditahan (escrow) sampai pekerjaan diterima."
                       : "The marketplace is still quiet. Be the first to post a job for a translator or editor — bids come in, you pick one, and funds are held (escrow) until the work is accepted."}
@@ -521,7 +521,7 @@ export function MarketplaceClient() {
                   <PendingLink href="/marketplace/new" className={`mt-5 ${primaryButtonClass}`}>
                     {t.mpPostJob}
                   </PendingLink>
-                  <h3 className="mt-8 text-[11px] font-bold uppercase tracking-[0.16em] text-ice-deep dark:text-ice-bright">
+                  <h3 className="aks-kicker mt-8 text-ice-deep dark:text-ice-bright">
                     {lang === "id" ? "Cara kerjanya" : "How it works"}
                   </h3>
                   <ol className="mt-3 max-w-xl space-y-2.5 text-[15px] leading-relaxed text-ink/75 dark:text-white/75">
@@ -552,7 +552,7 @@ export function MarketplaceClient() {
           {jobs !== null && jobs.length > 0 && (
             <div
               aria-busy={refreshing}
-              className={`mt-1 border-t border-ice-deep/15 transition-opacity dark:border-white/10 ${refreshing ? "opacity-60" : ""}`}
+              className={`mt-1 border-t border-ink/10 transition-opacity dark:border-white/10 ${refreshing ? "opacity-60" : ""}`}
             >
               {jobs.map((job) => (
                 <JobRow key={job.id} job={job} />

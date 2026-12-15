@@ -49,11 +49,11 @@ export function DailyCheckIn({
   return (
     <section
       aria-label={t["cn.checkInTitle"]}
-      className={`aks-card flex flex-wrap items-center gap-x-5 gap-y-3 p-5 sm:p-6 ${className}`}
+      className={`aks-card aks-card-pad flex flex-wrap items-center gap-x-5 gap-y-3 ${className}`}
     >
       <span
         aria-hidden="true"
-        className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+        className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
       >
         <svg
           viewBox="0 0 24 24"
@@ -62,17 +62,17 @@ export function DailyCheckIn({
           strokeWidth="2"
           strokeLinecap="round"
           strokeLinejoin="round"
-          className="h-[22px] w-[22px]"
+          className="h-5 w-5"
         >
           <rect x="3" y="5" width="18" height="16" rx="2" />
           <path d="M8 3v4M16 3v4M3 10h18M9 16l2 2 4-4" />
         </svg>
       </span>
       <div className="min-w-0 flex-1 basis-56">
-        <h2 className="font-display text-lg font-bold tracking-tight text-navy dark:text-white">
+        <h2 className="aks-h3">
           {t["cn.checkInTitle"]}
         </h2>
-        <p className="mt-0.5 text-sm leading-relaxed text-ink/65 dark:text-white/65">
+        <p className="aks-meta mt-0.5">
           {checkedInToday ? t.checkInAlready : t.checkInHint}
         </p>
         {message && (

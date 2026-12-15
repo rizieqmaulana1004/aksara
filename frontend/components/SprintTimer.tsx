@@ -119,62 +119,63 @@ export function SprintTimer({
 
   return (
     <section className={`aks-card p-4 sm:p-5 ${className}`}>
-      <h3 className="font-display text-lg font-bold text-navy dark:text-white">
+      <h3 className="aks-h3">
         {s2("sprintTitle", "Sprint Menulis", "Writing Sprint")}
       </h3>
-      <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label={s2("sprintDuration", "Durasi sprint", "Sprint duration")}>
+      <div className="mt-3 inline-flex flex-wrap gap-1 rounded-lg border border-ink/10 bg-ink/[0.03] p-1 dark:border-white/10 dark:bg-white/[0.04]" role="group" aria-label={s2("sprintDuration", "Durasi sprint", "Sprint duration")}>
         {durationsMinutes.map((m) => (
           <button
             key={m}
             type="button"
             disabled={phase === "running" || phase === "paused"}
             onClick={() => chooseMinutes(m)}
-            className={`min-h-[44px] rounded-full px-4 text-sm font-bold transition disabled:opacity-50 ${
+            aria-pressed={minutes === m}
+            className={`min-h-[34px] rounded-md px-3.5 text-[13px] font-semibold tabular-nums transition-colors disabled:opacity-50 ${
               minutes === m
-                ? "bg-ice text-navy-deeper"
-                : "border border-ice-deep/25 bg-white text-navy hover:border-ice dark:border-white/20 dark:bg-graphite-surface dark:text-white"
+                ? "bg-ice-calm text-white"
+                : "text-ink/65 hover:bg-white hover:text-ink dark:text-white/65 dark:hover:bg-white/10 dark:hover:text-white"
             }`}
           >
             {s2("sprintMinutes", "{count} menit", "{count} min", { count: m })}
           </button>
         ))}
       </div>
-      <p className="mt-4 font-display text-4xl font-bold tabular-nums text-navy dark:text-white" aria-live="polite">
+      <p className="mt-5 text-[40px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-ink dark:text-white" aria-live="polite">
         {formatClock(remaining)}
       </p>
       {(phase === "running" || phase === "paused") && (
-        <p className="mt-1 text-sm font-semibold text-ink/65 dark:text-white/65">
+        <p className="aks-meta mt-2 tabular-nums">
           {s2("sprintLiveWords", "+{count} kata sejauh ini", "+{count} words so far", { count: liveWords })}
         </p>
       )}
       <div className="mt-4 flex flex-wrap gap-2">
         {phase === "idle" || phase === "done" ? (
-          <button type="button" className="aks-btn-primary min-h-[44px]" onClick={start}>
+          <button type="button" className="aks-btn-primary" onClick={start}>
             {phase === "done"
               ? s2("sprintAgain", "Sprint Lagi", "Sprint Again")
               : s2("sprintStart", "Mulai Sprint", "Start Sprint")}
           </button>
         ) : phase === "running" ? (
-          <button type="button" className="aks-btn-primary min-h-[44px]" onClick={pause}>
+          <button type="button" className="aks-btn-primary" onClick={pause}>
             {s2("sprintPause", "Jeda", "Pause")}
           </button>
         ) : (
-          <button type="button" className="aks-btn-primary min-h-[44px]" onClick={resume}>
+          <button type="button" className="aks-btn-primary" onClick={resume}>
             {s2("sprintResume", "Lanjut", "Resume")}
           </button>
         )}
         {phase !== "idle" && (
-          <button type="button" className="aks-btn-secondary min-h-[44px]" onClick={reset}>
+          <button type="button" className="aks-btn-secondary" onClick={reset}>
             {s2("sprintReset", "Ulang", "Reset")}
           </button>
         )}
       </div>
       {phase === "done" && result && (
-        <div className="mt-4 rounded-2xl bg-ice-soft/60 p-4 dark:bg-white/5" aria-live="polite">
-          <p className="font-display text-base font-bold text-navy dark:text-white">
+        <div className="mt-5 border-t border-ink/10 pt-4 dark:border-white/10" aria-live="polite">
+          <p className="aks-h3">
             {s2("sprintDone", "Sprint selesai!", "Sprint done!")}
           </p>
-          <p className="mt-1 text-sm leading-relaxed text-ink/75 dark:text-white/75">
+          <p className="mt-1 text-sm leading-6 tabular-nums text-ink/70 dark:text-white/70">
             {s2(
               "sprintResult",
               "{words} kata dalam {minutes} menit ({wpm} kata/menit).",

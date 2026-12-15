@@ -271,14 +271,14 @@ function WriterTool({
         type="button"
         aria-expanded={open}
         onClick={() => onToggle(id)}
-        className="mt-3 flex min-h-[52px] w-full items-center gap-3 border-t border-ice-deep/15 py-3 text-left dark:border-white/10 xl:hidden"
+        className="mt-3 flex min-h-[52px] w-full items-center gap-3 border-t aks-divider py-3 text-left xl:hidden"
       >
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-display text-[17px] font-extrabold text-navy dark:text-white">
+          <span className="aks-h3 block truncate">
             {title}
           </span>
           {summary && (
-            <span className="block truncate text-[13px] font-semibold text-ink/55 dark:text-white/55">
+            <span className="block truncate aks-meta font-semibold">
               {summary}
             </span>
           )}
@@ -969,8 +969,8 @@ export function StudioHubClient() {
       <span
         className={
           role.active
-            ? "font-extrabold text-ice-deep dark:text-ice-bright"
-            : "font-extrabold text-ink/50 dark:text-white/50"
+            ? "font-semibold text-ice-deep dark:text-ice-bright"
+            : "font-semibold text-ink/50 dark:text-white/50"
         }
       >
         {role.active ? t.studioActive : t.studioInactive}
@@ -991,19 +991,19 @@ export function StudioHubClient() {
       ref={earningsBlockRef}
       id="studio-earnings"
       aria-label={t.studioEarningsTitle}
-      className="mt-8 scroll-mt-24 border-t border-ice-deep/15 pt-6 dark:border-white/10"
+      className="mt-10 scroll-mt-24 border-t aks-divider pt-6"
     >
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <h2 className="font-reader text-[26px] font-semibold leading-tight text-ink dark:text-white">
+        <h2 className="aks-section-title">
           {t.studioEarningsTitle}
         </h2>
-        <span className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-ice-deep dark:text-ice-bright">
+        <span className="aks-stat-label">
           {t.hubEarningsChartTitle}
         </span>
         <div
           role="group"
           aria-label={t.hubEarningsRangeLabel}
-          className="ml-auto flex overflow-hidden rounded-lg border border-ice-deep/25 dark:border-white/15"
+          className="ml-auto flex overflow-hidden rounded-lg border border-ink/15 dark:border-white/15"
         >
           {([14, 30] as const).map((range) => (
             <button
@@ -1011,10 +1011,10 @@ export function StudioHubClient() {
               type="button"
               aria-pressed={seriesRange === range}
               onClick={() => setSeriesRange(range)}
-              className={`min-h-[44px] px-3.5 text-sm font-bold transition ${
+              className={`min-h-[44px] px-3.5 text-sm font-semibold transition ${
                 seriesRange === range
                   ? "bg-ice-calm text-white"
-                  : "text-ink/70 hover:bg-ice-soft/70 hover:text-ice-deep dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+                  : "text-ink/70 hover:bg-ink/[0.03] hover:text-ice-deep dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright"
               }`}
             >
               {range === 14 ? t.hubEarningsRange14 : t.hubEarningsRange30}
@@ -1033,32 +1033,32 @@ export function StudioHubClient() {
       ) : series === null ? (
         <div
           aria-hidden="true"
-          className="mt-5 h-36 animate-pulse rounded-lg bg-ice-soft/60 dark:bg-white/5"
+          className="mt-5 h-36 animate-pulse rounded-lg bg-ink/[0.03] dark:bg-white/5"
         />
       ) : (
         <>
           <dl className="mt-4 flex flex-wrap gap-x-10 gap-y-3">
             <div>
-              <dt className="text-[11px] font-bold uppercase tracking-[0.14em] text-ink/50 dark:text-white/50">
+              <dt className="aks-stat-label">
                 {t.hubEarningsToday}
               </dt>
-              <dd className="mt-0.5 font-display text-[22px] font-extrabold tabular-nums text-navy dark:text-white">
+              <dd className="aks-stat-num mt-1">
                 {`+${formatCount(series.today, lang)} `}
-                <span className="text-sm font-bold text-ink/55 dark:text-white/55">
+                <span className="aks-meta font-semibold">
                   {t.coins}
                 </span>
               </dd>
             </div>
             <div>
-              <dt className="text-[11px] font-bold uppercase tracking-[0.14em] text-ink/50 dark:text-white/50">
+              <dt className="aks-stat-label">
                 {t.hubEarningsRangeTotal.replace(
                   "{days}",
                   String(seriesRange),
                 )}
               </dt>
-              <dd className="mt-0.5 font-display text-[22px] font-extrabold tabular-nums text-navy dark:text-white">
+              <dd className="aks-stat-num mt-1">
                 {`${formatCount(series.total, lang)} `}
-                <span className="text-sm font-bold text-ink/55 dark:text-white/55">
+                <span className="aks-meta font-semibold">
                   {t.coins}
                 </span>
               </dd>
@@ -1068,7 +1068,7 @@ export function StudioHubClient() {
           <div
             role="img"
             aria-label={`${t.hubEarningsChartTitle}: ${t.hubEarningsRangeTotal.replace("{days}", String(seriesRange))} ${formatCount(series.total, lang)} ${t.coins}, ${t.hubEarningsToday} +${formatCount(series.today, lang)} ${t.coins}`}
-            className="mt-4 flex h-36 items-end gap-[3px] border-b border-ice-deep/20 dark:border-white/15"
+            className="mt-5 flex h-36 items-end gap-[3px] border-b aks-divider"
           >
             {series.points.map((point, index) => {
               const max = Math.max(1, ...series.points.map((p) => p.coins));
@@ -1088,10 +1088,10 @@ export function StudioHubClient() {
                   title={label}
                   className={`min-w-0 flex-1 rounded-t-[3px] ${
                     point.coins === 0
-                      ? "bg-ice-deep/10 dark:bg-white/10"
+                      ? "bg-ink/10 dark:bg-white/10"
                       : isToday
                         ? "bg-ice-calm"
-                        : "bg-ice"
+                        : "bg-ice-deep/45 dark:bg-ice/50"
                   }`}
                   style={{
                     height:
@@ -1105,7 +1105,7 @@ export function StudioHubClient() {
           </div>
           <div
             aria-hidden="true"
-            className="mt-1.5 flex justify-between text-[11px] font-semibold tabular-nums text-ink/50 dark:text-white/50"
+            className="aks-meta mt-1.5 flex justify-between font-semibold tabular-nums"
           >
             {[series.points[0], series.points[series.points.length - 1]]
               .filter(Boolean)
@@ -1119,7 +1119,7 @@ export function StudioHubClient() {
               ))}
           </div>
           {series.total === 0 && (
-            <p className="mt-3 max-w-2xl text-sm leading-relaxed text-ink/65 dark:text-white/65">
+            <p className="aks-meta mt-3 max-w-2xl">
               {t.hubEarningsChartEmpty}
             </p>
           )}
@@ -1144,7 +1144,7 @@ export function StudioHubClient() {
             link.click();
             URL.revokeObjectURL(url);
           }}
-          className="aks-btn-secondary min-h-[44px]"
+          className="aks-btn-secondary"
         >
           {t.studioExportEarnings}
         </button>
@@ -1159,19 +1159,19 @@ export function StudioHubClient() {
           <LoadingCards count={3} />
         ) : (
           <>
-            <dl className="mt-5 flex flex-wrap gap-x-10 gap-y-4">
+            <dl className="mt-5 flex flex-wrap gap-x-10 gap-y-4 border-y aks-divider py-4">
               {[
                 { label: t.yourBalance, value: earnings.balance },
                 { label: t.ctTotalEarned, value: earnings.totalEarned },
                 { label: t.ctTotalSpent, value: earnings.totalSpent },
               ].map((stat) => (
                 <div key={stat.label}>
-                  <dt className="text-[11px] font-bold uppercase tracking-[0.14em] text-ink/50 dark:text-white/50">
+                  <dt className="aks-stat-label">
                     {stat.label}
                   </dt>
-                  <dd className="mt-0.5 font-display text-[22px] font-extrabold tabular-nums text-navy dark:text-white">
+                  <dd className="aks-stat-num mt-1">
                     {`${formatCount(stat.value, lang)} `}
-                    <span className="text-sm font-bold text-ink/55 dark:text-white/55">
+                    <span className="aks-meta font-semibold">
                       {t.coins}
                     </span>
                   </dd>
@@ -1181,7 +1181,7 @@ export function StudioHubClient() {
 
             {earnings.totalEarned === 0 && earnings.totalSpent === 0 ? (
               <details className="group mt-4">
-                <summary className="inline-flex min-h-[44px] cursor-pointer list-none items-center text-sm font-bold text-ice-deep underline-offset-4 hover:underline dark:text-ice-bright [&::-webkit-details-marker]:hidden">
+                <summary className="inline-flex min-h-[44px] cursor-pointer list-none items-center text-sm font-semibold text-ice-deep underline-offset-4 hover:underline dark:text-ice-bright [&::-webkit-details-marker]:hidden">
                   {lang === "id"
                     ? "Belum ada penghasilan — lihat cara koin masuk"
                     : "No earnings yet — see how coins come in"}
@@ -1195,10 +1195,10 @@ export function StudioHubClient() {
               </details>
             ) : (
               <>
-                <h3 className="mt-6 text-sm font-extrabold uppercase tracking-wide text-ink/55 dark:text-white/55">
+                <h3 className="aks-h3 mt-6">
                   {t.studioByRole}
                 </h3>
-                <dl className="mt-2 divide-y divide-ice-deep/10 border-y border-ice-deep/15 dark:divide-white/[0.07] dark:border-white/10">
+                <dl className="mt-2 divide-y divide-ink/10 border-y aks-divider dark:divide-white/[0.07]">
                   {byRole
                     .filter((row) => row.value !== 0)
                     .map((row) => (
@@ -1206,9 +1206,9 @@ export function StudioHubClient() {
                         <dt className="min-w-0 break-words text-sm font-semibold text-ink/70 dark:text-white/70">
                           {row.label}
                         </dt>
-                        <dd className="shrink-0 font-display text-lg font-bold tabular-nums text-ice-deep dark:text-ice-bright">
+                        <dd className="aks-stat-num shrink-0 !text-lg">
                           {`${formatCount(row.value, lang)} `}
-                          <span className="text-sm font-bold text-ink/55 dark:text-white/55">{t.coins}</span>
+                          <span className="aks-meta font-semibold">{t.coins}</span>
                         </dd>
                       </div>
                     ))}
@@ -1216,12 +1216,12 @@ export function StudioHubClient() {
               </>
             )}
 
-            <p className="mt-3 text-[13px] font-medium leading-relaxed text-ink/60 dark:text-white/60">
+            <p className="aks-meta mt-3 max-w-2xl">
               {lang === "id"
                 ? "Pendapatan kreator hanya menghitung koin dari karya & kontrak. Aktivitas di bawah mencakup semua koin (check-in, hadiah baca, buka bab), jadi totalnya memang berbeda."
                 : "Creator earnings only count coins from your work and contracts. The activity below covers every coin (check-ins, reading rewards, unlocks), so the totals differ on purpose."}
             </p>
-            <h3 className="mt-6 text-sm font-extrabold uppercase tracking-wide text-ink/55 dark:text-white/55">
+            <h3 className="aks-h3 mt-6">
               {t.ctRecentEntries}
             </h3>
             {earnings.entries.length === 0 ? (
@@ -1239,18 +1239,18 @@ export function StudioHubClient() {
               </div>
             ) : (
               <div className="mt-2 overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <tbody className="divide-y divide-ice-deep/10 dark:divide-white/10">
+                <table className="aks-table [&_td:first-child]:pl-0 [&_td:last-child]:pr-0">
+                  <tbody>
                     {earnings.entries.slice(0, 15).map((entry) => (
                       <tr key={entry.id}>
-                        <td className="py-2.5 pr-3 font-semibold text-ink/85 dark:text-white/85">
+                        <td className="font-semibold text-ink/85 dark:text-white/85">
                           {kindLabel(t, entry.kind, lang)}
                         </td>
-                        <td className="hidden whitespace-nowrap py-2.5 pr-3 text-ink/55 dark:text-white/55 min-[480px]:table-cell">
+                        <td className="aks-meta hidden whitespace-nowrap min-[480px]:table-cell">
                           {formatDate(entry.createdAt, lang)}
                         </td>
                         <td
-                          className={`whitespace-nowrap py-2.5 text-right font-display font-bold ${
+                          className={`whitespace-nowrap text-right font-semibold tabular-nums ${
                             entry.amount >= 0
                               ? "text-emerald-700 dark:text-emerald-300"
                               : "text-red-700 dark:text-red-300"
@@ -1273,7 +1273,7 @@ export function StudioHubClient() {
 
   const summaryContent = (
     <div>
-      <h2 className="font-reader text-[26px] font-semibold leading-tight text-ink dark:text-white">
+      <h2 className="aks-section-title">
         {isPureReader
           ? t.hubCreatorPathTitle
           : t.studioGreeting.replace("{name}", user.displayName)}
@@ -1300,14 +1300,14 @@ export function StudioHubClient() {
         </p>
       )}
 
-      <ul className="mt-6 border-t border-ice-deep/15 dark:border-white/10">
+      <ul className="mt-6 border-t aks-divider">
         {hubRoles.map((role) => (
           <li
             key={role.section}
-            className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-ice-deep/10 py-4 dark:border-white/[0.07]"
+            className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-ink/[0.07] py-4 dark:border-white/[0.07]"
           >
             <div className="min-w-0 flex-1 basis-64">
-              <h3 className="font-display text-[17px] font-bold leading-snug text-navy dark:text-white">
+              <h3 className="aks-h3">
                 {role.title}
               </h3>
               <div className="mt-1">{roleStatusLine(role)}</div>
@@ -1316,7 +1316,7 @@ export function StudioHubClient() {
                 queues !== null &&
                 queues !== "error" &&
                 queues[role.section].open > 0 && (
-                  <p className="mt-1 text-sm font-bold text-ice-deep dark:text-ice-bright">
+                  <p className="mt-1 text-sm font-semibold text-ice-deep dark:text-ice-bright">
                     {h2(
                       "queueSummary",
                       "{count} kontrak berjalan",
@@ -1375,10 +1375,10 @@ export function StudioHubClient() {
     <div>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="font-reader text-[26px] font-semibold leading-tight text-ink dark:text-white">
+          <h2 className="aks-section-title">
             {s2("quickComments", "Komentar Pembaca", "Reader Comments")}
           </h2>
-          <p className="mt-1 max-w-2xl text-sm leading-relaxed text-ink/65 dark:text-white/65">
+          <p className="aks-meta mt-1 max-w-2xl">
             {s2(
               "commentsInboxHint",
               "Komentar di bab-babmu, terbaru di atas. Balasanmu tampil di bab yang sama.",
@@ -1532,7 +1532,7 @@ export function StudioHubClient() {
       {notice && (
         <p
           role="status"
-          className="mt-4 rounded-lg border border-ice/40 bg-ice-soft px-4 py-3 text-sm font-semibold text-ice-deep dark:bg-ice/10 dark:text-ice-bright"
+          className="mt-4 border-l-[3px] border-ice-calm bg-ice-soft/60 px-4 py-3 text-sm font-semibold text-ice-deep dark:border-ice dark:bg-ice/10 dark:text-ice-bright"
         >
           {notice}
         </p>
@@ -1584,12 +1584,12 @@ export function StudioHubClient() {
           openTool={openWriterTool}
           onToggle={toggleWriterTool}
         >
-        <section className="min-w-0 pt-1 xl:mt-8 xl:border-t xl:border-ice-deep/15 xl:pt-5 dark:xl:border-white/10">
+        <section className="min-w-0 pt-1 xl:mt-8 xl:border-t aks-divider xl:pt-5">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h2 className="aks-section-title hidden !text-[17px] sm:!text-lg xl:block">
+            <h2 className="aks-h2 hidden xl:block">
               {s2("stockTargetTitle", "Stok Bab & Target", "Chapter Stock & Target")}
             </h2>
-            <span className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-ice-deep dark:text-ice-bright">
+            <span className="aks-stat-label">
               {stockpile.status === "empty"
                 ? s2("insightsStockEmpty", "Stok bab kosong", "No chapter stock")
                 : stockpile.status === "low"
@@ -1625,7 +1625,7 @@ export function StudioHubClient() {
                 })}`}
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
-              <label className="flex items-center gap-2 text-sm font-bold text-navy dark:text-white">
+              <label className="aks-h3 flex items-center gap-2">
                 {s2("dailyTarget", "Target harian (kata)", "Daily target (words)")}
                 <input
                   type="number"
@@ -1640,7 +1640,7 @@ export function StudioHubClient() {
                   onKeyDown={(e) => {
                     if (e.key === "Enter") saveDailyTarget();
                   }}
-                  className="min-h-[44px] w-24 rounded-lg border border-ice-deep/25 bg-white px-3 py-1.5 text-base font-bold text-ink outline-none focus:border-ice dark:border-white/15 dark:bg-graphite dark:text-white"
+                  className="min-h-[40px] w-24 rounded-lg border border-ink/15 bg-white px-3 py-1.5 text-base font-semibold tabular-nums text-ink outline-none focus:border-ice-deep dark:border-white/15 dark:bg-graphite dark:text-white"
                 />
               </label>
               <button
@@ -1651,7 +1651,7 @@ export function StudioHubClient() {
               >
                 {s2("saveTarget", "Simpan Target", "Save Target")}
               </button>
-              <span role="status" className="text-sm font-bold text-ice-deep dark:text-ice-bright">
+              <span role="status" className="text-sm font-semibold text-ice-deep dark:text-ice-bright">
                 {targetSaved
                   ? s2("targetSaved", "✓ Tersimpan", "✓ Saved")
                   : draftTarget.trim() !== String(dailyTarget)
@@ -1660,16 +1660,16 @@ export function StudioHubClient() {
             </span>
           </div>
 
-          <h3 className="mt-6 text-sm font-extrabold uppercase tracking-wide text-ink/55 dark:text-white/55">
+          <h3 className="aks-h3 mt-6">
             {s2("exportTitle", "Ekspor Naskah", "Export Manuscript")}
           </h3>
-          <ul className="mt-2 divide-y divide-ice-deep/10 dark:divide-white/10">
+          <ul className="mt-2 divide-y divide-ink/10 dark:divide-white/10">
             {(novels ?? []).map((novel) => (
               <li
                 key={novel.id}
                 className="flex flex-wrap items-center gap-2 py-2.5"
               >
-                <span className="min-w-0 flex-1 truncate text-[15px] font-bold text-navy dark:text-white">
+                <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-ink dark:text-white">
                   {novel.title}
                 </span>
                 {(["txt", "md"] as NovelExportFormat[]).map((format) => (
@@ -1693,14 +1693,14 @@ export function StudioHubClient() {
                 ))}
                 <PendingLink
                   href={`/studio/write/${novel.slug}/${novel.latestChapterNumber ?? "new"}`}
-                  className="inline-flex min-h-[44px] items-center text-sm font-bold text-ice-deep underline-offset-4 transition hover:underline dark:text-ice-bright"
+                  className="inline-flex min-h-[44px] items-center text-sm font-semibold text-ice-deep underline-offset-4 transition hover:underline dark:text-ice-bright"
                 >
                   {s2("openInEditor", "Buka di Editor", "Open in Editor")}
                 </PendingLink>
                 {exportStatus[novel.slug] && (
                   <span
                     role={exportStatus[novel.slug].kind === "error" ? "alert" : "status"}
-                    className={`basis-full text-sm font-bold ${
+                    className={`basis-full text-sm font-semibold ${
                       exportStatus[novel.slug].kind === "error"
                         ? "text-red-700 dark:text-red-300"
                         : "text-emerald-700 dark:text-emerald-300"
@@ -1770,7 +1770,7 @@ export function StudioHubClient() {
   // and termbase right here.
   const workerContent = (role: HubRole) => (
     <div>
-      <h2 className="font-reader text-[26px] font-semibold leading-tight text-ink dark:text-white">
+      <h2 className="aks-section-title">
         {role.title}
       </h2>
       <div className="mt-2 max-w-2xl">{roleStatusLine(role)}</div>
@@ -1839,7 +1839,7 @@ export function StudioHubClient() {
         aria-expanded={mobileNavOpen}
         aria-controls="studio-section-drawer"
         onClick={() => setMobileNavOpen(true)}
-        className="mt-4 flex min-h-[48px] w-full items-center gap-3 rounded-xl border border-ink/15 px-4 text-left text-sm font-bold transition hover:bg-ice-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice dark:border-white/15 dark:hover:bg-white/10 lg:hidden"
+        className="mt-4 flex min-h-[48px] w-full items-center gap-3 rounded-lg border border-ink/15 px-4 text-left text-sm font-semibold transition hover:bg-ink/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice dark:border-white/15 dark:hover:bg-white/10 lg:hidden"
       >
         <svg
           aria-hidden="true"
@@ -1864,7 +1864,7 @@ export function StudioHubClient() {
           strokeWidth="2"
           strokeLinecap="round"
           strokeLinejoin="round"
-          className="h-4 w-4 shrink-0 opacity-60"
+          className="h-[18px] w-[18px] shrink-0 opacity-60"
         >
           <path d="m9 6 6 6-6 6" />
         </svg>
@@ -1896,7 +1896,7 @@ export function StudioHubClient() {
         >
           <div className="mb-2 flex items-center justify-between gap-2">
             <span
-              className={`text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50 ${
+              className={`aks-stat-label ${
                 panelCollapsed ? "lg:sr-only" : ""
               }`}
             >
@@ -1907,7 +1907,7 @@ export function StudioHubClient() {
               type="button"
               onClick={() => closeMobileNav()}
               aria-label={t.studioPanelClose}
-              className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-ink/70 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright lg:hidden"
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-ink/70 transition hover:bg-ink/[0.04] hover:text-ice-deep dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright lg:hidden"
             >
               <svg
                 aria-hidden="true"
@@ -1931,7 +1931,7 @@ export function StudioHubClient() {
               title={
                 panelCollapsed ? t.studioPanelExpand : t.studioPanelCollapse
               }
-              className="hidden h-11 w-11 shrink-0 place-items-center rounded-lg text-ink/60 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/60 dark:hover:bg-white/10 dark:hover:text-ice-bright lg:grid"
+              className="hidden h-11 w-11 shrink-0 place-items-center rounded-lg text-ink/60 transition hover:bg-ink/[0.04] hover:text-ice-deep dark:text-white/60 dark:hover:bg-white/10 dark:hover:text-ice-bright lg:grid"
             >
               <svg
                 aria-hidden="true"
@@ -1941,7 +1941,7 @@ export function StudioHubClient() {
                 strokeWidth="2.2"
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                className={`h-4 w-4 transition-transform duration-200 ${
+                className={`h-[18px] w-[18px] transition-transform duration-200 ${
                   panelCollapsed ? "rotate-180" : ""
                 }`}
               >
@@ -1971,16 +1971,16 @@ export function StudioHubClient() {
                     panelCollapsed ? "lg:justify-center lg:px-0" : ""
                   } ${
                     isActive
-                      ? "bg-ice-soft font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
-                      : "font-semibold text-ink/75 hover:bg-ice-soft/70 hover:text-ice-deep dark:text-white/75 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+                      ? "bg-ice-soft/70 font-semibold text-ice-deep dark:bg-ice/10 dark:text-ice-bright"
+                      : "font-semibold text-ink/75 hover:bg-ink/[0.03] hover:text-ink dark:text-white/75 dark:hover:bg-white/[0.05] dark:hover:text-white"
                   }`}
                 >
                   <span
                     aria-hidden="true"
-                    className={`grid h-7 w-7 shrink-0 place-items-center rounded-md ${
+                    className={`grid h-7 w-7 shrink-0 place-items-center ${
                       isActive
-                        ? "bg-ice-calm text-white dark:bg-ice-calm dark:text-white"
-                        : "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+                        ? "text-ice-deep dark:text-ice-bright"
+                        : "text-ink/50 dark:text-white/50"
                     }`}
                   >
                     <svg
@@ -2037,8 +2037,8 @@ export function StudioHubClient() {
       {hasNovels && (
         <>
           {importOpen && (novels?.length ?? 0) > 1 && (
-            <div className="fixed inset-x-0 top-3 z-[90] mx-auto w-fit max-w-[92vw] rounded-lg bg-white px-4 py-2 shadow-card ring-1 ring-ice-deep/20 dark:bg-graphite-surface dark:ring-white/15">
-              <label className="flex items-center gap-2 text-sm font-bold text-navy dark:text-white">
+            <div className="fixed inset-x-0 top-3 z-[90] mx-auto w-fit max-w-[92vw] rounded-lg bg-white px-4 py-2 shadow-card ring-1 ring-ink/10 dark:bg-graphite-surface dark:ring-white/15">
+              <label className="aks-h3 flex items-center gap-2">
                 {s2("importInto", "Impor ke novel", "Import into novel")}
                 <select
                   value={importSlug}

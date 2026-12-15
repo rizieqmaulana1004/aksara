@@ -122,13 +122,14 @@ export function ChapterPreviewClient({
 
   return (
     <div className="min-h-dvh bg-white text-ink dark:bg-graphite dark:text-white">
-      <header className="sticky top-0 z-20 border-b border-ice-deep/10 bg-white/95 backdrop-blur dark:border-white/10 dark:bg-graphite/95">
-        <div className="mx-auto flex min-h-[56px] w-full max-w-[820px] items-center gap-2 px-4 py-2 [padding-top:calc(0.5rem+env(safe-area-inset-top))]">
+      <header className="sticky top-0 z-20 border-b border-ink/10 bg-white dark:border-white/10 dark:bg-graphite">
+        <div className="mx-auto flex min-h-[56px] w-full max-w-[820px] items-center gap-2 px-4 py-2 [padding-top:calc(0.5rem+env(safe-area-inset-top))] sm:px-6">
           <Link
             href={editorHref}
-            className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-extrabold text-ice-deep transition hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-white/10"
+            className="aks-btn-ghost aks-btn-sm shrink-0"
           >
-            ← {t.wrBackToEditor}
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px] shrink-0"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>
+            {t.wrBackToEditor}
           </Link>
           <span className="aks-kicker hidden min-w-0 flex-1 truncate text-center sm:block">
             {t.wrPreview}
@@ -136,15 +137,16 @@ export function ChapterPreviewClient({
           <span className="flex-1 sm:hidden" />
           {payload?.isChapter &&
             (payload.isPublished ? (
-              <span className="inline-flex min-h-[44px] shrink-0 items-center rounded-full bg-ice-soft px-4 text-sm font-extrabold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
-                ✓ {t.wrPublishedBtn}
+              <span className="aks-badge shrink-0 bg-ice-soft px-2 py-1 text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5"><path d="m5 13 4 4L19 7" /></svg>
+                {t.wrPublishedBtn}
               </span>
             ) : (
               <button
                 type="button"
                 disabled={publishing || !Number.isFinite(chapterNumber)}
                 onClick={() => setShowPublish(true)}
-                className="aks-btn-primary min-h-[44px] shrink-0 disabled:opacity-50"
+                className="aks-btn-primary shrink-0"
               >
                 {publishing ? t.wrSaving : t.wrPublish}
               </button>
@@ -153,7 +155,7 @@ export function ChapterPreviewClient({
         {publishError && (
           <p
             role="alert"
-            className="mx-auto w-full max-w-[820px] px-4 pb-3 text-sm font-bold text-red-700 dark:text-red-300"
+            className="mx-auto w-full max-w-[820px] px-4 pb-3 text-sm font-medium text-danger dark:text-danger-bright sm:px-6"
           >
             {publishError}
           </p>
@@ -162,33 +164,34 @@ export function ChapterPreviewClient({
 
       <main className="mx-auto w-full max-w-[760px] px-5 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-10 sm:px-8">
         {loadError ? (
-          <div className="py-16 text-center">
-            <p className="font-bold text-ink/70 dark:text-white/70">
+          <div className="aks-empty">
+            <p className="aks-empty-title">
               {t.wrPreviewLoadError}
             </p>
             <button
               type="button"
               onClick={() => router.push(editorHref)}
-              className="aks-btn-primary mt-5 min-h-[44px]"
+              className="aks-btn-primary mt-5"
             >
-              ← {t.wrBackToEditor}
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px] shrink-0"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>
+              {t.wrBackToEditor}
             </button>
           </div>
         ) : !payload ? (
-          <p className="py-16 text-center font-bold text-ink/50 dark:text-white/50">
+          <p className="py-16 text-center text-sm text-ink/50 dark:text-white/50">
             {t.wrPreview}…
           </p>
         ) : (
           <>
             {payload.novelTitle && (
-              <p className="text-center text-[11px] font-extrabold uppercase tracking-[0.18em] text-ice-deep dark:text-ice-bright">
+              <p className="aks-kicker text-center">
                 {payload.novelTitle}
               </p>
             )}
-            <h1 className="mt-3 text-center font-display text-[28px] font-extrabold leading-[1.15] tracking-tight text-navy dark:text-white sm:text-4xl">
+            <h1 className="mt-3 text-center font-reader text-[30px] font-semibold leading-[1.15] tracking-[-0.01em] text-ink dark:text-white sm:text-[36px]">
               {payload.heading}
             </h1>
-            <div className="mt-10 space-y-6 font-reader text-lg leading-[1.85] text-ink/95 dark:text-white/95 sm:text-xl sm:leading-[1.9]">
+            <div className="mt-10 space-y-6 font-reader text-[19px] leading-[1.85] text-ink/95 dark:text-white/95">
               {lines.map((line, i) => (
                 <FormattedBlock
                   key={i}
@@ -199,26 +202,27 @@ export function ChapterPreviewClient({
               ))}
             </div>
             {payload.authorNote.trim() && (
-              <aside className="mt-12 border-t border-ice-deep/15 pt-6 dark:border-white/10">
+              <aside className="mt-12 border-t border-ink/10 pt-6 dark:border-white/10">
                 <p className="aks-kicker">{t.wrAuthorNote}</p>
-                <p className="mt-2 whitespace-pre-wrap font-reader text-[17px] italic leading-relaxed text-ink/85 dark:text-white/85">
+                <p className="mt-2 whitespace-pre-wrap font-reader text-[17px] italic leading-[1.7] text-ink/80 dark:text-white/80">
                   {payload.authorNote}
                 </p>
               </aside>
             )}
-            <div className="mt-14 flex flex-wrap justify-center gap-3 border-t border-ice-deep/10 pt-8 dark:border-white/10">
+            <div className="mt-14 flex flex-wrap items-center justify-center gap-2 border-t border-ink/10 pt-8 dark:border-white/10">
               <Link
                 href={editorHref}
-                className="aks-btn-secondary inline-flex min-h-[44px] items-center"
+                className="aks-btn-secondary"
               >
-                ← {t.wrBackToEditor}
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px] shrink-0"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>
+                {t.wrBackToEditor}
               </Link>
               {payload.isChapter && !payload.isPublished && (
                 <button
                   type="button"
                   disabled={publishing || !Number.isFinite(chapterNumber)}
                   onClick={() => setShowPublish(true)}
-                  className="aks-btn-primary min-h-[44px] disabled:opacity-50"
+                  className="aks-btn-primary"
                 >
                   {publishing ? t.wrSaving : t.wrPublish}
                 </button>

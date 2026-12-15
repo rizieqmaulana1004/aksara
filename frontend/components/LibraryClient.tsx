@@ -49,14 +49,14 @@ export function LibraryClient() {
   }, [user, refresh]);
 
   return (
-    <div className="pb-4 pt-8">
-      <h1 className="font-reader text-[34px] font-semibold leading-tight text-ink dark:text-white sm:text-[40px]">
+    <div className="pb-4 pt-6 sm:pt-8">
+      <h1 className="aks-page-title">
         {t.libraryTitle}
       </h1>
-      <p className="mt-2 max-w-xl leading-relaxed text-ink/70 dark:text-white/70">
+      <p className="aks-page-sub">
         {t.librarySubtitle}
       </p>
-      <span aria-hidden="true" className="mt-6 block border-b-2 border-ice-deep/70 dark:border-ice-bright/60" />
+      <span aria-hidden="true" className="mt-6 block border-b border-ink/15 dark:border-white/15" />
 
       {authLoading || (user && entries === null && loading) ? (
         <div aria-label={t.libraryLoading} className="mt-8">
@@ -68,17 +68,17 @@ export function LibraryClient() {
               </div>
             ))}
           </div>
-          <p className="mt-6 text-sm font-semibold text-ink/60 dark:text-white/60">
+          <p className="aks-meta mt-6">
             {t.libraryLoading}
           </p>
         </div>
       ) : !user ? (
         <div className="mt-10 grid max-w-4xl gap-10 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center lg:gap-16">
           <div>
-            <h2 className="font-reader text-[27px] font-semibold leading-tight text-ink dark:text-white">
+            <h2 className="aks-section-title">
               {lang === "id" ? "Rak bacaanmu, tersimpan rapi" : "Your reading shelf, kept tidy"}
             </h2>
-            <ol className="mt-4 space-y-2.5 text-[15px] leading-relaxed text-ink/75 dark:text-white/75">
+            <ol className="mt-5 divide-y divide-ink/[0.07] border-y border-ink/10 text-[15px] leading-relaxed text-ink/80 dark:divide-white/[0.07] dark:border-white/10 dark:text-white/80">
               {(lang === "id"
                 ? [
                     "Simpan novel dari halaman detail atau kartu novel.",
@@ -90,28 +90,26 @@ export function LibraryClient() {
                     "Your last-read position is kept per chapter, automatically.",
                     "Pick up from your Library anytime, on any device.",
                   ]).map((step, i) => (
-                <li key={step} className="flex gap-3">
-                  <span aria-hidden="true" className="font-display font-extrabold text-ice-deep dark:text-ice-bright">
+                <li key={step} className="flex gap-3 py-3">
+                  <span aria-hidden="true" className="shrink-0 font-semibold tabular-nums text-ice-deep dark:text-ice-bright">
                     {i + 1}.
                   </span>
                   <span>{step}</span>
                 </li>
               ))}
             </ol>
-            <p className="mt-4 font-semibold text-ink/70 dark:text-white/70">
+            <p className="mt-4 text-[15px] leading-6 text-ink/70 dark:text-white/70">
               {t.libraryLoginBody}
             </p>
             <Link href="/login?next=%2Flibrary" className="aks-btn-primary mt-5">
               {t.login}
             </Link>
           </div>
-          <MascotStill variant="waving" className="hidden h-52 w-52 shrink-0 sm:block" />
+          <MascotStill variant="waving" className="hidden h-44 w-44 shrink-0 sm:block" />
         </div>
       ) : entries === null && loadError ? (
-        <div className="mt-8 max-w-xl">
-          <p role="alert" className="font-semibold text-ink/80 dark:text-white/80">
-            {t.libraryLoadError}
-          </p>
+        <div className="aks-empty mt-8 max-w-xl">
+          <p role="alert" className="aks-empty-title">{t.libraryLoadError}</p>
           <button type="button" onClick={() => void refresh()} className="aks-btn-primary mt-5">
             {t.retry}
           </button>
@@ -119,13 +117,13 @@ export function LibraryClient() {
       ) : entries !== null && entries.length === 0 ? (
         <div className="mt-10 grid max-w-4xl gap-10 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center lg:gap-16">
           <div>
-            <h2 className="font-reader text-[27px] font-semibold leading-tight text-ink dark:text-white">
+            <h2 className="aks-section-title">
               {t.libraryEmpty}
             </h2>
-            <p className="mt-2 max-w-md leading-relaxed text-ink/70 dark:text-white/70">
+            <p className="aks-page-sub max-w-md">
               {t.libraryEmptyHint}
             </p>
-            <ol className="mt-4 space-y-2.5 text-[15px] leading-relaxed text-ink/75 dark:text-white/75">
+            <ol className="mt-5 divide-y divide-ink/[0.07] border-y border-ink/10 text-[15px] leading-relaxed text-ink/80 dark:divide-white/[0.07] dark:border-white/10 dark:text-white/80">
               {(lang === "id"
                 ? [
                     "Jelajahi katalog dan ketuk kartu novel yang menarik.",
@@ -137,8 +135,8 @@ export function LibraryClient() {
                     "Choose “Add to Library” in its quick view.",
                     "It lands here together with your reading position.",
                   ]).map((step, i) => (
-                <li key={step} className="flex gap-3">
-                  <span aria-hidden="true" className="font-display font-extrabold text-ice-deep dark:text-ice-bright">
+                <li key={step} className="flex gap-3 py-3">
+                  <span aria-hidden="true" className="shrink-0 font-semibold tabular-nums text-ice-deep dark:text-ice-bright">
                     {i + 1}.
                   </span>
                   <span>{step}</span>
@@ -149,20 +147,20 @@ export function LibraryClient() {
               <Link href="/" className="aks-btn-primary">
                 {`${t.browseTitle} →`}
               </Link>
-              <Link href="/#popular" className="aks-btn-secondary min-h-[44px]">
+              <Link href="/#popular" className="aks-btn-secondary">
                 {t.popular}
               </Link>
             </div>
           </div>
-          <MascotStill variant="waving" className="hidden h-52 w-52 shrink-0 sm:block" />
+          <MascotStill variant="waving" className="hidden h-44 w-44 shrink-0 sm:block" />
         </div>
       ) : entries !== null ? (
         <>
-          <p className="mt-6 text-sm font-bold text-ink/55 dark:text-white/55">
+          <p className="aks-meta mt-6 tabular-nums">
             {t.libraryCount.replace("{count}", String(entries.length))}
           </p>
           {removeError && (
-            <p role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800 dark:border-red-400/30 dark:bg-red-500/10 dark:text-red-200">
+            <p role="alert" className="mt-3 rounded-lg border border-danger/30 bg-danger-soft px-4 py-3 text-sm font-medium text-danger dark:border-danger-bright/30 dark:bg-danger/10 dark:text-danger-bright">
               {lang === "id"
                 ? "Gagal menghapus dari Library. Coba lagi ya."
                 : "Could not remove from Library. Please try again."}
@@ -178,7 +176,7 @@ export function LibraryClient() {
                   // lines up: 2-line label slot, progress track (empty
                   // when unread), then full-width stacked actions.
                   <div className="mt-3">
-                    <p className="line-clamp-2 min-h-10 text-[13px] font-bold leading-5 text-ink/60 dark:text-white/60">
+                    <p className="aks-meta line-clamp-2 min-h-10">
                       {entry.lastRead ? (
                         <>
                           {formatChapterTitle(
@@ -201,10 +199,10 @@ export function LibraryClient() {
                       aria-valuemin={0}
                       aria-valuemax={100}
                       aria-label={`${t.continueReading}: ${displayPercent(entry.lastRead)}%`}
-                      className="mt-2 h-1.5 overflow-hidden rounded-full bg-ice-soft dark:bg-white/10"
+                      className="mt-2 h-1 overflow-hidden rounded-full bg-ink/[0.08] dark:bg-white/10"
                     >
                       <div
-                        className="h-full rounded-full bg-ice"
+                        className="h-full rounded-full bg-ice-calm dark:bg-ice"
                         style={{
                           width: `${displayPercent(entry.lastRead)}%`,
                         }}
@@ -223,7 +221,7 @@ export function LibraryClient() {
                       </Link>
                       {confirmSlug === entry.novel.slug ? (
                         <div className="rounded-lg border border-danger/30 bg-danger-soft px-3 py-2.5 dark:border-danger-bright/30 dark:bg-danger/10">
-                          <p className="text-[13px] font-bold leading-snug text-danger dark:text-danger-bright">
+                          <p className="text-[13px] font-semibold leading-snug text-danger dark:text-danger-bright">
                             {lang === "id"
                               ? "Hapus novel ini dari Library?"
                               : "Remove this novel from your Library?"}

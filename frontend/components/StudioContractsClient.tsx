@@ -110,14 +110,14 @@ function ContractMeta({ contract }: { contract: Contract }) {
           tone={contractStatusTone(contract.status)}
         />
       </div>
-      <h3 className="mt-2 font-display text-xl font-bold leading-snug text-navy dark:text-white">
+      <h3 className="mt-2 font-reader text-[20px] font-semibold leading-snug text-ink dark:text-white">
         {contract.novel.title}
       </h3>
-      <p className="mt-1 text-sm text-ink/70 dark:text-white/70">
+      <p className="aks-meta mt-1">
         {`${t.mpWriter}: ${contract.writer.displayName} · ${languageName(contract.sourceLanguage, lang)}${contract.targetLanguage ? ` → ${languageName(contract.targetLanguage, lang)}` : ""}`}
       </p>
       {terms && (
-        <p className="mt-1.5 font-semibold text-ice-deep dark:text-ice-bright">{terms}</p>
+        <p className="mt-1.5 text-[15px] font-semibold tabular-nums text-ice-deep dark:text-ice-bright">{terms}</p>
       )}
     </>
   );
@@ -221,24 +221,24 @@ export function StudioEditorClient() {
             }
           />
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
             {contracts.map((contract) => (
               <article
                 key={contract.id}
-                className="flex flex-col rounded-2xl border border-ice-deep/15 p-5 dark:border-white/10"
+                className="flex flex-col py-4"
               >
                 <ContractMeta contract={contract} />
-                <p className="mt-2 text-sm text-ink/65 dark:text-white/65">
+                <p className="aks-meta mt-2 tabular-nums">
                   {`${t.ctEscrowReleased}: `}
-                  <strong className="text-navy dark:text-white">
+                  <strong className="text-ink dark:text-white">
                     {`${formatCount(contract.escrow.released, lang)} ${t.coins}`}
                   </strong>
                   {` · ${t.ctEscrowHeld}: `}
-                  <strong className="text-navy dark:text-white">
+                  <strong className="text-ink dark:text-white">
                     {`${formatCount(contract.escrow.held, lang)} ${t.coins}`}
                   </strong>
                 </p>
-                <div className="mt-auto flex flex-wrap gap-2 pt-4">
+                <div className="mt-3 flex flex-wrap gap-2">
                   <button
                     type="button"
                     onClick={() => void openChapters(contract)}
@@ -279,20 +279,20 @@ export function StudioEditorClient() {
           ) : chapters.length === 0 && !chaptersError ? (
             <EmptyState title={t.studioNoChapters} />
           ) : (
-            <ul className="divide-y divide-ice-deep/10 dark:divide-white/10">
+            <ul className="divide-y divide-ink/10 dark:divide-white/10">
               {chapters.map((chapter) => (
                 <li
                   key={chapter.id}
                   className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3"
                 >
-                  <span className="w-14 shrink-0 font-display text-lg font-extrabold text-ice-deep dark:text-ice-bright">
+                  <span className="w-14 shrink-0 text-[15px] font-semibold tabular-nums text-ice-deep dark:text-ice-bright">
                     {chapter.number}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-bold text-navy dark:text-white">
+                    <span className="block truncate font-reader text-[16px] font-semibold text-ink dark:text-white">
                       {chapter.title}
                     </span>
-                    <span className="block text-[13px] font-medium text-ink/55 dark:text-white/55">
+                    <span className="block aks-meta">
                       {`${formatCount(chapter.wordCount, lang)} ${t.words}`}
                     </span>
                   </span>
@@ -309,7 +309,7 @@ export function StudioEditorClient() {
                   <button
                     type="button"
                     onClick={() => void onEditChapter(chapter)}
-                    className="inline-flex min-h-[44px] items-center rounded-full border border-ice-deep/25 px-4 text-sm font-bold text-navy transition hover:border-ice hover:text-ice-deep dark:border-white/20 dark:text-white dark:hover:text-ice-bright"
+                    className="aks-btn-secondary"
                   >
                     {t.studioEdit}
                   </button>
@@ -319,8 +319,8 @@ export function StudioEditorClient() {
           )}
 
           {editing && (
-            <div className="mt-6 border-t border-ice-deep/10 pt-6 dark:border-white/10">
-              <h3 className="mb-4 font-display text-lg font-bold text-navy dark:text-white">
+            <div className="mt-6 border-t aks-divider pt-6">
+              <h3 className="mb-4 aks-h2">
                 {t.studioEditChapter} — {t.chapter} {editing.number}
               </h3>
               <ChapterEditorForm
@@ -412,7 +412,7 @@ export function StudioTranslatorClient() {
             }
           />
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
             {contracts.map((contract) => {
               const delivered = contract.milestones.length;
               const accepted = contract.milestones.filter(
@@ -421,15 +421,15 @@ export function StudioTranslatorClient() {
               return (
                 <article
                   key={contract.id}
-                  className="flex flex-col rounded-2xl border border-ice-deep/15 p-5 dark:border-white/10"
+                  className="flex flex-col py-4"
                 >
                   <ContractMeta contract={contract} />
-                  <p className="mt-1.5 text-sm text-ink/65 dark:text-white/65">
+                  <p className="aks-meta mt-1.5">
                     {contract.translatedNovel
                       ? `→ ${contract.translatedNovel.title}`
                       : t.studioNotYetTranslated}
                   </p>
-                  <dl className="mt-3 grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
+                  <dl className="mt-3 flex flex-wrap gap-x-10 gap-y-3 border-y aks-divider py-3">
                     {[
                       {
                         label: t.studioDelivered,
@@ -450,18 +450,18 @@ export function StudioTranslatorClient() {
                     ].map((stat) => (
                       <div
                         key={stat.label}
-                        className="min-w-0 rounded-xl bg-ice-soft/70 px-2 py-2.5 ring-1 ring-ice-deep/15 dark:bg-graphite/60 dark:ring-white/10"
+                        className="min-w-0"
                       >
-                        <dt className="break-words text-[11px] font-semibold uppercase tracking-wide text-ink/55 dark:text-white/55">
+                        <dt className="aks-stat-label break-words">
                           {stat.label}
                         </dt>
-                        <dd className="font-display text-lg font-bold text-navy dark:text-white">
+                        <dd className="aks-stat-num mt-0.5 !text-lg">
                           {stat.value}
                         </dd>
                       </div>
                     ))}
                   </dl>
-                  <div className="mt-auto flex flex-wrap gap-2 pt-4">
+                  <div className="mt-3 flex flex-wrap gap-2">
                     <Link href={`/contracts/${contract.id}`} className={primaryButtonClass}>
                       {t.ctDeliver}
                     </Link>

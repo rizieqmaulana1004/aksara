@@ -75,7 +75,7 @@ export function StudioReleaseCalendar({ sectionClassName, hideTitleOnMobile }: {
   if (!entries) {
     return (
       <StudioSection title={t.studioCalendarTitle} className={sectionClassName} hideTitleOnMobile={hideTitleOnMobile}>
-        <p role="status" className="text-sm font-bold text-ink/60 dark:text-white/60">
+        <p role="status" className="text-sm font-semibold text-ink/60 dark:text-white/60">
           {t.mpLoading}
         </p>
         <div className="aks-skeleton mt-3 h-32 rounded-lg" aria-hidden="true" />
@@ -101,11 +101,11 @@ export function StudioReleaseCalendar({ sectionClassName, hideTitleOnMobile }: {
 
   return (
     <StudioSection title={t.studioCalendarTitle} className={sectionClassName} hideTitleOnMobile={hideTitleOnMobile}>
-      <p className="max-w-xl text-sm text-ink/60 dark:text-white/60">
+      <p className="aks-meta max-w-xl">
         {t.studioCalendarHint}
       </p>
       {error && entries && (
-        <p role="alert" className="mt-3 text-sm font-bold text-danger dark:text-danger-bright">
+        <p role="alert" className="mt-3 text-sm font-semibold text-danger dark:text-danger-bright">
           {t.mpLoadError}{" "}
           <button type="button" onClick={() => void load()} className="underline underline-offset-4">
             {t.retry}
@@ -114,9 +114,7 @@ export function StudioReleaseCalendar({ sectionClassName, hideTitleOnMobile }: {
       )}
 
       {totalScheduled === 0 ? (
-        <p className="mt-4 border-y border-ice-deep/10 px-1 py-3 text-sm font-semibold text-ink/70 dark:border-white/10 dark:text-white/70">
-          {t.studioCalendarStockpileEmpty}
-        </p>
+        <div className="aks-empty mt-4"><p className="aks-empty-sub !mt-0">{t.studioCalendarStockpileEmpty}</p></div>
       ) : (
         <ul className="mt-4 flex flex-wrap gap-x-8 gap-y-2">
           {stockpile
@@ -124,7 +122,7 @@ export function StudioReleaseCalendar({ sectionClassName, hideTitleOnMobile }: {
             .map((row) => (
               <li
                 key={row.novelSlug}
-                className="border-l-2 border-ice-deep/50 pl-3 text-sm font-bold text-ice-deep dark:border-ice-bright/50 dark:text-ice-bright"
+                className="border-l-2 border-ice-calm pl-3 text-sm font-semibold text-ink/80 dark:border-ice dark:text-white/80"
               >
                 {`${row.novelTitle}: ${formatCount(row.scheduledCount, lang)} ${t.studioCalendarScheduled.toLowerCase()}${
                   row.lastScheduledAt
@@ -138,7 +136,7 @@ export function StudioReleaseCalendar({ sectionClassName, hideTitleOnMobile }: {
 
       {groups.length === 0 ? (
         totalScheduled === 0 ? null : (
-          <p className="mt-4 text-sm text-ink/60 dark:text-white/60">
+          <p className="aks-meta mt-4">
             {t.studioCalendarEmpty}
           </p>
         )
@@ -146,10 +144,10 @@ export function StudioReleaseCalendar({ sectionClassName, hideTitleOnMobile }: {
         <div className="mt-5 space-y-5">
           {groups.map(([key, dayEntries]) => (
             <div key={key}>
-              <h3 className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-ice-deep dark:text-ice-bright">
+              <h3 className="aks-stat-label">
                 {dayLabel(key, dayEntries[0])}
               </h3>
-              <ul className="mt-1 divide-y divide-ice-deep/10 border-y border-ice-deep/10 dark:divide-white/5 dark:border-white/10">
+              <ul className="mt-1 divide-y divide-ink/10 border-y aks-divider dark:divide-white/[0.07]">
                 {dayEntries.map((entry) => {
                   const collision = collisions.has(
                     `${entry.novelSlug}:${key}`,
@@ -160,9 +158,9 @@ export function StudioReleaseCalendar({ sectionClassName, hideTitleOnMobile }: {
                       className="flex min-h-[48px] flex-wrap items-center gap-x-3 gap-y-1 py-2.5 text-sm"
                     >
                       <span
-                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${
+                        className={`aks-badge ${
                           entry.status === "scheduled"
-                            ? "bg-ice-deep text-white dark:bg-ice-bright dark:text-graphite"
+                            ? "bg-ice-calm text-white"
                             : "bg-ice-soft text-ice-deep dark:bg-white/10 dark:text-ice-bright"
                         }`}
                       >
@@ -172,21 +170,21 @@ export function StudioReleaseCalendar({ sectionClassName, hideTitleOnMobile }: {
                       </span>
                       <Link
                         href={`/studio/write/${entry.novelSlug}/${entry.chapterNumber}`}
-                        className="font-bold text-navy underline-offset-4 hover:underline dark:text-white"
+                        className="font-reader text-[16px] font-semibold text-ink underline-offset-4 hover:text-ice-deep hover:underline dark:text-white dark:hover:text-ice-bright"
                       >
                         {`${entry.novelTitle} · ${t.chapter} ${entry.chapterNumber}`}
                       </Link>
-                      <span className="min-w-0 flex-1 truncate text-ink/60 dark:text-white/60">
+                      <span className="aks-meta min-w-0 flex-1 truncate">
                         {entry.chapterTitle}
                       </span>
-                      <span className="tabular-nums text-ink/50 dark:text-white/50">
+                      <span className="aks-meta tabular-nums">
                         {new Date(entry.releaseAt).toLocaleTimeString(
                           lang === "en" ? "en-US" : "id-ID",
                           { hour: "2-digit", minute: "2-digit" },
                         )}
                       </span>
                       {collision && (
-                        <span className="w-full text-xs font-bold text-ice-deep dark:text-ice-bright">
+                        <span className="aks-meta w-full font-semibold text-ice-deep dark:text-ice-bright">
                           {t.studioCalendarCollision}
                         </span>
                       )}

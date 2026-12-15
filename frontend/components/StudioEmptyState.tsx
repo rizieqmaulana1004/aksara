@@ -89,28 +89,20 @@ export function StudioEmptyState({
   children,
 }: StudioEmptyStateProps) {
   return (
-    <div
-      className={`rounded-2xl border border-dashed border-ice-deep/25 bg-white text-center dark:border-white/20 dark:bg-graphite-surface ${
-        compact ? "px-5 py-6" : "px-5 py-10"
-      }`}
-    >
-      <div className="flex justify-center">
+    <div className={`aks-empty ${compact ? "!py-6" : ""}`}>
+      <div className="flex flex-wrap items-center gap-4">
         <MascotStill
           variant={variant}
-          className={compact ? "h-24 w-24" : "h-36 w-36"}
+          className={compact ? "h-16 w-16 shrink-0" : "h-20 w-20 shrink-0"}
         />
+        <div className="min-w-0 flex-1 basis-56">
+          <p className="aks-empty-title">{title}</p>
+          {hint && <p className="aks-empty-sub">{hint}</p>}
+        </div>
       </div>
-      <p className="mt-3 font-display text-lg font-bold text-navy dark:text-white">
-        {title}
-      </p>
-      {hint && (
-        <p className="mx-auto mt-1 max-w-md text-sm leading-relaxed text-ink/65 dark:text-white/65">
-          {hint}
-        </p>
-      )}
       {children}
       {(ctaLabel || secondaryLabel) && (
-        <div className="mt-5 flex flex-wrap justify-center gap-2">
+        <div className="mt-4 flex flex-wrap gap-2">
           {ctaLabel && (
             <button type="button" onClick={onCta} className="aks-btn-primary">
               {ctaLabel}
