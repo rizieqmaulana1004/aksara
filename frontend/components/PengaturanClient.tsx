@@ -593,7 +593,7 @@ export function PengaturanClient() {
                 type="button"
                 aria-pressed={lang === code}
                 onClick={() => setLang(code)}
-                className={`inline-flex min-h-[36px] items-center justify-center rounded-md px-4 uppercase transition ${
+                className={`inline-flex min-h-[40px] min-w-[44px] items-center justify-center rounded-md px-4 uppercase transition ${
                   lang === code
                     ? "bg-ice-calm text-white dark:bg-ice-calmDark"
                     : "text-ink/70 hover:text-ice-deep dark:text-white/70 dark:hover:text-white"

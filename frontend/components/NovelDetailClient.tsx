@@ -135,8 +135,10 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
 
       {/* Header: flat ground, cover + meta. No blurred backdrop. */}
       <section className="border-b border-ink/15 pb-8 text-ink dark:border-white/15 dark:text-white">
-        <div className="flex flex-col gap-6 sm:flex-row sm:gap-8 lg:gap-10">
-          <div className="relative w-36 shrink-0 sm:w-52 lg:w-56">
+        {/* Phones: cover beside genre/title/byline, stats and
+            actions full width below — no empty right column. */}
+        <div className="grid grid-cols-[104px_minmax(0,1fr)] items-start gap-x-4 gap-y-6 sm:grid-cols-[208px_minmax(0,1fr)] sm:gap-x-8 lg:grid-cols-[224px_minmax(0,1fr)] lg:gap-x-10">
+          <div className="relative w-full shrink-0 sm:row-span-2">
             <NovelCover
               title={novel.title}
               author={novel.author.displayName}
@@ -151,13 +153,13 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
             )}
           </div>
           <div className="min-w-0 flex-1">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-ice-deep dark:text-ice-bright">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-ice-deep dark:text-ice-bright">
               {`${genreLabel(t, novel.genre)} · `}
               <span className="font-semibold normal-case tracking-normal text-ink/60 dark:text-white/60">
                 {`${novel.language === "id" && novel.country === "ID" ? countryName(novel.country, lang) : `${novel.language === "en" ? t.languageEn : t.languageId} · ${countryName(novel.country, lang)}`} · ${novelStatusLabel(t, novel.status)}`}
               </span>
             </p>
-            <h1 className="mt-3 break-words font-reader text-[32px] font-bold leading-[1.12] tracking-[-0.015em] text-balance sm:text-[44px]">
+            <h1 className="mt-3 break-words font-reader text-[26px] font-bold leading-[1.12] tracking-[-0.01em] text-balance sm:text-[44px]">
               {novel.title}
             </h1>
             <p className="mt-3 text-[15px] text-ink/70 dark:text-white/70">
@@ -187,6 +189,8 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
               </p>
             )}
 
+          </div>
+          <div className="col-span-2 min-w-0 sm:col-span-1 sm:col-start-2">
             {novel.isPublic === false && (
               <p role="status" className="mt-4 inline-flex rounded-md bg-ice-soft px-3 py-1.5 text-[13px] font-medium leading-5 text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
                 {lang === "id"
@@ -201,7 +205,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                   : "No published chapters yet — this story is still being prepared."}
               </p>
             ) : (
-            <dl className="mt-6 flex flex-wrap gap-x-10 gap-y-4 border-t border-ink/10 pt-5 dark:border-white/10">
+            <dl className="mt-2 flex flex-wrap gap-x-6 gap-y-4 border-t border-ink/10 pt-5 dark:border-white/10 sm:mt-6 sm:gap-x-10">
               <div>
                 <dt className="aks-stat-label">
                   {t.mpRating}
@@ -382,7 +386,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                         )}
                         <Link
                           href={`/?tags=${tag.slug}`}
-                          className="inline-flex min-h-[34px] items-center underline-offset-4 transition hover:text-ice-deep hover:underline dark:hover:text-ice-bright"
+                          className="inline-flex min-h-[40px] items-center underline-offset-4 transition hover:text-ice-deep hover:underline dark:hover:text-ice-bright"
                         >
                           {tagLabel(tag, lang)}
                         </Link>

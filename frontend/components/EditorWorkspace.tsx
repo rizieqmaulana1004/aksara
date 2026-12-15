@@ -9,7 +9,7 @@
 // pembaca publik. Kirim milestone = saran terkirim + pesan kontrak
 // ringkasan ke penulis; escrow/uang tidak disentuh dari sini.
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   createSuggestion,
   fetchSuggestions,
@@ -24,6 +24,9 @@ import {
   fetchChapterVersionBody,
   fetchChapterVersions,
   findReplaceLiteral,
+  parseWorkingCopy,
+  serializeWorkingCopy,
+  workingCopyKey,
   splitParagraphs,
   termConsistency,
   type ChapterVersionMeta,
@@ -71,8 +74,81 @@ export function EditorWorkspace({
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Local working-copy persistence: restored draft awaiting a
+  // decision when the author body changed under it, plus the
+  // honest "saved on this device" stamp.
+  const [staleDraft, setStaleDraft] = useState<string | null>(null);
+  const [localSavedAt, setLocalSavedAt] = useState<string | null>(null);
+  const restoredForRef = useRef<string | null>(null);
+  const storageKey = workingCopyKey(book.contractId, chapter.id);
+  const L = (id: string, en: string) => (lang === "id" ? id : en);
 
-  useEffect(() => setWorking(body), [body, chapter.id]);
+  // Restore once per chapter: matching base restores silently,
+  // changed base asks first (never silently apply stale edits).
+  useEffect(() => {
+    if (restoredForRef.current === storageKey) return;
+    restoredForRef.current = storageKey;
+    setStaleDraft(null);
+    setLocalSavedAt(null);
+    let restored: ReturnType<typeof parseWorkingCopy> = null;
+    try {
+      restored = parseWorkingCopy(localStorage.getItem(storageKey), body);
+    } catch {
+      restored = null;
+    }
+    if (!restored) {
+      setWorking(body);
+      return;
+    }
+    if (restored.baseChanged) {
+      setWorking(body);
+      setStaleDraft(restored.draft.working);
+    } else {
+      setWorking(restored.draft.working);
+      setLocalSavedAt(restored.draft.savedAt || null);
+      setNotice(
+        L(
+          "Salinan kerja dipulihkan dari simpanan lokal perangkat ini.",
+          "Working copy restored from this device's local save.",
+        ),
+      );
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storageKey]);
+
+  // Mirror every edit locally (debounced); identical-to-author
+  // clears the draft so a finished chapter never resurrects.
+  useEffect(() => {
+    if (restoredForRef.current !== storageKey) return;
+    const timer = window.setTimeout(() => {
+      try {
+        if (working === body) {
+          localStorage.removeItem(storageKey);
+          setLocalSavedAt(null);
+        } else {
+          const savedAt = new Date().toISOString();
+          localStorage.setItem(
+            storageKey,
+            serializeWorkingCopy(working, body, savedAt),
+          );
+          setLocalSavedAt(savedAt);
+        }
+      } catch {
+        // Storage unavailable — the dirty warning below still applies.
+      }
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [working, body, storageKey]);
+
+  // Reload/close guard while unsent edits exist.
+  useEffect(() => {
+    if (working === body) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [working, body]);
 
   const loadComments = useCallback(async () => {
     try {
@@ -173,6 +249,14 @@ export function EditorWorkspace({
         book.contractId,
         `${t["estudio.wsMilestoneMessage"]} ${chapter.number}. ${chapter.title} — ${sent} ${t["estudio.wsSuggestionsSent"]}`,
       ).catch(() => undefined);
+      if (diff.changed.length <= sent) {
+        try {
+          localStorage.removeItem(storageKey);
+        } catch {
+          // ignore
+        }
+        setLocalSavedAt(null);
+      }
       setNotice(
         `${sent} ${t["estudio.wsSuggestionsSent"]}` +
           (diff.changed.length > sent
@@ -216,6 +300,46 @@ export function EditorWorkspace({
         </p>
       )}
 
+      {staleDraft !== null && (
+        <div
+          role="alert"
+          className="border-l-[3px] border-coin bg-coin-soft/60 px-4 py-3 text-sm font-semibold text-ink dark:border-coin-bright dark:bg-coin/10 dark:text-coin-bright"
+        >
+          <p>
+            {L(
+              "Ada salinan kerja tersimpan lokal, tapi teks penulis sudah berubah sejak salinan itu dibuat. Pulihkan untuk meninjau manual, atau buang agar mulai dari teks terbaru.",
+              "A locally saved working copy exists, but the author's text changed since it was made. Restore it to review manually, or discard it to start from the latest text.",
+            )}
+          </p>
+          <span className="mt-2 flex flex-wrap gap-2">
+            <button
+              type="button"
+              className={secondaryButtonClass}
+              onClick={() => {
+                setWorking(staleDraft);
+                setStaleDraft(null);
+              }}
+            >
+              {L("Pulihkan Salinan Lokal", "Restore Local Copy")}
+            </button>
+            <button
+              type="button"
+              className={secondaryButtonClass}
+              onClick={() => {
+                try {
+                  localStorage.removeItem(storageKey);
+                } catch {
+                  // ignore
+                }
+                setStaleDraft(null);
+              }}
+            >
+              {L("Buang Salinan Lokal", "Discard Local Copy")}
+            </button>
+          </span>
+        </div>
+      )}
+
       {/* Working copy + find/replace */}
       <div>
         <label htmlFor="editor-working" className={labelClass}>
@@ -228,6 +352,22 @@ export function EditorWorkspace({
           rows={16}
           className={`${inputClass} font-reader leading-relaxed`}
         />
+        <p className="aks-meta mt-1.5" role="status">
+          {working !== body
+            ? localSavedAt
+              ? L(
+                  `Perubahan belum terkirim — tersimpan lokal di perangkat ini (${formatDate(localSavedAt, lang)}). Aman dari reload, tapi belum terlihat penulis sampai kamu kirim.`,
+                  `Unsent changes — saved locally on this device (${formatDate(localSavedAt, lang)}). Safe from reload, but the writer cannot see them until you submit.`,
+                )
+              : L(
+                  "Perubahan belum terkirim dan belum tersimpan lokal — jangan tutup halaman ini.",
+                  "Unsent changes are not saved locally yet — do not close this page.",
+                )
+            : L(
+                "Salinan kerja sama dengan teks penulis. Edit di sini tersimpan lokal otomatis.",
+                "Working copy matches the author's text. Edits here auto-save locally.",
+              )}
+        </p>
         <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
           <div>
             <label htmlFor="editor-find" className={labelClass}>
@@ -302,7 +442,7 @@ export function EditorWorkspace({
                 “{issue.found}” → <strong>{issue.preferred}</strong> · {`${issue.count}×`}
                 <button
                   type="button"
-                  className="aks-link ml-2 inline-flex min-h-[38px] items-center"
+                  className="aks-link ml-2 inline-flex min-h-[40px] items-center"
                   onClick={() =>
                     setWorking(
                       findReplaceLiteral(working, issue.found, issue.preferred, {

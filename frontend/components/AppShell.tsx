@@ -14,7 +14,7 @@
 //   Flat ice blue / graphite, no gradients.
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   useEffect,
   useRef,
@@ -43,6 +43,7 @@ import { LegalLinks } from "@/components/LegalPage";
 import { PendingLink } from "@/components/PendingLink";
 import { API_URL, isAdminRole } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { routeGuardAction } from "@/lib/staffGuard";
 import { formatCount, useI18n } from "@/lib/i18n";
 
 // Overlay drawer state; fresh key so the old always-open desktop
@@ -343,13 +344,10 @@ function useAdminBadges(enabled: boolean, pathname: string): AdminBadges {
         next.payouts = payouts.value.payouts.length;
       if (plagiarism.status === "fulfilled" && plagiarism.value > 0)
         next.plagiarism = plagiarism.value;
-      // Unified monitoring badge on the Dashboard item itself:
-      // open anti-abuse flags + open plagiarism cases (each also
-      // keeps its own section badge; the Moderasi group sums them
-      // when collapsed).
-      const monitoringOpen =
-        (next["anti-abuse"] ?? 0) + (next.plagiarism ?? 0);
-      if (monitoringOpen > 0) next.dashboard = monitoringOpen;
+      // No aggregate badge on Dashboard: anti-abuse + plagiarism
+      // already badge their own sections and the Moderasi group
+      // sums them — an aggregate here double-counted (44 shown on
+      // Dashboard, 88 across the drawer).
       setBadges(next);
     }
     void load();
@@ -546,7 +544,7 @@ function SidebarNav({
                     type="button"
                     aria-expanded={open}
                     onClick={() => setOpenGroup(open ? "" : group.label)}
-                    className="mt-2 flex min-h-[36px] w-full items-center gap-2 rounded-lg px-3 text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-ink/50 transition-colors duration-150 hover:bg-ink/[0.04] hover:text-ink dark:text-white/50 dark:hover:bg-white/[0.06] dark:hover:text-white"
+                    className="mt-2 flex min-h-[44px] w-full items-center gap-2 rounded-lg px-3 text-left text-[11px] font-semibold uppercase tracking-[0.06em] text-ink/50 transition-colors duration-150 hover:bg-ink/[0.04] hover:text-ink dark:text-white/50 dark:hover:bg-white/[0.06] dark:hover:text-white"
                   >
                     {group.key && (
                       <NavIcon
@@ -570,7 +568,7 @@ function SidebarNav({
                             ? `${child.label} — ${t.admOpenCases.replace("{count}", String(child.badge))}`
                             : undefined
                         }
-                        className={`flex min-h-[38px] items-center gap-2.5 rounded-lg py-1 pl-6 pr-3 text-sm transition-colors duration-150 ${navLinkClass(activeHref === child.href)}`}
+                        className={`flex min-h-[44px] items-center gap-2.5 rounded-lg py-1 pl-6 pr-3 text-sm transition-colors duration-150 ${navLinkClass(activeHref === child.href)}`}
                       >
                         {child.section && (
                           <NavIcon path={ADMIN_ICONS[child.section]} className="h-[18px] w-[18px]" />
@@ -653,7 +651,7 @@ function AdminIconRail({ badges }: { badges: AdminBadges }) {
                       onMouseLeave={() => setTip(null)}
                       onFocus={(e) => showTip(e.currentTarget, item.label, badge)}
                       onBlur={() => setTip(null)}
-                      className={`relative flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-[10px] outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ice-calm/50 [&>span.animate-spin]:absolute [&>span.animate-spin]:-bottom-1 [&>span.animate-spin]:h-3 [&>span.animate-spin]:w-3 ${
+                      className={`relative flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-[10px] outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ice-calm/50 [&>span.animate-spin]:absolute [&>span.animate-spin]:-bottom-1 [&>span.animate-spin]:h-3 [&>span.animate-spin]:w-3 ${
                         active
                           ? "bg-ice-soft text-ice-deep before:absolute before:-left-[7px] before:top-1/2 before:h-5 before:w-[3px] before:-translate-y-1/2 before:rounded-r-full before:bg-ice-calm dark:bg-ice/15 dark:text-ice-bright dark:before:bg-ice"
                           : "text-ink/50 hover:bg-ink/[0.05] hover:text-ink dark:text-white/50 dark:hover:bg-white/[0.07] dark:hover:text-white"
@@ -738,7 +736,7 @@ function CoinMark() {
 }
 
 const menuItemClass =
-  "flex min-h-[38px] w-full items-center gap-2.5 rounded-md px-2.5 text-sm font-semibold text-ink/85 transition-colors duration-150 hover:bg-ink/[0.04] hover:text-ink dark:text-white/85 dark:hover:bg-white/[0.06] dark:hover:text-white [&>svg]:h-[18px] [&>svg]:w-[18px] [&>svg]:text-ink/50 dark:[&>svg]:text-white/50";
+  "flex min-h-[40px] w-full items-center gap-2.5 rounded-md px-2.5 text-sm font-semibold text-ink/85 transition-colors duration-150 hover:bg-ink/[0.04] hover:text-ink dark:text-white/85 dark:hover:bg-white/[0.06] dark:hover:text-white [&>svg]:h-[18px] [&>svg]:w-[18px] [&>svg]:text-ink/50 dark:[&>svg]:text-white/50";
 
 /* ---------- slim footer inside main ---------- */
 
@@ -746,6 +744,30 @@ function SlimFooter() {
   const { t, lang } = useI18n();
   const { user } = useAuth();
   const year = new Date().getFullYear();
+  // Staff are console-only: the ordinary Explore/Studio footer
+  // columns would only bounce them back to /admin (audit P1-4),
+  // so their footer is brand + legal + help only.
+  if (isAdminRole(user?.role)) {
+    return (
+      <footer className="mt-16 border-t border-ink/10 dark:border-white/10">
+        <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-6 sm:px-6 lg:px-8">
+          <Logo markClassName="h-7 w-7" wordmarkClassName="text-[20px]" />
+          <p className="text-[13px] text-ink/55 dark:text-white/55">
+            {`© ${year} Novelovia. ${t.footerRights}`}
+          </p>
+          <span className="ml-auto flex items-center gap-4">
+            <Link
+              href="/panduan"
+              className="inline-flex min-h-[40px] items-center text-sm font-medium text-ink/70 transition-colors hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright"
+            >
+              {t.navGuide}
+            </Link>
+            <LegalLinks />
+          </span>
+        </div>
+      </footer>
+    );
+  }
   // Column heights are balanced on purpose (6 / 5 / 5 links): the
   // old 4 / 7 / 3 split left the right-hand Help column ending
   // halfway down with a large empty block under it.
@@ -812,13 +834,13 @@ function SlimFooter() {
               aria-label={column.title}
               className="min-w-0"
             >
-              <h2 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink/50 dark:text-white/50">
+              <h2 className="text-[11px] font-semibold uppercase tracking-[0.06em] text-ink/50 dark:text-white/50">
                 {column.title}
               </h2>
               <ul className="mt-2">
                 {column.links.map((link) => {
                   const className =
-                    "inline-flex min-h-[34px] items-center gap-1.5 pr-2 text-sm font-medium text-ink/70 transition-colors hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright";
+                    "inline-flex min-h-[40px] items-center gap-1.5 pr-2 text-sm font-medium text-ink/70 transition-colors hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright";
                   return (
                     <li key={`${link.href}-${link.label}`}>
                       {/* Hash links scroll within a page — there is
@@ -884,6 +906,46 @@ export function AppShell({ children }: { children: ReactNode }) {
   // rail (plus its reserved 56px) only crowds the form.
   const showAdminRail = isStaff && pathname !== "/login";
   const adminBadges = useAdminBadges(showAdminRail, pathname);
+  const router = useRouter();
+  // Route guard (audit P1-4): staff on the ordinary surface and
+  // guests on protected routes redirect instead of rendering a
+  // broken shell / inline gate. Decided only once the session is
+  // resolved; while redirecting, a plain status placeholder
+  // replaces the page so no Beli/Absen button ever renders for an
+  // account the API would 403. Reader chapters are exempt for
+  // staff (their staff card is already honest).
+  const guard =
+    !loading && pathname
+      ? routeGuardAction(user?.role ?? null, pathname)
+      : null;
+  useEffect(() => {
+    if (loading || !pathname) return;
+    const action = routeGuardAction(
+      user?.role ?? null,
+      pathname,
+      window.location.search,
+    );
+    if (action) router.replace(action.to);
+  }, [loading, pathname, user?.role, router]);
+  // Explanation banner after a staff redirect lands on /admin
+  // (?staff_redirect=1): say why, don't silently teleport.
+  const [staffNotice, setStaffNotice] = useState(false);
+  useEffect(() => {
+    if (pathname !== "/admin") {
+      setStaffNotice(false);
+      return;
+    }
+    setStaffNotice(
+      new URLSearchParams(window.location.search).has("staff_redirect"),
+    );
+  }, [pathname]);
+  const dismissStaffNotice = () => {
+    setStaffNotice(false);
+    const params = new URLSearchParams(window.location.search);
+    params.delete("staff_redirect");
+    const qs = params.toString();
+    router.replace(qs ? `/admin?${qs}` : "/admin", { scroll: false });
+  };
 
   // Browser tab follows the UI language on static routes (page
   // metadata is ID-only, except the home title the server layout
@@ -940,7 +1002,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       // The writing editor is outside the shell; leave Ctrl+K alone there.
-      if (pathname?.startsWith("/studio/write")) return;
+      // Staff have no catalogue search (console-only accounts).
+      if (pathname?.startsWith("/studio/write") || isStaff) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setOpenMenu(null);
@@ -949,7 +1012,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     }
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [pathname]);
+  }, [pathname, isStaff]);
 
   function persistDrawer(open: boolean) {
     try {
@@ -1031,10 +1094,28 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const iconBtn = "aks-icon-btn";
 
+  // Guard placeholder: the redirect effect above is already
+  // navigating; never render the doomed page (or its action
+  // buttons) in the meantime.
+  const guardPlaceholder = guard ? (
+    <div
+      role="status"
+      className="mx-auto flex w-full max-w-md flex-col items-center px-4 py-24 text-center"
+    >
+      <span aria-hidden="true" className="aks-skeleton h-10 w-10 rounded-full" />
+      <p className="mt-4 text-[15px] font-medium leading-6 text-ink/70 dark:text-white/70">
+        {guard.kind === "staff-redirect"
+          ? t.errStaffConsoleOnly
+          : t.errLoginRequired}
+      </p>
+    </div>
+  ) : null;
+
   // Dedicated writing editor: full-screen page outside the normal
   // shell (no top bar / sidebar / footer). Hooks above run regardless.
+  // The guard still applies: staff/guests never see the editor shell.
   if (pathname?.startsWith("/studio/write")) {
-    return <>{children}</>;
+    return guardPlaceholder ?? <>{children}</>;
   }
 
   return (
@@ -1066,8 +1147,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             >
               <LogoMark className="h-8 w-8" />
             </button>
+            {/* Staff wordmark goes to the console, not the
+                catalogue they are closed out of. */}
             <Link
-              href="/"
+              href={isStaff ? "/admin" : "/"}
               aria-label="Novelovia"
               className="hidden min-h-[40px] shrink-0 items-center min-[560px]:inline-flex"
             >
@@ -1077,7 +1160,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             <div className="flex-1" />
 
             {/* Search: magnifier icon only; opens the search card
-                (history / most searched / recommendations). */}
+                (history / most searched / recommendations).
+                Hidden for staff: search results are the ordinary
+                catalogue, closed to console-only accounts. */}
+            {!isStaff && (
             <button
               type="button"
               onClick={() => {
@@ -1092,6 +1178,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             >
               <NavIcon path={ICONS.search} />
             </button>
+            )}
 
             {/* Session still resolving: reserve the space instead of
                 flashing logged-out buttons then swapping (flicker).
@@ -1106,7 +1193,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <span className="sr-only">{t.mpLoading}</span>
                 <span
                   aria-hidden="true"
-                  className="hidden min-h-[38px] items-center gap-1.5 rounded-lg border border-ink/10 bg-white px-3 dark:border-white/15 dark:bg-graphite-surface sm:inline-flex"
+                  className="hidden min-h-[40px] items-center gap-1.5 rounded-lg border border-ink/10 bg-white px-3 dark:border-white/15 dark:bg-graphite-surface sm:inline-flex"
                 >
                   <CoinMark />
                   <span className="aks-skeleton h-4 w-8" />
@@ -1125,7 +1212,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 onClick={() => setOpenMenu(null)}
                 aria-label={`${t.yourBalance}: ${balance === null || balance === undefined ? "…" : formatCount(balance, lang)} ${t.coins}`}
                 title={`${t.yourBalance}: ${balance === null || balance === undefined ? "…" : formatCount(balance, lang)} ${t.coins}`}
-                className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg border border-ink/10 bg-white px-3 text-sm font-semibold tabular-nums text-ink transition-colors hover:border-ice-deep/40 hover:text-ice-deep dark:border-white/15 dark:bg-graphite-surface dark:text-white dark:hover:border-ice/50 dark:hover:text-ice-bright"
+                className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-lg border border-ink/10 bg-white px-3 text-sm font-semibold tabular-nums text-ink transition-colors hover:border-ice-deep/40 hover:text-ice-deep dark:border-white/15 dark:bg-graphite-surface dark:text-white dark:hover:border-ice/50 dark:hover:text-ice-bright"
               >
                 <CoinMark />
                 {balance === null || balance === undefined ? (
@@ -1213,14 +1300,18 @@ export function AppShell({ children }: { children: ReactNode }) {
                         balance is on the top-bar pill and check-in
                         lives on /coins. */}
                     <div className="mt-1.5 border-t border-ink/[0.08] pt-1.5 dark:border-white/10">
-                      <Link
-                        href={`/users/${encodeURIComponent(user.id)}`}
-                        onClick={() => setOpenMenu(null)}
-                        className={menuItemClass}
-                      >
-                        <NavIcon path={ICONS.user} />
-                        {t.hubMyProfile}
-                      </Link>
+                      {/* Public profile is ordinary surface —
+                          closed to staff, so no dead link for them. */}
+                      {!isAdminRole(user.role) && (
+                        <Link
+                          href={`/users/${encodeURIComponent(user.id)}`}
+                          onClick={() => setOpenMenu(null)}
+                          className={menuItemClass}
+                        >
+                          <NavIcon path={ICONS.user} />
+                          {t.hubMyProfile}
+                        </Link>
+                      )}
                       <Link href="/pengaturan" onClick={() => setOpenMenu(null)} className={menuItemClass}>
                         <NavIcon path={ICONS.settings} />
                         {t.tabSettings}
@@ -1292,8 +1383,25 @@ export function AppShell({ children }: { children: ReactNode }) {
             pathname.startsWith("/admin") ? "max-w-none" : "max-w-7xl"
           }`}
         >
+          {staffNotice && isStaff && pathname === "/admin" && (
+            <div
+              role="status"
+              className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-ice/30 bg-ice-soft px-4 py-3 dark:bg-ice/15"
+            >
+              <p className="min-w-0 flex-1 text-sm font-medium leading-6 text-ice-deep dark:text-ice-bright">
+                {t.staffRedirectNotice}
+              </p>
+              <button
+                type="button"
+                onClick={dismissStaffNotice}
+                className="aks-btn-secondary aks-btn-sm shrink-0"
+              >
+                {t.staffRedirectDismiss}
+              </button>
+            </div>
+          )}
           <div key={pathname} className="aks-page-in">
-            {children}
+            {guardPlaceholder ?? children}
           </div>
         </main>
         <SlimFooter />

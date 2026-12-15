@@ -3,6 +3,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   buildQueue,
+  parseWorkingCopy,
+  scopedQueueChapters,
+  serializeWorkingCopy,
   changedParagraphs,
   countWords,
   findReplaceLiteral,
@@ -129,4 +132,53 @@ test("termConsistency: avoided form + case variants flagged", () => {
   assert.equal(ether?.preferred, "Aether");
   assert.deepEqual(ether?.chapterNumbers, [2]);
   assert.equal(lower?.count, 1);
+});
+
+test("queue scope: 1-chapter editor contract queues only chapter 1", () => {
+  const b = book({
+    terms: { ...book({}).terms, chaptersCount: 1 },
+    chapters: [chapter(1), { ...chapter(2), isLocked: true }, chapter(3)],
+  });
+  assert.deepEqual(scopedQueueChapters(b).map((c) => c.number), [1]);
+  assert.equal(buildQueue([b], {}, new Date()).length, 1);
+});
+
+test("queue scope: translator queues contracted chapters before delivery", () => {
+  const b = book({
+    role: "translator",
+    contractType: "translation",
+    terms: { ...book({}).terms, chaptersCount: 2 },
+    chapters: [], // translated novel still empty
+    milestones: [
+      {
+        id: "m1", chapterNumber: 1, wordCount: 900, amountCoins: 10,
+        status: "delivered", deliveredAt: null, acceptedAt: null,
+        rejectReason: "", rejectCategory: "", rejectedAt: null,
+      },
+    ],
+  });
+  const items = buildQueue([b], {}, new Date());
+  assert.equal(items.length, 2);
+  assert.equal(items.find((i) => i.chapter.number === 1)?.state, "delivered");
+  assert.equal(items.find((i) => i.chapter.number === 2)?.state, "open");
+});
+
+test("queue scope: backend contract_chapters wins over fallback", () => {
+  const b = book({
+    chapters: [chapter(1), chapter(2), chapter(3)],
+    contractChapters: [chapter(2)],
+  });
+  assert.deepEqual(scopedQueueChapters(b).map((c) => c.number), [2]);
+});
+
+test("working copy: round-trip, base change, corrupt/unchanged", () => {
+  const raw = serializeWorkingCopy("Suntingan editor.", "Teks penulis.", "2026-12-16T00:00:00Z");
+  const same = parseWorkingCopy(raw, "Teks penulis.");
+  assert.equal(same?.draft.working, "Suntingan editor.");
+  assert.equal(same?.baseChanged, false);
+  assert.equal(parseWorkingCopy(raw, "Teks penulis berubah.")?.baseChanged, true);
+  assert.equal(parseWorkingCopy("{rusak", "Teks penulis."), null);
+  assert.equal(parseWorkingCopy(null, "Teks penulis."), null);
+  const unchanged = serializeWorkingCopy("Teks penulis.", "Teks penulis.", "2026-12-16T00:00:00Z");
+  assert.equal(parseWorkingCopy(unchanged, "Teks penulis."), null);
 });

@@ -73,6 +73,11 @@ test("humanizeKey and formatIdr", () => {
   );
   assert.equal(humanizeKey("termbase_entries", "id"), "Glosarium istilah entri");
   assert.equal(humanizeKey("total_recorded_minutes", "id"), "Total terekam menit");
+  // Audit-log actions are dotted codes; ID UI must not show English.
+  assert.equal(humanizeKey("taxonomy.facet_create", "id"), "Kategori faset buat");
+  assert.equal(humanizeKey("user.role_change", "id"), "Pengguna peran ubah");
+  assert.equal(humanizeKey("coin_ledger.read", "id"), "Koin buku besar baca");
+  assert.equal(humanizeKey("taxonomy.facet_create", "en"), "Taxonomy facet create");
   assert.equal(formatIdr(49000, "id"), "Rp49.000");
   assert.equal(formatIdr(49000, "en"), "IDR 49,000");
 });

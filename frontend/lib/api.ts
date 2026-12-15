@@ -114,6 +114,8 @@ export interface AuthResponse {
 export class ApiError extends Error {
   status: number;
   data: Record<string, unknown>;
+  /** Retry-After seconds on a 429, when the server sent one. */
+  retryAfterSeconds: number | null = null;
   /** Machine error code (data.error), "" when absent. */
   get code(): string {
     return typeof this.data.error === "string" ? this.data.error : "";
@@ -421,10 +423,15 @@ async function fetchJsonOnce<T>(
       return {};
     });
     if (!res.ok) {
-      throw new ApiError(
+      const err = new ApiError(
         res.status,
         (data ?? {}) as Record<string, unknown>,
       );
+      const retryAfter = Number(res.headers.get("Retry-After"));
+      if (Number.isFinite(retryAfter) && retryAfter > 0) {
+        err.retryAfterSeconds = retryAfter;
+      }
+      throw err;
     }
     return data as T;
   } catch (err) {
@@ -1312,7 +1319,9 @@ export interface ChapterContent {
   chunkCount: number;
 }
 
-/** Throws ApiError 403 {error:"chapter_locked", chapter_id, unlock_cost_coins} when locked. */
+/** Reading requires an account (final rule, Maulana 2026-12-16):
+ * chapter content is an authed read. Throws ApiError 403
+ * {error:"chapter_locked", chapter_id, unlock_cost_coins} when locked. */
 export async function fetchChapterContent(
   slug: string,
   number: number,

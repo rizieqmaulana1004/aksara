@@ -8,11 +8,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { ApiError, isAdminRole, type Role } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useI18n, type Dict, type UiLanguage } from "@/lib/i18n";
 import { ErrorBox, errorCode, primaryButtonClass, secondaryButtonClass } from "@/components/MarketplaceUi";
+import { humanizeKey } from "@/lib/apiShape";
 
 export function roleLabel(t: Dict, role: Role): string {
   switch (role) {
@@ -102,7 +103,11 @@ export function ClassificationBadge({
 }
 
 /** Localized creator-capability badge label (activity-derived). */
-export function capabilityLabel(t: Dict, capability: string): string {
+export function capabilityLabel(
+  t: Dict,
+  capability: string,
+  lang: UiLanguage = "id",
+): string {
   switch (capability) {
     case "author":
       return t.admCapAuthor;
@@ -117,7 +122,7 @@ export function capabilityLabel(t: Dict, capability: string): string {
     case "partner":
       return t.admCapPartner;
     default:
-      return capability;
+      return humanizeKey(capability, lang);
   }
 }
 
@@ -228,6 +233,43 @@ export function AdminLoadingRows() {
           <div className="aks-skeleton ml-auto h-4 w-16" />
         </div>
       ))}
+    </div>
+  );
+}
+
+/**
+ * Bounded list rendering for long console pages (audit HP:
+ * taxonomy ±12.900px, audit log ±6.000px). Shows `pageSize` rows,
+ * then an explicit "show more" — never an unbounded stack.
+ */
+export function useVisibleCount(pageSize = 25) {
+  const [visible, setVisible] = useState(pageSize);
+  return {
+    visible,
+    showMore: () => setVisible((count) => count + pageSize),
+    reset: () => setVisible(pageSize),
+  };
+}
+
+export function AdminShowMore({
+  total,
+  visible,
+  onShowMore,
+}: {
+  total: number;
+  visible: number;
+  onShowMore: () => void;
+}) {
+  const { lang } = useI18n();
+  if (visible >= total) return null;
+  return (
+    <div className="mt-4 flex flex-wrap items-center gap-3">
+      <button type="button" onClick={onShowMore} className={secondaryButtonClass}>
+        {lang === "id" ? "Tampilkan Lebih Banyak" : "Show More"}
+      </button>
+      <span className="aks-meta">
+        {`${Math.min(visible, total)}/${total}`}
+      </span>
     </div>
   );
 }
@@ -508,13 +550,15 @@ export function adminNavGroups(t: Dict, isOwner: boolean): AdminNavGroup[] {
       key: "system",
       label: t["admx.groupSystem"],
       items: [
-        {
-          section: "payment",
-          href: "/admin?section=payment",
-          label: t["admx.navPayment"],
-        },
+        // Payment gateway config is owner-only server-side
+        // (payment_config_manage): employees never see the entry.
         ...(isOwner
           ? [
+              {
+                section: "payment" as AdminSection,
+                href: "/admin?section=payment",
+                label: t["admx.navPayment"],
+              },
               {
                 section: "integrations" as AdminSection,
                 href: "/admin?section=integrations",
@@ -560,7 +604,7 @@ export function AdminShell({
   const { t } = useI18n();
   const { user } = useAuth();
   return (
-    <div className="pb-10">
+    <div className="pb-10 [&_a]:min-h-[44px] [&_button]:min-h-[44px] [&_input:not([type=checkbox]):not([type=radio])]:min-h-[44px] [&_select]:min-h-[44px] [&_input[type=checkbox]]:h-5 [&_input[type=checkbox]]:w-5 [&_input[type=radio]]:h-5 [&_input[type=radio]]:w-5">
       <div className="mt-8 border-b border-ink/10 pb-5 dark:border-white/10">
         <p className="aks-kicker">{t.navAdmin}</p>
         <h1 className="aks-page-title mt-1.5">{title}</h1>

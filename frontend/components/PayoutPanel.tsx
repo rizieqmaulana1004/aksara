@@ -17,6 +17,7 @@ import {
   type PayoutDestination,
   type PayoutSummary,
 } from "@/lib/payoutApi";
+import { fillPayoutError, payoutErrorInfo } from "@/lib/payoutErrors";
 import { ErrorBox, SuccessBox } from "./MarketplaceUi";
 
 function newIdempotencyKey(): string {
@@ -74,7 +75,8 @@ export function PayoutPanel() {
       case "cancelled":
         return t["payout.statusCancelled"];
       default:
-        return status;
+        // Never render the raw status code.
+        return lang === "id" ? "Status tidak dikenal" : "Unknown status";
     }
   };
 
@@ -87,6 +89,32 @@ export function PayoutPanel() {
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (!summary || busy) return;
+    // Specific client-side checks first: native min/max bubbles
+    // and a generic server error left users guessing whether to
+    // raise the amount or wait for coins to mature (audit HP).
+    const showSpecific = (code: string) => {
+      const info = payoutErrorInfo(code, null, {
+        minCoins: summary.settings.minCoins,
+        availableCoins: summary.availableCoins,
+      });
+      setFormError(
+        fillPayoutError(
+          (t as unknown as Record<string, string>)[info.key],
+          info.params,
+          (n) => formatCount(n, lang),
+        ),
+      );
+    };
+    if (!Number.isFinite(coinsNum) || coinsNum < summary.settings.minCoins) {
+      setNotice(null);
+      showSpecific("below_minimum");
+      return;
+    }
+    if (coinsNum > summary.availableCoins) {
+      setNotice(null);
+      showSpecific("insufficient_earned");
+      return;
+    }
     setBusy(true);
     setFormError(null);
     setNotice(null);
@@ -107,19 +135,20 @@ export function PayoutPanel() {
       await load();
     } catch (err) {
       const code = err instanceof ApiError ? err.code : "";
+      const info = payoutErrorInfo(
+        code,
+        err instanceof ApiError ? err.data : null,
+        {
+          minCoins: summary.settings.minCoins,
+          availableCoins: summary.availableCoins,
+        },
+      );
       setFormError(
-        code === "below_minimum"
-          ? t["payout.errBelowMinimum"]
-          : code === "insufficient_earned"
-            ? t["payout.errInsufficient"]
-            : code === "invalid_destination" ||
-                code === "destination_required"
-              ? t["payout.errDestination"]
-              : code === "email_verification_required"
-                ? t["payout.errEmail"]
-                : code === "payout_disabled"
-                  ? t["payout.disabled"]
-                  : t["payout.errGeneric"],
+        fillPayoutError(
+          (t as unknown as Record<string, string>)[info.key],
+          info.params,
+          (n) => formatCount(n, lang),
+        ),
       );
     } finally {
       setBusy(false);
@@ -258,8 +287,6 @@ export function PayoutPanel() {
               className="aks-input mt-1.5 w-full"
               type="number"
               inputMode="numeric"
-              min={st.minCoins}
-              max={summary.availableCoins}
               step={1}
               required
               value={coins}
@@ -357,6 +384,15 @@ export function PayoutPanel() {
           >
             {busy ? t["payout.submitting"] : t["payout.submit"]}
           </button>
+          {summary.availableCoins < st.minCoins && (
+            <p role="status" className="aks-meta leading-5">
+              {fillPayoutError(
+                t["payout.errInsufficient"],
+                { available: summary.availableCoins },
+                (n) => formatCount(n, lang),
+              )}
+            </p>
+          )}
           <p className="aks-meta leading-5">{t["payout.manualNote"]}</p>
         </form>
       )}

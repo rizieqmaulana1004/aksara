@@ -14,8 +14,10 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import {
   AdminGuard,
   AdminShell,
+  AdminShowMore,
   ClassificationBadge,
   adminErrorMessage,
+  useVisibleCount,
   capabilityLabel,
   classificationLabel,
 } from "@/components/AdminUi";
@@ -97,6 +99,7 @@ function UsersAdmin() {
   const isOwner = me?.role === "super_admin";
   const [query, setQuery] = useState("");
   const [users, setUsers] = useState<AdminUser[]>([]);
+  const userPages = useVisibleCount(25);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -468,36 +471,36 @@ function UsersAdmin() {
       )}
 
       {!loading && users.length > 0 && (
-        <div className="aks-card mt-6 overflow-x-auto">
-          <table className="aks-table min-w-[880px] [&_td]:align-middle">
+        <div className="aks-card mt-6 min-w-0">
+          <table className="aks-table [&_td]:align-middle">
             <thead>
               <tr>
                 <th scope="col">{t.displayName}</th>
                 <th scope="col">{t.admClassification}</th>
-                <th scope="col">{t.adminCapabilities}</th>
-                <th scope="col">{t.adminJoined}</th>
+                <th scope="col" className="hidden md:table-cell">{t.adminCapabilities}</th>
+                <th scope="col" className="hidden lg:table-cell">{t.adminJoined}</th>
                 <th scope="col">{isOwner ? t.adminChangeRole : t["admx.userActions"]}</th>
               </tr>
             </thead>
             <tbody>
-              {users.map((target) => {
+              {users.slice(0, userPages.visible).map((target) => {
                 const isSelf = me !== null && target.id === me.id;
                 const isSuperAdmin = target.role === "super_admin";
                 const locked = isSelf || isSuperAdmin;
                 return (
                   <tr key={target.id}>
                     <td>
-                      <p className="max-w-[260px] truncate font-semibold text-ink dark:text-white" title={target.displayName}>
+                      <p className="max-w-[180px] truncate sm:max-w-[260px] font-semibold text-ink dark:text-white" title={target.displayName}>
                         {target.displayName}
                       </p>
-                      <p className="aks-meta max-w-[260px] truncate" title={target.email}>
+                      <p className="aks-meta max-w-[180px] truncate sm:max-w-[260px]" title={target.email}>
                         {target.email}
                       </p>
-                      <p className="aks-id max-w-[260px] truncate" title={target.id}>
+                      <p className="aks-id max-w-[180px] truncate sm:max-w-[260px]" title={target.id}>
                         {target.id}
                       </p>
                     </td>
-                    <td className="whitespace-nowrap">
+                    <td>
                       <span className="flex flex-wrap gap-1.5">
                         <ClassificationBadge classification={target.classification} />
                         {target.suspended && (
@@ -505,7 +508,7 @@ function UsersAdmin() {
                         )}
                       </span>
                     </td>
-                    <td>
+                    <td className="hidden md:table-cell">
                       {target.capabilities.length > 0 ? (
                         <span className="flex flex-wrap gap-1">
                           {target.capabilities.map((cap) => (
@@ -513,7 +516,7 @@ function UsersAdmin() {
                               key={cap}
                               className="aks-badge bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
                             >
-                              {capabilityLabel(t, cap)}
+                              {capabilityLabel(t, cap, lang)}
                             </span>
                           ))}
                         </span>
@@ -552,11 +555,11 @@ function UsersAdmin() {
                         </button>
                       )}
                     </td>
-                    <td className="whitespace-nowrap tabular-nums text-ink/70 dark:text-white/70">
+                    <td className="hidden tabular-nums text-ink/70 dark:text-white/70 lg:table-cell">
                       {formatDate(target.createdAt, lang)}
                     </td>
                     <td>
-                      <div className="flex flex-nowrap items-center gap-1">
+                      <div className="flex flex-wrap items-center gap-1">
                       {isOwner &&
                         (locked ? (
                           <p className="aks-meta max-w-[180px]">
@@ -565,7 +568,7 @@ function UsersAdmin() {
                         ) : (
                           <select
                             aria-label={`${t.adminChangeRole}: ${target.displayName}`}
-                            className="h-[34px] shrink-0 rounded-lg border border-ink/15 bg-white pl-2.5 pr-8 text-[13px] font-semibold text-ink transition hover:border-ink/35 focus:border-ice-deep focus:outline-none focus:ring-2 focus:ring-ice/25 disabled:opacity-60 dark:border-white/20 dark:bg-graphite dark:text-white"
+                            className="h-[44px] min-w-0 shrink rounded-lg border border-ink/15 bg-white pl-2.5 pr-8 text-[13px] font-semibold text-ink transition hover:border-ink/35 focus:border-ice-deep focus:outline-none focus:ring-2 focus:ring-ice/25 disabled:opacity-60 dark:border-white/20 dark:bg-graphite dark:text-white"
                             value={target.role}
                             disabled={busyId === target.id}
                             onChange={(e) =>
@@ -634,6 +637,9 @@ function UsersAdmin() {
               })}
             </tbody>
           </table>
+          <div className="px-3 pb-3">
+            <AdminShowMore total={users.length} visible={userPages.visible} onShowMore={userPages.showMore} />
+          </div>
         </div>
       )}
 

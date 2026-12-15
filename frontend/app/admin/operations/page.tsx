@@ -16,6 +16,8 @@ import { useSearchParams } from "next/navigation";
 import {
   AdminGuard,
   AdminShell,
+  AdminShowMore,
+  useVisibleCount,
   adminErrorMessage,
   type AdminSection,
 } from "@/components/AdminUi";
@@ -257,6 +259,10 @@ function OperationsAdmin() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [auditQuery, setAuditQuery] = useState("");
+  const auditPages = useVisibleCount(25);
+  const reportPages = useVisibleCount(20);
+  const flagPages = useVisibleCount(20);
   const requestSeq = useRef(0);
 
   // Manual-action forms (usable even when a queue endpoint is empty
@@ -393,8 +399,9 @@ function OperationsAdmin() {
         {reports.length === 0 ? (
           <EmptyNote text={t.admReportsEmpty} />
         ) : (
+          <>
           <ul className="border-t border-ink/10 dark:border-white/10">
-            {reports.map((report) => (
+            {reports.slice(0, reportPages.visible).map((report) => (
               <li
                 key={report.id}
                 className="border-b border-ink/[0.07] py-3.5 dark:border-white/[0.07]"
@@ -462,6 +469,8 @@ function OperationsAdmin() {
               </li>
             ))}
           </ul>
+          <AdminShowMore total={reports.length} visible={reportPages.visible} onShowMore={reportPages.showMore} />
+          </>
         )}
       </Section>
       )}
@@ -701,8 +710,9 @@ function OperationsAdmin() {
         {flags.length === 0 ? (
           <EmptyNote text={t.admAbuseEmpty} />
         ) : (
+          <>
           <ul className="border-t border-ink/10 dark:border-white/10">
-            {flags.map((flag) => (
+            {flags.slice(0, flagPages.visible).map((flag) => (
               <li
                 key={flag.id}
                 className="border-b border-ink/[0.07] py-3.5 dark:border-white/[0.07]"
@@ -758,6 +768,8 @@ function OperationsAdmin() {
               </li>
             ))}
           </ul>
+          <AdminShowMore total={flags.length} visible={flagPages.visible} onShowMore={flagPages.showMore} />
+          </>
         )}
       </Section>
         </>
@@ -765,11 +777,37 @@ function OperationsAdmin() {
 
       {section === "audit" && (
       <Section>
+        <div className="mb-4 max-w-xl">
+          <label htmlFor="audit-search" className="aks-label">
+            {lang === "id" ? "Cari aksi / pelaku / target" : "Search action / actor / target"}
+          </label>
+          <input
+            id="audit-search"
+            type="search"
+            value={auditQuery}
+            onChange={(e) => {
+              setAuditQuery(e.target.value);
+              auditPages.reset();
+            }}
+            className="aks-input"
+          />
+        </div>
         {audit.length === 0 ? (
           <EmptyNote text={t.admAuditEmpty} />
         ) : (
+          <>
           <ul className="border-t border-ink/10 dark:border-white/10">
-            {audit.map((entry) => (
+            {audit
+              .filter((entry) => {
+                const needle = auditQuery.trim().toLowerCase();
+                if (!needle) return true;
+                return [entry.action, entry.targetType, entry.targetId, entry.actorName, entry.actorId, entry.details]
+                  .join(" ")
+                  .toLowerCase()
+                  .includes(needle);
+              })
+              .slice(0, auditPages.visible)
+              .map((entry) => (
               <li
                 key={entry.id}
                 className="border-b border-ink/[0.07] py-2.5 dark:border-white/[0.07]"
@@ -799,8 +837,23 @@ function OperationsAdmin() {
                   </p>
                 )}
               </li>
-            ))}
+              ))}
           </ul>
+          <AdminShowMore
+            total={
+              audit.filter((entry) => {
+                const needle = auditQuery.trim().toLowerCase();
+                if (!needle) return true;
+                return [entry.action, entry.targetType, entry.targetId, entry.actorName, entry.actorId, entry.details]
+                  .join(" ")
+                  .toLowerCase()
+                  .includes(needle);
+              }).length
+            }
+            visible={auditPages.visible}
+            onShowMore={auditPages.showMore}
+          />
+          </>
         )}
       </Section>
       )}

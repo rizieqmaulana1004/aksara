@@ -19,6 +19,7 @@ import {
   completeContract,
   disputeContract,
   fetchContract,
+  fetchMilestonePreview,
   rateContract,
   rejectMilestone,
   type Contract,
@@ -81,6 +82,20 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
   const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState("");
   const [rejectCategory, setRejectCategory] = useState<RejectCategory>("accuracy");
+  // Milestone text preview (writer must see the delivered text
+  // before accepting) + inline per-milestone error so a
+  // chapter_too_short refusal is visible where the click happened,
+  // not only in the page-top error box.
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const [previews, setPreviews] = useState<
+    Record<string, { title: string; body: string; wordCount: number }>
+  >({});
+  const [previewBusyId, setPreviewBusyId] = useState<string | null>(null);
+  const [previewError, setPreviewError] = useState<Record<string, string>>({});
+  const [milestoneError, setMilestoneError] = useState<{
+    id: string;
+    message: string;
+  } | null>(null);
   const [reviewRevisionId, setReviewRevisionId] = useState<string | null>(null);
   const [reviewRevisionReason, setReviewRevisionReason] = useState("");
 
@@ -195,6 +210,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
     key: string,
     action: () => Promise<string | null>,
     moneyMoved = false,
+    onError?: (message: string) => void,
   ) {
     const forIdentity = identityRef.current;
     setBusy(key);
@@ -206,7 +222,9 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
       message = await action();
     } catch (err) {
       if (identityRef.current === forIdentity) {
-        setActionError(marketplaceErrorMessage(t, err));
+        const message = marketplaceErrorMessage(t, err);
+        setActionError(message);
+        onError?.(message);
         setBusy(null);
       }
       return;
@@ -230,8 +248,44 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
     }
   }
 
-  function onMilestone(milestone: Milestone, kind: "accept" | "reject") {
+  async function togglePreview(milestone: Milestone) {
+    if (!contract?.translatedNovel) return;
+    if (previewId === milestone.id) {
+      setPreviewId(null);
+      return;
+    }
+    setPreviewId(milestone.id);
+    if (previews[milestone.id]) return;
+    setPreviewBusyId(milestone.id);
+    setPreviewError((prev) => ({ ...prev, [milestone.id]: "" }));
+    try {
+      const preview = await fetchMilestonePreview(
+        contract.translatedNovel.slug,
+        milestone.chapterNumber,
+      );
+      setPreviews((prev) => ({ ...prev, [milestone.id]: preview }));
+    } catch (err) {
+      setPreviewError((prev) => ({
+        ...prev,
+        [milestone.id]: marketplaceErrorMessage(t, err),
+      }));
+    } finally {
+      setPreviewBusyId(null);
+    }
+  }
+
+  async function onMilestone(milestone: Milestone, kind: "accept" | "reject") {
     if (!contract) return;
+    if (kind === "accept") {
+      const preview = previews[milestone.id];
+      const ok = await confirm(
+        lang === "id"
+          ? `Terima bab ${milestone.chapterNumber} dan cairkan ${formatCount(milestone.amountCoins, lang)} koin dari escrow? Bab terjemahan langsung diterbitkan${preview ? ` (${formatCount(preview.wordCount, lang)} kata)` : ""}.`
+          : `Accept chapter ${milestone.chapterNumber} and release ${formatCount(milestone.amountCoins, lang)} coins from escrow? The translated chapter publishes immediately${preview ? ` (${formatCount(preview.wordCount, lang)} words)` : ""}.`,
+      );
+      if (!ok) return;
+    }
+    setMilestoneError(null);
     void runAction(
       `milestone-${milestone.id}`,
       async () => {
@@ -241,9 +295,14 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
           setRejectingId(null);
           setRejectReason("");
         }
-        return null;
+        return kind === "accept"
+          ? lang === "id"
+            ? `Bab ${milestone.chapterNumber} diterima dan diterbitkan.`
+            : `Chapter ${milestone.chapterNumber} accepted and published.`
+          : null;
       },
       kind === "accept",
+      (message) => setMilestoneError({ id: milestone.id, message }),
     );
   }
 
@@ -271,8 +330,21 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
     });
   }
 
-  function onChargeRetainer() {
-    if (!contract) return;
+  async function onChargeRetainer() {
+    if (!contract || contract.retainerCurrentPeriodPaid) return;
+    const period = contract.retainerPeriodStart
+      ? new Intl.DateTimeFormat(lang === "id" ? "id-ID" : "en-US", {
+          month: "long",
+          year: "numeric",
+          timeZone: "Asia/Jakarta",
+        }).format(new Date(`${contract.retainerPeriodStart}T00:00:00+07:00`))
+      : "";
+    const ok = await confirm(
+      lang === "id"
+        ? `Bayar retainer ${period} sebesar ${formatCount(contract.retainerCoinsPerMonth ?? 0, lang)} koin ke ${contract.worker.displayName}? Saldo koinmu berkurang sekarang.`
+        : `Pay the ${period} retainer of ${formatCount(contract.retainerCoinsPerMonth ?? 0, lang)} coins to ${contract.worker.displayName}? Your coin balance is charged now.`,
+    );
+    if (!ok) return;
     void runAction(
       "retainer",
       async () => {
@@ -375,6 +447,21 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
               <dt>{t.mpChaptersCount}</dt>
               <dd className="font-semibold tabular-nums text-ink dark:text-white">{contract.chaptersCount}</dd>
             </div>
+            {hasRetainer && (
+              <div className="flex items-baseline justify-between gap-4 py-2.5">
+                <dt>{lang === "id" ? "Retainer bulan ini" : "This month's retainer"}</dt>
+                <dd>
+                  <StatusBadge
+                    label={
+                      contract.retainerCurrentPeriodPaid
+                        ? lang === "id" ? "Sudah terbayar" : "Paid"
+                        : lang === "id" ? "Belum dibayar" : "Unpaid"
+                    }
+                    tone={contract.retainerCurrentPeriodPaid ? "green" : "ice"}
+                  />
+                </dd>
+              </div>
+            )}
           </dl>
         </section>
 
@@ -454,25 +541,103 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
                 <span className="aks-meta">
                   {`${formatCount(milestone.wordCount, lang)} ${t.words} · ${formatCount(milestone.amountCoins, lang)} ${t.coins}${milestone.deliveredAt ? ` · ${relativeTime(milestone.deliveredAt, lang)}` : ""}`}
                 </span>
-                {isWriter && isActive && milestone.status === "delivered" && (
-                  <span className="ml-auto flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => onMilestone(milestone, "accept")}
-                      disabled={busy !== null}
-                      className="aks-btn-primary"
-                    >
-                      {busy === `milestone-${milestone.id}` ? t.submitting : t.ctAcceptMilestone}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setRejectingId(rejectingId === milestone.id ? null : milestone.id)}
-                      disabled={busy !== null}
-                      className="aks-btn-danger"
-                    >
-                      {t.ctRejectMilestone}
-                    </button>
-                  </span>
+                {contract.type === "translation" &&
+                  contract.translatedNovel &&
+                  (isWriter || isWorker) && (
+                    <span className="ml-auto flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void togglePreview(milestone)}
+                        aria-expanded={previewId === milestone.id}
+                        className="aks-btn-secondary"
+                      >
+                        {previewBusyId === milestone.id
+                          ? t.mpLoading
+                          : previewId === milestone.id
+                            ? lang === "id" ? "Tutup Pratinjau" : "Close Preview"
+                            : lang === "id" ? "Pratinjau Teks" : "Preview Text"}
+                      </button>
+                      {isWriter && isActive && milestone.status === "delivered" && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => void onMilestone(milestone, "accept")}
+                            disabled={busy !== null || !previews[milestone.id]}
+                            title={
+                              !previews[milestone.id]
+                                ? lang === "id"
+                                  ? "Buka pratinjau teks dulu sebelum menerima"
+                                  : "Open the text preview before accepting"
+                                : undefined
+                            }
+                            className="aks-btn-primary"
+                          >
+                            {busy === `milestone-${milestone.id}` ? t.submitting : t.ctAcceptMilestone}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setRejectingId(rejectingId === milestone.id ? null : milestone.id)}
+                            disabled={busy !== null}
+                            className="aks-btn-danger"
+                          >
+                            {t.ctRejectMilestone}
+                          </button>
+                        </>
+                      )}
+                    </span>
+                  )}
+                {isWriter &&
+                  isActive &&
+                  milestone.status === "delivered" &&
+                  contract.type === "translation" &&
+                  !previews[milestone.id] && (
+                    <p className="w-full text-sm font-semibold text-ink/60 dark:text-white/60">
+                      {lang === "id"
+                        ? "Baca pratinjau teks terjemahan dulu — tombol terima aktif setelah pratinjau dibuka."
+                        : "Read the translated text preview first — accept unlocks once the preview is open."}
+                    </p>
+                  )}
+                {previewId === milestone.id && (
+                  <div className="w-full rounded-lg border border-ink/10 bg-white p-4 dark:border-white/10 dark:bg-graphite-surface">
+                    {previewError[milestone.id] ? (
+                      <p role="alert" className="text-sm font-semibold text-danger dark:text-danger-bright">
+                        {previewError[milestone.id]}
+                      </p>
+                    ) : !previews[milestone.id] ? (
+                      <p className="aks-meta">{t.mpLoading}</p>
+                    ) : (
+                      <>
+                        <p className="aks-h3">
+                          {previews[milestone.id].title ||
+                            `${t.chapter} ${milestone.chapterNumber}`}
+                        </p>
+                        <p
+                          className={`aks-meta mt-1 font-semibold ${
+                            previews[milestone.id].wordCount < 1000
+                              ? "text-danger dark:text-danger-bright"
+                              : ""
+                          }`}
+                        >
+                          {`${formatCount(previews[milestone.id].wordCount, lang)} ${t.words}`}
+                          {previews[milestone.id].wordCount < 1000 &&
+                            (lang === "id"
+                              ? ` — belum mencapai 1.000 kata, penerimaan akan ditolak server (kurang ${formatCount(1000 - previews[milestone.id].wordCount, lang)} kata). Minta penerjemah melengkapi dulu.`
+                              : ` — under the 1,000-word floor, the server will refuse acceptance (${formatCount(1000 - previews[milestone.id].wordCount, lang)} words short). Ask the translator to complete it first.`)}
+                        </p>
+                        <div className="mt-3 max-h-[420px] overflow-y-auto whitespace-pre-wrap font-reader text-[16px] leading-relaxed text-ink/90 dark:text-white/90">
+                          {previews[milestone.id].body}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
+                {milestoneError?.id === milestone.id && (
+                  <p
+                    role="alert"
+                    className="w-full rounded-lg border border-danger/25 bg-danger-soft px-3 py-2 text-sm font-semibold text-danger dark:border-danger-bright/30 dark:bg-danger/10 dark:text-danger-bright"
+                  >
+                    {milestoneError.message}
+                  </p>
                 )}
                 {milestone.status === "rejected" && milestone.rejectReason && (
                   <p className="w-full rounded-lg bg-ice-soft px-3 py-2 text-sm font-semibold text-ice-deep dark:bg-white/5 dark:text-ice-bright">
@@ -513,7 +678,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
                     <button
                       type="button"
                       disabled={busy !== null || rejectReason.trim().length < 3}
-                      onClick={() => onMilestone(milestone, "reject")}
+                      onClick={() => void onMilestone(milestone, "reject")}
                       className="aks-btn-primary"
                     >
                       {t.ctRejectConfirm}
@@ -647,14 +812,18 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
       {(isWriter || isWorker) && (isActive || contract.status === "payment_failed") && (
         <section className="mt-6 aks-card aks-card-pad">
           <div className="flex flex-wrap gap-3">
-            {isWriter && isActive && hasRetainer && (
+            {isWriter && hasRetainer && (isActive || contract.status === "payment_failed") && (
               <button
                 type="button"
-                onClick={onChargeRetainer}
-                disabled={busy !== null}
+                onClick={() => void onChargeRetainer()}
+                disabled={busy !== null || contract.retainerCurrentPeriodPaid}
                 className={secondaryButtonClass}
               >
-                {busy === "retainer" ? t.submitting : t.ctChargeRetainer}
+                {busy === "retainer"
+                  ? t.submitting
+                  : contract.retainerCurrentPeriodPaid
+                    ? t.ctRetainerAlreadyPaid
+                    : t.ctChargeRetainer}
               </button>
             )}
             {isWriter && isActive && (

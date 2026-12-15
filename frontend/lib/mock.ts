@@ -15,11 +15,11 @@
 // (lib/covers.ts stays server-side; see lib/seedCovers.ts);
 // user novels without covers render a flat placeholder (NovelCover).
 
-import { seedCoverUrl } from "./seedCovers";
-import { tagsOf, type NovelTag } from "./tags";
+import { seedCoverUrl } from "./seedCovers.ts";
+import { tagsOf, type NovelTag } from "./tags.ts";
 
 export type { NovelTag };
-export { isAdultNovel } from "./tags";
+export { isAdultNovel } from "./tags.ts";
 
 /**
  * Genre slug. Admin-managed via the dashboard taxonomy (GET /tags
@@ -108,10 +108,21 @@ export function likeRatingOf(novel: {
   likeRating: number | null;
   ratingPercent: number | null;
 }): number | null {
-  if (novel.likeRating !== null && Number.isFinite(novel.likeRating)) {
+  // 0 means "no readers/likes yet" from the API, not a real
+  // zero-star book: callers show "Belum ada rating" for null
+  // instead of a misleading "0,0" (HP audit 2026-12-16).
+  if (
+    novel.likeRating !== null &&
+    Number.isFinite(novel.likeRating) &&
+    novel.likeRating > 0
+  ) {
     return novel.likeRating;
   }
-  if (novel.ratingPercent !== null && Number.isFinite(novel.ratingPercent)) {
+  if (
+    novel.ratingPercent !== null &&
+    Number.isFinite(novel.ratingPercent) &&
+    novel.ratingPercent > 0
+  ) {
     return novel.ratingPercent / 20;
   }
   return null;

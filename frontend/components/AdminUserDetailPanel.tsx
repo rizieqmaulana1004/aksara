@@ -202,13 +202,13 @@ export function AdminUserDetailPanel({
                 <p className="aks-empty-title">{t.admDetailNoSignals}</p>
               </div>
             ) : (
-              <div className="aks-card mt-3 overflow-x-auto">
-                <table className="aks-table min-w-[640px]">
+              <div className="aks-card mt-3 min-w-0">
+                <table className="aks-table">
                   <thead>
                     <tr>
                       <th scope="col">{t.admDetailSignals}</th>
-                      <th scope="col">{t.admSignalHash}</th>
-                      <th scope="col">{t.admSignalFirstSeen}</th>
+                      <th scope="col" className="hidden sm:table-cell">{t.admSignalHash}</th>
+                      <th scope="col" className="hidden md:table-cell">{t.admSignalFirstSeen}</th>
                       <th scope="col">{t.admSignalLastSeen}</th>
                     </tr>
                   </thead>
@@ -233,13 +233,13 @@ export function AdminUserDetailPanel({
                               ` · ${t.admSignalAdblock}`}
                           </p>
                         </td>
-                        <td>
+                        <td className="hidden sm:table-cell">
                           <span className="aks-id">{sig.hashPrefix}…</span>
                         </td>
-                        <td className="whitespace-nowrap tabular-nums text-ink/70 dark:text-white/70">
+                        <td className="hidden tabular-nums text-ink/70 dark:text-white/70 md:table-cell">
                           {formatDateTime(sig.firstSeenAt, lang)}
                         </td>
-                        <td className="whitespace-nowrap tabular-nums text-ink/70 dark:text-white/70">
+                        <td className="tabular-nums text-ink/70 dark:text-white/70">
                           {formatDateTime(sig.lastSeenAt, lang)}
                         </td>
                       </tr>

@@ -24,8 +24,6 @@ import {
   fetchChapterList,
   fetchHomeFeed,
   fetchParagraphComments,
-  isAdultHiddenError,
-  isStaffConsoleOnlyError,
   postComment,
   sendHeartbeat,
   unlockChapter,
@@ -33,6 +31,7 @@ import {
   type ChapterContent,
 } from "@/lib/api";
 import { AdultHiddenCard } from "@/components/AdultContentGate";
+import { useConfirm } from "@/components/ConfirmDialog";
 import { LikeButton } from "@/components/LikeButton";
 import { NovelCover } from "@/components/NovelCover";
 import { ReportButton } from "@/components/ReportButton";
@@ -44,6 +43,10 @@ import {
   stripMarkup,
 } from "@/lib/formatChapter";
 import { checkInToast } from "@/lib/checkInToast";
+import {
+  classifyChapterError,
+  throttleCooldownSeconds,
+} from "@/lib/readerAccess";
 import { formatCount, useI18n } from "@/lib/i18n";
 import { useLibrary } from "@/lib/library";
 import { MascotStill } from "@/components/MascotAnimation";
@@ -94,7 +97,7 @@ type TailState =
   | { kind: "login"; number: number }
   | { kind: "staff"; number: number }
   | { kind: "notfound"; number: number }
-  | { kind: "ratelimited"; number: number }
+  | { kind: "ratelimited"; number: number; retryAfterSeconds: number | null }
   | { kind: "error"; number: number }
   | { kind: "end" };
 
@@ -105,7 +108,7 @@ type InitialState =
   | { kind: "login" }
   | { kind: "staff" }
   | { kind: "notfound" }
-  | { kind: "ratelimited" }
+  | { kind: "ratelimited"; retryAfterSeconds: number | null }
   | { kind: "ready" }
   | { kind: "error" };
 
@@ -291,7 +294,7 @@ type FetchResult =
   | { kind: "adult" }
   | { kind: "staff" }
   | { kind: "notfound" }
-  | { kind: "ratelimited" }
+  | { kind: "ratelimited"; retryAfterSeconds: number | null }
   | { kind: "error" }
   | { kind: "unauthorized" };
 
@@ -299,6 +302,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
   const { t, lang } = useI18n();
   const { user, loading: authLoading, balance, setBalance, refreshBalance, checkIn, checkedInToday, logout } = useAuth();
   const { noteProgress } = useLibrary();
+  const confirm = useConfirm();
 
   const [initial, setInitial] = useState<InitialState>({ kind: "loading" });
   const [segments, setSegments] = useState<Segment[]>([]);
@@ -315,6 +319,35 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
   const [recommendations, setRecommendations] = useState<Novel[]>([]);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
   const [unlocking, setUnlocking] = useState(false);
+  // 429 cooldown countdown: retry stays disabled until it ends
+  // so neither the reader nor a tapping finger hammers the
+  // throttle (which only extends it).
+  const [throttleWait, setThrottleWait] = useState(0);
+  const throttleKey =
+    initial.kind === "ratelimited"
+      ? `initial:${initial.retryAfterSeconds ?? ""}`
+      : tail.kind === "ratelimited"
+        ? `tail:${tail.number}:${tail.retryAfterSeconds ?? ""}`
+        : null;
+  useEffect(() => {
+    if (!throttleKey) {
+      setThrottleWait(0);
+      return;
+    }
+    const retryAfter =
+      initial.kind === "ratelimited"
+        ? initial.retryAfterSeconds
+        : tail.kind === "ratelimited"
+          ? tail.retryAfterSeconds
+          : null;
+    setThrottleWait(throttleCooldownSeconds(retryAfter));
+    const timer = window.setInterval(
+      () => setThrottleWait((w) => Math.max(0, w - 1)),
+      1000,
+    );
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [throttleKey]);
   const [checkingIn, setCheckingIn] = useState(false);
   const [rewardMsg, setRewardMsg] = useState<string | null>(null);
   const [commentsError, setCommentsError] = useState(false);
@@ -484,7 +517,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     setRecommendationsMock(false);
   }, [identity, number, slug, userId]);
 
-  const fetchSegment = useCallback(
+  const fetchSegmentOnce = useCallback(
     async (chapterNumber: number): Promise<FetchResult> => {
       try {
         const content = await fetchChapterContent(slug, chapterNumber);
@@ -515,33 +548,36 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
           },
         };
       } catch (err) {
-        // 18+ story hidden from this viewer: the opt-in gate, never
-        // the paywall or a generic error.
-        if (isAdultHiddenError(err)) return { kind: "adult" };
-        if (err instanceof ApiError && err.status === 403 && err.data.error === "chapter_locked") {
-          void refreshBalance();
-          return {
-            kind: "locked",
-            chapterId: String(err.data.chapter_id ?? ""),
-            cost: Number(err.data.unlock_cost_coins ?? 0),
-            mock: false,
-          };
+        if (err instanceof ApiError) {
+          // Definitive answers get honest states (lib/readerAccess):
+          // adult gate, paywall, staff console card, login gate
+          // (reading requires an account), missing chapter, and
+          // 429 throttle with its Retry-After so the UI waits
+          // instead of retrying aggressively.
+          const kind = classifyChapterError(err.status, err.code);
+          if (kind === "locked") {
+            if (userId) void refreshBalance();
+            const summary = chaptersRef.current.find(
+              (c) => c.number === chapterNumber,
+            );
+            return {
+              kind: "locked",
+              chapterId: String(err.data.chapter_id ?? summary?.id ?? ""),
+              cost: Number(
+                err.data.unlock_cost_coins ?? summary?.unlockCostCoins ?? 0,
+              ),
+              mock: false,
+            };
+          }
+          if (kind === "login") return { kind: "unauthorized" };
+          if (kind === "ratelimited") {
+            return {
+              kind: "ratelimited",
+              retryAfterSeconds: err.retryAfterSeconds,
+            };
+          }
+          return { kind };
         }
-        // Staff accounts are console-only: the server closes the
-        // reader to them (403 staff_console_only), free chapters
-        // included. That is not a load failure and retrying can
-        // never succeed — surface the console/reader-account card
-        // instead of "Gagal memuat bab" (audit Melfisa #1: free
-        // Madame Bovary/Emma chapters dead-ending on retry).
-        if (isStaffConsoleOnlyError(err)) return { kind: "staff" };
-        if (err instanceof ApiError && err.status === 401) return { kind: "unauthorized" };
-        // Definitive answers get their own honest states too:
-        // a missing chapter is not a transient error (retry is
-        // futile), and a 429 (rate limit / anti-scrape throttle)
-        // needs waiting, not an immediate retry loop.
-        if (err instanceof ApiError && err.status === 404) return { kind: "notfound" };
-        if (err instanceof ApiError && err.status === 429) return { kind: "ratelimited" };
-        if (err instanceof ApiError) return { kind: "error" };
         // Network failure: mock fallback for seed chapters (offline UI).
         const novel = mockNovelBySlug(slug);
         const body = mockChapterBody(slug, chapterNumber);
@@ -589,12 +625,40 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
         return { kind: "error" };
       }
     },
-    [slug, refreshBalance],
+    [slug, refreshBalance, userId],
   );
 
+  // In-flight dedupe: StrictMode double-effects, the observer
+  // firing alongside its manual check, and remounts must share
+  // ONE chapter request per identity+chapter — duplicate content
+  // requests are exactly what trips the reader throttle during
+  // normal reading.
+  const segmentInFlightRef = useRef(new Map<string, Promise<FetchResult>>());
+  const fetchSegment = useCallback(
+    (chapterNumber: number): Promise<FetchResult> => {
+      const key = `${identityRef.current}:${chapterNumber}`;
+      const existing = segmentInFlightRef.current.get(key);
+      if (existing) return existing;
+      const promise = fetchSegmentOnce(chapterNumber).finally(() => {
+        if (segmentInFlightRef.current.get(key) === promise) {
+          segmentInFlightRef.current.delete(key);
+        }
+      });
+      segmentInFlightRef.current.set(key, promise);
+      return promise;
+    },
+    [fetchSegmentOnce],
+  );
+
+  const commentsInFlightRef = useRef(new Set<string>());
   const loadSegmentComments = useCallback((segment: Segment) => {
-    if (segment.mock) return;
+    // Comments require an account; guests get the sign-in prompt
+    // in the panel, not a doomed request + error banner. Dedupe
+    // per chapter so appended segments never refetch comments.
+    if (segment.mock || !userId) return;
     const chapterId = segment.content.chapter.id;
+    if (commentsInFlightRef.current.has(chapterId)) return;
+    commentsInFlightRef.current.add(chapterId);
     const forIdentity = identityRef.current;
     fetchChapterComments(chapterId)
       .then(({ comments, paragraphCounts }) => {
@@ -609,8 +673,11 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
       })
       .catch(() => {
         if (identityRef.current === forIdentity) setCommentsError(true);
+      })
+      .finally(() => {
+        commentsInFlightRef.current.delete(chapterId);
       });
-  }, []);
+  }, [userId]);
 
   const loadInitial = useCallback(async () => {
     // Already rendered (infinite-scroll append whose URL just
@@ -645,16 +712,21 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     } else if (result.kind === "notfound") {
       setInitial({ kind: "notfound" });
     } else if (result.kind === "ratelimited") {
-      setInitial({ kind: "ratelimited" });
+      setInitial({
+        kind: "ratelimited",
+        retryAfterSeconds: result.retryAfterSeconds,
+      });
     } else {
       setInitial({ kind: "error" });
     }
   }, [fetchSegment, loadSegmentComments, number, slug]);
 
   useEffect(() => {
-    if (!authLoading && userId) void loadInitial();
+    // Reading requires login (final rule): guests never fetch
+    // chapter content — they get the login gate below.
     // userId (not the user object): a roles refresh for the same
     // account must not reload/reset the chapter being read.
+    if (!authLoading && userId) void loadInitial();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authLoading, userId, loadInitial]);
 
@@ -749,7 +821,11 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
       } else if (result.kind === "notfound") {
         setTail({ kind: "notfound", number: target });
       } else if (result.kind === "ratelimited") {
-        setTail({ kind: "ratelimited", number: target });
+        setTail({
+          kind: "ratelimited",
+          number: target,
+          retryAfterSeconds: result.retryAfterSeconds,
+        });
       } else {
         setTail({ kind: "error", number: target });
       }
@@ -781,36 +857,51 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
   }, [tail.kind, recommendations.length, slug]);
 
   // Infinite-scroll trigger: sentinel near the bottom of the last
-  // segment. IntersectionObserver with prefetch margin + pure guard.
+  // segment. IntersectionObserver with prefetch margin + pure
+  // guard, debounced: the sentinel must stay in range for 400ms
+  // before the next chapter is requested, so fast scroll-throughs
+  // and observer/manual-check double fires never burst chapter
+  // requests (throttle audit: normal reading hit "Terlalu
+  // cepat"). loadNext + fetchSegment dedupe on top of this, and
+  // a 429 tail never auto-retries (failed guard below).
   useEffect(() => {
     if (initial.kind !== "ready") return;
     const sentinel = sentinelRef.current;
     if (!sentinel) return;
+    let timer: number | null = null;
     const check = () => {
-      const rect = sentinel.getBoundingClientRect();
-      const distance = rect.top - window.innerHeight;
-      if (
-        shouldLoadNext({
-          distanceToSentinelPx: distance,
-          loading: loadingNextRef.current,
-          hasNext: nextNumber() !== null,
-          locked: tail.kind === "locked",
-          failed:
-            tail.kind === "error" ||
-            tail.kind === "adult" ||
-            tail.kind === "login" ||
-            tail.kind === "staff" ||
-            tail.kind === "notfound" ||
-            tail.kind === "ratelimited",
-        })
-      ) {
-        void loadNext();
-      }
+      if (timer !== null) return;
+      timer = window.setTimeout(() => {
+        timer = null;
+        if (document.hidden) return;
+        const rect = sentinel.getBoundingClientRect();
+        const distance = rect.top - window.innerHeight;
+        if (
+          shouldLoadNext({
+            distanceToSentinelPx: distance,
+            loading: loadingNextRef.current,
+            hasNext: nextNumber() !== null,
+            locked: tail.kind === "locked",
+            failed:
+              tail.kind === "error" ||
+              tail.kind === "adult" ||
+              tail.kind === "login" ||
+              tail.kind === "staff" ||
+              tail.kind === "notfound" ||
+              tail.kind === "ratelimited",
+          })
+        ) {
+          void loadNext();
+        }
+      }, 400);
     };
     const observer = new IntersectionObserver(check, { rootMargin: "900px 0px" });
     observer.observe(sentinel);
     check();
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      if (timer !== null) window.clearTimeout(timer);
+    };
   }, [initial.kind, segments.length, tail.kind, chaptersLoaded, loadNext, nextNumber]);
 
   // Cap DOM: collapse oldest chapters into height-preserving spacers.
@@ -1216,6 +1307,11 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     const forIdentity = identityRef.current;
     setActivePara({ chapterId, chapterNumber: segment.number, index, text });
     setParaComments([]);
+    if (!userId) {
+      // Guest: panel shows the sign-in prompt; no request fired.
+      setParaLoading(false);
+      return;
+    }
     setParaLoading(true);
     try {
       const rows = await fetchParagraphComments(chapterId, index);
@@ -1349,6 +1445,37 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     // A locked mock chapter is sample data: there is nothing real
     // to unlock and no coins may move for it.
     if (mock || unlocking) return;
+    // Price confirmation before any coin moves (audit HP): one
+    // tap used to charge immediately. The dialog names the exact
+    // price and the balance left after paying; cancelling (or
+    // backing out) charges nothing. expectedPrice is still sent
+    // to the API, so a price change mid-dialog 409s instead of
+    // charging the new price silently.
+    const summary = chapters.find((c) => c.number === chapterNumber);
+    const chapterName = summary
+      ? formatChapterTitle(summary.chapterLabel, summary.number, summary.title)
+      : lang === "id"
+        ? `Bab ${chapterNumber}`
+        : `Chapter ${chapterNumber}`;
+    const priceText = `${formatCount(expectedPrice, lang)} ${t.coins}`;
+    const balanceText =
+      balance !== null
+        ? lang === "id"
+          ? `\nSaldo kamu ${formatCount(balance, lang)} ${t.coins}, sisa setelah membayar ${formatCount(balance - expectedPrice, lang)} ${t.coins}.`
+          : `\nYour balance is ${formatCount(balance, lang)} ${t.coins}; ${formatCount(balance - expectedPrice, lang)} ${t.coins} will remain after paying.`
+        : "";
+    const agreed = await confirm(
+      (lang === "id"
+        ? `${chapterName} akan dibuka dengan ${priceText}. Koin terpotong sekali dan bab ini terbuka permanen untuk akunmu.`
+        : `${chapterName} will unlock for ${priceText}. Coins are charged once and the chapter stays unlocked for your account.`) +
+        balanceText,
+      {
+        title: lang === "id" ? "Buka Bab Ini?" : "Unlock This Chapter?",
+        confirmLabel:
+          lang === "id" ? `Bayar ${priceText}` : `Pay ${priceText}`,
+      },
+    );
+    if (!agreed) return;
     const forIdentity = identityRef.current;
     setUnlocking(true);
     setActionMsg(null);
@@ -1550,8 +1677,8 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
               ? "Babnya mungkin belum terbit atau sudah dihapus. Kembali ke halaman novel untuk melihat daftar bab."
               : "It may not be published yet, or it was removed. Head back to the novel page for the chapter list."
             : lang === "id"
-              ? "Sistem membatasi permintaan bab untuk sementara. Tunggu sebentar, lalu coba lagi."
-              : "Chapter requests are temporarily limited. Wait a moment, then try again."}
+              ? `Sistem membatasi permintaan bab untuk sementara — ini bukan kesalahanmu. Tunggu ${throttleWait > 0 ? `${throttleWait} detik` : "sebentar"}, lalu coba lagi. Posisi bacamu tidak hilang.`
+              : `Chapter requests are temporarily limited — this is not your fault. Wait ${throttleWait > 0 ? `${throttleWait} seconds` : "a moment"}, then try again. Your reading position is kept.`}
         </p>
         <div className="mt-6 flex flex-col justify-center gap-2.5 sm:flex-row sm:flex-wrap">
           {kind === "notfound" ? (
@@ -1562,9 +1689,15 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
             <button
               type="button"
               onClick={onRetry}
-              className="aks-btn-primary w-full sm:w-auto"
+              disabled={throttleWait > 0}
+              aria-disabled={throttleWait > 0}
+              className="aks-btn-primary w-full disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
             >
-              {t.retry}
+              {throttleWait > 0
+                ? lang === "id"
+                  ? `Coba lagi dalam ${throttleWait} dtk`
+                  : `Retry in ${throttleWait}s`
+                : t.retry}
             </button>
           )}
         </div>
@@ -1601,12 +1734,14 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
         <p className="mx-auto mt-2 max-w-sm text-[15px] leading-[1.7] text-ink/75 dark:text-white/75">
           {insufficientBalance ? t.mascotLockedInsufficient : t.mascotLockedBody}
         </p>
-        <p className="mt-6 border-t border-ink/10 pt-5 text-[15px] text-ink/75 dark:border-white/10 dark:text-white/75">
-          {`${t.unlockFor} `}
-          <strong className="aks-stat-num align-middle text-ice-deep dark:text-ice-bright">
-            {`${formatCount(cost, lang)} ${t.coins}`}
-          </strong>
-        </p>
+        {cost > 0 && (
+          <p className="mt-6 border-t border-ink/10 pt-5 text-[15px] text-ink/75 dark:border-white/10 dark:text-white/75">
+            {`${t.unlockFor} `}
+            <strong className="aks-stat-num align-middle text-ice-deep dark:text-ice-bright">
+              {`${formatCount(cost, lang)} ${t.coins}`}
+            </strong>
+          </p>
+        )}
         <p className="aks-meta mt-1.5 tabular-nums">
           {balance === null ? (
             <>
@@ -1702,9 +1837,9 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     );
   }
 
-  // Not signed in (or the session just ended and storage was
-  // cleared): prompt in place. This also covers the race where a
-  // definitive refresh 401 clears the user mid-load.
+  // Guest / ended session: honest login gate in place, with a
+  // button back to this chapter after login. Locked chapters
+  // for signed-in readers show the paywall instead.
   if (!user || initial.kind === "login") {
     return (
       <div className="mx-auto w-full max-w-xl px-1 py-8 sm:py-14">
@@ -1766,15 +1901,19 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
 
   return (
     <article className="mx-auto w-full min-w-0 max-w-[42rem] px-1 py-6 min-[375px]:px-2 sm:py-12 lg:max-w-[44rem]">
-      {/* Minimal header: novel, current chapter, chapter list, progress. */}
-      <header>
-        <p className="break-words px-2 text-center font-reader text-[17px] font-semibold leading-snug text-ink dark:text-white">
+      {/* Minimal header: novel, current chapter, chapter list, progress.
+          HP (screenshot Maulana, 2026-12-16): judul harus full-width
+          di atas teks bab — tidak boleh menyempit jadi kolom vertikal
+          di samping isi bab, jadi header/judul eksplisit w-full dan
+          baris meta bertumpuk (judul dulu, kontrol di bawahnya). */}
+      <header className="w-full min-w-0">
+        <p className="block w-full min-w-0 break-words px-2 text-center font-reader text-[17px] font-semibold leading-snug text-ink dark:text-white">
           <Link href={`/novel/${slug}`} className="underline-offset-4 hover:text-ice-deep hover:underline dark:hover:text-ice-bright">
             {novelTitle}
           </Link>
         </p>
-        <div className="mt-3 flex flex-wrap items-center justify-center gap-2 sm:gap-3">
-          <p className="aks-meta min-w-0 truncate">
+        <div className="mt-3 flex w-full min-w-0 flex-col items-center gap-2 sm:flex-row sm:flex-wrap sm:justify-center sm:gap-3">
+          <p className="aks-meta w-full min-w-0 break-words text-center sm:w-auto sm:max-w-full">
             {currentSegment
               ? formatChapterTitle(
                   currentSegment.content.chapter.chapterLabel,
@@ -1785,18 +1924,20 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                 ? formatChapterTitle(currentSummary.chapterLabel, currentSummary.number, currentSummary.title)
                 : ""}
           </p>
-          <button
-            type="button"
-            aria-expanded={chapterListOpen}
-            onClick={() => setChapterListOpen((open) => !open)}
-            className="aks-pill shrink-0"
-          >
-            <span aria-hidden="true" className="mr-1.5">☰</span> {t.chapterList}
-          </button>
-          <span className="inline-flex shrink-0 items-center overflow-hidden rounded-md bg-ink/[0.05] dark:bg-white/[0.07]" role="group" aria-label={lang === "id" ? "Ukuran huruf" : "Font size"}>
-            <button type="button" aria-label={lang === "id" ? "Perkecil huruf" : "Decrease font size"} onClick={() => changeFont(-1)} className="flex min-h-[38px] min-w-[40px] items-center justify-center text-sm font-semibold text-ink/70 transition hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright">A−</button>
-            <button type="button" aria-label={lang === "id" ? "Perbesar huruf" : "Increase font size"} onClick={() => changeFont(1)} className="flex min-h-[38px] min-w-[40px] items-center justify-center text-base font-semibold text-ink/70 transition hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright">A+</button>
-          </span>
+          <div className="flex shrink-0 flex-wrap items-center justify-center gap-2 sm:gap-3">
+            <button
+              type="button"
+              aria-expanded={chapterListOpen}
+              onClick={() => setChapterListOpen((open) => !open)}
+              className="aks-pill shrink-0"
+            >
+              <span aria-hidden="true" className="mr-1.5">☰</span> {t.chapterList}
+            </button>
+            <span className="inline-flex shrink-0 items-center overflow-hidden rounded-md bg-ink/[0.05] dark:bg-white/[0.07]" role="group" aria-label={lang === "id" ? "Ukuran huruf" : "Font size"}>
+              <button type="button" aria-label={lang === "id" ? "Perkecil huruf" : "Decrease font size"} onClick={() => changeFont(-1)} className="flex min-h-[38px] min-w-[40px] items-center justify-center text-sm font-semibold text-ink/70 transition hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright">A−</button>
+              <button type="button" aria-label={lang === "id" ? "Perbesar huruf" : "Increase font size"} onClick={() => changeFont(1)} className="flex min-h-[38px] min-w-[40px] items-center justify-center text-base font-semibold text-ink/70 transition hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright">A+</button>
+            </span>
+          </div>
         </div>
         {chapterListOpen && (
           <nav
@@ -1904,6 +2045,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
               else segmentRefs.current.delete(segment.number);
             }}
             data-chapter={segment.number}
+            className="w-full min-w-0"
             aria-label={formatChapterTitle(
               content.chapter.chapterLabel,
               segment.number,
@@ -1920,7 +2062,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                 </div>
               )}
               <h2
-                className={`break-words px-1 text-center font-reader font-bold leading-[1.2] tracking-[-0.01em] text-ink text-balance dark:text-white ${
+                className={`block w-full min-w-0 break-words px-1 text-center font-reader font-bold leading-[1.2] tracking-[-0.01em] text-ink text-balance dark:text-white ${
                   segmentIndex === 0 ? "text-[clamp(1.625rem,7vw,2.125rem)]" : "text-[clamp(1.375rem,6vw,1.75rem)]"
                 }`}
               >
@@ -2027,7 +2169,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                   className="aks-btn-secondary"
                 >
                   <CommentIcon className="h-5 w-5" />
-                  {segment.comments !== null
+                  {user && segment.comments !== null
                     ? `${t.commentsTitle} (${segment.comments.length})`
                     : t.commentsTitle}
                 </button>
@@ -2039,17 +2181,27 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                 <h3 className="aks-h2 flex items-center gap-2">
                   <CommentIcon className="h-5 w-5 text-ink/50 dark:text-white/50" />
                   {t.commentsTitle}
-                  <span className="aks-meta tabular-nums">
-                    ({segment.comments?.length ?? 0})
-                  </span>
+                  {user && (
+                    <span className="aks-meta tabular-nums">
+                      ({segment.comments?.length ?? 0})
+                    </span>
+                  )}
                 </h3>
-                {commentsError && (
+                {user && commentsError && (
                   <p role="alert" className="mt-3 rounded-lg border border-danger/30 bg-danger-soft px-4 py-2.5 text-sm font-medium text-danger dark:border-danger-bright/30 dark:bg-danger/10 dark:text-danger-bright">
                     {t.commentError}
                   </p>
                 )}
                 <div className="mt-5">
-                  {segment.comments === null ? (
+                  {!user ? (
+                    <div className="aks-empty">
+                      <p className="aks-empty-sub mt-0">
+                        {lang === "id"
+                          ? "Komentar hanya untuk akun yang sudah masuk."
+                          : "Comments are for signed-in accounts."}
+                      </p>
+                    </div>
+                  ) : segment.comments === null ? (
                     <div aria-hidden="true" className="space-y-3">
                       <div className="aks-skeleton h-4 w-2/3" />
                       <div className="aks-skeleton h-4 w-1/2" />
@@ -2081,7 +2233,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                       href={`/login?next=${encodeURIComponent(returnPath)}`}
                       className="aks-link"
                     >
-                      {t.loginToRead}
+                      {t.login}
                     </Link>
                   </p>
                 )}
@@ -2228,12 +2380,14 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                 <h2 className="aks-h2 flex items-center gap-2">
                   <CommentIcon className="h-5 w-5 text-ink/50 dark:text-white/50" />
                   {t.paragraphComments}
-                  <span className="aks-meta tabular-nums">
-                    (
-                    {segments.find((s) => s.number === activePara.chapterNumber)
-                      ?.paragraphCounts[activePara.index] ?? paraComments.length}
-                    )
-                  </span>
+                  {user && (
+                    <span className="aks-meta tabular-nums">
+                      (
+                      {segments.find((s) => s.number === activePara.chapterNumber)
+                        ?.paragraphCounts[activePara.index] ?? paraComments.length}
+                      )
+                    </span>
+                  )}
                 </h2>
                 <button
                   type="button"
@@ -2247,13 +2401,21 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
               <blockquote className="mt-4 line-clamp-3 border-l-2 border-ink/20 py-0.5 pl-4 font-reader text-[16px] italic leading-[1.7] text-ink/80 dark:border-white/25 dark:text-white/80">
                 {stripMarkup(activePara.text.trim())}
               </blockquote>
-              {commentsError && (
+              {user && commentsError && (
                 <p role="alert" className="mt-3 rounded-lg border border-danger/30 bg-danger-soft px-4 py-2.5 text-sm font-medium text-danger dark:border-danger-bright/30 dark:bg-danger/10 dark:text-danger-bright">
                   {t.commentError}
                 </p>
               )}
               <div className="mt-5">
-                {paraLoading ? (
+                {!user ? (
+                  <div className="aks-empty">
+                    <p className="aks-empty-sub mt-0">
+                      {lang === "id"
+                        ? "Komentar paragraf hanya untuk akun yang sudah masuk."
+                        : "Paragraph comments are for signed-in accounts."}
+                    </p>
+                  </div>
+                ) : paraLoading ? (
                   <div aria-hidden="true" className="space-y-3">
                     <div className="aks-skeleton h-4 w-2/3" />
                     <div className="aks-skeleton h-4 w-1/2" />
@@ -2293,7 +2455,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                     href={`/login?next=${encodeURIComponent(returnPath)}`}
                     className="aks-link"
                   >
-                    {t.loginToRead}
+                    {t.login}
                   </Link>
                 </p>
               )}

@@ -155,6 +155,9 @@ export interface Contract extends Terms {
   status: ContractStatus;
   milestones: Milestone[];
   editorReviews: EditorChapterReview[];
+  /** Retainer for the current WIB month already paid (server truth). */
+  retainerCurrentPeriodPaid: boolean;
+  retainerPeriodStart: string;
   myRating: { stars: number; comment: string } | null;
   /** ISO contract deadline (deadline_at); null = no deadline. */
   deadlineAt: string | null;
@@ -256,6 +259,8 @@ interface ApiContract extends ApiTerms {
   status: string;
   milestones?: ApiMilestone[];
   editor_reviews?: ApiEditorChapterReview[] | null;
+  retainer_current_period_paid?: boolean;
+  retainer_period_start?: string;
   my_rating: { stars: number; comment?: string | null } | null;
   deadline_at?: string | null;
   created_at: string;
@@ -385,6 +390,8 @@ function toContract(api: ApiContract): Contract {
       : "active",
     milestones: (api.milestones ?? []).map(toMilestone),
     editorReviews: (api.editor_reviews ?? []).map(toEditorChapterReview),
+    retainerCurrentPeriodPaid: Boolean(api.retainer_current_period_paid),
+    retainerPeriodStart: api.retainer_period_start ?? "",
     myRating: api.my_rating
       ? { stars: api.my_rating.stars, comment: api.my_rating.comment ?? "" }
       : null,
@@ -671,6 +678,30 @@ export async function fetchTranslationSource(
     body: data.source.body,
     wordCount: data.source.word_count,
     language: data.source.language,
+  };
+}
+
+/**
+ * Delivered translation text for the writer's milestone preview.
+ * The writer owns the translated novel, so the studio chapter
+ * endpoint returns the quarantined draft body (quarantine blocks
+ * publishing, not the owner's read). Word count is recomputed from
+ * the body — the milestone's wordCount is the SOURCE chapter's.
+ */
+export async function fetchMilestonePreview(
+  translatedSlug: string,
+  chapterNumber: number,
+): Promise<{ title: string; body: string; wordCount: number }> {
+  const data = await authFetch<{
+    chapter: { title?: string; body?: string | null; word_count?: number };
+  }>(
+    `/api/v1/author/novels/${encodeURIComponent(translatedSlug)}/chapters/${chapterNumber}`,
+  );
+  const body = data.chapter.body ?? "";
+  return {
+    title: data.chapter.title ?? "",
+    body,
+    wordCount: body.trim() ? body.trim().split(/\s+/).length : 0,
   };
 }
 

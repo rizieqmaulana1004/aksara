@@ -22,6 +22,8 @@ import {
   AdminEmptyNote,
   AdminLoadingRows,
   AdminSectionError,
+  AdminShowMore,
+  useVisibleCount,
   RoleBadge,
   SuperOnlyNote,
   adminErrorMessage,
@@ -118,6 +120,12 @@ export function TaxonomySection() {
   const [editingTagId, setEditingTagId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  // HP: one facet open at a time + search + bounded tag rows, so
+  // the page is not a ±13.000px stack of every tag.
+  const [openFacet, setOpenFacet] = useState<string | null>(null);
+  const [taxQuery, setTaxQuery] = useState("");
+  const [facetFormOpen, setFacetFormOpen] = useState(false);
+  const [tagVisible, setTagVisible] = useState<Record<string, number>>({});
 
   const load = useCallback(async () => {
     setError(null);
@@ -305,6 +313,28 @@ export function TaxonomySection() {
     </>
   );
 
+  const taxNeedle = taxQuery.trim().toLowerCase();
+  const visibleFacets = (facets ?? [])
+    .map((facet) => ({
+      facet,
+      tags: taxNeedle
+        ? facet.tags.filter(
+            (tag) =>
+              tag.slug.toLowerCase().includes(taxNeedle) ||
+              tag.labelId.toLowerCase().includes(taxNeedle) ||
+              tag.labelEn.toLowerCase().includes(taxNeedle),
+          )
+        : facet.tags,
+    }))
+    .filter(
+      ({ facet, tags }) =>
+        !taxNeedle ||
+        tags.length > 0 ||
+        facet.slug.toLowerCase().includes(taxNeedle) ||
+        facet.labelId.toLowerCase().includes(taxNeedle) ||
+        facet.labelEn.toLowerCase().includes(taxNeedle),
+    );
+
   return (
     <div>
       {notice && <SuccessBox message={notice} />}
@@ -313,6 +343,32 @@ export function TaxonomySection() {
         <AdminSectionError error={error} onRetry={() => void load()} />
       )}
 
+      <div className="mt-2 flex flex-wrap items-end gap-2">
+        <div className="min-w-[200px] flex-1">
+          <label className={labelClass} htmlFor="tax-search">
+            {lang === "id" ? "Cari faset / tag" : "Search facets / tags"}
+          </label>
+          <input
+            id="tax-search"
+            type="search"
+            value={taxQuery}
+            onChange={(e) => setTaxQuery(e.target.value)}
+            className={inputClass}
+          />
+        </div>
+        <button
+          type="button"
+          aria-expanded={facetFormOpen || editingFacet !== null}
+          onClick={() => setFacetFormOpen((open) => !open)}
+          className={secondaryButtonClass}
+        >
+          {facetFormOpen || editingFacet
+            ? t.cancel
+            : t["admx.taxFacetNew"]}
+        </button>
+      </div>
+
+      {(facetFormOpen || editingFacet !== null) && (
       <form id="tax-facet-form" onSubmit={onFacetSubmit} className="mt-2 grid gap-4 border-y border-ink/10 py-5 dark:border-white/10">
         <h2 className="aks-h3">
           {editingFacet ? t["admx.taxFacetEdit"] : t["admx.taxFacetNew"]}
@@ -362,6 +418,7 @@ export function TaxonomySection() {
           )}
         </div>
       </form>
+      )}
 
       {tagForm && (
         <form id="tax-tag-form" onSubmit={onTagSubmit} className="mt-4 grid gap-4 border-y border-ink/10 py-5 dark:border-white/10">
@@ -418,14 +475,30 @@ export function TaxonomySection() {
         <AdminEmptyNote text={t["admx.taxEmpty"]} />
       ) : (
         <div className="mt-6 border-b border-ink/10 dark:border-white/10">
-          {facets.map((facet) => (
-            <section key={facet.slug} className="border-t border-ink/10 py-5 dark:border-white/10" aria-label={facetLabel(facet)}>
+          {visibleFacets.length === 0 && (
+            <AdminEmptyNote
+              text={lang === "id" ? "Tidak ada faset/tag yang cocok." : "No matching facets/tags."}
+            />
+          )}
+          {visibleFacets.map(({ facet, tags: facetTags }) => {
+            const facetOpen = taxNeedle !== "" || openFacet === facet.slug;
+            const shownTags = facetTags.slice(0, tagVisible[facet.slug] ?? 20);
+            return (
+            <section key={facet.slug} className="border-t border-ink/10 py-4 dark:border-white/10" aria-label={facetLabel(facet)}>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <span className="min-w-0">
                   <span className="flex flex-wrap items-center gap-2">
-                    <strong className="aks-h3">
+                    <button
+                      type="button"
+                      aria-expanded={facetOpen}
+                      onClick={() =>
+                        setOpenFacet(openFacet === facet.slug ? null : facet.slug)
+                      }
+                      className="aks-h3 inline-flex items-center gap-2 text-left"
+                    >
+                      <span aria-hidden="true">{facetOpen ? "▾" : "▸"}</span>
                       {facetLabel(facet)}
-                    </strong>
+                    </button>
                     {facet.isSystem && <AdminBadge label={t["admx.taxSystem"]} tone="ice" />}
                     <AdminBadge
                       label={facet.isActive ? t.adminActive : t.adminInactive}
@@ -452,6 +525,7 @@ export function TaxonomySection() {
                     type="button"
                     className={smallGhost}
                     onClick={() => {
+                      setFacetFormOpen(true);
                       setEditingFacet(facet.slug);
                       setFacetForm({
                         slug: facet.slug,
@@ -492,13 +566,14 @@ export function TaxonomySection() {
                 </span>
               </div>
 
-              {facet.tags.length === 0 ? (
+              {!facetOpen ? null : facetTags.length === 0 ? (
                 <p className="aks-meta mt-3">
                   {t["admx.taxTagsEmpty"]}
                 </p>
               ) : (
+                <>
                 <ul className="mt-3 divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
-                  {facet.tags.map((tag) => (
+                  {shownTags.map((tag) => (
                     <li
                       key={tag.id || tag.slug}
                       className="flex flex-wrap items-center justify-between gap-3 py-3"
@@ -563,9 +638,21 @@ export function TaxonomySection() {
                     </li>
                   ))}
                 </ul>
+                <AdminShowMore
+                  total={facetTags.length}
+                  visible={shownTags.length}
+                  onShowMore={() =>
+                    setTagVisible((prev) => ({
+                      ...prev,
+                      [facet.slug]: (prev[facet.slug] ?? 20) + 20,
+                    }))
+                  }
+                />
+                </>
               )}
             </section>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>
@@ -933,6 +1020,7 @@ export function AdminsSection() {
   const { user: me } = useAuth();
   const isOwner = me?.role === "super_admin";
   const [admins, setAdmins] = useState<AdminAccount[] | null>(null);
+  const adminPages = useVisibleCount(15);
   const [available, setAvailable] = useState<AvailablePermission[]>([]);
   const [drafts, setDrafts] = useState<Record<string, string[]>>({});
   const [error, setError] = useState<unknown>(null);
@@ -1155,7 +1243,7 @@ export function AdminsSection() {
         <AdminEmptyNote text={t["admx.admAdminEmpty"]} />
       ) : (
         <div className="mt-6 border-b border-ink/10 dark:border-white/10">
-          {admins.map((admin) => {
+          {admins.slice(0, adminPages.visible).map((admin) => {
             const isSuper = admin.role === "super_admin";
             const isSelf = me !== null && admin.id === me.id;
             const draft = drafts[admin.id] ?? admin.permissions;
@@ -1256,6 +1344,9 @@ export function AdminsSection() {
           })}
         </div>
       )}
+      {admins !== null && (
+        <AdminShowMore total={admins.length} visible={adminPages.visible} onShowMore={adminPages.showMore} />
+      )}
     </div>
   );
 }
@@ -1276,6 +1367,7 @@ export function PayoutsSection() {
   const confirm = useConfirm();
   const [status, setStatus] = useState<string>("pending");
   const [payouts, setPayouts] = useState<AdminPayout[] | null>(null);
+  const payoutPages = useVisibleCount(20);
   const [settings, setSettings] = useState<AdminPayoutSettings | null>(null);
   const [canDecide, setCanDecide] = useState(false);
   const [note, setNote] = useState("");
@@ -1316,7 +1408,7 @@ export function PayoutsSection() {
       case "cancelled":
         return t["payout.statusCancelled"];
       default:
-        return value;
+        return humanizeKey(value, lang);
     }
   };
 
@@ -1557,8 +1649,8 @@ export function PayoutsSection() {
           {error !== null && (
             <AdminSectionError error={error} onRetry={() => void load(status)} />
           )}
-          <div className="mt-4 overflow-x-auto">
-            <table className="aks-table min-w-[640px]">
+          <div className="mt-4 min-w-0">
+            <table className="aks-table">
               <thead>
                 <tr>
                   <th scope="col">{t["admx.payoutsTitle"]}</th>
@@ -1569,7 +1661,7 @@ export function PayoutsSection() {
                 </tr>
               </thead>
               <tbody>
-                {payouts.map((payout) => (
+                {payouts.slice(0, payoutPages.visible).map((payout) => (
                   <tr key={payout.id}>
                     <td className="min-w-0">
                       <strong className="font-semibold tabular-nums text-ink dark:text-white">
@@ -1641,7 +1733,7 @@ export function PayoutsSection() {
                         }
                       />
                     </td>
-                    <td className="whitespace-nowrap text-right align-middle">
+                    <td className="text-right align-middle">
                       {canDecide && (
                         <span className="inline-flex flex-wrap justify-end gap-1">
                           {(payout.status === "pending" ||
@@ -1709,6 +1801,7 @@ export function PayoutsSection() {
                 ))}
               </tbody>
             </table>
+            <AdminShowMore total={payouts.length} visible={payoutPages.visible} onShowMore={payoutPages.showMore} />
           </div>
         </>
       )}
@@ -1721,11 +1814,12 @@ export function PayoutsSection() {
 // ---------------------------------------------------------------------------
 
 export function ModerationSection() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const confirm = useConfirm();
   const [type, setType] = useState<ModerationType>("novel");
   const [query, setQuery] = useState("");
   const [items, setItems] = useState<ModerationItem[] | null>(null);
+  const moderationPages = useVisibleCount(20);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<unknown>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -1870,8 +1964,8 @@ export function ModerationSection() {
           {error !== null && (
             <AdminSectionError error={error} onRetry={() => void load(type, query)} />
           )}
-          <div className="mt-4 overflow-x-auto">
-            <table className="aks-table min-w-[600px]">
+          <div className="mt-4 min-w-0">
+            <table className="aks-table">
               <thead>
                 <tr>
                   <th scope="col">{t["admx.moderationTitle"]}</th>
@@ -1882,7 +1976,7 @@ export function ModerationSection() {
                 </tr>
               </thead>
               <tbody>
-            {items.map((item) => {
+            {items.slice(0, moderationPages.visible).map((item) => {
               const takenDown = isTakenDown(item);
               const busy = busyKey?.startsWith(`${item.type}-${item.id}-`) ?? false;
               return (
@@ -1913,13 +2007,13 @@ export function ModerationSection() {
                         label={
                           takenDown
                             ? t["admx.takenDown"]
-                            : item.status || t["admx.live"]
+                            : item.status ? humanizeKey(item.status, lang) : t["admx.live"]
                         }
                         tone={takenDown ? "muted" : "green"}
                       />
                   </td>
-                  <td className="whitespace-nowrap text-right align-middle">
-                  <span className="inline-flex gap-1">
+                  <td className="text-right align-middle">
+                  <span className="inline-flex flex-wrap justify-end gap-1">
                     {takenDown ? (
                       <button
                         type="button"
@@ -1954,6 +2048,7 @@ export function ModerationSection() {
             })}
               </tbody>
             </table>
+            <AdminShowMore total={items.length} visible={moderationPages.visible} onShowMore={moderationPages.showMore} />
           </div>
         </>
       )}
@@ -1970,6 +2065,7 @@ export function AntiAbuseSection() {
   const confirm = useConfirm();
   const [status, setStatus] = useState("open");
   const [flags, setFlags] = useState<AbuseFlag[] | null>(null);
+  const flagPages = useVisibleCount(15);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<unknown>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -2011,7 +2107,7 @@ export function AntiAbuseSection() {
       case "throttle":
         return t["admx.abuseStatusThrottled"];
       default:
-        return value;
+        return humanizeKey(value, lang);
     }
   };
 
@@ -2161,7 +2257,7 @@ export function AntiAbuseSection() {
             <AdminSectionError error={error} onRetry={() => void load(status)} />
           )}
           <div className="mt-4 border-b border-ink/10 dark:border-white/10">
-            {flags.map((flag) => {
+            {flags.slice(0, flagPages.visible).map((flag) => {
               const busy = busyKey?.startsWith(`${flag.id}-`) ?? false;
               const flagStatus = flag.status.toLowerCase();
               const isOpen =
@@ -2358,6 +2454,7 @@ export function AntiAbuseSection() {
               );
             })}
           </div>
+          <AdminShowMore total={flags.length} visible={flagPages.visible} onShowMore={flagPages.showMore} />
         </>
       )}
     </div>

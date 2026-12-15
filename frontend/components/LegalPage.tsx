@@ -37,7 +37,7 @@ export function LegalLinks({ className = "" }: { className?: string }) {
           <li key={doc}>
             <Link
               href={`/legal/${doc}`}
-              className="inline-flex min-h-[34px] items-center text-sm font-medium text-ink/65 underline-offset-4 transition hover:text-ice-deep hover:underline dark:text-white/65 dark:hover:text-ice-bright"
+              className="inline-flex min-h-[40px] items-center text-sm font-medium text-ink/65 underline-offset-4 transition hover:text-ice-deep hover:underline dark:text-white/65 dark:hover:text-ice-bright"
             >
               {String(t[DOC_LABEL_KEY[doc]])}
             </Link>

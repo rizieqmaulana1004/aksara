@@ -16,6 +16,7 @@ import {
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { relativeTime, useI18n } from "@/lib/i18n";
+import { notificationHref } from "@/lib/notificationHref";
 
 const CATEGORIES: NotificationCategory[] = [
   "comments",
@@ -270,7 +271,7 @@ export function NotificationBell({ icon }: { icon: React.ReactNode }) {
               {items.map((n) => (
                 <li key={n.id}>
                   <Link
-                    href={n.href || "/studio"}
+                    href={notificationHref(n)}
                     onClick={async () => {
                       setOpen(false);
                       if (!n.read) {

@@ -7,7 +7,8 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { API_URL } from "@/lib/api";
+import { API_URL, ApiError } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { formatCount, formatDecimal, useI18n } from "@/lib/i18n";
 import { MARKET_LANGUAGES } from "@/lib/marketplace";
 import { searchTalent, type TalentCard } from "@/lib/studio";
@@ -21,6 +22,7 @@ const selectClass =
 
 export function TalentSearch() {
   const { t, lang } = useI18n();
+  const { user, loading: authLoading } = useAuth();
   const L = (id: string, en: string) => (lang === "id" ? id : en);
   const [capability, setCapability] = useState("");
   const [language, setLanguage] = useState("");
@@ -29,6 +31,9 @@ export function TalentSearch() {
   const [minRating, setMinRating] = useState("");
   const [cards, setCards] = useState<TalentCard[] | null>(null);
   const [error, setError] = useState(false);
+  // 401 is a login gate, not a connection failure (audit HP):
+  // guests get an honest sign-in prompt, never "periksa koneksi".
+  const [needsLogin, setNeedsLogin] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const seqRef = useRef(0);
 
@@ -46,17 +51,27 @@ export function TalentSearch() {
       if (seqRef.current !== seq) return;
       setCards(next);
       setError(false);
-    } catch {
+      setNeedsLogin(false);
+    } catch (err) {
       if (seqRef.current !== seq) return;
-      setError(true);
+      if (err instanceof ApiError && err.status === 401) {
+        setNeedsLogin(true);
+        setError(false);
+        setCards([]);
+      } else {
+        setError(true);
+      }
     } finally {
       if (seqRef.current === seq) setRefreshing(false);
     }
   }, [capability, language, accepting, query, minRating]);
 
   useEffect(() => {
+    // Talent search requires an account; don't fire a doomed
+    // request for guests — the prompt below is the honest state.
+    if (authLoading || !user) return;
     void load();
-  }, [load]);
+  }, [load, authLoading, user]);
 
   const roleLabel = (role: string) =>
     role === "editor"
@@ -75,6 +90,34 @@ export function TalentSearch() {
     setQuery("");
     setMinRating("");
   };
+
+  if (!authLoading && (!user || needsLogin)) {
+    return (
+      <section aria-label={t.talentTitle} className="border-t border-ink/10 pt-5 dark:border-white/10">
+        <h2 className="aks-section-title">{t.talentTitle}</h2>
+        <div className="aks-empty mt-4 text-center">
+          <p className="aks-h3">
+            {L(
+              "Masuk dulu untuk mencari talenta",
+              "Log in first to find talent",
+            )}
+          </p>
+          <p className="aks-empty-sub">
+            {L(
+              "Daftar editor, penerjemah, pengisi suara, dan ilustrator hanya bisa dilihat akun yang sudah masuk.",
+              "The editor, translator, voice actor, and illustrator directory is only visible to signed-in accounts.",
+            )}
+          </p>
+          <Link
+            href="/login?next=%2Fmarketplace"
+            className="aks-btn-secondary mt-5 inline-block"
+          >
+            {t.login}
+          </Link>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section aria-label={t.talentTitle} className="border-t border-ink/10 pt-5 dark:border-white/10">

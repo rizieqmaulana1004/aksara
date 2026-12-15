@@ -798,7 +798,7 @@ export function SuggestionModePanel({
     >
       {/* Slim header: title · pending count · quiet actions.
           Legend + keyboard hint live in the (i) popover. */}
-      <div className="relative flex items-center gap-1 border-b border-ink/10 px-4 py-2 dark:border-white/10">
+      <div className="relative flex flex-wrap items-center gap-x-1 gap-y-2 border-b border-ink/10 px-4 py-2 dark:border-white/10">
         <h2 className="min-w-0 truncate text-[15px] font-semibold text-ink dark:text-white">
           {L("Mode Saran", "Suggestion Mode")}
           {chapterTitle && (
@@ -814,7 +814,7 @@ export function SuggestionModePanel({
           </span>
         </span>
 
-        <span className="ml-auto flex shrink-0 items-center gap-0.5">
+        <span className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-0.5">
           {isNovelAuthor && pending.some((s) => s.kind === "suggestion") &&
             (confirmAcceptAll ? (
               <>
@@ -978,7 +978,7 @@ export function SuggestionModePanel({
           <div className="flex gap-1 border-b border-ink/[0.08] px-3 dark:border-white/10" role="tablist" aria-label={L("Filter saran", "Suggestion filter")}>
             {(
               [
-                ["pending", `${L("Pending", "Pending")} (${counts.pending})`],
+                ["pending", `${L("Menunggu", "Pending")} (${counts.pending})`],
                 ["all", L("Semua", "All")],
                 ["comment", L("Komentar", "Comments")],
                 ["done", L("Selesai", "Done")],
@@ -1016,10 +1016,10 @@ export function SuggestionModePanel({
                         <span className="min-w-0 flex-1 text-[13px] font-medium tabular-nums text-ink dark:text-white">
                           {`${group.type === "comment" ? L("Komentar", "Comments") : L("Saran teks", "Text suggestions")} · ${group.count}`}
                         </span>
-                        <button type="button" disabled={batchBusy} onClick={() => void decideBatch(rows, "accept")} className="min-h-[34px] rounded-md px-2 text-xs font-semibold text-ice-deep transition-colors hover:bg-ice-soft disabled:opacity-50 dark:text-ice-bright dark:hover:bg-white/10">
+                        <button type="button" disabled={batchBusy} onClick={() => void decideBatch(rows, "accept")} className="min-h-[40px] rounded-md px-2 text-xs font-semibold text-ice-deep transition-colors hover:bg-ice-soft disabled:opacity-50 dark:text-ice-bright dark:hover:bg-white/10">
                           {group.type === "comment" ? L("Selesaikan", "Resolve") : L("Terima", "Accept")}
                         </button>
-                        <button type="button" disabled={batchBusy} onClick={() => void decideBatch(rows, "reject")} className="min-h-[34px] rounded-md px-2 text-xs font-semibold text-danger transition-colors hover:bg-danger-soft disabled:opacity-50 dark:text-danger-bright dark:hover:bg-danger/10">
+                        <button type="button" disabled={batchBusy} onClick={() => void decideBatch(rows, "reject")} className="min-h-[40px] rounded-md px-2 text-xs font-semibold text-danger transition-colors hover:bg-danger-soft disabled:opacity-50 dark:text-danger-bright dark:hover:bg-danger/10">
                           {L("Tolak", "Reject")}
                         </button>
                       </div>
@@ -1030,10 +1030,10 @@ export function SuggestionModePanel({
                       <span className="min-w-0 flex-1 truncate text-[13px] font-medium tabular-nums text-ink dark:text-white">
                         {`${name} · ${rows.length}`}
                       </span>
-                      <button type="button" disabled={batchBusy} onClick={() => void decideBatch(rows, "accept")} className="min-h-[34px] rounded-md px-2 text-xs font-semibold text-ice-deep transition-colors hover:bg-ice-soft disabled:opacity-50 dark:text-ice-bright dark:hover:bg-white/10">
+                      <button type="button" disabled={batchBusy} onClick={() => void decideBatch(rows, "accept")} className="min-h-[40px] rounded-md px-2 text-xs font-semibold text-ice-deep transition-colors hover:bg-ice-soft disabled:opacity-50 dark:text-ice-bright dark:hover:bg-white/10">
                         {L("Terima", "Accept")}
                       </button>
-                      <button type="button" disabled={batchBusy} onClick={() => void decideBatch(rows, "reject")} className="min-h-[34px] rounded-md px-2 text-xs font-semibold text-danger transition-colors hover:bg-danger-soft disabled:opacity-50 dark:text-danger-bright dark:hover:bg-danger/10">
+                      <button type="button" disabled={batchBusy} onClick={() => void decideBatch(rows, "reject")} className="min-h-[40px] rounded-md px-2 text-xs font-semibold text-danger transition-colors hover:bg-danger-soft disabled:opacity-50 dark:text-danger-bright dark:hover:bg-danger/10">
                         {L("Tolak", "Reject")}
                       </button>
                     </div>
@@ -1073,7 +1073,7 @@ export function SuggestionModePanel({
                         <span className="min-w-0 flex-1 text-[13px] font-medium tabular-nums text-ink dark:text-white">
                           {`${FIX_KIND_LABEL[kind][lang]} · ${rows.length}`}
                         </span>
-                        <button type="button" disabled={batchBusy} onClick={() => void createFixSuggestions(kind)} className="min-h-[34px] rounded-md px-2 text-xs font-semibold text-ice-deep transition-colors hover:bg-ice-soft disabled:opacity-50 dark:text-ice-bright dark:hover:bg-white/10">
+                        <button type="button" disabled={batchBusy} onClick={() => void createFixSuggestions(kind)} className="min-h-[40px] rounded-md px-2 text-xs font-semibold text-ice-deep transition-colors hover:bg-ice-soft disabled:opacity-50 dark:text-ice-bright dark:hover:bg-white/10">
                           {L("Buat saran", "Create")}
                         </button>
                       </div>
@@ -1158,7 +1158,7 @@ export function SuggestionModePanel({
                     {diff && (
                       <div className="mt-2.5 rounded-md bg-ink/[0.03] px-2.5 py-2 text-sm leading-6 dark:bg-white/[0.04]">
                         <p className="aks-kicker mb-1 tabular-nums">
-                          Diff · +{diff.stats.addedWords} / −{diff.stats.removedWords} {L("kata", "words")}
+                          {L("Perubahan", "Diff")} · +{diff.stats.addedWords} / −{diff.stats.removedWords} {L("kata", "words")}
                         </p>
                         <p className="whitespace-pre-wrap break-words">
                           {diff.segments.map((seg, i) =>
@@ -1291,7 +1291,7 @@ export function SuggestionModePanel({
                 type="button"
                 aria-pressed={draftKind === kind}
                 onClick={() => setDraftKind(kind)}
-                className={`min-h-[34px] flex-1 rounded-md text-[13px] font-semibold transition-colors ${
+                className={`min-h-[40px] flex-1 rounded-md text-[13px] font-semibold transition-colors ${
                   draftKind === kind
                     ? "bg-ice-calm text-white"
                     : "text-ink/65 hover:bg-white hover:text-ink dark:text-white/65 dark:hover:bg-white/10 dark:hover:text-white"

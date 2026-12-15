@@ -29,7 +29,7 @@ import {
 } from "@/lib/platformApi";
 
 const quietActionClass =
-  "inline-flex min-h-[36px] items-center text-sm font-semibold text-ink/55 underline-offset-4 transition hover:text-ice-deep hover:underline dark:text-white/55 dark:hover:text-ice-bright";
+  "inline-flex min-h-[40px] items-center text-sm font-semibold text-ink/55 underline-offset-4 transition hover:text-ice-deep hover:underline dark:text-white/55 dark:hover:text-ice-bright";
 
 export function PlagiarismClaimButton({
   slug,

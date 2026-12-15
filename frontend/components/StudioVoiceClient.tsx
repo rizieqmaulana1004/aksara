@@ -544,10 +544,10 @@ export function StudioVoiceClient() {
       {notice && <SuccessBox message={notice} />}
       {error && <ErrorBox message={error} onRetry={() => setReloadKey((k) => k + 1)} />}
 
-      <div className="mt-8 grid gap-6 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-10">
+      <div className="mt-8 grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-10">
         <nav
           aria-label={L("Bagian studio voice over", "Voice over studio sections")}
-          className="lg:sticky lg:top-24 lg:self-start"
+          className="min-w-0 lg:sticky lg:top-24 lg:self-start"
         >
           <ul className="flex gap-1 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
             {(
@@ -1362,14 +1362,14 @@ export function StudioVoiceClient() {
                                 type="button"
                                 disabled={acceptingId === application.id}
                                 onClick={() => void onAcceptApplicant(job, application)}
-                                className={
+                                className={`max-w-full whitespace-normal ${
                                   applicationIndex ===
                                   applicants[job.id].findIndex(
                                     (row) => row.status === "pending",
                                   )
                                     ? primaryButtonClass
                                     : secondaryButtonClass
-                                }
+                                }`}
                               >
                                 {acceptingId === application.id
                                   ? t.submitting

@@ -811,8 +811,8 @@ export function StudioIllustratorClient() {
       {notice && <SuccessBox message={notice} />}
       {error && <ErrorBox message={error} onRetry={() => setReloadKey((k) => k + 1)} />}
 
-      <div className="mt-8 grid gap-6 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-10">
-        <nav aria-label={tx("istudio.navLabel")} className="lg:sticky lg:top-24 lg:self-start">
+      <div className="mt-8 grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-10">
+        <nav aria-label={tx("istudio.navLabel")} className="min-w-0 lg:sticky lg:top-24 lg:self-start">
           <ul className="flex gap-1 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
             {navItems.map((item) => {
               const current = item.section === section;

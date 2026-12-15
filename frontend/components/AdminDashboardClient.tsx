@@ -35,6 +35,8 @@ import {
   AdminLoadingRows,
   AdminSectionError,
   AdminShell,
+  AdminShowMore,
+  useVisibleCount,
   SuperOnlyNote,
   adminErrorMessage,
   formatAdminDate,
@@ -255,13 +257,13 @@ function DashboardSection() {
       title: t["admx.navRates"],
       body: t["admx.ratesSubtitle"],
     },
-    {
-      href: "/admin?section=payment",
-      title: t["admx.navPayment"],
-      body: t["admx.paymentSubtitle"],
-    },
     ...(isOwner
       ? [
+          {
+            href: "/admin?section=payment",
+            title: t["admx.navPayment"],
+            body: t["admx.paymentSubtitle"],
+          },
           {
             href: "/admin?section=integrations",
             title: t["admx.navIntegrations"],
@@ -469,6 +471,7 @@ function CoinEventsSection() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const eventPages = useVisibleCount(20);
 
   const load = useCallback(async () => {
     setError(null);
@@ -580,7 +583,7 @@ function CoinEventsSection() {
             className="mt-2 grid max-w-3xl gap-4 border-y border-ink/10 py-5 dark:border-white/10"
           >
             <h2 className="aks-h3">
-              {editingId ? `${t.adminEdit} Event` : t["admx.eventNew"]}
+              {editingId ? `${t.adminEdit} — ${t["admx.eventsTitle"]}` : t["admx.eventNew"]}
             </h2>
             <div className="grid gap-4 sm:grid-cols-2">
               {textField(t["admx.eventTitleId"], "title_id", true)}
@@ -695,8 +698,8 @@ function CoinEventsSection() {
           ) : events.length === 0 ? (
             <EmptyNote text={t["admx.eventsEmpty"]} />
           ) : (
-            <div className="mt-6 overflow-x-auto">
-              <table className="aks-table min-w-[560px]">
+            <div className="mt-6 min-w-0">
+              <table className="aks-table">
                 <thead>
                   <tr>
                     <th scope="col">{t["admx.eventsTitle"]}</th>
@@ -707,7 +710,7 @@ function CoinEventsSection() {
                   </tr>
                 </thead>
                 <tbody>
-              {events.map((event) => (
+              {events.slice(0, eventPages.visible).map((event) => (
                 <tr key={event.id}>
                   <td className="min-w-0">
                       <strong className="font-semibold text-ink dark:text-white">
@@ -727,8 +730,8 @@ function CoinEventsSection() {
                         tone={event.active ? "green" : "muted"}
                       />
                   </td>
-                  <td className="whitespace-nowrap text-right align-middle">
-                  <span className="inline-flex gap-1">
+                  <td className="text-right align-middle">
+                  <span className="inline-flex flex-wrap justify-end gap-1">
                     <button
                       type="button"
                       onClick={() => startEdit(event)}
@@ -754,6 +757,7 @@ function CoinEventsSection() {
               ))}
                 </tbody>
               </table>
+              <AdminShowMore total={events.length} visible={eventPages.visible} onShowMore={eventPages.showMore} />
             </div>
           )}
         </>
@@ -775,6 +779,7 @@ function CoinOrdersSection() {
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const orderPages = useVisibleCount(20);
 
   const load = useCallback(async () => {
     setError(null);
@@ -825,8 +830,8 @@ function CoinOrdersSection() {
           {error !== null && (
             <SectionError error={error} onRetry={() => void load()} />
           )}
-          <div className="mt-4 overflow-x-auto">
-            <table className="aks-table min-w-[560px]">
+          <div className="mt-4 min-w-0">
+            <table className="aks-table">
               <thead>
                 <tr>
                   <th scope="col">{t["admx.ordersTitle"]}</th>
@@ -837,7 +842,7 @@ function CoinOrdersSection() {
                 </tr>
               </thead>
               <tbody>
-            {orders.map((order) => (
+            {orders.slice(0, orderPages.visible).map((order) => (
               <tr key={order.id}>
                 <td className="min-w-0">
                   <span className="block font-semibold tabular-nums text-ink dark:text-white">
@@ -859,7 +864,7 @@ function CoinOrdersSection() {
                     tone={order.status === "paid" ? "green" : "muted"}
                   />
                 </td>
-                <td className="whitespace-nowrap text-right align-middle">
+                <td className="text-right align-middle">
                   {isOwner && order.status === "paid" && (
                     <button
                       type="button"
@@ -875,6 +880,7 @@ function CoinOrdersSection() {
             ))}
               </tbody>
             </table>
+            <AdminShowMore total={orders.length} visible={orderPages.visible} onShowMore={orderPages.showMore} />
           </div>
         </>
       )}
@@ -908,6 +914,7 @@ function LedgerSection() {
   const isOwner = user?.role === "super_admin";
   const [kind, setKind] = useState("");
   const [entries, setEntries] = useState<CoinLedgerEntry[] | null>(null);
+  const ledgerPages = useVisibleCount(25);
   const [error, setError] = useState<unknown>(null);
 
   const load = useCallback(async (kindFilter: string) => {
@@ -960,20 +967,20 @@ function LedgerSection() {
       ) : entries.length === 0 ? (
         <EmptyNote text={t["admx.ledgerEmpty"]} />
       ) : (
-        <div className="mt-4 overflow-x-auto">
-          <table className="aks-table min-w-[560px]">
+        <div className="mt-4 min-w-0">
+          <table className="aks-table">
             <thead>
               <tr>
-                <th scope="col" className="whitespace-nowrap">{t["admx.ledgerWhen"]}</th>
+                <th scope="col">{t["admx.ledgerWhen"]}</th>
                 <th scope="col">{t["admx.ledgerUser"]}</th>
                 <th scope="col">{t["admx.ledgerKind"]}</th>
                 <th scope="col" className="text-right">{t["admx.ledgerAmount"]}</th>
               </tr>
             </thead>
             <tbody>
-              {entries.map((entry) => (
+              {entries.slice(0, ledgerPages.visible).map((entry) => (
                 <tr key={entry.id || `${entry.createdAt}-${kindLabel(t, entry.kind, lang)}`}>
-                  <td className="aks-meta whitespace-nowrap">
+                  <td className="aks-meta">
                     {formatDate(entry.createdAt, lang)}
                   </td>
                   <td className="min-w-0 font-semibold text-ink dark:text-white">
@@ -984,7 +991,7 @@ function LedgerSection() {
                       </span>
                     )}
                   </td>
-                  <td className="aks-meta whitespace-nowrap">{entry.kind}</td>
+                  <td className="aks-meta break-words">{kindLabel(t, entry.kind, lang)}</td>
                   <td
                     className={`whitespace-nowrap text-right font-semibold tabular-nums ${
                       entry.amount < 0
@@ -999,6 +1006,7 @@ function LedgerSection() {
               ))}
             </tbody>
           </table>
+          <AdminShowMore total={entries.length} visible={ledgerPages.visible} onShowMore={ledgerPages.showMore} />
         </div>
       )}
     </div>
@@ -1011,7 +1019,11 @@ function LedgerSection() {
 
 function PackagesSection() {
   const { t, lang } = useI18n();
+  const { user } = useAuth();
+  // coin_packages_manage is owner-only; employees may read prices.
+  const isOwner = user?.role === "super_admin";
   const confirm = useConfirm();
+  const packagePages = useVisibleCount(20);
   const [packages, setPackages] = useState<AdminCoinPackage[] | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -1114,6 +1126,17 @@ function PackagesSection() {
       {error !== null && (
         <SectionError error={error} onRetry={() => void load()} />
       )}
+      {!isOwner && (
+        <p
+          role="note"
+          className="mt-2 max-w-3xl border-l-2 border-coin bg-coin-soft/60 px-3.5 py-2.5 text-sm font-semibold leading-6 text-ink dark:border-coin-bright dark:bg-coin/10 dark:text-coin-bright"
+        >
+          {lang === "id"
+            ? "Harga paket koin hanya bisa diubah pemilik (super admin). Kamu bisa melihat daftarnya di bawah."
+            : "Coin package prices can only be changed by the owner (super admin). You can view the list below."}
+        </p>
+      )}
+      {isOwner && (
       <form onSubmit={onSubmit} className="mt-2 grid max-w-3xl gap-4 border-y border-ink/10 py-5 dark:border-white/10">
         <h2 className="aks-h3">
           {editingId ? `${t.adminEdit} — ${t["admx.navPackages"]}` : t["admx.packageNew"]}
@@ -1152,14 +1175,15 @@ function PackagesSection() {
           )}
         </div>
       </form>
+      )}
 
       {packages === null ? (
         <LoadingRows />
       ) : packages.length === 0 ? (
         <EmptyNote text={t["admx.packagesEmpty"]} />
       ) : (
-        <div className="mt-6 overflow-x-auto">
-          <table className="aks-table min-w-[520px]">
+        <div className="mt-6 min-w-0">
+          <table className="aks-table">
             <thead>
               <tr>
                 <th scope="col">{t["admx.packagesTitle"]}</th>
@@ -1170,7 +1194,7 @@ function PackagesSection() {
               </tr>
             </thead>
             <tbody>
-          {packages.map((pkg) => (
+          {packages.slice(0, packagePages.visible).map((pkg) => (
             <tr key={pkg.id}>
               <td className="min-w-0">
                   <strong className="font-semibold tabular-nums text-ink dark:text-white">
@@ -1196,8 +1220,9 @@ function PackagesSection() {
                     tone={pkg.active ? "green" : "muted"}
                   />
               </td>
-              <td className="whitespace-nowrap text-right align-middle">
-              <span className="inline-flex gap-1">
+              <td className="text-right align-middle">
+              {isOwner && (
+              <span className="inline-flex flex-wrap justify-end gap-1">
                 <button
                   type="button"
                   onClick={() => {
@@ -1226,11 +1251,13 @@ function PackagesSection() {
                       : t["admx.eventActivate"]}
                 </button>
               </span>
+              )}
               </td>
             </tr>
           ))}
             </tbody>
           </table>
+          <AdminShowMore total={packages.length} visible={packagePages.visible} onShowMore={packagePages.showMore} />
         </div>
       )}
     </div>
@@ -1358,6 +1385,8 @@ function RatesSection() {
 
 function PaymentSection() {
   const { t } = useI18n();
+  const { user } = useAuth();
+  const isOwner = user?.role === "super_admin";
   const confirm = useConfirm();
   const [config, setConfig] = useState<AdminPaymentConfig | null>(null);
   const [form, setForm] = useState({ provider: "", mode: "sandbox", clientKey: "", serverKey: "" });
@@ -1382,8 +1411,9 @@ function PaymentSection() {
   }, []);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    // Owner-only endpoint: employees never fetch it (no 403 page).
+    if (isOwner) void load();
+  }, [isOwner, load]);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -1414,6 +1444,7 @@ function PaymentSection() {
     }
   }
 
+  if (!isOwner) return <SuperOnlyNote />;
   if (error !== null && config === null) {
     return <SectionError error={error} onRetry={() => void load()} />;
   }

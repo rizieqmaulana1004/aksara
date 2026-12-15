@@ -80,7 +80,7 @@ export function EditorQueue({
         >
           <div className="min-w-0 flex-1">
             <p className="truncate font-reader text-[16px] font-semibold text-ink dark:text-white">
-              {`${item.book.novel.title} · ${item.chapter.number}. ${item.chapter.title}`}
+              {`${item.book.sourceNovel?.title ?? item.book.novel.title} · ${item.chapter.number}. ${item.chapter.title || L("Bab kontrak", "Contract chapter")}`}
             </p>
             <p className="aks-meta mt-0.5 flex flex-wrap gap-x-2">
               <span

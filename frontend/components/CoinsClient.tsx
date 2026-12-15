@@ -1336,24 +1336,24 @@ export function CoinsClient() {
               </div>
             ) : (
               <div className="mt-5">
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div>
+                <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+                  <div className="min-w-0">
                     <p className="aks-label">{t["cn.referralCode"]}</p>
                     <div className="mt-1.5 flex gap-2">
-                      <code className="flex min-h-[40px] min-w-0 flex-1 items-center truncate rounded-lg border border-ink/15 bg-ice-soft/50 px-3.5 text-lg font-semibold tracking-widest text-ice-deep dark:border-white/15 dark:bg-white/[0.06] dark:text-ice-bright">
+                      <code className="flex min-h-[40px] min-w-0 flex-1 items-center truncate rounded-lg border border-ink/15 bg-ice-soft/50 px-3.5 text-lg font-semibold tracking-[0.08em] text-ice-deep dark:border-white/15 dark:bg-white/[0.06] dark:text-ice-bright">
                         {referral.code || "—"}
                       </code>
                       <button
                         type="button"
                         disabled={!referral.code}
                         onClick={() => void onCopy(referral.code, "code")}
-                        className={ghostButtonClass}
+                        className={`${ghostButtonClass} shrink-0`}
                       >
                         {copied === "code" ? t["cn.copied"] : t["cn.copy"]}
                       </button>
                     </div>
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <p className="aks-label">{t["cn.referralLink"]}</p>
                     <div className="mt-1.5 flex gap-2">
                       <code className="flex min-h-[40px] min-w-0 flex-1 items-center truncate rounded-lg border border-ink/15 bg-ice-soft/50 px-3.5 text-sm font-semibold text-ice-deep dark:border-white/15 dark:bg-white/[0.06] dark:text-ice-bright">
@@ -1363,7 +1363,7 @@ export function CoinsClient() {
                         type="button"
                         disabled={!referralLink}
                         onClick={() => void onCopy(referralLink, "link")}
-                        className={secondaryButtonClass}
+                        className={`${secondaryButtonClass} shrink-0`}
                       >
                         {copied === "link" ? t["cn.copied"] : t["cn.copy"]}
                       </button>

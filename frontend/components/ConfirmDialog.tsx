@@ -23,6 +23,8 @@ import {
 } from "@/components/MarketplaceUi";
 
 export interface ConfirmOptions {
+  /** Override the dialog title (e.g. "Buka Bab Ini?"). */
+  title?: string;
   /** Red confirm button + focus starts on Batal. */
   destructive?: boolean;
   /** Override the confirm button label (e.g. "Hapus"). */
@@ -81,9 +83,13 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
     <ConfirmContext.Provider value={confirm}>
       {children}
       {pending && (
-        <ModalShell label={t.confirmTitle} onClose={() => settle(false)}>
+        <ModalShell
+          label={pending.options.title ?? t.confirmTitle}
+          onClose={() => settle(false)}
+          closeOnBack
+        >
           <h2 className="font-reader text-[22px] font-bold leading-tight text-ink dark:text-white">
-            {t.confirmTitle}
+            {pending.options.title ?? t.confirmTitle}
           </h2>
           <p className="mt-2 whitespace-pre-wrap text-[15px] leading-6 text-ink/70 dark:text-white/70">
             {pending.message}

@@ -60,10 +60,10 @@ function NovelSlide({ novel }: { novel: Novel }) {
     { label: t.chapters, value: formatCount(novel.totalChapters, lang), icon: null },
   ];
   return (
-    <div className="relative flex h-full flex-col gap-5 bg-white p-5 dark:bg-graphite sm:flex-row sm:items-center sm:gap-8 sm:p-8 lg:gap-12 lg:p-10">
+    <div className="relative grid h-full grid-cols-[104px_minmax(0,1fr)] items-start gap-x-4 gap-y-5 bg-white p-5 dark:bg-graphite sm:grid-cols-[192px_minmax(0,1fr)] sm:items-center sm:gap-x-8 sm:p-8 lg:grid-cols-[224px_minmax(0,1fr)] lg:gap-x-12 lg:p-10">
       <Link
         href={`/novel/${novel.slug}`}
-        className="group relative w-36 shrink-0 self-start sm:self-center sm:w-48 lg:w-56"
+        className="group relative w-full shrink-0 self-start sm:row-span-2 sm:self-center"
       >
         <NovelCover
           title={novel.title}
@@ -79,23 +79,25 @@ function NovelSlide({ novel }: { novel: Novel }) {
         )}
       </Link>
       <div className="relative min-w-0 flex-1">
-        <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-ice-deep dark:text-ice-bright">
+        <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-ice-deep dark:text-ice-bright">
           <span>{`${t.heroKicker} `}</span>
           <span aria-hidden="true" className="hidden h-px w-8 self-center bg-ink/20 dark:bg-white/25 sm:block" />
           <span className="font-semibold normal-case tracking-normal text-ink/60 dark:text-white/60">
             {`${genreLabel(t, novel.genre)} · ${novel.language === "en" ? t.languageEn : t.languageId} · ${novelStatusLabel(t, novel.status)}`}
           </span>
         </p>
-        <h2 className="mt-3 break-words font-reader text-[28px] font-bold leading-[1.12] tracking-[-0.01em] text-balance text-ink dark:text-white sm:text-[38px] lg:text-[44px]">
+        <h2 className="mt-3 break-words font-reader text-[24px] font-bold leading-[1.12] tracking-[-0.01em] text-balance text-ink dark:text-white sm:text-[38px] lg:text-[44px]">
           {novel.title}
         </h2>
         <p className="mt-2.5 text-[15px] text-ink/70 dark:text-white/70">
           <span className="font-semibold text-ink dark:text-white">{`${t.by} ${novel.author.displayName}`}</span>
         </p>
-        <p className="mt-3.5 line-clamp-2 max-w-xl break-words pr-2 font-reader text-[17px] leading-[1.65] text-ink/80 dark:text-white/80">
+      </div>
+      <div className="relative col-span-2 min-w-0 sm:col-span-1 sm:col-start-2">
+        <p className="line-clamp-2 max-w-xl break-words pr-2 font-reader text-[17px] leading-[1.65] text-ink/80 dark:text-white/80">
           {novel.synopsis}
         </p>
-        <dl className="mt-5 grid max-w-2xl grid-cols-4 gap-x-3 gap-y-3 border-t border-ink/10 pt-4 dark:border-white/10 sm:flex sm:flex-wrap sm:gap-x-8">
+        <dl className="mt-5 grid max-w-2xl grid-cols-2 gap-x-4 gap-y-3 border-t border-ink/10 pt-4 dark:border-white/10 min-[560px]:grid-cols-4 sm:flex sm:flex-wrap sm:gap-x-8">
           {stats.map((stat) => (
             <div key={stat.label} className="min-w-0">
               <dt className="aks-stat-label">
@@ -103,7 +105,7 @@ function NovelSlide({ novel }: { novel: Novel }) {
               </dt>
               <dd className="aks-stat-num mt-1 flex items-center gap-1.5 text-[19px]">
                 {stat.icon}
-                <span className="truncate">{stat.value}</span>
+                <span className="break-words">{stat.value}</span>
               </dd>
             </div>
           ))}
@@ -136,7 +138,7 @@ function PromoSlideView({ slide }: { slide: PromoSlide }) {
         { label: id ? "Penerjemah" : "Translator", hint: id ? "Per 1.000 kata, bagi hasil, atau lelang" : "Per 1,000 words, revenue share, or auction", href: "/studio/translator" },
         { label: "Editor", hint: id ? "Retainer bulanan + bagi hasil" : "Monthly retainer + revenue share", href: "/studio/editor" },
         { label: id ? "Ilustrator" : "Illustrator", hint: id ? "Cover novel lewat lelang tawaran" : "Novel covers via bidding", href: "/studio/illustrator" },
-        { label: "Voice Over", hint: id ? "Audiobook dari bab-babmu" : "Audiobooks from your chapters", href: "/studio/voice" },
+        { label: id ? "Pengisi Suara" : "Voice Over", hint: id ? "Audiobook dari bab-babmu" : "Audiobooks from your chapters", href: "/studio/voice" },
       ]
     : slide.ctaHref.startsWith("/register") || slide.id.includes("event") || slide.id.includes("lomba")
       ? [
@@ -154,7 +156,7 @@ function PromoSlideView({ slide }: { slide: PromoSlide }) {
     <div className="relative flex h-full flex-col justify-center bg-ice-soft/50 p-5 dark:bg-graphite-surface sm:p-8 lg:p-10">
       <div className="grid items-center gap-8 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-12">
         <div className="min-w-0">
-          <p className="flex items-center gap-3 text-[11px] font-semibold uppercase tracking-[0.1em] text-ice-deep dark:text-ice-bright">
+          <p className="flex items-center gap-3 text-[11px] font-semibold uppercase tracking-[0.06em] text-ice-deep dark:text-ice-bright">
             <span aria-hidden="true" className="h-px w-8 bg-ink/25 dark:bg-white/30" />
             {slide.kicker[lang]}
           </p>

@@ -16,12 +16,22 @@ export function ModalShell({
   label,
   onClose,
   closeDisabled = false,
+  closeOnBack = false,
   panelClassName = "max-w-md",
   children,
 }: {
   label: string;
   onClose: () => void;
   closeDisabled?: boolean;
+  /**
+   * Phone back button closes the dialog instead of leaving the
+   * site (audit HP: Filter dialog). Pushes a same-URL history
+   * entry on open; popstate back past it closes. Closing via UI
+   * only strips the marker from the current entry (replaceState,
+   * no navigation) so an apply-action that pushed its own URL
+   * (Filter "Terapkan") is never undone by history.back().
+   */
+  closeOnBack?: boolean;
   panelClassName?: string;
   children: ReactNode;
 }) {
@@ -30,6 +40,8 @@ export function ModalShell({
   onCloseRef.current = onClose;
   const closeDisabledRef = useRef(closeDisabled);
   closeDisabledRef.current = closeDisabled;
+  const closeOnBackRef = useRef(closeOnBack);
+  closeOnBackRef.current = closeOnBack;
 
   useEffect(() => {
     const previouslyFocused = document.activeElement as HTMLElement | null;
@@ -62,10 +74,57 @@ export function ModalShell({
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     panelRef.current?.focus({ preventScroll: true });
+
+    // Back-button integration (opt-in, see closeOnBack): mark a
+    // same-URL history entry; a popstate that lands on an entry
+    // without our marker means the user pressed Back past the
+    // dialog, so close instead of leaving the page.
+    const marker = closeOnBackRef.current
+      ? `novelovia-modal-${Math.random().toString(36).slice(2)}`
+      : null;
+    let onPopState: (() => void) | null = null;
+    if (marker) {
+      const state =
+        window.history.state && typeof window.history.state === "object"
+          ? window.history.state
+          : {};
+      window.history.pushState(
+        { ...state, noveloviaModal: marker },
+        "",
+        window.location.href,
+      );
+      onPopState = () => {
+        const current = window.history.state as
+          | { noveloviaModal?: string }
+          | null;
+        if (current?.noveloviaModal !== marker && !closeDisabledRef.current) {
+          onCloseRef.current();
+        }
+      };
+      window.addEventListener("popstate", onPopState);
+    }
+
     return () => {
       window.removeEventListener("keydown", onKeyDown, true);
       document.body.style.overflow = prevOverflow;
       previouslyFocused?.focus?.();
+      if (marker && onPopState) {
+        window.removeEventListener("popstate", onPopState);
+        // Closed via UI while our entry is still current: strip
+        // the marker in place. Never history.back() here — an
+        // apply action may already have pushed a new URL on top,
+        // and backing up would undo it. (Trade-off: one extra
+        // same-URL entry remains; Back once after a UI close is
+        // a no-op instead of leaving the site.)
+        const current = window.history.state as
+          | { noveloviaModal?: string }
+          | null;
+        if (current?.noveloviaModal === marker) {
+          const { noveloviaModal: _dropped, ...rest } =
+            window.history.state as Record<string, unknown>;
+          window.history.replaceState(rest, "", window.location.href);
+        }
+      }
     };
   }, []);
 

@@ -20,6 +20,8 @@ import {
   AdminLoadingRows,
   AdminSectionError,
   AdminShell,
+  AdminShowMore,
+  useVisibleCount,
   adminErrorMessage,
   formatAdminDate,
 } from "@/components/AdminUi";
@@ -99,9 +101,10 @@ function CaseList({
   onOpen: (item: PlagiarismCase) => void;
 }) {
   const { t, lang } = useI18n();
+  const pages = useVisibleCount(15);
   return (
     <div className="mt-4 border-b border-ink/10 dark:border-white/10">
-      {cases.map((item) => (
+      {cases.slice(0, pages.visible).map((item) => (
         <section
           key={item.id}
           className="border-t border-ink/10 py-5 dark:border-white/10"
@@ -169,6 +172,7 @@ function CaseList({
           </div>
         </section>
       ))}
+      <AdminShowMore total={cases.length} visible={pages.visible} onShowMore={pages.showMore} />
     </div>
   );
 }

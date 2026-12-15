@@ -254,7 +254,10 @@ export function marketplaceErrorMessage(t: Dict, err: unknown): string {
     case "unauthorized":
     case "no_refresh_token":
     case "invalid_token":
+    case "session_expired":
       return t.errUnauthorized;
+    case "staff_console_only":
+      return t.errStaffConsoleOnly;
     case "job_not_open":
     case "job_closed":
       return t.errJobNotOpen;
@@ -271,11 +274,29 @@ export function marketplaceErrorMessage(t: Dict, err: unknown): string {
       return t.errExtensionPending;
     case "already_accepted":
       return t.errAlreadyAccepted;
+    case "chapter_too_short": {
+      // Publish floor (1,000 words) hit on milestone acceptance:
+      // name the actual counts the server sent, never a bare code.
+      const data = err instanceof ApiError ? err.data : {};
+      const words = typeof data.word_count === "number" ? data.word_count : null;
+      const min = typeof data.min_words === "number" ? data.min_words : 1000;
+      const missing =
+        typeof data.missing_words === "number"
+          ? data.missing_words
+          : words !== null
+            ? Math.max(0, min - words)
+            : null;
+      return words !== null && missing !== null
+        ? `${t.errChapterTooShort} (${words}/${min}, -${missing})`
+        : t.errChapterTooShort;
+    }
     default:
+      // Never append the raw machine code: readers saw
+      // "Terjadi kesalahan (staff_console_only)" in the audit.
       if (code.startsWith("invalid") || code.startsWith("validation")) {
-        return `${t.errValidation} (${code})`;
+        return t.errValidation;
       }
-      return `${t.errGeneric} (${code})`;
+      return t.errGeneric;
   }
 }
 

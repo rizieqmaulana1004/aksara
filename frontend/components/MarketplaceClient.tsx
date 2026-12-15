@@ -287,10 +287,16 @@ export function MarketplaceClient() {
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <PendingLink href="/studio" className="aks-btn-ghost aks-btn-sm">
+          <PendingLink
+            href={user ? "/studio" : "/login?next=%2Fstudio"}
+            className="aks-btn-ghost aks-btn-sm"
+          >
             {t.studioBackToStudio}
           </PendingLink>
-          <PendingLink href="/marketplace/new" className={primaryButtonClass}>
+          <PendingLink
+            href={user ? "/marketplace/new" : "/login?next=%2Fmarketplace%2Fnew"}
+            className={primaryButtonClass}
+          >
             {t.mpPostJob}
           </PendingLink>
         </div>
@@ -303,14 +309,14 @@ export function MarketplaceClient() {
           {`${t.mpOtherPaths}:`}
         </span>
         <Link
-          href="/studio/illustrator"
+          href={user ? "/studio/illustrator" : "/login?next=%2Fstudio%2Fillustrator"}
           className="aks-link inline-flex min-h-[38px] items-center"
         >
           {`${t.studioOpenIllustrator} →`}
         </Link>
         <span aria-hidden="true" className="text-ink/30 dark:text-white/30">{" · "}</span>
         <Link
-          href="/studio/voice"
+          href={user ? "/studio/voice" : "/login?next=%2Fstudio%2Fvoice"}
           className="aks-link inline-flex min-h-[38px] items-center"
         >
           {`${t.studioOpenVoice} →`}
@@ -477,6 +483,11 @@ export function MarketplaceClient() {
           {needsLogin && (
             <div className="aks-empty text-center">
               <p className="aks-section-title">{t.mpLoginRequired}</p>
+              <p className="aks-empty-sub">
+                {lang === "id"
+                  ? "Daftar lowongan hanya bisa dilihat akun yang sudah masuk. Masuk atau daftar dulu, lalu kamu bisa mengajukan tawaran dan memasang lowongan."
+                  : "The job list is only visible to signed-in accounts. Log in or register first, then you can bid and post jobs."}
+              </p>
               {/* Secondary: the header Post-a-Job stays the one
                   filled-blue action on this screen (audit #6). */}
               <Link href="/login?next=%2Fmarketplace" className={`mt-5 inline-block ${secondaryButtonClass}`}>
@@ -520,8 +531,8 @@ export function MarketplaceClient() {
                   </h2>
                   <p className="aks-empty-sub">
                     {lang === "id"
-                      ? "Marketplace masih sepi. Jadi yang pertama pasang lowongan buat cari penerjemah atau editor — tawaran masuk, kamu pilih, lalu dana ditahan (escrow) sampai pekerjaan diterima."
-                      : "The marketplace is still quiet. Be the first to post a job for a translator or editor — bids come in, you pick one, and funds are held (escrow) until the work is accepted."}
+                      ? "Pasar Kerja masih sepi. Jadi yang pertama pasang lowongan buat cari penerjemah atau editor — tawaran masuk, kamu pilih, lalu dana ditahan sampai pekerjaan diterima."
+                      : "The marketplace is still quiet. Be the first to post a job for a translator or editor — bids come in, you pick one, and funds are held until the work is accepted."}
                   </p>
                   {/* Same action as the header primary — secondary
                       here so the screen keeps one blue button. */}
@@ -536,12 +547,12 @@ export function MarketplaceClient() {
                       ? [
                           "Pasang lowongan: penerjemah per 1.000 kata, bagi hasil, atau lelang; editor dengan retainer + bagi hasil.",
                           "Tawaran masuk, kamu bandingkan tarif dan reputasinya, lalu pilih satu.",
-                          "Koin ditahan di escrow dan cair per bab yang kamu terima — kedua pihak aman.",
+                          "Koin ditahan oleh Novelovia dan cair per bab yang kamu terima — kedua pihak aman.",
                         ]
                       : [
                           "Post a job: translators per 1,000 words, revenue share, or auction; editors on retainer + revenue share.",
                           "Bids come in — compare rates and reputation, then pick one.",
-                          "Coins sit in escrow and release per accepted chapter, so both sides are protected.",
+                          "Coins are held by Novelovia and release per accepted chapter, so both sides are protected.",
                         ]).map((step, i) => (
                       <li key={step} className="flex gap-3">
                         <span aria-hidden="true" className="font-reader text-lg font-semibold leading-snug text-ice-deep dark:text-ice-bright">

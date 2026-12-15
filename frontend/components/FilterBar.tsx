@@ -620,6 +620,7 @@ export function FilterBar({
         <ModalShell
           label={t.filterTitle}
           onClose={() => setOpen(false)}
+          closeOnBack
           panelClassName="max-w-4xl"
         >
           {panel}

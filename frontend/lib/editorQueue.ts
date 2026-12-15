@@ -72,6 +72,10 @@ export interface QueueBook {
     endedAt: string | null;
   };
   chapters: QueueChapter[];
+  /** Contract-scoped work chapters from the dashboard
+   * (contract_chapters); absent on an older backend — the queue
+   * then scopes `chapters` itself (see scopedQueueChapters). */
+  contractChapters?: QueueChapter[];
   deadlineAt: string | null;
   revisionsIncluded: number;
   revisionsUsed: number;
@@ -113,6 +117,20 @@ export function toQueueMilestone(m: ApiMilestone): QueueMilestone {
     rejectReason: m.reject_reason ?? "",
     rejectCategory: m.reject_category ?? "",
     rejectedAt: m.rejected_at ?? null,
+  };
+}
+
+function toQueueChapter(c: Record<string, any>): QueueChapter {
+  return {
+    id: c.id,
+    number: c.number,
+    title: c.title,
+    isPublished: Boolean(c.is_published),
+    isLocked: Boolean(c.is_locked),
+    wordCount: c.word_count ?? 0,
+    pendingSuggestions: c.pending_suggestions ?? 0,
+    myPendingSuggestions: c.my_pending_suggestions ?? 0,
+    updatedAt: c.updated_at ?? "",
   };
 }
 
@@ -164,17 +182,10 @@ export async function fetchEditorQueue(): Promise<EditorQueueData> {
         startedAt: terms.started_at ?? "",
         endedAt: terms.ended_at ?? null,
       },
-      chapters: (b.chapters ?? []).map((c: Record<string, any>) => ({
-        id: c.id,
-        number: c.number,
-        title: c.title,
-        isPublished: Boolean(c.is_published),
-        isLocked: Boolean(c.is_locked),
-        wordCount: c.word_count ?? 0,
-        pendingSuggestions: c.pending_suggestions ?? 0,
-        myPendingSuggestions: c.my_pending_suggestions ?? 0,
-        updatedAt: c.updated_at ?? "",
-      })),
+      chapters: (b.chapters ?? []).map(toQueueChapter),
+      contractChapters: Array.isArray(b.contract_chapters)
+        ? b.contract_chapters.map(toQueueChapter)
+        : undefined,
       deadlineAt: b.deadline_at ?? null,
       revisionsIncluded: b.revisions_included ?? 2,
       revisionsUsed: b.revisions_used ?? 0,
@@ -236,6 +247,53 @@ const STATE_RANK: Record<QueueState, number> = {
   accepted: 4,
 };
 
+/**
+ * The chapters a contract actually covers (audit HP 2026-12-16).
+ * Backend contract_chapters wins. Fallback for an older backend:
+ * editor = first chaptersCount chapters by number (a 1-chapter
+ * contract must not queue the whole novel, locked chapters
+ * included); translator = contracted chapter numbers synthesized
+ * from chaptersCount + milestones, merged with any delivered
+ * translated chapter of the same number (the translated novel is
+ * empty before delivery, so its chapter list alone queued nothing).
+ */
+export function scopedQueueChapters(book: QueueBook): QueueChapter[] {
+  if (book.contractChapters) return book.contractChapters;
+  const sorted = [...book.chapters].sort((a, b) => a.number - b.number);
+  if (book.role !== "translator") {
+    return book.terms.chaptersCount > 0
+      ? sorted.slice(0, book.terms.chaptersCount)
+      : sorted;
+  }
+  const byNumber = new Map(sorted.map((c) => [c.number, c]));
+  const total = Math.max(
+    book.terms.chaptersCount,
+    ...book.milestones.map((m) => m.chapterNumber),
+    0,
+  );
+  const rows: QueueChapter[] = [];
+  for (let number = 1; number <= total; number++) {
+    const existing = byNumber.get(number);
+    if (existing) {
+      rows.push(existing);
+      continue;
+    }
+    const milestone = book.milestones.find((m) => m.chapterNumber === number);
+    rows.push({
+      id: `contract-${book.contractId}-chapter-${number}`,
+      number,
+      title: "",
+      isPublished: false,
+      isLocked: false,
+      wordCount: milestone?.wordCount ?? 0,
+      pendingSuggestions: 0,
+      myPendingSuggestions: 0,
+      updatedAt: milestone?.deliveredAt ?? "",
+    });
+  }
+  return rows;
+}
+
 /** Flatten books into one work queue: revisions first, then overdue,
  * then nearest deadline, then most pending suggestions. */
 export function buildQueue(
@@ -246,7 +304,7 @@ export function buildQueue(
   const items: QueueItem[] = [];
   for (const book of books) {
     if (book.status === "completed" || book.status === "cancelled") continue;
-    for (const chapter of book.chapters) {
+    for (const chapter of scopedQueueChapters(book)) {
       const milestone = milestoneForChapter(book, chapter.number);
       const state: QueueState =
         milestone?.status === "rejected"
@@ -465,4 +523,70 @@ export async function fetchChapterVersionBody(
     `/api/v1/author/novels/${encodeURIComponent(slug)}/chapters/${encodeURIComponent(chapterId)}/versions/${encodeURIComponent(versionId)}`,
   );
   return { title: data.version.title, body: data.version.body };
+}
+
+// --- Editor working-copy local persistence ----------------------------------
+//
+// The working copy used to live only in component state: a reload
+// silently lost every unsent edit. It is now mirrored to
+// localStorage keyed by contract + chapter, stamped with a hash of
+// the author body it was based on. On reopen, a matching base
+// restores silently; a changed base (author edited meanwhile) is
+// surfaced for an explicit restore/discard choice instead of
+// silently applying stale edits.
+
+export interface WorkingCopyDraft {
+  working: string;
+  baseHash: string;
+  savedAt: string;
+}
+
+/** Small stable hash (FNV-1a) — identity check, not security. */
+export function bodyHash(body: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < body.length; i++) {
+    hash ^= body.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(36);
+}
+
+export function workingCopyKey(contractId: string, chapterId: string): string {
+  return `novelovia:editorWorkingCopy:${contractId}:${chapterId}`;
+}
+
+export function serializeWorkingCopy(
+  working: string,
+  baseBody: string,
+  savedAt: string,
+): string {
+  const draft: WorkingCopyDraft = {
+    working,
+    baseHash: bodyHash(baseBody),
+    savedAt,
+  };
+  return JSON.stringify(draft);
+}
+
+/** Parse a stored draft; null when absent/corrupt/unchanged. */
+export function parseWorkingCopy(
+  raw: string | null,
+  baseBody: string,
+): { draft: WorkingCopyDraft; baseChanged: boolean } | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Partial<WorkingCopyDraft>;
+    if (typeof parsed.working !== "string" || !parsed.working) return null;
+    if (parsed.working === baseBody) return null;
+    return {
+      draft: {
+        working: parsed.working,
+        baseHash: typeof parsed.baseHash === "string" ? parsed.baseHash : "",
+        savedAt: typeof parsed.savedAt === "string" ? parsed.savedAt : "",
+      },
+      baseChanged: parsed.baseHash !== bodyHash(baseBody),
+    };
+  } catch {
+    return null;
+  }
 }

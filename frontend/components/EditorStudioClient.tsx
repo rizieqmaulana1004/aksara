@@ -20,11 +20,16 @@ import { ApiError, fetchChapterContent, fetchNotifications } from "@/lib/api";
 import {
   buildQueue,
   fetchEditorQueue,
+  scopedQueueChapters,
   type EditorQueueData,
   type QueueBook,
   type QueueChapter,
 } from "@/lib/editorQueue";
-import { fetchTermbase, type TermbaseEntry } from "@/lib/marketplace";
+import {
+  fetchTermbase,
+  fetchTranslationSource,
+  type TermbaseEntry,
+} from "@/lib/marketplace";
 import { EditorQueue } from "./EditorQueue";
 import { EditorWorkspace } from "./EditorWorkspace";
 import { TranslatorWorkbench } from "./TranslatorWorkbench";
@@ -191,6 +196,7 @@ export function EditorStudioClient({
   const [earningsTab, setEarningsTab] = useState<"forecast" | "portfolio">(
     "forecast",
   );
+  const [translatorChapter, setTranslatorChapter] = useState<number | undefined>(undefined);
   const [workChapter, setWorkChapter] = useState<{
     book: EditorDashboardBook;
     chapter: EditorDashboardChapter;
@@ -357,6 +363,20 @@ export function EditorStudioClient({
       target: EditorDashboardBook,
       chapter: EditorDashboardChapter,
     ): Promise<string | null> => {
+      if (target.role === "translator") {
+        // Source text via the contract endpoint. The translated
+        // (EN) novel's studio endpoint 403s for translators and its
+        // public chapter 404s before acceptance — never probe them.
+        try {
+          const source = await fetchTranslationSource(
+            target.contractId,
+            chapter.number,
+          );
+          return source.body;
+        } catch {
+          return null;
+        }
+      }
       try {
         const full = await fetchStudioChapter(target.novel.slug, chapter.number);
         return full.body;
@@ -392,11 +412,23 @@ export function EditorStudioClient({
       .catch(() => setBookTerms([]));
     let cancelled = false;
     const slug = book.novel.slug;
+    const isTranslator = book.role === "translator";
     void (async () => {
       const [bibleRows, docs, metas] = await Promise.all([
-        fetchBible(slug).catch(() => [] as BibleEntry[]),
-        fetchDocuments(slug).catch(() => []),
-        fetchStudioChapters(slug).catch(() => []),
+        // Tokoh & Kata lives on the source novel; contracted
+        // translators may read it there.
+        fetchBible(book.sourceNovel?.slug ?? slug).catch(
+          () => [] as BibleEntry[],
+        ),
+        // Documents + studio chapter list are owner/editor surfaces:
+        // a translator probing the translated novel only earns
+        // 403/404 noise, so skip them and use the local guide.
+        isTranslator
+          ? Promise.resolve([])
+          : fetchDocuments(slug).catch(() => []),
+        isTranslator
+          ? Promise.resolve([])
+          : fetchStudioChapters(slug).catch(() => []),
       ]);
       if (cancelled) return;
       setBible(bibleRows);
@@ -476,7 +508,7 @@ export function EditorStudioClient({
   const loadBodies = useCallback(async () => {
     if (!book) return;
     setBodiesState("loading");
-    const targets = book.chapters.slice(0, MAX_BODY_CHAPTERS);
+    const targets = scopedQueueChapters(book).slice(0, MAX_BODY_CHAPTERS);
     const rows: ChapterBody[] = [];
     let failed = 0;
     for (const chapter of targets) {
@@ -524,7 +556,10 @@ export function EditorStudioClient({
     setSelectedContract(target.contractId);
     setSection("workspace");
     setWorkspaceTab("work");
-    if (target.role === "translator") return; // workbench loads itself
+    if (target.role === "translator") {
+      setTranslatorChapter(chapter.number);
+      return; // workbench loads the chapter itself
+    }
     setOpeningId(chapter.id);
     const body =
       bodies.find((b) => b.id === chapter.id)?.body ??
@@ -718,6 +753,7 @@ export function EditorStudioClient({
       })
     : null;
   const awaiting = books
+    .filter((b) => b.role === "editor")
     .flatMap((b) =>
       b.chapters
         .filter((c) => c.pendingSuggestions > 0)
@@ -726,7 +762,7 @@ export function EditorStudioClient({
     .sort((a, b) => b.chapter.pendingSuggestions - a.chapter.pendingSuggestions);
   const deadlineQueue = book
     ? sortDeadlineQueue(
-        book.chapters.map((c) => ({
+        scopedQueueChapters(book).map((c) => ({
           ...c,
           scheduledAt: deadlines[c.id] ?? scheduledAt[c.id] ?? null,
           isPublished: c.isPublished,
@@ -819,8 +855,8 @@ export function EditorStudioClient({
       {!dashboard && !error && <LoadingCards />}
 
       {dashboard && stats && (
-        <div className="mt-6 grid gap-6 lg:grid-cols-[220px_minmax(0,1fr)]">
-          <aside className="lg:sticky lg:top-20 lg:self-start">
+        <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[220px_minmax(0,1fr)]">
+          <aside className="min-w-0 lg:sticky lg:top-20 lg:self-start">
             <nav
               aria-label={t["estudio.navLabel"]}
               className="flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible"
@@ -1057,7 +1093,7 @@ export function EditorStudioClient({
                         </span>
                       )}
                       <span className="aks-meta mt-1 block">
-                        {`${t.mpWriter}: ${b.writer.displayName} · ${b.chapters.length} ${L("bab", "chapters")} · ${L("penghasilan", "earned")} ${formatCount(b.earningsCoins, lang)} ${t.coins}`}
+                        {`${t.mpWriter}: ${b.writer.displayName} · ${scopedQueueChapters(b).length} ${L("bab kontrak", "contract chapters")} · ${L("penghasilan", "earned")} ${formatCount(b.earningsCoins, lang)} ${t.coins}`}
                       </span>
                       <span className="aks-meta mt-1 block">{termsLine(b)}</span>
                       <span className="aks-meta mt-1 block tabular-nums">
@@ -1127,7 +1163,7 @@ export function EditorStudioClient({
               />
               <StudioTabPanel idPrefix="editor-workspace" tabKey="chapters" active={workspaceTab}>
               <StudioSection
-                title={`${L("Bab & Antrean Tenggat", "Chapters & Deadline Queue")} — ${book.novel.title}`}
+                title={`${L("Bab & Antrean Tenggat", "Chapters & Deadline Queue")} — ${book.sourceNovel?.title ?? book.novel.title}`}
                 subtitle={L(
                   "Tenggat lokal per bab (tersimpan di perangkat ini) mengurutkan antrean: lewat tenggat dulu. Jadwal terbit server dipakai bila ada.",
                   "A local per-chapter deadline (stored on this device) orders the queue: overdue first. Server publish schedules are used when present.",
@@ -1142,8 +1178,14 @@ export function EditorStudioClient({
                   </button>
                 }
               >
-                {book.chapters.length === 0 ? (
-                  <EmptyState title={L("Belum ada bab", "No chapters yet")} />
+                {scopedQueueChapters(book).length === 0 ? (
+                  <EmptyState
+                    title={L("Belum ada bab dalam kontrak ini", "No chapters in this contract yet")}
+                    hint={L(
+                      "Bab kontrak muncul setelah penulis menerbitkan bab sumber yang dikontrakkan.",
+                      "Contract chapters appear once the writer publishes the contracted source chapters.",
+                    )}
+                  />
                 ) : (
                   <ul className="divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
                     {deadlineQueue.map(({ chapter: c, state, dueInDays }, chapterIndex) => (
@@ -1178,29 +1220,35 @@ export function EditorStudioClient({
                             className="min-h-[40px] rounded-lg border border-ink/15 bg-white px-2 text-sm font-semibold text-ink outline-none focus:border-ice-deep dark:border-white/20 dark:bg-graphite dark:text-white"
                           />
                         </label>
-                        <button type="button" onClick={() => openChecklist(c.id)} className={ghostButtonClass}>
-                          Checklist
-                        </button>
+                        {book.role === "editor" && (
+                          <button type="button" onClick={() => openChecklist(c.id)} className={ghostButtonClass}>
+                            Checklist
+                          </button>
+                        )}
                         <button
                           type="button"
                           disabled={openingId === c.id}
                           onClick={() => void openWorkspace(book, c)}
-                          className={secondaryButtonClass}
+                          className={book.role === "translator" ? primaryButtonClass : secondaryButtonClass}
                         >
-                          {t["estudio.wsTitle"]}
+                          {book.role === "translator"
+                            ? L("Terjemahkan Bab Ini", "Translate This Chapter")
+                            : t["estudio.wsTitle"]}
                         </button>
-                        <button type="button" disabled={openingId === c.id} onClick={() => void openSuggestionMode(book, c)} className={chapterIndex === 0 ? primaryButtonClass : secondaryButtonClass}>
-                          <span aria-hidden="true" className="mr-1.5 rounded-[3px] bg-[#fde047]/90 px-1 text-xs font-semibold text-navy-deeper">Aa</span>
-                          {L("Mode Saran", "Suggestions")}
-                          {c.pendingSuggestions > 0 && (
-                            <span className="aks-badge ml-1.5 bg-[#fde047] text-navy-deeper">{c.pendingSuggestions}</span>
-                          )}
-                        </button>
+                        {book.role === "editor" && (
+                          <button type="button" disabled={openingId === c.id} onClick={() => void openSuggestionMode(book, c)} className={chapterIndex === 0 ? primaryButtonClass : secondaryButtonClass}>
+                            <span aria-hidden="true" className="mr-1.5 rounded-[3px] bg-[#fde047]/90 px-1 text-xs font-semibold text-navy-deeper">Aa</span>
+                            {L("Mode Saran", "Suggestions")}
+                            {c.pendingSuggestions > 0 && (
+                              <span className="aks-badge ml-1.5 bg-[#fde047] text-navy-deeper">{c.pendingSuggestions}</span>
+                            )}
+                          </button>
+                        )}
                       </li>
                     ))}
                   </ul>
                 )}
-                {book.chapters.length > MAX_BODY_CHAPTERS && (
+                {scopedQueueChapters(book).length > MAX_BODY_CHAPTERS && (
                   <p className="aks-meta mt-3">
                     {L(
                       `Pemeriksa memuat maks ${MAX_BODY_CHAPTERS} bab pertama.`,
@@ -1221,6 +1269,7 @@ export function EditorStudioClient({
                   deadlineAt={book.deadlineAt}
                   revisionsIncluded={book.revisionsIncluded}
                   revisionsUsed={book.revisionsUsed}
+                  initialChapter={translatorChapter}
                   onDelivered={() => void load()}
                 />
               ) : workChapter && workChapter.book.contractId === book.contractId ? (
@@ -1678,7 +1727,7 @@ export function EditorStudioClient({
                         type="button"
                         title={L("Klik untuk hapus", "Click to remove")}
                         onClick={() => persistDictionary(removeDictionaryWords(dictionary, [word], new Date().toISOString()))}
-                        className="min-h-[38px] rounded-md bg-ice-soft px-2.5 text-[13px] font-semibold text-ice-deep transition hover:bg-ice/25 dark:bg-ice/15 dark:text-ice-bright"
+                        className="min-h-[40px] rounded-md bg-ice-soft px-2.5 text-[13px] font-semibold text-ice-deep transition hover:bg-ice/25 dark:bg-ice/15 dark:text-ice-bright"
                       >
                         {word} ×
                       </button>
@@ -1696,7 +1745,7 @@ export function EditorStudioClient({
                             key={unknown.normalized}
                             type="button"
                             onClick={() => persistDictionary(addDictionaryWords(dictionary, [unknown.word], new Date().toISOString()))}
-                            className="min-h-[38px] rounded-md border border-ink/15 px-2.5 text-[13px] font-semibold text-ink/75 transition hover:border-ink/35 hover:text-ink dark:border-white/20 dark:text-white/75 dark:hover:text-white"
+                            className="min-h-[40px] rounded-md border border-ink/15 px-2.5 text-[13px] font-semibold text-ink/75 transition hover:border-ink/35 hover:text-ink dark:border-white/20 dark:text-white/75 dark:hover:text-white"
                           >
                             + {unknown.word} · {`${unknown.count}×`}
                           </button>
@@ -1788,7 +1837,7 @@ export function EditorStudioClient({
             {sampleDiff && (
               <div className="mt-3 border-l-[3px] border-ice-calm bg-ink/[0.02] px-4 py-3 dark:border-ice dark:bg-white/[0.03]">
                 <p className="aks-stat-label">
-                  Diff · +{sampleDiff.stats.addedWords} / −{sampleDiff.stats.removedWords} {L("kata", "words")}
+                  {L("Perubahan", "Diff")} · +{sampleDiff.stats.addedWords} / −{sampleDiff.stats.removedWords} {L("kata", "words")}
                 </p>
                 <p className="mt-1.5 whitespace-pre-wrap break-words font-reader text-[16px] leading-relaxed text-ink/90 dark:text-white/90">
                   {sampleDiff.segments.map((seg, i) =>

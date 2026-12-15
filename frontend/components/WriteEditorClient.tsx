@@ -3035,6 +3035,18 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     setSidebarOpen(false);
   }, [saveNow, serializeBody]);
 
+  // Notification deep link (?panel=suggestions): open suggestion
+  // mode once the chapter is ready, exactly once per mount.
+  const suggestionDeepLinkRef = useRef(false);
+  useEffect(() => {
+    if (suggestionDeepLinkRef.current) return;
+    if (loadState !== "ready" || pageKind !== "chapter" || chapterNumber === null) return;
+    const panel = new URLSearchParams(window.location.search).get("panel");
+    if (panel !== "suggestions") return;
+    suggestionDeepLinkRef.current = true;
+    void openSuggestionMode();
+  }, [loadState, pageKind, chapterNumber, openSuggestionMode]);
+
   // Pending-suggestion badge (best effort; 403 = no access, hide count).
   useEffect(() => {
     if (loadState !== "ready" || pageKind !== "chapter" || chapterNumber === null) {
@@ -7479,7 +7491,12 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     <div className="flex h-dvh flex-col overflow-hidden bg-white text-ink transition-colors duration-300 dark:bg-graphite dark:text-white">
       {/* Slim top bar */}
       {!focusMode && (
-        <header className="relative z-30 flex h-12 shrink-0 items-center gap-1.5 border-b border-ice-deep/10 bg-white px-2 dark:border-white/10 dark:bg-graphite sm:gap-2 sm:px-3">
+        // z-[45]: the ⋯ menu lives in this header's stacking context,
+        // so the header itself must outrank the Struktur Konflik rail
+        // (z-30, later in DOM — it painted over the open menu on HP),
+        // the mobile symbol bar (z-30) and the floating pinned-doc
+        // button (z-40). Drawers/panels (z-50+) still sit above it.
+        <header className="relative z-[45] flex h-12 shrink-0 items-center gap-1.5 border-b border-ice-deep/10 bg-white px-2 dark:border-white/10 dark:bg-graphite sm:gap-2 sm:px-3">
           {/* Labeled chapter-list opener (discoverable, not just a logo) */}
           <button
             type="button"
@@ -7584,7 +7601,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             </summary>
             <div
               role="menu"
-              className="aks-fade-in fixed inset-x-3 top-[54px] z-50 max-h-[calc(100dvh-120px)] overflow-y-auto rounded-xl border border-ice-deep/15 bg-white p-1.5 shadow-lift dark:border-white/10 dark:bg-graphite-surface sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+6px)] sm:w-64"
+              className="aks-fade-in fixed inset-x-3 top-[52px] z-50 max-h-[calc(100dvh-64px)] w-auto max-w-[calc(100vw-24px)] overflow-y-auto overscroll-contain rounded-xl border border-ice-deep/15 bg-white p-1.5 shadow-lift dark:border-white/10 dark:bg-graphite-surface sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+6px)] sm:w-64"
             >
               {pageKind === "chapter" && (
               <button type="button" role="menuitem" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); openPreview(); }} className="flex min-h-[44px] w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright">
@@ -10666,7 +10683,16 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           onClick={() => setPinnedMobileOpen(true)}
           aria-label={`${cs.openPinned}: ${pinnedTitle}`}
           title={`${cs.openPinned}: ${pinnedTitle}`}
-          className="aks-fade-in fixed bottom-24 right-4 z-40 inline-flex min-h-[48px] max-w-[70vw] items-center gap-2 rounded-full bg-ice-calm px-4 text-sm font-semibold text-white transition hover:bg-ice-deep active:scale-[0.98] lg:hidden"
+          // Normal menu-item size (44px, text-sm, 18px icon, capped
+          // width) — the old 48px/70vw pill floated huge over the
+          // Struktur Konflik canvas and the open ⋯ menu (z-40 stays
+          // under the header menu). Struktur has no mobile symbol
+          // bar, so it hugs the bottom corner instead of floating.
+          className={`aks-fade-in fixed right-4 z-40 inline-flex min-h-[44px] max-w-[min(60vw,220px)] items-center gap-1.5 rounded-full bg-ice-calm px-3.5 text-sm font-semibold text-white shadow-lift transition hover:bg-ice-deep active:scale-[0.98] lg:hidden [&_svg]:h-[18px] [&_svg]:w-[18px] ${
+            isStructureDoc
+              ? "bottom-[max(1rem,env(safe-area-inset-bottom))]"
+              : "bottom-[calc(4.75rem+env(safe-area-inset-bottom))]"
+          }`}
         >
           <RailIcon path={ICON.pin} />
           <span className="truncate">{pinnedTitle}</span>

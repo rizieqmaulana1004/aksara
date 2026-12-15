@@ -15,6 +15,8 @@ import { useCallback, useEffect, useState } from "react";
 import {
   AdminBadge,
   AdminLoadingRows,
+  AdminShowMore,
+  useVisibleCount,
   adminErrorMessage,
   formatAdminDate,
 } from "@/components/AdminUi";
@@ -392,6 +394,7 @@ export function AdminMonitoringSection() {
   const { t, lang } = useI18n();
   const [summary, setSummary] = useState<AdminMonitoringSummary | null>(null);
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
+  const queuePages = useVisibleCount(15);
   const [notice, setNotice] = useState<string | null>(null);
   const [partial, setPartial] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -595,7 +598,7 @@ export function AdminMonitoringSection() {
                 </p>
               ) : (
                 <ul className="mt-1 divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
-                  {summary.queue.map((item) => {
+                  {summary.queue.slice(0, queuePages.visible).map((item) => {
                     const key = `${item.kind}-${item.id}`;
                     const expanded = expandedKey === key;
                     return (
@@ -672,6 +675,7 @@ export function AdminMonitoringSection() {
                   })}
                 </ul>
               )}
+              <AdminShowMore total={summary.queue.length} visible={queuePages.visible} onShowMore={queuePages.showMore} />
             </div>
           </div>
         </>

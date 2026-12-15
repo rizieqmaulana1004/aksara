@@ -201,11 +201,11 @@ export function ChapterPreviewClient({
         ) : (
           <>
             {payload.novelTitle && (
-              <p className="aks-kicker text-center">
+              <p className="aks-kicker block w-full min-w-0 break-words text-center">
                 {payload.novelTitle}
               </p>
             )}
-            <h1 className="mt-3 text-center font-reader text-[30px] font-bold leading-[1.15] tracking-[-0.01em] text-ink dark:text-white sm:text-[36px]">
+            <h1 className="mt-3 block w-full min-w-0 break-words text-center font-reader text-[30px] font-bold leading-[1.15] tracking-[-0.01em] text-ink dark:text-white sm:text-[36px]">
               {payload.heading}
             </h1>
             <div className="mt-10 space-y-6 font-reader text-[19px] leading-[1.85] text-ink/95 dark:text-white/95">

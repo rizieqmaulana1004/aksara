@@ -114,6 +114,14 @@ function variantFor(title: string): CoverVariant {
 // instead of shrinking into a corner of empty ground.
 function titleSizeClass(title: string, card: boolean): string {
   const len = title.trim().length;
+  // A single long word ("ROMANSA"-style genre/title on a narrow
+  // card) must step down too, not just long titles: length alone
+  // let short titles with one wide word clip at the frame.
+  const longest = title
+    .trim()
+    .split(/\s+/)
+    .reduce((m, w) => Math.max(m, w.length), 0);
+  if (longest >= 11) return card ? "text-[15px] sm:text-[17px]" : "text-[16px] sm:text-[19px]";
   if (card) {
     if (len <= 14) return "text-[26px] sm:text-[28px]";
     if (len <= 28) return "text-[22px] sm:text-[24px]";
@@ -226,11 +234,11 @@ export function NovelCover({
               />
             </span>
           ) : (
-            <span className="absolute inset-0 flex flex-col items-center px-[14%] py-[8%] text-center">
+            <span className="absolute inset-0 flex flex-col items-center px-[11%] py-[8%] text-center">
               {/* Head: author in small caps. Badge reservations pad
                   this line so rank/rating pills never sit on it. */}
               <span
-                className={`line-clamp-2 min-h-[1.9rem] break-words text-[11px] font-semibold uppercase leading-snug tracking-[0.16em] ${
+                className={`line-clamp-2 min-h-[1.9rem] w-full break-words text-[10px] font-semibold uppercase leading-snug tracking-[0.07em] sm:text-[11px] ${
                   reserveTopLeft ? "pl-6" : ""
                 } ${reserveTopRight ? "pr-12" : ""} ${variant.meta}`}
               >
@@ -258,7 +266,7 @@ export function NovelCover({
                 </span>
                 {genre && (
                   <span
-                    className={`mt-3 line-clamp-2 break-words text-[11px] font-semibold uppercase leading-snug tracking-[0.16em] ${variant.meta}`}
+                    className={`mt-3 line-clamp-2 w-full break-words text-[10px] font-semibold uppercase leading-snug tracking-[0.07em] sm:text-[11px] ${variant.meta}`}
                   >
                     {genre}
                   </span>
@@ -268,7 +276,7 @@ export function NovelCover({
               <span className="flex min-h-[1.375rem] w-full items-center justify-between gap-2">
                 <span
                   aria-hidden="true"
-                  className={`text-[9px] font-semibold uppercase tracking-[0.26em] ${variant.meta}`}
+                  className={`text-[9px] font-semibold uppercase tracking-[0.14em] ${variant.meta}`}
                 >
                   Novelovia
                 </span>
@@ -298,7 +306,7 @@ export function NovelCover({
             {title}
           </span>{" "}
           {author && (
-            <span className="mt-1 line-clamp-1 break-words text-[10px] font-semibold uppercase leading-snug tracking-[0.14em] text-ice-bright">
+            <span className="mt-1 line-clamp-1 break-words text-[10px] font-semibold uppercase leading-snug tracking-[0.07em] text-ice-bright">
               {author}
             </span>
           )}

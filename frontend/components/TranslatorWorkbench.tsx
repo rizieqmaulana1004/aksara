@@ -64,6 +64,8 @@ export interface TranslatorWorkbenchProps {
   deadlineAt?: string | null;
   revisionsIncluded?: number;
   revisionsUsed?: number;
+  /** Chapter to open immediately (queue/workspace deep link). */
+  initialChapter?: number;
 }
 
 export function TranslatorWorkbench({
@@ -75,6 +77,7 @@ export function TranslatorWorkbench({
   deadlineAt: deadlineProp,
   revisionsIncluded: revisionsIncludedProp,
   revisionsUsed: revisionsUsedProp,
+  initialChapter,
 }: TranslatorWorkbenchProps) {
   const { t, lang } = useI18n();
   // Audit #7: one workbench section at a time — writing (source/
@@ -243,6 +246,19 @@ export function TranslatorWorkbench({
     };
   }, [title, body, loadedNumber, contractId]);
 
+  // Deep-linked chapter from the queue/workspace opens itself.
+  const initialLoadedRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (
+      initialChapter &&
+      initialChapter >= 1 &&
+      initialLoadedRef.current !== initialChapter
+    ) {
+      initialLoadedRef.current = initialChapter;
+      void loadChapter(initialChapter);
+    }
+  }, [initialChapter, loadChapter]);
+
   const queue = useMemo(
     () => translatorChapterQueue(chaptersCount, milestones),
     [chaptersCount, milestones],
@@ -357,7 +373,7 @@ export function TranslatorWorkbench({
                 type="button"
                 onClick={() => { setToolTab("write"); void loadChapter(row.number); }}
                 aria-pressed={loadedNumber === row.number}
-                className={`min-h-[38px] rounded-md border px-3.5 text-sm font-semibold transition ${
+                className={`min-h-[40px] rounded-md border px-3.5 text-sm font-semibold transition ${
                   loadedNumber === row.number
                     ? "border-ice-calm bg-ice-soft text-ice-deep dark:border-ice dark:bg-ice/15 dark:text-ice-bright"
                     : "border-ink/15 text-ink/75 hover:border-ink/35 hover:text-ink dark:border-white/15 dark:text-white/75 dark:hover:text-white"
@@ -622,7 +638,7 @@ export function TranslatorWorkbench({
         ) : (
           <ul className="mt-3 flex flex-wrap gap-2">
             {terms.map((term) => (
-              <li key={term.id} className="inline-flex min-h-[38px] items-center gap-2 rounded-md bg-ice-soft px-3 py-1.5 text-sm font-semibold text-ice-deep dark:bg-ice/10 dark:text-ice-bright">
+              <li key={term.id} className="inline-flex min-h-[40px] items-center gap-2 rounded-md bg-ice-soft px-3 py-1.5 text-sm font-semibold text-ice-deep dark:bg-ice/10 dark:text-ice-bright">
                 {`${term.sourceTerm} → ${term.targetTerm}`}
                 <button
                   type="button"
@@ -631,7 +647,7 @@ export function TranslatorWorkbench({
                     await deleteTermbaseEntry(novelSlug, term.id);
                     await loadTerms();
                   }}
-                  className="min-h-[38px] px-1 font-semibold"
+                  className="min-h-[40px] px-1 font-semibold"
                 >
                   ×
                 </button>
@@ -684,7 +700,7 @@ export function TranslatorWorkbench({
                 <li key={name.full}>
                   <button
                     type="button"
-                    className="min-h-[38px] rounded-md bg-ice-soft px-3 text-sm font-semibold text-ice-deep transition hover:bg-ice/25 dark:bg-ice/10 dark:text-ice-bright"
+                    className="min-h-[40px] rounded-md bg-ice-soft px-3 text-sm font-semibold text-ice-deep transition hover:bg-ice/25 dark:bg-ice/10 dark:text-ice-bright"
                     onClick={() => insertAtCursor(name.full)}
                     title={t["tstudio.nameInsert"]}
                   >
@@ -715,7 +731,7 @@ export function TranslatorWorkbench({
                   <li key={doc.id}>
                     <button
                       type="button"
-                      className="aks-link inline-flex min-h-[38px] items-center"
+                      className="aks-link inline-flex min-h-[40px] items-center"
                       onClick={async () => {
                         try {
                           setOpenDocument(await fetchDocument(novelSlug, doc.id));
