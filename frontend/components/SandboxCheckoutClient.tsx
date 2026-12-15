@@ -167,7 +167,7 @@ export function SandboxCheckoutClient({ orderId }: { orderId: string }) {
       {loaded && order && order.provider !== "midtrans" && (
         <p
           role="note"
-          className="mt-5 rounded-lg border border-coin/40 bg-coin-soft px-4 py-3 text-sm font-semibold text-ink dark:border-coin-bright/40 dark:bg-coin/10 dark:text-coin-bright"
+          className="border-l-2 border-ice px-3.5 py-1 text-sm text-ink/70 dark:text-white/70"
         >
           {t["cn.sandboxBanner"]}
         </p>

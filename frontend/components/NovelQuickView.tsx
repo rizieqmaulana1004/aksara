@@ -325,7 +325,7 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
             <dd className="aks-stat-num mt-1 flex items-center gap-1 whitespace-nowrap text-[17px] text-ice-deep dark:text-ice-bright sm:gap-1.5 sm:text-[19px]">
               <StarIcon className="h-[18px] w-[18px] shrink-0 text-ice-deep dark:text-ice-bright" />
               {formatLikeRating(novel) ?? (
-                <span className="text-sm font-semibold text-ink/55 dark:text-white/55">
+                <span className="min-w-0 truncate text-[13px] font-semibold leading-tight text-ink/55 dark:text-white/55">
                   {t.mpNoRating}
                 </span>
               )}

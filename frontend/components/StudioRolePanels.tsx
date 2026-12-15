@@ -97,6 +97,13 @@ const STAT_LABEL_KEYS: Record<string, keyof Dict> = {
   hours: "srole.statHours",
   total_hours: "srole.statHours",
   days: "srole.statDays",
+  recording_minutes: "srole.statRecordedMinutes",
+  projects_active: "srole.statProjectsActive",
+  projects_completed: "srole.statProjectsCompleted",
+  deliveries_accepted: "srole.statDeliveriesAccepted",
+  deliveries_pending: "srole.statDeliveriesPending",
+  deliveries_revision: "srole.statDeliveriesRevision",
+  pronunciation_count: "srole.statPronunciation",
 };
 
 /** Raw queue status -> localized label (never leak "in_review"). */
@@ -129,7 +136,7 @@ function StatsGrid({ stats }: { stats: StatPairs | null }) {
   }
   if (stats.length === 0) return <EmptyNote text={t["srole.statsEmpty"]} />;
   return (
-    <dl className="flex flex-wrap gap-x-10 gap-y-3 border-y aks-divider py-4">
+    <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-y aks-divider py-4 sm:grid-cols-3">
       {stats.map(([key, value]) => {
         const labelKey = STAT_LABEL_KEYS[key];
         return (

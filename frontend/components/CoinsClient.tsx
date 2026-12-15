@@ -742,7 +742,7 @@ export function CoinsClient() {
       {(providerMode === "sandbox" || providerMode === "test") && (
         <p
           role="note"
-          className="mt-5 rounded-lg border border-coin/40 bg-coin-soft px-4 py-3 text-sm font-semibold text-ink dark:border-coin-bright/40 dark:bg-coin/10 dark:text-coin-bright"
+          className="mt-5 border-l-2 border-ice px-3.5 py-1 text-sm text-ink/70 dark:text-white/70"
         >
           {t["cn.sandboxBanner"]}
         </p>
@@ -884,10 +884,8 @@ export function CoinsClient() {
                 >
                   <span
                     aria-hidden="true"
-                    className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${
-                      isActive
-                        ? "bg-ice-calm text-white dark:bg-ice-calm dark:text-white"
-                        : "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+                    className={`grid h-5 w-5 shrink-0 place-items-center ${
+                      isActive ? "text-ice-deep dark:text-ice-bright" : "text-ink/50 dark:text-white/50"
                     }`}
                   >
                     <svg
@@ -1308,7 +1306,7 @@ export function CoinsClient() {
                   <div>
                     <p className="aks-label">{t["cn.referralCode"]}</p>
                     <div className="mt-1.5 flex gap-2">
-                      <code className="flex min-h-[40px] flex-1 items-center rounded-lg border border-ink/15 bg-ice-soft/50 px-3.5 text-lg font-semibold tracking-widest text-ice-deep dark:border-white/15 dark:bg-white/[0.06] dark:text-ice-bright">
+                      <code className="flex min-h-[40px] min-w-0 flex-1 items-center truncate rounded-lg border border-ink/15 bg-ice-soft/50 px-3.5 text-lg font-semibold tracking-widest text-ice-deep dark:border-white/15 dark:bg-white/[0.06] dark:text-ice-bright">
                         {referral.code || "—"}
                       </code>
                       <button
@@ -1343,7 +1341,7 @@ export function CoinsClient() {
                     {t["cn.copyFailed"]}
                   </p>
                 )}
-                <dl className="mt-6 flex flex-wrap gap-x-10 gap-y-3 border-y border-ink/10 py-4 dark:border-white/10">
+                <dl className="mt-6 grid grid-cols-2 gap-x-6 gap-y-4 border-y border-ink/10 py-4 dark:border-white/10 sm:grid-cols-4">
                   {(
                     [
                       [t["cn.referralInvited"], referral.stats.invited],

@@ -255,7 +255,7 @@ export function NovelCover({
                     className={`mb-2.5 block h-px w-8 ${variant.rule}`}
                   />
                   <span
-                    className={`line-clamp-4 break-words font-reader text-[17px] font-semibold leading-snug [overflow-wrap:anywhere] sm:text-[19px] ${variant.title}`}
+                    className={`line-clamp-4 break-words font-reader text-[15px] font-semibold leading-snug [hyphens:none] sm:text-[19px] ${variant.title}`}
                   >
                     {title}
                   </span>{" "}
