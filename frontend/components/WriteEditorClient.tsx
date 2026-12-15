@@ -69,6 +69,7 @@ import {
   MIN_CHAPTER_WORDS,
   missingChapterWords,
 } from "@/lib/chapterPublish";
+import { chapterPreviewKey } from "@/lib/chapterPreview";
 import { StructuredDocEditor } from "@/components/StructuredDocEditor";
 import { OutlineWizard, type WizardAnswers } from "@/components/OutlineWizard";
 import { autofillOutline, type OutlineSources } from "@/lib/outlineAutofill";
@@ -5476,25 +5477,49 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     [bibleForm, slug, t],
   );
 
-  const openPreview = useCallback(() => {
+  // Preview is its own full page (Maulana, 2026-12-15), not a modal
+  // over the editor: flush autosave, hand the exact text over via
+  // sessionStorage, and navigate to .../preview where Terbitkan and
+  // Kembali ke Editor live.
+  const openPreview = useCallback(async () => {
+    const ok = await flushSave();
+    if (!ok) {
+      setToolsNotice(t.wrSaveError);
+      return;
+    }
     const snap = snapshotRef.current;
     const number = Number.parseInt(snap.numberInput, 10) || chapterNumberRef.current || 1;
     const clean = stripChapterTitlePrefix(snap.title);
-    setPreview({
-      body: snap.structuredDoc
-        ? structuredPreviewText(snap.structuredDoc)
-        : serializeBody(),
-      heading:
-        snap.pageKind === "document"
-          ? snap.title.trim() || documentKindLabel(t, snap.documentKind)
-          : formatChapterTitle(
-              snap.label,
-              number,
-              clean && !PLACEHOLDER_TITLES.includes(clean) ? clean : t.wrUntitled,
-            ),
-      authorNote: snap.pageKind === "chapter" ? snap.settings.authorNote : "",
-    });
-  }, [serializeBody, t]);
+    const body = snap.structuredDoc
+      ? structuredPreviewText(snap.structuredDoc)
+      : serializeBody();
+    try {
+      sessionStorage.setItem(
+        chapterPreviewKey(slug, chapterParam),
+        JSON.stringify({
+          novelTitle,
+          body,
+          heading:
+            snap.pageKind === "document"
+              ? snap.title.trim() || documentKindLabel(t, snap.documentKind)
+              : formatChapterTitle(
+                  snap.label,
+                  number,
+                  clean && !PLACEHOLDER_TITLES.includes(clean) ? clean : t.wrUntitled,
+                ),
+          authorNote: snap.pageKind === "chapter" ? snap.settings.authorNote : "",
+          wordCount: countWords(body),
+          isChapter: snap.pageKind === "chapter",
+          isPublished: snap.settings.isPublished,
+          isLocked: snap.settings.isLocked,
+          unlockCostCoins: snap.settings.unlockCostCoins,
+        }),
+      );
+    } catch {
+      // Preview page falls back to fetching the saved chapter.
+    }
+    router.push(`/studio/write/${slug}/${chapterParam}/preview`);
+  }, [chapterParam, flushSave, novelTitle, router, serializeBody, slug, t]);
 
   // -------------------------------------------------------------------------
   // Typing: autoformat, smart quotes, paste, shortcuts
@@ -10621,17 +10646,17 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       {/* Preview modal (reader-faithful) */}
       {preview && (
         <div
-          className="aks-fade-in fixed inset-0 z-[70] overflow-y-auto bg-navy-deeper/50"
+          className="aks-fade-in fixed inset-0 z-[90] overflow-hidden bg-navy-deeper/50 sm:overflow-y-auto"
           role="dialog"
           aria-modal="true"
           aria-label={t.wrPreview}
           onClick={() => setPreview(null)}
         >
           <div
-            className="aks-modal-panel mx-auto my-6 w-[min(760px,calc(100vw-24px))] rounded-3xl bg-white px-6 py-10 shadow-lift dark:bg-graphite-surface sm:px-12"
+            className="aks-modal-panel mx-auto h-dvh w-full overflow-y-auto overscroll-contain bg-white px-5 pb-[calc(7rem+env(safe-area-inset-bottom))] pt-[calc(1.25rem+env(safe-area-inset-top))] shadow-lift dark:bg-graphite-surface sm:my-6 sm:h-auto sm:max-h-[calc(100dvh-3rem)] sm:w-[min(760px,calc(100vw-24px))] sm:rounded-3xl sm:px-12 sm:py-10"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-start justify-between gap-3">
+            <div className="sticky top-0 z-10 -mx-1 flex items-start justify-between gap-3 bg-white/95 px-1 pb-2 backdrop-blur dark:bg-graphite-surface/95">
               <p className="aks-kicker">{t.wrPreview}</p>
               <button
                 type="button"
