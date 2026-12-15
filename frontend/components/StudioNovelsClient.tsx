@@ -180,25 +180,14 @@ export function StudioNovelsClient() {
                       <dt className="sr-only">{t.studioEarnings}</dt>
                       <dd>
                         <strong className="text-ice-deep dark:text-ice-bright">
-                          {formatCount(novel.earningsCoins, lang)} {t.coins}
+                          {`${formatCount(novel.earningsCoins, lang)} ${t.coins}}`}
                         </strong>{" "}
                         {t.studioEarnings.toLowerCase()}
                       </dd>
                     </span>
                   </dl>
                   <p className="mt-1.5 text-[13px] font-medium text-ink/55 dark:text-white/55">
-                    {novel.latestChapterNumber !== null && (
-                      <>
-                        {t.studioLatestChapter}:{" "}
-                        {formatChapterTitle(
-                          novel.latestChapterLabel,
-                          novel.latestChapterNumber,
-                          novel.latestChapterTitle,
-                        )}{" "}
-                        ·{" "}
-                      </>
-                    )}
-                    {t.studioUpdatedAt} {formatDate(novel.updatedAt, lang)}
+                    {`${novel.latestChapterNumber !== null ? `${t.studioLatestChapter}: ${formatChapterTitle(novel.latestChapterLabel, novel.latestChapterNumber, novel.latestChapterTitle)} · ` : ""}${t.studioUpdatedAt} ${formatDate(novel.updatedAt, lang)}`}
                   </p>
                 </div>
                 <div className="shrink-0 self-center max-sm:basis-full">

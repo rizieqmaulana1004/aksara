@@ -1,5 +1,7 @@
 "use client";
 
+import { useConfirm } from "@/components/ConfirmDialog";
+
 // Admin operations & moderation, one section at a time inside the
 // AdminShell side panel (?section=overview|reports|disputes|holds|
 // audit): overview counters, report queue, studio/contract dispute
@@ -230,6 +232,7 @@ const OPS_SECTIONS: AdminSection[] = [
 
 function OperationsAdmin() {
   const { t, lang } = useI18n();
+  const confirm = useConfirm();
   const searchParams = useSearchParams();
   const rawSection = searchParams.get("section") as AdminSection | null;
   const section: AdminSection =
@@ -294,7 +297,7 @@ function OperationsAdmin() {
     key: string,
     action: () => Promise<string | void>,
   ) {
-    if (!window.confirm(t.admConfirmAction)) return;
+    if (!(await confirm(t.admConfirmAction, { destructive: true }))) return;
     setBusy(key);
     setActionError(null);
     setNotice(null);

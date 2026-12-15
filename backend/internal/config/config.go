@@ -32,14 +32,23 @@ type Config struct {
 	// are never pulled back. Load() sets the default; only tests
 	// lower it (short fixture chapters), never the environment.
 	MinChapterWords int
+	// AppEnv is APP_ENV verbatim (lower-cased). Only the exact
+	// value "dev" enables local-only behaviour (the sandbox
+	// payment provider below); unset/staging/production/anything
+	// else fails closed, matching exposeDevTokens in the app.
+	AppEnv string
 	// PaymentProvider selects the coin-purchase provider:
 	// "sandbox" (local, no real money — checkout is a frontend
 	// page that calls the sandbox-pay endpoint), "midtrans"
-	// (Snap), or "xendit" (stub). Default: midtrans when
-	// MIDTRANS_SERVER_KEY is set, otherwise the clearly-labelled
-	// local sandbox. PAYMENT_PROVIDER overrides either way; a
-	// provider selected without its key fails loudly at order
-	// time instead of pretending to charge (payments.go).
+	// (Snap), "xendit" (stub), or "disabled" (payments off).
+	// Fail-closed (Batch A): the local sandbox exists ONLY when
+	// APP_ENV=dev is set explicitly. Without a Midtrans key in
+	// any other environment payments are disabled — a deploy that
+	// forgot its keys must never mint free coins through
+	// sandbox-pay. PAYMENT_PROVIDER=sandbox outside dev resolves
+	// to "disabled", not to sandbox. A provider selected without
+	// its key fails loudly at order time instead of pretending
+	// to charge (payments.go).
 	PaymentProvider string
 	// Midtrans keys come ONLY from the environment, never from
 	// code or the repo. ServerKey authenticates Snap transaction
@@ -59,6 +68,18 @@ type Config struct {
 	// FrontendBaseURL prefixes relative checkout paths when set
 	// (e.g. https://novelovia.com); empty keeps them relative.
 	FrontendBaseURL string
+	// ConfigEncryptionKey (PLATFORM_CONFIG_ENCRYPTION_KEY, >= 32
+	// chars) encrypts the payment-gateway secret staged from the
+	// staff console (AES-256-GCM, platform_settings 000045).
+	// Empty/short = console secret storage refused (fail closed);
+	// env payment keys keep working without it.
+	ConfigEncryptionKey string
+	// PaymentProviderFromEnv / MidtransIsProductionFromEnv record
+	// whether the operator set those env vars explicitly: env
+	// always wins over console-staged payment config, field by
+	// field (applyStoredPaymentConfig).
+	PaymentProviderFromEnv      bool
+	MidtransIsProductionFromEnv bool
 }
 
 // DefaultMinChapterWords is the publish/schedule word floor.
@@ -125,27 +146,63 @@ func Load() (Config, error) {
 	cfg.MidtransServerKey = strings.TrimSpace(os.Getenv("MIDTRANS_SERVER_KEY"))
 	cfg.MidtransClientKey = strings.TrimSpace(os.Getenv("MIDTRANS_CLIENT_KEY"))
 	if v := strings.TrimSpace(os.Getenv("MIDTRANS_IS_PRODUCTION")); v != "" {
+		cfg.MidtransIsProductionFromEnv = true
 		b, err := strconv.ParseBool(v)
 		if err != nil {
 			return cfg, fmt.Errorf("MIDTRANS_IS_PRODUCTION must be true or false, got %q", v)
 		}
 		cfg.MidtransIsProduction = b
 	}
-	cfg.PaymentProvider = "sandbox"
-	if cfg.MidtransServerKey != "" {
-		cfg.PaymentProvider = "midtrans"
-	}
-	if v := strings.ToLower(strings.TrimSpace(os.Getenv("PAYMENT_PROVIDER"))); v != "" {
-		switch v {
-		case "sandbox", "midtrans", "xendit":
-			cfg.PaymentProvider = v
-		default:
-			return cfg, fmt.Errorf("PAYMENT_PROVIDER must be sandbox, midtrans, or xendit, got %q", v)
-		}
+	cfg.AppEnv = strings.ToLower(strings.TrimSpace(os.Getenv("APP_ENV")))
+	cfg.PaymentProvider = ResolvePaymentProvider(
+		cfg.AppEnv, os.Getenv("PAYMENT_PROVIDER"), cfg.MidtransServerKey)
+	if cfg.PaymentProvider == "" {
+		return cfg, fmt.Errorf("PAYMENT_PROVIDER must be sandbox, midtrans, xendit, or disabled, got %q",
+			strings.TrimSpace(os.Getenv("PAYMENT_PROVIDER")))
 	}
 	cfg.XenditSecretKey = strings.TrimSpace(os.Getenv("XENDIT_SECRET_KEY"))
 	cfg.PaymentWebhookSecret = strings.TrimSpace(os.Getenv("PAYMENT_WEBHOOK_SECRET"))
+	cfg.ConfigEncryptionKey = strings.TrimSpace(os.Getenv("PLATFORM_CONFIG_ENCRYPTION_KEY"))
 	cfg.FrontendBaseURL = strings.TrimSuffix(
 		strings.TrimSpace(os.Getenv("FRONTEND_BASE_URL")), "/")
 	return cfg, nil
+}
+
+// IsDev reports whether APP_ENV is explicitly "dev" — the only
+// environment where local-only behaviour (sandbox payments) runs.
+func (c Config) IsDev() bool {
+	return strings.EqualFold(strings.TrimSpace(c.AppEnv), "dev")
+}
+
+// ResolvePaymentProvider is the fail-closed provider selection,
+// pure for unit tests. Returns "" for an unknown PAYMENT_PROVIDER.
+//
+//   - Explicit midtrans/xendit/disabled: honoured as-is (a missing
+//     key then fails at order time, never silently downgrades to
+//     the free sandbox).
+//   - Explicit sandbox: honoured ONLY in APP_ENV=dev; anywhere
+//     else it resolves to "disabled".
+//   - Unset: midtrans when a server key is configured, sandbox in
+//     dev without one, otherwise "disabled" (payments off rather
+//     than free coins).
+func ResolvePaymentProvider(appEnv, requested, midtransServerKey string) string {
+	dev := strings.EqualFold(strings.TrimSpace(appEnv), "dev")
+	switch strings.ToLower(strings.TrimSpace(requested)) {
+	case "midtrans", "xendit", "disabled":
+		return strings.ToLower(strings.TrimSpace(requested))
+	case "sandbox":
+		if dev {
+			return "sandbox"
+		}
+		return "disabled"
+	case "":
+		if strings.TrimSpace(midtransServerKey) != "" {
+			return "midtrans"
+		}
+		if dev {
+			return "sandbox"
+		}
+		return "disabled"
+	}
+	return ""
 }

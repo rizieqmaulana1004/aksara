@@ -202,6 +202,14 @@
   .aks-drawer-backdrop[data-open="true"] {
     opacity: 1;
     pointer-events: auto;
+    visibility: visible;
+  }
+  /* Closed always-mounted drawers are visibility:hidden (after the
+     slide-out) as well as inert in the DOM, so nothing inside can
+     be tabbed to, clicked, or read by assistive tech while shut. */
+  .aks-drawer-backdrop[data-open="false"] {
+    visibility: hidden;
+    transition: opacity 0.28s ease-out, visibility 0s linear 0.28s;
   }
   /* Conditionally-mounted dialogs that (legacy) reuse the drawer
      backdrop class without data-open must still be VISIBLE — only
@@ -225,6 +233,12 @@
   }
   .aks-drawer-panel[data-open="true"] {
     transform: translateX(0);
+    visibility: visible;
+  }
+  .aks-drawer-panel[data-open="false"] {
+    visibility: hidden;
+    transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+      visibility 0s linear 0.3s;
   }
   /* Right slide-over panel (writing editor settings / story bible). */
   .aks-drawer-panel-right {
@@ -234,6 +248,12 @@
   }
   .aks-drawer-panel-right[data-open="true"] {
     transform: translateX(0);
+    visibility: visible;
+  }
+  .aks-drawer-panel-right[data-open="false"] {
+    visibility: hidden;
+    transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+      visibility 0s linear 0.3s;
   }
 
   /* ---- Writing editor (2026-12-13): book-like column, no box look.

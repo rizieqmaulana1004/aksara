@@ -164,13 +164,22 @@ function EmptyNote({ text }: { text: string }) {
 
 export function CoinsClient() {
   const { t, lang } = useI18n();
-  const { user, loading: authLoading, balance, setBalance, refreshBalance } =
-    useAuth();
+  const {
+    user,
+    loading: authLoading,
+    balance,
+    balanceSplit,
+    setBalance,
+    refreshBalance,
+  } = useAuth();
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("buy");
 
   const [packages, setPackages] = useState<CoinPackage[] | null>(null);
-  const [providerMode, setProviderMode] = useState("");
+  // null = mode not known yet. The sandbox banner renders only
+  // once the API has actually reported a sandbox/test mode, so a
+  // live deployment never flashes "sandbox" while packages load.
+  const [providerMode, setProviderMode] = useState<string | null>(null);
   const [packagesError, setPackagesError] = useState(false);
   const [buyingId, setBuyingId] = useState<string | null>(null);
   const [buyError, setBuyError] = useState(false);
@@ -269,7 +278,10 @@ export function CoinsClient() {
     const [pkgs, ords, evts, strk, ref] = results;
     if (pkgs.status === "fulfilled") {
       setPackages(pkgs.value.packages);
-      setProviderMode(pkgs.value.mode);
+      setProviderMode(
+        pkgs.value.mode ||
+          (pkgs.value.provider === "sandbox" ? "sandbox" : null),
+      );
       setPackagesError(false);
     } else setPackagesError(true);
     if (ords.status === "fulfilled") {
@@ -301,6 +313,7 @@ export function CoinsClient() {
     try {
       const order = await createCoinOrder(pkg.id);
       if (order.mode) setProviderMode(order.mode);
+      else if (order.provider === "sandbox") setProviderMode("sandbox");
       // Midtrans Snap popup when the API gives us token + client key.
       if (order.snapToken && order.clientKey) {
         const result = await payWithSnap(order);
@@ -485,10 +498,15 @@ export function CoinsClient() {
               </>
             )}
           </p>
+          {balanceSplit && (
+            <p className="mt-1 text-sm font-semibold text-ink/65 dark:text-white/65">
+              {`${t["cn.balancePaid"]}: ${formatCount(balanceSplit.paid, lang)} · ${t["cn.balanceFree"]}: ${formatCount(balanceSplit.free, lang)}`}
+            </p>
+          )}
         </div>
         {streak && (
           <p className="text-sm font-semibold text-ink/65 dark:text-white/65">
-            {t["cn.streakCurrent"]}:{" "}
+            {`${t["cn.streakCurrent"]}: `}
             <strong className="text-navy dark:text-white">
               {t["cn.streakDays"].replace(
                 "{count}",
@@ -499,7 +517,7 @@ export function CoinsClient() {
         )}
       </div>
 
-      {providerMode !== "live" && (
+      {(providerMode === "sandbox" || providerMode === "test") && (
         <p
           role="note"
           className="mt-5 rounded-lg border border-coin/40 bg-coin-soft px-4 py-3 text-sm font-bold text-ink dark:border-coin-bright/40 dark:bg-coin/10 dark:text-coin-bright"
@@ -912,13 +930,10 @@ export function CoinsClient() {
                   >
                     <span className="min-w-0">
                       <span className="block font-bold text-ink dark:text-white">
-                        {formatCount(order.coins, lang)} {t.coins} ·{" "}
-                        {formatIdr(order.priceIdr, lang)}
+                        {`${formatCount(order.coins, lang)} ${t.coins} · ${formatIdr(order.priceIdr, lang)}`}
                       </span>
                       <span className="block text-[13px] font-medium text-ink/55 dark:text-white/55">
-                        {t["cn.orderId"].replace("{id}", order.id)}
-                        {order.provider && ` · ${order.provider}`} ·{" "}
-                        {formatDate(order.createdAt, lang)}
+                        {`${t["cn.orderId"].replace("{id}", order.id)}${order.provider ? ` · ${order.provider}` : ""} · ${formatDate(order.createdAt, lang)}`}
                       </span>
                     </span>
                     <span className="flex items-center gap-2">

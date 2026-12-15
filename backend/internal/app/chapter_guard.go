@@ -45,6 +45,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
@@ -138,4 +139,28 @@ func chapterBodyEmptied(oldBody, newBody string) bool {
 		return true
 	}
 	return utf8.RuneCountInString(newTrimmed)*10 < utf8.RuneCountInString(oldTrimmed)
+}
+
+// chapterScheduledNotLive reports whether a chapter is scheduled
+// to go live in the future (is_published with a future
+// scheduled_at). Such chapters passed the publish word floor when
+// scheduled; every later body-rewriting path (version restore,
+// find & replace, accepting editor suggestions) must re-check the
+// floor or it becomes a bypass that shrinks a scheduled chapter
+// below 1,000 words before go-live (Batch C). Already-live
+// chapters stay grandfathered, matching editChapter.
+func chapterScheduledNotLive(published bool, scheduledAt *time.Time, now time.Time) bool {
+	return published && scheduledAt != nil && scheduledAt.After(now)
+}
+
+// scheduledChapterWordsOK is the gate for those paths: blocked
+// only for a not-yet-live scheduled chapter whose new body falls
+// under the publish floor.
+func (s *server) scheduledChapterWordsOK(published bool, scheduledAt *time.Time, newBody string) (words, min int, ok bool) {
+	min = s.minChapterPublishWords()
+	words = countChapterWords(newBody)
+	if !chapterScheduledNotLive(published, scheduledAt, time.Now()) {
+		return words, min, true
+	}
+	return words, min, words >= min
 }

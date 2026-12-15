@@ -154,6 +154,12 @@ type authResponse struct {
 	// account (< 24h) can earn coins but cannot unlock paid chapters
 	// (sybil gate in internal/coins).
 	EmailVerified bool `json:"email_verified"`
+	// Console-only staff landing (Batch B): staff accounts land
+	// on /admin; the client must route there after login/refresh
+	// and never render the ordinary-user surface for them.
+	IsStaff     bool   `json:"is_staff"`
+	ConsoleOnly bool   `json:"console_only"`
+	LandingPath string `json:"landing_path"`
 	// VerificationToken is the raw email-verification token, returned
 	// ONLY when APP_ENV=dev is set explicitly (fail-closed: unset,
 	// staging, production, or any other value hides it) so local dev
@@ -215,9 +221,12 @@ func (s *server) issueTokens(ctx context.Context, tx pgx.Tx, u user, familyID st
 	if err != nil {
 		return authResponse{}, err
 	}
+	u = decorateUser(u)
 	return authResponse{
 		User: u, AccessToken: access, RefreshToken: raw,
 		TokenType: "Bearer", ExpiresIn: int(accessTokenTTL.Seconds()),
+		IsStaff: u.IsStaff, ConsoleOnly: u.ConsoleOnly,
+		LandingPath: u.LandingPath,
 	}, nil
 }
 
@@ -745,5 +754,9 @@ func (s *server) me(w http.ResponseWriter, r *http.Request) {
 		Scan(&verifiedAt); err == nil {
 		u.EmailVerified = boolPtr(verifiedAt.Valid)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"user": u})
+	u = decorateUser(u)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"user": u, "is_staff": u.IsStaff,
+		"console_only": u.ConsoleOnly, "landing_path": u.LandingPath,
+	})
 }

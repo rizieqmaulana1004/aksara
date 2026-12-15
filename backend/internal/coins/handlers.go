@@ -185,7 +185,10 @@ func (h Handler) rewardHeld(ctx context.Context, userID string) bool {
 	return err == nil && held
 }
 
-// POST /api/v1/coins/check-in — idempotent per WIB day, no body.
+// POST /api/v1/coins/check-in — standalone handler, idempotent per
+// WIB day, no body. The Novelovia app does NOT mount this route:
+// it serves /coins/check-in from the unified streak check-in core
+// (app.performCheckIn) so the two paths cannot both pay.
 func (h Handler) checkIn(w http.ResponseWriter, r *http.Request, userID string) {
 	var body struct{}
 	if !decodeStrict(w, r, &body, true) {
@@ -250,8 +253,13 @@ func (h Handler) meCoins(w http.ResponseWriter, r *http.Request, userID string) 
 		h.serverError(w, err)
 		return
 	}
+	_, paidBalance, freeBalance, err := BalanceSplit(ctx, h.DB, userID)
+	if err != nil {
+		h.serverError(w, err)
+		return
+	}
 	rows, err := h.DB.QueryContext(ctx,
-		`SELECT amount, kind, balance_after, created_at FROM coin_ledger
+		`SELECT amount, kind, balance_after, paid_amount, free_amount, created_at FROM coin_ledger
 		  WHERE user_id = $1 ORDER BY created_at DESC, id DESC
 		  LIMIT $2 OFFSET $3`, userID, limit, offset)
 	if err != nil {
@@ -261,6 +269,8 @@ func (h Handler) meCoins(w http.ResponseWriter, r *http.Request, userID string) 
 	defer rows.Close()
 	type entry struct {
 		Amount       int64     `json:"amount"`
+		PaidAmount   int64     `json:"paid_amount"`
+		FreeAmount   int64     `json:"free_amount"`
 		Kind         string    `json:"kind"`
 		BalanceAfter int64     `json:"balance_after"`
 		CreatedAt    time.Time `json:"created_at"`
@@ -268,7 +278,8 @@ func (h Handler) meCoins(w http.ResponseWriter, r *http.Request, userID string) 
 	ledger := []entry{}
 	for rows.Next() {
 		var e entry
-		if err := rows.Scan(&e.Amount, &e.Kind, &e.BalanceAfter, &e.CreatedAt); err != nil {
+		if err := rows.Scan(&e.Amount, &e.Kind, &e.BalanceAfter,
+			&e.PaidAmount, &e.FreeAmount, &e.CreatedAt); err != nil {
 			h.serverError(w, err)
 			return
 		}
@@ -279,7 +290,8 @@ func (h Handler) meCoins(w http.ResponseWriter, r *http.Request, userID string) 
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"balance": balance, "ledger": ledger,
+		"balance": balance, "paid_balance": paidBalance,
+		"free_balance": freeBalance, "ledger": ledger,
 		"checked_in_today":   checkedInToday,
 		"checkin_amount":     h.checkinAmount(),
 		"read_reward_amount": h.readReward(),
@@ -342,8 +354,11 @@ func (h Handler) unlock(w http.ResponseWriter, r *http.Request, userID string) {
 		h.serverError(w, err)
 		return
 	}
+	_, paidBalance, freeBalance, _ := BalanceSplit(r.Context(), h.DB, userID)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"balance": res.Balance, "unlocked": true,
+		"balance": res.Balance, "paid_balance": paidBalance,
+		"free_balance":     freeBalance,
+		"unlocked":         true,
 		"already_unlocked": res.AlreadyUnlocked, "cost": res.Cost,
 		"charged": res.Charged,
 	})

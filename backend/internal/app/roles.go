@@ -89,7 +89,9 @@ func (s *server) derivedCapabilities(ctx context.Context, userID string) ([]capa
 func (s *server) derivedRoles(ctx context.Context, u user) ([]string, error) {
 	roles := []string{}
 	if isAdmin(u) {
-		roles = append(roles, u.Role)
+		// Console-only staff (Batch B): no reader/author/role-
+		// studio identities, whatever legacy activity exists.
+		return []string{u.Role}, nil
 	} else {
 		var hasBook bool
 		if err := s.pool.QueryRow(ctx,

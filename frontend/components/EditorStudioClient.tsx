@@ -858,12 +858,7 @@ export function EditorStudioClient({
             ))}
           </div>
           <p className="mt-3 text-sm font-semibold text-ink/65 dark:text-white/65">
-            {L("Rincian penghasilan", "Earnings breakdown")}:{" "}
-            {L("escrow cair", "escrow released")} {formatCount(dashboard.earnings.byKind.escrowRelease, lang)} ·{" "}
-            {L("bagi hasil", "revenue share")} {formatCount(dashboard.earnings.byKind.revenueShare, lang)} ·{" "}
-            retainer {formatCount(dashboard.earnings.byKind.retainer, lang)} {t.coins}
-            {stats.orphaned > 0 && ` · ${stats.orphaned} orphaned`}
-            {" · "}
+            {`${L("Rincian penghasilan", "Earnings breakdown")}: ${L("escrow cair", "escrow released")} ${formatCount(dashboard.earnings.byKind.escrowRelease, lang)} · ${L("bagi hasil", "revenue share")} ${formatCount(dashboard.earnings.byKind.revenueShare, lang)} · retainer ${formatCount(dashboard.earnings.byKind.retainer, lang)} ${t.coins}${stats.orphaned > 0 ? ` · ${stats.orphaned} orphaned` : ""} · `}
             <PendingLink
               href="/studio?section=earnings"
               className="font-bold text-ice-deep underline-offset-4 hover:underline dark:text-ice-bright"
@@ -977,7 +972,7 @@ export function EditorStudioClient({
                         <StatusBadge label={contractStatusLabel(t, b.status as ContractStatus)} tone={contractStatusTone(b.status as ContractStatus)} />
                         {b.pendingSuggestions > 0 && (
                           <span className="rounded-full bg-[#fde047] px-2 py-0.5 text-xs font-extrabold text-navy-deeper">
-                            {b.pendingSuggestions} pending
+                            {`${b.pendingSuggestions} ${t.editorPendingLabel}`}
                           </span>
                         )}
                       </span>
@@ -990,12 +985,11 @@ export function EditorStudioClient({
                         </span>
                       )}
                       <span className="mt-1 block text-sm font-medium text-ink/70 dark:text-white/70">
-                        {t.mpWriter}: {b.writer.displayName} · {b.chapters.length} {L("bab", "chapters")} ·{" "}
-                        {L("penghasilan", "earned")} {formatCount(b.earningsCoins, lang)} {t.coins}
+                        {`${t.mpWriter}: ${b.writer.displayName} · ${b.chapters.length} ${L("bab", "chapters")} · ${L("penghasilan", "earned")} ${formatCount(b.earningsCoins, lang)} ${t.coins}`}
                       </span>
                       <span className="mt-1 block text-sm font-medium text-ink/70 dark:text-white/70">{termsLine(b)}</span>
                       <span className="mt-1 block text-xs font-semibold text-ink/55 dark:text-white/55">
-                        Escrow: {formatCount(b.terms.escrow.held, lang)} {L("ditahan", "held")} / {formatCount(b.terms.escrow.total, lang)} {t.coins}
+                        Escrow: {formatCount(b.terms.escrow.held, lang)} {L("ditahan", "held")} / {`${formatCount(b.terms.escrow.total, lang)} ${t.coins}}`}
                         {" · "}{L("sejak", "since")} {formatDate(b.terms.startedAt, lang)}
                         {b.terms.endedAt ? ` – ${formatDate(b.terms.endedAt, lang)}` : ""}
                         {" · "}{t.editorReviewLabel} {progress.percent}%
@@ -1025,7 +1019,7 @@ export function EditorStudioClient({
                         {b.novel.title} · {c.number}. {c.title}
                       </span>
                       <span className="block text-xs font-semibold text-ink/55 dark:text-white/55">
-                        {c.pendingSuggestions} pending ({c.myPendingSuggestions} {L("dari kamu", "yours")}) · {formatCount(c.wordCount, lang)} {L("kata", "words")}
+                        {`${c.pendingSuggestions} ${t.editorPendingLabel} (${c.myPendingSuggestions} ${L("dari kamu", "yours")}) · ${formatCount(c.wordCount, lang)} ${L("kata", "words")}`}
                       </span>
                     </span>
                     <button type="button" disabled={openingId === c.id} onClick={() => void openSuggestionMode(b, c)} className={primaryButtonClass}>
@@ -1218,7 +1212,7 @@ export function EditorStudioClient({
                             {name === "low" ? L("Rendah", "Low") : name === "base" ? L("Dasar", "Base") : L("Tinggi", "High")} · {formatCount(scenario.projectedUnlocks, lang)} unlock
                           </p>
                           <p className="mt-1 font-display text-2xl font-extrabold text-navy dark:text-white">
-                            {formatCount(scenario.totalCoins, lang)} {t.coins}
+                            {`${formatCount(scenario.totalCoins, lang)} ${t.coins}}`}
                           </p>
                           <p className="mt-1 text-xs font-semibold leading-relaxed text-ink/60 dark:text-white/60">
                             {L("bagi hasil", "share")} {formatCount(scenario.shareCoins, lang)} · retainer {formatCount(scenario.retainerCoins, lang)} · escrow {formatCount(scenario.fixedCoins, lang)}
@@ -1312,8 +1306,9 @@ export function EditorStudioClient({
                         <ul className="mt-2 space-y-1.5 text-sm">
                           {consistency.slice(0, 25).map((issue, i) => (
                             <li key={i} className="rounded-xl bg-ice-soft/60 px-3 py-2 font-medium text-ink/85 dark:bg-white/5 dark:text-white/85">
-                              “{issue.variant}” → <strong>{issue.suggestion}</strong> · {issue.totalCount}× ·{" "}
-                              {issue.chapters.map((c) => `${L("bab", "ch")} ${c.chapterNumber}`).join(", ")}
+                              {`“${issue.variant}” → `}
+                              <strong>{issue.suggestion}</strong>
+                              {` · ${issue.totalCount}× · ${issue.chapters.map((c) => `${L("bab", "ch")} ${c.chapterNumber}`).join(", ")}`}
                             </li>
                           ))}
                         </ul>

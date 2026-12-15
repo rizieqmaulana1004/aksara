@@ -89,11 +89,11 @@ func TestClientIPTrustedProxy(t *testing.T) {
 }
 
 func TestSplitFee30(t *testing.T) {
-	worker, fee := splitFee(250, platformFeePercent)
+	worker, fee := splitFee(250, defaultPlatformFeePercent)
 	if worker != 175 || fee != 75 || worker+fee != 250 {
 		t.Fatalf("splitFee 250@30%% = %d/%d", worker, fee)
 	}
-	worker, fee = splitFee(5, platformFeePercent)
+	worker, fee = splitFee(5, defaultPlatformFeePercent)
 	if worker != 3 || fee != 2 {
 		t.Fatalf("splitFee 5@30%% = %d/%d", worker, fee)
 	}

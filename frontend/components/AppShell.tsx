@@ -139,6 +139,35 @@ function useNavItems(): NavItem[] {
   const { t } = useI18n();
   const { user } = useAuth();
   const pathname = usePathname();
+  // Staff console (Batch D): admin/super_admin accounts get the
+  // console surface only — the ordinary reader/writer sidebar
+  // (Beranda, Library, Marketplace, Studio, …) is hidden so staff
+  // work stays in /admin. Account settings/logout remain in the
+  // profile dropdown.
+  if (isAdminRole(user?.role)) {
+    return [
+      {
+        href: "/admin",
+        label: t.navAdmin,
+        icon: ICONS.admin,
+        active: pathname.startsWith("/admin"),
+        children: [
+          { href: "/admin/operations?section=overview", label: t.admOverview },
+          { href: "/admin?section=moderation", label: t["admx.navModeration"] },
+          { href: "/admin?section=packages", label: t["admx.navPackages"] },
+          { href: "/admin?section=rates", label: t["admx.navRates"] },
+          { href: "/admin?section=payment", label: t["admx.navPayment"] },
+          ...(user?.role === "super_admin"
+            ? [
+                { href: "/admin?section=finance", label: t["admx.navFinance"] },
+                { href: "/admin?section=coin-orders", label: t["admx.navOrders"] },
+                { href: "/admin/users", label: t.adminUsersCardTitle },
+              ]
+            : []),
+        ],
+      },
+    ];
+  }
   return [
     { href: "/", label: t.navHome, icon: ICONS.home, active: pathname === "/" },
     { href: "/#popular", label: t.navPopular, icon: ICONS.popular, active: false },
@@ -213,7 +242,8 @@ function SidebarNav({
   // Role studios stay folded away (Maulana, 2026-12-15: the sidebar
   // got crowded) — the chevron beside Studio expands them, and
   // they auto-open while inside the Studio area.
-  const inStudio = pathname.startsWith("/studio");
+  const inStudio =
+    pathname.startsWith("/studio") || pathname.startsWith("/admin");
   const [studioOpen, setStudioOpen] = useState(inStudio);
   useEffect(() => {
     if (inStudio) setStudioOpen(true);
@@ -407,7 +437,8 @@ type OpenMenu = "profile" | "settings" | null;
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { t, lang, setLang } = useI18n();
-  const { user, loading, balance, logout, checkIn, checkedInToday } = useAuth();
+  const { user, loading, balance, balanceSplit, logout, checkIn, checkedInToday } =
+    useAuth();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -821,7 +852,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                       </span>
                     </div>
 
-                    {/* Coins + check-in */}
+                    {/* Coins + check-in (ordinary surface: hidden for staff) */}
+                    {!isAdminRole(user.role) && (
                     <div className="mt-1 border-t border-ice-deep/10 px-1 pt-2 dark:border-white/10">
                       <div
                         className="flex min-h-[44px] items-center justify-between rounded-lg bg-ice/15 px-3 ring-1 ring-ice/40"
@@ -834,9 +866,14 @@ export function AppShell({ children }: { children: ReactNode }) {
                           key={balance ?? "none"}
                           className="aks-coin-pop text-sm font-extrabold text-ice-deep dark:text-ice-bright"
                         >
-<span className="inline-flex items-center gap-1.5"><CoinMark /> {balance === null || balance === undefined ? <span aria-hidden="true" className="aks-skeleton h-4 w-10" /> : <>{formatCount(balance, lang)} {t.coins}</>}</span>
+<span className="inline-flex items-center gap-1.5"><CoinMark /> {balance === null || balance === undefined ? <span aria-hidden="true" className="aks-skeleton h-4 w-10" /> : <>{`${formatCount(balance, lang)} ${t.coins}}`}</>}</span>
                         </span>
                       </div>
+                      {balanceSplit && (
+                        <p className="px-1 pt-1.5 text-xs font-semibold text-ink/60 dark:text-white/60">
+                          {`${t["cn.balancePaid"]}: ${formatCount(balanceSplit.paid, lang)} · ${t["cn.balanceFree"]}: ${formatCount(balanceSplit.free, lang)}`}
+                        </p>
+                      )}
                       <button
                         type="button"
                         onClick={onCheckIn}
@@ -855,6 +892,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                         </p>
                       )}
                     </div>
+                    )}
 
                     {renderSettings()}
 
@@ -868,6 +906,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                         <NavIcon path={ICONS.user} />
                         {t.hubMyProfile}
                       </Link>
+                      {!isAdminRole(user.role) && (
                       <Link
                         href="/studio"
                         onClick={() => setOpenMenu(null)}
@@ -876,6 +915,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                         <NavIcon path={ICONS.studio} />
                         {t.navStudio}
                       </Link>
+                      )}
+                      {!isAdminRole(user.role) && (
                       <Link
                         href="/contracts"
                         onClick={() => setOpenMenu(null)}
@@ -884,6 +925,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                         <NavIcon path={ICONS.contracts} />
                         {t.navContracts}
                       </Link>
+                      )}
+                      {!isAdminRole(user.role) && (
                       <Link
                         href="/marketplace"
                         onClick={() => setOpenMenu(null)}
@@ -892,6 +935,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                         <NavIcon path={ICONS.marketplace} />
                         {t.navMarketplace}
                       </Link>
+                      )}
                       {isAdminRole(user.role) && (
                         <Link
                           href="/admin"

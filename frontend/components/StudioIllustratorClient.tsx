@@ -1,5 +1,7 @@
 "use client";
 
+import { useConfirm } from "@/components/ConfirmDialog";
+
 // Illustrator Studio — slim by direction (Clara, 2026-12-14): the
 // illustrator just uploads images. Side-panel sections: commission
 // queue (brief, deadline, escrow, upload draft/final, revision
@@ -13,7 +15,13 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import { ApiError } from "@/lib/api";
 import { usableCoverUrl } from "@/lib/coverArt";
 import { useAuth } from "@/lib/auth";
-import { formatCount, useI18n, type Dict } from "@/lib/i18n";
+import {
+  formatCount,
+  useI18n,
+  type Dict,
+  type UiLanguage,
+} from "@/lib/i18n";
+import { humanizeKey } from "@/lib/apiShape";
 import {
   fetchCoverJobsDetailed,
   fetchIllustratorContracts,
@@ -76,7 +84,11 @@ const isHttpUrl = (value: string) => /^https?:\/\//i.test(value.trim());
 type Section = "queue" | "jobs" | "portfolio" | "myjobs";
 const SECTIONS: Section[] = ["queue", "jobs", "portfolio", "myjobs"];
 
-function contractStatusLabel(t: Dict, status: string): string {
+function contractStatusLabel(
+  t: Dict,
+  status: string,
+  lang: UiLanguage = "en",
+): string {
   switch (status) {
     case "active":
       return t.ctStatusActive;
@@ -89,7 +101,7 @@ function contractStatusLabel(t: Dict, status: string): string {
     case "disputed":
       return t.ctStatusDisputed;
     default:
-      return status.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+      return humanizeKey(status, lang);
   }
 }
 
@@ -185,6 +197,7 @@ function DeliveredCoverPreview({ contract }: { contract: IllustratorContract }) 
 
 export function StudioIllustratorClient() {
   const { t, lang } = useI18n();
+  const confirm = useConfirm();
   const tx = useCallback(
     (key: IstudioKey, vars?: Record<string, string | number>) =>
       istudioText(t as unknown as Record<string, unknown>, lang, key, vars),
@@ -430,7 +443,7 @@ export function StudioIllustratorClient() {
   }
 
   async function onAcceptBid(job: CoverJobDetailed, bid: CoverBid) {
-    if (!window.confirm(t.mpConfirmAcceptBid)) return;
+    if (!(await confirm(t.mpConfirmAcceptBid))) return;
     setError(null);
     setNotice(null);
     setBusyKey(`accept-bid-${bid.id}`);
@@ -466,13 +479,13 @@ export function StudioIllustratorClient() {
   ) {
     setError(null);
     setNotice(null);
-    if (action === "accept" && !window.confirm(t.illConfirmAcceptCover)) return;
+    if (action === "accept" && !(await confirm(t.illConfirmAcceptCover))) return;
     let rejectReason = "";
     if (action === "reject") {
       rejectReason = window.prompt(t.voiceRevisionReason) ?? "";
       if (rejectReason.trim().length < 3) return;
     }
-    if (action === "cancel" && !window.confirm(t.ctConfirmCancel)) return;
+    if (action === "cancel" && !(await confirm(t.ctConfirmCancel, { destructive: true }))) return;
     setBusyKey(`${action}-${contract.id}`);
     try {
       const updated =
@@ -549,12 +562,11 @@ export function StudioIllustratorClient() {
           />
         </div>
         <p className="mt-1 text-sm font-semibold text-ink/60 dark:text-white/60">
-          {t.mpWriter}: {job.writer.displayName} · {t.illBudget}:{" "}
+          {`${t.mpWriter}: ${job.writer.displayName} · ${t.illBudget}: `}
           <span className="font-extrabold text-ice-deep dark:text-ice-bright">
-            {formatCount(job.budgetCoins, lang)} {t.coins}
-          </span>{" "}
-          · {t.illBidsCount.replace("{count}", String(job.bidCount))} ·{" "}
-          {formatDate(job.createdAt, lang)}
+            {`${formatCount(job.budgetCoins, lang)} ${t.coins}`}
+          </span>
+          {` · ${t.illBidsCount.replace("{count}", String(job.bidCount))} · ${formatDate(job.createdAt, lang)}`}
         </p>
         <p className="mt-1 text-sm font-semibold text-ink/60 dark:text-white/60">
           {job.deadlineDays
@@ -610,13 +622,12 @@ export function StudioIllustratorClient() {
                 </Link>
               </h3>
               <StatusBadge
-                label={contractStatusLabel(t, contract.status)}
+                label={contractStatusLabel(t, contract.status, lang)}
                 tone={contractStatusTone(contract.status)}
               />
             </div>
             <p className="mt-1 text-sm font-semibold text-ink/60 dark:text-white/60">
-              {t.mpWriter}: {contract.writer.displayName} ·{" "}
-              {t.studioRoleIllustrator}: {contract.illustrator.displayName}
+              {`${t.mpWriter}: ${contract.writer.displayName} · ${t.studioRoleIllustrator}: ${contract.illustrator.displayName}`}
             </p>
             <p
               className={`mt-1 text-sm font-bold ${
@@ -651,7 +662,7 @@ export function StudioIllustratorClient() {
                     {stat.label}
                   </dt>
                   <dd className="font-display text-base font-extrabold text-navy dark:text-white">
-                    {formatCount(stat.value, lang)} {t.coins}
+                    {`${formatCount(stat.value, lang)} ${t.coins}}`}
                   </dd>
                 </div>
               ))}
@@ -671,7 +682,7 @@ export function StudioIllustratorClient() {
             {contract.rejectReason && !isFinal && (
               <p className="mt-3 rounded-lg bg-ice-soft px-3 py-2 text-sm leading-relaxed text-ink/85 dark:bg-ice/10 dark:text-white/85">
                 <span className="font-extrabold">
-                  {tx("istudio.lastRejectReason")}:{" "}
+                  {`${tx("istudio.lastRejectReason")}: `}
                 </span>
                 {contract.rejectReason}
               </p>
@@ -806,7 +817,7 @@ export function StudioIllustratorClient() {
                       {tx("istudio.earningsHeld")}
                     </dt>
                     <dd className="font-display text-xl font-extrabold text-navy dark:text-white">
-                      {formatCount(earningsSummary.heldCoins, lang)} {t.coins}
+                      {`${formatCount(earningsSummary.heldCoins, lang)} ${t.coins}}`}
                     </dd>
                   </div>
                   <div>
@@ -1216,7 +1227,7 @@ export function StudioIllustratorClient() {
                                         {bid.bidder.displayName}
                                       </span>
                                       <span className="font-display font-extrabold text-ice-deep dark:text-ice-bright">
-                                        {formatCount(bid.priceCoins, lang)} {t.coins}
+                                        {`${formatCount(bid.priceCoins, lang)} ${t.coins}}`}
                                       </span>
                                       <StatusBadge
                                         label={bidStatusLabel(t, bid.status)}

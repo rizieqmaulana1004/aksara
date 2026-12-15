@@ -1,5 +1,7 @@
 "use client";
 
+import { useConfirm } from "@/components/ConfirmDialog";
+
 // Voice Over studio: voice profile (saving activates voice_over),
 // open audiobook jobs + apply, my projects with progress, and the
 // writer side (post a job, review applicants, accept).
@@ -102,9 +104,7 @@ function JobMeta({ job }: { job: AudiobookJob }) {
         {job.novel.title}
       </h3>
       <p className="mt-1 text-sm text-ink/70 dark:text-white/70">
-        {t.mpWriter}: {job.writer.displayName} · {languageName(job.language, lang)} ·{" "}
-        {job.chaptersCount} {t.chapters} ·{" "}
-        {t.studioApplicationsCount.replace("{count}", String(job.applicationCount))}
+        {`${t.mpWriter}: ${job.writer.displayName} · ${languageName(job.language, lang)} · ${job.chaptersCount} ${t.chapters} · ${t.studioApplicationsCount.replace("{count}", String(job.applicationCount))}`}
       </p>
       <p className="mt-1.5 font-semibold text-ice-deep dark:text-ice-bright">
         {jobTerms(t, job, lang)}
@@ -120,6 +120,7 @@ function JobMeta({ job }: { job: AudiobookJob }) {
 
 export function StudioVoiceClient() {
   const { t, lang } = useI18n();
+  const confirm = useConfirm();
   const { user, loading: authLoading, refreshBalance } = useAuth();
 
   const [profile, setProfile] = useState<VoiceProfile | null>(null);
@@ -352,7 +353,7 @@ export function StudioVoiceClient() {
   }
 
   async function onCompleteProject(project: AudiobookProject) {
-    if (!window.confirm(t.studioConfirmCompleteProject)) return;
+    if (!(await confirm(t.studioConfirmCompleteProject))) return;
     setProjectBusyId(project.id);
     setError(null);
     setNotice(null);
@@ -440,7 +441,7 @@ export function StudioVoiceClient() {
   }
 
   async function onAcceptApplicant(job: AudiobookJob, application: AudiobookApplication) {
-    if (!window.confirm(t.studioConfirmAcceptApplicant)) return;
+    if (!(await confirm(t.studioConfirmAcceptApplicant))) return;
     setAcceptingId(application.id);
     setError(null);
     setNotice(null);
@@ -811,18 +812,13 @@ export function StudioVoiceClient() {
                     {project.novel.title}
                   </h3>
                   <p className="mt-1 text-sm text-ink/70 dark:text-white/70">
-                    {t.studioProjectWriter}: {project.writer.displayName} ·{" "}
-                    {t.studioProjectVoiceActor}: {project.voiceActor.displayName}
-                    {isVoiceActor ? ` (${t.studioYouVoiceActor})` : ` (${t.ctYouWriter})`}
+                    {`${t.studioProjectWriter}: ${project.writer.displayName} · ${t.studioProjectVoiceActor}: ${project.voiceActor.displayName}${isVoiceActor ? ` (${t.studioYouVoiceActor})` : ` (${t.ctYouWriter})`}`}
                   </p>
                   <p className="mt-1.5 font-semibold text-ice-deep dark:text-ice-bright">
                     {projectTerms(t, project, lang)} · {languageName(project.language, lang)}
                   </p>
                   <p className="mt-2 text-sm font-semibold text-ink/70 dark:text-white/70">
-                    {t.ctProgress}:{" "}
-                    {t.studioProgressOf
-                      .replace("{done}", String(project.deliveredChapters))
-                      .replace("{total}", String(project.chaptersCount))}
+                    {`${t.ctProgress}: ${t.studioProgressOf.replace("{done}", String(project.deliveredChapters)).replace("{total}", String(project.chaptersCount))}`}
                   </p>
                   <div
                     aria-hidden="true"
@@ -893,8 +889,8 @@ export function StudioVoiceClient() {
                       <button
                         type="button"
                         disabled={busy}
-                        onClick={() => {
-                          if (!window.confirm(t.voiceConfirmCancelProject)) return;
+                        onClick={async () => {
+                          if (!(await confirm(t.voiceConfirmCancelProject, { destructive: true }))) return;
                           void cancelAudiobookProject(project.id).then(() =>
                             setReloadKey((k) => k + 1),
                           );

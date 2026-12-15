@@ -43,6 +43,14 @@ const BAD: { name: string; re: RegExp }[] = [
   { name: "glyph span without leading space", re: />[·→↓↑]</ },
   // Arrow alone on its own JSX line inside a span (same join).
   { name: "arrow-only JSX line", re: /^\s*→\s*$/m },
+  // Batch D leftovers: "Penulis:Audit Author·3bab" (label-colon +
+  // separator + number-unit split across JSX children) and
+  // "Semuajenis"-style joins. Joined copy must be ONE template
+  // string everywhere, not just catalog/marketplace surfaces.
+  { name: "separator-space adjacency", re: /·\{" "\}/ },
+  { name: "colon-space adjacency", re: /:\{" "\}/ },
+  { name: "number-unit adjacency", re: /\} \{t\.(coins|chapters|words)\}/ },
+  { name: "label-colon adjacency", re: /^\s*\{t\.[A-Za-z]+\}: \{/m },
   // {expr}{expr} on one line in JSX text (attributes use = first)
   // {expr}{expr} with no explicit {" "} between them
   { name: "expression-expression adjacency", re: /^\s*\{(?!"[^"]*"\})[^{}]+\}\{(?!" "\})[^{}]+\}\s*$/m },

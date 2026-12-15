@@ -140,13 +140,13 @@ func TestNormalizePortfolio(t *testing.T) {
 		t.Fatalf("valid portfolio rejected: %+v", ok)
 	}
 	for name, body := range map[string]portfolioBody{
-		"empty title":     {ImageURL: "https://example.com/a.jpg"},
-		"http url":        {Title: "x", ImageURL: "http://example.com/a.jpg"},
-		"javascript url":  {Title: "x", ImageURL: "javascript:alert(1)"},
-		"relative url":    {Title: "x", ImageURL: "/uploads/a.jpg"},
-		"hostless url":    {Title: "x", ImageURL: "https:///a.jpg"},
-		"desc too long":   {Title: "x", ImageURL: "https://example.com/a.jpg", Description: strings.Repeat("a", 2001)},
-		"title too long":  {Title: strings.Repeat("a", 201), ImageURL: "https://example.com/a.jpg"},
+		"empty title":    {ImageURL: "https://example.com/a.jpg"},
+		"http url":       {Title: "x", ImageURL: "http://example.com/a.jpg"},
+		"javascript url": {Title: "x", ImageURL: "javascript:alert(1)"},
+		"relative url":   {Title: "x", ImageURL: "/uploads/a.jpg"},
+		"hostless url":   {Title: "x", ImageURL: "https:///a.jpg"},
+		"desc too long":  {Title: "x", ImageURL: "https://example.com/a.jpg", Description: strings.Repeat("a", 2001)},
+		"title too long": {Title: strings.Repeat("a", 201), ImageURL: "https://example.com/a.jpg"},
 	} {
 		b := body
 		if normalizePortfolio(&b) {

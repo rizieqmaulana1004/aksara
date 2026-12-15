@@ -272,8 +272,7 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
               {genreLabel(t, novel.genre)}
               <span aria-hidden="true" className="mx-2 text-ink/30 dark:text-white/30">{" · "}</span>
               <span className="font-semibold normal-case tracking-normal text-ink/60 dark:text-white/60">
-                {novelStatusLabel(t, novel.status)} ·{" "}
-                {novel.language === "en" ? t.languageEn : t.languageId}
+                {`${novelStatusLabel(t, novel.status)} · ${novel.language === "en" ? t.languageEn : t.languageId}`}
               </span>
             </p>
             <h2
@@ -283,10 +282,7 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
               {novel.title}
             </h2>
             <p className="mt-1.5 text-sm font-semibold text-ink/65 dark:text-white/65">
-              {`${t.by} `}
-              <span className="font-bold text-ink dark:text-white">
-                {novel.author.displayName}
-              </span>
+              {`${t.by} ${novel.author.displayName}`}
             </p>
 
             <dl className="mt-4 flex flex-wrap gap-x-4 gap-y-3 sm:gap-x-6">
@@ -329,13 +325,7 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
             </dl>
             {lastRead && (
               <p className="mt-3 text-sm font-bold text-ice-deep dark:text-ice-bright">
-                {t.lastRead}:{" "}
-                {formatChapterTitle(
-                  lastRead.chapterLabel,
-                  lastRead.chapterNumber,
-                  lastRead.chapterTitle,
-                )}{" "}
-                · {Math.min(100, Math.max(1, Math.round(lastRead.overallPercent)))}%
+                {`${t.lastRead}: ${formatChapterTitle(lastRead.chapterLabel, lastRead.chapterNumber, lastRead.chapterTitle)} · ${Math.min(100, Math.max(1, Math.round(lastRead.overallPercent)))}%`}
               </p>
             )}
           </div>

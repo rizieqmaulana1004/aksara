@@ -1,5 +1,7 @@
 "use client";
 
+import { useConfirm } from "@/components/ConfirmDialog";
+
 // Admin: homepage hero slides. List with active toggle, schedule, and
 // move up/down ordering; create/edit form with bilingual (ID/EN) fields.
 // All writes go through the admin API (role enforced server-side).
@@ -170,6 +172,7 @@ function BilingualField({
 
 function HeroAdmin() {
   const { t, lang } = useI18n();
+  const confirm = useConfirm();
   const [slides, setSlides] = useState<AdminHeroSlide[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -317,9 +320,9 @@ function HeroAdmin() {
       setSlides(await adminMoveHeroSlide(slide.id, direction));
     });
 
-  const remove = (slide: AdminHeroSlide) => {
+  const remove = async (slide: AdminHeroSlide) => {
     const title = slide.titleId || slide.titleEn;
-    if (!window.confirm(t.adminConfirmDelete.replace("{title}", title))) return;
+    if (!(await confirm(t.adminConfirmDelete.replace("{title}", title), { destructive: true }))) return;
     void runRowAction(slide.id, async () => {
       await adminDeleteHeroSlide(slide.id);
       setSlides((prev) => prev.filter((s) => s.id !== slide.id));

@@ -21,7 +21,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -51,6 +50,14 @@ const (
 	streakDay30Bonus = 100 // reaching every multiple-of-30 streak
 
 	defaultTimezone = "Asia/Jakarta"
+
+	// maxEventRewardCoins caps one coin-event reward (Batch A).
+	// Events mint free coins, so creating/patching one is
+	// owner-only (below) AND the reward is capped here and by
+	// the 000046 DB check: an employee account gone rogue (or a
+	// fat-fingered owner) cannot mint a fortune in one event.
+	// 1,000 is above the largest purchasable package (700).
+	maxEventRewardCoins = 1000
 )
 
 // querier is satisfied by both *pgxpool.Pool and pgx.Tx, so progress /
@@ -84,10 +91,9 @@ func grantCoinsTx(ctx context.Context, tx pgx.Tx, userID string, amount int64,
 		userID).Scan(&cached); err != nil {
 		return 0, false, err
 	}
-	var balance int64
-	if err := tx.QueryRow(ctx,
-		`SELECT COALESCE(SUM(amount), 0) FROM coin_ledger WHERE user_id = $1`,
-		userID).Scan(&balance); err != nil {
+	var balance, paidBalance, freeBalance int64
+	if err := tx.QueryRow(ctx, coins.LedgerBucketSumsSQL,
+		userID).Scan(&balance, &paidBalance, &freeBalance); err != nil {
 		return 0, false, err
 	}
 
@@ -117,6 +123,13 @@ func grantCoinsTx(ctx context.Context, tx pgx.Tx, userID string, amount int64,
 	if newBalance < 0 {
 		return 0, false, coins.ErrInsufficientBalance
 	}
+	// Paid/free split (000044): free spent first, refund claws
+	// paid only — see coins.BucketSplit, shared with the coins
+	// package core so the two implementations cannot drift.
+	paidDelta, freeDelta, err := coins.BucketSplit(kind, amount, paidBalance, freeBalance)
+	if err != nil {
+		return 0, false, err
+	}
 	if metadata == nil {
 		metadata = map[string]any{}
 	}
@@ -134,12 +147,15 @@ func grantCoinsTx(ctx context.Context, tx pgx.Tx, userID string, amount int64,
 	var insertedAfter int64
 	err = tx.QueryRow(ctx,
 		`INSERT INTO coin_ledger
-		   (user_id, amount, kind, idempotency_key, balance_after, ref_type, ref_id, metadata)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)
+		   (user_id, amount, kind, idempotency_key, balance_after, ref_type, ref_id, metadata,
+		    paid_amount, free_amount, paid_balance_after, free_balance_after)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, $11, $12)
 		 ON CONFLICT (user_id, idempotency_key) DO NOTHING
 		 RETURNING balance_after`,
 		userID, amount, kind, idempotencyKey, newBalance,
-		refTypeArg, refIDArg, string(rawMetadata)).Scan(&insertedAfter)
+		refTypeArg, refIDArg, string(rawMetadata),
+		paidDelta, freeDelta, paidBalance+paidDelta,
+		freeBalance+freeDelta).Scan(&insertedAfter)
 	if err != nil {
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return 0, false, err
@@ -158,8 +174,9 @@ func grantCoinsTx(ctx context.Context, tx pgx.Tx, userID string, amount int64,
 		return prevAfter, false, nil
 	}
 	tag, err := tx.Exec(ctx,
-		`UPDATE coin_balances SET balance = $1, updated_at = now() WHERE user_id = $2`,
-		insertedAfter, userID)
+		`UPDATE coin_balances SET balance = $1, paid_balance = $3,
+		        free_balance = $4, updated_at = now() WHERE user_id = $2`,
+		insertedAfter, userID, paidBalance+paidDelta, freeBalance+freeDelta)
 	if err != nil {
 		return 0, false, err
 	}
@@ -176,6 +193,18 @@ func coinBalance(ctx context.Context, q querier, userID string) (int64, error) {
 		`SELECT COALESCE(SUM(amount), 0) FROM coin_ledger WHERE user_id = $1`,
 		userID).Scan(&balance)
 	return balance, err
+}
+
+// coinBalanceSplit reads total/paid/free from the ledger (000044).
+func coinBalanceSplit(ctx context.Context, q querier, userID string) (total, paid, free int64, err error) {
+	err = q.QueryRow(ctx, coins.LedgerBucketSumsSQL, userID).
+		Scan(&total, &paid, &free)
+	return total, paid, free, err
+}
+
+// splitFields renders the paid/free split for API responses.
+func splitFields(paid, free int64) map[string]any {
+	return map[string]any{"paid_balance": paid, "free_balance": free}
 }
 
 // --- Pure logic (unit-tested in economy_test.go, no DB) ------------------
@@ -369,10 +398,38 @@ func scanCoinEvent(row pgx.Row) (coinEvent, error) {
 	return ev, err
 }
 
+// verifiedReadPredicate is the ONLY reading proof referral/event
+// qualification counts (Batch A): a server-side heartbeat session
+// that actually earned its read reward — >= 2 heartbeats, scroll
+// >= 80%, session at least the minimum read duration for the
+// chapter's word count (coins.MinReadDuration, re-derived here so
+// a legacy/hand-written rewarded_at cannot fake it) — on a chapter
+// the reader could legitimately read: published, not scheduled in
+// the future, in a public non-taken-down novel, not their own
+// book, and either free or unlocked by entitlement. Client-sent
+// reading_progress.percent NEVER counts (it is a scroll position
+// the client asserts, trivially forged), and a locked chapter the
+// reader never unlocked never counts. Expects aliases rs/c/n and
+// $1 = user_id.
+const verifiedReadPredicate = `
+	rs.rewarded_at IS NOT NULL
+	AND rs.heartbeat_count >= 2
+	AND rs.max_scroll_percent >= 80
+	AND rs.rewarded_at >= rs.started_at
+	    + make_interval(secs => GREATEST(60, CEIL(c.word_count * 30.0 / 1000)))
+	AND c.is_published
+	AND (c.scheduled_at IS NULL OR c.scheduled_at <= now())
+	AND n.is_public AND n.takedown_at IS NULL
+	AND (n.fanfic_of_novel_id IS NULL OR n.fanfic_status = 'accepted')
+	AND n.author_id <> $1
+	AND (NOT (c.is_locked OR c.unlock_cost_coins > 0)
+	     OR EXISTS (SELECT 1 FROM chapter_unlocks cu
+	                 WHERE cu.user_id = $1 AND cu.chapter_id = c.id))`
+
 // eventProgress recomputes the caller's real progress inside the
 // event window from activity tables — never from a client counter:
-//   - read_chapters: distinct chapters finished (rewarded reading
-//     session, or reading_progress >= 80%)
+//   - read_chapters: distinct chapters finished with heartbeat
+//     proof (verifiedReadPredicate)
 //   - checkin_days: distinct check-in calendar days (user timezone)
 //   - invite_friends: referrals that reached qualified/rewarded/capped
 func eventProgress(ctx context.Context, q querier, userID, timezone string, ev coinEvent) (int, error) {
@@ -380,15 +437,16 @@ func eventProgress(ctx context.Context, q querier, userID, timezone string, ev c
 	var err error
 	switch ev.EventType {
 	case "read_chapters":
+		// Heartbeat-verified finished chapters only (see
+		// verifiedReadPredicate); client percent never counts.
 		err = q.QueryRow(ctx,
-			`SELECT COUNT(*) FROM (
-			   SELECT chapter_id FROM reading_sessions
-			    WHERE user_id = $1 AND rewarded_at >= $2 AND rewarded_at <= $3
-			   UNION
-			   SELECT chapter_id FROM reading_progress
-			    WHERE user_id = $1 AND percent >= 80
-			      AND updated_at >= $2 AND updated_at <= $3
-			 ) finished`,
+			`SELECT COUNT(DISTINCT rs.chapter_id)
+			   FROM reading_sessions rs
+			   JOIN chapters c ON c.id = rs.chapter_id
+			   JOIN novels n ON n.id = c.novel_id
+			  WHERE rs.user_id = $1
+			    AND rs.rewarded_at >= $2 AND rs.rewarded_at <= $3
+			    AND `+verifiedReadPredicate,
 			userID, ev.StartsAt, ev.EndsAt).Scan(&progress)
 	case "checkin_days":
 		err = q.QueryRow(ctx,
@@ -477,6 +535,14 @@ func (s *server) listCoinEvents(w http.ResponseWriter, r *http.Request) {
 // race; claim row + event_reward grant commit together.
 func (s *server) claimCoinEvent(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
+	// Staff may not claim coin events (Batch A): events are a
+	// reader promotion, and an employee/owner claiming an event
+	// they created (or can patch) is self-dealing with minted
+	// coins. No exceptions for the owner either.
+	if isAdmin(u) {
+		writeError(w, http.StatusForbidden, "staff_cannot_claim_event")
+		return
+	}
 	id := chi.URLParam(r, "id")
 	if !uuidRe.MatchString(id) {
 		writeError(w, http.StatusNotFound, "event_not_found")
@@ -573,8 +639,14 @@ func (s *server) claimCoinEvent(w http.ResponseWriter, r *http.Request) {
 	ev.Progress = progress
 	ev.Claimed = true
 	ev.ClaimsCount++
+	_, paid, free, err := coinBalanceSplit(ctx, s.pool, u.ID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"event": ev, "reward_coins": ev.RewardCoins, "balance": balance,
+		"paid_balance": paid, "free_balance": free,
 	})
 }
 
@@ -606,7 +678,7 @@ func validCoinEvent(ev coinEvent) bool {
 		return false
 	}
 	if ev.Target < 1 || ev.Target > 100000 ||
-		ev.RewardCoins < 1 || ev.RewardCoins > 100000 {
+		ev.RewardCoins < 1 || ev.RewardCoins > maxEventRewardCoins {
 		return false
 	}
 	if ev.MaxClaims != nil && *ev.MaxClaims < 1 {
@@ -650,9 +722,16 @@ func (s *server) listAdminCoinEvents(w http.ResponseWriter, r *http.Request) {
 }
 
 // createAdminCoinEvent: POST /admin/coin-events, audited.
+// Owner-only (Batch A): an event mints coins, so creating one is
+// a balance-touching action like coin adjust — employees may list
+// events but never create or patch them.
 func (s *server) createAdminCoinEvent(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaff(w, u) || s.rejectIfSuspended(w, r, u) {
+	if !isSuperAdmin(u) {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	if s.rejectIfSuspended(w, r, u) {
 		return
 	}
 	var body coinEventBody
@@ -704,12 +783,17 @@ func (s *server) createAdminCoinEvent(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, map[string]any{"event": ev})
 }
 
-// patchAdminCoinEvent: PATCH /admin/coin-events/{id}, audited.
+// patchAdminCoinEvent: PATCH /admin/coin-events/{id}, audited,
+// owner-only like create (raising a reward mints coins).
 // Fields present in the body replace; max_claims can be raised but
 // not cleared back to unlimited through PATCH (send a huge number).
 func (s *server) patchAdminCoinEvent(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if !requireStaff(w, u) || s.rejectIfSuspended(w, r, u) {
+	if !isSuperAdmin(u) {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	if s.rejectIfSuspended(w, r, u) {
 		return
 	}
 	id := chi.URLParam(r, "id")
@@ -857,12 +941,11 @@ func (s *server) ensureReferralCode(ctx context.Context, userID string) (string,
 func refereeActivity(ctx context.Context, q querier, userID, timezone string) (chapters, checkinDays int, err error) {
 	err = q.QueryRow(ctx,
 		`SELECT
-		   (SELECT COUNT(*) FROM (
-		      SELECT chapter_id FROM reading_sessions
-		       WHERE user_id = $1 AND rewarded_at IS NOT NULL
-		      UNION
-		      SELECT chapter_id FROM reading_progress
-		       WHERE user_id = $1 AND percent >= 80) finished),
+		   (SELECT COUNT(DISTINCT rs.chapter_id)
+		      FROM reading_sessions rs
+		      JOIN chapters c ON c.id = rs.chapter_id
+		      JOIN novels n ON n.id = c.novel_id
+		     WHERE rs.user_id = $1 AND `+verifiedReadPredicate+`),
 		   (SELECT COUNT(DISTINCT (created_at AT TIME ZONE $2::text)::date)
 		      FROM coin_ledger WHERE user_id = $1 AND kind = 'checkin')`,
 		userID, timezone).Scan(&chapters, &checkinDays)
@@ -1066,11 +1149,11 @@ func (s *server) myReferral(w http.ResponseWriter, r *http.Request) {
 		"stats": map[string]any{
 			"invited": invited, "pending": pending,
 			"rewarded": rewarded, "capped": capped,
-			"coins_earned":      rewarded * referralReferrerReward,
-			"reward_referrer":   referralReferrerReward,
-			"reward_referee":    referralRefereeReward,
-			"daily_cap":         referralDailyCap,
-			"total_cap":         referralTotalCap,
+			"coins_earned":    rewarded * referralReferrerReward,
+			"reward_referrer": referralReferrerReward,
+			"reward_referee":  referralRefereeReward,
+			"daily_cap":       referralDailyCap,
+			"total_cap":       referralTotalCap,
 		},
 		"history": history,
 	})
@@ -1174,179 +1257,6 @@ func (s *server) myStreak(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, view)
-}
-
-type streakCheckInBody struct {
-	Timezone string `json:"timezone"`
-}
-
-// streakCheckIn: POST /me/streak/check-in {timezone?}. Grants the
-// daily check-in (kind checkin, idempotent per calendar date in the
-// user's timezone — the same key shape coins.CheckIn uses for
-// Asia/Jakarta, so the legacy endpoint and this one cannot both pay
-// a Jakarta user), advances/resets the streak honestly, and pays
-// streak_bonus on day 7 / multiples of 30. All in one transaction.
-func (s *server) streakCheckIn(w http.ResponseWriter, r *http.Request) {
-	u, _ := userFromContext(r.Context())
-	if s.rejectIfSuspended(w, r, u) {
-		return
-	}
-	var body streakCheckInBody
-	if !decodeStrict(w, r, &body, 4096, true) {
-		return
-	}
-	ctx := r.Context()
-	tz, err := userTimezone(ctx, s.pool, u.ID)
-	if err != nil {
-		s.serverError(w, err)
-		return
-	}
-	if body.Timezone != "" {
-		if !validTimezoneName(body.Timezone) {
-			writeError(w, http.StatusBadRequest, "invalid_timezone")
-			return
-		}
-		tz = body.Timezone
-	}
-	loc := loadTimezone(tz)
-	now := time.Now()
-	today := dateIn(now, loc)
-	dayStart := time.Date(now.In(loc).Year(), now.In(loc).Month(), now.In(loc).Day(),
-		0, 0, 0, 0, loc)
-
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		s.serverError(w, err)
-		return
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-
-	if body.Timezone != "" {
-		if _, err := tx.Exec(ctx,
-			`UPDATE users SET timezone = $2, updated_at = now() WHERE id = $1`,
-			u.ID, tz); err != nil {
-			s.serverError(w, err)
-			return
-		}
-	}
-	if _, err := tx.Exec(ctx,
-		`INSERT INTO user_streaks (user_id, timezone) VALUES ($1, $2)
-		 ON CONFLICT (user_id) DO NOTHING`, u.ID, tz); err != nil {
-		s.serverError(w, err)
-		return
-	}
-	var storedCurrent, longest int
-	var lastDate *time.Time
-	if err := tx.QueryRow(ctx,
-		`SELECT current_streak, longest_streak, last_checkin_date
-		   FROM user_streaks WHERE user_id = $1 FOR UPDATE`, u.ID).
-		Scan(&storedCurrent, &longest, &lastDate); err != nil {
-		s.serverError(w, err)
-		return
-	}
-	last := ""
-	if lastDate != nil {
-		last = lastDate.Format("2006-01-02")
-	}
-	newCurrent, alreadyToday := nextStreak(storedCurrent, last, today)
-
-	// Daily grant. Skipped when the streak row already says today
-	// (timezone hopping backwards lands here) or a check-in ledger
-	// row already exists inside today's local window (legacy
-	// /coins/check-in paid a non-Jakarta user earlier today).
-	var checkinGranted bool
-	var balance int64
-	// alreadyToday covers both same-day replay and timezone hopping
-	// backwards (today before last_checkin_date): neither may grant.
-	// A streak advanced through this endpoint always granted in the
-	// same transaction, so skipping loses nothing.
-	skipGrant := alreadyToday
-	if !skipGrant {
-		var paidToday bool
-		if err := tx.QueryRow(ctx,
-			`SELECT EXISTS (SELECT 1 FROM coin_ledger
-			                 WHERE user_id = $1 AND kind = 'checkin'
-			                   AND created_at >= $2 AND created_at < $3)`,
-			u.ID, dayStart, dayStart.AddDate(0, 0, 1)).Scan(&paidToday); err != nil {
-			s.serverError(w, err)
-			return
-		}
-		if paidToday {
-			skipGrant = true
-		}
-	}
-	if skipGrant {
-		if balance, err = coinBalance(ctx, tx, u.ID); err != nil {
-			s.serverError(w, err)
-			return
-		}
-	} else {
-		var granted bool
-		balance, granted, err = grantCoinsTx(ctx, tx, u.ID, coins.DefaultCheckinAmount,
-			coins.KindCheckin, "checkin:"+u.ID+":"+today, "streak", "",
-			map[string]any{"date": today, "timezone": tz})
-		if err != nil {
-			s.serverError(w, err)
-			return
-		}
-		checkinGranted = granted
-	}
-
-	// Streak bonus for the day just reached. Attempted even on an
-	// already-today replay: the idempotency key makes it a no-op if
-	// paid, and self-heals if a legacy path advanced the streak.
-	var bonusGranted int64
-	if bonus := streakBonus(newCurrent); bonus > 0 && !alreadyToday {
-		var granted bool
-		balance, granted, err = grantCoinsTx(ctx, tx, u.ID, bonus,
-			"streak_bonus",
-			"streak-bonus:"+u.ID+":"+today+":"+strconv.Itoa(newCurrent),
-			"streak", "", map[string]any{"streak_day": newCurrent, "date": today})
-		if err != nil {
-			s.serverError(w, err)
-			return
-		}
-		if granted {
-			bonusGranted = bonus
-		}
-	}
-
-	if !alreadyToday {
-		if newCurrent > longest {
-			longest = newCurrent
-		}
-		if _, err := tx.Exec(ctx,
-			`UPDATE user_streaks SET current_streak = $2, longest_streak = $3,
-			        last_checkin_date = $4::date, timezone = $5, updated_at = now()
-			  WHERE user_id = $1`,
-			u.ID, newCurrent, longest, today, tz); err != nil {
-			s.serverError(w, err)
-			return
-		}
-	}
-	if err := tx.Commit(ctx); err != nil {
-		s.serverError(w, err)
-		return
-	}
-
-	// A check-in may be the activity that qualifies this account as
-	// a referee; settle lazily, best-effort.
-	s.qualifyPendingReferrals(ctx, u.ID)
-
-	view, err := s.buildStreakView(ctx, u.ID, tz)
-	if err != nil {
-		s.serverError(w, err)
-		return
-	}
-	var checkinCoins int64
-	if checkinGranted {
-		checkinCoins = coins.DefaultCheckinAmount
-	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"streak": view, "balance": balance,
-		"checkin_coins": checkinCoins, "bonus_coins": bonusGranted,
-		"already_checked_in": alreadyToday || !checkinGranted,
-	})
 }
 
 type timezoneBody struct {
@@ -1547,20 +1457,20 @@ func (s *server) adminDashboard(w http.ResponseWriter, r *http.Request) {
 // --- Admin novels ---------------------------------------------------------
 
 type adminNovel struct {
-	Slug             string     `json:"slug"`
-	Title            string     `json:"title"`
-	AuthorID         string     `json:"author_id"`
-	AuthorName       string     `json:"author_name"`
-	AuthorRole       string     `json:"author_role"`
-	Genre            string     `json:"genre"`
-	Language         string     `json:"language"`
-	Status           string     `json:"status"`
-	IsPublic         bool       `json:"is_public"`
-	TakedownAt       *time.Time `json:"takedown_at"`
-	ReadsCount       int64      `json:"reads_count"`
-	PublishedChapters int64     `json:"published_chapters"`
-	CreatedAt        time.Time  `json:"created_at"`
-	UpdatedAt        time.Time  `json:"updated_at"`
+	Slug              string     `json:"slug"`
+	Title             string     `json:"title"`
+	AuthorID          string     `json:"author_id"`
+	AuthorName        string     `json:"author_name"`
+	AuthorRole        string     `json:"author_role"`
+	Genre             string     `json:"genre"`
+	Language          string     `json:"language"`
+	Status            string     `json:"status"`
+	IsPublic          bool       `json:"is_public"`
+	TakedownAt        *time.Time `json:"takedown_at"`
+	ReadsCount        int64      `json:"reads_count"`
+	PublishedChapters int64      `json:"published_chapters"`
+	CreatedAt         time.Time  `json:"created_at"`
+	UpdatedAt         time.Time  `json:"updated_at"`
 }
 
 // listAdminNovels: GET /admin/novels?q=&status= (admin + super_admin).
@@ -1637,9 +1547,14 @@ type moderationActionBody struct {
 // adminNovelTakedown / adminNovelRestore: direct staff takedown and
 // its undo (previously takedown only happened via report resolution
 // and restore had no endpoint at all). Takedown sets the sticky
-// takedown_at (000040) + is_public=false; restore clears takedown_at
-// and republishes. An employee may not act on a staff-owned novel
-// (same hierarchy as report resolution). Both audited, idempotent.
+// takedown_at (000040) + is_public=false and remembers the prior
+// visibility in takedown_was_public (000046); restore clears
+// takedown_at and returns is_public to exactly that prior value —
+// a novel that was private before takedown stays private, restore
+// must never publish it. Legacy takedowns without a stored value
+// restore to private (fail closed). An employee may not act on a
+// staff-owned novel (same hierarchy as report resolution). Both
+// audited, idempotent.
 func (s *server) adminNovelTakedown(w http.ResponseWriter, r *http.Request) {
 	s.adminNovelVisibility(w, r, true)
 }
@@ -1667,11 +1582,14 @@ func (s *server) adminNovelVisibility(w http.ResponseWriter, r *http.Request, ta
 	defer func() { _ = tx.Rollback(ctx) }()
 	var novelID, authorID, authorRole string
 	var takedownAt *time.Time
+	var isPublic bool
+	var wasPublic *bool
 	err = tx.QueryRow(ctx,
-		`SELECT n.id::text, n.author_id::text, au.role, n.takedown_at
+		`SELECT n.id::text, n.author_id::text, au.role, n.takedown_at,
+		        n.is_public, n.takedown_was_public
 		   FROM novels n JOIN users au ON au.id = n.author_id
 		  WHERE n.slug = $1 FOR UPDATE OF n`, slug).
-		Scan(&novelID, &authorID, &authorRole, &takedownAt)
+		Scan(&novelID, &authorID, &authorRole, &takedownAt, &isPublic, &wasPublic)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "novel_not_found")
 		return
@@ -1685,15 +1603,20 @@ func (s *server) adminNovelVisibility(w http.ResponseWriter, r *http.Request, ta
 		return
 	}
 	changed := false
+	restoredPublic := isPublic
 	if takedown && takedownAt == nil {
 		_, err = tx.Exec(ctx,
 			`UPDATE novels SET is_public = false, takedown_at = now(),
-			        updated_at = now() WHERE id = $1`, novelID)
+			        takedown_was_public = $2, updated_at = now()
+			  WHERE id = $1`, novelID, isPublic)
 		changed = err == nil
+		restoredPublic = false
 	} else if !takedown && takedownAt != nil {
+		restoredPublic = wasPublic != nil && *wasPublic
 		_, err = tx.Exec(ctx,
-			`UPDATE novels SET is_public = true, takedown_at = NULL,
-			        updated_at = now() WHERE id = $1`, novelID)
+			`UPDATE novels SET is_public = $2, takedown_at = NULL,
+			        takedown_was_public = NULL, updated_at = now()
+			  WHERE id = $1`, novelID, restoredPublic)
 		changed = err == nil
 	}
 	if err != nil {
@@ -1716,6 +1639,7 @@ func (s *server) adminNovelVisibility(w http.ResponseWriter, r *http.Request, ta
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"slug": slug, "taken_down": takedown, "changed": changed,
+		"is_public": restoredPublic,
 	})
 }
 

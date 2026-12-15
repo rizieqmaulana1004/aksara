@@ -1,5 +1,7 @@
 "use client";
 
+import { useConfirm } from "@/components/ConfirmDialog";
+
 // Contract detail: terms snapshot, escrow view, milestones, and role-based
 // actions — translator delivers chapters; writer accepts/rejects
 // milestones, completes, charges retainer; either party cancels/disputes;
@@ -48,6 +50,7 @@ import { ContractMessages } from "./ContractMessages";
 
 export function ContractDetailClient({ contractId }: { contractId: string }) {
   const { t, lang } = useI18n();
+  const confirm = useConfirm();
   const { user, loading: authLoading, refreshBalance } = useAuth();
 
   const [contract, setContract] = useState<Contract | null>(null);
@@ -232,24 +235,24 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
     );
   }
 
-  function onComplete() {
-    if (!contract || !window.confirm(t.ctConfirmComplete)) return;
+  async function onComplete() {
+    if (!contract || !(await confirm(t.ctConfirmComplete))) return;
     void runAction("complete", async () => {
       await completeContract(contract.id);
       return null;
     }, true);
   }
 
-  function onCancel() {
-    if (!contract || !window.confirm(t.ctConfirmCancel)) return;
+  async function onCancel() {
+    if (!contract || !(await confirm(t.ctConfirmCancel, { destructive: true }))) return;
     void runAction("cancel", async () => {
       await cancelContract(contract.id);
       return null;
     }, true);
   }
 
-  function onDispute() {
-    if (!contract || !window.confirm(t.ctConfirmDispute)) return;
+  async function onDispute() {
+    if (!contract || !(await confirm(t.ctConfirmDispute))) return;
     void runAction("dispute", async () => {
       await disputeContract(contract.id);
       return null;
@@ -303,20 +306,14 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
           </Link>
         </h1>
         <p className="mt-2 text-ink/85 dark:text-white/85">
-          {languageName(contract.sourceLanguage, lang)}
-          {contract.targetLanguage ? ` → ${languageName(contract.targetLanguage, lang)}` : ""} ·{" "}
-          {contract.chaptersCount} {t.chapters} · {t.ctProgress}: {acceptedCount}/
-          {contract.chaptersCount}
+          {`${languageName(contract.sourceLanguage, lang)}${contract.targetLanguage ? ` → ${languageName(contract.targetLanguage, lang)}` : ""} · ${contract.chaptersCount} ${t.chapters} · ${t.ctProgress}: ${acceptedCount}/${contract.chaptersCount}`}
         </p>
         <p className="mt-2 text-sm text-ink/75 dark:text-white/75">
-          {t.mpWriter}: {contract.writer.displayName} ·{" "}
-          {contract.type === "editor" ? t.mpTypeEditor : t.mpTranslator}:{" "}
-          {contract.worker.displayName}
-          {isWriter ? ` · ${t.ctYouWriter}` : isWorker ? ` · ${t.ctYouWorker}` : ""}
+          {`${t.mpWriter}: ${contract.writer.displayName} · ${contract.type === "editor" ? t.mpTypeEditor : t.mpTranslator}: ${contract.worker.displayName}${isWriter ? ` · ${t.ctYouWriter}` : isWorker ? ` · ${t.ctYouWorker}` : ""}`}
         </p>
         {contract.translatedNovel && (
           <p className="mt-2 text-sm">
-            {t.ctTranslatedNovel}:{" "}
+            {`${t.ctTranslatedNovel}: `}
             <Link
               href={`/novel/${contract.translatedNovel.slug}`}
               className="font-semibold text-ice-deep dark:text-ice-bright hover:underline"
@@ -385,25 +382,25 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
             <div>
               <dt className="text-ink/60 dark:text-white/60">{t.ctEscrowTotal}</dt>
               <dd className="font-display text-[22px] font-bold tracking-tight text-navy dark:text-white">
-                {formatCount(contract.escrow.total, lang)} {t.coins}
+                {`${formatCount(contract.escrow.total, lang)} ${t.coins}}`}
               </dd>
             </div>
             <div>
               <dt className="text-ink/60 dark:text-white/60">{t.ctEscrowHeld}</dt>
               <dd className="font-display text-[22px] font-bold tracking-tight text-navy dark:text-white">
-                {formatCount(contract.escrow.held, lang)} {t.coins}
+                {`${formatCount(contract.escrow.held, lang)} ${t.coins}}`}
               </dd>
             </div>
             <div>
               <dt className="text-ink/60 dark:text-white/60">{t.ctEscrowReleased}</dt>
               <dd className="font-display text-xl font-bold text-emerald-700 dark:text-emerald-300">
-                {formatCount(contract.escrow.released, lang)} {t.coins}
+                {`${formatCount(contract.escrow.released, lang)} ${t.coins}}`}
               </dd>
             </div>
             <div>
               <dt className="text-ink/60 dark:text-white/60">{t.ctEscrowRefunded}</dt>
               <dd className="font-display text-xl font-bold text-ink/70 dark:text-white/70">
-                {formatCount(contract.escrow.refunded, lang)} {t.coins}
+                {`${formatCount(contract.escrow.refunded, lang)} ${t.coins}}`}
               </dd>
             </div>
           </dl>
@@ -431,11 +428,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
                   tone={milestoneStatusTone(milestone.status)}
                 />
                 <span className="text-sm text-ink/65 dark:text-white/65">
-                  {formatCount(milestone.wordCount, lang)} {t.words} ·{" "}
-                  {formatCount(milestone.amountCoins, lang)} {t.coins}
-                  {milestone.deliveredAt
-                    ? ` · ${relativeTime(milestone.deliveredAt, lang)}`
-                    : ""}
+                  {`${formatCount(milestone.wordCount, lang)} ${t.words} · ${formatCount(milestone.amountCoins, lang)} ${t.coins}${milestone.deliveredAt ? ` · ${relativeTime(milestone.deliveredAt, lang)}` : ""}`}
                 </span>
                 {isWriter && isActive && milestone.status === "delivered" && (
                   <span className="ml-auto flex gap-2">

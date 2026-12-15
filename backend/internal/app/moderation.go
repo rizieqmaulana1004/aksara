@@ -499,10 +499,18 @@ func (s *server) resolveReport(w http.ResponseWriter, r *http.Request) {
 				s.serverError(w, err)
 				return
 			} else {
+				// Remember pre-takedown visibility for restore
+				// (000045); a repeat takedown keeps the FIRST
+				// stored value, not the already-hidden state.
 				if _, err := tx.Exec(ctx,
 					`UPDATE novels
-					    SET is_public = false, takedown_at = now(), updated_at = now()
-					  WHERE id = $1`, novelID); err != nil {
+					    SET is_public = false,
+					        takedown_was_public = CASE
+					          WHEN takedown_at IS NULL THEN $2
+					          ELSE takedown_was_public END,
+					        takedown_at = COALESCE(takedown_at, now()),
+					        updated_at = now()
+					  WHERE id = $1`, novelID, wasPublic); err != nil {
 					s.serverError(w, err)
 					return
 				}

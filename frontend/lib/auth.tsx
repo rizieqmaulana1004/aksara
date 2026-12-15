@@ -31,12 +31,15 @@ import {
 } from "./api";
 import type { Language } from "./mock";
 import { readCachedBalance, writeCachedBalance } from "./balanceCache";
+import type { CoinBalanceSplit } from "./coinBalance";
 
 interface AuthContextValue {
   user: User | null;
   /** True until stored session has been read on mount. */
   loading: boolean;
   balance: number | null;
+  /** Purchased vs free split when the API reports it, else null. */
+  balanceSplit: CoinBalanceSplit | null;
   setBalance: (balance: number) => void;
   refreshBalance: () => Promise<void>;
   login: (email: string, password: string) => Promise<User>;
@@ -62,6 +65,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [balance, setBalanceState] = useState<number | null>(null);
+  const [balanceSplit, setBalanceSplit] = useState<CoinBalanceSplit | null>(null);
   const [checkedInToday, setCheckedInToday] = useState(false);
   const balanceInFlight = useRef<Promise<void> | null>(null);
   const balanceQueued = useRef(false);
@@ -80,6 +84,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // old account's, never a "–" dash); null = skeleton, only
       // when this browser has never seen the account's balance.
       setBalanceState(next ? readCachedBalance(next.id) : null);
+      setBalanceSplit(null);
       setCheckedInToday(false);
       balanceQueued.current = false;
     }
@@ -114,6 +119,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const coins = await getCoins();
         if (forUserId && currentUserIdRef.current === forUserId) {
           setBalanceState(coins.balance);
+          setBalanceSplit(coins.split);
           writeCachedBalance(forUserId, coins.balance);
         }
       } catch {
@@ -283,6 +289,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const setBalance = useCallback((next: number) => {
     setBalanceState(next);
+    // The split no longer matches the new total; hide it until the
+    // next refreshBalance() re-reads it from the API.
+    setBalanceSplit(null);
     const userId = currentUserIdRef.current;
     if (userId) writeCachedBalance(userId, next);
   }, []);
@@ -308,6 +317,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         user,
         loading,
         balance,
+        balanceSplit,
         setBalance,
         refreshBalance,
         login,

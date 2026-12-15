@@ -6,7 +6,12 @@ import { PageLoader } from "@/components/LogoLoader";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState, type FormEvent } from "react";
-import { ApiError, resendVerification, type Role } from "@/lib/api";
+import {
+  ApiError,
+  isAdminRole,
+  resendVerification,
+  type Role,
+} from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import type { Language } from "@/lib/mock";
@@ -102,8 +107,16 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
     setSubmitting(true);
     try {
       if (mode === "login") {
-        await login(email.trim(), password);
-        router.push(next);
+        const user = await login(email.trim(), password);
+        // Staff console: admin/super_admin land in /admin after
+        // login, not on the ordinary reader surface. An explicit
+        // /admin deep link in ?next= is kept as-is.
+        const destination = isAdminRole(user.role)
+          ? next.startsWith("/admin")
+            ? next
+            : "/admin"
+          : next;
+        router.push(destination);
         router.refresh();
       } else {
         const user = await register({

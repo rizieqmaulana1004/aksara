@@ -174,11 +174,14 @@ func TestBecomeAuthorAndCapabilities(t *testing.T) {
 		"novels"); len(novels) != 0 {
 		t.Fatalf("new author novels = %v, want empty", novels)
 	}
-	// Staff are never demoted by become-author.
+	// Staff are console-only (Batch B): become-author is closed
+	// to them on the server, so they can never gain an author
+	// identity (and are never demoted either).
 	adminToken, _ := makeStaff(t, "admin")
 	res = do(t, "POST", "/api/v1/me/become-author", adminToken, map[string]any{})
-	if res.status != 200 || res.body["user"].(map[string]any)["role"] != "admin" {
-		t.Fatalf("admin become-author must stay admin: %d %s", res.status, res.raw)
+	if res.status != 403 || res.body["error"] != "staff_console_only" {
+		t.Fatalf("admin become-author: %d %s, want 403 staff_console_only",
+			res.status, res.raw)
 	}
 }
 
@@ -530,6 +533,8 @@ func TestAudiobookFlow(t *testing.T) {
 	voiceToken, voice := makeVoiceActor(t)
 	voice2Token, _ := makeVoiceActor(t)
 	slug := makeStudioNovel(t, authorToken)
+	// Accepting a direct application holds the 500-coin price in escrow.
+	fund(t, author["id"].(string), 1000)
 
 	// Job creation guards: role, ownership, scheme terms.
 	if res := do(t, "POST", "/api/v1/audiobook/jobs", plainReaderToken,

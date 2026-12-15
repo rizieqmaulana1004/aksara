@@ -1,5 +1,7 @@
 "use client";
 
+import { useConfirm } from "@/components/ConfirmDialog";
+
 // Admin: users & roles + owner-only dangerous actions (partner,
 // coin adjustment, suspension). Owner (super_admin) only — an
 // employee opening this route directly gets a clear access-denied
@@ -44,6 +46,7 @@ function formatDate(iso: string, lang: UiLanguage): string {
 
 function UsersAdmin() {
   const { t, lang } = useI18n();
+  const confirm = useConfirm();
   const { user: me } = useAuth();
   const [query, setQuery] = useState("");
   const [users, setUsers] = useState<AdminUser[]>([]);
@@ -94,7 +97,7 @@ function UsersAdmin() {
 
   async function changeRole(target: AdminUser, role: AssignableRole) {
     if (role === target.role) return;
-    const confirmed = window.confirm(
+    const confirmed = await confirm(
       t.adminConfirmRoleChange
         .replace("{name}", target.displayName)
         .replace("{role}", roleLabel(t, role)),
@@ -120,7 +123,7 @@ function UsersAdmin() {
 
   async function togglePartner(target: AdminUser) {
     const granted = !target.capabilities.includes("partner");
-    const confirmed = window.confirm(
+    const confirmed = await confirm(
       (granted ? t.admConfirmPartnerGrant : t.admConfirmPartnerRevoke).replace(
         "{name}",
         target.displayName,
@@ -161,7 +164,7 @@ function UsersAdmin() {
     e.preventDefault();
     if (!adjustValid) return;
     const userId = adjustUserId.trim();
-    const confirmed = window.confirm(
+    const confirmed = await confirm(
       t.admConfirmAdjust
         .replace("{userId}", userId)
         .replace("{amount}", String(adjustAmountValue)),
@@ -197,7 +200,7 @@ function UsersAdmin() {
   async function onSuspend(suspend: boolean) {
     if (suspend ? !suspendValid : !unsuspendValid) return;
     const userId = suspendUserId.trim();
-    const confirmed = window.confirm(
+    const confirmed = await confirm(
       (suspend ? t.admConfirmSuspend : t.admConfirmUnsuspend).replace(
         "{userId}",
         userId,

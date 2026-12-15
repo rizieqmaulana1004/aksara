@@ -13,11 +13,15 @@ package app
 //     signature, and coins are granted ONLY on settlement, or
 //     capture with fraud_status=accept. pending/deny/expire/cancel
 //     update the order status without granting.
-//   - sandbox: local no-money mode used when no Midtrans key is
-//     configured. Checkout is a frontend page that calls
-//     POST /coins/orders/{id}/sandbox-pay. Responses carry
-//     provider="sandbox", mode="sandbox" so the UI can label it
-//     clearly as a simulation.
+//   - sandbox: local no-money mode, ONLY when APP_ENV=dev is set
+//     explicitly (config.ResolvePaymentProvider). Checkout is a
+//     frontend page that calls POST /coins/orders/{id}/sandbox-pay.
+//     Responses carry provider="sandbox", mode="sandbox" so the UI
+//     can label it clearly as a simulation.
+//   - disabled: payments off (non-dev without a Midtrans key, or
+//     PAYMENT_PROVIDER=disabled). Package listing still answers
+//     with provider/mode "disabled"; order creation is 503 and
+//     sandbox-pay is refused — fail closed, never free coins.
 //   - xendit: stub. Selecting it without a key (or at all, until
 //     the integration lands) errors clearly instead of pretending.
 //
@@ -49,6 +53,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"novelovia/backend/internal/coins"
 )
@@ -83,9 +88,36 @@ func (s *server) paymentProvider() paymentProvider {
 		}
 	case "xendit":
 		return &xenditStubProvider{secretKey: s.cfg.XenditSecretKey}
+	case "sandbox":
+		// Defence in depth: config already resolves sandbox to
+		// disabled outside APP_ENV=dev, but a hand-built Config
+		// (tests, future callers) must not reopen the free-coin
+		// path either.
+		if s.cfg.IsDev() {
+			return &sandboxProvider{frontendBaseURL: s.cfg.FrontendBaseURL}
+		}
+		return &disabledProvider{}
 	default:
-		return &sandboxProvider{frontendBaseURL: s.cfg.FrontendBaseURL}
+		// "disabled", "" (zero-value config), or anything unknown:
+		// payments off. The old default was sandbox, which meant
+		// a deploy without keys minted free coins.
+		return &disabledProvider{}
 	}
+}
+
+// sandboxEnabled is the single gate for every local-sandbox path.
+func (s *server) sandboxEnabled() bool {
+	return s.cfg.PaymentProvider == "sandbox" && s.cfg.IsDev()
+}
+
+// disabledProvider: payments are off; checkout creation fails
+// loudly instead of pretending to charge.
+type disabledProvider struct{}
+
+func (p *disabledProvider) Name() string { return "disabled" }
+func (p *disabledProvider) Mode() string { return "disabled" }
+func (p *disabledProvider) CreateCheckout(_ context.Context, _ coinOrder, _, _ string) (checkoutResult, error) {
+	return checkoutResult{}, fmt.Errorf("%w: payments are disabled", errPaymentNotConfigured)
 }
 
 // sandboxProvider: local simulation, no external calls.
@@ -277,7 +309,10 @@ func midtransOutcome(transactionStatus, fraudStatus string) string {
 		return "failed"
 	case "expire":
 		return "expired"
-	case "refund", "partial_refund":
+	case "refund", "partial_refund", "chargeback", "partial_chargeback":
+		// Chargebacks claw back like refunds (Batch A): the money
+		// left the platform either way. Partial variants claw a
+		// proportional share (see refundAmountIDR).
 		return "refunded"
 	}
 	return "ignore"
@@ -346,7 +381,19 @@ func validateMidtransStatus(notif midtransNotification, order coinOrder, serverK
 			notif.GrossAmount, serverKey, notif.SignatureKey) {
 		return errors.New("payments: midtrans status signature mismatch")
 	}
-	if amount, ok := parseGrossAmountIDR(notif.GrossAmount); !ok || amount != order.PriceIDR {
+	amount, ok := parseGrossAmountIDR(notif.GrossAmount)
+	if !ok {
+		return errors.New("payments: midtrans status amount mismatch")
+	}
+	if isPartialRefundStatus(notif.TransactionStatus) {
+		// gross_amount may be the refunded slice (webhook shape)
+		// or the original total (status API, with refunds[]).
+		if amount <= 0 || amount > order.PriceIDR {
+			return errors.New("payments: midtrans status amount mismatch")
+		}
+		return nil
+	}
+	if amount != order.PriceIDR {
 		return errors.New("payments: midtrans status amount mismatch")
 	}
 	return nil
@@ -376,21 +423,23 @@ type coinPackage struct {
 }
 
 type coinOrder struct {
-	ID          string          `json:"id"`
-	UserID      string          `json:"user_id,omitempty"`
-	UserName    string          `json:"user_name,omitempty"`
-	PackageID   *string         `json:"package_id"`
-	Coins       int             `json:"coins"`
-	PriceIDR    int64           `json:"price_idr"`
-	Currency    string          `json:"currency"`
-	Provider    string          `json:"provider"`
-	ProviderRef string          `json:"provider_ref"`
-	Status      string          `json:"status"`
-	PaidAt      *time.Time      `json:"paid_at"`
-	RefundedAt  *time.Time      `json:"refunded_at"`
-	CreatedAt   time.Time       `json:"created_at"`
-	UpdatedAt   time.Time       `json:"updated_at"`
-	metadata    json.RawMessage `json:"-"`
+	ID            string          `json:"id"`
+	UserID        string          `json:"user_id,omitempty"`
+	UserName      string          `json:"user_name,omitempty"`
+	PackageID     *string         `json:"package_id"`
+	Coins         int             `json:"coins"`
+	PriceIDR      int64           `json:"price_idr"`
+	Currency      string          `json:"currency"`
+	Provider      string          `json:"provider"`
+	ProviderRef   string          `json:"provider_ref"`
+	Status        string          `json:"status"`
+	RefundedIDR   int64           `json:"refunded_idr"`
+	RefundedCoins int             `json:"refunded_coins"`
+	PaidAt        *time.Time      `json:"paid_at"`
+	RefundedAt    *time.Time      `json:"refunded_at"`
+	CreatedAt     time.Time       `json:"created_at"`
+	UpdatedAt     time.Time       `json:"updated_at"`
+	metadata      json.RawMessage `json:"-"`
 }
 
 // checkoutFields extracts the stored Snap token / redirect URL.
@@ -405,12 +454,14 @@ func (o coinOrder) checkoutFields() (snapToken, redirectURL string) {
 
 const coinOrderCols = `o.id::text, o.user_id::text, o.package_id::text,
 	o.coins, o.price_idr, o.currency, o.provider, o.provider_ref,
-	o.status, o.paid_at, o.refunded_at, o.created_at, o.updated_at, o.metadata`
+	o.status, o.refunded_idr, o.refunded_coins,
+	o.paid_at, o.refunded_at, o.created_at, o.updated_at, o.metadata`
 
 func scanCoinOrder(row pgx.Row) (coinOrder, error) {
 	var o coinOrder
 	err := row.Scan(&o.ID, &o.UserID, &o.PackageID, &o.Coins, &o.PriceIDR,
-		&o.Currency, &o.Provider, &o.ProviderRef, &o.Status, &o.PaidAt,
+		&o.Currency, &o.Provider, &o.ProviderRef, &o.Status,
+		&o.RefundedIDR, &o.RefundedCoins, &o.PaidAt,
 		&o.RefundedAt, &o.CreatedAt, &o.UpdatedAt, &o.metadata)
 	return o, err
 }
@@ -444,10 +495,11 @@ func (s *server) listCoinPackages(w http.ResponseWriter, r *http.Request) {
 	}
 	provider := s.paymentProvider()
 	body := map[string]any{
-		"packages": packages,
-		"provider": provider.Name(),
-		"mode":     provider.Mode(),
-		"sandbox":  provider.Mode() == "sandbox",
+		"packages":         packages,
+		"provider":         provider.Name(),
+		"mode":             provider.Mode(),
+		"sandbox":          provider.Mode() == "sandbox",
+		"payments_enabled": provider.Name() != "disabled",
 	}
 	if provider.Name() == "midtrans" && s.cfg.MidtransClientKey != "" {
 		body["midtrans_client_key"] = s.cfg.MidtransClientKey
@@ -485,11 +537,43 @@ func (s *server) createCoinOrder(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "payment_not_configured")
 		return
 	}
-	if provider.Name() == "xendit" {
+	if provider.Name() == "xendit" || provider.Name() == "disabled" {
 		writeError(w, http.StatusServiceUnavailable, "payment_not_configured")
 		return
 	}
 	ctx := r.Context()
+
+	// replayOrder renders an existing order for a repeated
+	// idempotency key. The same key with a DIFFERENT package is a
+	// client bug, not a replay: 409 instead of silently returning
+	// an order for another package. A concurrent creator may not
+	// have stored its Snap checkout yet; poll briefly so the
+	// replay carries the same checkout_url/token as the original.
+	replayOrder := func(existing coinOrder) {
+		if existing.PackageID == nil || *existing.PackageID != body.PackageID {
+			writeError(w, http.StatusConflict, "idempotency_mismatch")
+			return
+		}
+		for i := 0; i < 20 && existing.Provider == "midtrans" &&
+			existing.Status == "pending"; i++ {
+			if tok, _ := existing.checkoutFields(); tok != "" {
+				break
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(100 * time.Millisecond):
+			}
+			fresh, err := scanCoinOrder(s.pool.QueryRow(ctx,
+				`SELECT `+coinOrderCols+` FROM coin_orders o WHERE o.id = $1`,
+				existing.ID))
+			if err != nil {
+				break
+			}
+			existing = fresh
+		}
+		s.writeOrderCheckout(w, existing, http.StatusOK)
+	}
 
 	if body.IdempotencyKey != "" {
 		existing, err := scanCoinOrder(s.pool.QueryRow(ctx,
@@ -497,7 +581,7 @@ func (s *server) createCoinOrder(w http.ResponseWriter, r *http.Request) {
 			  WHERE o.user_id = $1 AND o.idempotency_key = $2`,
 			u.ID, body.IdempotencyKey))
 		if err == nil {
-			s.writeOrderCheckout(w, existing, http.StatusOK)
+			replayOrder(existing)
 			return
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {
@@ -541,11 +625,28 @@ func (s *server) createCoinOrder(w http.ResponseWriter, r *http.Request) {
 		    provider, provider_ref, idempotency_key)
 		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
 		 RETURNING id::text, user_id::text, package_id::text, coins,
-		   price_idr, currency, provider, provider_ref, status, paid_at,
+		   price_idr, currency, provider, provider_ref, status,
+		   refunded_idr, refunded_coins, paid_at,
 		   refunded_at, created_at, updated_at, metadata`,
 		orderID, u.ID, pkg.ID, pkg.Coins, pkg.PriceIDR, pkg.Currency,
 		provider.Name(), providerRef, idempotencyKey))
 	if err != nil {
+		// Race (Batch A): two concurrent creates with the same
+		// idempotency key both passed the lookup above; the loser
+		// hits UNIQUE(user_id, idempotency_key). That is a replay,
+		// not a 500 — return the winner's order.
+		var pgErr *pgconn.PgError
+		if body.IdempotencyKey != "" && errors.As(err, &pgErr) &&
+			pgErr.Code == "23505" {
+			existing, ferr := scanCoinOrder(s.pool.QueryRow(ctx,
+				`SELECT `+coinOrderCols+` FROM coin_orders o
+				  WHERE o.user_id = $1 AND o.idempotency_key = $2`,
+				u.ID, body.IdempotencyKey))
+			if ferr == nil {
+				replayOrder(existing)
+				return
+			}
+		}
 		s.serverError(w, err)
 		return
 	}
@@ -630,7 +731,7 @@ func (s *server) settleOrderPaid(ctx context.Context, orderID string) (order coi
 		return order, 0, false, err
 	}
 	switch order.Status {
-	case "paid", "refunded":
+	case "paid", "refunded", "partially_refunded":
 		balance, err = coinBalance(ctx, tx, order.UserID)
 		if err != nil {
 			return order, 0, false, err
@@ -664,7 +765,9 @@ func (s *server) settleOrderPaid(ctx context.Context, orderID string) (order coi
 // local sandbox mode, only the order's owner. Idempotent.
 func (s *server) sandboxPayCoinOrder(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
-	if s.cfg.PaymentProvider != "sandbox" {
+	if !s.sandboxEnabled() {
+		// Fail closed (Batch A): sandbox-pay exists only in
+		// APP_ENV=dev with the sandbox provider selected.
 		writeError(w, http.StatusForbidden, "sandbox_disabled")
 		return
 	}
@@ -698,8 +801,14 @@ func (s *server) sandboxPayCoinOrder(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	_, paid, free, err := coinBalanceSplit(r.Context(), s.pool, u.ID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"order": order, "balance": balance, "granted": granted,
+		"paid_balance": paid, "free_balance": free,
 		"provider": "sandbox", "mode": "sandbox", "sandbox": true,
 	})
 }
@@ -771,6 +880,64 @@ type midtransNotification struct {
 	FraudStatus       string `json:"fraud_status"`
 	PaymentType       string `json:"payment_type"`
 	TransactionID     string `json:"transaction_id"`
+	TransactionTime   string `json:"transaction_time"`
+	// RefundAmount is present on some refund notifications; the
+	// status API instead lists Refunds. Either way the refunded
+	// rupiah drives the proportional coin clawback.
+	RefundAmount string `json:"refund_amount"`
+	Refunds      []struct {
+		RefundAmount string `json:"refund_amount"`
+	} `json:"refunds"`
+}
+
+// isPartialRefundStatus reports the partial refund/chargeback
+// statuses, whose gross_amount is the refunded amount rather than
+// the order total.
+func isPartialRefundStatus(status string) bool {
+	return status == "partial_refund" || status == "partial_chargeback"
+}
+
+// refundAmountIDR extracts how many rupiah a refund/chargeback
+// notification returns: explicit refund_amount, else the status
+// API's refunds[] sum (cumulative there), else gross_amount for
+// partial statuses, else the full order price. cumulative=true
+// means the amount is the total refunded so far (status API),
+// false means this event's increment (webhook).
+func refundAmountIDR(notif midtransNotification, order coinOrder) (amount int64, cumulative bool) {
+	if v, ok := parseGrossAmountIDR(notif.RefundAmount); ok && v > 0 {
+		return v, false
+	}
+	if len(notif.Refunds) > 0 {
+		var total int64
+		for _, rf := range notif.Refunds {
+			if v, ok := parseGrossAmountIDR(rf.RefundAmount); ok {
+				total += v
+			}
+		}
+		if total > 0 {
+			return total, true
+		}
+	}
+	if isPartialRefundStatus(notif.TransactionStatus) {
+		if v, ok := parseGrossAmountIDR(notif.GrossAmount); ok && v > 0 {
+			return v, false
+		}
+	}
+	return order.PriceIDR, true
+}
+
+// refundCoinsForIDR is the proportional coin clawback target for a
+// cumulative refunded amount: round(coins * refunded / price), so
+// refunding the full price claws exactly all coins and partial
+// refunds converge without drift.
+func refundCoinsForIDR(coins int, priceIDR, refundedIDR int64) int {
+	if coins <= 0 || priceIDR <= 0 || refundedIDR <= 0 {
+		return 0
+	}
+	if refundedIDR >= priceIDR {
+		return coins
+	}
+	return int((int64(coins)*refundedIDR + priceIDR/2) / priceIDR)
 }
 
 func (s *server) midtransWebhook(w http.ResponseWriter, r *http.Request, body []byte) {
@@ -809,7 +976,15 @@ func (s *server) midtransWebhook(w http.ResponseWriter, r *http.Request, body []
 	}
 	// The amount Midtrans settled must equal the order snapshot; a
 	// mismatch means the notification is not for this order's price.
-	if amount, ok := parseGrossAmountIDR(notif.GrossAmount); !ok || amount != order.PriceIDR {
+	// Partial refund/chargeback notifications are the exception:
+	// their gross_amount is the refunded slice, so it must be a
+	// positive amount no larger than the snapshot.
+	amount, amountOK := parseGrossAmountIDR(notif.GrossAmount)
+	amountValid := amountOK && amount == order.PriceIDR
+	if isPartialRefundStatus(notif.TransactionStatus) {
+		amountValid = amountOK && amount > 0 && amount <= order.PriceIDR
+	}
+	if !amountValid {
 		log.Printf("novelovia: midtrans webhook amount mismatch: order=%s gross=%s snapshot=%d",
 			order.ID, notif.GrossAmount, order.PriceIDR)
 		writeError(w, http.StatusBadRequest, "amount_mismatch")
@@ -817,6 +992,18 @@ func (s *server) midtransWebhook(w http.ResponseWriter, r *http.Request, body []
 	}
 
 	status, _, _, err := s.applyMidtransOutcome(ctx, order, notif, "midtrans_webhook")
+	if errors.Is(err, coins.ErrInsufficientBalance) {
+		// Refund/chargeback clawback could not be covered by the
+		// paid bucket; refundOrderAmount already flagged the order
+		// for staff. Ack (200) so Midtrans stops retrying — a 500
+		// retry loop cannot mint the missing coins (Batch A).
+		log.Printf("novelovia: midtrans refund clawback flagged: order=%s status=%s",
+			order.ID, status)
+		writeJSON(w, http.StatusOK, map[string]any{
+			"status": status, "clawback_flagged": true,
+		})
+		return
+	}
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -853,7 +1040,16 @@ func (s *server) applyMidtransOutcome(ctx context.Context, order coinOrder, noti
 		}
 		return settled.Status, bal, gr, nil
 	case "refunded":
-		status, err := s.refundOrder(ctx, order.ID, "", source)
+		amountIDR, cumulative := refundAmountIDR(notif, order)
+		// Dedupe key for webhook replays: identical notifications
+		// (same transaction, status, amount, time) claw once.
+		dedupe := ""
+		if source == "midtrans_webhook" {
+			dedupe = notif.TransactionID + "|" + notif.TransactionStatus +
+				"|" + notif.GrossAmount + "|" + notif.TransactionTime
+		}
+		status, err := s.refundOrderAmount(ctx, order.ID, amountIDR,
+			cumulative, dedupe, "", source)
 		if err != nil {
 			return status, 0, false, err
 		}
@@ -989,7 +1185,8 @@ func (s *server) forceSettleOrderPaid(ctx context.Context, orderID string) (coin
 	if err != nil {
 		return order, err
 	}
-	if order.Status == "paid" || order.Status == "refunded" {
+	if order.Status == "paid" || order.Status == "refunded" ||
+		order.Status == "partially_refunded" {
 		return order, tx.Commit(ctx)
 	}
 	if _, err := tx.Exec(ctx,
@@ -1010,15 +1207,35 @@ func (s *server) forceSettleOrderPaid(ctx context.Context, orderID string) (coin
 	return order, nil
 }
 
-// refundOrder claws back a paid order's coins (ledger kind refund,
-// negative, idempotent per order) and marks it refunded — only when
-// the balance still covers the clawback. When it does not, the
-// order stays paid and metadata records the failed clawback for
-// staff follow-up instead of driving the balance negative or
-// erroring the webhook into a retry loop. actorID "" = provider
-// webhook (no admin audit row); otherwise the refund is audited in
-// the same transaction. Returns the resulting order status.
+// refundOrder refunds whatever remains of a paid order in full
+// (admin path). See refundOrderAmount.
 func (s *server) refundOrder(ctx context.Context, orderID, actorID, source string) (string, error) {
+	return s.refundOrderAmount(ctx, orderID, 0, true, "", actorID, source)
+}
+
+// refundOrderAmount claws back coins for a (partial) refund or
+// chargeback of amountIDR rupiah — cumulative=true when amountIDR
+// is the total refunded so far (status API, admin full refund),
+// false for one webhook increment. amountIDR <= 0 means the full
+// price. The coin clawback is proportional to the cumulative
+// refunded share (refundCoinsForIDR) and comes out of the PAID
+// bucket only (coins.BucketSplit): free coins are never eaten by
+// a chargeback.
+//
+// When the paid bucket cannot cover the clawback, the refund is
+// still recorded (refunded_idr advances, status becomes
+// partially_refunded, or stays paid for a full refund) and
+// metadata flags refund_clawback_failed + pending_clawback_coins
+// for staff follow-up; ErrInsufficientBalance is returned AFTER
+// committing that flag, so webhook callers ack instead of 500ing
+// into a retry loop and admin callers answer 409. A later refund
+// event or admin refund retries the owed clawback.
+//
+// dedupeKey (webhook replays) is remembered in metadata; a repeat
+// is a no-op. actorID "" = provider webhook (no admin audit row).
+// Returns the resulting order status.
+func (s *server) refundOrderAmount(ctx context.Context, orderID string,
+	amountIDR int64, cumulative bool, dedupeKey, actorID, source string) (string, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return "", err
@@ -1032,52 +1249,126 @@ func (s *server) refundOrder(ctx context.Context, orderID, actorID, source strin
 	if order.Status == "refunded" {
 		return "refunded", tx.Commit(ctx)
 	}
-	if order.Status != "paid" {
+	if order.Status != "paid" && order.Status != "partially_refunded" {
 		return order.Status, errOrderNotPayable
 	}
-	_, _, err = grantCoinsTx(ctx, tx, order.UserID, -int64(order.Coins),
-		coins.KindRefund, "refund:order:"+order.ID, "coin_order", order.ID,
-		map[string]any{"provider": order.Provider, "source": source})
-	if errors.Is(err, coins.ErrInsufficientBalance) {
-		if _, err := tx.Exec(ctx,
-			`UPDATE coin_orders
-			    SET metadata = metadata || '{"refund_clawback_failed": true}'::jsonb,
-			        updated_at = now()
-			  WHERE id = $1`, order.ID); err != nil {
-			return "", err
-		}
-		if actorID != "" {
-			if err := auditAdminTx(ctx, tx, actorID, "coin_order.refund_failed",
-				"coin_order", order.ID,
-				map[string]any{"reason": "insufficient_balance", "coins": order.Coins}); err != nil {
-				return "", err
+
+	meta := map[string]any{}
+	_ = json.Unmarshal(order.metadata, &meta)
+	events, _ := meta["refund_events"].([]any)
+	if dedupeKey != "" {
+		for _, e := range events {
+			if e == dedupeKey {
+				return order.Status, tx.Commit(ctx) // webhook replay
 			}
 		}
-		if err := tx.Commit(ctx); err != nil {
+		events = append(events, dedupeKey)
+		meta["refund_events"] = events
+	}
+
+	targetIDR := order.PriceIDR
+	if amountIDR > 0 {
+		if cumulative {
+			targetIDR = amountIDR
+			if targetIDR < order.RefundedIDR {
+				targetIDR = order.RefundedIDR
+			}
+		} else {
+			targetIDR = order.RefundedIDR + amountIDR
+		}
+		if targetIDR > order.PriceIDR {
+			targetIDR = order.PriceIDR
+		}
+	}
+	targetCoins := refundCoinsForIDR(order.Coins, order.PriceIDR, targetIDR)
+	claw := targetCoins - order.RefundedCoins
+	full := targetIDR >= order.PriceIDR
+	statusAfter := "partially_refunded"
+	if full {
+		statusAfter = "refunded"
+	}
+
+	saveMeta := func() error {
+		raw, err := json.Marshal(meta)
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx,
+			`UPDATE coin_orders SET metadata = $2::jsonb WHERE id = $1`,
+			order.ID, string(raw))
+		return err
+	}
+
+	if claw > 0 {
+		_, _, err = grantCoinsTx(ctx, tx, order.UserID, -int64(claw),
+			coins.KindRefund,
+			"refund:order:"+order.ID+":"+strconv.Itoa(targetCoins),
+			"coin_order", order.ID,
+			map[string]any{"provider": order.Provider, "source": source,
+				"refunded_idr": targetIDR, "price_idr": order.PriceIDR})
+		if errors.Is(err, coins.ErrInsufficientBalance) {
+			// Record the provider refund + flag the owed
+			// clawback; never drive a bucket negative.
+			meta["refund_clawback_failed"] = true
+			meta["pending_clawback_coins"] = claw
+			keptStatus := statusAfter
+			if full {
+				keptStatus = "paid" // not refunded until coins clawed
+			}
+			if _, err := tx.Exec(ctx,
+				`UPDATE coin_orders SET status = $2, refunded_idr = $3,
+				        updated_at = now() WHERE id = $1`,
+				order.ID, keptStatus, targetIDR); err != nil {
+				return "", err
+			}
+			if err := saveMeta(); err != nil {
+				return "", err
+			}
+			if actorID != "" {
+				if err := auditAdminTx(ctx, tx, actorID, "coin_order.refund_failed",
+					"coin_order", order.ID,
+					map[string]any{"reason": "insufficient_paid_balance",
+						"coins": claw, "refunded_idr": targetIDR}); err != nil {
+					return "", err
+				}
+			}
+			if err := tx.Commit(ctx); err != nil {
+				return "", err
+			}
+			return keptStatus, coins.ErrInsufficientBalance
+		}
+		if err != nil {
 			return "", err
 		}
-		return "paid", coins.ErrInsufficientBalance
 	}
-	if err != nil {
+
+	meta["refund_clawback_failed"] = false
+	meta["pending_clawback_coins"] = 0
+	if _, err := tx.Exec(ctx,
+		`UPDATE coin_orders
+		    SET status = $2, refunded_idr = $3, refunded_coins = $4,
+		        refunded_at = CASE WHEN $2 = 'refunded' THEN now() ELSE NULL END,
+		        updated_at = now()
+		  WHERE id = $1`,
+		order.ID, statusAfter, targetIDR, targetCoins); err != nil {
 		return "", err
 	}
-	if _, err := tx.Exec(ctx,
-		`UPDATE coin_orders SET status = 'refunded', refunded_at = now(),
-		        updated_at = now() WHERE id = $1`, order.ID); err != nil {
+	if err := saveMeta(); err != nil {
 		return "", err
 	}
 	if actorID != "" {
 		if err := auditAdminTx(ctx, tx, actorID, "coin_order.refund",
 			"coin_order", order.ID,
-			map[string]any{"coins": order.Coins, "price_idr": order.PriceIDR,
-				"user_id": order.UserID}); err != nil {
+			map[string]any{"coins": claw, "refunded_idr": targetIDR,
+				"price_idr": order.PriceIDR, "user_id": order.UserID,
+				"status": statusAfter}); err != nil {
 			return "", err
 		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return "", err
 	}
-	return "refunded", nil
+	return statusAfter, nil
 }
 
 // genericPaymentWebhook is the Xendit stub's webhook: HMAC-SHA256
@@ -1155,7 +1446,7 @@ func (s *server) listAdminCoinOrders(w http.ResponseWriter, r *http.Request) {
 	}
 	status := r.URL.Query().Get("status")
 	switch status {
-	case "", "pending", "paid", "failed", "expired", "refunded":
+	case "", "pending", "paid", "failed", "expired", "refunded", "partially_refunded":
 	default:
 		writeError(w, http.StatusBadRequest, "invalid_query")
 		return
@@ -1180,7 +1471,8 @@ func (s *server) listAdminCoinOrders(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var o coinOrder
 		if err := rows.Scan(&o.ID, &o.UserID, &o.PackageID, &o.Coins, &o.PriceIDR,
-			&o.Currency, &o.Provider, &o.ProviderRef, &o.Status, &o.PaidAt,
+			&o.Currency, &o.Provider, &o.ProviderRef, &o.Status,
+			&o.RefundedIDR, &o.RefundedCoins, &o.PaidAt,
 			&o.RefundedAt, &o.CreatedAt, &o.UpdatedAt, &o.metadata, &o.UserName); err != nil {
 			s.serverError(w, err)
 			return
@@ -1246,6 +1538,8 @@ type adminLedgerEntry struct {
 	UserID       string          `json:"user_id"`
 	UserName     string          `json:"user_name"`
 	Amount       int64           `json:"amount"`
+	PaidAmount   int64           `json:"paid_amount"`
+	FreeAmount   int64           `json:"free_amount"`
 	Kind         string          `json:"kind"`
 	RefType      *string         `json:"ref_type"`
 	RefID        *string         `json:"ref_id"`
@@ -1289,7 +1583,8 @@ func (s *server) listAdminCoinLedger(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows, err := tx.Query(ctx,
-		`SELECT l.id::text, l.user_id::text, u.display_name, l.amount, l.kind,
+		`SELECT l.id::text, l.user_id::text, u.display_name, l.amount,
+		        l.paid_amount, l.free_amount, l.kind,
 		        l.ref_type, l.ref_id, l.balance_after, l.metadata, l.created_at
 		   FROM coin_ledger l JOIN users u ON u.id = l.user_id
 		  WHERE ($1 = '' OR l.user_id = $1::uuid)
@@ -1302,7 +1597,8 @@ func (s *server) listAdminCoinLedger(w http.ResponseWriter, r *http.Request) {
 	entries := []adminLedgerEntry{}
 	for rows.Next() {
 		var e adminLedgerEntry
-		if err := rows.Scan(&e.ID, &e.UserID, &e.UserName, &e.Amount, &e.Kind,
+		if err := rows.Scan(&e.ID, &e.UserID, &e.UserName, &e.Amount,
+			&e.PaidAmount, &e.FreeAmount, &e.Kind,
 			&e.RefType, &e.RefID, &e.BalanceAfter, &e.Metadata, &e.CreatedAt); err != nil {
 			rows.Close()
 			s.serverError(w, err)

@@ -402,7 +402,7 @@ export function ImportManuscriptModal({
                         className="aks-input !mt-0 min-w-0 flex-1 !min-h-[44px] !py-1.5"
                       />
                       <span className="shrink-0 text-sm font-bold text-ink/55 dark:text-white/55">
-                        {formatCount(row.chapter.wordCount, lang)} {t.words}
+                        {`${formatCount(row.chapter.wordCount, lang)} ${t.words}}`}
                       </span>
                     </div>
                     {row.chapter.body.trim() ? (

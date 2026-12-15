@@ -100,6 +100,11 @@ func setup(t *testing.T) {
 			// (chapter_guard_test.go) and config.Load defaults.
 			MinChapterWords: 1,
 			UploadDir:       uploadDir,
+			// Sandbox payments exist only in APP_ENV=dev
+			// (fail-closed); the integration suite opts in
+			// explicitly like a local dev machine.
+			AppEnv:          "dev",
+			PaymentProvider: "sandbox",
 		}))
 	})
 	if testSkip != "" {

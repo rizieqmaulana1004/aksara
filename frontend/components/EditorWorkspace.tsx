@@ -416,9 +416,7 @@ export function EditorWorkspace({
             {versions.map((version) => (
               <li key={version.id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
                 <span className="min-w-0 flex-1 font-medium text-ink/80 dark:text-white/80">
-                  {formatDate(version.createdAt, lang)} · {version.source} ·{" "}
-                  {formatCount(version.wordCount, lang)} {t["estudio.words"]}
-                  {version.title ? ` · ${version.title}` : ""}
+                  {`${formatDate(version.createdAt, lang)} · ${version.source} · ${formatCount(version.wordCount, lang)} ${t["estudio.words"]}${version.title ? ` · ${version.title}` : ""}`}
                 </span>
                 <button
                   type="button"

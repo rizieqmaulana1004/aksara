@@ -102,7 +102,7 @@ export function AudiobookPlayer({ slug }: { slug: string }) {
           className="mb-2 hidden h-px flex-1 bg-ice-soft dark:bg-white/15 sm:block"
         />
         <span className="mb-1 text-sm font-bold text-ink/50 dark:text-white/50">
-          {chapters.length} {t.chapters}
+          {`${chapters.length} ${t.chapters}}`}
         </span>
       </div>
       <ul className="mt-4 border-t border-ice-deep/15 dark:border-white/10">

@@ -677,9 +677,10 @@ func (s *server) decideSuggestion(w http.ResponseWriter, r *http.Request) {
 	// Accept a text suggestion: lock the chapter, re-locate the span.
 	var chapterTitle, chapterBody string
 	var chapterPublished bool
+	var chapterScheduledAt *time.Time
 	err = tx.QueryRow(r.Context(),
-		`SELECT title, body, is_published FROM chapters WHERE id = $1 FOR UPDATE`,
-		sg.ChapterID).Scan(&chapterTitle, &chapterBody, &chapterPublished)
+		`SELECT title, body, is_published, scheduled_at FROM chapters WHERE id = $1 FOR UPDATE`,
+		sg.ChapterID).Scan(&chapterTitle, &chapterBody, &chapterPublished, &chapterScheduledAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "chapter_not_found")
 		return
@@ -712,6 +713,13 @@ func (s *server) decideSuggestion(w http.ResponseWriter, r *http.Request) {
 	newBody := chapterBody[:loc.byteStart] + sg.ReplacementText + chapterBody[loc.byteEnd:]
 	if chapterPublished && strings.TrimSpace(newBody) == "" {
 		writeError(w, http.StatusBadRequest, "body_required")
+		return
+	}
+	// Scheduled chapters keep the 1,000-word floor when a
+	// suggestion is accepted (Batch C); the suggestion stays
+	// pending so the author can decide after lengthening.
+	if words, min, ok := s.scheduledChapterWordsOK(chapterPublished, chapterScheduledAt, newBody); !ok {
+		writeChapterTooShort(w, words, min)
 		return
 	}
 	if err := snapshotChapterVersion(r.Context(), tx, sg.ChapterID,
@@ -881,6 +889,7 @@ func (s *server) acceptAllSuggestions(w http.ResponseWriter, r *http.Request) {
 	type chapterState struct {
 		title, original, current string
 		published                bool
+		scheduledAt              *time.Time
 		changed                  bool
 	}
 	chapterIDs := []string{}
@@ -896,8 +905,8 @@ func (s *server) acceptAllSuggestions(w http.ResponseWriter, r *http.Request) {
 	for _, chapterID := range chapterIDs {
 		var st chapterState
 		err := tx.QueryRow(r.Context(),
-			`SELECT title, body, is_published FROM chapters WHERE id = $1 FOR UPDATE`,
-			chapterID).Scan(&st.title, &st.original, &st.published)
+			`SELECT title, body, is_published, scheduled_at FROM chapters WHERE id = $1 FOR UPDATE`,
+			chapterID).Scan(&st.title, &st.original, &st.published, &st.scheduledAt)
 		if err != nil {
 			s.serverError(w, err)
 			return
@@ -928,6 +937,15 @@ func (s *server) acceptAllSuggestions(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		candidate := st.current[:loc.byteStart] + sg.ReplacementText + st.current[loc.byteEnd:]
+		if _, _, ok := s.scheduledChapterWordsOK(st.published, st.scheduledAt, candidate); !ok {
+			// Would shrink a scheduled chapter under the word
+			// floor: leave pending, like the blank-body case.
+			results = append(results, map[string]any{
+				"id": sg.ID, "chapter_id": sg.ChapterID, "status": "skipped",
+				"reason": "chapter_too_short",
+			})
+			continue
+		}
 		if st.published && strings.TrimSpace(candidate) == "" {
 			// Applying would blank a live chapter: leave this one
 			// pending for the author to decide individually.

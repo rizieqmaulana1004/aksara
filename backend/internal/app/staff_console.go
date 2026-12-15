@@ -1,0 +1,1240 @@
+package app
+
+// Staff console (Batch B, Maulana 2026-12-15): admin/super_admin
+// accounts are CONSOLE-ONLY. They land on /admin after login
+// (landing_path in every auth response + /me) and the ordinary-user
+// surface — catalogue/detail/reader, library, marketplace,
+// contracts, coins/check-in/purchase, author & role studios — is
+// closed to them on the server (rejectStaff in server.go), not just
+// hidden in the UI. Staff functions that live outside /admin stay
+// reachable: marketplace dispute resolve, retainer batch, profile
+// security settings, notifications, timezone.
+//
+// Console management added here: coin-package pricing, the platform
+// fee rate (platform_settings, 000045), payment-gateway config
+// (secret AES-256-GCM-encrypted at rest, masked on read, env always
+// wins, applied at process start), a finance summary, user detail,
+// and event deactivation. Revenue IDR and the order list are
+// super_admin-only: /admin/coin-orders moved to the owner group in
+// server.go and the dashboard strips every revenue/order field for
+// employee admins (adminDashboardConsole).
+
+import (
+	"context"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"log"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"regexp"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"novelovia/backend/internal/coins"
+	"novelovia/backend/internal/config"
+)
+
+// --- Console-only account shape -------------------------------------------
+
+const staffLandingPath = "/admin"
+const userLandingPath = "/"
+
+// landingPathForRole is where the client must send the account right
+// after login/refresh: staff to the console, everyone else home.
+func landingPathForRole(role string) string {
+	if role == "admin" || role == "super_admin" {
+		return staffLandingPath
+	}
+	return userLandingPath
+}
+
+// decorateUser fills the console-only flags on a user payload. Every
+// user loaded by requireAuth/optionalAuth passes through here, so
+// is_staff/console_only/landing_path are never stale defaults.
+func decorateUser(u user) user {
+	u.IsStaff = isAdmin(u)
+	u.ConsoleOnly = u.IsStaff
+	u.LandingPath = landingPathForRole(u.Role)
+	return u
+}
+
+// rejectStaff closes an ordinary-user surface to staff accounts.
+// Anonymous requests pass (public catalogue); a staff token gets a
+// machine-readable 403 pointing at the console.
+func rejectStaff(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if u, ok := userFromContext(r.Context()); ok && isAdmin(u) {
+			writeErrorFields(w, http.StatusForbidden, "staff_console_only",
+				map[string]any{
+					"is_staff": true, "console_only": true,
+					"landing_path": staffLandingPath,
+				})
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// adminDashboardConsole wraps adminDashboard (economy.go): the owner
+// sees it unchanged; an employee admin gets the same operational
+// counts with every revenue-IDR and order field removed — totals,
+// the 14-day series, and recent_orders — plus revenue_visible=false
+// so the UI can hide the cards instead of rendering zeroes.
+func (s *server) adminDashboardConsole(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	if isSuperAdmin(u) {
+		s.adminDashboard(w, r)
+		return
+	}
+	rec := httptest.NewRecorder()
+	s.adminDashboard(rec, r)
+	if rec.Code != http.StatusOK {
+		for k, vs := range rec.Header() {
+			for _, v := range vs {
+				w.Header().Add(k, v)
+			}
+		}
+		w.WriteHeader(rec.Code)
+		_, _ = w.Write(rec.Body.Bytes())
+		return
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	stripDashboardRevenue(body)
+	writeJSON(w, http.StatusOK, body)
+}
+
+// stripDashboardRevenue removes revenue/order data in place (pure,
+// unit-tested).
+func stripDashboardRevenue(body map[string]any) {
+	if totals, ok := body["totals"].(map[string]any); ok {
+		delete(totals, "orders_paid")
+		delete(totals, "orders_paid_idr")
+	}
+	if series, ok := body["series_14d"].([]any); ok {
+		for _, item := range series {
+			if day, ok := item.(map[string]any); ok {
+				delete(day, "orders_paid")
+				delete(day, "revenue_idr")
+			}
+		}
+	}
+	delete(body, "recent_orders")
+	body["revenue_visible"] = false
+}
+
+// --- Platform settings (fee) ----------------------------------------------
+
+type platformSettings struct {
+	FeePercent       int
+	PaymentProvider  *string
+	PaymentIsProd    *bool
+	PaymentClientKey string
+	SecretProvider   *string
+	SecretCiphertext string
+	SecretLast4      string
+	UpdatedBy        *string
+	UpdatedAt        time.Time
+}
+
+const platformSettingsCols = `platform_fee_percent, payment_provider,
+	payment_is_production, payment_client_key, payment_secret_provider,
+	payment_secret_ciphertext, payment_secret_last4, updated_by::text,
+	updated_at`
+
+func scanPlatformSettings(row pgx.Row) (platformSettings, error) {
+	var st platformSettings
+	err := row.Scan(&st.FeePercent, &st.PaymentProvider, &st.PaymentIsProd,
+		&st.PaymentClientKey, &st.SecretProvider, &st.SecretCiphertext,
+		&st.SecretLast4, &st.UpdatedBy, &st.UpdatedAt)
+	return st, err
+}
+
+func (s *server) loadPlatformSettings(ctx context.Context) (platformSettings, error) {
+	return scanPlatformSettings(s.pool.QueryRow(ctx,
+		`SELECT `+platformSettingsCols+` FROM platform_settings WHERE id = 1`))
+}
+
+// currentPlatformFeePercent is the fee for NEW agreements. Any read
+// failure (settings row/table not migrated yet) falls back to the
+// compiled-in default rather than breaking contract creation.
+func (s *server) currentPlatformFeePercent(ctx context.Context) int {
+	st, err := s.loadPlatformSettings(ctx)
+	if err != nil || st.FeePercent < 0 || st.FeePercent > 90 {
+		return defaultPlatformFeePercent
+	}
+	return st.FeePercent
+}
+
+// feePercentTx is currentPlatformFeePercent inside a database/sql
+// transaction (cover/audiobook contract creation), so the snapshot
+// reads the same committed settings the insert commits with.
+func feePercentTx(ctx context.Context, tx *sql.Tx) int {
+	var fee int
+	err := tx.QueryRowContext(ctx,
+		`SELECT CASE WHEN to_regclass('platform_settings') IS NULL
+		             THEN $1
+		             ELSE COALESCE((SELECT platform_fee_percent
+		                              FROM platform_settings WHERE id = 1), $1)
+		        END`, defaultPlatformFeePercent).Scan(&fee)
+	if err != nil || fee < 0 || fee > 90 {
+		return defaultPlatformFeePercent
+	}
+	return fee
+}
+
+// getPlatformSettings: GET /admin/platform-settings (admin +
+// super_admin; the fee rate itself is not secret).
+func (s *server) getPlatformSettings(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	if !requireStaffAction(w, u, actionPlatformSettingsRead) {
+		return
+	}
+	st, err := s.loadPlatformSettings(r.Context())
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		// Frontend console contract: GET /admin/rates reads
+		// rates.platform_fee_percent. Only the fee is a live
+		// console-managed rate, so only it is returned (the UI
+		// renders only returned fields).
+		"rates":                map[string]any{"platform_fee_percent": st.FeePercent},
+		"platform_fee_percent": st.FeePercent,
+		"applies_to": "kontrak baru (marketplace/cover/audiobook) dan " +
+			"split unlock tanpa kontrak; kontrak berjalan memakai snapshot fee-nya",
+		"updated_by": st.UpdatedBy,
+		"updated_at": st.UpdatedAt,
+	})
+}
+
+type patchPlatformSettingsBody struct {
+	PlatformFeePercent *int `json:"platform_fee_percent"`
+	// Other rate fields the console UI knows about. They are
+	// compile-time economy constants today, NOT console-managed:
+	// accepting and silently ignoring them would fake a save, so
+	// a PATCH carrying any of them is rejected until they are
+	// wired end to end.
+	UnlockCostCoins      *int `json:"unlock_cost_coins"`
+	CheckinRewardCoins   *int `json:"checkin_reward_coins"`
+	ReadingRewardCoins   *int `json:"reading_reward_coins"`
+	ReadingDailyCapCoins *int `json:"reading_daily_cap_coins"`
+	ReferralInviterCoins *int `json:"referral_inviter_coins"`
+	ReferralInviteeCoins *int `json:"referral_invitee_coins"`
+}
+
+// patchPlatformSettings: PATCH /admin/platform-settings
+// (super_admin only — the fee is platform revenue policy).
+func (s *server) patchPlatformSettings(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	if !requireStaffAction(w, u, actionPlatformSettingsManage) {
+		return
+	}
+	var body patchPlatformSettingsBody
+	if !decodeStrict(w, r, &body, 4096, false) {
+		return
+	}
+	if body.UnlockCostCoins != nil || body.CheckinRewardCoins != nil ||
+		body.ReadingRewardCoins != nil || body.ReadingDailyCapCoins != nil ||
+		body.ReferralInviterCoins != nil || body.ReferralInviteeCoins != nil {
+		writeError(w, http.StatusBadRequest, "rate_not_configurable")
+		return
+	}
+	if body.PlatformFeePercent == nil ||
+		*body.PlatformFeePercent < 0 || *body.PlatformFeePercent > 90 {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	ctx := r.Context()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var oldFee int
+	if err := tx.QueryRow(ctx,
+		`SELECT platform_fee_percent FROM platform_settings
+		  WHERE id = 1 FOR UPDATE`).Scan(&oldFee); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if _, err := tx.Exec(ctx,
+		`UPDATE platform_settings
+		    SET platform_fee_percent = $1, updated_by = $2, updated_at = now()
+		  WHERE id = 1`, *body.PlatformFeePercent, u.ID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := auditAdminTx(ctx, tx, u.ID, "platform_settings.fee_change",
+		"platform_settings", "1", map[string]any{
+			"from": oldFee, "to": *body.PlatformFeePercent,
+		}); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"rates": map[string]any{
+			"platform_fee_percent": *body.PlatformFeePercent},
+		"platform_fee_percent": *body.PlatformFeePercent,
+		"previous_percent":     oldFee,
+	})
+}
+
+// --- Coin package pricing ---------------------------------------------------
+
+// adminCoinPackage is the console shape. Coins is the BASE amount
+// and BonusCoins the bonus part; the buyer receives Coins+BonusCoins
+// (coin_packages.coins stores that total, see 000045). Active is
+// the frontend field name; IsActive mirrors it.
+type adminCoinPackage struct {
+	ID         string    `json:"id"`
+	Code       string    `json:"code"`
+	NameID     string    `json:"name_id"`
+	NameEN     string    `json:"name_en"`
+	Coins      int       `json:"coins"`
+	BonusCoins int       `json:"bonus_coins"`
+	TotalCoins int       `json:"total_coins"`
+	PriceIDR   int64     `json:"price_idr"`
+	Currency   string    `json:"currency"`
+	IsActive   bool      `json:"is_active"`
+	Active     bool      `json:"active"`
+	SortOrder  int       `json:"sort_order"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
+}
+
+const adminCoinPackageCols = `id::text, code, name_id, name_en, coins,
+	bonus_coins, price_idr, currency, is_active, sort_order,
+	created_at, updated_at`
+
+func scanAdminCoinPackage(row pgx.Row) (adminCoinPackage, error) {
+	var p adminCoinPackage
+	var total int
+	err := row.Scan(&p.ID, &p.Code, &p.NameID, &p.NameEN, &total,
+		&p.BonusCoins, &p.PriceIDR, &p.Currency, &p.IsActive,
+		&p.SortOrder, &p.CreatedAt, &p.UpdatedAt)
+	p.TotalCoins = total
+	p.Coins = total - p.BonusCoins
+	p.Active = p.IsActive
+	return p, err
+}
+
+var coinPackageCodeRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{1,63}$`)
+
+func validCoinPackage(p adminCoinPackage) bool {
+	return coinPackageCodeRe.MatchString(p.Code) &&
+		utf8.RuneCountInString(p.NameID) >= 1 &&
+		utf8.RuneCountInString(p.NameID) <= 120 &&
+		utf8.RuneCountInString(p.NameEN) >= 1 &&
+		utf8.RuneCountInString(p.NameEN) <= 120 &&
+		p.Coins >= 1 && p.Coins <= 1_000_000 &&
+		p.BonusCoins >= 0 && p.BonusCoins <= 1_000_000 &&
+		p.PriceIDR >= 100 && p.PriceIDR <= 100_000_000 &&
+		p.SortOrder >= -1000 && p.SortOrder <= 1000
+}
+
+// listAdminCoinPackages: GET /admin/coin-packages (admin +
+// super_admin, inactive included — the public list stays active-only).
+func (s *server) listAdminCoinPackages(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	if !requireStaffAction(w, u, actionCoinPackagesRead) {
+		return
+	}
+	rows, err := s.pool.Query(r.Context(),
+		`SELECT `+adminCoinPackageCols+` FROM coin_packages
+		  ORDER BY sort_order ASC, price_idr ASC, code ASC`)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer rows.Close()
+	packages := []adminCoinPackage{}
+	for rows.Next() {
+		p, err := scanAdminCoinPackage(rows)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		packages = append(packages, p)
+	}
+	if err := rows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"packages": packages})
+}
+
+type coinPackageBody struct {
+	Code       *string `json:"code"`
+	NameID     *string `json:"name_id"`
+	NameEN     *string `json:"name_en"`
+	Coins      *int    `json:"coins"`
+	BonusCoins *int    `json:"bonus_coins"`
+	PriceIDR   *int64  `json:"price_idr"`
+	IsActive   *bool   `json:"is_active"`
+	// Active is the frontend console's field name for is_active.
+	Active    *bool `json:"active"`
+	SortOrder *int  `json:"sort_order"`
+}
+
+func (b coinPackageBody) applyTo(p *adminCoinPackage) {
+	if b.Code != nil {
+		p.Code = strings.ToLower(strings.TrimSpace(*b.Code))
+	}
+	if b.NameID != nil {
+		p.NameID = strings.TrimSpace(*b.NameID)
+	}
+	if b.NameEN != nil {
+		p.NameEN = strings.TrimSpace(*b.NameEN)
+	}
+	if b.Coins != nil {
+		p.Coins = *b.Coins
+	}
+	if b.BonusCoins != nil {
+		p.BonusCoins = *b.BonusCoins
+	}
+	if b.PriceIDR != nil {
+		p.PriceIDR = *b.PriceIDR
+	}
+	if b.IsActive != nil {
+		p.IsActive = *b.IsActive
+	}
+	if b.Active != nil {
+		p.IsActive = *b.Active
+	}
+	p.Active = p.IsActive
+	if b.SortOrder != nil {
+		p.SortOrder = *b.SortOrder
+	}
+}
+
+// createAdminCoinPackage: POST /admin/coin-packages (super_admin
+// only — pricing is money policy). Orders snapshot coins/price, so
+// repricing never rewrites history.
+func (s *server) createAdminCoinPackage(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	if !requireStaffAction(w, u, actionCoinPackagesManage) {
+		return
+	}
+	var body coinPackageBody
+	if !decodeStrict(w, r, &body, 4096, false) {
+		return
+	}
+	p := adminCoinPackage{IsActive: true}
+	body.applyTo(&p)
+	total := p.Coins + p.BonusCoins
+	if p.Code == "" && total > 0 {
+		// Frontend pricing form sends no code/name: derive a
+		// unique code from the total + a time suffix.
+		p.Code = "coins-" + itoa(total) + "-" +
+			itoa(int(time.Now().UnixNano()%1000000))
+	}
+	if p.NameID == "" && total > 0 {
+		p.NameID = itoa(total) + " Koin"
+	}
+	if p.NameEN == "" {
+		if total > 0 && body.NameID == nil {
+			p.NameEN = itoa(total) + " Coins"
+		} else {
+			p.NameEN = p.NameID
+		}
+	}
+	if !validCoinPackage(p) {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	ctx := r.Context()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	created, err := scanAdminCoinPackage(tx.QueryRow(ctx,
+		`INSERT INTO coin_packages
+		   (code, name_id, name_en, coins, bonus_coins, price_idr,
+		    is_active, sort_order)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+		 RETURNING `+adminCoinPackageCols,
+		p.Code, p.NameID, p.NameEN, p.Coins+p.BonusCoins, p.BonusCoins,
+		p.PriceIDR, p.IsActive, p.SortOrder))
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			writeError(w, http.StatusConflict, "package_code_taken")
+			return
+		}
+		s.serverError(w, err)
+		return
+	}
+	if err := auditAdminTx(ctx, tx, u.ID, "coin_package.create",
+		"coin_package", created.ID, map[string]any{
+			"code": created.Code, "coins": created.TotalCoins,
+			"bonus_coins": created.BonusCoins,
+			"price_idr":   created.PriceIDR,
+		}); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"package": created})
+}
+
+// patchAdminCoinPackage: PATCH /admin/coin-packages/{id}
+// (super_admin only). Code is immutable after creation (orders and
+// support references key off it); sending a different code is a 400.
+func (s *server) patchAdminCoinPackage(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	if !requireStaffAction(w, u, actionCoinPackagesManage) {
+		return
+	}
+	id := chi.URLParam(r, "id")
+	if !uuidRe.MatchString(id) {
+		writeError(w, http.StatusNotFound, "package_not_found")
+		return
+	}
+	var body coinPackageBody
+	if !decodeStrict(w, r, &body, 4096, false) {
+		return
+	}
+	ctx := r.Context()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	p, err := scanAdminCoinPackage(tx.QueryRow(ctx,
+		`SELECT `+adminCoinPackageCols+` FROM coin_packages
+		  WHERE id = $1 FOR UPDATE`, id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "package_not_found")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	oldCoins, oldPrice := p.TotalCoins, p.PriceIDR
+	if body.Code != nil &&
+		strings.ToLower(strings.TrimSpace(*body.Code)) != p.Code {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	body.Code = nil
+	body.applyTo(&p)
+	if !validCoinPackage(p) {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	updated, err := scanAdminCoinPackage(tx.QueryRow(ctx,
+		`UPDATE coin_packages SET name_id=$2, name_en=$3, coins=$4,
+		   bonus_coins=$5, price_idr=$6, is_active=$7, sort_order=$8,
+		   updated_at=now()
+		  WHERE id=$1 RETURNING `+adminCoinPackageCols,
+		id, p.NameID, p.NameEN, p.Coins+p.BonusCoins, p.BonusCoins,
+		p.PriceIDR, p.IsActive, p.SortOrder))
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := auditAdminTx(ctx, tx, u.ID, "coin_package.update",
+		"coin_package", id, map[string]any{
+			"code":       updated.Code,
+			"coins_from": oldCoins, "coins_to": updated.TotalCoins,
+			"price_idr_from": oldPrice, "price_idr_to": updated.PriceIDR,
+			"is_active": updated.IsActive,
+		}); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"package": updated})
+}
+
+// deleteAdminCoinPackage: DELETE /admin/coin-packages/{id}
+// (super_admin only) deactivates instead of deleting: past orders
+// keep their package reference and snapshot.
+func (s *server) deleteAdminCoinPackage(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	if !requireStaffAction(w, u, actionCoinPackagesManage) {
+		return
+	}
+	id := chi.URLParam(r, "id")
+	if !uuidRe.MatchString(id) {
+		writeError(w, http.StatusNotFound, "package_not_found")
+		return
+	}
+	ctx := r.Context()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var code string
+	err = tx.QueryRow(ctx,
+		`UPDATE coin_packages SET is_active = false, updated_at = now()
+		  WHERE id = $1 RETURNING code`, id).Scan(&code)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "package_not_found")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := auditAdminTx(ctx, tx, u.ID, "coin_package.deactivate",
+		"coin_package", id, map[string]any{"code": code}); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// --- Payment gateway config -------------------------------------------------
+
+// configEncryptionKey resolves PLATFORM_CONFIG_ENCRYPTION_KEY: the
+// loaded config first, the live environment as fallback (so rotating
+// the env var + restart is the whole procedure). Empty/short means
+// secret storage is refused — fail closed, never plaintext.
+func (s *server) configEncryptionKey() string {
+	if len(s.cfg.ConfigEncryptionKey) >= 32 {
+		return s.cfg.ConfigEncryptionKey
+	}
+	if v := strings.TrimSpace(os.Getenv("PLATFORM_CONFIG_ENCRYPTION_KEY")); len(v) >= 32 {
+		return v
+	}
+	return ""
+}
+
+func paymentSecretAAD(provider string) []byte {
+	return []byte("novelovia:payment-secret:v1:" + provider)
+}
+
+// encryptPaymentSecret AES-256-GCM-encrypts a gateway secret. The
+// stored form is base64(nonce || ciphertext); the key is
+// SHA-256(PLATFORM_CONFIG_ENCRYPTION_KEY) and never touches the DB.
+func encryptPaymentSecret(key, provider, secret string) (string, error) {
+	sum := sha256.Sum256([]byte(key))
+	block, err := aes.NewCipher(sum[:])
+	if err != nil {
+		return "", err
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return "", err
+	}
+	nonce := make([]byte, gcm.NonceSize())
+	if _, err := rand.Read(nonce); err != nil {
+		return "", err
+	}
+	sealed := gcm.Seal(nonce, nonce, []byte(secret), paymentSecretAAD(provider))
+	return base64.StdEncoding.EncodeToString(sealed), nil
+}
+
+func decryptPaymentSecret(key, provider, stored string) (string, error) {
+	raw, err := base64.StdEncoding.DecodeString(stored)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256([]byte(key))
+	block, err := aes.NewCipher(sum[:])
+	if err != nil {
+		return "", err
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return "", err
+	}
+	if len(raw) < gcm.NonceSize() {
+		return "", errors.New("payment secret ciphertext too short")
+	}
+	plain, err := gcm.Open(nil, raw[:gcm.NonceSize()],
+		raw[gcm.NonceSize():], paymentSecretAAD(provider))
+	if err != nil {
+		return "", err
+	}
+	return string(plain), nil
+}
+
+// maskedSecret is the only secret shape any response may carry.
+func maskedSecret(last4 string) string {
+	if last4 == "" {
+		return ""
+	}
+	return "••••" + last4
+}
+
+func secretLast4(secret string) string {
+	r := []rune(secret)
+	if len(r) <= 4 {
+		return string(r)
+	}
+	return string(r[len(r)-4:])
+}
+
+// applyStoredPaymentConfig fills payment fields the environment left
+// unset from the console-staged row, at process start (app.New).
+// Environment always wins, field by field; a missing table/row or an
+// undecryptable secret leaves cfg untouched (logged, never fatal —
+// checkout then fails loudly as not-configured, as before).
+func applyStoredPaymentConfig(pool *pgxpool.Pool, cfg config.Config) config.Config {
+	if pool == nil {
+		return cfg
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	st, err := scanPlatformSettings(pool.QueryRow(ctx,
+		`SELECT `+platformSettingsCols+` FROM platform_settings WHERE id = 1`))
+	if err != nil {
+		return cfg
+	}
+	if !cfg.PaymentProviderFromEnv && st.PaymentProvider != nil {
+		// An env gateway key implies its provider: a staged
+		// provider that contradicts it does not win (env utama).
+		envImplies := ""
+		if cfg.MidtransServerKey != "" {
+			envImplies = "midtrans"
+		} else if cfg.XenditSecretKey != "" {
+			envImplies = "xendit"
+		}
+		if envImplies == "" || *st.PaymentProvider == envImplies {
+			cfg.PaymentProvider = *st.PaymentProvider
+		}
+	}
+	if !cfg.MidtransIsProductionFromEnv && st.PaymentIsProd != nil {
+		cfg.MidtransIsProduction = *st.PaymentIsProd
+	}
+	if cfg.MidtransClientKey == "" && st.PaymentClientKey != "" {
+		cfg.MidtransClientKey = st.PaymentClientKey
+	}
+	if st.SecretCiphertext != "" && st.SecretProvider != nil {
+		key := cfg.ConfigEncryptionKey
+		if len(key) < 32 {
+			key = strings.TrimSpace(os.Getenv("PLATFORM_CONFIG_ENCRYPTION_KEY"))
+		}
+		already := (st.SecretProvider != nil && *st.SecretProvider == "midtrans" &&
+			cfg.MidtransServerKey != "") ||
+			(*st.SecretProvider == "xendit" && cfg.XenditSecretKey != "")
+		if !already {
+			if len(key) < 32 {
+				log.Printf("novelovia: stored payment secret ignored: " +
+					"PLATFORM_CONFIG_ENCRYPTION_KEY unset/short")
+			} else if secret, err := decryptPaymentSecret(
+				key, *st.SecretProvider, st.SecretCiphertext); err != nil {
+				log.Printf("novelovia: stored payment secret ignored: decrypt failed")
+			} else if *st.SecretProvider == "midtrans" {
+				cfg.MidtransServerKey = secret
+			} else {
+				cfg.XenditSecretKey = secret
+			}
+		}
+	}
+	return cfg
+}
+
+// paymentConfigView renders effective (boot) vs stored (console)
+// config. Secrets appear only masked, with their source.
+func (s *server) paymentConfigView(st platformSettings) map[string]any {
+	effectiveSecret, effectiveLast4 := "", ""
+	switch s.cfg.PaymentProvider {
+	case "midtrans":
+		effectiveSecret = s.cfg.MidtransServerKey
+	case "xendit":
+		effectiveSecret = s.cfg.XenditSecretKey
+	}
+	if effectiveSecret != "" {
+		effectiveLast4 = secretLast4(effectiveSecret)
+	}
+	secretSource := "none"
+	if effectiveSecret != "" {
+		// Boot applied env first, then stored: if the effective
+		// last4 matches the stored hint and no env key exists for
+		// that provider, it came from the console row.
+		envKey := ""
+		if s.cfg.PaymentProvider == "midtrans" {
+			envKey = strings.TrimSpace(os.Getenv("MIDTRANS_SERVER_KEY"))
+		} else if s.cfg.PaymentProvider == "xendit" {
+			envKey = strings.TrimSpace(os.Getenv("XENDIT_SECRET_KEY"))
+		}
+		if envKey != "" {
+			secretSource = "env"
+		} else {
+			secretSource = "stored"
+		}
+	}
+	envOverrides := []string{}
+	if s.cfg.PaymentProviderFromEnv {
+		envOverrides = append(envOverrides, "provider")
+	}
+	if s.cfg.MidtransIsProductionFromEnv {
+		envOverrides = append(envOverrides, "is_production")
+	}
+	if strings.TrimSpace(os.Getenv("MIDTRANS_CLIENT_KEY")) != "" {
+		envOverrides = append(envOverrides, "client_key")
+	}
+	if strings.TrimSpace(os.Getenv("MIDTRANS_SERVER_KEY")) != "" ||
+		strings.TrimSpace(os.Getenv("XENDIT_SECRET_KEY")) != "" {
+		envOverrides = append(envOverrides, "secret_key")
+	}
+	// requires_restart: a stored value that differs from the
+	// effective one AND is not shadowed by env will apply at the
+	// next process start.
+	requiresRestart := false
+	if !s.cfg.PaymentProviderFromEnv && st.PaymentProvider != nil &&
+		*st.PaymentProvider != s.cfg.PaymentProvider {
+		requiresRestart = true
+	}
+	if !s.cfg.MidtransIsProductionFromEnv && st.PaymentIsProd != nil &&
+		*st.PaymentIsProd != s.cfg.MidtransIsProduction {
+		requiresRestart = true
+	}
+	if st.PaymentClientKey != "" &&
+		st.PaymentClientKey != s.cfg.MidtransClientKey &&
+		strings.TrimSpace(os.Getenv("MIDTRANS_CLIENT_KEY")) == "" {
+		requiresRestart = true
+	}
+	if st.SecretCiphertext != "" && st.SecretLast4 != effectiveLast4 &&
+		secretSource != "env" {
+		requiresRestart = true
+	}
+	storedProvider := ""
+	if st.PaymentProvider != nil {
+		storedProvider = *st.PaymentProvider
+	}
+	mode := "sandbox"
+	if s.cfg.PaymentProvider == "xendit" ||
+		(s.cfg.PaymentProvider == "midtrans" && s.cfg.MidtransIsProduction) {
+		mode = "live"
+	}
+	return map[string]any{
+		"provider":              s.cfg.PaymentProvider,
+		"mode":                  mode,
+		"is_production":         s.cfg.MidtransIsProduction,
+		"client_key":            s.cfg.MidtransClientKey,
+		"secret_configured":     effectiveSecret != "",
+		"server_key_configured": effectiveSecret != "",
+		"secret_masked":         maskedSecret(effectiveLast4),
+		"server_key_masked":     maskedSecret(effectiveLast4),
+		"secret_source":         secretSource,
+		"encryption_configured": s.configEncryptionKey() != "",
+		"env_overrides":         envOverrides,
+		"requires_restart":      requiresRestart,
+		"stored": map[string]any{
+			"provider":          storedProvider,
+			"is_production":     st.PaymentIsProd,
+			"client_key":        st.PaymentClientKey,
+			"secret_configured": st.SecretCiphertext != "",
+			"secret_masked":     maskedSecret(st.SecretLast4),
+			"secret_provider":   st.SecretProvider,
+		},
+		"updated_by": st.UpdatedBy,
+		"updated_at": st.UpdatedAt,
+	}
+}
+
+// getPaymentConfig: GET /admin/payment-config (super_admin only —
+// even the masked secret hint is owner-only).
+func (s *server) getPaymentConfig(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	if !requireStaffAction(w, u, actionPaymentConfigManage) {
+		return
+	}
+	st, err := s.loadPlatformSettings(r.Context())
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, s.paymentConfigView(st))
+}
+
+type patchPaymentConfigBody struct {
+	Provider     *string `json:"provider"`
+	IsProduction *bool   `json:"is_production"`
+	// Mode is the frontend field: "sandbox" | "live".
+	Mode      *string `json:"mode"`
+	ClientKey *string `json:"client_key"`
+	// SecretKey (alias server_key) is write-only: accepted here,
+	// stored encrypted, never returned (only masked).
+	// ClearSecret removes it.
+	SecretKey   *string `json:"secret_key"`
+	ServerKey   *string `json:"server_key"`
+	ClearSecret *bool   `json:"clear_secret"`
+}
+
+// patchPaymentConfig: PATCH /admin/payment-config (super_admin
+// only). Stages config in platform_settings; env vars keep winning
+// and staged values apply at next process start (requires_restart
+// in the response says so plainly). The audit row never contains
+// the secret or its ciphertext.
+func (s *server) patchPaymentConfig(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	if !requireStaffAction(w, u, actionPaymentConfigManage) {
+		return
+	}
+	var body patchPaymentConfigBody
+	if !decodeStrict(w, r, &body, 8192, false) {
+		return
+	}
+	if body.Provider != nil {
+		p := strings.ToLower(strings.TrimSpace(*body.Provider))
+		if p != "sandbox" && p != "midtrans" && p != "xendit" {
+			writeError(w, http.StatusBadRequest, "invalid_body")
+			return
+		}
+		body.Provider = &p
+	}
+	if body.ClientKey != nil {
+		ck := strings.TrimSpace(*body.ClientKey)
+		if len(ck) > 200 || strings.ContainsAny(ck, " \t\r\n") {
+			writeError(w, http.StatusBadRequest, "invalid_body")
+			return
+		}
+		body.ClientKey = &ck
+	}
+	if body.Mode != nil {
+		switch strings.ToLower(strings.TrimSpace(*body.Mode)) {
+		case "live", "production":
+			prod := true
+			body.IsProduction = &prod
+		case "sandbox":
+			prod := false
+			body.IsProduction = &prod
+		default:
+			writeError(w, http.StatusBadRequest, "invalid_body")
+			return
+		}
+	}
+	if body.SecretKey == nil {
+		body.SecretKey = body.ServerKey
+	}
+	clearSecret := body.ClearSecret != nil && *body.ClearSecret
+	if body.SecretKey != nil && clearSecret {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	secret := ""
+	if body.SecretKey != nil {
+		secret = strings.TrimSpace(*body.SecretKey)
+		if len(secret) < 8 || len(secret) > 500 ||
+			strings.ContainsAny(secret, " \t\r\n") {
+			writeError(w, http.StatusBadRequest, "invalid_body")
+			return
+		}
+		if s.configEncryptionKey() == "" {
+			writeError(w, http.StatusBadRequest,
+				"config_encryption_not_configured")
+			return
+		}
+	}
+
+	ctx := r.Context()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	st, err := scanPlatformSettings(tx.QueryRow(ctx,
+		`SELECT `+platformSettingsCols+` FROM platform_settings
+		  WHERE id = 1 FOR UPDATE`))
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if body.Provider != nil {
+		st.PaymentProvider = body.Provider
+	}
+	if body.IsProduction != nil {
+		st.PaymentIsProd = body.IsProduction
+	}
+	if body.ClientKey != nil {
+		st.PaymentClientKey = *body.ClientKey
+	}
+	secretChanged := false
+	if clearSecret {
+		st.SecretProvider, st.SecretCiphertext, st.SecretLast4 = nil, "", ""
+		secretChanged = true
+	}
+	if secret != "" {
+		provider := ""
+		if st.PaymentProvider != nil {
+			provider = *st.PaymentProvider
+		}
+		if provider != "midtrans" && provider != "xendit" {
+			writeError(w, http.StatusBadRequest, "invalid_body")
+			return
+		}
+		ciphertext, err := encryptPaymentSecret(
+			s.configEncryptionKey(), provider, secret)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		st.SecretProvider = &provider
+		st.SecretCiphertext = ciphertext
+		st.SecretLast4 = secretLast4(secret)
+		secretChanged = true
+	}
+	if _, err := tx.Exec(ctx,
+		`UPDATE platform_settings SET payment_provider=$1,
+		   payment_is_production=$2, payment_client_key=$3,
+		   payment_secret_provider=$4, payment_secret_ciphertext=$5,
+		   payment_secret_last4=$6, updated_by=$7, updated_at=now()
+		  WHERE id = 1`,
+		st.PaymentProvider, st.PaymentIsProd, st.PaymentClientKey,
+		st.SecretProvider, st.SecretCiphertext, st.SecretLast4, u.ID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	storedProvider := ""
+	if st.PaymentProvider != nil {
+		storedProvider = *st.PaymentProvider
+	}
+	if err := auditAdminTx(ctx, tx, u.ID, "payment_config.update",
+		"platform_settings", "1", map[string]any{
+			"provider": storedProvider, "secret_changed": secretChanged,
+			"secret_cleared": clearSecret,
+		}); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	st.UpdatedBy = &u.ID
+	st.UpdatedAt = time.Now()
+	writeJSON(w, http.StatusOK, s.paymentConfigView(st))
+}
+
+// --- Finance (super_admin only) ---------------------------------------------
+
+// adminFinance: GET /admin/finance — revenue IDR, order aggregates,
+// platform-fee coins, circulation. Owner-only: an employee admin
+// gets 403 here and a revenue-stripped dashboard.
+func (s *server) adminFinance(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	if !requireStaffAction(w, u, actionFinanceRead) {
+		return
+	}
+	ctx := r.Context()
+	var f struct {
+		RevenuePaidIDR     int64 `json:"revenue_paid_idr"`
+		Revenue30dIDR      int64 `json:"revenue_30d_idr"`
+		RefundedIDR        int64 `json:"refunded_idr"`
+		OrdersPaid         int64 `json:"orders_paid"`
+		OrdersPending      int64 `json:"orders_pending"`
+		OrdersFailed       int64 `json:"orders_failed"`
+		OrdersExpired      int64 `json:"orders_expired"`
+		OrdersRefunded     int64 `json:"orders_refunded"`
+		CoinsSold          int64 `json:"coins_sold"`
+		PlatformFeeCoins   int64 `json:"platform_fee_coins"`
+		PlatformBalance    int64 `json:"platform_balance_coins"`
+		CoinsInCirculation int64 `json:"coins_in_circulation"`
+		// Frontend aliases + paid/free circulation split (000044).
+		RevenueIDR  int64 `json:"revenue_idr"`
+		Refunds     int64 `json:"refunds"`
+		PaidBalance int64 `json:"paid_balance"`
+		FreeBalance int64 `json:"free_balance"`
+	}
+	err := s.pool.QueryRow(ctx,
+		`SELECT
+		   (SELECT COALESCE(SUM(price_idr),0) FROM coin_orders
+		     WHERE status = 'paid'),
+		   (SELECT COALESCE(SUM(price_idr),0) FROM coin_orders
+		     WHERE status = 'paid' AND paid_at >= now() - interval '30 days'),
+		   (SELECT COALESCE(SUM(price_idr),0) FROM coin_orders
+		     WHERE status = 'refunded'),
+		   (SELECT COUNT(*) FROM coin_orders WHERE status = 'paid'),
+		   (SELECT COUNT(*) FROM coin_orders WHERE status = 'pending'),
+		   (SELECT COUNT(*) FROM coin_orders WHERE status = 'failed'),
+		   (SELECT COUNT(*) FROM coin_orders WHERE status = 'expired'),
+		   (SELECT COUNT(*) FROM coin_orders WHERE status = 'refunded'),
+		   (SELECT COALESCE(SUM(coins),0) FROM coin_orders
+		     WHERE status = 'paid'),
+		   (SELECT COALESCE(SUM(amount),0) FROM coin_ledger
+		     WHERE kind = 'platform_fee'),
+		   COALESCE((SELECT balance FROM coin_balances
+		              WHERE user_id = $1), 0),
+		   (SELECT COALESCE(SUM(balance),0) FROM coin_balances
+		     WHERE user_id <> $1),
+		   (SELECT COALESCE(SUM(paid_balance),0) FROM coin_balances
+		     WHERE user_id <> $1),
+		   (SELECT COALESCE(SUM(free_balance),0) FROM coin_balances
+		     WHERE user_id <> $1)`, coins.PlatformUserID).
+		Scan(&f.RevenuePaidIDR, &f.Revenue30dIDR, &f.RefundedIDR,
+			&f.OrdersPaid, &f.OrdersPending, &f.OrdersFailed,
+			&f.OrdersExpired, &f.OrdersRefunded, &f.CoinsSold,
+			&f.PlatformFeeCoins, &f.PlatformBalance, &f.CoinsInCirculation,
+			&f.PaidBalance, &f.FreeBalance)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		s.serverError(w, err)
+		return
+	}
+	f.RevenueIDR = f.RevenuePaidIDR
+	f.Refunds = f.OrdersRefunded
+	writeJSON(w, http.StatusOK, map[string]any{"finance": f})
+}
+
+// --- User detail (super_admin only) -----------------------------------------
+
+// adminUserDetail: GET /admin/users/{id} — the list row plus
+// suspension, verification, coin balance, and novel count. Owner
+// only, like the user list itself.
+func (s *server) adminUserDetail(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	if !requireStaffAction(w, u, actionUsersList) {
+		return
+	}
+	id := chi.URLParam(r, "id")
+	if !uuidRe.MatchString(id) {
+		writeError(w, http.StatusNotFound, "user_not_found")
+		return
+	}
+	var usr adminUser
+	var suspendedAt, verifiedAt *time.Time
+	var suspendReason string
+	var coinBalance, paidBalance, freeBalance, novelsCount int64
+	err := s.pool.QueryRow(r.Context(),
+		`SELECT `+adminUserCols+`, u.suspended_at, u.suspend_reason,
+		        u.email_verified_at,
+		        COALESCE((SELECT balance FROM coin_balances
+		                   WHERE user_id = u.id), 0),
+		        COALESCE((SELECT paid_balance FROM coin_balances
+		                   WHERE user_id = u.id), 0),
+		        COALESCE((SELECT free_balance FROM coin_balances
+		                   WHERE user_id = u.id), 0),
+		        (SELECT COUNT(*) FROM novels WHERE author_id = u.id)
+		   FROM users u WHERE u.id = $1 AND u.id <> $2`,
+		id, coins.PlatformUserID).
+		Scan(&usr.ID, &usr.DisplayName, &usr.Email, &usr.Role,
+			&usr.Capabilities, &usr.CreatedAt, &suspendedAt, &suspendReason,
+			&verifiedAt, &coinBalance, &paidBalance, &freeBalance,
+			&novelsCount)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "user_not_found")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if usr.Capabilities == nil {
+		usr.Capabilities = []string{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"user": map[string]any{
+		"id": usr.ID, "display_name": usr.DisplayName, "email": usr.Email,
+		"role": usr.Role, "capabilities": usr.Capabilities,
+		"created_at": usr.CreatedAt, "suspended_at": suspendedAt,
+		"suspend_reason": suspendReason, "email_verified": verifiedAt != nil,
+		"coin_balance": coinBalance, "paid_balance": paidBalance,
+		"free_balance": freeBalance, "novels_count": novelsCount,
+		"is_staff": usr.Role == "admin" || usr.Role == "super_admin",
+	}})
+}
+
+// --- Event deactivation -----------------------------------------------------
+
+// deleteAdminCoinEvent: DELETE /admin/coin-events/{id}
+// (super_admin only, like event create/patch — an event mints
+// coins) deactivates the event; claims/ledger history stay.
+func (s *server) deleteAdminCoinEvent(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	if !isSuperAdmin(u) {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	if s.rejectIfSuspended(w, r, u) {
+		return
+	}
+	id := chi.URLParam(r, "id")
+	if !uuidRe.MatchString(id) {
+		writeError(w, http.StatusNotFound, "event_not_found")
+		return
+	}
+	ctx := r.Context()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var title string
+	err = tx.QueryRow(ctx,
+		`UPDATE coin_events SET is_active = false, updated_at = now()
+		  WHERE id = $1 RETURNING title_id`, id).Scan(&title)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "event_not_found")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := auditAdminTx(ctx, tx, u.ID, "coin_event.deactivate",
+		"coin_event", id, map[string]any{"title_id": title}); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func itoa(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	neg := n < 0
+	if neg {
+		n = -n
+	}
+	var buf [20]byte
+	i := len(buf)
+	for n > 0 {
+		i--
+		buf[i] = byte('0' + n%10)
+		n /= 10
+	}
+	if neg {
+		i--
+		buf[i] = '-'
+	}
+	return string(buf[i:])
+}

@@ -114,11 +114,7 @@ function ContractMeta({ contract }: { contract: Contract }) {
         {contract.novel.title}
       </h3>
       <p className="mt-1 text-sm text-ink/70 dark:text-white/70">
-        {t.mpWriter}: {contract.writer.displayName} ·{" "}
-        {languageName(contract.sourceLanguage, lang)}
-        {contract.targetLanguage
-          ? ` → ${languageName(contract.targetLanguage, lang)}`
-          : ""}
+        {`${t.mpWriter}: ${contract.writer.displayName} · ${languageName(contract.sourceLanguage, lang)}${contract.targetLanguage ? ` → ${languageName(contract.targetLanguage, lang)}` : ""}`}
       </p>
       {terms && (
         <p className="mt-1.5 font-semibold text-ice-deep dark:text-ice-bright">{terms}</p>
@@ -233,13 +229,13 @@ export function StudioEditorClient() {
               >
                 <ContractMeta contract={contract} />
                 <p className="mt-2 text-sm text-ink/65 dark:text-white/65">
-                  {t.ctEscrowReleased}:{" "}
+                  {`${t.ctEscrowReleased}: `}
                   <strong className="text-navy dark:text-white">
-                    {formatCount(contract.escrow.released, lang)} {t.coins}
-                  </strong>{" "}
-                  · {t.ctEscrowHeld}:{" "}
+                    {`${formatCount(contract.escrow.released, lang)} ${t.coins}`}
+                  </strong>
+                  {` · ${t.ctEscrowHeld}: `}
                   <strong className="text-navy dark:text-white">
-                    {formatCount(contract.escrow.held, lang)} {t.coins}
+                    {`${formatCount(contract.escrow.held, lang)} ${t.coins}`}
                   </strong>
                 </p>
                 <div className="mt-auto flex flex-wrap gap-2 pt-4">
@@ -297,7 +293,7 @@ export function StudioEditorClient() {
                       {chapter.title}
                     </span>
                     <span className="block text-[13px] font-medium text-ink/55 dark:text-white/55">
-                      {formatCount(chapter.wordCount, lang)} {t.words}
+                      {`${formatCount(chapter.wordCount, lang)} ${t.words}}`}
                     </span>
                   </span>
                   <span className="flex flex-wrap gap-1.5">

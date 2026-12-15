@@ -3,6 +3,7 @@ import { Newsreader, Plus_Jakarta_Sans } from "next/font/google";
 import { cookies } from "next/headers";
 import type { ReactNode } from "react";
 import { AppShell } from "@/components/AppShell";
+import { ConfirmProvider } from "@/components/ConfirmDialog";
 import { QuickViewProvider } from "@/components/NovelQuickView";
 import { AuthProvider } from "@/lib/auth";
 import { dictionaries, type UiLanguage } from "@/lib/dictionaries";
@@ -95,7 +96,9 @@ export default async function RootLayout({
           <AuthProvider>
             <LibraryProvider>
               <QuickViewProvider>
-                <AppShell>{children}</AppShell>
+                <ConfirmProvider>
+                  <AppShell>{children}</AppShell>
+                </ConfirmProvider>
               </QuickViewProvider>
             </LibraryProvider>
           </AuthProvider>

@@ -243,11 +243,33 @@ func distributeUnlockSplit(ctx context.Context, tx *sql.Tx, readerID, chapterID,
 	}
 	// Platform fee: the snapshot from the share contract(s) earning on
 	// this book, so contracts agreed under the old 10% keep it and
-	// only new agreements pay the current 30%. With two contracts
+	// only new agreements pay the current rate. With two contracts
 	// from different eras, the lower snapshot wins — the fee is never
 	// raised above what any party to this book agreed to. No share
-	// contract (plain or fanfic-only book): current default.
+	// contract (plain or fanfic-only book): current console rate.
+	// No share contract: the console-managed current rate
+	// (platform_settings, 000045), falling back to the compiled
+	// default when the table/row is absent (minimal test schemas).
 	feePercent := DefaultPlatformFeePercent
+	{
+		// Two steps: referencing platform_settings in a query
+		// against a schema without it (minimal coins test schema)
+		// errors at parse time and aborts the whole unlock
+		// transaction, to_regclass guard or not.
+		var exists bool
+		if err := tx.QueryRowContext(ctx,
+			`SELECT to_regclass('platform_settings') IS NOT NULL`).
+			Scan(&exists); err == nil && exists {
+			var stored int
+			if err := tx.QueryRowContext(ctx,
+				`SELECT COALESCE((SELECT platform_fee_percent
+				                    FROM platform_settings WHERE id = 1), $1)`,
+				DefaultPlatformFeePercent).Scan(&stored); err == nil &&
+				stored >= 0 && stored <= 90 {
+				feePercent = stored
+			}
+		}
+	}
 	feeFromContract := false
 	for _, c := range []*shareContract{translatorC, editorC, voiceC} {
 		if c == nil {

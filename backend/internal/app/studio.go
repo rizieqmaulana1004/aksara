@@ -1197,7 +1197,7 @@ func (s *server) acceptAudiobookApplication(w http.ResponseWriter, r *http.Reque
 		 RETURNING id::text`,
 		jobID, writerID, applicantID, novelID, scheme, priceCoins,
 		revenuePercent, chaptersCount, language,
-		escrowTotal, platformFeePercent, revisionsIncluded,
+		escrowTotal, feePercentTx(r.Context(), tx), revisionsIncluded,
 		deadlineDays).Scan(&projectID)
 	if err != nil {
 		s.serverError(w, err)

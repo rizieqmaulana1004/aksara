@@ -162,6 +162,10 @@ export type AdminSection =
   | "holds"
   | "coin-events"
   | "moderation"
+  | "packages"
+  | "rates"
+  | "payment"
+  | "finance"
   | "coin-orders"
   | "ledger"
   | "users"
@@ -188,37 +192,117 @@ export function AdminShell({
   const { t } = useI18n();
   const { user } = useAuth();
   const isOwner = user?.role === "super_admin";
-  const items: { section: AdminSection; href: string; label: string }[] = [
-    { section: "dashboard", href: "/admin", label: t["admx.dashboard"] },
-    { section: "overview", href: "/admin/operations?section=overview", label: t.admOverview },
-    { section: "reports", href: "/admin/operations?section=reports", label: t.admNavReports },
-    { section: "disputes", href: "/admin/operations?section=disputes", label: t.admDisputes },
-    { section: "holds", href: "/admin/operations?section=holds", label: t.admNavHoldsFlags },
-    { section: "coin-events", href: "/admin?section=coin-events", label: t["admx.navEvents"] },
-    { section: "moderation", href: "/admin?section=moderation", label: t["admx.navModeration"] },
-    { section: "coin-orders", href: "/admin?section=coin-orders", label: t["admx.navOrders"] },
-    // Ledger is owner-only: employees never see the entry, and the
-    // API refuses them regardless (403 handled on the section).
+  // Grouped nav (Batch D): the 11-15 console entries read as five
+  // tidy groups instead of one long list. Revenue/orders/ledger/
+  // users are owner-only — employees never see those entries, and
+  // the API refuses them regardless.
+  type NavItem = { section: AdminSection; href: string; label: string };
+  const groups: { label: string; items: NavItem[] }[] = [
+    {
+      label: t["admx.groupOverview"],
+      items: [
+        { section: "dashboard", href: "/admin", label: t["admx.dashboard"] },
+        {
+          section: "overview",
+          href: "/admin/operations?section=overview",
+          label: t.admOverview,
+        },
+      ],
+    },
+    {
+      label: t["admx.groupModeration"],
+      items: [
+        {
+          section: "reports",
+          href: "/admin/operations?section=reports",
+          label: t.admNavReports,
+        },
+        {
+          section: "disputes",
+          href: "/admin/operations?section=disputes",
+          label: t.admDisputes,
+        },
+        {
+          section: "holds",
+          href: "/admin/operations?section=holds",
+          label: t.admNavHoldsFlags,
+        },
+        {
+          section: "moderation",
+          href: "/admin?section=moderation",
+          label: t["admx.navModeration"],
+        },
+      ],
+    },
+    {
+      label: t["admx.groupCoins"],
+      items: [
+        {
+          section: "packages",
+          href: "/admin?section=packages",
+          label: t["admx.navPackages"],
+        },
+        {
+          section: "rates",
+          href: "/admin?section=rates",
+          label: t["admx.navRates"],
+        },
+        {
+          section: "coin-events",
+          href: "/admin?section=coin-events",
+          label: t["admx.navEvents"],
+        },
+      ],
+    },
     ...(isOwner
       ? [
           {
-            section: "ledger" as AdminSection,
-            href: "/admin?section=ledger",
-            label: t["admx.navLedger"],
+            label: t["admx.groupFinance"],
+            items: [
+              {
+                section: "finance" as AdminSection,
+                href: "/admin?section=finance",
+                label: t["admx.navFinance"],
+              },
+              {
+                section: "coin-orders" as AdminSection,
+                href: "/admin?section=coin-orders",
+                label: t["admx.navOrders"],
+              },
+              {
+                section: "ledger" as AdminSection,
+                href: "/admin?section=ledger",
+                label: t["admx.navLedger"],
+              },
+            ],
           },
         ]
       : []),
-    ...(isOwner
-      ? [
-          {
-            section: "users" as AdminSection,
-            href: "/admin/users",
-            label: t.adminUsersCardTitle,
-          },
-        ]
-      : []),
-    { section: "hero", href: "/admin/hero", label: t.adminHeroCardTitle },
-    { section: "audit", href: "/admin/operations?section=audit", label: t.admAuditLog },
+    {
+      label: t["admx.groupSystem"],
+      items: [
+        {
+          section: "payment",
+          href: "/admin?section=payment",
+          label: t["admx.navPayment"],
+        },
+        ...(isOwner
+          ? [
+              {
+                section: "users" as AdminSection,
+                href: "/admin/users",
+                label: t.adminUsersCardTitle,
+              },
+            ]
+          : []),
+        { section: "hero", href: "/admin/hero", label: t.adminHeroCardTitle },
+        {
+          section: "audit",
+          href: "/admin/operations?section=audit",
+          label: t.admAuditLog,
+        },
+      ],
+    },
   ];
   return (
     <div className="pb-6">
@@ -242,27 +326,37 @@ export function AdminShell({
         )}
       </div>
       <div className="mt-8 grid gap-6 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-10">
-        <nav aria-label={t.admNavLabel} className="lg:sticky lg:top-24 lg:self-start">
-          <ul className="flex gap-1 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
-            {items.map((item) => {
-              const current = item.section === active;
-              return (
-                <li key={item.section} className="shrink-0 lg:shrink">
-                  <Link
-                    href={item.href}
-                    aria-current={current ? "page" : undefined}
-                    className={`flex min-h-[44px] items-center whitespace-nowrap rounded-lg px-3.5 text-sm transition lg:whitespace-normal ${
-                      current
-                        ? "bg-ice-soft font-extrabold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
-                        : "font-semibold text-ink/70 hover:bg-ice-soft/60 hover:text-ice-deep dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright"
-                    }`}
-                  >
-                    {item.label}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
+        <nav
+          aria-label={t.admNavLabel}
+          className="lg:sticky lg:top-24 lg:self-start"
+        >
+          {groups.map((group) => (
+            <div key={group.label} className="mb-4 last:mb-0">
+              <h2 className="px-3.5 pb-1 text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/45 dark:text-white/45">
+                {group.label}
+              </h2>
+              <ul className="flex flex-wrap gap-1 lg:flex-col lg:flex-nowrap">
+                {group.items.map((item) => {
+                  const current = item.section === active;
+                  return (
+                    <li key={item.section}>
+                      <Link
+                        href={item.href}
+                        aria-current={current ? "page" : undefined}
+                        className={`flex min-h-[44px] items-center whitespace-nowrap rounded-lg px-3.5 text-sm transition lg:whitespace-normal ${
+                          current
+                            ? "bg-ice-soft font-extrabold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+                            : "font-semibold text-ink/70 hover:bg-ice-soft/60 hover:text-ice-deep dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+                        }`}
+                      >
+                        {item.label}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
         </nav>
         <div className="min-w-0">{children}</div>
       </div>

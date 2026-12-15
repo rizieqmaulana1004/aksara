@@ -280,9 +280,10 @@ func (s *server) restoreChapterVersion(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(r.Context())
 	var curTitle, curBody string
 	var curPublished bool
+	var curScheduledAt *time.Time
 	err = tx.QueryRow(r.Context(),
-		`SELECT title, body, is_published FROM chapters WHERE id = $1 FOR UPDATE`,
-		chapterID).Scan(&curTitle, &curBody, &curPublished)
+		`SELECT title, body, is_published, scheduled_at FROM chapters WHERE id = $1 FOR UPDATE`,
+		chapterID).Scan(&curTitle, &curBody, &curPublished, &curScheduledAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "chapter_not_found")
 		return
@@ -306,6 +307,12 @@ func (s *server) restoreChapterVersion(w http.ResponseWriter, r *http.Request) {
 	}
 	if curPublished && strings.TrimSpace(verTitle) == "" {
 		writeError(w, http.StatusBadRequest, "title_required")
+		return
+	}
+	// Scheduled (not-yet-live) chapters keep the 1,000-word floor
+	// through a restore (Batch C).
+	if words, min, ok := s.scheduledChapterWordsOK(curPublished, curScheduledAt, verBody); !ok {
+		writeChapterTooShort(w, words, min)
 		return
 	}
 	if curPublished && chapterBodyEmptied(curBody, verBody) {
@@ -648,7 +655,7 @@ func (s *server) findReplace(w http.ResponseWriter, r *http.Request) {
 	// Lock the novel's chapters so a concurrent autosave cannot be
 	// silently overwritten by the sweep (and vice versa).
 	rows, err := tx.Query(r.Context(),
-		`SELECT id::text, number, title, body, is_published,
+		`SELECT id::text, number, title, body, is_published, scheduled_at,
 		        EXISTS (SELECT 1 FROM chapter_unlocks cu
 		                 WHERE cu.chapter_id = chapters.id)
 		   FROM chapters
@@ -662,12 +669,13 @@ func (s *server) findReplace(w http.ResponseWriter, r *http.Request) {
 		id, title, body    string
 		number             int
 		published, unlocks bool
+		scheduledAt        *time.Time
 	}
 	var chapters []frChapter
 	for rows.Next() {
 		var c frChapter
 		if err := rows.Scan(&c.id, &c.number, &c.title, &c.body,
-			&c.published, &c.unlocks); err != nil {
+			&c.published, &c.scheduledAt, &c.unlocks); err != nil {
 			rows.Close()
 			s.serverError(w, err)
 			return
@@ -756,6 +764,12 @@ func (s *server) findReplace(w http.ResponseWriter, r *http.Request) {
 				writeError(w, http.StatusBadRequest, "body_required")
 				return
 			}
+		}
+		// Scheduled chapters keep the word floor through the
+		// sweep (Batch C); the whole sweep rolls back.
+		if words, min, ok := s.scheduledChapterWordsOK(c.published, c.scheduledAt, newBody); !ok {
+			writeChapterTooShort(w, words, min)
+			return
 		}
 		if err := snapshotChapterVersion(r.Context(), tx, c.id,
 			c.title, c.body, "autosave", u.ID); err != nil {
@@ -1129,7 +1143,7 @@ func (s *server) bulkChapters(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if _, err := tx.Exec(r.Context(),
-			`UPDATE novels SET is_public = true, updated_at = now() WHERE id = $1`,
+			`UPDATE novels SET is_public = true, updated_at = now() WHERE id = $1 AND takedown_at IS NULL`,
 			novelID); err != nil {
 			s.serverError(w, err)
 			return

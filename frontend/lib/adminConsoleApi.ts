@@ -250,3 +250,170 @@ export async function adminCoinLedger(
     };
   });
 }
+
+// ---------------------------------------------------------------------------
+// Staff console: package pricing, rates/fees, payment config, finance
+// (Batch D). These endpoints may not exist on the backend yet — the
+// UI calls the reasonable /api/v1/admin/... routes below and shows
+// the API error honestly (404 = endpoint belum tersedia) instead of
+// pretending the values saved.
+//   GET/POST /admin/coin-packages, PATCH /admin/coin-packages/{id}
+//   GET/PATCH /admin/rates
+//   GET/PATCH /admin/payment-config
+//   GET /admin/finance            (super_admin only)
+// ---------------------------------------------------------------------------
+
+export interface AdminCoinPackage {
+  id: string;
+  coins: number;
+  bonusCoins: number;
+  priceIdr: number;
+  active: boolean;
+}
+
+export async function adminListCoinPackages(): Promise<AdminCoinPackage[]> {
+  const data = await authFetch<unknown>("/api/v1/admin/coin-packages");
+  return pickRows(data, "packages", "items").map((row) => ({
+    id: pickString(row, "id"),
+    coins: pickNumber(row, "coins"),
+    bonusCoins: pickNumber(row, "bonus_coins"),
+    priceIdr: pickNumber(row, "price_idr"),
+    active: row.active === undefined ? true : pickBool(row, "active"),
+  }));
+}
+
+export interface CoinPackageInput {
+  coins: number;
+  bonus_coins: number;
+  price_idr: number;
+  active: boolean;
+}
+
+export async function adminCreateCoinPackage(
+  input: CoinPackageInput,
+): Promise<void> {
+  await authFetch("/api/v1/admin/coin-packages", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function adminUpdateCoinPackage(
+  id: string,
+  input: Partial<CoinPackageInput>,
+): Promise<void> {
+  await authFetch(`/api/v1/admin/coin-packages/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
+/** Known rate fields; only fields the API returns are rendered. */
+export const RATE_FIELDS = [
+  "platform_fee_percent",
+  "unlock_cost_coins",
+  "checkin_reward_coins",
+  "reading_reward_coins",
+  "reading_daily_cap_coins",
+  "referral_inviter_coins",
+  "referral_invitee_coins",
+] as const;
+
+export type RateField = (typeof RATE_FIELDS)[number];
+export type AdminRates = Partial<Record<RateField, number>>;
+
+export async function adminGetRates(): Promise<AdminRates> {
+  const data = asRecord(await authFetch<unknown>("/api/v1/admin/rates"));
+  const source = asRecord(data.rates ?? data);
+  const rates: AdminRates = {};
+  for (const field of RATE_FIELDS) {
+    const value = source[field];
+    if (typeof value === "number" && Number.isFinite(value)) {
+      rates[field] = value;
+    }
+  }
+  return rates;
+}
+
+export async function adminUpdateRates(rates: AdminRates): Promise<void> {
+  await authFetch("/api/v1/admin/rates", {
+    method: "PATCH",
+    body: JSON.stringify(rates),
+  });
+}
+
+export interface AdminPaymentConfig {
+  provider: string;
+  /** "sandbox" | "live" ("" when the API does not say). */
+  mode: string;
+  clientKey: string;
+  /** True when a server key is configured; the value never returns. */
+  serverKeyConfigured: boolean;
+}
+
+export async function adminGetPaymentConfig(): Promise<AdminPaymentConfig> {
+  const data = asRecord(
+    await authFetch<unknown>("/api/v1/admin/payment-config"),
+  );
+  const source = asRecord(data.config ?? data);
+  return {
+    provider: pickString(source, "provider"),
+    mode: pickString(source, "mode"),
+    clientKey: pickString(source, "client_key"),
+    serverKeyConfigured:
+      pickBool(source, "server_key_configured", "has_server_key") ||
+      pickString(source, "server_key_masked") !== "",
+  };
+}
+
+export interface PaymentConfigInput {
+  provider: string;
+  mode: string;
+  client_key: string;
+  /** Only sent when the admin typed a replacement. */
+  server_key?: string;
+}
+
+export async function adminUpdatePaymentConfig(
+  input: PaymentConfigInput,
+): Promise<void> {
+  await authFetch("/api/v1/admin/payment-config", {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
+export interface AdminFinance {
+  revenueIdr: number | null;
+  ordersPaid: number | null;
+  refunds: number | null;
+  coinsSold: number | null;
+}
+
+function pickNullableNumber(
+  record: ApiRecord,
+  ...keys: string[]
+): number | null {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === "number" && Number.isFinite(value)) return value;
+  }
+  return null;
+}
+
+/** Super-admin only on the server; a plain admin gets a 403. */
+export async function adminGetFinance(): Promise<AdminFinance> {
+  const data = asRecord(await authFetch<unknown>("/api/v1/admin/finance"));
+  const source = asRecord(data.finance ?? data.totals ?? data);
+  return {
+    revenueIdr: pickNullableNumber(
+      source,
+      "revenue_idr",
+      "gross_revenue_idr",
+      "revenue",
+    ),
+    ordersPaid: pickNullableNumber(source, "orders_paid", "paid_orders"),
+    refunds: pickNullableNumber(source, "refunds", "orders_refunded"),
+    coinsSold: pickNullableNumber(source, "coins_sold"),
+  };
+}

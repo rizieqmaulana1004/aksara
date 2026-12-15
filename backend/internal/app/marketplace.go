@@ -61,13 +61,15 @@ func isUniqueViolation(err error) bool {
 	return errors.As(err, &pgErr) && pgErr.Code == "23505"
 }
 
-// platformFeePercent is the CURRENT platform fee for NEW contracts
-// (Maulana, 2026-12-14: 30%, superseding the old 10% assumption).
-// Releases/retainers on existing contracts use the snapshot taken
-// at accept time (contracts.platform_fee_percent, 000021), never
-// this constant, so a
-// fee change never rewrites a running deal. Worker + fee = 100%.
-const platformFeePercent = 30
+// defaultPlatformFeePercent is the fallback CURRENT platform fee
+// for NEW contracts (Maulana, 2026-12-14: 30%, superseding the old
+// 10% assumption). The live rate is console-managed in
+// platform_settings (000045, currentPlatformFeePercent); this is
+// only the fallback when that row cannot be read. Releases/
+// retainers on existing contracts use the snapshot taken at accept
+// time (contracts.platform_fee_percent, 000021), never the current
+// rate, so a fee change never rewrites a running deal.
+const defaultPlatformFeePercent = 30
 
 // legacyPlatformFeePercent is the fee contracts created before the
 // snapshot existed were agreed under.
@@ -903,6 +905,9 @@ func (s *server) acceptBid(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// Snapshot the console-managed fee rate for this contract.
+	platformFeePercent := s.currentPlatformFeePercent(ctx)
+
 	terms, _ := json.Marshal(map[string]any{
 		"job_id": j.ID, "bid_id": b.ID, "type": j.Type, "scheme": j.Scheme,
 		"price_per_1000_words": price, "revenue_share_percent": percent,
@@ -1555,7 +1560,7 @@ func (s *server) acceptMilestone(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := tx.ExecContext(ctx,
-		`UPDATE novels SET is_public = true, updated_at = now() WHERE id = $1`,
+		`UPDATE novels SET is_public = true, updated_at = now() WHERE id = $1 AND takedown_at IS NULL`,
 		c.TranslatedNovel.ID); err != nil {
 		s.serverError(w, err)
 		return
@@ -2850,7 +2855,7 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 	}
 	if publishing {
 		if _, err := tx.Exec(r.Context(),
-			`UPDATE novels SET is_public = true, updated_at = now() WHERE id = $1`, novelID); err != nil {
+			`UPDATE novels SET is_public = true, updated_at = now() WHERE id = $1 AND takedown_at IS NULL`, novelID); err != nil {
 			s.serverError(w, err)
 			return
 		}

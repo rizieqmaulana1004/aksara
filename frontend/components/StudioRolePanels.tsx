@@ -78,7 +78,43 @@ const STAT_LABEL_KEYS: Record<string, keyof Dict> = {
   pending: "srole.statPending",
   notes: "srole.statNotes",
   total_notes: "srole.statNotes",
+  warmup_minutes: "srole.statWarmupMinutes",
+  recorded_minutes: "srole.statRecordedMinutes",
+  total_recorded_minutes: "srole.statRecordedMinutes",
+  projects: "srole.statProjects",
+  total_projects: "srole.statProjects",
+  jobs: "srole.statJobs",
+  bids: "srole.statBids",
+  reviews: "srole.statReviews",
+  suggestions: "srole.statSuggestions",
+  glossary_terms: "srole.statGlossary",
+  portfolio_pieces: "srole.statPortfolio",
+  coins_held: "srole.statHeld",
+  held_coins: "srole.statHeld",
+  coins_released: "srole.statReleased",
+  released_coins: "srole.statReleased",
+  followers: "srole.statFollowers",
+  hours: "srole.statHours",
+  total_hours: "srole.statHours",
+  days: "srole.statDays",
 };
+
+/** Raw queue status -> localized label (never leak "in_review"). */
+function queueStatusLabel(t: Dict, lang: UiLanguage, status: string): string {
+  const keys: Record<string, keyof Dict> = {
+    open: "admx.queueStatusOpen",
+    pending: "admx.queueStatusPending",
+    in_review: "admx.queueStatusInReview",
+    reviewing: "admx.queueStatusInReview",
+    resolved: "admx.queueStatusResolved",
+    completed: "admx.queueStatusResolved",
+    rejected: "admx.queueStatusRejected",
+    escalated: "admx.queueStatusEscalated",
+    closed: "admx.queueStatusClosed",
+  };
+  const key = keys[status.toLowerCase()];
+  return key ? t[key] : humanizeKey(status, lang);
+}
 
 function StatsGrid({ stats }: { stats: StatPairs | null }) {
   const { t, lang } = useI18n();
@@ -99,7 +135,7 @@ function StatsGrid({ stats }: { stats: StatPairs | null }) {
         return (
           <div key={key}>
             <dt className="text-xs font-semibold text-ink/55 dark:text-white/55">
-              {labelKey ? t[labelKey] : humanizeKey(key)}
+              {labelKey ? t[labelKey] : humanizeKey(key, lang)}
             </dt>
             <dd className="font-display text-2xl font-extrabold text-navy dark:text-white">
               {formatCount(value, lang)}
@@ -239,7 +275,12 @@ export function EditorRolePanel() {
                   </span>
                 )}
               </span>
-              {item.status && <StatusBadge label={item.status} tone="ice" />}
+              {item.status && (
+                <StatusBadge
+                  label={queueStatusLabel(t, lang, item.status)}
+                  tone="ice"
+                />
+              )}
             </li>
           ))}
         </ul>
@@ -399,13 +440,7 @@ export function TranslatorRolePanel() {
             >
               <span className="min-w-0">
                 <span className="font-bold text-ink dark:text-white">
-                  {entry.sourceTerm}
-                </span>{" "}
-                <span aria-hidden="true" className="text-ice-deep dark:text-ice-bright">
-                  →
-                </span>{" "}
-                <span className="font-semibold text-ink/85 dark:text-white/85">
-                  {entry.targetTerm}
+                  {`${entry.sourceTerm} → ${entry.targetTerm}`}
                 </span>
                 {entry.note && (
                   <span className="block text-[13px] font-medium text-ink/55 dark:text-white/55">

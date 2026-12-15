@@ -487,9 +487,7 @@ func TestTranslationQuarantineAndSlugCollision(t *testing.T) {
 	milestone = deliver()
 	res = do(t, "POST", fmt.Sprintf(
 		"/api/v1/marketplace/contracts/%s/milestones/%s/accept",
-		contractID, milestone["id"]), authorToken, map[string]any{
-		"reason": "istilah belum konsisten", "category": "terminology",
-	})
+		contractID, milestone["id"]), authorToken, map[string]any{})
 	if res.status != 200 {
 		t.Fatalf("accept milestone: %d %s", res.status, res.raw)
 	}

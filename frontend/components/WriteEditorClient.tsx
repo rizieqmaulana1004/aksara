@@ -1,5 +1,7 @@
 "use client";
 
+import { useConfirm } from "@/components/ConfirmDialog";
+
 // Studio (Maulana, 2026-12-13): the all-in-one workspace — full-screen
 // writing editor page; the sidebar also carries novel switching, novel
 // settings, earnings, marketplace/contracts and the other role studios.
@@ -63,7 +65,10 @@ import {
 import { LoginPrompt } from "@/components/MarketplaceUi";
 import { studioErrorMessage } from "@/components/StudioUi";
 import { PublishDialog } from "@/components/PublishDialog";
-import { missingChapterWords } from "@/lib/chapterPublish";
+import {
+  MIN_CHAPTER_WORDS,
+  missingChapterWords,
+} from "@/lib/chapterPublish";
 import { StructuredDocEditor } from "@/components/StructuredDocEditor";
 import { OutlineWizard, type WizardAnswers } from "@/components/OutlineWizard";
 import { autofillOutline, type OutlineSources } from "@/lib/outlineAutofill";
@@ -907,6 +912,7 @@ function DrawerRow({
 
 export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps) {
   const { t, lang } = useI18n();
+  const confirm = useConfirm();
   const { user, loading: authLoading } = useAuth();
   const router = useRouter();
 
@@ -3369,7 +3375,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       const message = t.studioConfirmDeleteChapter
         .replace("{number}", String(chapter.number))
         .replace("{title}", chapter.title);
-      if (!window.confirm(message)) return;
+      if (!(await confirm(message, { destructive: true }))) return;
       setChapterMenuBusy(true);
       setChapterActionNotice(null);
       try {
@@ -3912,7 +3918,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     const id = documentIdRef.current;
     if (!id) return;
     const name = title.trim() || documentKindLabel(t, documentKindRef.current);
-    if (!window.confirm(t.wrDocDeleteConfirm.replace("{title}", name))) return;
+    if (!(await confirm(t.wrDocDeleteConfirm.replace("{title}", name), { destructive: true }))) return;
     try {
       await deleteDocument(slug, id);
       setDocuments((prev) => prev.filter((d) => d.id !== id));
@@ -5417,7 +5423,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   const removeBibleEntry = useCallback(
     async (entry: BibleEntry) => {
       const message = t.wrBibleDeleteConfirm.replace("{name}", entry.name);
-      if (!window.confirm(message)) return;
+      if (!(await confirm(message, { destructive: true }))) return;
       try {
         await deleteBibleEntry(slug, entry.id);
         setBibleEntries((prev) => prev.filter((e) => e.id !== entry.id));
@@ -7477,7 +7483,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 </>
               )}
               <p className="px-3 pb-1.5 pt-2 text-xs font-medium text-ink/50 dark:text-white/50">
-                {wordCount.toLocaleString(lang === "id" ? "id-ID" : "en-US")} {t.words} · {t.wrReadMinutes.replace("{count}", String(readMinutes))}
+                {`${wordCount.toLocaleString(lang === "id" ? "id-ID" : "en-US")} ${t.words}}`} · {t.wrReadMinutes.replace("{count}", String(readMinutes))}
                 {pageKind === "chapter" && settings.wordTarget > 0 &&
                   ` · ${t.wrTargetProgress.replace("{count}", String(wordCount)).replace("{target}", String(settings.wordTarget))} (${targetPercent}%)`}
                 {pageKind === "chapter" &&
@@ -7514,6 +7520,51 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           )}
         </header>
       )}
+
+      {/* Word count + 1,000-word publish floor: ALWAYS visible
+          (Batch D), not buried in the ⋯ menu. Chapter pages show
+          the floor status; documents just show their count. */}
+      <div className="z-20 flex shrink-0 items-center gap-3 border-b border-ice-deep/10 bg-white px-3 py-1.5 text-xs font-semibold text-ink/65 dark:border-white/10 dark:bg-graphite dark:text-white/65 sm:px-4">
+        <span role="status" className="min-w-0 truncate tabular-nums">
+          {pageKind === "chapter"
+            ? missingChapterWords(wordCount) > 0
+              ? t.pubMinWords
+                  .replace(
+                    "{count}",
+                    wordCount.toLocaleString(
+                      lang === "id" ? "id-ID" : "en-US",
+                    ),
+                  )
+                  .replace(
+                    "{missing}",
+                    missingChapterWords(wordCount).toLocaleString(
+                      lang === "id" ? "id-ID" : "en-US",
+                    ),
+                  )
+              : t.pubMinWordsReady.replace(
+                  "{count}",
+                  wordCount.toLocaleString(lang === "id" ? "id-ID" : "en-US"),
+                )
+            : `${wordCount.toLocaleString(lang === "id" ? "id-ID" : "en-US")} ${t.words}`}
+        </span>
+        {pageKind === "chapter" && (
+          <span
+            aria-hidden="true"
+            className="h-1.5 w-24 shrink-0 overflow-hidden rounded-full bg-ice-deep/15 dark:bg-white/15 sm:w-36"
+          >
+            <span
+              className={`block h-full rounded-full transition-[width] duration-300 ${
+                missingChapterWords(wordCount) > 0
+                  ? "bg-coin"
+                  : "bg-emerald-500"
+              }`}
+              style={{
+                width: `${Math.min(100, (wordCount / MIN_CHAPTER_WORDS) * 100)}%`,
+              }}
+            />
+          </span>
+        )}
+      </div>
 
       {navPending && (
         <div
@@ -7799,7 +7850,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 >
                   {saveStatusText}
                   {saveStatusText ? " · " : ""}
-                  {wordCount.toLocaleString(lang === "id" ? "id-ID" : "en-US")} {t.words}
+                  {`${wordCount.toLocaleString(lang === "id" ? "id-ID" : "en-US")} ${t.words}}`}
                 </p>
               </div>
             ) : (
@@ -7898,7 +7949,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               >
                 {saveStatusText}
                 {saveStatusText ? " · " : ""}
-                {wordCount.toLocaleString(lang === "id" ? "id-ID" : "en-US")} {t.words}
+                {`${wordCount.toLocaleString(lang === "id" ? "id-ID" : "en-US")} ${t.words}}`}
                 {settings.wordTarget > 0 &&
                   ` · ${t.wrTargetProgress.replace("{count}", String(wordCount)).replace("{target}", String(settings.wordTarget))}`}
                 {saveStatus === "error" && (

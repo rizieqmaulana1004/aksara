@@ -1,5 +1,7 @@
 "use client";
 
+import { useConfirm } from "@/components/ConfirmDialog";
+
 // Termbase (per-novel source -> target glossary) manager.
 // Without props it offers the author's own novels (Studio hub);
 // with `novelSlug` it is locked to that novel — used by the
@@ -28,6 +30,7 @@ export function TermbaseManager({
   novelTitle?: string;
 } = {}) {
   const { t, lang } = useI18n();
+  const confirm = useConfirm();
   const L = (id: string, en: string) => (lang === "id" ? id : en);
   const locked = Boolean(novelSlug);
   const [novels, setNovels] = useState<StudioNovel[] | null>(
@@ -105,12 +108,13 @@ export function TermbaseManager({
   async function onDelete(entry: TermbaseEntry) {
     if (!slug) return;
     if (
-      !window.confirm(
+      !(await confirm(
         L(
           `Hapus istilah “${entry.sourceTerm}” dari termbase?`,
           `Remove “${entry.sourceTerm}” from the termbase?`,
         ),
-      )
+        { destructive: true },
+      ))
     ) {
       return;
     }

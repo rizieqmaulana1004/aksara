@@ -60,10 +60,7 @@ function ContractCard({ contract, userId }: { contract: Contract; userId: string
         </PendingLink>
       </h2>
       <p className="mt-1 text-sm text-ink/70 dark:text-white/70">
-        {languageName(contract.sourceLanguage, lang)}
-        {contract.targetLanguage ? ` → ${languageName(contract.targetLanguage, lang)}` : ""} ·{" "}
-        {isWriter ? t.ctYouWriter : t.ctYouWorker} ·{" "}
-        {isWriter ? contract.worker.displayName : contract.writer.displayName}
+        {`${languageName(contract.sourceLanguage, lang)}${contract.targetLanguage ? ` → ${languageName(contract.targetLanguage, lang)}` : ""} · ${isWriter ? t.ctYouWriter : t.ctYouWorker} · ${isWriter ? contract.worker.displayName : contract.writer.displayName}`}
       </p>
       {terms && <p className="mt-1.5 font-semibold text-ice-deep dark:text-ice-bright">{terms}</p>}
       <dl className="mt-3 flex flex-wrap gap-x-7 gap-y-2 border-t border-ice-deep/10 pt-3 dark:border-white/[0.07]">
@@ -197,7 +194,7 @@ export function ContractsClient() {
                 {t.yourBalance}
               </p>
               <p className="break-words font-display text-2xl font-bold tabular-nums text-ink dark:text-white sm:text-3xl">
-                {formatCount(earnings.balance, lang)} {t.coins}
+                {`${formatCount(earnings.balance, lang)} ${t.coins}}`}
               </p>
             </div>
             <div>
@@ -205,7 +202,7 @@ export function ContractsClient() {
                 {t.ctTotalEarned}
               </p>
               <p className="break-words font-display text-2xl font-bold tabular-nums text-ice-deep dark:text-ice-bright sm:text-3xl">
-                {formatCount(earnings.totalEarned, lang)} {t.coins}
+                {`${formatCount(earnings.totalEarned, lang)} ${t.coins}}`}
               </p>
             </div>
             <div>
@@ -213,7 +210,7 @@ export function ContractsClient() {
                 {t.ctTotalSpent}
               </p>
               <p className="break-words font-display text-2xl font-bold tabular-nums sm:text-3xl">
-                {formatCount(earnings.totalSpent, lang)} {t.coins}
+                {`${formatCount(earnings.totalSpent, lang)} ${t.coins}}`}
               </p>
             </div>
           </div>
@@ -234,14 +231,14 @@ export function ContractsClient() {
               {earnings.entries.slice(0, 10).map((entry) => (
                 <li key={entry.id} className="flex items-center justify-between gap-4 py-2 text-sm">
                   <span className="min-w-0 truncate">
-                    {kindLabel(t, entry.kind)}
+                    {kindLabel(t, entry.kind, lang)}
                     <span className="text-ink/60 dark:text-white/60"> · {relativeTime(entry.createdAt, lang)}</span>
                   </span>
                   <span
                     className={`whitespace-nowrap font-bold ${entry.amount >= 0 ? "text-emerald-700 dark:text-emerald-300" : "text-red-700 dark:text-red-300"}`}
                   >
                     {entry.amount >= 0 ? "+" : "−"}
-                    {formatCount(Math.abs(entry.amount), lang)} {t.coins}
+                    {`${formatCount(Math.abs(entry.amount), lang)} ${t.coins}}`}
                   </span>
                 </li>
               ))}

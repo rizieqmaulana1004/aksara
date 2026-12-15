@@ -703,7 +703,7 @@ func (s *server) acceptCoverBid(w http.ResponseWriter, r *http.Request) {
 		              ELSE now() + make_interval(days => $9::int) END)
 		 RETURNING id::text`,
 		jobID, writerID, bidderID, novelID, priceCoins,
-		int64(priceCoins), platformFeePercent, revisionsIncluded,
+		int64(priceCoins), feePercentTx(r.Context(), tx), revisionsIncluded,
 		deadlineDays).Scan(&contractID)
 	if err != nil {
 		s.serverError(w, err)

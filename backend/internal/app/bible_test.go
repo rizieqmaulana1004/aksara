@@ -177,18 +177,15 @@ func TestStoryBibleCRUDAndAuthz(t *testing.T) {
 		t.Fatalf("translator create entry: %d, want 403", res.status)
 	}
 
-	// Staff get full CRUD on someone else's novel.
+	// Staff are console-only (Batch B): no Studio/Tokoh & Kata
+	// access on anyone's novel, even as admin.
 	adminAccess, _ := makeStaff(t, "admin")
 	res = do(t, "POST", base, adminAccess, map[string]any{
 		"kind": "faction", "name": "Serikat Juru Arsip",
 	})
-	if res.status != 201 || res.body["entry"].(map[string]any)["kind"] != "term" {
-		t.Fatalf("admin create entry: %d %s", res.status, res.raw)
-	}
-	adminEntry, _ := res.body["entry"].(map[string]any)
-	adminEntryID, _ := adminEntry["id"].(string)
-	if res := do(t, "DELETE", base+"/"+adminEntryID, adminAccess, nil); res.status != 204 {
-		t.Fatalf("admin delete entry: %d, want 204", res.status)
+	if res.status != 403 || res.body["error"] != "staff_console_only" {
+		t.Fatalf("admin create entry: %d %s, want 403 staff_console_only",
+			res.status, res.raw)
 	}
 
 	// Owner delete: 204, gone from the list, second delete 404.

@@ -291,8 +291,7 @@ export function CreateFanficButton({ novel }: { novel: Novel }) {
               {t.fanficCreate}
             </h2>
             <p className="mt-1 text-sm font-semibold text-ink/60 dark:text-white/60">
-              {t.fanficOf} {novel.title} ·{" "}
-              {t.fanficListedRate.replace("{percent}", String(listed))}
+              {`${t.fanficOf} ${novel.title} · ${t.fanficListedRate.replace("{percent}", String(listed))}`}
             </p>
             {novel.fanficLicenseTerms && (
               <p className="mt-2 rounded-xl bg-ice-soft px-3 py-2 text-sm font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">

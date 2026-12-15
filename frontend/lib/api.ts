@@ -22,6 +22,10 @@ import {
   type Language,
   type Novel,
 } from "./mock";
+import {
+  parseCoinBalanceSplit,
+  type CoinBalanceSplit,
+} from "./coinBalance";
 import { seedCoverUrl } from "./seedCovers";
 import { PROMO_SLIDES, type PromoSlide } from "./heroSlides";
 import { MOCK_TAG_FACETS, type NovelTag, type TagFacet } from "./tags";
@@ -1155,12 +1159,20 @@ export async function fetchChapterList(
 
 export interface CoinBalance {
   balance: number;
+  /** Purchased vs free split, only when the API reports both. */
+  split: CoinBalanceSplit | null;
   ledger: unknown[];
 }
 
 export async function getCoins(): Promise<CoinBalance> {
-  const data = await authFetch<{ balance: number; ledger?: unknown[] }>("/api/v1/me/coins");
-  return { balance: data.balance, ledger: data.ledger ?? [] };
+  const data = await authFetch<{ balance: number; ledger?: unknown[] }>(
+    "/api/v1/me/coins",
+  );
+  return {
+    balance: data.balance,
+    split: parseCoinBalanceSplit(data),
+    ledger: data.ledger ?? [],
+  };
 }
 
 export async function checkIn(): Promise<{ balance: number; granted: number }> {

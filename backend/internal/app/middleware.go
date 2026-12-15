@@ -32,6 +32,12 @@ type user struct {
 	// responses) expose it, so other user payloads never claim a
 	// false "unverified".
 	EmailVerified *bool `json:"email_verified,omitempty"`
+	// Console-only staff shape (Batch B): admin/super_admin
+	// accounts land on /admin and cannot use the ordinary-user
+	// surface. Filled by decorateUser on every auth load.
+	IsStaff     bool   `json:"is_staff,omitempty"`
+	ConsoleOnly bool   `json:"console_only,omitempty"`
+	LandingPath string `json:"landing_path,omitempty"`
 }
 
 func userFromContext(ctx context.Context) (user, bool) {
@@ -72,6 +78,7 @@ func (s *server) requireAuth(next http.Handler) http.Handler {
 			s.serverError(w, err)
 			return
 		}
+		u = decorateUser(u)
 		s.requireNotSuspended(next).ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userCtxKey, u)))
 	})
 }
@@ -92,7 +99,7 @@ func (s *server) optionalAuth(next http.Handler) http.Handler {
 					   FROM users WHERE id = $1`, claims.Subject).
 					Scan(&u.ID, &u.DisplayName, &u.Email, &u.Role, &u.PreferredLanguage)
 				if err == nil {
-					r = r.WithContext(context.WithValue(r.Context(), userCtxKey, u))
+					r = r.WithContext(context.WithValue(r.Context(), userCtxKey, decorateUser(u)))
 				}
 			}
 		}
@@ -115,14 +122,16 @@ type adminAction string
 
 const (
 	// Employee (admin) + owner.
-	actionAdminOverview   adminAction = "overview"
-	actionReportsRead     adminAction = "reports_read"
-	actionReportsResolve  adminAction = "reports_resolve"
-	actionDisputesResolve adminAction = "disputes_resolve"
-	actionHoldsRelease    adminAction = "holds_release"
-	actionFlagsResolve    adminAction = "flags_resolve"
-	actionHeroManage      adminAction = "hero_manage"
-	actionAuditLogRead    adminAction = "audit_log_read"
+	actionAdminOverview        adminAction = "overview"
+	actionReportsRead          adminAction = "reports_read"
+	actionReportsResolve       adminAction = "reports_resolve"
+	actionDisputesResolve      adminAction = "disputes_resolve"
+	actionHoldsRelease         adminAction = "holds_release"
+	actionFlagsResolve         adminAction = "flags_resolve"
+	actionHeroManage           adminAction = "hero_manage"
+	actionAuditLogRead         adminAction = "audit_log_read"
+	actionCoinPackagesRead     adminAction = "coin_packages_read"
+	actionPlatformSettingsRead adminAction = "platform_settings_read"
 	// Owner (super_admin) only.
 	actionUsersList      adminAction = "users_list"
 	actionRoleChange     adminAction = "role_change"
@@ -130,6 +139,13 @@ const (
 	actionCoinAdjust     adminAction = "coin_adjust"
 	actionSuspendUser    adminAction = "suspend_user"
 	actionRetainersBatch adminAction = "retainers_batch"
+	// Console money policy (Batch B): pricing, fee rate, gateway
+	// config, revenue/orders — owner only.
+	actionCoinPackagesManage     adminAction = "coin_packages_manage"
+	actionPlatformSettingsManage adminAction = "platform_settings_manage"
+	actionPaymentConfigManage    adminAction = "payment_config_manage"
+	actionFinanceRead            adminAction = "finance_read"
+	actionOrdersRead             adminAction = "orders_read"
 )
 
 // staffCan is the pure permission matrix (unit-tested without a DB).
@@ -144,7 +160,10 @@ func staffCan(actorRole string, action adminAction) bool {
 			actionDisputesResolve, actionHoldsRelease, actionFlagsResolve,
 			actionHeroManage, actionAuditLogRead, actionUsersList,
 			actionRoleChange, actionPartnerChange, actionCoinAdjust,
-			actionSuspendUser, actionRetainersBatch:
+			actionSuspendUser, actionRetainersBatch,
+			actionCoinPackagesRead, actionPlatformSettingsRead,
+			actionCoinPackagesManage, actionPlatformSettingsManage,
+			actionPaymentConfigManage, actionFinanceRead, actionOrdersRead:
 			return true
 		}
 		return false
@@ -152,7 +171,8 @@ func staffCan(actorRole string, action adminAction) bool {
 		switch action {
 		case actionAdminOverview, actionReportsRead, actionReportsResolve,
 			actionDisputesResolve, actionHoldsRelease, actionFlagsResolve,
-			actionHeroManage, actionAuditLogRead:
+			actionHeroManage, actionAuditLogRead,
+			actionCoinPackagesRead, actionPlatformSettingsRead:
 			return true
 		}
 		return false

@@ -1,0 +1,125 @@
+"use client";
+
+// In-app confirmation dialog replacing window.confirm (Batch D):
+// a real modal (ModalShell: portal, Esc, focus trap, focus return)
+// with localized Batal / Ya, Lanjutkan buttons. Destructive actions
+// get a red confirm button and initial focus stays on Batal so a
+// stray Enter cannot delete anything.
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { useI18n } from "@/lib/i18n";
+import { ModalShell } from "@/components/ModalShell";
+import {
+  primaryButtonClass,
+  secondaryButtonClass,
+} from "@/components/MarketplaceUi";
+
+export interface ConfirmOptions {
+  /** Red confirm button + focus starts on Batal. */
+  destructive?: boolean;
+  /** Override the confirm button label (e.g. "Hapus"). */
+  confirmLabel?: string;
+}
+
+type ConfirmFn = (
+  message: string,
+  options?: ConfirmOptions,
+) => Promise<boolean>;
+
+const ConfirmContext = createContext<ConfirmFn | null>(null);
+
+interface PendingConfirm {
+  message: string;
+  options: ConfirmOptions;
+  resolve: (value: boolean) => void;
+}
+
+export function ConfirmProvider({ children }: { children: ReactNode }) {
+  const { t } = useI18n();
+  const [pending, setPending] = useState<PendingConfirm | null>(null);
+  const pendingRef = useRef<PendingConfirm | null>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const confirmRef = useRef<HTMLButtonElement>(null);
+
+  const confirm = useCallback<ConfirmFn>((message, options = {}) => {
+    // A second request supersedes the first (resolves it as "no")
+    // so callers never hang on a dialog that was replaced.
+    pendingRef.current?.resolve(false);
+    return new Promise<boolean>((resolve) => {
+      const next: PendingConfirm = { message, options, resolve };
+      pendingRef.current = next;
+      setPending(next);
+    });
+  }, []);
+
+  const settle = useCallback((value: boolean) => {
+    pendingRef.current?.resolve(value);
+    pendingRef.current = null;
+    setPending(null);
+  }, []);
+
+  // Focus the safe choice for destructive actions, the confirm
+  // button otherwise. ModalShell focuses the panel first; this
+  // runs after mount and moves focus onto a real button.
+  useEffect(() => {
+    if (!pending) return;
+    const target = pending.options.destructive
+      ? cancelRef.current
+      : confirmRef.current;
+    target?.focus({ preventScroll: true });
+  }, [pending]);
+
+  return (
+    <ConfirmContext.Provider value={confirm}>
+      {children}
+      {pending && (
+        <ModalShell label={t.confirmTitle} onClose={() => settle(false)}>
+          <h2 className="font-display text-xl font-extrabold text-navy dark:text-white">
+            {t.confirmTitle}
+          </h2>
+          <p className="mt-2 whitespace-pre-wrap text-[15px] leading-relaxed text-ink/80 dark:text-white/80">
+            {pending.message}
+          </p>
+          <div className="mt-6 flex flex-wrap justify-end gap-3">
+            <button
+              ref={cancelRef}
+              type="button"
+              onClick={() => settle(false)}
+              className={secondaryButtonClass}
+            >
+              {t.cancel}
+            </button>
+            <button
+              ref={confirmRef}
+              type="button"
+              onClick={() => settle(true)}
+              className={
+                pending.options.destructive
+                  ? "aks-btn-danger"
+                  : primaryButtonClass
+              }
+            >
+              {pending.options.confirmLabel ?? t.confirmYes}
+            </button>
+          </div>
+        </ModalShell>
+      )}
+    </ConfirmContext.Provider>
+  );
+}
+
+export function useConfirm(): ConfirmFn {
+  const confirm = useContext(ConfirmContext);
+  if (!confirm) {
+    throw new Error("useConfirm must be used inside ConfirmProvider");
+  }
+  return confirm;
+}

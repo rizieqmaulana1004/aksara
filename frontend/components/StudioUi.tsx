@@ -16,6 +16,7 @@ import {
   type StudioCapability,
 } from "@/lib/studio";
 import { tagLabel, type TagFacet } from "@/lib/tags";
+import { humanizeKey } from "@/lib/apiShape";
 import { CoverUpload } from "./CoverUpload";
 import { PublishDialog } from "./PublishDialog";
 import { missingChapterWords } from "@/lib/chapterPublish";
@@ -135,11 +136,16 @@ const KIND_LABEL_KEY: Record<string, keyof Dict> = {
   retainer: "studioKindRetainer",
 };
 
-/** Bilingual ledger-kind label; unknown kinds degrade to a readable form. */
-export function kindLabel(t: Dict, kind: string): string {
+/** Bilingual ledger-kind label; unknown kinds degrade to a
+ * localized readable form (never raw English in the ID UI). */
+export function kindLabel(
+  t: Dict,
+  kind: string,
+  lang: UiLanguage = "en",
+): string {
   const key = KIND_LABEL_KEY[kind];
   if (key) return String(t[key]);
-  return kind.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+  return humanizeKey(kind, lang);
 }
 
 /** Localized message for a studio API failure (extends marketplace codes). */

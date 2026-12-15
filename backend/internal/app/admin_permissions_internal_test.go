@@ -18,6 +18,9 @@ var allAdminActions = []adminAction{
 	actionHeroManage, actionAuditLogRead, actionUsersList,
 	actionRoleChange, actionPartnerChange, actionCoinAdjust,
 	actionSuspendUser, actionRetainersBatch,
+	actionCoinPackagesRead, actionPlatformSettingsRead,
+	actionCoinPackagesManage, actionPlatformSettingsManage,
+	actionPaymentConfigManage, actionFinanceRead, actionOrdersRead,
 }
 
 var employeeActions = map[adminAction]bool{
@@ -25,6 +28,7 @@ var employeeActions = map[adminAction]bool{
 	actionReportsResolve: true, actionDisputesResolve: true,
 	actionHoldsRelease: true, actionFlagsResolve: true,
 	actionHeroManage: true, actionAuditLogRead: true,
+	actionCoinPackagesRead: true, actionPlatformSettingsRead: true,
 }
 
 func TestStaffCanMatrix(t *testing.T) {

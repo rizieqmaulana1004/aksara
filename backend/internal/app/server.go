@@ -48,6 +48,11 @@ type server struct {
 // New builds the full HTTP handler. pool serves app queries; sqlDB (pgx
 // stdlib) serves the reused coin package.
 func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
+	// Console-staged payment config (000045) fills only fields
+	// the environment left unset; env always wins. Applied once
+	// at startup so a console edit never swaps the live gateway
+	// mid-flight (PATCH reports requires_restart).
+	cfg = applyStoredPaymentConfig(pool, cfg)
 	s := &server{pool: pool, sqlDB: sqlDB, cfg: cfg, limiter: newRateLimiter()}
 
 	coinHandler := coins.Handler{
@@ -114,11 +119,11 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		})
 
 		r.With(s.requireAuth).Get("/me", s.me)
-		r.With(s.requireAuth, s.rateLimit("reports", 30, time.Minute, userKey)).
+		r.With(s.requireAuth, rejectStaff, s.rateLimit("reports", 30, time.Minute, userKey)).
 			Post("/reports", s.createReport)
-		r.With(s.requireAuth, s.rateLimit("content", 180, time.Minute, userIPKey)).
+		r.With(s.requireAuth, rejectStaff, s.rateLimit("content", 180, time.Minute, userIPKey)).
 			Get("/novels/{slug}/audiobook", s.listNovelAudiobook)
-		r.With(s.requireAuth, s.rateLimit("content", 180, time.Minute, userIPKey)).
+		r.With(s.requireAuth, rejectStaff, s.rateLimit("content", 180, time.Minute, userIPKey)).
 			Get("/novels/{slug}/audiobook/{number}/audio", s.serveNovelAudiobookChapter)
 		// Profile settings (Pengaturan). Credential changes get a
 		// tight per-user limit (password guessing against the
@@ -140,22 +145,23 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		// scraping / DB load). The ceiling is generous for browsing.
 		r.Group(func(r chi.Router) {
 			r.Use(s.rateLimit("public", 600, time.Minute, ipKey))
-			r.With(s.optionalAuth).Get("/novels", s.listNovels)
-			r.Get("/tags", s.listTags)
-			r.With(s.optionalAuth).Get("/novels/{slug}", s.getNovel)
-			r.With(s.optionalAuth).Get("/novels/{slug}/chapters", s.listChapters)
+			r.With(s.optionalAuth, rejectStaff).Get("/novels", s.listNovels)
+			r.With(s.optionalAuth, rejectStaff).Get("/tags", s.listTags)
+			r.With(s.optionalAuth, rejectStaff).Get("/novels/{slug}", s.getNovel)
+			r.With(s.optionalAuth, rejectStaff).Get("/novels/{slug}/chapters", s.listChapters)
 			// Public creator profile: public-only payload (see
 			// userProfile), readable without login for discovery;
 			// optionalAuth only lets owner/staff see a suspended
 			// account's profile. Same per-IP public rate limit.
-			r.With(s.optionalAuth).Get("/users/{id}/profile", s.userProfile)
-			r.Get("/hero-slides", s.listPublicHeroSlides)
+			r.With(s.optionalAuth, rejectStaff).Get("/users/{id}/profile", s.userProfile)
+			r.With(s.optionalAuth, rejectStaff).Get("/hero-slides", s.listPublicHeroSlides)
 		})
 
 		// Novel likes: idempotent like/unlike, rate limited per user
 		// like comments/coins.
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
+			r.Use(rejectStaff)
 			r.Use(s.rateLimit("likes", 120, time.Minute, userKey))
 			r.Post("/novels/{slug}/like", s.likeNovel)
 			r.Delete("/novels/{slug}/like", s.unlikeNovel)
@@ -164,13 +170,13 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		// Search card: popular terms (public) + query logging
 		// (anonymous allowed, attributed when logged in). Rate limited
 		// per IP so the ranking cannot be flooded cheaply.
-		r.With(s.rateLimit("search", 120, time.Minute, ipKey)).
+		r.With(s.optionalAuth, rejectStaff, s.rateLimit("search", 120, time.Minute, ipKey)).
 			Get("/search/popular", s.popularSearches)
-		r.With(s.optionalAuth, s.rateLimit("search-log", 10, time.Minute, ipKey)).
+		r.With(s.optionalAuth, rejectStaff, s.rateLimit("search-log", 10, time.Minute, ipKey)).
 			Post("/search/log", s.logSearch)
 
 		// Chapter content: authenticated, rate limited per user+IP.
-		r.With(s.requireAuth, s.rateLimit("content", 180, time.Minute, userIPKey)).
+		r.With(s.requireAuth, rejectStaff, s.rateLimit("content", 180, time.Minute, userIPKey)).
 			Get("/novels/{slug}/chapters/{number}", s.getChapterContent)
 
 		// Chapter + paragraph comments (reader). Same read-access rule
@@ -178,6 +184,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		// chapters leak no comments.
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
+			r.Use(rejectStaff)
 			r.Use(s.rateLimit("comments", 120, time.Minute, userKey))
 			r.Get("/chapters/{id}/comments", s.listComments)
 			r.Post("/chapters/{id}/comments", s.createComment)
@@ -189,6 +196,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		// inside every handler.
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
+			r.Use(rejectStaff)
 			r.Use(s.rateLimit("author", 300, time.Minute, userKey))
 			r.Post("/author/novels", s.createNovel)
 			r.Patch("/author/novels/{slug}", s.patchNovel)
@@ -207,6 +215,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		// vector at the generic author rate.
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
+			r.Use(rejectStaff)
 			r.Use(s.rateLimit("cover-upload", 30, time.Hour, userKey))
 			r.Post("/author/cover-upload", s.uploadCover)
 			r.Post("/author/novels/{slug}/cover", s.uploadNovelCover)
@@ -216,6 +225,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		// escrow milestones, retainers, ratings, earnings.
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
+			r.Use(rejectStaff)
 			r.Use(s.rateLimit("marketplace", 300, time.Minute, userKey))
 			r.Post("/me/capabilities", s.setCapability)
 			r.Get("/marketplace/jobs", s.listJobs)
@@ -240,7 +250,6 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Post("/marketplace/contracts/{id}/complete", s.completeContract)
 			r.Post("/marketplace/contracts/{id}/cancel", s.cancelContract)
 			r.Post("/marketplace/contracts/{id}/dispute", s.disputeContract)
-			r.Post("/marketplace/contracts/{id}/resolve", s.resolveDispute)
 			r.Post("/marketplace/contracts/{id}/retainer/charge", s.chargeRetainerHandler)
 			r.Post("/marketplace/contracts/{id}/ratings", s.rateContract)
 			// Editor chapter editing (author/admin/active editor checked
@@ -248,23 +257,35 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Patch("/author/novels/{slug}/chapters/{number}", s.editChapter)
 		})
 		// Posting a job: own novel checked inside the handler.
-		r.With(s.requireAuth,
+		r.With(s.requireAuth, rejectStaff,
 			s.rateLimit("marketplace", 300, time.Minute, userKey)).
 			Post("/marketplace/jobs", s.createJob)
+		// Dispute resolution is a staff function living on a
+		// marketplace path: console accounts keep it (handler
+		// enforces staff), ordinary users get 403 there.
+		r.With(s.requireAuth,
+			s.rateLimit("marketplace", 300, time.Minute, userKey)).
+			Post("/marketplace/contracts/{id}/resolve", s.resolveDispute)
 
 		// Creator Studio: own novels/chapters (drafts
 		// included), earnings breakdown, voice profile + audiobook
 		// hiring. Ownership/editor authz is checked inside handlers.
+		// Notifications stay available to console accounts.
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
 			r.Use(s.rateLimit("studio", 600, time.Minute, userKey))
-			r.Get("/me/capabilities", s.myCapabilities)
-			r.Post("/me/become-author", s.becomeAuthor)
-			r.Get("/me/earnings/breakdown", s.myEarningsBreakdown)
 			r.Get("/me/notifications", s.listNotifications)
 			r.Post("/me/notifications/read", s.markNotificationsRead)
 			r.Get("/me/notification-preferences", s.getNotificationPreferences)
 			r.Put("/me/notification-preferences/{category}", s.updateNotificationPreference)
+		})
+		r.Group(func(r chi.Router) {
+			r.Use(s.requireAuth)
+			r.Use(rejectStaff)
+			r.Use(s.rateLimit("studio", 600, time.Minute, userKey))
+			r.Get("/me/capabilities", s.myCapabilities)
+			r.Post("/me/become-author", s.becomeAuthor)
+			r.Get("/me/earnings/breakdown", s.myEarningsBreakdown)
 			r.Get("/me/studio-tools/{kind}", s.getStudioTool)
 			r.Put("/me/studio-tools/{kind}", s.putStudioTool)
 			// Role-studio extras (000043): editor queue/notes/stats,
@@ -395,6 +416,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		// (roles derive from activity); own-novel checks in handlers.
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
+			r.Use(rejectStaff)
 			r.Use(s.rateLimit("studio", 600, time.Minute, userKey))
 			r.Get("/author/novels", s.myAuthorNovels)
 			r.Post("/audiobook/jobs", s.createAudiobookJob)
@@ -439,6 +461,20 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Use(requireRole("super_admin"))
 			r.Use(s.rateLimit("admin", 120, time.Minute, userKey))
 			r.Get("/admin/users", s.listAdminUsers)
+			r.Get("/admin/users/{id}", s.adminUserDetail)
+			// Revenue IDR + order list: owner only (Batch B).
+			r.Get("/admin/coin-orders", s.listAdminCoinOrders)
+			r.Post("/admin/coin-orders/{id}/refund", s.refundAdminCoinOrder)
+			r.Get("/admin/coin-ledger", s.listAdminCoinLedger)
+			r.Get("/admin/finance", s.adminFinance)
+			// Money policy: package pricing, fee rate, gateway.
+			r.Post("/admin/coin-packages", s.createAdminCoinPackage)
+			r.Patch("/admin/coin-packages/{id}", s.patchAdminCoinPackage)
+			r.Delete("/admin/coin-packages/{id}", s.deleteAdminCoinPackage)
+			r.Patch("/admin/platform-settings", s.patchPlatformSettings)
+			r.Patch("/admin/rates", s.patchPlatformSettings)
+			r.Get("/admin/payment-config", s.getPaymentConfig)
+			r.Patch("/admin/payment-config", s.patchPaymentConfig)
 			r.Patch("/admin/users/{id}/role", s.patchUserRole)
 			// Partner is owner-verified only: this is its grant path.
 			r.Patch("/admin/users/{id}/partner", s.patchUserPartner)
@@ -453,12 +489,15 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		// The payment webhook is session-less by design — provider
 		// signature verification inside the handler is the auth —
 		// and rate limited per IP.
-		r.With(s.rateLimit("public", 600, time.Minute, ipKey)).
+		r.With(s.optionalAuth, rejectStaff, s.rateLimit("public", 600, time.Minute, ipKey)).
 			Get("/coins/packages", s.listCoinPackages)
 		r.With(s.rateLimit("payment-webhook", 300, time.Minute, ipKey)).
 			Post("/payments/webhook/{provider}", s.paymentWebhook)
+		r.With(s.requireAuth, s.rateLimit("coins", 120, time.Minute, userKey)).
+			Patch("/me/timezone", s.patchMyTimezone)
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
+			r.Use(rejectStaff)
 			r.Use(s.rateLimit("coins", 120, time.Minute, userKey))
 			r.Post("/coins/orders", s.createCoinOrder)
 			r.Post("/coins/orders/{id}/sandbox-pay", s.sandboxPayCoinOrder)
@@ -469,7 +508,6 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Get("/me/referral", s.myReferral)
 			r.Get("/me/streak", s.myStreak)
 			r.Post("/me/streak/check-in", s.streakCheckIn)
-			r.Patch("/me/timezone", s.patchMyTimezone)
 		})
 
 		// Admin economy + dashboard (000042): employee admin +
@@ -480,13 +518,14 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Use(s.requireAuth)
 			r.Use(requireRole("admin"))
 			r.Use(s.rateLimit("admin", 120, time.Minute, userKey))
-			r.Get("/admin/dashboard", s.adminDashboard)
+			r.Get("/admin/dashboard", s.adminDashboardConsole)
 			r.Get("/admin/coin-events", s.listAdminCoinEvents)
 			r.Post("/admin/coin-events", s.createAdminCoinEvent)
 			r.Patch("/admin/coin-events/{id}", s.patchAdminCoinEvent)
-			r.Get("/admin/coin-orders", s.listAdminCoinOrders)
-			r.Post("/admin/coin-orders/{id}/refund", s.refundAdminCoinOrder)
-			r.Get("/admin/coin-ledger", s.listAdminCoinLedger)
+			r.Delete("/admin/coin-events/{id}", s.deleteAdminCoinEvent)
+			r.Get("/admin/coin-packages", s.listAdminCoinPackages)
+			r.Get("/admin/platform-settings", s.getPlatformSettings)
+			r.Get("/admin/rates", s.getPlatformSettings)
 			r.Get("/admin/novels", s.listAdminNovels)
 			r.Post("/admin/novels/{slug}/takedown", s.adminNovelTakedown)
 			r.Post("/admin/novels/{slug}/restore", s.adminNovelRestore)
@@ -497,9 +536,15 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		// Coin endpoints (internal/coins), authenticated + rate limited.
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
+			r.Use(rejectStaff)
 			r.Use(s.rateLimit("coins", 120, time.Minute, userKey))
-			r.Post("/coins/check-in", coinMux.ServeHTTP)
-			r.Get("/me/coins", coinMux.ServeHTTP)
+			// One check-in path (Batch A): both check-in
+			// endpoints and /me/coins run the app core
+			// (performCheckIn / meCoins, user-timezone day),
+			// not the coins package's WIB-day handler, so the
+			// two routes can never both pay one local day.
+			r.Post("/coins/check-in", s.legacyCheckIn)
+			r.Get("/me/coins", s.meCoins)
 			// Unapproved fanfic earns nothing: guard unlock +
 			// read-reward paths (incl. the original-author
 			// preview exemption in internal/coins).
@@ -554,83 +599,86 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 // clearer than a raw code ({"error": code, "message": "..."}).
 // Unknown codes fall back to a generic retry message.
 var errorMessagesID = map[string]string{
-	"not_found":                   "Data tidak ditemukan.",
-	"novel_not_found":             "Novel tidak ditemukan.",
-	"chapter_not_found":           "Bab tidak ditemukan.",
-	"document_not_found":          "Halaman tidak ditemukan.",
-	"unauthorized":                "Sesi berakhir. Masuk lagi untuk melanjutkan.",
-	"invalid_refresh_token":       "Sesi berakhir. Masuk lagi untuk melanjutkan.",
-	"invalid_credentials":         "Email atau kata sandi salah.",
-	"forbidden":                   "Kamu tidak punya akses untuk ini.",
-	"invalid_body":                "Ada isian yang belum valid. Periksa lagi ya.",
-	"invalid_query":               "Permintaan tidak valid.",
-	"invalid_format":              "Format belum didukung. Pakai txt atau md ya.",
-	"title_required":              "Judul bab wajib diisi sebelum diterbitkan.",
-	"body_required":               "Isi bab masih kosong. Tulis dulu sebelum diterbitkan.",
-	"chapter_too_short":           "Bab belum mencapai 1.000 kata. Tambah lagi sebelum diterbitkan atau dijadwalkan ya.",
-	"invalid_unlock_price":        "Harga buka kunci harus 1–1000 koin.",
-	"chapter_exists":              "Nomor bab itu sudah dipakai. Pakai nomor lain ya.",
-	"slug_taken":                  "Alamat novel itu sudah dipakai. Ganti judul/alamatnya ya.",
-	"email_taken":                 "Email itu sudah terdaftar. Coba masuk saja.",
-	"rate_limited":                "Terlalu banyak permintaan. Tunggu sebentar lalu coba lagi.",
-	"conflict":                    "Bab berubah di tempat lain. Muat ulang untuk melihat versi terbaru.",
-	"chapter_has_unlocks":         "Bab ini sudah dibeli pembaca, jadi tidak bisa diubah/ditarik.",
-	"chapter_quarantined":         "Bab terjemahan ini belum diterima, jadi belum bisa diterbitkan.",
-	"invalid_schedule":            "Jadwal terbit tidak valid. Maksimal 5 tahun dari sekarang ya.",
-	"cover_not_delivered":         "Cover belum dikirim ilustrator.",
-	"cover_preview_unavailable":   "Pratinjau cover belum tersedia. Minta ilustrator mengirim lewat unggahan ya.",
-	"password_unchanged":          "Kata sandi baru sama dengan yang lama.",
-	"fanfic_not_eligible":         "Lisensi fanfic baru bisa dibuka setelah 20 bab terbit.",
-	"fanfic_of_fanfic":            "Fanfic dari fanfic tidak bisa dilisensikan.",
-	"fanfic_license_pending":      "Fanfic ini belum punya izin terbit dari penulis aslinya.",
-	"invalid_license_share":       "Bagian penulis asli harus 0–70%.",
-	"chapter_locked":              "Bab ini terkunci.",
-	"invalid_reset_token":         "Tautan atur ulang kata sandi tidak valid atau sudah kedaluwarsa. Minta tautan baru ya.",
-	"amount_mismatch": "Jumlah pembayaran tidak cocok. Hubungi admin ya.",
-	"comment_not_found": "Komentar tidak ditemukan.",
-	"entry_not_found": "Data tidak ditemukan.",
-	"event_already_claimed": "Hadiah event ini sudah kamu klaim.",
-	"event_ended": "Event ini sudah berakhir.",
-	"event_fully_claimed": "Kuota hadiah event ini sudah habis.",
-	"event_inactive": "Event ini sedang tidak aktif.",
-	"event_not_found": "Event tidak ditemukan.",
-	"event_not_started": "Event ini belum mulai.",
-	"invalid_signature": "Tanda tangan pembayaran tidak valid.",
-	"invalid_timezone": "Zona waktu tidak valid.",
-	"limit_reached": "Batas jumlah data tercapai. Hapus yang lama dulu ya.",
-	"order_not_found": "Pesanan tidak ditemukan.",
-	"order_not_payable": "Pesanan ini tidak bisa dibayar lagi.",
-	"package_not_found": "Paket koin tidak ditemukan.",
-	"payment_not_configured": "Pembayaran belum dikonfigurasi. Coba lagi nanti ya.",
-	"payment_provider_error": "Penyedia pembayaran sedang bermasalah. Coba lagi sebentar ya.",
-	"sandbox_disabled": "Mode sandbox tidak aktif.",
-	"invalid_referral_code": "Kode undangan tidak valid.",
-	"referral_not_found": "Kode undangan tidak ditemukan.",
-	"event_not_eligible": "Syarat event belum terpenuhi.",
-	"account_suspended":           "Akun kamu sedang ditangguhkan. Hubungi dukungan untuk bantuan.",
-	"invalid_report":              "Laporan tidak valid. Periksa lagi isinya ya.",
-	"target_not_found":            "Konten yang dilaporkan tidak ditemukan.",
-	"cannot_report_own_content":   "Kamu tidak bisa melaporkan kontenmu sendiri.",
-	"report_already_open":         "Laporanmu untuk konten ini sudah kami terima dan sedang ditinjau.",
-	"report_not_found":            "Laporan tidak ditemukan.",
-	"invalid_action":              "Tindakan itu tidak valid untuk laporan ini.",
-	"cannot_suspend_self":         "Kamu tidak bisa menangguhkan akunmu sendiri.",
-	"suspend_reason_required":     "Alasan penangguhan wajib diisi.",
-	"already_suspended":           "Akun itu sudah ditangguhkan.",
-	"not_suspended":               "Akun itu tidak sedang ditangguhkan.",
-	"audio_not_found":             "Audio bab ini tidak ditemukan.",
-	"novel_taken_down":            "Novel ini sedang diturunkan oleh moderator dan belum bisa diterbitkan lagi.",
-	"insufficient_balance":        "Koin kamu belum cukup.",
-	"price_changed":               "Harga bab ini baru saja berubah. Periksa harga terbarunya ya.",
-	"email_verification_required": "Verifikasi email dulu untuk membuka bab berbayar, atau tunggu akunmu berumur 24 jam.",
-	"invalid_verification_token":  "Tautan verifikasi tidak valid atau sudah kedaluwarsa. Minta tautan baru ya.",
-	"cannot_adjust_own_coins":     "Admin tidak bisa mengubah saldo koinnya sendiri.",
-	"contract_not_found":          "Kontrak tidak ditemukan.",
-	"contract_still_disputed":     "Kontrak masih dalam sengketa, dana tahanannya belum bisa dilepas.",
-	"outcome_mismatch":            "Hasil pelepasan dana tidak cocok dengan status kontrak.",
-	"internal":                    "Server lagi bermasalah. Coba lagi sebentar lagi.",
-	"database_unavailable":        "Database lagi tidak terjangkau. Coba lagi sebentar lagi.",
-	"method_not_allowed":          "Permintaan tidak didukung.",
+	"not_found":                        "Data tidak ditemukan.",
+	"novel_not_found":                  "Novel tidak ditemukan.",
+	"chapter_not_found":                "Bab tidak ditemukan.",
+	"document_not_found":               "Halaman tidak ditemukan.",
+	"unauthorized":                     "Sesi berakhir. Masuk lagi untuk melanjutkan.",
+	"invalid_refresh_token":            "Sesi berakhir. Masuk lagi untuk melanjutkan.",
+	"invalid_credentials":              "Email atau kata sandi salah.",
+	"forbidden":                        "Kamu tidak punya akses untuk ini.",
+	"invalid_body":                     "Ada isian yang belum valid. Periksa lagi ya.",
+	"invalid_query":                    "Permintaan tidak valid.",
+	"invalid_format":                   "Format belum didukung. Pakai txt atau md ya.",
+	"title_required":                   "Judul bab wajib diisi sebelum diterbitkan.",
+	"body_required":                    "Isi bab masih kosong. Tulis dulu sebelum diterbitkan.",
+	"chapter_too_short":                "Bab belum mencapai 1.000 kata. Tambah lagi sebelum diterbitkan atau dijadwalkan ya.",
+	"invalid_unlock_price":             "Harga buka kunci harus 1–1000 koin.",
+	"chapter_exists":                   "Nomor bab itu sudah dipakai. Pakai nomor lain ya.",
+	"slug_taken":                       "Alamat novel itu sudah dipakai. Ganti judul/alamatnya ya.",
+	"email_taken":                      "Email itu sudah terdaftar. Coba masuk saja.",
+	"rate_limited":                     "Terlalu banyak permintaan. Tunggu sebentar lalu coba lagi.",
+	"conflict":                         "Bab berubah di tempat lain. Muat ulang untuk melihat versi terbaru.",
+	"chapter_has_unlocks":              "Bab ini sudah dibeli pembaca, jadi tidak bisa diubah/ditarik.",
+	"chapter_quarantined":              "Bab terjemahan ini belum diterima, jadi belum bisa diterbitkan.",
+	"invalid_schedule":                 "Jadwal terbit tidak valid. Maksimal 5 tahun dari sekarang ya.",
+	"cover_not_delivered":              "Cover belum dikirim ilustrator.",
+	"cover_preview_unavailable":        "Pratinjau cover belum tersedia. Minta ilustrator mengirim lewat unggahan ya.",
+	"password_unchanged":               "Kata sandi baru sama dengan yang lama.",
+	"fanfic_not_eligible":              "Lisensi fanfic baru bisa dibuka setelah 20 bab terbit.",
+	"fanfic_of_fanfic":                 "Fanfic dari fanfic tidak bisa dilisensikan.",
+	"fanfic_license_pending":           "Fanfic ini belum punya izin terbit dari penulis aslinya.",
+	"invalid_license_share":            "Bagian penulis asli harus 0–70%.",
+	"chapter_locked":                   "Bab ini terkunci.",
+	"invalid_reset_token":              "Tautan atur ulang kata sandi tidak valid atau sudah kedaluwarsa. Minta tautan baru ya.",
+	"amount_mismatch":                  "Jumlah pembayaran tidak cocok. Hubungi admin ya.",
+	"comment_not_found":                "Komentar tidak ditemukan.",
+	"entry_not_found":                  "Data tidak ditemukan.",
+	"event_already_claimed":            "Hadiah event ini sudah kamu klaim.",
+	"event_ended":                      "Event ini sudah berakhir.",
+	"event_fully_claimed":              "Kuota hadiah event ini sudah habis.",
+	"event_inactive":                   "Event ini sedang tidak aktif.",
+	"event_not_found":                  "Event tidak ditemukan.",
+	"event_not_started":                "Event ini belum mulai.",
+	"invalid_signature":                "Tanda tangan pembayaran tidak valid.",
+	"invalid_timezone":                 "Zona waktu tidak valid.",
+	"limit_reached":                    "Batas jumlah data tercapai. Hapus yang lama dulu ya.",
+	"order_not_found":                  "Pesanan tidak ditemukan.",
+	"order_not_payable":                "Pesanan ini tidak bisa dibayar lagi.",
+	"package_not_found":                "Paket koin tidak ditemukan.",
+	"payment_not_configured":           "Pembayaran belum dikonfigurasi. Coba lagi nanti ya.",
+	"payment_provider_error":           "Penyedia pembayaran sedang bermasalah. Coba lagi sebentar ya.",
+	"sandbox_disabled":                 "Mode sandbox tidak aktif.",
+	"invalid_referral_code":            "Kode undangan tidak valid.",
+	"referral_not_found":               "Kode undangan tidak ditemukan.",
+	"event_not_eligible":               "Syarat event belum terpenuhi.",
+	"account_suspended":                "Akun kamu sedang ditangguhkan. Hubungi dukungan untuk bantuan.",
+	"invalid_report":                   "Laporan tidak valid. Periksa lagi isinya ya.",
+	"target_not_found":                 "Konten yang dilaporkan tidak ditemukan.",
+	"cannot_report_own_content":        "Kamu tidak bisa melaporkan kontenmu sendiri.",
+	"report_already_open":              "Laporanmu untuk konten ini sudah kami terima dan sedang ditinjau.",
+	"report_not_found":                 "Laporan tidak ditemukan.",
+	"invalid_action":                   "Tindakan itu tidak valid untuk laporan ini.",
+	"cannot_suspend_self":              "Kamu tidak bisa menangguhkan akunmu sendiri.",
+	"suspend_reason_required":          "Alasan penangguhan wajib diisi.",
+	"already_suspended":                "Akun itu sudah ditangguhkan.",
+	"not_suspended":                    "Akun itu tidak sedang ditangguhkan.",
+	"audio_not_found":                  "Audio bab ini tidak ditemukan.",
+	"novel_taken_down":                 "Novel ini sedang diturunkan oleh moderator dan belum bisa diterbitkan lagi.",
+	"insufficient_balance":             "Koin kamu belum cukup.",
+	"price_changed":                    "Harga bab ini baru saja berubah. Periksa harga terbarunya ya.",
+	"email_verification_required":      "Verifikasi email dulu untuk membuka bab berbayar, atau tunggu akunmu berumur 24 jam.",
+	"invalid_verification_token":       "Tautan verifikasi tidak valid atau sudah kedaluwarsa. Minta tautan baru ya.",
+	"cannot_adjust_own_coins":          "Admin tidak bisa mengubah saldo koinnya sendiri.",
+	"contract_not_found":               "Kontrak tidak ditemukan.",
+	"contract_still_disputed":          "Kontrak masih dalam sengketa, dana tahanannya belum bisa dilepas.",
+	"outcome_mismatch":                 "Hasil pelepasan dana tidak cocok dengan status kontrak.",
+	"internal":                         "Server lagi bermasalah. Coba lagi sebentar lagi.",
+	"database_unavailable":             "Database lagi tidak terjangkau. Coba lagi sebentar lagi.",
+	"method_not_allowed":               "Permintaan tidak didukung.",
+	"staff_console_only":               "Akun staff hanya bisa memakai konsol admin.",
+	"package_code_taken":               "Kode paket koin itu sudah dipakai.",
+	"config_encryption_not_configured": "Enkripsi konfigurasi belum diatur di server (PLATFORM_CONFIG_ENCRYPTION_KEY).",
 }
 
 // writeError sends the contract error shape:

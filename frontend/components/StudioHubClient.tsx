@@ -284,6 +284,26 @@ export function StudioHubClient() {
   // content is never squeezed.
   const [panelCollapsed, setPanelCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  // Phone drawer a11y (Batch D): the aside is always mounted (it is
+  // the desktop side panel), so on phones a closed drawer must be
+  // inert + visibility:hidden — otherwise its buttons stay in the
+  // tab order off-screen. Track the breakpoint to know when the
+  // aside is a drawer at all; desktop is never inert.
+  const [isPhone, setIsPhone] = useState(false);
+  const mobileToggleRef = useRef<HTMLButtonElement>(null);
+  const mobileCloseRef = useRef<HTMLButtonElement>(null);
+  const asideRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const query = window.matchMedia("(max-width: 1023px)");
+    const apply = () => setIsPhone(query.matches);
+    apply();
+    query.addEventListener("change", apply);
+    return () => query.removeEventListener("change", apply);
+  }, []);
+  const closeMobileNav = useCallback((returnFocus = true) => {
+    setMobileNavOpen(false);
+    if (returnFocus) mobileToggleRef.current?.focus();
+  }, []);
   useEffect(() => {
     try {
       setPanelCollapsed(
@@ -306,20 +326,50 @@ export function StudioHubClient() {
       return !prev;
     });
   }, []);
+  // Drawer open (phones): focus the close button, trap Tab inside
+  // the drawer, Esc closes and returns focus to the toggle.
   useEffect(() => {
     if (!mobileNavOpen) return;
+    mobileCloseRef.current?.focus();
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") setMobileNavOpen(false);
+      if (event.key === "Escape") {
+        closeMobileNav();
+        return;
+      }
+      if (event.key !== "Tab" || !asideRef.current) return;
+      const focusables = asideRef.current.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      );
+      // The desktop collapse button is display:none on phones.
+      const visible = [...focusables].filter(
+        (el) => el.offsetParent !== null,
+      );
+      if (visible.length === 0) return;
+      const first = visible[0];
+      const last = visible[visible.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [mobileNavOpen]);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [mobileNavOpen, closeMobileNav]);
 
   const selectSection = useCallback(
     (next: HubSection, comments = false) => {
       setSection(next);
       setCommentsOpen(comments);
       setMobileNavOpen(false);
+      if (window.innerWidth < 1024) mobileToggleRef.current?.focus();
       window.history.pushState(
         null,
         "",
@@ -933,7 +983,7 @@ export function StudioHubClient() {
 
       <div className="mt-6 flex flex-wrap items-baseline gap-x-8 gap-y-3">
         <p className="text-sm font-semibold text-ink/70 dark:text-white/70">
-          {t.yourBalance}:{" "}
+          {`${t.yourBalance}: `}
           <strong className="font-display text-lg font-extrabold tabular-nums text-navy dark:text-white">
             {earnings
               ? `${formatCount(earnings.balance, lang)} ${t.coins}`
@@ -1463,7 +1513,7 @@ export function StudioHubClient() {
                     {earnings.entries.slice(0, 15).map((entry) => (
                       <tr key={entry.id}>
                         <td className="py-2.5 pr-3 font-semibold text-ink/85 dark:text-white/85">
-                          {kindLabel(t, entry.kind)}
+                          {kindLabel(t, entry.kind, lang)}
                         </td>
                         <td className="hidden whitespace-nowrap py-2.5 pr-3 text-ink/55 dark:text-white/55 min-[480px]:table-cell">
                           {formatDate(entry.createdAt, lang)}
@@ -1476,7 +1526,7 @@ export function StudioHubClient() {
                           }`}
                         >
                           {entry.amount >= 0 ? "+" : "−"}
-                          {formatCount(Math.abs(entry.amount), lang)} {t.coins}
+                          {`${formatCount(Math.abs(entry.amount), lang)} ${t.coins}}`}
                         </td>
                       </tr>
                     ))}
@@ -1506,9 +1556,11 @@ export function StudioHubClient() {
           the content keeps the full width. */}
       <div className="mt-5 lg:hidden">
         <button
+          ref={mobileToggleRef}
           type="button"
           onClick={() => setMobileNavOpen(true)}
           aria-expanded={mobileNavOpen}
+          aria-controls="studio-section-drawer"
           aria-label={t.studioPanelOpen}
           className="flex min-h-[44px] w-full items-center gap-2 rounded-lg border border-ice-deep/20 px-3.5 text-left text-[15px] font-bold text-navy transition hover:bg-ice-soft/70 dark:border-white/15 dark:text-white dark:hover:bg-white/10"
         >
@@ -1540,13 +1592,19 @@ export function StudioHubClient() {
           <button
             type="button"
             aria-label={t.studioPanelClose}
-            onClick={() => setMobileNavOpen(false)}
+            onClick={() => closeMobileNav()}
             className="fixed inset-0 z-[60] bg-navy-deeper/50 dark:bg-black/60 lg:hidden"
           />
         )}
         <aside
-          className={`fixed inset-y-0 left-0 z-[61] w-72 max-w-[85vw] shrink-0 overflow-y-auto bg-white p-4 shadow-lift transition-transform duration-200 dark:bg-graphite lg:sticky lg:top-20 lg:z-auto lg:max-w-none lg:overflow-visible lg:bg-transparent lg:p-0 lg:shadow-none lg:transition-[width] dark:lg:bg-transparent ${
-            mobileNavOpen ? "translate-x-0" : "-translate-x-full"
+          ref={asideRef}
+          id="studio-section-drawer"
+          inert={isPhone && !mobileNavOpen}
+          aria-hidden={isPhone && !mobileNavOpen}
+          className={`fixed inset-y-0 left-0 z-[61] w-72 max-w-[85vw] shrink-0 overflow-y-auto bg-white p-4 shadow-lift transition-[transform,visibility] duration-200 dark:bg-graphite lg:sticky lg:top-20 lg:z-auto lg:max-w-none lg:overflow-visible lg:bg-transparent lg:p-0 lg:shadow-none lg:transition-[width] dark:lg:bg-transparent ${
+            mobileNavOpen
+              ? "visible translate-x-0"
+              : "invisible -translate-x-full lg:visible"
           } lg:translate-x-0 lg:self-start ${
             panelCollapsed ? "lg:w-14" : "lg:w-56"
           }`}
@@ -1560,8 +1618,9 @@ export function StudioHubClient() {
               {t.hubSectionNavLabel}
             </span>
             <button
+              ref={mobileCloseRef}
               type="button"
-              onClick={() => setMobileNavOpen(false)}
+              onClick={() => closeMobileNav()}
               aria-label={t.studioPanelClose}
               className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-ink/70 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright lg:hidden"
             >

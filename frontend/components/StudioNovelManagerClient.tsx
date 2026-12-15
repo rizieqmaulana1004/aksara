@@ -1,5 +1,7 @@
 "use client";
 
+import { useConfirm } from "@/components/ConfirmDialog";
+
 // Novel manager: metadata edit (PATCH, tags replace whole set) and
 // chapter management (list incl. drafts, create, edit with body load,
 // delete with confirm). Owner-only page; the API enforces ownership.
@@ -48,6 +50,7 @@ import { PendingLink } from "./PendingLink";
 
 export function StudioNovelManagerClient({ slug }: { slug: string }) {
   const { t, lang } = useI18n();
+  const confirm = useConfirm();
   const { user, loading: authLoading } = useAuth();
   const [novel, setNovel] = useState<StudioNovel | null>(null);
   const [form, setForm] = useState<NovelFormValue | null>(null);
@@ -257,7 +260,7 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
     const message = t.studioConfirmDeleteChapter
       .replace("{number}", String(chapter.number))
       .replace("{title}", chapter.title);
-    if (!window.confirm(message)) return;
+    if (!(await confirm(message, { destructive: true }))) return;
     setError(null);
     setNotice(null);
     try {
@@ -459,7 +462,7 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
                     {formatChapterTitle(chapter.chapterLabel, chapter.number, chapter.title)}
                   </span>
                   <span className="block text-[13px] font-medium text-ink/55 dark:text-white/55">
-                    {formatCount(chapter.wordCount, lang)} {t.words}
+                    {`${formatCount(chapter.wordCount, lang)} ${t.words}}`}
                     {" · "}
                     {chapter.isPublished &&
                     chapter.scheduledAt &&

@@ -188,10 +188,9 @@ func grantCoinsTx(ctx context.Context, tx *sql.Tx, g Grant) (balanceAfter int64,
 		g.UserID).Scan(&cached); err != nil {
 		return 0, false, err
 	}
-	var balance int64
-	if err := tx.QueryRowContext(ctx,
-		`SELECT COALESCE(SUM(amount), 0) FROM coin_ledger WHERE user_id = $1`,
-		g.UserID).Scan(&balance); err != nil {
+	var balance, paidBalance, freeBalance int64
+	if err := tx.QueryRowContext(ctx, LedgerBucketSumsSQL,
+		g.UserID).Scan(&balance, &paidBalance, &freeBalance); err != nil {
 		return 0, false, err
 	}
 
@@ -235,6 +234,13 @@ func grantCoinsTx(ctx context.Context, tx *sql.Tx, g Grant) (balanceAfter int64,
 		// into a 500.
 		return 0, false, ErrInsufficientBalance
 	}
+	// Paid/free split (000044): free coins are spent first; a
+	// refund claws paid coins only and fails here when the paid
+	// bucket cannot cover it, even if free coins would.
+	paidDelta, freeDelta, err := BucketSplit(g.Kind, g.Amount, paidBalance, freeBalance)
+	if err != nil {
+		return 0, false, err
+	}
 	var insertedAfter int64
 	metadata := g.Metadata
 	if metadata == "" {
@@ -248,12 +254,13 @@ func grantCoinsTx(ctx context.Context, tx *sql.Tx, g Grant) (balanceAfter int64,
 		refID = g.RefID
 	}
 	err = tx.QueryRowContext(ctx,
-		`INSERT INTO coin_ledger (user_id, amount, kind, idempotency_key, balance_after, ref_type, ref_id, metadata)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)
+		`INSERT INTO coin_ledger (user_id, amount, kind, idempotency_key, balance_after, ref_type, ref_id, metadata, paid_amount, free_amount, paid_balance_after, free_balance_after)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, $11, $12)
 		 ON CONFLICT (user_id, idempotency_key) DO NOTHING
 		 RETURNING balance_after`,
 		g.UserID, g.Amount, g.Kind, g.IdempotencyKey, newBalance,
-		refType, refID, metadata).Scan(&insertedAfter)
+		refType, refID, metadata, paidDelta, freeDelta,
+		paidBalance+paidDelta, freeBalance+freeDelta).Scan(&insertedAfter)
 	if err != nil {
 		if !errors.Is(err, sql.ErrNoRows) {
 			return 0, false, err
@@ -280,9 +287,10 @@ func grantCoinsTx(ctx context.Context, tx *sql.Tx, g Grant) (balanceAfter int64,
 	//    transaction (ledger row included) rolls back, and the caller
 	//    gets ErrInsufficientBalance.
 	res, err := tx.ExecContext(ctx,
-		`UPDATE coin_balances SET balance = $1, updated_at = now()
+		`UPDATE coin_balances SET balance = $1, paid_balance = $3,
+		        free_balance = $4, updated_at = now()
 		  WHERE user_id = $2`,
-		insertedAfter, g.UserID)
+		insertedAfter, g.UserID, paidBalance+paidDelta, freeBalance+freeDelta)
 	if err != nil {
 		return 0, false, err
 	}

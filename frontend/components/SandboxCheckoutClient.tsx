@@ -161,12 +161,17 @@ export function SandboxCheckoutClient({ orderId }: { orderId: string }) {
         </p>
       </div>
 
-      <p
-        role="note"
-        className="mt-5 rounded-lg border border-coin/40 bg-coin-soft px-4 py-3 text-sm font-bold text-ink dark:border-coin-bright/40 dark:bg-coin/10 dark:text-coin-bright"
-      >
-        {t["cn.sandboxBanner"]}
-      </p>
+      {/* Only once the order is known to be a sandbox order —
+          never flash the banner before the API answers, and never
+          on a real Midtrans order that landed here. */}
+      {loaded && order && order.provider !== "midtrans" && (
+        <p
+          role="note"
+          className="mt-5 rounded-lg border border-coin/40 bg-coin-soft px-4 py-3 text-sm font-bold text-ink dark:border-coin-bright/40 dark:bg-coin/10 dark:text-coin-bright"
+        >
+          {t["cn.sandboxBanner"]}
+        </p>
+      )}
 
       {loadError ? (
         <ErrorBox message={t["cn.loadError"]} onRetry={() => void load()} />
@@ -193,7 +198,7 @@ export function SandboxCheckoutClient({ orderId }: { orderId: string }) {
                     {t.coins}
                   </dt>
                   <dd className="font-display text-xl font-extrabold text-navy dark:text-white">
-                    {formatCount(order.coins, lang)} {t.coins}
+                    {`${formatCount(order.coins, lang)} ${t.coins}}`}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-4">

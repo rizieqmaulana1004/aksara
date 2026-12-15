@@ -1,5 +1,7 @@
 "use client";
 
+import { useConfirm } from "@/components/ConfirmDialog";
+
 // Job detail: terms, bid/apply form (fields depend on scheme; bidding
 // auto-grants the translator/editor role), and for the writer:
 // incoming bids with ratings + accept, plus cancel job.
@@ -43,6 +45,7 @@ import { fetchStudioTool, saveStudioTool } from "@/lib/studioToolsSync";
 
 export function JobDetailClient({ jobId }: { jobId: string }) {
   const { t, lang } = useI18n();
+  const confirm = useConfirm();
   const { user, loading: authLoading, refreshBalance } = useAuth();
   const router = useRouter();
 
@@ -204,7 +207,7 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
 
 
   async function onAcceptBid(bid: Bid) {
-    if (!job || !window.confirm(t.mpConfirmAcceptBid)) return;
+    if (!job || !(await confirm(t.mpConfirmAcceptBid))) return;
     setBusyBidId(bid.id);
     setActionError(null);
     try {
@@ -218,7 +221,7 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
   }
 
   async function onCancelJob() {
-    if (!job || !window.confirm(t.mpConfirmCancelJob)) return;
+    if (!job || !(await confirm(t.mpConfirmCancelJob, { destructive: true }))) return;
     setCancelling(true);
     setActionError(null);
     try {
@@ -254,14 +257,11 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
           </Link>
         </h1>
         <p className="mt-2 text-ink/85 dark:text-white/85">
-          {languageName(job.sourceLanguage, lang)}
-          {job.targetLanguage ? ` → ${languageName(job.targetLanguage, lang)}` : ""} ·{" "}
-          {job.chaptersCount} {t.chapters} · {job.bidCount} {t.mpBids} ·{" "}
-          {relativeTime(job.createdAt, lang)}
+          {`${languageName(job.sourceLanguage, lang)}${job.targetLanguage ? ` → ${languageName(job.targetLanguage, lang)}` : ""} · ${job.chaptersCount} ${t.chapters} · ${job.bidCount} ${t.mpBids} · ${relativeTime(job.createdAt, lang)}`}
         </p>
         {terms && <p className="mt-2 text-lg font-bold text-ice-deep dark:text-ice-bright">{terms}</p>}
         <p className="mt-2 text-sm text-ink/75 dark:text-white/75">
-          {t.mpWriter}: {job.writer.displayName}
+          {`${t.mpWriter}: ${job.writer.displayName}`}
         </p>
       </section>
 
@@ -493,8 +493,9 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
                       tone={bidStatusTone(bid.status)}
                     />
                     <span className="text-sm text-ink/65 dark:text-white/65">
-                      {t.mpRating}: <RatingText rating={bid.bidder.rating} /> ·{" "}
-                      {relativeTime(bid.createdAt, lang)}
+                      {`${t.mpRating}: `}
+                      <RatingText rating={bid.bidder.rating} />
+                      {` · ${relativeTime(bid.createdAt, lang)}`}
                     </span>
                   </div>
                   {termsText(t, bid, lang) && (

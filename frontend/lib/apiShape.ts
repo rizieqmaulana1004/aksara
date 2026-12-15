@@ -84,10 +84,96 @@ export function numericStats(data: unknown): [string, number][] {
   return pairs;
 }
 
-/** "coins_earned" -> "Coins earned" for stat labels without a dict key. */
-export function humanizeKey(key: string): string {
-  const words = key.replace(/[_-]+/g, " ").trim();
-  return words ? words.charAt(0).toUpperCase() + words.slice(1) : key;
+// Token-level ID translations for raw API keys, so a stat the
+// dictionary does not know yet (e.g. "warmup_minutes") still reads
+// Indonesian in the ID UI instead of leaking English ("Warmup
+// minutes"). Unknown tokens pass through unchanged.
+const KEY_TOKEN_ID: Record<string, string> = {
+  warmup: "pemanasan",
+  minutes: "menit",
+  minute: "menit",
+  hours: "jam",
+  recorded: "terekam",
+  coins: "koin",
+  earned: "diperoleh",
+  earnings: "penghasilan",
+  contracts: "kontrak",
+  active: "aktif",
+  completed: "selesai",
+  chapters: "bab",
+  words: "kata",
+  sessions: "sesi",
+  projects: "proyek",
+  jobs: "pekerjaan",
+  bids: "tawaran",
+  reviews: "ulasan",
+  suggestions: "saran",
+  notes: "catatan",
+  pending: "menunggu",
+  items: "item",
+  portfolio: "portofolio",
+  glossary: "glosarium",
+  terms: "istilah",
+  held: "ditahan",
+  released: "cair",
+  followers: "pengikut",
+  days: "hari",
+  current: "saat ini",
+  longest: "terpanjang",
+  average: "rata-rata",
+  translated: "diterjemahkan",
+  edited: "diedit",
+  delivered: "terkirim",
+  accepted: "diterima",
+  rejected: "ditolak",
+  open: "terbuka",
+  closed: "ditutup",
+  review: "tinjauan",
+  queue: "antrean",
+  work: "kerja",
+  voice: "suara",
+  covers: "cover",
+  illustrations: "ilustrasi",
+  manuscripts: "naskah",
+  pages: "halaman",
+  characters: "tokoh",
+  reading: "membaca",
+  listening: "mendengarkan",
+  uploads: "unggahan",
+  likes: "suka",
+  comments: "komentar",
+  views: "tayangan",
+  readers: "pembaca",
+  writers: "penulis",
+  novels: "novel",
+  sales: "penjualan",
+  revenue: "pendapatan",
+  refunds: "refund",
+  orders: "order",
+  events: "event",
+  claims: "klaim",
+  bonuses: "bonus",
+  free: "gratis",
+  paid: "berbayar",
+  total: "total",
+  streak: "beruntun",
+};
+
+/**
+ * "coins_earned" -> "Coins earned" (en) / "Koin diperoleh" (id)
+ * for stat labels without a dict key.
+ */
+export function humanizeKey(key: string, lang: "id" | "en" = "en"): string {
+  const tokens = key
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .split(/[_\s-]+/)
+    .filter(Boolean)
+    .map((token) => token.toLowerCase());
+  if (tokens.length === 0) return key;
+  const words = tokens
+    .map((token) => (lang === "id" ? (KEY_TOKEN_ID[token] ?? token) : token))
+    .join(" ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 /** Rupiah price, e.g. 49000 -> "Rp49.000" (id) / "IDR 49,000" (en). */
