@@ -162,7 +162,7 @@ export function StudioDashboard({
   }
 
   return (
-    <div className="grid gap-4">
+    <div className="grid gap-5">
       <header>
         <h1 className="font-display text-2xl font-extrabold leading-tight tracking-tight text-navy dark:text-white sm:text-[28px]">
           {authorName
@@ -208,7 +208,7 @@ export function StudioDashboard({
         />
       ) : (
         continueWriting && (
-          <section className="border-y-2 border-ice-deep/70 py-5 dark:border-ice-bright/60" aria-label={s2("continueWriting", "Lanjut Menulis", "Continue Writing")}>
+          <section className="border-y-2 border-ice-deep/70 py-4 dark:border-ice-bright/60" aria-label={s2("continueWriting", "Lanjut Menulis", "Continue Writing")}>
             <div className="flex flex-wrap items-center gap-4">
               <NovelCover
                 title={continueWriting.novelTitle}
@@ -284,8 +284,8 @@ export function StudioDashboard({
       )}
 
       <div
-        className={`grid min-w-0 gap-8 ${
-          actions.length > 0 ? "lg:grid-cols-[minmax(0,1fr)_320px]" : ""
+        className={`grid min-w-0 items-start gap-x-10 gap-y-6 ${
+          actions.length > 0 ? "lg:grid-cols-[minmax(0,1fr)_300px]" : ""
         }`}
       >
         <section className="min-w-0">
@@ -434,7 +434,7 @@ export function StudioDashboard({
             {s2("recentDocuments", "Dokumen Terbaru", "Recent Documents")}
           </h2>
           {recentDocuments.length === 0 ? (
-            <p className="mt-3 border-y border-ice-deep/10 py-5 text-sm font-medium italic text-ink/60 dark:border-white/10 dark:text-white/60">
+            <p className="mt-2 border-b border-ice-deep/10 pb-3 text-sm font-medium italic text-ink/60 dark:border-white/10 dark:text-white/60">
               {s2(
                 "recentDocumentsEmpty",
                 "Belum ada dokumen yang baru diubah.",
@@ -442,7 +442,7 @@ export function StudioDashboard({
               )}
             </p>
           ) : (
-            <ul className="mt-2 divide-y divide-ice-deep/10 dark:divide-white/10">
+            <ul className="mt-1 divide-y divide-ice-deep/10 border-b border-ice-deep/10 dark:divide-white/10 dark:border-white/10">
               {recentDocuments.map((doc) => {
                 const kindFallback = doc.kind ? KIND_FALLBACK[doc.kind] : undefined;
                 return (

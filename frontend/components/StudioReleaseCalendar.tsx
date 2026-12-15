@@ -19,7 +19,7 @@ function dayKey(date: Date): string {
   return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
 }
 
-export function StudioReleaseCalendar() {
+export function StudioReleaseCalendar({ sectionClassName }: { sectionClassName?: string } = {}) {
   const { t, lang } = useI18n();
   const [entries, setEntries] = useState<ReleaseCalendarEntry[] | null>(null);
   const [stockpile, setStockpile] = useState<ReleaseStockpile[]>([]);
@@ -67,14 +67,14 @@ export function StudioReleaseCalendar() {
 
   if (error && !entries) {
     return (
-      <StudioSection title={t.studioCalendarTitle}>
+      <StudioSection title={t.studioCalendarTitle} className={sectionClassName}>
         <ErrorBox message={t.mpLoadError} onRetry={() => void load()} />
       </StudioSection>
     );
   }
   if (!entries) {
     return (
-      <StudioSection title={t.studioCalendarTitle}>
+      <StudioSection title={t.studioCalendarTitle} className={sectionClassName}>
         <p role="status" className="text-sm font-bold text-ink/60 dark:text-white/60">
           {t.mpLoading}
         </p>
@@ -100,7 +100,7 @@ export function StudioReleaseCalendar() {
   );
 
   return (
-    <StudioSection title={t.studioCalendarTitle}>
+    <StudioSection title={t.studioCalendarTitle} className={sectionClassName}>
       <p className="max-w-xl text-sm text-ink/60 dark:text-white/60">
         {t.studioCalendarHint}
       </p>
@@ -114,7 +114,7 @@ export function StudioReleaseCalendar() {
       )}
 
       {totalScheduled === 0 ? (
-        <p className="mt-4 border-y border-ice-deep/10 px-1 py-4 text-sm font-semibold text-ink/70 dark:border-white/10 dark:text-white/70">
+        <p className="mt-4 border-y border-ice-deep/10 px-1 py-3 text-sm font-semibold text-ink/70 dark:border-white/10 dark:text-white/70">
           {t.studioCalendarStockpileEmpty}
         </p>
       ) : (
@@ -137,9 +137,11 @@ export function StudioReleaseCalendar() {
       )}
 
       {groups.length === 0 ? (
-        <p className="mt-4 text-sm text-ink/60 dark:text-white/60">
-          {t.studioCalendarEmpty}
-        </p>
+        totalScheduled === 0 ? null : (
+          <p className="mt-4 text-sm text-ink/60 dark:text-white/60">
+            {t.studioCalendarEmpty}
+          </p>
+        )
       ) : (
         <div className="mt-5 space-y-5">
           {groups.map(([key, dayEntries]) => (

@@ -1485,9 +1485,43 @@ export function StudioHubClient() {
         </p>
       )}
 
+      {/* Quick links: one tidy row, not scattered buttons */}
+      <nav
+        aria-label={t.studioQuickTitle}
+        className="mt-5 flex flex-wrap gap-2"
+      >
+        <PendingLink href="/studio/novels/new" className={secondaryButtonClass}>
+          {t.studioWriteNew}
+        </PendingLink>
+        <PendingLink href="/marketplace" className={secondaryButtonClass}>
+          {t.studioViewMarketplace}
+        </PendingLink>
+        <PendingLink href="/contracts" className={secondaryButtonClass}>
+          {t.studioMyContracts}
+        </PendingLink>
+        <button
+          type="button"
+          onClick={goToEarnings}
+          className={secondaryButtonClass}
+        >
+          {t.studioEarningsTitle}
+        </button>
+      </nav>
+
+      {/* Stock/target/export beside the release calendar on desktop */}
+      <div
+        className={
+          hasNovels
+            ? "grid items-start gap-x-10 xl:grid-cols-2"
+            : undefined
+        }
+      >
       {hasNovels && (
-        <section className="mt-10 border-t border-ice-deep/15 pt-5 dark:border-white/10">
-          <div className="flex flex-wrap items-center gap-3">
+        <section className="mt-8 min-w-0 border-t border-ice-deep/15 pt-5 dark:border-white/10">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h2 className="aks-section-title !text-[17px] sm:!text-lg">
+              {s2("stockTargetTitle", "Stok Bab & Target", "Chapter Stock & Target")}
+            </h2>
             <span className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-ice-deep dark:text-ice-bright">
               {stockpile.status === "empty"
                 ? s2("insightsStockEmpty", "Stok bab kosong", "No chapter stock")
@@ -1499,7 +1533,8 @@ export function StudioHubClient() {
                       "Chapter stock healthy",
                     )}
             </span>
-            <p className="min-w-0 flex-1 text-sm leading-relaxed text-ink/75 dark:text-white/75">
+          </div>
+          <p className="mt-2 text-sm leading-relaxed text-ink/75 dark:text-white/75">
               {stockpile.scheduledCount === 0
                 ? s2(
                     "insightsStockNone",
@@ -1521,8 +1556,8 @@ export function StudioHubClient() {
                     lang === "id" ? "id-ID" : "en-US",
                   ),
                 })}`}
-            </p>
-            <div className="flex flex-wrap items-center gap-2">
+          </p>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
               <label className="flex items-center gap-2 text-sm font-bold text-navy dark:text-white">
                 {s2("dailyTarget", "Target harian (kata)", "Daily target (words)")}
                 <input
@@ -1555,8 +1590,7 @@ export function StudioHubClient() {
                   : draftTarget.trim() !== String(dailyTarget)
                     ? s2("targetUnsaved", "Belum disimpan", "Not saved yet")
                     : ""}
-              </span>
-            </div>
+            </span>
           </div>
 
           <h3 className="mt-6 text-sm font-extrabold uppercase tracking-wide text-ink/55 dark:text-white/55">
@@ -1615,33 +1649,19 @@ export function StudioHubClient() {
         </section>
       )}
 
-      {/* Quick actions */}
-      <nav aria-label={t.studioQuickTitle} className="mt-6 flex flex-wrap gap-2">
-        <PendingLink href="/studio/novels/new" className={secondaryButtonClass}>
-          {t.studioWriteNew}
-        </PendingLink>
-        <PendingLink href="/marketplace" className={secondaryButtonClass}>
-          {t.studioViewMarketplace}
-        </PendingLink>
-        <PendingLink href="/contracts" className={secondaryButtonClass}>
-          {t.studioMyContracts}
-        </PendingLink>
-        <button
-          type="button"
-          onClick={goToEarnings}
-          className={secondaryButtonClass}
-        >
-          {t.studioEarningsTitle}
-        </button>
-      </nav>
+        <StudioReleaseCalendar sectionClassName="mt-8" />
+      </div>
 
-      {/* Reader analytics, release calendar, manuscript tools */}
-      <StudioAnalytics />
-      <StudioReleaseCalendar />
-      <ManuscriptCheck />
-      <TermbaseManager />
+      {/* Reader analytics spans the full width (charts + tables) */}
+      <StudioAnalytics sectionClassName="mt-8" />
 
-      <div className="mt-6">
+      {/* Manuscript tools side by side on desktop */}
+      <div className="grid items-start gap-x-10 xl:grid-cols-2">
+        <ManuscriptCheck sectionClassName="mt-8" />
+        <TermbaseManager sectionClassName="mt-8" />
+      </div>
+
+      <div className="mt-8">
         <FanficOffersInbox />
       </div>
     </div>

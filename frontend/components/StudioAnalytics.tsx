@@ -17,7 +17,7 @@ import { StudioSection } from "./StudioUi";
 
 type Days = 7 | 30 | 90;
 
-export function StudioAnalytics() {
+export function StudioAnalytics({ sectionClassName }: { sectionClassName?: string } = {}) {
   const { t, lang } = useI18n();
   const [days, setDays] = useState<Days>(30);
   const [slug, setSlug] = useState<string>("");
@@ -63,14 +63,14 @@ export function StudioAnalytics() {
 
   if (error && !data) {
     return (
-      <StudioSection title={t.studioAnalyticsTitle}>
+      <StudioSection title={t.studioAnalyticsTitle} className={sectionClassName}>
         <ErrorBox message={t.mpLoadError} onRetry={() => void load()} />
       </StudioSection>
     );
   }
   if (!data) {
     return (
-      <StudioSection title={t.studioAnalyticsTitle}>
+      <StudioSection title={t.studioAnalyticsTitle} className={sectionClassName}>
         <p role="status" className="text-sm font-bold text-ink/60 dark:text-white/60">
           {t.mpLoading}
         </p>
@@ -107,7 +107,7 @@ export function StudioAnalytics() {
     data.window.paywallHits === 0;
 
   return (
-    <StudioSection title={t.studioAnalyticsTitle}>
+    <StudioSection title={t.studioAnalyticsTitle} className={sectionClassName}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-xl text-sm text-ink/60 dark:text-white/60">
           {t.studioAnalyticsHint}
@@ -149,7 +149,7 @@ export function StudioAnalytics() {
       )}
 
       {empty ? (
-        <p className="mt-5 border-y border-ice-deep/10 px-1 py-5 text-sm font-semibold text-ink/70 dark:border-white/10 dark:text-white/70">
+        <p className="mt-4 border-y border-ice-deep/10 px-1 py-3 text-sm font-semibold text-ink/70 dark:border-white/10 dark:text-white/70">
           {t.studioAnalyticsEmpty}
         </p>
       ) : (

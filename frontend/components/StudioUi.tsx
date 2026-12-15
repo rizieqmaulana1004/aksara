@@ -203,15 +203,18 @@ export function StudioSection({
   title,
   subtitle,
   actions,
+  className = "mt-10",
   children,
 }: {
   title: string;
   subtitle?: string;
   actions?: ReactNode;
+  /** Margin/placement override, e.g. "mt-0" inside a two-column grid. */
+  className?: string;
   children: ReactNode;
 }) {
   return (
-    <section className="mt-10 border-t border-ice-deep/15 pt-5 dark:border-white/10">
+    <section className={`${className} min-w-0 border-t border-ice-deep/15 pt-5 dark:border-white/10`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1 basis-56">
           <h2 className="aks-section-title !text-[17px] sm:!text-lg">{title}</h2>

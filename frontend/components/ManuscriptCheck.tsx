@@ -22,9 +22,11 @@ const MAX_SHOWN = 100;
 export function ManuscriptCheck({
   novelSlug,
   novelTitle,
+  sectionClassName,
 }: {
   novelSlug?: string;
   novelTitle?: string;
+  sectionClassName?: string;
 } = {}) {
   const { t, lang } = useI18n();
   const L = (id: string, en: string) => (lang === "id" ? id : en);
@@ -93,6 +95,7 @@ export function ManuscriptCheck({
 
   return (
     <StudioSection
+      className={sectionClassName}
       title={t.checkTitle}
       subtitle={
         locked && novelTitle
@@ -128,7 +131,7 @@ export function ManuscriptCheck({
                   setRunError(false);
                 }}
                 aria-label={t.checkTitle}
-                className="min-h-[48px] rounded-lg border border-ice-deep/25 bg-white px-3 font-bold text-ink dark:border-white/20 dark:bg-graphite dark:text-white"
+                className="min-h-[44px] max-w-full rounded-lg border border-ice-deep/25 bg-white px-3 font-bold text-ink dark:border-white/20 dark:bg-graphite dark:text-white"
               >
                 {novels.map((novel) => (
                   <option key={novel.slug} value={novel.slug}>

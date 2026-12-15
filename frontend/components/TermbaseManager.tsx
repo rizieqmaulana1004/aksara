@@ -25,9 +25,11 @@ import { StudioSection } from "./StudioUi";
 export function TermbaseManager({
   novelSlug,
   novelTitle,
+  sectionClassName,
 }: {
   novelSlug?: string;
   novelTitle?: string;
+  sectionClassName?: string;
 } = {}) {
   const { t, lang } = useI18n();
   const confirm = useConfirm();
@@ -142,7 +144,7 @@ export function TermbaseManager({
       );
 
   return (
-    <StudioSection title={title} subtitle={subtitle}>
+    <StudioSection title={title} subtitle={subtitle} className={sectionClassName}>
       {!locked && novels === null && !loadError ? (
         <p role="status" className="text-sm font-bold text-ink/60 dark:text-white/60">
           {t.mpLoading}
@@ -161,7 +163,7 @@ export function TermbaseManager({
               value={slug}
               onChange={(e) => setSlug(e.target.value)}
               aria-label={title}
-              className="min-h-[48px] rounded-lg border border-ice-deep/25 bg-white px-3 font-bold text-ink dark:border-white/20 dark:bg-graphite dark:text-white"
+              className="min-h-[44px] max-w-full rounded-lg border border-ice-deep/25 bg-white px-3 font-bold text-ink dark:border-white/20 dark:bg-graphite dark:text-white"
             >
               {novels.map((novel) => (
                 <option key={novel.slug} value={novel.slug}>
@@ -235,7 +237,7 @@ export function TermbaseManager({
 
           <form
             onSubmit={(e) => void onSave(e)}
-            className="mt-5 grid max-w-2xl gap-3 sm:grid-cols-2"
+            className="mt-5 grid gap-3 grid-cols-[repeat(auto-fit,minmax(min(220px,100%),1fr))]"
           >
             <div>
               <label htmlFor="termbase-source" className={labelClass}>
