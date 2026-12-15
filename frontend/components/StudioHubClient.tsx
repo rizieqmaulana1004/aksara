@@ -1829,34 +1829,46 @@ export function StudioHubClient() {
         }
       />
 
-      {/* Phone: every studio section is a visible chip — the role
-          rooms must not hide behind a drawer toggle. */}
-      <nav
-        aria-label={t.hubSectionNavLabel}
-        className="-mx-4 mt-4 flex gap-2 overflow-x-auto px-4 pb-1 lg:hidden"
+      {/* Phone: section navigation lives in the sidebar drawer
+          (Maulana, 2026-12-15 — chips were tried and rejected);
+          this bar shows the active section and opens it. */}
+      <button
+        ref={mobileToggleRef}
+        type="button"
+        aria-label={t.studioPanelOpen}
+        aria-expanded={mobileNavOpen}
+        aria-controls="studio-section-drawer"
+        onClick={() => setMobileNavOpen(true)}
+        className="mt-4 flex min-h-[48px] w-full items-center gap-3 rounded-xl border border-ink/15 px-4 text-left text-sm font-bold transition hover:bg-ice-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice dark:border-white/15 dark:hover:bg-white/10 lg:hidden"
       >
-        {navItems.map((item) => {
-          const isActive = section === item.section;
-          return (
-            <button
-              key={item.section}
-              type="button"
-              aria-current={isActive ? "page" : undefined}
-              onClick={() => selectSection(item.section)}
-              className={`min-h-[44px] shrink-0 rounded-full px-4 text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice ${
-                isActive
-                  ? "bg-ice-calm text-white"
-                  : "bg-ice-soft text-ice-deep dark:bg-white/10 dark:text-ice-bright"
-              }`}
-            >
-              {item.label}
-              {item.active && (
-                <span aria-hidden="true" className="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-current align-middle" />
-              )}
-            </button>
-          );
-        })}
-      </nav>
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          className="h-5 w-5 shrink-0"
+        >
+          <path d="M4 6h16M4 12h16M4 18h16" />
+        </svg>
+        <span className="min-w-0 flex-1 truncate">
+          {navItems.find((item) => item.section === section)?.label ??
+            t.hubSectionNavLabel}
+        </span>
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="h-4 w-4 shrink-0 opacity-60"
+        >
+          <path d="m9 6 6 6-6 6" />
+        </svg>
+      </button>
 
       <div className="mt-6 flex flex-col gap-6 lg:flex-row lg:gap-10">
         {/* Side panel: pinned + collapsible on desktop, drawer on
