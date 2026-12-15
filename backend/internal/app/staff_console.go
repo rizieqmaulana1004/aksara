@@ -1140,11 +1140,18 @@ func (s *server) adminFinance(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"finance": f})
 }
 
-// --- User detail (super_admin only) -----------------------------------------
+// --- User detail ------------------------------------------------------------
 
 // adminUserDetail: GET /admin/users/{id} — the list row plus
-// suspension, verification, coin balance, and novel count. Owner
-// only, like the user list itself.
+// suspension, verification, coin balance, novel/chapter counts, and
+// the anti-abuse device panel Maulana asked for (2026-12-15):
+// stored signals, accounts sharing a device/IP, login sessions, and
+// open flags. Honest privacy limit: raw IP / user-agent / device
+// fingerprint are NEVER stored (migration 000048) — only SHA-256
+// hashes — so the panel shows a short hash prefix, first/last seen,
+// country (CDN header only), and VPN/adblock suspicion. There is no
+// raw IP to show and none is invented. Viewing the panel is
+// audit-logged (user.detail_view) because it exposes device signals.
 func (s *server) adminUserDetail(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	if !requireStaffAction(w, u, actionUsersList) {
@@ -1155,26 +1162,34 @@ func (s *server) adminUserDetail(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "user_not_found")
 		return
 	}
+	ctx := r.Context()
 	var usr adminUser
-	var suspendedAt, verifiedAt *time.Time
+	var suspendedAt, verifiedAt, deletedAt *time.Time
 	var suspendReason string
-	var coinBalance, paidBalance, freeBalance, novelsCount int64
-	err := s.pool.QueryRow(r.Context(),
+	var coinBalance, paidBalance, freeBalance int64
+	var novelsCount, chaptersCount, publishedChapters int64
+	err := s.pool.QueryRow(ctx,
 		`SELECT `+adminUserCols+`, u.suspended_at, u.suspend_reason,
-		        u.email_verified_at,
+		        u.email_verified_at, u.deleted_at,
 		        COALESCE((SELECT balance FROM coin_balances
 		                   WHERE user_id = u.id), 0),
 		        COALESCE((SELECT paid_balance FROM coin_balances
 		                   WHERE user_id = u.id), 0),
 		        COALESCE((SELECT free_balance FROM coin_balances
 		                   WHERE user_id = u.id), 0),
-		        (SELECT COUNT(*) FROM novels WHERE author_id = u.id)
+		        (SELECT COUNT(*) FROM novels WHERE author_id = u.id),
+		        (SELECT COUNT(*) FROM chapters c
+		           JOIN novels n ON n.id = c.novel_id
+		          WHERE n.author_id = u.id),
+		        (SELECT COUNT(*) FROM chapters c
+		           JOIN novels n ON n.id = c.novel_id
+		          WHERE n.author_id = u.id AND c.is_published)
 		   FROM users u WHERE u.id = $1 AND u.id <> $2`,
 		id, coins.PlatformUserID).
 		Scan(&usr.ID, &usr.DisplayName, &usr.Email, &usr.Role,
 			&usr.Capabilities, &usr.CreatedAt, &suspendedAt, &suspendReason,
-			&verifiedAt, &coinBalance, &paidBalance, &freeBalance,
-			&novelsCount)
+			&verifiedAt, &deletedAt, &coinBalance, &paidBalance, &freeBalance,
+			&novelsCount, &chaptersCount, &publishedChapters)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "user_not_found")
 		return
@@ -1186,15 +1201,219 @@ func (s *server) adminUserDetail(w http.ResponseWriter, r *http.Request) {
 	if usr.Capabilities == nil {
 		usr.Capabilities = []string{}
 	}
+	usr.Classification = classifyUser(usr.Role, usr.Capabilities)
+
+	signals, err := s.adminUserSignals(ctx, id)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	related, err := s.adminUserRelatedAccounts(ctx, id)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	sessions, activeSessions, lastSessionAt, err := s.adminUserSessions(ctx, id)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	flags, err := s.adminUserFlags(ctx, id)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := auditAdmin(ctx, s.pool, u.ID, "user.detail_view", "user", id,
+		map[string]any{"signals": len(signals),
+			"related_accounts": len(related)}); err != nil {
+		s.serverError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"user": map[string]any{
 		"id": usr.ID, "display_name": usr.DisplayName, "email": usr.Email,
-		"role": usr.Role, "capabilities": usr.Capabilities,
-		"created_at": usr.CreatedAt, "suspended_at": suspendedAt,
+		"role": usr.Role, "classification": usr.Classification,
+		"capabilities": usr.Capabilities,
+		"created_at":   usr.CreatedAt, "suspended_at": suspendedAt,
 		"suspend_reason": suspendReason, "email_verified": verifiedAt != nil,
+		"email_verified_at": verifiedAt, "deleted_at": deletedAt,
 		"coin_balance": coinBalance, "paid_balance": paidBalance,
 		"free_balance": freeBalance, "novels_count": novelsCount,
-		"is_staff": usr.Role == "admin" || usr.Role == "super_admin",
+		"chapters_count":           chaptersCount,
+		"published_chapters_count": publishedChapters,
+		"is_staff":                 usr.Role == "admin" || usr.Role == "super_admin",
+		"signals":                  signals,
+		"related_accounts":         related,
+		"sessions":                 sessions,
+		"active_sessions":          activeSessions,
+		"last_session_at":          lastSessionAt,
+		"flags":                    flags,
+		// Stated plainly so the UI never implies a raw IP exists.
+		"privacy": map[string]any{
+			"raw_ip_stored":         false,
+			"raw_user_agent_stored": false,
+			"imei_available":        false,
+		},
 	}})
+}
+
+// adminUserSignals lists the hashed anti-abuse signals stored for a
+// user (user_signals, 000048). Only a 12-char hash prefix leaves the
+// server: enough for staff to match two rows by eye, not a full
+// correlation identifier to copy around.
+func (s *server) adminUserSignals(ctx context.Context, userID string) ([]map[string]any, error) {
+	rows, err := s.pool.Query(ctx,
+		`SELECT us.signal_type, left(us.signal_hash, 12), us.country,
+		        us.vpn_suspected, us.adblock_suspected, us.seen_count,
+		        us.first_seen_at, us.last_seen_at,
+		        (SELECT COUNT(DISTINCT other.user_id) FROM user_signals other
+		          WHERE other.signal_type = us.signal_type
+		            AND other.signal_hash = us.signal_hash
+		            AND other.user_id <> us.user_id)
+		   FROM user_signals us WHERE us.user_id = $1
+		  ORDER BY us.last_seen_at DESC LIMIT 50`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []map[string]any{}
+	for rows.Next() {
+		var typ, hashPrefix, country string
+		var vpn, adblock bool
+		var seenCount, shared int64
+		var firstSeen, lastSeen time.Time
+		if err := rows.Scan(&typ, &hashPrefix, &country, &vpn, &adblock,
+			&seenCount, &firstSeen, &lastSeen, &shared); err != nil {
+			return nil, err
+		}
+		out = append(out, map[string]any{
+			"type": typ, "hash_prefix": hashPrefix, "country": country,
+			"vpn_suspected": vpn, "adblock_suspected": adblock,
+			"seen_count": seenCount, "first_seen_at": firstSeen,
+			"last_seen_at": lastSeen, "shared_users": shared,
+		})
+	}
+	return out, rows.Err()
+}
+
+// adminUserRelatedAccounts: other accounts sharing a device/IP/UA/
+// payout/payment signal hash with this user — the multi-account view.
+// Pen-name matches are excluded (too weak to call "related").
+func (s *server) adminUserRelatedAccounts(ctx context.Context, userID string) ([]map[string]any, error) {
+	rows, err := s.pool.Query(ctx,
+		`SELECT u.id::text, u.display_name, u.email::text, u.role,
+		        u.suspended_at IS NOT NULL, u.created_at,
+		        array_agg(DISTINCT mine.signal_type ORDER BY mine.signal_type),
+		        MAX(other.last_seen_at)
+		   FROM user_signals mine
+		   JOIN user_signals other
+		     ON other.signal_type = mine.signal_type
+		    AND other.signal_hash = mine.signal_hash
+		    AND other.user_id <> mine.user_id
+		   JOIN users u ON u.id = other.user_id
+		  WHERE mine.user_id = $1
+		    AND mine.signal_type IN ('device','ip','user_agent',
+		                             'payout_destination','payment_account')
+		    AND u.id <> $2 AND u.deleted_at IS NULL
+		  GROUP BY u.id, u.display_name, u.email, u.role,
+		           u.suspended_at, u.created_at
+		  ORDER BY MAX(other.last_seen_at) DESC LIMIT 50`,
+		userID, coins.PlatformUserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []map[string]any{}
+	for rows.Next() {
+		var id, name, email, role string
+		var suspended bool
+		var createdAt, lastShared time.Time
+		var via []string
+		if err := rows.Scan(&id, &name, &email, &role, &suspended,
+			&createdAt, &via, &lastShared); err != nil {
+			return nil, err
+		}
+		out = append(out, map[string]any{
+			"id": id, "display_name": name, "email": email, "role": role,
+			"suspended": suspended, "created_at": createdAt,
+			"shared_via": via, "last_shared_at": lastShared,
+		})
+	}
+	return out, rows.Err()
+}
+
+// adminUserSessions: recent refresh-token rows as the login-session
+// history that actually exists. Rotation writes a new row per
+// refresh, so created_at is "session activity", not a pure login
+// timestamp — the UI labels it that way. Token hashes never leave.
+func (s *server) adminUserSessions(ctx context.Context, userID string) ([]map[string]any, int64, *time.Time, error) {
+	rows, err := s.pool.Query(ctx,
+		`SELECT created_at, expires_at, revoked_at,
+		        COALESCE(revoked_reason, '')
+		   FROM refresh_tokens WHERE user_id = $1
+		  ORDER BY created_at DESC LIMIT 10`, userID)
+	if err != nil {
+		return nil, 0, nil, err
+	}
+	defer rows.Close()
+	out := []map[string]any{}
+	var last *time.Time
+	for rows.Next() {
+		var createdAt, expiresAt time.Time
+		var revokedAt *time.Time
+		var reason string
+		if err := rows.Scan(&createdAt, &expiresAt, &revokedAt, &reason); err != nil {
+			return nil, 0, nil, err
+		}
+		if last == nil {
+			c := createdAt
+			last = &c
+		}
+		out = append(out, map[string]any{
+			"created_at": createdAt, "expires_at": expiresAt,
+			"revoked_at": revokedAt, "revoked_reason": reason,
+			"active": revokedAt == nil && expiresAt.After(time.Now()),
+		})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, nil, err
+	}
+	var active int64
+	if err := s.pool.QueryRow(ctx,
+		`SELECT COUNT(*) FROM refresh_tokens
+		  WHERE user_id = $1 AND revoked_at IS NULL
+		    AND expires_at > now()`, userID).Scan(&active); err != nil {
+		return nil, 0, nil, err
+	}
+	return out, active, last, nil
+}
+
+// adminUserFlags: recent anti-abuse flags for the account.
+func (s *server) adminUserFlags(ctx context.Context, userID string) ([]map[string]any, error) {
+	rows, err := s.pool.Query(ctx,
+		`SELECT id::text, reason, risk_score, status, created_at, resolved_at
+		   FROM coin_abuse_flags WHERE user_id = $1
+		  ORDER BY created_at DESC LIMIT 10`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []map[string]any{}
+	for rows.Next() {
+		var id, reason, status string
+		var risk int
+		var createdAt time.Time
+		var resolvedAt *time.Time
+		if err := rows.Scan(&id, &reason, &risk, &status, &createdAt,
+			&resolvedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, map[string]any{
+			"id": id, "reason": reason, "risk_score": risk,
+			"status": status, "created_at": createdAt,
+			"resolved_at": resolvedAt,
+		})
+	}
+	return out, rows.Err()
 }
 
 // --- Event deactivation -----------------------------------------------------

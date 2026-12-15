@@ -60,6 +60,67 @@ export function RoleBadge({ role }: { role: Role }) {
   return <AdminBadge label={roleLabel(t, role)} tone={tone} />;
 }
 
+/**
+ * Simple user classification (Maulana 2026-12-15): Pembaca vs
+ * Creator — a writer who also edits/narrates is one Creator with
+ * capability badges, not one ambiguous role. Staff stay
+ * Admin/Super Admin.
+ */
+export function classificationLabel(
+  t: Dict,
+  classification: string,
+): string {
+  switch (classification) {
+    case "creator":
+      return t.admClassCreator;
+    case "admin":
+      return t.roleAdmin;
+    case "super_admin":
+      return t.roleSuperAdmin;
+    default:
+      return t.admClassReader;
+  }
+}
+
+export function ClassificationBadge({
+  classification,
+}: {
+  classification: string;
+}) {
+  const { t } = useI18n();
+  const tone: AdminBadgeTone =
+    classification === "super_admin"
+      ? "ice"
+      : classification === "admin"
+        ? "navy"
+        : classification === "creator"
+          ? "green"
+          : "muted";
+  return (
+    <AdminBadge label={classificationLabel(t, classification)} tone={tone} />
+  );
+}
+
+/** Localized creator-capability badge label (activity-derived). */
+export function capabilityLabel(t: Dict, capability: string): string {
+  switch (capability) {
+    case "author":
+      return t.admCapAuthor;
+    case "editor":
+      return t.admCapEditor;
+    case "translator":
+      return t.admCapTranslator;
+    case "illustrator":
+      return t.admCapIllustrator;
+    case "voice_over":
+      return t.admCapVoiceOver;
+    case "partner":
+      return t.admCapPartner;
+    default:
+      return capability;
+  }
+}
+
 /** Human-readable, localized message for an admin API failure. */
 export function adminErrorMessage(t: Dict, err: unknown): string {
   const code = errorCode(err);

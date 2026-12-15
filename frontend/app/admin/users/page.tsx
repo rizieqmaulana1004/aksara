@@ -1,6 +1,7 @@
 "use client";
 
 import { useConfirm } from "@/components/ConfirmDialog";
+import { AdminUserDetailPanel } from "@/components/AdminUserDetailPanel";
 
 // Admin: users & roles + dangerous actions (add/delete user,
 // partner, coin adjustment, suspension). Open to admin + super_admin
@@ -13,9 +14,10 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import {
   AdminGuard,
   AdminShell,
-  RoleBadge,
+  ClassificationBadge,
   adminErrorMessage,
-  roleLabel,
+  capabilityLabel,
+  classificationLabel,
 } from "@/components/AdminUi";
 import { ErrorBox, StatusBadge, SuccessBox, inputClass, labelClass, primaryButtonClass } from "@/components/MarketplaceUi";
 import {
@@ -44,6 +46,49 @@ function formatDate(iso: string, lang: UiLanguage): string {
     dateStyle: "medium",
   }).format(d);
 }
+
+// Icon-only row actions (Maulana 2026-12-15): save table space,
+// tooltip (title) + aria-label keep each action clear, destructive
+// confirmations unchanged.
+function ActionIcon({ d, extra }: { d: string; extra?: string }) {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d={d} />
+      {extra ? <path d={extra} /> : null}
+    </svg>
+  );
+}
+
+const ICONS = {
+  // eye
+  detail: "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z",
+  detailDot: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z",
+  // coins
+  coins: "M12 3v18M8 7c0-1.7 1.8-3 4-3s4 1.3 4 3-1.8 3-4 3-4 1.3-4 3 1.8 3 4 3 4-1.3 4-3",
+  // ban
+  ban: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z",
+  banLine: "M5.6 5.6l12.8 12.8",
+  // check circle (unsuspend / partner granted)
+  check: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z",
+  checkMark: "m8.5 12.5 2.5 2.5 5-5",
+  // handshake-ish: two people (partner)
+  partner: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z",
+  partnerPlus: "M19 8v6M16 11h6",
+  partnerMinus: "M16 11h6",
+  // trash
+  trash: "M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6",
+  trashLines: "M10 11v6M14 11v6",
+};
 
 function UsersAdmin() {
   const { t, lang } = useI18n();
@@ -74,6 +119,7 @@ function UsersAdmin() {
     role: "reader" as "reader" | "author",
   });
   const [creating, setCreating] = useState(false);
+  const [detailUser, setDetailUser] = useState<AdminUser | null>(null);
 
   const load = useCallback(
     async (q: string) => {
@@ -110,7 +156,7 @@ function UsersAdmin() {
     const confirmed = await confirm(
       t.adminConfirmRoleChange
         .replace("{name}", target.displayName)
-        .replace("{role}", roleLabel(t, role)),
+        .replace("{role}", classificationLabel(t, role === "author" ? "creator" : role)),
     );
     if (!confirmed) return; // controlled select snaps back to target.role
     setBusyId(target.id);
@@ -122,7 +168,7 @@ function UsersAdmin() {
       setNotice(
         t.adminRoleUpdated
           .replace("{name}", updated.displayName)
-          .replace("{role}", roleLabel(t, updated.role)),
+          .replace("{role}", classificationLabel(t, updated.classification)),
       );
     } catch (err) {
       setActionError(adminErrorMessage(t, err));
@@ -371,8 +417,8 @@ function UsersAdmin() {
                 }))
               }
             >
-              <option value="reader">{t.roleReader}</option>
-              <option value="author">{t.roleAuthor}</option>
+              <option value="reader">{t.admClassReader}</option>
+              <option value="author">{t.admClassCreator}</option>
             </select>
           </div>
         </div>
@@ -427,7 +473,7 @@ function UsersAdmin() {
             <thead>
               <tr>
                 <th scope="col">{t.displayName}</th>
-                <th scope="col">{t.admRoleColumn}</th>
+                <th scope="col">{t.admClassification}</th>
                 <th scope="col">{t.adminCapabilities}</th>
                 <th scope="col">{t.adminJoined}</th>
                 <th scope="col">{isOwner ? t.adminChangeRole : t["admx.userActions"]}</th>
@@ -453,7 +499,7 @@ function UsersAdmin() {
                     </td>
                     <td className="whitespace-nowrap">
                       <span className="flex flex-wrap gap-1.5">
-                        <RoleBadge role={target.role} />
+                        <ClassificationBadge classification={target.classification} />
                         {target.suspended && (
                           <StatusBadge label={t["admx.userSuspended"]} tone="muted" />
                         )}
@@ -467,7 +513,7 @@ function UsersAdmin() {
                               key={cap}
                               className="aks-badge bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
                             >
-                              {cap}
+                              {capabilityLabel(t, cap)}
                             </span>
                           ))}
                         </span>
@@ -483,15 +529,26 @@ function UsersAdmin() {
                           type="button"
                           disabled={busyId === target.id}
                           onClick={() => void togglePartner(target)}
-                          className={`aks-btn-ghost aks-btn-sm mt-1 px-2 whitespace-nowrap ${
+                          title={
+                            target.capabilities.includes("partner")
+                              ? t.adminPartnerRevoke
+                              : t.adminPartnerGrant
+                          }
+                          aria-label={`${target.capabilities.includes("partner") ? t.adminPartnerRevoke : t.adminPartnerGrant}: ${target.displayName}`}
+                          className={`aks-btn-ghost aks-btn-sm mt-1 px-2 ${
                             target.capabilities.includes("partner")
                               ? "text-danger hover:bg-danger-soft hover:text-danger dark:text-danger-bright dark:hover:bg-danger/10 dark:hover:text-danger-bright"
                               : "text-ice-deep hover:bg-ice-soft hover:text-ice-deep dark:text-ice-bright dark:hover:bg-ice/10 dark:hover:text-ice-bright"
                           }`}
                         >
-                          {target.capabilities.includes("partner")
-                            ? t.adminPartnerRevoke
-                            : t.adminPartnerGrant}
+                          <ActionIcon
+                            d={ICONS.partner}
+                            extra={
+                              target.capabilities.includes("partner")
+                                ? ICONS.partnerMinus
+                                : ICONS.partnerPlus
+                            }
+                          />
                         </button>
                       )}
                     </td>
@@ -517,34 +574,56 @@ function UsersAdmin() {
                           >
                             {ASSIGNABLE_ROLES.map((role) => (
                               <option key={role} value={role}>
-                                {roleLabel(t, role)}
+                                {classificationLabel(
+                                  t,
+                                  role === "author" ? "creator" : role,
+                                )}
                               </option>
                             ))}
                           </select>
                         ))}
+                      <button
+                        type="button"
+                        onClick={() => setDetailUser(target)}
+                        title={t.admUserDetail}
+                        aria-label={`${t.admUserDetail}: ${target.displayName}`}
+                        className="aks-btn-ghost aks-btn-sm px-2"
+                      >
+                        <ActionIcon d={ICONS.detail} extra={ICONS.detailDot} />
+                      </button>
                       {!locked && (
                         <>
                           <button
                             type="button"
                             onClick={() => prefillDanger("adjust", target)}
-                            className="aks-btn-ghost aks-btn-sm px-2 whitespace-nowrap"
+                            title={t.admAdjustCoins}
+                            aria-label={`${t.admAdjustCoins}: ${target.displayName}`}
+                            className="aks-btn-ghost aks-btn-sm px-2"
                           >
-                            {t.admAdjustCoins}
+                            <ActionIcon d={ICONS.coins} />
                           </button>
                           <button
                             type="button"
                             onClick={() => prefillDanger("suspend", target)}
-                            className="aks-btn-ghost aks-btn-sm px-2 whitespace-nowrap"
+                            title={target.suspended ? t.admUnsuspendSubmit : t.admSuspendSubmit}
+                            aria-label={`${target.suspended ? t.admUnsuspendSubmit : t.admSuspendSubmit}: ${target.displayName}`}
+                            className="aks-btn-ghost aks-btn-sm px-2"
                           >
-                            {target.suspended ? t.admUnsuspendSubmit : t.admSuspendSubmit}
+                            {target.suspended ? (
+                              <ActionIcon d={ICONS.check} extra={ICONS.checkMark} />
+                            ) : (
+                              <ActionIcon d={ICONS.ban} extra={ICONS.banLine} />
+                            )}
                           </button>
                           <button
                             type="button"
                             disabled={busyId === target.id}
                             onClick={() => void onDeleteUser(target)}
-                            className="aks-btn-danger aks-btn-sm px-2.5 whitespace-nowrap"
+                            title={t["admx.userDelete"]}
+                            aria-label={`${t["admx.userDelete"]}: ${target.displayName}`}
+                            className="aks-btn-danger aks-btn-sm px-2"
                           >
-                            {busyId === target.id ? t.submitting : t["admx.userDelete"]}
+                            <ActionIcon d={ICONS.trash} extra={ICONS.trashLines} />
                           </button>
                         </>
                       )}
@@ -678,6 +757,12 @@ function UsersAdmin() {
           </button>
         </div>
       </section>
+      {detailUser && (
+        <AdminUserDetailPanel
+          target={detailUser}
+          onClose={() => setDetailUser(null)}
+        />
+      )}
     </AdminShell>
   );
 }

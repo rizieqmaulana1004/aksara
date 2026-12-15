@@ -149,3 +149,92 @@ func TestHoneypotAndPlagiarism(t *testing.T) {
 		t.Fatalf("plagiarism flag missing: %s", res.raw)
 	}
 }
+
+// Admin user detail panel: hashed signals, related accounts sharing
+// a device, sessions, flags, and the audit row for viewing it.
+// Raw IP must never appear — only a hash prefix.
+func TestAdminUserDetailPanel(t *testing.T) {
+	setup(t)
+	adminAccess, _ := makeStaff(t, "admin")
+	readerAccess, _, u1 := register(t, "reader", "id")
+	_, _, u2 := register(t, "reader", "id")
+	id1, id2 := u1["id"].(string), u2["id"].(string)
+
+	hash := strings.Repeat("b", 64)
+	for _, id := range []string{id1, id2} {
+		if _, err := testPool.Exec(context.Background(),
+			`INSERT INTO user_signals
+			   (user_id, signal_type, signal_hash, country, seen_count)
+			 VALUES ($1, 'device', $2, 'ID', 3)
+			 ON CONFLICT (user_id, signal_type, signal_hash)
+			 DO UPDATE SET seen_count = 3, country = 'ID'`,
+			id, hash); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := testPool.Exec(context.Background(),
+		`INSERT INTO coin_abuse_flags (user_id, reason, risk_score, status)
+		 VALUES ($1, 'device_sharing', 40, 'open')`, id1); err != nil {
+		t.Fatal(err)
+	}
+
+	// Non-staff cannot see the panel.
+	if res := do(t, "GET", "/api/v1/admin/users/"+id1, readerAccess, nil); res.status != 403 {
+		t.Fatalf("reader detail: %d, want 403 (%s)", res.status, res.raw)
+	}
+
+	res := do(t, "GET", "/api/v1/admin/users/"+id1, adminAccess, nil)
+	if res.status != 200 {
+		t.Fatalf("detail: %d %s", res.status, res.raw)
+	}
+	// Hash prefix only, never the full hash or a raw IP claim.
+	if !strings.Contains(res.raw, `"hash_prefix":"bbbbbbbbbbbb"`) {
+		t.Fatalf("hash prefix missing: %s", res.raw)
+	}
+	if strings.Contains(res.raw, hash) {
+		t.Fatal("full signal hash leaked")
+	}
+	if !strings.Contains(res.raw, `"raw_ip_stored":false`) {
+		t.Fatal("privacy note missing")
+	}
+	user := res.body["user"].(map[string]any)
+	if user["classification"] != "reader" {
+		t.Fatalf("classification = %v, want reader", user["classification"])
+	}
+	related := user["related_accounts"].([]any)
+	found := false
+	for _, raw := range related {
+		rel := raw.(map[string]any)
+		if rel["id"] == id2 {
+			found = true
+			via := rel["shared_via"].([]any)
+			if len(via) != 1 || via[0] != "device" {
+				t.Fatalf("shared_via = %v, want [device]", via)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("related account %s missing: %s", id2, res.raw)
+	}
+	if len(user["sessions"].([]any)) == 0 {
+		t.Fatal("sessions missing (register creates one)")
+	}
+	if user["active_sessions"].(float64) < 1 {
+		t.Fatalf("active_sessions = %v", user["active_sessions"])
+	}
+	flags := user["flags"].([]any)
+	if len(flags) == 0 || flags[0].(map[string]any)["reason"] != "device_sharing" {
+		t.Fatalf("flags = %v", flags)
+	}
+	// Viewing the panel is audit-logged.
+	var audits int
+	if err := testPool.QueryRow(context.Background(),
+		`SELECT COUNT(*) FROM admin_audit_log
+		  WHERE action = 'user.detail_view' AND target_id = $1`, id1).
+		Scan(&audits); err != nil {
+		t.Fatal(err)
+	}
+	if audits != 1 {
+		t.Fatalf("detail_view audit rows = %d, want 1", audits)
+	}
+}

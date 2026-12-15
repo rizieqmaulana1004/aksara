@@ -1790,11 +1790,15 @@ export async function adminMoveHeroSlide(
   return (data.slides ?? []).map(toAdminHeroSlide);
 }
 
+export type AdminClassification = "reader" | "creator" | "admin" | "super_admin";
+
 export interface AdminUser {
   id: string;
   displayName: string;
   email: string;
   role: Role;
+  /** Simple grouping: Pembaca vs Creator; staff stay Admin/Super Admin. */
+  classification: AdminClassification;
   capabilities: string[];
   createdAt: string;
   /** True when the API reports the account as suspended/banned. */
@@ -1806,6 +1810,7 @@ interface ApiAdminUser {
   display_name: string;
   email: string;
   role: string;
+  classification?: string | null;
   capabilities?: string[] | null;
   created_at?: string | null;
   suspended?: boolean | null;
@@ -1814,11 +1819,27 @@ interface ApiAdminUser {
 }
 
 function toAdminUser(api: ApiAdminUser): AdminUser {
+  const role = toRole(api.role);
+  const caps = api.capabilities ?? [];
+  const classification: AdminClassification =
+    api.classification === "creator" ||
+    api.classification === "reader" ||
+    api.classification === "admin" ||
+    api.classification === "super_admin"
+      ? api.classification
+      : role === "super_admin"
+        ? "super_admin"
+        : role === "admin"
+          ? "admin"
+          : role === "author" || caps.length > 0
+            ? "creator"
+            : "reader";
   return {
     id: api.id,
     displayName: api.display_name,
     email: api.email,
-    role: toRole(api.role),
+    role,
+    classification,
     capabilities: api.capabilities ?? [],
     createdAt: api.created_at ?? "",
     suspended: Boolean(api.suspended ?? api.is_suspended ?? api.suspended_at),
@@ -1858,6 +1879,125 @@ export async function adminSetUserPartner(
     { method: "PATCH", body: JSON.stringify({ granted }) },
   );
   return toAdminUser(data.user);
+}
+
+/** Hashed anti-abuse signal (raw IP/UA/device are never stored). */
+export interface AdminUserSignal {
+  type: string;
+  hashPrefix: string;
+  country: string;
+  vpnSuspected: boolean;
+  adblockSuspected: boolean;
+  seenCount: number;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  sharedUsers: number;
+}
+
+export interface AdminRelatedAccount {
+  id: string;
+  displayName: string;
+  email: string;
+  role: Role;
+  suspended: boolean;
+  createdAt: string;
+  sharedVia: string[];
+  lastSharedAt: string;
+}
+
+export interface AdminUserSession {
+  createdAt: string;
+  expiresAt: string;
+  revokedAt: string | null;
+  revokedReason: string;
+  active: boolean;
+}
+
+export interface AdminUserFlag {
+  id: string;
+  reason: string;
+  riskScore: number;
+  status: string;
+  createdAt: string;
+  resolvedAt: string | null;
+}
+
+export interface AdminUserDetail extends AdminUser {
+  suspendReason: string;
+  emailVerified: boolean;
+  deletedAt: string | null;
+  coinBalance: number;
+  paidBalance: number;
+  freeBalance: number;
+  novelsCount: number;
+  chaptersCount: number;
+  publishedChaptersCount: number;
+  signals: AdminUserSignal[];
+  relatedAccounts: AdminRelatedAccount[];
+  sessions: AdminUserSession[];
+  activeSessions: number;
+  lastSessionAt: string | null;
+  flags: AdminUserFlag[];
+}
+
+/** Staff detail panel: signals (hash only), related accounts, sessions. */
+export async function adminGetUserDetail(id: string): Promise<AdminUserDetail> {
+  const data = await authFetch<{ user: Record<string, unknown> }>(
+    `/api/v1/admin/users/${encodeURIComponent(id)}`,
+  );
+  const u = data.user as Record<string, any>;
+  return {
+    ...toAdminUser(u as ApiAdminUser),
+    suspendReason: u.suspend_reason ?? "",
+    emailVerified: Boolean(u.email_verified),
+    deletedAt: u.deleted_at ?? null,
+    coinBalance: u.coin_balance ?? 0,
+    paidBalance: u.paid_balance ?? 0,
+    freeBalance: u.free_balance ?? 0,
+    novelsCount: u.novels_count ?? 0,
+    chaptersCount: u.chapters_count ?? 0,
+    publishedChaptersCount: u.published_chapters_count ?? 0,
+    signals: (u.signals ?? []).map((sig: Record<string, any>) => ({
+      type: sig.type ?? "",
+      hashPrefix: sig.hash_prefix ?? "",
+      country: sig.country ?? "",
+      vpnSuspected: Boolean(sig.vpn_suspected),
+      adblockSuspected: Boolean(sig.adblock_suspected),
+      seenCount: sig.seen_count ?? 0,
+      firstSeenAt: sig.first_seen_at ?? "",
+      lastSeenAt: sig.last_seen_at ?? "",
+      sharedUsers: sig.shared_users ?? 0,
+    })),
+    relatedAccounts: (u.related_accounts ?? []).map(
+      (rel: Record<string, any>) => ({
+        id: rel.id,
+        displayName: rel.display_name ?? "",
+        email: rel.email ?? "",
+        role: toRole(rel.role ?? "reader"),
+        suspended: Boolean(rel.suspended),
+        createdAt: rel.created_at ?? "",
+        sharedVia: rel.shared_via ?? [],
+        lastSharedAt: rel.last_shared_at ?? "",
+      }),
+    ),
+    sessions: (u.sessions ?? []).map((ses: Record<string, any>) => ({
+      createdAt: ses.created_at ?? "",
+      expiresAt: ses.expires_at ?? "",
+      revokedAt: ses.revoked_at ?? null,
+      revokedReason: ses.revoked_reason ?? "",
+      active: Boolean(ses.active),
+    })),
+    activeSessions: u.active_sessions ?? 0,
+    lastSessionAt: u.last_session_at ?? null,
+    flags: (u.flags ?? []).map((f: Record<string, any>) => ({
+      id: f.id,
+      reason: f.reason ?? "",
+      riskScore: f.risk_score ?? 0,
+      status: f.status ?? "",
+      createdAt: f.created_at ?? "",
+      resolvedAt: f.resolved_at ?? null,
+    })),
+  };
 }
 
 // ---------------------------------------------------------------------------

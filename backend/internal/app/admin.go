@@ -731,18 +731,69 @@ func (s *server) moveHeroSlide(w http.ResponseWriter, r *http.Request) {
 // --- Super-admin user management -----------------------------------------
 
 type adminUser struct {
-	ID           string    `json:"id"`
-	DisplayName  string    `json:"display_name"`
-	Email        string    `json:"email"`
-	Role         string    `json:"role"`
-	Capabilities []string  `json:"capabilities"`
-	CreatedAt    time.Time `json:"created_at"`
+	ID          string `json:"id"`
+	DisplayName string `json:"display_name"`
+	Email       string `json:"email"`
+	Role        string `json:"role"`
+	// Classification is the simple Maulana-facing grouping
+	// (2026-12-15): reader vs creator, staff stay admin/super_admin.
+	// A writer who also edits/narrates is one Creator with several
+	// capability badges, not one ambiguous single role. Derived
+	// from role + activity; the stored role model is unchanged.
+	Classification string    `json:"classification"`
+	Capabilities   []string  `json:"capabilities"`
+	CreatedAt      time.Time `json:"created_at"`
 }
 
+// adminUserCols: capabilities union stored rows with activity-derived
+// ones (same derivation as roles.go) plus 'author' when a book
+// exists, so the console badges reflect what the user actually does.
 const adminUserCols = `u.id::text, u.display_name, u.email::text, u.role,
-	COALESCE((SELECT array_agg(capability ORDER BY capability)
-	            FROM user_capabilities WHERE user_id = u.id), '{}'),
+	COALESCE((SELECT array_agg(capability ORDER BY capability) FROM (
+	            SELECT capability FROM user_capabilities WHERE user_id = u.id
+	            UNION SELECT 'author' WHERE u.role = 'author'
+	               OR EXISTS (SELECT 1 FROM novels WHERE author_id = u.id)
+	            UNION SELECT 'translator' WHERE EXISTS (
+	              SELECT 1 FROM contracts WHERE worker_id = u.id AND type = 'translation')
+	              OR EXISTS (SELECT 1 FROM job_bids b
+	                           JOIN marketplace_jobs j ON j.id = b.job_id
+	                          WHERE b.bidder_id = u.id AND j.type = 'translation')
+	              OR EXISTS (SELECT 1 FROM worker_profiles
+	                          WHERE user_id = u.id AND capability = 'translator')
+	            UNION SELECT 'editor' WHERE EXISTS (
+	              SELECT 1 FROM contracts WHERE worker_id = u.id AND type = 'editor')
+	              OR EXISTS (SELECT 1 FROM job_bids b
+	                           JOIN marketplace_jobs j ON j.id = b.job_id
+	                          WHERE b.bidder_id = u.id AND j.type = 'editor')
+	              OR EXISTS (SELECT 1 FROM worker_profiles
+	                          WHERE user_id = u.id AND capability = 'editor')
+	            UNION SELECT 'illustrator' WHERE EXISTS (
+	              SELECT 1 FROM illustrator_profiles WHERE user_id = u.id)
+	              OR EXISTS (SELECT 1 FROM cover_bids WHERE bidder_id = u.id)
+	              OR EXISTS (SELECT 1 FROM cover_contracts WHERE illustrator_id = u.id)
+	            UNION SELECT 'voice_over' WHERE EXISTS (
+	              SELECT 1 FROM voice_profiles WHERE user_id = u.id)
+	              OR EXISTS (SELECT 1 FROM audiobook_applications WHERE applicant_id = u.id)
+	              OR EXISTS (SELECT 1 FROM audiobook_projects WHERE voice_actor_id = u.id)
+	          ) caps), '{}'),
 	u.created_at`
+
+// classifyUser maps stored role + derived capabilities to the simple
+// reader/creator/staff grouping shown in the console.
+func classifyUser(role string, capabilities []string) string {
+	switch role {
+	case "super_admin":
+		return "super_admin"
+	case "admin":
+		return "admin"
+	case "author":
+		return "creator"
+	}
+	if len(capabilities) > 0 {
+		return "creator"
+	}
+	return "reader"
+}
 
 func scanAdminUser(row pgx.Row) (adminUser, error) {
 	var usr adminUser
@@ -751,6 +802,7 @@ func scanAdminUser(row pgx.Row) (adminUser, error) {
 	if usr.Capabilities == nil {
 		usr.Capabilities = []string{}
 	}
+	usr.Classification = classifyUser(usr.Role, usr.Capabilities)
 	return usr, err
 }
 
