@@ -3,8 +3,9 @@
 // Clean classification filter bar (Maulana, 2026-12-13): ONE tidy row —
 // Filter button (active-count badge) + sort select — with active filters
 // as removable pills in a single neat line. All facet choices live inside
-// an organized panel (popover on desktop, bottom sheet on mobile), never
-// as chip soup on the page surface. State lives in URL query params.
+// an organized panel as aligned checkbox/radio lists (Maulana,
+// 2026-12-15: centang biar rapih), edited as a draft and committed with
+// Terapkan. State lives in URL query params.
 
 import { useState } from "react";
 import type { NovelSort } from "@/lib/api";
@@ -65,27 +66,141 @@ function countryName(code: string, lang: "id" | "en"): string {
   }
 }
 
-const pillClass = (active: boolean) =>
-  `inline-flex min-h-[44px] items-center rounded-md px-3.5 text-sm font-semibold transition active:scale-[0.97] ${
-    active
-      ? "bg-ice-calm font-bold text-white ring-1 ring-ice-calm dark:bg-ice-calmDark dark:ring-ice-calmDark"
-      : "bg-white text-ink/80 ring-1 ring-ice-deep/20 hover:text-ice-deep hover:ring-ice/60 dark:bg-graphite-surface dark:text-white/80 dark:ring-white/20 dark:hover:text-ice-bright"
-  }`;
+interface FilterOption {
+  key: string;
+  label: string;
+  checked: boolean;
+  onChange: () => void;
+}
 
+/** One facet as a foldable checklist. Categories are admin-managed and
+    can grow to dozens of tags per facet, so: the section collapses
+    (accordion), long lists get an in-facet search, and the option list
+    scrolls inside a bounded height instead of exploding the dialog. */
 function Section({
   title,
-  children,
+  type,
+  name,
+  options,
+  defaultOpen = true,
+  searchPlaceholder,
+  noMatchLabel,
 }: {
   title: string;
+  type: "radio" | "checkbox";
+  name: string;
+  options: FilterOption[];
+  defaultOpen?: boolean;
+  searchPlaceholder: string;
+  noMatchLabel: string;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  const [query, setQuery] = useState("");
+  const selected = options.filter((o) => o.checked && o.key !== "__all").length;
+  const searchable = options.length > 8;
+  const visible = query.trim()
+    ? options.filter((o) =>
+        o.label.toLowerCase().includes(query.trim().toLowerCase()),
+      )
+    : options;
+  return (
+    <fieldset className="min-w-0">
+      <legend className="float-left w-full">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+          className="flex min-h-[36px] w-full items-center gap-2 rounded-md text-left text-[11px] font-extrabold uppercase tracking-[0.18em] text-ink/50 transition hover:text-ice-deep dark:text-white/50 dark:hover:text-ice-bright"
+        >
+          <span className="min-w-0 flex-1 truncate">{title}</span>
+          {selected > 0 && (
+            <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-ice-calm px-1 text-[11px] font-extrabold normal-case tracking-normal text-white">
+              {selected}
+            </span>
+          )}
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className={`h-4 w-4 shrink-0 transition-transform ${open ? "rotate-180" : ""}`}
+          >
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </button>
+      </legend>
+      {open && (
+        <div className="clear-both">
+          {searchable && (
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={searchPlaceholder}
+              aria-label={`${searchPlaceholder}: ${title}`}
+              className="mb-1.5 min-h-[40px] w-full rounded-lg bg-white px-3 text-sm font-medium text-ink ring-1 ring-ice-deep/20 outline-none transition placeholder:text-ink/40 focus:ring-2 focus:ring-ice dark:bg-graphite-surface dark:text-white dark:ring-white/20 dark:placeholder:text-white/40"
+            />
+          )}
+          <div className="flex max-h-60 flex-col overflow-y-auto overscroll-contain pr-1">
+            {visible.map((option) => (
+              <CheckOption
+                key={option.key}
+                type={type}
+                name={name}
+                checked={option.checked}
+                onChange={option.onChange}
+              >
+                {option.label}
+              </CheckOption>
+            ))}
+            {visible.length === 0 && (
+              <p className="px-2 py-2 text-sm font-medium text-ink/50 dark:text-white/50">
+                {noMatchLabel}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+    </fieldset>
+  );
+}
+
+/** One aligned check row. Native input keeps keyboard/screen-reader
+    semantics honest: radio = single choice (genre/status/language/
+    country, one value each in the API), checkbox = multi (tags). */
+function CheckOption({
+  type,
+  name,
+  checked,
+  onChange,
+  children,
+}: {
+  type: "radio" | "checkbox";
+  name: string;
+  checked: boolean;
+  onChange: () => void;
   children: React.ReactNode;
 }) {
   return (
-    <fieldset className="min-w-0">
-      <legend className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-ink/50 dark:text-white/50">
-        {title}
-      </legend>
-      <div className="mt-2.5 flex flex-wrap gap-1.5">{children}</div>
-    </fieldset>
+    <label
+      className={`flex min-h-[40px] cursor-pointer items-center gap-2.5 rounded-md px-2 text-sm transition hover:bg-ice-soft/70 dark:hover:bg-white/5 ${
+        checked
+          ? "bg-ice-soft font-bold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+          : "font-medium text-ink/80 dark:text-white/80"
+      }`}
+    >
+      <input
+        type={type}
+        name={name}
+        checked={checked}
+        onChange={onChange}
+        className="h-[18px] w-[18px] shrink-0 cursor-pointer accent-[#0369A1]"
+      />
+      <span className="min-w-0">{children}</span>
+    </label>
   );
 }
 
@@ -105,6 +220,9 @@ export function FilterBar({
 }) {
   const { t, lang } = useI18n();
   const [open, setOpen] = useState(false);
+  // Draft edits inside the dialog; nothing reaches the URL/results
+  // until Terapkan. Reset clears the draft, closing discards it.
+  const [draft, setDraft] = useState<BrowseFilters>(filters);
   const count = activeFilterCount(filters);
   // The panel renders through ModalShell, which portals to <body>:
   // as an absolutely-positioned popover inside the browse section
@@ -126,6 +244,17 @@ export function FilterBar({
       : [...filters.tags, slug];
     onChange({ ...filters, tags });
   }
+
+  function toggleDraftTag(slug: string) {
+    setDraft((d) => ({
+      ...d,
+      tags: d.tags.includes(slug)
+        ? d.tags.filter((s) => s !== slug)
+        : [...d.tags, slug],
+    }));
+  }
+
+  const draftCount = activeFilterCount(draft);
 
   const activePills: { key: string; label: string; clear: () => void }[] = [];
   if (filters.q) {
@@ -178,148 +307,146 @@ export function FilterBar({
     });
   }
 
+  // Summary of what the draft currently selects, shown above the
+  // Terapkan/Reset footer so the choice is readable before applying.
+  const draftSummary: string[] = [];
+  if (draft.q) draftSummary.push(`\u201C${draft.q}\u201D`);
+  if (draft.genre) {
+    const g = genreOptions.find((option) => option.slug === draft.genre);
+    draftSummary.push(g ? tagLabel(g, lang) : genreLabel(t, draft.genre));
+  }
+  if (draft.status) {
+    draftSummary.push(
+      draft.status === "completed"
+        ? t.completed
+        : draft.status === "hiatus"
+          ? t.statusHiatus
+          : t.ongoing,
+    );
+  }
+  if (draft.language) {
+    draftSummary.push(draft.language === "id" ? t.languageId : t.languageEn);
+  }
+  if (draft.country) draftSummary.push(countryName(draft.country, lang));
+  for (const slug of draft.tags) {
+    const tag = tagBySlug.get(slug);
+    draftSummary.push(tag ? tagLabel(tag, lang) : slug);
+  }
+
   const panel = (
     <div>
       <div className="flex items-center justify-between gap-3">
         <h3 className="font-display text-lg font-extrabold text-ink dark:text-white">
           {t.filterTitle}
         </h3>
-        <div className="flex items-center gap-2">
-          {count > 0 && (
-            <button
-              type="button"
-              onClick={() => onChange({ ...EMPTY_FILTERS, sort: filters.sort })}
-              className="inline-flex min-h-[44px] items-center rounded-md px-3 text-sm font-bold text-ice-deep transition hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-white/10"
-            >
-              {t.filterClear}
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setOpen(false)}
-            aria-label={t.filterClose}
-            className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-ink/70 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright"
-          >
-            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="h-5 w-5">
-              <path d="M6 6l12 12M18 6L6 18" />
-            </svg>
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => setOpen(false)}
+          aria-label={t.filterClose}
+          className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-ink/70 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+        >
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="h-5 w-5">
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
       </div>
 
-      <div className="mt-5 grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
-        <Section title={t.genreFilterLabel}>
-          <button
-            type="button"
-            aria-pressed={!filters.genre}
-            onClick={() => onChange({ ...filters, genre: undefined })}
-            className={pillClass(!filters.genre)}
-          >
-            {t.allGenres}
-          </button>
-          {genreOptions.map((genre) => (
-            <button
-              key={genre.slug}
-              type="button"
-              aria-pressed={filters.genre === genre.slug}
-              onClick={() =>
-                onChange({
-                  ...filters,
-                  genre: filters.genre === genre.slug ? undefined : genre.slug,
-                })
-              }
-              className={pillClass(filters.genre === genre.slug)}
-            >
-              {tagLabel(genre, lang)}
-            </button>
-          ))}
-        </Section>
+      <div className="mt-4 grid items-start gap-x-8 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
+        <Section
+          title={t.genreFilterLabel}
+          type="radio"
+          name="filter-genre"
+          searchPlaceholder={t.filterSearchOption}
+          noMatchLabel={t.filterNoMatch}
+          options={[
+            {
+              key: "__all",
+              label: t.allGenres,
+              checked: !draft.genre,
+              onChange: () => setDraft({ ...draft, genre: undefined }),
+            },
+            ...genreOptions.map((genre) => ({
+              key: genre.slug,
+              label: tagLabel(genre, lang),
+              checked: draft.genre === genre.slug,
+              onChange: () => setDraft({ ...draft, genre: genre.slug }),
+            })),
+          ]}
+        />
 
-        <Section title={t.statusLabel}>
-          <button
-            type="button"
-            aria-pressed={!filters.status}
-            onClick={() => onChange({ ...filters, status: undefined })}
-            className={pillClass(!filters.status)}
-          >
-            {t.statusAll}
-          </button>
-          {(
-            [
-              ["ongoing", t.ongoing],
-              ["completed", t.completed],
-              ["hiatus", t.statusHiatus],
-            ] as const
-          ).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={filters.status === value}
-              onClick={() =>
-                onChange({
-                  ...filters,
-                  status: filters.status === value ? undefined : value,
-                })
-              }
-              className={pillClass(filters.status === value)}
-            >
-              {label}
-            </button>
-          ))}
-        </Section>
+        <Section
+          title={t.statusLabel}
+          type="radio"
+          name="filter-status"
+          searchPlaceholder={t.filterSearchOption}
+          noMatchLabel={t.filterNoMatch}
+          options={[
+            {
+              key: "__all",
+              label: t.statusAll,
+              checked: !draft.status,
+              onChange: () => setDraft({ ...draft, status: undefined }),
+            },
+            ...(
+              [
+                ["ongoing", t.ongoing],
+                ["completed", t.completed],
+                ["hiatus", t.statusHiatus],
+              ] as const
+            ).map(([value, label]) => ({
+              key: value,
+              label,
+              checked: draft.status === value,
+              onChange: () => setDraft({ ...draft, status: value }),
+            })),
+          ]}
+        />
 
-        <Section title={t.novelLanguage}>
-          <button
-            type="button"
-            aria-pressed={!filters.language}
-            onClick={() => onChange({ ...filters, language: undefined })}
-            className={pillClass(!filters.language)}
-          >
-            {t.allLanguages}
-          </button>
-          {LANGUAGES.map((l) => (
-            <button
-              key={l}
-              type="button"
-              aria-pressed={filters.language === l}
-              onClick={() =>
-                onChange({ ...filters, language: filters.language === l ? undefined : l })
-              }
-              className={pillClass(filters.language === l)}
-            >
-              {l === "id" ? t.languageId : t.languageEn}
-            </button>
-          ))}
-        </Section>
+        <Section
+          title={t.novelLanguage}
+          type="radio"
+          name="filter-language"
+          searchPlaceholder={t.filterSearchOption}
+          noMatchLabel={t.filterNoMatch}
+          options={[
+            {
+              key: "__all",
+              label: t.allLanguages,
+              checked: !draft.language,
+              onChange: () => setDraft({ ...draft, language: undefined }),
+            },
+            ...LANGUAGES.map((l) => ({
+              key: l,
+              label: l === "id" ? t.languageId : t.languageEn,
+              checked: draft.language === l,
+              onChange: () => setDraft({ ...draft, language: l }),
+            })),
+          ]}
+        />
 
-        <Section title={t.countryLabel}>
-          <button
-            type="button"
-            aria-pressed={!filters.country}
-            onClick={() => onChange({ ...filters, country: undefined })}
-            className={pillClass(!filters.country)}
-          >
-            {t.countryAll}
-          </button>
-          {COUNTRIES.map((code) => (
-            <button
-              key={code}
-              type="button"
-              aria-pressed={filters.country === code}
-              onClick={() =>
-                onChange({
-                  ...filters,
-                  country: filters.country === code ? undefined : code,
-                })
-              }
-              className={pillClass(filters.country === code)}
-            >
-              {countryName(code, lang)}
-            </button>
-          ))}
-        </Section>
+        <Section
+          title={t.countryLabel}
+          type="radio"
+          name="filter-country"
+          searchPlaceholder={t.filterSearchOption}
+          noMatchLabel={t.filterNoMatch}
+          options={[
+            {
+              key: "__all",
+              label: t.countryAll,
+              checked: !draft.country,
+              onChange: () => setDraft({ ...draft, country: undefined }),
+            },
+            ...COUNTRIES.map((code) => ({
+              key: code,
+              label: countryName(code, lang),
+              checked: draft.country === code,
+              onChange: () => setDraft({ ...draft, country: code }),
+            })),
+          ]}
+        />
 
-        {tagFacets.map((facet) => (
+        {tagFacets.map((facet, index) => (
           <Section
             key={facet.facet}
             title={
@@ -328,20 +455,50 @@ export function FilterBar({
                 ? String(t[FACET_LABEL_KEY[facet.facet]])
                 : facet.facet.replace(/_/g, " "))
             }
-          >
-            {facet.tags.map((tag) => (
-              <button
-                key={tag.slug}
-                type="button"
-                aria-pressed={filters.tags.includes(tag.slug)}
-                onClick={() => toggleTag(tag.slug)}
-                className={pillClass(filters.tags.includes(tag.slug))}
-              >
-                {tagLabel(tag, lang)}
-              </button>
-            ))}
-          </Section>
+            type="checkbox"
+            name={`filter-${facet.facet}`}
+            searchPlaceholder={t.filterSearchOption}
+            noMatchLabel={t.filterNoMatch}
+            defaultOpen={
+              index < 2 || facet.tags.some((tag) => draft.tags.includes(tag.slug))
+            }
+            options={facet.tags.map((tag) => ({
+              key: tag.slug,
+              label: tagLabel(tag, lang),
+              checked: draft.tags.includes(tag.slug),
+              onChange: () => toggleDraftTag(tag.slug),
+            }))}
+          />
         ))}
+      </div>
+
+      <div className="sticky -bottom-4 -mx-4 mt-6 border-t border-ice-deep/15 bg-white px-4 pb-4 pt-4 dark:border-white/10 dark:bg-graphite sm:-bottom-6 sm:-mx-6 sm:px-6 sm:pb-6">
+        <p className="text-sm font-semibold text-ink/60 dark:text-white/60" aria-live="polite">
+          {draftCount > 0
+            ? `${t.filterActive.replace("{count}", String(draftCount))}: ${draftSummary.join(", ")}`
+            : t.filterNoneActive}
+        </p>
+        <div className="mt-3 flex items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={() =>
+              setDraft({ ...EMPTY_FILTERS, sort: draft.sort })
+            }
+            className="aks-btn-secondary"
+          >
+            {t.filterReset}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onChange(draft);
+              setOpen(false);
+            }}
+            className="aks-btn-primary"
+          >
+            {t.filterApply}
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -352,7 +509,7 @@ export function FilterBar({
       <div className="flex items-center gap-3">
         <button
           type="button"
-          onClick={() => setOpen((v) => !v)}
+          onClick={() => { setDraft(filters); setOpen((v) => !v); }}
           aria-expanded={open}
           aria-haspopup="dialog"
           className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-md px-4 text-sm font-bold transition active:scale-[0.98] ${

@@ -285,12 +285,12 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
               {`${t.by} ${novel.author.displayName}`}
             </p>
 
-            <dl className="mt-4 flex flex-wrap gap-x-4 gap-y-3 sm:gap-x-6">
+            <dl className="mt-4 grid grid-cols-4 gap-3">
               <div>
                 <dt className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
                   {t.mpRating}
                 </dt>
-                <dd className="flex items-center gap-1.5 font-display text-lg font-extrabold text-ice-deep dark:text-ice-bright">
+                <dd className="flex items-center gap-1.5 font-display text-base font-extrabold sm:text-lg text-ice-deep dark:text-ice-bright">
                   <StarIcon className="h-4 w-4 shrink-0 text-ice" />
                   {formatLikeRating(novel) ?? (
                     <span className="text-sm font-bold text-ink/55 dark:text-white/55">
@@ -303,7 +303,7 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
                 <dt className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
                   {t.likesLabel}
                 </dt>
-                <dd className="flex items-center gap-1.5 font-display text-lg font-extrabold">
+                <dd className="flex items-center gap-1.5 font-display text-base font-extrabold sm:text-lg">
                   <HeartIcon filled className="h-4 w-4 shrink-0 text-ice-deep dark:text-ice-bright" />
                   {formatCount(novel.likesCount, lang)}
                 </dd>
@@ -312,7 +312,7 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
                 <dt className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
                   {t.readersLabel}
                 </dt>
-                <dd className="font-display text-lg font-extrabold">
+                <dd className="font-display text-base font-extrabold sm:text-lg">
                   {formatCount(novel.readsCount, lang)}
                 </dd>
               </div>
@@ -320,7 +320,7 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
                 <dt className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
                   {t.chapters}
                 </dt>
-                <dd className="font-display text-lg font-extrabold">{chapterCount}</dd>
+                <dd className="font-display text-base font-extrabold sm:text-lg">{chapterCount}</dd>
               </div>
             </dl>
             {lastRead && (
@@ -332,15 +332,12 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
         </div>
 
         {novel.tags.length > 0 && (
-          <p className="mt-4 flex flex-wrap gap-2">
-            {novel.tags.slice(0, 6).map((tag) => (
-              <span
-                key={tag.slug}
-                className="rounded px-2 py-1 text-xs font-bold text-ink/70 ring-1 ring-ice-deep/20 dark:text-white/70 dark:ring-white/20"
-              >
-                {tagLabel(tag, lang)}
-              </span>
-            ))}
+          <p className="mt-4 truncate text-[13px] font-semibold text-ink/55 dark:text-white/55">
+            {novel.tags
+              .slice(0, 4)
+              .map((tag) => tagLabel(tag, lang))
+              .join("  ·  ")}
+            {novel.tags.length > 4 && `  ·  +${novel.tags.length - 4}`}
           </p>
         )}
 
@@ -348,18 +345,18 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
           <div className="mt-4 border-t border-ice-deep/10 pt-4 dark:border-white/10">
             <SynopsisText
               text={novel.synopsis}
-              clampClass="line-clamp-4"
+              clampClass="line-clamp-3"
               className="text-[15px] leading-relaxed text-ink/85 dark:text-white/85"
             />
           </div>
         )}
 
-        <div className="mt-6 flex flex-wrap items-stretch gap-2 [&>*]:min-w-0 [&>*]:flex-1 [&>*]:basis-[calc(50%-4px)] sm:[&>*]:flex-none sm:[&>*]:basis-auto">
+        <div className="mt-6 flex flex-wrap items-stretch gap-2">
           {hasChapters && (
             <Link
               href={`/novel/${novel.slug}/chapter/${readChapter}`}
               onClick={onClose}
-              className="aks-btn-primary whitespace-nowrap px-4"
+              className="aks-btn-primary min-w-0 flex-1 basis-[calc(50%-4px)] whitespace-nowrap px-4 sm:flex-none sm:basis-auto"
             >
               {`${lastRead ? t.continueReading : t.read} →`}
             </Link>
@@ -367,16 +364,23 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
           <Link
             href={`/novel/${novel.slug}`}
             onClick={onClose}
-            className="aks-btn-secondary min-h-[44px] whitespace-nowrap px-4"
+            className="aks-btn-secondary min-h-[44px] min-w-0 flex-1 basis-[calc(50%-4px)] whitespace-nowrap px-4 sm:flex-none sm:basis-auto"
           >
             {t.viewDetail}
           </Link>
-          <LibraryToggleButton novel={novel} onNavigate={onClose} className="min-h-[44px] w-full whitespace-nowrap px-4" />
+          <div className="min-w-0 flex-1 sm:flex-none [&>span]:flex [&_button]:w-full">
+            <LibraryToggleButton
+              novel={novel}
+              onNavigate={onClose}
+              className="min-h-[44px] whitespace-nowrap px-4"
+            />
+          </div>
           <LikeButton
             slug={novel.slug}
             initialLikes={novel.likesCount}
             initialLiked={novel.likedByMe}
-            className="w-full [&>button]:w-full [&>button]:justify-center"
+            compact
+            className="shrink-0"
           />
         </div>
       </div>
