@@ -281,7 +281,7 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
         className="absolute inset-0 h-full w-full cursor-default"
       />
       <div className="pointer-events-none relative flex justify-end px-3 sm:px-4">
-        <div className="aks-dropdown pointer-events-auto mt-[60px] flex max-h-[min(70dvh,560px)] w-[min(400px,calc(100vw-24px))] flex-col overflow-hidden rounded-[10px] bg-white shadow-card ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15">
+        <div className="aks-dropdown pointer-events-auto mt-[60px] flex max-h-[min(70dvh,560px)] w-[min(400px,100%)] flex-col overflow-hidden rounded-[10px] bg-white shadow-card ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15">
           {/* Input row */}
           <div className="flex items-center gap-2 border-b border-ice-deep/10 px-4 py-3 dark:border-white/10">
             <span className="text-ice-deep dark:text-ice-bright">

@@ -613,6 +613,9 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
       setInitial({ kind: "ready" });
       loadSegmentComments(result.segment);
     } else if (result.kind === "locked") {
+      // A locked chapter is a paywall, not a load error: never carry
+      // a stale action message into the paywall card.
+      setActionMsg(null);
       setInitial({ kind: "locked", chapterId: result.chapterId, cost: result.cost, mock: result.mock });
     } else if (result.kind === "adult") {
       setInitial({ kind: "adult" });
@@ -704,6 +707,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
         setTail({ kind: "idle" });
         loadSegmentComments(result.segment);
       } else if (result.kind === "locked") {
+        setActionMsg(null);
         setTail({
           kind: "locked",
           number: target,
@@ -1367,7 +1371,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
         setActionMsg(`${t.insufficient} (${Number(err.data.cost ?? 0)} ${t.coins})`);
         void refreshBalance();
       } else {
-        setActionMsg(t.readerError);
+        setActionMsg(t.unlockError);
       }
     } finally {
       if (identityRef.current === forIdentity) setUnlocking(false);
@@ -1392,7 +1396,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
         }),
       );
     } catch {
-      if (identityRef.current === forIdentity) setActionMsg(t.readerError);
+      if (identityRef.current === forIdentity) setActionMsg(t.checkInError);
     } finally {
       if (identityRef.current === forIdentity) setCheckingIn(false);
     }

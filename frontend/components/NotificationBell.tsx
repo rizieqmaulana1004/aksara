@@ -160,7 +160,7 @@ export function NotificationBell({ icon }: { icon: React.ReactNode }) {
         <div
           role="menu"
           aria-label={t.notifications}
-          className="aks-dropdown aks-menu-panel absolute right-0 top-[calc(100%+8px)] z-50 w-[340px] max-w-[calc(100vw-32px)] rounded-[10px] bg-white p-2 shadow-card ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15"
+          className="aks-dropdown aks-menu-panel fixed inset-x-3 top-[60px] z-50 w-auto rounded-[10px] bg-white p-2 shadow-card ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15 sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+8px)] sm:w-[340px] sm:max-w-[calc(100vw-32px)]"
         >
           <div className="flex items-center justify-between px-3 pb-1 pt-2">
             <p className="text-sm font-extrabold text-ink dark:text-white">

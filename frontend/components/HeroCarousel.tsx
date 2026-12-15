@@ -108,11 +108,11 @@ function NovelSlide({ novel }: { novel: Novel }) {
         </dl>
         <div className="mt-7 flex flex-wrap gap-3">
           {(novel.totalChapters > 0 || novel.latestChapterNumber !== null) && (
-            <Link href={`/novel/${novel.slug}/chapter/1`} className="aks-btn-primary flex-1 sm:flex-none">
+            <Link href={`/novel/${novel.slug}/chapter/1`} className="aks-btn-primary min-w-0 flex-1 px-3 text-center leading-snug sm:flex-none sm:px-6">
               {`${t.readNow} →`}
             </Link>
           )}
-          <Link href={`/novel/${novel.slug}`} className="aks-btn-secondary min-h-[44px] flex-1 sm:flex-none">
+          <Link href={`/novel/${novel.slug}`} className="aks-btn-secondary min-h-[44px] min-w-0 flex-1 px-3 text-center leading-snug sm:flex-none sm:px-5">
             {t.viewDetail}
           </Link>
         </div>
@@ -163,11 +163,11 @@ function PromoSlideView({ slide }: { slide: PromoSlide }) {
             {slide.body[lang]}
           </p>
           <div className="mt-7 flex flex-wrap gap-3">
-            <Link href={slide.ctaHref} className="aks-btn-primary flex-1 sm:flex-none">
+            <Link href={slide.ctaHref} className="aks-btn-primary min-w-0 flex-1 px-3 text-center leading-snug sm:flex-none sm:px-6">
               {`${slide.ctaLabel[lang]} →`}
             </Link>
             {slide.secondaryLabel && slide.secondaryHref && (
-              <Link href={slide.secondaryHref} className="aks-btn-secondary min-h-[44px] flex-1 sm:flex-none">
+              <Link href={slide.secondaryHref} className="aks-btn-secondary min-h-[44px] min-w-0 flex-1 px-3 text-center leading-snug sm:flex-none sm:px-5">
                 {slide.secondaryLabel[lang]}
               </Link>
             )}

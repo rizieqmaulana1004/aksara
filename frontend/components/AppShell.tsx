@@ -267,11 +267,15 @@ function SidebarNav({
 }
 
 /* ---------- dropdown shell (notifications / profile) ---------- */
+/* Mobile: fixed inset-x-3 under the top bar so the panel can never
+   overflow the viewport (the bell/avatar are not at the screen
+   edge, so a right-anchored fixed-width panel clipped on the
+   left). From sm up it anchors to its button as usual. */
 
 function DropdownPanel({
   label,
   children,
-  className = "w-[304px]",
+  className = "sm:w-[304px]",
 }: {
   label: string;
   children: ReactNode;
@@ -281,7 +285,7 @@ function DropdownPanel({
     <div
       role="menu"
       aria-label={label}
-      className={`aks-dropdown aks-menu-panel absolute right-0 top-[calc(100%+8px)] z-50 max-w-[calc(100vw-32px)] rounded-[10px] bg-white p-2 shadow-card ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15 ${className}`}
+      className={`aks-dropdown aks-menu-panel fixed inset-x-3 top-[60px] z-50 w-auto max-w-none rounded-[10px] bg-white p-2 shadow-card ring-1 ring-ice-deep/15 dark:bg-graphite-surface dark:ring-white/15 sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+8px)] sm:max-w-[calc(100vw-32px)] ${className}`}
     >
       {children}
     </div>
@@ -599,9 +603,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Link
               href="/"
               aria-label="Novelovia"
-              className="hidden min-h-[44px] shrink-0 items-center min-[420px]:inline-flex"
+              className="hidden min-h-[44px] shrink-0 items-center min-[560px]:inline-flex"
             >
-              <LogoWordmark className="text-[18px] min-[420px]:text-[22px]" />
+              <LogoWordmark className="text-[22px]" />
             </Link>
 
             <div className="flex-1" />

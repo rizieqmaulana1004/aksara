@@ -228,6 +228,7 @@ const id = {
   rewardEarned: "Hadiah membaca",
   rewardNone: "Belum ada hadiah untuk sesi ini",
   readerError: "Bab tidak bisa dimuat. Coba lagi sebentar lagi.",
+  unlockError: "Bab belum bisa dibuka. Koinmu tidak terpotong — coba lagi sebentar lagi.",
   retry: "Coba Lagi",
   // Comments (chapter + paragraph)
   commentsTitle: "Komentar Bab",
@@ -2620,6 +2621,7 @@ const en: Dict = {
   rewardEarned: "Reading reward",
   rewardNone: "No reward for this session yet",
   readerError: "This chapter could not be loaded. Please try again shortly.",
+  unlockError: "This chapter could not be unlocked yet. No coins were charged — please try again shortly.",
   retry: "Try Again",
   commentsTitle: "Chapter Comments",
   paragraphComments: "Paragraph comments",

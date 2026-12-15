@@ -111,7 +111,7 @@ function CategorySection({
 }) {
   if (novels.length === 0) return null;
   return (
-    <Reveal id={id} ariaLabel={title} className="mt-14 scroll-mt-28">
+    <Reveal id={id} ariaLabel={title} className="mt-10 scroll-mt-28 sm:mt-14">
       <SectionHeading title={title} count={novels.length} viewAllHref={viewAllHref} />
       <div className="aks-stagger mt-6 grid grid-cols-3 gap-x-4 gap-y-6 sm:grid-cols-4 sm:gap-x-6 lg:grid-cols-5">
         {novels.slice(0, 10).map((novel, i) => (
@@ -377,7 +377,7 @@ export function HomeClient({ feed: ssrFeed, browse: ssrBrowse, catalog: ssrCatal
       {featured && <HeroCarousel slides={heroSlides} />}
 
       {/* Classification browse: one clean filter bar + results grid */}
-      <Reveal id="browse" ariaLabel={t.browseTitle} className="mt-14 scroll-mt-28">
+      <Reveal id="browse" ariaLabel={t.browseTitle} className="mt-10 scroll-mt-28 sm:mt-14">
         <SectionHeading title={filtering ? t.browseResults : t.browseTitle} />
         <div className="mt-5">
           <FilterBar
@@ -421,7 +421,7 @@ export function HomeClient({ feed: ssrFeed, browse: ssrBrowse, catalog: ssrCatal
           <CategorySection title={t.topRated} viewAllHref="/?sort=rating" novels={topRated} />
 
           {(
-            <Reveal ariaLabel={t.exploreGenres} className="mt-14">
+            <Reveal ariaLabel={t.exploreGenres} className="mt-10 sm:mt-14">
               <SectionHeading title={t.exploreGenres} />
               <ul className="aks-stagger mt-4 grid border-t border-ice-deep/15 dark:border-white/10 sm:grid-cols-2 sm:gap-x-10 lg:grid-cols-3">
                 {genreOptions.map((genre) => (
@@ -446,7 +446,7 @@ export function HomeClient({ feed: ssrFeed, browse: ssrBrowse, catalog: ssrCatal
           )}
 
           {top10.length > 0 && (
-            <Reveal ariaLabel={t.top10Ranking} className="mt-14">
+            <Reveal ariaLabel={t.top10Ranking} className="mt-10 sm:mt-14">
               <SectionHeading title={t.top10Ranking} viewAllHref="/?browse=1" />
               <div className="aks-stagger mt-4 grid gap-x-10 border-y border-ice-deep/15 py-2 dark:border-white/10 lg:grid-cols-2">
                 {[top10.slice(0, 5), top10.slice(5, 10)].map((column, col) =>
@@ -478,9 +478,9 @@ export function HomeClient({ feed: ssrFeed, browse: ssrBrowse, catalog: ssrCatal
       {!filtering && (
         <Reveal
           ariaLabel={t.marketplaceCtaTitle}
-          className="mt-16 border-y-2 border-ice-deep/70 py-8 dark:border-ice-bright/60 sm:py-10"
+          className="mt-12 border-y-2 border-ice-deep/70 py-7 dark:border-ice-bright/60 sm:mt-16 sm:py-10"
         >
-          <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-12">
+          <div className="grid gap-6 sm:gap-8 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-12">
             <div className="min-w-0">
               <h2 className="max-w-xl font-reader text-[28px] font-semibold leading-tight text-balance text-ink dark:text-white sm:text-[32px]">
                 {t.marketplaceCtaTitle}
@@ -488,9 +488,22 @@ export function HomeClient({ feed: ssrFeed, browse: ssrBrowse, catalog: ssrCatal
               <p className="mt-3 max-w-2xl leading-relaxed text-ink/75 dark:text-white/75">
                 {t.marketplaceCtaBody}
               </p>
-              <Link href="/marketplace" className="aks-btn-primary mt-6">
-                {`${t.marketplaceCtaButton} →`}
-              </Link>
+              {/* Mobile: full-width stacked buttons — side by side
+                  squeezed both labels into narrow wrapped columns. */}
+              <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:gap-3">
+                <Link
+                  href="/marketplace"
+                  className="aks-btn-primary w-full text-center leading-snug sm:w-auto"
+                >
+                  {`${t.marketplaceCtaButton} →`}
+                </Link>
+                <Link
+                  href="/marketplace/new"
+                  className="aks-btn-secondary min-h-[44px] w-full text-center leading-snug sm:w-auto"
+                >
+                  {t.mpPostJob}
+                </Link>
+              </div>
             </div>
             <ul className="divide-y divide-ice-deep/15 border-t border-ice-deep/15 dark:divide-white/10 dark:border-white/10 lg:border-t-0">
               {[
@@ -498,14 +511,20 @@ export function HomeClient({ feed: ssrFeed, browse: ssrBrowse, catalog: ssrCatal
                 { label: t.mpTypeEditor, desc: t.studioRoleEditorDesc, href: "/studio/editor" },
                 { label: t.studioRoleIllustrator, desc: t.studioRoleIllustratorDesc, href: "/studio/illustrator" },
                 { label: t.studioRoleVoice, desc: t.studioRoleVoiceDesc, href: "/studio/voice" },
-              ].map((role) => (
+              ].map((role, i) => (
                 <li key={role.label}>
-                  <Link href={role.href} className="group flex min-h-[52px] items-center gap-3 py-2.5">
+                  <Link href={role.href} className="group flex min-h-[56px] items-center gap-3.5 py-3">
+                    <span
+                      aria-hidden="true"
+                      className="w-7 shrink-0 font-display text-sm font-extrabold tabular-nums text-ice-deep dark:text-ice-bright"
+                    >
+                      {String(i + 1).padStart(2, "0")}
+                    </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block font-display text-[15px] font-bold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
+                      <span className="block font-display text-[16px] font-bold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
                         {role.label}
                       </span>{" "}
-                      <span className="block break-words text-[13px] font-medium leading-snug text-ink/60 dark:text-white/60">
+                      <span className="mt-0.5 block break-words text-[13.5px] font-medium leading-relaxed text-ink/60 dark:text-white/60">
                         {role.desc}
                       </span>
                     </span>
