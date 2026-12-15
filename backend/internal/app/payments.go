@@ -82,9 +82,10 @@ func (s *server) paymentProvider() paymentProvider {
 	switch s.cfg.PaymentProvider {
 	case "midtrans":
 		return &midtransProvider{
-			serverKey:  s.cfg.MidtransServerKey,
-			production: s.cfg.MidtransIsProduction,
-			client:     &http.Client{Timeout: 15 * time.Second},
+			serverKey:       s.cfg.MidtransServerKey,
+			production:      s.cfg.MidtransIsProduction,
+			frontendBaseURL: s.cfg.FrontendBaseURL,
+			client:          &http.Client{Timeout: 15 * time.Second},
 		}
 	case "xendit":
 		return &xenditStubProvider{secretKey: s.cfg.XenditSecretKey}
@@ -157,7 +158,11 @@ const (
 type midtransProvider struct {
 	serverKey  string
 	production bool
-	client     *http.Client
+	// frontendBaseURL (FRONTEND_BASE_URL) is where Snap sends the
+	// buyer after paying; empty defaults to the local dev frontend
+	// (see coinReturnURL).
+	frontendBaseURL string
+	client          *http.Client
 	// baseURL overrides the Snap host (tests); empty = by production.
 	baseURL string
 	// apiBaseURL overrides the Core API host (tests).
@@ -192,6 +197,24 @@ func (p *midtransProvider) snapBase() string {
 	return midtransSnapSandboxBase
 }
 
+// coinReturnURL is where Midtrans Snap sends the buyer when the
+// hosted checkout finishes, is left unfinished, or errors. It must
+// ALWAYS be sent in the transaction's callbacks: without them Snap
+// falls back to the dashboard's Finish Redirect URL, whose sandbox
+// default is example.com — buyers landed there after paying
+// (Maulana, 2026-12-15). FRONTEND_BASE_URL wins; empty (local dev)
+// defaults to the local frontend's coin page, where pending orders
+// auto-sync. A base URL pointing at example.com is the dashboard
+// placeholder copied by mistake, never a real frontend, so it is
+// treated as unset rather than honoured.
+func coinReturnURL(frontendBaseURL string) string {
+	base := strings.TrimSuffix(strings.TrimSpace(frontendBaseURL), "/")
+	if base == "" || strings.Contains(base, "example.com") {
+		return "http://localhost:3000/coins"
+	}
+	return base + "/coins"
+}
+
 // CreateCheckout creates a Snap transaction server-side and returns
 // its token + redirect URL. gross_amount is the order's snapshotted
 // IDR price; order_id is our provider_ref (unique, <= 50 chars).
@@ -213,6 +236,15 @@ func (p *midtransProvider) CreateCheckout(ctx context.Context, order coinOrder, 
 		"customer_details": map[string]any{
 			"first_name": buyerName,
 			"email":      buyerEmail,
+		},
+		// Return URLs are per-transaction so they never depend on
+		// the Midtrans dashboard setting (sandbox default:
+		// example.com). All three land on the coin page, which
+		// syncs the pending order's status on arrival.
+		"callbacks": map[string]any{
+			"finish":   coinReturnURL(p.frontendBaseURL),
+			"unfinish": coinReturnURL(p.frontendBaseURL),
+			"error":    coinReturnURL(p.frontendBaseURL),
 		},
 	}
 	raw, err := json.Marshal(payload)

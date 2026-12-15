@@ -65,8 +65,13 @@ type Config struct {
 	// (HMAC-SHA256 hex of the raw body, X-Webhook-Signature).
 	// Empty = webhooks are refused (fail closed), never trusted.
 	PaymentWebhookSecret string
-	// FrontendBaseURL prefixes relative checkout paths when set
-	// (e.g. https://novelovia.com); empty keeps them relative.
+	// FrontendBaseURL (FRONTEND_BASE_URL, e.g. https://novelovia.com)
+	// prefixes relative checkout paths and is the base of the
+	// Midtrans Snap finish/unfinish/error return URL
+	// (FrontendBaseURL + "/coins"). Empty keeps checkout paths
+	// relative and defaults the Snap return to
+	// http://localhost:3000/coins — never the Midtrans dashboard
+	// default (example.com).
 	FrontendBaseURL string
 	// ConfigEncryptionKey (PLATFORM_CONFIG_ENCRYPTION_KEY, >= 32
 	// chars) encrypts the payment-gateway secret staged from the

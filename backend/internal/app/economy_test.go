@@ -8,7 +8,9 @@ package app
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -310,5 +312,75 @@ func TestFetchMidtransTransactionStatus(t *testing.T) {
 	}
 	if (&midtransProvider{production: true}).apiBase() != midtransAPIProductionBase {
 		t.Error("production apiBase wrong")
+	}
+}
+
+// Snap return URLs must always be sent per transaction: without
+// callbacks Midtrans falls back to the dashboard Finish Redirect
+// URL, whose sandbox default sent buyers to example.com after
+// paying (Maulana, 2026-12-15).
+func TestCoinReturnURL(t *testing.T) {
+	cases := []struct{ base, want string }{
+		{"", "http://localhost:3000/coins"},
+		{"  ", "http://localhost:3000/coins"},
+		{"https://novelovia.com", "https://novelovia.com/coins"},
+		{"https://novelovia.com/", "https://novelovia.com/coins"},
+		{"http://localhost:3000", "http://localhost:3000/coins"},
+		// The dashboard placeholder copied into env is never a
+		// real frontend.
+		{"https://example.com", "http://localhost:3000/coins"},
+		{"https://example.com/", "http://localhost:3000/coins"},
+	}
+	for _, c := range cases {
+		if got := coinReturnURL(c.base); got != c.want {
+			t.Errorf("coinReturnURL(%q) = %q, want %q", c.base, got, c.want)
+		}
+		if strings.Contains(coinReturnURL(c.base), "example.com") {
+			t.Errorf("coinReturnURL(%q) must never point at example.com", c.base)
+		}
+	}
+}
+
+func TestMidtransCreateCheckoutCallbacks(t *testing.T) {
+	var gotPayload map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/snap/v1/transactions" {
+			t.Errorf("path = %s, want /snap/v1/transactions", r.URL.Path)
+		}
+		raw, _ := io.ReadAll(r.Body)
+		if err := json.Unmarshal(raw, &gotPayload); err != nil {
+			t.Errorf("payload decode: %v", err)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"token":"snap-tok","redirect_url":"https://app.sandbox.midtrans.com/snap/v4/redirection/abc"}`))
+	}))
+	defer srv.Close()
+
+	order := coinOrder{ProviderRef: "NVL-abc", PriceIDR: 15000, Coins: 50}
+	for _, c := range []struct{ base, want string }{
+		{"", "http://localhost:3000/coins"},
+		{"https://novelovia.com/", "https://novelovia.com/coins"},
+	} {
+		p := &midtransProvider{
+			serverKey: "test-server-key", client: srv.Client(),
+			baseURL: srv.URL, frontendBaseURL: c.base,
+		}
+		res, err := p.CreateCheckout(context.Background(), order, "Pembeli", "pembeli@example.org")
+		if err != nil {
+			t.Fatalf("CreateCheckout(base=%q): %v", c.base, err)
+		}
+		if res.SnapToken != "snap-tok" {
+			t.Errorf("snap token = %q, want snap-tok", res.SnapToken)
+		}
+		callbacks, ok := gotPayload["callbacks"].(map[string]any)
+		if !ok {
+			t.Fatalf("base=%q: payload has no callbacks object: %v", c.base, gotPayload)
+		}
+		for _, key := range []string{"finish", "unfinish", "error"} {
+			if callbacks[key] != c.want {
+				t.Errorf("base=%q callbacks.%s = %v, want %s",
+					c.base, key, callbacks[key], c.want)
+			}
+		}
 	}
 }

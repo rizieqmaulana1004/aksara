@@ -43,7 +43,12 @@ MIDTRANS_IS_PRODUCTION=false
 # clearly-labelled local sandbox (no real money; checkout page calls
 # POST /api/v1/coins/orders/{id}/sandbox-pay).
 PAYMENT_PROVIDER=
-# Optional: prefix for relative checkout paths, e.g. https://novelovia.com
+# Optional: frontend origin, e.g. https://novelovia.com. Prefixes
+# relative checkout paths and sets the Midtrans Snap return URL to
+# FRONTEND_BASE_URL/coins (finish/unfinish/error, sent per
+# transaction). Empty defaults the return to
+# http://localhost:3000/coins — set it in production so buyers are
+# never sent to the Midtrans dashboard default (example.com).
 FRONTEND_BASE_URL=
 # Xendit stub only (not integrated): XENDIT_SECRET_KEY, PAYMENT_WEBHOOK_SECRET
 ```
