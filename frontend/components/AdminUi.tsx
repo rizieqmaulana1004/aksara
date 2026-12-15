@@ -365,7 +365,18 @@ export type AdminSection =
   | "audit";
 
 export type AdminNavItem = { section: AdminSection; href: string; label: string };
-export type AdminNavGroup = { label: string; items: AdminNavItem[] };
+export type AdminNavGroupKey =
+  | "overview"
+  | "moderation"
+  | "catalog"
+  | "coins"
+  | "finance"
+  | "system";
+export type AdminNavGroup = {
+  key: AdminNavGroupKey;
+  label: string;
+  items: AdminNavItem[];
+};
 
 /**
  * The full grouped admin navigation. Rendered ONLY in the main app
@@ -380,6 +391,7 @@ export type AdminNavGroup = { label: string; items: AdminNavItem[] };
 export function adminNavGroups(t: Dict, isOwner: boolean): AdminNavGroup[] {
   return [
     {
+      key: "overview",
       label: t["admx.groupOverview"],
       items: [
         { section: "dashboard", href: "/admin", label: t["admx.dashboard"] },
@@ -391,6 +403,7 @@ export function adminNavGroups(t: Dict, isOwner: boolean): AdminNavGroup[] {
       ],
     },
     {
+      key: "moderation",
       label: t["admx.groupModeration"],
       items: [
         {
@@ -421,6 +434,7 @@ export function adminNavGroups(t: Dict, isOwner: boolean): AdminNavGroup[] {
       ],
     },
     {
+      key: "catalog",
       label: t["admx.groupCatalog"],
       items: [
         {
@@ -432,6 +446,7 @@ export function adminNavGroups(t: Dict, isOwner: boolean): AdminNavGroup[] {
       ],
     },
     {
+      key: "coins",
       label: t["admx.groupCoins"],
       items: [
         {
@@ -452,6 +467,7 @@ export function adminNavGroups(t: Dict, isOwner: boolean): AdminNavGroup[] {
       ],
     },
     {
+      key: "finance",
       label: t["admx.groupFinance"],
       items: [
         {
@@ -481,6 +497,7 @@ export function adminNavGroups(t: Dict, isOwner: boolean): AdminNavGroup[] {
       ],
     },
     {
+      key: "system",
       label: t["admx.groupSystem"],
       items: [
         {

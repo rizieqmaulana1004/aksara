@@ -8,7 +8,6 @@
 // an unlock card; the last chapter ends with mascot + recommendations.
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -91,6 +90,7 @@ type TailState =
   | { kind: "loading"; number: number }
   | { kind: "locked"; number: number; chapterId: string; cost: number; mock: boolean }
   | { kind: "adult"; number: number }
+  | { kind: "login"; number: number }
   | { kind: "error"; number: number }
   | { kind: "end" };
 
@@ -98,6 +98,7 @@ type InitialState =
   | { kind: "loading" }
   | { kind: "locked"; chapterId: string; cost: number; mock: boolean }
   | { kind: "adult" }
+  | { kind: "login" }
   | { kind: "ready" }
   | { kind: "error" };
 
@@ -288,7 +289,6 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
   const { t, lang } = useI18n();
   const { user, loading: authLoading, balance, setBalance, refreshBalance, checkIn, checkedInToday } = useAuth();
   const { noteProgress } = useLibrary();
-  const router = useRouter();
 
   const [initial, setInitial] = useState<InitialState>({ kind: "loading" });
   const [segments, setSegments] = useState<Segment[]>([]);
@@ -474,12 +474,6 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     setRecommendationsMock(false);
   }, [identity, number, slug, userId]);
 
-  useEffect(() => {
-    if (!authLoading && !user) {
-      router.replace(`/login?next=${encodeURIComponent(`/novel/${slug}/chapter/${number}`)}`);
-    }
-  }, [authLoading, user, router, slug, number]);
-
   const fetchSegment = useCallback(
     async (chapterNumber: number): Promise<FetchResult> => {
       try {
@@ -620,11 +614,13 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     } else if (result.kind === "adult") {
       setInitial({ kind: "adult" });
     } else if (result.kind === "unauthorized") {
-      router.replace(`/login?next=${encodeURIComponent(`/novel/${slug}/chapter/${number}`)}`);
+      // Session ended / refresh definitively failed: a clear login
+      // prompt with a way back, never "chapter could not load".
+      setInitial({ kind: "login" });
     } else {
       setInitial({ kind: "error" });
     }
-  }, [fetchSegment, loadSegmentComments, number, router, slug]);
+  }, [fetchSegment, loadSegmentComments, number, slug]);
 
   useEffect(() => {
     if (!authLoading && userId) void loadInitial();
@@ -718,12 +714,12 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
       } else if (result.kind === "adult") {
         setTail({ kind: "adult", number: target });
       } else if (result.kind === "unauthorized") {
-        router.replace(`/login?next=${encodeURIComponent(`/novel/${slug}/chapter/${target}`)}`);
+        setTail({ kind: "login", number: target });
       } else {
         setTail({ kind: "error", number: target });
       }
     },
-    [fetchSegment, loadSegmentComments, nextNumber, router, slug],
+    [fetchSegment, loadSegmentComments, nextNumber, slug],
   );
 
   // End-of-novel detection once the chapter list is known.
@@ -764,7 +760,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
           loading: loadingNextRef.current,
           hasNext: nextNumber() !== null,
           locked: tail.kind === "locked",
-          failed: tail.kind === "error" || tail.kind === "adult",
+          failed: tail.kind === "error" || tail.kind === "adult" || tail.kind === "login",
         })
       ) {
         void loadNext();
@@ -1402,6 +1398,46 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     }
   }
 
+  // Reading requires an account (Maulana): guests and ended
+  // sessions get this prompt in place — with a login button that
+  // returns to the chapter — instead of a silent redirect or a
+  // misleading "chapter could not load" error. Retry stays for the
+  // session_changed case (another tab rotated the session).
+  function loginCard(chapterNumber: number, onRetry: () => void) {
+    const next = `/novel/${slug}/chapter/${chapterNumber}`;
+    return (
+      <div className="aks-card p-5 text-center text-ink dark:bg-graphite dark:text-white min-[375px]:p-6 sm:p-8">
+        <span className="relative mx-auto block w-fit">
+          <MascotStill
+            variant="bookshelf"
+            className="h-32 w-32 max-w-full min-[375px]:h-40 min-[375px]:w-40"
+          />
+        </span>
+        <h2 className="mt-2 font-reader text-[26px] font-bold leading-tight text-ink dark:text-white sm:text-[30px]">
+          {t.loginRequired}
+        </h2>
+        <p className="mx-auto mt-2 max-w-sm text-[15px] leading-[1.7] text-ink/75 dark:text-white/75">
+          {t.loginRequiredBody}
+        </p>
+        <div className="mt-6 flex flex-col justify-center gap-2.5 sm:flex-row sm:flex-wrap">
+          <Link
+            href={`/login?next=${encodeURIComponent(next)}`}
+            className="aks-btn-primary w-full sm:w-auto"
+          >
+            {t.loginToRead}
+          </Link>
+          <button
+            type="button"
+            onClick={onRetry}
+            className="aks-btn-secondary w-full sm:w-auto"
+          >
+            {t.retry}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   function lockedCard(
     chapterNumber: number,
     chapterId: string,
@@ -1524,18 +1560,21 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     );
   }
 
-  if (authLoading || (!user && initial.kind === "loading")) {
+  if (authLoading) {
     return (
-      <div className="mx-auto max-w-md py-16 text-center">
+      <div className="mx-auto max-w-md py-16">
         <MascotShelfTransition label={t.loadingChapter} />
-        {!authLoading && !user && (
-          <>
-            <p className="aks-page-sub mx-auto">{t.loginRequired}</p>
-            <Link href={`/login?next=${encodeURIComponent(returnPath)}`} className="aks-btn-primary mt-5">
-              {t.loginToRead}
-            </Link>
-          </>
-        )}
+      </div>
+    );
+  }
+
+  // Not signed in (or the session just ended and storage was
+  // cleared): prompt in place. This also covers the race where a
+  // definitive refresh 401 clears the user mid-load.
+  if (!user || initial.kind === "login") {
+    return (
+      <div className="mx-auto w-full max-w-xl px-1 py-8 sm:py-14">
+        {loginCard(number, () => void loadInitial())}
       </div>
     );
   }
@@ -1911,6 +1950,14 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
         </div>
       )}
       {tail.kind === "adult" && <AdultHiddenCard loginNext={returnPath} />}
+      {tail.kind === "login" && (
+        <div className="mt-10">
+          {loginCard(tail.number, () => {
+            setTail({ kind: "idle" });
+            void loadNext(tail.number);
+          })}
+        </div>
+      )}
       {tail.kind === "error" && (
         <div className="aks-empty mt-10 text-left">
           <p role="alert" className="aks-empty-title">{t.readerError}</p>

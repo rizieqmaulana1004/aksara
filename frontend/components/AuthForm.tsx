@@ -8,6 +8,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState, type FormEvent } from "react";
 import { isAdminRole, resendVerification, type Role } from "@/lib/api";
 import { authErrorKey, type AuthErrorKey } from "@/lib/authErrors";
+import { postLoginDestination } from "@/lib/authRedirect";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import type { Language } from "@/lib/mock";
@@ -30,7 +31,7 @@ function safeNext(raw: string | null): string {
 
 function AuthFormInner({ mode }: { mode: "login" | "register" }) {
   const { t } = useI18n();
-  const { login, register } = useAuth();
+  const { user, loading, login, register } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
   const next = safeNext(searchParams.get("next"));
@@ -64,6 +65,14 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
   useEffect(() => {
     document.title = `${mode === "login" ? t.tabLogin : t.tabRegister} — Novelovia`;
   }, [mode, t]);
+  // A staff session that lands on the login page (e.g. bounced
+  // here from a novel chapter with ?next=…) belongs in the admin
+  // console, not on this form and not back on the novel.
+  useEffect(() => {
+    if (!loading && user && isAdminRole(user.role)) {
+      router.replace("/admin");
+    }
+  }, [loading, user, router]);
   const [submitting, setSubmitting] = useState(false);
   // After register: verification notice (account exists + session
   // live, email not yet verified) instead of silently landing home.
@@ -103,15 +112,10 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
     try {
       if (mode === "login") {
         const user = await login(email.trim(), password);
-        // Staff console: admin/super_admin land in /admin after
-        // login, not on the ordinary reader surface. An explicit
-        // /admin deep link in ?next= is kept as-is.
-        const destination = isAdminRole(user.role)
-          ? next.startsWith("/admin")
-            ? next
-            : "/admin"
-          : next;
-        router.push(destination);
+        // Staff console: admin/super_admin always land in /admin
+        // after login; ?next= is ignored for staff so a login
+        // bounce from a novel never forwards them back to it.
+        router.push(postLoginDestination(user.role, next));
         router.refresh();
       } else {
         const user = await register({

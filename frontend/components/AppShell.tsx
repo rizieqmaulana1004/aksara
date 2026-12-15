@@ -23,6 +23,7 @@ import {
 } from "react";
 import {
   adminNavGroups,
+  type AdminNavGroupKey,
   roleLabel,
   type AdminSection,
 } from "@/components/AdminUi";
@@ -147,13 +148,13 @@ const ICONS = {
 const ADMIN_ICONS: Record<AdminSection, ReactNode> = {
   dashboard: (
     <>
-      <rect x="3" y="3" width="8" height="8" rx="1" />
-      <rect x="13" y="3" width="8" height="8" rx="1" />
-      <rect x="3" y="13" width="8" height="8" rx="1" />
-      <rect x="13" y="13" width="8" height="8" rx="1" />
+      <rect x="3.5" y="3.5" width="7" height="7" rx="1.5" />
+      <rect x="13.5" y="3.5" width="7" height="7" rx="1.5" />
+      <rect x="3.5" y="13.5" width="7" height="7" rx="1.5" />
+      <rect x="13.5" y="13.5" width="7" height="7" rx="1.5" />
     </>
   ),
-  overview: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
+  overview: <path d="M5 20v-6M10 20V5M15 20v-9M20 20H3" />,
   reports: <path d="M5 21V4h11l-2 4 2 4H5" />,
   disputes: (
     <path d="M12 3v18M5 7l7-4 7 4M3 13l2-6 2 6a3.5 3.5 0 0 1-4 0zM17 13l2-6 2 6a3.5 3.5 0 0 1-4 0z" />
@@ -177,7 +178,7 @@ const ADMIN_ICONS: Record<AdminSection, ReactNode> = {
     </>
   ),
   taxonomy: (
-    <path d="M4 6h16M4 12h10M4 18h13M18 15l3 3-3 3" />
+    <path d="M20.6 13.4 11 3.8A2 2 0 0 0 9.6 3.2H4a1 1 0 0 0-1 1v5.6c0 .5.2 1 .6 1.4l9.6 9.6a2 2 0 0 0 2.8 0l4.6-4.6a2 2 0 0 0 0-2.8zM7.5 7.5h.01" />
   ),
   hero: (
     <>
@@ -239,6 +240,48 @@ const ADMIN_ICONS: Record<AdminSection, ReactNode> = {
     <>
       <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5" />
       <path d="m9 15 2 2 4-4" />
+    </>
+  ),
+};
+
+
+/* Icon per admin group (Ringkasan/Moderasi/Katalog/Koin & Event/
+   Keuangan/Sistem) — accordion headers + rail group markers, so
+   each cluster is recognisable at a glance. */
+const ADMIN_GROUP_ICONS: Record<AdminNavGroupKey, ReactNode> = {
+  overview: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="m15.5 8.5-2 5-5 2 2-5z" />
+    </>
+  ),
+  moderation: (
+    <>
+      <path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6z" />
+      <path d="m9 11.5 2 2 4-4" />
+    </>
+  ),
+  catalog: (
+    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5zM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5" />
+  ),
+  coins: (
+    <>
+      <ellipse cx="9" cy="6" rx="6" ry="3" />
+      <path d="M3 6v6c0 1.7 2.7 3 6 3s6-1.3 6-3V6M3 12v6c0 1.7 2.7 3 6 3 1.2 0 2.4-.2 3.4-.5M18.5 12.5a5.5 5.5 0 1 0 0 9 5.5 5.5 0 0 0 0-9z" />
+    </>
+  ),
+  finance: (
+    <>
+      <rect x="2.5" y="6" width="19" height="12" rx="2" />
+      <circle cx="12" cy="12" r="2.8" />
+      <path d="M6 9.5h.01M18 14.5h.01" />
+    </>
+  ),
+  system: (
+    <>
+      <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
+      <circle cx="16" cy="7" r="2.2" />
+      <circle cx="10" cy="17" r="2.2" />
     </>
   ),
 };
@@ -324,6 +367,7 @@ interface NavItem {
     href?: string;
     label: string;
     heading?: boolean;
+    groupKey?: AdminNavGroupKey;
     section?: AdminSection;
     badge?: number;
   }[];
@@ -352,7 +396,7 @@ function useNavItems(badges: AdminBadges = {}): NavItem[] {
         active: pathname.startsWith("/admin"),
         children: adminNavGroups(t, user?.role === "super_admin").flatMap(
           (group) => [
-            { label: group.label, heading: true },
+            { label: group.label, heading: true, groupKey: group.key },
             ...group.items.map((item) => ({
               href: item.href,
               label: item.label,
@@ -469,9 +513,9 @@ function SidebarNav({
           {(() => {
             // Split flat children into heading groups for the
             // one-open accordion.
-            const groups: { label: string; items: NonNullable<NavItem["children"]> }[] = [];
+            const groups: { label: string; key?: AdminNavGroupKey; items: NonNullable<NavItem["children"]> }[] = [];
             for (const child of item.children ?? []) {
-              if (child.heading || !child.href) groups.push({ label: child.label, items: [] });
+              if (child.heading || !child.href) groups.push({ label: child.label, key: child.groupKey, items: [] });
               else if (groups.length) groups[groups.length - 1].items.push(child);
             }
             return groups.map((group) => {
@@ -485,6 +529,12 @@ function SidebarNav({
                     onClick={() => setOpenGroup(open ? "" : group.label)}
                     className="mt-2 flex min-h-[36px] w-full items-center gap-2 rounded-lg px-3 text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-ink/50 transition-colors duration-150 hover:bg-ink/[0.04] hover:text-ink dark:text-white/50 dark:hover:bg-white/[0.06] dark:hover:text-white"
                   >
+                    {group.key && (
+                      <NavIcon
+                        path={ADMIN_GROUP_ICONS[group.key]}
+                        className={`h-4 w-4 ${open ? "text-ice-deep dark:text-ice-bright" : "text-ink/40 dark:text-white/40"}`}
+                      />
+                    )}
                     <span className="min-w-0 flex-1 break-words">{group.label}</span>
                     {!open && badgeSum ? <AdminBadge count={badgeSum} /> : null}
                     <svg aria-hidden="true" viewBox="0 0 24 24" className={`h-[18px] w-[18px] shrink-0 transition-transform duration-200 ${open ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
@@ -520,68 +570,106 @@ function SidebarNav({
   );
 }
 
-/* Staff icon rail (Maulana, 2026-12-15): when the main sidebar is
+/* Staff icon rail (Maulana, 2026-12-15; redesigned same day
+   after "ikon only-nya jelek banget"): when the main sidebar is
    closed, admin/super_admin keep a narrow icon-only rail instead
-   of losing navigation entirely. Tooltip = label (+ open cases);
-   clicking an icon goes straight to that console section. The
+   of losing navigation entirely. One quiet column: 52px, no
+   visible scrollbar, 38px targets, active = soft ice fill +
+   edge pill, badge pinned to the icon corner. The tooltip is
+   fixed-positioned from the hovered item's rect — an in-flow
+   tooltip inside the scrolling rail gets clipped by overflow.
+   Clicking an icon goes straight to that console section; the
    logo still opens the full labelled drawer. */
 function AdminIconRail({ badges }: { badges: AdminBadges }) {
   const { t } = useI18n();
   const { user } = useAuth();
   const pathname = usePathname();
   const [search, setSearch] = useState("");
+  const [tip, setTip] = useState<{ label: string; badge?: number; top: number } | null>(null);
   useEffect(() => {
     setSearch(window.location.search);
+    setTip(null);
   }, [pathname]);
   if (!isAdminRole(user?.role)) return null;
   const groups = adminNavGroups(t, user?.role === "super_admin");
+  const showTip = (el: HTMLElement, label: string, badge?: number) => {
+    const r = el.getBoundingClientRect();
+    setTip({ label, badge, top: r.top + r.height / 2 });
+  };
   return (
-    <nav
-      aria-label={t.admRailLabel}
-      className="fixed inset-y-0 left-0 z-30 flex w-14 flex-col items-center gap-0.5 overflow-y-auto overscroll-contain border-r border-ink/10 bg-white px-1.5 pb-3 pt-[68px] dark:border-white/10 dark:bg-graphite"
-    >
-      {groups.map((group, gi) => (
-        <div key={group.label} className="flex flex-col items-center gap-1">
-          {gi > 0 && (
-            <span
-              aria-hidden="true"
-              className="my-1.5 h-px w-7 bg-ink/10 dark:bg-white/10"
-            />
-          )}
-          {group.items.map((item) => {
-            const badge = badges[item.section];
-            const active = pathname + search === item.href;
-            const label = badge
-              ? `${item.label} — ${t.admOpenCases.replace("{count}", String(badge))}`
-              : item.label;
-            return (
-              <PendingLink
-                key={item.href}
-                href={item.href}
-                aria-label={label}
-                aria-current={active ? "page" : undefined}
-                title={label}
-                className={`group relative flex h-10 w-10 shrink-0 items-center justify-center rounded-lg transition-colors duration-150 [&>span.animate-spin]:hidden ${navLinkClass(active)}`}
+    <>
+      <nav
+        aria-label={t.admRailLabel}
+        className="fixed inset-y-0 left-0 z-30 w-[52px] border-r border-ink/[0.08] bg-ink/[0.015] dark:border-white/[0.08] dark:bg-white/[0.02]"
+      >
+        <div
+          className="aks-no-scrollbar flex h-full flex-col items-center overflow-y-auto overscroll-contain px-[7px] pb-4 pt-[68px]"
+          onScroll={() => setTip(null)}
+        >
+          {groups.map((group, gi) => (
+            <div key={group.label} className="flex flex-col items-center">
+              <span
+                aria-hidden="true"
+                title={group.label}
+                onMouseEnter={(e) => showTip(e.currentTarget, group.label)}
+                onMouseLeave={() => setTip(null)}
+                className={`flex h-6 w-[38px] items-center justify-center text-ink/35 dark:text-white/35 ${gi > 0 ? "mt-2.5 border-t border-ink/[0.07] pt-1 dark:border-white/[0.07]" : ""}`}
               >
-                <NavIcon path={ADMIN_ICONS[item.section]} />
-                {badge ? (
-                  <AdminBadge
-                    count={badge}
-                    className="absolute -right-0.5 -top-0.5 ring-2 ring-white dark:ring-graphite"
-                  />
-                ) : null}
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute left-[calc(100%+10px)] top-1/2 z-50 hidden -translate-y-1/2 whitespace-nowrap rounded-md bg-ink px-2.5 py-1.5 text-xs font-medium text-white shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] group-hover:block group-focus-visible:block dark:bg-white dark:text-ink"
-                >
-                  {label}
-                </span>
-              </PendingLink>
-            );
-          })}
+                <NavIcon path={ADMIN_GROUP_ICONS[group.key]} className="h-[15px] w-[15px]" />
+              </span>
+              <div className="flex flex-col items-center gap-1">
+                {group.items.map((item) => {
+                  const badge = badges[item.section];
+                  const active = pathname + search === item.href;
+                  const label = badge
+                    ? `${item.label} — ${t.admOpenCases.replace("{count}", String(badge))}`
+                    : item.label;
+                  return (
+                    <PendingLink
+                      key={item.href}
+                      href={item.href}
+                      aria-label={label}
+                      aria-current={active ? "page" : undefined}
+                      onMouseEnter={(e) => showTip(e.currentTarget, item.label, badge)}
+                      onMouseLeave={() => setTip(null)}
+                      onFocus={(e) => showTip(e.currentTarget, item.label, badge)}
+                      onBlur={() => setTip(null)}
+                      className={`relative flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-[10px] outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ice-calm/50 [&>span.animate-spin]:absolute [&>span.animate-spin]:-bottom-1 [&>span.animate-spin]:h-3 [&>span.animate-spin]:w-3 ${
+                        active
+                          ? "bg-ice-soft text-ice-deep before:absolute before:-left-[7px] before:top-1/2 before:h-5 before:w-[3px] before:-translate-y-1/2 before:rounded-r-full before:bg-ice-calm dark:bg-ice/15 dark:text-ice-bright dark:before:bg-ice"
+                          : "text-ink/50 hover:bg-ink/[0.05] hover:text-ink dark:text-white/50 dark:hover:bg-white/[0.07] dark:hover:text-white"
+                      }`}
+                    >
+                      <NavIcon path={ADMIN_ICONS[item.section]} className="h-[19px] w-[19px]" />
+                      {badge ? (
+                        <AdminBadge
+                          count={badge}
+                          className="absolute -right-1 -top-1 min-h-4 min-w-4 px-[3px] text-[9px] ring-2 ring-white dark:ring-graphite"
+                        />
+                      ) : null}
+                    </PendingLink>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </div>
-      ))}
-    </nav>
+      </nav>
+      {tip && (
+        <span
+          aria-hidden="true"
+          style={{ top: tip.top }}
+          className="pointer-events-none fixed left-[60px] z-50 flex -translate-y-1/2 items-center gap-2 whitespace-nowrap rounded-md bg-ink px-2.5 py-1.5 text-xs font-medium leading-none text-white shadow-[0_12px_32px_-16px_rgba(16,24,40,0.35)] dark:bg-white dark:text-ink"
+        >
+          {tip.label}
+          {tip.badge ? (
+            <span className="inline-flex min-h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[9px] font-semibold tabular-nums text-white">
+              {tip.badge > 99 ? "99+" : tip.badge}
+            </span>
+          ) : null}
+        </span>
+      )}
+    </>
   );
 }
 
@@ -749,7 +837,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const profileRef = useRef<HTMLDivElement>(null);
   const isStaff = isAdminRole(user?.role);
-  const adminBadges = useAdminBadges(isStaff, pathname);
+  // The staff icon rail never shows on the login page: a staff
+  // session bounced there is on its way to the console, and the
+  // rail (plus its reserved 56px) only crowds the form.
+  const showAdminRail = isStaff && pathname !== "/login";
+  const adminBadges = useAdminBadges(showAdminRail, pathname);
 
   // Browser tab follows the UI language on static routes (page
   // metadata is ID-only, except the home title the server layout
@@ -912,10 +1004,10 @@ export function AppShell({ children }: { children: ReactNode }) {
         {lang === "id" ? "Lewati ke konten" : "Skip to content"}
       </a>
       {/* Staff keep the icon rail when the drawer is closed, so
-          the page reserves its 56px instead of sliding under it. */}
-      {!drawerOpen && <AdminIconRail badges={adminBadges} />}
+          the page reserves its 52px instead of sliding under it. */}
+      {showAdminRail && !drawerOpen && <AdminIconRail badges={adminBadges} />}
       <div
-        className={`flex min-h-screen min-w-0 flex-col ${isStaff && !drawerOpen ? "pl-14" : ""}`}
+        className={`flex min-h-screen min-w-0 flex-col ${showAdminRail && !drawerOpen ? "pl-[52px]" : ""}`}
       >
         {/* Top bar: logo toggle + name, search, notifications, profile */}
         <header className="sticky top-0 z-40 border-b border-ink/10 bg-white dark:border-white/10 dark:bg-graphite">

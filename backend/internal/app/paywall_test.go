@@ -83,6 +83,33 @@ func TestPaywallPricedChapterNeverServedFree(t *testing.T) {
 	if res.status != 200 || !strings.Contains(res.raw, "isi bab satu") {
 		t.Fatalf("free Bab 1: %d %s", res.status, res.raw)
 	}
+
+	// Reading requires login (Maulana): a guest gets a clean 401
+	// for free and locked chapters alike — never the body — and
+	// heartbeat/progress reject guests the same way. The reader
+	// turns that 401 into a login prompt, not a load error.
+	for _, path := range []string{
+		"/api/v1/novels/" + slug + "/chapters/1",
+		"/api/v1/novels/" + slug + "/chapters/2",
+	} {
+		res = do(t, "GET", path, "", nil)
+		if res.status != http.StatusUnauthorized || res.body["error"] != "unauthorized" ||
+			strings.Contains(res.raw, "isi bab satu") || strings.Contains(res.raw, paywallSecret) {
+			t.Fatalf("guest GET %s: %d %s, want clean 401", path, res.status, res.raw)
+		}
+	}
+	res = do(t, "POST", "/api/v1/reading/heartbeat", "", map[string]any{
+		"chapter_id": lockedID, "scroll_percent": 10,
+	})
+	if res.status != http.StatusUnauthorized {
+		t.Fatalf("guest heartbeat: %d %s, want 401", res.status, res.raw)
+	}
+	res = do(t, "POST", "/api/v1/reading/progress", "", map[string]any{
+		"novel_slug": slug, "chapter_number": 1,
+	})
+	if res.status != http.StatusUnauthorized {
+		t.Fatalf("guest progress: %d %s, want 401", res.status, res.raw)
+	}
 	res = do(t, "GET", "/api/v1/novels/"+slug+"/chapters/2", readerAccess, nil)
 	if res.status != http.StatusForbidden || res.body["error"] != "chapter_locked" ||
 		res.body["chapter_id"] != lockedID || res.body["unlock_cost_coins"] != float64(5) {

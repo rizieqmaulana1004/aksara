@@ -106,6 +106,17 @@
   *::-webkit-scrollbar-track {
     background: transparent;
   }
+
+  /* Scrollable without a visible bar (staff icon rail): the rail
+     is narrow enough that a painted scrollbar reads as clutter;
+     wheel/touch/keyboard scrolling still works. */
+  .aks-no-scrollbar {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .aks-no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 @layer components {

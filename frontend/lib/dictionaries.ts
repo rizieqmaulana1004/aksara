@@ -210,6 +210,8 @@ const id = {
   submitting: "Memproses…",
   // Reader
   loginRequired: "Masuk dulu untuk membaca bab ini.",
+  loginRequiredBody:
+    "Membaca di Novelovia perlu akun — sesi kamu mungkin sudah berakhir. Masuk dulu, nanti kamu langsung kembali ke bab ini.",
   loginToRead: "Masuk untuk Membaca",
   loadingChapter: "Memuat bab…",
   chapterLockedTitle: "Bab ini terkunci",
@@ -2712,6 +2714,8 @@ const en: Dict = {
   authRateLimited: "Too many attempts. Wait a moment, then try again.",
   submitting: "Working…",
   loginRequired: "Log in first to read this chapter.",
+  loginRequiredBody:
+    "Reading on Novelovia needs an account — your session may have ended. Log in and you will come straight back to this chapter.",
   loginToRead: "Log in to Read",
   loadingChapter: "Loading chapter…",
   chapterLockedTitle: "This chapter is locked",
