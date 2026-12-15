@@ -6552,6 +6552,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         else if (pickerOpen) cancelNewPage();
         else if (quickJumpOpen) setQuickJumpOpen(false);
         else if (pinPickerOpen) setPinPickerOpen(false);
+        else if (boxMenuOpen) setBoxMenuOpen(false);
         else if (menu) setMenu(null);
         else if (tokenPopover) setTokenPopover(null);
         else if (preview) setPreview(null);
@@ -6565,6 +6566,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [
     cancelNewPage,
+    boxMenuOpen,
     chapterMenu,
     focusMode,
     menu,
@@ -6582,10 +6584,16 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
 
   // Click outside closes menu/popover.
   useEffect(() => {
-    if (!menu && !tokenPopover && !synonymPopup && !nameSuggest) return;
+    if (!menu && !tokenPopover && !synonymPopup && !nameSuggest && !boxMenuOpen) return;
     function onDown(e: MouseEvent) {
       const target = e.target as HTMLElement;
       if (target.closest("[data-editor-menu]")) return;
+      if (target.closest("[data-box-menu]")) {
+        // Clicking the Kotak toggle itself toggles via its handler;
+        // clicks inside the panel keep it open until an item runs.
+        return;
+      }
+      setBoxMenuOpen(false);
       if (target.closest(".nv-bible-token")) return;
       setMenu(null);
       setTokenPopover(null);
@@ -6594,7 +6602,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     }
     document.addEventListener("mousedown", onDown);
     return () => document.removeEventListener("mousedown", onDown);
-  }, [menu, nameSuggest, synonymPopup, tokenPopover]);
+  }, [boxMenuOpen, menu, nameSuggest, synonymPopup, tokenPopover]);
 
   const openTokenPopover = useCallback(
     (token: HTMLElement) => {
@@ -6716,9 +6724,11 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     onClick: () => void,
     active = false,
     disabled = false,
+    marker?: string,
   ) => (
     <button
       key={labelText}
+      {...(marker ? { [marker]: true } : {})}
       type="button"
       aria-label={labelText}
       aria-pressed={active}
@@ -7449,7 +7459,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           </span>
           {/* Overflow: everything secondary lives behind one ⋯ menu
               so the bar stays Daftar bab · judul/status · Terbitkan. */}
-          <details className="group relative shrink-0">
+          <details data-dropdown className="group relative shrink-0">
             <summary
               aria-label={lang === "id" ? "Menu lainnya" : "More actions"}
               title={lang === "id" ? "Menu lainnya" : "More actions"}
@@ -7462,7 +7472,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             </summary>
             <div
               role="menu"
-              className="aks-fade-in absolute right-0 top-[calc(100%+6px)] z-50 w-64 max-w-[calc(100vw-16px)] rounded-xl border border-ice-deep/15 bg-white p-1.5 shadow-lift dark:border-white/10 dark:bg-graphite-surface"
+              className="aks-fade-in fixed inset-x-3 top-[54px] z-50 max-h-[calc(100dvh-120px)] overflow-y-auto rounded-xl border border-ice-deep/15 bg-white p-1.5 shadow-lift dark:border-white/10 dark:bg-graphite-surface sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+6px)] sm:w-64"
             >
               <button type="button" role="menuitem" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); openPreview(); }} className="flex min-h-[44px] w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright">
                 <span aria-hidden="true" className="w-6 shrink-0 text-center text-base">◉</span>
@@ -7643,7 +7653,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             {railButton(t.wrDivider, <span aria-hidden="true" className="text-[18px] leading-none">❦</span>, insertDivider)}
             {railDivider}
             {railButton(`${t.wrDialogButton} (${t.dialogAtStartShort})`, <span aria-hidden="true" className="font-reader text-lg font-extrabold">❝</span>, openDialogueHelper, dialogueMenu !== null)}
-            {railButton(t.wrBox, <RailIcon path={ICON.box} />, () => setBoxMenuOpen((open) => !open), boxMenuOpen)}
+            {railButton(t.wrBox, <RailIcon path={ICON.box} />, () => setBoxMenuOpen((open) => !open), boxMenuOpen, false, "data-box-menu")}
             {railButton(`${ALIGN_LABELS[marks.align][lang]} — ${t.alignCycleHint}`, <AlignIcon align={marks.align} />, cycleAlign, marks.align !== defaultAlignForKind(marks.kind))}
             {railDivider}
             {railButton(`${t.wrUndo} (/${t.cmdAliasUndo})`, <RailIcon path={ICON.undo} />, () => exec("undo"), false, !historyState.canUndo)}
@@ -7715,6 +7725,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             ))}
             <button
               type="button"
+              data-box-menu
               aria-label={t.wrBox}
               aria-pressed={boxMenuOpen}
               onMouseDown={(e) => e.preventDefault()}
@@ -7785,6 +7796,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         {/* Boxed-template picker (rail desktop / bottom bar phone) */}
         {boxMenuOpen && !focusMode && (
           <div
+            data-box-menu
             role="menu"
             aria-label={t.wrBox}
             style={
