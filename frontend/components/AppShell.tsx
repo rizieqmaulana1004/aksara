@@ -21,7 +21,17 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { adminNavGroups, roleLabel } from "@/components/AdminUi";
+import {
+  adminNavGroups,
+  roleLabel,
+  type AdminSection,
+} from "@/components/AdminUi";
+import {
+  adminAbuseQueue,
+  adminListPayouts,
+  fetchAdminDashboard,
+} from "@/lib/adminConsoleApi";
+import { adminOverview } from "@/lib/platformApi";
 import { Logo, LogoMark, LogoWordmark } from "@/components/Logo";
 import { SearchCard } from "@/components/SearchCard";
 import { NotificationBell } from "@/components/NotificationBell";
@@ -132,6 +142,175 @@ const ICONS = {
   ),
 } as const;
 
+/* Icon per admin console section — the staff icon rail (sidebar
+   closed) and the drawer children share these. */
+const ADMIN_ICONS: Record<AdminSection, ReactNode> = {
+  dashboard: (
+    <>
+      <rect x="3" y="3" width="8" height="8" rx="1" />
+      <rect x="13" y="3" width="8" height="8" rx="1" />
+      <rect x="3" y="13" width="8" height="8" rx="1" />
+      <rect x="13" y="13" width="8" height="8" rx="1" />
+    </>
+  ),
+  overview: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
+  reports: <path d="M5 21V4h11l-2 4 2 4H5" />,
+  disputes: (
+    <path d="M12 3v18M5 7l7-4 7 4M3 13l2-6 2 6a3.5 3.5 0 0 1-4 0zM17 13l2-6 2 6a3.5 3.5 0 0 1-4 0z" />
+  ),
+  holds: (
+    <>
+      <path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6z" />
+      <path d="M12 8v5M12 16.5h.01" />
+    </>
+  ),
+  moderation: (
+    <>
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.8-3.8M8.5 11h5" />
+    </>
+  ),
+  "anti-abuse": (
+    <>
+      <path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6z" />
+      <path d="m9 9 6 6M15 9l-6 6" />
+    </>
+  ),
+  taxonomy: (
+    <path d="M4 6h16M4 12h10M4 18h13M18 15l3 3-3 3" />
+  ),
+  hero: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <circle cx="9" cy="10" r="2" />
+      <path d="m5 19 5-5 3 3 3-3 3 3" />
+    </>
+  ),
+  packages: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v10M15 9.5c-.6-1-1.7-1.5-3-1.5-1.7 0-3 .9-3 2.2 0 3 6 1.6 6 4 0 1.3-1.3 2.3-3 2.3-1.4 0-2.6-.6-3.2-1.7" />
+    </>
+  ),
+  rates: <path d="M19 5 5 19M7.5 9a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM16.5 20a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z" />,
+  "coin-events": (
+    <>
+      <rect x="3" y="5" width="18" height="16" rx="2" />
+      <path d="M3 10h18M8 3v4M16 3v4" />
+    </>
+  ),
+  payouts: (
+    <>
+      <rect x="3" y="6" width="18" height="13" rx="2" />
+      <path d="M3 10h18M7 15h4" />
+    </>
+  ),
+  finance: <path d="M3 17l6-6 4 4 8-8M15 7h6v6" />,
+  "coin-orders": (
+    <path d="M6 3h12l1 5H5zM5 8v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M9 13h6" />
+  ),
+  ledger: (
+    <path d="M5 3h14a1 1 0 0 1 1 1v17l-3-2-2.5 2L12 19l-2.5 2L7 19l-3 2V4a1 1 0 0 1 1-1zM8 8h8M8 12h8" />
+  ),
+  payment: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <path d="M3 10h18" />
+    </>
+  ),
+  integrations: (
+    <>
+      <path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0zM12 16v5" />
+    </>
+  ),
+  admins: (
+    <>
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M2.5 20c.5-3.5 3.2-5.5 6.5-5.5s6 2 6.5 5.5M16 5.5a3.5 3.5 0 0 1 0 6M18.5 14.7c1.7.8 2.7 2.4 3 5.3" />
+    </>
+  ),
+  users: (
+    <>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5" />
+    </>
+  ),
+  audit: (
+    <>
+      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5" />
+      <path d="m9 15 2 2 4-4" />
+    </>
+  ),
+};
+
+/** Open-case counts per admin section, from the existing API only.
+ * A section is absent (no badge) when its source failed or is zero
+ * — never invented. */
+export type AdminBadges = Partial<Record<AdminSection, number>>;
+
+function useAdminBadges(enabled: boolean, pathname: string): AdminBadges {
+  const [badges, setBadges] = useState<AdminBadges>({});
+  useEffect(() => {
+    if (!enabled) {
+      setBadges({});
+      return;
+    }
+    let cancelled = false;
+    async function load() {
+      const [dashboard, overview, abuse, payouts] =
+        await Promise.allSettled([
+          fetchAdminDashboard(),
+          adminOverview(),
+          adminAbuseQueue("open"),
+          adminListPayouts("pending"),
+        ]);
+      if (cancelled) return;
+      const next: AdminBadges = {};
+      if (dashboard.status === "fulfilled") {
+        if (dashboard.value.totals.reportsOpen > 0)
+          next.reports = dashboard.value.totals.reportsOpen;
+        if (dashboard.value.totals.disputesOpen > 0)
+          next.disputes = dashboard.value.totals.disputesOpen;
+      }
+      if (overview.status === "fulfilled") {
+        const holds = overview.value.dispute_holds as
+          | { holds?: unknown }
+          | undefined;
+        const flags = overview.value.coin_abuse_flags as
+          | { open?: unknown }
+          | undefined;
+        const holdCount =
+          (typeof holds?.holds === "number" ? holds.holds : 0) +
+          (typeof flags?.open === "number" ? flags.open : 0);
+        if (holdCount > 0) next.holds = holdCount;
+      }
+      if (abuse.status === "fulfilled" && abuse.value.length > 0)
+        next["anti-abuse"] = abuse.value.length;
+      if (payouts.status === "fulfilled" && payouts.value.payouts.length > 0)
+        next.payouts = payouts.value.payouts.length;
+      setBadges(next);
+    }
+    void load();
+    const timer = window.setInterval(() => void load(), 60_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [enabled, pathname]);
+  return badges;
+}
+
+function AdminBadge({ count, className = "" }: { count: number; className?: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`inline-flex min-h-[20px] min-w-[20px] shrink-0 items-center justify-center rounded-full bg-red-600 px-1 text-[11px] font-extrabold leading-none text-white ${className}`}
+    >
+      {count > 99 ? "99+" : count}
+    </span>
+  );
+}
+
 /* ---------- nav model ---------- */
 
 interface NavItem {
@@ -141,10 +320,16 @@ interface NavItem {
   active: boolean;
   /** Indented sub-links (staff console sections under Admin);
    * heading entries render as group labels, not links. */
-  children?: { href?: string; label: string; heading?: boolean }[];
+  children?: {
+    href?: string;
+    label: string;
+    heading?: boolean;
+    section?: AdminSection;
+    badge?: number;
+  }[];
 }
 
-function useNavItems(): NavItem[] {
+function useNavItems(badges: AdminBadges = {}): NavItem[] {
   const { t } = useI18n();
   const { user } = useAuth();
   const pathname = usePathname();
@@ -171,6 +356,8 @@ function useNavItems(): NavItem[] {
             ...group.items.map((item) => ({
               href: item.href,
               label: item.label,
+              section: item.section,
+              badge: badges[item.section],
             })),
           ],
         ),
@@ -227,12 +414,14 @@ const navLinkClass = (active: boolean) =>
 function SidebarNav({
   onNavigate,
   animate = false,
+  badges = {},
 }: {
   onNavigate?: () => void;
   animate?: boolean;
+  badges?: AdminBadges;
 }) {
   const { t } = useI18n();
-  const navItems = useNavItems();
+  const navItems = useNavItems(badges);
   const pathname = usePathname();
   // Section links differ only by ?section=…, so the active child
   // needs the query string too (read after navigation; avoids a
@@ -273,12 +462,86 @@ function SidebarNav({
                 aria-current={
                   pathname + search === child.href ? "page" : undefined
                 }
-                className={`flex min-h-[44px] items-center rounded-lg py-1 pl-11 pr-3 text-sm transition duration-200 hover:translate-x-0.5 [@media(max-height:600px)]:min-h-[40px] ${navLinkClass(pathname + search === child.href)}`}
+                aria-label={
+                  child.badge
+                    ? `${child.label} — ${t.admOpenCases.replace("{count}", String(child.badge))}`
+                    : undefined
+                }
+                className={`flex min-h-[44px] items-center gap-2.5 rounded-lg py-1 pl-8 pr-3 text-sm transition duration-200 hover:translate-x-0.5 [@media(max-height:600px)]:min-h-[40px] ${navLinkClass(pathname + search === child.href)}`}
               >
+                {child.section && (
+                  <NavIcon path={ADMIN_ICONS[child.section]} className="h-[18px] w-[18px]" />
+                )}
                 <span className="min-w-0 flex-1 break-words">{child.label}</span>
+                {child.badge ? <AdminBadge count={child.badge} /> : null}
               </PendingLink>
             ),
           )}
+        </div>
+      ))}
+    </nav>
+  );
+}
+
+/* Staff icon rail (Maulana, 2026-12-15): when the main sidebar is
+   closed, admin/super_admin keep a narrow icon-only rail instead
+   of losing navigation entirely. Tooltip = label (+ open cases);
+   clicking an icon goes straight to that console section. The
+   logo still opens the full labelled drawer. */
+function AdminIconRail({ badges }: { badges: AdminBadges }) {
+  const { t } = useI18n();
+  const { user } = useAuth();
+  const pathname = usePathname();
+  const [search, setSearch] = useState("");
+  useEffect(() => {
+    setSearch(window.location.search);
+  }, [pathname]);
+  if (!isAdminRole(user?.role)) return null;
+  const groups = adminNavGroups(t, user?.role === "super_admin");
+  return (
+    <nav
+      aria-label={t.admRailLabel}
+      className="fixed inset-y-0 left-0 z-30 flex w-14 flex-col items-center gap-1 overflow-y-auto overscroll-contain border-r border-ice-deep/15 bg-white px-1.5 pb-3 pt-[68px] dark:border-white/10 dark:bg-graphite"
+    >
+      {groups.map((group, gi) => (
+        <div key={group.label} className="flex flex-col items-center gap-1">
+          {gi > 0 && (
+            <span
+              aria-hidden="true"
+              className="my-1 h-px w-7 bg-ice-deep/15 dark:bg-white/10"
+            />
+          )}
+          {group.items.map((item) => {
+            const badge = badges[item.section];
+            const active = pathname + search === item.href;
+            const label = badge
+              ? `${item.label} — ${t.admOpenCases.replace("{count}", String(badge))}`
+              : item.label;
+            return (
+              <PendingLink
+                key={item.href}
+                href={item.href}
+                aria-label={label}
+                aria-current={active ? "page" : undefined}
+                title={label}
+                className={`group relative flex h-11 w-11 shrink-0 items-center justify-center rounded-lg transition duration-200 active:scale-[0.97] [&>span.animate-spin]:hidden ${navLinkClass(active)}`}
+              >
+                <NavIcon path={ADMIN_ICONS[item.section]} />
+                {badge ? (
+                  <AdminBadge
+                    count={badge}
+                    className="absolute -right-0.5 -top-0.5 ring-2 ring-white dark:ring-graphite"
+                  />
+                ) : null}
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-[calc(100%+10px)] top-1/2 z-50 hidden -translate-y-1/2 whitespace-nowrap rounded-md bg-navy px-2.5 py-1.5 text-xs font-bold text-white shadow-card group-hover:block group-focus-visible:block dark:bg-white dark:text-navy"
+                >
+                  {label}
+                </span>
+              </PendingLink>
+            );
+          })}
         </div>
       ))}
     </nav>
@@ -442,6 +705,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const pathname = usePathname();
   const profileRef = useRef<HTMLDivElement>(null);
+  const isStaff = isAdminRole(user?.role);
+  const adminBadges = useAdminBadges(isStaff, pathname);
 
   // Browser tab follows the UI language on static routes (page
   // metadata is ID-only, except the home title the server layout
@@ -603,7 +868,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       >
         {lang === "id" ? "Lewati ke konten" : "Skip to content"}
       </a>
-      <div className="flex min-h-screen min-w-0 flex-col">
+      {/* Staff keep the icon rail when the drawer is closed, so
+          the page reserves its 56px instead of sliding under it. */}
+      {!drawerOpen && <AdminIconRail badges={adminBadges} />}
+      <div
+        className={`flex min-h-screen min-w-0 flex-col ${isStaff && !drawerOpen ? "pl-14" : ""}`}
+      >
         {/* Top bar: logo toggle + name, search, notifications, profile */}
         <header className="sticky top-0 z-40 border-b border-ice-deep/15 bg-white dark:border-white/10 dark:bg-graphite">
           <div className="flex h-14 min-w-0 items-center gap-2 px-3 sm:px-4">
@@ -872,7 +1142,11 @@ export function AppShell({ children }: { children: ReactNode }) {
             </button>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-            <SidebarNav animate={drawerOpen} onNavigate={() => closeDrawer(false)} />
+            <SidebarNav
+              animate={drawerOpen}
+              badges={adminBadges}
+              onNavigate={() => closeDrawer(false)}
+            />
           </div>
         </div>
       </div>
