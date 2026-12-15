@@ -1,16 +1,21 @@
 "use client";
 
 // Role-studio extra panels, added as sections to the existing studio
-// pages (no page redesign): editor queue + notes + stats, translator
-// stats + glossary, illustrator portfolio + stats, voice session log
-// + stats + pronunciation guide. Each panel loads independently and
-// shows honest loading / empty / error states.
+// pages: editor queue + notes + stats, translator glossary + stats,
+// illustrator portfolio + stats, voice session log + pronunciation
+// guide + stats. Audit #7: each panel's sub-sections sit behind tabs
+// so only one shows at a time (the page no longer stacks everything),
+// which also leaves one primary action per visible panel (audit #6).
+// Each panel loads independently and shows honest loading / empty /
+// error states.
 
 import {
   useCallback,
   useEffect,
+  useRef,
   useState,
   type FormEvent,
+  type KeyboardEvent,
   type ReactNode,
 } from "react";
 import { formatCount, useI18n, type Dict, type UiLanguage } from "@/lib/i18n";
@@ -19,10 +24,10 @@ import {
   ErrorBox,
   StatusBadge,
   SuccessBox,
+  ghostButtonClass,
   inputClass,
   labelClass,
   primaryButtonClass,
-  secondaryButtonClass,
 } from "@/components/MarketplaceUi";
 import { StudioSection, formatDate } from "@/components/StudioUi";
 import {
@@ -104,6 +109,36 @@ const STAT_LABEL_KEYS: Record<string, keyof Dict> = {
   deliveries_pending: "srole.statDeliveriesPending",
   deliveries_revision: "srole.statDeliveriesRevision",
   pronunciation_count: "srole.statPronunciation",
+  // Editor stats (backend editorStats) — without these the raw keys
+  // humanized to "Saran created / orphaned / acceptance rate percent".
+  suggestions_created: "srole.statSuggestionsCreated",
+  suggestions_accepted: "srole.statSuggestionsAccepted",
+  suggestions_rejected: "srole.statSuggestionsRejected",
+  suggestions_pending: "srole.statSuggestionsPending",
+  suggestions_orphaned: "srole.statSuggestionsOrphaned",
+  comments_created: "srole.statCommentsCreated",
+  acceptance_rate_percent: "srole.statAcceptanceRate",
+  contracts_active: "srole.statActive",
+  // Translator stats (backend translatorStats).
+  words_accepted: "srole.statWordsAccepted",
+  words_delivered: "srole.statWordsDelivered",
+  draft_words: "srole.statDraftWords",
+  drafts: "srole.statDrafts",
+  milestones_accepted: "srole.statMilestonesAccepted",
+  milestones_delivered: "srole.statMilestonesDelivered",
+  milestones_rejected: "srole.statMilestonesRejected",
+  glossary_entries: "srole.statGlossaryEntries",
+  termbase_entries: "srole.statTermbaseEntries",
+  termbase_terms_used: "srole.statTermbaseTermsUsed",
+  termbase_consistency_percent: "srole.statTermbaseConsistency",
+  // Illustrator stats (backend illustratorStats).
+  jobs_accepted: "srole.statJobsAccepted",
+  jobs_active: "srole.statJobsActive",
+  jobs_completed: "srole.statJobsCompleted",
+  jobs_cancelled: "srole.statJobsCancelled",
+  jobs_disputed: "srole.statJobsDisputed",
+  bids_pending: "srole.statBidsPending",
+  portfolio_count: "srole.statPortfolioCount",
 };
 
 /** Raw queue status -> localized label (never leak "in_review"). */
@@ -162,11 +197,102 @@ function EmptyNote({ text }: { text: string }) {
   );
 }
 
+/** The tab label already names the section visually; keep the
+ *  heading for screen-reader outline only. */
 function SubHeading({ children }: { children: ReactNode }) {
+  return <h3 className="sr-only">{children}</h3>;
+}
+
+/**
+ * Underline sub-tabs shared by the role studios (audit #7): one
+ * section visible at a time instead of every block stacked down a
+ * very long page. Panels stay mounted (hidden) so half-filled forms
+ * survive a tab switch. Arrow keys move between tabs.
+ */
+export function StudioSubTabs<T extends string>({
+  idPrefix,
+  label,
+  tabs,
+  active,
+  onChange,
+}: {
+  idPrefix: string;
+  label: string;
+  tabs: readonly { key: T; label: string }[];
+  active: T;
+  onChange: (key: T) => void;
+}) {
+  const buttonRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const onKeyDown = (event: KeyboardEvent, index: number) => {
+    let next: number | null = null;
+    if (event.key === "ArrowRight") next = (index + 1) % tabs.length;
+    else if (event.key === "ArrowLeft")
+      next = (index - 1 + tabs.length) % tabs.length;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = tabs.length - 1;
+    if (next === null) return;
+    event.preventDefault();
+    onChange(tabs[next].key);
+    buttonRefs.current[next]?.focus();
+  };
   return (
-    <h3 className="aks-h3 mt-7 first:mt-0">
+    <div
+      role="tablist"
+      aria-label={label}
+      className="mt-4 flex gap-1 overflow-x-auto border-b aks-divider"
+    >
+      {tabs.map((tab, index) => {
+        const isActive = tab.key === active;
+        return (
+          <button
+            key={tab.key}
+            ref={(el) => {
+              buttonRefs.current[index] = el;
+            }}
+            type="button"
+            role="tab"
+            id={`${idPrefix}-tab-${tab.key}`}
+            aria-selected={isActive}
+            aria-controls={`${idPrefix}-panel-${tab.key}`}
+            tabIndex={isActive ? 0 : -1}
+            onClick={() => onChange(tab.key)}
+            onKeyDown={(event) => onKeyDown(event, index)}
+            className={`-mb-px min-h-[44px] shrink-0 whitespace-nowrap border-b-2 px-3.5 text-sm transition ${
+              isActive
+                ? "border-ice-calm font-semibold text-ice-deep dark:border-ice dark:text-ice-bright"
+                : "border-transparent font-semibold text-ink/60 hover:border-ink/25 hover:text-ink dark:text-white/60 dark:hover:border-white/25 dark:hover:text-white"
+            }`}
+          >
+            {tab.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Tab panel wrapper: mounted but hidden while another tab is active. */
+export function StudioTabPanel({
+  idPrefix,
+  tabKey,
+  active,
+  children,
+}: {
+  idPrefix: string;
+  tabKey: string;
+  active: string;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      role="tabpanel"
+      id={`${idPrefix}-panel-${tabKey}`}
+      aria-labelledby={`${idPrefix}-tab-${tabKey}`}
+      hidden={active !== tabKey}
+      className="pt-4"
+    >
       {children}
-    </h3>
+    </div>
   );
 }
 
@@ -196,8 +322,9 @@ function dateLabel(iso: string, lang: UiLanguage): string {
 // Editor: queue + notes + stats
 // ---------------------------------------------------------------------------
 
-export function EditorRolePanel() {
+export function EditorRolePanel({ className }: { className?: string } = {}) {
   const { t, lang } = useI18n();
+  const [tab, setTab] = useState<"queue" | "notes" | "stats">("queue");
   const [queue, setQueue] = useState<EditorQueueItem[] | null>(null);
   const [notes, setNotes] = useState<EditorNote[] | null>(null);
   const [stats, setStats] = useState<StatPairs | null>(null);
@@ -249,14 +376,21 @@ export function EditorRolePanel() {
     <StudioSection
       title={t["srole.editorTitle"]}
       subtitle={t["srole.editorSubtitle"]}
-    >
+    className={className}>
       <PanelNotices error={error} notice={notice} onRetry={() => void load()} />
+      <StudioSubTabs
+        idPrefix="editor-panel"
+        label={t["srole.editorTitle"]}
+        tabs={[
+          { key: "queue", label: t["srole.queue"] },
+          { key: "notes", label: t["srole.notes"] },
+          { key: "stats", label: t["srole.stats"] },
+        ]}
+        active={tab}
+        onChange={setTab}
+      />
 
-      <SubHeading>{t["srole.stats"]}</SubHeading>
-      <div className="mt-3">
-        <StatsGrid stats={stats} />
-      </div>
-
+      <StudioTabPanel idPrefix="editor-panel" tabKey="queue" active={tab}>
       <SubHeading>{t["srole.queue"]}</SubHeading>
       {queue === null ? (
         <div aria-busy="true" className="aks-skeleton mt-3 h-20" />
@@ -292,7 +426,9 @@ export function EditorRolePanel() {
           ))}
         </ul>
       )}
+      </StudioTabPanel>
 
+      <StudioTabPanel idPrefix="editor-panel" tabKey="notes" active={tab}>
       <SubHeading>{t["srole.notes"]}</SubHeading>
       {notes === null ? (
         <div aria-busy="true" className="aks-skeleton mt-3 h-20" />
@@ -347,16 +483,23 @@ export function EditorRolePanel() {
           </button>
         </div>
       </form>
+      </StudioTabPanel>
+
+      <StudioTabPanel idPrefix="editor-panel" tabKey="stats" active={tab}>
+        <SubHeading>{t["srole.stats"]}</SubHeading>
+        <StatsGrid stats={stats} />
+      </StudioTabPanel>
     </StudioSection>
   );
 }
 
 // ---------------------------------------------------------------------------
-// Translator: stats + glossary
+// Translator: glossary + stats
 // ---------------------------------------------------------------------------
 
-export function TranslatorRolePanel() {
+export function TranslatorRolePanel({ className }: { className?: string } = {}) {
   const { t } = useI18n();
+  const [tab, setTab] = useState<"glossary" | "stats">("glossary");
   const [stats, setStats] = useState<StatPairs | null>(null);
   const [entries, setEntries] = useState<GlossaryEntry[] | null>(null);
   const [error, setError] = useState(false);
@@ -425,14 +568,20 @@ export function TranslatorRolePanel() {
     <StudioSection
       title={t["srole.translatorTitle"]}
       subtitle={t["srole.translatorSubtitle"]}
-    >
+    className={className}>
       <PanelNotices error={error} notice={notice} onRetry={() => void load()} />
+      <StudioSubTabs
+        idPrefix="translator-panel"
+        label={t["srole.translatorTitle"]}
+        tabs={[
+          { key: "glossary", label: t["srole.glossary"] },
+          { key: "stats", label: t["srole.stats"] },
+        ]}
+        active={tab}
+        onChange={setTab}
+      />
 
-      <SubHeading>{t["srole.stats"]}</SubHeading>
-      <div className="mt-3">
-        <StatsGrid stats={stats} />
-      </div>
-
+      <StudioTabPanel idPrefix="translator-panel" tabKey="glossary" active={tab}>
       <SubHeading>{t["srole.glossary"]}</SubHeading>
       {entries === null ? (
         <div aria-busy="true" className="aks-skeleton mt-3 h-20" />
@@ -460,7 +609,7 @@ export function TranslatorRolePanel() {
                   type="button"
                   disabled={busyId === entry.id}
                   onClick={() => void onDelete(entry)}
-                  className={`${secondaryButtonClass} aks-btn-sm`}
+                  className={`${ghostButtonClass} aks-btn-sm`}
                 >
                   {busyId === entry.id ? t.submitting : t["srole.delete"]}
                 </button>
@@ -511,6 +660,12 @@ export function TranslatorRolePanel() {
           </button>
         </div>
       </form>
+      </StudioTabPanel>
+
+      <StudioTabPanel idPrefix="translator-panel" tabKey="stats" active={tab}>
+        <SubHeading>{t["srole.stats"]}</SubHeading>
+        <StatsGrid stats={stats} />
+      </StudioTabPanel>
     </StudioSection>
   );
 }
@@ -519,8 +674,9 @@ export function TranslatorRolePanel() {
 // Illustrator: portfolio + stats
 // ---------------------------------------------------------------------------
 
-export function IllustratorRolePanel() {
+export function IllustratorRolePanel({ className }: { className?: string } = {}) {
   const { t } = useI18n();
+  const [tab, setTab] = useState<"portfolio" | "stats">("portfolio");
   const [items, setItems] = useState<PortfolioItem[] | null>(null);
   const [stats, setStats] = useState<StatPairs | null>(null);
   const [error, setError] = useState(false);
@@ -589,14 +745,20 @@ export function IllustratorRolePanel() {
     <StudioSection
       title={t["srole.illustratorTitle"]}
       subtitle={t["srole.illustratorSubtitle"]}
-    >
+    className={className}>
       <PanelNotices error={error} notice={notice} onRetry={() => void load()} />
+      <StudioSubTabs
+        idPrefix="illustrator-panel"
+        label={t["srole.illustratorTitle"]}
+        tabs={[
+          { key: "portfolio", label: t["srole.portfolio"] },
+          { key: "stats", label: t["srole.stats"] },
+        ]}
+        active={tab}
+        onChange={setTab}
+      />
 
-      <SubHeading>{t["srole.stats"]}</SubHeading>
-      <div className="mt-3">
-        <StatsGrid stats={stats} />
-      </div>
-
+      <StudioTabPanel idPrefix="illustrator-panel" tabKey="portfolio" active={tab}>
       <SubHeading>{t["srole.portfolio"]}</SubHeading>
       {items === null ? (
         <div aria-busy="true" className="aks-skeleton mt-3 h-24" />
@@ -632,7 +794,7 @@ export function IllustratorRolePanel() {
                     type="button"
                     disabled={busyId === item.id}
                     onClick={() => void onDelete(item)}
-                    className={`${secondaryButtonClass} aks-btn-sm mt-3`}
+                    className={`${ghostButtonClass} aks-btn-sm mt-3`}
                   >
                     {busyId === item.id ? t.submitting : t["srole.delete"]}
                   </button>
@@ -686,16 +848,25 @@ export function IllustratorRolePanel() {
           </button>
         </div>
       </form>
+      </StudioTabPanel>
+
+      <StudioTabPanel idPrefix="illustrator-panel" tabKey="stats" active={tab}>
+        <SubHeading>{t["srole.stats"]}</SubHeading>
+        <StatsGrid stats={stats} />
+      </StudioTabPanel>
     </StudioSection>
   );
 }
 
 // ---------------------------------------------------------------------------
-// Voice: session log + stats + pronunciation
+// Voice: session log + pronunciation + stats
 // ---------------------------------------------------------------------------
 
-export function VoiceRolePanel() {
+export function VoiceRolePanel({ className }: { className?: string } = {}) {
   const { t, lang } = useI18n();
+  const [tab, setTab] = useState<"sessions" | "pronunciation" | "stats">(
+    "sessions",
+  );
   const [sessions, setSessions] = useState<VoiceSession[] | null>(null);
   const [stats, setStats] = useState<StatPairs | null>(null);
   const [entries, setEntries] = useState<PronunciationEntry[] | null>(null);
@@ -789,14 +960,21 @@ export function VoiceRolePanel() {
     <StudioSection
       title={t["srole.voiceTitle"]}
       subtitle={t["srole.voiceSubtitle"]}
-    >
+    className={className}>
       <PanelNotices error={error} notice={notice} onRetry={() => void load()} />
+      <StudioSubTabs
+        idPrefix="voice-panel"
+        label={t["srole.voiceTitle"]}
+        tabs={[
+          { key: "sessions", label: t["srole.sessions"] },
+          { key: "pronunciation", label: t["srole.pronunciation"] },
+          { key: "stats", label: t["srole.stats"] },
+        ]}
+        active={tab}
+        onChange={setTab}
+      />
 
-      <SubHeading>{t["srole.stats"]}</SubHeading>
-      <div className="mt-3">
-        <StatsGrid stats={stats} />
-      </div>
-
+      <StudioTabPanel idPrefix="voice-panel" tabKey="sessions" active={tab}>
       <SubHeading>{t["srole.sessions"]}</SubHeading>
       {sessions === null ? (
         <div aria-busy="true" className="aks-skeleton mt-3 h-20" />
@@ -871,7 +1049,9 @@ export function VoiceRolePanel() {
           </button>
         </div>
       </form>
+      </StudioTabPanel>
 
+      <StudioTabPanel idPrefix="voice-panel" tabKey="pronunciation" active={tab}>
       <SubHeading>{t["srole.pronunciation"]}</SubHeading>
       {entries === null ? (
         <div aria-busy="true" className="aks-skeleton mt-3 h-20" />
@@ -886,8 +1066,8 @@ export function VoiceRolePanel() {
             >
               <span className="min-w-0">
                 <span className="font-reader text-[16px] font-semibold text-ink dark:text-white">
-                  {entry.word}
-                </span>{" "}
+                  {`${entry.word} `}
+                </span>
                 <span className="font-reader italic text-ice-deep dark:text-ice-bright">
                   {entry.pronunciation}
                 </span>
@@ -902,7 +1082,7 @@ export function VoiceRolePanel() {
                   type="button"
                   disabled={busyId === entry.id}
                   onClick={() => void onDelete(entry)}
-                  className={`${secondaryButtonClass} aks-btn-sm`}
+                  className={`${ghostButtonClass} aks-btn-sm`}
                 >
                   {busyId === entry.id ? t.submitting : t["srole.delete"]}
                 </button>
@@ -960,6 +1140,12 @@ export function VoiceRolePanel() {
           </button>
         </div>
       </form>
+      </StudioTabPanel>
+
+      <StudioTabPanel idPrefix="voice-panel" tabKey="stats" active={tab}>
+        <SubHeading>{t["srole.stats"]}</SubHeading>
+        <StatsGrid stats={stats} />
+      </StudioTabPanel>
     </StudioSection>
   );
 }

@@ -1,12 +1,16 @@
 "use client";
 
 // Antrean kerja editor/translator: satu daftar lintas kontrak —
-// revisi dulu, lalu lewat tenggat, deadline terdekat, saran pending
+// revisi dulu, lalu lewat tenggat, tenggat terdekat, saran menunggu
 // terbanyak. Status, deadline (kontrak atau lokal), dan alasan
 // penolakan terstruktur tampil di baris yang sama.
 
+import { useState } from "react";
 import { formatCount, useI18n } from "@/lib/i18n";
+import { submitEditorReview } from "@/lib/roleWorkflows";
+import { marketplaceErrorMessage } from "./MarketplaceUi";
 import type { QueueBook, QueueChapter, QueueItem } from "@/lib/editorQueue";
+import { rejectCategoryLabel } from "./MarketplaceUi";
 import { PendingLink } from "./PendingLink";
 import { EmptyState, formatDate, primaryButtonClass, secondaryButtonClass } from "./StudioUi";
 
@@ -15,13 +19,19 @@ export function EditorQueue({
   openingId,
   onOpen,
   onSelectBook,
+  onHandoverChanged,
 }: {
   items: QueueItem[];
   openingId: string | null;
   onOpen: (book: QueueBook, chapter: QueueChapter) => void;
   onSelectBook: (contractId: string) => void;
+  onHandoverChanged?: () => void;
 }) {
   const { t, lang } = useI18n();
+  const L = (id: string, en: string) => (lang === "id" ? id : en);
+  const [handoverBusy, setHandoverBusy] = useState<string | null>(null);
+  const [handoverError, setHandoverError] = useState("");
+  const [handoverDone, setHandoverDone] = useState<ReadonlySet<string>>(new Set());
   if (items.length === 0) {
     return (
       <EmptyState
@@ -50,15 +60,27 @@ export function EditorQueue({
     }
   };
   return (
+    <>
+    {handoverError && (
+      <p role="alert" className="mb-3 text-sm font-semibold text-red-700 dark:text-red-300">{handoverError}</p>
+    )}
     <ul className="divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
-      {items.slice(0, 40).map((item) => (
+      {items.slice(0, 40).map((item) => {
+        const review = item.book.editorReviews.find(
+          (r) => r.chapterNumber === item.chapter.number,
+        );
+        const handoverKey = `${item.book.contractId}-${item.chapter.number}`;
+        const reviewStatus = handoverDone.has(handoverKey)
+          ? "submitted"
+          : review?.status;
+        return (
         <li
           key={`${item.book.contractId}-${item.chapter.id}`}
           className="flex flex-wrap items-center gap-3 py-3"
         >
           <div className="min-w-0 flex-1">
             <p className="truncate font-reader text-[16px] font-semibold text-ink dark:text-white">
-              {item.book.novel.title} · {item.chapter.number}. {item.chapter.title}
+              {`${item.book.novel.title} · ${item.chapter.number}. ${item.chapter.title}`}
             </p>
             <p className="aks-meta mt-0.5 flex flex-wrap gap-x-2">
               <span
@@ -68,41 +90,33 @@ export function EditorQueue({
                     : "font-semibold text-ice-deep dark:text-ice-bright"
                 }
               >
-                {stateLabel(item)}
+                {`${stateLabel(item)} `}
               </span>
               <span>
-                {item.book.role === "translator"
-                  ? t["estudio.roleTranslator"]
-                  : t["estudio.roleEditor"]}
+                {`${item.book.role === "translator" ? t["estudio.roleTranslator"] : t["estudio.roleEditor"]} `}
               </span>
               <span>
-                {formatCount(item.chapter.wordCount, lang)} {t["estudio.words"]}
+                {`${formatCount(item.chapter.wordCount, lang)} ${t["estudio.words"]} `}
               </span>
               {item.chapter.pendingSuggestions > 0 && (
                 <span>
-                  {item.chapter.pendingSuggestions} {t["estudio.pendingSuggestions"]}
+                  {`${item.chapter.pendingSuggestions} ${t["estudio.pendingSuggestions"]} `}
                 </span>
               )}
               {item.deadlineAt && (
                 <span className={item.overdue ? "font-semibold text-red-700 dark:text-red-300" : ""}>
-                  {t["estudio.deadline"]} {formatDate(item.deadlineAt, lang)}
-                  {item.deadlineSource === "local" ? ` (${t["estudio.deadlineLocal"]})` : ""}
-                  {item.overdue
-                    ? ` · ${t["estudio.overdue"]}`
-                    : item.dueInDays !== null
-                      ? ` · ${item.dueInDays} ${t["estudio.daysLeft"]}`
-                      : ""}
+                  {`${t["estudio.deadline"]} ${formatDate(item.deadlineAt, lang)}${item.deadlineSource === "local" ? ` (${t["estudio.deadlineLocal"]})` : ""}${item.overdue ? ` · ${t["estudio.overdue"]}` : item.dueInDays !== null ? ` · ${item.dueInDays} ${t["estudio.daysLeft"]}` : ""}`}
                 </span>
               )}
               <span>
-                {t["estudio.revisions"]} {item.book.revisionsUsed}/{item.book.revisionsIncluded}
+                {`${t["estudio.revisions"]} ${item.book.revisionsUsed}/${item.book.revisionsIncluded}`}
               </span>
             </p>
             {item.state === "revision" && item.milestone && (
               <p className="aks-meta mt-1.5 border-l-2 border-danger pl-3 dark:border-danger-bright" role="note">
-                <strong>{t["estudio.rejectReason"]}:</strong>{" "}
+                <strong>{`${t["estudio.rejectReason"]}: `}</strong>
                 {item.milestone.rejectCategory
-                  ? `[${item.milestone.rejectCategory}] `
+                  ? `[${rejectCategoryLabel(t, item.milestone.rejectCategory)}] `
                   : ""}
                 {item.milestone.rejectReason || t["estudio.rejectNoReason"]}
               </p>
@@ -115,6 +129,34 @@ export function EditorQueue({
           >
             {t["estudio.queueBook"]}
           </button>
+          {item.book.role === "editor" && reviewStatus !== "accepted" && (
+            <button
+              type="button"
+              className={secondaryButtonClass}
+              disabled={handoverBusy === handoverKey || reviewStatus === "submitted"}
+              onClick={async () => {
+                setHandoverBusy(handoverKey);
+                setHandoverError("");
+                try {
+                  await submitEditorReview(item.book.contractId, item.chapter.number);
+                  setHandoverDone((prev) => new Set(prev).add(handoverKey));
+                  onHandoverChanged?.();
+                } catch (err) {
+                  setHandoverError(marketplaceErrorMessage(t, err));
+                } finally {
+                  setHandoverBusy(null);
+                }
+              }}
+            >
+              {handoverBusy === handoverKey
+                ? t.submitting
+                : reviewStatus === "submitted"
+                  ? L("Menunggu penulis", "Awaiting writer")
+                  : reviewStatus === "revision"
+                    ? L("Kirim ulang review", "Resubmit review")
+                    : L("Selesai direview", "Mark review done")}
+            </button>
+          )}
           <button
             type="button"
             className={primaryButtonClass}
@@ -125,8 +167,28 @@ export function EditorQueue({
               ? t["estudio.opening"]
               : t["estudio.queueOpen"]}
           </button>
+          {review && (
+            <p className="aks-meta w-full">
+              <span className="font-semibold text-ice-deep dark:text-ice-bright">
+                {reviewStatus === "accepted"
+                  ? L("Review diterima penulis", "Review accepted by writer")
+                  : reviewStatus === "revision"
+                    ? L("Penulis meminta revisi review", "Writer requested review revision")
+                    : L("Review terkirim, menunggu penulis", "Review submitted, awaiting writer")}
+              </span>
+              {review.revisionCount > 0
+                ? ` · ${L("revisi", "revisions")} ${review.revisionCount}`
+                : ""}
+              {reviewStatus === "revision" && review.revisionReason
+                ? ` — ${review.revisionReason}`
+                : ""}
+              {review.note ? ` · ${review.note}` : ""}
+            </p>
+          )}
         </li>
-      ))}
+        );
+      })}
     </ul>
+    </>
   );
 }

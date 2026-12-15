@@ -1,0 +1,419 @@
+"use client";
+
+// Creator payout panel (Studio Ringkasan, under Penghasilan):
+// earned balance / matured / holding, request form with saved
+// destination, and request history with statuses. All numbers
+// (rate, minimum, hold days) come from the server settings.
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ApiError } from "@/lib/api";
+import { formatIdr } from "@/lib/apiShape";
+import { formatCount, useI18n } from "@/lib/i18n";
+import {
+  cancelPayout,
+  createPayout,
+  fetchMyPayouts,
+  type MyPayout,
+  type PayoutDestination,
+  type PayoutSummary,
+} from "@/lib/payoutApi";
+import { ErrorBox, SuccessBox } from "./MarketplaceUi";
+
+function newIdempotencyKey(): string {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
+    return `payout-${crypto.randomUUID()}`;
+  }
+  return `payout-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+export function PayoutPanel() {
+  const { t, lang } = useI18n();
+  const [summary, setSummary] = useState<PayoutSummary | null>(null);
+  const [payouts, setPayouts] = useState<MyPayout[]>([]);
+  const [destination, setDestination] =
+    useState<PayoutDestination | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [coins, setCoins] = useState("");
+  const [method, setMethod] = useState("");
+  const [accountName, setAccountName] = useState("");
+  const [destNumber, setDestNumber] = useState("");
+  const [editingDest, setEditingDest] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  // One idempotency key per form attempt: a double-click or retry
+  // replays the same request instead of holding coins twice.
+  const idemRef = useRef<string>(newIdempotencyKey());
+
+  const load = useCallback(async () => {
+    try {
+      const data = await fetchMyPayouts();
+      setSummary(data.summary);
+      setPayouts(data.payouts);
+      setDestination(data.destination);
+      setLoadError(false);
+    } catch {
+      setLoadError(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const statusLabel = (status: string) => {
+    switch (status) {
+      case "pending":
+        return t["payout.statusPending"];
+      case "approved":
+        return t["payout.statusApproved"];
+      case "paid":
+        return t["payout.statusPaid"];
+      case "rejected":
+        return t["payout.statusRejected"];
+      case "cancelled":
+        return t["payout.statusCancelled"];
+      default:
+        return status;
+    }
+  };
+
+  const coinsNum = Number.parseInt(coins, 10);
+  const estimate =
+    summary && Number.isFinite(coinsNum) && coinsNum > 0
+      ? coinsNum * summary.settings.rateIdrPerCoin
+      : 0;
+
+  async function onSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    if (!summary || busy) return;
+    setBusy(true);
+    setFormError(null);
+    setNotice(null);
+    try {
+      const useSaved = destination !== null && !editingDest;
+      await createPayout({
+        coins: coinsNum,
+        method: useSaved ? undefined : method.trim(),
+        accountName: useSaved ? undefined : accountName.trim(),
+        destination: useSaved ? undefined : destNumber.trim(),
+        idempotencyKey: idemRef.current,
+      });
+      idemRef.current = newIdempotencyKey();
+      setCoins("");
+      setDestNumber("");
+      setEditingDest(false);
+      setNotice(t["payout.submitted"]);
+      await load();
+    } catch (err) {
+      const code = err instanceof ApiError ? err.code : "";
+      setFormError(
+        code === "below_minimum"
+          ? t["payout.errBelowMinimum"]
+          : code === "insufficient_earned"
+            ? t["payout.errInsufficient"]
+            : code === "invalid_destination" ||
+                code === "destination_required"
+              ? t["payout.errDestination"]
+              : code === "email_verification_required"
+                ? t["payout.errEmail"]
+                : code === "payout_disabled"
+                  ? t["payout.disabled"]
+                  : t["payout.errGeneric"],
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onCancel(payout: MyPayout) {
+    if (!window.confirm(t["payout.cancelConfirm"])) return;
+    setBusy(true);
+    try {
+      await cancelPayout(payout.id);
+      await load();
+    } catch {
+      setFormError(t["payout.errGeneric"]);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (loadError) {
+    return (
+      <section aria-label={t["payout.title"]} className="mt-8">
+        <h3 className="aks-section-title">{t["payout.title"]}</h3>
+        <div className="mt-3">
+          <ErrorBox
+            message={t["payout.loadError"]}
+            onRetry={() => void load()}
+          />
+        </div>
+      </section>
+    );
+  }
+  if (summary === null) {
+    return (
+      <section aria-label={t["payout.title"]} className="mt-8">
+        <h3 className="aks-section-title">{t["payout.title"]}</h3>
+        <div
+          aria-hidden="true"
+          className="mt-4 h-28 animate-pulse rounded-lg bg-ink/[0.03] dark:bg-white/5"
+        />
+      </section>
+    );
+  }
+
+  const st = summary.settings;
+  const stats: { label: string; value: string; hint?: string }[] = [
+    {
+      label: t["payout.available"],
+      value: `${formatCount(summary.availableCoins, lang)} ${t.coins} · ${formatIdr(summary.availableIdr, lang)}`,
+    },
+    {
+      label: t["payout.earnedBalance"],
+      value: `${formatCount(summary.earnedBalance, lang)} ${t.coins}`,
+    },
+    {
+      label: t["payout.holding"],
+      value: `${formatCount(summary.holdingCoins, lang)} ${t.coins}`,
+      hint:
+        summary.holdingCoins > 0
+          ? t["payout.holdingHint"].replace("{days}", String(st.holdDays)) +
+            (summary.nextMatureAt
+              ? ` ${t["payout.nextMature"].replace(
+                  "{date}",
+                  new Date(summary.nextMatureAt).toLocaleDateString(
+                    lang === "en" ? "en-GB" : "id-ID",
+                  ),
+                )}`
+              : "")
+          : undefined,
+    },
+  ];
+  if (summary.heldInPayoutsCoins > 0) {
+    stats.push({
+      label: t["payout.heldInPayouts"],
+      value: `${formatCount(summary.heldInPayoutsCoins, lang)} ${t.coins}`,
+    });
+  }
+  if (summary.plagiarismDebtCoins > 0) {
+    stats.push({
+      label: t["payout.debt"],
+      value: `${formatCount(summary.plagiarismDebtCoins, lang)} ${t.coins}`,
+      hint: t["payout.debtHint"],
+    });
+  }
+
+  return (
+    <section aria-label={t["payout.title"]} className="mt-10">
+      <h3 className="aks-section-title">{t["payout.title"]}</h3>
+      <p className="aks-meta mt-1 max-w-2xl leading-6">
+        {t["payout.subtitle"]}
+      </p>
+      <p className="mt-2 text-sm font-semibold text-ice-deep dark:text-ice-bright">
+        {t["payout.rate"].replace(
+          "{amount}",
+          formatIdr(st.rateIdrPerCoin, lang),
+        )}
+        {" · "}
+        {t["payout.min"].replace("{coins}", formatCount(st.minCoins, lang))}
+      </p>
+
+      <dl className="mt-4 flex flex-wrap gap-x-10 gap-y-3">
+        {stats.map((stat) => (
+          <div key={stat.label}>
+            <dt className="aks-stat-label">{stat.label}</dt>
+            <dd className="aks-stat-num mt-1">{stat.value}</dd>
+            {stat.hint && (
+              <dd className="aks-meta mt-0.5 max-w-xs leading-5">
+                {stat.hint}
+              </dd>
+            )}
+          </div>
+        ))}
+      </dl>
+
+      {notice && (
+        <div className="mt-4">
+          <SuccessBox message={notice} />
+        </div>
+      )}
+      {formError && (
+        <div className="mt-4">
+          <ErrorBox message={formError} />
+        </div>
+      )}
+
+      {!st.enabled ? (
+        <p className="aks-meta mt-4">{t["payout.disabled"]}</p>
+      ) : (
+        <form onSubmit={onSubmit} className="mt-5 grid max-w-2xl gap-4">
+          <div>
+            <label className="aks-stat-label" htmlFor="payout-coins">
+              {t["payout.coinsLabel"]}
+            </label>
+            <input
+              id="payout-coins"
+              className="aks-input mt-1.5 w-full"
+              type="number"
+              inputMode="numeric"
+              min={st.minCoins}
+              max={summary.availableCoins}
+              step={1}
+              required
+              value={coins}
+              onChange={(e) => setCoins(e.target.value)}
+            />
+            {estimate > 0 && (
+              <p className="aks-meta mt-1">
+                {t["payout.estimate"].replace(
+                  "{amount}",
+                  formatIdr(estimate, lang),
+                )}
+              </p>
+            )}
+          </div>
+
+          {destination && !editingDest ? (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <p className="text-sm font-semibold text-ink dark:text-white">
+                {t["payout.savedDestination"]
+                  .replace("{masked}", destination.masked)
+                  .replace("{name}", destination.accountName)}
+              </p>
+              <button
+                type="button"
+                className="aks-btn-ghost aks-btn-sm"
+                onClick={() => setEditingDest(true)}
+              >
+                {t["payout.changeDestination"]}
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="aks-stat-label" htmlFor="payout-method">
+                    {t["payout.method"]}
+                  </label>
+                  <input
+                    id="payout-method"
+                    className="aks-input mt-1.5 w-full"
+                    required
+                    maxLength={60}
+                    placeholder={t["payout.methodPlaceholder"]}
+                    value={method}
+                    onChange={(e) => setMethod(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="aks-stat-label" htmlFor="payout-name">
+                    {t["payout.accountName"]}
+                  </label>
+                  <input
+                    id="payout-name"
+                    className="aks-input mt-1.5 w-full"
+                    required
+                    maxLength={120}
+                    value={accountName}
+                    onChange={(e) => setAccountName(e.target.value)}
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="aks-stat-label" htmlFor="payout-dest">
+                  {t["payout.destination"]}
+                </label>
+                <input
+                  id="payout-dest"
+                  className="aks-input mt-1.5 w-full"
+                  required
+                  maxLength={64}
+                  autoComplete="off"
+                  value={destNumber}
+                  onChange={(e) => setDestNumber(e.target.value)}
+                />
+                <p className="aks-meta mt-1 leading-5">
+                  {t["payout.destinationHint"]}
+                </p>
+              </div>
+              {destination && (
+                <button
+                  type="button"
+                  className="aks-btn-ghost aks-btn-sm justify-self-start"
+                  onClick={() => setEditingDest(false)}
+                >
+                  {t["payout.useSaved"]}
+                </button>
+              )}
+            </>
+          )}
+
+          <button
+            type="submit"
+            disabled={busy || summary.availableCoins < st.minCoins}
+            className="aks-btn-primary justify-self-start disabled:opacity-50"
+          >
+            {busy ? t["payout.submitting"] : t["payout.submit"]}
+          </button>
+          <p className="aks-meta leading-5">{t["payout.manualNote"]}</p>
+        </form>
+      )}
+
+      <h4 className="mt-8 text-base font-semibold text-ink dark:text-white">
+        {t["payout.history"]}
+      </h4>
+      {payouts.length === 0 ? (
+        <p className="aks-meta mt-2">{t["payout.historyEmpty"]}</p>
+      ) : (
+        <ul className="mt-3 divide-y divide-ink/10 dark:divide-white/10">
+          {payouts.map((payout) => (
+            <li
+              key={payout.id}
+              className="flex flex-wrap items-baseline gap-x-4 gap-y-1 py-3"
+            >
+              <span className="font-semibold tabular-nums text-ink dark:text-white">
+                {`${formatIdr(payout.amountIdr, lang)} · ${formatCount(payout.coins, lang)} ${t.coins}`}
+              </span>
+              <span className="aks-meta">
+                {payout.destination}
+                {payout.accountName ? ` · ${payout.accountName}` : ""}
+                {" · "}
+                {new Date(payout.createdAt).toLocaleDateString(
+                  lang === "en" ? "en-GB" : "id-ID",
+                )}
+              </span>
+              <span className="ml-auto text-sm font-semibold text-ice-deep dark:text-ice-bright">
+                {statusLabel(payout.status)}
+              </span>
+              {payout.transferReference && (
+                <span className="aks-meta w-full">
+                  {t["payout.transferRef"].replace(
+                    "{ref}",
+                    payout.transferReference,
+                  )}
+                </span>
+              )}
+              {payout.status === "rejected" && payout.note && (
+                <span className="aks-meta w-full">
+                  {t["payout.rejectReason"].replace("{reason}", payout.note)}
+                </span>
+              )}
+              {payout.status === "pending" && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  className="aks-btn-ghost aks-btn-sm"
+                  onClick={() => void onCancel(payout)}
+                >
+                  {t["payout.cancel"]}
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

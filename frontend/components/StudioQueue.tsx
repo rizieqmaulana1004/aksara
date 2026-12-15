@@ -55,7 +55,7 @@ export function StudioQueueSummary({
         <p className="aks-meta mt-2 max-w-2xl">
           {h2(
             "queueEmpty",
-            "Belum ada kontrak berjalan. Job yang kamu menangkan di Marketplace akan muncul di sini dan di studiomu.",
+            "Belum ada kontrak berjalan. Lowongan yang kamu menangkan di Marketplace akan muncul di sini dan di studiomu.",
             "No contracts in progress yet. Jobs you win in the Marketplace will show up here and in your studio.",
           )}
         </p>
@@ -63,8 +63,8 @@ export function StudioQueueSummary({
         <p className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[15px] font-semibold text-ink/80 dark:text-white/80">
           <span>
             <strong className="aks-stat-num">
-              {formatCount(queue.open, lang)}
-            </strong>{" "}
+              {`${formatCount(queue.open, lang)} `}
+            </strong>
             {h2(
               "queueOpen",
               "kontrak berjalan",

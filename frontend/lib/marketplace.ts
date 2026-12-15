@@ -6,6 +6,17 @@
 // authFetch() (refresh-on-401), errors as ApiError with {"error":"code"}.
 
 import { ApiError, authFetch, authFetchBlob } from "./api";
+import {
+  talentPackagesToApi,
+  toEditorChapterReview,
+  toTalentPackages,
+  type ApiEditorChapterReview,
+  type ApiTalentPackage,
+  type EditorChapterReview,
+  type TalentPackage,
+} from "./roleWorkflows";
+
+export type { EditorChapterReview, TalentPackage };
 
 // ---------------------------------------------------------------------------
 // Types
@@ -143,6 +154,7 @@ export interface Contract extends Terms {
   platformFeePercent: number;
   status: ContractStatus;
   milestones: Milestone[];
+  editorReviews: EditorChapterReview[];
   myRating: { stars: number; comment: string } | null;
   /** ISO contract deadline (deadline_at); null = no deadline. */
   deadlineAt: string | null;
@@ -243,6 +255,7 @@ interface ApiContract extends ApiTerms {
   platform_fee_percent: number;
   status: string;
   milestones?: ApiMilestone[];
+  editor_reviews?: ApiEditorChapterReview[] | null;
   my_rating: { stars: number; comment?: string | null } | null;
   deadline_at?: string | null;
   created_at: string;
@@ -371,6 +384,7 @@ function toContract(api: ApiContract): Contract {
       ? (api.status as ContractStatus)
       : "active",
     milestones: (api.milestones ?? []).map(toMilestone),
+    editorReviews: (api.editor_reviews ?? []).map(toEditorChapterReview),
     myRating: api.my_rating
       ? { stars: api.my_rating.stars, comment: api.my_rating.comment ?? "" }
       : null,
@@ -926,6 +940,9 @@ export interface WorkerProfile {
   acceptingJobs: boolean;
   turnaroundDays: number | null;
   samples: { title: string; before: string; after: string }[];
+  packages: TalentPackage[];
+  availableFrom: string | null;
+  weeklyHours: number | null;
 }
 
 interface ApiWorkerProfile {
@@ -937,6 +954,9 @@ interface ApiWorkerProfile {
   accepting_jobs: boolean;
   turnaround_days: number | null;
   samples: { title: string; before: string; after: string }[];
+  packages?: ApiTalentPackage[] | null;
+  available_from?: string | null;
+  weekly_hours?: number | null;
 }
 
 function toWorkerProfile(api: ApiWorkerProfile): WorkerProfile {
@@ -949,6 +969,9 @@ function toWorkerProfile(api: ApiWorkerProfile): WorkerProfile {
     acceptingJobs: api.accepting_jobs,
     turnaroundDays: api.turnaround_days,
     samples: api.samples ?? [],
+    packages: toTalentPackages(api.packages),
+    availableFrom: api.available_from ?? null,
+    weeklyHours: api.weekly_hours ?? null,
   };
 }
 
@@ -977,6 +1000,9 @@ export async function saveWorkerProfile(
         accepting_jobs: profile.acceptingJobs,
         turnaround_days: profile.turnaroundDays,
         samples: profile.samples,
+        packages: talentPackagesToApi(profile.packages ?? []),
+        available_from: profile.availableFrom || null,
+        weekly_hours: profile.weeklyHours ?? null,
         bio: profile.bio ?? "",
       }),
     },

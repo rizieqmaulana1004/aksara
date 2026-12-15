@@ -9,6 +9,7 @@ export interface VoiceDelivery {
   durationSeconds: number;
   status: "submitted" | "accepted" | "revision";
   revisionReason: string;
+  revisionCount: number;
   releasedCoins: number;
   submittedAt: string;
   reviewedAt: string | null;
@@ -31,6 +32,7 @@ export async function fetchVoiceProjectMeta(
       duration_seconds: number;
       status: VoiceDelivery["status"];
       revision_reason: string;
+      revision_count?: number | null;
       released_coins: number;
       submitted_at: string;
       reviewed_at?: string | null;
@@ -46,6 +48,7 @@ export async function fetchVoiceProjectMeta(
       durationSeconds: d.duration_seconds,
       status: d.status,
       revisionReason: d.revision_reason,
+      revisionCount: d.revision_count ?? 0,
       releasedCoins: d.released_coins,
       submittedAt: d.submitted_at,
       reviewedAt: d.reviewed_at ?? null,

@@ -286,11 +286,11 @@ export function StudioEditorClient() {
                   className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3"
                 >
                   <span className="w-14 shrink-0 text-[15px] font-semibold tabular-nums text-ice-deep dark:text-ice-bright">
-                    {chapter.number}
+                    {`${chapter.number} `}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-reader text-[16px] font-semibold text-ink dark:text-white">
-                      {chapter.title}
+                      {`${chapter.title} `}
                     </span>
                     <span className="block aks-meta">
                       {`${formatCount(chapter.wordCount, lang)} ${t.words}`}
@@ -321,7 +321,7 @@ export function StudioEditorClient() {
           {editing && (
             <div className="mt-6 border-t aks-divider pt-6">
               <h3 className="mb-4 aks-h2">
-                {t.studioEditChapter} — {t.chapter} {editing.number}
+                {`${t.studioEditChapter} — ${t.chapter} ${editing.number}`}
               </h3>
               <ChapterEditorForm
                 key={editing.number}

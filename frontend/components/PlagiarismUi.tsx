@@ -111,7 +111,7 @@ export function SimilarityMeter({
         />
       </span>
       <span className="text-sm font-semibold tabular-nums text-ink dark:text-white">
-        {percent}
+        {` ${percent}`}
       </span>
     </span>
   );

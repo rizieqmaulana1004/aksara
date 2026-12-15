@@ -212,7 +212,7 @@ export function CommentsInbox({
                           className="h-2.5 w-2.5 shrink-0 rounded-full bg-ice"
                         />
                       )}
-                      <span className="truncate">{comment.authorName}</span>
+                      <span className="truncate">{`${comment.authorName} `}</span>
                       <span className="aks-meta font-semibold">
                         {relativeTime(comment.createdAt, lang)}
                       </span>

@@ -39,6 +39,7 @@ import {
   LoginPrompt,
   StatusBadge,
   SuccessBox,
+  ghostButtonClass,
   inputClass,
   labelClass,
   languageName,
@@ -61,6 +62,12 @@ import { vt } from "@/lib/voiceText";
 import { takeFileName } from "@/lib/voiceTakes";
 import { StudioDealActions } from "./StudioDealActions";
 import { VoiceRolePanel } from "./StudioRolePanels";
+import { TalentPackagesEditor } from "./TalentPackagesEditor";
+import { StudioDealExtras } from "./StudioDealExtras";
+import {
+  withdrawAudiobookApplication,
+  type TalentPackage,
+} from "@/lib/roleWorkflows";
 
 function jobTerms(t: Dict, job: AudiobookJob, lang: "id" | "en"): string {
   if (job.scheme === "revenue_share") {
@@ -134,6 +141,9 @@ export function StudioVoiceClient() {
   const [rateNote, setRateNote] = useState("");
   const [acceptingJobs, setAcceptingJobs] = useState(true);
   const [turnaroundDays, setTurnaroundDays] = useState("");
+  const [packages, setPackages] = useState<TalentPackage[]>([]);
+  const [availableFrom, setAvailableFrom] = useState("");
+  const [weeklyHours, setWeeklyHours] = useState("");
   const [savingProfile, setSavingProfile] = useState(false);
 
   const [openJobs, setOpenJobs] = useState<AudiobookJob[] | null>(null);
@@ -148,10 +158,49 @@ export function StudioVoiceClient() {
   const [notice, setNotice] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
+  // Audit #7: one studio section at a time behind a side nav (like
+  // the illustrator studio) instead of room + profile + jobs +
+  // projects + post form + my jobs + role panel stacked in one
+  // very long page. Sections stay mounted (hidden) so recorder and
+  // form state survive switching.
+  type VoiceSection =
+    | "room"
+    | "profile"
+    | "jobs"
+    | "projects"
+    | "post"
+    | "myjobs"
+    | "panel";
+  const [section, setSection] = useState<VoiceSection>("room");
+  useEffect(() => {
+    const param = new URLSearchParams(window.location.search).get("section");
+    const known: VoiceSection[] = [
+      "room",
+      "profile",
+      "jobs",
+      "projects",
+      "post",
+      "myjobs",
+      "panel",
+    ];
+    if (param && (known as string[]).includes(param)) {
+      setSection(param as VoiceSection);
+    }
+  }, []);
+  function selectSection(next: VoiceSection) {
+    setSection(next);
+    const url = new URL(window.location.href);
+    url.searchParams.set("section", next);
+    window.history.replaceState(null, "", url);
+  }
+  const L = (id: string, en: string) => (lang === "id" ? id : en);
+
   // Apply flow (per open job)
   const [applyingJobId, setApplyingJobId] = useState<string | null>(null);
   const [applyMessage, setApplyMessage] = useState("");
+  const [applyCounter, setApplyCounter] = useState("");
   const [appliedJobIds, setAppliedJobIds] = useState<Set<string>>(new Set());
+  const [appliedApplications, setAppliedApplications] = useState<Record<string, string>>({});
   const [applyBusy, setApplyBusy] = useState(false);
 
   // Project progress inputs
@@ -203,6 +252,11 @@ export function StudioVoiceClient() {
             ? String(profileR.value.turnaroundDays)
             : "",
         );
+        setPackages(profileR.value.packages ?? []);
+        setAvailableFrom(profileR.value.availableFrom ?? "");
+        setWeeklyHours(
+          profileR.value.weeklyHours ? String(profileR.value.weeklyHours) : "",
+        );
       }
     } else failures.push(profileR.reason);
     if (openR.status === "fulfilled") setOpenJobs(openR.value);
@@ -246,7 +300,7 @@ export function StudioVoiceClient() {
       title={t.studioVoiceTitle}
       subtitle={t.studioVoiceSubtitle}
       actions={
-        <PendingLink href="/studio?section=voice" className={secondaryButtonClass}>
+        <PendingLink href="/studio?section=voice" className={ghostButtonClass}>
           {t.studioBackToStudio}
         </PendingLink>
       }
@@ -290,6 +344,9 @@ export function StudioVoiceClient() {
         rateNote,
         acceptingJobs,
         turnaroundDays: turnaroundDays ? Number(turnaroundDays) : null,
+        packages,
+        availableFrom: availableFrom || null,
+        weeklyHours: weeklyHours ? Number(weeklyHours) : null,
       });
       setProfile(saved);
       setNotice(t.studioVoiceProfileSaved);
@@ -309,10 +366,21 @@ export function StudioVoiceClient() {
     setError(null);
     setNotice(null);
     try {
-      await applyAudiobookJob(job.id, applyMessage);
+      const counter = Number(applyCounter);
+      const application = await applyAudiobookJob(
+        job.id,
+        applyMessage,
+        counter > 0
+          ? job.scheme === "direct"
+            ? { priceCoins: counter }
+            : { revenuePercent: Math.min(80, counter) }
+          : undefined,
+      );
       setAppliedJobIds((prev) => new Set(prev).add(job.id));
+      setAppliedApplications((prev) => ({ ...prev, [job.id]: application.id }));
       setApplyingJobId(null);
       setApplyMessage("");
+      setApplyCounter("");
       setOpenJobs((prev) =>
         (prev ?? []).map((j) =>
           j.id === job.id ? { ...j, applicationCount: j.applicationCount + 1 } : j,
@@ -476,10 +544,51 @@ export function StudioVoiceClient() {
       {notice && <SuccessBox message={notice} />}
       {error && <ErrorBox message={error} onRetry={() => setReloadKey((k) => k + 1)} />}
 
+      <div className="mt-8 grid gap-6 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-10">
+        <nav
+          aria-label={L("Bagian studio voice over", "Voice over studio sections")}
+          className="lg:sticky lg:top-24 lg:self-start"
+        >
+          <ul className="flex gap-1 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
+            {(
+              [
+                ["room", L("Ruang Rekaman", "Recording Room")],
+                ["profile", L("Profil Suara", "Voice Profile")],
+                ["jobs", L("Lowongan Terbuka", "Open Jobs")],
+                ["projects", L("Proyekku", "My Projects")],
+                ["post", L("Pasang Lowongan", "Post a Job")],
+                ["myjobs", L("Lowonganku", "My Jobs")],
+                ["panel", L("Sesi & Pelafalan", "Sessions & Pronunciation")],
+              ] as const
+            ).map(([key, label]) => {
+              const current = section === key;
+              return (
+                <li key={key} className="shrink-0 lg:shrink">
+                  <button
+                    type="button"
+                    aria-current={current ? "page" : undefined}
+                    onClick={() => selectSection(key)}
+                    className={`flex min-h-[44px] w-full items-center whitespace-nowrap rounded-lg px-3.5 text-left text-sm transition lg:whitespace-normal ${
+                      current
+                        ? "bg-ice-soft/70 font-semibold text-ice-deep dark:bg-ice/10 dark:text-ice-bright"
+                        : "font-semibold text-ink/70 hover:bg-ink/[0.03] hover:text-ink dark:text-white/70 dark:hover:bg-white/[0.05] dark:hover:text-white"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
+
+        <div className="min-w-0">
       {/* Recording room: active projects where I am the voice actor */}
+      <div className={section === "room" ? "" : "hidden"}>
       <StudioSection
         title={vt(t, "vstudio.roomTitle")}
         subtitle={vt(t, "vstudio.roomSubtitle")}
+        className="mt-0 !border-t-0 !pt-0"
       >
         <VoiceRecordingRoom
           projects={(projects ?? []).filter(
@@ -489,11 +598,14 @@ export function StudioVoiceClient() {
           onChanged={() => setReloadKey((k) => k + 1)}
         />
       </StudioSection>
+      </div>
 
       {/* Voice profile */}
+      <div className={section === "profile" ? "" : "hidden"}>
       <StudioSection
         title={t.studioVoiceProfileTitle}
         subtitle={t.studioVoiceProfileHint}
+        className="mt-0 !border-t-0 !pt-0"
         actions={
           profileLoaded ? (
             <StatusBadge
@@ -586,6 +698,16 @@ export function StudioVoiceClient() {
                 {t.talentAccepting}
               </label>
             </div>
+            <TalentPackagesEditor
+              idPrefix="voice"
+              packages={packages}
+              onPackagesChange={setPackages}
+              availability={{ availableFrom, weeklyHours }}
+              onAvailabilityChange={(next) => {
+                setAvailableFrom(next.availableFrom);
+                setWeeklyHours(next.weeklyHours);
+              }}
+            />
             <div>
               <button type="submit" disabled={savingProfile} className={primaryButtonClass}>
                 {savingProfile ? t.studioSaving : t.studioSaveVoiceProfile}
@@ -651,9 +773,11 @@ export function StudioVoiceClient() {
           </>
         )}
       </StudioSection>
+      </div>
 
       {/* Open jobs */}
-      <StudioSection title={t.studioAudiobookOpenJobs}>
+      <div className={section === "jobs" ? "" : "hidden"}>
+      <StudioSection title={t.studioAudiobookOpenJobs} className="mt-0 !border-t-0 !pt-0">
         <div className="mb-4 flex flex-wrap gap-3">
           <label className="text-sm font-semibold text-ink/70 dark:text-white/70">
             {t.studioFilterLanguage}
@@ -712,9 +836,42 @@ export function StudioVoiceClient() {
                         {t.ctYouWriter}
                       </p>
                     ) : applied ? (
-                      <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">
-                        {t.studioAppliedMsg}
-                      </p>
+                      <div className="flex flex-wrap items-center gap-3">
+                        <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">
+                          {t.studioAppliedMsg}
+                        </p>
+                        {appliedApplications[job.id] && (
+                          <button
+                            type="button"
+                            className={secondaryButtonClass}
+                            disabled={applyBusy}
+                            onClick={async () => {
+                              setApplyBusy(true);
+                              setError(null);
+                              try {
+                                await withdrawAudiobookApplication(job.id, appliedApplications[job.id]);
+                                setAppliedJobIds((prev) => {
+                                  const next = new Set(prev);
+                                  next.delete(job.id);
+                                  return next;
+                                });
+                                setAppliedApplications((prev) => {
+                                  const next = { ...prev };
+                                  delete next[job.id];
+                                  return next;
+                                });
+                                setNotice(L("Lamaranmu ditarik.", "Your application was withdrawn."));
+                              } catch (err) {
+                                setError(studioErrorMessage(t, err));
+                              } finally {
+                                setApplyBusy(false);
+                              }
+                            }}
+                          >
+                            {L("Tarik lamaran", "Withdraw application")}
+                          </button>
+                        )}
+                      </div>
                     ) : applyingJobId === job.id ? (
                       <div>
                         <label className={labelClass} htmlFor={`apply-${job.id}`}>
@@ -727,6 +884,28 @@ export function StudioVoiceClient() {
                           placeholder={t.studioApplyMessagePlaceholder}
                           onChange={(e) => setApplyMessage(e.target.value)}
                         />
+                        <div className="mt-3 max-w-xs">
+                          <label className={labelClass} htmlFor={`apply-counter-${job.id}`}>
+                            {job.scheme === "direct"
+                              ? L("Tawaran harga total (koin, opsional)", "Your total price (coins, optional)")
+                              : L("Tawaran bagi hasil % (opsional)", "Your revenue share % (optional)")}
+                          </label>
+                          <input
+                            id={`apply-counter-${job.id}`}
+                            type="number"
+                            min={1}
+                            max={job.scheme === "direct" ? 1000000 : 80}
+                            inputMode="numeric"
+                            className={inputClass}
+                            value={applyCounter}
+                            placeholder={
+                              job.scheme === "direct"
+                                ? String(job.priceCoins ?? "")
+                                : String(job.revenueSharePercent ?? "")
+                            }
+                            onChange={(e) => setApplyCounter(e.target.value)}
+                          />
+                        </div>
                         <div className="mt-3 flex flex-wrap gap-2">
                           <button
                             type="button"
@@ -740,7 +919,7 @@ export function StudioVoiceClient() {
                             type="button"
                             disabled={applyBusy}
                             onClick={() => setApplyingJobId(null)}
-                            className={secondaryButtonClass}
+                            className={ghostButtonClass}
                           >
                             {t.studioCancel}
                           </button>
@@ -752,8 +931,9 @@ export function StudioVoiceClient() {
                         onClick={() => {
                           setApplyingJobId(job.id);
                           setApplyMessage("");
+                          setApplyCounter("");
                         }}
-                        className={primaryButtonClass}
+                        className={secondaryButtonClass}
                       >
                         {t.studioApply}
                       </button>
@@ -765,9 +945,11 @@ export function StudioVoiceClient() {
           </div>
         )}
       </StudioSection>
+      </div>
 
       {/* My projects */}
-      <StudioSection title={t.studioAudiobookProjects}>
+      <div className={section === "projects" ? "" : "hidden"}>
+      <StudioSection title={t.studioAudiobookProjects} className="mt-0 !border-t-0 !pt-0">
         {projects === null ? (
           <LoadingCards count={2} />
         ) : projects.length === 0 ? (
@@ -870,7 +1052,16 @@ export function StudioVoiceClient() {
                             type="button"
                             disabled={busy}
                             onClick={() => void onUpdateProgress(project)}
-                            className={primaryButtonClass}
+                            className={
+                              project.id ===
+                              (projects ?? []).find(
+                                (row) =>
+                                  row.status === "active" &&
+                                  row.voiceActor.id === user.id,
+                              )?.id
+                                ? primaryButtonClass
+                                : secondaryButtonClass
+                            }
                           >
                             {busy ? t.studioSaving : t.studioUpdateProgress}
                           </button>
@@ -895,7 +1086,7 @@ export function StudioVoiceClient() {
                             setReloadKey((k) => k + 1),
                           );
                         }}
-                        className={secondaryButtonClass}
+                        className={ghostButtonClass}
                       >
                         {t.voiceCancelProject}
                       </button>
@@ -906,6 +1097,12 @@ export function StudioVoiceClient() {
                     id={project.id}
                     status={project.status}
                     onChanged={() => setReloadKey((k) => k + 1)}
+                  />
+                  <StudioDealExtras
+                    refType="audiobook_project"
+                    dealId={project.id}
+                    currentUserId={user.id}
+                    active={project.status === "active"}
                   />
                   <VoiceDeliveries
                     project={project}
@@ -919,11 +1116,14 @@ export function StudioVoiceClient() {
           </div>
         )}
       </StudioSection>
+      </div>
 
       {/* Writer side: post a job */}
+      <div className={section === "post" ? "" : "hidden"}>
       <StudioSection
         title={t.studioPostAudiobookJob}
         subtitle={t.studioPostAudiobookJobSubtitle}
+        className="mt-0 !border-t-0 !pt-0"
       >
         {myNovels.length === 0 ? (
           <EmptyState
@@ -1068,9 +1268,11 @@ export function StudioVoiceClient() {
           </form>
         )}
       </StudioSection>
+      </div>
 
       {/* Writer side: my jobs + applicants */}
-      <StudioSection title={t.studioMyAudiobookJobs}>
+      <div className={section === "myjobs" ? "" : "hidden"}>
+      <StudioSection title={t.studioMyAudiobookJobs} className="mt-0 !border-t-0 !pt-0">
         {myJobs === null ? (
           <LoadingCards count={2} />
         ) : myJobs.length === 0 ? (
@@ -1092,7 +1294,7 @@ export function StudioVoiceClient() {
                     disabled={applicantsLoadingId === job.id}
                     aria-expanded={Boolean(applicants[job.id])}
                     onClick={() => void onToggleApplicants(job)}
-                    className={secondaryButtonClass}
+                    className={ghostButtonClass}
                   >
                     {applicantsLoadingId === job.id
                       ? t.mpLoading
@@ -1107,7 +1309,7 @@ export function StudioVoiceClient() {
                       </p>
                     ) : (
                       <ul className="divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
-                        {applicants[job.id].map((application) => (
+                        {applicants[job.id].map((application, applicationIndex) => (
                           <li
                             key={application.id}
                             className="flex flex-wrap items-start justify-between gap-3 px-1 py-3"
@@ -1115,7 +1317,7 @@ export function StudioVoiceClient() {
                             <span className="min-w-0 flex-1">
                               <span className="flex flex-wrap items-center gap-2">
                                 <strong className="font-reader text-[16px] font-semibold text-ink dark:text-white">
-                                  {application.applicant.displayName}
+                                  {`${application.applicant.displayName} `}
                                 </strong>
                                 <StatusBadge
                                   label={
@@ -1141,6 +1343,16 @@ export function StudioVoiceClient() {
                                   {application.message}
                                 </span>
                               )}
+                              {(application.proposedPriceCoins !== null ||
+                                application.proposedRevenuePercent !== null) && (
+                                <span className="mt-1 block text-[15px] font-semibold tabular-nums text-ice-deep dark:text-ice-bright">
+                                  {`${L("Tawaran", "Offer")}: ${
+                                    application.proposedPriceCoins !== null
+                                      ? `${formatCount(application.proposedPriceCoins, lang)} ${t.coins}`
+                                      : `${application.proposedRevenuePercent}% ${t.mpRevenueShare}`
+                                  }`}
+                                </span>
+                              )}
                               <span className="mt-1 block aks-meta">
                                 {formatDate(application.createdAt, lang)}
                               </span>
@@ -1150,7 +1362,14 @@ export function StudioVoiceClient() {
                                 type="button"
                                 disabled={acceptingId === application.id}
                                 onClick={() => void onAcceptApplicant(job, application)}
-                                className={primaryButtonClass}
+                                className={
+                                  applicationIndex ===
+                                  applicants[job.id].findIndex(
+                                    (row) => row.status === "pending",
+                                  )
+                                    ? primaryButtonClass
+                                    : secondaryButtonClass
+                                }
                               >
                                 {acceptingId === application.id
                                   ? t.submitting
@@ -1168,9 +1387,15 @@ export function StudioVoiceClient() {
           </div>
         )}
       </StudioSection>
+      </div>
 
-      {/* Role extras: session log, voice stats, pronunciation. */}
-      <VoiceRolePanel />
+      {/* Role extras: session log, pronunciation, voice stats —
+          its own section, tabbed inside (audit #7). */}
+      <div className={section === "panel" ? "" : "hidden"}>
+        <VoiceRolePanel className="mt-0 !border-t-0 !pt-0" />
+      </div>
+        </div>
+      </div>
     </div>
   );
 }

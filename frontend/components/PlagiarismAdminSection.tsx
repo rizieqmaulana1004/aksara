@@ -654,7 +654,7 @@ function MonitoringSummary({
                 ))}
               </div>
               <p className="aks-meta mt-1.5 flex justify-between tabular-nums">
-                <span>{dayLabel(trend[0].date)}</span>
+                <span>{`${dayLabel(trend[0].date)} `}</span>
                 <span>{dayLabel(trend[trend.length - 1].date)}</span>
               </p>
             </>

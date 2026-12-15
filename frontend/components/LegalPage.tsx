@@ -1,8 +1,10 @@
 "use client";
 
 // Legal document renderer + footer link set. Flat editorial layout:
-// one column, hairline rules, draft notice up top — these texts are
-// drafts pending legal review and must say so on the page itself.
+// sticky section index rail + prose column, hairline rules. No
+// "draft" banner on the public page — the honest, standard notice
+// is that the document can be updated and the version shown here
+// is the one in force.
 
 import Link from "next/link";
 import { useI18n, type Dict } from "@/lib/i18n";
@@ -50,39 +52,76 @@ export function LegalPage({ doc }: { doc: LegalDocId }) {
   const { t, lang } = useI18n();
   const document_ = LEGAL_CONTENT[lang][doc];
   return (
-    <div className="mx-auto max-w-3xl pb-6 pt-8 sm:pt-10">
-      <p
-        role="note"
-        className="border-l-2 border-ice-deep/60 py-1 pl-3 text-sm leading-6 text-ink/75 dark:border-ice-bright/60 dark:text-white/75"
+    <div className="grid gap-10 pb-6 pt-8 sm:pt-10 lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-14">
+      {/* Section index: fills the left rail on desktop instead of
+          one narrow column floating in a wide page; on phones it
+          collapses to a two-column index above the text. */}
+      <nav
+        aria-label={document_.title}
+        className="lg:sticky lg:top-24 lg:self-start"
       >
-        {t.legalDraftNotice}
-      </p>
-      <h1 className="aks-page-title mt-8">
-        {document_.title}
-      </h1>
-      <p className="aks-meta mt-2 tabular-nums">
-        {`${t.legalUpdated}: ${LEGAL_UPDATED}`}
-      </p>
-      <p className="mt-6 border-t border-ink/10 pt-6 font-reader text-[18px] leading-[1.75] text-ink/90 dark:border-white/10 dark:text-white/90">
-        {document_.intro}
-      </p>
-      {document_.sections.map((section) => (
-        <section key={section.heading} className="mt-10">
-          <h2 className="aks-section-title border-t border-ink/10 pt-6 dark:border-white/10">
-            {section.heading}
-          </h2>
-          {section.paragraphs.map((paragraph, i) => (
-            <p
-              key={i}
-              className="mt-3 text-[15px] leading-[1.8] text-ink/85 dark:text-white/85"
+        <p className="aks-stat-label">
+          {lang === "en" ? "Contents" : "Daftar isi"}
+        </p>
+        <ol className="mt-3 grid grid-cols-2 gap-x-6 border-t border-ink/10 dark:border-white/10 lg:grid-cols-1">
+          {document_.sections.map((section, i) => (
+            <li
+              key={section.heading}
+              className="border-b border-ink/[0.07] dark:border-white/[0.07]"
             >
-              {paragraph}
-            </p>
+              <a
+                href={`#bagian-${i + 1}`}
+                className="group flex min-h-[40px] items-baseline gap-2.5 px-1 py-2 text-sm font-medium text-ink/75 transition-colors hover:bg-ink/[0.03] hover:text-ice-deep dark:text-white/75 dark:hover:bg-white/[0.04] dark:hover:text-ice-bright"
+              >
+                <span
+                  aria-hidden="true"
+                  className="shrink-0 text-xs font-semibold tabular-nums text-ink/40 dark:text-white/40"
+                >
+                  {`${String(i + 1).padStart(2, "0")} `}
+                </span>
+                <span className="min-w-0 break-words underline-offset-4 group-hover:underline">
+                  {section.heading}
+                </span>
+              </a>
+            </li>
           ))}
-        </section>
-      ))}
-      <div className="mt-12 border-t border-ink/10 pt-5 dark:border-white/10">
-        <LegalLinks />
+        </ol>
+        <div className="mt-6 hidden lg:block">
+          <LegalLinks />
+        </div>
+      </nav>
+
+      <div className="min-w-0 max-w-3xl">
+        <h1 className="aks-page-title">{document_.title}</h1>
+        <p className="aks-meta mt-2 tabular-nums">
+          {`${t.legalUpdated}: ${LEGAL_UPDATED}`}
+        </p>
+        <p className="aks-meta mt-1 max-w-xl">
+          {lang === "en"
+            ? "This document may be updated from time to time; the version shown on this page is the one currently in force."
+            : "Dokumen ini dapat diperbarui dari waktu ke waktu; versi yang tampil di halaman ini adalah yang sedang berlaku."}
+        </p>
+        <p className="mt-6 border-t border-ink/10 pt-6 font-reader text-[18px] leading-[1.75] text-ink/90 dark:border-white/10 dark:text-white/90">
+          {document_.intro}
+        </p>
+        {document_.sections.map((section, i) => (
+          <section key={section.heading} id={`bagian-${i + 1}`} className="mt-10 scroll-mt-24">
+            <h2 className="aks-section-title border-t border-ink/10 pt-6 dark:border-white/10">
+              {section.heading}
+            </h2>
+            {section.paragraphs.map((paragraph, j) => (
+              <p
+                key={j}
+                className="mt-3 text-[15px] leading-[1.8] text-ink/85 dark:text-white/85"
+              >
+                {paragraph}
+              </p>
+            ))}
+          </section>
+        ))}
+        <div className="mt-12 border-t border-ink/10 pt-5 dark:border-white/10 lg:hidden">
+          <LegalLinks />
+        </div>
       </div>
     </div>
   );

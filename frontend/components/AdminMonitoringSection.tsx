@@ -40,6 +40,7 @@ import {
   adminAbuseQueue,
   adminAbuseStats,
 } from "@/lib/adminConsoleApi";
+import { humanizeKey } from "@/lib/apiShape";
 import { formatCount, useI18n, type Dict } from "@/lib/i18n";
 import {
   adminAdjustCoins,
@@ -525,7 +526,7 @@ export function AdminMonitoringSection() {
                   <p className="aks-meta mt-2 flex flex-wrap gap-x-5 gap-y-1 font-semibold">
                     <span className="inline-flex items-center gap-2">
                       <span aria-hidden="true" className="h-2 w-2 rounded-[2px] bg-ice-calm" />
-                      {t["mon.trendAbuse"]}
+                      {`${t["mon.trendAbuse"]} `}
                     </span>
                     <span className="inline-flex items-center gap-2">
                       <span aria-hidden="true" className="h-2 w-2 rounded-[2px] bg-coin" />
@@ -541,7 +542,7 @@ export function AdminMonitoringSection() {
                       return (
                         <span
                           key={point.date}
-                          title={`${dayLabel(point.date)}: ${formatCount(point.total, lang)} (${t["mon.trendAbuse"]} ${formatCount(point.abuse, lang)}, ${t["mon.trendPlagiarism"]} ${formatCount(point.plagiarism, lang)})`}
+                          title={`${dayLabel(point.date)}: ${formatCount(point.total, lang)} (${`${t["mon.trendAbuse"]} `} ${formatCount(point.abuse, lang)}, ${t["mon.trendPlagiarism"]} ${formatCount(point.plagiarism, lang)})`}
                           className="flex min-w-0 flex-1 flex-col justify-end"
                           style={{ height: "100%" }}
                         >
@@ -570,7 +571,7 @@ export function AdminMonitoringSection() {
                     })}
                   </div>
                   <p className="aks-meta mt-1.5 flex justify-between tabular-nums">
-                    <span>{dayLabel(summary.trend[0].date)}</span>
+                    <span>{`${dayLabel(summary.trend[0].date)} `}</span>
                     <span>
                       {dayLabel(summary.trend[summary.trend.length - 1].date)}
                     </span>
@@ -613,13 +614,13 @@ export function AdminMonitoringSection() {
                           />
                           <span className="min-w-0 flex-1">
                             <span className="block truncate text-sm font-semibold text-ink dark:text-white">
-                              {item.title}
+                              {`${item.title} `}
                             </span>
                             <span className="aks-meta block truncate">
                               {[
                                 item.kind === "plagiarism"
                                   ? plagiarismStatusLabel(t, item.status)
-                                  : item.meta.replace(/_/g, " "),
+                                  : humanizeKey(item.meta, lang),
                                 item.meta && item.kind === "plagiarism"
                                   ? item.meta
                                   : "",

@@ -11,6 +11,7 @@
 // untuk party kontrak aktif (ditegakkan server).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { humanizeKey } from "@/lib/apiShape";
 import { formatCount, useI18n } from "@/lib/i18n";
 import { findReplaceLiteral, type QueueMilestone } from "@/lib/editorQueue";
 import {
@@ -42,8 +43,16 @@ import {
   type NovelDocument,
 } from "@/lib/studio";
 import { generateNames, type GeneratedName } from "@/lib/nameGenerator";
-import { inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from "./MarketplaceUi";
+import {
+  ghostButtonClass,
+  rejectCategoryLabel,
+  inputClass,
+  labelClass,
+  primaryButtonClass,
+  secondaryButtonClass,
+} from "./MarketplaceUi";
 import { formatDate } from "./StudioUi";
+import { StudioSubTabs, StudioTabPanel } from "./StudioRolePanels";
 
 export interface TranslatorWorkbenchProps {
   contractId: string;
@@ -68,6 +77,12 @@ export function TranslatorWorkbench({
   revisionsUsed: revisionsUsedProp,
 }: TranslatorWorkbenchProps) {
   const { t, lang } = useI18n();
+  // Audit #7: one workbench section at a time — writing (source/
+  // target + QA + deliver), notes & versions, termbase, or tools —
+  // instead of all of them stacked under the editor.
+  const [toolTab, setToolTab] = useState<
+    "write" | "notes" | "termbase" | "tools"
+  >("write");
   const [chaptersCount, setChaptersCount] = useState(chaptersCountProp ?? 0);
   const [milestones, setMilestones] = useState<QueueMilestone[]>(milestonesProp ?? []);
   const [deadlineAt, setDeadlineAt] = useState<string | null>(deadlineProp ?? null);
@@ -306,19 +321,19 @@ export function TranslatorWorkbench({
       {/* Queue + progress + deadline */}
       <div className="aks-meta mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 font-semibold tabular-nums">
         <span>
-          {t["tstudio.progress"]} {progress.accepted}/{progress.total} · {progress.percent}%
+          {`${t["tstudio.progress"]} ${progress.accepted}/${progress.total} · ${progress.percent}%`}
         </span>
         {progress.revision > 0 && (
           <span className="font-semibold text-red-700 dark:text-red-300">
-            {progress.revision} {t["tstudio.stateRevision"]}
+            {`${progress.revision} ${t["tstudio.stateRevision"]}`}
           </span>
         )}
         <span>
-          {t["tstudio.revisions"]} {revisionsUsed}/{revisionsIncluded}
+          {`${t["tstudio.revisions"]} ${revisionsUsed}/${revisionsIncluded}`}
         </span>
         {deadlineAt && (
           <span>
-            {t["tstudio.deadline"]} {formatDate(deadlineAt, lang)}
+            {`${t["tstudio.deadline"]} ${formatDate(deadlineAt, lang)}`}
           </span>
         )}
       </div>
@@ -340,7 +355,7 @@ export function TranslatorWorkbench({
             <li key={row.number}>
               <button
                 type="button"
-                onClick={() => void loadChapter(row.number)}
+                onClick={() => { setToolTab("write"); void loadChapter(row.number); }}
                 aria-pressed={loadedNumber === row.number}
                 className={`min-h-[38px] rounded-md border px-3.5 text-sm font-semibold transition ${
                   loadedNumber === row.number
@@ -373,7 +388,7 @@ export function TranslatorWorkbench({
         </div>
         <button
           type="button"
-          onClick={() => void loadChapter(Number(chapterNumber))}
+          onClick={() => { setToolTab("write"); void loadChapter(Number(chapterNumber)); }}
           className="aks-btn-secondary"
         >
           {t["tstudio.loadChapter"]}
@@ -397,15 +412,32 @@ export function TranslatorWorkbench({
       )}
       {currentMilestone?.status === "rejected" && (
         <p role="note" className="mt-3 border-l-[3px] border-danger bg-danger-soft px-4 py-3 text-sm leading-relaxed text-danger dark:border-danger-bright dark:bg-danger/10 dark:text-danger-bright">
-          <strong>{t["tstudio.rejectReason"]}:</strong>{" "}
-          {currentMilestone.rejectCategory ? `[${currentMilestone.rejectCategory}] ` : ""}
+          <strong>{`${t["tstudio.rejectReason"]}: `}</strong>
+          {currentMilestone.rejectCategory ? `[${rejectCategoryLabel(t, currentMilestone.rejectCategory)}] ` : ""}
           {currentMilestone.rejectReason || t["tstudio.rejectNoReason"]}
         </p>
       )}
 
+      <StudioSubTabs
+        idPrefix="translator-workbench"
+        label={t["tstudio.title"]}
+        tabs={[
+          { key: "write", label: lang === "id" ? "Tulis" : "Write" },
+          {
+            key: "notes",
+            label: lang === "id" ? "Catatan & Versi" : "Notes & Versions",
+          },
+          { key: "termbase", label: t["tstudio.termbaseTitle"] },
+          { key: "tools", label: lang === "id" ? "Alat" : "Tools" },
+        ]}
+        active={toolTab}
+        onChange={setToolTab}
+      />
+
+      <StudioTabPanel idPrefix="translator-workbench" tabKey="write" active={toolTab}>
       {source && loadedNumber !== null && qa && (
         <>
-          <div className="mt-5 grid gap-5 lg:grid-cols-2">
+          <div className="mt-1 grid gap-5 lg:grid-cols-2">
             <div>
               <h3 className="aks-stat-label">
                 {`${t["tstudio.sourceTitle"]} · ${formatCount(source.wordCount, lang)} ${t["tstudio.words"]}`}
@@ -497,7 +529,23 @@ export function TranslatorWorkbench({
             )}
           </div>
 
-          <div className="mt-4 grid gap-5 lg:grid-cols-2">
+          {/* Deliver is the one primary action of the write tab. */}
+          <button
+            type="button"
+            disabled={delivering || !title.trim() || !body.trim()}
+            onClick={() => void onDeliver()}
+            className={`${primaryButtonClass} mt-5`}
+          >
+            {delivering ? t["tstudio.delivering"] : t["tstudio.deliver"]}
+          </button>
+          <p className="aks-meta mt-2">{t["tstudio.deliverHint"]}</p>
+        </>
+      )}
+      </StudioTabPanel>
+
+      <StudioTabPanel idPrefix="translator-workbench" tabKey="notes" active={toolTab}>
+      {source && loadedNumber !== null && qa ? (
+          <div className="grid gap-5 lg:grid-cols-2">
             {/* Work notes (local, labelled) */}
             <div>
               <label htmlFor="wb-notes" className={labelClass}>
@@ -532,11 +580,11 @@ export function TranslatorWorkbench({
                   {versions.slice(0, 10).map((version) => (
                     <li key={version.id} className="flex flex-wrap items-center gap-2 py-1.5 text-sm">
                       <span className="min-w-0 flex-1 font-medium text-ink/80 dark:text-white/80">
-                        {formatDate(version.createdAt, lang)} · {formatCount(version.wordCount, lang)} {t["tstudio.words"]}
+                        {`${formatDate(version.createdAt, lang)} · ${formatCount(version.wordCount, lang)} ${t["tstudio.words"]}`}
                       </span>
                       <button
                         type="button"
-                        className={secondaryButtonClass}
+                        className={`${ghostButtonClass} aks-btn-sm`}
                         onClick={async () => {
                           try {
                             const full = await fetchDraftVersionBody(contractId, loadedNumber, version.id);
@@ -556,22 +604,19 @@ export function TranslatorWorkbench({
               )}
             </div>
           </div>
-
-          <button
-            type="button"
-            disabled={delivering || !title.trim() || !body.trim()}
-            onClick={() => void onDeliver()}
-            className={`${primaryButtonClass} mt-5`}
-          >
-            {delivering ? t["tstudio.delivering"] : t["tstudio.deliver"]}
-          </button>
-          <p className="aks-meta mt-2">{t["tstudio.deliverHint"]}</p>
-        </>
+      ) : (
+        <p className="aks-meta font-semibold">
+          {lang === "id"
+            ? "Muat bab dulu di tab Tulis — catatan dan versi drafnya muncul di sini."
+            : "Load a chapter in the Write tab first — its notes and draft versions appear here."}
+        </p>
       )}
+      </StudioTabPanel>
 
       {/* Termbase */}
-      <div className="mt-6 border-t aks-divider pt-5">
-        <h3 className="aks-h2">{t["tstudio.termbaseTitle"]}</h3>
+      <StudioTabPanel idPrefix="translator-workbench" tabKey="termbase" active={toolTab}>
+      <div>
+        <h3 className="sr-only">{t["tstudio.termbaseTitle"]}</h3>
         {terms.length === 0 ? (
           <p className="aks-meta mt-2">{t["tstudio.termbaseEmpty"]}</p>
         ) : (
@@ -612,9 +657,11 @@ export function TranslatorWorkbench({
           </button>
         </div>
       </div>
+      </StudioTabPanel>
 
       {/* Writer tools: name generator + bible/documents (read-only) */}
-      <div className="mt-6 grid gap-5 border-t aks-divider pt-5 lg:grid-cols-2">
+      <StudioTabPanel idPrefix="translator-workbench" tabKey="tools" active={toolTab}>
+      <div className="grid gap-5 lg:grid-cols-2">
         <div>
           <h3 className="aks-h2">{t["tstudio.nameGenerator"]}</h3>
           <button
@@ -677,7 +724,7 @@ export function TranslatorWorkbench({
                         }
                       }}
                     >
-                      {doc.title} ({doc.kind})
+                      {`${doc.title} (${humanizeKey(doc.kind, lang)})`}
                     </button>
                   </li>
                 ))}
@@ -691,6 +738,7 @@ export function TranslatorWorkbench({
           )}
         </div>
       </div>
+      </StudioTabPanel>
     </section>
   );
 }

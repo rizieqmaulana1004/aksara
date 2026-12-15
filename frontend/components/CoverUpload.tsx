@@ -213,8 +213,8 @@ export function CoverUpload({
             >
               {t.studioNoCoverYet}
             </button>
-          )}{" "}
-          {t.studioNoCoverYetHint}
+          )}
+          {` ${t.studioNoCoverYetHint}`}
         </p>
       )}
     </div>

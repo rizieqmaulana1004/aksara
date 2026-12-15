@@ -45,6 +45,7 @@ import { DailyCheckIn } from "@/components/DailyCheckIn";
 import {
   ErrorBox,
   StatusBadge,
+  ghostButtonClass,
   inputClass,
   labelClass,
   primaryButtonClass,
@@ -715,7 +716,7 @@ export function CoinsClient() {
               <span aria-hidden="true" className="aks-skeleton inline-block h-9 w-24" />
             ) : (
               <>
-                {formatCount(balance, lang)}{" "}
+                {`${formatCount(balance, lang)} `}
                 <span className="text-lg font-semibold">{t.coins}</span>
               </>
             )}
@@ -930,6 +931,12 @@ export function CoinsClient() {
             ) : packages.length === 0 ? (
               <EmptyNote text={t["cn.packagesEmpty"]} />
             ) : (
+              <>
+              {/* Audit #6: one filled-blue action per screen. The
+                  check-in card above owns it until today is checked
+                  in; then the best-value package takes it. Every
+                  other package is secondary (best value keeps its
+                  badge + ice border so it still stands out). */}
               <ul className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
                 {packages.map((pkg) => {
                   const perCoin = (p: CoinPackage) =>
@@ -938,14 +945,21 @@ export function CoinsClient() {
                     packages.length > 1 &&
                     perCoin(pkg) === Math.min(...packages.map(perCoin));
                   return (
-                  <li key={pkg.id} className="aks-card relative p-3.5 sm:p-4">
+                  <li
+                    key={pkg.id}
+                    className={`aks-card relative p-3.5 sm:p-4 ${
+                      bestValue
+                        ? "border-ice-calm dark:border-ice"
+                        : ""
+                    }`}
+                  >
                     {bestValue && (
                       <span className="aks-badge absolute right-2.5 top-2.5 bg-ice text-navy-deeper">
                         {t["cn.bestValue"]}
                       </span>
                     )}
                     <p className="aks-stat-num sm:text-[28px]">
-                      {formatCount(pkg.coins, lang)}{" "}
+                      {`${formatCount(pkg.coins, lang)} `}
                       <span className="text-sm font-semibold text-ink/60 dark:text-white/60">
                         {t.coins}
                       </span>
@@ -965,7 +979,11 @@ export function CoinsClient() {
                       type="button"
                       disabled={buyingId !== null}
                       onClick={() => void onBuy(pkg)}
-                      className={`${primaryButtonClass} mt-3 w-full`}
+                      className={`${
+                        bestValue && streak?.todayCheckedIn
+                          ? primaryButtonClass
+                          : secondaryButtonClass
+                      } mt-3 w-full`}
                     >
                       {buyingId === pkg.id ? t.submitting : t["cn.buy"]}
                     </button>
@@ -973,6 +991,7 @@ export function CoinsClient() {
                   );
                 })}
               </ul>
+              </>
             )}
           </section>
         )}
@@ -1069,7 +1088,7 @@ export function CoinsClient() {
                   <EmptyNote text={t["cn.eventsNoMatch"]} />
                 ) : (
                   <ul className="mt-2 divide-y divide-ink/10 dark:divide-white/10">
-                    {filteredEvents.map((event) => {
+                    {filteredEvents.map((event, eventIndex) => {
                       const title = lang === "id" ? event.titleId : event.titleEn;
                       const description =
                         lang === "id" ? event.descriptionId : event.descriptionEn;
@@ -1162,6 +1181,11 @@ export function CoinsClient() {
                               </div>
                             )}
                           </div>
+                          {/* One primary per screen (audit #6): the
+                              first claimable event, and only once the
+                              check-in card above is done. Other
+                              claimable events are secondary; claimed /
+                              locked ones recede to ghost. */}
                           <button
                             type="button"
                             disabled={
@@ -1170,7 +1194,17 @@ export function CoinsClient() {
                               claimingId !== null
                             }
                             onClick={() => void onClaim(event)}
-                            className={`${event.claimable && !event.claimed ? primaryButtonClass : secondaryButtonClass} aks-btn-sm shrink-0`}
+                            className={`${
+                              state === "claimable" &&
+                              streak?.todayCheckedIn &&
+                              filteredEvents.findIndex(
+                                (row) => eventState(row) === "claimable",
+                              ) === eventIndex
+                                ? primaryButtonClass
+                                : state === "claimable"
+                                  ? secondaryButtonClass
+                                  : ghostButtonClass
+                            } aks-btn-sm shrink-0`}
                           >
                             {claimingId === event.id
                               ? t.submitting
@@ -1313,7 +1347,7 @@ export function CoinsClient() {
                         type="button"
                         disabled={!referral.code}
                         onClick={() => void onCopy(referral.code, "code")}
-                        className={secondaryButtonClass}
+                        className={ghostButtonClass}
                       >
                         {copied === "code" ? t["cn.copied"] : t["cn.copy"]}
                       </button>
@@ -1441,7 +1475,7 @@ export function CoinsClient() {
                               type="button"
                               disabled={syncingId === order.id}
                               onClick={() => void onCheckStatus(order)}
-                              className={`${secondaryButtonClass} aks-btn-sm`}
+                              className={`${ghostButtonClass} aks-btn-sm`}
                             >
                               {syncingId === order.id
                                 ? t["cn.checkingStatus"]

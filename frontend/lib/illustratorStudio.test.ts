@@ -35,6 +35,7 @@ function contract(
     deliveredCoverUrl: null,
     deliveredCoverPreviewUrl: null,
     coverPreviewWatermarked: false,
+    sketch: null,
     createdAt: "2026-12-10T00:00:00Z",
     brief: "brief",
     styleNotes: "",
@@ -69,7 +70,7 @@ test("istudioText: dictionary wins, fallback ID/EN, vars filled", () => {
   );
   assert.equal(
     istudioText({}, "id", "istudio.deadlineInDays", { days: 3 }),
-    "Deadline 3 hari lagi",
+    "Tenggat 3 hari lagi",
   );
 });
 

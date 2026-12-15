@@ -138,7 +138,7 @@ export function AuthorInsightsPanel({
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-reader text-[16px] font-semibold text-ink dark:text-white">
-                    {thread.title || s2("insightsUntitled", "(tanpa judul)", "(untitled)")}
+                    {`${thread.title || s2("insightsUntitled", "(tanpa judul)", "(untitled)")} `}
                   </span>
                   <span className="aks-meta block">
                     {thread.reason === "no-outgoing"

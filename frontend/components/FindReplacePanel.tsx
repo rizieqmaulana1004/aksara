@@ -258,10 +258,10 @@ export function FindReplacePanel({
                     className="flex min-h-[38px] items-center gap-3 py-1.5"
                   >
                     <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink/85 dark:text-white/85">
-                      {[chapter.label, chapter.title].filter(Boolean).join(" — ")}
+                      {`${[chapter.label, chapter.title].filter(Boolean).join(" — ")} `}
                     </span>
                     <span className="shrink-0 text-[13px] font-semibold tabular-nums text-ice-deep dark:text-ice-bright">
-                      {formatCount(count, lang)}×
+                      {`${formatCount(count, lang)}×`}
                     </span>
                   </li>
                 ))}

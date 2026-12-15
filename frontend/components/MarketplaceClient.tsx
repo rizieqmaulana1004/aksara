@@ -29,6 +29,7 @@ import {
   marketplaceErrorMessage,
   primaryButtonClass,
   schemeLabel,
+  secondaryButtonClass,
   termsText,
   typeLabel,
 } from "./MarketplaceUi";
@@ -59,11 +60,11 @@ function JobRow({ job }: { job: Job }) {
       <div className="min-w-0">
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 aks-kicker text-ice-deep dark:text-ice-bright">
           {typeLabel(t, job.type)}
-          <span aria-hidden="true" className="text-ink/30 dark:text-white/30">{"·"}</span>
+          <span aria-hidden="true" className="text-ink/30 dark:text-white/30">{" · "}</span>
           <span className="font-semibold normal-case tracking-normal text-ink/60 dark:text-white/60">
             {schemeLabel(t, job.scheme)}
           </span>
-          <span aria-hidden="true" className="text-ink/30 dark:text-white/30">{"·"}</span>
+          <span aria-hidden="true" className="text-ink/30 dark:text-white/30">{" · "}</span>
           <span className="font-semibold normal-case tracking-normal text-ink/60 dark:text-white/60">
             {`${languageName(job.sourceLanguage, lang)}${job.targetLanguage ? ` → ${languageName(job.targetLanguage, lang)}` : ""}`}
           </span>
@@ -114,7 +115,7 @@ function JobRow({ job }: { job: Job }) {
         ) : null}
         <PendingLink
           href={`/marketplace/jobs/${job.id}`}
-          className="aks-btn-secondary aks-btn-sm sm:mt-auto"
+          className="aks-btn-ghost aks-btn-sm sm:mt-auto"
         >
           {t.mpViewJob}
         </PendingLink>
@@ -286,7 +287,7 @@ export function MarketplaceClient() {
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <PendingLink href="/studio" className="aks-btn-secondary aks-btn-sm">
+          <PendingLink href="/studio" className="aks-btn-ghost aks-btn-sm">
             {t.studioBackToStudio}
           </PendingLink>
           <PendingLink href="/marketplace/new" className={primaryButtonClass}>
@@ -307,7 +308,7 @@ export function MarketplaceClient() {
         >
           {`${t.studioOpenIllustrator} →`}
         </Link>
-        <span aria-hidden="true" className="text-ink/30 dark:text-white/30">{"·"}</span>
+        <span aria-hidden="true" className="text-ink/30 dark:text-white/30">{" · "}</span>
         <Link
           href="/studio/voice"
           className="aks-link inline-flex min-h-[38px] items-center"
@@ -432,7 +433,7 @@ export function MarketplaceClient() {
                       type="button"
                       disabled={savedBusy}
                       onClick={() => void deleteSavedSearch()}
-                      className="aks-btn-danger aks-btn-sm"
+                      className="aks-btn-ghost aks-btn-sm text-danger dark:text-danger-bright"
                     >
                       {t.deleteComment}
                     </button>
@@ -449,7 +450,9 @@ export function MarketplaceClient() {
                 type="button"
                 disabled={savedBusy}
                 onClick={() => void saveSearch()}
-                className="aks-btn-secondary aks-btn-sm mt-3"
+                className={`${
+                  savedSearch ? "aks-btn-ghost" : "aks-btn-secondary"
+                } aks-btn-sm mt-3`}
               >
                 {t.mpSaveSearch}
               </button>
@@ -474,7 +477,9 @@ export function MarketplaceClient() {
           {needsLogin && (
             <div className="aks-empty text-center">
               <p className="aks-section-title">{t.mpLoginRequired}</p>
-              <Link href="/login?next=%2Fmarketplace" className={`mt-5 inline-block ${primaryButtonClass}`}>
+              {/* Secondary: the header Post-a-Job stays the one
+                  filled-blue action on this screen (audit #6). */}
+              <Link href="/login?next=%2Fmarketplace" className={`mt-5 inline-block ${secondaryButtonClass}`}>
                 {t.login}
               </Link>
             </div>
@@ -518,7 +523,9 @@ export function MarketplaceClient() {
                       ? "Marketplace masih sepi. Jadi yang pertama pasang lowongan buat cari penerjemah atau editor — tawaran masuk, kamu pilih, lalu dana ditahan (escrow) sampai pekerjaan diterima."
                       : "The marketplace is still quiet. Be the first to post a job for a translator or editor — bids come in, you pick one, and funds are held (escrow) until the work is accepted."}
                   </p>
-                  <PendingLink href="/marketplace/new" className={`mt-5 ${primaryButtonClass}`}>
+                  {/* Same action as the header primary — secondary
+                      here so the screen keeps one blue button. */}
+                  <PendingLink href="/marketplace/new" className={`mt-5 ${secondaryButtonClass}`}>
                     {t.mpPostJob}
                   </PendingLink>
                   <h3 className="aks-kicker mt-8 text-ice-deep dark:text-ice-bright">
@@ -538,7 +545,7 @@ export function MarketplaceClient() {
                         ]).map((step, i) => (
                       <li key={step} className="flex gap-3">
                         <span aria-hidden="true" className="font-reader text-lg font-semibold leading-snug text-ice-deep dark:text-ice-bright">
-                          {i + 1}.
+                          {`${i + 1}. `}
                         </span>
                         <span>{step}</span>
                       </li>

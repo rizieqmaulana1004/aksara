@@ -567,7 +567,7 @@ function HeroAdmin() {
                         }
                       />
                       <span className="aks-stat-label">
-                        {t.adminSortOrder} {slide.sortOrder}
+                        {`${t.adminSortOrder} ${slide.sortOrder}`}
                       </span>
                       {slide.novelSlug && (
                         <span className="aks-id truncate">
@@ -584,7 +584,7 @@ function HeroAdmin() {
                       </p>
                     )}
                     <p className="aks-meta mt-1.5">
-                      <span className="font-semibold text-ink/70 dark:text-white/70">{t.adminSchedule}:</span>{" "}
+                      <span className="font-semibold text-ink/70 dark:text-white/70">{`${t.adminSchedule}: `}</span>
                       {scheduleText(t, lang, slide)}
                     </p>
                   </div>

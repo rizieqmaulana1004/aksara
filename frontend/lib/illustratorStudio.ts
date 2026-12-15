@@ -19,27 +19,27 @@ import type { CoverContract } from "./studio";
 export const ISTUDIO_ID = {
   "istudio.navLabel": "Bagian studio ilustrator",
   "istudio.navQueue": "Antrean komisi",
-  "istudio.navJobs": "Job cover terbuka",
+  "istudio.navJobs": "Lowongan cover terbuka",
   "istudio.navPortfolio": "Portofolio & tarif",
-  "istudio.navMyJobs": "Job cover saya",
+  "istudio.navMyJobs": "Lowongan cover saya",
   "istudio.queueTitle": "Antrean komisi",
   "istudio.queueHint":
-    "Komisi yang sedang kamu kerjakan dan yang menunggu keputusan penulis, deadline terdekat di atas.",
+    "Komisi yang sedang kamu kerjakan dan yang menunggu keputusan penulis, tenggat terdekat di atas.",
   "istudio.queueEmpty": "Belum ada komisi cover.",
   "istudio.queueEmptyHint":
-    "Tawar job cover terbuka, atau lengkapi portofolio supaya penulis menemukanmu.",
+    "Tawar lowongan cover terbuka, atau lengkapi portofolio supaya penulis menemukanmu.",
   "istudio.writerSideTitle": "Komisi untuk novelmu",
   "istudio.writerSideHint":
     "Cover yang kamu pesan dari ilustrator lain. Pratinjau ber-watermark sampai kamu menerima; file final terbuka setelah diterima.",
-  "istudio.deadline": "Deadline",
-  "istudio.noDeadline": "Tanpa deadline",
-  "istudio.deadlineOverdue": "Lewat deadline {days} hari",
-  "istudio.deadlineToday": "Deadline hari ini",
-  "istudio.deadlineInDays": "Deadline {days} hari lagi",
+  "istudio.deadline": "Tenggat",
+  "istudio.noDeadline": "Tanpa tenggat",
+  "istudio.deadlineOverdue": "Lewat tenggat {days} hari",
+  "istudio.deadlineToday": "Tenggat hari ini",
+  "istudio.deadlineInDays": "Tenggat {days} hari lagi",
   "istudio.revisions": "Revisi {used} dari {included}",
   "istudio.revisionsExhausted": "Jatah revisi habis",
   "istudio.lastRejectReason": "Alasan revisi terakhir",
-  "istudio.brief": "Brief penulis",
+  "istudio.brief": "Arahan penulis",
   "istudio.styleNotes": "Catatan gaya",
   "istudio.escrowHeld": "Dana ditahan",
   "istudio.uploadTitle": "Unggah gambar cover",
@@ -64,8 +64,8 @@ export const ISTUDIO_ID = {
     "Urutan ini yang dilihat penulis. Pakai tombol naik/turun untuk mengatur.",
   "istudio.moveUp": "Naikkan karya {n}",
   "istudio.moveDown": "Turunkan karya {n}",
-  "istudio.jobTerms": "Deadline {days} hari · {revisions} revisi termasuk",
-  "istudio.jobTermsNoDeadline": "Tanpa deadline · {revisions} revisi termasuk",
+  "istudio.jobTerms": "Tenggat {days} hari · {revisions} revisi termasuk",
+  "istudio.jobTermsNoDeadline": "Tanpa tenggat · {revisions} revisi termasuk",
 } as const;
 
 export type IstudioKey = keyof typeof ISTUDIO_ID;

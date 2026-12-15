@@ -30,6 +30,19 @@ import { useGenreOptions } from "@/lib/useGenreOptions";
 const HISTORY_KEY = "novelovia-search-history";
 const HISTORY_MAX = 8;
 
+// Legacy seed popular-search terms were English slang ("mc badass",
+// "happy ending"); fresh seeds are Indonesian, but existing rows age
+// out slowly. Display the ID wording in the ID UI (the click still
+// searches the stored term, which matches the same novels).
+const POPULAR_TERM_ID: Record<string, string> = {
+  "mc badass": "tokoh utama sangar",
+  "happy ending": "akhir bahagia",
+};
+
+function popularTermLabel(query: string, lang: "id" | "en"): string {
+  return lang === "id" ? (POPULAR_TERM_ID[query.toLowerCase()] ?? query) : query;
+}
+
 function loadHistory(): string[] {
   try {
     const raw = localStorage.getItem(HISTORY_KEY);
@@ -281,7 +294,7 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
         className="absolute inset-0 h-full w-full cursor-default"
       />
       <div className="pointer-events-none relative flex justify-end px-3 sm:px-4">
-        <div className="aks-dropdown pointer-events-auto mt-[60px] flex max-h-[min(70dvh,560px)] w-[min(400px,100%)] flex-col overflow-hidden rounded-lg border border-ink/10 bg-white dark:border-white/10 dark:bg-graphite-surface">
+        <div className="aks-dropdown pointer-events-auto mt-[60px] flex max-h-[min(640px,calc(100dvh-72px))] w-[min(400px,100%)] flex-col overflow-hidden rounded-lg border border-ink/10 bg-white shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite-surface">
           {/* Input row */}
           <div className="flex items-center gap-2 border-b border-ink/10 px-4 py-2.5 dark:border-white/10">
             <span className="text-ink/45 dark:text-white/45">
@@ -324,7 +337,7 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
           </div>
 
           {/* Body: live results while typing, discovery sections otherwise */}
-          <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             {typing ? (
               <div id="novelovia-search-results" role="listbox" aria-label={t.searchLabel}>
                 {loading && results.length === 0 ? (
@@ -360,8 +373,8 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                         <SearchCover novel={novel} />
                         <span className="min-w-0 flex-1">
                           <span className="block truncate font-reader text-[16px] font-semibold leading-snug text-ink dark:text-white">
-                            {novel.title}
-                          </span>{" "}
+                            {`${novel.title} `}
+                          </span>
                           <span className="aks-meta block truncate">
                             {`${novel.author.displayName} · ${genreLabel(t, novel.genre)}`}
                           </span>
@@ -451,7 +464,7 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                               {i + 1}
                             </span>
                             <span className="min-w-0 flex-1 truncate text-[15px] font-medium text-ink/85 dark:text-white/85">
-                              {item.query}
+                              {popularTermLabel(item.query, lang)}
                             </span>
                             {i < 3 && (
                               <span className="text-ice-deep dark:text-ice-bright">
@@ -479,8 +492,8 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                           <SearchCover novel={novel} />
                           <span className="min-w-0 flex-1">
                             <span className="block truncate font-reader text-[16px] font-semibold leading-snug text-ink dark:text-white">
-                              {novel.title}
-                            </span>{" "}
+                              {`${novel.title} `}
+                            </span>
                             <span className="aks-meta block truncate">
                               {`${novel.author.displayName} · ${genreLabel(t, novel.genre)}`}
                             </span>

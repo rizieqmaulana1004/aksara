@@ -18,6 +18,13 @@ async function authFetch<T>(path: string): Promise<T> {
   return api.authFetch<T>(path);
 }
 
+import {
+  toEditorChapterReview,
+  type EditorChapterReview,
+} from "./roleWorkflows.ts";
+
+export type { EditorChapterReview };
+
 export interface QueueMilestone {
   id: string;
   chapterNumber: number;
@@ -69,6 +76,7 @@ export interface QueueBook {
   revisionsIncluded: number;
   revisionsUsed: number;
   milestones: QueueMilestone[];
+  editorReviews: EditorChapterReview[];
   pendingSuggestions: number;
   stats: { proposed: number; accepted: number; rejected: number; pending: number; orphaned: number };
   earningsCoins: number;
@@ -171,6 +179,7 @@ export async function fetchEditorQueue(): Promise<EditorQueueData> {
       revisionsIncluded: b.revisions_included ?? 2,
       revisionsUsed: b.revisions_used ?? 0,
       milestones: (b.milestones ?? []).map(toQueueMilestone),
+      editorReviews: (b.editor_reviews ?? []).map(toEditorChapterReview),
       pendingSuggestions: b.pending_suggestions ?? 0,
       stats: stats(b.stats),
       earningsCoins: b.earnings_coins ?? 0,

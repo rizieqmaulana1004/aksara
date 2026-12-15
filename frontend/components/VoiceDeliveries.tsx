@@ -15,7 +15,12 @@ import {
   type AudioDelivery,
   type AudiobookProject,
 } from "@/lib/studio";
-import { inputClass, labelClass, primaryButtonClass } from "./MarketplaceUi";
+import {
+  inputClass,
+  labelClass,
+  marketplaceErrorMessage,
+  primaryButtonClass,
+} from "./MarketplaceUi";
 
 export function VoiceDeliveries({
   project,
@@ -97,8 +102,8 @@ export function VoiceDeliveries({
       setRevisionReason("");
       await load();
       onChanged();
-    } catch {
-      setError(t.ctErrDeliver);
+    } catch (err) {
+      setError(marketplaceErrorMessage(t, err));
     } finally {
       setBusy(null);
     }
@@ -137,6 +142,9 @@ export function VoiceDeliveries({
                 {`${t.chapter} ${delivery.chapterNumber} · ${statusLabel(delivery)}`}
                 {delivery.releasedCoins > 0
                   ? ` · ${formatCount(delivery.releasedCoins, lang)} ${t.coins}`
+                  : ""}
+                {project.revisionsIncluded > 0
+                  ? ` · ${lang === "id" ? "revisi" : "revisions"} ${delivery.revisionCount}/${project.revisionsIncluded}`
                   : ""}
               </p>
               {delivery.status === "revision" && delivery.revisionReason && (

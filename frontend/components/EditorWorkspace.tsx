@@ -16,6 +16,7 @@ import {
   replyToSuggestion,
   type ChapterSuggestion,
 } from "@/lib/api";
+import { humanizeKey } from "@/lib/apiShape";
 import { formatCount, useI18n } from "@/lib/i18n";
 import {
   changedParagraphs,
@@ -195,10 +196,9 @@ export function EditorWorkspace({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-3">
         <p className="min-w-0 flex-1 text-sm font-medium text-ink/70 dark:text-white/70">
-          {t["estudio.wsHint"]}{" "}
+          {`${t["estudio.wsHint"]} `}
           <strong className="text-ink dark:text-white">
-            {formatCount(countWords(body), lang)} →{" "}
-            {formatCount(countWords(working), lang)} {t["estudio.words"]}
+            {`${formatCount(countWords(body), lang)} → ${formatCount(countWords(working), lang)} ${t["estudio.words"]}`}
           </strong>
         </p>
         <button type="button" className={secondaryButtonClass} onClick={onOpenSuggestionMode}>
@@ -299,7 +299,7 @@ export function EditorWorkspace({
           <ul className="mt-2 divide-y divide-ink/10 border-y aks-divider text-sm dark:divide-white/10">
             {termIssues.map((issue) => (
               <li key={`${issue.found}-${issue.preferred}`} className="px-1 py-2.5 font-medium text-ink/85 dark:text-white/85">
-                “{issue.found}” → <strong>{issue.preferred}</strong> · {issue.count}×
+                “{issue.found}” → <strong>{issue.preferred}</strong> · {`${issue.count}×`}
                 <button
                   type="button"
                   className="aks-link ml-2 inline-flex min-h-[38px] items-center"
@@ -338,15 +338,15 @@ export function EditorWorkspace({
                 {rows.map((comment) => (
                   <div key={comment.id} className="mt-2 border-l-2 border-ice-calm py-1 pl-3 text-sm dark:border-ice">
                     <p className="font-semibold text-ink dark:text-white">
-                      {comment.authorName}{" "}
+                      {`${comment.authorName} `}
                       <span className="font-semibold text-ink/55 dark:text-white/55">
-                        · {comment.status} · {formatDate(comment.createdAt, lang)}
+                        {`· ${humanizeKey(comment.status, lang)} · ${formatDate(comment.createdAt, lang)}`}
                       </span>
                     </p>
                     <p className="mt-0.5 whitespace-pre-wrap text-ink/85 dark:text-white/85">{comment.comment}</p>
                     {comment.replies.map((reply) => (
                       <p key={reply.id} className="mt-1.5 border-l-2 border-ink/20 pl-2 text-ink/80 dark:border-white/20 dark:text-white/80">
-                        <strong>{reply.authorName}:</strong> {reply.body}
+                        <strong>{`${reply.authorName}: `}</strong>{reply.body}
                       </p>
                     ))}
                     <div className="mt-2 flex gap-2">
@@ -439,8 +439,7 @@ export function EditorWorkspace({
         {versionBody !== null && (
           <div className="mt-3">
             <p className="aks-h3">
-              {t["estudio.wsVersionReadOnly"]} · {formatCount(countWords(versionBody), lang)}{" "}
-              {t["estudio.words"]}
+              {`${t["estudio.wsVersionReadOnly"]} · ${formatCount(countWords(versionBody), lang)} ${t["estudio.words"]}`}
             </p>
             <pre className="mt-2 max-h-96 overflow-y-auto whitespace-pre-wrap border-l-[3px] border-ink/15 bg-ink/[0.02] px-4 py-3 font-reader text-[16px] leading-relaxed text-ink/85 dark:border-white/15 dark:bg-white/[0.03] dark:text-white/85">
               {versionBody}

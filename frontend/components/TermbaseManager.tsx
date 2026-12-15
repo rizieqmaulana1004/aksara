@@ -114,8 +114,8 @@ export function TermbaseManager({
     if (
       !(await confirm(
         L(
-          `Hapus istilah “${entry.sourceTerm}” dari termbase?`,
-          `Remove “${entry.sourceTerm}” from the termbase?`,
+          `Hapus istilah “${`${entry.sourceTerm} `}” dari glosarium istilah?`,
+          `Remove “${`${entry.sourceTerm} `}” from the termbase?`,
         ),
         { destructive: true },
       ))
@@ -134,7 +134,7 @@ export function TermbaseManager({
     }
   }
 
-  const title = L("Termbase Istilah", "Termbase");
+  const title = L("Glosarium Istilah", "Termbase Glossary");
   const subtitle = locked && novelTitle
     ? L(
         `Istilah baku ${novelTitle} — nama tokoh, tempat, dan kata khas yang harus konsisten di semua bab dan terjemahan.`,
@@ -154,7 +154,7 @@ export function TermbaseManager({
       ) : !locked && novels !== null && novels.length === 0 && !loadError ? (
         <div className="aks-empty"><p className="aks-empty-sub !mt-0">
           {L(
-            "Belum ada novel. Termbase melekat per novel, jadi buat novel dulu baru isi istilahnya.",
+            "Belum ada novel. Glosarium istilah melekat per novel, jadi buat novel dulu baru isi istilahnya.",
             "No novel yet. The termbase belongs to a novel, so create one first, then add its terms.",
           )}
         </p></div>
@@ -184,7 +184,7 @@ export function TermbaseManager({
           ) : entries.length === 0 ? (
             <div className="aks-empty mt-4"><p className="aks-empty-sub !mt-0">
               {L(
-                "Termbase masih kosong. Tambahkan istilah pertama di bawah — misalnya nama tokoh dan padanan bakunya.",
+                "Glosarium istilah masih kosong. Tambahkan istilah pertama di bawah — misalnya nama tokoh dan padanan bakunya.",
                 "The termbase is still empty. Add the first term below — a character name and its fixed equivalent, for example.",
               )}
             </p></div>
@@ -196,10 +196,10 @@ export function TermbaseManager({
                   className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-3"
                 >
                   <dt className="font-reader text-[16px] font-semibold text-ink dark:text-white">
-                    {entry.sourceTerm}
+                    {`${entry.sourceTerm} `}
                   </dt>
                   <dd className="min-w-0 flex-1 text-sm text-ink/75 dark:text-white/75">
-                    <span aria-hidden="true" className="mr-2 text-ice-deep dark:text-ice-bright">{" →"}</span>
+                    <span aria-hidden="true" className="mr-2 text-ice-deep dark:text-ice-bright">{" → "}</span>
                     <span className="font-semibold text-ice-deep dark:text-ice-bright">
                       {entry.targetTerm}
                     </span>

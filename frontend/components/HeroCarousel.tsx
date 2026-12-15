@@ -80,7 +80,7 @@ function NovelSlide({ novel }: { novel: Novel }) {
       </Link>
       <div className="relative min-w-0 flex-1">
         <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-ice-deep dark:text-ice-bright">
-          <span>{t.heroKicker}</span>
+          <span>{`${t.heroKicker} `}</span>
           <span aria-hidden="true" className="hidden h-px w-8 self-center bg-ink/20 dark:bg-white/25 sm:block" />
           <span className="font-semibold normal-case tracking-normal text-ink/60 dark:text-white/60">
             {`${genreLabel(t, novel.genre)} · ${novel.language === "en" ? t.languageEn : t.languageId} · ${novelStatusLabel(t, novel.status)}`}
@@ -181,12 +181,12 @@ function PromoSlideView({ slide }: { slide: PromoSlide }) {
               const inner = (
                 <>
                   <span aria-hidden="true" className="w-6 shrink-0 text-sm tabular-nums font-semibold text-ice-deep/60 dark:text-ice-bright/70">
-                    {String(i + 1).padStart(2, "0")}
+                    {`${String(i + 1).padStart(2, "0")} `}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-[15px] font-semibold leading-snug text-ink dark:text-white">
-                      {row.label}
-                    </span>{" "}
+                      {`${row.label} `}
+                    </span>
                     <span className="aks-meta block">
                       {row.hint}
                     </span>

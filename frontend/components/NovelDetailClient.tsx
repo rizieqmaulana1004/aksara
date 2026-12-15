@@ -176,13 +176,13 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
               )}
             </p>
             {novel.fanficOf && (
-              <p className="mt-2 flex flex-wrap items-center gap-1.5 text-sm font-semibold text-ice-deep dark:text-ice-bright">
+              <p className="mt-2 text-sm font-semibold text-ice-deep dark:text-ice-bright">
                 {`${t.fanficOf} `}
                 <Link href={`/novel/${novel.fanficOf.slug}`} className="underline-offset-2 hover:underline">
                   {novel.fanficOf.title}
                 </Link>
                 <span className="font-semibold opacity-80">
-                  {t.fanficByOriginal.replace("{name}", novel.fanficOf.authorName)}
+                  {` ${t.fanficByOriginal.replace("{name}", novel.fanficOf.authorName)}`}
                 </span>
               </p>
             )}
@@ -242,20 +242,13 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
             )}
 
             {novel.latestChapterNumber !== null && (
-              <p className="mt-4 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 text-[15px] text-ink/85 dark:text-white/85">
-                <span className="aks-meta">
-                  {t.studioLatestChapter}
-                </span>
+              <p className="mt-4 text-[15px] text-ink/85 dark:text-white/85">
+                <span className="aks-meta">{`${t.studioLatestChapter} `}</span>
                 <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">
-                  {formatChapterTitle(
-                    novel.latestChapterLabel,
-                    novel.latestChapterNumber,
-                    novel.latestChapterTitle,
-                  )}
+                  {formatChapterTitle(novel.latestChapterLabel, novel.latestChapterNumber, novel.latestChapterTitle)}
                 </span>
-                <span aria-hidden="true" className="text-ice-deep/50 dark:text-ice-bright/60">{" · "}</span>
                 <span className="aks-meta">
-                  {relativeTime(novel.latestChapterPublishedAt ?? novel.updatedAt, lang)}
+                  {` · ${relativeTime(novel.latestChapterPublishedAt ?? novel.updatedAt, lang)}`}
                 </span>
               </p>
             )}
@@ -449,27 +442,17 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="line-clamp-2 text-[15px] font-semibold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
-                      {formatChapterTitle(chapter.chapterLabel, chapter.number, chapter.title)}
+                      {`${formatChapterTitle(chapter.chapterLabel, chapter.number, chapter.title)} `}
                     </span>
                     {(chapter.wordCount > 0 || chapter.publishedAt) && (
-                      <span className="aks-meta mt-0.5 flex flex-wrap items-center gap-x-2 tabular-nums">
-                        {chapter.wordCount > 0 && (
-                          <span>
-                            {`${formatCount(chapter.wordCount, lang)} ${t.words}`}
-                          </span>
-                        )}
-                        {chapter.wordCount > 0 && chapter.publishedAt && (
-                          <span aria-hidden="true" className="text-ice">{" · "}</span>
-                        )}
-                        {chapter.publishedAt && (
-                          <span>{relativeTime(chapter.publishedAt, lang)}</span>
-                        )}
+                      <span className="aks-meta mt-0.5 block tabular-nums">
+                        {`${chapter.wordCount > 0 ? `${formatCount(chapter.wordCount, lang)} ${t.words}` : ""}${chapter.wordCount > 0 && chapter.publishedAt ? " · " : ""}${chapter.publishedAt ? relativeTime(chapter.publishedAt, lang) : ""}`}
                       </span>
                     )}
                   </span>
                   {chapter.isLocked ? (
                     <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-ice-deep dark:text-ice-bright">
-                      <LockIcon /> {`${t.locked} · ${chapter.unlockCostCoins} ${t.coins}`}
+                      <LockIcon />{` ${t.locked} · ${chapter.unlockCostCoins} ${t.coins}`}
                     </span>
                   ) : (
                     <span className="aks-badge shrink-0 bg-ink/[0.05] text-ink/55 dark:bg-white/[0.07] dark:text-white/55">

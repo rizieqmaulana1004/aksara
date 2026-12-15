@@ -211,7 +211,45 @@
     padding-bottom: 0;
   }
   .aks-skeleton {
-    @apply rounded-lg bg-ice-soft/70 dark:bg-white/[0.07];
+    /* Block so h-/w- utilities size span skeletons too (auth pill,
+       coin balance) instead of collapsing to an empty inline box. */
+    @apply block rounded-lg bg-ice-soft/70 dark:bg-white/[0.07];
+  }
+  /* One inline spinner for button/link pending states, always
+     paired with its label — never a lone full-screen spinner. */
+  .aks-spinner {
+    @apply h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent;
+  }
+  /* Native audio controls, dressed in the theme instead of the
+     browser's grey pill: flat ice surface, hairline border, small
+     radius. color-scheme (base layer) already flips the glyphs in
+     dark mode; the panel background is the part browsers leave
+     unstyled. Applies to every <audio controls> so voice samples
+     match the audiobook player without per-page classes. */
+  audio[controls] {
+    @apply h-11 rounded-lg border border-ink/10 bg-ice-soft/60 dark:border-white/10 dark:bg-white/[0.06];
+    accent-color: #0369a1;
+  }
+  audio[controls]::-webkit-media-controls-panel {
+    background: transparent;
+  }
+  audio[controls]::-webkit-media-controls-enclosure {
+    border-radius: 0.5rem;
+    background: transparent;
+  }
+  .dark audio[controls] {
+    accent-color: #38bdf8;
+  }
+  /* File inputs: the "Choose file" button is browser chrome by
+     default and clashed with every form it sat in. Style the
+     selector button like .aks-btn-secondary; the filename text
+     inherits the surrounding form type. */
+  input[type="file"] {
+    @apply max-w-full text-sm font-medium text-ink/70 dark:text-white/70;
+  }
+  input[type="file"]::file-selector-button {
+    @apply mr-3 min-h-[38px] cursor-pointer rounded-lg border border-ink/15 bg-white px-4 text-sm font-semibold text-ink transition-colors hover:border-ice-deep/40 hover:text-ice-deep dark:border-white/20 dark:bg-graphite-surface dark:text-white dark:hover:border-ice/50 dark:hover:text-ice-bright;
+    font-family: inherit;
   }
   /* Faint ruled lines for cover placeholders — flat SVG pattern. */
   .aks-manuscript-lines {

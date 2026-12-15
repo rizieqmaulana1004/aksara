@@ -47,6 +47,7 @@ import {
 import { PendingLink } from "./PendingLink";
 import { TranslatorWorkbench } from "./TranslatorWorkbench";
 import { ContractMessages } from "./ContractMessages";
+import { reviewEditorChapter } from "@/lib/roleWorkflows";
 import {
   ContractDeadlineSection,
   ContractDocumentReportSection,
@@ -80,6 +81,8 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
   const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState("");
   const [rejectCategory, setRejectCategory] = useState<RejectCategory>("accuracy");
+  const [reviewRevisionId, setReviewRevisionId] = useState<string | null>(null);
+  const [reviewRevisionReason, setReviewRevisionReason] = useState("");
 
   // Bumped after deadline-extension actions so the Tenggat/Riwayat
   // sections refetch alongside the contract itself.
@@ -442,7 +445,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
                 className="flex flex-wrap items-center gap-3 border-t border-ink/10 py-4 dark:border-white/10"
               >
                 <p className="aks-h3">
-                  {t.chapter} {milestone.chapterNumber}
+                  {`${t.chapter} ${milestone.chapterNumber}`}
                 </p>
                 <StatusBadge
                   label={milestoneStatusLabel(t, milestone.status)}
@@ -522,6 +525,111 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
           </ul>
         )}
       </section>
+
+      {contract.type === "editor" && (
+        <section className="mt-6 aks-card aks-card-pad">
+          <h2 className="aks-h2">
+            {lang === "id" ? "Serah-terima review bab" : "Chapter review handover"} ({contract.editorReviews.length})
+          </h2>
+          <p className="mt-1.5 text-sm leading-relaxed text-ink/65 dark:text-white/65">
+            {lang === "id"
+              ? "Editor menandai bab yang selesai direview; penulis menerima atau meminta revisi dengan alasan. Revisi mengikuti jatah revisi kontrak."
+              : "The editor marks chapters whose review is done; the writer accepts or requests a revision with a reason. Revisions follow the contract allowance."}
+          </p>
+          {contract.editorReviews.length === 0 ? (
+            <div className="aks-empty mt-4">
+              <p className="aks-empty-sub mt-0">
+                {lang === "id" ? "Belum ada bab yang diserahkan editor." : "No chapters handed over by the editor yet."}
+              </p>
+            </div>
+          ) : (
+            <ul className="mt-2">
+              {[...contract.editorReviews]
+                .sort((a, b) => a.chapterNumber - b.chapterNumber)
+                .map((review) => (
+                  <li key={review.id} className="flex flex-wrap items-center gap-3 border-t border-ink/10 py-4 dark:border-white/10">
+                    <p className="aks-h3">{`${t.chapter} ${review.chapterNumber}`}</p>
+                    <StatusBadge
+                      label={
+                        review.status === "accepted"
+                          ? lang === "id" ? "Diterima" : "Accepted"
+                          : review.status === "revision"
+                            ? lang === "id" ? "Perlu revisi" : "Revision requested"
+                            : lang === "id" ? "Menunggu penulis" : "Awaiting writer"
+                      }
+                      tone={review.status === "accepted" ? "green" : review.status === "revision" ? "red" : "ice"}
+                    />
+                    <span className="aks-meta">
+                      {`${lang === "id" ? "revisi" : "revisions"} ${review.revisionCount}${review.submittedAt ? ` · ${relativeTime(review.submittedAt, lang)}` : ""}`}
+                    </span>
+                    {review.note && <p className="w-full text-sm leading-relaxed text-ink/80 dark:text-white/80">{review.note}</p>}
+                    {review.status === "revision" && review.revisionReason && (
+                      <p className="w-full rounded-lg bg-ice-soft px-3 py-2 text-sm font-semibold text-ice-deep dark:bg-white/5 dark:text-ice-bright">
+                        {`${t.ctRejectReasonShown}: ${review.revisionReason}`}
+                      </p>
+                    )}
+                    {isWriter && isActive && review.status === "submitted" && (
+                      <span className="ml-auto flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          disabled={busy !== null}
+                          className="aks-btn-primary"
+                          onClick={() =>
+                            void runAction(`editor-review-${review.id}`, async () => {
+                              await reviewEditorChapter(contract.id, review.id, "accept");
+                              return lang === "id" ? "Review bab diterima." : "Chapter review accepted.";
+                            })
+                          }
+                        >
+                          {lang === "id" ? "Terima review" : "Accept review"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy !== null}
+                          className="aks-btn-danger"
+                          onClick={() => setReviewRevisionId(reviewRevisionId === review.id ? null : review.id)}
+                        >
+                          {lang === "id" ? "Minta revisi" : "Request revision"}
+                        </button>
+                      </span>
+                    )}
+                    {reviewRevisionId === review.id && (
+                      <div className="w-full space-y-3 rounded-lg border border-ink/10 bg-white p-4 dark:border-white/10 dark:bg-graphite-surface">
+                        <div>
+                          <label htmlFor={`review-reason-${review.id}`} className={labelClass}>
+                            {t.ctRejectReasonLabel}
+                          </label>
+                          <textarea
+                            id={`review-reason-${review.id}`}
+                            value={reviewRevisionReason}
+                            onChange={(e) => setReviewRevisionReason(e.target.value)}
+                            rows={3}
+                            className={inputClass}
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          disabled={busy !== null || reviewRevisionReason.trim().length < 3}
+                          className="aks-btn-primary"
+                          onClick={() =>
+                            void runAction(`editor-review-${review.id}`, async () => {
+                              await reviewEditorChapter(contract.id, review.id, "revision", reviewRevisionReason.trim());
+                              setReviewRevisionId(null);
+                              setReviewRevisionReason("");
+                              return lang === "id" ? "Revisi review diminta." : "Review revision requested.";
+                            })
+                          }
+                        >
+                          {t.ctRejectConfirm}
+                        </button>
+                      </div>
+                    )}
+                  </li>
+                ))}
+            </ul>
+          )}
+        </section>
+      )}
 
       <ContractMessages contractId={contract.id} currentUserId={user.id} />
 

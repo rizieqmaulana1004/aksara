@@ -204,15 +204,15 @@ export function StudioNovelsClient() {
                       )}
                     </div>
                     <p className="mt-0.5 aks-meta">
-                      {novel.publishedChapters} {t.studioPublishedChapters.toLowerCase()}
+                      {`${novel.publishedChapters} ${t.studioPublishedChapters.toLowerCase()}`}
                       {novel.draftChapters > 0 &&
                         ` · ${novel.draftChapters} ${t.studioDraftChapters.toLowerCase()}`}
                       {` · ${formatCount(novel.readsCount, lang)} ${t.readersLabel}`}
                       {formatLikeRating(novel) && (
                         <>
                           {" · "}
-                          <HeartIcon filled className="inline h-[18px] w-[18px] align-[-3px] text-ice-deep dark:text-ice-bright" />{" "}
-                          {formatLikeRating(novel)}
+                          <HeartIcon filled className="inline h-[18px] w-[18px] align-[-3px] text-ice-deep dark:text-ice-bright" />
+                          {` ${formatLikeRating(novel)}`}
                         </>
                       )}
                       {` · ${t.studioUpdatedAt} ${formatDate(novel.updatedAt, lang)}`}

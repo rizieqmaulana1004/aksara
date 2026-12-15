@@ -571,15 +571,15 @@ export function AdminShell({
               {user.displayName}
             </span>
             <span aria-hidden="true" className="text-ink/30 dark:text-white/30">
-              ·
+              {" · "}
             </span>
             <span className="max-w-[16rem] truncate" title={user.email}>
               {user.email}
             </span>
             <span aria-hidden="true" className="text-ink/30 dark:text-white/30">
-              ·
+              {" · "}
             </span>
-            <span>{t.adminYourRole}:</span>
+            <span>{`${t.adminYourRole}: `}</span>
             <RoleBadge role={user.role} />
           </p>
         )}

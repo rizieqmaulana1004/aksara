@@ -1,7 +1,9 @@
 // Book-cover rendering: real cover art when cover_url exists, a calm
-// typographic placeholder otherwise. The placeholder is set like a real
-// printed cover — genre in small caps at the top, title in the middle
-// third, author at the foot, one thin rule — on one of four flat
+// typographic placeholder otherwise. The placeholder is set like a
+// classic clothbound edition, centered inside a hairline frame:
+// author in small caps at the head, the title large in the optical
+// middle between two short rules, genre under it, and the Novelovia
+// imprint at the foot — on one of four flat
 // ice/graphite grounds chosen deterministically from the title, so a
 // shelf of user novels reads as varied books instead of identical
 // template tiles. No giant initial, no rings/circles, no gradients.
@@ -32,9 +34,9 @@ interface NovelCoverProps {
   /** Tiny thumbnail: placeholder shows a miniature title setting. */
   compact?: boolean;
   /**
-   * Shelf-card setting: fixed-height genre/title/author zones so text
-   * baselines line up across a row of cards, and the reader count sits
-   * in flow beside the author instead of overlaying (and hiding) it.
+   * Shelf-card setting: slightly smaller title scale; the centered
+   * composition and fixed head/foot zones keep a row of cards aligned,
+   * and the reader count sits in the foot row instead of overlaying.
    */
   card?: boolean;
   /** A badge overlays the top-left corner (rank/fanfic): indent genre. */
@@ -52,6 +54,7 @@ interface CoverVariant {
   meta: string;
   rule: string;
   hinge: string;
+  frame: string;
 }
 
 // Four flat grounds, all inside the ice/graphite/white family. Dark
@@ -66,6 +69,7 @@ const VARIANTS: CoverVariant[] = [
     meta: "text-ice-deep dark:text-ice-bright/90",
     rule: "bg-ice-deep/60 dark:bg-ice-bright/70",
     hinge: "bg-ice-deep/20 dark:bg-ice-bright/20",
+    frame: "border-ice-deep/25 dark:border-ice-bright/25",
   },
   {
     // Graphite ground, white type — like a clothbound edition.
@@ -74,6 +78,7 @@ const VARIANTS: CoverVariant[] = [
     meta: "text-ice-bright/90",
     rule: "bg-ice/80",
     hinge: "bg-white/20",
+    frame: "border-white/25",
   },
   {
     // White ground, deep-ice type, hairline frame feel.
@@ -82,6 +87,7 @@ const VARIANTS: CoverVariant[] = [
     meta: "text-ink/55 dark:text-ice-bright/90",
     rule: "bg-ice-deep/50 dark:bg-ice-bright/70",
     hinge: "bg-ice-deep/15 dark:bg-ice-bright/20",
+    frame: "border-ice-deep/20 dark:border-white/20",
   },
   {
     // Deep ice ground, white type.
@@ -90,6 +96,7 @@ const VARIANTS: CoverVariant[] = [
     meta: "text-ice-bright",
     rule: "bg-white/70",
     hinge: "bg-white/25",
+    frame: "border-white/35",
   },
 ];
 
@@ -101,6 +108,36 @@ function variantFor(title: string): CoverVariant {
     hash = ((hash << 5) + hash + title.charCodeAt(i)) >>> 0;
   }
   return VARIANTS[hash % VARIANTS.length];
+}
+
+// Longer titles step down so the centered block keeps its balance
+// instead of shrinking into a corner of empty ground.
+function titleSizeClass(title: string, card: boolean): string {
+  const len = title.trim().length;
+  if (card) {
+    if (len <= 14) return "text-[26px] sm:text-[28px]";
+    if (len <= 28) return "text-[22px] sm:text-[24px]";
+    if (len <= 45) return "text-[19px] sm:text-[21px]";
+    return "text-[16px] sm:text-[18px]";
+  }
+  if (len <= 14) return "text-[27px] sm:text-[31px]";
+  if (len <= 28) return "text-[23px] sm:text-[26px]";
+  if (len <= 45) return "text-[20px] sm:text-[23px]";
+  return "text-[17px] sm:text-[20px]";
+}
+
+// Miniature (ranking/search/studio rows, 40-60px wide): the title is
+// the ONLY text — author/genre at 6px were unreadable noise, and the
+// row beside the cover already carries them. Size steps down by the
+// longest word so a word like "Oliver" fits whole on one line instead
+// of breaking mid-word ("Olive r") under overflow-wrap:anywhere.
+function compactTitleSizeClass(title: string): string {
+  const words = title.trim().split(/\s+/).filter(Boolean);
+  const longest = words.reduce((m, w) => Math.max(m, w.length), 0);
+  if (longest <= 5 && title.trim().length <= 22) return "text-[11px]";
+  if (longest <= 7) return "text-[10px]";
+  if (longest <= 9) return "text-[9px]";
+  return "text-[8px]";
 }
 
 function EyeIcon() {
@@ -163,111 +200,85 @@ export function NovelCover({
             aria-hidden="true"
             className={`absolute inset-y-0 left-[11%] w-px ${variant.hinge}`}
           />
+          {/* Hairline frame inside the spine, like a clothbound
+              edition's stamped border. */}
+          <span
+            aria-hidden="true"
+            className={`pointer-events-none absolute bottom-[4.5%] left-[10%] right-[5%] top-[4.5%] border ${variant.frame}`}
+          />
           {compact ? (
-            // Miniature of the same setting: genre line, rule, title,
-            // author. Never a single giant letter or initial.
-            <span className="absolute inset-0 flex flex-col justify-between py-2 pl-[19%] pr-1.5">
-              {genre ? (
-                <span
-                  className={`line-clamp-1 text-[6px] font-semibold uppercase leading-tight tracking-[0.12em] ${variant.meta}`}
-                >
-                  {genre}
+            // Miniature of the same centered setting, title only
+            // (see compactTitleSizeClass): whole words, no
+            // overflow-wrap:anywhere, wider text column.
+            <span className="absolute inset-0 flex flex-col items-center justify-center px-[13%] py-[8%] text-center">
+              <span
+                aria-hidden="true"
+                className={`mb-1 block h-px w-4 ${variant.rule}`}
+              />
+              <span
+                className={`line-clamp-4 break-words font-reader font-bold leading-[1.15] [hyphens:none] ${compactTitleSizeClass(title)} ${variant.title}`}
+              >
+                {title}
+              </span>
+              <span
+                aria-hidden="true"
+                className={`mt-1 block h-px w-4 ${variant.rule}`}
+              />
+            </span>
+          ) : (
+            <span className="absolute inset-0 flex flex-col items-center px-[14%] py-[8%] text-center">
+              {/* Head: author in small caps. Badge reservations pad
+                  this line so rank/rating pills never sit on it. */}
+              <span
+                className={`line-clamp-2 min-h-[1.9rem] break-words text-[11px] font-semibold uppercase leading-snug tracking-[0.16em] ${
+                  reserveTopLeft ? "pl-6" : ""
+                } ${reserveTopRight ? "pr-12" : ""} ${variant.meta}`}
+              >
+                {author ?? ""}
+              </span>
+              {/* Optical middle: rule, title, rule, genre. The block
+                  centers in the remaining height on every card, so a
+                  one-word title and a three-line title both sit in
+                  the middle of the cover instead of sinking. */}
+              <span className="flex w-full flex-1 flex-col items-center justify-center py-2">
+                <span aria-hidden="true" className="mb-3 flex items-center gap-2">
+                  <span className={`block h-px w-7 ${variant.rule}`} />
+                  <span className={`block h-[5px] w-[5px] rotate-45 ${variant.rule}`} />
+                  <span className={`block h-px w-7 ${variant.rule}`} />
                 </span>
-              ) : (
-                <span aria-hidden="true" />
-              )}{" "}
-              <span className="block">
                 <span
-                  aria-hidden="true"
-                  className={`mb-1 block h-px w-3.5 ${variant.rule}`}
-                />
-                <span
-                  className={`line-clamp-3 break-words font-reader text-[10px] font-bold leading-tight [overflow-wrap:anywhere] ${variant.title}`}
+                  className={`line-clamp-4 break-words font-reader font-bold leading-[1.18] [hyphens:none] ${titleSizeClass(title, card)} ${variant.title}`}
                 >
                   {title}
-                </span>{" "}
-                {author && (
+                </span>
+                <span aria-hidden="true" className="mt-3 flex items-center gap-2">
+                  <span className={`block h-px w-7 ${variant.rule}`} />
+                  <span className={`block h-[5px] w-[5px] rotate-45 ${variant.rule}`} />
+                  <span className={`block h-px w-7 ${variant.rule}`} />
+                </span>
+                {genre && (
                   <span
-                    className={`mt-1 line-clamp-2 break-words text-[6px] font-semibold uppercase leading-tight tracking-[0.14em] ${variant.meta}`}
+                    className={`mt-3 line-clamp-2 break-words text-[11px] font-semibold uppercase leading-snug tracking-[0.16em] ${variant.meta}`}
                   >
-                    {author}
+                    {genre}
                   </span>
                 )}
               </span>
-            </span>
-          ) : (
-            <span
-              className={`absolute inset-0 flex flex-col justify-between pl-[19%] ${
-                card ? "py-3 pr-3" : "py-4 pr-4 sm:py-5"
-              }`}
-            >
-              {genre ? (
+              {/* Foot: imprint left, reader count right. */}
+              <span className="flex min-h-[1.375rem] w-full items-center justify-between gap-2">
                 <span
-                  className={`line-clamp-2 break-words text-[10px] font-semibold uppercase leading-snug ${
-                    card
-                      ? "min-h-[1.75rem] tracking-[0.12em]"
-                      : "tracking-[0.14em]"
-                  } ${reserveTopLeft ? "pl-5" : ""} ${
-                    reserveTopRight ? "pr-14" : ""
-                  } ${variant.meta}`}
+                  aria-hidden="true"
+                  className={`text-[9px] font-semibold uppercase tracking-[0.26em] ${variant.meta}`}
                 >
-                  {genre}
+                  Novelovia
                 </span>
-              ) : (
-                <span aria-hidden="true" className={card ? "min-h-[1.75rem]" : ""} />
-              )}{" "}
-              {card ? (
-                <span className="block">
-                  <span
-                    aria-hidden="true"
-                    className={`mb-2.5 block h-px w-8 ${variant.rule}`}
-                  />
-                  {/* Fixed 3-line title zone, top-aligned: the first
-                      title line and the author row below sit at the
-                      same height on every card in the row. */}
-                  <span
-                    className={`line-clamp-3 min-h-[4.375rem] break-words font-reader text-[17px] font-bold leading-snug [overflow-wrap:anywhere] sm:min-h-[4.875rem] sm:text-[19px] ${variant.title}`}
-                  >
-                    {title}
-                  </span>{" "}
-                  <span className="mt-2 flex min-h-[1.75rem] items-end gap-2">
-                    {author ? (
-                      <span
-                        className={`line-clamp-2 min-w-0 flex-1 break-words text-[10px] font-semibold uppercase leading-snug tracking-[0.12em] ${variant.meta}`}
-                      >
-                        {author}
-                      </span>
-                    ) : (
-                      <span aria-hidden="true" className="flex-1" />
-                    )}
-                    {readsLabel && (
-                      <span className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded bg-white/90 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-ink/70 ring-1 ring-ink/10 dark:bg-graphite dark:text-white/75 dark:ring-white/15">
-                        <EyeIcon />
-                        {readsLabel}
-                      </span>
-                    )}
+                {readsLabel && (
+                  <span className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded bg-white/90 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-ink/70 ring-1 ring-ink/10 dark:bg-graphite dark:text-white/75 dark:ring-white/15">
+                    <EyeIcon />
+                    {readsLabel}
                   </span>
-                </span>
-              ) : (
-                <span className="block">
-                  <span
-                    aria-hidden="true"
-                    className={`mb-2.5 block h-px w-8 ${variant.rule}`}
-                  />
-                  <span
-                    className={`line-clamp-4 break-words font-reader text-[15px] font-bold leading-snug [hyphens:none] sm:text-[19px] ${variant.title}`}
-                  >
-                    {title}
-                  </span>{" "}
-                  {author && (
-                    <span
-                      className={`mt-2 line-clamp-2 break-words text-[10px] font-semibold uppercase leading-snug tracking-[0.12em] ${variant.meta}`}
-                    >
-                      {author}
-                    </span>
-                  )}
-                </span>
-              )}
+                )}
+              </span>
             </span>
           )}
         </span>
@@ -283,7 +294,7 @@ export function NovelCover({
           so no dark band is stacked on top of it. */}
       {artUrl && !bare && (
         <span className="absolute inset-x-0 bottom-0 block bg-graphite/70 py-3 pl-[12%] pr-3 text-left">
-          <span className="line-clamp-2 break-words font-reader text-[16px] font-bold leading-snug text-white [overflow-wrap:anywhere]">
+          <span className="line-clamp-2 break-words font-reader text-[16px] font-bold leading-snug text-white">
             {title}
           </span>{" "}
           {author && (

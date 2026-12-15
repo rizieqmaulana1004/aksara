@@ -190,13 +190,30 @@ export function termsText(t: Dict, terms: Terms, lang: UiLanguage = "id"): strin
   return parts.join(" · ");
 }
 
+/** Milestone reject category -> localized label (never raw "accuracy"). */
+export function rejectCategoryLabel(t: Dict, category: string): string {
+  switch (category) {
+    case "accuracy":
+      return t.ctRejectCatAccuracy;
+    case "terminology":
+      return t.ctRejectCatTerminology;
+    case "fluency":
+      return t.ctRejectCatFluency;
+    case "format":
+      return t.ctRejectCatFormat;
+    case "other":
+      return t.ctRejectCatOther;
+    default:
+      return category;
+  }
+}
+
 export function RatingText({ rating }: { rating: Rating }) {
   const { t, lang } = useI18n();
   if (rating.count === 0) return <span>{t.mpNoRating}</span>;
   return (
     <span>
-      ★ {formatDecimal(rating.average, lang)} ({`${formatCount(rating.count, lang)} `}
-      {t.mpReviews})
+      {`★ ${formatDecimal(rating.average, lang)} (${formatCount(rating.count, lang)} ${t.mpReviews})`}
     </span>
   );
 }
@@ -246,6 +263,14 @@ export function marketplaceErrorMessage(t: Dict, err: unknown): string {
       return t.errAlreadyBid;
     case "contract_not_active":
       return t.errContractNotActive;
+    case "revisions_exhausted":
+      return t.errRevisionsExhausted;
+    case "sketch_not_approved":
+      return t.errSketchNotApproved;
+    case "extension_pending":
+      return t.errExtensionPending;
+    case "already_accepted":
+      return t.errAlreadyAccepted;
     default:
       if (code.startsWith("invalid") || code.startsWith("validation")) {
         return `${t.errValidation} (${code})`;

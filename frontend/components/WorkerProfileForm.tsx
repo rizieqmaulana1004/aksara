@@ -12,6 +12,7 @@ import {
   type WorkerProfile,
 } from "@/lib/marketplace";
 import { inputClass, labelClass, primaryButtonClass } from "./MarketplaceUi";
+import { TalentPackagesEditor } from "./TalentPackagesEditor";
 
 export function WorkerProfileForm({
   capability,
@@ -28,6 +29,9 @@ export function WorkerProfileForm({
     acceptingJobs: true,
     turnaroundDays: null,
     samples: [],
+    packages: [],
+    availableFrom: null,
+    weeklyHours: null,
   });
   const [sample, setSample] = useState({ title: "", before: "", after: "" });
   const [busy, setBusy] = useState(false);
@@ -95,7 +99,7 @@ export function WorkerProfileForm({
         </p>
       )}
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
-        {field(L("Headline", "Headline"), "headline")}
+        {field(L("Judul Profil", "Headline"), "headline")}
         {field(L("Spesialisasi", "Specialties"), "specialties")}
         {field(
           capability === "translator"
@@ -175,6 +179,24 @@ export function WorkerProfileForm({
             className={inputClass}
           />
         </div>
+      </div>
+      <div className="mt-5 border-t border-ink/10 pt-5 dark:border-white/10">
+        <TalentPackagesEditor
+          idPrefix={`wp-${capability}`}
+          packages={form.packages}
+          onPackagesChange={(packages) => setForm({ ...form, packages })}
+          availability={{
+            availableFrom: form.availableFrom ?? "",
+            weeklyHours: form.weeklyHours?.toString() ?? "",
+          }}
+          onAvailabilityChange={(next) =>
+            setForm({
+              ...form,
+              availableFrom: next.availableFrom || null,
+              weeklyHours: next.weeklyHours ? Number(next.weeklyHours) : null,
+            })
+          }
+        />
       </div>
       <div className="mt-5 flex items-center gap-3">
         <button

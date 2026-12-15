@@ -19,6 +19,7 @@ import {
   type AdminUser,
   type AdminUserDetail,
 } from "@/lib/api";
+import { humanizeKey } from "@/lib/apiShape";
 import { useI18n, type UiLanguage } from "@/lib/i18n";
 
 function formatDateTime(iso: string | null, lang: UiLanguage): string {
@@ -80,7 +81,7 @@ export function AdminUserDetailPanel({
       case "payment_account":
         return t.admSignalPayment;
       default:
-        return type;
+        return humanizeKey(type, lang);
     }
   };
 
@@ -271,11 +272,7 @@ export function AdminUserDetailPanel({
                       <StatusBadge label={t.admDetailSuspended} tone="muted" />
                     )}
                     <p className="aks-meta w-full tabular-nums">
-                      {t.admDetailSharedVia.replace(
-                        "{via}",
-                        rel.sharedVia.map(signalLabel).join(", "),
-                      )}{" "}
-                      · {formatDateTime(rel.lastSharedAt, lang)}
+                      {`${t.admDetailSharedVia.replace("{via}", rel.sharedVia.map(signalLabel).join(", "))} · ${formatDateTime(rel.lastSharedAt, lang)}`}
                     </p>
                   </li>
                 ))}
@@ -339,13 +336,13 @@ export function AdminUserDetailPanel({
                     className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5"
                   >
                     <span className="font-semibold text-ink dark:text-white">
-                      {flag.reason}
+                      {`${flag.reason} `}
                     </span>
                     <span className="aks-meta tabular-nums">
-                      {t.admFlagRisk.replace("{score}", String(flag.riskScore))}
+                      {`${t.admFlagRisk.replace("{score}", String(flag.riskScore))} `}
                     </span>
                     <StatusBadge
-                      label={flag.status}
+                      label={humanizeKey(flag.status, lang)}
                       tone={flag.status === "open" ? "red" : "muted"}
                     />
                     <span className="aks-meta tabular-nums">

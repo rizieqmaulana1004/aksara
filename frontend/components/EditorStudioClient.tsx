@@ -33,6 +33,7 @@ type EditorDashboard = EditorQueueData;
 type EditorDashboardBook = QueueBook;
 type EditorDashboardChapter = QueueChapter;
 import { useAuth } from "@/lib/auth";
+import { humanizeKey } from "@/lib/apiShape";
 import { formatCount, useI18n } from "@/lib/i18n";
 import {
   createDocument,
@@ -88,6 +89,7 @@ import {
   contractStatusTone,
   languageName,
 } from "./MarketplaceUi";
+import { ghostButtonClass } from "./MarketplaceUi";
 import {
   EmptyState,
   LoadingCards,
@@ -104,7 +106,12 @@ import { SuggestionModePanel } from "./SuggestionModePanel";
 import type { ContractStatus } from "@/lib/marketplace";
 import { mirrorStudioTool, syncStudioTool } from "@/lib/studioToolsSync";
 import { WorkerProfileForm } from "./WorkerProfileForm";
-import { EditorRolePanel, TranslatorRolePanel } from "./StudioRolePanels";
+import {
+  EditorRolePanel,
+  StudioSubTabs,
+  StudioTabPanel,
+  TranslatorRolePanel,
+} from "./StudioRolePanels";
 import { ManuscriptCheck } from "./ManuscriptCheck";
 import { TermbaseManager } from "./TermbaseManager";
 
@@ -168,8 +175,22 @@ export function EditorStudioClient({
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [section, setSection] = useState<
-    "queue" | "workspace" | "tools" | "earnings"
+    "queue" | "workspace" | "tools" | "earnings" | "panel"
   >("queue");
+  // Audit #7: sub-tabs inside each section so one block shows at a
+  // time instead of every block stacked down the page.
+  const [queueTab, setQueueTab] = useState<"queue" | "books" | "awaiting">(
+    "queue",
+  );
+  const [workspaceTab, setWorkspaceTab] = useState<
+    "chapters" | "work" | "checklist"
+  >("chapters");
+  const [toolsTab, setToolsTab] = useState<
+    "checkers" | "termbase" | "search"
+  >("checkers");
+  const [earningsTab, setEarningsTab] = useState<"forecast" | "portfolio">(
+    "forecast",
+  );
   const [workChapter, setWorkChapter] = useState<{
     book: EditorDashboardBook;
     chapter: EditorDashboardChapter;
@@ -487,7 +508,7 @@ export function EditorStudioClient({
     if (body === null) {
       setNotice(
         L(
-          "Teks bab tidak bisa dimuat untuk peranmu (translator: bab terjemahan harus terbit & tidak terkunci, atau minta penulis membuka akses).",
+          "Teks bab tidak bisa dimuat untuk peranmu (penerjemah: bab terjemahan harus terbit & tidak terkunci, atau minta penulis membuka akses).",
           "Chapter text is not loadable for your role (translator: the translated chapter must be published & unlocked, or ask the author for access).",
         ),
       );
@@ -502,6 +523,7 @@ export function EditorStudioClient({
   ) => {
     setSelectedContract(target.contractId);
     setSection("workspace");
+    setWorkspaceTab("work");
     if (target.role === "translator") return; // workbench loads itself
     setOpeningId(chapter.id);
     const body =
@@ -572,6 +594,7 @@ export function EditorStudioClient({
   // Checklist persistence (local per chapter).
   const openChecklist = (chapterId: string) => {
     setChecklistChapterId(chapterId);
+    setWorkspaceTab("checklist");
     const saved = user
       ? readLocal<{ doneIds: string[]; notes: Record<string, string> }>(
           `novelovia:reviewChecklist:${user.id}:${chapterId}`,
@@ -721,6 +744,10 @@ export function EditorStudioClient({
       })
     : null;
   const checklistProgress = checklist ? reviewCompletion(checklist) : null;
+  // The awaiting tab unmounts when the queue empties; fall back so
+  // the section never renders blank.
+  const effectiveQueueTab =
+    queueTab === "awaiting" && awaiting.length === 0 ? "queue" : queueTab;
   const sampleDiff =
     portfolio.sampleOriginal || portfolio.sampleEdited
       ? wordDiff(portfolio.sampleOriginal, portfolio.sampleEdited)
@@ -746,23 +773,23 @@ export function EditorStudioClient({
       <StudioHeader
         title={
           roleFilter === "translator"
-            ? L("Studio Translator", "Translator Studio")
+            ? L("Studio Penerjemah", "Translator Studio")
             : L("Studio Editor", "Editor Studio")
         }
         subtitle={
           roleFilter === "translator"
             ? L(
-                "Novel terjemahan kontrakmu, antrian review, saran per kalimat (stabilo), dan penghasilan translator-mu.",
+                "Novel terjemahan kontrakmu, antrean tinjauan, saran per kalimat (stabilo), dan penghasilan penerjemahmu.",
                 "Your contracted translated novels, review queue, per-sentence suggestions (highlights), and translator earnings.",
               )
             : L(
-                "Buku kontrak, antrian review, saran per kalimat (stabilo), pemeriksa naskah, dan penghasilanmu.",
+                "Buku kontrak, antrean tinjauan, saran per kalimat (stabilo), pemeriksa naskah, dan penghasilanmu.",
                 "Contract books, review queue, per-sentence suggestions (highlights), manuscript checkers, and your earnings.",
               )
         }
         actions={
           <>
-            <PendingLink href={hubHref} className={secondaryButtonClass}>
+            <PendingLink href={hubHref} className={ghostButtonClass}>
               {t.studioBackToStudio}
             </PendingLink>
             <PendingLink href="/contracts" className={secondaryButtonClass}>
@@ -776,9 +803,9 @@ export function EditorStudioClient({
           <ErrorBox message={error} onRetry={() => void load()} />
           <div className="mt-4 flex flex-wrap gap-2">
             <PendingLink href="/marketplace" className={primaryButtonClass}>
-              {L("Cari Job di Marketplace", "Find Jobs in the Marketplace")}
+              {L("Cari Lowongan di Marketplace", "Find Jobs in the Marketplace")}
             </PendingLink>
-            <PendingLink href={hubHref} className={secondaryButtonClass}>
+            <PendingLink href={hubHref} className={ghostButtonClass}>
               {t.studioBackToStudio}
             </PendingLink>
           </div>
@@ -804,6 +831,12 @@ export function EditorStudioClient({
                   ["workspace", t["estudio.navWorkspace"]],
                   ["tools", t["estudio.navTools"]],
                   ["earnings", t["estudio.navEarnings"]],
+                  [
+                    "panel",
+                    roleFilter === "translator"
+                      ? L("Glosarium & Statistik", "Glossary & Stats")
+                      : L("Catatan & Statistik", "Notes & Stats"),
+                  ],
                 ] as const
               ).map(([key, label]) => (
                 <button
@@ -827,8 +860,7 @@ export function EditorStudioClient({
                   {t["estudio.navEarnings"]}
                 </dt>
                 <dd className="aks-stat-num mt-1">
-                  {formatCount(roleEarnings ?? dashboard.earnings.totalEarned, lang)}{" "}
-                  {t.coins}
+                  {`${formatCount(roleEarnings ?? dashboard.earnings.totalEarned, lang)} ${t.coins}`}
                 </dd>
               </div>
               <div>
@@ -846,10 +878,10 @@ export function EditorStudioClient({
           <div className={section === "earnings" ? "" : "hidden"}>
           <div className="mt-6 flex flex-wrap gap-x-10 gap-y-4 border-y aks-divider py-4">
             {[
-              [L("Saran pending", "Pending suggestions"), formatCount(stats.pending, lang)],
+              [L("Saran menunggu", "Pending suggestions"), formatCount(stats.pending, lang)],
               [L("Diterima / ditolak", "Accepted / rejected"), `${stats.accepted} / ${stats.rejected}`],
-              [L("Progress review", "Review progress"), `${overallProgress?.percent ?? 0}%`],
-              [roleFilter === "translator" ? L("Penghasilan translator", "Translator earnings") : L("Penghasilan editor + translator", "Editor + translator earnings"), `${formatCount(roleEarnings ?? dashboard.earnings.totalEarned, lang)} ${t.coins}`],
+              [L("Kemajuan tinjauan", "Review progress"), `${overallProgress?.percent ?? 0}%`],
+              [roleFilter === "translator" ? L("Penghasilan penerjemah", "Translator earnings") : L("Penghasilan editor + penerjemah", "Editor + translator earnings"), `${formatCount(roleEarnings ?? dashboard.earnings.totalEarned, lang)} ${t.coins}`],
             ].map(([label, value]) => (
               <div key={label} className="min-w-0">
                 <p className="aks-stat-label">{label}</p>
@@ -858,7 +890,7 @@ export function EditorStudioClient({
             ))}
           </div>
           <p className="aks-meta mt-3 font-semibold tabular-nums">
-            {`${L("Rincian penghasilan", "Earnings breakdown")}: ${L("escrow cair", "escrow released")} ${formatCount(dashboard.earnings.byKind.escrowRelease, lang)} · ${L("bagi hasil", "revenue share")} ${formatCount(dashboard.earnings.byKind.revenueShare, lang)} · retainer ${formatCount(dashboard.earnings.byKind.retainer, lang)} ${t.coins}${stats.orphaned > 0 ? ` · ${stats.orphaned} orphaned` : ""} · `}
+            {`${L("Rincian penghasilan", "Earnings breakdown")}: ${L("escrow cair", "escrow released")} ${formatCount(dashboard.earnings.byKind.escrowRelease, lang)} · ${L("bagi hasil", "revenue share")} ${formatCount(dashboard.earnings.byKind.revenueShare, lang)} · retainer ${formatCount(dashboard.earnings.byKind.retainer, lang)} ${t.coins}${stats.orphaned > 0 ? ` · ${stats.orphaned} ${L("saran terlepas", "orphaned")}` : ""} · `}
             <PendingLink
               href="/studio?section=earnings"
               className="aks-link"
@@ -867,13 +899,49 @@ export function EditorStudioClient({
             </PendingLink>
           </p>
           {overallProgress && (
-            <div className="mt-3 h-1 overflow-hidden rounded-full bg-ink/10 dark:bg-white/10" role="progressbar" aria-valuenow={Math.round(overallProgress.percent)} aria-valuemin={0} aria-valuemax={100} aria-label={L("Progress review", "Review progress")}>
+            <div className="mt-3 h-1 overflow-hidden rounded-full bg-ink/10 dark:bg-white/10" role="progressbar" aria-valuenow={Math.round(overallProgress.percent)} aria-valuemin={0} aria-valuemax={100} aria-label={L("Kemajuan tinjauan", "Review progress")}>
               <div className="h-full rounded-full bg-ice-calm transition-all dark:bg-ice" style={{ width: `${overallProgress.percent}%` }} />
             </div>
           )}
+          <StudioSubTabs
+            idPrefix="editor-earnings"
+            label={t["estudio.navEarnings"]}
+            tabs={[
+              ...(book
+                ? [
+                    {
+                      key: "forecast" as const,
+                      label: L("Proyeksi", "Forecast"),
+                    },
+                  ]
+                : []),
+              { key: "portfolio", label: L("Portofolio", "Portfolio") },
+            ]}
+            active={book ? earningsTab : "portfolio"}
+            onChange={setEarningsTab}
+          />
 
           </div>
           <div className={section === "queue" ? "" : "hidden"}>
+            <StudioSubTabs
+              idPrefix="editor-queue"
+              label={t["estudio.navQueue"]}
+              tabs={[
+                { key: "queue", label: t["estudio.navQueue"] },
+                { key: "books", label: L("Buku Kontrak", "Contract Books") },
+                ...(awaiting.length > 0
+                  ? [
+                      {
+                        key: "awaiting" as const,
+                        label: L("Menunggu Tinjauan", "Awaiting Review"),
+                      },
+                    ]
+                  : []),
+              ]}
+              active={effectiveQueueTab}
+              onChange={setQueueTab}
+            />
+            <StudioTabPanel idPrefix="editor-queue" tabKey="queue" active={effectiveQueueTab}>
             {studioNotifications.length > 0 && (
               <StudioSection title={t["estudio.notificationsTitle"]}>
                 <ul className="divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
@@ -887,7 +955,7 @@ export function EditorStudioClient({
                             : "text-ice-deep dark:text-ice-bright"
                         }`}
                       >
-                        {n.kind} · {formatDate(n.createdAt, lang)}
+                        {`${humanizeKey(n.kind, lang)} · ${formatDate(n.createdAt, lang)}`}
                       </PendingLink>
                     </li>
                   ))}
@@ -905,14 +973,18 @@ export function EditorStudioClient({
                 onSelectBook={(contractId) => {
                   setSelectedContract(contractId);
                   setSection("workspace");
+                  setWorkspaceTab("chapters");
                 }}
+                onHandoverChanged={() => void load()}
               />
             </StudioSection>
+            </StudioTabPanel>
+            <StudioTabPanel idPrefix="editor-queue" tabKey="books" active={effectiveQueueTab}>
           {/* Contract books */}
           <StudioSection
             title={L("Buku Kontrak", "Contract Books")}
             subtitle={L(
-              "Pilih buku untuk antrian, pemeriksa, dan style guide. Translator bekerja di novel terjemahan.",
+              "Pilih buku untuk antrean, pemeriksa, dan panduan gaya. Penerjemah bekerja di novel terjemahan.",
               "Pick a book for its queue, checkers, and style guide. Translators work on the translated novel.",
             )}
           >
@@ -920,29 +992,29 @@ export function EditorStudioClient({
               <EmptyState
                 title={
                   roleFilter === "translator"
-                    ? L("Belum ada kontrak translator", "No translator contracts yet")
+                    ? L("Belum ada kontrak penerjemah", "No translator contracts yet")
                     : L("Belum ada buku kontrak", "No contract books yet")
                 }
                 hint={
                   roleFilter === "translator"
                     ? L(
-                        "Kontrak muncul di sini setelah penulis menerima tawaranmu untuk job terjemahan. Cari lowongan terjemahan di marketplace, ajukan tawaran, dan setelah diterima novel terjemahannya otomatis masuk ke studio ini. Peran translator aktif dari aktivitas — tidak perlu aktivasi manual.",
+                        "Kontrak muncul di sini setelah penulis menerima tawaranmu untuk lowongan terjemahan. Cari lowongan terjemahan di marketplace, ajukan tawaran, dan setelah diterima novel terjemahannya otomatis masuk ke studio ini. Peran penerjemah aktif dari aktivitas — tidak perlu aktivasi manual.",
                         "Contracts appear here after a writer accepts your bid on a translation job. Find translation jobs in the marketplace, place a bid, and once accepted the translated novel lands in this studio automatically. The translator role activates from activity — no manual activation needed.",
                       )
                     : L(
-                        "Kontrak muncul di sini setelah penulis menerima tawaranmu untuk job editor atau terjemahan. Cari lowongan di marketplace, ajukan tawaran, dan setelah diterima bukunya otomatis masuk ke studio ini. Peran editor/translator aktif dari aktivitas — tidak perlu aktivasi manual.",
+                        "Kontrak muncul di sini setelah penulis menerima tawaranmu untuk lowongan editor atau terjemahan. Cari lowongan di marketplace, ajukan tawaran, dan setelah diterima bukunya otomatis masuk ke studio ini. Peran editor/penerjemah aktif dari aktivitas — tidak perlu aktivasi manual.",
                         "Contracts appear here after a writer accepts your bid on an editor or translation job. Find jobs in the marketplace, place a bid, and once accepted the book lands in this studio automatically. Editor/translator roles activate from activity — no manual activation needed.",
                       )
                 }
                 action={
                   <>
                     <PendingLink href="/marketplace" className={primaryButtonClass}>
-                      {L("Cari Job di Marketplace", "Find Jobs in the Marketplace")}
+                      {L("Cari Lowongan di Marketplace", "Find Jobs in the Marketplace")}
                     </PendingLink>
                     <PendingLink href="/contracts" className={secondaryButtonClass}>
                       {L("Lihat Kontrakku", "View My Contracts")}
                     </PendingLink>
-                    <PendingLink href={hubHref} className={secondaryButtonClass}>
+                    <PendingLink href={hubHref} className={ghostButtonClass}>
                       {t.studioBackToStudio}
                     </PendingLink>
                   </>
@@ -981,7 +1053,7 @@ export function EditorStudioClient({
                       </span>
                       {b.sourceNovel && (
                         <span className="aks-meta block font-semibold">
-                          ← {b.sourceNovel.title} ({languageName(b.sourceNovel.language, lang)})
+                          {`← ${b.sourceNovel.title} (${languageName(b.sourceNovel.language, lang)})`}
                         </span>
                       )}
                       <span className="aks-meta mt-1 block">
@@ -989,10 +1061,7 @@ export function EditorStudioClient({
                       </span>
                       <span className="aks-meta mt-1 block">{termsLine(b)}</span>
                       <span className="aks-meta mt-1 block tabular-nums">
-                        Escrow: {formatCount(b.terms.escrow.held, lang)} {L("ditahan", "held")} / {`${formatCount(b.terms.escrow.total, lang)} ${t.coins}`}
-                        {" · "}{L("sejak", "since")} {formatDate(b.terms.startedAt, lang)}
-                        {b.terms.endedAt ? ` – ${formatDate(b.terms.endedAt, lang)}` : ""}
-                        {" · "}{t.editorReviewLabel} {progress.percent}%
+                        {`Escrow: ${formatCount(b.terms.escrow.held, lang)} ${L("ditahan", "held")} / ${formatCount(b.terms.escrow.total, lang)} ${t.coins} · ${L("sejak", "since")} ${formatDate(b.terms.startedAt, lang)}${b.terms.endedAt ? ` – ${formatDate(b.terms.endedAt, lang)}` : ""} · ${t.editorReviewLabel} ${progress.percent}%`}
                         {b.deadlineAt
                           ? ` · ${t["estudio.deadline"]} ${formatDate(b.deadlineAt, lang)}`
                           : ""}
@@ -1004,25 +1073,27 @@ export function EditorStudioClient({
               </div>
             )}
           </StudioSection>
+            </StudioTabPanel>
 
           {/* Awaiting review across books */}
           {awaiting.length > 0 && (
+            <StudioTabPanel idPrefix="editor-queue" tabKey="awaiting" active={effectiveQueueTab}>
             <StudioSection
-              title={L("Bab Menunggu Review", "Chapters Awaiting Review")}
-              subtitle={L("Bab dengan saran/komentar pending, terbanyak dulu.", "Chapters with pending suggestions/comments, most first.")}
+              title={L("Bab Menunggu Tinjauan", "Chapters Awaiting Review")}
+              subtitle={L("Bab dengan saran/komentar menunggu, terbanyak dulu.", "Chapters with pending suggestions/comments, most first.")}
             >
               <ul className="divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
-                {awaiting.slice(0, 20).map(({ book: b, chapter: c }) => (
+                {awaiting.slice(0, 20).map(({ book: b, chapter: c }, awaitingIndex) => (
                   <li key={`${b.contractId}-${c.id}`} className="flex flex-wrap items-center gap-2 py-2.5">
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-reader text-[16px] font-semibold text-ink dark:text-white">
-                        {b.novel.title} · {c.number}. {c.title}
+                        {`${b.novel.title} · ${c.number}. ${c.title}`}
                       </span>
                       <span className="aks-meta block">
                         {`${c.pendingSuggestions} ${t.editorPendingLabel} (${c.myPendingSuggestions} ${L("dari kamu", "yours")}) · ${formatCount(c.wordCount, lang)} ${L("kata", "words")}`}
                       </span>
                     </span>
-                    <button type="button" disabled={openingId === c.id} onClick={() => void openSuggestionMode(b, c)} className={primaryButtonClass}>
+                    <button type="button" disabled={openingId === c.id} onClick={() => void openSuggestionMode(b, c)} className={awaitingIndex === 0 ? primaryButtonClass : secondaryButtonClass}>
                       <span aria-hidden="true" className="mr-1.5 rounded-[3px] bg-[#fde047]/90 px-1 text-xs font-semibold text-navy-deeper">Aa</span>
                       {L("Mode Saran", "Suggestions")}
                     </button>
@@ -1030,6 +1101,7 @@ export function EditorStudioClient({
                 ))}
               </ul>
             </StudioSection>
+            </StudioTabPanel>
           )}
 
           </div>
@@ -1037,10 +1109,27 @@ export function EditorStudioClient({
             <>
               {/* Chapters + deadline queue */}
               <div className={section === "workspace" ? "" : "hidden"}>
+              <StudioSubTabs
+                idPrefix="editor-workspace"
+                label={t["estudio.navWorkspace"]}
+                tabs={[
+                  {
+                    key: "chapters",
+                    label: L("Bab & Tenggat", "Chapters & Deadlines"),
+                  },
+                  { key: "work", label: t["estudio.wsTitle"] },
+                  ...(checklist
+                    ? [{ key: "checklist" as const, label: "Checklist" }]
+                    : []),
+                ]}
+                active={workspaceTab}
+                onChange={setWorkspaceTab}
+              />
+              <StudioTabPanel idPrefix="editor-workspace" tabKey="chapters" active={workspaceTab}>
               <StudioSection
-                title={`${L("Bab & Antrian Deadline", "Chapters & Deadline Queue")} — ${book.novel.title}`}
+                title={`${L("Bab & Antrean Tenggat", "Chapters & Deadline Queue")} — ${book.novel.title}`}
                 subtitle={L(
-                  "Deadline lokal per bab (tersimpan di perangkat ini) mengurutkan antrian: lewat tenggat dulu. Jadwal terbit server dipakai bila ada.",
+                  "Tenggat lokal per bab (tersimpan di perangkat ini) mengurutkan antrean: lewat tenggat dulu. Jadwal terbit server dipakai bila ada.",
                   "A local per-chapter deadline (stored on this device) orders the queue: overdue first. Server publish schedules are used when present.",
                 )}
                 actions={
@@ -1057,16 +1146,14 @@ export function EditorStudioClient({
                   <EmptyState title={L("Belum ada bab", "No chapters yet")} />
                 ) : (
                   <ul className="divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
-                    {deadlineQueue.map(({ chapter: c, state, dueInDays }) => (
+                    {deadlineQueue.map(({ chapter: c, state, dueInDays }, chapterIndex) => (
                       <li key={c.id} className="flex flex-wrap items-center gap-2 py-2.5">
                         <span className="min-w-0 flex-1">
                           <span className="block truncate font-reader text-[16px] font-semibold text-ink dark:text-white">
-                            {c.number}. {c.title}
+                            {`${c.number}. ${c.title} `}
                           </span>
                           <span className="aks-meta block">
-                            {c.isPublished ? L("Terbit", "Published") : L("Draf", "Draft")}
-                            {c.isLocked ? ` · ${L("terkunci", "locked")}` : ""} · {formatCount(c.wordCount, lang)} {L("kata", "words")}
-                            {c.pendingSuggestions > 0 ? ` · ${c.pendingSuggestions} ${t.editorPendingLabel}` : ""}
+                            {`${c.isPublished ? L("Terbit", "Published") : L("Draf", "Draft")}${c.isLocked ? ` · ${L("terkunci", "locked")}` : ""} · ${formatCount(c.wordCount, lang)} ${L("kata", "words")}${c.pendingSuggestions > 0 ? ` · ${c.pendingSuggestions} ${t.editorPendingLabel}` : ""}`}
                             {state === "overdue" && dueInDays !== null
                               ? ` · ${L(`lewat ${Math.abs(dueInDays)} hari`, `${Math.abs(dueInDays)}d overdue`)}`
                               : state === "due-soon" && dueInDays !== null
@@ -1075,7 +1162,7 @@ export function EditorStudioClient({
                           </span>
                         </span>
                         <label className="aks-meta flex items-center gap-1 font-semibold">
-                          {L("Deadline", "Deadline")}
+                          {L("Tenggat", "Deadline")}
                           <input
                             type="date"
                             value={deadlines[c.id] ?? ""}
@@ -1091,7 +1178,7 @@ export function EditorStudioClient({
                             className="min-h-[40px] rounded-lg border border-ink/15 bg-white px-2 text-sm font-semibold text-ink outline-none focus:border-ice-deep dark:border-white/20 dark:bg-graphite dark:text-white"
                           />
                         </label>
-                        <button type="button" onClick={() => openChecklist(c.id)} className={secondaryButtonClass}>
+                        <button type="button" onClick={() => openChecklist(c.id)} className={ghostButtonClass}>
                           Checklist
                         </button>
                         <button
@@ -1102,7 +1189,7 @@ export function EditorStudioClient({
                         >
                           {t["estudio.wsTitle"]}
                         </button>
-                        <button type="button" disabled={openingId === c.id} onClick={() => void openSuggestionMode(book, c)} className={primaryButtonClass}>
+                        <button type="button" disabled={openingId === c.id} onClick={() => void openSuggestionMode(book, c)} className={chapterIndex === 0 ? primaryButtonClass : secondaryButtonClass}>
                           <span aria-hidden="true" className="mr-1.5 rounded-[3px] bg-[#fde047]/90 px-1 text-xs font-semibold text-navy-deeper">Aa</span>
                           {L("Mode Saran", "Suggestions")}
                           {c.pendingSuggestions > 0 && (
@@ -1122,7 +1209,9 @@ export function EditorStudioClient({
                   </p>
                 )}
               </StudioSection>
+              </StudioTabPanel>
 
+              <StudioTabPanel idPrefix="editor-workspace" tabKey="work" active={workspaceTab}>
               {book.role === "translator" ? (
                 <TranslatorWorkbench
                   contractId={book.contractId}
@@ -1158,22 +1247,35 @@ export function EditorStudioClient({
                       <button
                         type="button"
                         className={primaryButtonClass}
-                        onClick={() => setSection("queue")}
+                        onClick={() => setWorkspaceTab("chapters")}
                       >
-                        {t["estudio.navQueue"]}
+                        {L("Pilih Bab", "Pick a Chapter")}
                       </button>
                     }
                   />
                 </StudioSection>
               )}
+              </StudioTabPanel>
               </div>
-              {/* Server manuscript checker + termbase for the contracted book */}
               <div className={section === "tools" ? "" : "hidden"}>
-              <ManuscriptCheck novelSlug={book.novel.slug} novelTitle={book.novel.title} />
-              <TermbaseManager novelSlug={book.novel.slug} novelTitle={book.novel.title} />
+              <StudioSubTabs
+                idPrefix="editor-tools"
+                label={t["estudio.navTools"]}
+                tabs={[
+                  { key: "checkers", label: L("Pemeriksa", "Checkers") },
+                  {
+                    key: "termbase",
+                    label: L("Glosarium Istilah & Panduan Gaya", "Termbase & Style Guide"),
+                  },
+                  { key: "search", label: L("Cari & Kamus", "Search & Dictionary") },
+                ]}
+                active={toolsTab}
+                onChange={setToolsTab}
+              />
               </div>
 
               <div className={section === "earnings" ? "" : "hidden"}>
+              <StudioTabPanel idPrefix="editor-earnings" tabKey="forecast" active={earningsTab}>
               {/* Earnings forecast */}
               <StudioSection
                 title={L("Proyeksi Penghasilan", "Earnings Forecast")}
@@ -1185,8 +1287,8 @@ export function EditorStudioClient({
                 <div className="grid gap-3 sm:grid-cols-3">
                   {(
                     [
-                      [L("Proyeksi unlock (base)", "Projected unlocks (base)"), forecastUnlocks, setForecastUnlocks],
-                      [L("Harga unlock (koin)", "Unlock price (coins)"), forecastPrice, setForecastPrice],
+                      [L("Proyeksi pembukaan bab (dasar)", "Projected unlocks (base)"), forecastUnlocks, setForecastUnlocks],
+                      [L("Harga buka bab (koin)", "Unlock price (coins)"), forecastPrice, setForecastPrice],
                       [L("Bulan retainer", "Retainer months"), forecastMonths, setForecastMonths],
                     ] as [string, number, (n: number) => void][]
                   ).map(([label, value, setter]) => (
@@ -1209,13 +1311,13 @@ export function EditorStudioClient({
                       return (
                         <div key={name} className="min-w-0">
                           <p className="aks-stat-label">
-                            {name === "low" ? L("Rendah", "Low") : name === "base" ? L("Dasar", "Base") : L("Tinggi", "High")} · {formatCount(scenario.projectedUnlocks, lang)} unlock
+                            {`${name === "low" ? L("Rendah", "Low") : name === "base" ? L("Dasar", "Base") : L("Tinggi", "High")} · ${formatCount(scenario.projectedUnlocks, lang)} ${L("pembukaan bab", "unlocks")}`}
                           </p>
                           <p className="mt-1 aks-stat-num">
                             {`${formatCount(scenario.totalCoins, lang)} ${t.coins}`}
                           </p>
                           <p className="aks-meta mt-1 max-w-xs">
-                            {L("bagi hasil", "share")} {formatCount(scenario.shareCoins, lang)} · retainer {formatCount(scenario.retainerCoins, lang)} · escrow {formatCount(scenario.fixedCoins, lang)}
+                            {`${L("bagi hasil", "share")} ${formatCount(scenario.shareCoins, lang)} · retainer ${formatCount(scenario.retainerCoins, lang)} · escrow ${formatCount(scenario.fixedCoins, lang)}`}
                             {scenario.monthlyAverageCoins !== null &&
                               ` · ±${formatCount(Math.round(scenario.monthlyAverageCoins), lang)}/${L("bulan", "month")}`}
                           </p>
@@ -1225,20 +1327,21 @@ export function EditorStudioClient({
                   </div>
                 )}
               </StudioSection>
-
+              </StudioTabPanel>
               </div>
               <div className={section === "workspace" ? "" : "hidden"}>
               {/* Review checklist */}
+              <StudioTabPanel idPrefix="editor-workspace" tabKey="checklist" active={workspaceTab}>
               {checklist && checklistChapterId && (
                 <StudioSection
-                  title={`${L("Checklist Review", "Review Checklist")} — ${book.chapters.find((c) => c.id === checklistChapterId)?.number ?? ""}. ${book.chapters.find((c) => c.id === checklistChapterId)?.title ?? ""}`}
+                  title={`${L("Daftar Periksa Tinjauan", "Review Checklist")} — ${book.chapters.find((c) => c.id === checklistChapterId)?.number ?? ""}. ${book.chapters.find((c) => c.id === checklistChapterId)?.title ?? ""}`}
                   subtitle={L(
                     "Tersimpan lokal per bab di perangkat ini.",
                     "Stored locally per chapter on this device.",
                   )}
                   actions={
                     <span className="aks-badge bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
-                      {checklistProgress?.done}/{checklistProgress?.total} · {checklistProgress?.percent}%
+                      {`${checklistProgress?.done}/${checklistProgress?.total} · ${checklistProgress?.percent}%`}
                     </span>
                   }
                 >
@@ -1282,9 +1385,11 @@ export function EditorStudioClient({
                   </div>
                 </StudioSection>
               )}
-
+              </StudioTabPanel>
               </div>
               <div className={section === "tools" ? "" : "hidden"}>
+              <StudioTabPanel idPrefix="editor-tools" tabKey="checkers" active={toolsTab}>
+              <ManuscriptCheck novelSlug={book.novel.slug} novelTitle={book.novel.title} />
               {/* Checkers */}
               <StudioSection
                 title={L("Pemeriksa Naskah", "Manuscript Checkers")}
@@ -1322,7 +1427,7 @@ export function EditorStudioClient({
                         <ul className="mt-2 divide-y divide-ink/10 border-y aks-divider text-sm dark:divide-white/10">
                           {spellingViolations.map((v, i) => (
                             <li key={i} className="px-1 py-2.5 font-medium text-ink/85 dark:text-white/85">
-                              “{v.found}” → <strong>{v.preferred}</strong> · {v.count}×
+                              “{v.found}” → <strong>{v.preferred}</strong> · {`${v.count}×`}
                             </li>
                           ))}
                         </ul>
@@ -1338,7 +1443,7 @@ export function EditorStudioClient({
                         <ul className="mt-2 divide-y divide-ink/10 border-y aks-divider text-sm dark:divide-white/10">
                           {dialogueIssues.slice(0, 25).map((issue, i) => (
                             <li key={i} className="px-1 py-2.5 font-medium text-ink/85 dark:text-white/85">
-                              <strong>{L("Bab", "Ch")} {issue.chapterNumber} ¶{issue.paragraphIndex + 1}</strong> — {issue.message[lang]}
+                              <strong>{`${L("Bab", "Ch")} ${issue.chapterNumber} ¶${issue.paragraphIndex + 1}`}</strong>{` — ${issue.message[lang]}`}
                               <span className="aks-meta block truncate font-reader italic">{issue.excerpt}</span>
                             </li>
                           ))}
@@ -1350,10 +1455,10 @@ export function EditorStudioClient({
                       <ul className="mt-2 divide-y divide-ink/10 border-y aks-divider text-sm dark:divide-white/10">
                         {readability.map(({ chapterNumber, hint }) => (
                           <li key={chapterNumber} className="flex flex-wrap items-center gap-2 px-1 py-2.5 font-medium text-ink/85 dark:text-white/85">
-                            <strong>{L("Bab", "Ch")} {chapterNumber}</strong>
-                            <span className="aks-badge bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright">{hint.score} · {hint.label[lang]}</span>
+                            <strong>{`${L("Bab", "Ch")} ${chapterNumber} `}</strong>
+                            <span className="aks-badge bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright">{`${hint.score} · ${hint.label[lang]}`}</span>
                             <span className="aks-meta">
-                              ±{hint.avgSentenceLength} {L("kata/kalimat", "words/sentence")} · dialog {hint.dialoguePercent}%
+                              {`±${hint.avgSentenceLength} ${L("kata/kalimat", "words/sentence")} · dialog ${hint.dialoguePercent}%`}
                             </span>
                             <span className="aks-meta w-full">{hint.hint[lang]}</span>
                           </li>
@@ -1363,7 +1468,10 @@ export function EditorStudioClient({
                   </div>
                 )}
               </StudioSection>
+              </StudioTabPanel>
 
+              <StudioTabPanel idPrefix="editor-tools" tabKey="termbase" active={toolsTab}>
+              <TermbaseManager novelSlug={book.novel.slug} novelTitle={book.novel.title} />
               {/* Style guide */}
               <StudioSection
                 title={`Style Guide — ${book.novel.title}`}
@@ -1488,7 +1596,9 @@ export function EditorStudioClient({
                   </div>
                 )}
               </StudioSection>
+              </StudioTabPanel>
 
+              <StudioTabPanel idPrefix="editor-tools" tabKey="search" active={toolsTab}>
               {/* Manuscript search + dictionary */}
               <div className="grid gap-6 lg:grid-cols-2">
                 <StudioSection
@@ -1505,8 +1615,7 @@ export function EditorStudioClient({
                   {searchResult && (
                     <>
                       <p className="mt-3 text-sm font-semibold text-ink dark:text-white">
-                        {searchResult.total} {L("hasil", "hit(s)")}
-                        {searchResult.truncated ? ` (${L("ditampilkan", "showing")} ${searchResult.hits.length})` : ""}
+                        {`${searchResult.total} ${L("hasil", "hit(s)")}${searchResult.truncated ? ` (${L("ditampilkan", "showing")} ${searchResult.hits.length})` : ""}`}
                       </p>
                       <ul className="mt-2 max-h-80 divide-y divide-ink/10 overflow-y-auto border-y aks-divider text-sm dark:divide-white/10">
                         {searchResult.hits.slice(0, 50).map((hit, i) => {
@@ -1519,7 +1628,7 @@ export function EditorStudioClient({
                                 onClick={() => chapter && void openSuggestionMode(book, chapter)}
                                 className="w-full px-1 py-2.5 text-left font-medium text-ink/85 transition hover:bg-ink/[0.03] dark:text-white/85 dark:hover:bg-white/[0.04]"
                               >
-                                <strong>{L("Bab", "Ch")} {hit.chapterNumber} ¶{hit.paragraphIndex + 1}</strong> — {hit.snippet}
+                                <strong>{`${L("Bab", "Ch")} ${hit.chapterNumber} ¶${hit.paragraphIndex + 1}`}</strong>{` — ${hit.snippet}`}
                               </button>
                             </li>
                           );
@@ -1589,7 +1698,7 @@ export function EditorStudioClient({
                             onClick={() => persistDictionary(addDictionaryWords(dictionary, [unknown.word], new Date().toISOString()))}
                             className="min-h-[38px] rounded-md border border-ink/15 px-2.5 text-[13px] font-semibold text-ink/75 transition hover:border-ink/35 hover:text-ink dark:border-white/20 dark:text-white/75 dark:hover:text-white"
                           >
-                            + {unknown.word} · {unknown.count}×
+                            + {unknown.word} · {`${unknown.count}×`}
                           </button>
                         ))}
                       </div>
@@ -1597,11 +1706,17 @@ export function EditorStudioClient({
                   )}
                 </StudioSection>
               </div>
+              </StudioTabPanel>
               </div>
             </>
           )}
 
           <div className={section === "earnings" ? "" : "hidden"}>
+          <StudioTabPanel
+            idPrefix="editor-earnings"
+            tabKey="portfolio"
+            active={book ? earningsTab : "portfolio"}
+          >
           {/* Portfolio / sample edit (local cache, server-synced) */}
           <StudioSection
             title={
@@ -1640,7 +1755,7 @@ export function EditorStudioClient({
             <div className="grid gap-3 sm:grid-cols-3">
               {(
                 [
-                  ["headline", L("Headline", "Headline"), L("Editor fiksi fantasi, 5 tahun", "Fantasy fiction editor, 5 years")],
+                  ["headline", L("Judul Profil", "Headline"), L("Editor fiksi fantasi, 5 tahun", "Fantasy fiction editor, 5 years")],
                   ["specialties", L("Spesialisasi", "Specialties"), L("alur, dialog, konsistensi", "plot, dialogue, consistency")],
                   ["languages", L("Bahasa", "Languages"), "ID → EN"],
                 ] as [keyof typeof portfolio, string, string][]
@@ -1689,18 +1804,30 @@ export function EditorStudioClient({
               </div>
             )}
           </StudioSection>
+          </StudioTabPanel>
+          </div>
+
+          {/* Role panel: its own section (audit #7), tabbed inside,
+              instead of appended under every section. */}
+          <div className={section === "panel" ? "" : "hidden"}>
+            {roleFilter === "translator" ? (
+              <TranslatorRolePanel className="mt-0 !border-t-0 !pt-0" />
+            ) : (
+              <EditorRolePanel className="mt-0 !border-t-0 !pt-0" />
+            )}
           </div>
           </div>
         </div>
       )}
 
-      {/* Role extras: editor queue/notes/stats, or translator
-          stats/glossary on the translator-filtered studio. */}
-      {roleFilter === "translator" ? (
-        <TranslatorRolePanel />
-      ) : (
-        <EditorRolePanel />
-      )}
+      {/* Dashboard failed / still loading: no section nav yet, so
+          the role panel stays reachable below. */}
+      {!dashboard &&
+        (roleFilter === "translator" ? (
+          <TranslatorRolePanel />
+        ) : (
+          <EditorRolePanel />
+        ))}
 
       {/* Worker profile + tools stay reachable with no contracts
           (and even if the dashboard failed to load): setting the
@@ -1708,17 +1835,19 @@ export function EditorStudioClient({
       <div
         id="worker-profile"
         className={`mt-10 scroll-mt-20 ${
-          section === "earnings" || books.length === 0 ? "" : "hidden"
+          section === "earnings" || !dashboard ? "" : "hidden"
         }`}
       >
         <WorkerProfileForm
           capability={roleFilter === "translator" ? "translator" : "editor"}
         />
       </div>
-      {dashboard && books.length === 0 && (
+      {/* No contracts yet: the standalone tools live in the Tools
+          section instead of stacking under every section. */}
+      {dashboard && books.length === 0 && section === "tools" && (
         <>
           <p className="aks-meta mt-6 max-w-2xl">
-            {t.hubNoContractTools}{" "}
+            {`${t.hubNoContractTools} `}
             <PendingLink
               href="/studio?section=earnings"
               className="aks-link"

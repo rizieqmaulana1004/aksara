@@ -90,6 +90,15 @@ export function NotificationBell({ icon }: { icon: React.ReactNode }) {
       audio_accepted: t.notifAudioAccepted,
       audio_revision: t.notifAudioRevision,
       contract_message: t.notifContractMessage,
+      editor_review_submitted: t.notifEditorReviewSubmitted,
+      editor_review_accepted: t.notifEditorReviewAccepted,
+      editor_review_revision: t.notifEditorReviewRevision,
+      cover_sketch_submitted: t.notifCoverSketchSubmitted,
+      cover_sketch_revision: t.notifCoverSketchRevision,
+      cover_sketch_approved: t.notifCoverSketchApproved,
+      cover_accepted: t.notifCoverAccepted,
+      contract_extension: t.notifContractExtension,
+      contract_extension_decided: t.notifContractExtensionDecided,
       cover_delivered: t.notifCoverDelivered,
       cover_revision_requested: t.notifCoverRevisionRequested,
       suggestion_new: t.notifSuggestionNew,
@@ -286,7 +295,7 @@ export function NotificationBell({ icon }: { icon: React.ReactNode }) {
                       }`}
                     />
                     <span className="min-w-0 flex-1 break-words">
-                      {labelFor(n)}
+                      {`${labelFor(n)} `}
                       <span
                         className="mt-0.5 block text-xs font-normal text-ink/50 dark:text-white/50"
                         title={new Intl.DateTimeFormat(

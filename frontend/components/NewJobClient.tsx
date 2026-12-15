@@ -209,9 +209,7 @@ export function NewJobClient() {
             <SkeletonLines label={t.mpLoading} lines={1} />
           ) : myNovels.length === 0 ? (
             <p className="rounded-lg bg-ice-soft px-4 py-3 text-sm font-semibold text-ice-deep dark:bg-ice/10 dark:text-ice-bright">
-              {lang === "id"
-                ? "Kamu belum punya novel. Buat novel dulu di Studio, lalu pasang lowongan untuk novel itu."
-                : "You have no novels yet. Create one in Studio first, then post a job for it."}{" "}
+              {`${lang === "id" ? "Kamu belum punya novel. Buat novel dulu di Studio, lalu pasang lowongan untuk novel itu." : "You have no novels yet. Create one in Studio first, then post a job for it."} `}
               <PendingLink href="/studio/novels/new" className="font-semibold underline">
                 {lang === "id" ? "Buat novel" : "Create a novel"}
               </PendingLink>

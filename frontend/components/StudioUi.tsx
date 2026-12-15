@@ -138,6 +138,8 @@ const KIND_LABEL_KEY: Record<string, keyof Dict> = {
   revenue_share: "studioKindRevenueShare",
   platform_fee: "studioKindPlatformFee",
   retainer: "studioKindRetainer",
+  payout_hold: "studioKindPayoutHold",
+  payout_return: "studioKindPayoutReturn",
 };
 
 /** Bilingual ledger-kind label; unknown kinds degrade to a

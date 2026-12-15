@@ -14,7 +14,7 @@ export const ASTUDIO_ID = {
   "astudio.hint": "Yang menunggu keputusan atau perhatianmu, terpenting di atas.",
   "astudio.empty": "Beres. Tidak ada yang menunggu hari ini.",
   "astudio.emptyHint":
-    "Bab terjadwal, komentar baru, saran editor, tawaran, dan deadline kontrak akan muncul di sini.",
+    "Bab terjadwal, komentar baru, saran editor, tawaran, dan tenggat kontrak akan muncul di sini.",
   "astudio.partialError":
     "Sebagian data gagal dimuat, jadi antrean ini mungkin belum lengkap.",
   "astudio.retry": "Coba lagi",
@@ -29,11 +29,11 @@ export const ASTUDIO_ID = {
   "astudio.suggestionsItem": "{actor} memberi saran di {novel}",
   "astudio.suggestionsMore": "+{count} saran lain belum dibuka",
   "astudio.bidsTitle": "Tawaran menunggu keputusan",
-  "astudio.bidsItem": "{count} tawaran di job {novel}",
+  "astudio.bidsItem": "{count} tawaran di lowongan {novel}",
   "astudio.reviewTitle": "Hasil kerja menunggu diterima",
   "astudio.reviewMilestone": "{worker} mengirim Bab {chapter} {novel}",
   "astudio.reviewCover": "Cover {novel} dari {worker} menunggu diterima",
-  "astudio.deadlinesTitle": "Deadline kontrak",
+  "astudio.deadlinesTitle": "Tenggat kontrak",
   "astudio.deadlineItem": "Cover {novel} — {when}",
   "astudio.deadlineOverdue": "lewat {days} hari",
   "astudio.deadlineToday": "hari ini",

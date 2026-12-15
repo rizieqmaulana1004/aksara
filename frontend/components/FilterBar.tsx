@@ -107,7 +107,7 @@ function Section({
       )
     : options;
   return (
-    <fieldset className="min-w-0">
+    <fieldset className="mb-6 min-w-0 break-inside-avoid">
       <legend className="float-left w-full">
         <button
           type="button"
@@ -147,7 +147,10 @@ function Section({
               className="aks-input mb-1.5 mt-0 text-sm"
             />
           )}
-          <div className="flex max-h-60 flex-col overflow-y-auto overscroll-contain pr-1">
+          {/* No nested scroll: the dialog itself scrolls (sticky
+              header/footer keep Terapkan reachable); a max-h list
+              inside a scrolling dialog trapped the wheel. */}
+          <div className="flex flex-col">
             {visible.map((option) => (
               <CheckOption
                 key={option.key}
@@ -347,7 +350,7 @@ export function FilterBar({
 
   const panel = (
     <div>
-      <div className="flex items-center justify-between gap-3">
+      <div className="sticky -top-5 z-10 -mx-5 -mt-5 flex items-center justify-between gap-3 bg-white px-5 pb-3 pt-5 dark:bg-graphite-surface sm:-top-6 sm:-mx-6 sm:-mt-6 sm:px-6 sm:pt-6 [@media(max-height:600px)]:-top-4 [@media(max-height:600px)]:-mx-4 [@media(max-height:600px)]:-mt-4 [@media(max-height:600px)]:px-4 [@media(max-height:600px)]:pt-4">
         <h3 className="aks-h2">
           {t.filterTitle}
         </h3>
@@ -363,7 +366,10 @@ export function FilterBar({
         </button>
       </div>
 
-      <div className="mt-5 grid items-start gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
+      {/* Columns, not grid: a tall open section in a grid row left
+          the other columns of that row empty (audit #5). Sections
+          pack down each column instead. */}
+      <div className="mt-5 gap-x-8 sm:columns-2 lg:columns-3">
         <Section
           title={t.genreFilterLabel}
           type="radio"
@@ -486,7 +492,7 @@ export function FilterBar({
         ))}
       </div>
 
-      <div className="sticky -bottom-4 -mx-4 mt-6 border-t border-ink/10 bg-white px-4 pb-4 pt-4 dark:border-white/10 dark:bg-graphite sm:-bottom-6 sm:-mx-6 sm:px-6 sm:pb-6">
+      <div className="sticky -bottom-5 -mx-5 mt-2 border-t border-ink/10 bg-white px-5 pb-5 pt-4 dark:border-white/10 dark:bg-graphite-surface sm:-bottom-6 sm:-mx-6 sm:px-6 sm:pb-6 [@media(max-height:600px)]:-bottom-4 [@media(max-height:600px)]:-mx-4 [@media(max-height:600px)]:px-4 [@media(max-height:600px)]:pb-4">
         <p className="aks-meta" aria-live="polite">
           {draftCount > 0
             ? `${t.filterActive.replace("{count}", String(draftCount))}: ${draftSummary.join(", ")}`

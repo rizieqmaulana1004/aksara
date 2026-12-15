@@ -498,39 +498,53 @@ const ICON = {
 } as const;
 
 /** Plain-text rendering of a structured doc for the preview pane. */
-function structuredPreviewText(doc: StructuredDoc): string {
+function structuredPreviewText(doc: StructuredDoc, t: Dict): string {
   const lines: string[] = [];
   const push = (label: string, value: string) => {
     if (value.trim()) lines.push(`## ${label}`, value.trim());
   };
   if (doc.format === "structure-v1") {
+    const nodeLabel = (type: string): string =>
+      type === "conflict"
+        ? t.wrNodeConflict
+        : type === "clue"
+          ? t.wrNodeClue
+          : type === "event"
+            ? t.wrNodeEvent
+            : type === "character"
+              ? t.wrNodeCharacter
+              : type === "revelation"
+                ? t.wrNodeRevelation
+                : type === "chapter"
+                  ? t.wrNodeChapter
+                  : type;
     const titleOf = new Map(
-      doc.graph.nodes.map((n) => [n.id, n.title.trim() || n.type]),
+      doc.graph.nodes.map((n) => [n.id, n.title.trim() || nodeLabel(n.type)]),
     );
     for (const n of doc.graph.nodes) {
-      push(`${n.type}: ${n.title.trim() || "-"}`, n.note);
+      push(`${nodeLabel(n.type)}: ${n.title.trim() || "-"}`, n.note);
     }
     for (const e of doc.graph.edges) {
       lines.push(
-        `${titleOf.get(e.from) ?? "?"} —${e.label}→ ${titleOf.get(e.to) ?? "?"}`,
+        `${titleOf.get(e.from) ?? "?"} — ${e.label} → ${titleOf.get(e.to) ?? "?"}`,
       );
     }
     return lines.join("\n");
   }
-  push("Logline", doc.logline);
-  push("Premise", doc.premise);
-  push("Theme", doc.theme);
-  push("Genre Promise", doc.genrePromise);
-  push("Ending", doc.ending);
+  push(t.wrOutlineLogline, doc.logline);
+  push(t.wrOutlinePremise, doc.premise);
+  push(t.wrOutlineTheme, doc.theme);
+  push(t.wrOutlineGenrePromise, doc.genrePromise);
+  push(t.wrOutlineEnding, doc.ending);
   for (const c of doc.characters) {
     push(
-      c.name || "Character",
+      c.name || t.wrNodeCharacter,
       [c.want, c.need, c.wound, c.arc].filter((v) => v.trim()).join("\n"),
     );
   }
   for (const v of doc.volumes) {
     push(
-      v.title || "Volume",
+      v.title || t.wrOutlineVolume,
       [v.act1Inciting, v.turningPoint1, v.act2RaisingStakes, v.lowestPoint, v.climax, v.resolution]
         .filter((x) => x.trim())
         .join("\n"),
@@ -538,7 +552,7 @@ function structuredPreviewText(doc: StructuredDoc): string {
   }
   for (const b of doc.chapterBeats) {
     push(
-      `Chapter ${b.chapter}`,
+      `${t.chapter} ${b.chapter}`,
       [b.goal, b.conflict, b.change, b.closingHook]
         .filter((x) => x.trim())
         .join("\n"),
@@ -863,8 +877,8 @@ function PinnedGraph({
                 {`${titleOf(edge.from)} `}
                 <em className="text-ice-deep dark:text-ice-bright">
                   {graphEdgeLabel(t, edge.label)}
-                </em>{" "}
-                {titleOf(edge.to)}
+                </em>
+                {` ${titleOf(edge.to)}`}
               </li>
             ))}
           </ul>
@@ -5548,7 +5562,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
     const number = Number.parseInt(snap.numberInput, 10) || chapterNumberRef.current || 1;
     const clean = stripChapterTitlePrefix(snap.title);
     const body = snap.structuredDoc
-      ? structuredPreviewText(snap.structuredDoc)
+      ? structuredPreviewText(snap.structuredDoc, t)
       : serializeBody();
     try {
       sessionStorage.setItem(
@@ -7135,8 +7149,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                     <strong className="text-navy dark:text-white">{entry.name}</strong>
                     {entry.summary && (
                       <span className="text-ink/70 dark:text-white/70">
-                        {" "}
-                        — {entry.summary}
+                        {` — ${entry.summary}`}
                       </span>
                     )}
                   </li>
@@ -7996,7 +8009,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               <div className={isStructureDoc ? "px-4 pt-3 sm:px-5" : undefined}>
                 {pageKind === "document" && (
                   <span className="inline-flex items-center rounded-full bg-ice-soft px-3 py-1 text-xs font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
-                    {documentKindLabel(t, documentKind)} · {t.wrDocPrivate}
+                    {`${documentKindLabel(t, documentKind)} · ${t.wrDocPrivate}`}
                   </span>
                 )}
                 <input
@@ -8939,7 +8952,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                                 type="button"
                                 aria-pressed={isPinned}
                                 title={isPinned ? cs.unpin : cs.pinDocument}
-                                aria-label={`${isPinned ? cs.unpin : cs.pinDocument}: ${doc.title.trim() || documentKindLabel(t, doc.kind)}`}
+                                aria-label={`${isPinned ? cs.unpin : cs.pinDocument}: ${`${doc.title.trim() || documentKindLabel(t, doc.kind)} `}`}
                                 onClick={() => {
                                   setSidebarOpen(false);
                                   choosePin(
@@ -10366,7 +10379,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             <>
               <p className="flex items-center gap-2">
                 <span className="min-w-0 flex-1 truncate font-display text-lg font-semibold text-navy dark:text-white">
-                  {tokenPopover.entry.name}
+                  {`${tokenPopover.entry.name} `}
                 </span>
                 <span className="shrink-0 rounded-full bg-ice-soft px-2 py-0.5 text-[11px] font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
                   {bibleKindLabel(t, tokenPopover.entry.kind)}
@@ -10439,10 +10452,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-[15px] font-semibold text-navy dark:text-white">
-                      {t.wrBible}
+                      {`${t.wrBible} `}
                     </span>
                     <span className="block text-[13px] font-medium text-ink/60 dark:text-white/60">
-                      {t.wrBibleKindCharacter} · {t.wrBibleKindTerm}
+                      {`${t.wrBibleKindCharacter} · ${t.wrBibleKindTerm}`}
                     </span>
                   </span>
                   {pin?.kind === "bible" && (
@@ -10477,10 +10490,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                           </span>
                           <span className="min-w-0 flex-1">
                             <span className="block truncate text-[15px] font-semibold text-navy dark:text-white">
-                              {doc.title.trim() || documentKindLabel(t, doc.kind)}
+                              {`${doc.title.trim() || documentKindLabel(t, doc.kind)} `}
                             </span>
                             <span className="block text-[13px] font-medium text-ink/60 dark:text-white/60">
-                              {documentKindLabel(t, doc.kind)} · {t.wrDocPrivate}
+                              {`${documentKindLabel(t, doc.kind)} · ${t.wrDocPrivate}`}
                             </span>
                           </span>
                           {isPinned && (

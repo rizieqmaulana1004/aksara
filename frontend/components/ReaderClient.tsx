@@ -25,6 +25,7 @@ import {
   fetchHomeFeed,
   fetchParagraphComments,
   isAdultHiddenError,
+  isStaffConsoleOnlyError,
   postComment,
   sendHeartbeat,
   unlockChapter,
@@ -91,6 +92,9 @@ type TailState =
   | { kind: "locked"; number: number; chapterId: string; cost: number; mock: boolean }
   | { kind: "adult"; number: number }
   | { kind: "login"; number: number }
+  | { kind: "staff"; number: number }
+  | { kind: "notfound"; number: number }
+  | { kind: "ratelimited"; number: number }
   | { kind: "error"; number: number }
   | { kind: "end" };
 
@@ -99,6 +103,9 @@ type InitialState =
   | { kind: "locked"; chapterId: string; cost: number; mock: boolean }
   | { kind: "adult" }
   | { kind: "login" }
+  | { kind: "staff" }
+  | { kind: "notfound" }
+  | { kind: "ratelimited" }
   | { kind: "ready" }
   | { kind: "error" };
 
@@ -282,12 +289,15 @@ type FetchResult =
   | { kind: "ready"; segment: Segment }
   | { kind: "locked"; chapterId: string; cost: number; mock: boolean }
   | { kind: "adult" }
+  | { kind: "staff" }
+  | { kind: "notfound" }
+  | { kind: "ratelimited" }
   | { kind: "error" }
   | { kind: "unauthorized" };
 
 export function ReaderClient({ slug, number }: ReaderClientProps) {
   const { t, lang } = useI18n();
-  const { user, loading: authLoading, balance, setBalance, refreshBalance, checkIn, checkedInToday } = useAuth();
+  const { user, loading: authLoading, balance, setBalance, refreshBalance, checkIn, checkedInToday, logout } = useAuth();
   const { noteProgress } = useLibrary();
 
   const [initial, setInitial] = useState<InitialState>({ kind: "loading" });
@@ -517,7 +527,20 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
             mock: false,
           };
         }
+        // Staff accounts are console-only: the server closes the
+        // reader to them (403 staff_console_only), free chapters
+        // included. That is not a load failure and retrying can
+        // never succeed — surface the console/reader-account card
+        // instead of "Gagal memuat bab" (audit Melfisa #1: free
+        // Madame Bovary/Emma chapters dead-ending on retry).
+        if (isStaffConsoleOnlyError(err)) return { kind: "staff" };
         if (err instanceof ApiError && err.status === 401) return { kind: "unauthorized" };
+        // Definitive answers get their own honest states too:
+        // a missing chapter is not a transient error (retry is
+        // futile), and a 429 (rate limit / anti-scrape throttle)
+        // needs waiting, not an immediate retry loop.
+        if (err instanceof ApiError && err.status === 404) return { kind: "notfound" };
+        if (err instanceof ApiError && err.status === 429) return { kind: "ratelimited" };
         if (err instanceof ApiError) return { kind: "error" };
         // Network failure: mock fallback for seed chapters (offline UI).
         const novel = mockNovelBySlug(slug);
@@ -617,6 +640,12 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
       // Session ended / refresh definitively failed: a clear login
       // prompt with a way back, never "chapter could not load".
       setInitial({ kind: "login" });
+    } else if (result.kind === "staff") {
+      setInitial({ kind: "staff" });
+    } else if (result.kind === "notfound") {
+      setInitial({ kind: "notfound" });
+    } else if (result.kind === "ratelimited") {
+      setInitial({ kind: "ratelimited" });
     } else {
       setInitial({ kind: "error" });
     }
@@ -715,6 +744,12 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
         setTail({ kind: "adult", number: target });
       } else if (result.kind === "unauthorized") {
         setTail({ kind: "login", number: target });
+      } else if (result.kind === "staff") {
+        setTail({ kind: "staff", number: target });
+      } else if (result.kind === "notfound") {
+        setTail({ kind: "notfound", number: target });
+      } else if (result.kind === "ratelimited") {
+        setTail({ kind: "ratelimited", number: target });
       } else {
         setTail({ kind: "error", number: target });
       }
@@ -760,7 +795,13 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
           loading: loadingNextRef.current,
           hasNext: nextNumber() !== null,
           locked: tail.kind === "locked",
-          failed: tail.kind === "error" || tail.kind === "adult" || tail.kind === "login",
+          failed:
+            tail.kind === "error" ||
+            tail.kind === "adult" ||
+            tail.kind === "login" ||
+            tail.kind === "staff" ||
+            tail.kind === "notfound" ||
+            tail.kind === "ratelimited",
         })
       ) {
         void loadNext();
@@ -1438,6 +1479,99 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     );
   }
 
+  // Staff session (admin/super_admin): console-only by design, so
+  // the reader is closed to this account — free chapters too.
+  // Say so plainly with the two real ways forward (console, or
+  // sign out and read with a reader account); a retry button
+  // here would only fail again (audit Melfisa #1).
+  function staffCard(chapterNumber: number) {
+    const next = `/novel/${slug}/chapter/${chapterNumber}`;
+    return (
+      <div className="aks-card p-5 text-center text-ink dark:bg-graphite dark:text-white min-[375px]:p-6 sm:p-8">
+        <span className="relative mx-auto block w-fit">
+          <MascotStill
+            variant="bookshelf"
+            className="h-32 w-32 max-w-full min-[375px]:h-40 min-[375px]:w-40"
+          />
+        </span>
+        <h2 className="mt-2 font-reader text-[26px] font-bold leading-tight text-ink dark:text-white sm:text-[30px]">
+          {lang === "id"
+            ? "Akun staff tidak bisa membaca di sini."
+            : "Staff accounts can't read here."}
+        </h2>
+        <p className="mx-auto mt-2 max-w-sm text-[15px] leading-[1.7] text-ink/75 dark:text-white/75">
+          {lang === "id"
+            ? "Akun admin/super admin khusus untuk konsol Novelovia, jadi bab — termasuk yang gratis — tertutup untuk akun ini. Untuk membaca, keluar lalu masuk dengan akun pembaca."
+            : "Admin/super admin accounts are for the Novelovia console only, so chapters — free ones included — are closed to this account. To read, sign out and sign in with a reader account."}
+        </p>
+        <div className="mt-6 flex flex-col justify-center gap-2.5 sm:flex-row sm:flex-wrap">
+          <Link href="/admin" className="aks-btn-primary w-full sm:w-auto">
+            {lang === "id" ? "Buka Konsol Admin" : "Open Admin Console"}
+          </Link>
+          <button
+            type="button"
+            onClick={() => {
+              void logout().finally(() => {
+                window.location.href = `/login?next=${encodeURIComponent(next)}`;
+              });
+            }}
+            className="aks-btn-secondary w-full sm:w-auto"
+          >
+            {lang === "id"
+              ? "Keluar & Masuk Akun Pembaca"
+              : "Sign Out & Use a Reader Account"}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // Definitive non-error states: missing chapter (no retry — it
+  // will still be missing) and rate limit / anti-scrape throttle
+  // (manual retry after waiting, never an auto-retry loop).
+  function blockedCard(
+    kind: "notfound" | "ratelimited",
+    onRetry: () => void,
+  ) {
+    return (
+      <div className="aks-card p-5 text-center text-ink dark:bg-graphite dark:text-white min-[375px]:p-6 sm:p-8">
+        <h2 className="font-reader text-[26px] font-bold leading-tight text-ink dark:text-white sm:text-[30px]">
+          {kind === "notfound"
+            ? lang === "id"
+              ? "Bab ini tidak ditemukan."
+              : "This chapter was not found."
+            : lang === "id"
+              ? "Terlalu cepat — akses dibatasi sementara."
+              : "Too fast — access is temporarily limited."}
+        </h2>
+        <p className="mx-auto mt-2 max-w-sm text-[15px] leading-[1.7] text-ink/75 dark:text-white/75">
+          {kind === "notfound"
+            ? lang === "id"
+              ? "Babnya mungkin belum terbit atau sudah dihapus. Kembali ke halaman novel untuk melihat daftar bab."
+              : "It may not be published yet, or it was removed. Head back to the novel page for the chapter list."
+            : lang === "id"
+              ? "Sistem membatasi permintaan bab untuk sementara. Tunggu sebentar, lalu coba lagi."
+              : "Chapter requests are temporarily limited. Wait a moment, then try again."}
+        </p>
+        <div className="mt-6 flex flex-col justify-center gap-2.5 sm:flex-row sm:flex-wrap">
+          {kind === "notfound" ? (
+            <Link href={`/novel/${slug}`} className="aks-btn-primary w-full sm:w-auto">
+              {lang === "id" ? "Kembali ke Novel" : "Back to Novel"}
+            </Link>
+          ) : (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="aks-btn-primary w-full sm:w-auto"
+            >
+              {t.retry}
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   function lockedCard(
     chapterNumber: number,
     chapterId: string,
@@ -1486,7 +1620,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
         {insufficientBalance && balance !== null && (
           <p role="status" className="mx-auto mt-2 max-w-sm text-sm leading-6 text-danger dark:text-danger-bright">
             {lang === "id"
-              ? `Kurang ${cost - balance} koin lagi. Check-in harian atau baca bab gratis untuk dapat koin, lalu kembali ke sini.`
+              ? `Kurang ${cost - balance} koin lagi. Absen harian atau baca bab gratis untuk dapat koin, lalu kembali ke sini.`
               : `You need ${cost - balance} more coins. Daily check-in or reading free chapters earns coins, then come back here.`}
           </p>
         )}
@@ -1536,7 +1670,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
             title={
               checkedInToday
                 ? lang === "id"
-                  ? "Check-in hari ini sudah diambil"
+                  ? "Absen hari ini sudah diambil"
                   : "Today's check-in is already claimed"
                 : undefined
             }
@@ -1583,6 +1717,22 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     return (
       <div className="mx-auto max-w-md py-16">
         <MascotShelfTransition label={t.loadingChapter} />
+      </div>
+    );
+  }
+
+  if (initial.kind === "staff") {
+    return (
+      <div className="mx-auto w-full max-w-xl px-1 py-8 sm:py-14">
+        {staffCard(number)}
+      </div>
+    );
+  }
+
+  if (initial.kind === "notfound" || initial.kind === "ratelimited") {
+    return (
+      <div className="mx-auto w-full max-w-xl px-1 py-8 sm:py-14">
+        {blockedCard(initial.kind, () => void loadInitial())}
       </div>
     );
   }
@@ -1953,6 +2103,17 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
       {tail.kind === "login" && (
         <div className="mt-10">
           {loginCard(tail.number, () => {
+            setTail({ kind: "idle" });
+            void loadNext(tail.number);
+          })}
+        </div>
+      )}
+      {tail.kind === "staff" && (
+        <div className="mt-10">{staffCard(tail.number)}</div>
+      )}
+      {(tail.kind === "notfound" || tail.kind === "ratelimited") && (
+        <div className="mt-10">
+          {blockedCard(tail.kind, () => {
             setTail({ kind: "idle" });
             void loadNext(tail.number);
           })}

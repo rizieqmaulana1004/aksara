@@ -16,7 +16,7 @@ import {
 } from "react";
 import { useAuth } from "@/lib/auth";
 import { formatCount, useI18n } from "@/lib/i18n";
-import { formatIdr } from "@/lib/apiShape";
+import { formatIdr, humanizeKey } from "@/lib/apiShape";
 import {
   AdminBadge,
   AdminEmptyNote,
@@ -53,6 +53,8 @@ import {
   adminModerationAction,
   adminModerationContent,
   adminPayoutAction,
+  adminRevealPayoutDestination,
+  adminUpdatePayoutSettings,
   adminRevokeAdmin,
   adminTestSmtp,
   adminTestWhatsapp,
@@ -63,6 +65,7 @@ import {
   type AdminAccount,
   type AdminIntegrations,
   type AdminPayout,
+  type AdminPayoutSettings,
   type AdminTaxonomyFacet,
   type AdminTaxonomyTag,
   type AvailablePermission,
@@ -758,10 +761,7 @@ export function IntegrationsSection() {
         onChange={(e) => patch(e.target.value)}
       />
       <p className="aks-meta mt-1.5">
-        {configured
-          ? t["admx.intSecretConfigured"].replace("{masked}", masked || "••••••••")
-          : t["admx.intSecretNotConfigured"]}{" "}
-        {t["admx.intSecretHint"]}
+        {`${configured ? t["admx.intSecretConfigured"].replace("{masked}", masked || "••••••••") : t["admx.intSecretNotConfigured"]} ${t["admx.intSecretHint"]}`}
       </p>
       {configured && (
         <label className="mt-1 flex min-h-[38px] cursor-pointer items-center gap-2.5 text-sm font-semibold text-ink/85 dark:text-white/85">
@@ -792,10 +792,7 @@ export function IntegrationsSection() {
         <AdminSectionError error={error} onRetry={() => void load()} />
       )}
       <p className="mt-2 border-l-2 border-ice bg-ice-soft/60 px-3.5 py-2.5 text-sm font-semibold leading-6 text-ice-deep dark:bg-ice/10 dark:text-ice-bright">
-        {t["admx.intEnvNote"]}{" "}
-        {config.encryptionConfigured
-          ? t["admx.intEncryptionOn"]
-          : t["admx.intEncryptionOff"]}
+        {`${t["admx.intEnvNote"]} ${config.encryptionConfigured ? t["admx.intEncryptionOn"] : t["admx.intEncryptionOff"]}`}
       </p>
 
       <form onSubmit={onSubmit} className="mt-4">
@@ -1264,29 +1261,39 @@ export function AdminsSection() {
 }
 
 // ---------------------------------------------------------------------------
-// Payouts (Penarikan)
+// Payouts (Penarikan) — earned-coin withdrawal queue + settings.
+// Coins were held at request time; the owner approves, transfers
+// manually, and marks paid with the transfer reference. Decisions
+// are super_admin only (server-enforced, mirrored here).
 // ---------------------------------------------------------------------------
 
 const PAYOUT_STATUSES = ["", "pending", "approved", "paid", "rejected"] as const;
 
 export function PayoutsSection() {
   const { t, lang } = useI18n();
+  const { user } = useAuth();
+  const isOwner = user?.role === "super_admin";
   const confirm = useConfirm();
-  const [status, setStatus] = useState<string>("");
+  const [status, setStatus] = useState<string>("pending");
   const [payouts, setPayouts] = useState<AdminPayout[] | null>(null);
-  const [engineLive, setEngineLive] = useState(false);
+  const [settings, setSettings] = useState<AdminPayoutSettings | null>(null);
+  const [canDecide, setCanDecide] = useState(false);
   const [note, setNote] = useState("");
+  const [transferRef, setTransferRef] = useState("");
+  const [revealed, setRevealed] = useState<Record<string, string>>({});
   const [error, setError] = useState<unknown>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [settingsBusy, setSettingsBusy] = useState(false);
 
   const load = useCallback(async (statusFilter: string) => {
     setError(null);
     try {
       const data = await adminListPayouts(statusFilter);
       setPayouts(data.payouts);
-      setEngineLive(data.payoutEngineLive);
+      setSettings(data.settings);
+      setCanDecide(data.canDecide);
     } catch (err) {
       setError(err);
     }
@@ -1306,12 +1313,22 @@ export function PayoutsSection() {
         return t["admx.payStatusRejected"];
       case "paid":
         return t["admx.payStatusPaid"];
+      case "cancelled":
+        return t["payout.statusCancelled"];
       default:
         return value;
     }
   };
 
   async function onAction(payout: AdminPayout, action: PayoutAction) {
+    if (action === "reject" && note.trim().length < 3) {
+      setActionError(t["admx.payRejectReason"]);
+      return;
+    }
+    if (action === "mark-paid" && transferRef.trim().length < 3) {
+      setActionError(t["admx.payTransferRef"]);
+      return;
+    }
     const amount = formatIdr(payout.amountIdr, lang);
     const name = payout.displayName || payout.email;
     const confirmText =
@@ -1332,8 +1349,9 @@ export function PayoutsSection() {
     setActionError(null);
     setNotice(null);
     try {
-      await adminPayoutAction(payout.id, action, note);
+      await adminPayoutAction(payout.id, action, note, transferRef);
       setNote("");
+      setTransferRef("");
       setNotice(t["admx.payDone"]);
       await load(status);
     } catch (err) {
@@ -1343,18 +1361,143 @@ export function PayoutsSection() {
     }
   }
 
+  async function onReveal(payout: AdminPayout) {
+    if (!(await confirm(t["admx.payRevealConfirm"]))) return;
+    setBusyId(payout.id);
+    setActionError(null);
+    try {
+      const data = await adminRevealPayoutDestination(payout.id);
+      setRevealed((prev) => ({
+        ...prev,
+        [payout.id]: `${data.method} ${data.destination} · ${data.accountName}`,
+      }));
+    } catch (err) {
+      setActionError(adminErrorMessage(t, err));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function onSaveSettings(event: FormEvent) {
+    event.preventDefault();
+    if (!settings || settingsBusy) return;
+    setSettingsBusy(true);
+    setActionError(null);
+    setNotice(null);
+    try {
+      const saved = await adminUpdatePayoutSettings(settings);
+      setSettings(saved);
+      setNotice(t["admx.paySettingsSaved"]);
+    } catch (err) {
+      setActionError(adminErrorMessage(t, err));
+    } finally {
+      setSettingsBusy(false);
+    }
+  }
+
   return (
     <div>
       {notice && <SuccessBox message={notice} />}
       {actionError && <ErrorBox message={actionError} />}
-      {!engineLive && payouts !== null && (
-        <p
-          role="note"
-          className="mt-2 border-l-2 border-coin bg-coin-soft/60 px-3.5 py-2.5 text-sm font-semibold leading-6 text-ink dark:border-coin-bright dark:bg-coin/10 dark:text-coin-bright"
-        >
-          {t["admx.payEngineNotLive"]}
+      <p className="aks-meta mt-2 max-w-3xl leading-6">
+        {t["admx.payManualNote"]}
+      </p>
+      {!isOwner && (
+        <p className="aks-meta mt-2 font-semibold">
+          {t["admx.payOwnerOnly"]}
         </p>
       )}
+
+      {isOwner && settings && (
+        <form
+          onSubmit={onSaveSettings}
+          className="mt-5 max-w-3xl border-y aks-divider py-4"
+        >
+          <h3 className="text-base font-semibold text-ink dark:text-white">
+            {t["admx.paySettingsTitle"]}
+          </h3>
+          <div className="mt-3 grid gap-4 sm:grid-cols-3">
+            <div>
+              <label className={labelClass} htmlFor="payout-rate">
+                {t["admx.payRate"]}
+              </label>
+              <input
+                id="payout-rate"
+                className={inputClass}
+                type="number"
+                min={1}
+                max={100000}
+                value={settings.rateIdrPerCoin}
+                onChange={(e) =>
+                  setSettings({
+                    ...settings,
+                    rateIdrPerCoin: Number(e.target.value),
+                  })
+                }
+              />
+            </div>
+            <div>
+              <label className={labelClass} htmlFor="payout-min">
+                {t["admx.payMin"]}
+              </label>
+              <input
+                id="payout-min"
+                className={inputClass}
+                type="number"
+                min={1}
+                max={1000000}
+                value={settings.minCoins}
+                onChange={(e) =>
+                  setSettings({
+                    ...settings,
+                    minCoins: Number(e.target.value),
+                  })
+                }
+              />
+            </div>
+            <div>
+              <label className={labelClass} htmlFor="payout-hold">
+                {t["admx.payHoldDays"]}
+              </label>
+              <input
+                id="payout-hold"
+                className={inputClass}
+                type="number"
+                min={0}
+                max={365}
+                value={settings.holdDays}
+                onChange={(e) =>
+                  setSettings({
+                    ...settings,
+                    holdDays: Number(e.target.value),
+                  })
+                }
+              />
+            </div>
+          </div>
+          <label className="mt-3 flex items-center gap-2 text-sm font-semibold text-ink dark:text-white">
+            <input
+              type="checkbox"
+              checked={settings.enabled}
+              onChange={(e) =>
+                setSettings({ ...settings, enabled: e.target.checked })
+              }
+            />
+            {t["admx.payEnabled"]}
+          </label>
+          <p className="aks-meta mt-2 leading-5">
+            {t["admx.paySettingsHint"]}
+          </p>
+          <button
+            type="submit"
+            disabled={settingsBusy}
+            className={`${primaryButtonClass} mt-3`}
+          >
+            {settingsBusy ? t.submitting : t["admx.paySettingsSave"]}
+          </button>
+        </form>
+      )}
+
       <div className="mt-4 grid max-w-3xl gap-4 sm:grid-cols-2">
         <div>
           <label className={labelClass} htmlFor="payout-status">
@@ -1373,18 +1516,34 @@ export function PayoutsSection() {
             ))}
           </select>
         </div>
-        <div>
-          <label className={labelClass} htmlFor="payout-note">
-            {t["admx.payNote"]}
-          </label>
-          <input
-            id="payout-note"
-            className={inputClass}
-            value={note}
-            maxLength={500}
-            onChange={(e) => setNote(e.target.value)}
-          />
-        </div>
+        {canDecide && (
+          <>
+            <div>
+              <label className={labelClass} htmlFor="payout-note">
+                {t["admx.payRejectReason"]}
+              </label>
+              <input
+                id="payout-note"
+                className={inputClass}
+                value={note}
+                maxLength={500}
+                onChange={(e) => setNote(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className={labelClass} htmlFor="payout-transfer-ref">
+                {t["admx.payTransferRef"]}
+              </label>
+              <input
+                id="payout-transfer-ref"
+                className={inputClass}
+                value={transferRef}
+                maxLength={200}
+                onChange={(e) => setTransferRef(e.target.value)}
+              />
+            </div>
+          </>
+        )}
       </div>
 
       {error !== null && payouts === null ? (
@@ -1410,88 +1569,144 @@ export function PayoutsSection() {
                 </tr>
               </thead>
               <tbody>
-            {payouts.map((payout) => (
-              <tr key={payout.id}>
-                <td className="min-w-0">
-                    <strong className="font-semibold tabular-nums text-ink dark:text-white">
-                      {`${formatIdr(payout.amountIdr, lang)} · ${t["admx.payCoins"].replace("{coins}", formatCount(payout.coins, lang))}`}
-                    </strong>
-                  <span className="aks-meta mt-0.5 block">
-                    {[
-                      payout.displayName,
-                      payout.email,
-                      payout.method
-                        ? `${t["admx.payMethod"]}: ${payout.method}`
-                        : "",
-                      payout.destination
-                        ? `${t["admx.payDestination"]}: ${payout.destination}`
-                        : "",
-                      formatAdminDate(payout.createdAt, lang),
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </span>
-                  {payout.note && (
-                    <span className="aks-meta block">
-                      {`${t["admx.payNote"]}: ${payout.note}`}
-                    </span>
-                  )}
-                  {payout.reviewedBy && (
-                    <span className="aks-meta block">
-                      {t["admx.payReviewedBy"]
-                        .replace("{name}", payout.reviewedBy)
-                        .replace("{date}", formatAdminDate(payout.reviewedAt, lang))}
-                    </span>
-                  )}
-                </td>
-                <td className="align-middle">
-                    <AdminBadge
-                      label={statusLabel(payout.status)}
-                      tone={
-                        payout.status === "paid" || payout.status === "approved"
-                          ? "green"
-                          : payout.status === "rejected"
-                            ? "muted"
-                            : "ice"
-                      }
-                    />
-                </td>
-                <td className="whitespace-nowrap text-right align-middle">
-                <span className="inline-flex gap-1">
-                  {payout.status === "pending" && (
-                    <>
-                      <button
-                        type="button"
-                        disabled={busyId === payout.id}
-                        className={smallSecondary}
-                        onClick={() => void onAction(payout, "approve")}
-                      >
-                        {busyId === payout.id ? t.submitting : t["admx.payApprove"]}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busyId === payout.id}
-                        className={smallDanger}
-                        onClick={() => void onAction(payout, "reject")}
-                      >
-                        {t["admx.payReject"]}
-                      </button>
-                    </>
-                  )}
-                  {payout.status === "approved" && (
-                    <button
-                      type="button"
-                      disabled={busyId === payout.id}
-                      className={smallSecondary}
-                      onClick={() => void onAction(payout, "mark-paid")}
-                    >
-                      {busyId === payout.id ? t.submitting : t["admx.payMarkPaid"]}
-                    </button>
-                  )}
-                </span>
-                </td>
-              </tr>
-            ))}
+                {payouts.map((payout) => (
+                  <tr key={payout.id}>
+                    <td className="min-w-0">
+                      <strong className="font-semibold tabular-nums text-ink dark:text-white">
+                        {`${formatIdr(payout.amountIdr, lang)} · ${t["admx.payCoins"].replace("{coins}", formatCount(payout.coins, lang))}`}
+                      </strong>
+                      <span className="aks-meta mt-0.5 block">
+                        {[
+                          payout.displayName,
+                          payout.email,
+                          payout.destination
+                            ? `${t["admx.payDestination"]}: ${payout.destination}`
+                            : "",
+                          payout.accountName
+                            ? `${t["admx.payAccountName"]}: ${payout.accountName}`
+                            : "",
+                          formatAdminDate(payout.createdAt, lang),
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>
+                      {payout.plagiarismDebtCoins > 0 && (
+                        <span className="aks-meta block font-semibold text-red-700 dark:text-red-300">
+                          {t["admx.payDebt"].replace(
+                            "{coins}",
+                            formatCount(payout.plagiarismDebtCoins, lang),
+                          )}
+                        </span>
+                      )}
+                      {revealed[payout.id] && (
+                        <span className="aks-meta block font-semibold text-ink dark:text-white">
+                          {revealed[payout.id]}
+                        </span>
+                      )}
+                      {payout.transferReference && (
+                        <span className="aks-meta block">
+                          {t["payout.transferRef"].replace(
+                            "{ref}",
+                            payout.transferReference,
+                          )}
+                        </span>
+                      )}
+                      {payout.note && (
+                        <span className="aks-meta block">
+                          {`${t["admx.payNote"]}: ${payout.note}`}
+                        </span>
+                      )}
+                      {payout.reviewedBy && (
+                        <span className="aks-meta block">
+                          {t["admx.payReviewedBy"]
+                            .replace("{name}", payout.reviewedBy)
+                            .replace(
+                              "{date}",
+                              formatAdminDate(payout.reviewedAt, lang),
+                            )}
+                        </span>
+                      )}
+                    </td>
+                    <td className="align-middle">
+                      <AdminBadge
+                        label={statusLabel(payout.status)}
+                        tone={
+                          payout.status === "paid" ||
+                          payout.status === "approved"
+                            ? "green"
+                            : payout.status === "rejected" ||
+                                payout.status === "cancelled"
+                              ? "muted"
+                              : "ice"
+                        }
+                      />
+                    </td>
+                    <td className="whitespace-nowrap text-right align-middle">
+                      {canDecide && (
+                        <span className="inline-flex flex-wrap justify-end gap-1">
+                          {(payout.status === "pending" ||
+                            payout.status === "approved") &&
+                            !revealed[payout.id] && (
+                              <button
+                                type="button"
+                                disabled={busyId === payout.id}
+                                className={smallGhost}
+                                onClick={() => void onReveal(payout)}
+                              >
+                                {t["admx.payReveal"]}
+                              </button>
+                            )}
+                          {payout.status === "pending" && (
+                            <>
+                              <button
+                                type="button"
+                                disabled={busyId === payout.id}
+                                className={smallSecondary}
+                                onClick={() => void onAction(payout, "approve")}
+                              >
+                                {busyId === payout.id
+                                  ? t.submitting
+                                  : t["admx.payApprove"]}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busyId === payout.id}
+                                className={smallDanger}
+                                onClick={() => void onAction(payout, "reject")}
+                              >
+                                {t["admx.payReject"]}
+                              </button>
+                            </>
+                          )}
+                          {payout.status === "approved" && (
+                            <>
+                              <button
+                                type="button"
+                                disabled={busyId === payout.id}
+                                className={smallSecondary}
+                                onClick={() =>
+                                  void onAction(payout, "mark-paid")
+                                }
+                              >
+                                {busyId === payout.id
+                                  ? t.submitting
+                                  : t["admx.payMarkPaid"]}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busyId === payout.id}
+                                className={smallDanger}
+                                onClick={() => void onAction(payout, "reject")}
+                              >
+                                {t["admx.payReject"]}
+                              </button>
+                            </>
+                          )}
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
@@ -2102,7 +2317,7 @@ export function AntiAbuseSection() {
                             className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2 text-sm"
                           >
                             <span className="font-semibold text-ink dark:text-white">
-                              {signal.type.replace(/_/g, " ")}
+                              {`${humanizeKey(signal.type, lang)} `}
                             </span>
                             <span className="aks-meta">
                               {[

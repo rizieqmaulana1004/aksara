@@ -19,6 +19,7 @@ import {
   asRecord,
   pickBool,
   pickNumber,
+  pickObject,
   pickRows,
   pickString,
   type ApiRecord,
@@ -750,6 +751,9 @@ export async function adminDeleteUser(id: string): Promise<void> {
 }
 
 // --- Payouts -------------------------------------------------------------------
+// Earned-coin withdrawal queue (000054). Decisions are super_admin
+// only server-side; destinations arrive masked, the plaintext is
+// available only via the audit-logged reveal endpoint.
 
 export interface AdminPayout {
   id: string;
@@ -758,18 +762,40 @@ export interface AdminPayout {
   email: string;
   coins: number;
   amountIdr: number;
+  rateIdrPerCoin: number;
   method: string;
-  destination: string;
+  accountName: string;
+  destination: string; // masked
   status: string;
   note: string;
+  transferReference: string;
+  plagiarismDebtCoins: number;
   reviewedBy: string;
   reviewedAt: string;
   createdAt: string;
 }
 
+export interface AdminPayoutSettings {
+  enabled: boolean;
+  rateIdrPerCoin: number;
+  minCoins: number;
+  holdDays: number;
+}
+
+function parsePayoutSettings(row: ApiRecord): AdminPayoutSettings {
+  return {
+    enabled: pickBool(row, "enabled"),
+    rateIdrPerCoin: pickNumber(row, "rate_idr_per_coin"),
+    minCoins: pickNumber(row, "min_coins"),
+    holdDays: pickNumber(row, "hold_days"),
+  };
+}
+
 export async function adminListPayouts(status: string): Promise<{
   payouts: AdminPayout[];
   payoutEngineLive: boolean;
+  settings: AdminPayoutSettings;
+  canDecide: boolean;
 }> {
   const query = status ? `?status=${encodeURIComponent(status)}` : "";
   const data = asRecord(
@@ -783,15 +809,21 @@ export async function adminListPayouts(status: string): Promise<{
       email: pickString(row, "email"),
       coins: pickNumber(row, "coins"),
       amountIdr: pickNumber(row, "amount_idr"),
+      rateIdrPerCoin: pickNumber(row, "rate_idr_per_coin"),
       method: pickString(row, "method"),
+      accountName: pickString(row, "account_name"),
       destination: pickString(row, "destination"),
       status: pickString(row, "status"),
       note: pickString(row, "note"),
+      transferReference: pickString(row, "transfer_reference"),
+      plagiarismDebtCoins: pickNumber(row, "plagiarism_debt_coins"),
       reviewedBy: pickString(row, "reviewed_by"),
       reviewedAt: pickString(row, "reviewed_at"),
       createdAt: pickString(row, "created_at"),
     })),
     payoutEngineLive: pickBool(data, "payout_engine_live"),
+    settings: parsePayoutSettings(pickObject(data, "settings")),
+    canDecide: pickBool(data, "can_decide"),
   };
 }
 
@@ -801,14 +833,52 @@ export async function adminPayoutAction(
   id: string,
   action: PayoutAction,
   note: string,
+  transferReference = "",
 ): Promise<void> {
+  const body: Record<string, string> = {};
+  if (note.trim()) body.note = note.trim();
+  if (transferReference.trim()) {
+    body.transfer_reference = transferReference.trim();
+  }
   await authFetch(
     `/api/v1/admin/payouts/${encodeURIComponent(id)}/${action}`,
-    {
-      method: "POST",
-      body: JSON.stringify(note.trim() ? { note: note.trim() } : {}),
-    },
+    { method: "POST", body: JSON.stringify(body) },
   );
+}
+
+export async function adminRevealPayoutDestination(id: string): Promise<{
+  method: string;
+  accountName: string;
+  destination: string;
+}> {
+  const data = asRecord(
+    await authFetch<unknown>(
+      `/api/v1/admin/payouts/${encodeURIComponent(id)}/reveal-destination`,
+      { method: "POST", body: JSON.stringify({}) },
+    ),
+  );
+  return {
+    method: pickString(data, "method"),
+    accountName: pickString(data, "account_name"),
+    destination: pickString(data, "destination"),
+  };
+}
+
+export async function adminUpdatePayoutSettings(
+  settings: AdminPayoutSettings,
+): Promise<AdminPayoutSettings> {
+  const data = asRecord(
+    await authFetch<unknown>("/api/v1/admin/payout-settings", {
+      method: "PATCH",
+      body: JSON.stringify({
+        enabled: settings.enabled,
+        rate_idr_per_coin: settings.rateIdrPerCoin,
+        min_coins: settings.minCoins,
+        hold_days: settings.holdDays,
+      }),
+    }),
+  );
+  return parsePayoutSettings(pickObject(data, "settings"));
 }
 
 // --- Expanded moderation ---------------------------------------------------------

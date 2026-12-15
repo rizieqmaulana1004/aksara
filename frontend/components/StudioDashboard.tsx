@@ -338,15 +338,14 @@ export function StudioDashboard({
                   {formatCount(stats.wordsToday, lang)}
                   {target > 0 && (
                     <span className="aks-meta font-semibold">
-                      {" "}
-                      / {formatCount(target, lang)}
+                      {` / ${formatCount(target, lang)}`}
                     </span>
                   )}
                 </dd>
               </div>
               <div>
                 <dt className="aks-stat-label">
-                  {s2("writingStreak", "Runtutan Menulis", "Writing Streak")}
+                  {s2("writingStreak", "Rentetan Menulis", "Writing Streak")}
                 </dt>
                 <dd className="aks-stat-num mt-1">
                   {`${formatCount(stats.streakDays, lang)} `}
@@ -478,7 +477,7 @@ export function StudioDashboard({
                     >
                       <span className="min-w-0 flex-1">
                         <span className="block break-words text-sm font-semibold leading-snug text-ink dark:text-white">
-                          {doc.title || t.wrUntitled}
+                          {`${doc.title || t.wrUntitled} `}
                         </span>
                         <span className="block break-words aks-meta font-semibold">
                           {[

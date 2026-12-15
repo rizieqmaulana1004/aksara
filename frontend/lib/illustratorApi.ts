@@ -11,6 +11,10 @@
 import { authFetch, resolveCoverUrl } from "./api";
 import type { IllustratorContract } from "./illustratorStudio";
 import type { CoverJob } from "./studio";
+import {
+  toCoverSketch,
+  type ApiCoverSketch,
+} from "./roleWorkflows";
 
 interface ApiPerson {
   id: string;
@@ -47,6 +51,7 @@ interface ApiIllustratorContract {
   delivered_cover_url?: string | null;
   delivered_cover_preview_url?: string | null;
   cover_preview_watermarked?: boolean | null;
+  sketch?: ApiCoverSketch | null;
   created_at: string;
 }
 
@@ -81,6 +86,7 @@ function toIllustratorContract(
     deliveredCoverUrl: resolveCoverUrl(api.delivered_cover_url),
     deliveredCoverPreviewUrl: api.delivered_cover_preview_url ?? null,
     coverPreviewWatermarked: Boolean(api.cover_preview_watermarked),
+    sketch: toCoverSketch(api.sketch),
     createdAt: api.created_at,
     brief: api.brief ?? "",
     styleNotes: api.style_notes ?? "",

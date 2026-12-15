@@ -951,6 +951,22 @@ export function isAdultHiddenError(err: unknown): boolean {
 }
 
 /**
+ * True for the backend's 403 when a staff (admin/super_admin)
+ * account hits the ordinary-user surface: staff accounts are
+ * console-only (Maulana, 2026-12-15), so chapter content — free
+ * chapters included — is closed to them on the server. Callers
+ * must surface that (console link / use a reader account), never
+ * a generic load error with a retry that can never succeed.
+ */
+export function isStaffConsoleOnlyError(err: unknown): boolean {
+  return (
+    err instanceof ApiError &&
+    err.status === 403 &&
+    err.code === "staff_console_only"
+  );
+}
+
+/**
  * Public read with the session attached when one exists in the
  * browser (null on the server, so SSR stays anonymous): the backend
  * only reveals 18+ stories to viewers who opted in (or the author),

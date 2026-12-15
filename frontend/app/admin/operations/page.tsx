@@ -20,6 +20,7 @@ import {
   type AdminSection,
 } from "@/components/AdminUi";
 import { ErrorBox, SuccessBox } from "@/components/MarketplaceUi";
+import { humanizeKey } from "@/lib/apiShape";
 import { useI18n, type Dict, type UiLanguage } from "@/lib/i18n";
 import {
   adminAuditLog,
@@ -400,13 +401,13 @@ function OperationsAdmin() {
               >
                 <p className="flex flex-wrap items-baseline gap-x-3 text-sm">
                   <strong className="font-semibold text-ink dark:text-white">
-                    {report.targetType || t.admTarget}
+                    {`${report.targetType ? humanizeKey(report.targetType, lang) : t.admTarget} `}
                   </strong>
                   <span className="aks-id break-all">
                     {report.targetId}
                   </span>
                   <span className="aks-meta">
-                    {`${t.admStatusLabel}: ${report.status}`}
+                    {`${t.admStatusLabel}: ${humanizeKey(report.status, lang)}`}
                   </span>
                   {report.createdAt && (
                     <time className="aks-meta tabular-nums">
@@ -477,7 +478,7 @@ function OperationsAdmin() {
               >
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-semibold text-ink dark:text-white">
-                    {dispute.label}
+                    {`${dispute.label} `}
                   </span>
                   <span className="aks-meta block break-all">
                     {dispute.refType === "cover_contract"
@@ -573,7 +574,7 @@ function OperationsAdmin() {
             >
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-semibold text-ink dark:text-white">
-                  {dispute.label}
+                  {`${dispute.label} `}
                 </span>
                 <span className="aks-meta block break-all">
                   {dispute.escrowHeld > 0 &&
@@ -625,10 +626,10 @@ function OperationsAdmin() {
               >
                 <span className="min-w-0 flex-1">
                   <span className="aks-id block break-all">
-                    {hold.contractId}
+                    {`${hold.contractId} `}
                   </span>
                   <span className="aks-meta block">
-                    {`${hold.status} · ${hold.holds} · ${hold.totalCoins} ${t.coins}`}
+                    {`${humanizeKey(hold.status, lang)} · ${hold.holds} · ${hold.totalCoins} ${t.coins}`}
                   </span>
                 </span>
                 {(["worker", "writer"] as DisputeOutcome[]).map((outcome) => (
@@ -708,7 +709,7 @@ function OperationsAdmin() {
               >
                 <p className="flex flex-wrap items-baseline gap-x-3 text-sm">
                   <strong className="font-semibold text-ink dark:text-white">
-                    {flag.displayName}
+                    {`${flag.displayName} `}
                   </strong>
                   <span className="aks-id break-all">
                     {flag.userId}
@@ -775,10 +776,10 @@ function OperationsAdmin() {
               >
                 <p className="flex flex-wrap items-baseline gap-x-3 text-sm">
                   <strong className="font-semibold text-ink dark:text-white">
-                    {entry.action}
+                    {`${humanizeKey(entry.action, lang)} `}
                   </strong>
                   <span className="aks-id break-all">
-                    {entry.targetType}
+                    {humanizeKey(entry.targetType, lang)}
                     {entry.targetId ? ` · ${entry.targetId}` : ""}
                   </span>
                   {(entry.actorName || entry.actorId) && (

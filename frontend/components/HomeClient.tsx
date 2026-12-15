@@ -191,12 +191,12 @@ function RankingRow({ novel, rank }: { novel: Novel; rank: number }) {
         bare
         compact
         alt=""
-        className="aspect-[3/4] w-12 shrink-0"
+        className="aspect-[3/4] w-14 shrink-0"
       />
       <span className="min-w-0 flex-1">
         <span className="line-clamp-2 font-reader text-[17px] font-semibold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
-          {novel.title}
-        </span>{" "}
+          {`${novel.title} `}
+        </span>
         <span className="aks-meta mt-0.5 block truncate">
           {`${novel.author.displayName} · ${genreLabel(t, novel.genre)}`}
         </span>
@@ -428,13 +428,14 @@ export function HomeClient({ feed: ssrFeed, browse: ssrBrowse, catalog: ssrCatal
                   <li key={genre.slug} className="border-b border-ink/[0.07] dark:border-white/[0.07]">
                     <Link
                       href={`/?genre=${genre.slug}#browse`}
+                      title={tagLabel(genre, lang)}
                       aria-current={filters.genre === genre.slug ? "true" : undefined}
-                      className={`group flex min-h-[52px] items-center gap-3 px-2 py-2 transition-colors hover:bg-ink/[0.03] dark:hover:bg-white/[0.04] ${filters.genre === genre.slug ? "bg-ice-soft/60 dark:bg-ice/10" : ""}`}
+                      className={`group flex h-[52px] items-center gap-3 px-2 transition-colors hover:bg-ink/[0.03] dark:hover:bg-white/[0.04] ${filters.genre === genre.slug ? "bg-ice-soft/60 dark:bg-ice/10" : ""}`}
                     >
                       <span className="shrink-0 text-ink/45 transition group-hover:text-ice-deep dark:text-white/45 dark:group-hover:text-ice-bright">
                         <GenreIcon genre={genre.slug} />
                       </span>
-                      <span className="min-w-0 flex-1 break-words text-[15px] font-semibold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
+                      <span className="min-w-0 flex-1 truncate text-[15px] font-semibold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
                         {tagLabel(genre, lang)}
                       </span>
                       <span aria-hidden="true" className="shrink-0 font-semibold text-ink/30 transition group-hover:translate-x-0.5 group-hover:text-ice-deep dark:text-white/30 dark:group-hover:text-ice-bright">{" →"}</span>
@@ -518,12 +519,12 @@ export function HomeClient({ feed: ssrFeed, browse: ssrBrowse, catalog: ssrCatal
                       aria-hidden="true"
                       className="w-7 shrink-0 text-sm font-semibold tabular-nums text-ice-deep dark:text-ice-bright"
                     >
-                      {String(i + 1).padStart(2, "0")}
+                      {`${String(i + 1).padStart(2, "0")} `}
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-[15px] font-semibold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
-                        {role.label}
-                      </span>{" "}
+                        {`${role.label} `}
+                      </span>
                       <span className="aks-meta mt-0.5 block break-words">
                         {role.desc}
                       </span>

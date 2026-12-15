@@ -20,6 +20,7 @@ import {
   type Bid,
   type Job,
 } from "@/lib/marketplace";
+import { withdrawJobBid } from "@/lib/roleWorkflows";
 import {
   ErrorBox,
   LoginPrompt,
@@ -295,6 +296,28 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
             <p className="mt-2 font-semibold tabular-nums text-ice-deep dark:text-ice-bright">{termsText(t, ownBid, lang)}</p>
           )}
           {ownBid.message && <p className="mt-2 whitespace-pre-wrap leading-7 text-ink/85 dark:text-white/85">{ownBid.message}</p>}
+          {ownBid.status === "pending" && job.status === "open" && (
+            <button
+              type="button"
+              disabled={busyBidId === ownBid.id}
+              className="aks-btn-secondary mt-4"
+              onClick={async () => {
+                setBusyBidId(ownBid.id);
+                setActionError(null);
+                try {
+                  await withdrawJobBid(job.id, ownBid.id);
+                  setSuccess(lang === "id" ? "Tawaranmu ditarik." : "Your bid was withdrawn.");
+                  await load();
+                } catch (err) {
+                  setActionError(marketplaceErrorMessage(t, err));
+                } finally {
+                  setBusyBidId(null);
+                }
+              }}
+            >
+              {busyBidId === ownBid.id ? t.submitting : lang === "id" ? "Tarik tawaran" : "Withdraw bid"}
+            </button>
+          )}
         </section>
       )}
 

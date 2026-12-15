@@ -680,7 +680,7 @@ function AdminIconRail({ badges }: { badges: AdminBadges }) {
           style={{ top: tip.top }}
           className="pointer-events-none fixed left-[60px] z-50 flex -translate-y-1/2 items-center gap-2 whitespace-nowrap rounded-md bg-ink px-2.5 py-1.5 text-xs font-medium leading-none text-white shadow-[0_12px_32px_-16px_rgba(16,24,40,0.35)] dark:bg-white dark:text-ink"
         >
-          {tip.label}
+          {`${tip.label} `}
           {tip.badge ? (
             <span className="inline-flex min-h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[9px] font-semibold tabular-nums text-white">
               {tip.badge > 99 ? "99+" : tip.badge}
@@ -746,6 +746,9 @@ function SlimFooter() {
   const { t, lang } = useI18n();
   const { user } = useAuth();
   const year = new Date().getFullYear();
+  // Column heights are balanced on purpose (6 / 5 / 5 links): the
+  // old 4 / 7 / 3 split left the right-hand Help column ending
+  // halfway down with a large empty block under it.
   const columns: { title: string; links: { href: string; label: string }[] }[] = [
     {
       title: lang === "id" ? "Jelajahi" : "Explore",
@@ -754,6 +757,8 @@ function SlimFooter() {
         { href: "/#popular", label: t.navPopular },
         { href: "/#updated", label: t.navUpdated },
         { href: user ? "/library" : "/login?next=%2Flibrary", label: t.navLibrary },
+        { href: "/marketplace", label: t.navMarketplace },
+        { href: "/contracts", label: t.navContracts },
       ],
     },
     {
@@ -764,8 +769,6 @@ function SlimFooter() {
         { href: user ? "/studio/translator" : "/login?next=%2Fstudio%2Ftranslator", label: t.studioOpenTranslator },
         { href: user ? "/studio/illustrator" : "/login?next=%2Fstudio%2Fillustrator", label: t.studioOpenIllustrator },
         { href: user ? "/studio/voice" : "/login?next=%2Fstudio%2Fvoice", label: t.studioOpenVoice },
-        { href: "/marketplace", label: t.navMarketplace },
-        { href: "/contracts", label: t.navContracts },
       ],
     },
     {
@@ -777,8 +780,16 @@ function SlimFooter() {
           label: lang === "id" ? "Mulai menulis" : "Getting started",
         },
         {
-          href: lang === "id" ? "/panduan#simbol" : "/panduan#symbol",
+          href: "/panduan#simbol",
           label: lang === "id" ? "Simbol editor" : "Editor symbols",
+        },
+        {
+          href: "/panduan#hubungi-kami",
+          label: lang === "id" ? "Hubungi kami" : "Contact us",
+        },
+        {
+          href: "/panduan#tentang",
+          label: lang === "id" ? "Tentang Novelovia" : "About Novelovia",
         },
       ],
     },
@@ -791,7 +802,7 @@ function SlimFooter() {
               can never be clipped by the grid cell. */}
           <div className="col-span-2 min-w-0 overflow-visible md:col-span-1">
             <Logo markClassName="h-8 w-8" wordmarkClassName="text-[22px]" />
-            <p className="mt-3 max-w-xs text-sm leading-6 text-ink/60 dark:text-white/60">
+            <p className="mt-3 max-w-sm text-sm leading-6 text-ink/60 dark:text-white/60">
               {t.footerTagline}
             </p>
           </div>
@@ -805,16 +816,28 @@ function SlimFooter() {
                 {column.title}
               </h2>
               <ul className="mt-2">
-                {column.links.map((link) => (
-                  <li key={`${link.href}-${link.label}`}>
-                    <PendingLink
-                      href={link.href}
-                      className="inline-flex min-h-[34px] items-center pr-2 text-sm font-medium text-ink/70 transition-colors hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright"
-                    >
-                      {link.label}
-                    </PendingLink>
-                  </li>
-                ))}
+                {column.links.map((link) => {
+                  const className =
+                    "inline-flex min-h-[34px] items-center gap-1.5 pr-2 text-sm font-medium text-ink/70 transition-colors hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright";
+                  return (
+                    <li key={`${link.href}-${link.label}`}>
+                      {/* Hash links scroll within a page — there is
+                          no navigation for PendingLink's spinner to
+                          resolve, so it spun forever in the footer.
+                          Plain Link for anchors, pending feedback
+                          only for real route changes. */}
+                      {link.href.includes("#") ? (
+                        <Link href={link.href} className={className}>
+                          {link.label}
+                        </Link>
+                      ) : (
+                        <PendingLink href={link.href} className={className}>
+                          {link.label}
+                        </PendingLink>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             </nav>
           ))}
@@ -1071,9 +1094,25 @@ export function AppShell({ children }: { children: ReactNode }) {
             </button>
 
             {/* Session still resolving: reserve the space instead of
-                flashing logged-out buttons then swapping (flicker). */}
+                flashing logged-out buttons then swapping (flicker).
+                Shaped like what replaces it — coin pill + avatar —
+                not one blank grey pill that read as a broken button. */}
             {loading && (
-              <span aria-hidden="true" className="aks-skeleton h-10 w-24 shrink-0" />
+              <span
+                role="status"
+                aria-label={t.mpLoading}
+                className="flex shrink-0 items-center gap-2"
+              >
+                <span className="sr-only">{t.mpLoading}</span>
+                <span
+                  aria-hidden="true"
+                  className="hidden min-h-[38px] items-center gap-1.5 rounded-lg border border-ink/10 bg-white px-3 dark:border-white/15 dark:bg-graphite-surface sm:inline-flex"
+                >
+                  <CoinMark />
+                  <span className="aks-skeleton h-4 w-8" />
+                </span>
+                <span aria-hidden="true" className="aks-skeleton h-10 w-10 rounded-full" />
+              </span>
             )}
 
             {/* Coin balance: always visible in the header when signed in.
@@ -1095,10 +1134,10 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <span aria-hidden="true" className="aks-skeleton h-4 w-8" />
                 ) : (
                   <span key={balance} className="aks-coin-pop">
-                    {formatCount(balance, lang)}
+                    {`${formatCount(balance, lang)} `}
+                    <span className="hidden font-medium text-ink/55 dark:text-white/55 sm:inline">{t.coins}</span>
                   </span>
                 )}
-                <span className="hidden font-medium text-ink/55 dark:text-white/55 sm:inline">{t.coins}</span>
               </Link>
             )}
 

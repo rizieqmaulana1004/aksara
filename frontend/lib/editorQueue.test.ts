@@ -38,6 +38,7 @@ function book(partial: Partial<QueueBook>): QueueBook {
     revisionsIncluded: 2,
     revisionsUsed: 0,
     milestones: [],
+    editorReviews: [],
     pendingSuggestions: 0,
     stats: { proposed: 0, accepted: 0, rejected: 0, pending: 0, orphaned: 0 },
     earningsCoins: 0,

@@ -134,8 +134,12 @@ export function AudiobookPlayer({ slug }: { slug: string }) {
                       type="button"
                       onClick={() => void play(chapter.chapterNumber)}
                       disabled={loadingNumber === chapter.chapterNumber}
+                      aria-busy={loadingNumber === chapter.chapterNumber}
                       className="aks-btn-secondary aks-btn-sm shrink-0"
                     >
+                      {loadingNumber === chapter.chapterNumber && (
+                        <span aria-hidden="true" className="aks-spinner" />
+                      )}
                       {loadingNumber === chapter.chapterNumber
                         ? t.audiobookLoading
                         : `${t.audiobookPlay} ▶`}
@@ -153,13 +157,15 @@ export function AudiobookPlayer({ slug }: { slug: string }) {
               {activeNumber === chapter.chapterNumber && audioUrl && (
                 <div className="px-2 pt-3 sm:px-3 sm:pl-16">
                   {/* Blob URL fetched with Authorization; native
-                      controls keep playback accessible for free. */}
+                      controls keep playback accessible for free and
+                      are themed globally (audio[controls] in
+                      globals.css) instead of browser-grey. */}
                   <audio
                     key={audioUrl}
                     src={audioUrl}
                     controls
                     autoPlay
-                    className="w-full max-w-xl"
+                    className="w-full"
                     aria-label={`${t.audiobookTitle} — ${t.chapter} ${chapter.chapterNumber}`}
                   />
                 </div>

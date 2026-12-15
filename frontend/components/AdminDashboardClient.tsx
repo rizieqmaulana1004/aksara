@@ -27,7 +27,7 @@ import {
   type Dict,
   type UiLanguage,
 } from "@/lib/i18n";
-import { formatIdr, pickString, type ApiRecord } from "@/lib/apiShape";
+import { formatIdr, humanizeKey, pickString, type ApiRecord } from "@/lib/apiShape";
 import {
   AdminBadge,
   AdminEmptyNote,
@@ -308,7 +308,7 @@ function DashboardSection() {
             <p className="aks-meta mt-2 flex flex-wrap gap-x-5 gap-y-1 font-semibold">
               <span className="inline-flex items-center gap-2">
                 <span aria-hidden="true" className="h-2 w-2 rounded-[2px] bg-ice-calm" />
-                {t["admx.seriesSignups"]}
+                {`${t["admx.seriesSignups"]} `}
               </span>
               <span className="inline-flex items-center gap-2">
                 <span aria-hidden="true" className="h-2 w-2 rounded-[2px] bg-coin" />
@@ -714,7 +714,7 @@ function CoinEventsSection() {
                         {lang === "id" ? event.titleId : event.titleEn}
                       </strong>
                     <span className="aks-meta mt-0.5 block">
-                      {event.type} · {t["cn.eventReward"].replace("{coins}", formatCount(event.rewardCoins, lang))}
+                      {`${humanizeKey(event.type, lang)} · ${t["cn.eventReward"].replace("{coins}", formatCount(event.rewardCoins, lang))}`}
                       {event.target > 0 &&
                         ` · ${t["admx.eventTarget"]} ${formatCount(event.target, lang)}`}
                       {event.endsAt &&

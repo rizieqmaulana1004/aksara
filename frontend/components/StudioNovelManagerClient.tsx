@@ -290,8 +290,8 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
           {formatLikeRating(novel) && (
             <>
               {" · "}
-              <HeartIcon filled className="inline h-[18px] w-[18px] align-[-3px] text-ice-deep dark:text-ice-bright" />{" "}
-              {formatLikeRating(novel)}
+              <HeartIcon filled className="inline h-[18px] w-[18px] align-[-3px] text-ice-deep dark:text-ice-bright" />
+              {` ${formatLikeRating(novel)}`}
             </>
           )}
           {novel.earningsCoins > 0 &&
@@ -348,11 +348,11 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
                 className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-3"
               >
                 <span className="w-10 shrink-0 text-[15px] font-semibold tabular-nums text-ink/50 dark:text-white/50">
-                  {chapter.number}
+                  {`${chapter.number} `}
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block break-words font-reader text-[16px] font-semibold leading-snug text-ink dark:text-white">
-                    {formatChapterTitle(chapter.chapterLabel, chapter.number, chapter.title)}
+                    {`${formatChapterTitle(chapter.chapterLabel, chapter.number, chapter.title)} `}
                   </span>
                   <span className="block aks-meta">
                     {`${formatCount(chapter.wordCount, lang)} ${t.words}`}
@@ -405,7 +405,7 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
         {editing && editingNumber !== null && (
           <div className="mt-4 border-t aks-divider pt-4">
             <h3 className="mb-3 aks-h3">
-              {t.studioEditChapter} — {t.chapter} {editingNumber}
+              {`${t.studioEditChapter} — ${t.chapter} ${editingNumber}`}
             </h3>
             <ChapterEditorForm
               key={editingNumber}

@@ -83,7 +83,7 @@ export function ModalShell({
       <div
         ref={panelRef}
         tabIndex={-1}
-        className={`aks-modal-panel max-h-[calc(100dvh-1rem)] w-full overflow-y-auto overscroll-contain rounded-lg border border-ink/10 bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] outline-none dark:border-white/10 dark:bg-graphite-surface sm:max-h-[92dvh] sm:p-6 sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] [@media(max-height:600px)]:max-h-[calc(100dvh-1rem)] [@media(max-height:600px)]:p-4 ${panelClassName}`}
+        className={`aks-modal-panel max-h-[calc(100dvh-1rem)] w-full overflow-y-auto overscroll-contain rounded-lg border border-ink/10 bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] outline-none dark:border-white/10 dark:bg-graphite-surface sm:max-h-[92dvh] sm:p-6 sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] [@media(max-height:600px)]:max-h-[calc(100dvh-1rem)] [@media(max-height:600px)]:p-4 [@media(max-height:600px)]:pb-[max(1rem,env(safe-area-inset-bottom))] ${panelClassName}`}
         onClick={(e) => e.stopPropagation()}
       >
         {children}

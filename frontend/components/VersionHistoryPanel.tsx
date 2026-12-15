@@ -180,8 +180,7 @@ export function VersionHistoryPanel({
                     <p className="truncate text-[15px] font-semibold tabular-nums text-ink dark:text-white">
                       {formatDate(version.createdAt, lang)}
                       <span className="font-normal text-ink/55 dark:text-white/55">
-                        {" "}
-                        · {relativeTime(version.createdAt, lang)}
+                        {` · ${relativeTime(version.createdAt, lang)}`}
                       </span>
                       {isCurrent && (
                         <span className="aks-badge ml-2 bg-ice-soft align-middle text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
@@ -214,8 +213,7 @@ export function VersionHistoryPanel({
                       { diff: diff > 0 ? `+${diff}` : String(diff) },
                     )}
                   >
-                    {diff > 0 ? `+${formatCount(diff, lang)}` : formatCount(diff, lang)}{" "}
-                    {t.words}
+                    {`${diff > 0 ? `+${formatCount(diff, lang)}` : formatCount(diff, lang)} ${t.words}`}
                   </span>
                   <div className="flex shrink-0 gap-2">
                     {onPreview && (

@@ -59,21 +59,21 @@ export function LibraryClient() {
       <span aria-hidden="true" className="mt-6 block border-b border-ink/15 dark:border-white/15" />
 
       {authLoading || (user && entries === null && loading) ? (
-        <div aria-label={t.libraryLoading} className="mt-8">
-          <div className={gridClass}>
+        // Route-skeleton pattern: cover-shaped placeholders, label
+        // for assistive tech only, no visible loading line.
+        <div role="status" aria-label={t.libraryLoading} aria-busy="true" className="mt-8">
+          <span className="sr-only">{t.libraryLoading}</span>
+          <div aria-hidden="true" className={gridClass}>
             {Array.from({ length: 5 }).map((_, i) => (
-              <div key={i} aria-hidden="true">
+              <div key={i}>
                 <div className="aks-skeleton aspect-[3/4] w-full" />
                 <div className="aks-skeleton mt-3 h-4 w-3/4" />
               </div>
             ))}
           </div>
-          <p className="aks-meta mt-6">
-            {t.libraryLoading}
-          </p>
         </div>
       ) : !user ? (
-        <div className="mt-10 grid max-w-4xl gap-10 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center lg:gap-16">
+        <div className="mt-10 grid gap-10 lg:grid-cols-2 lg:items-center lg:gap-16">
           <div>
             <h2 className="aks-section-title">
               {lang === "id" ? "Rak bacaanmu, tersimpan rapi" : "Your reading shelf, kept tidy"}
@@ -83,7 +83,7 @@ export function LibraryClient() {
                 ? [
                     "Simpan novel dari halaman detail atau kartu novel.",
                     "Posisi terakhir membaca tercatat otomatis per bab.",
-                    "Lanjut baca dari Library kapan pun, di perangkat mana pun.",
+                    "Lanjut baca dari Perpustakaan kapan pun, di perangkat mana pun.",
                   ]
                 : [
                     "Save novels from their detail page or card.",
@@ -92,7 +92,7 @@ export function LibraryClient() {
                   ]).map((step, i) => (
                 <li key={step} className="flex gap-3 py-3">
                   <span aria-hidden="true" className="shrink-0 font-semibold tabular-nums text-ice-deep dark:text-ice-bright">
-                    {i + 1}.
+                    {`${i + 1}. `}
                   </span>
                   <span>{step}</span>
                 </li>
@@ -105,7 +105,7 @@ export function LibraryClient() {
               {t.login}
             </Link>
           </div>
-          <MascotStill variant="waving" className="hidden h-44 w-44 shrink-0 sm:block" />
+          <MascotStill variant="waving" className="hidden h-56 w-56 shrink-0 justify-self-center lg:block" />
         </div>
       ) : entries === null && loadError ? (
         <div className="aks-empty mt-8 max-w-xl">
@@ -115,7 +115,7 @@ export function LibraryClient() {
           </button>
         </div>
       ) : entries !== null && entries.length === 0 ? (
-        <div className="mt-10 grid max-w-4xl gap-10 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center lg:gap-16">
+        <div className="mt-10 grid gap-10 lg:grid-cols-2 lg:items-center lg:gap-16">
           <div>
             <h2 className="aks-section-title">
               {t.libraryEmpty}
@@ -127,7 +127,7 @@ export function LibraryClient() {
               {(lang === "id"
                 ? [
                     "Jelajahi katalog dan ketuk kartu novel yang menarik.",
-                    "Pilih “Tambah ke Library” di jendela ringkasannya.",
+                    "Pilih “Tambah ke Perpustakaan” di jendela ringkasannya.",
                     "Novelnya muncul di sini lengkap dengan posisi bacamu.",
                   ]
                 : [
@@ -137,7 +137,7 @@ export function LibraryClient() {
                   ]).map((step, i) => (
                 <li key={step} className="flex gap-3 py-3">
                   <span aria-hidden="true" className="shrink-0 font-semibold tabular-nums text-ice-deep dark:text-ice-bright">
-                    {i + 1}.
+                    {`${i + 1}. `}
                   </span>
                   <span>{step}</span>
                 </li>
@@ -152,7 +152,7 @@ export function LibraryClient() {
               </Link>
             </div>
           </div>
-          <MascotStill variant="waving" className="hidden h-44 w-44 shrink-0 sm:block" />
+          <MascotStill variant="waving" className="hidden h-56 w-56 shrink-0 justify-self-center lg:block" />
         </div>
       ) : entries !== null ? (
         <>
@@ -162,7 +162,7 @@ export function LibraryClient() {
           {removeError && (
             <p role="alert" className="mt-3 rounded-lg border border-danger/30 bg-danger-soft px-4 py-3 text-sm font-medium text-danger dark:border-danger-bright/30 dark:bg-danger/10 dark:text-danger-bright">
               {lang === "id"
-                ? "Gagal menghapus dari Library. Coba lagi ya."
+                ? "Gagal menghapus dari Perpustakaan. Coba lagi ya."
                 : "Could not remove from Library. Please try again."}
             </p>
           )}
@@ -179,13 +179,7 @@ export function LibraryClient() {
                     <p className="aks-meta line-clamp-2 min-h-10">
                       {entry.lastRead ? (
                         <>
-                          {formatChapterTitle(
-                            entry.lastRead.chapterLabel,
-                            entry.lastRead.chapterNumber,
-                            entry.lastRead.chapterTitle,
-                          )}{" "}
-                          <span aria-hidden="true" className="text-ink/35 dark:text-white/35">{" · "}</span>
-                          {displayPercent(entry.lastRead)}%
+                          {`${formatChapterTitle(entry.lastRead.chapterLabel, entry.lastRead.chapterNumber, entry.lastRead.chapterTitle)} · ${displayPercent(entry.lastRead)}%`}
                         </>
                       ) : (
                         <span className="text-ink/50 dark:text-white/50">
@@ -223,14 +217,14 @@ export function LibraryClient() {
                         <div className="rounded-lg border border-danger/30 bg-danger-soft px-3 py-2.5 dark:border-danger-bright/30 dark:bg-danger/10">
                           <p className="text-[13px] font-semibold leading-snug text-danger dark:text-danger-bright">
                             {lang === "id"
-                              ? "Hapus novel ini dari Library?"
+                              ? "Hapus novel ini dari Perpustakaan?"
                               : "Remove this novel from your Library?"}
                           </p>
                           <div className="mt-2 flex gap-2">
                             <button
                               type="button"
                               disabled={pending.has(entry.novel.slug)}
-                              aria-label={`${lang === "id" ? "Ya, hapus dari Library" : "Yes, remove from Library"}: ${entry.novel.title}`}
+                              aria-label={`${lang === "id" ? "Ya, hapus dari Perpustakaan" : "Yes, remove from Library"}: ${entry.novel.title}`}
                               onClick={() => {
                                 setRemoveError(false);
                                 toggle(entry.novel)
@@ -254,11 +248,11 @@ export function LibraryClient() {
                         <button
                           type="button"
                           disabled={pending.has(entry.novel.slug)}
-                          aria-label={`${lang === "id" ? "Hapus dari Library" : "Remove from Library"}: ${entry.novel.title}`}
+                          aria-label={`${lang === "id" ? "Hapus dari Perpustakaan" : "Remove from Library"}: ${entry.novel.title}`}
                           onClick={() => setConfirmSlug(entry.novel.slug)}
                           className="aks-btn-ghost aks-btn-sm w-full text-danger hover:bg-danger-soft hover:text-danger dark:text-danger-bright dark:hover:bg-danger/10 dark:hover:text-danger-bright"
                         >
-                          {lang === "id" ? "Hapus dari Library" : "Remove from Library"}
+                          {lang === "id" ? "Hapus dari Perpustakaan" : "Remove from Library"}
                         </button>
                       )}
                     </div>

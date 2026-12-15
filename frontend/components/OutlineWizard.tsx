@@ -150,7 +150,7 @@ export function OutlineWizard({
                       : "border-ink/15 text-ink/45 dark:border-white/20 dark:text-white/45"
                 }`}
               >
-                {i + 1}
+                {`${i + 1} `}
               </span>
               {label}
             </li>

@@ -161,10 +161,9 @@ export function LikeButton({
         <span key={popKey} className={popKey > 0 && liked ? "aks-coin-pop inline-flex" : "inline-flex"}>
           <HeartIcon filled={liked} className={compact ? "h-[18px] w-[18px]" : "h-5 w-5"} />
         </span>
-        {formatCount(likes, lang)}
-        {!compact && (
-          <span className="font-semibold">{liked ? t.likedNovel : t.likesLabel}</span>
-        )}
+        {compact
+          ? formatCount(likes, lang)
+          : `${formatCount(likes, lang)} ${liked ? t.likedNovel : t.likesLabel}`}
       </button>
       {error && (
         <span role="alert" className="text-xs font-semibold text-red-600 dark:text-red-400">

@@ -126,10 +126,7 @@ export function Header() {
                 className="inline-flex min-h-[36px] items-center rounded-md bg-ice/15 px-3 text-sm font-semibold tabular-nums text-ice-deep dark:text-ice-bright ring-1 ring-ice/40"
                 aria-label={`${t.yourBalance}: ${balance === null || balance === undefined ? "–" : formatCount(balance, lang)} ${t.coins}`}
               >
-                {balance === null || balance === undefined
-                  ? "–"
-                  : formatCount(balance, lang)}{" "}
-                {t.coins}
+                {`${balance === null || balance === undefined ? "–" : formatCount(balance, lang)} ${t.coins}`}
               </span>
               <button
                 type="button"

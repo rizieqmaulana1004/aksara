@@ -64,6 +64,14 @@ test("humanizeKey and formatIdr", () => {
   // Raw API stat keys must not leak English into the ID UI.
   assert.equal(humanizeKey("warmup_minutes", "id"), "Pemanasan menit");
   assert.equal(humanizeKey("warmup_minutes", "en"), "Warmup minutes");
+  // Melfisa audit #4: editor stat keys must not leak English in ID.
+  assert.equal(humanizeKey("suggestions_created", "id"), "Saran dibuat");
+  assert.equal(humanizeKey("suggestions_orphaned", "id"), "Saran terlepas");
+  assert.equal(
+    humanizeKey("acceptance_rate_percent", "id"),
+    "Tingkat penerimaan persen",
+  );
+  assert.equal(humanizeKey("termbase_entries", "id"), "Glosarium istilah entri");
   assert.equal(humanizeKey("total_recorded_minutes", "id"), "Total terekam menit");
   assert.equal(formatIdr(49000, "id"), "Rp49.000");
   assert.equal(formatIdr(49000, "en"), "IDR 49,000");

@@ -12,6 +12,7 @@ import { formatCount, formatDecimal, useI18n } from "@/lib/i18n";
 import { MARKET_LANGUAGES } from "@/lib/marketplace";
 import { searchTalent, type TalentCard } from "@/lib/studio";
 import { ErrorBox, languageName } from "./MarketplaceUi";
+import { TalentPackageList } from "./TalentPackagesEditor";
 
 const ROLES = ["editor", "translator", "voice_over", "illustrator"] as const;
 
@@ -24,6 +25,8 @@ export function TalentSearch() {
   const [capability, setCapability] = useState("");
   const [language, setLanguage] = useState("");
   const [accepting, setAccepting] = useState(true);
+  const [query, setQuery] = useState("");
+  const [minRating, setMinRating] = useState("");
   const [cards, setCards] = useState<TalentCard[] | null>(null);
   const [error, setError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -37,6 +40,8 @@ export function TalentSearch() {
         capability: capability || undefined,
         language: language || undefined,
         accepting,
+        q: query.trim() || undefined,
+        minRating: minRating ? Number(minRating) : undefined,
       });
       if (seqRef.current !== seq) return;
       setCards(next);
@@ -47,7 +52,7 @@ export function TalentSearch() {
     } finally {
       if (seqRef.current === seq) setRefreshing(false);
     }
-  }, [capability, language, accepting]);
+  }, [capability, language, accepting, query, minRating]);
 
   useEffect(() => {
     void load();
@@ -62,11 +67,13 @@ export function TalentSearch() {
           ? t.studioRoleVoice
           : t.studioRoleIllustrator;
 
-  const hasFilters = Boolean(capability || language || !accepting);
+  const hasFilters = Boolean(capability || language || !accepting || query || minRating);
   const clearFilters = () => {
     setCapability("");
     setLanguage("");
     setAccepting(true);
+    setQuery("");
+    setMinRating("");
   };
 
   return (
@@ -75,6 +82,27 @@ export function TalentSearch() {
         {t.talentTitle}
       </h2>
       <div className="mt-4 flex flex-wrap items-center gap-3">
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          aria-label={L("Cari nama atau keahlian", "Search name or specialty")}
+          placeholder={L("Cari nama / keahlian…", "Search name / specialty…")}
+          className={`${selectClass} min-w-[180px] flex-1 sm:max-w-xs`}
+        />
+        <select
+          value={minRating}
+          onChange={(e) => setMinRating(e.target.value)}
+          aria-label={L("Rating minimum", "Minimum rating")}
+          className={selectClass}
+        >
+          <option value="">{L("Semua rating", "Any rating")}</option>
+          {[3, 4, 4.5].map((value) => (
+            <option key={value} value={value}>
+              {`★ ${formatDecimal(value, lang)}+`}
+            </option>
+          ))}
+        </select>
         <select
           value={capability}
           onChange={(e) => setCapability(e.target.value)}
@@ -147,7 +175,7 @@ export function TalentSearch() {
         <>
           {error && (
             <p role="alert" className="mt-4 text-sm font-semibold text-danger dark:text-danger-bright">
-              {t.mpLoadError}{" "}
+              {`${t.mpLoadError} `}
               <button
                 type="button"
                 onClick={() => void load()}
@@ -196,10 +224,22 @@ export function TalentSearch() {
                     card.rateNote
                       ? `${t.pubProfileRate}: ${card.rateNote}`
                       : "",
+                    card.turnaroundDays
+                      ? L(`selesai ±${card.turnaroundDays} hari`, `turnaround ±${card.turnaroundDays} days`)
+                      : "",
+                    card.availableFrom
+                      ? L(`tersedia mulai ${card.availableFrom}`, `available from ${card.availableFrom}`)
+                      : "",
+                    card.weeklyHours
+                      ? L(`${card.weeklyHours} jam/minggu`, `${card.weeklyHours} hrs/week`)
+                      : "",
                   ]
                     .filter(Boolean)
                     .join(" · ")}
                 </p>
+                <div className="relative z-10">
+                  <TalentPackageList packages={card.packages} />
+                </div>
                 {card.sampleUrl && (
                   <audio
                     controls

@@ -90,6 +90,7 @@ import { StudioReleaseCalendar } from "./StudioReleaseCalendar";
 import { ManuscriptCheck } from "./ManuscriptCheck";
 import { TermbaseManager } from "./TermbaseManager";
 import { StudioEmptyState, useStudio2Text } from "./StudioEmptyState";
+import { PayoutPanel } from "./PayoutPanel";
 import {
   LoadingCards,
   StudioHeader,
@@ -1289,6 +1290,7 @@ export function StudioHubClient() {
             )}
           </>
         )}
+        <PayoutPanel />
       </div>
     </section>
   );
@@ -1972,7 +1974,7 @@ export function StudioHubClient() {
         </WriterTool>
         <WriterTool
           id="termbase"
-          title={lang === "id" ? "Termbase Istilah" : "Termbase"}
+          title={lang === "id" ? "Glosarium Istilah" : "Termbase"}
           openTool={openWriterTool}
           onToggle={toggleWriterTool}
         >

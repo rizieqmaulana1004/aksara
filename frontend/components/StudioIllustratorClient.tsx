@@ -55,6 +55,10 @@ import {
 import { IllustratorRolePanel } from "./StudioRolePanels";
 import { CoverJobForm } from "./CoverJobForm";
 import { IllustratorUpload } from "./IllustratorUpload";
+import { CoverSketchPanel } from "./CoverSketchPanel";
+import { StudioDealExtras } from "./StudioDealExtras";
+import { TalentPackagesEditor } from "./TalentPackagesEditor";
+import { withdrawCoverBid, type TalentPackage } from "@/lib/roleWorkflows";
 import { PendingLink } from "./PendingLink";
 import { StudioDealActions } from "./StudioDealActions";
 import {
@@ -64,6 +68,7 @@ import {
   SuccessBox,
   bidStatusLabel,
   bidStatusTone,
+  ghostButtonClass,
   languageName,
 } from "./MarketplaceUi";
 import {
@@ -81,8 +86,8 @@ import {
 const MAX_PORTFOLIO_URLS = 12;
 const isHttpUrl = (value: string) => /^https?:\/\//i.test(value.trim());
 
-type Section = "queue" | "jobs" | "portfolio" | "myjobs";
-const SECTIONS: Section[] = ["queue", "jobs", "portfolio", "myjobs"];
+type Section = "queue" | "jobs" | "portfolio" | "myjobs" | "panel";
+const SECTIONS: Section[] = ["queue", "jobs", "portfolio", "myjobs", "panel"];
 
 function contractStatusLabel(
   t: Dict,
@@ -226,6 +231,9 @@ export function StudioIllustratorClient() {
   const [rateNote, setRateNote] = useState("");
   const [acceptingJobs, setAcceptingJobs] = useState(true);
   const [turnaroundDays, setTurnaroundDays] = useState("");
+  const [packages, setPackages] = useState<TalentPackage[]>([]);
+  const [availableFrom, setAvailableFrom] = useState("");
+  const [weeklyHours, setWeeklyHours] = useState("");
   const [profileLoaded, setProfileLoaded] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
   const [illustratorEarnings, setIllustratorEarnings] = useState<number | null>(null);
@@ -241,6 +249,7 @@ export function StudioIllustratorClient() {
   const [bidPrice, setBidPrice] = useState("");
   const [bidMessage, setBidMessage] = useState("");
   const [placedBids, setPlacedBids] = useState<ReadonlySet<string>>(new Set());
+  const [placedBidIds, setPlacedBidIds] = useState<Record<string, string>>({});
   const [expandedJobId, setExpandedJobId] = useState<string | null>(null);
   const [bidsByJob, setBidsByJob] = useState<Record<string, CoverBid[]>>({});
 
@@ -282,6 +291,9 @@ export function StudioIllustratorClient() {
       setRateNote(p?.rateNote ?? "");
       setAcceptingJobs(p?.acceptingJobs ?? true);
       setTurnaroundDays(p?.turnaroundDays ? String(p.turnaroundDays) : "");
+      setPackages(p?.packages ?? []);
+      setAvailableFrom(p?.availableFrom ?? "");
+      setWeeklyHours(p?.weeklyHours ? String(p.weeklyHours) : "");
       setProfileLoaded(true);
     }
     setOpenJobs(open.status === "fulfilled" ? open.value : []);
@@ -311,7 +323,7 @@ export function StudioIllustratorClient() {
       title={t.illTitle}
       subtitle={t.illSubtitle}
       actions={
-        <PendingLink href="/studio?section=illustrator" className={secondaryButtonClass}>
+        <PendingLink href="/studio?section=illustrator" className={ghostButtonClass}>
           {t.studioBackToStudio}
         </PendingLink>
       }
@@ -384,6 +396,9 @@ export function StudioIllustratorClient() {
         rateNote,
         acceptingJobs,
         turnaroundDays: turnaroundDays ? Number(turnaroundDays) : null,
+        packages,
+        availableFrom: availableFrom || null,
+        weeklyHours: weeklyHours ? Number(weeklyHours) : null,
       });
       setUrls(saved.portfolioUrls.length > 0 ? saved.portfolioUrls : [""]);
       setStylesText(saved.styles.join(", "));
@@ -406,8 +421,9 @@ export function StudioIllustratorClient() {
     }
     setBusyKey(`bid-${job.id}`);
     try {
-      await bidCoverJob(job.id, { priceCoins, message: bidMessage });
+      const bid = await bidCoverJob(job.id, { priceCoins, message: bidMessage });
       setPlacedBids((prev) => new Set(prev).add(job.id));
+      setPlacedBidIds((prev) => ({ ...prev, [job.id]: bid.id }));
       setOpenJobs((prev) =>
         (prev ?? []).map((j) =>
           j.id === job.id ? { ...j, bidCount: j.bidCount + 1 } : j,
@@ -594,6 +610,15 @@ export function StudioIllustratorClient() {
     );
   }
 
+  // One filled-blue action per screen: only the first cover waiting
+  // for the writer's accept is primary; later ones are secondary.
+  const firstAcceptId = [...myCommissions, ...writerCommissions].find(
+    (c) =>
+      c.writer.id === userId &&
+      c.status === "delivered" &&
+      Boolean(c.deliveredCoverUrl || c.deliveredCoverPreviewUrl),
+  )?.id;
+
   function contractCard(contract: IllustratorContract) {
     const isWriter = contract.writer.id === userId;
     const isIllustrator = contract.illustrator.id === userId;
@@ -687,6 +712,18 @@ export function StudioIllustratorClient() {
                 {contract.rejectReason}
               </p>
             )}
+            <CoverSketchPanel
+              contract={contract}
+              isWriter={isWriter}
+              isIllustrator={isIllustrator}
+              onChanged={() => setReloadKey((k) => k + 1)}
+            />
+            <StudioDealExtras
+              refType="cover_contract"
+              dealId={contract.id}
+              currentUserId={userId}
+              active={contract.status === "active" || contract.status === "delivered"}
+            />
             <StudioDealActions
               refType="cover_contract"
               id={contract.id}
@@ -717,7 +754,11 @@ export function StudioIllustratorClient() {
                     type="button"
                     disabled={busyKey === `accept-${contract.id}`}
                     onClick={() => void contractAction(contract, "accept")}
-                    className={primaryButtonClass}
+                    className={
+                      contract.id === firstAcceptId
+                        ? primaryButtonClass
+                        : secondaryButtonClass
+                    }
                   >
                     {t.illAcceptCover}
                   </button>
@@ -736,7 +777,7 @@ export function StudioIllustratorClient() {
                   type="button"
                   disabled={busyKey === `cancel-${contract.id}`}
                   onClick={() => void contractAction(contract, "cancel")}
-                  className={secondaryButtonClass}
+                  className={ghostButtonClass}
                 >
                   {t.ctCancelContract}
                 </button>
@@ -753,6 +794,12 @@ export function StudioIllustratorClient() {
     { section: "jobs", label: tx("istudio.navJobs") },
     { section: "portfolio", label: tx("istudio.navPortfolio") },
     { section: "myjobs", label: tx("istudio.navMyJobs") },
+    // Audit #7: gallery + stats is its own section, not a block
+    // appended under every other section.
+    {
+      section: "panel",
+      label: lang === "id" ? "Galeri & Statistik" : "Gallery & Stats",
+    },
   ];
 
   return (
@@ -805,11 +852,7 @@ export function StudioIllustratorClient() {
                       {tx("istudio.earningsTitle")} · {tx("istudio.earningsTotal")}
                     </dt>
                     <dd className="aks-stat-num mt-1 text-ice-deep dark:text-ice-bright">
-                      {formatCount(
-                        illustratorEarnings ?? earningsSummary.releasedCoins,
-                        lang,
-                      )}{" "}
-                      {t.coins}
+                      {`${formatCount(illustratorEarnings ?? earningsSummary.releasedCoins, lang)} ${t.coins}`}
                     </dd>
                   </div>
                   <div>
@@ -913,9 +956,42 @@ export function StudioIllustratorClient() {
                                 {t.illOwnJob}
                               </p>
                             ) : placed ? (
-                              <p className="text-sm font-semibold text-ice-deep dark:text-ice-bright">
-                                {t.mpBidSubmitted}
-                              </p>
+                              <div className="flex flex-wrap items-center gap-3">
+                                <p className="text-sm font-semibold text-ice-deep dark:text-ice-bright">
+                                  {t.mpBidSubmitted}
+                                </p>
+                                {placedBidIds[job.id] && (
+                                  <button
+                                    type="button"
+                                    className={secondaryButtonClass}
+                                    disabled={busyKey === `withdraw-${job.id}`}
+                                    onClick={async () => {
+                                      setBusyKey(`withdraw-${job.id}`);
+                                      setError(null);
+                                      try {
+                                        await withdrawCoverBid(job.id, placedBidIds[job.id]);
+                                        setPlacedBids((prev) => {
+                                          const next = new Set(prev);
+                                          next.delete(job.id);
+                                          return next;
+                                        });
+                                        setPlacedBidIds((prev) => {
+                                          const next = { ...prev };
+                                          delete next[job.id];
+                                          return next;
+                                        });
+                                        setNotice(lang === "id" ? "Tawaranmu ditarik." : "Your bid was withdrawn.");
+                                      } catch (err) {
+                                        setError(studioErrorMessage(t, err));
+                                      } finally {
+                                        setBusyKey(null);
+                                      }
+                                    }}
+                                  >
+                                    {lang === "id" ? "Tarik tawaran" : "Withdraw bid"}
+                                  </button>
+                                )}
+                              </div>
                             ) : biddingJobId === job.id ? (
                               <form
                                 onSubmit={(e) => {
@@ -964,7 +1040,7 @@ export function StudioIllustratorClient() {
                                   <button
                                     type="button"
                                     onClick={() => setBiddingJobId(null)}
-                                    className={secondaryButtonClass}
+                                    className={ghostButtonClass}
                                   >
                                     {t.studioCancel}
                                   </button>
@@ -978,7 +1054,7 @@ export function StudioIllustratorClient() {
                                   setBidPrice("");
                                   setBidMessage("");
                                 }}
-                                className={primaryButtonClass}
+                                className={secondaryButtonClass}
                               >
                                 {t.mpBidTitle}
                               </button>
@@ -1007,7 +1083,7 @@ export function StudioIllustratorClient() {
                   <fieldset>
                     <legend className={labelClass}>{t.illPortfolioUrls}</legend>
                     <p className="mt-1 aks-meta">
-                      {t.illPortfolioHint} {tx("istudio.portfolioOrderHint")}
+                      {`${t.illPortfolioHint} ${tx("istudio.portfolioOrderHint")}`}
                     </p>
                     <div className="mt-3 space-y-3">
                       {urls.map((url, i) => (
@@ -1029,7 +1105,7 @@ export function StudioIllustratorClient() {
                             </span>
                           )}
                           <label className="sr-only" htmlFor={`ill-url-${i}`}>
-                            {t.illPortfolioUrls} {i + 1}
+                            {`${t.illPortfolioUrls} ${i + 1}`}
                           </label>
                           <input
                             id={`ill-url-${i}`}
@@ -1051,7 +1127,7 @@ export function StudioIllustratorClient() {
                               onClick={() =>
                                 setUrls((prev) => movePortfolioItem(prev, i, -1))
                               }
-                              className="aks-icon-btn border border-ink/15 text-ice-deep dark:border-white/20 dark:text-ice-bright"
+                              className="aks-icon-btn text-ice-deep dark:text-ice-bright"
                             >
                               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="h-5 w-5">
                                 <path d="M6 15l6-6 6 6" />
@@ -1064,7 +1140,7 @@ export function StudioIllustratorClient() {
                               onClick={() =>
                                 setUrls((prev) => movePortfolioItem(prev, i, 1))
                               }
-                              className="aks-icon-btn mt-1 border border-ink/15 text-ice-deep dark:border-white/20 dark:text-ice-bright"
+                              className="aks-icon-btn mt-1 text-ice-deep dark:text-ice-bright"
                             >
                               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="h-5 w-5">
                                 <path d="M6 9l6 6 6-6" />
@@ -1078,7 +1154,7 @@ export function StudioIllustratorClient() {
                               onClick={() =>
                                 setUrls((prev) => prev.filter((_, j) => j !== i))
                               }
-                              className="aks-icon-btn shrink-0 border border-danger/35 text-danger dark:border-danger-bright/40 dark:text-danger-bright"
+                              className="aks-icon-btn shrink-0 text-danger dark:text-danger-bright"
                             >
                               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="h-5 w-5">
                                 <path d="M6 6l12 12M18 6L6 18" />
@@ -1092,7 +1168,7 @@ export function StudioIllustratorClient() {
                       <button
                         type="button"
                         onClick={() => setUrls((prev) => [...prev, ""])}
-                        className={`${secondaryButtonClass} mt-3`}
+                        className={`${ghostButtonClass} mt-3`}
                       >
                         + {t.illAddUrl}
                       </button>
@@ -1166,6 +1242,18 @@ export function StudioIllustratorClient() {
                     </label>
                   </div>
                   <div className="mt-6">
+                    <TalentPackagesEditor
+                      idPrefix="illustrator"
+                      packages={packages}
+                      onPackagesChange={setPackages}
+                      availability={{ availableFrom, weeklyHours }}
+                      onAvailabilityChange={(next) => {
+                        setAvailableFrom(next.availableFrom);
+                        setWeeklyHours(next.weeklyHours);
+                      }}
+                    />
+                  </div>
+                  <div className="mt-6">
                     <button type="submit" disabled={savingProfile} className={primaryButtonClass}>
                       {savingProfile ? t.studioSaving : t.illSaveProfile}
                     </button>
@@ -1203,7 +1291,7 @@ export function StudioIllustratorClient() {
                             type="button"
                             onClick={() => void onToggleBids(job)}
                             aria-expanded={expanded}
-                            className={secondaryButtonClass}
+                            className={ghostButtonClass}
                           >
                             {busyKey === `bids-${job.id}`
                               ? t.mpLoading
@@ -1220,7 +1308,7 @@ export function StudioIllustratorClient() {
                               </p>
                             ) : (
                               <ul className="divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
-                                {bids.map((bid) => (
+                                {bids.map((bid, bidIndex) => (
                                   <li key={bid.id} className="py-3.5">
                                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
                                       <span className="font-reader text-[16px] font-semibold text-ink dark:text-white">
@@ -1247,7 +1335,14 @@ export function StudioIllustratorClient() {
                                         type="button"
                                         disabled={busyKey === `accept-bid-${bid.id}`}
                                         onClick={() => void onAcceptBid(job, bid)}
-                                        className={`${primaryButtonClass} mt-3`}
+                                        className={`${
+                                          bidIndex ===
+                                          bids.findIndex(
+                                            (row) => row.status === "pending",
+                                          )
+                                            ? primaryButtonClass
+                                            : secondaryButtonClass
+                                        } mt-3`}
                                       >
                                         {busyKey === `accept-bid-${bid.id}`
                                           ? t.submitting
@@ -1310,11 +1405,14 @@ export function StudioIllustratorClient() {
               </div>
             </section>
           )}
+
+          {/* Gallery + stats panel: its own section (audit #7),
+              tabbed inside so one part shows at a time. */}
+          {section === "panel" && (
+            <IllustratorRolePanel className="mt-0 !border-t-0 !pt-0" />
+          )}
         </div>
       </div>
-
-      {/* Role extras: portfolio + illustrator stats. */}
-      <IllustratorRolePanel />
     </div>
   );
 }

@@ -6,6 +6,7 @@ import test from "node:test";
 import {
   FALLBACK_GENRE_TAGS,
   genreOptionsFromFacets,
+  tagLabel,
   withCurrentGenre,
 } from "./tags.ts";
 
@@ -46,4 +47,12 @@ test("withCurrentGenre keeps a removed genre selectable", () => {
   assert.equal(options.length, FALLBACK_GENRE_TAGS.length + 1);
   assert.equal(withCurrentGenre(FALLBACK_GENRE_TAGS, "romance"), FALLBACK_GENRE_TAGS);
   assert.equal(withCurrentGenre(FALLBACK_GENRE_TAGS, ""), FALLBACK_GENRE_TAGS);
+});
+
+test("legacy English label_id values read Indonesian in ID UI", () => {
+  const badass = { slug: "badass", facet: "mc_type", labelId: "Badass", labelEn: "Badass" };
+  assert.equal(tagLabel(badass, "id"), "Sangar");
+  assert.equal(tagLabel(badass, "en"), "Badass");
+  const renamed = { ...badass, labelId: "Pemberani" };
+  assert.equal(tagLabel(renamed, "id"), "Pemberani");
 });

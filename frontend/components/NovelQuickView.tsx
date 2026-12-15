@@ -134,7 +134,7 @@ export function NovelCard({
               <span className="absolute inset-x-0 bottom-0 block bg-graphite/75 p-3 pl-4">
                 {/* Fixed 2-line title zone + one author/readers row:
                     same hierarchy and baselines as placeholder cards. */}
-                <span className="line-clamp-2 min-h-[2.75rem] break-words font-reader text-[16px] font-bold leading-snug text-white [overflow-wrap:anywhere] sm:min-h-[2.9375rem] sm:text-[17px]">
+                <span className="line-clamp-2 min-h-[2.75rem] break-words font-reader text-[16px] font-bold leading-snug text-white sm:min-h-[2.9375rem] sm:text-[17px]">
                   {novel.title}
                 </span>
                 <span className="mt-1.5 flex items-center gap-2">
@@ -239,7 +239,7 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
 
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center sm:p-6">
+    <div className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center sm:p-6 [@media(min-width:640px)_and_(max-height:700px)]:p-3">
       <button
         type="button"
         aria-label={t.close}
@@ -251,14 +251,14 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
         role="dialog"
         aria-modal="true"
         aria-labelledby="aks-quickview-title"
-        className="aks-modal-panel relative max-h-[92dvh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-t-lg border border-ink/10 bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-ink dark:border-white/10 dark:bg-graphite-surface dark:text-white sm:rounded-lg sm:p-6 sm:pb-[max(1.5rem,env(safe-area-inset-bottom))]"
+        className="aks-modal-panel relative flex max-h-[calc(100dvh-1rem)] w-full max-w-2xl flex-col overflow-hidden rounded-t-lg border border-ink/10 bg-white text-ink dark:border-white/10 dark:bg-graphite-surface dark:text-white sm:max-h-[92dvh] sm:rounded-lg [@media(min-width:640px)_and_(max-height:700px)]:max-h-[calc(100dvh-1.5rem)]"
       >
         <button
           ref={closeRef}
           type="button"
           onClick={onClose}
           aria-label={t.close}
-          className="aks-icon-btn absolute right-2 top-2 sm:right-3 sm:top-3"
+          className="aks-icon-btn absolute right-2 top-2 z-10 sm:right-3 sm:top-3"
         >
           <svg
             aria-hidden="true"
@@ -273,8 +273,9 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
           </svg>
         </button>
 
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 pb-4 sm:p-6 sm:pb-4 [@media(min-width:640px)_and_(max-height:700px)]:p-5 [@media(min-width:640px)_and_(max-height:700px)]:pb-3">
         <div className="flex gap-4 sm:gap-6">
-          <div className="relative w-24 shrink-0 sm:w-44">
+          <div className="relative w-24 shrink-0 sm:w-44 [@media(min-width:640px)_and_(max-height:700px)]:w-32">
             <NovelCover
               title={novel.title}
               author={novel.author.displayName}
@@ -299,7 +300,7 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
             </p>
             <h2
               id="aks-quickview-title"
-              className="mt-2.5 break-words font-reader text-[26px] font-bold leading-[1.15] tracking-[-0.01em] text-ink dark:text-white sm:text-[32px]"
+              className="mt-2.5 break-words font-reader text-[26px] font-bold leading-[1.15] tracking-[-0.01em] text-ink dark:text-white sm:text-[32px] [@media(min-width:640px)_and_(max-height:700px)]:text-[26px]"
             >
               {novel.title}
             </h2>
@@ -317,7 +318,7 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
 
         {/* Full modal width, not squeezed beside the cover: 4 stat
         columns next to a 96px cover overlapped on phones. */}
-        <dl className="mt-5 grid grid-cols-4 gap-x-3 gap-y-4 border-t border-ink/10 pt-4 dark:border-white/10">
+        <dl className="mt-5 grid grid-cols-4 gap-x-3 gap-y-4 border-t border-ink/10 pt-4 dark:border-white/10 [@media(max-height:700px)]:mt-3 [@media(max-height:700px)]:pt-3">
           <div className="min-w-0">
             <dt className="aks-stat-label truncate">
               {t.mpRating}
@@ -370,13 +371,14 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
           <div className="mt-4 border-t border-ink/10 pt-4 dark:border-white/10">
             <SynopsisText
               text={novel.synopsis}
-              clampClass="line-clamp-3"
+              clampClass="line-clamp-3 [@media(max-height:700px)]:line-clamp-2"
               className="font-reader text-[16px] leading-[1.7] text-ink/85 dark:text-white/85"
             />
           </div>
         )}
 
-        <div className="mt-6 flex flex-wrap items-stretch gap-2">
+        </div>
+        <div className="flex shrink-0 flex-wrap items-stretch gap-2 border-t border-ink/10 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-white/10 sm:px-6 [@media(min-width:640px)_and_(max-height:700px)]:px-5">
           {hasChapters && (
             <Link
               href={`/novel/${novel.slug}/chapter/${readChapter}`}

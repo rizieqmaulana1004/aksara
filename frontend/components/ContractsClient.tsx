@@ -84,10 +84,13 @@ function ContractCard({ contract, userId }: { contract: Contract; userId: string
 }
 
 function ContractsSkeleton({ label }: { label: string }) {
+  // Route-skeleton pattern: shaped like the list, label announced
+  // to assistive tech only — no visible "Memuat…" line above grey
+  // boxes (the two loading languages used to stack here).
   return (
-    <div role="status" aria-label={label} className="py-8 sm:py-10">
-      <p className="text-sm font-semibold text-ink/60 dark:text-white/60">{label}</p>
-      <div aria-hidden="true" className="mt-5 grid gap-x-8 gap-y-6 sm:grid-cols-2">
+    <div role="status" aria-label={label} aria-busy="true" className="py-8 sm:py-10">
+      <span className="sr-only">{label}</span>
+      <div aria-hidden="true" className="grid gap-x-8 gap-y-6 sm:grid-cols-2">
         {[0, 1, 2, 3].map((i) => (
           <div key={i} className="border-t border-ink/10 pt-4 dark:border-white/10">
             <div className="aks-skeleton h-3.5 w-2/5" />
@@ -172,6 +175,24 @@ export function ContractsClient() {
           {t.studioBackToStudio}
         </PendingLink>
       </div>
+
+      {/* Earnings placeholder while both fetches are in flight, so
+          the summary does not pop in and shove the list down. It
+          leaves with the list skeleton once contracts land, even
+          if the earnings fetch failed. */}
+      {earnings === null && contracts === null && !error && (
+        <div aria-hidden="true" className="mt-8 border-y border-ink/10 py-6 dark:border-white/10">
+          <div className="aks-skeleton h-7 w-40" />
+          <div className="mt-5 grid gap-6 sm:grid-cols-3">
+            {[0, 1, 2].map((i) => (
+              <div key={i}>
+                <div className="aks-skeleton h-3.5 w-24" />
+                <div className="aks-skeleton mt-2 h-8 w-32 max-w-full" />
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {earnings &&
         // Empty state stays human: no row of zeros above it when
@@ -294,7 +315,7 @@ export function ContractsClient() {
                   ]).map((step, i) => (
                 <li key={step} className="flex gap-3">
                   <span aria-hidden="true" className="font-reader text-lg font-semibold leading-snug text-ice-deep dark:text-ice-bright">
-                    {i + 1}.
+                    {`${i + 1}. `}
                   </span>
                   <span>{step}</span>
                 </li>
@@ -304,7 +325,13 @@ export function ContractsClient() {
         </div>
       )}
       {contracts !== null && contracts.length > 0 && (
-        <div className="mt-8 grid gap-x-8 gap-y-2 sm:grid-cols-2">
+        // A lone contract spans the full width; in the two-column
+        // grid it left the whole right half empty.
+        <div
+          className={`mt-8 grid gap-x-8 gap-y-2 ${
+            contracts.length === 1 ? "" : "sm:grid-cols-2"
+          }`}
+        >
           {contracts.map((contract) => (
             <ContractCard key={contract.id} contract={contract} userId={user.id} />
           ))}

@@ -63,6 +63,13 @@ import {
   type PlagiarismRedirect,
   type PlagiarismStats,
 } from "./plagiarism";
+import {
+  toTalentPackages,
+  type ApiTalentPackage,
+  type TalentPackage,
+} from "./roleWorkflows";
+
+export type { TalentPackage };
 
 // ---------------------------------------------------------------------------
 // Password recovery (unauthenticated)
@@ -240,6 +247,9 @@ export interface PublicWorkerProfile {
   acceptingJobs: boolean;
   turnaroundDays: number | null;
   samples: PublicWorkerSample[];
+  packages: TalentPackage[];
+  availableFrom: string | null;
+  weeklyHours: number | null;
 }
 
 export interface PublicVoiceProfile {
@@ -253,6 +263,9 @@ export interface PublicVoiceProfile {
   acceptingJobs: boolean;
   turnaroundDays: number | null;
   hasSample: boolean;
+  packages: TalentPackage[];
+  availableFrom: string | null;
+  weeklyHours: number | null;
 }
 
 export interface PublicIllustratorProfile {
@@ -262,6 +275,10 @@ export interface PublicIllustratorProfile {
   rateNote: string;
   acceptingJobs: boolean;
   turnaroundDays: number | null;
+  packages: TalentPackage[];
+  availableFrom: string | null;
+  weeklyHours: number | null;
+  portfolio: { title: string; imageUrl: string; description: string }[];
 }
 
 export interface PublicReview {
@@ -335,6 +352,9 @@ interface ApiPublicProfile {
     accepting_jobs?: boolean;
     turnaround_days?: number | null;
     samples?: PublicWorkerSample[];
+    packages?: ApiTalentPackage[] | null;
+    available_from?: string | null;
+    weekly_hours?: number | null;
   }[];
   voice_profile?: {
     languages?: string[];
@@ -347,6 +367,9 @@ interface ApiPublicProfile {
     accepting_jobs?: boolean;
     turnaround_days?: number | null;
     has_sample?: boolean;
+    packages?: ApiTalentPackage[] | null;
+    available_from?: string | null;
+    weekly_hours?: number | null;
   } | null;
   illustrator_profile?: {
     portfolio_urls?: string[];
@@ -355,6 +378,14 @@ interface ApiPublicProfile {
     rate_note?: string;
     accepting_jobs?: boolean;
     turnaround_days?: number | null;
+    packages?: ApiTalentPackage[] | null;
+    available_from?: string | null;
+    weekly_hours?: number | null;
+    portfolio?: {
+      title?: string;
+      image_url?: string;
+      description?: string;
+    }[] | null;
   } | null;
   novels?: {
     id: string;
@@ -405,6 +436,9 @@ export async function fetchPublicProfile(id: string): Promise<PublicProfile> {
       acceptingJobs: Boolean(w.accepting_jobs),
       turnaroundDays: w.turnaround_days ?? null,
       samples: w.samples ?? [],
+      packages: toTalentPackages(w.packages),
+      availableFrom: w.available_from ?? null,
+      weeklyHours: w.weekly_hours ?? null,
     })),
     voiceProfile: p.voice_profile
       ? {
@@ -418,6 +452,9 @@ export async function fetchPublicProfile(id: string): Promise<PublicProfile> {
           acceptingJobs: Boolean(p.voice_profile.accepting_jobs),
           turnaroundDays: p.voice_profile.turnaround_days ?? null,
           hasSample: Boolean(p.voice_profile.has_sample),
+          packages: toTalentPackages(p.voice_profile.packages),
+          availableFrom: p.voice_profile.available_from ?? null,
+          weeklyHours: p.voice_profile.weekly_hours ?? null,
         }
       : null,
     illustratorProfile: p.illustrator_profile
@@ -428,6 +465,14 @@ export async function fetchPublicProfile(id: string): Promise<PublicProfile> {
           rateNote: p.illustrator_profile.rate_note ?? "",
           acceptingJobs: Boolean(p.illustrator_profile.accepting_jobs),
           turnaroundDays: p.illustrator_profile.turnaround_days ?? null,
+          packages: toTalentPackages(p.illustrator_profile.packages),
+          availableFrom: p.illustrator_profile.available_from ?? null,
+          weeklyHours: p.illustrator_profile.weekly_hours ?? null,
+          portfolio: (p.illustrator_profile.portfolio ?? []).map((piece) => ({
+            title: piece.title ?? "",
+            imageUrl: piece.image_url ?? "",
+            description: piece.description ?? "",
+          })),
         }
       : null,
     novels: (p.novels ?? []).map((novel) => ({

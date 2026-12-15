@@ -106,7 +106,7 @@ export function StudioReleaseCalendar({ sectionClassName, hideTitleOnMobile }: {
       </p>
       {error && entries && (
         <p role="alert" className="mt-3 text-sm font-semibold text-danger dark:text-danger-bright">
-          {t.mpLoadError}{" "}
+          {`${t.mpLoadError} `}
           <button type="button" onClick={() => void load()} className="underline underline-offset-4">
             {t.retry}
           </button>
@@ -164,18 +164,16 @@ export function StudioReleaseCalendar({ sectionClassName, hideTitleOnMobile }: {
                             : "bg-ice-soft text-ice-deep dark:bg-white/10 dark:text-ice-bright"
                         }`}
                       >
-                        {entry.status === "scheduled"
-                          ? t.studioCalendarScheduled
-                          : t.studioCalendarPublished}
+                        {`${entry.status === "scheduled" ? t.studioCalendarScheduled : t.studioCalendarPublished} `}
                       </span>
                       <Link
                         href={`/studio/write/${entry.novelSlug}/${entry.chapterNumber}`}
                         className="font-reader text-[16px] font-semibold text-ink underline-offset-4 hover:text-ice-deep hover:underline dark:text-white dark:hover:text-ice-bright"
                       >
-                        {`${entry.novelTitle} · ${t.chapter} ${entry.chapterNumber}`}
+                        {`${entry.novelTitle} · ${t.chapter} ${entry.chapterNumber} `}
                       </Link>
                       <span className="aks-meta min-w-0 flex-1 truncate">
-                        {entry.chapterTitle}
+                        {`${entry.chapterTitle} `}
                       </span>
                       <span className="aks-meta tabular-nums">
                         {new Date(entry.releaseAt).toLocaleTimeString(

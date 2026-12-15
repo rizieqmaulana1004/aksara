@@ -141,7 +141,7 @@ export function StudioAnalytics({ sectionClassName, hideTitleOnMobile }: { secti
 
       {error && data && (
         <p role="alert" className="mt-3 text-sm font-semibold text-danger dark:text-danger-bright">
-          {t.mpLoadError}{" "}
+          {`${t.mpLoadError} `}
           <button type="button" onClick={() => void load()} className="underline underline-offset-4">
             {t.retry}
           </button>
@@ -196,13 +196,13 @@ export function StudioAnalytics({ sectionClassName, hideTitleOnMobile }: { secti
               <div
                 className="mt-5 flex h-20 items-end gap-1 border-b aks-divider"
                 role="img"
-                aria-label={`${t.studioAnalyticsViews} + ${t.studioAnalyticsPaywallHits}`}
+                aria-label={`${`${t.studioAnalyticsViews} `} + ${t.studioAnalyticsPaywallHits}`}
               >
                 {data.daily.map((day) => (
                   <div
                     key={day.date}
                     className="group relative flex-1"
-                    title={`${day.date}: ${day.views} ${t.studioAnalyticsViews}, ${day.paywallHits} ${t.studioAnalyticsPaywallHits}`}
+                    title={`${day.date}: ${day.views} ${`${t.studioAnalyticsViews} `}, ${day.paywallHits} ${t.studioAnalyticsPaywallHits}`}
                   >
                     <div
                       className="w-full rounded-t-[3px] bg-ink/10 transition group-hover:bg-ink/15 dark:bg-white/10 dark:group-hover:bg-white/15"
@@ -226,7 +226,7 @@ export function StudioAnalytics({ sectionClassName, hideTitleOnMobile }: { secti
               <p className="aks-meta mt-2 flex flex-wrap gap-x-4 font-semibold">
                 <span>
                   <span aria-hidden="true" className="mr-1.5 inline-block h-2.5 w-2.5 rounded-[2px] bg-ink/10 dark:bg-white/10" />
-                  {t.studioAnalyticsViews}
+                  {`${t.studioAnalyticsViews} `}
                 </span>
                 <span>
                   <span aria-hidden="true" className="mr-1.5 inline-block h-2.5 w-2.5 rounded-[2px] bg-ice-calm dark:bg-ice" />

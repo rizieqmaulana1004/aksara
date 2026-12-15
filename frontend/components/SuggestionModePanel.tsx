@@ -529,7 +529,7 @@ export function SuggestionModePanel({
         if (err instanceof ApiError && err.data.error === "suggestion_orphaned") {
           setNotice(
             L(
-              "Span teksnya sudah tidak ada — saran ditandai orphaned.",
+              "Span teksnya sudah tidak ada — saran ditandai terlepas.",
               "The anchored span is gone — the suggestion is marked orphaned.",
             ),
           );
@@ -566,7 +566,7 @@ export function SuggestionModePanel({
     setBatchBusy(false);
     setNotice(
       L(
-        `${done} saran di bab ini ${action === "accept" ? "diterima" : "ditolak"}${orphaned ? `, ${orphaned} orphaned` : ""}${failed ? `, ${failed} gagal (masih pending, belum berubah)` : ""}.`,
+        `${done} saran di bab ini ${action === "accept" ? "diterima" : "ditolak"}${orphaned ? `, ${orphaned} terlepas` : ""}${failed ? `, ${failed} gagal (masih menunggu, belum berubah)` : ""}.`,
         `${done} suggestion(s) in this chapter ${action === "accept" ? "accepted" : "rejected"}${orphaned ? `, ${orphaned} orphaned` : ""}${failed ? `, ${failed} failed (still pending, unchanged)` : ""}.`,
       ),
     );
@@ -585,7 +585,7 @@ export function SuggestionModePanel({
       const result = await acceptAllSuggestions(slug, chapterId);
       setNotice(
         L(
-          `Terima semua di bab ini: ${result.applied} diterapkan, ${result.orphaned} orphaned, ${result.skippedComments} komentar dilewati (tetap pending)${result.failed ? `, ${result.failed} gagal (masih pending)` : ""}. Bab lain tidak berubah.`,
+          `Terima semua di bab ini: ${result.applied} diterapkan, ${result.orphaned} terlepas, ${result.skippedComments} komentar dilewati (tetap menunggu)${result.failed ? `, ${result.failed} gagal (masih menunggu)` : ""}. Bab lain tidak berubah.`,
           `Accept all in this chapter: ${result.applied} applied, ${result.orphaned} orphaned, ${result.skippedComments} comment(s) skipped (still pending)${result.failed ? `, ${result.failed} failed (still pending)` : ""}. Other chapters are unchanged.`,
         ),
       );
@@ -786,7 +786,7 @@ export function SuggestionModePanel({
           : L("Diterima", "Accepted")
         : sg.status === "rejected"
           ? L("Ditolak", "Rejected")
-          : L("Orphaned", "Orphaned");
+          : L("Terlepas", "Orphaned");
 
   return (
     <div
@@ -808,9 +808,9 @@ export function SuggestionModePanel({
           )}
         </h2>
         <span className="ml-2 shrink-0 text-[13px] tabular-nums text-ink/55 dark:text-white/55">
-          {counts.pending} {L("pending", "pending")}
+          {`${counts.pending} ${L("menunggu", "pending")}`}
           <span className="hidden sm:inline">
-            {" · "}{L("Review", "Review")} {progress.percent}%
+            {` · ${L("Tinjauan", "Review")} ${progress.percent}%`}
           </span>
         </span>
 
@@ -898,10 +898,10 @@ export function SuggestionModePanel({
                 {L("Keterangan", "Legend")}
               </p>
               <ul className="mt-2 space-y-1.5 text-[13px] font-medium text-ink/75 dark:text-white/75">
-                <li><mark className="mr-1.5 rounded-[3px] bg-[#fef08a]/60 px-1 dark:bg-[#facc15]/30">Aa</mark>{L("Saran pending", "Pending suggestion")}</li>
+                <li><mark className="mr-1.5 rounded-[3px] bg-[#fef08a]/60 px-1 dark:bg-[#facc15]/30">Aa</mark>{L("Saran menunggu", "Pending suggestion")}</li>
                 <li><mark className="mr-1.5 rounded-[3px] bg-ice/30 px-1">Aa</mark>{L("Komentar", "Comment")}</li>
                 <li><mark className="mr-1.5 rounded-[3px] bg-emerald-200/50 px-1">Aa</mark>{L("Diterima", "Accepted")}</li>
-                <li><mark className="mr-1.5 rounded-[3px] bg-slate-300/40 px-1 line-through dark:bg-white/10">Aa</mark>{L("Ditolak/orphaned", "Rejected/orphaned")}</li>
+                <li><mark className="mr-1.5 rounded-[3px] bg-slate-300/40 px-1 line-through dark:bg-white/10">Aa</mark>{L("Ditolak/terlepas", "Rejected/orphaned")}</li>
               </ul>
               <p className="mt-3 border-t border-ink/[0.08] pt-2.5 text-xs leading-5 text-ink/55 dark:border-white/10 dark:text-white/55">
                 {L("Pilih teks untuk mengusulkan · j/k atau ↑/↓ pindah", "Select text to propose · j/k or ↑/↓ move")}
@@ -1014,7 +1014,7 @@ export function SuggestionModePanel({
                     return (
                       <div key={group.key} className="flex items-center gap-1.5 text-sm">
                         <span className="min-w-0 flex-1 text-[13px] font-medium tabular-nums text-ink dark:text-white">
-                          {group.type === "comment" ? L("Komentar", "Comments") : L("Saran teks", "Text suggestions")} · {group.count}
+                          {`${group.type === "comment" ? L("Komentar", "Comments") : L("Saran teks", "Text suggestions")} · ${group.count}`}
                         </span>
                         <button type="button" disabled={batchBusy} onClick={() => void decideBatch(rows, "accept")} className="min-h-[34px] rounded-md px-2 text-xs font-semibold text-ice-deep transition-colors hover:bg-ice-soft disabled:opacity-50 dark:text-ice-bright dark:hover:bg-white/10">
                           {group.type === "comment" ? L("Selesaikan", "Resolve") : L("Terima", "Accept")}
@@ -1028,7 +1028,7 @@ export function SuggestionModePanel({
                   {proposerGroups.map(([name, rows]) => (
                     <div key={name} className="flex items-center gap-1.5 text-sm">
                       <span className="min-w-0 flex-1 truncate text-[13px] font-medium tabular-nums text-ink dark:text-white">
-                        {name} · {rows.length}
+                        {`${name} · ${rows.length}`}
                       </span>
                       <button type="button" disabled={batchBusy} onClick={() => void decideBatch(rows, "accept")} className="min-h-[34px] rounded-md px-2 text-xs font-semibold text-ice-deep transition-colors hover:bg-ice-soft disabled:opacity-50 dark:text-ice-bright dark:hover:bg-white/10">
                         {L("Terima", "Accept")}
@@ -1050,10 +1050,10 @@ export function SuggestionModePanel({
                 className="flex min-h-[40px] w-full items-center gap-1.5 text-left"
               >
                 <span className="text-[13px] font-semibold text-ink dark:text-white">
-                  {L("Perbaikan umum", "Common fixes")}
+                  {`${L("Perbaikan umum", "Common fixes")} `}
                 </span>
                 <span className="text-[13px] font-medium text-ink/45 dark:text-white/45">
-                  · {freshFixes.length}
+                  {`· ${freshFixes.length}`}
                 </span>
                 <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className={`ml-auto h-4 w-4 shrink-0 text-ink/45 transition-transform duration-200 dark:text-white/45 ${showFixes ? "rotate-180" : "-rotate-90"}`}><path d="m6 9 6 6 6-6" /></svg>
               </button>
@@ -1071,7 +1071,7 @@ export function SuggestionModePanel({
                     return (
                       <div key={kind} className="flex items-center gap-1.5 text-sm">
                         <span className="min-w-0 flex-1 text-[13px] font-medium tabular-nums text-ink dark:text-white">
-                          {FIX_KIND_LABEL[kind][lang]} · {rows.length}
+                          {`${FIX_KIND_LABEL[kind][lang]} · ${rows.length}`}
                         </span>
                         <button type="button" disabled={batchBusy} onClick={() => void createFixSuggestions(kind)} className="min-h-[34px] rounded-md px-2 text-xs font-semibold text-ice-deep transition-colors hover:bg-ice-soft disabled:opacity-50 dark:text-ice-bright dark:hover:bg-white/10">
                           {L("Buat saran", "Create")}
@@ -1104,7 +1104,7 @@ export function SuggestionModePanel({
               <div className="px-1 py-8 text-left">
                 <p className="font-reader text-[17px] font-semibold text-ink dark:text-white">
                   {filter === "pending"
-                    ? L("Tidak ada yang pending.", "Nothing pending.")
+                    ? L("Tidak ada yang menunggu.", "Nothing pending.")
                     : L("Belum ada saran di filter ini.", "No suggestions in this filter.")}
                 </p>
                 <p className="mt-1.5 max-w-[36ch] text-[13px] leading-5 text-ink/55 dark:text-white/55">

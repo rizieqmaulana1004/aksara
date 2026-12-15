@@ -19,6 +19,17 @@ import {
   type User,
 } from "./api";
 import type { NovelTag } from "./tags";
+import {
+  talentPackagesToApi,
+  toCoverSketch,
+  toTalentPackages,
+  type ApiCoverSketch,
+  type ApiTalentPackage,
+  type CoverSketch,
+  type TalentPackage,
+} from "./roleWorkflows";
+
+export type { CoverSketch, TalentPackage };
 
 // ---------------------------------------------------------------------------
 // Types
@@ -213,6 +224,9 @@ export interface VoiceProfile {
   acceptingJobs: boolean;
   turnaroundDays: number | null;
   hasSample: boolean;
+  packages: TalentPackage[];
+  availableFrom: string | null;
+  weeklyHours: number | null;
   updatedAt: string | null;
 }
 
@@ -254,6 +268,8 @@ export interface AudiobookApplication {
   applicant: PersonRef;
   message: string;
   status: AudiobookApplicationStatus;
+  proposedPriceCoins: number | null;
+  proposedRevenuePercent: number | null;
   createdAt: string;
 }
 
@@ -273,6 +289,7 @@ export interface AudiobookProject {
   escrowReleased: number;
   escrowRefunded: number;
   platformFeePercent: number;
+  revisionsIncluded: number;
   createdAt: string;
 }
 
@@ -379,6 +396,8 @@ interface ApiAudiobookApplication {
   user?: ApiPerson;
   message?: string | null;
   status: string;
+  proposed_price_coins?: number | null;
+  proposed_revenue_percent?: number | null;
   created_at: string;
 }
 
@@ -398,6 +417,7 @@ interface ApiAudiobookProject {
   escrow_released?: number;
   escrow_refunded?: number;
   platform_fee_percent?: number;
+  revisions_included?: number | null;
   created_at: string;
 }
 
@@ -539,6 +559,8 @@ function toAudiobookApplication(
     status: statuses.includes(api.status as AudiobookApplicationStatus)
       ? (api.status as AudiobookApplicationStatus)
       : "pending",
+    proposedPriceCoins: api.proposed_price_coins ?? null,
+    proposedRevenuePercent: api.proposed_revenue_percent ?? null,
     createdAt: api.created_at,
   };
 }
@@ -563,6 +585,7 @@ function toAudiobookProject(api: ApiAudiobookProject): AudiobookProject {
     escrowReleased: api.escrow_released ?? 0,
     escrowRefunded: api.escrow_refunded ?? 0,
     platformFeePercent: api.platform_fee_percent ?? 30,
+    revisionsIncluded: api.revisions_included ?? 0,
     createdAt: api.created_at,
   };
 }
@@ -1100,6 +1123,9 @@ export async function fetchVoiceProfile(): Promise<VoiceProfile | null> {
       accepting_jobs?: boolean | null;
       turnaround_days?: number | null;
       has_sample?: boolean | null;
+      packages?: ApiTalentPackage[] | null;
+      available_from?: string | null;
+      weekly_hours?: number | null;
       updated_at?: string | null;
     } | null;
   }>("/api/v1/me/voice-profile");
@@ -1116,6 +1142,9 @@ export async function fetchVoiceProfile(): Promise<VoiceProfile | null> {
     acceptingJobs: data.profile.accepting_jobs ?? true,
     turnaroundDays: data.profile.turnaround_days ?? null,
     hasSample: data.profile.has_sample ?? false,
+    packages: toTalentPackages(data.profile.packages),
+    availableFrom: data.profile.available_from ?? null,
+    weeklyHours: data.profile.weekly_hours ?? null,
     updatedAt: data.profile.updated_at ?? null,
   };
 }
@@ -1131,6 +1160,9 @@ export async function saveVoiceProfile(input: {
   rateNote?: string;
   acceptingJobs?: boolean;
   turnaroundDays?: number | null;
+  packages?: TalentPackage[];
+  availableFrom?: string | null;
+  weeklyHours?: number | null;
 }): Promise<VoiceProfile> {
   const data = await authFetch<{
     profile: {
@@ -1145,6 +1177,9 @@ export async function saveVoiceProfile(input: {
       accepting_jobs?: boolean | null;
       turnaround_days?: number | null;
       has_sample?: boolean | null;
+      packages?: ApiTalentPackage[] | null;
+      available_from?: string | null;
+      weekly_hours?: number | null;
       updated_at?: string | null;
     };
   }>("/api/v1/me/voice-profile", {
@@ -1159,6 +1194,9 @@ export async function saveVoiceProfile(input: {
       rate_note: (input.rateNote ?? "").trim(),
       accepting_jobs: input.acceptingJobs ?? true,
       turnaround_days: input.turnaroundDays ?? null,
+      packages: talentPackagesToApi(input.packages ?? []),
+      available_from: input.availableFrom || null,
+      weekly_hours: input.weeklyHours ?? null,
     }),
   });
   return {
@@ -1174,6 +1212,9 @@ export async function saveVoiceProfile(input: {
     turnaroundDays:
       data.profile.turnaround_days ?? input.turnaroundDays ?? null,
     hasSample: data.profile.has_sample ?? false,
+    packages: toTalentPackages(data.profile.packages),
+    availableFrom: data.profile.available_from ?? input.availableFrom ?? null,
+    weeklyHours: data.profile.weekly_hours ?? input.weeklyHours ?? null,
     updatedAt: data.profile.updated_at ?? null,
   };
 }
@@ -1242,10 +1283,22 @@ export async function fetchAudiobookJob(
 export async function applyAudiobookJob(
   jobId: string,
   message: string,
+  counter?: { priceCoins?: number; revenuePercent?: number },
 ): Promise<AudiobookApplication> {
   const data = await authFetch<{ application: ApiAudiobookApplication }>(
     `/api/v1/audiobook/jobs/${encodeURIComponent(jobId)}/apply`,
-    { method: "POST", body: JSON.stringify({ message: message.trim() }) },
+    {
+      method: "POST",
+      body: JSON.stringify({
+        message: message.trim(),
+        ...(counter?.priceCoins
+          ? { proposed_price_coins: counter.priceCoins }
+          : {}),
+        ...(counter?.revenuePercent
+          ? { proposed_revenue_percent: counter.revenuePercent }
+          : {}),
+      }),
+    },
   );
   return toAudiobookApplication(data.application, jobId);
 }
@@ -1289,6 +1342,7 @@ export interface AudioDelivery {
   durationSeconds: number;
   status: "submitted" | "accepted" | "revision";
   revisionReason: string;
+  revisionCount: number;
   releasedCoins: number;
   submittedAt: string;
 }
@@ -1303,6 +1357,7 @@ export async function fetchAudioDeliveries(
       duration_seconds: number;
       status: AudioDelivery["status"];
       revision_reason: string;
+      revision_count?: number | null;
       released_coins: number;
       submitted_at: string;
     }[];
@@ -1313,6 +1368,7 @@ export async function fetchAudioDeliveries(
     durationSeconds: d.duration_seconds,
     status: d.status,
     revisionReason: d.revision_reason,
+    revisionCount: d.revision_count ?? 0,
     releasedCoins: d.released_coins,
     submittedAt: d.submitted_at,
   }));
@@ -1381,6 +1437,9 @@ export interface IllustratorProfile {
   rateNote: string;
   acceptingJobs: boolean;
   turnaroundDays: number | null;
+  packages: TalentPackage[];
+  availableFrom: string | null;
+  weeklyHours: number | null;
   updatedAt: string | null;
 }
 
@@ -1434,6 +1493,7 @@ export interface CoverContract {
    *  writer before acceptance; fetch via fetchCoverPreviewBlobUrl. */
   deliveredCoverPreviewUrl: string | null;
   coverPreviewWatermarked: boolean;
+  sketch: CoverSketch | null;
   createdAt: string;
 }
 
@@ -1445,6 +1505,9 @@ interface ApiIllustratorProfile {
   rate_note?: string | null;
   accepting_jobs?: boolean | null;
   turnaround_days?: number | null;
+  packages?: ApiTalentPackage[] | null;
+  available_from?: string | null;
+  weekly_hours?: number | null;
   updated_at?: string | null;
 }
 
@@ -1490,6 +1553,7 @@ interface ApiCoverContract {
   delivered_cover_url?: string | null;
   delivered_cover_preview_url?: string | null;
   cover_preview_watermarked?: boolean | null;
+  sketch?: ApiCoverSketch | null;
   created_at: string;
 }
 
@@ -1502,6 +1566,9 @@ function toIllustratorProfile(api: ApiIllustratorProfile): IllustratorProfile {
     rateNote: api.rate_note ?? "",
     acceptingJobs: api.accepting_jobs ?? true,
     turnaroundDays: api.turnaround_days ?? null,
+    packages: toTalentPackages(api.packages),
+    availableFrom: api.available_from ?? null,
+    weeklyHours: api.weekly_hours ?? null,
     updatedAt: api.updated_at ?? null,
   };
 }
@@ -1559,6 +1626,7 @@ function toCoverContract(api: ApiCoverContract): CoverContract {
     deliveredCoverUrl: resolveCoverUrl(api.delivered_cover_url),
     deliveredCoverPreviewUrl: api.delivered_cover_preview_url ?? null,
     coverPreviewWatermarked: Boolean(api.cover_preview_watermarked),
+    sketch: toCoverSketch(api.sketch),
     createdAt: api.created_at,
   };
 }
@@ -1605,6 +1673,9 @@ export async function saveIllustratorProfile(input: {
   rateNote?: string;
   acceptingJobs?: boolean;
   turnaroundDays?: number | null;
+  packages?: TalentPackage[];
+  availableFrom?: string | null;
+  weeklyHours?: number | null;
 }): Promise<IllustratorProfile> {
   const data = await authFetch<{ profile: ApiIllustratorProfile }>(
     "/api/v1/me/illustrator-profile",
@@ -1617,6 +1688,9 @@ export async function saveIllustratorProfile(input: {
         rate_note: (input.rateNote ?? "").trim(),
         accepting_jobs: input.acceptingJobs ?? true,
         turnaround_days: input.turnaroundDays ?? null,
+        packages: talentPackagesToApi(input.packages ?? []),
+        available_from: input.availableFrom || null,
+        weekly_hours: input.weeklyHours ?? null,
       }),
     },
   );
@@ -2043,6 +2117,10 @@ export interface TalentCard {
   languages: string[];
   rateNote: string;
   acceptingJobs: boolean;
+  turnaroundDays: number | null;
+  packages: TalentPackage[];
+  availableFrom: string | null;
+  weeklyHours: number | null;
   ratingAverage: number;
   ratingCount: number;
   sampleUrl: string | null;
@@ -2052,11 +2130,15 @@ export async function searchTalent(filters?: {
   capability?: string;
   language?: string;
   accepting?: boolean;
+  q?: string;
+  minRating?: number;
 }): Promise<TalentCard[]> {
   const params = new URLSearchParams();
   if (filters?.capability) params.set("capability", filters.capability);
   if (filters?.language) params.set("language", filters.language);
   if (filters?.accepting) params.set("accepting", "1");
+  if (filters?.q?.trim()) params.set("q", filters.q.trim());
+  if (filters?.minRating) params.set("min_rating", String(filters.minRating));
   const query = params.toString();
   const data = await authFetch<{
     talent: {
@@ -2067,6 +2149,10 @@ export async function searchTalent(filters?: {
       languages: string[];
       rate_note: string;
       accepting_jobs: boolean;
+      turnaround_days?: number | null;
+      packages?: ApiTalentPackage[] | null;
+      available_from?: string | null;
+      weekly_hours?: number | null;
       rating_average: number;
       rating_count: number;
       sample_url?: string;
@@ -2080,6 +2166,10 @@ export async function searchTalent(filters?: {
     languages: card.languages ?? [],
     rateNote: card.rate_note,
     acceptingJobs: card.accepting_jobs,
+    turnaroundDays: card.turnaround_days ?? null,
+    packages: toTalentPackages(card.packages),
+    availableFrom: card.available_from ?? null,
+    weeklyHours: card.weekly_hours ?? null,
     ratingAverage: card.rating_average,
     ratingCount: card.rating_count,
     sampleUrl: card.sample_url ?? null,

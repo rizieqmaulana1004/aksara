@@ -114,7 +114,7 @@ export function AuthorTodayQueue({ userId }: { userId: string }) {
               role="alert"
               className="mt-4 text-sm font-semibold text-danger dark:text-danger-bright"
             >
-              {tx("astudio.partialError")}{" "}
+              {`${tx("astudio.partialError")} `}
               <button
                 type="button"
                 onClick={() => void load()}

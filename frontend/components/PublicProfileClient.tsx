@@ -31,6 +31,8 @@ import {
 } from "@/lib/platformApi";
 import { languageName } from "./MarketplaceUi";
 import { prefixedText } from "./StudioQueueLogic";
+import { TalentPackageList } from "./TalentPackagesEditor";
+import type { TalentPackage } from "@/lib/roleWorkflows";
 
 const CAPABILITY_LABEL_KEY: Record<string, keyof Dict> = {
   translator: "capTranslator",
@@ -109,6 +111,38 @@ function AcceptingBadge({ accepting }: { accepting: boolean }) {
   );
 }
 
+function AvailabilityRows({
+  packages,
+  availableFrom,
+  weeklyHours,
+}: {
+  packages: TalentPackage[];
+  availableFrom: string | null;
+  weeklyHours: number | null;
+}) {
+  const { lang } = useI18n();
+  const L = (id: string, en: string) => (lang === "id" ? id : en);
+  return (
+    <>
+      {packages.length > 0 && (
+        <DetailRow label={L("Paket tarif", "Rate packages")}>
+          <TalentPackageList packages={packages} />
+        </DetailRow>
+      )}
+      {availableFrom && (
+        <DetailRow label={L("Tersedia mulai", "Available from")}>
+          {formatDate(availableFrom, lang) || availableFrom}
+        </DetailRow>
+      )}
+      {weeklyHours !== null && (
+        <DetailRow label={L("Jam kerja", "Working hours")}>
+          {L(`${weeklyHours} jam per minggu`, `${weeklyHours} hours per week`)}
+        </DetailRow>
+      )}
+    </>
+  );
+}
+
 function EmptyNote({ children }: { children: ReactNode }) {
   return (
     <div className="aks-empty mt-4">
@@ -165,17 +199,36 @@ export function PublicProfileClient({ userId }: { userId: string }) {
   }, [profile]);
 
   if (state === "loading") {
+    // Same loading pattern as the route skeletons: shaped like the
+    // page (header, then main column + reviews rail), announced via
+    // role="status" + sr-only label, no visible "Memuat…" text.
     return (
-      <div className="py-10" aria-busy="true">
-        <div className="flex items-start gap-5">
-          <div className="aks-skeleton h-16 w-16 shrink-0 rounded-full" />
-          <div className="min-w-0 flex-1">
-            <div className="aks-skeleton h-9 w-64 max-w-full" />
-            <div className="aks-skeleton mt-3 h-4 w-40 max-w-full" />
+      <div role="status" aria-label={t.mpLoading} aria-busy="true" className="py-6 sm:py-10">
+        <span className="sr-only">{t.mpLoading}</span>
+        <div aria-hidden="true">
+          <div className="flex items-start gap-5">
+            <div className="aks-skeleton h-16 w-16 shrink-0 rounded-full sm:h-20 sm:w-20" />
+            <div className="min-w-0 flex-1">
+              <div className="aks-skeleton h-9 w-64 max-w-full" />
+              <div className="aks-skeleton mt-3 h-4 w-40 max-w-full" />
+              <div className="aks-skeleton mt-4 h-4 w-full max-w-2xl" />
+              <div className="aks-skeleton mt-2.5 h-4 w-2/3 max-w-xl" />
+            </div>
+          </div>
+          <div className="mt-10 grid gap-10 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-14">
+            <div>
+              <div className="aks-skeleton h-7 w-44" />
+              <div className="aks-skeleton mt-5 h-4 w-full" />
+              <div className="aks-skeleton mt-2.5 h-4 w-5/6" />
+              <div className="aks-skeleton mt-2.5 h-4 w-3/5" />
+            </div>
+            <div>
+              <div className="aks-skeleton h-7 w-32" />
+              <div className="aks-skeleton mt-5 h-4 w-full" />
+              <div className="aks-skeleton mt-2.5 h-4 w-4/6" />
+            </div>
           </div>
         </div>
-        <div className="aks-skeleton mt-10 h-4 w-full" />
-        <div className="aks-skeleton mt-3 h-4 w-2/3" />
       </div>
     );
   }
@@ -245,9 +298,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
             </h1>
             {(profile.username || profile.penName) && (
               <p className="aks-meta mt-1">
-                {profile.username ? `@${profile.username}` : ""}
-                {profile.username && profile.penName ? " · " : ""}
-                {profile.penName ? profile.displayName : ""}
+                {`${profile.username ? `@${profile.username}` : ""}${profile.username && profile.penName ? " · " : ""}${profile.penName ? profile.displayName : ""}`}
               </p>
             )}
             {profile.bio && (
@@ -271,31 +322,14 @@ export function PublicProfileClient({ userId }: { userId: string }) {
                 ))}
               </ul>
             )}
-            <p className="mt-2 flex flex-wrap gap-x-2 gap-y-1 text-sm font-semibold text-ink/75 dark:text-white/75">
-              {profile.roles.map((role, i) => (
-                <span key={role} className="inline-flex items-center gap-2">
-                  {i > 0 && (
-                    <span
-                      aria-hidden="true"
-                      className="text-ink/30 dark:text-white/30"
-                    >
-                      {" · "}
-                    </span>
-                  )}
-                  {capabilityLabel(t, role)}
-                </span>
-              ))}
+            <p className="mt-2 text-sm font-semibold text-ink/75 dark:text-white/75">
+              {profile.roles.map((role) => capabilityLabel(t, role)).join(" · ")}
             </p>
             <p className="aks-meta mt-1.5 tabular-nums">
               {profile.ratingCount > 0
                 ? `${t.mpRating} ★ ${formatDecimal(profile.ratingAverage, lang)} · ${formatCount(profile.ratingCount, lang)} ${t.mpReviews}`
                 : t.mpNoRating}
-              {joined && (
-                <>
-                  {" · "}
-                  {t.profJoined.replace("{date}", joined)}
-                </>
-              )}
+              {joined ? ` · ${t.profJoined.replace("{date}", joined)}` : ""}
             </p>
           </div>
           {isSelf ? (
@@ -335,8 +369,12 @@ export function PublicProfileClient({ userId }: { userId: string }) {
                       setFollowPending(false);
                     }
                   }}
+                  aria-busy={followPending}
                   className={profile.isFollowing ? "aks-btn-secondary" : "aks-btn-primary"}
                 >
+                  {followPending && (
+                    <span aria-hidden="true" className="aks-spinner" />
+                  )}
                   {followPending
                     ? lang === "id"
                       ? "Memproses…"
@@ -378,7 +416,17 @@ export function PublicProfileClient({ userId }: { userId: string }) {
             {followError}
           </p>
         )}
-        <dl className="mt-6 grid max-w-xl grid-cols-4 gap-3 border-y border-ink/10 py-4 text-center dark:border-white/10">
+        {/* Stats and capability bios share the header's full width
+            side by side on desktop instead of stacking in the left
+            half and leaving the right half empty. */}
+        <div
+          className={`mt-6 grid gap-8 lg:gap-14 ${
+            profile.capabilities.some((c) => c.bio.trim())
+              ? "lg:grid-cols-2"
+              : ""
+          }`}
+        >
+        <dl className="grid grid-cols-4 content-center gap-3 border-y border-ink/10 py-4 text-center dark:border-white/10">
           {[
             [profile.stats.followers, lang === "id" ? "Pengikut" : "Followers"],
             [profile.stats.following, lang === "id" ? "Mengikuti" : "Following"],
@@ -392,7 +440,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
           ))}
         </dl>
         {profile.capabilities.some((c) => c.bio.trim()) && (
-          <dl className="mt-6 divide-y divide-ink/[0.07] border-t border-ink/10 dark:divide-white/[0.07] dark:border-white/10">
+          <dl className="divide-y divide-ink/[0.07] border-t border-ink/10 dark:divide-white/[0.07] dark:border-white/10">
             {profile.capabilities
               .filter((c) => c.bio.trim())
               .map((c) => (
@@ -407,8 +455,13 @@ export function PublicProfileClient({ userId }: { userId: string }) {
               ))}
           </dl>
         )}
+        </div>
       </header>
 
+      {/* Main column + reviews rail: prose measures stay readable
+          without the right half of the page sitting empty. */}
+      <div className="grid gap-x-14 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="min-w-0">
       {profile.workerProfiles.map((worker) => (
         <section
           key={worker.capability}
@@ -448,6 +501,11 @@ export function PublicProfileClient({ userId }: { userId: string }) {
                 {turnaroundText(t, lang, worker.turnaroundDays)}
               </DetailRow>
             )}
+            <AvailabilityRows
+              packages={worker.packages}
+              availableFrom={worker.availableFrom}
+              weeklyHours={worker.weeklyHours}
+            />
           </dl>
           <div className="mt-6">
             <h3 className="aks-h2">
@@ -533,6 +591,11 @@ export function PublicProfileClient({ userId }: { userId: string }) {
                   {turnaroundText(t, lang, voice.turnaroundDays)}
                 </DetailRow>
               )}
+              <AvailabilityRows
+                packages={voice.packages}
+                availableFrom={voice.availableFrom}
+                weeklyHours={voice.weeklyHours}
+              />
             </dl>
           )}
           <div className="mt-6">
@@ -546,7 +609,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
                   controls
                   preload="none"
                   onError={() => setVoiceSampleFailed(true)}
-                  className="mt-3 w-full max-w-xl"
+                  className="mt-3 w-full"
                   aria-label={t.pubProfileVoiceSample}
                 />
                 {voice.sampleNote && (
@@ -601,15 +664,46 @@ export function PublicProfileClient({ userId }: { userId: string }) {
                   {turnaroundText(t, lang, illustrator.turnaroundDays)}
                 </DetailRow>
               )}
+              <AvailabilityRows
+                packages={illustrator.packages}
+                availableFrom={illustrator.availableFrom}
+                weeklyHours={illustrator.weeklyHours}
+              />
             </dl>
           )}
           <div className="mt-6">
             <h3 className="aks-h2">
               {t.profPortfolio}
             </h3>
-            {portfolio.length === 0 ? (
+            {(illustrator?.portfolio.length ?? 0) > 0 && (
+              <ul className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+                {illustrator!.portfolio.map((piece, i) => (
+                  <li key={`${piece.imageUrl}-${i}`}>
+                    <a
+                      href={piece.imageUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="block overflow-hidden rounded-lg border border-ink/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice dark:border-white/10"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={piece.imageUrl}
+                        alt={piece.title || t.profPortfolioItemAlt.replace("{name}", profile.displayName)}
+                        loading="lazy"
+                        className="aspect-[3/4] w-full object-cover"
+                      />
+                    </a>
+                    {piece.title && <p className="aks-h3 mt-2">{piece.title}</p>}
+                    {piece.description && (
+                      <p className="aks-meta mt-0.5 leading-relaxed">{piece.description}</p>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {portfolio.length === 0 && (illustrator?.portfolio.length ?? 0) === 0 ? (
               <EmptyNote>{t.profPortfolioEmpty}</EmptyNote>
-            ) : (
+            ) : portfolio.length === 0 ? null : (
               <ul className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
                 {portfolio.map((url) => (
                   <li key={url}>
@@ -696,7 +790,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
                     )}
                     <span className="min-w-0 flex-1">
                       <span className="block font-reader text-[19px] font-semibold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
-                        {novel.title}
+                        {`${novel.title} `}
                       </span>
                       <span className="aks-meta mt-0.5 block tabular-nums">
                         {meta}
@@ -715,7 +809,12 @@ export function PublicProfileClient({ userId }: { userId: string }) {
         )}
       </section>
 
-      <section aria-label={t.profReviews} className="mt-12">
+      </div>
+
+      <section
+        aria-label={t.profReviews}
+        className="mt-12 lg:sticky lg:top-24 lg:mt-12 lg:self-start"
+      >
         <h2 className="aks-section-title">{t.profReviews}</h2>
         {profile.reviews.length === 0 ? (
           <EmptyNote>{t.profNoReviews}</EmptyNote>
@@ -728,7 +827,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
               >
                 <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                   <span className="font-semibold text-ink dark:text-white">
-                    {review.raterName}
+                    {`${review.raterName} `}
                   </span>
                   <span
                     role="img"
@@ -738,7 +837,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
                     )}
                     className="font-semibold tabular-nums text-ice-deep dark:text-ice-bright"
                   >
-                    {`★ ${formatCount(review.stars, lang)}`}
+                    {`★ ${formatCount(review.stars, lang)} `}
                   </span>
                   {review.createdAt && (
                     <span className="aks-meta">
@@ -756,6 +855,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
           </ul>
         )}
       </section>
+      </div>
     </div>
   );
 }
