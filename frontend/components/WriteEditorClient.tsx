@@ -790,8 +790,12 @@ function PinnedGraph({
                   x={(x1 + x2) / 2}
                   y={(y1 + y2) / 2 - 6}
                   textAnchor="middle"
-                  fontSize={20}
+                  fontSize={19}
+                  fontWeight={700}
                   fill="#0369a1"
+                  stroke="#ffffff"
+                  strokeWidth={5}
+                  paintOrder="stroke"
                 >
                   {graphEdgeLabel(t, edge.label)}
                 </text>
@@ -819,7 +823,7 @@ function PinnedGraph({
                 fontWeight={700}
                 fill="#0f2a43"
               >
-                {(node.title.trim() || graphNodeTypeLabel(t, node.type)).slice(0, 24)}
+                {(node.title.trim() || graphNodeTypeLabel(t, node.type)).slice(0, 20)}
               </text>
               <text
                 x={node.x + NODE_W / 2}
@@ -7105,15 +7109,15 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   })();
 
   const pinnedHeader = (onClose?: () => void) => (
-    <div className="flex shrink-0 items-start gap-2 border-b border-ice-deep/12 px-4 py-3 dark:border-white/10">
-      <span className="mt-0.5 shrink-0 text-ice-deep dark:text-ice-bright">
+    <div className="flex shrink-0 flex-wrap items-start gap-x-2 gap-y-1 border-b border-ice-deep/12 px-4 py-3 dark:border-white/10">
+      <span className="mt-0.5 hidden shrink-0 text-ice-deep dark:text-ice-bright min-[420px]:block">
         <RailIcon path={ICON.pin} />
       </span>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-[150px] flex-1">
         <p className="truncate font-display text-[16px] font-extrabold leading-tight text-navy dark:text-white" title={pinnedTitle}>
           {pinnedTitle}
         </p>
-        <p className="text-xs font-semibold text-ink/55 dark:text-white/55">
+        <p className="truncate text-xs font-semibold text-ink/55 dark:text-white/55">
           {pinnedKindLabel} · {cs.pinReadOnly}
         </p>
       </div>
@@ -10573,7 +10577,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 setPinnedMobileOpen(false);
               }
             }}
-            className="aks-drawer-panel-right absolute inset-y-0 right-0 flex h-dvh w-[min(88vw,380px)] flex-col overflow-hidden border-l border-ice-deep/15 bg-white text-ink shadow-lift dark:border-white/10 dark:bg-graphite dark:text-white"
+            className="aks-drawer-panel-right absolute inset-y-0 right-0 flex h-dvh w-full flex-col overflow-hidden min-[480px]:w-[min(88vw,380px)] border-l border-ice-deep/15 bg-white text-ink shadow-lift dark:border-white/10 dark:bg-graphite dark:text-white"
             data-open="true"
           >
             {pinnedHeader(() => setPinnedMobileOpen(false))}
