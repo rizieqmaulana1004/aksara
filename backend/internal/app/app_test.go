@@ -294,8 +294,8 @@ func TestAuthFlowAndRefreshReuse(t *testing.T) {
 		"display_name": "Calon Admin", "email": uniqueEmail("admin"),
 		"password": "password-tes-123", "preferred_language": "id", "role": "admin",
 	})
-	if res.status != 400 {
-		t.Fatalf("register role=admin: %d, want 400 (%s)", res.status, res.raw)
+	if res.status != 400 || res.body["error"] != "invalid_role" {
+		t.Fatalf("register role=admin: %d %s, want 400 invalid_role", res.status, res.raw)
 	}
 	// Unknown fields and short passwords are rejected.
 	res = do(t, "POST", "/api/v1/auth/register", "", map[string]any{
@@ -309,8 +309,32 @@ func TestAuthFlowAndRefreshReuse(t *testing.T) {
 		"display_name": "X", "email": uniqueEmail("x"), "password": "short",
 		"preferred_language": "id", "role": "reader",
 	})
-	if res.status != 400 {
-		t.Fatalf("register short password: %d, want 400", res.status)
+	if res.status != 400 || res.body["error"] != "password_too_short" {
+		t.Fatalf("register short password: %d %s, want 400 password_too_short", res.status, res.raw)
+	}
+	// Each validation failure names its field, never a generic code.
+	for name, tc := range map[string]struct {
+		body map[string]any
+		code string
+	}{
+		"bad email": {map[string]any{
+			"display_name": "X", "email": "bukan-email", "password": "password-tes-123",
+			"preferred_language": "id", "role": "reader"}, "invalid_email"},
+		"long password": {map[string]any{
+			"display_name": "X", "email": uniqueEmail("x"),
+			"password":           "password-yang-sangat-panjang-sekali-melebihi-tujuh-puluh-dua-karakter-1234567890",
+			"preferred_language": "id", "role": "reader"}, "password_too_long"},
+		"empty name": {map[string]any{
+			"display_name": "  ", "email": uniqueEmail("x"), "password": "password-tes-123",
+			"preferred_language": "id", "role": "reader"}, "invalid_display_name"},
+		"bad language": {map[string]any{
+			"display_name": "X", "email": uniqueEmail("x"), "password": "password-tes-123",
+			"preferred_language": "fr", "role": "reader"}, "invalid_language"},
+	} {
+		res = do(t, "POST", "/api/v1/auth/register", "", tc.body)
+		if res.status != 400 || res.body["error"] != tc.code {
+			t.Fatalf("register %s: %d %s, want 400 %s", name, res.status, res.raw, tc.code)
+		}
 	}
 
 	email := uniqueEmail("reader")

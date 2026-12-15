@@ -6,12 +6,8 @@ import { PageLoader } from "@/components/LogoLoader";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState, type FormEvent } from "react";
-import {
-  ApiError,
-  isAdminRole,
-  resendVerification,
-  type Role,
-} from "@/lib/api";
+import { isAdminRole, resendVerification, type Role } from "@/lib/api";
+import { authErrorKey, type AuthErrorKey } from "@/lib/authErrors";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import type { Language } from "@/lib/mock";
@@ -53,20 +49,13 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
   // Errors are stored as dictionary KEYS, never rendered strings,
   // so switching the UI language re-localizes a visible error
   // instead of leaving it in the language it was raised in.
-  const [error, setError] = useState<
-    | "authEmailTaken"
-    | "authInvalidCredentials"
-    | "authRateLimited"
-    | "authInvalidReferral"
-    | "authError"
-    | null
-  >(null);
+  const [error, setError] = useState<AuthErrorKey | null>(null);
   // Per-field validation: every problem shows at once and clears as
   // the field is fixed (audit: only first error, stuck after fixing).
   const [fieldErrors, setFieldErrors] = useState<{
-    displayName?: "nameTooShort";
+    displayName?: "nameTooShort" | "nameTooLong";
     email?: "invalidEmail";
-    password?: "passwordTooShort" | "passwordRequired";
+    password?: "passwordTooShort" | "passwordTooLong" | "passwordRequired";
     legal?: "legalAgreeRequired";
   }>({});
   // Register requires explicit agreement to Terms + Privacy; the
@@ -90,12 +79,18 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
     const errors: typeof fieldErrors = {};
     if (mode === "register" && displayName.trim().length < 2) {
       errors.displayName = "nameTooShort";
+    } else if (mode === "register" && displayName.trim().length > 80) {
+      errors.displayName = "nameTooLong";
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       errors.email = "invalidEmail";
     }
     if (mode === "register" && password.length < 8) {
       errors.password = "passwordTooShort";
+    } else if (mode === "register" && password.length > 72) {
+      // Backend/bcrypt cap: catch it here with a specific message
+      // instead of a generic server rejection.
+      errors.password = "passwordTooLong";
     } else if (password.length === 0) {
       errors.password = "passwordRequired";
     }
@@ -135,23 +130,11 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
         router.refresh();
       }
     } catch (err) {
-      if (err instanceof ApiError) {
-        // Backend messages are Indonesian-only; map the machine code
-        // to the UI language so the alert never leaks the other
-        // language (register validation audit finding).
-        const byCode: Record<string, typeof error> = {
-          email_taken: "authEmailTaken",
-          invalid_credentials: "authInvalidCredentials",
-          invalid_body: "authError",
-          invalid_role: "authError",
-          invalid_referral_code: "authInvalidReferral",
-          referral_not_found: "authInvalidReferral",
-          rate_limited: "authRateLimited",
-        };
-        setError(byCode[err.code] ?? "authError");
-      } else {
-        setError("authError");
-      }
+      // Specific message per cause (lib/authErrors.ts): backend
+      // machine code -> localized key; a raw fetch TypeError means
+      // the request never reached the API (offline/CORS/wrong API
+      // URL) and must not be blamed on the form fields.
+      setError(authErrorKey(err));
     } finally {
       setSubmitting(false);
     }

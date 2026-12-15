@@ -283,11 +283,27 @@ func (s *server) register(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_role")
 		return
 	}
-	if utf8.RuneCountInString(body.DisplayName) < 1 || utf8.RuneCountInString(body.DisplayName) > 80 ||
-		len(body.Email) > 254 || !emailRe.MatchString(body.Email) ||
-		len(body.Password) < 8 || len(body.Password) > 72 ||
-		(body.PreferredLanguage != "id" && body.PreferredLanguage != "en") {
-		writeError(w, http.StatusBadRequest, "invalid_body")
+	// One specific code per failed field, so the client can tell
+	// the user exactly what to fix instead of a generic
+	// "check your details" (the dunianaskah.my.id register report).
+	switch {
+	case utf8.RuneCountInString(body.DisplayName) < 1:
+		writeError(w, http.StatusBadRequest, "invalid_display_name")
+		return
+	case utf8.RuneCountInString(body.DisplayName) > 80:
+		writeError(w, http.StatusBadRequest, "display_name_too_long")
+		return
+	case len(body.Email) > 254 || !emailRe.MatchString(body.Email):
+		writeError(w, http.StatusBadRequest, "invalid_email")
+		return
+	case len(body.Password) < 8:
+		writeError(w, http.StatusBadRequest, "password_too_short")
+		return
+	case len(body.Password) > 72:
+		writeError(w, http.StatusBadRequest, "password_too_long")
+		return
+	case body.PreferredLanguage != "id" && body.PreferredLanguage != "en":
+		writeError(w, http.StatusBadRequest, "invalid_language")
 		return
 	}
 	referralCode := ""
