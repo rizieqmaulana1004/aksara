@@ -1,6 +1,6 @@
 "use client";
 
-// Shared admin UI: one side-panel shell for every /admin surface,
+// Shared admin UI: one full-width shell for every /admin surface
 // client-side role guard (UX only — the API enforces the employee /
 // owner permission matrix on every endpoint), role badges, and
 // localized admin error messages. Flat ice blue / graphite, no
@@ -260,33 +260,21 @@ export type AdminSection =
   | "users"
   | "audit";
 
+export type AdminNavItem = { section: AdminSection; href: string; label: string };
+export type AdminNavGroup = { label: string; items: AdminNavItem[] };
+
 /**
- * One shell for the whole admin area: sticky side panel on desktop,
- * horizontal bar on mobile, exactly one section visible at a time and
- * the section lives in the URL. Employees never see owner-only
- * entries (the API refuses them regardless).
+ * The full grouped admin navigation. Rendered ONLY in the main app
+ * sidebar (logo drawer) for staff — the console itself has no inner
+ * sidebar, so its content runs full width (Maulana, 2026-12-15).
+ * Employees never see owner-only entries; the API enforces the
+ * permission matrix regardless. Dynamic dashboard:
+ * users/taxonomy/payouts are open to admins too; integrations and
+ * admin permissions stay super-admin only, as do
+ * finance/orders/ledger.
  */
-export function AdminShell({
-  active,
-  title,
-  subtitle,
-  children,
-}: {
-  active: AdminSection;
-  title: string;
-  subtitle: string;
-  children: ReactNode;
-}) {
-  const { t } = useI18n();
-  const { user } = useAuth();
-  const isOwner = user?.role === "super_admin";
-  // Grouped nav: console entries read as tidy groups instead of one
-  // long list; owner-only entries never render for employees.
-  type NavItem = { section: AdminSection; href: string; label: string };
-  // Dynamic dashboard: users/taxonomy/payouts are open to admins too;
-  // integrations and admin permissions stay super-admin only, as do
-  // finance/orders/ledger. The API enforces all of it regardless.
-  const groups: { label: string; items: NavItem[] }[] = [
+export function adminNavGroups(t: Dict, isOwner: boolean): AdminNavGroup[] {
+  return [
     {
       label: t["admx.groupOverview"],
       items: [
@@ -423,6 +411,25 @@ export function AdminShell({
       ],
     },
   ];
+}
+
+/**
+ * One shell for the whole admin area: header + full-width content.
+ * Navigation lives in the main sidebar (see adminNavGroups); there
+ * is deliberately no inner admin sidebar.
+ */
+export function AdminShell({
+  title,
+  subtitle,
+  children,
+}: {
+  active?: AdminSection;
+  title: string;
+  subtitle: string;
+  children: ReactNode;
+}) {
+  const { t } = useI18n();
+  const { user } = useAuth();
   return (
     <div className="pb-6">
       <div className="mt-10">
@@ -444,41 +451,7 @@ export function AdminShell({
           </p>
         )}
       </div>
-      <div className="mt-8 grid gap-6 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-10">
-        <nav
-          aria-label={t.admNavLabel}
-          className="lg:sticky lg:top-24 lg:self-start"
-        >
-          {groups.map((group) => (
-            <div key={group.label} className="mb-4 last:mb-0">
-              <h2 className="px-3.5 pb-1 text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/45 dark:text-white/45">
-                {group.label}
-              </h2>
-              <ul className="flex flex-wrap gap-1 lg:flex-col lg:flex-nowrap">
-                {group.items.map((item) => {
-                  const current = item.section === active;
-                  return (
-                    <li key={item.section}>
-                      <Link
-                        href={item.href}
-                        aria-current={current ? "page" : undefined}
-                        className={`flex min-h-[44px] items-center whitespace-nowrap rounded-lg px-3.5 text-sm transition lg:whitespace-normal ${
-                          current
-                            ? "bg-ice-soft font-extrabold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
-                            : "font-semibold text-ink/70 hover:bg-ice-soft/60 hover:text-ice-deep dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright"
-                        }`}
-                      >
-                        {item.label}
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ))}
-        </nav>
-        <div className="min-w-0">{children}</div>
-      </div>
+      <div className="mt-8 min-w-0">{children}</div>
     </div>
   );
 }

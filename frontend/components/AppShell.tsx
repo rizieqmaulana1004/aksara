@@ -21,7 +21,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { roleLabel } from "@/components/AdminUi";
+import { adminNavGroups, roleLabel } from "@/components/AdminUi";
 import { Logo, LogoMark, LogoWordmark } from "@/components/Logo";
 import { SearchCard } from "@/components/SearchCard";
 import { NotificationBell } from "@/components/NotificationBell";
@@ -139,8 +139,9 @@ interface NavItem {
   label: string;
   icon: ReactNode;
   active: boolean;
-  /** Indented sub-links (staff console sections under Admin). */
-  children?: { href: string; label: string }[];
+  /** Indented sub-links (staff console sections under Admin);
+   * heading entries render as group labels, not links. */
+  children?: { href?: string; label: string; heading?: boolean }[];
 }
 
 function useNavItems(): NavItem[] {
@@ -153,26 +154,26 @@ function useNavItems(): NavItem[] {
   // work stays in /admin. Account settings/logout remain in the
   // profile dropdown.
   if (isAdminRole(user?.role)) {
+    // Every console menu lives here in the main sidebar (logo
+    // drawer); the admin pages themselves have no inner sidebar
+    // and run full width (Maulana, 2026-12-15). Grouped exactly
+    // like the old inner panel, owner-only entries hidden from
+    // employees.
     return [
       {
         href: "/admin",
         label: t.navAdmin,
         icon: ICONS.admin,
         active: pathname.startsWith("/admin"),
-        children: [
-          { href: "/admin/operations?section=overview", label: t.admOverview },
-          { href: "/admin?section=moderation", label: t["admx.navModeration"] },
-          { href: "/admin?section=packages", label: t["admx.navPackages"] },
-          { href: "/admin?section=rates", label: t["admx.navRates"] },
-          { href: "/admin?section=payment", label: t["admx.navPayment"] },
-          ...(user?.role === "super_admin"
-            ? [
-                { href: "/admin?section=finance", label: t["admx.navFinance"] },
-                { href: "/admin?section=coin-orders", label: t["admx.navOrders"] },
-                { href: "/admin/users", label: t.adminUsersCardTitle },
-              ]
-            : []),
-        ],
+        children: adminNavGroups(t, user?.role === "super_admin").flatMap(
+          (group) => [
+            { label: group.label, heading: true },
+            ...group.items.map((item) => ({
+              href: item.href,
+              label: item.label,
+            })),
+          ],
+        ),
       },
     ];
   }
@@ -233,6 +234,13 @@ function SidebarNav({
   const { t } = useI18n();
   const navItems = useNavItems();
   const pathname = usePathname();
+  // Section links differ only by ?section=…, so the active child
+  // needs the query string too (read after navigation; avoids a
+  // useSearchParams suspense boundary in the shell).
+  const [search, setSearch] = useState("");
+  useEffect(() => {
+    setSearch(window.location.search);
+  }, [pathname]);
   return (
     <nav aria-label={t.navLabel} className="flex flex-col gap-1 px-3 py-4 [@media(max-height:600px)]:gap-0.5 [@media(max-height:600px)]:py-2">
       {navItems.map((item, i) => (
@@ -249,17 +257,28 @@ function SidebarNav({
               <span className="min-w-0 flex-1 break-words">{item.label}</span>
             </PendingLink>
           </div>
-          {item.children?.map((child) => (
-            <PendingLink
-              key={child.href}
-              href={child.href}
-              onClick={onNavigate}
-              aria-current={pathname === child.href ? "page" : undefined}
-              className={`flex min-h-[44px] items-center rounded-lg py-1 pl-11 pr-3 text-sm transition duration-200 hover:translate-x-0.5 [@media(max-height:600px)]:min-h-[40px] ${navLinkClass(pathname === child.href)}`}
-            >
-              <span className="min-w-0 flex-1 break-words">{child.label}</span>
-            </PendingLink>
-          ))}
+          {item.children?.map((child) =>
+            child.heading || !child.href ? (
+              <p
+                key={`heading-${child.label}`}
+                className="px-3 pb-0.5 pt-3 text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/45 dark:text-white/45"
+              >
+                {child.label}
+              </p>
+            ) : (
+              <PendingLink
+                key={child.href}
+                href={child.href}
+                onClick={onNavigate}
+                aria-current={
+                  pathname + search === child.href ? "page" : undefined
+                }
+                className={`flex min-h-[44px] items-center rounded-lg py-1 pl-11 pr-3 text-sm transition duration-200 hover:translate-x-0.5 [@media(max-height:600px)]:min-h-[40px] ${navLinkClass(pathname + search === child.href)}`}
+              >
+                <span className="min-w-0 flex-1 break-words">{child.label}</span>
+              </PendingLink>
+            ),
+          )}
         </div>
       ))}
     </nav>
@@ -800,7 +819,16 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         </header>
 
-        <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-7xl flex-1 px-4 outline-none sm:px-6 lg:px-8">
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className={`mx-auto w-full flex-1 px-4 outline-none sm:px-6 lg:px-8 ${
+            // Admin console runs full width — no inner sidebar
+            // (Maulana, 2026-12-15); other pages keep the reading
+            // measure.
+            pathname.startsWith("/admin") ? "max-w-none" : "max-w-7xl"
+          }`}
+        >
           <div key={pathname} className="aks-page-in">
             {children}
           </div>
