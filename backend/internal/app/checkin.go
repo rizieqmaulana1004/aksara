@@ -342,7 +342,7 @@ func (s *server) meCoins(w http.ResponseWriter, r *http.Request) {
 	readDayStart := time.Date(jktNow.Year(), jktNow.Month(), jktNow.Day(),
 		0, 0, 0, 0, jkt)
 
-	balance, paid, free, err := coinBalanceSplit(ctx, s.pool, u.ID)
+	balance, paid, free, earned, err := coinBalanceSplitEarned(ctx, s.pool, u.ID)
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -365,7 +365,7 @@ func (s *server) meCoins(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows, err := s.pool.Query(ctx,
-		`SELECT amount, kind, balance_after, paid_amount, free_amount, created_at
+		`SELECT amount, kind, balance_after, paid_amount, free_amount, earned_amount, created_at
 		   FROM coin_ledger
 		  WHERE user_id = $1 ORDER BY created_at DESC, id DESC
 		  LIMIT $2 OFFSET $3`, u.ID, limit, offset)
@@ -380,13 +380,14 @@ func (s *server) meCoins(w http.ResponseWriter, r *http.Request) {
 		BalanceAfter int64     `json:"balance_after"`
 		PaidAmount   int64     `json:"paid_amount"`
 		FreeAmount   int64     `json:"free_amount"`
+		EarnedAmount int64     `json:"earned_amount"`
 		CreatedAt    time.Time `json:"created_at"`
 	}
 	ledger := []entry{}
 	for rows.Next() {
 		var e entry
 		if err := rows.Scan(&e.Amount, &e.Kind, &e.BalanceAfter,
-			&e.PaidAmount, &e.FreeAmount, &e.CreatedAt); err != nil {
+			&e.PaidAmount, &e.FreeAmount, &e.EarnedAmount, &e.CreatedAt); err != nil {
 			s.serverError(w, err)
 			return
 		}
@@ -399,6 +400,7 @@ func (s *server) meCoins(w http.ResponseWriter, r *http.Request) {
 	rates := s.loadCoinRates(ctx)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"balance": balance, "paid_balance": paid, "free_balance": free,
+		"earned_balance":     earned,
 		"ledger":             ledger,
 		"checked_in_today":   checkedInToday,
 		"checkin_amount":     rates.CheckinRewardCoins,

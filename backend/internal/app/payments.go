@@ -1563,6 +1563,7 @@ var coinLedgerKinds = map[string]bool{
 	"escrow_refund": true, "revenue_share": true, "platform_fee": true,
 	"retainer": true, "dispute_hold": true, "dispute_release": true,
 	"event_reward": true, "referral_reward": true, "streak_bonus": true,
+	"payout_hold": true, "payout_return": true,
 }
 
 type adminLedgerEntry struct {

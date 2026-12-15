@@ -19,6 +19,16 @@ func GrantCoinsTx(ctx context.Context, tx *sql.Tx, g Grant) (balanceAfter int64,
 	return grantCoinsTx(ctx, tx, g)
 }
 
+// GrantCoinsTxDelta is GrantCoinsTx plus the applied bucket split,
+// for callers that must trace a debit's composition into the
+// credits it funds (retainer: writer debit -> editor earned).
+func GrantCoinsTxDelta(ctx context.Context, tx *sql.Tx, g Grant) (balanceAfter int64, granted bool, delta BucketDelta, err error) {
+	if err := validateGrant(g); err != nil {
+		return 0, false, BucketDelta{}, err
+	}
+	return grantCoinsTxDelta(ctx, tx, g)
+}
+
 // SplitShare is one party's cut of a gross coin amount.
 type SplitShare struct {
 	UserID  string
@@ -168,7 +178,7 @@ func activeShareContract(ctx context.Context, tx *sql.Tx, query string, novelID 
 // paid chapter unlock, inside the unlock transaction. Idempotency keys
 // are per reader+chapter+role, so a replayed unlock never pays twice
 // (the caller also only calls this when the spend actually charged).
-func distributeUnlockSplit(ctx context.Context, tx *sql.Tx, readerID, chapterID, novelID, authorID string, gross int64) error {
+func distributeUnlockSplit(ctx context.Context, tx *sql.Tx, readerID, chapterID, novelID, authorID string, gross, sourcePaid int64) error {
 	translatorC, err := activeShareContract(ctx, tx,
 		`SELECT worker_id::text, revenue_share_percent, id::text, status, platform_fee_percent FROM contracts
 		  WHERE translated_novel_id = $1 AND type = 'translation'
@@ -280,7 +290,18 @@ func distributeUnlockSplit(ctx context.Context, tx *sql.Tx, readerID, chapterID,
 		}
 		feeFromContract = true
 	}
-	for _, share := range computeSplit(gross, authorID, feePercent, translator, editor, voice, original) {
+	shares := computeSplit(gross, authorID, feePercent, translator, editor, voice, original)
+	// Source tracing (000054): only the part of each share funded
+	// by the reader's PAID coins becomes earned (cashable); the
+	// free-coin part stays spendable-but-not-cashable. The
+	// platform share's earned is absorbed (platform revenue is
+	// never cashable by anyone).
+	amounts := make([]int64, len(shares))
+	for i, share := range shares {
+		amounts[i] = share.Amount
+	}
+	compositions := SplitSourceComposition(amounts, gross, sourcePaid)
+	for i, share := range shares {
 		kind := KindRevenueShare
 		if share.Role == "platform" {
 			kind = KindPlatformFee
@@ -289,9 +310,14 @@ func distributeUnlockSplit(ctx context.Context, tx *sql.Tx, readerID, chapterID,
 		if c := contractFor[share.Role]; c != nil {
 			contractID = c.contractID
 		}
+		comp := compositions[i]
+		if share.Role == "platform" {
+			comp.Earned = 0
+		}
 		meta := map[string]any{
 			"gross": gross, "percent": share.Percent, "role": share.Role,
 			"contract_id": contractID,
+			"source_paid": sourcePaid, "earned": comp.Earned,
 		}
 		grant := Grant{
 			UserID:         share.UserID,
@@ -300,6 +326,7 @@ func distributeUnlockSplit(ctx context.Context, tx *sql.Tx, readerID, chapterID,
 			IdempotencyKey: fmt.Sprintf("unlock-split:%s:%s:%s", readerID, chapterID, share.Role),
 			RefType:        "chapter",
 			RefID:          chapterID,
+			Bucket:         &comp,
 		}
 		// Disputed contract: the worker's percent is computed exactly
 		// as usual (so the writer remainder does NOT absorb it) but
@@ -353,7 +380,8 @@ func ReleaseDisputeHoldsTx(ctx context.Context, tx *sql.Tx, contractID, outcome 
 	}
 	rows, err := tx.QueryContext(ctx,
 		`SELECT h.id::text, h.amount, COALESCE(h.metadata->>'held_for', ''),
-		        COALESCE(h.metadata->>'role', '')
+		        COALESCE(h.metadata->>'role', ''),
+		        h.paid_amount, h.free_amount, h.earned_amount
 		   FROM coin_ledger h
 		  WHERE h.kind = 'dispute_hold' AND h.ref_type = 'contract'
 		    AND h.ref_id = $1
@@ -368,11 +396,13 @@ func ReleaseDisputeHoldsTx(ctx context.Context, tx *sql.Tx, contractID, outcome 
 	type hold struct {
 		id, heldFor, role string
 		amount            int64
+		comp              BucketDelta
 	}
 	var holds []hold
 	for rows.Next() {
 		var hd hold
-		if err := rows.Scan(&hd.id, &hd.amount, &hd.heldFor, &hd.role); err != nil {
+		if err := rows.Scan(&hd.id, &hd.amount, &hd.heldFor, &hd.role,
+			&hd.comp.Paid, &hd.comp.Free, &hd.comp.Earned); err != nil {
 			rows.Close()
 			return 0, 0, err
 		}
@@ -397,6 +427,16 @@ func ReleaseDisputeHoldsTx(ctx context.Context, tx *sql.Tx, contractID, outcome 
 		// Debit the platform hold first: if the platform balance
 		// cannot cover it (should be impossible — holds credited
 		// it), the whole release rolls back instead of minting.
+		// The hold's exact composition moves: platform debit and
+		// recipient credit carry the same paid/free/earned, so a
+		// disputed share keeps its cashable part (and only that).
+		// Legacy holds (pre-000054, unbucketed 0/0) count as paid,
+		// earned 0 — untraced, not cashable.
+		comp := hd.comp
+		if comp.Paid == 0 && comp.Free == 0 {
+			comp = BucketDelta{Paid: hd.amount}
+		}
+		debit := BucketDelta{Paid: -comp.Paid, Free: -comp.Free, Earned: -comp.Earned}
 		if _, _, err := grantCoinsTx(ctx, tx, Grant{
 			UserID:         PlatformUserID,
 			Amount:         -hd.amount,
@@ -405,6 +445,7 @@ func ReleaseDisputeHoldsTx(ctx context.Context, tx *sql.Tx, contractID, outcome 
 			RefType:        "contract",
 			RefID:          contractID,
 			Metadata:       string(meta),
+			Bucket:         &debit,
 		}); err != nil {
 			return 0, 0, err
 		}
@@ -416,6 +457,7 @@ func ReleaseDisputeHoldsTx(ctx context.Context, tx *sql.Tx, contractID, outcome 
 			RefType:        "contract",
 			RefID:          contractID,
 			Metadata:       string(meta),
+			Bucket:         &comp,
 		}); err != nil {
 			return 0, 0, err
 		}

@@ -286,22 +286,21 @@ func TestDynamicAdminPermissionsAndUsers(t *testing.T) {
 func TestDynamicPayoutQueueAndModeration(t *testing.T) {
 	setup(t)
 	adminAccess, _ := makeStaff(t, "admin")
+	superAccess, _ := makeStaff(t, "super_admin")
 	authorAccess, _, author := register(t, "author", "id")
 	authorID := author["id"].(string)
 	suffix := fmt.Sprintf("%d", time.Now().UnixNano()%100000000)
+	verifyEmail(t, authorID)
 
-	// Fund the author via admin adjust, then request withdrawal.
-	res := do(t, "POST", "/api/v1/admin/coins/adjust", adminAccess, map[string]any{
-		"user_id": authorID, "amount": 500, "reason": "uji payout",
-		"idempotency_key": "dyn-payout-" + suffix,
+	// Earned (matured) coins fund the withdrawal; free admin
+	// adjustments cannot (covered in payout_test.go).
+	seedEarned(t, authorID, 500, 20, "dyn-payout-earned-"+suffix)
+	res := do(t, "POST", "/api/v1/me/payouts", authorAccess, map[string]any{
+		"coins": 500, "method": "BCA", "account_name": "Penulis Tes",
+		"destination":     "1234567890",
+		"idempotency_key": "dyn-payout-req-" + suffix,
 	})
-	if res.status != 200 {
-		t.Fatalf("adjust: %d %s", res.status, res.raw)
-	}
-	res = do(t, "POST", "/api/v1/me/payouts", authorAccess, map[string]any{
-		"coins": 200, "method": "bank", "destination": "BCA 1234567890",
-	})
-	if res.status != 201 || res.body["payout_engine_live"] != false {
+	if res.status != 201 || res.body["payout_engine_live"] != true {
 		t.Fatalf("create payout: %d %s", res.status, res.raw)
 	}
 	payoutID := res.body["payout"].(map[string]any)["id"].(string)
@@ -310,18 +309,22 @@ func TestDynamicPayoutQueueAndModeration(t *testing.T) {
 	if res.status != 200 || !strings.Contains(res.raw, payoutID) {
 		t.Fatalf("admin payout queue: %d %s", res.status, res.raw)
 	}
-	// mark-paid before approve is refused; approve then mark-paid works.
+	// Decisions are owner-only; mark-paid before approve is refused.
+	if res := do(t, "POST", "/api/v1/admin/payouts/"+payoutID+"/approve",
+		adminAccess, map[string]any{}); res.status != 403 {
+		t.Fatalf("admin approve: %d, want 403", res.status)
+	}
 	if res := do(t, "POST", "/api/v1/admin/payouts/"+payoutID+"/mark-paid",
-		adminAccess, map[string]any{}); res.status != 409 {
+		superAccess, map[string]any{"transfer_reference": "TRF-DYN"}); res.status != 409 {
 		t.Fatalf("mark-paid pending: %d, want 409", res.status)
 	}
 	res = do(t, "POST", "/api/v1/admin/payouts/"+payoutID+"/approve",
-		adminAccess, map[string]any{"note": "disetujui", "amount_idr": 40000})
+		superAccess, map[string]any{"note": "disetujui"})
 	if res.status != 200 {
 		t.Fatalf("approve payout: %d %s", res.status, res.raw)
 	}
 	res = do(t, "POST", "/api/v1/admin/payouts/"+payoutID+"/mark-paid",
-		adminAccess, map[string]any{"note": "transfer manual"})
+		superAccess, map[string]any{"transfer_reference": "TRF-DYN-" + suffix})
 	if res.status != 200 ||
 		res.body["payout"].(map[string]any)["status"] != "paid" {
 		t.Fatalf("mark paid: %d %s", res.status, res.raw)

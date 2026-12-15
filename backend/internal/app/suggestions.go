@@ -1052,13 +1052,14 @@ type dashboardBook struct {
 	// and the milestone rows (status + structured reject reason) so
 	// the studio queue needs no per-contract fetch. RevisionsUsed
 	// counts milestones currently in 'rejected' state.
-	DeadlineAt         *time.Time     `json:"deadline_at"`
-	RevisionsIncluded  int            `json:"revisions_included"`
-	RevisionsUsed      int            `json:"revisions_used"`
-	Milestones         []milestone    `json:"milestones"`
-	PendingSuggestions int64          `json:"pending_suggestions"`
-	Stats              dashboardStats `json:"stats"`
-	EarningsCoins      int64          `json:"earnings_coins"`
+	DeadlineAt         *time.Time            `json:"deadline_at"`
+	RevisionsIncluded  int                   `json:"revisions_included"`
+	RevisionsUsed      int                   `json:"revisions_used"`
+	Milestones         []milestone           `json:"milestones"`
+	EditorReviews      []editorChapterReview `json:"editor_reviews"`
+	PendingSuggestions int64                 `json:"pending_suggestions"`
+	Stats              dashboardStats        `json:"stats"`
+	EarningsCoins      int64                 `json:"earnings_coins"`
 }
 
 func scanDashboardStats(row pgx.Row) (dashboardStats, error) {
@@ -1206,6 +1207,20 @@ func (s *server) editorDashboard(w http.ResponseWriter, r *http.Request) {
 		if err := chapterRows.Err(); err != nil {
 			s.serverError(w, err)
 			return
+		}
+		b.EditorReviews = []editorChapterReview{}
+		if b.Role == "editor" {
+			reviews, err := s.listEditorReviews(r, b.ContractID)
+			if err != nil {
+				s.serverError(w, err)
+				return
+			}
+			b.EditorReviews = reviews
+			for _, rev := range reviews {
+				if rev.Status == "revision" {
+					b.RevisionsUsed++
+				}
+			}
 		}
 		b.Milestones = []milestone{}
 		milestoneRows, err := s.pool.Query(ctx,

@@ -189,31 +189,14 @@ func (s *server) resolveStudioDispute(w http.ResponseWriter, r *http.Request) {
 	if body.Outcome == "worker" {
 		newStatus = "completed"
 		workerAmt, feeAmt := splitFee(held, feePercent)
-		if workerAmt > 0 {
-			if _, _, err := coins.GrantCoinsTx(ctx, tx, coins.Grant{
-				UserID:         workerID,
-				Amount:         workerAmt,
-				Kind:           coins.KindEscrowRelease,
-				IdempotencyKey: "dispute-release:" + refType + ":" + id,
-				RefType:        refType,
-				RefID:          id,
-			}); err != nil {
-				s.serverError(w, err)
-				return
-			}
-		}
-		if feeAmt > 0 {
-			if _, _, err := coins.GrantCoinsTx(ctx, tx, coins.Grant{
-				UserID:         coins.PlatformUserID,
-				Amount:         feeAmt,
-				Kind:           coins.KindPlatformFee,
-				IdempotencyKey: "dispute-fee:" + refType + ":" + id,
-				RefType:        refType,
-				RefID:          id,
-			}); err != nil {
-				s.serverError(w, err)
-				return
-			}
+		if err := coins.EscrowReleaseTx(ctx, tx, coins.EscrowRelease{
+			RefType: refType, RefID: id, Gross: held,
+			WorkerID: workerID, WorkerAmt: workerAmt, FeeAmt: feeAmt,
+			WorkerKey: "dispute-release:" + refType + ":" + id,
+			FeeKey:    "dispute-fee:" + refType + ":" + id,
+		}); err != nil {
+			s.serverError(w, err)
+			return
 		}
 		if _, err := tx.ExecContext(ctx, `
 			UPDATE `+table+`
@@ -225,13 +208,10 @@ func (s *server) resolveStudioDispute(w http.ResponseWriter, r *http.Request) {
 		}
 	} else {
 		if held > 0 {
-			if _, _, err := coins.GrantCoinsTx(ctx, tx, coins.Grant{
-				UserID:         writerID,
-				Amount:         held,
-				Kind:           coins.KindEscrowRefund,
-				IdempotencyKey: "dispute-refund:" + refType + ":" + id,
-				RefType:        refType,
-				RefID:          id,
+			if err := coins.EscrowRefundTx(ctx, tx, coins.EscrowRefund{
+				RefType: refType, RefID: id, EmployerID: writerID,
+				Amount: held,
+				Key:    "dispute-refund:" + refType + ":" + id,
 			}); err != nil {
 				s.serverError(w, err)
 				return

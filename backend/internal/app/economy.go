@@ -77,24 +77,35 @@ type querier interface {
 // The caller owns tx and MUST roll back on error.
 func grantCoinsTx(ctx context.Context, tx pgx.Tx, userID string, amount int64,
 	kind, idempotencyKey, refType, refID string, metadata map[string]any) (int64, bool, error) {
+	balance, granted, _, err := grantCoinsTxBucket(ctx, tx, userID, amount,
+		kind, idempotencyKey, refType, refID, metadata, nil)
+	return balance, granted, err
+}
+
+// grantCoinsTxBucket is grantCoinsTx with an explicit source-traced
+// bucket split (nil = default rules) and returns the applied split.
+// Mirrors coins.grantCoinsTxDelta step for step.
+func grantCoinsTxBucket(ctx context.Context, tx pgx.Tx, userID string, amount int64,
+	kind, idempotencyKey, refType, refID string, metadata map[string]any,
+	bucket *coins.BucketDelta) (int64, bool, coins.BucketDelta, error) {
 	if amount == 0 || idempotencyKey == "" {
-		return 0, false, coins.ErrInvalidAmount
+		return 0, false, coins.BucketDelta{}, coins.ErrInvalidAmount
 	}
 	if _, err := tx.Exec(ctx,
 		`INSERT INTO coin_balances (user_id, balance) VALUES ($1, 0)
 		 ON CONFLICT (user_id) DO NOTHING`, userID); err != nil {
-		return 0, false, err
+		return 0, false, coins.BucketDelta{}, err
 	}
 	var cached int64
 	if err := tx.QueryRow(ctx,
 		`SELECT balance FROM coin_balances WHERE user_id = $1 FOR UPDATE`,
 		userID).Scan(&cached); err != nil {
-		return 0, false, err
+		return 0, false, coins.BucketDelta{}, err
 	}
-	var balance, paidBalance, freeBalance int64
+	var balance, paidBalance, freeBalance, earnedBalance int64
 	if err := tx.QueryRow(ctx, coins.LedgerBucketSumsSQL,
-		userID).Scan(&balance, &paidBalance, &freeBalance); err != nil {
-		return 0, false, err
+		userID).Scan(&balance, &paidBalance, &freeBalance, &earnedBalance); err != nil {
+		return 0, false, coins.BucketDelta{}, err
 	}
 
 	lookup := func() (prevAmount int64, prevKind string, prevAfter int64, ok bool, err error) {
@@ -111,31 +122,41 @@ func grantCoinsTx(ctx context.Context, tx pgx.Tx, userID string, amount int64,
 		return prevAmount, prevKind, prevAfter, true, nil
 	}
 	if prevAmount, prevKind, prevAfter, ok, err := lookup(); err != nil {
-		return 0, false, err
+		return 0, false, coins.BucketDelta{}, err
 	} else if ok {
 		if prevAmount != amount || prevKind != kind {
-			return 0, false, coins.ErrIdempotencyMismatch
+			return 0, false, coins.BucketDelta{}, coins.ErrIdempotencyMismatch
 		}
-		return prevAfter, false, nil
+		return prevAfter, false, coins.BucketDelta{}, nil
 	}
 
 	newBalance := balance + amount
 	if newBalance < 0 {
-		return 0, false, coins.ErrInsufficientBalance
+		return 0, false, coins.BucketDelta{}, coins.ErrInsufficientBalance
 	}
-	// Paid/free split (000044): free spent first, refund claws
-	// paid only — see coins.BucketSplit, shared with the coins
+	// Bucket split (000044 + earned 000054), shared with the coins
 	// package core so the two implementations cannot drift.
-	paidDelta, freeDelta, err := coins.BucketSplit(kind, amount, paidBalance, freeBalance)
-	if err != nil {
-		return 0, false, err
+	var delta coins.BucketDelta
+	if bucket != nil {
+		delta = *bucket
+		if err := coins.ValidateBucketDelta(amount, delta,
+			paidBalance, freeBalance, earnedBalance); err != nil {
+			return 0, false, coins.BucketDelta{}, err
+		}
+	} else {
+		var err error
+		delta, err = coins.BucketSplitEarned(kind, amount,
+			paidBalance, freeBalance, earnedBalance)
+		if err != nil {
+			return 0, false, coins.BucketDelta{}, err
+		}
 	}
 	if metadata == nil {
 		metadata = map[string]any{}
 	}
 	rawMetadata, err := json.Marshal(metadata)
 	if err != nil {
-		return 0, false, err
+		return 0, false, coins.BucketDelta{}, err
 	}
 	var refTypeArg, refIDArg any
 	if refType != "" {
@@ -148,42 +169,46 @@ func grantCoinsTx(ctx context.Context, tx pgx.Tx, userID string, amount int64,
 	err = tx.QueryRow(ctx,
 		`INSERT INTO coin_ledger
 		   (user_id, amount, kind, idempotency_key, balance_after, ref_type, ref_id, metadata,
-		    paid_amount, free_amount, paid_balance_after, free_balance_after)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, $11, $12)
+		    paid_amount, free_amount, paid_balance_after, free_balance_after,
+		    earned_amount, earned_balance_after)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, $11, $12, $13, $14)
 		 ON CONFLICT (user_id, idempotency_key) DO NOTHING
 		 RETURNING balance_after`,
 		userID, amount, kind, idempotencyKey, newBalance,
 		refTypeArg, refIDArg, string(rawMetadata),
-		paidDelta, freeDelta, paidBalance+paidDelta,
-		freeBalance+freeDelta).Scan(&insertedAfter)
+		delta.Paid, delta.Free, paidBalance+delta.Paid,
+		freeBalance+delta.Free, delta.Earned,
+		earnedBalance+delta.Earned).Scan(&insertedAfter)
 	if err != nil {
 		if !errors.Is(err, pgx.ErrNoRows) {
-			return 0, false, err
+			return 0, false, coins.BucketDelta{}, err
 		}
 		// Concurrent replay won the insert; return its balance_after.
 		prevAmount, prevKind, prevAfter, ok, lerr := lookup()
 		if lerr != nil {
-			return 0, false, lerr
+			return 0, false, coins.BucketDelta{}, lerr
 		}
 		if !ok {
-			return 0, false, errors.New("economy: idempotency conflict without a ledger row")
+			return 0, false, coins.BucketDelta{}, errors.New("economy: idempotency conflict without a ledger row")
 		}
 		if prevAmount != amount || prevKind != kind {
-			return 0, false, coins.ErrIdempotencyMismatch
+			return 0, false, coins.BucketDelta{}, coins.ErrIdempotencyMismatch
 		}
-		return prevAfter, false, nil
+		return prevAfter, false, coins.BucketDelta{}, nil
 	}
 	tag, err := tx.Exec(ctx,
 		`UPDATE coin_balances SET balance = $1, paid_balance = $3,
-		        free_balance = $4, updated_at = now() WHERE user_id = $2`,
-		insertedAfter, userID, paidBalance+paidDelta, freeBalance+freeDelta)
+		        free_balance = $4, earned_balance = $5,
+		        updated_at = now() WHERE user_id = $2`,
+		insertedAfter, userID, paidBalance+delta.Paid,
+		freeBalance+delta.Free, earnedBalance+delta.Earned)
 	if err != nil {
-		return 0, false, err
+		return 0, false, coins.BucketDelta{}, err
 	}
 	if tag.RowsAffected() == 0 {
-		return 0, false, coins.ErrInsufficientBalance
+		return 0, false, coins.BucketDelta{}, coins.ErrInsufficientBalance
 	}
-	return insertedAfter, true, nil
+	return insertedAfter, true, delta, nil
 }
 
 // coinBalance reads the ledger-derived balance (never the cache).
@@ -197,9 +222,17 @@ func coinBalance(ctx context.Context, q querier, userID string) (int64, error) {
 
 // coinBalanceSplit reads total/paid/free from the ledger (000044).
 func coinBalanceSplit(ctx context.Context, q querier, userID string) (total, paid, free int64, err error) {
+	var earned int64
 	err = q.QueryRow(ctx, coins.LedgerBucketSumsSQL, userID).
-		Scan(&total, &paid, &free)
+		Scan(&total, &paid, &free, &earned)
 	return total, paid, free, err
+}
+
+// coinBalanceSplitEarned is coinBalanceSplit plus earned (000054).
+func coinBalanceSplitEarned(ctx context.Context, q querier, userID string) (total, paid, free, earned int64, err error) {
+	err = q.QueryRow(ctx, coins.LedgerBucketSumsSQL, userID).
+		Scan(&total, &paid, &free, &earned)
+	return total, paid, free, earned, err
 }
 
 // splitFields renders the paid/free split for API responses.

@@ -13,8 +13,10 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
@@ -177,16 +179,20 @@ func (s *server) putPronunciationNotes(w http.ResponseWriter, r *http.Request) {
 }
 
 type talentCard struct {
-	UserID        string   `json:"user_id"`
-	DisplayName   string   `json:"display_name"`
-	Capability    string   `json:"capability"`
-	Headline      string   `json:"headline"`
-	Languages     []string `json:"languages"`
-	RateNote      string   `json:"rate_note"`
-	AcceptingJobs bool     `json:"accepting_jobs"`
-	RatingAverage float64  `json:"rating_average"`
-	RatingCount   int      `json:"rating_count"`
-	SampleURL     string   `json:"sample_url,omitempty"`
+	UserID         string          `json:"user_id"`
+	DisplayName    string          `json:"display_name"`
+	Capability     string          `json:"capability"`
+	Headline       string          `json:"headline"`
+	Languages      []string        `json:"languages"`
+	RateNote       string          `json:"rate_note"`
+	AcceptingJobs  bool            `json:"accepting_jobs"`
+	TurnaroundDays *int            `json:"turnaround_days,omitempty"`
+	Packages       []talentPackage `json:"packages"`
+	AvailableFrom  *string         `json:"available_from,omitempty"`
+	WeeklyHours    *int            `json:"weekly_hours,omitempty"`
+	RatingAverage  float64         `json:"rating_average"`
+	RatingCount    int             `json:"rating_count"`
+	SampleURL      string          `json:"sample_url,omitempty"`
 }
 
 // searchTalent: GET /talent?capability=editor|translator|voice_over|
@@ -195,29 +201,51 @@ func (s *server) searchTalent(w http.ResponseWriter, r *http.Request) {
 	capability := r.URL.Query().Get("capability")
 	language := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("language")))
 	acceptingOnly := r.URL.Query().Get("accepting") == "1"
+	query := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
+	if len(query) > 100 {
+		query = query[:100]
+	}
+	minRating, _ := strconv.ParseFloat(r.URL.Query().Get("min_rating"), 64)
+	if minRating < 0 || minRating > 5 {
+		minRating = 0
+	}
 	cards := []talentCard{}
 
 	if capability == "" || capability == "editor" || capability == "translator" {
 		rows, err := s.pool.Query(r.Context(), `
 			SELECT wp.user_id::text, u.display_name, wp.capability,
-			       wp.headline, wp.languages, wp.rate_note, wp.accepting_jobs
+			       wp.headline, wp.languages, wp.rate_note, wp.accepting_jobs,
+			       wp.turnaround_days, wp.packages, wp.available_from,
+			       wp.weekly_hours
 			  FROM worker_profiles wp
 			  JOIN users u ON u.id = wp.user_id
 			 WHERE ($1 = '' OR wp.capability = $1)
 			   AND (NOT $2 OR wp.accepting_jobs)
 			   AND ($3 = '' OR wp.languages ILIKE '%' || $3 || '%')
+			   AND ($4 = '' OR lower(u.display_name) LIKE '%' || $4 || '%'
+			        OR lower(wp.headline) LIKE '%' || $4 || '%'
+			        OR lower(wp.specialties) LIKE '%' || $4 || '%')
 			   AND NOT EXISTS (SELECT 1 FROM content_moderation cm
 			                    WHERE cm.content_type = 'profile'
 			                      AND cm.content_id = 'worker:' || wp.user_id::text || ':' || wp.capability)
 			 ORDER BY wp.updated_at DESC LIMIT 60`,
-			capability, acceptingOnly, language)
+			capability, acceptingOnly, language, query)
 		if err == nil {
 			for rows.Next() {
 				var card talentCard
 				var languages string
+				var packagesRaw []byte
+				var availableFrom *time.Time
 				if err := rows.Scan(&card.UserID, &card.DisplayName,
 					&card.Capability, &card.Headline, &languages,
-					&card.RateNote, &card.AcceptingJobs); err == nil {
+					&card.RateNote, &card.AcceptingJobs,
+					&card.TurnaroundDays, &packagesRaw, &availableFrom,
+					&card.WeeklyHours); err == nil {
+					card.Packages = decodeTalentPackages(packagesRaw)
+					if availableFrom != nil {
+						day := availableFrom.Format("2006-01-02")
+						card.AvailableFrom = &day
+					}
 					if languages != "" {
 						card.Languages = strings.Split(languages, ",")
 					} else {
@@ -233,24 +261,37 @@ func (s *server) searchTalent(w http.ResponseWriter, r *http.Request) {
 		rows, err := s.pool.Query(r.Context(), `
 			SELECT vp.user_id::text, u.display_name, vp.languages,
 			       vp.vocal_range, vp.rate_note, vp.accepting_jobs,
-			       vp.sample_audio_name
+			       vp.sample_audio_name, vp.turnaround_days, vp.packages,
+			       vp.available_from, vp.weekly_hours
 			  FROM voice_profiles vp
 			  JOIN users u ON u.id = vp.user_id
 			 WHERE (NOT $1 OR vp.accepting_jobs)
 			   AND ($2 = '' OR $2 = ANY(vp.languages))
+			   AND ($3 = '' OR lower(u.display_name) LIKE '%' || $3 || '%'
+			        OR lower(vp.vocal_range) LIKE '%' || $3 || '%'
+			        OR lower(vp.accent) LIKE '%' || $3 || '%')
 			   AND NOT EXISTS (SELECT 1 FROM content_moderation cm
 			                    WHERE cm.content_type = 'profile'
 			                      AND cm.content_id = 'voice:' || vp.user_id::text)
 			 ORDER BY vp.updated_at DESC LIMIT 60`,
-			acceptingOnly, language)
+			acceptingOnly, language, query)
 		if err == nil {
 			for rows.Next() {
 				var card talentCard
 				var sampleName string
+				var packagesRaw []byte
+				var availableFrom *time.Time
 				card.Capability = "voice_over"
 				if err := rows.Scan(&card.UserID, &card.DisplayName,
 					&card.Languages, &card.Headline, &card.RateNote,
-					&card.AcceptingJobs, &sampleName); err == nil {
+					&card.AcceptingJobs, &sampleName,
+					&card.TurnaroundDays, &packagesRaw, &availableFrom,
+					&card.WeeklyHours); err == nil {
+					card.Packages = decodeTalentPackages(packagesRaw)
+					if availableFrom != nil {
+						day := availableFrom.Format("2006-01-02")
+						card.AvailableFrom = &day
+					}
 					if card.Languages == nil {
 						card.Languages = []string{}
 					}
@@ -266,22 +307,34 @@ func (s *server) searchTalent(w http.ResponseWriter, r *http.Request) {
 	if capability == "" || capability == "illustrator" {
 		rows, err := s.pool.Query(r.Context(), `
 			SELECT ip.user_id::text, u.display_name, ip.styles,
-			       ip.rate_note, ip.accepting_jobs
+			       ip.rate_note, ip.accepting_jobs, ip.turnaround_days,
+			       ip.packages, ip.available_from, ip.weekly_hours
 			  FROM illustrator_profiles ip
 			  JOIN users u ON u.id = ip.user_id
 			 WHERE (NOT $1 OR ip.accepting_jobs)
+			   AND ($2 = '' OR lower(u.display_name) LIKE '%' || $2 || '%'
+			        OR lower(array_to_string(ip.styles, ' ')) LIKE '%' || $2 || '%')
 			   AND NOT EXISTS (SELECT 1 FROM content_moderation cm
 			                    WHERE cm.content_type = 'profile'
 			                      AND cm.content_id = 'illustrator:' || ip.user_id::text)
-			 ORDER BY ip.updated_at DESC LIMIT 60`, acceptingOnly)
+			 ORDER BY ip.updated_at DESC LIMIT 60`, acceptingOnly, query)
 		if err == nil {
 			for rows.Next() {
 				var card talentCard
 				var styles []string
+				var packagesRaw []byte
+				var availableFrom *time.Time
 				card.Capability = "illustrator"
 				card.Languages = []string{}
 				if err := rows.Scan(&card.UserID, &card.DisplayName,
-					&styles, &card.RateNote, &card.AcceptingJobs); err == nil {
+					&styles, &card.RateNote, &card.AcceptingJobs,
+					&card.TurnaroundDays, &packagesRaw, &availableFrom,
+					&card.WeeklyHours); err == nil {
+					card.Packages = decodeTalentPackages(packagesRaw)
+					if availableFrom != nil {
+						day := availableFrom.Format("2006-01-02")
+						card.AvailableFrom = &day
+					}
 					card.Headline = strings.Join(styles, ", ")
 					cards = append(cards, card)
 				}
@@ -335,5 +388,21 @@ func (s *server) searchTalent(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	if minRating > 0 {
+		filtered := cards[:0]
+		for _, card := range cards {
+			if card.RatingCount > 0 && card.RatingAverage >= minRating {
+				filtered = append(filtered, card)
+			}
+		}
+		cards = filtered
+	}
+	// Best-rated first; unrated talent keeps discovery order after.
+	sort.SliceStable(cards, func(i, j int) bool {
+		if (cards[i].RatingCount > 0) != (cards[j].RatingCount > 0) {
+			return cards[i].RatingCount > 0
+		}
+		return cards[i].RatingAverage > cards[j].RatingAverage
+	})
 	writeJSON(w, http.StatusOK, map[string]any{"talent": cards})
 }

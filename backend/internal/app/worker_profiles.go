@@ -11,6 +11,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
@@ -24,14 +25,17 @@ type workerSample struct {
 }
 
 type workerProfile struct {
-	Capability     string         `json:"capability"`
-	Headline       string         `json:"headline"`
-	Specialties    string         `json:"specialties"`
-	Languages      string         `json:"languages"`
-	RateNote       string         `json:"rate_note"`
-	AcceptingJobs  bool           `json:"accepting_jobs"`
-	TurnaroundDays *int           `json:"turnaround_days"`
-	Samples        []workerSample `json:"samples"`
+	Capability     string          `json:"capability"`
+	Headline       string          `json:"headline"`
+	Specialties    string          `json:"specialties"`
+	Languages      string          `json:"languages"`
+	RateNote       string          `json:"rate_note"`
+	AcceptingJobs  bool            `json:"accepting_jobs"`
+	TurnaroundDays *int            `json:"turnaround_days"`
+	Samples        []workerSample  `json:"samples"`
+	Packages       []talentPackage `json:"packages"`
+	AvailableFrom  *string         `json:"available_from,omitempty"`
+	WeeklyHours    *int            `json:"weekly_hours,omitempty"`
 }
 
 func workerProfileCapability(w http.ResponseWriter, r *http.Request) (string, bool) {
@@ -64,31 +68,42 @@ func (s *server) myWorkerProfile(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) loadWorkerProfile(r *http.Request, userID, capability string) (workerProfile, error) {
 	var p workerProfile
-	var samplesRaw []byte
+	var samplesRaw, packagesRaw []byte
+	var availableFrom *time.Time
 	err := s.pool.QueryRow(r.Context(), `
 		SELECT capability, headline, specialties, languages, rate_note,
-		       accepting_jobs, turnaround_days, samples
+		       accepting_jobs, turnaround_days, samples, packages,
+		       available_from, weekly_hours
 		  FROM worker_profiles
 		 WHERE user_id = $1 AND capability = $2`, userID, capability).
 		Scan(&p.Capability, &p.Headline, &p.Specialties, &p.Languages,
-			&p.RateNote, &p.AcceptingJobs, &p.TurnaroundDays, &samplesRaw)
+			&p.RateNote, &p.AcceptingJobs, &p.TurnaroundDays, &samplesRaw,
+			&packagesRaw, &availableFrom, &p.WeeklyHours)
 	if err != nil {
 		return p, err
 	}
 	p.Samples = []workerSample{}
 	_ = json.Unmarshal(samplesRaw, &p.Samples)
+	p.Packages = decodeTalentPackages(packagesRaw)
+	if availableFrom != nil {
+		day := availableFrom.Format("2006-01-02")
+		p.AvailableFrom = &day
+	}
 	return p, nil
 }
 
 type workerProfileBody struct {
-	Headline       string         `json:"headline"`
-	Specialties    string         `json:"specialties"`
-	Languages      string         `json:"languages"`
-	RateNote       string         `json:"rate_note"`
-	AcceptingJobs  *bool          `json:"accepting_jobs"`
-	TurnaroundDays *int           `json:"turnaround_days"`
-	Samples        []workerSample `json:"samples"`
-	Bio            string         `json:"bio"`
+	Headline       string          `json:"headline"`
+	Specialties    string          `json:"specialties"`
+	Languages      string          `json:"languages"`
+	RateNote       string          `json:"rate_note"`
+	AcceptingJobs  *bool           `json:"accepting_jobs"`
+	TurnaroundDays *int            `json:"turnaround_days"`
+	Samples        []workerSample  `json:"samples"`
+	Bio            string          `json:"bio"`
+	Packages       []talentPackage `json:"packages"`
+	AvailableFrom  *string         `json:"available_from"`
+	WeeklyHours    *int            `json:"weekly_hours"`
 }
 
 // putWorkerProfile: PUT /me/worker-profile/{capability}
@@ -126,6 +141,16 @@ func (s *server) putWorkerProfile(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	packages, ok := normalizeTalentPackages(body.Packages)
+	if !ok || !validAvailability(body.AvailableFrom, body.WeeklyHours) {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	packagesRaw, err := json.Marshal(packages)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
 	accepting := true
 	if body.AcceptingJobs != nil {
 		accepting = *body.AcceptingJobs
@@ -158,8 +183,9 @@ func (s *server) putWorkerProfile(w http.ResponseWriter, r *http.Request) {
 	if _, err := tx.Exec(r.Context(), `
 		INSERT INTO worker_profiles
 		  (user_id, capability, headline, specialties, languages,
-		   rate_note, accepting_jobs, turnaround_days, samples, updated_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,now())
+		   rate_note, accepting_jobs, turnaround_days, samples, packages,
+		   available_from, weekly_hours, updated_at)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,now())
 		ON CONFLICT (user_id, capability) DO UPDATE SET
 		  headline = EXCLUDED.headline,
 		  specialties = EXCLUDED.specialties,
@@ -168,9 +194,14 @@ func (s *server) putWorkerProfile(w http.ResponseWriter, r *http.Request) {
 		  accepting_jobs = EXCLUDED.accepting_jobs,
 		  turnaround_days = EXCLUDED.turnaround_days,
 		  samples = EXCLUDED.samples,
+		  packages = EXCLUDED.packages,
+		  available_from = EXCLUDED.available_from,
+		  weekly_hours = EXCLUDED.weekly_hours,
 		  updated_at = now()`,
 		u.ID, capability, body.Headline, body.Specialties, body.Languages,
-		body.RateNote, accepting, body.TurnaroundDays, samplesRaw); err != nil {
+		body.RateNote, accepting, body.TurnaroundDays, samplesRaw,
+		packagesRaw, availabilityDate(body.AvailableFrom),
+		body.WeeklyHours); err != nil {
 		s.serverError(w, err)
 		return
 	}

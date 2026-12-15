@@ -109,6 +109,7 @@ type audioDelivery struct {
 	DurationSeconds int        `json:"duration_seconds"`
 	Status          string     `json:"status"`
 	RevisionReason  string     `json:"revision_reason"`
+	RevisionCount   int        `json:"revision_count"`
 	ReleasedCoins   int64      `json:"released_coins"`
 	SubmittedAt     time.Time  `json:"submitted_at"`
 	ReviewedAt      *time.Time `json:"reviewed_at"`
@@ -135,7 +136,8 @@ func (s *server) listAudioDeliveries(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, err := s.pool.Query(r.Context(), `
 		SELECT id::text, chapter_number, duration_seconds, status,
-		       revision_reason, released_coins, submitted_at, reviewed_at
+		       revision_reason, revision_count, released_coins,
+		       submitted_at, reviewed_at
 		  FROM audiobook_deliveries
 		 WHERE project_id = $1
 		 ORDER BY chapter_number ASC`, p.ID)
@@ -148,8 +150,8 @@ func (s *server) listAudioDeliveries(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var d audioDelivery
 		if err := rows.Scan(&d.ID, &d.ChapterNumber, &d.DurationSeconds,
-			&d.Status, &d.RevisionReason, &d.ReleasedCoins,
-			&d.SubmittedAt, &d.ReviewedAt); err != nil {
+			&d.Status, &d.RevisionReason, &d.RevisionCount,
+			&d.ReleasedCoins, &d.SubmittedAt, &d.ReviewedAt); err != nil {
 			s.serverError(w, err)
 			return
 		}
@@ -362,12 +364,13 @@ func (s *server) reviewAudioDelivery(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	var chapterNumber int
+	var chapterNumber, revisionCount int
 	var status string
 	err = tx.QueryRowContext(ctx, `
-		SELECT chapter_number, status FROM audiobook_deliveries
+		SELECT chapter_number, status, revision_count
+		  FROM audiobook_deliveries
 		 WHERE id = $1 AND project_id = $2 FOR UPDATE`,
-		deliveryID, p.ID).Scan(&chapterNumber, &status)
+		deliveryID, p.ID).Scan(&chapterNumber, &status, &revisionCount)
 	if errors.Is(err, sql.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "delivery_not_found")
 		return
@@ -382,9 +385,23 @@ func (s *server) reviewAudioDelivery(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if body.Decision == "revision" {
+		// revisions_included is a real cap per chapter, not display
+		// text: past it the writer accepts or disputes.
+		var revisionsIncluded int
+		if err := tx.QueryRowContext(ctx,
+			`SELECT revisions_included FROM audiobook_projects
+			  WHERE id = $1`, p.ID).Scan(&revisionsIncluded); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if revisionCount >= revisionsIncluded {
+			writeError(w, http.StatusConflict, "revisions_exhausted")
+			return
+		}
 		if _, err := tx.ExecContext(ctx, `
 			UPDATE audiobook_deliveries
 			   SET status = 'revision', revision_reason = $2,
+			       revision_count = revision_count + 1,
 			       reviewed_at = now()
 			 WHERE id = $1`, deliveryID, body.Reason); err != nil {
 			s.serverError(w, err)
@@ -437,35 +454,18 @@ func (s *server) reviewAudioDelivery(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	workerAmt, feeAmt := splitFee(share, feePercent)
-	if workerAmt > 0 {
-		if _, _, err := coins.GrantCoinsTx(ctx, tx, coins.Grant{
-			UserID:         p.VoiceActor.ID,
-			Amount:         workerAmt,
-			Kind:           coins.KindEscrowRelease,
-			IdempotencyKey: "audiobook-release:" + deliveryID,
-			RefType:        "audiobook_project",
-			RefID:          p.ID,
-			Metadata: fmt.Sprintf(
-				`{"role":"voice_over","chapter_number":%d,"gross":%d}`,
-				chapterNumber, share),
-		}); err != nil {
-			s.serverError(w, err)
-			return
-		}
-	}
-	if feeAmt > 0 {
-		if _, _, err := coins.GrantCoinsTx(ctx, tx, coins.Grant{
-			UserID:         coins.PlatformUserID,
-			Amount:         feeAmt,
-			Kind:           coins.KindPlatformFee,
-			IdempotencyKey: "audiobook-fee:" + deliveryID,
-			RefType:        "audiobook_project",
-			RefID:          p.ID,
-			Metadata:       fmt.Sprintf(`{"role":"platform","gross":%d}`, share),
-		}); err != nil {
-			s.serverError(w, err)
-			return
-		}
+	if err := coins.EscrowReleaseTx(ctx, tx, coins.EscrowRelease{
+		RefType: "audiobook_project", RefID: p.ID, Gross: share,
+		WorkerID: p.VoiceActor.ID, WorkerAmt: workerAmt, FeeAmt: feeAmt,
+		WorkerKey: "audiobook-release:" + deliveryID,
+		FeeKey:    "audiobook-fee:" + deliveryID,
+		WorkerMetadata: fmt.Sprintf(
+			`{"role":"voice_over","chapter_number":%d,"gross":%d}`,
+			chapterNumber, share),
+		FeeMetadata: fmt.Sprintf(`{"role":"platform","gross":%d}`, share),
+	}); err != nil {
+		s.serverError(w, err)
+		return
 	}
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE audiobook_deliveries

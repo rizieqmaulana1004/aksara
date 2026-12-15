@@ -300,6 +300,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Get("/marketplace/jobs/{id}", s.getJob)
 			r.Post("/marketplace/jobs/{id}/bids", s.createBid)
 			r.Post("/marketplace/jobs/{id}/bids/{bidId}/accept", s.acceptBid)
+			r.Post("/marketplace/jobs/{id}/bids/{bidId}/withdraw", s.withdrawJobBid)
 			r.Post("/marketplace/jobs/{id}/cancel", s.cancelJob)
 			r.Get("/me/contracts", s.myContracts)
 			r.Get("/me/earnings", s.myEarnings)
@@ -307,6 +308,8 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 				Get("/me/earnings/export.csv", s.exportEarningsCSV)
 			r.Get("/marketplace/contracts/{id}", s.getContract)
 			r.Post("/marketplace/contracts/{id}/deliver", s.deliverChapter)
+			r.Post("/marketplace/contracts/{id}/editor-reviews", s.submitEditorReview)
+			r.Post("/marketplace/contracts/{id}/editor-reviews/{reviewId}/review", s.reviewEditorChapter)
 			r.Get("/marketplace/contracts/{id}/messages", s.listContractMessages)
 			r.Post("/marketplace/contracts/{id}/messages", s.sendContractMessage)
 			r.Get("/marketplace/contracts/{id}/chapters/{number}/source", s.translationSourceChapter)
@@ -455,6 +458,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Get("/audiobook/jobs/{id}", s.getAudiobookJob)
 			r.Post("/audiobook/jobs/{id}/apply", s.applyAudiobookJob)
 			r.Post("/audiobook/jobs/{id}/cancel", s.cancelAudiobookJob)
+			r.Post("/audiobook/jobs/{id}/applications/{appId}/withdraw", s.withdrawAudiobookApplication)
 			r.Post("/audiobook/projects/{id}/cancel", s.cancelAudiobookProject)
 			r.Post("/audiobook/jobs/{id}/applications/{appId}/accept",
 				s.acceptAudiobookApplication)
@@ -480,14 +484,25 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Post("/cover-jobs/{id}/bids", s.createCoverBid)
 			r.Post("/cover-jobs/{id}/cancel", s.cancelCoverJob)
 			r.Post("/cover-jobs/{id}/bids/{bidId}/accept", s.acceptCoverBid)
+			r.Post("/cover-jobs/{id}/bids/{bidId}/withdraw", s.withdrawCoverBid)
 			r.Get("/me/cover-contracts", s.myCoverContracts)
 			r.Post("/cover-contracts/{id}/deliver", s.deliverCover)
+			r.Post("/cover-contracts/{id}/sketch", s.submitCoverSketch)
+			r.Post("/cover-contracts/{id}/sketch/review", s.reviewCoverSketch)
 			r.Post("/cover-contracts/{id}/accept", s.acceptCoverDelivery)
 			r.Post("/cover-contracts/{id}/reject", s.rejectCoverDelivery)
 			r.Post("/cover-contracts/{id}/cancel", s.cancelCoverContract)
 			r.Post("/cover-contracts/{id}/dispute", s.disputeCoverContract)
 			r.Post("/audiobook/projects/{id}/dispute", s.disputeAudiobookProject)
 			r.Post("/studio-deals/{refType}/{id}/rate", s.rateStudioDeal)
+			r.Get("/studio-deals/{refType}/{id}/messages", s.listStudioDealMessages)
+			r.Post("/studio-deals/{refType}/{id}/messages", s.sendStudioDealMessage)
+			r.Get("/studio-deals/{refType}/{id}/deadline-extensions", s.listStudioExtensions)
+			r.Post("/studio-deals/{refType}/{id}/deadline-extension", s.requestStudioExtension)
+			r.Post("/studio-deals/{refType}/{id}/deadline-extension/{eid}/approve", s.decideStudioExtension)
+			r.Post("/studio-deals/{refType}/{id}/deadline-extension/{eid}/reject", s.decideStudioExtension)
+			r.Get("/studio-deals/{refType}/{id}/document", s.studioDealDocument)
+			r.Get("/studio-deals/{refType}/{id}/history", s.studioDealHistory)
 			// Watermarked delivered-cover preview (party-only;
 			// final URL hidden from writer until acceptance).
 			r.Get("/cover-contracts/{id}/preview", s.coverPreview)
@@ -603,6 +618,8 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.With(s.rateLimit("payout-create", 20, time.Hour, userKey)).
 				Post("/me/payouts", s.createMyPayout)
 			r.Get("/me/payouts", s.myPayouts)
+			r.Post("/me/payouts/{id}/cancel", s.cancelMyPayout)
+			r.Put("/me/payout-destination", s.putMyPayoutDestination)
 		})
 
 		// Admin economy + dashboard (000042): employee admin +
@@ -648,6 +665,9 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Post("/admin/payouts/{id}/approve", s.approvePayout)
 			r.Post("/admin/payouts/{id}/reject", s.rejectPayout)
 			r.Post("/admin/payouts/{id}/mark-paid", s.markPayoutPaid)
+			r.Post("/admin/payouts/{id}/reveal-destination", s.revealPayoutDestination)
+			r.Get("/admin/payout-settings", s.getPayoutSettings)
+			r.Patch("/admin/payout-settings", s.patchPayoutSettings)
 			r.Get("/admin/moderation/content", s.listModerationContent)
 			r.Post("/admin/moderation/{type}/{id}/takedown", s.moderationTakedown)
 			r.Post("/admin/moderation/{type}/{id}/restore", s.moderationRestore)
@@ -782,6 +802,13 @@ var errorMessagesID = map[string]string{
 	"invalid_schedule":                 "Jadwal terbit tidak valid. Maksimal 5 tahun dari sekarang ya.",
 	"cover_not_delivered":              "Cover belum dikirim ilustrator.",
 	"cover_preview_unavailable":        "Pratinjau cover belum tersedia. Minta ilustrator mengirim lewat unggahan ya.",
+	"revisions_exhausted":              "Revisi termasuk sudah habis. Terima hasil ini atau buka sengketa ya.",
+	"sketch_not_approved":              "Sketsa belum disetujui penulis, jadi cover final belum bisa dikirim.",
+	"sketch_not_found":                 "Sketsa belum dikirim ilustrator.",
+	"review_not_found":                 "Serah-terima bab editor tidak ditemukan.",
+	"extension_pending":                "Masih ada permintaan perpanjangan tenggat yang menunggu keputusan.",
+	"extension_not_found":              "Permintaan perpanjangan tenggat tidak ditemukan.",
+	"already_accepted":                 "Bab ini sudah diterima, jadi tidak bisa diubah lagi.",
 	"password_unchanged":               "Kata sandi baru sama dengan yang lama.",
 	"fanfic_not_eligible":              "Lisensi fanfic baru bisa dibuka setelah 20 bab terbit.",
 	"fanfic_of_fanfic":                 "Fanfic dari fanfic tidak bisa dilisensikan.",

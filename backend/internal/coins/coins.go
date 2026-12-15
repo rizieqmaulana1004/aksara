@@ -54,6 +54,13 @@ const (
 	// debit when the hold is released after resolution (split.go).
 	KindDisputeHold    = "dispute_hold"
 	KindDisputeRelease = "dispute_release"
+	// Payout (000054): requesting a withdrawal debits earned coins
+	// as payout_hold (a real reservation); rejecting returns them
+	// as payout_return. Marking paid moves no coins — they already
+	// left the balance at request time — and records the manual
+	// transfer proof on the payout request instead.
+	KindPayoutHold   = "payout_hold"
+	KindPayoutReturn = "payout_return"
 )
 
 // PlatformUserID is the system user (created by 000004_marketplace) that
@@ -104,6 +111,7 @@ var validKinds = map[string]bool{
 	KindEscrowRefund: true, KindRevenueShare: true,
 	KindPlatformFee: true, KindRetainer: true,
 	KindDisputeHold: true, KindDisputeRelease: true,
+	KindPayoutHold: true, KindPayoutReturn: true,
 	"event_reward": true, "referral_reward": true, "streak_bonus": true,
 }
 
@@ -123,6 +131,11 @@ type Grant struct {
 	RefType  string
 	RefID    string
 	Metadata string // JSON object; empty means {}
+	// Bucket, when set, is the explicit source-traced paid/free/
+	// earned split (see buckets.go). Revenue credits MUST set it
+	// from the payer's spend composition; without it a credit
+	// defaults to earned = 0 (fail closed, never cashable).
+	Bucket *BucketDelta
 }
 
 // GrantCoins applies one grant and returns the balance after it.
@@ -168,6 +181,15 @@ func validateGrant(g Grant) error {
 // is returned after the ledger row was inserted, and only the rollback
 // removes it.
 func grantCoinsTx(ctx context.Context, tx *sql.Tx, g Grant) (balanceAfter int64, granted bool, err error) {
+	balanceAfter, granted, _, err = grantCoinsTxDelta(ctx, tx, g)
+	return balanceAfter, granted, err
+}
+
+// grantCoinsTxDelta is grantCoinsTx plus the bucket split that was
+// actually applied (zero on replay / cap). Source-tracing callers
+// (unlock split, retainer) read the payer's spend composition from
+// it to credit receivers' earned bucket proportionally.
+func grantCoinsTxDelta(ctx context.Context, tx *sql.Tx, g Grant) (balanceAfter int64, granted bool, delta BucketDelta, err error) {
 
 	// 1. Ensure the balance row exists, then lock it — this serialises
 	//    concurrent grants for the same user, so the check in step 2
@@ -175,7 +197,7 @@ func grantCoinsTx(ctx context.Context, tx *sql.Tx, g Grant) (balanceAfter int64,
 	if _, err := tx.ExecContext(ctx,
 		`INSERT INTO coin_balances (user_id, balance) VALUES ($1, 0)
 		 ON CONFLICT (user_id) DO NOTHING`, g.UserID); err != nil {
-		return 0, false, err
+		return 0, false, BucketDelta{}, err
 	}
 	// Lock the cache row (serialises grants per user), but derive
 	// the balance from the LEDGER, the single source of truth: if
@@ -186,12 +208,12 @@ func grantCoinsTx(ctx context.Context, tx *sql.Tx, g Grant) (balanceAfter int64,
 	if err := tx.QueryRowContext(ctx,
 		`SELECT balance FROM coin_balances WHERE user_id = $1 FOR UPDATE`,
 		g.UserID).Scan(&cached); err != nil {
-		return 0, false, err
+		return 0, false, BucketDelta{}, err
 	}
-	var balance, paidBalance, freeBalance int64
+	var balance, paidBalance, freeBalance, earnedBalance int64
 	if err := tx.QueryRowContext(ctx, LedgerBucketSumsSQL,
-		g.UserID).Scan(&balance, &paidBalance, &freeBalance); err != nil {
-		return 0, false, err
+		g.UserID).Scan(&balance, &paidBalance, &freeBalance, &earnedBalance); err != nil {
+		return 0, false, BucketDelta{}, err
 	}
 
 	// 2. Replay first, before any balance or cap check: a retried request
@@ -200,12 +222,12 @@ func grantCoinsTx(ctx context.Context, tx *sql.Tx, g Grant) (balanceAfter int64,
 	//    emptied the balance). Checking the balance first would mistake
 	//    that retry for an overspend.
 	if prev, ok, err := lookupLedger(ctx, tx, g.UserID, g.IdempotencyKey); err != nil {
-		return 0, false, err
+		return 0, false, BucketDelta{}, err
 	} else if ok {
 		if prev.amount != g.Amount || prev.kind != g.Kind {
-			return 0, false, ErrIdempotencyMismatch
+			return 0, false, BucketDelta{}, ErrIdempotencyMismatch
 		}
-		return prev.balanceAfter, false, nil
+		return prev.balanceAfter, false, BucketDelta{}, nil
 	}
 
 	// 3. Daily cap for read rewards (COIN_SPEC §6: hitting the cap is
@@ -216,10 +238,10 @@ func grantCoinsTx(ctx context.Context, tx *sql.Tx, g Grant) (balanceAfter int64,
 			`SELECT COALESCE(SUM(amount), 0) FROM coin_ledger
 			  WHERE user_id = $1 AND kind = 'read_reward' AND created_at >= $2`,
 			g.UserID, g.DayStart).Scan(&today); err != nil {
-			return 0, false, err
+			return 0, false, BucketDelta{}, err
 		}
 		if today+g.Amount > g.DailyCap {
-			return balance, false, nil
+			return balance, false, BucketDelta{}, nil
 		}
 	}
 
@@ -232,14 +254,25 @@ func grantCoinsTx(ctx context.Context, tx *sql.Tx, g Grant) (balanceAfter int64,
 		// Checked BEFORE the insert: the ledger CHECK constraint
 		// would otherwise turn an ordinary insufficient-balance
 		// into a 500.
-		return 0, false, ErrInsufficientBalance
+		return 0, false, BucketDelta{}, ErrInsufficientBalance
 	}
-	// Paid/free split (000044): free coins are spent first; a
-	// refund claws paid coins only and fails here when the paid
-	// bucket cannot cover it, even if free coins would.
-	paidDelta, freeDelta, err := BucketSplit(g.Kind, g.Amount, paidBalance, freeBalance)
-	if err != nil {
-		return 0, false, err
+	// Bucket split (000044 + earned 000054): free spent first,
+	// then purchased, earned last; a refund claws paid only. An
+	// explicit source-traced split (revenue credits) is validated
+	// against the same invariants instead.
+	if g.Bucket != nil {
+		delta = *g.Bucket
+		if err := ValidateBucketDelta(g.Amount, delta,
+			paidBalance, freeBalance, earnedBalance); err != nil {
+			return 0, false, BucketDelta{}, err
+		}
+	} else {
+		var err error
+		delta, err = BucketSplitEarned(g.Kind, g.Amount,
+			paidBalance, freeBalance, earnedBalance)
+		if err != nil {
+			return 0, false, BucketDelta{}, err
+		}
 	}
 	var insertedAfter int64
 	metadata := g.Metadata
@@ -254,30 +287,31 @@ func grantCoinsTx(ctx context.Context, tx *sql.Tx, g Grant) (balanceAfter int64,
 		refID = g.RefID
 	}
 	err = tx.QueryRowContext(ctx,
-		`INSERT INTO coin_ledger (user_id, amount, kind, idempotency_key, balance_after, ref_type, ref_id, metadata, paid_amount, free_amount, paid_balance_after, free_balance_after)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, $11, $12)
+		`INSERT INTO coin_ledger (user_id, amount, kind, idempotency_key, balance_after, ref_type, ref_id, metadata, paid_amount, free_amount, paid_balance_after, free_balance_after, earned_amount, earned_balance_after)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, $11, $12, $13, $14)
 		 ON CONFLICT (user_id, idempotency_key) DO NOTHING
 		 RETURNING balance_after`,
 		g.UserID, g.Amount, g.Kind, g.IdempotencyKey, newBalance,
-		refType, refID, metadata, paidDelta, freeDelta,
-		paidBalance+paidDelta, freeBalance+freeDelta).Scan(&insertedAfter)
+		refType, refID, metadata, delta.Paid, delta.Free,
+		paidBalance+delta.Paid, freeBalance+delta.Free,
+		delta.Earned, earnedBalance+delta.Earned).Scan(&insertedAfter)
 	if err != nil {
 		if !errors.Is(err, sql.ErrNoRows) {
-			return 0, false, err
+			return 0, false, BucketDelta{}, err
 		}
 		// Concurrent replay: the key appeared after step 2. Return the
 		// ORIGINAL balance_after; grant nothing, change nothing.
 		prev, ok, err := lookupLedger(ctx, tx, g.UserID, g.IdempotencyKey)
 		if err != nil {
-			return 0, false, err
+			return 0, false, BucketDelta{}, err
 		}
 		if !ok {
-			return 0, false, errors.New("coins: idempotency conflict without a ledger row")
+			return 0, false, BucketDelta{}, errors.New("coins: idempotency conflict without a ledger row")
 		}
 		if prev.amount != g.Amount || prev.kind != g.Kind {
-			return 0, false, ErrIdempotencyMismatch
+			return 0, false, BucketDelta{}, ErrIdempotencyMismatch
 		}
-		return prev.balanceAfter, false, nil
+		return prev.balanceAfter, false, BucketDelta{}, nil
 	}
 
 	// 5. Only now — the ledger row was really inserted — update the
@@ -288,20 +322,21 @@ func grantCoinsTx(ctx context.Context, tx *sql.Tx, g Grant) (balanceAfter int64,
 	//    gets ErrInsufficientBalance.
 	res, err := tx.ExecContext(ctx,
 		`UPDATE coin_balances SET balance = $1, paid_balance = $3,
-		        free_balance = $4, updated_at = now()
+		        free_balance = $4, earned_balance = $5, updated_at = now()
 		  WHERE user_id = $2`,
-		insertedAfter, g.UserID, paidBalance+paidDelta, freeBalance+freeDelta)
+		insertedAfter, g.UserID, paidBalance+delta.Paid,
+		freeBalance+delta.Free, earnedBalance+delta.Earned)
 	if err != nil {
-		return 0, false, err
+		return 0, false, BucketDelta{}, err
 	}
 	n, err := res.RowsAffected()
 	if err != nil {
-		return 0, false, err
+		return 0, false, BucketDelta{}, err
 	}
 	if n == 0 {
-		return 0, false, ErrInsufficientBalance
+		return 0, false, BucketDelta{}, ErrInsufficientBalance
 	}
-	return insertedAfter, true, nil
+	return insertedAfter, true, delta, nil
 }
 
 // ledgerRow is one row of coin_ledger as needed for replay detection.
@@ -542,7 +577,7 @@ func UnlockChapterWithEntitlementExpected(ctx context.Context, db *sql.DB, userI
 		return res, ErrEmailVerificationRequired
 	}
 
-	balance, charged, err := grantCoinsTx(ctx, tx, Grant{
+	balance, charged, spendDelta, err := grantCoinsTxDelta(ctx, tx, Grant{
 		UserID:         userID,
 		Amount:         -cost,
 		Kind:           KindUnlockSpend,
@@ -562,7 +597,7 @@ func UnlockChapterWithEntitlementExpected(ctx context.Context, db *sql.DB, userI
 	// same transaction (writer/translator/editor/platform, see split.go).
 	// Only when this call actually charged — a replay already split.
 	if charged {
-		if err := distributeUnlockSplit(ctx, tx, userID, chapterID, novelID, authorID, cost); err != nil {
+		if err := distributeUnlockSplit(ctx, tx, userID, chapterID, novelID, authorID, cost, -spendDelta.Paid); err != nil {
 			return UnlockResult{}, err
 		}
 	}

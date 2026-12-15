@@ -26,6 +26,7 @@ package app
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"regexp"
@@ -636,31 +637,43 @@ func (s *server) myEarningsSeries(w http.ResponseWriter, r *http.Request) {
 // --- Voice profile -----------------------------------------------------------
 
 type voiceProfile struct {
-	UserID         string    `json:"user_id"`
-	Languages      []string  `json:"languages"`
-	SampleNote     string    `json:"sample_note"`
-	Bio            string    `json:"bio"`
-	VocalRange     string    `json:"vocal_range"`
-	Accent         string    `json:"accent"`
-	Equipment      string    `json:"equipment"`
-	RateNote       string    `json:"rate_note"`
-	AcceptingJobs  bool      `json:"accepting_jobs"`
-	TurnaroundDays *int      `json:"turnaround_days"`
-	HasSample      bool      `json:"has_sample"`
-	UpdatedAt      time.Time `json:"updated_at"`
+	UserID         string          `json:"user_id"`
+	Languages      []string        `json:"languages"`
+	SampleNote     string          `json:"sample_note"`
+	Bio            string          `json:"bio"`
+	VocalRange     string          `json:"vocal_range"`
+	Accent         string          `json:"accent"`
+	Equipment      string          `json:"equipment"`
+	RateNote       string          `json:"rate_note"`
+	AcceptingJobs  bool            `json:"accepting_jobs"`
+	TurnaroundDays *int            `json:"turnaround_days"`
+	HasSample      bool            `json:"has_sample"`
+	Packages       []talentPackage `json:"packages"`
+	AvailableFrom  *string         `json:"available_from,omitempty"`
+	WeeklyHours    *int            `json:"weekly_hours,omitempty"`
+	UpdatedAt      time.Time       `json:"updated_at"`
 }
 
 const voiceProfileCols = `user_id::text, languages, sample_note, bio,
 	vocal_range, accent, equipment, rate_note, accepting_jobs,
-	turnaround_days, sample_audio_name <> '', updated_at`
+	turnaround_days, sample_audio_name <> '', packages,
+	available_from, weekly_hours, updated_at`
 
 func scanVoiceProfile(row pgx.Row) (voiceProfile, error) {
 	var p voiceProfile
+	var packagesRaw []byte
+	var availableFrom *time.Time
 	err := row.Scan(&p.UserID, &p.Languages, &p.SampleNote, &p.Bio,
 		&p.VocalRange, &p.Accent, &p.Equipment, &p.RateNote,
-		&p.AcceptingJobs, &p.TurnaroundDays, &p.HasSample, &p.UpdatedAt)
+		&p.AcceptingJobs, &p.TurnaroundDays, &p.HasSample,
+		&packagesRaw, &availableFrom, &p.WeeklyHours, &p.UpdatedAt)
 	if p.Languages == nil {
 		p.Languages = []string{}
+	}
+	p.Packages = decodeTalentPackages(packagesRaw)
+	if availableFrom != nil {
+		day := availableFrom.Format("2006-01-02")
+		p.AvailableFrom = &day
 	}
 	return p, err
 }
@@ -685,15 +698,18 @@ func (s *server) myVoiceProfile(w http.ResponseWriter, r *http.Request) {
 var voiceLanguageRe = regexp.MustCompile(`^[a-z]{2,3}$`)
 
 type voiceProfileBody struct {
-	Languages      []string `json:"languages"`
-	SampleNote     string   `json:"sample_note"`
-	Bio            string   `json:"bio"`
-	VocalRange     string   `json:"vocal_range"`
-	Accent         string   `json:"accent"`
-	Equipment      string   `json:"equipment"`
-	RateNote       string   `json:"rate_note"`
-	AcceptingJobs  *bool    `json:"accepting_jobs"`
-	TurnaroundDays *int     `json:"turnaround_days"`
+	Languages      []string        `json:"languages"`
+	SampleNote     string          `json:"sample_note"`
+	Bio            string          `json:"bio"`
+	VocalRange     string          `json:"vocal_range"`
+	Accent         string          `json:"accent"`
+	Equipment      string          `json:"equipment"`
+	RateNote       string          `json:"rate_note"`
+	AcceptingJobs  *bool           `json:"accepting_jobs"`
+	TurnaroundDays *int            `json:"turnaround_days"`
+	Packages       []talentPackage `json:"packages"`
+	AvailableFrom  *string         `json:"available_from"`
+	WeeklyHours    *int            `json:"weekly_hours"`
 }
 
 // putVoiceProfile upserts the caller's voice profile and ensures the
@@ -728,6 +744,16 @@ func (s *server) putVoiceProfile(w http.ResponseWriter, r *http.Request) {
 	if body.AcceptingJobs != nil {
 		accepting = *body.AcceptingJobs
 	}
+	packages, pkgOK := normalizeTalentPackages(body.Packages)
+	if !pkgOK || !validAvailability(body.AvailableFrom, body.WeeklyHours) {
+		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	packagesRaw, err := json.Marshal(packages)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
 	if len(languages) > 10 ||
 		utf8.RuneCountInString(body.SampleNote) > 1000 ||
 		utf8.RuneCountInString(body.Bio) > 1000 ||
@@ -749,8 +775,9 @@ func (s *server) putVoiceProfile(w http.ResponseWriter, r *http.Request) {
 	p, err := scanVoiceProfile(tx.QueryRow(r.Context(),
 		`INSERT INTO voice_profiles
 		   (user_id, languages, sample_note, bio, vocal_range, accent,
-		    equipment, rate_note, accepting_jobs, turnaround_days)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+		    equipment, rate_note, accepting_jobs, turnaround_days,
+		    packages, available_from, weekly_hours)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 		 ON CONFLICT (user_id) DO UPDATE
 		   SET languages = EXCLUDED.languages,
 		       sample_note = EXCLUDED.sample_note,
@@ -761,11 +788,15 @@ func (s *server) putVoiceProfile(w http.ResponseWriter, r *http.Request) {
 		       rate_note = EXCLUDED.rate_note,
 		       accepting_jobs = EXCLUDED.accepting_jobs,
 		       turnaround_days = EXCLUDED.turnaround_days,
+		       packages = EXCLUDED.packages,
+		       available_from = EXCLUDED.available_from,
+		       weekly_hours = EXCLUDED.weekly_hours,
 		       updated_at = now()
 		 RETURNING `+voiceProfileCols,
 		u.ID, languages, body.SampleNote, body.Bio, body.VocalRange,
 		body.Accent, body.Equipment, body.RateNote, accepting,
-		body.TurnaroundDays))
+		body.TurnaroundDays, packagesRaw,
+		availabilityDate(body.AvailableFrom), body.WeeklyHours))
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -986,23 +1017,28 @@ func (s *server) listAudiobookJobs(w http.ResponseWriter, r *http.Request) {
 }
 
 type audiobookApplication struct {
-	ID        string    `json:"id"`
-	Applicant partyRef  `json:"applicant"`
-	Message   string    `json:"message"`
-	Status    string    `json:"status"`
-	CreatedAt time.Time `json:"created_at"`
+	ID        string   `json:"id"`
+	Applicant partyRef `json:"applicant"`
+	Message   string   `json:"message"`
+	Status    string   `json:"status"`
+	// Counter-offer terms (000055): nil keeps the job's terms.
+	ProposedPriceCoins     *int      `json:"proposed_price_coins,omitempty"`
+	ProposedRevenuePercent *int      `json:"proposed_revenue_percent,omitempty"`
+	CreatedAt              time.Time `json:"created_at"`
 }
 
 const audiobookApplicationSelect = `
 SELECT a.id::text, a.applicant_id::text, u.display_name,
-       a.message, a.status, a.created_at
+       a.message, a.status, a.proposed_price_coins,
+       a.proposed_revenue_percent, a.created_at
   FROM audiobook_applications a
   JOIN users u ON u.id = a.applicant_id`
 
 func scanAudiobookApplication(row pgx.Row) (audiobookApplication, error) {
 	var a audiobookApplication
 	err := row.Scan(&a.ID, &a.Applicant.ID, &a.Applicant.DisplayName,
-		&a.Message, &a.Status, &a.CreatedAt)
+		&a.Message, &a.Status, &a.ProposedPriceCoins,
+		&a.ProposedRevenuePercent, &a.CreatedAt)
 	return a, err
 }
 
@@ -1045,6 +1081,9 @@ func (s *server) getAudiobookJob(w http.ResponseWriter, r *http.Request) {
 
 type applyAudiobookBody struct {
 	Message string `json:"message"`
+	// Optional counter-offer matching the job scheme.
+	ProposedPriceCoins     *int `json:"proposed_price_coins"`
+	ProposedRevenuePercent *int `json:"proposed_revenue_percent"`
 }
 
 // applyAudiobookJob: voice_over capability required (saving a voice
@@ -1056,7 +1095,11 @@ func (s *server) applyAudiobookJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body.Message = strings.TrimSpace(body.Message)
-	if utf8.RuneCountInString(body.Message) > 2000 {
+	if utf8.RuneCountInString(body.Message) > 2000 ||
+		(body.ProposedPriceCoins != nil &&
+			(*body.ProposedPriceCoins < 1 || *body.ProposedPriceCoins > 1000000)) ||
+		(body.ProposedRevenuePercent != nil &&
+			!validPercent(body.ProposedRevenuePercent)) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
@@ -1076,14 +1119,23 @@ func (s *server) applyAudiobookJob(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "invalid_state")
 		return
 	}
+	// Counter-offer must match the scheme; the other field is dropped.
+	if j.Scheme == "direct" {
+		body.ProposedRevenuePercent = nil
+	} else {
+		body.ProposedPriceCoins = nil
+	}
 	var appID string
 	err := s.pool.QueryRow(r.Context(),
-		`INSERT INTO audiobook_applications (job_id, applicant_id, message)
-		 SELECT $1, $2, $3
+		`INSERT INTO audiobook_applications
+		   (job_id, applicant_id, message, proposed_price_coins,
+		    proposed_revenue_percent)
+		 SELECT $1, $2, $3, $4, $5
 		  WHERE EXISTS (SELECT 1 FROM audiobook_jobs
 		                 WHERE id = $1 AND status = 'open')
 		 RETURNING id::text`,
-		j.ID, u.ID, body.Message).Scan(&appID)
+		j.ID, u.ID, body.Message, body.ProposedPriceCoins,
+		body.ProposedRevenuePercent).Scan(&appID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusConflict, "invalid_state")
 		return
@@ -1231,10 +1283,13 @@ func (s *server) acceptAudiobookApplication(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	var applicantID, appStatus string
+	var proposedPrice, proposedShare *int
 	err = tx.QueryRowContext(r.Context(),
-		`SELECT applicant_id::text, status FROM audiobook_applications
+		`SELECT applicant_id::text, status, proposed_price_coins,
+		        proposed_revenue_percent
+		   FROM audiobook_applications
 		  WHERE id = $1 AND job_id = $2 FOR UPDATE`, appID, jobID).
-		Scan(&applicantID, &appStatus)
+		Scan(&applicantID, &appStatus, &proposedPrice, &proposedShare)
 	if errors.Is(err, sql.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "application_not_found")
 		return
@@ -1246,6 +1301,13 @@ func (s *server) acceptAudiobookApplication(w http.ResponseWriter, r *http.Reque
 	if appStatus != "pending" {
 		writeError(w, http.StatusConflict, "invalid_state")
 		return
+	}
+	// Accepted counter-offer terms snapshot onto the project.
+	if scheme == "direct" && proposedPrice != nil {
+		priceCoins = proposedPrice
+	}
+	if scheme == "revenue_share" && proposedShare != nil {
+		revenuePercent = proposedShare
 	}
 	if _, err := tx.ExecContext(r.Context(),
 		`UPDATE audiobook_applications
@@ -1315,6 +1377,10 @@ func (s *server) acceptAudiobookApplication(w http.ResponseWriter, r *http.Reque
 	if !ok {
 		return
 	}
+	s.notify(r.Context(), applicantID, u.ID, "contract_started",
+		"audiobook", "/studio/voice", map[string]any{
+			"actor_name": u.DisplayName, "novel_title": p.Novel.Title,
+		})
 	writeJSON(w, http.StatusCreated, map[string]any{"project": p})
 }
 
@@ -1398,6 +1464,9 @@ func (s *server) audiobookProgress(w http.ResponseWriter, r *http.Request) {
 }
 
 // completeAudiobookProject: the writer marks an active project done.
+// Any escrow still held (chapters not individually accepted) releases
+// to the voice actor in the same transaction — completing must never
+// strand held coins with no path out.
 func (s *server) completeAudiobookProject(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	var body struct{}
@@ -1412,22 +1481,63 @@ func (s *server) completeAudiobookProject(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}
-	if p.Status != "active" {
-		writeError(w, http.StatusConflict, "invalid_state")
-		return
-	}
-	tag, err := s.pool.Exec(r.Context(),
-		`UPDATE audiobook_projects SET status = 'completed', updated_at = now()
-		  WHERE id = $1 AND status = 'active'`, p.ID)
+	ctx := r.Context()
+	tx, err := s.sqlDB.BeginTx(ctx, nil)
 	if err != nil {
 		s.serverError(w, err)
 		return
 	}
-	if tag.RowsAffected() == 0 {
+	defer func() { _ = tx.Rollback() }()
+	var status string
+	var escrowTotal, escrowReleased, escrowRefunded int64
+	var feePercent int
+	err = tx.QueryRowContext(ctx, `
+		SELECT status, escrow_total, escrow_released, escrow_refunded,
+		       platform_fee_percent
+		  FROM audiobook_projects WHERE id = $1 FOR UPDATE`, p.ID).
+		Scan(&status, &escrowTotal, &escrowReleased, &escrowRefunded,
+			&feePercent)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if status != "active" {
 		writeError(w, http.StatusConflict, "invalid_state")
 		return
 	}
+	held := escrowTotal - escrowReleased - escrowRefunded
+	if held > 0 {
+		workerAmt, feeAmt := splitFee(held, feePercent)
+		if err := coins.EscrowReleaseTx(ctx, tx, coins.EscrowRelease{
+			RefType: "audiobook_project", RefID: p.ID, Gross: held,
+			WorkerID: p.VoiceActor.ID, WorkerAmt: workerAmt,
+			FeeAmt:    feeAmt,
+			WorkerKey: "audiobook-complete-release:" + p.ID,
+			FeeKey:    "audiobook-complete-fee:" + p.ID,
+		}); err != nil {
+			s.serverError(w, err)
+			return
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE audiobook_projects
+		   SET status = 'completed',
+		       escrow_released = escrow_released + $2, updated_at = now()
+		 WHERE id = $1 AND status = 'active'`, p.ID, held); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := tx.Commit(); err != nil {
+		s.serverError(w, err)
+		return
+	}
 	p.Status = "completed"
+	p.EscrowReleased += held
+	s.notify(ctx, p.VoiceActor.ID, u.ID, "contract_completed",
+		"audiobook", "/studio/voice", map[string]any{
+			"actor_name": u.DisplayName, "novel_title": p.Novel.Title,
+			"amount": held,
+		})
 	writeJSON(w, http.StatusOK, map[string]any{"project": p})
 }
 
@@ -1521,13 +1631,10 @@ func (s *server) cancelAudiobookProject(w http.ResponseWriter, r *http.Request) 
 	// already paid stay paid.
 	refund := escrowTotal - escrowReleased - escrowRefunded
 	if refund > 0 {
-		if _, _, err := coins.GrantCoinsTx(ctx, tx, coins.Grant{
-			UserID:         p.Writer.ID,
-			Amount:         refund,
-			Kind:           coins.KindEscrowRefund,
-			IdempotencyKey: "audiobook-escrow-refund:" + p.ID,
-			RefType:        "audiobook_project",
-			RefID:          p.ID,
+		if err := coins.EscrowRefundTx(ctx, tx, coins.EscrowRefund{
+			RefType: "audiobook_project", RefID: p.ID,
+			EmployerID: p.Writer.ID, Amount: refund,
+			Key: "audiobook-escrow-refund:" + p.ID,
 		}); err != nil {
 			s.serverError(w, err)
 			return
@@ -1547,5 +1654,13 @@ func (s *server) cancelAudiobookProject(w http.ResponseWriter, r *http.Request) 
 	}
 	p.Status = "cancelled"
 	p.EscrowRefunded += refund
+	other := p.VoiceActor.ID
+	if u.ID == p.VoiceActor.ID {
+		other = p.Writer.ID
+	}
+	s.notify(ctx, other, u.ID, "contract_cancelled",
+		"audiobook", "/studio/voice", map[string]any{
+			"actor_name": u.DisplayName, "novel_title": p.Novel.Title,
+		})
 	writeJSON(w, http.StatusOK, map[string]any{"project": p})
 }

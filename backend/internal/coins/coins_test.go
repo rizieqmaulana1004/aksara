@@ -78,7 +78,7 @@ func setupDB(t *testing.T) {
 		testDB = db
 		ctx2 := context.Background()
 		// Clean slate, then the real migrations in order.
-		if _, err := testDB.ExecContext(ctx2, `DROP TABLE IF EXISTS audiobook_deliveries, audiobook_projects, audiobook_applications, audiobook_jobs, voice_profiles, admin_audit_log, email_verification_tokens, cover_contracts, cover_bids, cover_jobs, illustrator_profiles, bible_entries, fanfic_offers, fanfic_licenses, contract_ratings, retainer_charges, contract_milestones, contracts, job_bids, marketplace_jobs, user_capabilities, chapter_unlocks, coin_abuse_flags, reading_sessions, coin_ledger, coin_balances, reading_progress, library_entries, chapters, novels, refresh_tokens, schema_migrations, users CASCADE`); err != nil {
+		if _, err := testDB.ExecContext(ctx2, `DROP TABLE IF EXISTS payout_destinations, audiobook_deliveries, audiobook_projects, audiobook_applications, audiobook_jobs, voice_profiles, admin_audit_log, email_verification_tokens, cover_contracts, cover_bids, cover_jobs, illustrator_profiles, bible_entries, fanfic_offers, fanfic_licenses, contract_ratings, retainer_charges, contract_milestones, contracts, job_bids, marketplace_jobs, user_capabilities, chapter_unlocks, coin_abuse_flags, reading_sessions, coin_ledger, coin_balances, reading_progress, library_entries, chapters, novels, refresh_tokens, schema_migrations, users CASCADE`); err != nil {
 			testSkip = fmt.Sprintf("cannot reset test schema: %v", err)
 			return
 		}
@@ -110,6 +110,8 @@ func setupDB(t *testing.T) {
 			// 000044 paid/free buckets: the ledger core writes
 			// paid_amount/free_amount on every grant.
 			migrationPath("../../migrations/000044_coin_buckets.up.sql"),
+			// 000054 earned bucket: ledger core writes earned_amount.
+			migrationPath("../../migrations/000054_payout_engine.up.sql"),
 		} {
 			b, err := os.ReadFile(p)
 			if err != nil {

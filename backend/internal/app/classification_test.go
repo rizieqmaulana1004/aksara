@@ -48,7 +48,7 @@ func TestClassificationTaxonomyAndFilters(t *testing.T) {
 			tag := raw.(map[string]any)
 			totalTags++
 			if tag["slug"] == "badass" && tag["facet"] == "mc_type" &&
-				tag["label_id"] == "Badass" && tag["label_en"] == "Badass" {
+				tag["label_id"] == "Sangar" && tag["label_en"] == "Badass" {
 				foundBadass = true
 			}
 			if tag["label_id"] == "" || tag["label_en"] == "" {

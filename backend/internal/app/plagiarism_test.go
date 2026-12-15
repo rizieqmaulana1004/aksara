@@ -447,8 +447,11 @@ func TestPlagiarismClaimConfirmRedirectDebtSweep(t *testing.T) {
 		redirect["redirect_debt_coins"].(float64) != 20 {
 		t.Fatalf("sweep redirect = %v, want moved 50 debt 20", redirect)
 	}
-	if total, paid := plagBalance(t, originalID); total != 80 || paid != 80 {
-		t.Fatalf("original balance total=%d paid=%d, want 80/80", total, paid)
+	// Composition tracing (000054): the swept 50 were free check-in
+	// coins, so they land free for the original author too — free
+	// coins never become paid/earned through a redirect.
+	if total, paid := plagBalance(t, originalID); total != 80 || paid != 30 {
+		t.Fatalf("original balance total=%d paid=%d, want 80/30", total, paid)
 	}
 	// Sweep with empty balance moves nothing, debt stands.
 	res = do(t, "POST",

@@ -79,6 +79,8 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"novelovia/backend/internal/coins"
 )
 
 const (
@@ -760,24 +762,70 @@ func redirectPlagiarismEarningsTx(ctx context.Context, tx pgx.Tx,
 	res.Debt = remaining - claw
 	if claw > 0 {
 		seq := sweeps + 1
-		if _, _, err := grantCoinsTx(ctx, tx, accusedAuthorID, -claw,
+		// Earned tracing (000054): claw the earned part of the
+		// stolen earnings first, then purchased, then free; the
+		// recipient inherits exactly that composition, so only
+		// genuinely-earned coins become cashable for them.
+		var earningsEarned, alreadyEarned int64
+		if err := tx.QueryRow(ctx,
+			`SELECT COALESCE(SUM(earned_amount), 0) FROM coin_ledger
+			  WHERE user_id = $1 AND kind = 'revenue_share' AND amount > 0
+			    AND ref_type = 'chapter'
+			    AND ref_id IN (SELECT id::text FROM chapters
+			                    WHERE novel_id = $2)
+			    AND COALESCE(metadata->>'role', 'writer') = 'writer'`,
+			accusedAuthorID, accusedNovelID).Scan(&earningsEarned); err != nil {
+			return res, err
+		}
+		if err := tx.QueryRow(ctx,
+			`SELECT COALESCE(-SUM(earned_amount), 0) FROM coin_ledger
+			  WHERE user_id = $1 AND kind = 'penalty' AND amount < 0
+			    AND metadata->>'plagiarism' = 'true'
+			    AND metadata->>'novel_id' = $2`,
+			accusedAuthorID, accusedNovelID).Scan(&alreadyEarned); err != nil {
+			return res, err
+		}
+		_, paidBal, freeBal, earnedBal, err :=
+			coinBalanceSplitEarned(ctx, tx, accusedAuthorID)
+		if err != nil {
+			return res, err
+		}
+		clawEarned := min(claw, max(earningsEarned-alreadyEarned, 0), earnedBal)
+		rest := claw - clawEarned
+		clawPurchased := min(rest, max(paidBal-earnedBal, 0))
+		clawFree := rest - clawPurchased
+		if clawFree > freeBal {
+			// Balance composition shifted under us; take the
+			// remainder from earned beyond the traced part
+			// rather than failing the redirect.
+			extra := min(clawFree-freeBal, earnedBal-clawEarned)
+			clawEarned += extra
+			clawFree -= extra
+		}
+		debit := coins.BucketDelta{
+			Paid: -(clawEarned + clawPurchased), Free: -clawFree,
+			Earned: -clawEarned,
+		}
+		if _, _, _, err := grantCoinsTxBucket(ctx, tx, accusedAuthorID, -claw,
 			"penalty",
 			"plagiarism:"+caseID+":clawback:"+strconv.Itoa(seq),
 			"plagiarism_case", caseID,
 			map[string]any{"plagiarism": "true", "novel_id": accusedNovelID,
 				"case_id": caseID, "recipient_id": recipientID,
-				"role": "plagiarism_clawback"}); err != nil {
+				"role": "plagiarism_clawback"}, &debit); err != nil {
 			return res, err
 		}
-		// revenue_share lands in the paid bucket — the same bucket
-		// the stolen earnings originally paid into.
-		if _, _, err := grantCoinsTx(ctx, tx, recipientID, claw,
+		credit := coins.BucketDelta{
+			Paid: clawEarned + clawPurchased, Free: clawFree,
+			Earned: clawEarned,
+		}
+		if _, _, _, err := grantCoinsTxBucket(ctx, tx, recipientID, claw,
 			"revenue_share",
 			"plagiarism:"+caseID+":redirect:"+strconv.Itoa(seq),
 			"plagiarism_case", caseID,
 			map[string]any{"plagiarism": "true", "novel_id": accusedNovelID,
 				"case_id": caseID, "accused_author_id": accusedAuthorID,
-				"role": "plagiarism_redirect"}); err != nil {
+				"role": "plagiarism_redirect"}, &credit); err != nil {
 			return res, err
 		}
 	}

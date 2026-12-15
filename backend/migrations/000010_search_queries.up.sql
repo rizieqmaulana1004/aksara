@@ -36,8 +36,8 @@ FROM (VALUES
   ('ceo', 16),
   ('reinkarnasi', 14),
   ('misteri', 12),
-  ('mc badass', 10),
-  ('happy ending', 8)
+  ('tokoh utama sangar', 10),
+  ('akhir bahagia', 8)
 ) AS seed(term, n)
 CROSS JOIN generate_series(1, seed.n)
 WHERE NOT EXISTS (SELECT 1 FROM search_queries);

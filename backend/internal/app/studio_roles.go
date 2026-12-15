@@ -120,6 +120,9 @@ type editorQueueChapter struct {
 	DeadlineAt           *time.Time `json:"deadline_at"`
 	MyPendingSuggestions int64      `json:"my_pending_suggestions"`
 	PendingSuggestions   int64      `json:"pending_suggestions"`
+	// Handover state for this chapter (000055): "", submitted,
+	// accepted, or revision.
+	ReviewStatus string `json:"review_status"`
 }
 
 type editorQueueSuggestion struct {
@@ -151,7 +154,10 @@ func (s *server) editorQueue(w http.ResponseWriter, r *http.Request) {
 		         WHERE cs.chapter_id = ch.id AND cs.author_id = $1
 		           AND cs.status = 'pending'),
 		       (SELECT COUNT(*) FROM chapter_suggestions cs
-		         WHERE cs.chapter_id = ch.id AND cs.status = 'pending')
+		         WHERE cs.chapter_id = ch.id AND cs.status = 'pending'),
+		       COALESCE((SELECT er.status FROM editor_chapter_reviews er
+		                  WHERE er.contract_id = c.id
+		                    AND er.chapter_number = ch.number), '')
 		  FROM contracts c
 		  JOIN novels n ON n.id = c.novel_id
 		  JOIN chapters ch ON ch.novel_id = n.id
@@ -169,7 +175,8 @@ func (s *server) editorQueue(w http.ResponseWriter, r *http.Request) {
 		if err := rows.Scan(&q.ContractID, &q.NovelSlug, &q.NovelTitle,
 			&q.ChapterID, &q.ChapterNumber, &q.ChapterTitle, &q.IsPublished,
 			&q.WordCount, &q.ChapterUpdatedAt, &q.DeadlineAt,
-			&q.MyPendingSuggestions, &q.PendingSuggestions); err != nil {
+			&q.MyPendingSuggestions, &q.PendingSuggestions,
+			&q.ReviewStatus); err != nil {
 			rows.Close()
 			s.serverError(w, err)
 			return
@@ -353,6 +360,9 @@ type editorStats struct {
 	AcceptanceRate      float64       `json:"acceptance_rate_percent"`
 	ContractsActive     int64         `json:"contracts_active"`
 	ContractsCompleted  int64         `json:"contracts_completed"`
+	ChaptersSubmitted   int64         `json:"chapters_submitted"`
+	ChaptersAccepted    int64         `json:"chapters_accepted"`
+	EarningsCoins       int64         `json:"earnings_coins"`
 	Rating              ratingSummary `json:"rating"`
 }
 
@@ -381,6 +391,28 @@ func (s *server) editorStatsHandler(w http.ResponseWriter, r *http.Request) {
 		    WHERE worker_id = $1 AND type = 'editor' AND status = 'active'),
 		  (SELECT COUNT(*) FROM contracts
 		    WHERE worker_id = $1 AND type = 'editor' AND status = 'completed'),
+		  (SELECT COUNT(*)
+		     FROM editor_chapter_reviews er
+		     JOIN contracts c ON c.id = er.contract_id
+		    WHERE c.worker_id = $1 AND c.type = 'editor'),
+		  (SELECT COUNT(*)
+		     FROM editor_chapter_reviews er
+		     JOIN contracts c ON c.id = er.contract_id
+		    WHERE c.worker_id = $1 AND c.type = 'editor'
+		      AND er.status = 'accepted'),
+		  (SELECT COALESCE(SUM(l.amount), 0) FROM coin_ledger l
+		    WHERE l.user_id = $1 AND l.amount > 0
+		      AND ((l.kind = 'retainer' AND l.ref_type = 'contract'
+		            AND EXISTS (SELECT 1 FROM contracts c
+		                         WHERE c.id::text = l.ref_id
+		                           AND c.type = 'editor'
+		                           AND c.worker_id = $1))
+		        OR (l.kind = 'revenue_share' AND l.ref_type = 'chapter'
+		            AND EXISTS (SELECT 1 FROM chapters ch
+		                         JOIN contracts c ON c.novel_id = ch.novel_id
+		                        WHERE ch.id::text = l.ref_id
+		                          AND c.type = 'editor'
+		                          AND c.worker_id = $1)))),
 		  (SELECT COALESCE(AVG(cr.stars), 0)::float8
 		     FROM contract_ratings cr
 		     JOIN contracts c ON c.id = cr.contract_id
@@ -393,6 +425,8 @@ func (s *server) editorStatsHandler(w http.ResponseWriter, r *http.Request) {
 			&st.SuggestionsRejected, &st.SuggestionsPending,
 			&st.SuggestionsOrphaned, &st.CommentsCreated,
 			&st.ContractsActive, &st.ContractsCompleted,
+			&st.ChaptersSubmitted, &st.ChaptersAccepted,
+			&st.EarningsCoins,
 			&st.Rating.Average, &st.Rating.Count)
 	if err != nil {
 		s.serverError(w, err)
@@ -948,6 +982,7 @@ type voiceStats struct {
 	DeliveriesPending  int64         `json:"deliveries_pending"`
 	DeliveriesRevision int64         `json:"deliveries_revision"`
 	PronunciationCount int64         `json:"pronunciation_count"`
+	EarningsCoins      int64         `json:"earnings_coins"`
 	Rating             ratingSummary `json:"rating"`
 }
 
@@ -985,6 +1020,10 @@ func (s *server) voiceStatsHandler(w http.ResponseWriter, r *http.Request) {
 		    WHERE p.voice_actor_id = $1 AND d.status = 'revision'),
 		  (SELECT COUNT(*) FROM voice_pronunciation_personal
 		    WHERE user_id = $1),
+		  (SELECT COALESCE(SUM(amount), 0) FROM coin_ledger
+		    WHERE user_id = $1 AND amount > 0
+		      AND kind IN ('escrow_release', 'revenue_share')
+		      AND ref_type = 'audiobook_project'),
 		  (SELECT COALESCE(AVG(stars), 0)::float8 FROM studio_ratings
 		    WHERE ratee_id = $1 AND ref_type = 'audiobook_project'),
 		  (SELECT COUNT(*) FROM studio_ratings
@@ -993,6 +1032,7 @@ func (s *server) voiceStatsHandler(w http.ResponseWriter, r *http.Request) {
 			&st.RecordingMinutes, &st.ProjectsActive, &st.ProjectsCompleted,
 			&st.DeliveriesAccepted, &st.DeliveriesPending,
 			&st.DeliveriesRevision, &st.PronunciationCount,
+			&st.EarningsCoins,
 			&st.Rating.Average, &st.Rating.Count)
 	if err != nil {
 		s.serverError(w, err)

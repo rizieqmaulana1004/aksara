@@ -29,6 +29,7 @@ package app
 import (
 	"bytes"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"image"
 	"image/color"
@@ -53,28 +54,40 @@ import (
 // --- Illustrator profile -----------------------------------------------------
 
 type illustratorProfile struct {
-	UserID         string    `json:"user_id"`
-	PortfolioURLs  []string  `json:"portfolio_urls"`
-	Styles         []string  `json:"styles"`
-	Bio            string    `json:"bio"`
-	RateNote       string    `json:"rate_note"`
-	AcceptingJobs  bool      `json:"accepting_jobs"`
-	TurnaroundDays *int      `json:"turnaround_days"`
-	UpdatedAt      time.Time `json:"updated_at"`
+	UserID         string          `json:"user_id"`
+	PortfolioURLs  []string        `json:"portfolio_urls"`
+	Styles         []string        `json:"styles"`
+	Bio            string          `json:"bio"`
+	RateNote       string          `json:"rate_note"`
+	AcceptingJobs  bool            `json:"accepting_jobs"`
+	TurnaroundDays *int            `json:"turnaround_days"`
+	Packages       []talentPackage `json:"packages"`
+	AvailableFrom  *string         `json:"available_from,omitempty"`
+	WeeklyHours    *int            `json:"weekly_hours,omitempty"`
+	UpdatedAt      time.Time       `json:"updated_at"`
 }
 
 const illustratorProfileCols = `user_id::text, portfolio_urls, styles, bio,
-	rate_note, accepting_jobs, turnaround_days, updated_at`
+	rate_note, accepting_jobs, turnaround_days, packages,
+	available_from, weekly_hours, updated_at`
 
 func scanIllustratorProfile(row pgx.Row) (illustratorProfile, error) {
 	var p illustratorProfile
+	var packagesRaw []byte
+	var availableFrom *time.Time
 	err := row.Scan(&p.UserID, &p.PortfolioURLs, &p.Styles, &p.Bio,
-		&p.RateNote, &p.AcceptingJobs, &p.TurnaroundDays, &p.UpdatedAt)
+		&p.RateNote, &p.AcceptingJobs, &p.TurnaroundDays,
+		&packagesRaw, &availableFrom, &p.WeeklyHours, &p.UpdatedAt)
 	if p.PortfolioURLs == nil {
 		p.PortfolioURLs = []string{}
 	}
 	if p.Styles == nil {
 		p.Styles = []string{}
+	}
+	p.Packages = decodeTalentPackages(packagesRaw)
+	if availableFrom != nil {
+		day := availableFrom.Format("2006-01-02")
+		p.AvailableFrom = &day
 	}
 	return p, err
 }
@@ -107,12 +120,15 @@ func validHTTPSURL(raw string) bool {
 }
 
 type illustratorProfileBody struct {
-	PortfolioURLs  []string `json:"portfolio_urls"`
-	Styles         []string `json:"styles"`
-	Bio            string   `json:"bio"`
-	RateNote       string   `json:"rate_note"`
-	AcceptingJobs  *bool    `json:"accepting_jobs"`
-	TurnaroundDays *int     `json:"turnaround_days"`
+	PortfolioURLs  []string        `json:"portfolio_urls"`
+	Styles         []string        `json:"styles"`
+	Bio            string          `json:"bio"`
+	RateNote       string          `json:"rate_note"`
+	AcceptingJobs  *bool           `json:"accepting_jobs"`
+	TurnaroundDays *int            `json:"turnaround_days"`
+	Packages       []talentPackage `json:"packages"`
+	AvailableFrom  *string         `json:"available_from"`
+	WeeklyHours    *int            `json:"weekly_hours"`
 }
 
 // putIllustratorProfile upserts the caller's illustrator profile and
@@ -153,6 +169,16 @@ func (s *server) putIllustratorProfile(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	body.RateNote = strings.TrimSpace(body.RateNote)
+	packages, pkgOK := normalizeTalentPackages(body.Packages)
+	if !pkgOK || !validAvailability(body.AvailableFrom, body.WeeklyHours) {
+		invalid()
+		return
+	}
+	packagesRaw, err := json.Marshal(packages)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
 	accepting := true
 	if body.AcceptingJobs != nil {
 		accepting = *body.AcceptingJobs
@@ -174,8 +200,9 @@ func (s *server) putIllustratorProfile(w http.ResponseWriter, r *http.Request) {
 	p, err := scanIllustratorProfile(tx.QueryRow(r.Context(),
 		`INSERT INTO illustrator_profiles
 		   (user_id, portfolio_urls, styles, bio, rate_note,
-		    accepting_jobs, turnaround_days)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7)
+		    accepting_jobs, turnaround_days, packages, available_from,
+		    weekly_hours)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 		 ON CONFLICT (user_id) DO UPDATE
 		   SET portfolio_urls = EXCLUDED.portfolio_urls,
 		       styles = EXCLUDED.styles,
@@ -183,10 +210,14 @@ func (s *server) putIllustratorProfile(w http.ResponseWriter, r *http.Request) {
 		       rate_note = EXCLUDED.rate_note,
 		       accepting_jobs = EXCLUDED.accepting_jobs,
 		       turnaround_days = EXCLUDED.turnaround_days,
+		       packages = EXCLUDED.packages,
+		       available_from = EXCLUDED.available_from,
+		       weekly_hours = EXCLUDED.weekly_hours,
 		       updated_at = now()
 		 RETURNING `+illustratorProfileCols,
 		u.ID, urls, styles, body.Bio, body.RateNote, accepting,
-		body.TurnaroundDays))
+		body.TurnaroundDays, packagesRaw,
+		availabilityDate(body.AvailableFrom), body.WeeklyHours))
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -544,6 +575,9 @@ type coverContract struct {
 	DeliveredCoverPreviewURL *string   `json:"delivered_cover_preview_url"`
 	CoverPreviewWatermarked  bool      `json:"cover_preview_watermarked"`
 	CreatedAt                time.Time `json:"created_at"`
+	// Sketch is the sketch-stage delivery (000055), nil until the
+	// illustrator submits one. Sketch approval releases 30% escrow.
+	Sketch *coverSketch `json:"sketch,omitempty"`
 }
 
 // redactCoverForViewer hides the final delivered URL from the
@@ -618,6 +652,7 @@ func (s *server) loadCoverContract(w http.ResponseWriter, r *http.Request, id st
 		return coverContract{}, false
 	}
 	redactCoverForViewer(&c, u.ID)
+	c.Sketch = s.loadCoverSketch(r, c, u.ID)
 	return c, true
 }
 
@@ -750,6 +785,10 @@ func (s *server) acceptCoverBid(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	s.notify(r.Context(), bidderID, u.ID, "contract_started",
+		"cover", "/studio/illustrator", map[string]any{
+			"actor_name": u.DisplayName, "novel_title": c.Novel.Title,
+		})
 	writeJSON(w, http.StatusCreated, map[string]any{"contract": c})
 }
 
@@ -774,6 +813,7 @@ func (s *server) myCoverContracts(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		redactCoverForViewer(&c, u.ID)
+		c.Sketch = s.loadCoverSketch(r, c, u.ID)
 		contracts = append(contracts, c)
 	}
 	if err := rows.Err(); err != nil {
@@ -814,6 +854,12 @@ func (s *server) deliverCover(w http.ResponseWriter, r *http.Request) {
 	}
 	if c.Status != "active" && c.Status != "delivered" {
 		writeError(w, http.StatusConflict, "invalid_state")
+		return
+	}
+	// A submitted sketch must be approved before the final goes in;
+	// illustrators who skip the sketch stage deliver directly.
+	if c.Sketch != nil && c.Sketch.Status != "approved" {
+		writeError(w, http.StatusConflict, "sketch_not_approved")
 		return
 	}
 	tag, err := s.pool.Exec(r.Context(),
@@ -898,31 +944,15 @@ func (s *server) acceptCoverDelivery(w http.ResponseWriter, r *http.Request) {
 	}
 	if held > 0 {
 		illustratorAmt, feeAmt := splitFee(held, feePercent)
-		if illustratorAmt > 0 {
-			if _, _, err := coins.GrantCoinsTx(ctx, tx, coins.Grant{
-				UserID:         c.Illustrator.ID,
-				Amount:         illustratorAmt,
-				Kind:           coins.KindEscrowRelease,
-				IdempotencyKey: "cover-escrow-release:" + c.ID,
-				RefType:        "cover_contract",
-				RefID:          c.ID,
-			}); err != nil {
-				s.serverError(w, err)
-				return
-			}
-		}
-		if feeAmt > 0 {
-			if _, _, err := coins.GrantCoinsTx(ctx, tx, coins.Grant{
-				UserID:         coins.PlatformUserID,
-				Amount:         feeAmt,
-				Kind:           coins.KindPlatformFee,
-				IdempotencyKey: "cover-escrow-fee:" + c.ID,
-				RefType:        "cover_contract",
-				RefID:          c.ID,
-			}); err != nil {
-				s.serverError(w, err)
-				return
-			}
+		if err := coins.EscrowReleaseTx(ctx, tx, coins.EscrowRelease{
+			RefType: "cover_contract", RefID: c.ID, Gross: held,
+			WorkerID: c.Illustrator.ID, WorkerAmt: illustratorAmt,
+			FeeAmt:    feeAmt,
+			WorkerKey: "cover-escrow-release:" + c.ID,
+			FeeKey:    "cover-escrow-fee:" + c.ID,
+		}); err != nil {
+			s.serverError(w, err)
+			return
 		}
 	}
 	if _, err := tx.ExecContext(ctx,
@@ -941,6 +971,11 @@ func (s *server) acceptCoverDelivery(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	s.notify(r.Context(), c.Illustrator.ID, u.ID, "cover_accepted",
+		"cover", "/studio/illustrator", map[string]any{
+			"actor_name": u.DisplayName, "novel_title": c.Novel.Title,
+			"amount": held,
+		})
 	writeJSON(w, http.StatusOK, map[string]any{"contract": updated})
 }
 
@@ -1038,13 +1073,10 @@ func (s *server) cancelCoverContract(w http.ResponseWriter, r *http.Request) {
 	}
 	held := escrowTotal - escrowReleased - escrowRefunded
 	if held > 0 {
-		if _, _, err := coins.GrantCoinsTx(ctx, tx, coins.Grant{
-			UserID:         c.Writer.ID,
-			Amount:         held,
-			Kind:           coins.KindEscrowRefund,
-			IdempotencyKey: "cover-escrow-refund:" + c.ID,
-			RefType:        "cover_contract",
-			RefID:          c.ID,
+		if err := coins.EscrowRefundTx(ctx, tx, coins.EscrowRefund{
+			RefType: "cover_contract", RefID: c.ID,
+			EmployerID: c.Writer.ID, Amount: held,
+			Key: "cover-escrow-refund:" + c.ID,
 		}); err != nil {
 			s.serverError(w, err)
 			return
@@ -1066,6 +1098,14 @@ func (s *server) cancelCoverContract(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	other := c.Illustrator.ID
+	if u.ID == c.Illustrator.ID {
+		other = c.Writer.ID
+	}
+	s.notify(r.Context(), other, u.ID, "contract_cancelled",
+		"cover", "/studio/illustrator", map[string]any{
+			"actor_name": u.DisplayName, "novel_title": c.Novel.Title,
+		})
 	writeJSON(w, http.StatusOK, map[string]any{"contract": updated})
 }
 
@@ -1137,11 +1177,27 @@ func (s *server) coverPreview(w http.ResponseWriter, r *http.Request) {
 	}
 	var writerID, illustratorID, status string
 	var deliveredURL *string
+	sketchStage := r.URL.Query().Get("stage") == "sketch"
 	err := s.pool.QueryRow(r.Context(),
 		`SELECT writer_id::text, illustrator_id::text, status,
 		        delivered_cover_url
 		   FROM cover_contracts WHERE id = $1`, id).
 		Scan(&writerID, &illustratorID, &status, &deliveredURL)
+	if err == nil && sketchStage {
+		// Sketch preview: same watermark rules, sketch file instead.
+		var sketchURL string
+		serr := s.pool.QueryRow(r.Context(),
+			`SELECT cover_url FROM cover_sketch_deliveries
+			  WHERE contract_id = $1`, id).Scan(&sketchURL)
+		if serr != nil {
+			writeError(w, http.StatusNotFound, "sketch_not_found")
+			return
+		}
+		deliveredURL = &sketchURL
+		if status == "completed" {
+			status = "active" // sketch stays watermarked for the writer
+		}
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "contract_not_found")
 		return

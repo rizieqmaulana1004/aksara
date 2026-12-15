@@ -616,30 +616,31 @@ type escrowView struct {
 }
 
 type contract struct {
-	ID                    string      `json:"id"`
-	JobID                 *string     `json:"job_id"`
-	Type                  string      `json:"type"`
-	Scheme                string      `json:"scheme"`
-	Writer                partyRef    `json:"writer"`
-	Worker                partyRef    `json:"worker"`
-	Novel                 novelRef    `json:"novel"`
-	TranslatedNovel       *novelRef   `json:"translated_novel"`
-	SourceLanguage        string      `json:"source_language"`
-	TargetLanguage        *string     `json:"target_language"`
-	PricePer1000Words     *int        `json:"price_per_1000_words"`
-	RevenueSharePercent   *int        `json:"revenue_share_percent"`
-	RetainerCoinsPerMonth int         `json:"retainer_coins_per_month"`
-	ChaptersCount         int         `json:"chapters_count"`
-	DeadlineAt            *time.Time  `json:"deadline_at"`
-	RevisionsIncluded     int         `json:"revisions_included"`
-	RevisionsUsed         int         `json:"revisions_used"`
-	Escrow                escrowView  `json:"escrow"`
-	PlatformFeePercent    int         `json:"platform_fee_percent"`
-	Status                string      `json:"status"`
-	Milestones            []milestone `json:"milestones"`
-	MyRating              *myRating   `json:"my_rating"`
-	CreatedAt             time.Time   `json:"created_at"`
-	EndedAt               *time.Time  `json:"ended_at"`
+	ID                    string                `json:"id"`
+	JobID                 *string               `json:"job_id"`
+	Type                  string                `json:"type"`
+	Scheme                string                `json:"scheme"`
+	Writer                partyRef              `json:"writer"`
+	Worker                partyRef              `json:"worker"`
+	Novel                 novelRef              `json:"novel"`
+	TranslatedNovel       *novelRef             `json:"translated_novel"`
+	SourceLanguage        string                `json:"source_language"`
+	TargetLanguage        *string               `json:"target_language"`
+	PricePer1000Words     *int                  `json:"price_per_1000_words"`
+	RevenueSharePercent   *int                  `json:"revenue_share_percent"`
+	RetainerCoinsPerMonth int                   `json:"retainer_coins_per_month"`
+	ChaptersCount         int                   `json:"chapters_count"`
+	DeadlineAt            *time.Time            `json:"deadline_at"`
+	RevisionsIncluded     int                   `json:"revisions_included"`
+	RevisionsUsed         int                   `json:"revisions_used"`
+	Escrow                escrowView            `json:"escrow"`
+	PlatformFeePercent    int                   `json:"platform_fee_percent"`
+	Status                string                `json:"status"`
+	Milestones            []milestone           `json:"milestones"`
+	EditorReviews         []editorChapterReview `json:"editor_reviews"`
+	MyRating              *myRating             `json:"my_rating"`
+	CreatedAt             time.Time             `json:"created_at"`
+	EndedAt               *time.Time            `json:"ended_at"`
 }
 
 type myRating struct {
@@ -691,6 +692,7 @@ func scanContract(row pgx.Row) (contract, error) {
 		c.PlatformFeePercent = *feePercent
 	}
 	c.Milestones = []milestone{}
+	c.EditorReviews = []editorChapterReview{}
 	return c, nil
 }
 
@@ -733,6 +735,14 @@ func (s *server) loadContract(w http.ResponseWriter, r *http.Request, id string)
 	if err := rows.Err(); err != nil {
 		s.serverError(w, err)
 		return c, false
+	}
+	if c.Type == "editor" {
+		reviews, err := s.listEditorReviews(r, c.ID)
+		if err != nil {
+			s.serverError(w, err)
+			return c, false
+		}
+		c.EditorReviews = reviews
 	}
 	var mr myRating
 	err = s.pool.QueryRow(r.Context(),
@@ -1582,27 +1592,15 @@ func (s *server) acceptMilestone(w http.ResponseWriter, r *http.Request) {
 	}
 	if amount > 0 {
 		workerAmt, feeAmt := splitFee(amount, feePercent)
-		if workerAmt > 0 {
-			if _, _, err := coins.GrantCoinsTx(ctx, tx, coins.Grant{
-				UserID: c.Worker.ID, Amount: workerAmt,
-				Kind:           coins.KindEscrowRelease,
-				IdempotencyKey: "escrow-release:" + milestoneID,
-				RefType:        "contract", RefID: c.ID,
-			}); err != nil {
-				s.serverError(w, err)
-				return
-			}
-		}
-		if feeAmt > 0 {
-			if _, _, err := coins.GrantCoinsTx(ctx, tx, coins.Grant{
-				UserID: coins.PlatformUserID, Amount: feeAmt,
-				Kind:           coins.KindPlatformFee,
-				IdempotencyKey: "escrow-fee:" + milestoneID,
-				RefType:        "contract", RefID: c.ID,
-			}); err != nil {
-				s.serverError(w, err)
-				return
-			}
+		// Source-traced release: only paid-funded part is earned.
+		if err := coins.EscrowReleaseTx(ctx, tx, coins.EscrowRelease{
+			RefType: "contract", RefID: c.ID, Gross: amount,
+			WorkerID: c.Worker.ID, WorkerAmt: workerAmt, FeeAmt: feeAmt,
+			WorkerKey: "escrow-release:" + milestoneID,
+			FeeKey:    "escrow-fee:" + milestoneID,
+		}); err != nil {
+			s.serverError(w, err)
+			return
 		}
 		if _, err := tx.ExecContext(ctx,
 			`UPDATE contracts SET escrow_released = escrow_released + $2,
@@ -1751,11 +1749,9 @@ func refundHeldEscrow(ctx context.Context, tx *sql.Tx, c contract) error {
 	if held <= 0 {
 		return nil
 	}
-	if _, _, err := coins.GrantCoinsTx(ctx, tx, coins.Grant{
-		UserID: c.Writer.ID, Amount: held,
-		Kind:           coins.KindEscrowRefund,
-		IdempotencyKey: "escrow-refund:" + c.ID,
-		RefType:        "contract", RefID: c.ID,
+	if err := coins.EscrowRefundTx(ctx, tx, coins.EscrowRefund{
+		RefType: "contract", RefID: c.ID, EmployerID: c.Writer.ID,
+		Amount: held, Key: "escrow-refund:" + c.ID,
 	}); err != nil {
 		return err
 	}
@@ -2078,29 +2074,38 @@ func (s *server) chargeRetainer(ctx context.Context, c contract) (charged, alrea
 		return false, false, coins.ErrInsufficientBalance
 	}
 
-	if _, _, err := coins.GrantCoinsTx(ctx, tx, coins.Grant{
+	_, _, spendDelta, err := coins.GrantCoinsTxDelta(ctx, tx, coins.Grant{
 		UserID: c.Writer.ID, Amount: -amount, Kind: coins.KindRetainer,
 		IdempotencyKey: "retainer:" + c.ID + ":" + periodKey,
 		RefType:        "contract", RefID: c.ID,
-	}); err != nil {
+	})
+	if err != nil {
 		return false, false, err
 	}
 	editorAmt, feeAmt := splitFee(amount, feePercent)
+	// Source tracing: editor earned = paid-funded part only.
+	comps := coins.SplitSourceComposition(
+		[]int64{editorAmt, feeAmt}, amount, -spendDelta.Paid)
 	if editorAmt > 0 {
+		comp := comps[0]
 		if _, _, err := coins.GrantCoinsTx(ctx, tx, coins.Grant{
 			UserID: c.Worker.ID, Amount: editorAmt, Kind: coins.KindRetainer,
 			IdempotencyKey: "retainer-pay:" + c.ID + ":" + periodKey,
 			RefType:        "contract", RefID: c.ID,
+			Bucket: &comp,
 		}); err != nil {
 			return false, false, err
 		}
 	}
 	if feeAmt > 0 {
+		comp := comps[1]
+		comp.Earned = 0
 		if _, _, err := coins.GrantCoinsTx(ctx, tx, coins.Grant{
 			UserID: coins.PlatformUserID, Amount: feeAmt,
 			Kind:           coins.KindPlatformFee,
 			IdempotencyKey: "retainer-fee:" + c.ID + ":" + periodKey,
 			RefType:        "contract", RefID: c.ID,
+			Bucket: &comp,
 		}); err != nil {
 			return false, false, err
 		}

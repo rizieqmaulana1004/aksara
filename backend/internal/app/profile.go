@@ -314,25 +314,33 @@ func (s *server) changeEmail(w http.ResponseWriter, r *http.Request) {
 // page, and talent surfaces can never disagree about who is active.
 
 type publicVoiceProfile struct {
-	Languages      []string `json:"languages"`
-	SampleNote     string   `json:"sample_note"`
-	Bio            string   `json:"bio"`
-	VocalRange     string   `json:"vocal_range"`
-	Accent         string   `json:"accent"`
-	Equipment      string   `json:"equipment"`
-	RateNote       string   `json:"rate_note"`
-	AcceptingJobs  bool     `json:"accepting_jobs"`
-	TurnaroundDays *int     `json:"turnaround_days"`
-	HasSample      bool     `json:"has_sample"`
+	Languages      []string        `json:"languages"`
+	SampleNote     string          `json:"sample_note"`
+	Bio            string          `json:"bio"`
+	VocalRange     string          `json:"vocal_range"`
+	Accent         string          `json:"accent"`
+	Equipment      string          `json:"equipment"`
+	RateNote       string          `json:"rate_note"`
+	AcceptingJobs  bool            `json:"accepting_jobs"`
+	TurnaroundDays *int            `json:"turnaround_days"`
+	HasSample      bool            `json:"has_sample"`
+	Packages       []talentPackage `json:"packages"`
+	AvailableFrom  *string         `json:"available_from,omitempty"`
+	WeeklyHours    *int            `json:"weekly_hours,omitempty"`
 }
 
 type publicIllustratorProfile struct {
-	PortfolioURLs  []string `json:"portfolio_urls"`
-	Styles         []string `json:"styles"`
-	Bio            string   `json:"bio"`
-	RateNote       string   `json:"rate_note"`
-	AcceptingJobs  bool     `json:"accepting_jobs"`
-	TurnaroundDays *int     `json:"turnaround_days"`
+	PortfolioURLs  []string        `json:"portfolio_urls"`
+	Styles         []string        `json:"styles"`
+	Bio            string          `json:"bio"`
+	RateNote       string          `json:"rate_note"`
+	AcceptingJobs  bool            `json:"accepting_jobs"`
+	TurnaroundDays *int            `json:"turnaround_days"`
+	Packages       []talentPackage `json:"packages"`
+	AvailableFrom  *string         `json:"available_from,omitempty"`
+	WeeklyHours    *int            `json:"weekly_hours,omitempty"`
+	// Titled portfolio pieces (illustrator_portfolio), newest first.
+	Portfolio []portfolioEntry `json:"portfolio"`
 }
 
 type publicReview struct {
@@ -476,20 +484,29 @@ func (s *server) userProfile(w http.ResponseWriter, r *http.Request) {
 	var voice *publicVoiceProfile
 	{
 		var vp publicVoiceProfile
+		var packagesRaw []byte
+		var availableFrom *time.Time
 		err := s.pool.QueryRow(r.Context(), `
 			SELECT languages, sample_note, bio, vocal_range, accent,
 			       equipment, rate_note, accepting_jobs, turnaround_days,
-			       sample_audio_name <> ''
+			       sample_audio_name <> '', packages, available_from,
+			       weekly_hours
 			  FROM voice_profiles WHERE user_id = $1
 			    AND NOT EXISTS (SELECT 1 FROM content_moderation cm
 			                     WHERE cm.content_type = 'profile'
 			                       AND cm.content_id = 'voice:' || $1::text)`, id).
 			Scan(&vp.Languages, &vp.SampleNote, &vp.Bio, &vp.VocalRange,
 				&vp.Accent, &vp.Equipment, &vp.RateNote, &vp.AcceptingJobs,
-				&vp.TurnaroundDays, &vp.HasSample)
+				&vp.TurnaroundDays, &vp.HasSample, &packagesRaw,
+				&availableFrom, &vp.WeeklyHours)
 		if err == nil {
 			if vp.Languages == nil {
 				vp.Languages = []string{}
+			}
+			vp.Packages = decodeTalentPackages(packagesRaw)
+			if availableFrom != nil {
+				day := availableFrom.Format("2006-01-02")
+				vp.AvailableFrom = &day
 			}
 			voice = &vp
 		} else if !errors.Is(err, pgx.ErrNoRows) {
@@ -500,21 +517,44 @@ func (s *server) userProfile(w http.ResponseWriter, r *http.Request) {
 	var illustrator *publicIllustratorProfile
 	{
 		var ip publicIllustratorProfile
+		var packagesRaw []byte
+		var availableFrom *time.Time
 		err := s.pool.QueryRow(r.Context(), `
 			SELECT portfolio_urls, styles, bio, rate_note,
-			       accepting_jobs, turnaround_days
+			       accepting_jobs, turnaround_days, packages,
+			       available_from, weekly_hours
 			  FROM illustrator_profiles WHERE user_id = $1
 			    AND NOT EXISTS (SELECT 1 FROM content_moderation cm
 			                     WHERE cm.content_type = 'profile'
 			                       AND cm.content_id = 'illustrator:' || $1::text)`, id).
 			Scan(&ip.PortfolioURLs, &ip.Styles, &ip.Bio, &ip.RateNote,
-				&ip.AcceptingJobs, &ip.TurnaroundDays)
+				&ip.AcceptingJobs, &ip.TurnaroundDays, &packagesRaw,
+				&availableFrom, &ip.WeeklyHours)
 		if err == nil {
 			if ip.PortfolioURLs == nil {
 				ip.PortfolioURLs = []string{}
 			}
 			if ip.Styles == nil {
 				ip.Styles = []string{}
+			}
+			ip.Packages = decodeTalentPackages(packagesRaw)
+			if availableFrom != nil {
+				day := availableFrom.Format("2006-01-02")
+				ip.AvailableFrom = &day
+			}
+			ip.Portfolio = []portfolioEntry{}
+			if prows, perr := s.pool.Query(r.Context(), `
+				SELECT id::text, title, image_url, description, created_at
+				  FROM illustrator_portfolio WHERE user_id = $1
+				 ORDER BY created_at DESC LIMIT 24`, id); perr == nil {
+				for prows.Next() {
+					var entry portfolioEntry
+					if prows.Scan(&entry.ID, &entry.Title, &entry.ImageURL,
+						&entry.Description, &entry.CreatedAt) == nil {
+						ip.Portfolio = append(ip.Portfolio, entry)
+					}
+				}
+				prows.Close()
 			}
 			illustrator = &ip
 		} else if !errors.Is(err, pgx.ErrNoRows) {
