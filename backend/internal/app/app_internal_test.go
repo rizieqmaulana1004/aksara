@@ -159,4 +159,14 @@ func TestCORSAndSecurityHeaders(t *testing.T) {
 		rec.Header().Get("Access-Control-Allow-Origin") != "http://localhost:3000" {
 		t.Fatalf("preflight: %d headers=%v", rec.Code, rec.Header())
 	}
+	// Regression (2026-12-15): the frontend sends anti-abuse signal
+	// headers on every authFetch; if preflight does not allow them,
+	// the browser blocks authenticated pages (Marketplace showed
+	// "cannot reach the API") while public pages keep working.
+	allowHeaders := rec.Header().Get("Access-Control-Allow-Headers")
+	for _, want := range []string{"Authorization", "Content-Type", "X-Device-Fingerprint", "X-Adblock-Suspected"} {
+		if !strings.Contains(allowHeaders, want) {
+			t.Fatalf("preflight Allow-Headers %q missing %q", allowHeaders, want)
+		}
+	}
 }
