@@ -39,6 +39,11 @@ import { SkeletonLines } from "@/components/LogoLoader";
 import { suggestBatchGroups } from "@/lib/editorChecks";
 import { alignClass, parseAlignPrefix } from "@/lib/alignment";
 import {
+  isTextBoxLine,
+  parseTextBoxLine,
+  textBoxPlainText,
+} from "@/lib/textBoxes";
+import {
   findCommonFixes,
   reviewProgressFromStatuses,
   wordDiff,
@@ -81,6 +86,46 @@ export interface SuggestionParagraph {
   /** Rune offset of `text` inside the stored trimmed paragraph. */
   offsetBase: number;
   alignClassName: string;
+  /** Text-box paragraph: render as a tidy card, never raw markup. */
+  box: { title: string; lines: string[] } | null;
+}
+
+const stripInlineMarkup = (value: string) =>
+  value
+    .replace(/\[\[bible:[^\]|]+\|([^\]]+)\]\]/g, "$1")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/\*([^*]+)\*/g, "$1")
+    .trim();
+
+/** Human-readable box content; malformed payloads degrade to quoted text. */
+function boxDisplay(line: string): { title: string; lines: string[] } | null {
+  const box = parseTextBoxLine(line);
+  if (box) {
+    if (box.kind === "chat") {
+      return {
+        title: "",
+        lines: box.bubbles.map((b) =>
+          stripInlineMarkup([b.from, b.text].filter(Boolean).join(": ")),
+        ),
+      };
+    }
+    if (box.kind === "status") {
+      return { title: "", lines: [stripInlineMarkup(textBoxPlainText(box))] };
+    }
+    return {
+      title: stripInlineMarkup(box.title),
+      lines: box.lines.map(stripInlineMarkup).filter(Boolean),
+    };
+  }
+  if (!isTextBoxLine(line)) return null;
+  // Malformed/legacy payload (e.g. ::sistem:: [*"Judul"*|"isi"]):
+  // never show the raw markup — surface the quoted strings only.
+  const quoted = [...line.matchAll(/"([^"]+)"/g)].map((m) =>
+    stripInlineMarkup(m[1]),
+  );
+  const cleaned = quoted.filter(Boolean);
+  if (cleaned.length === 0) return { title: "", lines: [] };
+  return { title: cleaned[0], lines: cleaned.slice(1) };
 }
 
 export function suggestionParagraphs(body: string): SuggestionParagraph[] {
@@ -90,10 +135,14 @@ export function suggestionParagraphs(body: string): SuggestionParagraph[] {
     .filter((p) => p.length > 0)
     .map((p) => {
       const { align, rest, markerLength } = parseAlignPrefix(p);
+      const box = boxDisplay(rest);
       return {
-        text: rest,
+        text: box
+          ? [box.title, ...box.lines].filter(Boolean).join("\n")
+          : rest,
         offsetBase: runeLen(p.slice(0, markerLength)),
         alignClassName: align ? alignClass(align) : "text-justify",
+        box,
       };
     });
 }
@@ -370,6 +419,7 @@ export function SuggestionModePanel({
         : range.startContainer.parentElement;
     const paraEl = startEl?.closest<HTMLElement>("[data-para-index]");
     if (!paraEl || !paraEl.contains(range.endContainer)) return;
+    if (paraEl.dataset.box === "true") return;
     const paragraphIndex = Number(paraEl.dataset.paraIndex);
     const offsetBase = Number(paraEl.dataset.offsetBase ?? 0);
     const pre = range.cloneRange();
@@ -872,7 +922,7 @@ export function SuggestionModePanel({
         </p>
       )}
 
-      <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(0,1fr)_400px]">
+      <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,55%)_minmax(0,45%)] lg:grid-cols-[minmax(0,1fr)_400px] lg:grid-rows-none">
         {/* Chapter text with stabilo highlights */}
         <div
           className="min-h-0 overflow-y-auto px-5 py-6 sm:px-8"
@@ -885,16 +935,39 @@ export function SuggestionModePanel({
             </p>
           ) : (
             <div className="mx-auto max-w-[68ch] font-reader text-[17px] leading-[1.85] text-ink/95 dark:text-white/95">
-              {paragraphs.map((paragraph, i) => (
-                <p
-                  key={i}
-                  data-para-index={i}
-                  data-offset-base={paragraph.offsetBase}
-                  className={`mb-4 whitespace-pre-wrap break-words ${paragraph.alignClassName}`}
-                >
-                  {renderParagraph(paragraph.text, i)}
-                </p>
-              ))}
+              {paragraphs.map((paragraph, i) =>
+                paragraph.box ? (
+                  <div
+                    key={i}
+                    data-para-index={i}
+                    data-box="true"
+                    className="mb-4 rounded-xl border border-ice-deep/20 bg-ice-soft/60 px-4 py-3 dark:border-ice-bright/25 dark:bg-ice/10"
+                  >
+                    {paragraph.box.title && (
+                      <p className="font-display text-[15px] font-extrabold text-ice-deep dark:text-ice-bright">
+                        {paragraph.box.title}
+                      </p>
+                    )}
+                    {paragraph.box.lines.map((line, j) => (
+                      <p
+                        key={j}
+                        className="mt-1 whitespace-pre-wrap break-words text-[15px] leading-relaxed [overflow-wrap:anywhere]"
+                      >
+                        {line}
+                      </p>
+                    ))}
+                  </div>
+                ) : (
+                  <p
+                    key={i}
+                    data-para-index={i}
+                    data-offset-base={paragraph.offsetBase}
+                    className={`mb-4 whitespace-pre-wrap break-words [overflow-wrap:anywhere] ${paragraph.alignClassName}`}
+                  >
+                    {renderParagraph(paragraph.text, i)}
+                  </p>
+                ),
+              )}
             </div>
           )}
         </div>

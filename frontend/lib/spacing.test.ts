@@ -54,6 +54,10 @@ const BAD: { name: string; re: RegExp }[] = [
   // {expr}{expr} on one line in JSX text (attributes use = first)
   // {expr}{expr} with no explicit {" "} between them
   { name: "expression-expression adjacency", re: /^\s*\{(?!"[^"]*"\})[^{}]+\}\{(?!" "\})[^{}]+\}\s*$/m },
+  // Stray closing brace inside a template literal: `${n} ${t.coins}}`
+  // renders "15 koin}". The interpolation already closed; a second }
+  // before the backtick is always literal garbage in copy.
+  { name: "stray brace in template", re: /\}\}`/ },
 ];
 
 test("no JSX word-join adjacency patterns in app/components", () => {

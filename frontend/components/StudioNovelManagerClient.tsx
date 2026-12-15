@@ -66,6 +66,9 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
   const [showNewChapter, setShowNewChapter] = useState(false);
   const [showCoverJob, setShowCoverJob] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  // Settings below the chapters start folded; one open at a time.
+  const [openSection, setOpenSection] = useState<string | null>(null);
+  const [editingDetail, setEditingDetail] = useState(false);
 
   const loadSeqRef = useRef(0);
   const load = useCallback(async () => {
@@ -142,19 +145,19 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
   const header = (
     <StudioHeader
       title={novel?.title ?? t.studioMetadataTitle}
-      subtitle={novel ? undefined : t.studioNovelsSubtitle}
+      subtitle={novel ? t.studioManageNovelsTitle : t.studioManageNovelsSubtitle}
       actions={
         <>
-          <PendingLink href="/studio" className="inline-flex min-h-[40px] items-center px-1.5 text-sm font-bold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright">
+          <PendingLink href="/studio" className="inline-flex min-h-[36px] items-center px-1 text-[13px] font-bold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright">
             {t.studioBackToStudio}
           </PendingLink>
-          <PendingLink href="/studio/novels" className="inline-flex min-h-[40px] items-center px-1.5 text-sm font-bold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright">
+          <PendingLink href="/studio/novels" className="inline-flex min-h-[36px] items-center px-1 text-[13px] font-bold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright">
             {t.studioOpenWriter}
           </PendingLink>
           {novel && (
             <PendingLink
               href={`/novel/${encodeURIComponent(novel.slug)}`}
-              className="inline-flex min-h-[40px] items-center px-1.5 text-sm font-bold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright"
+              className="inline-flex min-h-[36px] items-center px-1 text-[13px] font-bold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright"
             >
               {t.studioViewPublic}
             </PendingLink>
@@ -306,124 +309,14 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
       {notice && <SuccessBox message={notice} />}
       {error && <ErrorBox message={error} onRetry={() => setReloadKey((k) => k + 1)} />}
 
-      {novel && (
-        <StudioSection title={t.visibilityLabel}>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="max-w-xl text-sm font-semibold text-ink/70 dark:text-white/70">
-              {novel.isPublic
-                ? lang === "id"
-                  ? "Publik — novel ini tampil di katalog dan pencarian."
-                  : "Public — this novel appears in the catalogue and search."
-                : lang === "id"
-                  ? "Draf privat — hanya kamu yang bisa melihatnya. Otomatis publik saat bab pertama terbit, atau tampilkan sekarang."
-                  : "Private draft — only you can see it. It goes public automatically when the first chapter is published, or show it now."}
-            </p>
-            <button
-              type="button"
-              disabled={savingMeta}
-              onClick={async () => {
-                setSavingMeta(true);
-                setError(null);
-                try {
-                  const updated = await patchNovel(slug, { isPublic: !novel.isPublic });
-                  setNovel((prev) => (prev ? { ...prev, ...updated } : updated));
-                  setNotice(t.studioSaved);
-                } catch (err) {
-                  setError(studioErrorMessage(t, err));
-                } finally {
-                  setSavingMeta(false);
-                }
-              }}
-              className="inline-flex min-h-[44px] items-center rounded-md px-4 text-sm font-bold text-ice-deep ring-1 ring-ice-deep/25 transition hover:bg-ice-soft disabled:opacity-45 dark:text-ice-bright dark:ring-white/25 dark:hover:bg-white/10"
-            >
-              {novel.isPublic
-                ? lang === "id" ? "Jadikan Privat" : "Make Private"
-                : lang === "id" ? "Tampilkan Publik" : "Make Public"}
-            </button>
-          </div>
-        </StudioSection>
-      )}
-
-      {form && (
-        <StudioSection title={t.studioMetadataTitle}>
-          <form onSubmit={onSaveMeta} noValidate>
-            <NovelFormFields
-              value={form}
-              onChange={(patch) => setForm((v) => (v ? { ...v, ...patch } : v))}
-              facets={facets}
-              showCover={false}
-              idPrefix="edit-novel"
-            />
-            <div className="mt-4 flex flex-wrap items-center gap-3">
-              <button type="submit" disabled={savingMeta} aria-busy={savingMeta} className={primaryButtonClass}>
-                {savingMeta && (
-                  <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
-                )}
-                {savingMeta ? t.studioSaving : t.studioSaveChanges}
-              </button>
-            </div>
-          </form>
-        </StudioSection>
-      )}
-
-      {novel && (
-        <StudioSection title={t.studioCoverUpload}>
-          <CoverUpload
-            currentUrl={novel.coverUrl}
-            title={novel.title}
-            author={user?.displayName}
-            genre={studioGenreLabel(t, novel.genre)}
-            onUpload={async (file) => {
-              const url = await uploadNovelCover(novel.slug, file);
-              setNovel((prev) => (prev ? { ...prev, coverUrl: url } : prev));
-              setNotice(t.studioSaved);
-              return url;
-            }}
-            onRemove={
-              novel.coverUrl
-                ? async () => {
-                    await removeNovelCover(novel.slug);
-                    setNovel((prev) =>
-                      prev ? { ...prev, coverUrl: null } : prev,
-                    );
-                  }
-                : undefined
-            }
-            onNoCover={() => setShowCoverJob((v) => !v)}
-          />
-          {showCoverJob && (
-            <div className="mt-4 border-t border-ice-deep/10 pt-4 dark:border-white/10">
-              <h3 className="mb-1 font-display text-base font-bold text-navy dark:text-white">
-                {t.illPostJob}
-              </h3>
-              <p className="mb-3 text-sm text-ink/65 dark:text-white/65">
-                {t.illPostJobHint}
-              </p>
-              <CoverJobForm novelSlug={novel.slug} />
-            </div>
-          )}
-        </StudioSection>
-      )}
-
-      {novel && !novel.fanficOf && (
-        <div className="mt-4 grid gap-4">
-          <FanficLicenseSection slug={novel.slug} />
-          <FanficOffersInbox />
-        </div>
-      )}
-      {novel?.fanficOf && (
-        <div className="mt-4">
-          <FanficOffersInbox />
-        </div>
-      )}
-
       <StudioSection
         title={t.studioChaptersTitle}
+        className="mt-6"
         actions={
-          <span className="flex flex-wrap gap-2">
+          <span className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
             <Link
               href={`/studio/write/${encodeURIComponent(slug)}/new`}
-              className={primaryButtonClass}
+              className={`${primaryButtonClass} flex-1 justify-center sm:flex-none`}
             >
               {t.wrOpenEditor} — {t.wrAddChapter}
             </Link>
@@ -431,7 +324,7 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
               <button
                 type="button"
                 onClick={() => setShowNewChapter(true)}
-                className="inline-flex min-h-[40px] items-center px-1.5 text-sm font-bold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright"
+                className="inline-flex min-h-[36px] items-center px-1 text-[13px] font-bold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright"
               >
                 {t.studioNewChapter}
               </button>
@@ -462,7 +355,7 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
                     {formatChapterTitle(chapter.chapterLabel, chapter.number, chapter.title)}
                   </span>
                   <span className="block text-[13px] font-medium text-ink/55 dark:text-white/55">
-                    {`${formatCount(chapter.wordCount, lang)} ${t.words}}`}
+                    {`${formatCount(chapter.wordCount, lang)} ${t.words}`}
                     {" · "}
                     {chapter.isPublished &&
                     chapter.scheduledAt &&
@@ -481,7 +374,7 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
                       : ` · ${t.free}`}
                   </span>
                 </span>
-                <span className="flex items-center gap-1">
+                <span className="flex w-full items-center gap-1 sm:w-auto">
                   <Link
                     href={`/studio/write/${encodeURIComponent(slug)}/${chapter.number}`}
                     className={`${primaryButtonClass} aks-btn-sm`}
@@ -581,6 +474,238 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
           </div>
         )}
       </StudioSection>
+      {novel && (
+        <AccordionSection
+          title={t.visibilityLabel}
+          summary={novel.isPublic ? (lang === "id" ? "Publik" : "Public") : lang === "id" ? "Privat" : "Private"}
+          open={openSection === "visibility"}
+          onToggle={() => setOpenSection(openSection === "visibility" ? null : "visibility")}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="max-w-xl text-sm font-semibold text-ink/70 dark:text-white/70">
+              {novel.isPublic
+                ? lang === "id"
+                  ? "Publik — novel ini tampil di katalog dan pencarian."
+                  : "Public — this novel appears in the catalogue and search."
+                : lang === "id"
+                  ? "Draf privat — hanya kamu yang bisa melihatnya. Otomatis publik saat bab pertama terbit, atau tampilkan sekarang."
+                  : "Private draft — only you can see it. It goes public automatically when the first chapter is published, or show it now."}
+            </p>
+            <button
+              type="button"
+              disabled={savingMeta}
+              onClick={async () => {
+                setSavingMeta(true);
+                setError(null);
+                try {
+                  const updated = await patchNovel(slug, { isPublic: !novel.isPublic });
+                  setNovel((prev) => (prev ? { ...prev, ...updated } : updated));
+                  setNotice(t.studioSaved);
+                } catch (err) {
+                  setError(studioErrorMessage(t, err));
+                } finally {
+                  setSavingMeta(false);
+                }
+              }}
+              className="inline-flex min-h-[44px] items-center rounded-md px-4 text-sm font-bold text-ice-deep ring-1 ring-ice-deep/25 transition hover:bg-ice-soft disabled:opacity-45 dark:text-ice-bright dark:ring-white/25 dark:hover:bg-white/10"
+            >
+              {novel.isPublic
+                ? lang === "id" ? "Jadikan Privat" : "Make Private"
+                : lang === "id" ? "Tampilkan Publik" : "Make Public"}
+            </button>
+          </div>
+        </AccordionSection>
+      )}
+
+      {form && (
+        <AccordionSection
+          title={t.studioMetadataTitle}
+          open={openSection === "details"}
+          onToggle={() => setOpenSection(openSection === "details" ? null : "details")}
+        >
+          {novel && !editingDetail ? (
+            <div>
+              <p className="text-sm font-semibold text-ink/70 dark:text-white/70">
+                {`${studioGenreLabel(t, novel.genre)} · ${novel.language.toUpperCase()} · `}
+                {novelStatusLabel(t, novel.status)}
+                {novel.tags.length > 0 &&
+                  ` · ${novel.tags.map((tag) => (lang === "id" ? tag.labelId : tag.labelEn)).join(", ")}`}
+              </p>
+              {novel.synopsis && (
+                <p className="mt-2 line-clamp-3 max-w-2xl text-sm leading-relaxed text-ink/60 dark:text-white/60">
+                  {novel.synopsis}
+                </p>
+              )}
+              <div className="mt-4 flex flex-wrap items-center gap-3">
+                <label className="flex items-center gap-2 text-sm font-bold text-ink/70 dark:text-white/70">
+                  {t.statusLabel}
+                  <select
+                    value={novel.status}
+                    disabled={savingMeta}
+                    onChange={async (e) => {
+                      setSavingMeta(true);
+                      setError(null);
+                      try {
+                        const updated = await patchNovel(slug, {
+                          status: e.target.value as StudioNovel["status"],
+                        });
+                        setNovel((prev) => (prev ? { ...prev, ...updated } : updated));
+                        setForm((v) =>
+                          v ? { ...v, status: updated.status } : v,
+                        );
+                        setNotice(t.studioSaved);
+                      } catch (err) {
+                        setError(studioErrorMessage(t, err));
+                      } finally {
+                        setSavingMeta(false);
+                      }
+                    }}
+                    className="min-h-[44px] rounded-md border border-ice-deep/20 bg-transparent px-2 text-sm font-bold text-ink dark:border-white/20 dark:bg-graphite dark:text-white"
+                  >
+                    <option value="ongoing">{t.ongoing}</option>
+                    <option value="completed">{t.completed}</option>
+                    <option value="hiatus">{t.statusHiatus}</option>
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setEditingDetail(true)}
+                  className="inline-flex min-h-[44px] items-center px-1 text-sm font-bold text-ice-deep transition hover:underline dark:text-ice-bright"
+                >
+                  {t.studioEditDetail}
+                </button>
+              </div>
+              <p className="mt-2 text-[13px] font-medium text-ink/50 dark:text-white/50">
+                {t.studioDetailSummary}
+              </p>
+            </div>
+          ) : (
+          <form onSubmit={onSaveMeta} noValidate>
+            <NovelFormFields
+              value={form}
+              onChange={(patch) => setForm((v) => (v ? { ...v, ...patch } : v))}
+              facets={facets}
+              showCover={false}
+              idPrefix="edit-novel"
+            />
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              <button type="submit" disabled={savingMeta} aria-busy={savingMeta} className={primaryButtonClass}>
+                {savingMeta && (
+                  <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                )}
+                {savingMeta ? t.studioSaving : t.studioSaveChanges}
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditingDetail(false)}
+                className="inline-flex min-h-[44px] items-center px-1 text-sm font-bold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright"
+              >
+                {t.studioCancel}
+              </button>
+            </div>
+          </form>
+          )}
+        </AccordionSection>
+      )}
+
+      {novel && (
+        <AccordionSection
+          title={t.studioCoverUpload}
+          open={openSection === "cover"}
+          onToggle={() => setOpenSection(openSection === "cover" ? null : "cover")}
+        >
+          <CoverUpload
+            currentUrl={novel.coverUrl}
+            title={novel.title}
+            author={user?.displayName}
+            genre={studioGenreLabel(t, novel.genre)}
+            onUpload={async (file) => {
+              const url = await uploadNovelCover(novel.slug, file);
+              setNovel((prev) => (prev ? { ...prev, coverUrl: url } : prev));
+              setNotice(t.studioSaved);
+              return url;
+            }}
+            onRemove={
+              novel.coverUrl
+                ? async () => {
+                    await removeNovelCover(novel.slug);
+                    setNovel((prev) =>
+                      prev ? { ...prev, coverUrl: null } : prev,
+                    );
+                  }
+                : undefined
+            }
+            onNoCover={() => setShowCoverJob((v) => !v)}
+          />
+          {showCoverJob && (
+            <div className="mt-4 border-t border-ice-deep/10 pt-4 dark:border-white/10">
+              <h3 className="mb-1 font-display text-base font-bold text-navy dark:text-white">
+                {t.illPostJob}
+              </h3>
+              <p className="mb-3 text-sm text-ink/65 dark:text-white/65">
+                {t.illPostJobHint}
+              </p>
+              <CoverJobForm novelSlug={novel.slug} />
+            </div>
+          )}
+        </AccordionSection>
+      )}
+
+      {novel && (
+        <AccordionSection
+          title={t.fanficLicenseTitle}
+          open={openSection === "fanfic"}
+          onToggle={() => setOpenSection(openSection === "fanfic" ? null : "fanfic")}
+        >
+          <div className="grid gap-4">
+            {!novel.fanficOf && <FanficLicenseSection slug={novel.slug} />}
+            <FanficOffersInbox />
+          </div>
+        </AccordionSection>
+      )}
+
     </div>
+  );
+}
+
+/** Folded settings section: one tap target, summary visible while closed. */
+function AccordionSection({
+  title,
+  summary,
+  open,
+  onToggle,
+  children,
+}: {
+  title: string;
+  summary?: string;
+  open: boolean;
+  onToggle: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="mt-2 border-t border-ice-deep/15 dark:border-white/10">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={onToggle}
+        className="flex min-h-[52px] w-full items-center justify-between gap-3 py-2 text-left"
+      >
+        <span className="min-w-0">
+          <span className="aks-section-title !text-[17px] sm:!text-lg">{title}</span>
+          {summary && !open && (
+            <span className="ml-2 text-[13px] font-semibold text-ink/55 dark:text-white/55">
+              {summary}
+            </span>
+          )}
+        </span>
+        <span
+          aria-hidden="true"
+          className={`shrink-0 text-ice-deep transition-transform dark:text-ice-bright ${open ? "rotate-180" : ""}`}
+        >
+          ▾
+        </span>
+      </button>
+      {open && <div className="min-w-0 pb-5">{children}</div>}
+    </section>
   );
 }

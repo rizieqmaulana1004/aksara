@@ -293,7 +293,7 @@ export function StudioEditorClient() {
                       {chapter.title}
                     </span>
                     <span className="block text-[13px] font-medium text-ink/55 dark:text-white/55">
-                      {`${formatCount(chapter.wordCount, lang)} ${t.words}}`}
+                      {`${formatCount(chapter.wordCount, lang)} ${t.words}`}
                     </span>
                   </span>
                   <span className="flex flex-wrap gap-1.5">

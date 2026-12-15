@@ -212,17 +212,17 @@ export function PublicProfileClient({ userId }: { userId: string }) {
   );
 
   return (
-    <div className="pb-6 pt-10">
-      <header className="border-b-2 border-ice-deep/70 pb-8 dark:border-ice-bright/60">
-        <div className="flex flex-wrap items-start gap-5">
+    <div className="pb-6 pt-6 sm:pt-10">
+      <header className="border-b-2 border-ice-deep/70 pb-6 dark:border-ice-bright/60 sm:pb-8">
+        <div className="flex flex-wrap items-center gap-4 sm:items-start sm:gap-5">
           <span
             aria-hidden="true"
-            className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-ice-soft font-display text-2xl font-extrabold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+            className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-ice-soft font-display text-xl font-extrabold text-ice-deep dark:bg-ice/15 dark:text-ice-bright sm:h-16 sm:w-16 sm:text-2xl"
           >
             {(profile.displayName.trim()[0] ?? "?").toUpperCase()}
           </span>
           <div className="min-w-0 flex-1">
-            <h1 className="break-words font-reader text-[40px] font-semibold leading-[1.05] text-ink dark:text-white">
+            <h1 className="break-words font-reader text-[26px] font-semibold leading-[1.12] text-ink [overflow-wrap:anywhere] dark:text-white sm:text-[40px] sm:leading-[1.05]">
               {profile.displayName}
             </h1>
             <p className="mt-2 flex flex-wrap gap-x-2 gap-y-1 text-sm font-bold text-ice-deep dark:text-ice-bright">

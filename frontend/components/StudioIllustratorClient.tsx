@@ -662,7 +662,7 @@ export function StudioIllustratorClient() {
                     {stat.label}
                   </dt>
                   <dd className="font-display text-base font-extrabold text-navy dark:text-white">
-                    {`${formatCount(stat.value, lang)} ${t.coins}}`}
+                    {`${formatCount(stat.value, lang)} ${t.coins}`}
                   </dd>
                 </div>
               ))}
@@ -817,7 +817,7 @@ export function StudioIllustratorClient() {
                       {tx("istudio.earningsHeld")}
                     </dt>
                     <dd className="font-display text-xl font-extrabold text-navy dark:text-white">
-                      {`${formatCount(earningsSummary.heldCoins, lang)} ${t.coins}}`}
+                      {`${formatCount(earningsSummary.heldCoins, lang)} ${t.coins}`}
                     </dd>
                   </div>
                   <div>
@@ -1227,7 +1227,7 @@ export function StudioIllustratorClient() {
                                         {bid.bidder.displayName}
                                       </span>
                                       <span className="font-display font-extrabold text-ice-deep dark:text-ice-bright">
-                                        {`${formatCount(bid.priceCoins, lang)} ${t.coins}}`}
+                                        {`${formatCount(bid.priceCoins, lang)} ${t.coins}`}
                                       </span>
                                       <StatusBadge
                                         label={bidStatusLabel(t, bid.status)}

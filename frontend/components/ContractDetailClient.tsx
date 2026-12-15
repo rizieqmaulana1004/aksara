@@ -396,25 +396,25 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
             <div>
               <dt className="text-ink/60 dark:text-white/60">{t.ctEscrowTotal}</dt>
               <dd className="font-display text-[22px] font-bold tracking-tight text-navy dark:text-white">
-                {`${formatCount(contract.escrow.total, lang)} ${t.coins}}`}
+                {`${formatCount(contract.escrow.total, lang)} ${t.coins}`}
               </dd>
             </div>
             <div>
               <dt className="text-ink/60 dark:text-white/60">{t.ctEscrowHeld}</dt>
               <dd className="font-display text-[22px] font-bold tracking-tight text-navy dark:text-white">
-                {`${formatCount(contract.escrow.held, lang)} ${t.coins}}`}
+                {`${formatCount(contract.escrow.held, lang)} ${t.coins}`}
               </dd>
             </div>
             <div>
               <dt className="text-ink/60 dark:text-white/60">{t.ctEscrowReleased}</dt>
               <dd className="font-display text-xl font-bold text-emerald-700 dark:text-emerald-300">
-                {`${formatCount(contract.escrow.released, lang)} ${t.coins}}`}
+                {`${formatCount(contract.escrow.released, lang)} ${t.coins}`}
               </dd>
             </div>
             <div>
               <dt className="text-ink/60 dark:text-white/60">{t.ctEscrowRefunded}</dt>
               <dd className="font-display text-xl font-bold text-ink/70 dark:text-white/70">
-                {`${formatCount(contract.escrow.refunded, lang)} ${t.coins}}`}
+                {`${formatCount(contract.escrow.refunded, lang)} ${t.coins}`}
               </dd>
             </div>
           </dl>

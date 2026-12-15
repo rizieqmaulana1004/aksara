@@ -198,7 +198,7 @@ export function SandboxCheckoutClient({ orderId }: { orderId: string }) {
                     {t.coins}
                   </dt>
                   <dd className="font-display text-xl font-extrabold text-navy dark:text-white">
-                    {`${formatCount(order.coins, lang)} ${t.coins}}`}
+                    {`${formatCount(order.coins, lang)} ${t.coins}`}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-4">

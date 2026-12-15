@@ -4,7 +4,7 @@
 // Writing a first book makes you a writer automatically.
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { HeartIcon, formatLikeRating } from "@/components/LikeButton";
 import { ApiError, fetchTags } from "@/lib/api";
 import { formatChapterTitle } from "@/lib/formatChapter";
@@ -44,6 +44,9 @@ export function StudioNovelsClient() {
   const [error, setError] = useState<string | null>(null);
   const [needsLogin, setNeedsLogin] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [sort, setSort] = useState<string>("updated");
 
   const load = useCallback(async () => {
     setError(null);
@@ -62,10 +65,27 @@ export function StudioNovelsClient() {
     if (user) void load();
   }, [user, load]);
 
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const rows = (novels ?? []).filter((n) => {
+      if (q && !n.title.toLowerCase().includes(q)) return false;
+      if (statusFilter === "draft") return !n.isPublic;
+      if (statusFilter !== "all") return n.status === statusFilter;
+      return true;
+    });
+    return [...rows].sort((a, b) =>
+      sort === "readers"
+        ? b.readsCount - a.readsCount
+        : sort === "title"
+          ? a.title.localeCompare(b.title)
+          : +new Date(b.updatedAt) - +new Date(a.updatedAt),
+    );
+  }, [novels, query, statusFilter, sort]);
+
   const header = (
     <StudioHeader
-      title={t.studioNovelsTitle}
-      subtitle={t.studioNovelsSubtitle}
+      title={t.studioManageNovelsTitle}
+      subtitle={t.studioManageNovelsSubtitle}
       actions={
         <>
           <PendingLink href="/studio" className={secondaryButtonClass}>
@@ -115,93 +135,116 @@ export function StudioNovelsClient() {
           />
         </div>
       ) : (
-        <ul className="mt-6 grid gap-4">
-          {novels.map((novel) => (
-            <li key={novel.id} className="aks-card p-4 sm:p-5">
-              <div className="flex flex-wrap gap-4">
-                <NovelCover
-                  title={novel.title}
-                  author={user?.displayName}
-                  genre={studioGenreLabel(t, novel.genre)}
-                  coverUrl={novel.coverUrl}
-                  coverTone={COVER_TONE}
-                  bare
-                  compact
-                  className="aspect-[3/4] w-16 shrink-0 sm:w-20"
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <NovelStatusBadge status={novel.status} />
-                    <span className="text-xs font-bold uppercase tracking-wide text-ink/50 dark:text-white/50">
-                      {studioGenreLabel(t, novel.genre)} · {languageName(novel.language, lang)}
-                    </span>
+        <>
+          <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:items-center">
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={t.studioSearchMyNovels}
+              aria-label={t.studioSearchMyNovels}
+              className="min-h-[44px] w-full rounded-md border border-ice-deep/20 bg-transparent px-3 text-sm font-semibold text-ink outline-none focus:border-ice-deep dark:border-white/20 dark:text-white sm:max-w-xs"
+            />
+            <div className="flex gap-2">
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                aria-label={t.statusLabel}
+                className="min-h-[44px] flex-1 rounded-md border border-ice-deep/20 bg-transparent px-2 text-sm font-bold text-ink dark:border-white/20 dark:bg-graphite dark:text-white sm:flex-none"
+              >
+                <option value="all">{t.studioFilterAll}</option>
+                <option value="ongoing">{t.ongoing}</option>
+                <option value="completed">{t.completed}</option>
+                <option value="hiatus">{t.statusHiatus}</option>
+                <option value="draft">{t.studioFilterDraft}</option>
+              </select>
+              <select
+                value={sort}
+                onChange={(e) => setSort(e.target.value)}
+                aria-label={t.studioSortUpdated}
+                className="min-h-[44px] flex-1 rounded-md border border-ice-deep/20 bg-transparent px-2 text-sm font-bold text-ink dark:border-white/20 dark:bg-graphite dark:text-white sm:flex-none"
+              >
+                <option value="updated">{t.studioSortUpdated}</option>
+                <option value="readers">{t.studioSortReaders}</option>
+                <option value="title">{t.studioSortTitle}</option>
+              </select>
+            </div>
+            <span className="text-[13px] font-semibold text-ink/55 dark:text-white/55 sm:ml-auto">
+              {visible.length} / {novels.length}
+            </span>
+          </div>
+          {visible.length === 0 ? (
+            <p className="mt-6 text-sm font-semibold text-ink/60 dark:text-white/60">
+              {t.studioNoMatchNovels}
+            </p>
+          ) : (
+            <ul className="mt-3 divide-y divide-ice-deep/10 border-y border-ice-deep/15 dark:divide-white/10 dark:border-white/10">
+              {visible.map((novel) => (
+                <li key={novel.id} className="flex items-center gap-3 py-3">
+                  <NovelCover
+                    title={novel.title}
+                    author={user?.displayName}
+                    genre={studioGenreLabel(t, novel.genre)}
+                    coverUrl={novel.coverUrl}
+                    coverTone={COVER_TONE}
+                    bare
+                    compact
+                    className="aspect-[3/4] w-10 shrink-0 sm:w-12"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <h2 className="min-w-0 break-words font-display text-[15px] font-bold leading-snug text-navy dark:text-white sm:text-base">
+                        {novel.title}
+                      </h2>
+                      <NovelStatusBadge status={novel.status} />
+                      {!novel.isPublic && (
+                        <span className="text-[11px] font-extrabold uppercase tracking-wide text-ink/50 dark:text-white/50">
+                          {t.studioFilterDraft}
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-0.5 text-[13px] font-medium text-ink/55 dark:text-white/55">
+                      {novel.publishedChapters} {t.studioPublishedChapters.toLowerCase()}
+                      {novel.draftChapters > 0 &&
+                        ` · ${novel.draftChapters} ${t.studioDraftChapters.toLowerCase()}`}
+                      {` · ${formatCount(novel.readsCount, lang)} ${t.readersLabel}`}
+                      {formatLikeRating(novel) && (
+                        <>
+                          {" · "}
+                          <HeartIcon filled className="inline h-3.5 w-3.5 align-[-2px] text-ice-deep dark:text-ice-bright" />{" "}
+                          {formatLikeRating(novel)}
+                        </>
+                      )}
+                      {` · ${t.studioUpdatedAt} ${formatDate(novel.updatedAt, lang)}`}
+                    </p>
                   </div>
-                  <h2 className="mt-1.5 break-words font-display text-xl font-bold leading-tight text-navy dark:text-white">
-                    {novel.title}
-                  </h2>
-                  <dl className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm text-ink/70 dark:text-white/70">
-                    <span>
-                      <dt className="sr-only">{t.studioPublishedChapters}</dt>
-                      <dd>
-                        <strong className="text-navy dark:text-white">
-                          {novel.publishedChapters}
-                        </strong>{" "}
-                        {t.studioPublishedChapters.toLowerCase()}
-                        {novel.draftChapters > 0 && (
-                          <>
-                            {" · "}
-                            <strong className="text-navy dark:text-white">
-                              {novel.draftChapters}
-                            </strong>{" "}
-                            {t.studioDraftChapters.toLowerCase()}
-                          </>
-                        )}
-                      </dd>
-                    </span>
-                    <span>
-                      <dt className="sr-only">{t.readersLabel}</dt>
-                      <dd>
-                        <strong className="text-navy dark:text-white">
-                          {formatCount(novel.readsCount, lang)}
-                        </strong>{" "}
-                        {t.readersLabel}
-                      </dd>
-                    </span>
-                    <span>
-                      <dt className="sr-only">{t.studioRating}</dt>
-                      <dd>
-                        <HeartIcon filled className="inline h-4 w-4 align-[-2px] text-ice-deep dark:text-ice-bright" />{" "}
-                        <strong className="text-navy dark:text-white">
-                          {formatLikeRating(novel) ?? "—"}
-                        </strong>
-                      </dd>
-                    </span>
-                    <span>
-                      <dt className="sr-only">{t.studioEarnings}</dt>
-                      <dd>
-                        <strong className="text-ice-deep dark:text-ice-bright">
-                          {`${formatCount(novel.earningsCoins, lang)} ${t.coins}}`}
-                        </strong>{" "}
-                        {t.studioEarnings.toLowerCase()}
-                      </dd>
-                    </span>
-                  </dl>
-                  <p className="mt-1.5 text-[13px] font-medium text-ink/55 dark:text-white/55">
-                    {`${novel.latestChapterNumber !== null ? `${t.studioLatestChapter}: ${formatChapterTitle(novel.latestChapterLabel, novel.latestChapterNumber, novel.latestChapterTitle)} · ` : ""}${t.studioUpdatedAt} ${formatDate(novel.updatedAt, lang)}`}
-                  </p>
-                </div>
-                <div className="shrink-0 self-center max-sm:basis-full">
-                  <PendingLink
-                    href={`/studio/novels/${encodeURIComponent(novel.slug)}`}
-                    className={`${secondaryButtonClass} max-sm:w-full`}
-                  >
-                    {t.studioManage}
-                  </PendingLink>
-                </div>
-              </div>
-            </li>
-          ))}
-        </ul>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <PendingLink
+                      href={`/studio/write/${encodeURIComponent(novel.slug)}/${novel.latestChapterNumber ?? "new"}`}
+                      className={`${primaryButtonClass} aks-btn-sm`}
+                    >
+                      {t.studioWrite}
+                    </PendingLink>
+                    <PendingLink
+                      href={`/studio/novels/${encodeURIComponent(novel.slug)}`}
+                      className="inline-flex min-h-[40px] items-center px-2 text-sm font-bold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright"
+                    >
+                      {t.studioManage}
+                    </PendingLink>
+                    <PendingLink
+                      href={`/novel/${encodeURIComponent(novel.slug)}`}
+                      aria-label={t.studioViewPublic}
+                      title={t.studioViewPublic}
+                      className="hidden min-h-[40px] items-center px-2 text-sm font-bold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright sm:inline-flex"
+                    >
+                      {t.studioViewPublic}
+                    </PendingLink>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
       )}
     </div>
   );

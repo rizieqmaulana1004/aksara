@@ -194,7 +194,7 @@ export function ContractsClient() {
                 {t.yourBalance}
               </p>
               <p className="break-words font-display text-2xl font-bold tabular-nums text-ink dark:text-white sm:text-3xl">
-                {`${formatCount(earnings.balance, lang)} ${t.coins}}`}
+                {`${formatCount(earnings.balance, lang)} ${t.coins}`}
               </p>
             </div>
             <div>
@@ -202,7 +202,7 @@ export function ContractsClient() {
                 {t.ctTotalEarned}
               </p>
               <p className="break-words font-display text-2xl font-bold tabular-nums text-ice-deep dark:text-ice-bright sm:text-3xl">
-                {`${formatCount(earnings.totalEarned, lang)} ${t.coins}}`}
+                {`${formatCount(earnings.totalEarned, lang)} ${t.coins}`}
               </p>
             </div>
             <div>
@@ -210,7 +210,7 @@ export function ContractsClient() {
                 {t.ctTotalSpent}
               </p>
               <p className="break-words font-display text-2xl font-bold tabular-nums sm:text-3xl">
-                {`${formatCount(earnings.totalSpent, lang)} ${t.coins}}`}
+                {`${formatCount(earnings.totalSpent, lang)} ${t.coins}`}
               </p>
             </div>
           </div>
@@ -238,7 +238,7 @@ export function ContractsClient() {
                     className={`whitespace-nowrap font-bold ${entry.amount >= 0 ? "text-emerald-700 dark:text-emerald-300" : "text-red-700 dark:text-red-300"}`}
                   >
                     {entry.amount >= 0 ? "+" : "−"}
-                    {`${formatCount(Math.abs(entry.amount), lang)} ${t.coins}}`}
+                    {`${formatCount(Math.abs(entry.amount), lang)} ${t.coins}`}
                   </span>
                 </li>
               ))}

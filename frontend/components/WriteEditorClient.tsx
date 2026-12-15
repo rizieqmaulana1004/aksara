@@ -7489,7 +7489,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 </>
               )}
               <p className="px-3 pb-1.5 pt-2 text-xs font-medium text-ink/50 dark:text-white/50">
-                {`${wordCount.toLocaleString(lang === "id" ? "id-ID" : "en-US")} ${t.words}}`} · {t.wrReadMinutes.replace("{count}", String(readMinutes))}
+                {`${wordCount.toLocaleString(lang === "id" ? "id-ID" : "en-US")} ${t.words}`} · {t.wrReadMinutes.replace("{count}", String(readMinutes))}
                 {pageKind === "chapter" && settings.wordTarget > 0 &&
                   ` · ${t.wrTargetProgress.replace("{count}", String(wordCount)).replace("{target}", String(settings.wordTarget))} (${targetPercent}%)`}
                 {pageKind === "chapter" &&
@@ -7635,7 +7635,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         {!focusMode && !isStructureDoc && (
           <nav
             aria-label={t.wrMobileBarLabel}
-            className="fixed inset-x-0 bottom-0 z-30 flex items-stretch gap-1 overflow-x-auto overflow-y-hidden overscroll-contain border-t border-ice-deep/15 bg-white px-2 pt-1.5 [padding-bottom:calc(0.375rem+env(safe-area-inset-bottom))] [scrollbar-width:none] dark:border-white/10 dark:bg-graphite sm:hidden [&>*]:shrink-0"
+            className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 gap-1 border-t border-ice-deep/15 bg-white px-2 pt-1.5 [padding-bottom:calc(0.375rem+env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-graphite sm:hidden"
           >
             {/* Dialog is the most-used helper and ~ is buried in
                 phone keyboards — prominent tap button instead
@@ -7646,7 +7646,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               title={`${t.wrDialogButton} — ${t.dialogAtParagraphStart}`}
               onMouseDown={(e) => e.preventDefault()}
               onClick={openDialogueHelper}
-              className="flex min-h-[48px] flex-1 items-center justify-center gap-1 rounded-xl bg-ice-calm px-2 text-sm font-extrabold text-white transition active:scale-95 dark:bg-ice-calmDark"
+              className="flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl bg-ice-calm px-1 text-[11px] font-extrabold text-white transition active:scale-95 dark:bg-ice-calmDark"
             >
               <span aria-hidden="true" className="font-reader text-lg leading-none">❝</span>
               {t.wrDialogButton}
@@ -7665,10 +7665,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 title={`${item.char} — ${item.label}`}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => insertTrigger(item.char)}
-                className="flex min-h-[48px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl bg-ice-soft text-ice-deep transition active:scale-95 dark:bg-ice/15 dark:text-ice-bright"
+                className="flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl bg-ice-soft text-ice-deep transition active:scale-95 dark:bg-ice/15 dark:text-ice-bright"
               >
                 <span aria-hidden="true" className="font-mono text-lg font-extrabold leading-none">{item.char}</span>
-                <span aria-hidden="true" className="text-[9px] font-bold leading-none">{item.short}</span>
+                <span aria-hidden="true" className="text-[11px] font-bold leading-none">{item.short}</span>
               </button>
             ))}
             <button
@@ -7677,10 +7677,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               aria-pressed={boxMenuOpen}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => setBoxMenuOpen((open) => !open)}
-              className={`flex min-h-[48px] w-12 flex-col items-center justify-center gap-0.5 rounded-xl transition active:scale-95 ${boxMenuOpen ? "bg-ice-soft text-ice-deep dark:bg-ice/20 dark:text-ice-bright" : "text-ink/75 dark:text-white/75"}`}
+              className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl transition active:scale-95 ${boxMenuOpen ? "bg-ice-soft text-ice-deep dark:bg-ice/20 dark:text-ice-bright" : "text-ink/75 dark:text-white/75"}`}
             >
               <RailIcon path={ICON.box} />
-              <span aria-hidden="true" className="text-[9px] font-bold leading-none">{lang === "id" ? "Kotak" : "Box"}</span>
+              <span aria-hidden="true" className="text-[11px] font-bold leading-none">{lang === "id" ? "Kotak" : "Box"}</span>
             </button>
             <button
               type="button"
@@ -7688,9 +7688,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               aria-pressed={marks.bold}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => exec("bold")}
-              className={`flex min-h-[48px] w-11 items-center justify-center rounded-xl text-lg font-extrabold transition active:scale-95 ${marks.bold ? "bg-ice-soft text-ice-deep dark:bg-ice/20 dark:text-ice-bright" : "text-ink/75 dark:text-white/75"}`}
+              className={`flex min-h-[48px] flex-col items-center justify-center rounded-xl text-lg font-extrabold transition active:scale-95 ${marks.bold ? "bg-ice-soft text-ice-deep dark:bg-ice/20 dark:text-ice-bright" : "text-ink/75 dark:text-white/75"}`}
             >
-              B
+              <span aria-hidden="true" className="text-lg font-extrabold leading-none">B</span>
+              <span aria-hidden="true" className="text-[11px] font-bold leading-none">{lang === "id" ? "Tebal" : "Bold"}</span>
             </button>
             <button
               type="button"
@@ -7698,9 +7699,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               aria-pressed={marks.italic}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => exec("italic")}
-              className={`flex min-h-[48px] w-11 items-center justify-center rounded-xl font-reader text-lg italic transition active:scale-95 ${marks.italic ? "bg-ice-soft text-ice-deep dark:bg-ice/20 dark:text-ice-bright" : "text-ink/75 dark:text-white/75"}`}
+              className={`flex min-h-[48px] flex-col items-center justify-center rounded-xl font-reader text-lg italic transition active:scale-95 ${marks.italic ? "bg-ice-soft text-ice-deep dark:bg-ice/20 dark:text-ice-bright" : "text-ink/75 dark:text-white/75"}`}
             >
-              I
+              <span aria-hidden="true" className="font-reader text-lg italic leading-none">I</span>
+              <span aria-hidden="true" className="text-[11px] font-bold leading-none">{lang === "id" ? "Miring" : "Italic"}</span>
             </button>
             <button
               type="button"
@@ -7708,10 +7710,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               title={`${ALIGN_LABELS[marks.align][lang]} — ${t.alignCycleHint}`}
               onMouseDown={(e) => e.preventDefault()}
               onClick={cycleAlign}
-              className={`flex min-h-[48px] w-12 flex-col items-center justify-center gap-0.5 rounded-xl transition active:scale-95 ${marks.align !== defaultAlignForKind(marks.kind) ? "bg-ice-soft text-ice-deep dark:bg-ice/20 dark:text-ice-bright" : "text-ink/75 dark:text-white/75"}`}
+              className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl transition active:scale-95 ${marks.align !== defaultAlignForKind(marks.kind) ? "bg-ice-soft text-ice-deep dark:bg-ice/20 dark:text-ice-bright" : "text-ink/75 dark:text-white/75"}`}
             >
               <AlignIcon align={marks.align} />
-              <span aria-hidden="true" className="text-[9px] font-bold leading-none">{lang === "id" ? "Rata" : "Align"}</span>
+              <span aria-hidden="true" className="text-[11px] font-bold leading-none">{lang === "id" ? "Rata" : "Align"}</span>
             </button>
             <button
               type="button"
@@ -7719,10 +7721,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               disabled={!historyState.canUndo}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => exec("undo")}
-              className="flex min-h-[48px] w-12 flex-col items-center justify-center gap-0.5 rounded-xl text-ink/75 transition active:scale-95 disabled:opacity-30 dark:text-white/75"
+              className="flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl text-ink/75 transition active:scale-95 disabled:opacity-30 dark:text-white/75"
             >
               <RailIcon path={ICON.undo} />
-              <span aria-hidden="true" className="text-[9px] font-bold leading-none">{lang === "id" ? "Urung" : "Undo"}</span>
+              <span aria-hidden="true" className="text-[11px] font-bold leading-none">{lang === "id" ? "Urung" : "Undo"}</span>
             </button>
             <button
               type="button"
@@ -7730,10 +7732,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               disabled={!historyState.canRedo}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => exec("redo")}
-              className="flex min-h-[48px] w-12 flex-col items-center justify-center gap-0.5 rounded-xl text-ink/75 transition active:scale-95 disabled:opacity-30 dark:text-white/75"
+              className="flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl text-ink/75 transition active:scale-95 disabled:opacity-30 dark:text-white/75"
             >
               <RailIcon path={ICON.redo} />
-              <span aria-hidden="true" className="text-[9px] font-bold leading-none">{lang === "id" ? "Ulang" : "Redo"}</span>
+              <span aria-hidden="true" className="text-[11px] font-bold leading-none">{lang === "id" ? "Ulang" : "Redo"}</span>
             </button>
           </nav>
         )}
@@ -7743,7 +7745,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           <div
             role="menu"
             aria-label={t.wrBox}
-            className="aks-fade-in aks-menu-panel fixed bottom-24 left-2 right-2 z-40 rounded-2xl border border-ice-deep/15 bg-white p-2 shadow-xl dark:border-white/10 dark:bg-graphite-surface sm:bottom-6 sm:left-16 sm:right-auto sm:w-80 [@media(max-height:600px)]:bottom-20"
+            className="aks-fade-in aks-menu-panel fixed bottom-[7.75rem] left-2 right-2 z-40 rounded-2xl border border-ice-deep/15 bg-white p-2 shadow-xl dark:border-white/10 dark:bg-graphite-surface sm:bottom-6 sm:left-16 sm:right-auto sm:w-80 [@media(max-height:600px)]:bottom-20"
           >
             <p className="px-3 pb-1 pt-2 text-xs font-extrabold uppercase tracking-[0.16em] text-ice-deep dark:text-ice-bright">
               {t.wrBox}
@@ -7864,7 +7866,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 >
                   {saveStatusText}
                   {saveStatusText ? " · " : ""}
-                  {`${wordCount.toLocaleString(lang === "id" ? "id-ID" : "en-US")} ${t.words}}`}
+                  {`${wordCount.toLocaleString(lang === "id" ? "id-ID" : "en-US")} ${t.words}`}
                 </p>
               </div>
             ) : (
@@ -7963,7 +7965,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               >
                 {saveStatusText}
                 {saveStatusText ? " · " : ""}
-                {`${wordCount.toLocaleString(lang === "id" ? "id-ID" : "en-US")} ${t.words}}`}
+                {`${wordCount.toLocaleString(lang === "id" ? "id-ID" : "en-US")} ${t.words}`}
                 {settings.wordTarget > 0 &&
                   ` · ${t.wrTargetProgress.replace("{count}", String(wordCount)).replace("{target}", String(settings.wordTarget))}`}
                 {saveStatus === "error" && (

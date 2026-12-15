@@ -989,7 +989,7 @@ export function EditorStudioClient({
                       </span>
                       <span className="mt-1 block text-sm font-medium text-ink/70 dark:text-white/70">{termsLine(b)}</span>
                       <span className="mt-1 block text-xs font-semibold text-ink/55 dark:text-white/55">
-                        Escrow: {formatCount(b.terms.escrow.held, lang)} {L("ditahan", "held")} / {`${formatCount(b.terms.escrow.total, lang)} ${t.coins}}`}
+                        Escrow: {formatCount(b.terms.escrow.held, lang)} {L("ditahan", "held")} / {`${formatCount(b.terms.escrow.total, lang)} ${t.coins}`}
                         {" · "}{L("sejak", "since")} {formatDate(b.terms.startedAt, lang)}
                         {b.terms.endedAt ? ` – ${formatDate(b.terms.endedAt, lang)}` : ""}
                         {" · "}{t.editorReviewLabel} {progress.percent}%
@@ -1212,7 +1212,7 @@ export function EditorStudioClient({
                             {name === "low" ? L("Rendah", "Low") : name === "base" ? L("Dasar", "Base") : L("Tinggi", "High")} · {formatCount(scenario.projectedUnlocks, lang)} unlock
                           </p>
                           <p className="mt-1 font-display text-2xl font-extrabold text-navy dark:text-white">
-                            {`${formatCount(scenario.totalCoins, lang)} ${t.coins}}`}
+                            {`${formatCount(scenario.totalCoins, lang)} ${t.coins}`}
                           </p>
                           <p className="mt-1 text-xs font-semibold leading-relaxed text-ink/60 dark:text-white/60">
                             {L("bagi hasil", "share")} {formatCount(scenario.shareCoins, lang)} · retainer {formatCount(scenario.retainerCoins, lang)} · escrow {formatCount(scenario.fixedCoins, lang)}
