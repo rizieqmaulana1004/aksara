@@ -349,6 +349,7 @@ export type AdminSection =
   | "holds"
   | "moderation"
   | "anti-abuse"
+  | "plagiarism"
   | "taxonomy"
   | "hero"
   | "packages"
@@ -430,6 +431,13 @@ export function adminNavGroups(t: Dict, isOwner: boolean): AdminNavGroup[] {
           section: "anti-abuse",
           href: "/admin?section=anti-abuse",
           label: t["admx.navAntiAbuse"],
+        },
+        {
+          // Own route (like /admin/users): the case detail +
+          // decision form is a full page, not a dashboard tab.
+          section: "plagiarism",
+          href: "/admin/plagiarism",
+          label: t["plag.nav"],
         },
       ],
     },

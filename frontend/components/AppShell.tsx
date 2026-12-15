@@ -32,7 +32,10 @@ import {
   adminListPayouts,
   fetchAdminDashboard,
 } from "@/lib/adminConsoleApi";
-import { adminOverview } from "@/lib/platformApi";
+import {
+  adminOverview,
+  adminPlagiarismOpenCount,
+} from "@/lib/platformApi";
 import { Logo, LogoMark, LogoWordmark } from "@/components/Logo";
 import { SearchCard } from "@/components/SearchCard";
 import { NotificationBell } from "@/components/NotificationBell";
@@ -177,6 +180,12 @@ const ADMIN_ICONS: Record<AdminSection, ReactNode> = {
       <path d="m9 9 6 6M15 9l-6 6" />
     </>
   ),
+  plagiarism: (
+    <>
+      <rect x="8" y="8" width="12" height="12" rx="2" />
+      <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
+    </>
+  ),
   taxonomy: (
     <path d="M20.6 13.4 11 3.8A2 2 0 0 0 9.6 3.2H4a1 1 0 0 0-1 1v5.6c0 .5.2 1 .6 1.4l9.6 9.6a2 2 0 0 0 2.8 0l4.6-4.6a2 2 0 0 0 0-2.8zM7.5 7.5h.01" />
   ),
@@ -300,12 +309,13 @@ function useAdminBadges(enabled: boolean, pathname: string): AdminBadges {
     }
     let cancelled = false;
     async function load() {
-      const [dashboard, overview, abuse, payouts] =
+      const [dashboard, overview, abuse, payouts, plagiarism] =
         await Promise.allSettled([
           fetchAdminDashboard(),
           adminOverview(),
           adminAbuseQueue("open"),
           adminListPayouts("pending"),
+          adminPlagiarismOpenCount(),
         ]);
       if (cancelled) return;
       const next: AdminBadges = {};
@@ -331,6 +341,15 @@ function useAdminBadges(enabled: boolean, pathname: string): AdminBadges {
         next["anti-abuse"] = abuse.value.length;
       if (payouts.status === "fulfilled" && payouts.value.payouts.length > 0)
         next.payouts = payouts.value.payouts.length;
+      if (plagiarism.status === "fulfilled" && plagiarism.value > 0)
+        next.plagiarism = plagiarism.value;
+      // Unified monitoring badge on the Dashboard item itself:
+      // open anti-abuse flags + open plagiarism cases (each also
+      // keeps its own section badge; the Moderasi group sums them
+      // when collapsed).
+      const monitoringOpen =
+        (next["anti-abuse"] ?? 0) + (next.plagiarism ?? 0);
+      if (monitoringOpen > 0) next.dashboard = monitoringOpen;
       setBadges(next);
     }
     void load();

@@ -20,6 +20,19 @@
 //   POST /api/v1/admin/coin-abuse-flags/{id}/resolve {status}
 //   POST /api/v1/admin/coins/adjust {user_id, amount, reason,
 //        idempotency_key}
+//   GET  /api/v1/admin/plagiarism/cases?status=       (staff)
+//   GET  /api/v1/admin/plagiarism/cases/{id}          (staff)
+//   POST /api/v1/admin/plagiarism/cases/{id}/decide {decision:
+//        confirmed|rejected|reviewing, reason, takedown_novel?,
+//        original_author_id?}                         (staff)
+//   POST /api/v1/admin/plagiarism/cases/{id}/takedown {reason}
+//   POST /api/v1/admin/plagiarism/cases/{id}/redirect-earnings
+//   POST /api/v1/admin/plagiarism/scan                (staff)
+//   GET  /api/v1/admin/plagiarism/stats?days=30       (staff)
+//   POST /api/v1/novels/{slug}/plagiarism-claims
+//        {original_work_title, original_work_url,
+//         original_novel_slug, description, evidence_excerpt}
+//   GET  /api/v1/me/plagiarism-claims -> {cases}
 //
 // Money rule reminder: amounts here are admin corrections only; the
 // server validates caps, refuses self-adjustment, and writes the
@@ -36,6 +49,20 @@ import {
   resolveCoverUrl,
   type ProfileStats,
 } from "./api";
+import {
+  plagiarismOpenCount,
+  toPlagiarismCase,
+  toPlagiarismCaseList,
+  toPlagiarismClaim,
+  toPlagiarismClaimList,
+  toPlagiarismDecisionResult,
+  toPlagiarismStats,
+  type PlagiarismCase,
+  type PlagiarismClaim,
+  type PlagiarismDecision,
+  type PlagiarismRedirect,
+  type PlagiarismStats,
+} from "./plagiarism";
 
 // ---------------------------------------------------------------------------
 // Password recovery (unauthenticated)
@@ -677,4 +704,245 @@ export async function adminResolveContractDispute(
     `/api/v1/marketplace/contracts/${encodeURIComponent(contractId)}/resolve`,
     { method: "POST", body: JSON.stringify({ action }) },
   );
+}
+
+// ---------------------------------------------------------------------------
+// Anti-plagiarism (reconciled 2026-12-15 against plagiarism.go):
+// staff case queue + original-author claims. Money/access effects
+// (takedown, earnings redirect) are decided and executed
+// server-side — the client only sends the staff decision and its
+// reason. Confirming ALWAYS redirects the plagiarist's writer
+// share to the original author/claimant; takedown is the explicit
+// opt-in (takedown_novel). Terminal cases never reopen.
+// ---------------------------------------------------------------------------
+
+export type {
+  PlagiarismCase,
+  PlagiarismChapterPair,
+  PlagiarismClaim,
+  PlagiarismDecision,
+  PlagiarismEvidence,
+  PlagiarismDailyPoint,
+  PlagiarismExcerpt,
+  PlagiarismNovelRef,
+  PlagiarismRedirect,
+  PlagiarismStats,
+} from "./plagiarism";
+
+export type PlagiarismCaseStatusFilter =
+  | "open"
+  | "reviewing"
+  | "confirmed"
+  | "rejected"
+  | "all";
+
+/**
+ * GET /admin/plagiarism/cases?status= — no status on the backend
+ * means the open+reviewing queue only, so the default here is
+ * "all" (the admin queue filters client-side and counts every
+ * status). Evidence is detail-only; list rows omit it.
+ */
+export async function adminListPlagiarismCases(
+  status: PlagiarismCaseStatusFilter = "all",
+): Promise<PlagiarismCase[]> {
+  const data = await authFetch<unknown>(
+    `/api/v1/admin/plagiarism/cases?status=${encodeURIComponent(status)}`,
+  );
+  return toPlagiarismCaseList(data).cases;
+}
+
+/**
+ * Monitoring summary: GET /admin/plagiarism/stats?days=30 ->
+ * {by_status, daily_trend: [{date, opened, ...}],
+ * last_detection_at, last_scan, redirect, monitor, ...}.
+ * Callers gap-fill from the case list (mergePlagiarismStats).
+ */
+export async function adminPlagiarismStats(
+  days = 30,
+): Promise<PlagiarismStats> {
+  const data = await authFetch<unknown>(
+    `/api/v1/admin/plagiarism/stats?days=${encodeURIComponent(String(days))}`,
+  );
+  return toPlagiarismStats(data);
+}
+
+/**
+ * Sidebar/rail badge: still-open cases. Prefers the stats
+ * endpoint (by_status.open), falls back to counting open rows in
+ * the full case list — never an invented number.
+ */
+export async function adminPlagiarismOpenCount(): Promise<number> {
+  try {
+    const stats = await adminPlagiarismStats();
+    if (stats.open !== null) return stats.open;
+  } catch {
+    // Stats unavailable — count the list below.
+  }
+  const data = await authFetch<unknown>(
+    "/api/v1/admin/plagiarism/cases?status=open",
+  );
+  return plagiarismOpenCount(toPlagiarismCaseList(data));
+}
+
+/** GET /admin/plagiarism/cases/{id} -> {case} with evidence. */
+export async function adminGetPlagiarismCase(
+  id: string,
+): Promise<PlagiarismCase> {
+  const data = await authFetch<unknown>(
+    `/api/v1/admin/plagiarism/cases/${encodeURIComponent(id)}`,
+  );
+  return toPlagiarismCase(data);
+}
+
+/**
+ * POST /admin/plagiarism/cases/{id}/decide {decision, reason,
+ * takedown_novel?, original_author_id?} -> {case, redirect?}.
+ * Reason is mandatory for confirmed/rejected (backend 400
+ * moderation_reason_required otherwise); reviewing may omit it.
+ * takedown_novel is sent only on confirm, and only when armed —
+ * the strict decoder rejects unknown fields, so no
+ * redirect_earnings flag exists to send.
+ */
+export async function adminDecidePlagiarismCase(
+  id: string,
+  input: {
+    decision: PlagiarismDecision;
+    reason: string;
+    takedown?: boolean;
+    originalAuthorId?: string;
+  },
+): Promise<{ item: PlagiarismCase; redirect: PlagiarismRedirect | null }> {
+  const data = await authFetch<unknown>(
+    `/api/v1/admin/plagiarism/cases/${encodeURIComponent(id)}/decide`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        decision: input.decision,
+        reason: input.reason.trim(),
+        ...(input.decision === "confirmed" && input.takedown
+          ? { takedown_novel: true }
+          : {}),
+        ...(input.decision === "confirmed" && input.originalAuthorId
+          ? { original_author_id: input.originalAuthorId }
+          : {}),
+      }),
+    },
+  );
+  return toPlagiarismDecisionResult(data);
+}
+
+/**
+ * POST /admin/plagiarism/cases/{id}/takedown {reason} -> {case}.
+ * Precautionary or post-confirmation takedown without deciding
+ * the case; a rejected case cannot take down (409 invalid_state).
+ */
+export async function adminTakedownPlagiarismCase(
+  id: string,
+  reason: string,
+): Promise<PlagiarismCase> {
+  const data = await authFetch<unknown>(
+    `/api/v1/admin/plagiarism/cases/${encodeURIComponent(id)}/takedown`,
+    { method: "POST", body: JSON.stringify({ reason: reason.trim() }) },
+  );
+  return toPlagiarismCase(data);
+}
+
+/**
+ * POST /admin/plagiarism/cases/{id}/redirect-earnings {} ->
+ * {case, redirect}. Manual sweep of a confirmed case's redirect
+ * debt / future earnings; the scheduled monitor sweeps too.
+ */
+export async function adminRedirectPlagiarismEarnings(
+  id: string,
+): Promise<{ item: PlagiarismCase; redirect: PlagiarismRedirect | null }> {
+  const data = await authFetch<unknown>(
+    `/api/v1/admin/plagiarism/cases/${encodeURIComponent(id)}/redirect-earnings`,
+    { method: "POST", body: JSON.stringify({}) },
+  );
+  return toPlagiarismDecisionResult(data);
+}
+
+/**
+ * POST /admin/plagiarism/scan {} -> {ok, cases_created,
+ * flags_created, redirects_swept, skipped_locked}. Same pass as
+ * the scheduled monitor; skipped_locked when a scan is running.
+ */
+export async function adminScanPlagiarism(): Promise<{
+  casesCreated: number;
+  flagsCreated: number;
+  redirectsSwept: number;
+  skippedLocked: boolean;
+}> {
+  const data = await authFetch<{
+    cases_created?: number;
+    flags_created?: number;
+    redirects_swept?: number;
+    skipped_locked?: boolean;
+  }>("/api/v1/admin/plagiarism/scan", {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+  return {
+    casesCreated: data.cases_created ?? 0,
+    flagsCreated: data.flags_created ?? 0,
+    redirectsSwept: data.redirects_swept ?? 0,
+    skippedLocked: Boolean(data.skipped_locked),
+  };
+}
+
+/**
+ * Original-author claim: POST /novels/{slug}/plagiarism-claims
+ * {original_work_title, original_work_url, original_novel_slug,
+ * description, evidence_excerpt} -> 201 {case, note}. Backend
+ * rules: description 20..5000 chars, and at least one of
+ * original_work_url (https only), original_novel_slug, or
+ * evidence_excerpt must be present.
+ */
+export async function submitPlagiarismClaim(input: {
+  slug: string;
+  originalTitle: string;
+  evidenceUrl: string;
+  originalNovelSlug?: string;
+  evidenceExcerpt?: string;
+  description: string;
+}): Promise<{ claim: PlagiarismClaim; note: string }> {
+  const data = await authFetch<{ note?: string }>(
+    `/api/v1/novels/${encodeURIComponent(input.slug)}/plagiarism-claims`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        original_work_title: input.originalTitle.trim(),
+        original_work_url: input.evidenceUrl.trim(),
+        original_novel_slug: (input.originalNovelSlug ?? "").trim(),
+        description: input.description.trim(),
+        evidence_excerpt: (input.evidenceExcerpt ?? "").trim(),
+      }),
+    },
+  );
+  return { claim: toPlagiarismClaim(data), note: data.note ?? "" };
+}
+
+/** GET /me/plagiarism-claims -> {cases: [...]} (own claims only). */
+export async function fetchMyPlagiarismClaims(): Promise<PlagiarismClaim[]> {
+  const data = await authFetch<unknown>("/api/v1/me/plagiarism-claims");
+  return toPlagiarismClaimList(data);
+}
+
+/**
+ * Warning step in the monitoring decision ladder (Abaikan ->
+ * Peringatan -> Tahan Reward -> Throttle -> Suspensi -> Banned):
+ * POST /admin/abuse/flags/{id}/action {action: "warn", reason}.
+ * The flag stays "reviewed" (a warning alone never holds
+ * rewards) and the user gets an abuse_warning notification.
+ * There is no auto-ban anywhere in this flow: every action is a
+ * deliberate staff decision with a recorded reason.
+ */
+export async function adminWarnAbuseFlag(
+  id: string,
+  reason: string,
+): Promise<void> {
+  await authFetch(`/api/v1/admin/abuse/flags/${encodeURIComponent(id)}/action`, {
+    method: "POST",
+    body: JSON.stringify({ action: "warn", reason: reason.trim() }),
+  });
 }

@@ -14,6 +14,7 @@ import { CreateFanficButton } from "@/components/FanficUi";
 import { AudiobookPlayer } from "@/components/AudiobookPlayer";
 import { NovelCover } from "@/components/NovelCover";
 import { ReportButton } from "@/components/ReportButton";
+import { PlagiarismClaimButton } from "@/components/PlagiarismClaim";
 import { SynopsisText } from "@/components/SynopsisText";
 import { fetchNovelAuthed, type NovelDetail } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -277,8 +278,14 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
               {/* Fanfic CTA lives in the license section below (one
                   clear action, not a duplicate in the header). */}
             </div>
-            <div className="mt-2">
+            <div className="mt-2 flex flex-wrap items-center gap-x-4">
               <ReportButton targetType="novel" targetId={novel.id} />
+              <PlagiarismClaimButton
+                novelId={novel.id}
+                slug={novel.slug}
+                title={novel.title}
+                authorId={novel.author.id}
+              />
             </div>
           </div>
         </div>

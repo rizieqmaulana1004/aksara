@@ -48,6 +48,7 @@ import {
   PayoutsSection,
   TaxonomySection,
 } from "@/components/AdminDynamicSections";
+import { AdminMonitoringSection } from "@/components/AdminMonitoringSection";
 import { coinStatusLabel } from "@/components/CoinsClient";
 import { kindLabel } from "@/components/StudioUi";
 import {
@@ -238,6 +239,11 @@ function DashboardSection() {
       href: "/admin?section=anti-abuse",
       title: t["admx.navAntiAbuse"],
       body: t["admx.antiAbuseSubtitle"],
+    },
+    {
+      href: "/admin/plagiarism",
+      title: t["plag.nav"],
+      body: t["plag.subtitle"],
     },
     {
       href: "/admin?section=packages",
@@ -1657,7 +1663,14 @@ function AdminConsoleInner() {
   const subtitle = t[config.subtitleKey as keyof typeof t];
   return (
     <AdminShell active={config.section} title={title} subtitle={subtitle}>
-      {config.section === "dashboard" && <DashboardSection />}
+      {config.section === "dashboard" && (
+        <>
+          {/* Unified anti-abuse + plagiarism monitoring first
+              (Maulana, 2026-12-15), platform totals below it. */}
+          <AdminMonitoringSection />
+          <DashboardSection />
+        </>
+      )}
       {config.section === "coin-events" && <CoinEventsSection />}
       {config.section === "moderation" && <ModerationSection />}
       {config.section === "coin-orders" && <CoinOrdersSection />}

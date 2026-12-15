@@ -1782,6 +1782,8 @@ export function AntiAbuseSection() {
     switch (value.toLowerCase()) {
       case "open":
         return t["admx.queueStatusOpen"];
+      case "reviewed":
+        return t["admx.abuseStatusReviewed"];
       case "dismissed":
         return t["admx.abuseStatusDismissed"];
       case "confirmed":
@@ -1824,9 +1826,14 @@ export function AntiAbuseSection() {
     setActionError(null);
     setNotice(null);
     try {
-      const created = await adminAbuseScan();
+      const scan = await adminAbuseScan();
       setNotice(
-        t["admx.abuseScanDone"].replace("{count}", formatCount(created, lang)),
+        scan.skippedLocked
+          ? t["admx.abuseScanSkipped"]
+          : t["admx.abuseScanDone"].replace(
+              "{count}",
+              formatCount(scan.flagsCreated, lang),
+            ),
       );
       await load(status);
     } catch (err) {
@@ -1845,14 +1852,18 @@ export function AntiAbuseSection() {
     const confirmText =
       action === "dismiss"
         ? t["admx.abuseConfirmDismiss"]
-        : action === "confirm_hold"
-          ? t["admx.abuseConfirmHold"]
-          : action === "throttle"
-            ? t["admx.abuseConfirmThrottle"]
-            : t["admx.abuseConfirmBan"];
+        : action === "warn"
+          ? t["admx.abuseConfirmWarn"]
+          : action === "confirm_hold"
+            ? t["admx.abuseConfirmHold"]
+            : action === "release_hold"
+              ? t["admx.abuseConfirmReleaseHold"]
+              : action === "throttle"
+                ? t["admx.abuseConfirmThrottle"]
+                : t["admx.abuseConfirmBan"];
     if (
       !(await confirm(confirmText.replace("{name}", name), {
-        destructive: action === "ban",
+        destructive: action === "ban_permanent",
       }))
     ) {
       return;
@@ -1937,7 +1948,10 @@ export function AntiAbuseSection() {
           <div className="mt-4 border-b border-ink/10 dark:border-white/10">
             {flags.map((flag) => {
               const busy = busyKey?.startsWith(`${flag.id}-`) ?? false;
-              const isOpen = flag.status.toLowerCase() === "open" || flag.status === "";
+              const flagStatus = flag.status.toLowerCase();
+              const isOpen =
+                flagStatus === "open" || flagStatus === "reviewed" || flag.status === "";
+              const isConfirmed = flagStatus === "confirmed";
               return (
                 <section
                   key={flag.id}
@@ -1979,8 +1993,19 @@ export function AntiAbuseSection() {
                           .join(" · ")}
                       </span>
                     </span>
-                    {isOpen && (
+                    {(isOpen || isConfirmed) && (
                       <span className="flex shrink-0 flex-wrap gap-1">
+                        {isConfirmed ? (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            className={smallGhost}
+                            onClick={() => void onAction(flag, "release_hold")}
+                          >
+                            {busy ? t.submitting : t["admx.abuseReleaseHold"]}
+                          </button>
+                        ) : (
+                          <>
                         <button
                           type="button"
                           disabled={busy}
@@ -1988,6 +2013,14 @@ export function AntiAbuseSection() {
                           onClick={() => void onAction(flag, "dismiss")}
                         >
                           {busy ? t.submitting : t["admx.abuseDismiss"]}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          className={smallGhost}
+                          onClick={() => void onAction(flag, "warn")}
+                        >
+                          {t["admx.abuseWarn"]}
                         </button>
                         <button
                           type="button"
@@ -2009,10 +2042,12 @@ export function AntiAbuseSection() {
                           type="button"
                           disabled={busy}
                           className={smallDanger}
-                          onClick={() => void onAction(flag, "ban")}
+                          onClick={() => void onAction(flag, "ban_permanent")}
                         >
                           {t["admx.abuseBan"]}
                         </button>
+                          </>
+                        )}
                       </span>
                     )}
                   </div>

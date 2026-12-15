@@ -872,12 +872,24 @@ export async function adminModerationAction(
 }
 
 // --- Anti-abuse review queue (admin + super_admin) ---------------------------
-//   GET  /admin/abuse/queue?status=open
-//   POST /admin/abuse/flags/{id}/action {action, reason}
-//   POST /admin/abuse/scan -> {created}
+// Backend actual (abuse.go, reconciled 2026-12-15):
+//   GET  /admin/abuse/queue?status=open|reviewed|dismissed|
+//        confirmed|all -> {flags, limits} (no status = open)
+//   GET  /admin/abuse/stats?days=30 -> {days, trend: [{date,
+//        total, by_reason}], by_status, open_by_reason,
+//        top_detectors, active_throttles, chapter_hits_24h,
+//        bot_ua_hits_24h, shared_devices_30d, monitor, limits}
+//   POST /admin/abuse/flags/{id}/action {action, reason,
+//        duration_hours?, amount?, target_type?, target_id?}
+//        action: dismiss | warn | confirm_hold | release_hold |
+//        throttle | suspend_temporary | ban_permanent |
+//        takedown_content | clawback_coins
+//   POST /admin/abuse/scan {} -> {ok, flags_created,
+//        skipped_locked}
 // Signals come from the client headers (X-Device-Fingerprint hash,
 // X-Adblock-Suspected) plus server-side IP/behavior checks. IMEI is
 // not available to websites; the fingerprint hash is the device hint.
+// Detectors only flag for staff review — no auto-ban anywhere.
 
 export interface AbuseRelatedAccount {
   id: string;
@@ -919,8 +931,12 @@ function evidenceText(value: unknown): string {
   }
 }
 
+/**
+ * status "" means every flag: the backend reads a missing status
+ * as "open", so "" is sent as status=all explicitly.
+ */
 export async function adminAbuseQueue(status: string): Promise<AbuseFlag[]> {
-  const query = status ? `?status=${encodeURIComponent(status)}` : "";
+  const query = `?status=${encodeURIComponent(status || "all")}`;
   const data = await authFetch<unknown>(`/api/v1/admin/abuse/queue${query}`);
   return pickRows(data, "flags", "items").map((row) => ({
     id: pickString(row, "id"),
@@ -948,26 +964,153 @@ export async function adminAbuseQueue(status: string): Promise<AbuseFlag[]> {
   }));
 }
 
-export type AbuseAction = "dismiss" | "confirm_hold" | "throttle" | "ban";
+export type AbuseAction =
+  | "dismiss"
+  | "warn"
+  | "confirm_hold"
+  | "release_hold"
+  | "throttle"
+  | "suspend_temporary"
+  | "ban_permanent"
+  | "takedown_content"
+  | "clawback_coins";
 
+export interface AbuseActionOptions {
+  /** throttle (default 24, max 720); suspend_temporary (required, 1..2160). */
+  durationHours?: number;
+  /** clawback_coins only: coins to revoke (1..10000). */
+  amount?: number;
+  /** takedown_content only: "novel" + slug, or "comment" + UUID. */
+  targetType?: "novel" | "comment";
+  targetId?: string;
+}
+
+/**
+ * One staff decision on a flag. Punitive actions require a reason
+ * (backend 400 moderation_reason_required); dismiss/warn may carry
+ * an optional note (warn sends it to the user). Only the fields
+ * the action uses are sent — the decoder is strict.
+ */
 export async function adminAbuseFlagAction(
   id: string,
   action: AbuseAction,
   reason: string,
-): Promise<void> {
-  await authFetch(`/api/v1/admin/abuse/flags/${encodeURIComponent(id)}/action`, {
-    method: "POST",
-    body: JSON.stringify({ action, reason: reason.trim() }),
-  });
+  options: AbuseActionOptions = {},
+): Promise<{ action: string; status: string }> {
+  const data = asRecord(
+    await authFetch<unknown>(
+      `/api/v1/admin/abuse/flags/${encodeURIComponent(id)}/action`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          action,
+          reason: reason.trim(),
+          ...(options.durationHours !== undefined
+            ? { duration_hours: options.durationHours }
+            : {}),
+          ...(options.amount !== undefined
+            ? { amount: options.amount }
+            : {}),
+          ...(options.targetType !== undefined
+            ? { target_type: options.targetType }
+            : {}),
+          ...(options.targetId !== undefined
+            ? { target_id: options.targetId }
+            : {}),
+        }),
+      },
+    ),
+  );
+  return {
+    action: pickString(data, "action") || action,
+    status: pickString(data, "status"),
+  };
 }
 
-/** Runs the abuse scan; returns how many new flags were created. */
-export async function adminAbuseScan(): Promise<number> {
+/**
+ * Runs the abuse scan now (same pass as the scheduled monitor);
+ * returns how many new flags were created. skippedLocked means a
+ * scan (scheduled or manual) is already running.
+ */
+export async function adminAbuseScan(): Promise<{
+  flagsCreated: number;
+  skippedLocked: boolean;
+}> {
   const data = asRecord(
     await authFetch<unknown>("/api/v1/admin/abuse/scan", {
       method: "POST",
       body: JSON.stringify({}),
     }),
   );
-  return pickNumber(data, "created");
+  return {
+    flagsCreated: pickNumber(data, "flags_created", "created"),
+    skippedLocked: pickBool(data, "skipped_locked"),
+  };
+}
+
+export interface AbuseStatsDay {
+  date: string;
+  total: number;
+  byReason: Record<string, number>;
+}
+
+export interface AbuseStats {
+  days: number;
+  trend: AbuseStatsDay[];
+  byStatus: Record<string, number>;
+  openByReason: Record<string, number>;
+  topDetectors: { detector: string; flags: number }[];
+  activeThrottles: number;
+  chapterHits24h: number;
+  botUaHits24h: number;
+  sharedDevices30d: number;
+  monitorEnabled: boolean | null;
+  monitorIntervalSeconds: number | null;
+}
+
+function countMap(value: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [key, raw] of Object.entries(asRecord(value))) {
+    if (typeof raw === "number" && Number.isFinite(raw)) out[key] = raw;
+  }
+  return out;
+}
+
+/** Pure mapper for GET /admin/abuse/stats (exported for tests). */
+export function toAbuseStats(value: unknown): AbuseStats {
+  const row = asRecord(value);
+  const monitor = asRecord(row.monitor);
+  return {
+    days: pickNumber(row, "days") || 30,
+    trend: pickRows(row, "trend")
+      .map((point) => ({
+        date: pickString(point, "date"),
+        total: pickNumber(point, "total"),
+        byReason: countMap(point.by_reason),
+      }))
+      .filter((point) => point.date !== ""),
+    byStatus: countMap(row.by_status),
+    openByReason: countMap(row.open_by_reason),
+    topDetectors: pickRows(row, "top_detectors").map((detector) => ({
+      detector: pickString(detector, "detector"),
+      flags: pickNumber(detector, "flags"),
+    })),
+    activeThrottles: pickNumber(row, "active_throttles"),
+    chapterHits24h: pickNumber(row, "chapter_hits_24h"),
+    botUaHits24h: pickNumber(row, "bot_ua_hits_24h"),
+    sharedDevices30d: pickNumber(row, "shared_devices_30d"),
+    monitorEnabled:
+      typeof monitor.enabled === "boolean" ? monitor.enabled : null,
+    monitorIntervalSeconds:
+      typeof monitor.interval_seconds === "number"
+        ? monitor.interval_seconds
+        : null,
+  };
+}
+
+export async function adminAbuseStats(days = 30): Promise<AbuseStats> {
+  const data = await authFetch<unknown>(
+    `/api/v1/admin/abuse/stats?days=${encodeURIComponent(String(days))}`,
+  );
+  return toAbuseStats(data);
 }

@@ -102,12 +102,39 @@ export function NotificationBell({ icon }: { icon: React.ReactNode }) {
       fanfic_offer_rejected: t.notifFanficOfferRejected,
       fanfic_offer_countered: t.notifFanficOfferCountered,
       retainer_failed: t.notifRetainerFailed,
+      // Staff-action kinds (abuse.go / plagiarism.go): the reason
+      // staff recorded travels in payload.message / payload.reason.
+      abuse_warning: t.notifAbuseWarning,
+      coins_clawed_back: t.notifCoinsClawedBack,
+      content_takedown: t.notifContentTakedown,
+      account_suspended: t.notifAccountSuspended,
+      plagiarism_confirmed: t.notifPlagiarismConfirmed,
+      plagiarism_redirect: t.notifPlagiarismRedirect,
+      plagiarism_takedown: t.notifPlagiarismTakedown,
+      plagiarism_claim_rejected: t.notifPlagiarismClaimRejected,
     };
     const template = templates[n.kind] ?? t.notifGeneric;
+    const message = n.payload.message ?? n.payload.reason ?? "";
+    const amount =
+      n.payload.amount ?? n.payload.redirected_coins ?? undefined;
+    const until = n.payload.suspended_until
+      ? new Intl.DateTimeFormat(lang === "id" ? "id-ID" : "en-US", {
+          dateStyle: "medium",
+          timeStyle: "short",
+        }).format(new Date(n.payload.suspended_until))
+      : "—";
     return template
       .replace("{actor}", n.payload.actor_name ?? "—")
-      .replace("{novel}", n.payload.novel_title ?? "—")
-      .replace("{chapter}", String(n.payload.chapter_number ?? "—"));
+      .replace(
+        "{novel}",
+        n.payload.novel_title ?? n.payload.novel_slug ?? "—",
+      )
+      .replace("{chapter}", String(n.payload.chapter_number ?? "—"))
+      .replace("{amount}", amount === undefined ? "—" : String(amount))
+      .replace("{until}", until)
+      .replace("{message}", message)
+      .replace(/:\s*$/, "")
+      .trim();
   };
 
   const categoryLabel = (category: NotificationCategory): string => {

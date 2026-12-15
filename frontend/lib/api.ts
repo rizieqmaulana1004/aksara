@@ -2839,6 +2839,18 @@ export interface AppNotification {
     novel_title?: string;
     novel_slug?: string;
     chapter_number?: number;
+    // Staff-action notifications (abuse/plagiarism decisions).
+    message?: string;
+    reason?: string;
+    amount?: number;
+    balance_after?: number;
+    suspended_until?: string;
+    target_type?: string;
+    target_id?: string;
+    flag_reason?: string;
+    redirected_coins?: number;
+    redirect_debt_coins?: number;
+    takedown?: boolean;
   };
   read: boolean;
   createdAt: string;
