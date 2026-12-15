@@ -341,6 +341,14 @@ func TestRevenueShareSplitAndRetainer(t *testing.T) {
 	if got := balanceOf(t, editor["id"].(string)); got != 8 {
 		t.Fatalf("editor after double charge = %d, want 8", got)
 	}
+	// The contract payload carries the current-period paid state so
+	// the UI can disable a second charge instead of silently no-oping.
+	paidContract, _ := res.body["contract"].(map[string]any)
+	if paidContract["retainer_current_period_paid"] != true ||
+		paidContract["retainer_period_start"] == "" ||
+		paidContract["retainer_period_start"] == nil {
+		t.Fatalf("retainer paid state in contract: %s", res.raw)
+	}
 
 	// Earnings view for the translator.
 	res = do(t, "GET", "/api/v1/me/earnings", translatorToken, nil)

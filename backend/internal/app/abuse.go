@@ -572,8 +572,12 @@ func (s *server) scanRewardFarming(ctx context.Context) int {
 }
 
 func (s *server) scanScrapers(ctx context.Context) int {
-	// Fast sequential chapter access per IP in the last hour:
-	// many distinct chapters, bot UA share, no reading heartbeat.
+	// Mass chapter access per IP in the last hour. Thresholds are
+	// set far above normal reading — binge + infinite-scroll
+	// prefetch (excluded here), several tabs, a shared household
+	// NAT — and a throttle needs corroboration: >=120 distinct
+	// chapters/hour outright, or >=60 with a mostly-bot UA. The
+	// old >=30/hour rule throttled normal readers for 24h.
 	rows, err := s.pool.Query(ctx,
 		`SELECT ip_hash,
 		        COUNT(DISTINCT (novel_slug, chapter_number)) AS chapters,
@@ -583,8 +587,11 @@ func (s *server) scanScrapers(ctx context.Context) int {
 		          FILTER (WHERE user_id IS NOT NULL) AS users
 		   FROM chapter_access_events
 		  WHERE created_at > now() - interval '1 hour'
+		    AND NOT prefetch
 		  GROUP BY ip_hash
-		 HAVING COUNT(DISTINCT (novel_slug, chapter_number)) >= 30`)
+		 HAVING COUNT(DISTINCT (novel_slug, chapter_number)) >= 120
+		     OR (COUNT(DISTINCT (novel_slug, chapter_number)) >= 60
+		         AND COUNT(*) FILTER (WHERE ua_bot) * 2 >= COUNT(*))`)
 	if err != nil {
 		return 0
 	}
@@ -601,7 +608,7 @@ func (s *server) scanScrapers(ctx context.Context) int {
 		if botHits > 0 {
 			score += 25
 		}
-		if chapters >= 100 {
+		if chapters >= 200 {
 			score += 20
 		}
 		if score > 100 {
@@ -613,14 +620,16 @@ func (s *server) scanScrapers(ctx context.Context) int {
 			"bot_ua_hits": botHits,
 		}
 		if len(users) == 0 {
-			// Anonymous scraper: throttle the IP hash for 24h
-			// (no account to flag). Recorded for staff review via
-			// audit on next scan action; throttle itself is the
-			// proportionate response.
+			// Anonymous scraper: throttle the IP hash for 2h
+			// (no account to flag; a shared IP must not punish
+			// the household for a day). Authenticated non-bot
+			// readers are exempt from IP-only auto-throttles in
+			// throttledFor, so this only stops the anonymous
+			// mass-fetch itself.
 			_, _ = s.pool.Exec(ctx,
 				`INSERT INTO abuse_throttles
 				   (signal_type, signal_hash, reason, expires_at)
-				 VALUES ('ip', $1, 'scraper_velocity', now() + interval '24 hours')
+				 VALUES ('ip', $1, 'scraper_velocity', now() + interval '2 hours')
 				 ON CONFLICT (signal_type, signal_hash) DO UPDATE
 				   SET expires_at = EXCLUDED.expires_at`,
 				ipHash)
@@ -653,19 +662,26 @@ func (s *server) scanScrapers(ctx context.Context) int {
 // per-IP scan), and authenticated bot user-agents.
 func (s *server) scanChapterSequence(ctx context.Context) int {
 	created := 0
-	// Sequential walk: >=20 accesses in 6h, median gap <=4s, and
-	// most steps are chapter n -> n+1 of the same novel. A human
-	// binge-reader pauses minutes per chapter; 4s median over 20
-	// chapters is a script turning pages it cannot have read.
+	// Sequential walk: >=20 distinct chapters in 6h, median gap
+	// <=4s, most steps chapter n -> n+1. Prefetch hits and repeat
+	// opens of the same chapter are collapsed away first, so
+	// infinite scroll / re-opening / several tabs cannot fake a
+	// script's page-turning; a human cannot read 20 chapters at
+	// a 4-second median. Flag only, never a throttle.
 	rows, err := s.pool.Query(ctx,
-		`WITH ev AS (
+		`WITH dedup AS (
+		   SELECT user_id, novel_slug, chapter_number,
+		          MIN(created_at) AS created_at
+		     FROM chapter_access_events
+		    WHERE user_id IS NOT NULL AND NOT prefetch
+		      AND created_at > now() - interval '6 hours'
+		    GROUP BY user_id, novel_slug, chapter_number
+		 ), ev AS (
 		   SELECT user_id, novel_slug, chapter_number, created_at,
 		          LAG(created_at) OVER w AS prev_at,
 		          LAG(novel_slug) OVER w AS prev_slug,
 		          LAG(chapter_number) OVER w AS prev_num
-		     FROM chapter_access_events
-		    WHERE user_id IS NOT NULL
-		      AND created_at > now() - interval '6 hours'
+		     FROM dedup
 		    WINDOW w AS (PARTITION BY user_id ORDER BY created_at)
 		 )
 		 SELECT user_id::text, COUNT(*),
@@ -681,7 +697,7 @@ func (s *server) scanChapterSequence(ctx context.Context) int {
 		          (ORDER BY EXTRACT(EPOCH FROM (created_at - prev_at))) <= 4
 		    AND COUNT(*) FILTER (WHERE novel_slug = prev_slug
 		                           AND chapter_number = prev_num + 1)::float
-		        / COUNT(*) >= 0.6`)
+		        / COUNT(*) >= 0.7`)
 	if err == nil {
 		for rows.Next() {
 			var uid string
@@ -706,10 +722,12 @@ func (s *server) scanChapterSequence(ctx context.Context) int {
 		        COUNT(DISTINCT (novel_slug, chapter_number)),
 		        COUNT(*) FILTER (WHERE ua_bot), COUNT(*)
 		   FROM chapter_access_events
-		  WHERE user_id IS NOT NULL
+		  WHERE user_id IS NOT NULL AND NOT prefetch
 		    AND created_at > now() - interval '1 hour'
 		  GROUP BY user_id
-		 HAVING COUNT(DISTINCT (novel_slug, chapter_number)) >= 25`)
+		 HAVING COUNT(DISTINCT (novel_slug, chapter_number)) >= 80
+		     OR (COUNT(DISTINCT (novel_slug, chapter_number)) >= 40
+		         AND COUNT(*) FILTER (WHERE ua_bot) * 2 >= COUNT(*))`)
 	if err == nil {
 		for rows.Next() {
 			var uid string
@@ -738,7 +756,7 @@ func (s *server) scanChapterSequence(ctx context.Context) int {
 	rows, err = s.pool.Query(ctx,
 		`SELECT user_id::text, COUNT(*) FILTER (WHERE ua_bot), COUNT(*)
 		   FROM chapter_access_events
-		  WHERE user_id IS NOT NULL
+		  WHERE user_id IS NOT NULL AND NOT prefetch
 		    AND created_at > now() - interval '24 hours'
 		  GROUP BY user_id
 		 HAVING COUNT(*) FILTER (WHERE ua_bot) >= 10
@@ -2309,27 +2327,78 @@ func (s *server) honeypotCatalog(w http.ResponseWriter, r *http.Request) {
 	writeError(w, http.StatusNotFound, "not_found")
 }
 
-// isThrottled reports whether this request's ip/device is throttled.
-func (s *server) isThrottled(r *http.Request) bool {
+// isPrefetchRequest reports a next-chapter prefetch (infinite
+// scroll warming the cache), via the headers browsers/clients use
+// for it. Prefetch is recorded separately and never counts as
+// reading velocity in the scraper detectors.
+func isPrefetchRequest(r *http.Request) bool {
+	for _, h := range []string{"X-Prefetch", "Purpose", "Sec-Purpose", "X-Purpose"} {
+		v := strings.ToLower(strings.TrimSpace(r.Header.Get(h)))
+		if v == "1" || v == "true" || strings.Contains(v, "prefetch") {
+			return true
+		}
+	}
+	return false
+}
+
+// throttledFor reports whether this request is throttled and for
+// how many more seconds (Retry-After). Fairness rules so normal
+// readers are not collateral damage:
+//   - a device throttle always applies (that device hit the
+//     honeypot or staff throttled it);
+//   - a staff-created throttle (created_by set) always applies;
+//   - an AUTOMATIC ip-only throttle (scraper velocity / honeypot)
+//     does not block an authenticated reader with a normal UA —
+//     shared NAT / tunnel IPs must not lock out the household
+//     because one anonymous scraper shared the address. Anonymous
+//     and bot-UA requests stay throttled.
+func (s *server) throttledFor(r *http.Request) (bool, int) {
 	ipHash := signalHash("ip", clientIP(r, trustedProxies()))
 	device := strings.TrimSpace(r.Header.Get("X-Device-Fingerprint"))
 	deviceHash := ""
 	if device != "" {
 		deviceHash = signalHash("device", device)
 	}
-	var throttled bool
-	err := s.pool.QueryRow(r.Context(),
-		`SELECT EXISTS (SELECT 1 FROM abuse_throttles
-		                 WHERE expires_at > now()
-		                   AND ((signal_type = 'ip' AND signal_hash = $1)
-		                        OR (signal_type = 'device' AND signal_hash = $2)))`,
-		ipHash, deviceHash).Scan(&throttled)
-	return err == nil && throttled
+	rows, err := s.pool.Query(r.Context(),
+		`SELECT signal_type, reason, created_by IS NOT NULL,
+		        CEIL(EXTRACT(EPOCH FROM (expires_at - now())))::bigint
+		   FROM abuse_throttles
+		  WHERE expires_at > now()
+		    AND ((signal_type = 'ip' AND signal_hash = $1)
+		         OR (signal_type = 'device' AND signal_hash = $2))`,
+		ipHash, deviceHash)
+	if err != nil {
+		return false, 0
+	}
+	defer rows.Close()
+	_, loggedIn := userFromContext(r.Context())
+	botUA := isBotUA(r.UserAgent())
+	retry := 0
+	for rows.Next() {
+		var signalType, reason string
+		var staffCreated bool
+		var secs int64
+		if err := rows.Scan(&signalType, &reason, &staffCreated, &secs); err != nil {
+			continue
+		}
+		applies := signalType == "device" || staffCreated ||
+			!loggedIn || botUA
+		if applies && int(secs) > retry {
+			retry = int(secs)
+		}
+	}
+	if retry <= 0 {
+		return false, 0
+	}
+	if retry > 86400 {
+		retry = 86400
+	}
+	return true, retry
 }
 
 // recordChapterAccess logs a chapter-content hit for scraper
 // pattern detection (hashes only, 7-day retention via scan purge).
-func (s *server) recordChapterAccess(r *http.Request, userID, slug string, number int) {
+func (s *server) recordChapterAccess(r *http.Request, userID, slug string, number int, prefetch bool) {
 	ipHash := signalHash("ip", clientIP(r, trustedProxies()))
 	var uid any
 	if userID != "" {
@@ -2339,7 +2408,7 @@ func (s *server) recordChapterAccess(r *http.Request, userID, slug string, numbe
 	defer cancel()
 	_, _ = s.pool.Exec(ctx,
 		`INSERT INTO chapter_access_events
-		   (user_id, ip_hash, ua_bot, novel_slug, chapter_number)
-		 VALUES ($1,$2,$3,$4,$5)`,
-		uid, ipHash, isBotUA(r.UserAgent()), slug, number)
+		   (user_id, ip_hash, ua_bot, novel_slug, chapter_number, prefetch)
+		 VALUES ($1,$2,$3,$4,$5,$6)`,
+		uid, ipHash, isBotUA(r.UserAgent()), slug, number, prefetch)
 }

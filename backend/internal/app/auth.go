@@ -135,11 +135,22 @@ type accessClaims struct {
 	IssuedAt  int64  `json:"iat"`
 	ExpiresAt int64  `json:"exp"`
 	ID        string `json:"jti"`
+	// Family binds the access token to its refresh-token family:
+	// requireAuth checks the family still has a live refresh row,
+	// so logout / reuse / suspend / password change revoke the
+	// access token immediately instead of at its 15-minute expiry.
+	// Tokens minted before this claim existed carry no family and
+	// live out their remaining <=15 minutes (transition only).
+	Family string `json:"fam,omitempty"`
 }
 
 func b64url(b []byte) string { return base64.RawURLEncoding.EncodeToString(b) }
 
 func signAccessToken(secret string, u user) (string, error) {
+	return signAccessTokenFamily(secret, u, "")
+}
+
+func signAccessTokenFamily(secret string, u user, familyID string) (string, error) {
 	jti := make([]byte, 16)
 	if _, err := rand.Read(jti); err != nil {
 		return "", err
@@ -149,7 +160,7 @@ func signAccessToken(secret string, u user) (string, error) {
 	payload, err := json.Marshal(accessClaims{
 		Subject: u.ID, Role: u.Role, Issuer: jwtIssuer,
 		IssuedAt: now.Unix(), ExpiresAt: now.Add(accessTokenTTL).Unix(),
-		ID: hex.EncodeToString(jti),
+		ID: hex.EncodeToString(jti), Family: familyID,
 	})
 	if err != nil {
 		return "", err
@@ -307,7 +318,7 @@ func (s *server) issueTokens(ctx context.Context, tx pgx.Tx, u user, familyID st
 		u.ID, hash, familyID, time.Now().Add(refreshTTLForRole(u.Role))); err != nil {
 		return authResponse{}, err
 	}
-	access, err := signAccessToken(s.cfg.JWTSecret, u)
+	access, err := signAccessTokenFamily(s.cfg.JWTSecret, u, familyID)
 	if err != nil {
 		return authResponse{}, err
 	}
@@ -712,6 +723,9 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 
 type refreshBody struct {
 	RefreshToken string `json:"refresh_token"`
+	// AccessToken is accepted on logout only: its family claim
+	// revokes the session even when the refresh token is lost.
+	AccessToken string `json:"access_token,omitempty"`
 }
 
 // refreshGracePeriod is how long a just-rotated token may be
@@ -909,6 +923,27 @@ func (s *server) logout(w http.ResponseWriter, r *http.Request) {
 	var body refreshBody
 	if !decodeStrict(w, r, &body, 8192, true) {
 		return
+	}
+	// Revoke by access-token family too (body field or Bearer
+	// header): after this the access token itself is dead on the
+	// next request (requireAuth family check), not at expiry.
+	access := body.AccessToken
+	if access == "" {
+		access, _ = strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	}
+	if access != "" {
+		if claims, err := verifyAccessToken(s.cfg.JWTSecret, access); err == nil &&
+			claims.Family != "" {
+			if _, err := s.pool.Exec(r.Context(),
+				`UPDATE refresh_tokens
+				    SET revoked_at = now(), revoked_reason = 'logout'
+				  WHERE revoked_at IS NULL AND family_id::text = $1
+				    AND user_id::text = $2`,
+				claims.Family, claims.Subject); err != nil {
+				s.serverError(w, err)
+				return
+			}
+		}
 	}
 	if body.RefreshToken != "" {
 		if _, err := s.pool.Exec(r.Context(),

@@ -1229,7 +1229,7 @@ func (s *server) adminUserDetail(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"user": map[string]any{
+	detail := map[string]any{
 		"id": usr.ID, "display_name": usr.DisplayName, "email": usr.Email,
 		"role": usr.Role, "classification": usr.Classification,
 		"capabilities": usr.Capabilities,
@@ -1253,7 +1253,23 @@ func (s *server) adminUserDetail(w http.ResponseWriter, r *http.Request) {
 			"raw_user_agent_stored": false,
 			"imei_available":        false,
 		},
-	}})
+	}
+	// Owner privacy (audit HP P1-3): an employee admin keeps the
+	// dynamic coin-adjust/suspend powers Maulana granted, but the
+	// owner's (super_admin) coin balance and session activity are
+	// not employee-visible. Keys are omitted entirely, not zeroed,
+	// so no client can mistake hidden for empty. The owner viewing
+	// any account (including their own) sees everything.
+	if usr.Role == "super_admin" && !isSuperAdmin(u) {
+		for _, key := range []string{
+			"coin_balance", "paid_balance", "free_balance",
+			"active_sessions", "sessions", "last_session_at",
+		} {
+			delete(detail, key)
+		}
+		detail["owner_details_hidden"] = true
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"user": detail})
 }
 
 // adminUserSignals lists the hashed anti-abuse signals stored for a

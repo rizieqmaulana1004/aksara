@@ -1048,6 +1048,12 @@ type dashboardBook struct {
 	Writer       partyRef           `json:"writer"`
 	Terms        dashboardTerms     `json:"terms"`
 	Chapters     []dashboardChapter `json:"chapters"`
+	// ContractChapters is the contracted work queue scope (audit HP
+	// 2026-12-16): editor = first chapters_count chapters of the
+	// novel; translator = first chapters_count PUBLISHED chapters of
+	// the SOURCE novel (the translated novel has no chapters before
+	// delivery, so queueing from Chapters showed an empty queue).
+	ContractChapters []dashboardChapter `json:"contract_chapters"`
 	// Queue terms (000041): contract deadline + revision allowance,
 	// and the milestone rows (status + structured reject reason) so
 	// the studio queue needs no per-contract fetch. RevisionsUsed
@@ -1207,6 +1213,51 @@ func (s *server) editorDashboard(w http.ResponseWriter, r *http.Request) {
 		if err := chapterRows.Err(); err != nil {
 			s.serverError(w, err)
 			return
+		}
+		// Contract-scoped queue chapters (see ContractChapters).
+		b.ContractChapters = []dashboardChapter{}
+		{
+			queueNovelID := b.Novel.ID
+			publishedOnly := ""
+			if b.Role == "translator" && b.SourceNovel != nil {
+				queueNovelID = b.SourceNovel.ID
+				publishedOnly = " AND c.is_published AND (c.scheduled_at IS NULL OR c.scheduled_at <= now())"
+			}
+			limit := b.Terms.ChaptersCount
+			if limit < 0 {
+				limit = 0
+			}
+			queueRows, err := s.pool.Query(ctx,
+				`SELECT c.id::text, c.number, c.title, c.is_published,
+				        c.is_locked, c.word_count, c.updated_at,
+				        (SELECT COUNT(*) FROM chapter_suggestions cs
+				          WHERE cs.chapter_id = c.id AND cs.status = 'pending'),
+				        (SELECT COUNT(*) FROM chapter_suggestions cs
+				          WHERE cs.chapter_id = c.id AND cs.status = 'pending'
+				            AND cs.author_id = $2)
+				   FROM chapters c WHERE c.novel_id = $1`+publishedOnly+`
+				  ORDER BY c.number ASC LIMIT $3`,
+				queueNovelID, u.ID, limit)
+			if err != nil {
+				s.serverError(w, err)
+				return
+			}
+			for queueRows.Next() {
+				var ch dashboardChapter
+				if err := queueRows.Scan(&ch.ID, &ch.Number, &ch.Title,
+					&ch.IsPublished, &ch.IsLocked, &ch.WordCount, &ch.UpdatedAt,
+					&ch.PendingSuggestions, &ch.MyPendingSuggestions); err != nil {
+					queueRows.Close()
+					s.serverError(w, err)
+					return
+				}
+				b.ContractChapters = append(b.ContractChapters, ch)
+			}
+			queueRows.Close()
+			if err := queueRows.Err(); err != nil {
+				s.serverError(w, err)
+				return
+			}
 		}
 		b.EditorReviews = []editorChapterReview{}
 		if b.Role == "editor" {

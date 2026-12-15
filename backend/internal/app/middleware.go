@@ -92,14 +92,28 @@ func (s *server) requireAuth(next http.Handler) http.Handler {
 		}
 		var u user
 		var suspendedUntil *time.Time
+		var sessionAlive bool
 		err = s.pool.QueryRow(r.Context(),
 			`SELECT id::text, display_name, email::text, role, preferred_language,
-			        show_adult_content, suspended_until
-			   FROM users WHERE id = $1 AND deleted_at IS NULL`, claims.Subject).
+			        show_adult_content, suspended_until,
+			        ($2 = '' OR EXISTS (
+			           SELECT 1 FROM refresh_tokens
+			            WHERE family_id::text = $2
+			              AND user_id = users.id
+			              AND revoked_at IS NULL))
+			   FROM users WHERE id = $1 AND deleted_at IS NULL`,
+			claims.Subject, claims.Family).
 			Scan(&u.ID, &u.DisplayName, &u.Email, &u.Role, &u.PreferredLanguage,
-				&u.ShowAdultContent, &suspendedUntil)
+				&u.ShowAdultContent, &suspendedUntil, &sessionAlive)
 		if errors.Is(err, pgx.ErrNoRows) {
 			// Account deleted: session really is over.
+			writeError(w, http.StatusUnauthorized, "unauthorized")
+			return
+		}
+		if err == nil && !sessionAlive {
+			// Family revoked (logout, refresh reuse, suspend,
+			// password change): the access token dies now, not
+			// at its 15-minute expiry.
 			writeError(w, http.StatusUnauthorized, "unauthorized")
 			return
 		}
@@ -149,13 +163,20 @@ func (s *server) optionalAuth(next http.Handler) http.Handler {
 		if ok && token != "" {
 			if claims, err := verifyAccessToken(s.cfg.JWTSecret, token); err == nil {
 				var u user
+				var sessionAlive bool
 				err = s.pool.QueryRow(r.Context(),
 					`SELECT id::text, display_name, email::text, role, preferred_language,
-					        show_adult_content
-					   FROM users WHERE id = $1 AND deleted_at IS NULL`, claims.Subject).
+					        show_adult_content,
+					        ($2 = '' OR EXISTS (
+					           SELECT 1 FROM refresh_tokens
+					            WHERE family_id::text = $2
+					              AND user_id = users.id
+					              AND revoked_at IS NULL))
+					   FROM users WHERE id = $1 AND deleted_at IS NULL`,
+					claims.Subject, claims.Family).
 					Scan(&u.ID, &u.DisplayName, &u.Email, &u.Role, &u.PreferredLanguage,
-						&u.ShowAdultContent)
-				if err == nil {
+						&u.ShowAdultContent, &sessionAlive)
+				if err == nil && sessionAlive {
 					r = r.WithContext(context.WithValue(r.Context(), userCtxKey, decorateUser(u)))
 				}
 			}

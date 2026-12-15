@@ -413,6 +413,42 @@ func ReleaseDisputeHoldsTx(ctx context.Context, tx *sql.Tx, contractID, outcome 
 		return 0, 0, err
 	}
 	for _, hd := range holds {
+		// Chargeback clawback (000056) may already have taken part
+		// (or all) of this hold from the platform: release only
+		// the remainder, scaled composition, never the clawed
+		// coins a second time to the recipient.
+		var clawed int64
+		{
+			var exists bool
+			if err := tx.QueryRowContext(ctx,
+				`SELECT to_regclass('payment_clawback_allocations') IS NOT NULL`).
+				Scan(&exists); err == nil && exists {
+				_ = tx.QueryRowContext(ctx,
+					`SELECT COALESCE(SUM(collected_coins), 0)
+					   FROM payment_clawback_allocations
+					  WHERE source_key = 'ledger:' || $1`, hd.id).
+					Scan(&clawed)
+			}
+		}
+		if clawed >= hd.amount {
+			continue
+		}
+		if clawed > 0 {
+			remaining := hd.amount - clawed
+			comp := hd.comp
+			if comp.Paid == 0 && comp.Free == 0 {
+				comp = BucketDelta{Paid: hd.amount}
+			}
+			paid := comp.Paid * remaining / hd.amount
+			earned := comp.Earned * remaining / hd.amount
+			if earned > paid {
+				earned = paid
+			}
+			hd.comp = BucketDelta{
+				Paid: paid, Free: remaining - paid, Earned: earned,
+			}
+			hd.amount = remaining
+		}
 		recipient := hd.heldFor
 		if outcome == "writer" {
 			recipient = writerID

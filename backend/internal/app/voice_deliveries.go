@@ -421,14 +421,14 @@ func (s *server) reviewAudioDelivery(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Accept: release this chapter's share of escrow.
-	var escrowTotal, escrowReleased int64
+	var escrowTotal, escrowReleased, escrowRefunded int64
 	var chaptersCount, feePercent int
 	var projectStatus string
 	err = tx.QueryRowContext(ctx, `
-		SELECT escrow_total, escrow_released, chapters_count,
+		SELECT escrow_total, escrow_released, escrow_refunded, chapters_count,
 		       platform_fee_percent, status
 		  FROM audiobook_projects WHERE id = $1 FOR UPDATE`, p.ID).
-		Scan(&escrowTotal, &escrowReleased, &chaptersCount, &feePercent, &projectStatus)
+		Scan(&escrowTotal, &escrowReleased, &escrowRefunded, &chaptersCount, &feePercent, &projectStatus)
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -447,10 +447,20 @@ func (s *server) reviewAudioDelivery(w http.ResponseWriter, r *http.Request) {
 	}
 	share := int64(0)
 	if escrowTotal > 0 && chaptersCount > 0 {
+		// Cap at still-held escrow: a chargeback pool claw grows
+		// escrow_refunded, and releasing past the held remainder
+		// would mint coins the buyer already charged back.
+		held := escrowTotal - escrowReleased - escrowRefunded
 		if acceptedCount+1 >= chaptersCount {
-			share = escrowTotal - escrowReleased
+			share = held
 		} else {
 			share = escrowTotal / int64(chaptersCount)
+		}
+		if share > held {
+			share = held
+		}
+		if share < 0 {
+			share = 0
 		}
 	}
 	workerAmt, feeAmt := splitFee(share, feePercent)

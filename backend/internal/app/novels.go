@@ -597,16 +597,20 @@ func (s *server) listChapters(w http.ResponseWriter, r *http.Request) {
 }
 
 // getChapterContent serves a chapter as paragraph chunks (no single
-// full-body field) with Cache-Control: no-store. A locked chapter the
-// user has not unlocked returns 403 with zero content.
+// full-body field) with Cache-Control: no-store. Reading requires
+// login (route-level requireAuth: anonymous free and locked
+// chapters alike get a clean 401, zero content); a locked chapter
+// returns 403 chapter_locked with zero content for unentitled
+// readers. 18+ stays opt-in.
 func (s *server) getChapterContent(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	if s.isThrottled(r) {
-		w.Header().Set("Retry-After", "3600")
+	if throttled, retrySecs := s.throttledFor(r); throttled {
+		w.Header().Set("Retry-After", strconv.Itoa(retrySecs))
 		writeError(w, http.StatusTooManyRequests, "rate_limited")
 		return
 	}
 	u, _ := userFromContext(r.Context())
+	viewerID := u.ID
 	slug := chi.URLParam(r, "slug")
 	number, err := strconv.Atoi(chi.URLParam(r, "number"))
 	if err != nil || number < 1 {
@@ -629,23 +633,23 @@ func (s *server) getChapterContent(w http.ResponseWriter, r *http.Request) {
 		        c.unlock_cost_coins, c.word_count, c.published_at,
 		        c.author_note, c.chapter_label,
 		        EXISTS (SELECT 1 FROM chapter_unlocks cu
-		                 WHERE cu.user_id = $3 AND cu.chapter_id = c.id),
+		                 WHERE cu.user_id = $3::uuid AND cu.chapter_id = c.id),
 		        `+adultNovelPredicate+`
 		   FROM novels n
 		   JOIN chapters c ON c.novel_id = n.id
 		   LEFT JOIN novels fo ON fo.id = n.fanfic_of_novel_id
 		  WHERE n.slug = $1 AND c.number = $2 AND c.is_published AND n.deleted_at IS NULL AND c.deleted_at IS NULL
 		    AND (c.scheduled_at IS NULL OR c.scheduled_at <= now()
-		         OR n.author_id = $3
+		         OR n.author_id = $3::uuid
 		         OR EXISTS (SELECT 1 FROM users su
-		                     WHERE su.id = $3
+		                     WHERE su.id = $3::uuid
 		                       AND su.role IN ('admin', 'super_admin')))
 		    AND ((n.is_public AND (n.fanfic_of_novel_id IS NULL OR n.fanfic_status = 'accepted'))
-		         OR n.author_id = $3 OR fo.author_id = $3
+		         OR n.author_id = $3::uuid OR fo.author_id = $3::uuid
 		         OR EXISTS (SELECT 1 FROM users su
-		                     WHERE su.id = $3
+		                     WHERE su.id = $3::uuid
 		                       AND su.role IN ('admin', 'super_admin')))`,
-		slug, number, u.ID).
+		slug, number, viewerID).
 		Scan(&novelID, &novelTitle, &novelLanguage, &authorID, &chapterID, &title, &body,
 			&isLocked, &unlockCost, &wordCount, &publishedAt, &authorNote, &chapterLabel, &entitled, &isAdult)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -662,7 +666,6 @@ func (s *server) getChapterContent(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "adult_content_hidden")
 		return
 	}
-	go s.recordChapterAccess(r, u.ID, slug, number)
 	// Fail-closed entitlement predicate: paywalled = is_locked OR
 	// priced. The two must agree (migration 000024 enforces
 	// free => price 0, locked => price 1..1000), but if a row ever
@@ -676,8 +679,16 @@ func (s *server) getChapterContent(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, map[string]any{
 			"error": "chapter_locked", "chapter_id": chapterID,
 			"unlock_cost_coins": unlockCost,
+			"message":           errorMessagesID["chapter_locked"],
 		})
 		return
+	}
+	// Scraper-velocity event: only content actually served, never
+	// paywall probes, author/staff preview, or (counted separately)
+	// next-chapter prefetch — normal reading must not look like
+	// scraping to the detectors.
+	if authorID != u.ID && !isAdmin(u) {
+		go s.recordChapterAccess(r, u.ID, slug, number, isPrefetchRequest(r))
 	}
 	// Count the read once per reader per novel (000020): the first
 	// chapter actually served to a non-author, non-staff reader bumps

@@ -87,6 +87,7 @@ type payoutSummary struct {
 	MaturedCoins   int64          `json:"matured_coins"`
 	HoldingCoins   int64          `json:"holding_coins"`
 	PlagiarismDebt int64          `json:"plagiarism_debt_coins"`
+	ChargebackDebt int64          `json:"chargeback_debt_coins"`
 	AvailableCoins int64          `json:"available_coins"`
 	HeldInPayouts  int64          `json:"held_in_payouts_coins"`
 	AvailableIDR   int64          `json:"available_idr"`
@@ -143,7 +144,8 @@ func computePayoutSummary(ctx context.Context, q querier,
 		   FROM plagiarism_cases
 		  WHERE accused_author_id = $1 AND status = 'confirmed'`,
 		userID).Scan(&sum.PlagiarismDebt)
-	sum.AvailableCoins = matured - sum.PlagiarismDebt
+	sum.ChargebackDebt = chargebackDebtCoins(ctx, q, userID)
+	sum.AvailableCoins = matured - sum.PlagiarismDebt - sum.ChargebackDebt
 	if sum.AvailableCoins < 0 {
 		sum.AvailableCoins = 0
 	}
@@ -358,6 +360,7 @@ type payoutRequest struct {
 	PaidAt         *time.Time `json:"paid_at,omitempty"`
 	CreatedAt      time.Time  `json:"created_at"`
 	PlagiarismDebt int64      `json:"plagiarism_debt_coins,omitempty"`
+	ChargebackDebt int64      `json:"chargeback_debt_coins,omitempty"`
 }
 
 const payoutCols = `p.id::text, p.user_id::text, u.display_name,
@@ -430,15 +433,17 @@ func (s *server) createMyPayout(w http.ResponseWriter, r *http.Request) {
 	body.AccountName = strings.TrimSpace(body.AccountName)
 	body.Destination = strings.TrimSpace(body.Destination)
 	body.IdempotencyKey = strings.TrimSpace(body.IdempotencyKey)
-	if body.Coins <= 0 || body.Coins > 10_000_000 ||
+	if body.Coins < 0 || body.Coins > 10_000_000 ||
 		(body.IdempotencyKey != "" &&
 			(len(body.IdempotencyKey) < 8 || len(body.IdempotencyKey) > 128)) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
 	ctx := r.Context()
-	// Collect plagiarism debt from balance first.
+	// Collect plagiarism + chargeback debt from balance first;
+	// any remainder reduces available earned below.
 	s.sweepUserPlagiarismDebt(ctx, u.ID)
+	s.sweepChargebackDebt(ctx, u.ID)
 
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -556,6 +561,7 @@ func (s *server) createMyPayout(w http.ResponseWriter, r *http.Request) {
 				"matured_coins":         sum.MaturedCoins,
 				"holding_coins":         sum.HoldingCoins,
 				"plagiarism_debt_coins": sum.PlagiarismDebt,
+				"chargeback_debt_coins": sum.ChargebackDebt,
 				"available_coins":       sum.AvailableCoins,
 				"hold_days":             st.HoldDays,
 			})
@@ -721,6 +727,11 @@ func (s *server) cancelMyPayout(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	// Returned hold is collectable chargeback debt first.
+	if _, err := sweepChargebackDebtTx(ctx, tx, ownerID); err != nil {
+		s.serverError(w, err)
+		return
+	}
 	if _, err := tx.Exec(ctx,
 		`UPDATE payout_requests SET status = 'cancelled',
 		        note = $2, updated_at = now() WHERE id = $1`,
@@ -785,7 +796,10 @@ func (s *server) listAdminPayouts(w http.ResponseWriter, r *http.Request) {
 		        COALESCE((SELECT SUM(redirect_debt_coins)
 		                    FROM plagiarism_cases
 		                   WHERE accused_author_id = p.user_id
-		                     AND status = 'confirmed'), 0)
+		                     AND status = 'confirmed'), 0),
+		        COALESCE((SELECT SUM(debt_coins)
+		                    FROM payment_clawback_allocations
+		                   WHERE user_id = p.user_id), 0)
 		   FROM payout_requests p
 		   JOIN users u ON u.id = p.user_id
 		  WHERE ($1 = 'all' OR p.status = $1)
@@ -802,7 +816,8 @@ func (s *server) listAdminPayouts(w http.ResponseWriter, r *http.Request) {
 			&p.Coins, &p.AmountIDR, &p.RateIDRPerCoin, &p.HoldDays,
 			&p.Method, &p.AccountName, &p.Destination, &p.Status,
 			&p.Note, &p.TransferRef, &p.ReviewedBy, &p.ReviewedAt,
-			&p.PaidAt, &p.CreatedAt, &p.PlagiarismDebt)
+			&p.PaidAt, &p.CreatedAt, &p.PlagiarismDebt,
+			&p.ChargebackDebt)
 		if err != nil {
 			s.serverError(w, err)
 			return
@@ -870,6 +885,7 @@ func (s *server) reviewPayout(w http.ResponseWriter, r *http.Request, decision s
 		Scan(&ownerID)
 	if ownerID != "" && decision != "rejected" {
 		s.sweepUserPlagiarismDebt(ctx, ownerID)
+		s.sweepChargebackDebt(ctx, ownerID)
 	}
 
 	tx, err := s.pool.Begin(ctx)
@@ -881,12 +897,13 @@ func (s *server) reviewPayout(w http.ResponseWriter, r *http.Request, decision s
 	var status string
 	var coinsAmt int64
 	var rate, amountIDR *int64
-	var existingRef string
+	var existingRef, existingNote string
 	err = tx.QueryRow(ctx,
 		`SELECT status, user_id::text, coins, rate_idr_per_coin,
-		        amount_idr, transfer_reference
+		        amount_idr, transfer_reference, note
 		   FROM payout_requests WHERE id = $1 FOR UPDATE`, id).
-		Scan(&status, &ownerID, &coinsAmt, &rate, &amountIDR, &existingRef)
+		Scan(&status, &ownerID, &coinsAmt, &rate, &amountIDR, &existingRef,
+			&existingNote)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "payout_not_found")
 		return
@@ -908,6 +925,17 @@ func (s *server) reviewPayout(w http.ResponseWriter, r *http.Request, decision s
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
 			"payout": p, "payout_engine_live": true, "replay": true})
+		return
+	}
+	if status == "cancelled" &&
+		strings.Contains(existingNote, "chargeback_clawback") &&
+		decision != "rejected" {
+		// The hold was consumed by a chargeback clawback.
+		writeErrorFields(w, http.StatusConflict, "chargeback_debt",
+			map[string]any{
+				"chargeback_debt_coins": chargebackDebtCoins(ctx, tx, ownerID),
+				"status":                status,
+			})
 		return
 	}
 	allowed := (decision == "approved" && status == "pending") ||
@@ -942,9 +970,19 @@ func (s *server) reviewPayout(w http.ResponseWriter, r *http.Request, decision s
 				map[string]any{"plagiarism_debt_coins": debt})
 			return
 		}
+		if cbDebt := chargebackDebtCoins(ctx, tx, ownerID); cbDebt > 0 {
+			writeErrorFields(w, http.StatusConflict, "chargeback_debt",
+				map[string]any{"chargeback_debt_coins": cbDebt})
+			return
+		}
 	}
 	if decision == "rejected" {
 		if err := returnPayoutHoldTx(ctx, tx, id, ownerID, coinsAmt, rate); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		// Returned hold is collectable chargeback debt first.
+		if _, err := sweepChargebackDebtTx(ctx, tx, ownerID); err != nil {
 			s.serverError(w, err)
 			return
 		}

@@ -616,31 +616,36 @@ type escrowView struct {
 }
 
 type contract struct {
-	ID                    string                `json:"id"`
-	JobID                 *string               `json:"job_id"`
-	Type                  string                `json:"type"`
-	Scheme                string                `json:"scheme"`
-	Writer                partyRef              `json:"writer"`
-	Worker                partyRef              `json:"worker"`
-	Novel                 novelRef              `json:"novel"`
-	TranslatedNovel       *novelRef             `json:"translated_novel"`
-	SourceLanguage        string                `json:"source_language"`
-	TargetLanguage        *string               `json:"target_language"`
-	PricePer1000Words     *int                  `json:"price_per_1000_words"`
-	RevenueSharePercent   *int                  `json:"revenue_share_percent"`
-	RetainerCoinsPerMonth int                   `json:"retainer_coins_per_month"`
-	ChaptersCount         int                   `json:"chapters_count"`
-	DeadlineAt            *time.Time            `json:"deadline_at"`
-	RevisionsIncluded     int                   `json:"revisions_included"`
-	RevisionsUsed         int                   `json:"revisions_used"`
-	Escrow                escrowView            `json:"escrow"`
-	PlatformFeePercent    int                   `json:"platform_fee_percent"`
-	Status                string                `json:"status"`
-	Milestones            []milestone           `json:"milestones"`
-	EditorReviews         []editorChapterReview `json:"editor_reviews"`
-	MyRating              *myRating             `json:"my_rating"`
-	CreatedAt             time.Time             `json:"created_at"`
-	EndedAt               *time.Time            `json:"ended_at"`
+	ID                    string    `json:"id"`
+	JobID                 *string   `json:"job_id"`
+	Type                  string    `json:"type"`
+	Scheme                string    `json:"scheme"`
+	Writer                partyRef  `json:"writer"`
+	Worker                partyRef  `json:"worker"`
+	Novel                 novelRef  `json:"novel"`
+	TranslatedNovel       *novelRef `json:"translated_novel"`
+	SourceLanguage        string    `json:"source_language"`
+	TargetLanguage        *string   `json:"target_language"`
+	PricePer1000Words     *int      `json:"price_per_1000_words"`
+	RevenueSharePercent   *int      `json:"revenue_share_percent"`
+	RetainerCoinsPerMonth int       `json:"retainer_coins_per_month"`
+	// Current-period (WIB month) retainer state so the writer UI can
+	// show "sudah terbayar" persistently instead of offering a second
+	// charge click that the server silently idempotently rejects.
+	RetainerCurrentPeriodPaid bool                  `json:"retainer_current_period_paid"`
+	RetainerPeriodStart       string                `json:"retainer_period_start"`
+	ChaptersCount             int                   `json:"chapters_count"`
+	DeadlineAt                *time.Time            `json:"deadline_at"`
+	RevisionsIncluded         int                   `json:"revisions_included"`
+	RevisionsUsed             int                   `json:"revisions_used"`
+	Escrow                    escrowView            `json:"escrow"`
+	PlatformFeePercent        int                   `json:"platform_fee_percent"`
+	Status                    string                `json:"status"`
+	Milestones                []milestone           `json:"milestones"`
+	EditorReviews             []editorChapterReview `json:"editor_reviews"`
+	MyRating                  *myRating             `json:"my_rating"`
+	CreatedAt                 time.Time             `json:"created_at"`
+	EndedAt                   *time.Time            `json:"ended_at"`
 }
 
 type myRating struct {
@@ -660,7 +665,11 @@ SELECT c.id::text, c.job_id::text, c.type, c.scheme,
          WHERE m.contract_id = c.id AND m.status = 'rejected'),
        c.escrow_total, c.escrow_released, c.escrow_refunded,
        c.status, c.created_at, c.ended_at,
-       c.platform_fee_percent
+       c.platform_fee_percent,
+       EXISTS (SELECT 1 FROM retainer_charges rc
+                WHERE rc.contract_id = c.id AND rc.status = 'paid'
+                  AND rc.period_start = date_trunc('month', now() AT TIME ZONE 'Asia/Jakarta')::date),
+       date_trunc('month', now() AT TIME ZONE 'Asia/Jakarta')::date::text
   FROM contracts c
   JOIN users w ON w.id = c.writer_id
   JOIN users k ON k.id = c.worker_id
@@ -679,7 +688,8 @@ func scanContract(row pgx.Row) (contract, error) {
 		&c.RevenueSharePercent, &c.RetainerCoinsPerMonth, &c.ChaptersCount,
 		&c.DeadlineAt, &c.RevisionsIncluded, &c.RevisionsUsed,
 		&c.Escrow.Total, &c.Escrow.Released, &c.Escrow.Refunded,
-		&c.Status, &c.CreatedAt, &c.EndedAt, &feePercent)
+		&c.Status, &c.CreatedAt, &c.EndedAt, &feePercent,
+		&c.RetainerCurrentPeriodPaid, &c.RetainerPeriodStart)
 	if err != nil {
 		return c, err
 	}

@@ -1249,23 +1249,28 @@ func (s *server) refundOrder(ctx context.Context, orderID, actorID, source strin
 // chargeback of amountIDR rupiah — cumulative=true when amountIDR
 // is the total refunded so far (status API, admin full refund),
 // false for one webhook increment. amountIDR <= 0 means the full
-// price. The coin clawback is proportional to the cumulative
-// refunded share (refundCoinsForIDR) and comes out of the PAID
-// bucket only (coins.BucketSplit): free coins are never eaten by
-// a chargeback.
+// price. The coin target is proportional to the cumulative
+// refunded share (refundCoinsForIDR).
 //
-// When the paid bucket cannot cover the clawback, the refund is
-// still recorded (refunded_idr advances, status becomes
-// partially_refunded, or stays paid for a full refund) and
-// metadata flags refund_clawback_failed + pending_clawback_coins
-// for staff follow-up; ErrInsufficientBalance is returned AFTER
-// committing that flag, so webhook callers ack instead of 500ing
-// into a retry loop and admin callers answer 409. A later refund
-// event or admin refund retries the owed clawback.
+// The claw is NOT limited to the buyer's paid bucket (clawback.go):
+// the order's coins are attributed FIFO to where they ended up —
+// buyer unspent balance, unlock revenue recipients, escrow pools
+// and releases, retainer recipients, platform fees — and each
+// allocation is clawed proportionally from balance, then pending
+// payout holds, with any remainder kept as debt that blocks payout
+// until swept. The provider refund is always recorded (status
+// refunded / partially_refunded, refunded_coins = target);
+// metadata pending_clawback_coins is the outstanding debt and
+// ErrInsufficientBalance is returned AFTER committing when debt
+// remains, so webhook callers ack instead of 500ing into a retry
+// loop and admin callers answer 409 with the status. A later refund
+// event or admin refund on a refunded order retries collection
+// against fresh balances/attribution — idempotently, only
+// target - collected per allocation.
 //
 // dedupeKey (webhook replays) is remembered in metadata; a repeat
-// is a no-op. actorID "" = provider webhook (no admin audit row).
-// Returns the resulting order status.
+// is a no-op. actorID "" = provider webhook (audit actor is the
+// platform system user). Returns the resulting order status.
 func (s *server) refundOrderAmount(ctx context.Context, orderID string,
 	amountIDR int64, cumulative bool, dedupeKey, actorID, source string) (string, error) {
 	tx, err := s.pool.Begin(ctx)
@@ -1278,10 +1283,8 @@ func (s *server) refundOrderAmount(ctx context.Context, orderID string,
 	if err != nil {
 		return "", err
 	}
-	if order.Status == "refunded" {
-		return "refunded", tx.Commit(ctx)
-	}
-	if order.Status != "paid" && order.Status != "partially_refunded" {
+	if order.Status != "paid" && order.Status != "partially_refunded" &&
+		order.Status != "refunded" {
 		return order.Status, errOrderNotPayable
 	}
 
@@ -1312,93 +1315,272 @@ func (s *server) refundOrderAmount(ctx context.Context, orderID string,
 			targetIDR = order.PriceIDR
 		}
 	}
-	targetCoins := refundCoinsForIDR(order.Coins, order.PriceIDR, targetIDR)
-	claw := targetCoins - order.RefundedCoins
+	if order.Status == "refunded" {
+		targetIDR = order.PriceIDR // retry collection at full target
+	}
+	targetCoins := int64(refundCoinsForIDR(order.Coins, order.PriceIDR, targetIDR))
 	full := targetIDR >= order.PriceIDR
 	statusAfter := "partially_refunded"
 	if full {
 		statusAfter = "refunded"
 	}
 
-	saveMeta := func() error {
-		raw, err := json.Marshal(meta)
-		if err != nil {
-			return err
-		}
-		_, err = tx.Exec(ctx,
-			`UPDATE coin_orders SET metadata = $2::jsonb WHERE id = $1`,
-			order.ID, string(raw))
-		return err
+	// Lock the buyer's balance row before attribution so a
+	// concurrent spend cannot move the coins mid-simulation
+	// (spends lock the same row first).
+	if _, err := tx.Exec(ctx,
+		`INSERT INTO coin_balances (user_id, balance) VALUES ($1, 0)
+		 ON CONFLICT (user_id) DO NOTHING`, order.UserID); err != nil {
+		return "", err
+	}
+	if _, err := tx.Exec(ctx,
+		`SELECT balance FROM coin_balances WHERE user_id = $1 FOR UPDATE`,
+		order.UserID); err != nil {
+		return "", err
 	}
 
-	if claw > 0 {
-		_, _, err = grantCoinsTx(ctx, tx, order.UserID, -int64(claw),
-			coins.KindRefund,
-			"refund:order:"+order.ID+":"+strconv.Itoa(targetCoins),
-			"coin_order", order.ID,
-			map[string]any{"provider": order.Provider, "source": source,
-				"refunded_idr": targetIDR, "price_idr": order.PriceIDR})
-		if errors.Is(err, coins.ErrInsufficientBalance) {
-			// Record the provider refund + flag the owed
-			// clawback; never drive a bucket negative.
-			meta["refund_clawback_failed"] = true
-			meta["pending_clawback_coins"] = claw
-			keptStatus := statusAfter
-			if full {
-				keptStatus = "paid" // not refunded until coins clawed
-			}
-			if _, err := tx.Exec(ctx,
-				`UPDATE coin_orders SET status = $2, refunded_idr = $3,
-				        updated_at = now() WHERE id = $1`,
-				order.ID, keptStatus, targetIDR); err != nil {
-				return "", err
-			}
-			if err := saveMeta(); err != nil {
-				return "", err
-			}
-			if actorID != "" {
-				if err := auditAdminTx(ctx, tx, actorID, "coin_order.refund_failed",
-					"coin_order", order.ID,
-					map[string]any{"reason": "insufficient_paid_balance",
-						"coins": claw, "refunded_idr": targetIDR}); err != nil {
-					return "", err
-				}
-			}
-			if err := tx.Commit(ctx); err != nil {
-				return "", err
-			}
-			return keptStatus, coins.ErrInsufficientBalance
+	allocs, err := attributeOrderCoins(ctx, tx, order)
+	if err != nil {
+		return "", err
+	}
+	// Merge collection history: existing allocations keep their
+	// collected total; a legacy pre-000056 refund debit against the
+	// buyer counts as collected on the buyer allocation.
+	existing := map[string]*clawAllocation{}
+	{
+		rows, err := tx.Query(ctx,
+			`SELECT id::text, user_id::text, source_key,
+			        source_ledger_id::text, kind, attributed_coins,
+			        attributed_earned_coins, gross_coins,
+			        target_coins, collected_coins, debt_coins, metadata
+			   FROM payment_clawback_allocations
+			  WHERE order_id = $1 FOR UPDATE`, order.ID)
+		if err != nil {
+			return "", err
 		}
+		for rows.Next() {
+			a := &clawAllocation{OrderID: order.ID}
+			var raw json.RawMessage
+			if err := rows.Scan(&a.ID, &a.UserID, &a.SourceKey,
+				&a.SourceLedgerID, &a.Kind, &a.Attributed,
+				&a.AttributedEarned, &a.Gross, &a.Target,
+				&a.Collected, &a.Debt, &raw); err != nil {
+				rows.Close()
+				return "", err
+			}
+			a.Metadata = map[string]any{}
+			_ = json.Unmarshal(raw, &a.Metadata)
+			existing[a.SourceKey] = a
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return "", err
+		}
+	}
+	var legacyCollected int64
+	if _, ok := existing["buyer_unspent"]; !ok {
+		_ = tx.QueryRow(ctx,
+			`SELECT COALESCE(-SUM(amount), 0) FROM coin_ledger
+			  WHERE user_id = $1 AND kind = 'refund' AND amount < 0
+			    AND idempotency_key LIKE $2`,
+			order.UserID, "refund:order:"+order.ID+":%").
+			Scan(&legacyCollected)
+	}
+	var totalCollectedBefore int64
+	for _, a := range allocs {
+		if prev, ok := existing[a.SourceKey]; ok {
+			a.ID = prev.ID
+			a.Collected = prev.Collected
+			// Preserve pool gross-collection bookkeeping.
+			if a.Kind == "escrow_pool" {
+				if a.Metadata == nil {
+					a.Metadata = map[string]any{}
+				}
+				a.Metadata["gross_collected"] = prev.metaInt("gross_collected")
+				// Attribution is remaining pool + already
+				// collected slice (conservation, clawback.go).
+				a.Attributed += prev.Collected
+				a.Gross += prev.metaInt("gross_collected")
+			}
+		}
+		if a.SourceKey == "buyer_unspent" && legacyCollected > 0 {
+			a.Collected += legacyCollected
+		}
+		totalCollectedBefore += a.Collected
+	}
+	// Allocations that existed before but no longer appear in
+	// attribution (e.g. a pool fully drawn since) keep their row;
+	// their collected total still counts against the target.
+	for key, prev := range existing {
+		found := false
+		for _, a := range allocs {
+			if a.SourceKey == key {
+				found = true
+				break
+			}
+		}
+		if !found {
+			prev.collectDelta = 0
+			allocs = append(allocs, prev)
+			totalCollectedBefore += prev.Collected
+		}
+	}
+	sortAllocations(allocs)
+
+	// Cumulative-proportional target per allocation, then cap the
+	// total collectible delta at targetCoins - already collected
+	// (attribution shifts between partial and full refunds must
+	// never double-collect).
+	var cumAttributed int64
+	desired := make([]int64, len(allocs))
+	var desiredTotal int64
+	for i, a := range allocs {
+		cumAttributed += a.Attributed
+		target := int64(0)
+		if order.Coins > 0 {
+			target = (cumAttributed*targetCoins + int64(order.Coins)/2) /
+				int64(order.Coins)
+		}
+		// Convert cumulative target to this allocation's share.
+		prevCum := cumAttributed - a.Attributed
+		prevTarget := int64(0)
+		if order.Coins > 0 {
+			prevTarget = (prevCum*targetCoins + int64(order.Coins)/2) /
+				int64(order.Coins)
+		}
+		a.Target = target - prevTarget
+		if a.Target < a.Collected {
+			a.Target = a.Collected
+		}
+		desired[i] = a.Target - a.Collected
+		desiredTotal += desired[i]
+	}
+	collectible := targetCoins - totalCollectedBefore
+	if collectible < 0 {
+		collectible = 0
+	}
+	if desiredTotal > collectible {
+		desired = allocateProportional(collectible, desired)
+	}
+	for i, a := range allocs {
+		a.collectDelta = desired[i]
+		a.Target = a.Collected + a.collectDelta
+		a.Debt = a.collectDelta
+	}
+
+	// Persist allocations before collecting so ledger rows and
+	// debt always have their allocation row, even if collection
+	// only partially succeeds.
+	for _, a := range allocs {
+		metaRaw, _ := json.Marshal(a.Metadata)
+		var sourceLedgerID any
+		if a.SourceLedgerID != nil {
+			sourceLedgerID = *a.SourceLedgerID
+		}
+		err := tx.QueryRow(ctx,
+			`INSERT INTO payment_clawback_allocations
+			   (order_id, user_id, source_key, source_ledger_id, kind,
+			    attributed_coins, attributed_earned_coins, gross_coins,
+			    target_coins, collected_coins, debt_coins, metadata)
+			 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb)
+			 ON CONFLICT (order_id, source_key) DO UPDATE SET
+			   user_id = EXCLUDED.user_id,
+			   source_ledger_id = EXCLUDED.source_ledger_id,
+			   kind = EXCLUDED.kind,
+			   attributed_coins = EXCLUDED.attributed_coins,
+			   attributed_earned_coins = EXCLUDED.attributed_earned_coins,
+			   gross_coins = EXCLUDED.gross_coins,
+			   target_coins = EXCLUDED.target_coins,
+			   collected_coins = EXCLUDED.collected_coins,
+			   debt_coins = EXCLUDED.debt_coins,
+			   metadata = EXCLUDED.metadata,
+			   updated_at = now()
+			 RETURNING id::text`,
+			order.ID, a.UserID, a.SourceKey, sourceLedgerID, a.Kind,
+			a.Attributed, a.AttributedEarned, a.Gross,
+			a.Target, a.Collected, a.Debt, string(metaRaw)).Scan(&a.ID)
 		if err != nil {
 			return "", err
 		}
 	}
 
-	meta["refund_clawback_failed"] = false
-	meta["pending_clawback_coins"] = 0
+	// Collect. sortAllocations already ordered pool -> buyer ->
+	// recipients -> destroyed/unattributed.
+	auditDetails := []map[string]any{}
+	var totalDebt, totalCollected int64
+	for _, a := range allocs {
+		got, err := collectAllocationTx(ctx, tx, order, a,
+			a.collectDelta, source, actorID)
+		if err != nil {
+			return "", err
+		}
+		a.Collected += got
+		a.Debt = a.Target - a.Collected
+		metaRaw, _ := json.Marshal(a.Metadata)
+		if _, err := tx.Exec(ctx,
+			`UPDATE payment_clawback_allocations
+			    SET collected_coins = $2, debt_coins = $3,
+			        metadata = $4::jsonb, updated_at = now()
+			  WHERE id = $1`,
+			a.ID, a.Collected, a.Debt, string(metaRaw)); err != nil {
+			return "", err
+		}
+		totalDebt += a.Debt
+		totalCollected += a.Collected
+		auditDetails = append(auditDetails, map[string]any{
+			"user_id": a.UserID, "kind": a.Kind,
+			"source_key": a.SourceKey,
+			"attributed": a.Attributed, "target": a.Target,
+			"collected": a.Collected, "debt": a.Debt,
+		})
+	}
+
+	meta["refund_clawback_failed"] = totalDebt > 0
+	meta["pending_clawback_coins"] = totalDebt
+	meta["clawback_target_coins"] = targetCoins
+	meta["clawback_collected_coins"] = totalCollected
+	metaRaw, err := json.Marshal(meta)
+	if err != nil {
+		return "", err
+	}
 	if _, err := tx.Exec(ctx,
 		`UPDATE coin_orders
 		    SET status = $2, refunded_idr = $3, refunded_coins = $4,
-		        refunded_at = CASE WHEN $2 = 'refunded' THEN now() ELSE NULL END,
-		        updated_at = now()
+		        refunded_at = CASE WHEN $2 = 'refunded'
+		                           THEN COALESCE(refunded_at, now())
+		                           ELSE NULL END,
+		        metadata = $5::jsonb, updated_at = now()
 		  WHERE id = $1`,
-		order.ID, statusAfter, targetIDR, targetCoins); err != nil {
+		order.ID, statusAfter, targetIDR, targetCoins,
+		string(metaRaw)); err != nil {
 		return "", err
 	}
-	if err := saveMeta(); err != nil {
-		return "", err
+	auditActor := actorID
+	if auditActor == "" {
+		auditActor = coins.PlatformUserID
 	}
-	if actorID != "" {
-		if err := auditAdminTx(ctx, tx, actorID, "coin_order.refund",
-			"coin_order", order.ID,
-			map[string]any{"coins": claw, "refunded_idr": targetIDR,
-				"price_idr": order.PriceIDR, "user_id": order.UserID,
-				"status": statusAfter}); err != nil {
-			return "", err
-		}
+	action := "coin_order.refund"
+	if totalDebt > 0 {
+		action = "coin_order.refund_clawback_debt"
+	}
+	if err := auditAdminTx(ctx, tx, auditActor, action,
+		"coin_order", order.ID,
+		map[string]any{
+			"source": source, "provider": order.Provider,
+			"refunded_idr": targetIDR, "price_idr": order.PriceIDR,
+			"target_coins":           targetCoins,
+			"collected_coins":        totalCollected,
+			"pending_clawback_coins": totalDebt,
+			"user_id":                order.UserID, "status": statusAfter,
+			"allocations": auditDetails,
+		}); err != nil {
+		return "", err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return "", err
+	}
+	if totalDebt > 0 {
+		return statusAfter, coins.ErrInsufficientBalance
 	}
 	return statusAfter, nil
 }
@@ -1519,8 +1701,10 @@ func (s *server) listAdminCoinOrders(w http.ResponseWriter, r *http.Request) {
 }
 
 // refundAdminCoinOrder: POST /admin/coin-orders/{id}/refund
-// (super_admin only — it moves an account's balance). Refund only
-// when the balance still covers the clawback; audited either way.
+// (super_admin only — it moves balances). Claws the buyer and every
+// recipient the bought coins paid (clawback.go); uncollectable
+// remainder stays as chargeback debt (409 + status, refund still
+// recorded) and re-calling refund retries collection. Audited.
 func (s *server) refundAdminCoinOrder(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	if !isSuperAdmin(u) {
@@ -1546,7 +1730,11 @@ func (s *server) refundAdminCoinOrder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if errors.Is(err, coins.ErrInsufficientBalance) {
-		writeError(w, http.StatusConflict, "insufficient_balance")
+		// Refund recorded; clawback debt remains (see
+		// payment_clawback_allocations). Status travels with the
+		// error so the console does not claim nothing happened.
+		writeErrorFields(w, http.StatusConflict, "chargeback_debt",
+			map[string]any{"id": id, "status": status})
 		return
 	}
 	if err != nil {

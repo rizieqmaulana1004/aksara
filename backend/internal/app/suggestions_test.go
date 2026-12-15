@@ -385,6 +385,12 @@ func TestEditorSuggestionsFlow(t *testing.T) {
 		len(chapters) != 2 {
 		t.Fatalf("editor book: %s", res.raw)
 	}
+	// Contract queue scope: the 1-chapter editor contract queues only
+	// chapter 1, not every chapter of the novel.
+	if queue, _ := book["contract_chapters"].([]any); len(queue) != 1 ||
+		queue[0].(map[string]any)["number"] != float64(1) {
+		t.Fatalf("editor contract_chapters scope: %s", res.raw)
+	}
 	earnings, _ := dashboard["earnings"].(map[string]any)
 	byKind, _ := earnings["by_kind"].(map[string]any)
 	if earnings["total_earned"] != float64(130) ||
@@ -411,6 +417,13 @@ func TestEditorSuggestionsFlow(t *testing.T) {
 	if book["deadline_at"] != nil || book["revisions_included"] != float64(2) ||
 		book["revisions_used"] != float64(0) {
 		t.Fatalf("translator queue terms: %s", res.raw)
+	}
+	// Translator queue comes from the SOURCE novel's contracted
+	// chapters (the translated novel may still be empty).
+	if queue, _ := book["contract_chapters"].([]any); len(queue) != 1 ||
+		queue[0].(map[string]any)["number"] != float64(1) ||
+		queue[0].(map[string]any)["title"] != "Bab Satu" {
+		t.Fatalf("translator contract_chapters scope: %s", res.raw)
 	}
 	if ms, _ := book["milestones"].([]any); ms == nil {
 		t.Fatalf("translator milestones missing: %s", res.raw)

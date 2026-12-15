@@ -239,8 +239,15 @@ func (s *server) notifyNovelAuthor(ctx context.Context, chapterID, actorID, acto
 	if err != nil {
 		return
 	}
-	s.notify(ctx, authorID, actorID, kind, "comments",
-		"/studio?view=comments",
+	// Editor suggestions deep-link straight into the chapter's
+	// suggestion mode (the old /studio?view=comments landed in the
+	// reader-comments inbox with no novel/chapter context).
+	category, href := "comments", "/studio?view=comments"
+	if kind == "suggestion_new" {
+		category = "suggestions"
+		href = "/studio/write/" + slug + "/" + strconv.Itoa(number) + "?panel=suggestions"
+	}
+	s.notify(ctx, authorID, actorID, kind, category, href,
 		map[string]any{
 			"actor_name": actorName, "novel_title": title,
 			"novel_slug": slug, "chapter_number": number,

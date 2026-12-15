@@ -249,8 +249,11 @@ func TestDynamicAdminPermissionsAndUsers(t *testing.T) {
 	if res.status != 204 {
 		t.Fatalf("remove admin: %d %s", res.status, res.raw)
 	}
-	if res := do(t, "GET", "/api/v1/admin/users", opsAccess, nil); res.status != 403 {
-		t.Fatalf("demoted admin users: %d, want 403", res.status)
+	// Demotion revokes the session family, and access tokens are
+	// bound to it: the old access token dies immediately (401),
+	// not at its 15-minute expiry.
+	if res := do(t, "GET", "/api/v1/admin/users", opsAccess, nil); res.status != 401 {
+		t.Fatalf("demoted admin users: %d, want 401 (session revoked)", res.status)
 	}
 
 	// Admin adds + deletes a regular user; deleted user cannot log in.

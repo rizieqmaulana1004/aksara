@@ -243,8 +243,15 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		r.With(s.optionalAuth, rejectStaff, s.rateLimit("search-log", 10, time.Minute, ipKey)).
 			Post("/search/log", s.logSearch)
 
-		// Chapter content: authenticated, rate limited per user+IP.
-		r.With(s.requireAuth, rejectStaff, s.rateLimit("content", 180, time.Minute, userIPKey)).
+		// Chapter content: reading requires login (Maulana's
+		// final rule) — anonymous free AND locked chapters get a
+		// clean 401 with zero content; locked chapters then stay
+		// paywalled inside the handler (403 chapter_locked).
+		// Staff console-only still applies. The content ceiling
+		// is generous for infinite scroll + next-chapter prefetch
+		// + several tabs; mass scraping is caught by the velocity
+		// detectors (abuse.go), not by throttling normal readers.
+		r.With(s.requireAuth, rejectStaff, s.rateLimit("content", 600, time.Minute, userIPKey)).
 			Get("/novels/{slug}/chapters/{number}", s.getChapterContent)
 
 		// Chapter + paragraph comments (reader). Same read-access rule
@@ -253,7 +260,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
 			r.Use(rejectStaff)
-			r.Use(s.rateLimit("comments", 120, time.Minute, userKey))
+			r.Use(s.rateLimit("comments", 300, time.Minute, userKey))
 			r.Get("/chapters/{id}/comments", s.listComments)
 			r.Post("/chapters/{id}/comments", s.createComment)
 			r.Delete("/chapters/{id}/comments/{commentId}", s.deleteComment)
@@ -688,6 +695,14 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Get("/admin/plagiarism/stats", s.plagiarismStats)
 		})
 
+		// Reading heartbeat: own generous bucket (a heartbeat every
+		// few seconds across tabs must never share the coins
+		// ceiling and 429 a normal reader). Guests are refused:
+		// progress/rewards need an account.
+		r.With(s.requireAuth, rejectStaff, s.fanficEarningGuard,
+			s.rateLimit("reading-heartbeat", 300, time.Minute, userKey)).
+			Post("/reading/heartbeat", coinMux.ServeHTTP)
+
 		// Coin endpoints (internal/coins), authenticated + rate limited.
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
@@ -703,8 +718,6 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			// Unapproved fanfic earns nothing: guard unlock +
 			// read-reward paths (incl. the original-author
 			// preview exemption in internal/coins).
-			r.With(s.fanficEarningGuard).
-				Post("/reading/heartbeat", coinMux.ServeHTTP)
 			r.With(s.fanficEarningGuard).
 				Post("/reading/complete", coinMux.ServeHTTP)
 			r.With(s.fanficEarningGuard,
@@ -865,6 +878,24 @@ var errorMessagesID = map[string]string{
 	"staff_console_only":               "Akun staff hanya bisa memakai konsol admin.",
 	"package_code_taken":               "Kode paket koin itu sudah dipakai.",
 	"config_encryption_not_configured": "Enkripsi konfigurasi belum diatur di server (PLATFORM_CONFIG_ENCRYPTION_KEY).",
+	// Payout + chargeback (000054/000056): specific codes with
+	// specific messages, never the generic fallback.
+	"below_minimum":               "Jumlah penarikan di bawah minimum. Naikkan jumlah koinnya ya.",
+	"insufficient_earned":         "Koin penghasilan yang sudah matang belum cukup untuk jumlah itu.",
+	"payout_disabled":             "Penarikan sedang dimatikan sementara oleh admin.",
+	"payout_not_found":            "Permintaan penarikan tidak ditemukan.",
+	"destination_required":        "Isi tujuan penarikan dulu ya.",
+	"invalid_destination":         "Tujuan penarikan belum valid. Periksa metode, nama rekening, dan nomornya ya.",
+	"destination_unavailable":     "Tujuan penarikan tersimpan tidak tersedia. Minta kreator mengisinya lagi ya.",
+	"destination_undecryptable":   "Tujuan penarikan tersimpan tidak bisa dibuka. Minta kreator menyimpannya lagi ya.",
+	"reject_reason_required":      "Alasan penolakan penarikan wajib diisi.",
+	"transfer_reference_required": "Referensi transfer wajib diisi sebagai bukti pembayaran.",
+	"amount_snapshot_mismatch":    "Jumlah rupiah tidak cocok dengan snapshot tarif permintaan ini.",
+	"legacy_payout_request":       "Permintaan penarikan lama ini harus ditolak dan diajukan ulang oleh kreator.",
+	"plagiarism_debt":             "Masih ada utang pengalihan penghasilan plagiarisme yang belum lunas.",
+	"chargeback_debt":             "Masih ada utang chargeback/refund yang belum lunas, jadi penarikan ditahan atau dikurangi.",
+	"order_not_paid":              "Pesanan ini belum lunas, jadi belum bisa di-refund.",
+	"idempotency_mismatch":        "Kunci idempotensi itu sudah dipakai untuk permintaan yang berbeda.",
 }
 
 // writeError sends the contract error shape:
