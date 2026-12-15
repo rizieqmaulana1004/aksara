@@ -19,12 +19,25 @@ type ctxKey int
 
 const userCtxKey ctxKey = iota
 
+type profileStats struct {
+	Followers int64 `json:"followers"`
+	Following int64 `json:"following"`
+	Likes     int64 `json:"likes"`
+	Novels    int64 `json:"novels"`
+}
+
 type user struct {
-	ID                string `json:"id"`
-	DisplayName       string `json:"display_name"`
-	Email             string `json:"email"`
-	Role              string `json:"role"`
-	PreferredLanguage string `json:"preferred_language"`
+	ID                string            `json:"id"`
+	DisplayName       string            `json:"display_name"`
+	Username          *string           `json:"username"`
+	PenName           string            `json:"pen_name"`
+	Bio               string            `json:"bio"`
+	AvatarURL         *string           `json:"avatar_url"`
+	SocialLinks       map[string]string `json:"social_links"`
+	Stats             *profileStats     `json:"stats,omitempty"`
+	Email             string            `json:"email"`
+	Role              string            `json:"role"`
+	PreferredLanguage string            `json:"preferred_language"`
 	// ShowAdultContent is the "Tampilkan cerita dewasa" opt-in
 	// (000050): false (default) hides age_rating/age-18 novels from
 	// catalogue/search/detail/reader; guests never see them.

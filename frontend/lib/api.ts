@@ -70,9 +70,22 @@ export function isAdminRole(role: Role | undefined | null): boolean {
   return role === "admin" || role === "super_admin";
 }
 
+export interface ProfileStats {
+  followers: number;
+  following: number;
+  likes: number;
+  novels: number;
+}
+
 export interface User {
   id: string;
   displayName: string;
+  username?: string | null;
+  penName?: string;
+  bio?: string;
+  avatarUrl?: string | null;
+  socialLinks?: Record<string, string>;
+  stats?: ProfileStats;
   email: string;
   role: Role;
   /** Activity-derived roles from /me (author/translator/editor/...). */
@@ -188,6 +201,12 @@ interface ApiChapter {
 interface ApiUser {
   id: string;
   display_name: string;
+  username?: string | null;
+  pen_name?: string;
+  bio?: string;
+  avatar_url?: string | null;
+  social_links?: Record<string, string>;
+  stats?: ProfileStats;
   email: string;
   role: string;
   roles?: string[];
@@ -342,6 +361,12 @@ function toUser(api: ApiUser, emailVerifiedFallback?: boolean): User {
   return {
     id: api.id,
     displayName: api.display_name,
+    username: api.username ?? null,
+    penName: api.pen_name ?? "",
+    bio: api.bio ?? "",
+    avatarUrl: api.avatar_url ?? null,
+    socialLinks: api.social_links ?? {},
+    stats: api.stats,
     email: api.email,
     role: toRole(api.role),
     roles: api.roles,

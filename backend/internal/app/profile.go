@@ -7,6 +7,7 @@ package app
 // stateless access token still lives out its <=15min TTL.)
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -20,24 +21,34 @@ import (
 )
 
 type patchProfileBody struct {
-	DisplayName       *string `json:"display_name"`
-	PreferredLanguage *string `json:"preferred_language"`
+	DisplayName       *string            `json:"display_name"`
+	Username          *string            `json:"username"`
+	PenName           *string            `json:"pen_name"`
+	Bio               *string            `json:"bio"`
+	SocialLinks       *map[string]string `json:"social_links"`
+	PreferredLanguage *string            `json:"preferred_language"`
 	// ShowAdultContent is the "Tampilkan cerita dewasa" opt-in
 	// (000050): nil leaves it untouched.
 	ShowAdultContent *bool `json:"show_adult_content"`
 }
 
-// patchProfile: PATCH /me/profile
-// {display_name?, preferred_language?, show_adult_content?}
+// patchProfile: PATCH /me/profile. Every field optional; username
+// is unique case-insensitively (CITEXT + unique index), empty string
+// clears it. Social links accept only curated keys + https URLs.
 func (s *server) patchProfile(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	var body patchProfileBody
-	if !decodeStrict(w, r, &body, 8192, false) {
+	if !decodeStrict(w, r, &body, 16384, false) {
 		return
 	}
-	if body.DisplayName == nil && body.PreferredLanguage == nil &&
-		body.ShowAdultContent == nil {
+	if body.DisplayName == nil && body.Username == nil && body.PenName == nil &&
+		body.Bio == nil && body.SocialLinks == nil &&
+		body.PreferredLanguage == nil && body.ShowAdultContent == nil {
 		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	if err := s.enrichProfileUser(r.Context(), &u); err != nil {
+		s.serverError(w, err)
 		return
 	}
 	name := u.DisplayName
@@ -47,6 +58,48 @@ func (s *server) patchProfile(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "invalid_body")
 			return
 		}
+	}
+	username := u.Username
+	if body.Username != nil {
+		normalized := normalizeUsername(*body.Username)
+		if normalized == "" {
+			username = nil
+		} else if !validUsername(normalized) {
+			writeError(w, http.StatusBadRequest, "invalid_username")
+			return
+		} else {
+			username = &normalized
+		}
+	}
+	penName := u.PenName
+	if body.PenName != nil {
+		penName = strings.TrimSpace(*body.PenName)
+		if !validProfileText(penName, 80) {
+			writeError(w, http.StatusBadRequest, "invalid_body")
+			return
+		}
+	}
+	bio := u.Bio
+	if body.Bio != nil {
+		bio = strings.TrimSpace(*body.Bio)
+		if !validProfileText(bio, 500) {
+			writeError(w, http.StatusBadRequest, "invalid_body")
+			return
+		}
+	}
+	socialLinks := u.SocialLinks
+	if body.SocialLinks != nil {
+		clean, ok := validateSocialLinks(*body.SocialLinks)
+		if !ok {
+			writeError(w, http.StatusBadRequest, "invalid_social_link")
+			return
+		}
+		socialLinks = clean
+	}
+	socialJSON, err := json.Marshal(socialLinks)
+	if err != nil {
+		s.serverError(w, err)
+		return
 	}
 	lang := u.PreferredLanguage
 	if body.PreferredLanguage != nil {
@@ -61,17 +114,29 @@ func (s *server) patchProfile(w http.ResponseWriter, r *http.Request) {
 		showAdult = *body.ShowAdultContent
 	}
 	var updated user
-	err := s.pool.QueryRow(r.Context(),
-		`UPDATE users SET display_name = $2, preferred_language = $3,
-		        show_adult_content = $4, updated_at = now()
+	err = s.pool.QueryRow(r.Context(),
+		`UPDATE users SET display_name = $2, username = $3,
+		        pen_name = $4, bio = $5, social_links = $6::jsonb,
+		        preferred_language = $7, show_adult_content = $8,
+		        updated_at = now()
 		  WHERE id = $1
 		  RETURNING id::text, display_name, email::text, role,
 		            preferred_language, show_adult_content`,
-		u.ID, name, lang, showAdult).
+		u.ID, name, username, penName, bio, string(socialJSON), lang, showAdult).
 		Scan(&updated.ID, &updated.DisplayName, &updated.Email,
 			&updated.Role, &updated.PreferredLanguage,
 			&updated.ShowAdultContent)
 	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			writeError(w, http.StatusConflict, "username_taken")
+			return
+		}
+		s.serverError(w, err)
+		return
+	}
+	updated = decorateUser(updated)
+	if err := s.enrichProfileUser(r.Context(), &updated); err != nil {
 		s.serverError(w, err)
 		return
 	}
@@ -295,14 +360,21 @@ func (s *server) userProfile(w http.ResponseWriter, r *http.Request) {
 	var p struct {
 		ID          string
 		DisplayName string
+		Username    *string
+		PenName     string
+		Bio         string
+		AvatarURL   *string
+		SocialRaw   []byte
 		Role        string
 		JoinedAt    time.Time
 		SuspendedAt *time.Time
 	}
 	err := s.pool.QueryRow(r.Context(),
-		`SELECT id::text, display_name, role, created_at, suspended_at
-		   FROM users WHERE id = $1`, id).
-		Scan(&p.ID, &p.DisplayName, &p.Role, &p.JoinedAt, &p.SuspendedAt)
+		`SELECT id::text, display_name, username::text, pen_name, bio,
+		        avatar_url, social_links, role, created_at, suspended_at
+		   FROM users WHERE id = $1 AND deleted_at IS NULL`, id).
+		Scan(&p.ID, &p.DisplayName, &p.Username, &p.PenName, &p.Bio,
+			&p.AvatarURL, &p.SocialRaw, &p.Role, &p.JoinedAt, &p.SuspendedAt)
 	if err != nil {
 		var pgErr *pgconn.PgError
 		// No such user, or an id that is not a UUID at all: 404.
@@ -488,8 +560,27 @@ func (s *server) userProfile(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	stats, err := s.loadProfileStats(r.Context(), p.ID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	socialLinks := map[string]string{}
+	if len(p.SocialRaw) > 0 {
+		_ = json.Unmarshal(p.SocialRaw, &socialLinks)
+	}
+	isFollowing := false
+	if viewer, signedIn := userFromContext(r.Context()); signedIn && viewer.ID != p.ID {
+		_ = s.pool.QueryRow(r.Context(),
+			`SELECT EXISTS (SELECT 1 FROM user_follows
+			                 WHERE follower_id = $1 AND followed_id = $2)`,
+			viewer.ID, p.ID).Scan(&isFollowing)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"profile": map[string]any{
-		"id": p.ID, "display_name": p.DisplayName, "role": p.Role,
+		"id": p.ID, "display_name": p.DisplayName, "username": p.Username,
+		"pen_name": p.PenName, "bio": p.Bio, "avatar_url": p.AvatarURL,
+		"social_links": socialLinks, "stats": stats,
+		"is_following": isFollowing, "role": p.Role,
 		"roles": roles, "capabilities": caps, "rating": rating,
 		"reviews": reviews, "worker_profiles": workerProfiles,
 		"voice_profile": voice, "illustrator_profile": illustrator,

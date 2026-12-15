@@ -25,6 +25,7 @@ import {
 } from "@/lib/i18n";
 import {
   fetchPublicProfile,
+  setFollowing,
   voiceSampleUrl,
   type PublicProfile,
 } from "@/lib/platformApi";
@@ -124,6 +125,8 @@ export function PublicProfileClient({ userId }: { userId: string }) {
     "loading" | "ready" | "notFound" | "error"
   >("loading");
   const [voiceSampleFailed, setVoiceSampleFailed] = useState(false);
+  const [followPending, setFollowPending] = useState(false);
+  const [followError, setFollowError] = useState("");
   const [failedPortfolio, setFailedPortfolio] = useState<Set<string>>(
     () => new Set(),
   );
@@ -221,16 +224,53 @@ export function PublicProfileClient({ userId }: { userId: string }) {
     <div className="pb-6 pt-6 sm:pt-10">
       <header className="border-b border-ink/15 pb-6 dark:border-white/15 sm:pb-8">
         <div className="flex flex-wrap items-center gap-4 sm:items-start sm:gap-5">
-          <span
-            aria-hidden="true"
-            className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-ice-soft font-reader text-xl font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright sm:h-16 sm:w-16 sm:text-2xl"
-          >
-            {(profile.displayName.trim()[0] ?? "?").toUpperCase()}
-          </span>
+          {profile.avatarUrl ? (
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img
+              src={profile.avatarUrl}
+              alt=""
+              className="h-16 w-16 shrink-0 rounded-full border border-ink/10 object-cover dark:border-white/10 sm:h-20 sm:w-20"
+            />
+          ) : (
+            <span
+              aria-hidden="true"
+              className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-ice-soft font-reader text-2xl font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright sm:h-20 sm:w-20 sm:text-3xl"
+            >
+              {((profile.penName || profile.displayName).trim()[0] ?? "?").toUpperCase()}
+            </span>
+          )}
           <div className="min-w-0 flex-1">
             <h1 className="aks-page-title break-words [overflow-wrap:anywhere]">
-              {profile.displayName}
+              {profile.penName || profile.displayName}
             </h1>
+            {(profile.username || profile.penName) && (
+              <p className="aks-meta mt-1">
+                {profile.username ? `@${profile.username}` : ""}
+                {profile.username && profile.penName ? " · " : ""}
+                {profile.penName ? profile.displayName : ""}
+              </p>
+            )}
+            {profile.bio && (
+              <p className="mt-3 max-w-2xl whitespace-pre-line text-[15px] leading-[1.7] text-ink/80 dark:text-white/80">
+                {profile.bio}
+              </p>
+            )}
+            {Object.keys(profile.socialLinks).length > 0 && (
+              <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-sm font-semibold">
+                {Object.entries(profile.socialLinks).map(([key, href]) => (
+                  <li key={key}>
+                    <a
+                      href={href}
+                      target="_blank"
+                      rel="noreferrer noopener"
+                      className="aks-link capitalize"
+                    >
+                      {key === "x" ? "X" : key}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
             <p className="mt-2 flex flex-wrap gap-x-2 gap-y-1 text-sm font-semibold text-ink/75 dark:text-white/75">
               {profile.roles.map((role, i) => (
                 <span key={role} className="inline-flex items-center gap-2">
@@ -268,21 +308,89 @@ export function PublicProfileClient({ userId }: { userId: string }) {
               </Link>
             </div>
           ) : (
-            hireable &&
-            (user ? (
-              <Link href="/marketplace" className="aks-btn-primary shrink-0">
-                {`${t.pubProfileHire} →`}
-              </Link>
-            ) : (
-              <Link
-                href={`/login?next=${encodeURIComponent("/marketplace")}`}
-                className="aks-btn-primary shrink-0"
-              >
-                {`${prefixedText(t, lang, "prof2", "hireLogin", "Masuk untuk merekrut", "Log in to hire")} →`}
-              </Link>
-            ))
+            <div className="flex shrink-0 flex-wrap gap-3">
+              {user ? (
+                <button
+                  type="button"
+                  disabled={followPending}
+                  aria-pressed={profile.isFollowing}
+                  onClick={async () => {
+                    const next = !profile.isFollowing;
+                    setFollowPending(true);
+                    setFollowError("");
+                    try {
+                      const res = await setFollowing(profile.id, next);
+                      setProfile((prev) =>
+                        prev
+                          ? { ...prev, isFollowing: res.following, stats: res.stats }
+                          : prev,
+                      );
+                    } catch {
+                      setFollowError(
+                        lang === "id"
+                          ? "Gagal memperbarui. Coba lagi ya."
+                          : "Could not update. Please try again.",
+                      );
+                    } finally {
+                      setFollowPending(false);
+                    }
+                  }}
+                  className={profile.isFollowing ? "aks-btn-secondary" : "aks-btn-primary"}
+                >
+                  {followPending
+                    ? lang === "id"
+                      ? "Memproses…"
+                      : "Working…"
+                    : profile.isFollowing
+                      ? lang === "id"
+                        ? "Mengikuti"
+                        : "Following"
+                      : lang === "id"
+                        ? "Ikuti"
+                        : "Follow"}
+                </button>
+              ) : (
+                <Link
+                  href={`/login?next=${encodeURIComponent(`/users/${profile.id}`)}`}
+                  className="aks-btn-primary"
+                >
+                  {lang === "id" ? "Ikuti" : "Follow"}
+                </Link>
+              )}
+              {hireable &&
+                (user ? (
+                  <Link href="/marketplace" className="aks-btn-secondary">
+                    {`${t.pubProfileHire} →`}
+                  </Link>
+                ) : (
+                  <Link
+                    href={`/login?next=${encodeURIComponent("/marketplace")}`}
+                    className="aks-btn-secondary"
+                  >
+                    {`${prefixedText(t, lang, "prof2", "hireLogin", "Masuk untuk merekrut", "Log in to hire")} →`}
+                  </Link>
+                ))}
+            </div>
           )}
         </div>
+        {followError && (
+          <p role="alert" className="mt-4 text-sm font-semibold text-danger dark:text-danger-bright">
+            {followError}
+          </p>
+        )}
+        <dl className="mt-6 grid max-w-xl grid-cols-4 gap-3 border-y border-ink/10 py-4 text-center dark:border-white/10">
+          {[
+            [profile.stats.followers, lang === "id" ? "Pengikut" : "Followers"],
+            [profile.stats.following, lang === "id" ? "Mengikuti" : "Following"],
+            [profile.stats.likes, lang === "id" ? "Suka" : "Likes"],
+            [profile.stats.novels, lang === "id" ? "Novel" : "Novels"],
+          ].map(([value, label]) => (
+            <div key={String(label)}>
+              <dd className="aks-stat-num">{formatCount(Number(value), lang)}</dd>
+              <dt className="aks-stat-label">{label}</dt>
+            </div>
+          ))}
+        </dl>
         {profile.capabilities.some((c) => c.bio.trim()) && (
           <dl className="mt-6 divide-y divide-ink/[0.07] border-t border-ink/10 dark:divide-white/[0.07] dark:border-white/10">
             {profile.capabilities

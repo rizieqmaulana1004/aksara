@@ -9,12 +9,13 @@
 // from the response when it carries one (fetchMe as fallback).
 
 import Link from "next/link";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   ApiError,
   authFetch,
   fetchMe,
   resendVerification,
+  resolveCoverUrl,
   toRole,
   type User,
 } from "@/lib/api";
@@ -57,6 +58,24 @@ function userFromResponse(data: unknown, fallback: User): User | null {
   return {
     ...fallback,
     displayName: displayName ?? fallback.displayName,
+    username:
+      typeof raw.username === "string" || raw.username === null
+        ? (raw.username as string | null)
+        : fallback.username,
+    penName: typeof raw.pen_name === "string" ? raw.pen_name : fallback.penName,
+    bio: typeof raw.bio === "string" ? raw.bio : fallback.bio,
+    avatarUrl:
+      typeof raw.avatar_url === "string" || raw.avatar_url === null
+        ? (raw.avatar_url as string | null)
+        : fallback.avatarUrl,
+    socialLinks:
+      raw.social_links && typeof raw.social_links === "object"
+        ? (raw.social_links as Record<string, string>)
+        : fallback.socialLinks,
+    stats:
+      raw.stats && typeof raw.stats === "object"
+        ? (raw.stats as User["stats"])
+        : fallback.stats,
     email: email ?? fallback.email,
     role:
       typeof raw.role === "string" ? toRole(raw.role) : fallback.role,
@@ -136,6 +155,15 @@ export function PengaturanClient() {
   }, [t]);
 
   const [displayName, setDisplayName] = useState("");
+  const [username, setUsername] = useState("");
+  const [usernameCheck, setUsernameCheck] = useState<
+    "idle" | "checking" | "available" | "taken" | "invalid"
+  >("idle");
+  const [penName, setPenName] = useState("");
+  const [bio, setBio] = useState("");
+  const [socialLinks, setSocialLinks] = useState<Record<string, string>>({});
+  const [avatarState, setAvatarState] = useState<FormState>(IDLE);
+  const avatarInputRef = useRef<HTMLInputElement>(null);
   const [profileState, setProfileState] = useState<FormState>(IDLE);
 
   const [email, setEmail] = useState("");
@@ -156,10 +184,45 @@ export function PengaturanClient() {
   useEffect(() => {
     if (user) {
       setDisplayName(user.displayName);
+      setUsername(user.username ?? "");
+      setPenName(user.penName ?? "");
+      setBio(user.bio ?? "");
+      setSocialLinks(user.socialLinks ?? {});
       setEmail(user.email);
       setShowAdult(user.showAdultContent ?? false);
     }
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const candidate = username.trim().toLowerCase().replace(/^@/, "");
+    if (!user || candidate === "" || candidate === (user.username ?? "")) {
+      setUsernameCheck("idle");
+      return;
+    }
+    if (!/^[a-z][a-z0-9_]{2,29}$/.test(candidate)) {
+      setUsernameCheck("invalid");
+      return;
+    }
+    setUsernameCheck("checking");
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      authFetch<{ available: boolean; reason?: string }>(
+        `/api/v1/me/username-available?username=${encodeURIComponent(candidate)}`,
+      )
+        .then((res) => {
+          if (!cancelled) {
+            setUsernameCheck(res.available ? "available" : res.reason === "invalid" ? "invalid" : "taken");
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setUsernameCheck("idle");
+        });
+    }, 450);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [username, user?.id, user?.username]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const errorMessage = (err: unknown): string => {
     if (err instanceof ApiError) {
@@ -170,6 +233,17 @@ export function PengaturanClient() {
       }
       const code =
         typeof err.data.error === "string" ? err.data.error : "";
+      if (code === "username_taken") {
+        return id ? "Username itu sudah dipakai. Pilih yang lain ya." : "That username is taken. Pick another one.";
+      }
+      if (code === "invalid_username") {
+        return id
+          ? "Username harus 3–30 karakter: huruf kecil, angka, atau garis bawah, diawali huruf."
+          : "Username must be 3–30 characters: lowercase letters, numbers, or underscores, starting with a letter.";
+      }
+      if (code === "invalid_social_link") {
+        return id ? "Tautan sosial harus alamat https yang valid." : "Social links must be valid https URLs.";
+      }
       if (
         code.includes("password") ||
         err.status === 401 ||
@@ -224,16 +298,47 @@ export function PengaturanClient() {
       });
       return;
     }
+    if (usernameCheck === "taken" || usernameCheck === "invalid") {
+      setProfileState({
+        kind: "error",
+        message:
+          usernameCheck === "taken"
+            ? id
+              ? "Username itu sudah dipakai. Pilih yang lain ya."
+              : "That username is taken. Pick another one."
+            : id
+              ? "Username harus 3–30 karakter: huruf kecil, angka, atau garis bawah, diawali huruf."
+              : "Username must be 3–30 characters: lowercase letters, numbers, or underscores, starting with a letter.",
+      });
+      return;
+    }
+    const cleanSocial = Object.fromEntries(
+      Object.entries(socialLinks)
+        .map(([key, value]) => [key, value.trim()])
+        .filter(([, value]) => value !== ""),
+    );
     setProfileState({ kind: "pending" });
     try {
       const data = await authFetch<unknown>("/api/v1/me/profile", {
         method: "PATCH",
-        body: JSON.stringify({ display_name: name }),
+        body: JSON.stringify({
+          display_name: name,
+          username: username.trim().toLowerCase().replace(/^@/, ""),
+          pen_name: penName.trim(),
+          bio: bio.trim(),
+          social_links: cleanSocial,
+        }),
       });
-      await syncUser(data, { displayName: name });
+      await syncUser(data, {
+        displayName: name,
+        username: username.trim().toLowerCase().replace(/^@/, "") || null,
+        penName: penName.trim(),
+        bio: bio.trim(),
+        socialLinks: cleanSocial,
+      });
       setProfileState({
         kind: "success",
-        message: id ? "Nama tampilan tersimpan." : "Display name saved.",
+        message: id ? "Profil tersimpan." : "Profile saved.",
       });
     } catch (err) {
       setProfileState({ kind: "error", message: errorMessage(err) });
@@ -550,10 +655,125 @@ export function PengaturanClient() {
         title={t.settingsProfile}
         hint={
           id
-            ? "Nama ini tampil di novel, komentar, dan kontrakmu."
-            : "This name shows on your novels, comments, and contracts."
+            ? "Foto, nama pena, username, bio, dan tautan ini tampil di profil publikmu."
+            : "Your photo, pen name, username, bio, and links appear on your public profile."
         }
       >
+        <div className="mb-6 flex flex-wrap items-center gap-4">
+          {resolveCoverUrl(user.avatarUrl) ? (
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img
+              src={resolveCoverUrl(user.avatarUrl) ?? ""}
+              alt={id ? "Foto profil" : "Profile photo"}
+              className="h-20 w-20 rounded-full border aks-divider object-cover"
+            />
+          ) : (
+            <span
+              aria-hidden="true"
+              className="flex h-20 w-20 items-center justify-center rounded-full bg-ice-soft font-reader text-3xl font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+            >
+              {(penName.trim() || displayName.trim() || "?")[0]?.toUpperCase()}
+            </span>
+          )}
+          <div>
+            <input
+              ref={avatarInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              className="sr-only"
+              aria-label={id ? "Unggah foto profil" : "Upload profile photo"}
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (!file) return;
+                if (file.size > 5 * 1024 * 1024) {
+                  setAvatarState({
+                    kind: "error",
+                    message: id ? "Foto maksimal 5 MB." : "Photo must be at most 5 MB.",
+                  });
+                  return;
+                }
+                const form = new FormData();
+                form.append("avatar", file);
+                setAvatarState({ kind: "pending" });
+                try {
+                  const data = await authFetch<unknown>("/api/v1/me/avatar", {
+                    method: "POST",
+                    body: form,
+                  });
+                  await syncUser(data, {});
+                  setAvatarState({
+                    kind: "success",
+                    message: id ? "Foto profil tersimpan." : "Profile photo saved.",
+                  });
+                } catch (err) {
+                  setAvatarState({ kind: "error", message: errorMessage(err) });
+                }
+              }}
+            />
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={avatarState.kind === "pending"}
+                onClick={() => avatarInputRef.current?.click()}
+                className="aks-btn-secondary"
+              >
+                {avatarState.kind === "pending"
+                  ? id
+                    ? "Mengunggah…"
+                    : "Uploading…"
+                  : user.avatarUrl
+                    ? id
+                      ? "Ganti Foto"
+                      : "Change Photo"
+                    : id
+                      ? "Unggah Foto"
+                      : "Upload Photo"}
+              </button>
+              {user.avatarUrl && (
+                <button
+                  type="button"
+                  disabled={avatarState.kind === "pending"}
+                  onClick={async () => {
+                    setAvatarState({ kind: "pending" });
+                    try {
+                      const data = await authFetch<unknown>("/api/v1/me/avatar", {
+                        method: "DELETE",
+                      });
+                      await syncUser(data, { avatarUrl: null });
+                      setAvatarState({
+                        kind: "success",
+                        message: id ? "Foto profil dihapus." : "Profile photo removed.",
+                      });
+                    } catch (err) {
+                      setAvatarState({ kind: "error", message: errorMessage(err) });
+                    }
+                  }}
+                  className="aks-btn-ghost"
+                >
+                  {id ? "Hapus Foto" : "Remove Photo"}
+                </button>
+              )}
+            </div>
+            <p className="aks-meta mt-2">JPG, PNG, WebP · maks. 5 MB</p>
+            <StateNote state={avatarState} />
+          </div>
+        </div>
+
+        <dl className="mb-6 grid grid-cols-4 gap-3 border-y aks-divider py-4 text-center">
+          {[
+            [user.stats?.followers ?? 0, id ? "Pengikut" : "Followers"],
+            [user.stats?.following ?? 0, id ? "Mengikuti" : "Following"],
+            [user.stats?.likes ?? 0, id ? "Suka" : "Likes"],
+            [user.stats?.novels ?? 0, id ? "Novel" : "Novels"],
+          ].map(([value, label]) => (
+            <div key={String(label)}>
+              <dd className="aks-stat-num">{Number(value).toLocaleString(id ? "id-ID" : "en-US")}</dd>
+              <dt className="aks-stat-label">{label}</dt>
+            </div>
+          ))}
+        </dl>
+
         <form onSubmit={submitProfile} noValidate>
           <label htmlFor="settings-display-name" className="aks-label">
             {id ? "Nama tampilan" : "Display name"}
@@ -567,13 +787,108 @@ export function PengaturanClient() {
             maxLength={80}
             disabled={profileState.kind === "pending"}
           />
+
+          <label htmlFor="settings-pen-name" className="aks-label mt-4">
+            {id ? "Nama pena" : "Pen name"}
+          </label>
+          <input
+            id="settings-pen-name"
+            className="aks-input"
+            value={penName}
+            onChange={(e) => setPenName(e.target.value)}
+            placeholder={id ? "Nama yang tampil sebagai penulis" : "Name shown as the author"}
+            maxLength={80}
+            disabled={profileState.kind === "pending"}
+          />
+
+          <label htmlFor="settings-username" className="aks-label mt-4">
+            Username
+          </label>
+          <div className="relative">
+            <span aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink/45 dark:text-white/45">@</span>
+            <input
+              id="settings-username"
+              className="aks-input pl-8"
+              value={username}
+              onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/^@/, ""))}
+              autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
+              maxLength={30}
+              aria-describedby="settings-username-status"
+              disabled={profileState.kind === "pending"}
+            />
+          </div>
+          <p id="settings-username-status" role="status" className="aks-meta mt-1.5">
+            {usernameCheck === "checking"
+              ? id
+                ? "Memeriksa ketersediaan…"
+                : "Checking availability…"
+              : usernameCheck === "available"
+                ? id
+                  ? "Username tersedia."
+                  : "Username is available."
+                : usernameCheck === "taken"
+                  ? id
+                    ? "Username sudah dipakai."
+                    : "Username is taken."
+                  : usernameCheck === "invalid"
+                    ? id
+                      ? "3–30 karakter: huruf kecil, angka, garis bawah; diawali huruf."
+                      : "3–30 characters: lowercase letters, numbers, underscores; start with a letter."
+                    : id
+                      ? "Unik untuk profil publikmu. Boleh dikosongkan."
+                      : "Unique to your public profile. You may leave it empty."}
+          </p>
+
+          <label htmlFor="settings-bio" className="aks-label mt-4">
+            Bio
+          </label>
+          <textarea
+            id="settings-bio"
+            className="aks-input min-h-28 resize-y"
+            value={bio}
+            onChange={(e) => setBio(e.target.value)}
+            placeholder={id ? "Ceritakan sedikit tentang dirimu…" : "Tell readers a little about yourself…"}
+            maxLength={500}
+            disabled={profileState.kind === "pending"}
+          />
+          <p className="aks-meta mt-1 text-right tabular-nums">{bio.length}/500</p>
+
+          {(
+            [
+              ["website", id ? "Situs web" : "Website", "https://…"],
+              ["instagram", "Instagram", "https://instagram.com/…"],
+              ["x", "X", "https://x.com/…"],
+              ["tiktok", "TikTok", "https://tiktok.com/@…"],
+              ["youtube", "YouTube", "https://youtube.com/@…"],
+              ["facebook", "Facebook", "https://facebook.com/…"],
+            ] as const
+          ).map(([key, label, placeholder]) => (
+            <div key={key}>
+              <label htmlFor={`settings-social-${key}`} className="aks-label mt-4">
+                {label}
+              </label>
+              <input
+                id={`settings-social-${key}`}
+                type="url"
+                inputMode="url"
+                className="aks-input"
+                value={socialLinks[key] ?? ""}
+                onChange={(e) =>
+                  setSocialLinks((prev) => ({ ...prev, [key]: e.target.value }))
+                }
+                placeholder={placeholder}
+                maxLength={2048}
+                disabled={profileState.kind === "pending"}
+              />
+            </div>
+          ))}
+
           <button
             type="submit"
-            disabled={
-              profileState.kind === "pending" ||
-              displayName.trim() === user.displayName
-            }
-            className="aks-btn-primary mt-4"
+            disabled={profileState.kind === "pending" || usernameCheck === "checking"}
+            className="aks-btn-primary mt-5"
           >
             {profileState.kind === "pending"
               ? id

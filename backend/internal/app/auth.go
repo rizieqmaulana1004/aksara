@@ -775,6 +775,7 @@ func (s *server) me(w http.ResponseWriter, r *http.Request) {
 		Scan(&verifiedAt); err == nil {
 		u.EmailVerified = boolPtr(verifiedAt.Valid)
 	}
+	_ = s.enrichProfileUser(r.Context(), &u)
 	u = decorateUser(u)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"user": u, "is_staff": u.IsStaff,

@@ -5,7 +5,11 @@ package app_test
 // author's public novels — without email or private drafts.
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"io"
+	"mime/multipart"
 	"net/http"
 	"strings"
 	"testing"
@@ -231,4 +235,137 @@ func hasString(values []any, want string) bool {
 		}
 	}
 	return false
+}
+
+func uploadAvatar(t *testing.T, token string, data []byte) response {
+	t.Helper()
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	part, err := mw.CreateFormFile("avatar", "avatar.png")
+	if err != nil {
+		t.Fatalf("form file: %v", err)
+	}
+	if _, err := part.Write(data); err != nil {
+		t.Fatalf("write part: %v", err)
+	}
+	if err := mw.Close(); err != nil {
+		t.Fatalf("close multipart: %v", err)
+	}
+	req, err := http.NewRequest("POST", testServer.URL+"/api/v1/me/avatar", &buf)
+	if err != nil {
+		t.Fatalf("request: %v", err)
+	}
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req.Header.Set("Authorization", "Bearer "+token)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("upload avatar: %v", err)
+	}
+	defer res.Body.Close()
+	raw, _ := io.ReadAll(res.Body)
+	out := response{status: res.StatusCode, raw: string(raw), headers: res.Header}
+	_ = json.Unmarshal(raw, &out.body)
+	return out
+}
+
+func TestCompleteProfileUsernameSocialAvatarAndFollowStats(t *testing.T) {
+	setup(t)
+	authorToken, _, author := register(t, "author", "id")
+	readerToken, _, _ := register(t, "reader", "id")
+	authorID := author["id"].(string)
+	username := "penulis_" + strings.ReplaceAll(authorID[:8], "-", "")
+
+	res := do(t, "GET", "/api/v1/me/username-available?username="+username, authorToken, nil)
+	if res.status != 200 || res.body["available"] != true {
+		t.Fatalf("username available: %d %s", res.status, res.raw)
+	}
+	res = do(t, "PATCH", "/api/v1/me/profile", authorToken, map[string]any{
+		"username": "@" + strings.ToUpper(username),
+		"pen_name": "Nama Pena Tes",
+		"bio":      "Menulis fantasi.",
+		"social_links": map[string]any{
+			"website":   "https://example.com",
+			"instagram": "https://instagram.com/tes",
+		},
+	})
+	u, _ := res.body["user"].(map[string]any)
+	if res.status != 200 || u["username"] != username ||
+		u["pen_name"] != "Nama Pena Tes" || u["bio"] != "Menulis fantasi." {
+		t.Fatalf("patch complete profile: %d %s", res.status, res.raw)
+	}
+	// Taken (case-insensitive), invalid, reserved, bad social link.
+	res = do(t, "GET", "/api/v1/me/username-available?username="+strings.ToUpper(username), readerToken, nil)
+	if res.body["available"] != false || res.body["reason"] != "taken" {
+		t.Fatalf("username taken check: %s", res.raw)
+	}
+	if res := do(t, "PATCH", "/api/v1/me/profile", readerToken,
+		map[string]any{"username": username}); res.status != 409 ||
+		res.body["error"] != "username_taken" {
+		t.Fatalf("username taken patch: %d %s", res.status, res.raw)
+	}
+	for _, bad := range []string{"ab", "1abc", "admin", "ada spasi"} {
+		if res := do(t, "PATCH", "/api/v1/me/profile", readerToken,
+			map[string]any{"username": bad}); res.status != 400 ||
+			res.body["error"] != "invalid_username" {
+			t.Fatalf("invalid username %q: %d %s", bad, res.status, res.raw)
+		}
+	}
+	if res := do(t, "PATCH", "/api/v1/me/profile", readerToken,
+		map[string]any{"social_links": map[string]any{"website": "http://example.com"}}); res.status != 400 ||
+		res.body["error"] != "invalid_social_link" {
+		t.Fatalf("invalid social link: %d %s", res.status, res.raw)
+	}
+
+	// Avatar upload + serve + remove.
+	res = uploadAvatar(t, authorToken, tinyPNG)
+	avatarURL, _ := res.body["avatar_url"].(string)
+	if res.status != 200 || !strings.HasPrefix(avatarURL, "/uploads/avatars/") {
+		t.Fatalf("avatar upload: %d %s", res.status, res.raw)
+	}
+	served, err := http.Get(testServer.URL + avatarURL)
+	if err != nil || served.StatusCode != 200 {
+		t.Fatalf("avatar serve: %v %v", served, err)
+	}
+	served.Body.Close()
+	if res := uploadAvatar(t, authorToken, []byte("bukan gambar")); res.status != 400 {
+		t.Fatalf("avatar invalid type: %d %s", res.status, res.raw)
+	}
+
+	// Real stats: one public novel, one like, one follower.
+	slug := makeNovel(t, authorToken, []int{100}, []bool{false})
+	if res := do(t, "POST", "/api/v1/novels/"+slug+"/like", readerToken, nil); res.status != 200 {
+		t.Fatalf("like novel: %d %s", res.status, res.raw)
+	}
+	if res := do(t, "POST", "/api/v1/users/"+authorID+"/follow", authorToken, nil); res.status != 400 {
+		t.Fatalf("follow self: %d %s", res.status, res.raw)
+	}
+	res = do(t, "POST", "/api/v1/users/"+authorID+"/follow", readerToken, nil)
+	stats, _ := res.body["stats"].(map[string]any)
+	if res.status != 200 || res.body["following"] != true || stats["followers"] != float64(1) {
+		t.Fatalf("follow: %d %s", res.status, res.raw)
+	}
+	profile := getProfile(t, readerToken, authorID)
+	stats, _ = profile["stats"].(map[string]any)
+	if profile["username"] != username || profile["pen_name"] != "Nama Pena Tes" ||
+		profile["bio"] != "Menulis fantasi." || profile["avatar_url"] != avatarURL ||
+		profile["is_following"] != true || stats["followers"] != float64(1) ||
+		stats["following"] != float64(0) || stats["likes"] != float64(1) ||
+		stats["novels"] != float64(1) {
+		t.Fatalf("public complete profile: %v", profile)
+	}
+	me := do(t, "GET", "/api/v1/me", authorToken, nil)
+	meUser, _ := me.body["user"].(map[string]any)
+	meStats, _ := meUser["stats"].(map[string]any)
+	if meUser["username"] != username || meStats["followers"] != float64(1) {
+		t.Fatalf("/me complete profile: %s", me.raw)
+	}
+	res = do(t, "DELETE", "/api/v1/users/"+authorID+"/follow", readerToken, nil)
+	stats, _ = res.body["stats"].(map[string]any)
+	if res.status != 200 || res.body["following"] != false || stats["followers"] != float64(0) {
+		t.Fatalf("unfollow: %d %s", res.status, res.raw)
+	}
+	if res := do(t, "DELETE", "/api/v1/me/avatar", authorToken, nil); res.status != 200 ||
+		res.body["avatar_url"] != nil {
+		t.Fatalf("remove avatar: %d %s", res.status, res.raw)
+	}
 }

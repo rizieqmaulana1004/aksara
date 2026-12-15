@@ -63,23 +63,31 @@ func validCoverURL(cover string) bool {
 	return false
 }
 
-func (s *server) coversDir() string {
+func (s *server) uploadsSubdir(subdir string) string {
 	dir := s.cfg.UploadDir
 	if dir == "" {
 		dir = "uploads"
 	}
-	return filepath.Join(dir, "covers")
+	return filepath.Join(dir, subdir)
 }
+
+func (s *server) coversDir() string { return s.uploadsSubdir("covers") }
 
 // saveCoverUpload validates and stores the multipart "cover" file,
 // returning its public path (/uploads/covers/<random>.<ext>).
 func (s *server) saveCoverUpload(w http.ResponseWriter, r *http.Request) (string, bool) {
+	return s.saveImageUpload(w, r, "cover", "covers")
+}
+
+// saveImageUpload is the shared raster-upload guard (cover/avatar):
+// sniffed jpg/png/webp only, random name, 5MB cap.
+func (s *server) saveImageUpload(w http.ResponseWriter, r *http.Request, field, subdir string) (string, bool) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxCoverBytes+(1<<20))
 	if err := r.ParseMultipartForm(maxCoverBytes); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_upload")
 		return "", false
 	}
-	file, _, err := r.FormFile("cover")
+	file, _, err := r.FormFile(field)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_upload")
 		return "", false
@@ -105,7 +113,7 @@ func (s *server) saveCoverUpload(w http.ResponseWriter, r *http.Request) (string
 		return "", false
 	}
 	name := hex.EncodeToString(random) + ext
-	dir := s.coversDir()
+	dir := s.uploadsSubdir(subdir)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		s.serverError(w, err)
 		return "", false
@@ -114,7 +122,7 @@ func (s *server) saveCoverUpload(w http.ResponseWriter, r *http.Request) (string
 		s.serverError(w, err)
 		return "", false
 	}
-	return "/uploads/covers/" + name, true
+	return "/uploads/" + subdir + "/" + name, true
 }
 
 // uploadCover: POST /author/cover-upload — upload-then-attach for the
@@ -190,12 +198,20 @@ func (s *server) removeNovelCover(w http.ResponseWriter, r *http.Request) {
 // serveCover: GET /uploads/covers/{name} — public, immutable, nosniff.
 // Only our random names are served; anything else 404s.
 func (s *server) serveCover(w http.ResponseWriter, r *http.Request) {
+	s.serveUploadedImage(w, r, "covers")
+}
+
+func (s *server) serveAvatar(w http.ResponseWriter, r *http.Request) {
+	s.serveUploadedImage(w, r, "avatars")
+}
+
+func (s *server) serveUploadedImage(w http.ResponseWriter, r *http.Request, subdir string) {
 	name := chi.URLParam(r, "name")
 	if !coverNameRe.MatchString(name) {
 		writeError(w, http.StatusNotFound, "not_found")
 		return
 	}
-	data, err := os.ReadFile(filepath.Join(s.coversDir(), name))
+	data, err := os.ReadFile(filepath.Join(s.uploadsSubdir(subdir), name))
 	if err != nil {
 		writeError(w, http.StatusNotFound, "not_found")
 		return

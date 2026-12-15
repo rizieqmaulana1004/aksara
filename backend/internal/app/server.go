@@ -89,6 +89,8 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 	// Uploaded novel covers (public, immutable, random names only).
 	r.With(s.rateLimit("cover-serve", 600, time.Minute, ipKey)).
 		Get("/uploads/covers/{name}", s.serveCover)
+	r.With(s.rateLimit("avatar-serve", 600, time.Minute, ipKey)).
+		Get("/uploads/avatars/{name}", s.serveAvatar)
 
 	r.Route("/api/v1", func(r chi.Router) {
 		// Auth: credential endpoints rate limited per IP (stuffing /
@@ -136,6 +138,22 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		// current-password check).
 		r.With(s.requireAuth, s.rateLimit("profile", 60, time.Minute, userKey)).
 			Patch("/me/profile", s.patchProfile)
+		r.With(s.requireAuth, s.rateLimit("username-check", 60, time.Minute, userKey)).
+			Get("/me/username-available", s.usernameAvailable)
+		r.Group(func(r chi.Router) {
+			r.Use(s.requireAuth)
+			r.Use(rejectStaff)
+			r.Use(s.rateLimit("avatar-upload", 30, time.Hour, userKey))
+			r.Post("/me/avatar", s.uploadAvatar)
+			r.Delete("/me/avatar", s.removeAvatar)
+		})
+		r.Group(func(r chi.Router) {
+			r.Use(s.requireAuth)
+			r.Use(rejectStaff)
+			r.Use(s.rateLimit("follows", 120, time.Minute, userKey))
+			r.Post("/users/{id}/follow", s.followUser)
+			r.Delete("/users/{id}/follow", s.unfollowUser)
+		})
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
 			r.Use(s.rateLimit("profile-credentials", 10, time.Minute, userKey))
@@ -621,7 +639,8 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 func requestTimeoutForPath(path string) time.Duration {
 	if strings.HasSuffix(path, "/export") ||
 		strings.HasSuffix(path, "/cover-upload") ||
-		strings.HasSuffix(path, "/cover") {
+		strings.HasSuffix(path, "/cover") ||
+		strings.HasSuffix(path, "/avatar") {
 		return 60 * time.Second
 	}
 	return 15 * time.Second
@@ -671,6 +690,11 @@ var errorMessagesID = map[string]string{
 	"slug_taken":                       "Alamat novel itu sudah dipakai. Ganti judul/alamatnya ya.",
 	"email_taken":                      "Email itu sudah terdaftar. Coba masuk saja.",
 	"invalid_display_name":             "Nama tampilan wajib diisi.",
+	"invalid_username":                 "Username harus 3–30 karakter: huruf kecil, angka, atau garis bawah, diawali huruf.",
+	"username_taken":                   "Username itu sudah dipakai. Pilih yang lain ya.",
+	"invalid_social_link":              "Tautan sosial harus alamat https yang valid.",
+	"cannot_follow_self":               "Kamu tidak bisa mengikuti akunmu sendiri.",
+	"user_not_found":                   "Pengguna tidak ditemukan.",
 	"display_name_too_long":            "Nama tampilan maksimal 80 karakter.",
 	"invalid_email":                    "Format email tidak valid.",
 	"password_too_short":               "Kata sandi minimal 8 karakter.",

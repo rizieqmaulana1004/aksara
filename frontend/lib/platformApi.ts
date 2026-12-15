@@ -33,6 +33,8 @@ import {
   getRefreshToken,
   clearTokens,
   refreshTokens,
+  resolveCoverUrl,
+  type ProfileStats,
 } from "./api";
 
 // ---------------------------------------------------------------------------
@@ -257,6 +259,13 @@ export interface PublicNovel {
 export interface PublicProfile {
   id: string;
   displayName: string;
+  username: string | null;
+  penName: string;
+  bio: string;
+  avatarUrl: string | null;
+  socialLinks: Record<string, string>;
+  stats: ProfileStats;
+  isFollowing: boolean;
   role: string;
   roles: string[];
   capabilities: { capability: string; bio: string }[];
@@ -273,6 +282,13 @@ export interface PublicProfile {
 interface ApiPublicProfile {
   id: string;
   display_name: string;
+  username?: string | null;
+  pen_name?: string;
+  bio?: string;
+  avatar_url?: string | null;
+  social_links?: Record<string, string>;
+  stats?: ProfileStats;
+  is_following?: boolean;
   role: string;
   roles?: string[];
   capabilities?: { capability: string; bio: string }[];
@@ -335,6 +351,13 @@ export async function fetchPublicProfile(id: string): Promise<PublicProfile> {
   return {
     id: p.id,
     displayName: p.display_name,
+    username: p.username ?? null,
+    penName: p.pen_name ?? "",
+    bio: p.bio ?? "",
+    avatarUrl: resolveCoverUrl(p.avatar_url),
+    socialLinks: p.social_links ?? {},
+    stats: p.stats ?? { followers: 0, following: 0, likes: 0, novels: 0 },
+    isFollowing: Boolean(p.is_following),
     role: p.role,
     roles: p.roles ?? [p.role],
     capabilities: p.capabilities ?? [],
@@ -393,6 +416,15 @@ export async function fetchPublicProfile(id: string): Promise<PublicProfile> {
     })),
     joinedAt: p.joined_at ?? null,
   };
+}
+
+export async function setFollowing(
+  userId: string,
+  following: boolean,
+): Promise<{ following: boolean; stats: ProfileStats }> {
+  return authFetch(`/api/v1/users/${encodeURIComponent(userId)}/follow`, {
+    method: following ? "POST" : "DELETE",
+  });
 }
 
 /** Public voice-sample portfolio audio (served openly by user id). */
