@@ -39,6 +39,11 @@ func TestCatalogComplete(t *testing.T) {
 		t.Fatalf("want 36 books, got %d", len(books))
 	}
 	for _, b := range books {
+		// Seed writes bypass the API, but catalog synopses must
+		// still respect the 200-word novel synopsis cap.
+		if n := len(strings.Fields(b.Synopsis)); n > 200 {
+			t.Fatalf("%s: synopsis %d words, over the 200-word cap", b.Slug, n)
+		}
 		if len(b.Chapters) != 20 || b.GutenbergID == 0 || b.Year > 1923 {
 			t.Fatalf("%s: chapters=%d gutenberg=%d year=%d", b.Slug, len(b.Chapters), b.GutenbergID, b.Year)
 		}

@@ -294,6 +294,16 @@ func TestChargebackDebtBlocksPayoutUntilSwept(t *testing.T) {
 	if !strings.Contains(res.raw, "chargeback_debt_coins") {
 		t.Fatalf("insufficient_earned lacks chargeback field: %s", res.raw)
 	}
+	// The creator panel renders the exact shortfall from these
+	// numbers (re-audit HP 91a1212): requested 500, and
+	// shortfall = requested - available (the swept remainder is
+	// still inside its hold window, so available is below 110).
+	available, _ := res.body["available_coins"].(float64)
+	if res.body["requested_coins"].(float64) != 500 ||
+		res.body["shortfall_coins"].(float64) != 500-available {
+		t.Fatalf("insufficient_earned numbers: %s, want requested 500 shortfall 500-available",
+			res.raw)
+	}
 	var debt int64
 	_ = testPool.QueryRow(context.Background(),
 		`SELECT COALESCE(SUM(debt_coins),0)
@@ -312,6 +322,13 @@ func TestChargebackDebtBlocksPayoutUntilSwept(t *testing.T) {
 	}
 	if strings.Contains(res.raw, "Terjadi kesalahan") {
 		t.Fatalf("below_minimum message is generic: %s", res.raw)
+	}
+	// below_minimum carries requested/min/shortfall so the panel
+	// can say how many more coins are needed, in ID and EN.
+	minCoins, _ := res.body["min_coins"].(float64)
+	if res.body["requested_coins"].(float64) != 0 || minCoins <= 0 ||
+		res.body["shortfall_coins"].(float64) != minCoins {
+		t.Fatalf("below_minimum numbers: %s, want requested 0 shortfall = min", res.raw)
 	}
 }
 

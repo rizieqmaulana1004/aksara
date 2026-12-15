@@ -40,6 +40,7 @@ export function PayoutPanel() {
   const [destNumber, setDestNumber] = useState("");
   const [editingDest, setEditingDest] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [historyVisible, setHistoryVisible] = useState(10);
   const [formError, setFormError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   // One idempotency key per form attempt: a double-click or retry
@@ -96,6 +97,9 @@ export function PayoutPanel() {
       const info = payoutErrorInfo(code, null, {
         minCoins: summary.settings.minCoins,
         availableCoins: summary.availableCoins,
+        requestedCoins: Number.isFinite(coinsNum) ? coinsNum : 0,
+        chargebackDebtCoins: summary.chargebackDebtCoins,
+        plagiarismDebtCoins: summary.plagiarismDebtCoins,
       });
       setFormError(
         fillPayoutError(
@@ -141,6 +145,9 @@ export function PayoutPanel() {
         {
           minCoins: summary.settings.minCoins,
           availableCoins: summary.availableCoins,
+          requestedCoins: coinsNum,
+          chargebackDebtCoins: summary.chargebackDebtCoins,
+          plagiarismDebtCoins: summary.plagiarismDebtCoins,
         },
       );
       setFormError(
@@ -233,6 +240,15 @@ export function PayoutPanel() {
       hint: t["payout.debtHint"],
     });
   }
+  if (summary.chargebackDebtCoins > 0) {
+    stats.push({
+      label: t["payout.chargebackDebt"],
+      value: `${formatCount(summary.chargebackDebtCoins, lang)} ${t.coins}`,
+      hint: t["payout.chargebackDebtHint"],
+    });
+  }
+  const fillNums = (template: string, params: Record<string, number>) =>
+    fillPayoutError(template, params, (n) => formatCount(n, lang));
 
   return (
     <section aria-label={t["payout.title"]} className="mt-10">
@@ -262,6 +278,43 @@ export function PayoutPanel() {
           </div>
         ))}
       </dl>
+
+      {summary.chargebackDebtCoins > 0 && (
+        <div
+          role="alert"
+          className="mt-4 max-w-2xl border-l-2 border-coin bg-coin-soft/60 px-3.5 py-2.5 dark:border-coin-bright dark:bg-coin/10"
+        >
+          <p className="text-sm font-semibold leading-6 text-ink dark:text-coin-bright">
+            {fillNums(t["payout.chargebackDebtTitle"], {
+              debt: summary.chargebackDebtCoins,
+            })}
+          </p>
+          <p className="mt-0.5 text-sm leading-6 text-ink/80 dark:text-white/80">
+            {summary.availableCoins < st.minCoins
+              ? fillNums(t["payout.chargebackDebtBelowMin"], {
+                  debt: summary.chargebackDebtCoins,
+                  available: summary.availableCoins,
+                  min: st.minCoins,
+                  shortfall: st.minCoins - summary.availableCoins,
+                })
+              : fillNums(t["payout.chargebackDebtBody"], {
+                  debt: summary.chargebackDebtCoins,
+                  available: summary.availableCoins,
+                })}
+          </p>
+        </div>
+      )}
+      {(summary.chargebackDebtCoins > 0 ||
+        summary.plagiarismDebtCoins > 0) && (
+        <p className="aks-meta mt-3 max-w-2xl leading-5 tabular-nums">
+          {fillNums(t["payout.availableBreakdown"], {
+            matured: summary.maturedCoins,
+            chargebackDebt: summary.chargebackDebtCoins,
+            plagiarismDebt: summary.plagiarismDebtCoins,
+            available: summary.availableCoins,
+          })}
+        </p>
+      )}
 
       {notice && (
         <div className="mt-4">
@@ -386,11 +439,11 @@ export function PayoutPanel() {
           </button>
           {summary.availableCoins < st.minCoins && (
             <p role="status" className="aks-meta leading-5">
-              {fillPayoutError(
-                t["payout.errInsufficient"],
-                { available: summary.availableCoins },
-                (n) => formatCount(n, lang),
-              )}
+              {fillNums(t["payout.errAvailableBelowMinimum"], {
+                available: summary.availableCoins,
+                min: st.minCoins,
+                shortfall: st.minCoins - summary.availableCoins,
+              })}
             </p>
           )}
           <p className="aks-meta leading-5">{t["payout.manualNote"]}</p>
@@ -403,8 +456,9 @@ export function PayoutPanel() {
       {payouts.length === 0 ? (
         <p className="aks-meta mt-2">{t["payout.historyEmpty"]}</p>
       ) : (
+        <>
         <ul className="mt-3 divide-y divide-ink/10 dark:divide-white/10">
-          {payouts.map((payout) => (
+          {payouts.slice(0, historyVisible).map((payout) => (
             <li
               key={payout.id}
               className="flex flex-wrap items-baseline gap-x-4 gap-y-1 py-3"
@@ -449,6 +503,24 @@ export function PayoutPanel() {
             </li>
           ))}
         </ul>
+        {historyVisible < payouts.length && (
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              className="aks-btn-secondary aks-btn-sm"
+              onClick={() => setHistoryVisible((count) => count + 10)}
+            >
+              {t["payout.historyShowMore"]}
+            </button>
+            <span className="aks-meta tabular-nums">
+              {fillNums(t["payout.historyShowing"], {
+                shown: Math.min(historyVisible, payouts.length),
+                total: payouts.length,
+              })}
+            </span>
+          </div>
+        )}
+        </>
       )}
     </section>
   );

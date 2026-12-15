@@ -124,21 +124,32 @@ func TestLoginRateLimitCountsFailuresOnly(t *testing.T) {
 	}
 }
 
-// Slow-but-legitimate paths get a minute; everything else stays
-// on the tight default.
+// Slow-but-legitimate paths get a minute, audio upload/streaming
+// the full transfer window; everything else stays on the tight
+// default. The delivery LIST (GET) is not an upload and stays tight.
 func TestRequestTimeoutForPath(t *testing.T) {
-	cases := map[string]time.Duration{
-		"/api/v1/novels":                                15 * time.Second,
-		"/api/v1/auth/refresh":                          15 * time.Second,
-		"/api/v1/author/novels/x/export":                60 * time.Second,
-		"/api/v1/author/cover-upload":                   60 * time.Second,
-		"/api/v1/author/novels/x/cover":                 60 * time.Second,
-		"/api/v1/author/novels/x/chapters/1":            15 * time.Second,
-		"/api/v1/author/novels/export-lookalike/coverx": 15 * time.Second,
+	cases := []struct {
+		method, path string
+		want         time.Duration
+	}{
+		{"GET", "/api/v1/novels", 15 * time.Second},
+		{"POST", "/api/v1/auth/refresh", 15 * time.Second},
+		{"GET", "/api/v1/author/novels/x/export", 60 * time.Second},
+		{"POST", "/api/v1/author/cover-upload", 60 * time.Second},
+		{"POST", "/api/v1/author/novels/x/cover", 60 * time.Second},
+		{"GET", "/api/v1/author/novels/x/chapters/1", 15 * time.Second},
+		{"GET", "/api/v1/author/novels/export-lookalike/coverx", 15 * time.Second},
+		{"POST", "/api/v1/audiobook/projects/x/deliveries", audioTransferWindow},
+		{"GET", "/api/v1/audiobook/projects/x/deliveries", 15 * time.Second},
+		{"POST", "/api/v1/me/voice-sample", audioTransferWindow},
+		{"GET", "/api/v1/audiobook/projects/x/deliveries/y/audio", audioTransferWindow},
+		{"GET", "/api/v1/novels/s/audiobook/1/audio", audioTransferWindow},
+		{"GET", "/api/v1/voice-samples/u1", audioTransferWindow},
 	}
-	for path, want := range cases {
-		if got := requestTimeoutForPath(path); got != want {
-			t.Errorf("requestTimeoutForPath(%q) = %v, want %v", path, got, want)
+	for _, c := range cases {
+		if got := requestTimeoutForPath(c.method, c.path); got != c.want {
+			t.Errorf("requestTimeoutForPath(%q, %q) = %v, want %v",
+				c.method, c.path, got, c.want)
 		}
 	}
 }

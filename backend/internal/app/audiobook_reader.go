@@ -251,6 +251,7 @@ func (s *server) serveNovelAudiobookChapter(w http.ResponseWriter, r *http.Reque
 		s.serverError(w, err)
 		return
 	}
+	extendAudioDeadlines(w)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Type", audioContentType(row.audioName))
 	// ServeContent handles Range / If-Modified-Since; content type

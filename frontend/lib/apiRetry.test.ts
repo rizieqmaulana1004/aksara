@@ -5,6 +5,8 @@ import {
   MAX_READ_RETRIES,
   MAX_SAVE_RETRIES,
   MUTATION_TIMEOUT_MS,
+  UPLOAD_TIMEOUT_MS,
+  mutationTimeoutMs,
   isTransientApiError,
   readAttemptTimeoutMs,
   retryDelayMs,
@@ -97,4 +99,12 @@ test("failed PATCH saves queue for background retry until success", () => {
   assert.ok(saveQueueDelayMs(2) > saveQueueDelayMs(1));
   assert.equal(saveQueueDelayMs(99), saveQueueDelayMs(3));
   assert.ok(saveQueueDelayMs(99) <= 30_000);
+});
+
+test("multipart uploads get the long deadline, JSON mutations stay tight", () => {
+  // A chapter voice take over a phone uplink must not die on the
+  // 10s JSON-mutation deadline.
+  assert.equal(mutationTimeoutMs(true), UPLOAD_TIMEOUT_MS);
+  assert.ok(UPLOAD_TIMEOUT_MS >= 10 * 60_000);
+  assert.equal(mutationTimeoutMs(false), MUTATION_TIMEOUT_MS);
 });

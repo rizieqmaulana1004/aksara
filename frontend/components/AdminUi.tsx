@@ -8,7 +8,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError, isAdminRole, type Role } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useI18n, type Dict, type UiLanguage } from "@/lib/i18n";
@@ -241,14 +241,60 @@ export function AdminLoadingRows() {
  * Bounded list rendering for long console pages (audit HP:
  * taxonomy ±12.900px, audit log ±6.000px). Shows `pageSize` rows,
  * then an explicit "show more" — never an unbounded stack.
+ * Phones start at 10 rows (stacked table rows / cards are tall
+ * there, so 20-25 rows is already a very long page); the clamp
+ * runs after mount so SSR/hydration markup still matches, and it
+ * never shrinks a list the admin already expanded.
  */
 export function useVisibleCount(pageSize = 25) {
+  const mobilePageSize = Math.min(pageSize, 10);
+  const [step, setStep] = useState(pageSize);
   const [visible, setVisible] = useState(pageSize);
+  const expandedRef = useRef(false);
+  useEffect(() => {
+    if (
+      !expandedRef.current &&
+      window.matchMedia("(max-width: 639px)").matches
+    ) {
+      setStep(mobilePageSize);
+      setVisible(mobilePageSize);
+    }
+  }, [mobilePageSize]);
   return {
     visible,
-    showMore: () => setVisible((count) => count + pageSize),
-    reset: () => setVisible(pageSize),
+    showMore: () => {
+      expandedRef.current = true;
+      setVisible((count) => count + step);
+    },
+    reset: () => {
+      expandedRef.current = false;
+      setVisible(step);
+    },
   };
+}
+
+/**
+ * Controlled-scroll wrapper for every console table. On phones the
+ * table itself stacks into ruled rows (.aks-admin-table in
+ * globals.css, data-label per cell), so this only ever scrolls
+ * sideways for genuinely unbreakable content — columns are never
+ * silently clipped by the page's overflow-x: clip (audit HP:
+ * console tables cut off at 390px with actions unreachable).
+ */
+export function AdminTableWrap({
+  children,
+  className = "",
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      className={`max-w-full overflow-x-auto overscroll-x-contain ${className}`}
+    >
+      {children}
+    </div>
+  );
 }
 
 export function AdminShowMore({

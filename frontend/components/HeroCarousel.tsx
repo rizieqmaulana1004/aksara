@@ -60,7 +60,7 @@ function NovelSlide({ novel }: { novel: Novel }) {
     { label: t.chapters, value: formatCount(novel.totalChapters, lang), icon: null },
   ];
   return (
-    <div className="relative grid h-full grid-cols-[104px_minmax(0,1fr)] items-start gap-x-4 gap-y-5 bg-white p-5 dark:bg-graphite sm:grid-cols-[192px_minmax(0,1fr)] sm:items-center sm:gap-x-8 sm:p-8 lg:grid-cols-[224px_minmax(0,1fr)] lg:gap-x-12 lg:p-10">
+    <div className="relative grid grid-cols-[104px_minmax(0,1fr)] items-start gap-x-4 gap-y-5 bg-white p-5 dark:bg-graphite sm:grid-cols-[192px_minmax(0,1fr)] sm:items-center sm:gap-x-8 sm:p-8 lg:grid-cols-[224px_minmax(0,1fr)] lg:gap-x-12 lg:p-10">
       <Link
         href={`/novel/${novel.slug}`}
         className="group relative w-full shrink-0 self-start sm:row-span-2 sm:self-center"
@@ -94,7 +94,7 @@ function NovelSlide({ novel }: { novel: Novel }) {
         </p>
       </div>
       <div className="relative col-span-2 min-w-0 sm:col-span-1 sm:col-start-2">
-        <p className="line-clamp-2 max-w-xl break-words pr-2 font-reader text-[17px] leading-[1.65] text-ink/80 dark:text-white/80">
+        <p className="line-clamp-2 max-w-2xl break-words pr-2 font-reader text-[17px] leading-[1.65] text-ink/80 dark:text-white/80">
           {novel.synopsis}
         </p>
         <dl className="mt-5 grid max-w-2xl grid-cols-2 gap-x-4 gap-y-3 border-t border-ink/10 pt-4 dark:border-white/10 min-[560px]:grid-cols-4 sm:flex sm:flex-wrap sm:gap-x-8">
@@ -153,7 +153,7 @@ function PromoSlideView({ slide }: { slide: PromoSlide }) {
             : []),
         ];
   return (
-    <div className="relative flex h-full flex-col justify-center bg-ice-soft/50 p-5 dark:bg-graphite-surface sm:p-8 lg:p-10">
+    <div className="relative flex flex-col justify-center bg-ice-soft/50 p-5 dark:bg-graphite-surface sm:p-8 lg:p-10">
       <div className="grid items-center gap-8 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-12">
         <div className="min-w-0">
           <p className="flex items-center gap-3 text-[11px] font-semibold uppercase tracking-[0.06em] text-ice-deep dark:text-ice-bright">
@@ -163,7 +163,7 @@ function PromoSlideView({ slide }: { slide: PromoSlide }) {
           <h2 className="mt-3 font-reader text-[28px] font-bold leading-[1.12] tracking-[-0.01em] text-balance text-ink dark:text-white sm:text-[38px] lg:text-[44px]">
             {slide.title[lang]}
           </h2>
-          <p className="mt-3.5 max-w-xl text-[15px] leading-[1.7] text-ink/75 dark:text-white/75 sm:text-base">
+          <p className="mt-3.5 max-w-2xl text-[15px] leading-[1.7] text-ink/75 dark:text-white/75 sm:text-base">
             {slide.body[lang]}
           </p>
           <div className="mt-6 flex flex-col gap-2.5 min-[420px]:flex-row sm:flex-wrap sm:gap-3">
@@ -235,6 +235,22 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
   const dragStartX = useRef<number | null>(null);
   const draggedRef = useRef(false);
   const count = slides.length;
+  // Viewport height follows the ACTIVE slide (re-audit
+  // 2026-12-16: the flex track stretched every slide to the
+  // tallest one, so shorter promo/novel slides sat in a band of
+  // empty space). Measured per slide, animated on change;
+  // null until first measure (SSR / first paint = tallest).
+  const slideRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const [viewportHeight, setViewportHeight] = useState<number | null>(null);
+  useEffect(() => {
+    const el = slideRefs.current[index];
+    if (!el) return;
+    const measure = () => setViewportHeight(el.offsetHeight);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [index, count]);
 
   const goTo = useCallback(
     (next: number) => {
@@ -355,7 +371,10 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
       className="relative mt-6 overflow-hidden rounded-lg border border-ink/10 bg-white text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-ice dark:border-white/10 dark:bg-graphite dark:text-white"
     >
       <div
-        className="cursor-grab touch-pan-y select-none overflow-hidden active:cursor-grabbing"
+        className={`cursor-grab touch-pan-y select-none overflow-hidden active:cursor-grabbing ${
+          reducedMotion ? "" : "transition-[height] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
+        }`}
+        style={viewportHeight !== null ? { height: viewportHeight } : undefined}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}
@@ -374,7 +393,7 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
         onDragStart={(e) => e.preventDefault()}
       >
         <div
-          className={`flex items-stretch ${
+          className={`flex items-start ${
             dragX === null && !reducedMotion
               ? "transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
               : ""
@@ -386,6 +405,9 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
           {slides.map((slide, i) => (
             <div
               key={slide.kind === "novel" ? `novel-${slide.novel.id}` : slide.id}
+              ref={(el) => {
+                slideRefs.current[i] = el;
+              }}
               role="group"
               aria-roledescription="slide"
               aria-label={slideLabel(slide, i)}

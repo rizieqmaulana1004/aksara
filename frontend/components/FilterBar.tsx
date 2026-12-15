@@ -113,7 +113,7 @@ function Section({
           type="button"
           aria-expanded={open}
           onClick={onToggle}
-          className="flex min-h-[38px] w-full items-center gap-2 rounded-md px-1 text-left text-sm font-semibold text-ink transition-colors hover:text-ice-deep dark:text-white dark:hover:text-ice-bright"
+          className="flex min-h-[40px] w-full items-center gap-2 rounded-md px-1 text-left text-sm font-semibold text-ink transition-colors hover:text-ice-deep dark:text-white dark:hover:text-ice-bright"
         >
           <span className="min-w-0 flex-1 truncate">{title}</span>
           {selected > 0 && (
@@ -192,7 +192,7 @@ function CheckOption({
 }) {
   return (
     <label
-      className={`flex min-h-[38px] cursor-pointer items-center gap-2.5 rounded-md px-2 text-sm transition-colors hover:bg-ink/[0.03] dark:hover:bg-white/[0.04] ${
+      className={`flex min-h-[40px] cursor-pointer items-center gap-2.5 rounded-md px-2 text-sm transition-colors hover:bg-ink/[0.03] dark:hover:bg-white/[0.04] ${
         checked
           ? "font-semibold text-ice-deep dark:text-ice-bright"
           : "font-medium text-ink/80 dark:text-white/80"
@@ -532,7 +532,7 @@ export function FilterBar({
           onClick={() => { setDraft(filters); setOpen((v) => !v); }}
           aria-expanded={open}
           aria-haspopup="dialog"
-          className={`inline-flex min-h-[38px] shrink-0 items-center gap-2 rounded-lg px-4 text-sm font-semibold transition active:scale-[0.98] ${
+          className={`inline-flex min-h-[40px] shrink-0 items-center gap-2 rounded-lg px-4 text-sm font-semibold transition active:scale-[0.98] ${
             count > 0
               ? "bg-ice-calm text-white hover:bg-ice-calmHover dark:bg-ice-calmDark"
               : "border border-ink/15 bg-white text-ink hover:border-ink/35 dark:border-white/20 dark:bg-graphite-surface dark:text-white dark:hover:border-ice/60 dark:hover:text-ice-bright"
@@ -568,7 +568,7 @@ export function FilterBar({
                 onChange({ ...filters, sort: e.target.value as NovelSort })
               }
               aria-label={t.sortLabel}
-              className="min-h-[38px] cursor-pointer appearance-none rounded-lg border border-ink/15 bg-white py-2 pl-3.5 pr-9 text-sm font-semibold text-ink outline-none transition hover:border-ink/35 focus:border-ice-deep focus:ring-2 focus:ring-ice/25 dark:border-white/20 dark:bg-graphite-surface dark:text-white dark:hover:border-ice/60 [&>option]:bg-white [&>option]:text-ink dark:[&>option]:bg-graphite-surface dark:[&>option]:text-white"
+              className="min-h-[40px] cursor-pointer appearance-none rounded-lg border border-ink/15 bg-white py-2 pl-3.5 pr-9 text-sm font-semibold text-ink outline-none transition hover:border-ink/35 focus:border-ice-deep focus:ring-2 focus:ring-ice/25 dark:border-white/20 dark:bg-graphite-surface dark:text-white dark:hover:border-ice/60 [&>option]:bg-white [&>option]:text-ink dark:[&>option]:bg-graphite-surface dark:[&>option]:text-white"
             >
               <option value="popular">{t.sortPopular}</option>
               <option value="updated">{t.sortUpdated}</option>
@@ -609,7 +609,7 @@ export function FilterBar({
           <button
             type="button"
             onClick={() => onChange({ ...EMPTY_FILTERS, sort: filters.sort })}
-            className="inline-flex min-h-[34px] items-center rounded-md px-2.5 text-[13px] font-semibold text-ink/60 underline-offset-4 transition hover:text-ice-deep hover:underline dark:text-white/60 dark:hover:text-ice-bright"
+            className="inline-flex min-h-[40px] items-center rounded-md px-2.5 text-[13px] font-semibold text-ink/60 underline-offset-4 transition hover:text-ice-deep hover:underline dark:text-white/60 dark:hover:text-ice-bright"
           >
             {t.filterClear}
           </button>

@@ -683,6 +683,16 @@ func (s *server) getChapterContent(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	// Inline distinct-chapter velocity gate (chapter_velocity.go):
+	// a fast walk through many distinct chapters 429s here, before
+	// any body is served; normal reading, infinite scroll,
+	// prefetch, tabs and re-opens stay under the burst/refill
+	// budgets. Author/staff preview is exempt. Denied requests
+	// record no access event — only served content counts below.
+	if authorID != u.ID && !isAdmin(u) &&
+		!s.chapterVelocityOK(w, r, u.ID, slug, number) {
+		return
+	}
 	// Scraper-velocity event: only content actually served, never
 	// paywall probes, author/staff preview, or (counted separately)
 	// next-chapter prefetch — normal reading must not look like
@@ -819,6 +829,61 @@ func slugify(title string) string {
 	return slug
 }
 
+// maxTitleWords caps a novel's title at 15 words (Maulana,
+// 2026-12-16). Words are whitespace-separated tokens
+// (strings.Fields), the same split the frontend counter uses, so
+// both sides agree on the count. Enforced on create, patch, and
+// fanfic creation; seed commands write directly to SQL and every
+// seed title is far below the cap, so they need no bypass. The
+// 200-rune title limit still applies on top of this.
+const maxTitleWords = 15
+
+func titleWordCount(title string) int {
+	return len(strings.Fields(title))
+}
+
+// rejectTitleTooLong writes the title_too_long error (with the
+// actual count, so clients can show "x/15") and reports whether it
+// rejected.
+func rejectTitleTooLong(w http.ResponseWriter, title string) bool {
+	words := titleWordCount(title)
+	if words <= maxTitleWords {
+		return false
+	}
+	writeErrorFields(w, http.StatusBadRequest, "title_too_long", map[string]any{
+		"words":     words,
+		"max_words": maxTitleWords,
+	})
+	return true
+}
+
+// maxSynopsisWords caps a novel's synopsis/description at 200 words
+// (Maulana, 2026-12-16). Words are whitespace-separated tokens
+// (strings.Fields), the same split the frontend counter uses, so
+// both sides agree on the count. Enforced on create, patch, and
+// fanfic creation; seed commands write directly to SQL and their
+// synopses are far below the cap, so they need no bypass.
+const maxSynopsisWords = 200
+
+func synopsisWordCount(synopsis string) int {
+	return len(strings.Fields(synopsis))
+}
+
+// rejectSynopsisTooLong writes the synopsis_too_long error (with the
+// actual count, so clients can show "x/200") and reports whether it
+// rejected.
+func rejectSynopsisTooLong(w http.ResponseWriter, synopsis string) bool {
+	words := synopsisWordCount(synopsis)
+	if words <= maxSynopsisWords {
+		return false
+	}
+	writeErrorFields(w, http.StatusBadRequest, "synopsis_too_long", map[string]any{
+		"words":     words,
+		"max_words": maxSynopsisWords,
+	})
+	return true
+}
+
 type createNovelBody struct {
 	Title    string   `json:"title"`
 	Slug     string   `json:"slug"`
@@ -851,11 +916,16 @@ func (s *server) createNovel(w http.ResponseWriter, r *http.Request) {
 	if body.Slug == "" {
 		body.Slug = slugify(body.Title)
 	}
+	if rejectTitleTooLong(w, body.Title) {
+		return
+	}
+	if rejectSynopsisTooLong(w, body.Synopsis) {
+		return
+	}
 	if utf8.RuneCountInString(body.Title) < 1 || utf8.RuneCountInString(body.Title) > 200 ||
 		!slugRe.MatchString(body.Slug) || len(body.Slug) > 100 ||
 		!s.genreExists(r.Context(), body.Genre) || !languageRe.MatchString(body.Language) ||
 		!countryRe.MatchString(body.Country) ||
-		utf8.RuneCountInString(body.Synopsis) > 5000 ||
 		(body.Status != "ongoing" && body.Status != "completed" && body.Status != "hiatus") {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
@@ -1052,7 +1122,7 @@ func (s *server) createChapter(w http.ResponseWriter, r *http.Request) {
 	}
 	words := countChapterWords(body.Body)
 	if sched.published {
-		// Publish/schedule word floor (1,000 words); drafts are
+		// Publish/schedule word floor (700 words); drafts are
 		// free to be shorter.
 		if min := s.minChapterPublishWords(); words < min {
 			writeChapterTooShort(w, words, min)
@@ -1207,6 +1277,9 @@ func (s *server) patchNovel(w http.ResponseWriter, r *http.Request) {
 	invalid := func() { writeError(w, http.StatusBadRequest, "invalid_body") }
 	if body.Title != nil {
 		title := strings.TrimSpace(*body.Title)
+		if rejectTitleTooLong(w, title) {
+			return
+		}
 		if utf8.RuneCountInString(title) < 1 || utf8.RuneCountInString(title) > 200 {
 			invalid()
 			return
@@ -1239,8 +1312,7 @@ func (s *server) patchNovel(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.Synopsis != nil {
 		synopsis := strings.TrimSpace(*body.Synopsis)
-		if utf8.RuneCountInString(synopsis) > 5000 {
-			invalid()
+		if rejectSynopsisTooLong(w, synopsis) {
 			return
 		}
 		add("synopsis", synopsis)

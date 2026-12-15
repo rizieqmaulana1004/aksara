@@ -8,6 +8,7 @@ import {
   levelFromTimeDomain,
   nextChapterToRecord,
   pickRecorderMime,
+  sniffAudioMime,
   searchParagraphs,
   splitParagraphs,
   takeFileName,
@@ -86,4 +87,34 @@ test("chosen take: explicit > best > latest", () => {
     "c",
   );
   assert.equal(chosenTake([], null), null);
+});
+
+test("recorder mime: safari mp4 and firefox ogg fallbacks", () => {
+  assert.equal(
+    pickRecorderMime((m) => m.startsWith("audio/mp4")),
+    "audio/mp4;codecs=mp4a.40.2",
+  );
+  assert.equal(
+    pickRecorderMime((m) => m.startsWith("audio/ogg")),
+    "audio/ogg;codecs=opus",
+  );
+  assert.equal(extensionForMime("audio/mp4;codecs=mp4a.40.2"), "m4a");
+  assert.equal(extensionForMime("audio/aac"), "aac");
+  assert.equal(extensionForMime("audio/3gpp"), "3gp");
+  assert.equal(takeFileName(1, 1, "audio/mp4"), "bab-1-take-1.m4a");
+});
+
+test("sniffAudioMime identifies phone recorder bytes", () => {
+  const bytes = (...parts: (number[] | string)[]) =>
+    new Uint8Array(parts.flatMap((x) =>
+      typeof x === "string" ? [...x].map((c) => c.charCodeAt(0)) : x));
+  assert.equal(sniffAudioMime(bytes([0x1a, 0x45, 0xdf, 0xa3], "webm")), "audio/webm");
+  assert.equal(sniffAudioMime(bytes([0, 0, 0, 24], "ftypM4A ")), "audio/mp4");
+  assert.equal(sniffAudioMime(bytes("OggS", [0, 1, 2])), "audio/ogg");
+  assert.equal(sniffAudioMime(bytes("RIFF", [0, 0, 0, 0], "WAVE")), "audio/wav");
+  assert.equal(sniffAudioMime(bytes([0xff, 0xf1, 0x50])), "audio/aac");
+  assert.equal(sniffAudioMime(bytes("ID3", [3, 0])), "audio/mpeg");
+  assert.equal(sniffAudioMime(bytes("#!AMR\n")), "audio/amr");
+  assert.equal(sniffAudioMime(bytes("not audio")), null);
+  assert.equal(sniffAudioMime(new Uint8Array()), null);
 });

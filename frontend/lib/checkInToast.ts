@@ -27,6 +27,61 @@ export function normalizeCheckInGranted(data: unknown): number {
   return granted === true ? 10 : 0;
 }
 
+export interface StreakCheckInResult {
+  /** Total coins actually granted by this check-in (daily + bonus). */
+  amount: number;
+  /** Streak-bonus portion of `amount` (0 on ordinary days). */
+  bonusCoins: number;
+  /** Current streak in days after this check-in. */
+  streak: number;
+  balance: number;
+  /** True when today was already claimed (nothing new granted). */
+  alreadyCheckedIn: boolean;
+}
+
+function coinCount(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value)
+    ? Math.max(0, Math.floor(value))
+    : 0;
+}
+
+/**
+ * Parse POST /me/streak/check-in. Backend contract (checkin.go
+ * streakCheckIn): `checkin_coins` is the daily grant, `bonus_coins`
+ * the streak bonus on top, `streak` is the whole streak VIEW object
+ * (`current_streak` inside it), plus `balance` and
+ * `already_checked_in`. The "+0 koin" toast came from reading a
+ * nonexistent `amount` field (and `streak` as a number) here, so
+ * the toast showed +0 / 0 hari while the coins really landed. The
+ * success copy says the bonus is INCLUDED ("Termasuk bonus…"), so
+ * `amount` is the total actually granted.
+ */
+export function parseStreakCheckIn(data: unknown): StreakCheckInResult {
+  const record =
+    data && typeof data === "object" ? (data as Record<string, unknown>) : {};
+  const streakView =
+    record.streak && typeof record.streak === "object"
+      ? (record.streak as Record<string, unknown>)
+      : {};
+  const bonusCoins = coinCount(record.bonus_coins);
+  // `amount` fallback only covers a hypothetical older shape; the
+  // real field is checkin_coins and wins whenever present.
+  const checkinCoins =
+    record.checkin_coins !== undefined
+      ? coinCount(record.checkin_coins)
+      : coinCount(record.amount);
+  return {
+    amount: checkinCoins + bonusCoins,
+    bonusCoins,
+    streak:
+      coinCount(streakView.current_streak) ||
+      coinCount(record.current_streak) ||
+      coinCount(record.streak),
+    balance: coinCount(record.balance),
+    alreadyCheckedIn: record.already_checked_in === true,
+  };
+}
+
 export interface CheckInToastLabels {
   done: string;
   already: string;

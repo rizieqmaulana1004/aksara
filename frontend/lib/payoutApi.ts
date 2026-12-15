@@ -31,6 +31,11 @@ export interface PayoutSummary {
   maturedCoins: number;
   holdingCoins: number;
   plagiarismDebtCoins: number;
+  /** Outstanding chargeback/refund clawback debt: deducted from
+   * matured earned before availableCoins, swept from future
+   * earnings first. The panel must show it, not hide it inside a
+   * mysteriously low available balance. */
+  chargebackDebtCoins: number;
   availableCoins: number;
   heldInPayoutsCoins: number;
   availableIdr: number;
@@ -103,6 +108,10 @@ export async function fetchMyPayouts(): Promise<{
       plagiarismDebtCoins: pickNumber(
         summaryRow,
         "plagiarism_debt_coins",
+      ),
+      chargebackDebtCoins: pickNumber(
+        summaryRow,
+        "chargeback_debt_coins",
       ),
       availableCoins: pickNumber(summaryRow, "available_coins"),
       heldInPayoutsCoins: pickNumber(

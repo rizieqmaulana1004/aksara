@@ -83,7 +83,7 @@ export function CommentsInbox({
   }
 
   const tabClass = (active: boolean) =>
-    `aks-pill min-h-[38px] px-4 text-sm ${active ? "aks-pill-active" : ""}`;
+    `aks-pill min-h-[40px] px-4 text-sm ${active ? "aks-pill-active" : ""}`;
 
   return (
     <section

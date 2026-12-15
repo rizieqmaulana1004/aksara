@@ -277,7 +277,7 @@ export function EditorWorkspace({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-3">
         <p className="min-w-0 flex-1 text-sm font-medium text-ink/70 dark:text-white/70">
           {`${t["estudio.wsHint"]} `}
@@ -466,36 +466,36 @@ export function EditorWorkspace({
           {t["estudio.wsParagraphComments"]}
         </h3>
         <p className="aks-meta mt-1">{t["estudio.wsParagraphHint"]}</p>
-        <ol className="mt-3 divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
+        <ol className="mt-2.5 divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
           {paragraphs.map((paragraph, index) => {
             const rows = commentsByParagraph.get(index) ?? [];
             return (
-              <li key={index} className="px-1 py-4">
-                <p className="font-reader text-[16px] leading-relaxed text-ink/90 dark:text-white/90">
+              <li key={index} className="px-1 py-3">
+                <p className="font-reader text-[16px] leading-[1.65] text-ink/90 dark:text-white/90">
                   <span className="aks-meta mr-2 font-semibold text-ice-deep dark:text-ice-bright">¶{index + 1}</span>
                   {paragraph}
                 </p>
                 {rows.map((comment) => (
-                  <div key={comment.id} className="mt-2 border-l-2 border-ice-calm py-1 pl-3 text-sm dark:border-ice">
+                  <div key={comment.id} className="mt-1.5 border-l-2 border-ice-calm py-0.5 pl-3 text-sm dark:border-ice">
                     <p className="font-semibold text-ink dark:text-white">
                       {`${comment.authorName} `}
                       <span className="font-semibold text-ink/55 dark:text-white/55">
                         {`· ${humanizeKey(comment.status, lang)} · ${formatDate(comment.createdAt, lang)}`}
                       </span>
                     </p>
-                    <p className="mt-0.5 whitespace-pre-wrap text-ink/85 dark:text-white/85">{comment.comment}</p>
+                    <p className="mt-0.5 whitespace-pre-wrap leading-[1.55] text-ink/85 dark:text-white/85">{comment.comment}</p>
                     {comment.replies.map((reply) => (
-                      <p key={reply.id} className="mt-1.5 border-l-2 border-ink/20 pl-2 text-ink/80 dark:border-white/20 dark:text-white/80">
+                      <p key={reply.id} className="mt-1 border-l-2 border-ink/20 pl-2 leading-[1.55] text-ink/80 dark:border-white/20 dark:text-white/80">
                         <strong>{`${reply.authorName}: `}</strong>{reply.body}
                       </p>
                     ))}
-                    <div className="mt-2 flex gap-2">
+                    <div className="mt-1.5 flex gap-2">
                       <input
                         value={replyDraft[comment.id] ?? ""}
                         onChange={(e) => setReplyDraft((prev) => ({ ...prev, [comment.id]: e.target.value }))}
                         placeholder={t["estudio.wsReplyPlaceholder"]}
                         aria-label={t["estudio.wsReplyPlaceholder"]}
-                        className={inputClass}
+                        className={`${inputClass} !mt-0 min-w-0 flex-1`}
                       />
                       <button
                         type="button"
@@ -519,13 +519,13 @@ export function EditorWorkspace({
                     </div>
                   </div>
                 ))}
-                <div className="mt-2 flex gap-2">
+                <div className="mt-1.5 flex gap-2">
                   <input
                     value={commentDraft[index] ?? ""}
                     onChange={(e) => setCommentDraft((prev) => ({ ...prev, [index]: e.target.value }))}
                     placeholder={t["estudio.wsCommentPlaceholder"]}
                     aria-label={`${t["estudio.wsCommentPlaceholder"]} ¶${index + 1}`}
-                    className={inputClass}
+                    className={`${inputClass} !mt-0 min-w-0 flex-1`}
                   />
                   <button
                     type="button"

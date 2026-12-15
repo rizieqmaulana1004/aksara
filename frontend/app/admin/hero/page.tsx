@@ -7,7 +7,13 @@ import { useConfirm } from "@/components/ConfirmDialog";
 // All writes go through the admin API (role enforced server-side).
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { AdminGuard, AdminShell, adminErrorMessage } from "@/components/AdminUi";
+import {
+  AdminGuard,
+  AdminShell,
+  AdminShowMore,
+  adminErrorMessage,
+  useVisibleCount,
+} from "@/components/AdminUi";
 import {
   ErrorBox,
   StatusBadge,
@@ -174,6 +180,9 @@ function HeroAdmin() {
   const { t, lang } = useI18n();
   const confirm = useConfirm();
   const [slides, setSlides] = useState<AdminHeroSlide[]>([]);
+  // Slide cards are tall; bound the list (slice from 0, so the
+  // move up/down index stays the global order index).
+  const slidePages = useVisibleCount(10);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -540,8 +549,9 @@ function HeroAdmin() {
       )}
 
       {!loading && slides.length > 0 && (
+        <>
         <ul className="mt-6 flex flex-col gap-3">
-          {slides.map((slide, index) => {
+          {slides.slice(0, slidePages.visible).map((slide, index) => {
             const busy = busyId === slide.id;
             return (
               <li key={slide.id} className="aks-card aks-card-pad">
@@ -651,6 +661,12 @@ function HeroAdmin() {
             );
           })}
         </ul>
+        <AdminShowMore
+          total={slides.length}
+          visible={slidePages.visible}
+          onShowMore={slidePages.showMore}
+        />
+        </>
       )}
     </AdminShell>
   );

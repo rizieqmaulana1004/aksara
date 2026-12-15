@@ -119,7 +119,7 @@ const CONTENT: Record<"id" | "en", { title: string; subtitle: string; sections: 
         id: "terbit",
         title: "Menerbitkan bab",
         bullets: [
-          "Setiap bab minimal 1.000 kata untuk bisa diterbitkan atau dijadwalkan (prolog/epilog ikut aturan yang sama). Draf boleh lebih pendek — editor menunjukkan sisa kata yang kurang.",
+          "Setiap bab minimal 700 kata untuk bisa diterbitkan atau dijadwalkan (prolog/epilog ikut aturan yang sama). Draf boleh lebih pendek — editor menunjukkan sisa kata yang kurang.",
           "Klik Terbitkan: pilih Gratis atau Terkunci. Kalau terkunci, kamu yang mengatur harga buka babnya dalam koin (1–1.000).",
           "Jadwal terbit bisa diatur di Pengaturan Bab — bab terjadwal tidak tampil ke pembaca sebelum waktunya, lalu muncul sendiri.",
           "Catatan penulis tampil di akhir bab. Pratinjau menunjukkan tampilan persis seperti yang dibaca pembaca.",
@@ -281,7 +281,7 @@ const CONTENT: Record<"id" | "en", { title: string; subtitle: string; sections: 
         id: "terbit",
         title: "Publishing chapters",
         bullets: [
-          "Every chapter needs at least 1,000 words to publish or schedule (prologue/epilogue included). Drafts may be shorter — the editor shows how many words are still missing.",
+          "Every chapter needs at least 700 words to publish or schedule (prologue/epilogue included). Drafts may be shorter — the editor shows how many words are still missing.",
           "Tap Publish: choose Free or Locked. If locked, you set the unlock price in coins (1–1,000).",
           "Schedule publishing in Chapter Settings — a scheduled chapter stays hidden from readers until its time, then appears on its own.",
           "Author notes show at the chapter's end. Preview shows exactly what readers see.",

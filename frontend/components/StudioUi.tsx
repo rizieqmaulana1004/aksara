@@ -25,6 +25,11 @@ import { CoverUpload } from "./CoverUpload";
 import { PublishDialog } from "./PublishDialog";
 import { missingChapterWords } from "@/lib/chapterPublish";
 import {
+  countSynopsisWords,
+  synopsisExcessWords,
+} from "@/lib/synopsisLimit";
+import { countTitleWords, titleExcessWords } from "@/lib/titleLimit";
+import {
   ErrorBox,
   StatusBadge,
   errorCode,
@@ -165,6 +170,10 @@ export function studioErrorMessage(t: Dict, err: unknown): string {
       return t.studioErrChapterHasUnlocks;
     case "chapter_too_short":
       return t.errChapterTooShort;
+    case "title_too_long":
+      return t.errTitleTooLong;
+    case "synopsis_too_long":
+      return t.errSynopsisTooLong;
     case "already_applied":
     case "duplicate_application":
       return t.studioErrAlreadyApplied;
@@ -488,6 +497,13 @@ export function NovelFormFields({
   const languages = (MARKET_LANGUAGES as readonly string[]).includes(value.language)
     ? MARKET_LANGUAGES
     : [value.language, ...MARKET_LANGUAGES];
+  // Title cap: 15 words (backend title_too_long); synopsis cap:
+  // 200 words (backend synopsis_too_long). Both counters are live
+  // so authors see the limits before submitting.
+  const titleWords = countTitleWords(value.title);
+  const titleExcess = titleExcessWords(value.title);
+  const synopsisWords = countSynopsisWords(value.synopsis);
+  const synopsisExcess = synopsisExcessWords(value.synopsis);
 
   return (
     <div className="grid gap-4">
@@ -501,8 +517,31 @@ export function NovelFormFields({
           value={value.title}
           maxLength={200}
           placeholder={t.studioNovelTitlePlaceholder}
+          aria-invalid={titleExcess > 0}
+          aria-describedby={`${idPrefix}-title-count`}
           onChange={(e) => onChange({ title: e.target.value })}
         />
+        <p
+          id={`${idPrefix}-title-count`}
+          aria-live="polite"
+          className={`mt-1 text-right text-[13px] font-semibold tabular-nums ${
+            titleExcess > 0
+              ? "text-red-700 dark:text-red-300"
+              : "text-ink/50 dark:text-white/50"
+          }`}
+        >
+          {t.studioTitleWordCount.replace("{count}", String(titleWords))}
+        </p>
+        {titleExcess > 0 && (
+          <p
+            role="alert"
+            className="mt-1 text-[13px] font-semibold text-red-700 dark:text-red-300"
+          >
+            {t.studioTitleTooLong
+              .replace("{count}", String(titleWords))
+              .replace("{excess}", String(titleExcess))}
+          </p>
+        )}
       </div>
       <div>
         <label className={labelClass} htmlFor={`${idPrefix}-synopsis`}>
@@ -512,10 +551,32 @@ export function NovelFormFields({
           id={`${idPrefix}-synopsis`}
           className={`${inputClass} min-h-[96px] resize-y leading-relaxed`}
           value={value.synopsis}
-          maxLength={5000}
           placeholder={t.studioSynopsisPlaceholder}
+          aria-invalid={synopsisExcess > 0}
+          aria-describedby={`${idPrefix}-synopsis-count`}
           onChange={(e) => onChange({ synopsis: e.target.value })}
         />
+        <p
+          id={`${idPrefix}-synopsis-count`}
+          aria-live="polite"
+          className={`mt-1 text-right text-[13px] font-semibold tabular-nums ${
+            synopsisExcess > 0
+              ? "text-red-700 dark:text-red-300"
+              : "text-ink/50 dark:text-white/50"
+          }`}
+        >
+          {t.studioSynopsisWordCount.replace("{count}", String(synopsisWords))}
+        </p>
+        {synopsisExcess > 0 && (
+          <p
+            role="alert"
+            className="mt-1 text-[13px] font-semibold text-red-700 dark:text-red-300"
+          >
+            {t.studioSynopsisTooLong
+              .replace("{count}", String(synopsisWords))
+              .replace("{excess}", String(synopsisExcess))}
+          </p>
+        )}
       </div>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div>
@@ -623,6 +684,18 @@ export function NovelFormFields({
 /** Client-side novel form validation; returns a localized message or null. */
 export function validateNovelForm(t: Dict, value: NovelFormValue): string | null {
   if (!value.title.trim() || value.title.trim().length > 200) return t.studioErrTitle;
+  const titleExcess = titleExcessWords(value.title);
+  if (titleExcess > 0) {
+    return t.studioTitleTooLong
+      .replace("{count}", String(countTitleWords(value.title)))
+      .replace("{excess}", String(titleExcess));
+  }
+  const synopsisExcess = synopsisExcessWords(value.synopsis);
+  if (synopsisExcess > 0) {
+    return t.studioSynopsisTooLong
+      .replace("{count}", String(countSynopsisWords(value.synopsis)))
+      .replace("{excess}", String(synopsisExcess));
+  }
   const cover = value.coverUrl.trim();
   if (
     cover &&

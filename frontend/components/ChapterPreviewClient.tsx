@@ -3,7 +3,7 @@
 // Dedicated chapter preview page (Maulana, 2026-12-15): preview is
 // its own full page like the reader, not a modal over the editor.
 // Sticky header carries Kembali ke Editor + Terbitkan (the existing
-// publish flow: free/locked dialog, 1,000-word minimum enforced by
+// publish flow: free/locked dialog, 700-word minimum enforced by
 // PublishDialog and again server-side).
 
 import { useCallback, useEffect, useState } from "react";

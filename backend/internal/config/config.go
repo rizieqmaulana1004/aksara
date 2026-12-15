@@ -29,9 +29,9 @@ type Config struct {
 	RateLimitDisabled bool
 	// MinChapterWords is the minimum word count a chapter needs
 	// before it may be published or scheduled (Maulana,
-	// 2026-12-15: Novelovia is a novel platform, so 1,000 words
-	// per chapter). Drafts may be shorter; chapters already live
-	// are never pulled back. Load() sets the default; only tests
+	// 2026-12-15: Novelovia is a novel platform; floor lowered
+	// 1,000 -> 700 words per chapter on 2026-12-16). Drafts may
+	// be shorter; chapters already live are never pulled back. Load() sets the default; only tests
 	// lower it (short fixture chapters), never the environment.
 	MinChapterWords int
 	// AppEnv is APP_ENV verbatim (lower-cased). Only the exact
@@ -101,7 +101,7 @@ type Config struct {
 }
 
 // DefaultMinChapterWords is the publish/schedule word floor.
-const DefaultMinChapterWords = 1000
+const DefaultMinChapterWords = 700
 
 // DatabaseURL returns DATABASE_URL or an error (used by cmd/migrate,
 // which does not need the JWT secret).

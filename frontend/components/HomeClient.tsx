@@ -82,7 +82,7 @@ function SectionHeading({
       {viewAllHref && (
         <Link
           href={viewAllHref}
-          className="inline-flex min-h-[38px] shrink-0 items-center text-sm font-semibold text-ice-deep underline-offset-4 transition hover:underline dark:text-ice-bright"
+          className="inline-flex min-h-[40px] shrink-0 items-center text-sm font-semibold text-ice-deep underline-offset-4 transition hover:underline dark:text-ice-bright"
         >
           {`${t.viewAll} →`}
         </Link>

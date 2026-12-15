@@ -15,6 +15,7 @@ import {
   formatDuration,
   levelFromTimeDomain,
   pickRecorderMime,
+  sniffAudioMime,
 } from "@/lib/voiceTakes";
 import { primaryButtonClass, secondaryButtonClass } from "./MarketplaceUi";
 
@@ -30,6 +31,7 @@ export function VoiceRecorder({
 }) {
   const { t } = useI18n();
   const [supported, setSupported] = useState<boolean | null>(null);
+  const [insecure, setInsecure] = useState(false);
   const [permission, setPermission] = useState<PermissionState>("unknown");
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [deviceId, setDeviceId] = useState("");
@@ -50,6 +52,13 @@ export function VoiceRecorder({
   onTakeRef.current = onTake;
 
   useEffect(() => {
+    // getUserMedia only exists in a secure context: opening the
+    // site over plain http://<LAN-IP> on a phone removes
+    // mediaDevices entirely. Say that honestly instead of the
+    // generic "browser unsupported" (the fix is the https URL).
+    setInsecure(
+      typeof window !== "undefined" && window.isSecureContext === false,
+    );
     const ok =
       typeof navigator !== "undefined" &&
       !!navigator.mediaDevices?.getUserMedia &&
@@ -60,14 +69,22 @@ export function VoiceRecorder({
     const sync = () => {
       if (status) setPermission(status.state as PermissionState);
     };
-    navigator.permissions
-      ?.query({ name: "microphone" as PermissionName })
-      .then((s) => {
-        status = s;
-        sync();
-        s.addEventListener("change", sync);
-      })
-      .catch(() => undefined);
+    try {
+      // Safari/Firefox throw synchronously for the "microphone"
+      // permission name instead of rejecting the promise; an
+      // uncaught throw here killed the whole recorder on those
+      // phone browsers.
+      navigator.permissions
+        ?.query({ name: "microphone" as PermissionName })
+        .then((s) => {
+          status = s;
+          sync();
+          s.addEventListener("change", sync);
+        })
+        .catch(() => undefined);
+    } catch {
+      // Permission state stays "unknown"; enableMic reports truth.
+    }
     return () => status?.removeEventListener("change", sync);
   }, []);
 
@@ -82,20 +99,26 @@ export function VoiceRecorder({
       (window as unknown as { webkitAudioContext?: typeof AudioContext })
         .webkitAudioContext;
     if (!Ctx) return;
-    audioCtxRef.current ??= new Ctx();
-    const ctx = audioCtxRef.current;
-    void ctx.resume().catch(() => undefined);
-    const source = ctx.createMediaStreamSource(stream);
-    const analyser = ctx.createAnalyser();
-    analyser.fftSize = 512;
-    source.connect(analyser);
-    const data = new Uint8Array(analyser.fftSize);
-    const tick = () => {
-      analyser.getByteTimeDomainData(data);
-      setLevel(levelFromTimeDomain(data));
-      rafRef.current = requestAnimationFrame(tick);
-    };
-    tick();
+    // The meter is decoration: an AudioContext failure on a phone
+    // must never take recording down with it.
+    try {
+      audioCtxRef.current ??= new Ctx();
+      const ctx = audioCtxRef.current;
+      void ctx.resume().catch(() => undefined);
+      const source = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 512;
+      source.connect(analyser);
+      const data = new Uint8Array(analyser.fftSize);
+      const tick = () => {
+        analyser.getByteTimeDomainData(data);
+        setLevel(levelFromTimeDomain(data));
+        rafRef.current = requestAnimationFrame(tick);
+      };
+      tick();
+    } catch {
+      setLevel(0);
+    }
   }, []);
 
   const releaseStream = useCallback(() => {
@@ -123,11 +146,24 @@ export function VoiceRecorder({
   async function enableMic(nextDeviceId = deviceId): Promise<MediaStream | null> {
     setError(null);
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: nextDeviceId
-          ? { deviceId: { exact: nextDeviceId } }
-          : { echoCancellation: true, noiseSuppression: true },
-      });
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: nextDeviceId
+            ? { deviceId: { exact: nextDeviceId } }
+            : { echoCancellation: true, noiseSuppression: true },
+        });
+      } catch (firstErr) {
+        const name = firstErr instanceof DOMException ? firstErr.name : "";
+        // Phone HALs reject processing constraints / a stale exact
+        // deviceId with Overconstrained/NotReadable even though a
+        // plain mic works. Retry once with bare audio before
+        // declaring failure (permission denial is definitive).
+        if (name === "NotAllowedError" || name === "SecurityError") {
+          throw firstErr;
+        }
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      }
       releaseStream();
       streamRef.current = stream;
       setPermission("granted");
@@ -141,9 +177,16 @@ export function VoiceRecorder({
       const name = err instanceof DOMException ? err.name : "";
       if (name === "NotAllowedError" || name === "SecurityError") {
         setPermission("denied");
-        setError(vt(t, "vstudio.micDeniedHelp"));
+        setError(
+          insecure
+            ? vt(t, "vstudio.micInsecure")
+            : vt(t, "vstudio.micDeniedHelp"),
+        );
       } else if (name === "NotFoundError" || name === "OverconstrainedError") {
         setError(vt(t, "vstudio.micNoDevice"));
+      } else if (name === "NotReadableError" || name === "AbortError") {
+        // Mic held by another app / a call on the phone.
+        setError(vt(t, "vstudio.micBusy"));
       } else {
         setError(vt(t, "vstudio.micError"));
       }
@@ -168,17 +211,39 @@ export function VoiceRecorder({
   }
 
   async function startRecording() {
-    const stream = streamRef.current ?? (await enableMic());
+    setError(null);
+    // A stream enabled earlier can be dead by now on a phone (app
+    // switch, incoming call, OS reclaiming the mic): recording it
+    // produces an empty/silent take. Re-open when no track is live.
+    const existing = streamRef.current;
+    const stream =
+      existing &&
+      existing.getAudioTracks().some((track) => track.readyState === "live")
+        ? existing
+        : await enableMic();
     if (!stream) return;
-    const mime = pickRecorderMime((m) => MediaRecorder.isTypeSupported(m));
+    const mime = pickRecorderMime((m) => {
+      try {
+        return MediaRecorder.isTypeSupported(m);
+      } catch {
+        return false;
+      }
+    });
     let recorder: MediaRecorder;
     try {
       recorder = mime
         ? new MediaRecorder(stream, { mimeType: mime })
         : new MediaRecorder(stream);
     } catch {
-      setError(vt(t, "vstudio.micUnsupported"));
-      return;
+      // Claimed-supported mime that the constructor rejects (seen
+      // on phone browsers): fall back to the browser default
+      // instead of declaring recording unsupported.
+      try {
+        recorder = new MediaRecorder(stream);
+      } catch {
+        setError(vt(t, "vstudio.micUnsupported"));
+        return;
+      }
     }
     chunksRef.current = [];
     accumulatedRef.current = 0;
@@ -186,24 +251,61 @@ export function VoiceRecorder({
     recorder.ondataavailable = (e) => {
       if (e.data.size > 0) chunksRef.current.push(e.data);
     };
-    recorder.onstop = () => {
-      const type = recorder.mimeType || mime || "audio/webm";
-      const blob = new Blob(chunksRef.current, { type });
-      const duration = accumulatedRef.current;
+    recorder.onerror = () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+      timerRef.current = null;
       setState("idle");
       setElapsed(0);
       accumulatedRef.current = 0;
-      if (blob.size > 0) onTakeRef.current(blob, duration, type);
+      setError(vt(t, "vstudio.micRecordError"));
+    };
+    recorder.onstop = () => {
+      const duration = accumulatedRef.current;
+      const chunks = chunksRef.current;
+      chunksRef.current = [];
+      setState("idle");
+      setElapsed(0);
+      accumulatedRef.current = 0;
+      const raw = new Blob(chunks);
+      if (raw.size === 0) {
+        // Never drop a take silently: the user must know nothing
+        // was captured and why to retry / upload instead.
+        setError(vt(t, "vstudio.micEmptyTake"));
+        return;
+      }
+      void (async () => {
+        // Trust the bytes over a missing/generic mimeType: a
+        // mislabeled blob will not play and its filename family
+        // fails the backend magic-byte check.
+        let type = recorder.mimeType || mime || "";
+        if (!type.startsWith("audio/")) {
+          const head = new Uint8Array(
+            await raw.slice(0, 64).arrayBuffer().catch(() => new ArrayBuffer(0)),
+          );
+          type = sniffAudioMime(head) ?? "audio/webm";
+        }
+        onTakeRef.current(new Blob(chunks, { type }), duration, type);
+      })();
     };
     recorderRef.current = recorder;
-    recorder.start(1000);
+    try {
+      recorder.start(1000);
+    } catch {
+      setError(vt(t, "vstudio.micRecordError"));
+      return;
+    }
     setState("recording");
     startTimer();
   }
 
   function pauseRecording() {
     if (recorderRef.current?.state === "recording") {
-      recorderRef.current.pause();
+      try {
+        recorderRef.current.pause();
+      } catch {
+        setError(vt(t, "vstudio.micRecordError"));
+        return;
+      }
       freezeTimer();
       setState("paused");
     }
@@ -211,7 +313,12 @@ export function VoiceRecorder({
 
   function resumeRecording() {
     if (recorderRef.current?.state === "paused") {
-      recorderRef.current.resume();
+      try {
+        recorderRef.current.resume();
+      } catch {
+        setError(vt(t, "vstudio.micRecordError"));
+        return;
+      }
       setState("recording");
       startTimer();
     }
@@ -220,7 +327,12 @@ export function VoiceRecorder({
   function stopRecording() {
     if (state === "recording") freezeTimer();
     if (recorderRef.current && recorderRef.current.state !== "inactive") {
-      recorderRef.current.stop();
+      try {
+        recorderRef.current.stop();
+      } catch {
+        setState("idle");
+        setError(vt(t, "vstudio.micRecordError"));
+      }
     }
   }
 
@@ -230,7 +342,9 @@ export function VoiceRecorder({
         role="note"
         className="rounded-xl border border-ice-deep/20 bg-ice-soft/60 px-4 py-3 text-sm font-medium leading-relaxed text-ink/80 dark:border-ice/25 dark:bg-ice/10 dark:text-white/80"
       >
-        {vt(t, "vstudio.micUnsupported")}
+        {insecure
+          ? vt(t, "vstudio.micInsecure")
+          : vt(t, "vstudio.micUnsupported")}
       </p>
     );
   }

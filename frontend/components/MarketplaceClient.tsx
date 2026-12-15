@@ -310,14 +310,14 @@ export function MarketplaceClient() {
         </span>
         <Link
           href={user ? "/studio/illustrator" : "/login?next=%2Fstudio%2Fillustrator"}
-          className="aks-link inline-flex min-h-[38px] items-center"
+          className="aks-link inline-flex min-h-[40px] items-center"
         >
           {`${t.studioOpenIllustrator} →`}
         </Link>
         <span aria-hidden="true" className="text-ink/30 dark:text-white/30">{" · "}</span>
         <Link
           href={user ? "/studio/voice" : "/login?next=%2Fstudio%2Fvoice"}
-          className="aks-link inline-flex min-h-[38px] items-center"
+          className="aks-link inline-flex min-h-[40px] items-center"
         >
           {`${t.studioOpenVoice} →`}
         </Link>

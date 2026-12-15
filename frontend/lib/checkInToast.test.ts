@@ -6,7 +6,11 @@
 // the same day shows the already-checked-in message, button disabled.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { checkInToast, normalizeCheckInGranted } from "./checkInToast.ts";
+import {
+  checkInToast,
+  normalizeCheckInGranted,
+  parseStreakCheckIn,
+} from "./checkInToast.ts";
 
 const id = { done: "Check-in berhasil", already: "Sudah check-in hari ini", coins: "koin" };
 const en = { done: "Check-in successful", already: "Already checked in today", coins: "coins" };
@@ -57,5 +61,61 @@ test("boolean granted (old backend shape) never renders +true", () => {
 test("zero / junk granted means already checked in", () => {
   for (const v of [0, -5, NaN, undefined, null, "10", {}]) {
     assert.equal(checkInToast(v, id), id.already, String(v));
+  }
+});
+
+test("streak check-in payload parses the real backend fields (+0 bug)", () => {
+  // Exact shape of POST /me/streak/check-in (backend checkin.go):
+  // checkin_coins/bonus_coins, streak as the view object. The old
+  // frontend read `amount` + numeric `streak`, so the toast said
+  // "+0 koin (rentetan 0 hari)" while the coins really landed.
+  const fresh = parseStreakCheckIn({
+    streak: { current_streak: 3, longest_streak: 5, today_checked_in: true },
+    balance: 140,
+    paid_balance: 100,
+    free_balance: 40,
+    checkin_coins: 10,
+    bonus_coins: 0,
+    already_checked_in: false,
+  });
+  assert.deepEqual(fresh, {
+    amount: 10,
+    bonusCoins: 0,
+    streak: 3,
+    balance: 140,
+    alreadyCheckedIn: false,
+  });
+
+  // Bonus day: the toast total includes the bonus ("Termasuk
+  // bonus rentetan …"), so amount is daily + bonus.
+  const bonusDay = parseStreakCheckIn({
+    streak: { current_streak: 7 },
+    balance: 170,
+    checkin_coins: 10,
+    bonus_coins: 20,
+    already_checked_in: false,
+  });
+  assert.equal(bonusDay.amount, 30);
+  assert.equal(bonusDay.bonusCoins, 20);
+  assert.equal(bonusDay.streak, 7);
+
+  // Same-day replay grants nothing and says so.
+  const replay = parseStreakCheckIn({
+    streak: { current_streak: 7 },
+    balance: 170,
+    checkin_coins: 0,
+    bonus_coins: 0,
+    already_checked_in: true,
+  });
+  assert.equal(replay.amount, 0);
+  assert.equal(replay.alreadyCheckedIn, true);
+  assert.equal(replay.streak, 7);
+
+  // Junk payloads degrade to zeros, never NaN/undefined in a toast.
+  for (const v of [null, undefined, "x", 42, {}]) {
+    const parsed = parseStreakCheckIn(v);
+    assert.equal(parsed.amount, 0, String(v));
+    assert.equal(parsed.streak, 0, String(v));
+    assert.equal(parsed.alreadyCheckedIn, false, String(v));
   }
 });

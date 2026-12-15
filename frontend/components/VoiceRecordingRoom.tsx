@@ -9,6 +9,7 @@
 // through the authenticated delivery upload.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ApiError } from "@/lib/api";
 import { formatCount, useI18n } from "@/lib/i18n";
 import { vt, vtFill } from "@/lib/voiceText";
 import {
@@ -240,16 +241,31 @@ export function VoiceRecordingRoom({
       sentAt: null,
       blob,
     };
-    const saved = await saveTake(take);
+    // Show the take FIRST, persist after: if IndexedDB cannot
+    // store the Blob on this phone, the take must still be visible,
+    // playable, and sendable from memory — never vanish silently.
     const url = URL.createObjectURL(blob);
     urlsRef.current = { ...urlsRef.current, [take.id]: url };
     setTakeUrls(urlsRef.current);
     setTakes((prev) => [...prev, take]);
     setChosenId(take.id);
+    const saved = await saveTake(take).catch(() => false);
     setNotice(
       saved ? vt(t, "vstudio.takeDraftSaved") : vt(t, "vstudio.takeDraftUnsaved"),
     );
     void refreshQueue();
+  }
+
+  // Honest send failures: format/size/timeout each need a
+  // different user action, so do not collapse them into one line.
+  function sendErrorMessage(err: unknown): string {
+    if (err instanceof ApiError) {
+      if (err.code === "invalid_audio_type") return vt(t, "vstudio.sendErrorType");
+      if (err.code === "audio_too_large" || err.code === "body_too_large")
+        return vt(t, "vstudio.sendErrorLarge");
+      if (err.code === "timeout") return vt(t, "vstudio.sendErrorTimeout");
+    }
+    return vt(t, "vstudio.sendError");
   }
 
   async function sendTake(take: VoiceTake) {
@@ -270,8 +286,8 @@ export function VoiceRecordingRoom({
       setNotice(vt(t, "vstudio.sendSuccess"));
       await refreshQueue();
       onChanged();
-    } catch {
-      setError(vt(t, "vstudio.sendError"));
+    } catch (err) {
+      setError(sendErrorMessage(err));
     } finally {
       setBusy(null);
     }
@@ -297,8 +313,8 @@ export function VoiceRecordingRoom({
       setNotice(vt(t, "vstudio.sendSuccess"));
       await refreshQueue();
       onChanged();
-    } catch {
-      setError(vt(t, "vstudio.sendError"));
+    } catch (err) {
+      setError(sendErrorMessage(err));
     } finally {
       setBusy(null);
     }
@@ -522,7 +538,7 @@ export function VoiceRecordingRoom({
             <input
               id={`voice-upload-${project.id}`}
               type="file"
-              accept="audio/mpeg,audio/mp4,audio/wav,audio/ogg,audio/webm,.mp3,.m4a,.wav,.ogg,.webm"
+              accept="audio/mpeg,audio/mp4,audio/wav,audio/ogg,audio/webm,audio/aac,audio/amr,audio/3gpp,.mp3,.m4a,.mp4,.wav,.ogg,.opus,.webm,.aac,.amr,.3gp,.3ga"
               disabled={busy !== null}
               onChange={(e) => {
                 const file = e.target.files?.[0];
@@ -561,7 +577,7 @@ export function VoiceRecordingRoom({
                     )}
                   </div>
                   {takeUrls[take.id] && (
-                    <audio controls preload="metadata" src={takeUrls[take.id]} className="mt-2 min-h-[44px] w-full max-w-md" />
+                    <audio key={takeUrls[take.id]} controls preload="metadata" src={takeUrls[take.id]} className="mt-2 min-h-[44px] w-full max-w-md" />
                   )}
                   {!take.sentAt && (
                     <div className="mt-2 flex flex-wrap gap-2">

@@ -309,7 +309,7 @@ func (s *server) restoreChapterVersion(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "title_required")
 		return
 	}
-	// Scheduled (not-yet-live) chapters keep the 1,000-word floor
+	// Scheduled (not-yet-live) chapters keep the 700-word floor
 	// through a restore (Batch C).
 	if words, min, ok := s.scheduledChapterWordsOK(curPublished, curScheduledAt, verBody); !ok {
 		writeChapterTooShort(w, words, min)
@@ -1073,7 +1073,7 @@ func (s *server) bulkChapters(w http.ResponseWriter, r *http.Request) {
 				writeError(w, http.StatusBadRequest, "body_required")
 				return
 			}
-			// Publish/schedule word floor (1,000 words) for
+			// Publish/schedule word floor (700 words) for
 			// chapters not already live; live ones are never
 			// pulled back for being short.
 			live := t.published &&

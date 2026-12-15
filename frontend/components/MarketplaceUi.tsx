@@ -5,6 +5,7 @@
 
 import Link from "next/link";
 import { ApiError } from "@/lib/api";
+import { MIN_CHAPTER_WORDS } from "@/lib/chapterPublish";
 import { formatCount, formatDecimal, useI18n, type Dict, type UiLanguage } from "@/lib/i18n";
 import type {
   BidStatus,
@@ -275,11 +276,11 @@ export function marketplaceErrorMessage(t: Dict, err: unknown): string {
     case "already_accepted":
       return t.errAlreadyAccepted;
     case "chapter_too_short": {
-      // Publish floor (1,000 words) hit on milestone acceptance:
+      // Publish floor (700 words) hit on milestone acceptance:
       // name the actual counts the server sent, never a bare code.
       const data = err instanceof ApiError ? err.data : {};
       const words = typeof data.word_count === "number" ? data.word_count : null;
-      const min = typeof data.min_words === "number" ? data.min_words : 1000;
+      const min = typeof data.min_words === "number" ? data.min_words : MIN_CHAPTER_WORDS;
       const missing =
         typeof data.missing_words === "number"
           ? data.missing_words

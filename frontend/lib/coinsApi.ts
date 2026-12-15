@@ -24,6 +24,10 @@
 
 import { authFetch } from "./api";
 import {
+  parseStreakCheckIn,
+  type StreakCheckInResult,
+} from "./checkInToast";
+import {
   asRecord,
   pickBool,
   pickNumber,
@@ -263,24 +267,17 @@ export async function fetchStreak(): Promise<StreakInfo> {
   };
 }
 
-export async function streakCheckIn(timezone: string): Promise<{
-  amount: number;
-  streak: number;
-  bonusCoins: number;
-  balance: number;
-}> {
-  const data = asRecord(
-    await authFetch<unknown>("/api/v1/me/streak/check-in", {
-      method: "POST",
-      body: JSON.stringify({ timezone }),
-    }),
-  );
-  return {
-    amount: pickNumber(data, "amount"),
-    streak: pickNumber(data, "streak", "current_streak"),
-    bonusCoins: pickNumber(data, "bonus_coins"),
-    balance: pickNumber(data, "balance"),
-  };
+export async function streakCheckIn(
+  timezone: string,
+): Promise<StreakCheckInResult> {
+  const data = await authFetch<unknown>("/api/v1/me/streak/check-in", {
+    method: "POST",
+    body: JSON.stringify({ timezone }),
+  });
+  // Backend sends checkin_coins + bonus_coins and `streak` as the
+  // streak view object — parseStreakCheckIn owns that contract
+  // (reading `amount` here was the "+0 koin" toast bug).
+  return parseStreakCheckIn(data);
 }
 
 export interface CoinOrderSyncResult {

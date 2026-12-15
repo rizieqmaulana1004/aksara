@@ -264,6 +264,9 @@ function OperationsAdmin() {
   const auditPages = useVisibleCount(25);
   const reportPages = useVisibleCount(20);
   const flagPages = useVisibleCount(20);
+  const disputePages = useVisibleCount(15);
+  const contractDisputePages = useVisibleCount(15);
+  const holdPages = useVisibleCount(15);
   const requestSeq = useRef(0);
 
   // Manual-action forms (usable even when a queue endpoint is empty
@@ -480,8 +483,9 @@ function OperationsAdmin() {
         <>
       <Section title={t.admDisputes} hint={t.admDisputesHint}>
         {disputes.length > 0 && (
-          <ul className="mb-6 border-t border-ink/10 dark:border-white/10">
-            {disputes.map((dispute) => (
+          <>
+          <ul className="border-t border-ink/10 dark:border-white/10">
+            {disputes.slice(0, disputePages.visible).map((dispute) => (
               <li
                 key={`${dispute.refType}-${dispute.id}`}
                 className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-ink/[0.07] py-3 dark:border-white/[0.07]"
@@ -522,6 +526,10 @@ function OperationsAdmin() {
               </li>
             ))}
           </ul>
+          <div className="mb-6">
+            <AdminShowMore total={disputes.length} visible={disputePages.visible} onShowMore={disputePages.showMore} />
+          </div>
+          </>
         )}
         <div className="grid max-w-2xl gap-4 sm:grid-cols-[180px_minmax(0,1fr)]">
           <div>
@@ -576,8 +584,9 @@ function OperationsAdmin() {
         {contractDisputes.length === 0 ? (
           <EmptyNote text={t.admContractDisputesEmpty} />
         ) : (
+        <>
         <ul className="border-t border-ink/10 dark:border-white/10">
-          {contractDisputes.map((dispute) => (
+          {contractDisputes.slice(0, contractDisputePages.visible).map((dispute) => (
             <li
               key={dispute.id}
               className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-ink/[0.07] py-3 dark:border-white/[0.07]"
@@ -619,6 +628,8 @@ function OperationsAdmin() {
             </li>
           ))}
         </ul>
+        <AdminShowMore total={contractDisputes.length} visible={contractDisputePages.visible} onShowMore={contractDisputePages.showMore} />
+        </>
         )}
       </Section>
         </>
@@ -628,8 +639,9 @@ function OperationsAdmin() {
         <>
       <Section title={t.admHoldRelease} hint={t.admHoldHint}>
         {holdGroups.length > 0 && (
-          <ul className="mb-6 border-t border-ink/10 dark:border-white/10">
-            {holdGroups.map((hold) => (
+          <>
+          <ul className="border-t border-ink/10 dark:border-white/10">
+            {holdGroups.slice(0, holdPages.visible).map((hold) => (
               <li
                 key={hold.contractId}
                 className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-ink/[0.07] py-3 dark:border-white/[0.07]"
@@ -668,6 +680,10 @@ function OperationsAdmin() {
               </li>
             ))}
           </ul>
+          <div className="mb-6">
+            <AdminShowMore total={holdGroups.length} visible={holdPages.visible} onShowMore={holdPages.showMore} />
+          </div>
+          </>
         )}
         <div className="max-w-2xl">
           <label htmlFor="hold-contract-id" className="aks-label">

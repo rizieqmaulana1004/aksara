@@ -277,7 +277,11 @@ export function PublicProfileClient({ userId }: { userId: string }) {
   return (
     <div className="pb-6 pt-6 sm:pt-10">
       <header className="border-b border-ink/15 pb-6 dark:border-white/15 sm:pb-8">
-        <div className="flex flex-wrap items-center gap-4 sm:items-start sm:gap-5">
+        {/* HP: avatar + name own the first row (name keeps a real
+            basis so it can never be squeezed into one letter per
+            line) and the action buttons take a full-width row
+            below instead of floating beside a crushed name. */}
+        <div className="flex flex-wrap items-start gap-4 sm:gap-5">
           {profile.avatarUrl ? (
             /* eslint-disable-next-line @next/next/no-img-element */
             <img
@@ -293,17 +297,17 @@ export function PublicProfileClient({ userId }: { userId: string }) {
               {((profile.penName || profile.displayName).trim()[0] ?? "?").toUpperCase()}
             </span>
           )}
-          <div className="min-w-0 flex-1">
-            <h1 className="aks-page-title break-words [overflow-wrap:anywhere]">
+          <div className="min-w-0 flex-1 basis-44">
+            <h1 className="aks-page-title break-words">
               {profile.penName || profile.displayName}
             </h1>
             {(profile.username || profile.penName) && (
-              <p className="aks-meta mt-1">
+              <p className="aks-meta mt-1 break-words">
                 {`${profile.username ? `@${profile.username}` : ""}${profile.username && profile.penName ? " · " : ""}${profile.penName ? profile.displayName : ""}`}
               </p>
             )}
             {profile.bio && (
-              <p className="mt-3 max-w-2xl whitespace-pre-line text-[15px] leading-[1.7] text-ink/80 dark:text-white/80">
+              <p className="mt-3 max-w-2xl whitespace-pre-line break-words text-[15px] leading-[1.7] text-ink/80 dark:text-white/80">
                 {profile.bio}
               </p>
             )}
@@ -334,17 +338,21 @@ export function PublicProfileClient({ userId }: { userId: string }) {
             </p>
           </div>
           {isSelf ? (
-            <div className="flex shrink-0 flex-wrap gap-3">
-              <Link href="/pengaturan" className="aks-btn-primary">
+            <div className="flex w-full flex-wrap gap-2.5 sm:w-auto sm:shrink-0 sm:gap-3">
+              <Link href="/pengaturan" className="aks-btn-primary flex-1 sm:flex-none">
                 {t.profEditProfile}
               </Link>
-              <Link href="/studio" className="aks-btn-secondary">
+              <Link href="/studio" className="aks-btn-secondary flex-1 sm:flex-none">
                 {t.profOpenStudio}
               </Link>
             </div>
           ) : (
-            <div className="flex shrink-0 flex-wrap gap-3">
-              <GiftButton authorId={profile.id} authorName={profile.displayName} />
+            <div className="flex w-full flex-wrap gap-2.5 sm:w-auto sm:shrink-0 sm:gap-3">
+              <GiftButton
+                authorId={profile.id}
+                authorName={profile.displayName}
+                className="aks-btn-secondary flex-1 whitespace-nowrap sm:flex-none"
+              />
               {user ? (
                 <button
                   type="button"
@@ -372,7 +380,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
                     }
                   }}
                   aria-busy={followPending}
-                  className={profile.isFollowing ? "aks-btn-secondary" : "aks-btn-primary"}
+                  className={`${profile.isFollowing ? "aks-btn-secondary" : "aks-btn-primary"} flex-1 sm:flex-none`}
                 >
                   {followPending && (
                     <span aria-hidden="true" className="aks-spinner" />
@@ -392,20 +400,20 @@ export function PublicProfileClient({ userId }: { userId: string }) {
               ) : (
                 <Link
                   href={`/login?next=${encodeURIComponent(`/users/${profile.id}`)}`}
-                  className="aks-btn-primary"
+                  className="aks-btn-primary flex-1 sm:flex-none"
                 >
                   {lang === "id" ? "Ikuti" : "Follow"}
                 </Link>
               )}
               {hireable &&
                 (user ? (
-                  <Link href="/marketplace" className="aks-btn-secondary">
+                  <Link href="/marketplace" className="aks-btn-secondary flex-1 whitespace-nowrap sm:flex-none">
                     {`${t.pubProfileHire} →`}
                   </Link>
                 ) : (
                   <Link
                     href={`/login?next=${encodeURIComponent("/marketplace")}`}
-                    className="aks-btn-secondary"
+                    className="aks-btn-secondary flex-1 whitespace-nowrap sm:flex-none"
                   >
                     {`${prefixedText(t, lang, "prof2", "hireLogin", "Masuk untuk merekrut", "Log in to hire")} →`}
                   </Link>
@@ -428,16 +436,16 @@ export function PublicProfileClient({ userId }: { userId: string }) {
               : ""
           }`}
         >
-        <dl className="grid grid-cols-4 content-center gap-3 border-y border-ink/10 py-4 text-center dark:border-white/10">
+        <dl className="grid grid-cols-4 content-center gap-2 border-y border-ink/10 py-4 text-center dark:border-white/10 sm:gap-3">
           {[
             [profile.stats.followers, lang === "id" ? "Pengikut" : "Followers"],
             [profile.stats.following, lang === "id" ? "Mengikuti" : "Following"],
             [profile.stats.likes, lang === "id" ? "Suka" : "Likes"],
             [profile.stats.novels, lang === "id" ? "Novel" : "Novels"],
           ].map(([value, label]) => (
-            <div key={String(label)}>
+            <div key={String(label)} className="min-w-0">
               <dd className="aks-stat-num">{formatCount(Number(value), lang)}</dd>
-              <dt className="aks-stat-label">{label}</dt>
+              <dt className="aks-stat-label break-words">{label}</dt>
             </div>
           ))}
         </dl>
@@ -450,7 +458,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
                   <dt className="aks-h3">
                     {capabilityLabel(t, c.capability)}
                   </dt>
-                  <dd className="min-w-0 text-[15px] leading-[1.7] text-ink/80 dark:text-white/80">
+                  <dd className="min-w-0 break-words text-[15px] leading-[1.7] text-ink/80 dark:text-white/80">
                     {c.bio}
                   </dd>
                 </div>

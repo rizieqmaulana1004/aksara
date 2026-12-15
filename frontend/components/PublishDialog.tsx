@@ -18,7 +18,7 @@ export function PublishDialog({
 }: {
   initialLocked: boolean;
   initialPrice: number;
-  /** Current chapter words; publishing needs at least 1,000. */
+  /** Current chapter words; publishing needs at least 700. */
   wordCount: number;
   onConfirm: (locked: boolean, price: number) => void;
   onCancel: () => void;

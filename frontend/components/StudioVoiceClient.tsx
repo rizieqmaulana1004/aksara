@@ -9,7 +9,7 @@ import { useConfirm } from "@/components/ConfirmDialog";
 
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { ApiError } from "@/lib/api";
+import { API_URL, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatCount, useI18n, type Dict } from "@/lib/i18n";
 import { MARKET_LANGUAGES } from "@/lib/marketplace";
@@ -725,13 +725,22 @@ export function StudioVoiceClient() {
               {t.voiceSampleUpload}
               <input
                 type="file"
-                accept="audio/mpeg,audio/mp4,audio/wav,audio/ogg,audio/webm,.mp3,.m4a,.wav,.ogg,.webm"
+                accept="audio/mpeg,audio/mp4,audio/wav,audio/ogg,audio/webm,audio/aac,audio/amr,audio/3gpp,.mp3,.m4a,.mp4,.wav,.ogg,.opus,.webm,.aac,.amr,.3gp,.3ga"
                 className="sr-only"
                 onChange={async (e) => {
                   const file = e.target.files?.[0];
+                  e.target.value = "";
                   if (!file) return;
-                  await uploadVoiceSample(file);
-                  setReloadKey((k) => k + 1);
+                  setError(null);
+                  try {
+                    await uploadVoiceSample(file);
+                    setNotice(vt(t, "vstudio.sampleRecorded"));
+                    setReloadKey((k) => k + 1);
+                  } catch (err) {
+                    // Never fail silently: a rejected format or a
+                    // slow phone upload must say what happened.
+                    setError(studioErrorMessage(t, err));
+                  }
                 }}
               />
             </label>
@@ -750,9 +759,14 @@ export function StudioVoiceClient() {
                       takeFileName(0, 1, mimeType).replace("bab-0", "sampel"),
                       { type: mimeType },
                     );
-                    await uploadVoiceSample(file);
-                    setNotice(vt(t, "vstudio.sampleRecorded"));
-                    setReloadKey((k) => k + 1);
+                    setError(null);
+                    try {
+                      await uploadVoiceSample(file);
+                      setNotice(vt(t, "vstudio.sampleRecorded"));
+                      setReloadKey((k) => k + 1);
+                    } catch (err) {
+                      setError(studioErrorMessage(t, err));
+                    }
                   }}
                 />
               </div>
@@ -761,7 +775,7 @@ export function StudioVoiceClient() {
               <audio
                 controls
                 preload="none"
-                src={`/api/v1/voice-samples/${user.id}`}
+                src={`${API_URL}/api/v1/voice-samples/${user.id}`}
                 className="mt-3 min-h-[44px] w-full max-w-md"
               />
             ) : (

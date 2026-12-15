@@ -75,7 +75,15 @@ test("grid base column cannot size to max-content (role-studio overflow)", () =>
 });
 
 test("word spacing root fix present; label tracking stays calm", () => {
-  assert.match(globals, /word-spacing:\s*0\.03em;/);
+  // Re-audit 2026-12-16: 0.03em was not enough — Jakarta's space
+  // advance is 0.17em (measured from the shipped woff2), so the
+  // body correction is 0.09em (effective ~0.26em) and Newsreader
+  // text (0.229em space) opts back down to 0.01em.
+  assert.match(globals, /word-spacing:\s*0\.09em;/);
+  assert.match(globals, /\.font-reader,[\s\S]*?word-spacing:\s*0\.01em;/);
+  // Touch floor: coarse pointers never render a button/select/
+  // tab/text input under 40px, whatever utility it carries.
+  assert.match(globals, /@media \(pointer: coarse\) \{[\s\S]*?min-height:\s*40px !important;/);
   for (const cls of ["aks-kicker", "aks-stat-label"]) {
     const m = globals.match(
       new RegExp(`\\.${cls} \\{[^}]*tracking-\\[([0-9.]+)em\\]`),

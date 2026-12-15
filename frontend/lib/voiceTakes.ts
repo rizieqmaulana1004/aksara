@@ -54,13 +54,20 @@ export function formatDuration(totalSeconds: number): string {
   return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
 }
 
-/** MediaRecorder mime preference: webm/opus, then mp4 (Safari), ogg. */
+/**
+ * MediaRecorder mime preference: webm/opus (Chrome Android/desktop),
+ * then mp4/AAC (Safari iOS, newer Chrome), ogg/opus (Firefox
+ * Android), AAC. Every candidate is gated by isTypeSupported, and
+ * the backend accepts all of these families by magic bytes.
+ */
 export const RECORDER_MIME_CANDIDATES = [
   "audio/webm;codecs=opus",
   "audio/webm",
+  "audio/mp4;codecs=mp4a.40.2",
   "audio/mp4",
   "audio/ogg;codecs=opus",
   "audio/ogg",
+  "audio/aac",
 ] as const;
 
 export function pickRecorderMime(
@@ -73,12 +80,43 @@ export function pickRecorderMime(
 }
 
 export function extensionForMime(mime: string): string {
-  if (mime.includes("webm")) return "webm";
-  if (mime.includes("mp4")) return "m4a";
-  if (mime.includes("ogg")) return "ogg";
-  if (mime.includes("mpeg")) return "mp3";
-  if (mime.includes("wav")) return "wav";
+  const m = mime.toLowerCase();
+  if (m.includes("webm")) return "webm";
+  if (m.includes("mp4") || m.includes("m4a")) return "m4a";
+  if (m.includes("ogg") || m.includes("opus")) return "ogg";
+  if (m.includes("mpeg") || m.includes("mp3")) return "mp3";
+  if (m.includes("wav") || m.includes("wave")) return "wav";
+  if (m.includes("aac")) return "aac";
+  if (m.includes("amr")) return "amr";
+  if (m.includes("3gpp") || m.includes("3gp")) return "3gp";
+  // Unknown/empty mime: caller should sniff the bytes instead of
+  // lying "webm" (a mislabeled take fails playback AND the backend
+  // magic-byte check). Default stays webm only as a last resort.
   return "webm";
+}
+
+/**
+ * Identify a recorded blob by magic bytes. Some phone browsers
+ * report an empty or generic recorder.mimeType; labeling those
+ * bytes with the wrong type breaks <audio> playback and the upload
+ * filename family. Returns null when unrecognized.
+ */
+export function sniffAudioMime(bytes: Uint8Array): string | null {
+  const ascii = (from: number, to: number) =>
+    String.fromCharCode(...bytes.subarray(from, to));
+  if (bytes.length >= 4 && bytes[0] === 0x1a && bytes[1] === 0x45 &&
+      bytes[2] === 0xdf && bytes[3] === 0xa3) return "audio/webm";
+  if (bytes.length >= 12 && ascii(4, 8) === "ftyp") return "audio/mp4";
+  if (bytes.length >= 4 && ascii(0, 4) === "OggS") return "audio/ogg";
+  if (bytes.length >= 12 && ascii(0, 4) === "RIFF" && ascii(8, 12) === "WAVE")
+    return "audio/wav";
+  if (bytes.length >= 3 && ascii(0, 3) === "ID3") return "audio/mpeg";
+  if (bytes.length >= 2 && bytes[0] === 0xff && (bytes[1] & 0xf6) === 0xf0)
+    return "audio/aac";
+  if (bytes.length >= 2 && bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0)
+    return "audio/mpeg";
+  if (bytes.length >= 5 && ascii(0, 5) === "#!AMR") return "audio/amr";
+  return null;
 }
 
 export function takeFileName(
@@ -159,7 +197,15 @@ const STORE = "takes";
 function openDb(): Promise<IDBDatabase | null> {
   if (typeof indexedDB === "undefined") return Promise.resolve(null);
   return new Promise((resolve) => {
-    const req = indexedDB.open(DB_NAME, 1);
+    let req: IDBOpenDBRequest;
+    try {
+      // Some phone browsers / private modes throw synchronously
+      // here instead of firing onerror.
+      req = indexedDB.open(DB_NAME, 1);
+    } catch {
+      resolve(null);
+      return;
+    }
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(STORE)) {
@@ -182,70 +228,86 @@ function txDone(tx: IDBTransaction): Promise<boolean> {
 }
 
 export async function saveTake(take: VoiceTake): Promise<boolean> {
-  const db = await openDb();
-  if (!db) return false;
-  const tx = db.transaction(STORE, "readwrite");
-  tx.objectStore(STORE).put(take);
-  const ok = await txDone(tx);
-  db.close();
-  return ok;
+  // Never throws: browsers that cannot clone a Blob into IndexedDB
+  // (older Safari, quota, private mode) throw DataCloneError
+  // synchronously from put(). The caller keeps the take in memory
+  // and tells the user to send it now instead of losing it silently.
+  try {
+    const db = await openDb();
+    if (!db) return false;
+    const tx = db.transaction(STORE, "readwrite");
+    tx.objectStore(STORE).put(take);
+    const ok = await txDone(tx);
+    db.close();
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+async function readAllTakes(
+  query: (store: IDBObjectStore) => IDBRequest,
+): Promise<VoiceTake[]> {
+  // Never throws (see saveTake): a broken draft store must not
+  // crash the recording room or hide a just-recorded take.
+  try {
+    const db = await openDb();
+    if (!db) return [];
+    const rows = await new Promise<VoiceTake[]>((resolve) => {
+      let req: IDBRequest;
+      try {
+        req = query(db.transaction(STORE, "readonly").objectStore(STORE));
+      } catch {
+        resolve([]);
+        return;
+      }
+      req.onsuccess = () => resolve((req.result as VoiceTake[]) ?? []);
+      req.onerror = () => resolve([]);
+    });
+    db.close();
+    // Some Safari versions return stored Blobs empty after reload;
+    // a zero-byte take cannot play or upload, so do not list it as
+    // if it were a usable draft.
+    return rows.filter((t) => t.blob && t.blob.size > 0);
+  } catch {
+    return [];
+  }
 }
 
 export async function listTakes(
   projectId: string,
   chapterNumber: number,
 ): Promise<VoiceTake[]> {
-  const db = await openDb();
-  if (!db) return [];
-  const rows = await new Promise<VoiceTake[]>((resolve) => {
-    const req = db
-      .transaction(STORE, "readonly")
-      .objectStore(STORE)
-      .index("projectChapter")
-      .getAll([projectId, chapterNumber]);
-    req.onsuccess = () => resolve((req.result as VoiceTake[]) ?? []);
-    req.onerror = () => resolve([]);
-  });
-  db.close();
+  const rows = await readAllTakes((store) =>
+    store.index("projectChapter").getAll([projectId, chapterNumber]),
+  );
   return sortTakes(rows);
 }
 
 /** Chapters of a project that hold an unsent local draft take. */
 export async function draftChapters(projectId: string): Promise<Set<number>> {
-  const db = await openDb();
-  if (!db) return new Set();
-  const rows = await new Promise<VoiceTake[]>((resolve) => {
-    const req = db
-      .transaction(STORE, "readonly")
-      .objectStore(STORE)
-      .index("project")
-      .getAll(projectId);
-    req.onsuccess = () => resolve((req.result as VoiceTake[]) ?? []);
-    req.onerror = () => resolve([]);
-  });
-  db.close();
+  const rows = await readAllTakes((store) =>
+    store.index("project").getAll(projectId),
+  );
   return new Set(rows.filter((t) => !t.sentAt).map((t) => t.chapterNumber));
 }
 
 export async function countUnsentTakes(): Promise<number> {
-  const db = await openDb();
-  if (!db) return 0;
-  const rows = await new Promise<VoiceTake[]>((resolve) => {
-    const req = db.transaction(STORE, "readonly").objectStore(STORE).getAll();
-    req.onsuccess = () => resolve((req.result as VoiceTake[]) ?? []);
-    req.onerror = () => resolve([]);
-  });
-  db.close();
+  const rows = await readAllTakes((store) => store.getAll());
   return rows.filter((t) => !t.sentAt).length;
 }
 
 export async function deleteTake(id: string): Promise<void> {
-  const db = await openDb();
-  if (!db) return;
-  const tx = db.transaction(STORE, "readwrite");
-  tx.objectStore(STORE).delete(id);
-  await txDone(tx);
-  db.close();
+  try {
+    const db = await openDb();
+    if (!db) return;
+    const tx = db.transaction(STORE, "readwrite");
+    tx.objectStore(STORE).delete(id);
+    await txDone(tx);
+    db.close();
+  } catch {
+    // Draft store unavailable; the in-memory list is already updated.
+  }
 }
 
 /** Mark one take best (exclusive within its chapter), persist all. */

@@ -28,6 +28,7 @@ const maxSampleBytes = 20 << 20
 // uploadVoiceSample: POST /me/voice-sample (multipart "audio")
 func (s *server) uploadVoiceSample(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
+	extendAudioDeadlines(w)
 	r.Body = http.MaxBytesReader(w, r.Body, maxSampleBytes+(1<<20))
 	if err := r.ParseMultipartForm(8 << 20); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_upload")
@@ -103,6 +104,7 @@ func (s *server) serveVoiceSample(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	extendAudioDeadlines(w)
 	w.Header().Set("Cache-Control", "public, max-age=3600")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Type", audioContentType(name))

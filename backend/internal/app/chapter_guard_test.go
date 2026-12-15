@@ -32,39 +32,39 @@ func TestChapterBodyEmptied(t *testing.T) {
 	}
 }
 
-// Publish word floor (Maulana, 2026-12-15): 1,000 words minimum to
+// Publish word floor (Maulana, lowered 2026-12-16): 700 words minimum to
 // publish/schedule, drafts exempt (handlers only call this on the
 // publish transition).
 func TestChapterPublishWordsFloor(t *testing.T) {
-	if config.DefaultMinChapterWords != 1000 {
-		t.Fatalf("DefaultMinChapterWords = %d, want 1000",
+	if config.DefaultMinChapterWords != 700 {
+		t.Fatalf("DefaultMinChapterWords = %d, want 700",
 			config.DefaultMinChapterWords)
 	}
 	// Zero-value config still gets the default floor.
 	s := &server{}
-	if got := s.minChapterPublishWords(); got != 1000 {
-		t.Fatalf("minChapterPublishWords zero cfg = %d, want 1000", got)
+	if got := s.minChapterPublishWords(); got != 700 {
+		t.Fatalf("minChapterPublishWords zero cfg = %d, want 700", got)
 	}
 	s.cfg.MinChapterWords = 5
 	if got := s.minChapterPublishWords(); got != 5 {
 		t.Fatalf("minChapterPublishWords cfg 5 = %d, want 5", got)
 	}
 
-	short := strings.Repeat("kata ", 999)
-	if words, ok := chapterPublishWordsOK(short, 1000); ok || words != 999 {
-		t.Fatalf("999 words: got (%d, %v), want (999, false)", words, ok)
+	short := strings.Repeat("kata ", 699)
+	if words, ok := chapterPublishWordsOK(short, 700); ok || words != 699 {
+		t.Fatalf("699 words: got (%d, %v), want (699, false)", words, ok)
 	}
-	exact := strings.Repeat("kata ", 1000)
-	if words, ok := chapterPublishWordsOK(exact, 1000); !ok || words != 1000 {
-		t.Fatalf("1000 words: got (%d, %v), want (1000, true)", words, ok)
+	exact := strings.Repeat("kata ", 700)
+	if words, ok := chapterPublishWordsOK(exact, 700); !ok || words != 700 {
+		t.Fatalf("700 words: got (%d, %v), want (700, true)", words, ok)
 	}
 	// Markup-only tokens are not words (same counter as word_count).
-	if words, ok := chapterPublishWordsOK("## > ***\n"+exact, 1000); !ok || words != 1000 {
-		t.Fatalf("markup + 1000 words: got (%d, %v), want (1000, true)", words, ok)
+	if words, ok := chapterPublishWordsOK("## > ***\n"+exact, 700); !ok || words != 700 {
+		t.Fatalf("markup + 700 words: got (%d, %v), want (700, true)", words, ok)
 	}
 
 	rec := httptest.NewRecorder()
-	writeChapterTooShort(rec, 640, 1000)
+	writeChapterTooShort(rec, 640, 700)
 	if rec.Code != 400 {
 		t.Fatalf("writeChapterTooShort status = %d, want 400", rec.Code)
 	}
@@ -74,8 +74,8 @@ func TestChapterPublishWordsFloor(t *testing.T) {
 	}
 	if body["error"] != "chapter_too_short" ||
 		body["word_count"] != float64(640) ||
-		body["min_words"] != float64(1000) ||
-		body["missing_words"] != float64(360) {
-		t.Fatalf("error body = %v, want chapter_too_short 640/1000/360", body)
+		body["min_words"] != float64(700) ||
+		body["missing_words"] != float64(60) {
+		t.Fatalf("error body = %v, want chapter_too_short 640/700/60", body)
 	}
 }

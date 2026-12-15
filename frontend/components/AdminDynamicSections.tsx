@@ -23,6 +23,7 @@ import {
   AdminLoadingRows,
   AdminSectionError,
   AdminShowMore,
+  AdminTableWrap,
   useVisibleCount,
   RoleBadge,
   SuperOnlyNote,
@@ -78,6 +79,7 @@ import {
   type PayoutAction,
   type AbuseAction,
   type AbuseFlag,
+  type AbuseSignal,
 } from "@/lib/adminConsoleApi";
 import type { Role } from "@/lib/api";
 import { AbuseFlagExplain } from "@/components/AbuseFlagExplain";
@@ -127,6 +129,7 @@ export function TaxonomySection() {
   const [taxQuery, setTaxQuery] = useState("");
   const [facetFormOpen, setFacetFormOpen] = useState(false);
   const [tagVisible, setTagVisible] = useState<Record<string, number>>({});
+  const facetPages = useVisibleCount(15);
 
   const load = useCallback(async () => {
     setError(null);
@@ -353,7 +356,10 @@ export function TaxonomySection() {
             id="tax-search"
             type="search"
             value={taxQuery}
-            onChange={(e) => setTaxQuery(e.target.value)}
+            onChange={(e) => {
+              setTaxQuery(e.target.value);
+              facetPages.reset();
+            }}
             className={inputClass}
           />
         </div>
@@ -481,9 +487,11 @@ export function TaxonomySection() {
               text={lang === "id" ? "Tidak ada faset/tag yang cocok." : "No matching facets/tags."}
             />
           )}
-          {visibleFacets.map(({ facet, tags: facetTags }) => {
+          {visibleFacets
+            .slice(0, facetPages.visible)
+            .map(({ facet, tags: facetTags }) => {
             const facetOpen = taxNeedle !== "" || openFacet === facet.slug;
-            const shownTags = facetTags.slice(0, tagVisible[facet.slug] ?? 20);
+            const shownTags = facetTags.slice(0, tagVisible[facet.slug] ?? 12);
             return (
             <section key={facet.slug} className="border-t border-ink/10 py-4 dark:border-white/10" aria-label={facetLabel(facet)}>
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -645,7 +653,7 @@ export function TaxonomySection() {
                   onShowMore={() =>
                     setTagVisible((prev) => ({
                       ...prev,
-                      [facet.slug]: (prev[facet.slug] ?? 20) + 20,
+                      [facet.slug]: (prev[facet.slug] ?? 12) + 12,
                     }))
                   }
                 />
@@ -653,7 +661,12 @@ export function TaxonomySection() {
               )}
             </section>
             );
-          })}
+            })}
+          <AdminShowMore
+            total={visibleFacets.length}
+            visible={facetPages.visible}
+            onShowMore={facetPages.showMore}
+          />
         </div>
       )}
     </div>
@@ -1650,8 +1663,8 @@ export function PayoutsSection() {
           {error !== null && (
             <AdminSectionError error={error} onRetry={() => void load(status)} />
           )}
-          <div className="mt-4 min-w-0">
-            <table className="aks-table">
+          <AdminTableWrap className="mt-4 min-w-0">
+            <table className="aks-table aks-admin-table">
               <thead>
                 <tr>
                   <th scope="col">{t["admx.payoutsTitle"]}</th>
@@ -1720,7 +1733,7 @@ export function PayoutsSection() {
                         </span>
                       )}
                     </td>
-                    <td className="align-middle">
+                    <td className="align-middle" data-label={t.admStatusLabel}>
                       <AdminBadge
                         label={statusLabel(payout.status)}
                         tone={
@@ -1734,7 +1747,10 @@ export function PayoutsSection() {
                         }
                       />
                     </td>
-                    <td className="text-right align-middle">
+                    <td
+                      className="text-right align-middle"
+                      data-label={t["admx.userActions"]}
+                    >
                       {canDecide && (
                         <span className="inline-flex flex-wrap justify-end gap-1">
                           {(payout.status === "pending" ||
@@ -1803,7 +1819,7 @@ export function PayoutsSection() {
               </tbody>
             </table>
             <AdminShowMore total={payouts.length} visible={payoutPages.visible} onShowMore={payoutPages.showMore} />
-          </div>
+          </AdminTableWrap>
         </>
       )}
     </div>
@@ -1965,8 +1981,8 @@ export function ModerationSection() {
           {error !== null && (
             <AdminSectionError error={error} onRetry={() => void load(type, query)} />
           )}
-          <div className="mt-4 min-w-0">
-            <table className="aks-table">
+          <AdminTableWrap className="mt-4 min-w-0">
+            <table className="aks-table aks-admin-table">
               <thead>
                 <tr>
                   <th scope="col">{t["admx.moderationTitle"]}</th>
@@ -2003,7 +2019,7 @@ export function ModerationSection() {
                       {item.id}
                     </span>
                   </td>
-                  <td className="align-middle">
+                  <td className="align-middle" data-label={t.admStatusLabel}>
                       <AdminBadge
                         label={
                           takenDown
@@ -2013,7 +2029,10 @@ export function ModerationSection() {
                         tone={takenDown ? "muted" : "green"}
                       />
                   </td>
-                  <td className="text-right align-middle">
+                  <td
+                    className="text-right align-middle"
+                    data-label={t["admx.userActions"]}
+                  >
                   <span className="inline-flex flex-wrap justify-end gap-1">
                     {takenDown ? (
                       <button
@@ -2050,7 +2069,7 @@ export function ModerationSection() {
               </tbody>
             </table>
             <AdminShowMore total={items.length} visible={moderationPages.visible} onShowMore={moderationPages.showMore} />
-          </div>
+          </AdminTableWrap>
         </>
       )}
     </div>
@@ -2060,6 +2079,68 @@ export function ModerationSection() {
 // ---------------------------------------------------------------------------
 // Anti-abuse review queue (admin + super admin)
 // ---------------------------------------------------------------------------
+
+/** One flag's device/network signals, bounded (a farmed account
+ * can carry very many) with an explicit show-more. */
+function AbuseSignalList({ signals }: { signals: AbuseSignal[] }) {
+  const { t, lang } = useI18n();
+  const pages = useVisibleCount(10);
+  if (signals.length === 0) return null;
+  return (
+    <div className="mt-3">
+      <h3 className="aks-stat-label">{t["admx.abuseSignals"]}</h3>
+      <ul className="mt-1.5 divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
+        {signals.slice(0, pages.visible).map((signal, index) => (
+          <li
+            key={`${signal.type}-${index}`}
+            className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2 text-sm"
+          >
+            <span className="font-semibold text-ink dark:text-white">
+              {`${humanizeKey(signal.type, lang)} `}
+            </span>
+            <span className="aks-meta break-all">
+              {[
+                signal.rawValue,
+                [signal.device, signal.browser].filter(Boolean).join(" · "),
+                signal.sharedUsers > 0
+                  ? t["admx.abuseSharedUsers"].replace(
+                      "{count}",
+                      formatCount(signal.sharedUsers, lang),
+                    )
+                  : "",
+                signal.country
+                  ? t["admx.abuseCountry"].replace(
+                      "{country}",
+                      signal.country,
+                    )
+                  : "",
+                signal.lastSeen
+                  ? t["admx.abuseLastSeen"].replace(
+                      "{date}",
+                      formatAdminDate(signal.lastSeen, lang),
+                    )
+                  : "",
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
+            {signal.vpnSuspected && (
+              <AdminBadge label={t["admx.abuseVpn"]} tone="red" />
+            )}
+            {signal.adblockSuspected && (
+              <AdminBadge label={t["admx.abuseAdblock"]} tone="ice" />
+            )}
+          </li>
+        ))}
+      </ul>
+      <AdminShowMore
+        total={signals.length}
+        visible={pages.visible}
+        onShowMore={pages.showMore}
+      />
+    </div>
+  );
+}
 
 export function AntiAbuseSection() {
   const { t, lang } = useI18n();
@@ -2355,57 +2436,7 @@ export function AntiAbuseSection() {
                   </div>
 
 
-                  {flag.signals.length > 0 && (
-                    <div className="mt-3">
-                      <h3 className="aks-stat-label">
-                        {t["admx.abuseSignals"]}
-                      </h3>
-                      <ul className="mt-1.5 divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
-                        {flag.signals.map((signal, index) => (
-                          <li
-                            key={`${signal.type}-${index}`}
-                            className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2 text-sm"
-                          >
-                            <span className="font-semibold text-ink dark:text-white">
-                              {`${humanizeKey(signal.type, lang)} `}
-                            </span>
-                            <span className="aks-meta break-all">
-                              {[
-                                signal.rawValue,
-                                [signal.device, signal.browser].filter(Boolean).join(" · "),
-                                signal.sharedUsers > 0
-                                  ? t["admx.abuseSharedUsers"].replace(
-                                      "{count}",
-                                      formatCount(signal.sharedUsers, lang),
-                                    )
-                                  : "",
-                                signal.country
-                                  ? t["admx.abuseCountry"].replace(
-                                      "{country}",
-                                      signal.country,
-                                    )
-                                  : "",
-                                signal.lastSeen
-                                  ? t["admx.abuseLastSeen"].replace(
-                                      "{date}",
-                                      formatAdminDate(signal.lastSeen, lang),
-                                    )
-                                  : "",
-                              ]
-                                .filter(Boolean)
-                                .join(" · ")}
-                            </span>
-                            {signal.vpnSuspected && (
-                              <AdminBadge label={t["admx.abuseVpn"]} tone="red" />
-                            )}
-                            {signal.adblockSuspected && (
-                              <AdminBadge label={t["admx.abuseAdblock"]} tone="ice" />
-                            )}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
+                  <AbuseSignalList signals={flag.signals} />
                 </section>
               );
             })}

@@ -58,8 +58,9 @@ import (
 var errChapterHasUnlocks = errors.New("chapter has unlocks")
 
 // minChapterPublishWords is the word floor for publishing or
-// scheduling a chapter (Maulana, 2026-12-15: minimum 1,000 words
-// per chapter, prolog/epilog included). Drafts may be shorter and
+// scheduling a chapter (Maulana: minimum 700 words per
+// chapter since 2026-12-16, lowered from 1,000;
+// prolog/epilog included). Drafts may be shorter and
 // chapters already live are never pulled back; the gate only runs
 // on the transition into published/scheduled. A zero config value
 // (handlers built without config.Load) still gets the default, so
@@ -147,7 +148,7 @@ func chapterBodyEmptied(oldBody, newBody string) bool {
 // scheduled; every later body-rewriting path (version restore,
 // find & replace, accepting editor suggestions) must re-check the
 // floor or it becomes a bypass that shrinks a scheduled chapter
-// below 1,000 words before go-live (Batch C). Already-live
+// below 700 words before go-live (Batch C). Already-live
 // chapters stay grandfathered, matching editChapter.
 func chapterScheduledNotLive(published bool, scheduledAt *time.Time, now time.Time) bool {
 	return published && scheduledAt != nil && scheduledAt.After(now)

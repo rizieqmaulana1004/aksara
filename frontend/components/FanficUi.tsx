@@ -8,9 +8,15 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { tagLabel, withCurrentGenre } from "@/lib/tags";
+import {
+  countSynopsisWords,
+  synopsisExcessWords,
+} from "@/lib/synopsisLimit";
+import { countTitleWords, titleExcessWords } from "@/lib/titleLimit";
 import { useGenreOptions } from "@/lib/useGenreOptions";
 import type { Novel } from "@/lib/mock";
 import {
@@ -247,7 +253,29 @@ export function CreateFanficButton({ novel }: { novel: Novel }) {
   }
   if (user.id === novel.author.id) return null;
 
+  const titleWords = countTitleWords(title);
+  const titleExcess = titleExcessWords(title);
+  const synopsisWords = countSynopsisWords(synopsis);
+  const synopsisExcess = synopsisExcessWords(synopsis);
+
   const submit = async () => {
+    // Same 15-word title and 200-word synopsis caps as a regular novel.
+    if (titleExcess > 0) {
+      setErr(
+        t.studioTitleTooLong
+          .replace("{count}", String(titleWords))
+          .replace("{excess}", String(titleExcess)),
+      );
+      return;
+    }
+    if (synopsisExcess > 0) {
+      setErr(
+        t.studioSynopsisTooLong
+          .replace("{count}", String(synopsisWords))
+          .replace("{excess}", String(synopsisExcess)),
+      );
+      return;
+    }
     setBusy(true);
     setErr(null);
     try {
@@ -267,8 +295,14 @@ export function CreateFanficButton({ novel }: { novel: Novel }) {
           ? t.fanficCreatedAccepted
           : t.fanficCreatedPending,
       );
-    } catch {
-      setErr(t.fanficError);
+    } catch (err) {
+      setErr(
+        err instanceof ApiError && err.code === "title_too_long"
+          ? t.errTitleTooLong
+          : err instanceof ApiError && err.code === "synopsis_too_long"
+            ? t.errSynopsisTooLong
+            : t.fanficError,
+      );
     } finally {
       setBusy(false);
     }
@@ -325,7 +359,33 @@ export function CreateFanficButton({ novel }: { novel: Novel }) {
                     onChange={(e) => setTitle(e.target.value)}
                     className="aks-input"
                     maxLength={200}
+                    aria-invalid={titleExcess > 0}
+                    aria-describedby="fanfic-title-count"
                   />
+                  <span
+                    id="fanfic-title-count"
+                    aria-live="polite"
+                    className={`mt-1 block text-right text-[13px] font-semibold tabular-nums ${
+                      titleExcess > 0
+                        ? "text-red-700 dark:text-red-300"
+                        : "text-ink/50 dark:text-white/50"
+                    }`}
+                  >
+                    {t.studioTitleWordCount.replace(
+                      "{count}",
+                      String(titleWords),
+                    )}
+                  </span>
+                  {titleExcess > 0 && (
+                    <span
+                      role="alert"
+                      className="mt-1 block text-[13px] font-semibold text-red-700 dark:text-red-300"
+                    >
+                      {t.studioTitleTooLong
+                        .replace("{count}", String(titleWords))
+                        .replace("{excess}", String(titleExcess))}
+                    </span>
+                  )}
                 </label>
                 <label className="block">
                   <span className="aks-label">{t.fanficSynopsisLabel}</span>
@@ -334,8 +394,33 @@ export function CreateFanficButton({ novel }: { novel: Novel }) {
                     onChange={(e) => setSynopsis(e.target.value)}
                     rows={3}
                     className="aks-input"
-                    maxLength={5000}
+                    aria-invalid={synopsisExcess > 0}
+                    aria-describedby="fanfic-synopsis-count"
                   />
+                  <span
+                    id="fanfic-synopsis-count"
+                    aria-live="polite"
+                    className={`mt-1 block text-right text-[13px] font-semibold tabular-nums ${
+                      synopsisExcess > 0
+                        ? "text-red-700 dark:text-red-300"
+                        : "text-ink/50 dark:text-white/50"
+                    }`}
+                  >
+                    {t.studioSynopsisWordCount.replace(
+                      "{count}",
+                      String(synopsisWords),
+                    )}
+                  </span>
+                  {synopsisExcess > 0 && (
+                    <span
+                      role="alert"
+                      className="mt-1 block text-[13px] font-semibold text-red-700 dark:text-red-300"
+                    >
+                      {t.studioSynopsisTooLong
+                        .replace("{count}", String(synopsisWords))
+                        .replace("{excess}", String(synopsisExcess))}
+                    </span>
+                  )}
                 </label>
                 <label className="block">
                   <span className="aks-label">{t.fanficGenreLabel}</span>

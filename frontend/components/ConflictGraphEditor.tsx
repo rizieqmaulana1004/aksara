@@ -116,8 +116,14 @@ export function edgeLabelText(t: Dict, label: GraphEdgeLabel): string {
 
 const fieldClass = "aks-input";
 const labelClass = "aks-label";
+// z-40: the node/edge menu must paint ABOVE the left tool rail
+// (z-30) — at z-20 the rail covered the menu's left edge on HP
+// (re-audit 91a1212). Bounded to the canvas/viewport on every
+// side: HP gets a bottom sheet inset from the canvas edges (the
+// canvas starts right of the rail, so the sheet never sits under
+// it), desktop a 320px card capped by canvas and viewport width.
 const panelClass =
-  "aks-fade-in absolute right-3 top-3 z-20 max-h-[calc(100%-24px)] w-[320px] max-w-[calc(100%-24px)] overflow-y-auto overscroll-contain rounded-lg border border-ink/10 bg-white p-4 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite-surface max-sm:inset-x-3 max-sm:top-auto max-sm:bottom-3 max-sm:max-h-[55%] max-sm:w-auto";
+  "aks-fade-in absolute right-3 top-3 z-40 max-h-[calc(100%-24px)] w-[320px] max-w-[min(calc(100%-24px),calc(100vw-24px))] overflow-y-auto overscroll-contain rounded-lg border border-ink/10 bg-white p-4 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite-surface max-sm:inset-x-3 max-sm:top-auto max-sm:bottom-3 max-sm:max-h-[min(55%,calc(100dvh-120px))] max-sm:w-auto";
 
 function RailTool({
   label,
@@ -872,7 +878,7 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
         {(connectFromId || connectDrag) && (
           <p
             role="status"
-            className="pointer-events-none absolute left-1/2 top-3 z-20 max-w-[calc(100%-24px)] -translate-x-1/2 rounded-lg border border-ice-deep/25 bg-white px-3.5 py-2 text-center text-[13px] font-semibold text-ice-deep shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-ice/30 dark:bg-graphite-surface dark:text-ice-bright"
+            className="pointer-events-none absolute left-1/2 top-3 z-40 max-w-[min(calc(100%-24px),calc(100vw-24px))] -translate-x-1/2 rounded-lg border border-ice-deep/25 bg-white px-3.5 py-2 text-center text-[13px] font-semibold text-ice-deep shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-ice/30 dark:bg-graphite-surface dark:text-ice-bright"
           >
             {connectDrag ? t.wrGraphDragHint : t.wrGraphConnectHint}
           </p>

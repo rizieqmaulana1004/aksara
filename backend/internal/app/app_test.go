@@ -96,7 +96,7 @@ func setup(t *testing.T) {
 			CORSOrigins:       []string{"http://localhost:3000"},
 			RateLimitDisabled: true,
 			// Fixture chapters are a few words long; the real
-			// 1,000-word publish floor is covered by unit tests
+			// 700-word publish floor is covered by unit tests
 			// (chapter_guard_test.go) and config.Load defaults.
 			MinChapterWords: 1,
 			UploadDir:       uploadDir,

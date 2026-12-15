@@ -121,17 +121,23 @@ function titleSizeClass(title: string, card: boolean): string {
     .trim()
     .split(/\s+/)
     .reduce((m, w) => Math.max(m, w.length), 0);
+  if (longest >= 13) return card ? "text-[13px] sm:text-[15px]" : "text-[14px] sm:text-[17px]";
   if (longest >= 11) return card ? "text-[15px] sm:text-[17px]" : "text-[16px] sm:text-[19px]";
   if (card) {
     if (len <= 14) return "text-[26px] sm:text-[28px]";
     if (len <= 28) return "text-[22px] sm:text-[24px]";
     if (len <= 45) return "text-[19px] sm:text-[21px]";
-    return "text-[16px] sm:text-[18px]";
+    if (len <= 65) return "text-[16px] sm:text-[18px]";
+    // 15-word titles (the max) at 16px needed 5+ lines in a
+    // ~150px card and clipped against genre/foot (re-audit
+    // 2026-12-16); step down so 4 clamped lines fit the frame.
+    return "text-[14px] sm:text-[16px]";
   }
   if (len <= 14) return "text-[27px] sm:text-[31px]";
   if (len <= 28) return "text-[23px] sm:text-[26px]";
   if (len <= 45) return "text-[20px] sm:text-[23px]";
-  return "text-[17px] sm:text-[20px]";
+  if (len <= 65) return "text-[17px] sm:text-[20px]";
+  return "text-[15px] sm:text-[18px]";
 }
 
 // Miniature (ranking/search/studio rows, 40-60px wide): the title is
@@ -185,7 +191,7 @@ export function NovelCover({
 
   return (
     <span
-      className={`group/cover relative block overflow-hidden rounded-r-md rounded-l-[3px] shadow-cover ring-1 ring-black/10 transition-shadow duration-300 group-hover:shadow-lift dark:ring-white/10 ${className}`}
+      className={`aks-cover group/cover relative block overflow-hidden rounded-r-md rounded-l-[3px] shadow-cover ring-1 ring-black/10 transition-shadow duration-300 group-hover:shadow-lift dark:ring-white/10 ${className}`}
     >
       {artUrl ? (
         // Plain <img>: cover_url host is unknown ahead of time, so next/image
@@ -248,7 +254,7 @@ export function NovelCover({
                   centers in the remaining height on every card, so a
                   one-word title and a three-line title both sit in
                   the middle of the cover instead of sinking. */}
-              <span className="flex w-full flex-1 flex-col items-center justify-center py-2">
+              <span className="flex min-h-0 w-full flex-1 flex-col items-center justify-center py-2">
                 <span aria-hidden="true" className="mb-3 flex items-center gap-2">
                   <span className={`block h-px w-7 ${variant.rule}`} />
                   <span className={`block h-[5px] w-[5px] rotate-45 ${variant.rule}`} />
@@ -266,17 +272,17 @@ export function NovelCover({
                 </span>
                 {genre && (
                   <span
-                    className={`mt-3 line-clamp-2 w-full break-words text-[10px] font-semibold uppercase leading-snug tracking-[0.07em] sm:text-[11px] ${variant.meta}`}
+                    className={`mt-3 line-clamp-1 w-full break-words text-[10px] font-semibold uppercase leading-snug tracking-[0.07em] min-[480px]:line-clamp-2 sm:text-[11px] ${variant.meta}`}
                   >
                     {genre}
                   </span>
                 )}
               </span>
               {/* Foot: imprint left, reader count right. */}
-              <span className="flex min-h-[1.375rem] w-full items-center justify-between gap-2">
+              <span className="aks-cover-foot flex min-h-[1.375rem] w-full items-center justify-between gap-2">
                 <span
                   aria-hidden="true"
-                  className={`text-[9px] font-semibold uppercase tracking-[0.14em] ${variant.meta}`}
+                  className={`aks-cover-imprint shrink-0 text-[9px] font-semibold uppercase tracking-[0.14em] ${variant.meta}`}
                 >
                   Novelovia
                 </span>

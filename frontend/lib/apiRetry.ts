@@ -45,6 +45,21 @@ export function readAttemptTimeoutMs(attempt: number): number {
  */
 export const MUTATION_TIMEOUT_MS = 10_000;
 
+/**
+ * Deadline for a multipart (FormData) upload. The flat 10s mutation
+ * deadline aborted real phone uploads mid-flight: a chapter voice
+ * take is megabytes over a mobile uplink (and a home tunnel), so
+ * "send" always failed on a real phone while a tiny fake-mic take
+ * on localhost passed. Matches the backend audio transfer window
+ * (audioTransferWindow); cover/avatar uploads benefit too.
+ */
+export const UPLOAD_TIMEOUT_MS = 15 * 60_000;
+
+/** Mutation deadline by body kind: uploads get the long window. */
+export function mutationTimeoutMs(isUpload: boolean): number {
+  return isUpload ? UPLOAD_TIMEOUT_MS : MUTATION_TIMEOUT_MS;
+}
+
 /** Backoff before retry #1, #2 (ms). Small: local API blips. */
 const RETRY_DELAYS_MS = [400, 1_200] as const;
 

@@ -302,7 +302,7 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
             <p className="mt-2 text-right">
               <Link
                 href="/forgot-password"
-                className="inline-flex min-h-[34px] items-center text-sm font-semibold text-ice-deep underline-offset-4 hover:underline dark:text-ice-bright"
+                className="inline-flex min-h-[40px] items-center text-sm font-semibold text-ice-deep underline-offset-4 hover:underline dark:text-ice-bright"
               >
                 {t.forgotPassword}
               </Link>
@@ -332,7 +332,7 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
                 {(["reader", "author"] as Role[]).map((r) => (
                   <label
                     key={r}
-                    className={`flex min-h-[38px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold transition active:scale-[0.98] ${
+                    className={`flex min-h-[40px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold transition active:scale-[0.98] ${
                       role === r
                         ? "bg-ice-calm text-white"
                         : "border border-ink/15 bg-white text-ink hover:border-ink/35 dark:border-white/20 dark:bg-graphite-surface dark:text-white dark:hover:border-ice/60"

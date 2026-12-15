@@ -407,7 +407,7 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                         <button
                           type="button"
                           onClick={clearHistory}
-                          className="min-h-[34px] rounded-md px-2 text-[13px] font-semibold text-ink/55 transition hover:text-ice-deep dark:text-white/55 dark:hover:text-ice-bright"
+                          className="min-h-[40px] rounded-md px-2 text-[13px] font-semibold text-ink/55 transition hover:text-ice-deep dark:text-white/55 dark:hover:text-ice-bright"
                         >
                           {t.searchHistoryClear}
                         </button>

@@ -36,6 +36,7 @@ import {
   AdminSectionError,
   AdminShell,
   AdminShowMore,
+  AdminTableWrap,
   useVisibleCount,
   SuperOnlyNote,
   adminErrorMessage,
@@ -698,8 +699,8 @@ function CoinEventsSection() {
           ) : events.length === 0 ? (
             <EmptyNote text={t["admx.eventsEmpty"]} />
           ) : (
-            <div className="mt-6 min-w-0">
-              <table className="aks-table">
+            <AdminTableWrap className="mt-6 min-w-0">
+              <table className="aks-table aks-admin-table">
                 <thead>
                   <tr>
                     <th scope="col">{t["admx.eventsTitle"]}</th>
@@ -724,13 +725,16 @@ function CoinEventsSection() {
                         ` · ${t["cn.eventEnds"].replace("{date}", formatDate(event.endsAt, lang))}`}
                     </span>
                   </td>
-                  <td className="align-middle">
+                  <td className="align-middle" data-label={t.admStatusLabel}>
                       <AdminBadge
                         label={event.active ? t.adminActive : t.adminInactive}
                         tone={event.active ? "green" : "muted"}
                       />
                   </td>
-                  <td className="text-right align-middle">
+                  <td
+                    className="text-right align-middle"
+                    data-label={t["admx.userActions"]}
+                  >
                   <span className="inline-flex flex-wrap justify-end gap-1">
                     <button
                       type="button"
@@ -758,7 +762,7 @@ function CoinEventsSection() {
                 </tbody>
               </table>
               <AdminShowMore total={events.length} visible={eventPages.visible} onShowMore={eventPages.showMore} />
-            </div>
+            </AdminTableWrap>
           )}
         </>
       )}
@@ -830,8 +834,8 @@ function CoinOrdersSection() {
           {error !== null && (
             <SectionError error={error} onRetry={() => void load()} />
           )}
-          <div className="mt-4 min-w-0">
-            <table className="aks-table">
+          <AdminTableWrap className="mt-4 min-w-0">
+            <table className="aks-table aks-admin-table">
               <thead>
                 <tr>
                   <th scope="col">{t["admx.ordersTitle"]}</th>
@@ -858,13 +862,16 @@ function CoinOrdersSection() {
                     {t["cn.orderId"].replace("{id}", order.id)}
                   </span>
                 </td>
-                <td className="align-middle">
+                <td className="align-middle" data-label={t.admStatusLabel}>
                   <AdminBadge
                     label={coinStatusLabel(t, order.status)}
                     tone={order.status === "paid" ? "green" : "muted"}
                   />
                 </td>
-                <td className="text-right align-middle">
+                <td
+                  className="text-right align-middle"
+                  data-label={t["admx.userActions"]}
+                >
                   {isOwner && order.status === "paid" && (
                     <button
                       type="button"
@@ -881,7 +888,7 @@ function CoinOrdersSection() {
               </tbody>
             </table>
             <AdminShowMore total={orders.length} visible={orderPages.visible} onShowMore={orderPages.showMore} />
-          </div>
+          </AdminTableWrap>
         </>
       )}
     </div>
@@ -967,8 +974,8 @@ function LedgerSection() {
       ) : entries.length === 0 ? (
         <EmptyNote text={t["admx.ledgerEmpty"]} />
       ) : (
-        <div className="mt-4 min-w-0">
-          <table className="aks-table">
+        <AdminTableWrap className="mt-4 min-w-0">
+          <table className="aks-table aks-admin-table">
             <thead>
               <tr>
                 <th scope="col">{t["admx.ledgerWhen"]}</th>
@@ -980,10 +987,13 @@ function LedgerSection() {
             <tbody>
               {entries.slice(0, ledgerPages.visible).map((entry) => (
                 <tr key={entry.id || `${entry.createdAt}-${kindLabel(t, entry.kind, lang)}`}>
-                  <td className="aks-meta">
+                  <td className="aks-meta" data-label={t["admx.ledgerWhen"]}>
                     {formatDate(entry.createdAt, lang)}
                   </td>
-                  <td className="min-w-0 font-semibold text-ink dark:text-white">
+                  <td
+                    className="min-w-0 font-semibold text-ink dark:text-white"
+                    data-label={t["admx.ledgerUser"]}
+                  >
                     {entry.userName || "—"}
                     {entry.reason && (
                       <span className="aks-meta mt-0.5 block font-normal">
@@ -991,13 +1001,19 @@ function LedgerSection() {
                       </span>
                     )}
                   </td>
-                  <td className="aks-meta break-words">{kindLabel(t, entry.kind, lang)}</td>
+                  <td
+                    className="aks-meta break-words"
+                    data-label={t["admx.ledgerKind"]}
+                  >
+                    {kindLabel(t, entry.kind, lang)}
+                  </td>
                   <td
                     className={`whitespace-nowrap text-right font-semibold tabular-nums ${
                       entry.amount < 0
                         ? "text-danger dark:text-danger-bright"
                         : "text-ice-deep dark:text-ice-bright"
                     }`}
+                    data-label={t["admx.ledgerAmount"]}
                   >
                     {entry.amount > 0 ? "+" : ""}
                     {formatCount(entry.amount, lang)}
@@ -1007,7 +1023,7 @@ function LedgerSection() {
             </tbody>
           </table>
           <AdminShowMore total={entries.length} visible={ledgerPages.visible} onShowMore={ledgerPages.showMore} />
-        </div>
+        </AdminTableWrap>
       )}
     </div>
   );
@@ -1182,8 +1198,8 @@ function PackagesSection() {
       ) : packages.length === 0 ? (
         <EmptyNote text={t["admx.packagesEmpty"]} />
       ) : (
-        <div className="mt-6 min-w-0">
-          <table className="aks-table">
+        <AdminTableWrap className="mt-6 min-w-0">
+          <table className="aks-table aks-admin-table">
             <thead>
               <tr>
                 <th scope="col">{t["admx.packagesTitle"]}</th>
@@ -1214,13 +1230,16 @@ function PackagesSection() {
                     .join(" · ")}
                 </span>
               </td>
-              <td className="align-middle">
+              <td className="align-middle" data-label={t.admStatusLabel}>
                   <AdminBadge
                     label={pkg.active ? t.adminActive : t.adminInactive}
                     tone={pkg.active ? "green" : "muted"}
                   />
               </td>
-              <td className="text-right align-middle">
+              <td
+                className="text-right align-middle"
+                data-label={t["admx.userActions"]}
+              >
               {isOwner && (
               <span className="inline-flex flex-wrap justify-end gap-1">
                 <button
@@ -1258,7 +1277,7 @@ function PackagesSection() {
             </tbody>
           </table>
           <AdminShowMore total={packages.length} visible={packagePages.visible} onShowMore={packagePages.showMore} />
-        </div>
+        </AdminTableWrap>
       )}
     </div>
   );

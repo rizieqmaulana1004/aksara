@@ -923,10 +923,14 @@ export function SuggestionModePanel({
         </p>
       )}
 
-      <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,55%)_minmax(0,45%)] lg:grid-cols-[minmax(0,1fr)_400px] lg:grid-rows-none">
+      {/* Phone: chapter text takes the leftover height and the
+          card rail hugs its content (capped at 58dvh, then the
+          list scrolls) — the old fixed 55/45 split left a tall
+          empty void under a single comment card. */}
+      <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1fr)_400px] lg:grid-rows-none">
         {/* Chapter text with stabilo highlights */}
         <div
-          className="min-h-0 overflow-y-auto px-5 py-6 sm:px-8"
+          className="min-h-0 overflow-y-auto px-4 py-4 sm:px-8 sm:py-6"
           onMouseUp={captureSelection}
           onTouchEnd={captureSelection}
         >
@@ -935,7 +939,7 @@ export function SuggestionModePanel({
               {L("Bab ini masih kosong.", "This chapter is empty.")}
             </p>
           ) : (
-            <div className="mx-auto max-w-[68ch] font-reader text-[17px] leading-[1.85] text-ink/95 dark:text-white/95">
+            <div className="mx-auto max-w-[68ch] font-reader text-[16px] leading-[1.75] text-ink/95 dark:text-white/95 sm:text-[17px] sm:leading-[1.85]">
               {paragraphs.map((paragraph, i) =>
                 paragraph.box ? (
                   <div
@@ -963,7 +967,7 @@ export function SuggestionModePanel({
                     key={i}
                     data-para-index={i}
                     data-offset-base={paragraph.offsetBase}
-                    className={`mb-4 whitespace-pre-wrap break-words [overflow-wrap:anywhere] ${paragraph.alignClassName}`}
+                    className={`mb-3 whitespace-pre-wrap break-words [overflow-wrap:anywhere] sm:mb-4 ${paragraph.alignClassName}`}
                   >
                     {renderParagraph(paragraph.text, i)}
                   </p>
@@ -974,7 +978,7 @@ export function SuggestionModePanel({
         </div>
 
         {/* Right anchored list */}
-        <aside className="flex min-h-0 flex-col border-t border-ink/10 dark:border-white/10 lg:border-l lg:border-t-0">
+        <aside className="flex max-h-[58dvh] min-h-0 flex-col border-t border-ink/10 dark:border-white/10 lg:max-h-none lg:border-l lg:border-t-0">
           <div className="flex gap-1 border-b border-ink/[0.08] px-3 dark:border-white/10" role="tablist" aria-label={L("Filter saran", "Suggestion filter")}>
             {(
               [
@@ -990,7 +994,7 @@ export function SuggestionModePanel({
                 role="tab"
                 aria-selected={filter === tab}
                 onClick={() => setFilter(tab)}
-                className={`-mb-px min-h-[40px] border-b-2 px-2.5 text-[13px] tabular-nums transition-colors ${
+                className={`-mb-px min-h-[40px] border-b-2 px-2 text-[13px] tabular-nums transition-colors sm:px-2.5 ${
                   filter === tab
                     ? "border-ice-calm font-semibold text-ice-deep dark:border-ice dark:text-ice-bright"
                     : "border-transparent font-medium text-ink/55 hover:text-ink dark:text-white/55 dark:hover:text-white"
@@ -1004,11 +1008,11 @@ export function SuggestionModePanel({
           {/* Batch by type / proposer (author) + common fixes */}
           <div className="px-4">
             {isNovelAuthor && (batchGroups.length > 0 || proposerGroups.length > 0) && (
-              <div className="border-b border-ink/[0.08] py-3 dark:border-white/10">
+              <div className="border-b border-ink/[0.08] py-2.5 dark:border-white/10">
                 <p className="aks-kicker">
                   {L("Batch per tipe", "Batch by type")}
                 </p>
-                <div className="mt-2 space-y-1.5">
+                <div className="mt-1.5 space-y-1">
                   {batchGroups.map((group) => {
                     const rows = pending.filter((sg) => sg.kind === group.type);
                     return (
@@ -1094,14 +1098,14 @@ export function SuggestionModePanel({
             </div>
           </div>
 
-          <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-3 py-3">
+          <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-2.5">
             {loading ? (
               <SkeletonLines
                 label={L("Memuat saran…", "Loading suggestions…")}
                 lines={4}
               />
             ) : visible.length === 0 ? (
-              <div className="px-1 py-8 text-left">
+              <div className="px-1 py-6 text-left">
                 <p className="font-reader text-[17px] font-semibold text-ink dark:text-white">
                   {filter === "pending"
                     ? L("Tidak ada yang menunggu.", "Nothing pending.")
@@ -1129,7 +1133,7 @@ export function SuggestionModePanel({
                       if (el) cardRefs.current.set(sg.id, el);
                     }}
                     onClick={() => selectAndScrollHighlight(sg.id)}
-                    className={`cursor-pointer rounded-lg border p-3.5 transition-colors ${
+                    className={`cursor-pointer rounded-lg border p-3 transition-colors ${
                       selectedId === sg.id
                         ? "border-ice-deep/50 bg-ice-soft/40 ring-1 ring-ice-deep/30 dark:border-ice/50 dark:bg-ice/[0.08] dark:ring-ice/30"
                         : "border-ink/10 hover:border-ink/25 dark:border-white/10 dark:hover:border-white/25"
@@ -1148,15 +1152,15 @@ export function SuggestionModePanel({
                         ¶{sg.paragraphIndex + 1}
                       </span>
                     </div>
-                    <p className="mt-2 text-[13px] font-semibold text-ink dark:text-white">
+                    <p className="mt-1.5 text-[13px] font-semibold leading-5 text-ink dark:text-white">
                       {sg.authorName || L("Tanpa nama", "Unnamed")}
                     </p>
-                    <blockquote className="mt-1 border-l-2 border-ice-deep/40 pl-2.5 font-reader text-[15px] italic leading-6 text-ink/75 dark:border-ice/50 dark:text-white/75">
+                    <blockquote className="mt-1 line-clamp-4 border-l-2 border-ice-deep/40 pl-2.5 font-reader text-[15px] italic leading-[1.5] text-ink/75 dark:border-ice/50 dark:text-white/75">
                       “{sg.quotedText}”
                     </blockquote>
 
                     {diff && (
-                      <div className="mt-2.5 rounded-md bg-ink/[0.03] px-2.5 py-2 text-sm leading-6 dark:bg-white/[0.04]">
+                      <div className="mt-2 rounded-md bg-ink/[0.03] px-2.5 py-1.5 text-sm leading-[1.55] dark:bg-white/[0.04]">
                         <p className="aks-kicker mb-1 tabular-nums">
                           {L("Perubahan", "Diff")} · +{diff.stats.addedWords} / −{diff.stats.removedWords} {L("kata", "words")}
                         </p>
@@ -1177,15 +1181,15 @@ export function SuggestionModePanel({
                       </div>
                     )}
                     {sg.comment && (
-                      <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-ink/85 dark:text-white/85">
+                      <p className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-[1.55] text-ink/85 dark:text-white/85">
                         {renderMentionText(sg.comment)}
                       </p>
                     )}
 
                     {sg.replies.length > 0 && (
-                      <ul className="mt-2.5 space-y-2 border-t border-ink/[0.08] pt-2.5 dark:border-white/10">
+                      <ul className="mt-2 space-y-1.5 border-t border-ink/[0.08] pt-2 dark:border-white/10">
                         {sg.replies.map((reply) => (
-                          <li key={reply.id} className="text-sm leading-relaxed">
+                          <li key={reply.id} className="text-sm leading-[1.55]">
                             <span className="font-semibold text-ink dark:text-white">{reply.authorName}: </span>
                             <span className="whitespace-pre-wrap break-words text-ink/85 dark:text-white/85">
                               {renderMentionText(reply.body)}
@@ -1196,7 +1200,7 @@ export function SuggestionModePanel({
                     )}
 
                     {sg.status === "pending" && isNovelAuthor && (
-                      <div className="mt-3 flex gap-1.5" onClick={(e) => e.stopPropagation()}>
+                      <div className="mt-2.5 flex gap-1.5" onClick={(e) => e.stopPropagation()}>
                         <button type="button" disabled={busyId === sg.id} onClick={() => void decide(sg, "accept")} className="aks-btn-primary flex-1">
                           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]"><path d="m5 13 4 4L19 7" /></svg>
                           {sg.kind === "comment" ? L("Selesaikan", "Resolve") : L("Terima", "Accept")}
@@ -1207,13 +1211,13 @@ export function SuggestionModePanel({
                       </div>
                     )}
                     {sg.status === "pending" && !isNovelAuthor && (
-                      <p className="aks-meta mt-2">
+                      <p className="aks-meta mt-1.5">
                         {L("Keputusan akhir di penulis novel.", "The novel author decides.")}
                       </p>
                     )}
 
                     {canReply && (
-                      <div className="mt-3" onClick={(e) => e.stopPropagation()}>
+                      <div className="mt-2.5" onClick={(e) => e.stopPropagation()}>
                         {mentionQuery !== null && participants.length > 0 && (
                           <div className="mb-1.5 flex flex-wrap gap-1">
                             {participants

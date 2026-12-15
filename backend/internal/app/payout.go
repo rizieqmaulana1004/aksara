@@ -507,8 +507,15 @@ func (s *server) createMyPayout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if body.Coins < st.MinCoins {
+		// Numbers, not just a code: the creator panel renders
+		// "you asked for X, minimum is Y, short by Z" (ID/EN)
+		// from these fields (re-audit HP 91a1212).
 		writeErrorFields(w, http.StatusBadRequest, "below_minimum",
-			map[string]any{"min_coins": st.MinCoins})
+			map[string]any{
+				"min_coins":       st.MinCoins,
+				"requested_coins": body.Coins,
+				"shortfall_coins": st.MinCoins - body.Coins,
+			})
 		return
 	}
 
@@ -555,6 +562,10 @@ func (s *server) createMyPayout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if body.Coins > sum.AvailableCoins {
+		// requested/shortfall + both debt figures let the panel
+		// say exactly why available is low — in particular when
+		// outstanding chargeback debt is eating the matured
+		// balance — instead of a generic failure.
 		writeErrorFields(w, http.StatusBadRequest, "insufficient_earned",
 			map[string]any{
 				"earned_balance":        sum.EarnedBalance,
@@ -563,6 +574,9 @@ func (s *server) createMyPayout(w http.ResponseWriter, r *http.Request) {
 				"plagiarism_debt_coins": sum.PlagiarismDebt,
 				"chargeback_debt_coins": sum.ChargebackDebt,
 				"available_coins":       sum.AvailableCoins,
+				"requested_coins":       body.Coins,
+				"shortfall_coins":       body.Coins - sum.AvailableCoins,
+				"min_coins":             st.MinCoins,
 				"hold_days":             st.HoldDays,
 			})
 		return
@@ -598,7 +612,20 @@ func (s *server) createMyPayout(w http.ResponseWriter, r *http.Request) {
 			"amount_idr": amountIDR, "method": method,
 			"destination_last4": last4}, &hold); err != nil {
 		if errors.Is(err, coins.ErrInsufficientBalance) {
-			writeError(w, http.StatusBadRequest, "insufficient_earned")
+			// Race path (balance moved under us): same specific
+			// fields as the pre-check above, never a bare code.
+			writeErrorFields(w, http.StatusBadRequest, "insufficient_earned",
+				map[string]any{
+					"earned_balance":        sum.EarnedBalance,
+					"matured_coins":         sum.MaturedCoins,
+					"holding_coins":         sum.HoldingCoins,
+					"plagiarism_debt_coins": sum.PlagiarismDebt,
+					"chargeback_debt_coins": sum.ChargebackDebt,
+					"available_coins":       sum.AvailableCoins,
+					"requested_coins":       body.Coins,
+					"min_coins":             st.MinCoins,
+					"hold_days":             st.HoldDays,
+				})
 			return
 		}
 		s.serverError(w, err)

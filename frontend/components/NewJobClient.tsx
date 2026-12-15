@@ -237,7 +237,7 @@ export function NewJobClient() {
             {typeOptions.map((option) => (
               <label
                 key={option.value}
-                className={`flex min-h-[38px] cursor-pointer items-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold transition ${
+                className={`flex min-h-[40px] cursor-pointer items-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold transition ${
                   type === option.value
                     ? "border-ice-calm bg-ice-calm text-white dark:border-ice-calmDark dark:bg-ice-calmDark"
                     : "border-ink/15 bg-white text-ink hover:border-ice/60 hover:text-ice-deep dark:border-white/20 dark:bg-graphite-surface dark:text-white dark:hover:text-ice-bright"
@@ -265,7 +265,7 @@ export function NewJobClient() {
               return (
                 <label
                   key={option.value}
-                  className={`flex min-h-[38px] items-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold transition ${
+                  className={`flex min-h-[40px] items-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold transition ${
                     disabled
                       ? "cursor-not-allowed border border-ink/15 dark:border-white/15 bg-ink/5 dark:bg-white/5 text-ink/40 dark:text-white/40"
                       : scheme === option.value

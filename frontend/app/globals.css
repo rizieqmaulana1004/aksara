@@ -32,13 +32,17 @@
     /* Variable-font body weight: a hair above regular so copy does
        not read thin, well below semibold chrome (2026-12-15). */
     font-weight: 450;
-    /* HP audit 2026-12-16: single text nodes ("Belum ada rating",
-       "Absen Harian", "15 Des 2026, 19.20") read as glued words —
-       Plus Jakarta's space is narrow at UI sizes/weights, and the
-       negative heading tracking below eats into it further. A
-       hair of extra word spacing everywhere; letterforms and
-       line breaks are unaffected. */
-    word-spacing: 0.03em;
+    /* Re-audit 2026-12-16: glued words STILL pervasive at 0.03em.
+       Measured from the shipped woff2 (fontTools hmtx): Plus
+       Jakarta Sans' space advance is only 0.17em — a typical UI
+       sans is ~0.25em — so at 13px meta text the gap was
+       2.2px + 0.4px = 2.6px against ~7px letters, and negative
+       heading tracking ate 0.01em more. 0.09em restores an
+       effective ~0.26em space (3.4px at 13px, 2.9px at 11px
+       labels) without touching letterforms. Newsreader's space
+       is a normal 0.229em, so reader-set text opts back down
+       below instead of inheriting the Jakarta correction. */
+    word-spacing: 0.09em;
     text-rendering: optimizeLegibility;
     overflow-x: clip;
   }
@@ -72,6 +76,51 @@
   h1, h2, h3 {
     letter-spacing: -0.01em;
     text-wrap: balance;
+  }
+  /* Newsreader (reader column, section/page titles, cover titles)
+     has a normal 0.229em space; the body's 0.09em Jakarta
+     correction would stretch prose to ~0.32em. Opt reader-set
+     text back to near-natural spacing. The font-reader utility
+     only sets font-family, so this base rule is not overridden. */
+  .font-reader,
+  .aks-section-title,
+  .aks-page-title {
+    word-spacing: 0.01em;
+  }
+  /* Cover typography is set tight inside a fixed frame (author /
+     genre small caps already carry 0.07em tracking); the body
+     correction would push multi-word names into the frame. */
+  .aks-cover {
+    word-spacing: 0.02em;
+    container-type: inline-size;
+  }
+  /* Narrow shelf cards (~140-170px): imprint + reader-count pill
+     together overflow the cover foot and the pill clips against
+     the frame. Below 175px the pill (the stat) wins and the
+     imprint steps aside. */
+  @container (max-width: 175px) {
+    .aks-cover-imprint {
+      display: none;
+    }
+    .aks-cover-foot {
+      justify-content: flex-end;
+    }
+  }
+  /* Touch floor, re-audit 2026-12-16: one-off min-h-[32-38px]
+     utilities survived the aks-* pass across editor, filter,
+     reader and console screens. On coarse pointers no button /
+     select / text input / tab may render under 40px tall,
+     whatever utility it carries; fine-pointer (desktop) layout
+     is untouched. Checkboxes/radios/sliders keep their glyph
+     size — their labels carry the target. */
+  @media (pointer: coarse) {
+    button,
+    select,
+    [role="tab"],
+    [role="button"],
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="hidden"]) {
+      min-height: 40px !important;
+    }
   }
   ::selection {
     background: #bae6fd;
@@ -329,6 +378,76 @@
   }
   .aks-table tbody tr {
     @apply transition-colors hover:bg-ink/[0.025] dark:hover:bg-white/[0.03];
+  }
+  /* Admin console tables on phones (re-audit HP 91a1212): a
+     3-5 column table at 390px squeezed/clipped its columns and
+     pushed action buttons off-screen (page overflow-x: clip hid
+     the rest). Console tables opt in with .aks-admin-table and
+     stack into ruled rows instead — first cell is the row title,
+     every other cell carries data-label (the column header) so
+     status/amount/actions stay identifiable without the thead.
+     Cells the markup hides on phones (hidden md:table-cell) stay
+     hidden: the utilities layer wins over this components layer.
+     Wrap in AdminTableWrap (overflow-x-auto) as the safety net
+     for unbreakable content. Desktop keeps the ruled table. */
+  @media (max-width: 639px) {
+    .aks-admin-table,
+    .aks-admin-table tbody,
+    .aks-admin-table tr,
+    .aks-admin-table td {
+      display: block;
+      width: 100%;
+    }
+    .aks-admin-table thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+    }
+    .aks-admin-table tbody tr {
+      padding: 0.75rem;
+      border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+    }
+    .dark .aks-admin-table tbody tr {
+      border-bottom-color: rgba(255, 255, 255, 0.08);
+    }
+    .aks-admin-table tbody tr:last-child {
+      border-bottom: 0;
+    }
+    .aks-admin-table td {
+      border-bottom: 0;
+      padding: 0.125rem 0;
+      /* text-right action/amount cells read as a stack, not a
+         right-aligned column fragment. */
+      text-align: left !important;
+      overflow-wrap: anywhere;
+    }
+    .aks-admin-table td + td {
+      margin-top: 0.5rem;
+    }
+    .aks-admin-table td[data-label]::before {
+      content: attr(data-label);
+      display: block;
+      margin-bottom: 0.125rem;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: rgba(15, 23, 42, 0.5);
+    }
+    .dark .aks-admin-table td[data-label]::before {
+      color: rgba(255, 255, 255, 0.5);
+    }
+    /* Truncated names/emails/ids may use the full stacked width
+       instead of their desktop column cap. */
+    .aks-admin-table .truncate {
+      max-width: 100% !important;
+    }
+    .aks-admin-table td select {
+      max-width: 100%;
+    }
   }
   /* Definition-list stats: label over tabular number, ruled. */
   .aks-stat-num {

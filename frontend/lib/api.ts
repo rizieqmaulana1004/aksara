@@ -36,8 +36,8 @@ import {
   withTimeout,
 } from "./loadTimeout";
 import {
-  MUTATION_TIMEOUT_MS,
   isTransientApiError,
+  mutationTimeoutMs,
   readAttemptTimeoutMs,
   retryDelayMs,
   shouldRetryRead,
@@ -474,7 +474,11 @@ async function fetchJson<T>(
   for (let attempt = 0; ; attempt++) {
     const deadline =
       timeoutMs ??
-      (isRead ? readAttemptTimeoutMs(attempt) : MUTATION_TIMEOUT_MS);
+      (isRead
+        ? readAttemptTimeoutMs(attempt)
+        : // Multipart uploads (voice takes up to 50MB) must not die
+          // on the 10s JSON-mutation deadline over a phone uplink.
+          mutationTimeoutMs(init.body instanceof FormData));
     try {
       return await fetchJsonOnce<T>(path, init, deadline);
     } catch (err) {

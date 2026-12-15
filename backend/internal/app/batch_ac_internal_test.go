@@ -111,11 +111,11 @@ func TestCoinEventRewardCap(t *testing.T) {
 }
 
 func TestScheduledChapterWordGate(t *testing.T) {
-	s := &server{cfg: config.Config{MinChapterWords: 1000}}
+	s := &server{cfg: config.Config{MinChapterWords: 700}}
 	future := time.Now().Add(24 * time.Hour)
 	past := time.Now().Add(-time.Hour)
 	short := strings.Repeat("kata ", 100)
-	long := strings.Repeat("kata ", 1000)
+	long := strings.Repeat("kata ", 700)
 	if _, _, ok := s.scheduledChapterWordsOK(true, &future, short); ok {
 		t.Error("scheduled chapter shrunk below floor must block")
 	}

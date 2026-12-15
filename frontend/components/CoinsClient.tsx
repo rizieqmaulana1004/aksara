@@ -559,14 +559,19 @@ export function CoinsClient() {
       const result = await streakCheckIn(timezone);
       markCheckedInToday();
       setBalance(result.balance);
-      const base = t["cn.streakSuccess"]
-        .replace("{coins}", formatCount(result.amount, lang))
-        .replace("{streak}", formatCount(result.streak, lang));
-      setStreakNotice(
-        result.bonusCoins > 0
-          ? `${base} ${t["cn.streakBonus"].replace("{coins}", formatCount(result.bonusCoins, lang))}`
-          : base,
-      );
+      if (result.alreadyCheckedIn || result.amount <= 0) {
+        // Nothing new granted today — never a "+0 koin" success.
+        setStreakNotice(t["cn.streakTodayDone"]);
+      } else {
+        const base = t["cn.streakSuccess"]
+          .replace("{coins}", formatCount(result.amount, lang))
+          .replace("{streak}", formatCount(result.streak, lang));
+        setStreakNotice(
+          result.bonusCoins > 0
+            ? `${base} ${t["cn.streakBonus"].replace("{coins}", formatCount(result.bonusCoins, lang))}`
+            : base,
+        );
+      }
       setStreak(await fetchStreak().catch(() => streak));
     } catch {
       setStreakError(true);

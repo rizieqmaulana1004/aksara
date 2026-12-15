@@ -1539,7 +1539,7 @@ func (s *server) acceptMilestone(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Publish word floor (1,000 words) applies to translations
+	// Publish word floor (700 words) applies to translations
 	// too: accepting publishes the chapter, so a short delivery
 	// must be revised first instead of going live under the floor
 	// (escrow stays held; nothing is released on this path).
@@ -2677,7 +2677,7 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	// Publish/schedule word floor (1,000 words): gates the move
+	// Publish/schedule word floor (700 words): gates the move
 	// out of draft and edits to a not-yet-live scheduled chapter.
 	// A chapter already live is never pulled back or frozen for
 	// being short — typo fixes on legacy short chapters stay open.

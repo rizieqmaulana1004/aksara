@@ -117,7 +117,7 @@ function Section({
           {hint}
         </p>
       </div>
-      <div className="max-w-md">{children}</div>
+      <div className="min-w-0 max-w-md">{children}</div>
     </section>
   );
 }
@@ -516,7 +516,7 @@ export function PengaturanClient() {
           role="status"
           className="mt-6 border-l-[3px] border-ice-calm bg-ice-soft/60 px-4 py-3 dark:border-ice dark:bg-ice/10"
         >
-          <p className="text-sm font-semibold text-ice-deep dark:text-ice-bright">
+          <p className="break-words text-sm font-semibold text-ice-deep dark:text-ice-bright">
             {`${t.verifyEmailUnverified} `}
             {t.verifyEmailNotice.replace("{email}", user.email)}
           </p>
@@ -573,13 +573,15 @@ export function PengaturanClient() {
         }
       >
         <div className="flex min-h-[48px] items-center justify-between gap-3 border-b aks-divider py-2">
-          <span className="aks-h3">
+          <span className="aks-h3 min-w-0">
             {id ? "Tema" : "Theme"}
           </span>
-          <ThemeToggle />
+          <span className="shrink-0">
+            <ThemeToggle />
+          </span>
         </div>
         <div className="flex min-h-[48px] items-center justify-between gap-3 border-b aks-divider py-2">
-          <span className="aks-h3">
+          <span className="aks-h3 min-w-0">
             {t.languageLabel}
           </span>
           <div
@@ -625,7 +627,7 @@ export function PengaturanClient() {
           onClick={() => void toggleShowAdult()}
           className="flex min-h-[48px] w-full items-center justify-between gap-3 border-y aks-divider px-1 py-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice disabled:opacity-60"
         >
-          <span className="aks-h3">
+          <span className="aks-h3 min-w-0">
             {id ? "Tampilkan cerita dewasa (18+)" : "Show adult stories (18+)"}
             <span className="aks-meta mt-0.5 block font-medium">
               {id
@@ -659,23 +661,26 @@ export function PengaturanClient() {
             : "Your photo, pen name, username, bio, and links appear on your public profile."
         }
       >
+        {/* HP: avatar keeps its size, upload/remove buttons keep a
+            real basis beside it (or wrap as one full row below)
+            instead of squeezing/floating. */}
         <div className="mb-6 flex flex-wrap items-center gap-4">
           {resolveCoverUrl(user.avatarUrl) ? (
             /* eslint-disable-next-line @next/next/no-img-element */
             <img
               src={resolveCoverUrl(user.avatarUrl) ?? ""}
               alt={id ? "Foto profil" : "Profile photo"}
-              className="h-20 w-20 rounded-full border aks-divider object-cover"
+              className="h-20 w-20 shrink-0 rounded-full border aks-divider object-cover"
             />
           ) : (
             <span
               aria-hidden="true"
-              className="flex h-20 w-20 items-center justify-center rounded-full bg-ice-soft font-reader text-3xl font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+              className="flex h-20 w-20 shrink-0 items-center justify-center rounded-full bg-ice-soft font-reader text-3xl font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
             >
               {(penName.trim() || displayName.trim() || "?")[0]?.toUpperCase()}
             </span>
           )}
-          <div>
+          <div className="min-w-0 flex-1 basis-44">
             <input
               ref={avatarInputRef}
               type="file"
@@ -760,16 +765,16 @@ export function PengaturanClient() {
           </div>
         </div>
 
-        <dl className="mb-6 grid grid-cols-4 gap-3 border-y aks-divider py-4 text-center">
+        <dl className="mb-6 grid grid-cols-4 gap-2 border-y aks-divider py-4 text-center sm:gap-3">
           {[
             [user.stats?.followers ?? 0, id ? "Pengikut" : "Followers"],
             [user.stats?.following ?? 0, id ? "Mengikuti" : "Following"],
             [user.stats?.likes ?? 0, id ? "Suka" : "Likes"],
             [user.stats?.novels ?? 0, id ? "Novel" : "Novels"],
           ].map(([value, label]) => (
-            <div key={String(label)}>
+            <div key={String(label)} className="min-w-0">
               <dd className="aks-stat-num">{Number(value).toLocaleString(id ? "id-ID" : "en-US")}</dd>
-              <dt className="aks-stat-label">{label}</dt>
+              <dt className="aks-stat-label break-words">{label}</dt>
             </div>
           ))}
         </dl>

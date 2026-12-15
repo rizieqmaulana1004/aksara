@@ -3303,7 +3303,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         }
       }
       // Publish/schedule word floor: warn before sending when a
-      // selected not-yet-live chapter is under 1,000 words (the
+      // selected not-yet-live chapter is under 700 words (the
       // backend rejects the whole batch otherwise). The open
       // chapter uses the live editor count, others the saved one.
       if (action !== "draft") {
@@ -3327,8 +3327,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           setToolsNotice(
             s2(
               "bulkTooShort",
-              "{count} bab terpilih belum mencapai 1.000 kata, jadi belum bisa diterbitkan/dijadwalkan.",
-              "{count} selected chapters have not reached 1,000 words yet, so they cannot be published/scheduled.",
+              "{count} bab terpilih belum mencapai 700 kata, jadi belum bisa diterbitkan/dijadwalkan.",
+              "{count} selected chapters have not reached 700 words yet, so they cannot be published/scheduled.",
               { count: short.length },
             ),
           );
@@ -7604,7 +7604,14 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             </summary>
             <div
               role="menu"
-              className="aks-fade-in fixed inset-x-3 top-[52px] z-50 max-h-[calc(100dvh-64px)] w-auto max-w-[calc(100vw-24px)] overflow-y-auto overscroll-contain rounded-xl border border-ice-deep/15 bg-white p-1.5 shadow-lift dark:border-white/10 dark:bg-graphite-surface sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+6px)] sm:w-64"
+              // HP Struktur Konflik: the graph tool rail (w-16) owns
+              // the left edge, so the menu starts right of it
+              // instead of covering it; still bounded by the
+              // viewport on the other three sides. Chapter pages
+              // have no left rail on HP and keep the full width.
+              className={`aks-fade-in fixed inset-x-3 top-[52px] z-50 max-h-[calc(100dvh-64px)] w-auto max-w-[calc(100vw-24px)] overflow-y-auto overscroll-contain rounded-xl border border-ice-deep/15 bg-white p-1.5 shadow-lift dark:border-white/10 dark:bg-graphite-surface sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+6px)] sm:w-64 ${
+                isStructureDoc ? "max-sm:left-[4.75rem]" : ""
+              }`}
             >
               {pageKind === "chapter" && (
               <button type="button" role="menuitem" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); openPreview(); }} className="flex min-h-[44px] w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright">
@@ -7649,7 +7656,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               <button type="button" role="menuitem" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); setQuickJumpQuery(""); setQuickJumpIndex(0); setQuickJumpOpen(true); }} className="flex min-h-[44px] w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright">
                 <span aria-hidden="true" className="flex w-6 shrink-0 justify-center"><RailIcon path={ICON.search} /></span>
                 <span className="min-w-0 flex-1">{cs.quickJump}</span>
-                <kbd className="shrink-0 rounded bg-ice-soft px-1.5 py-0.5 font-mono text-[11px] font-semibold text-ice-deep dark:bg-white/10 dark:text-ice-bright">Ctrl+P</kbd>
+                {/* Keyboard shortcut hint: touch devices have no
+                    Ctrl key, so it only shows for fine pointers. */}
+                <kbd className="shrink-0 rounded bg-ice-soft px-1.5 py-0.5 font-mono text-[11px] font-semibold text-ice-deep dark:bg-white/10 dark:text-ice-bright [@media(pointer:coarse)]:hidden">Ctrl+P</kbd>
               </button>
               <button type="button" role="menuitem" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); setFocusMode(true); }} className="flex min-h-[44px] w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm font-semibold text-ink/85 transition hover:bg-ice-soft hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright">
                 <span aria-hidden="true" className="flex w-6 shrink-0 justify-center"><RailIcon path={ICON.focus} /></span>
@@ -7707,7 +7716,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         </header>
       )}
 
-      {/* Word count + 1,000-word publish floor: ALWAYS visible
+      {/* Word count + 700-word publish floor: ALWAYS visible
           (Batch D), not buried in the ⋯ menu. Chapter pages show
           the floor status; documents just show their count. */}
       <div className="z-20 flex shrink-0 items-center gap-3 border-b border-ice-deep/10 bg-white px-3 py-1.5 text-xs font-semibold text-ink/65 dark:border-white/10 dark:bg-graphite dark:text-white/65 sm:px-4">
@@ -8568,7 +8577,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         >
           <RailIcon path={ICON.focus} />
           {t.wrExitFocus}
-          <kbd className="rounded-md bg-navy-deeper/15 px-1.5 py-0.5 font-mono text-[11px] font-semibold">
+          <kbd className="rounded-md bg-navy-deeper/15 px-1.5 py-0.5 font-mono text-[11px] font-semibold [@media(pointer:coarse)]:hidden">
             Esc
           </kbd>
         </button>
@@ -10617,7 +10626,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 }}
                 className="min-h-[56px] min-w-0 flex-1 bg-transparent text-base font-semibold text-ink outline-none placeholder:text-ink/40 dark:text-white dark:placeholder:text-white/40"
               />
-              <kbd className="shrink-0 rounded-md bg-ice-soft px-2 py-1 font-mono text-[11px] font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+              <kbd className="shrink-0 rounded-md bg-ice-soft px-2 py-1 font-mono text-[11px] font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright [@media(pointer:coarse)]:hidden">
                 Ctrl+P
               </kbd>
             </div>
@@ -10672,7 +10681,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 ))
               )}
             </div>
-            <p className="border-t border-ink/10 px-4 py-2.5 text-xs font-semibold text-ink/50 dark:border-white/10 dark:text-white/50">
+            {/* ↑↓/Enter/Esc hint is keyboard-only; hide on touch. */}
+            <p className="border-t border-ink/10 px-4 py-2.5 text-xs font-semibold text-ink/50 dark:border-white/10 dark:text-white/50 [@media(pointer:coarse)]:hidden">
               {cs.quickJumpHint}
             </p>
           </div>

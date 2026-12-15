@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { API_URL, getAccessToken } from "@/lib/api";
 import { formatCount, useI18n } from "@/lib/i18n";
+import { vt } from "@/lib/voiceText";
 import {
   fetchAudioDeliveries,
   fetchAudiobookManuscript,
@@ -69,20 +70,30 @@ export function VoiceDeliveries({
 
   async function play(delivery: AudioDelivery) {
     if (audioUrls[delivery.id]) return;
-    const token = getAccessToken();
-    const res = await fetch(
-      `${API_URL}/api/v1/audiobook/projects/${project.id}/deliveries/${delivery.id}/audio`,
-      { headers: token ? { Authorization: `Bearer ${token}` } : {} },
-    );
-    if (!res.ok) {
-      setError(t.wbSourceMissing);
-      return;
+    setError(null);
+    try {
+      const token = getAccessToken();
+      const res = await fetch(
+        `${API_URL}/api/v1/audiobook/projects/${project.id}/deliveries/${delivery.id}/audio`,
+        { headers: token ? { Authorization: `Bearer ${token}` } : {} },
+      );
+      if (!res.ok) {
+        setError(vt(t, "vstudio.playError"));
+        return;
+      }
+      const blob = await res.blob();
+      if (blob.size === 0) {
+        setError(vt(t, "vstudio.playError"));
+        return;
+      }
+      setAudioUrls((prev) => ({
+        ...prev,
+        [delivery.id]: URL.createObjectURL(blob),
+      }));
+    } catch {
+      // Network failure on the phone: say so instead of a dead button.
+      setError(vt(t, "vstudio.playError"));
     }
-    const blob = await res.blob();
-    setAudioUrls((prev) => ({
-      ...prev,
-      [delivery.id]: URL.createObjectURL(blob),
-    }));
   }
 
   async function onReview(
@@ -154,9 +165,11 @@ export function VoiceDeliveries({
               )}
               {audioUrls[delivery.id] ? (
                 <audio
+                  key={audioUrls[delivery.id]}
                   controls
+                  preload="metadata"
                   src={audioUrls[delivery.id]}
-                  className="mt-2 w-full"
+                  className="mt-2 min-h-[44px] w-full"
                 />
               ) : (
                 <button

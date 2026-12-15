@@ -10,6 +10,10 @@ import { useConfirm } from "@/components/ConfirmDialog";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "@/lib/api";
+import {
+  MIN_CHAPTER_WORDS,
+  missingChapterWords,
+} from "@/lib/chapterPublish";
 import { useAuth } from "@/lib/auth";
 import { formatCount, relativeTime, useI18n } from "@/lib/i18n";
 import {
@@ -613,16 +617,16 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
                         </p>
                         <p
                           className={`aks-meta mt-1 font-semibold ${
-                            previews[milestone.id].wordCount < 1000
+                            previews[milestone.id].wordCount < MIN_CHAPTER_WORDS
                               ? "text-danger dark:text-danger-bright"
                               : ""
                           }`}
                         >
                           {`${formatCount(previews[milestone.id].wordCount, lang)} ${t.words}`}
-                          {previews[milestone.id].wordCount < 1000 &&
+                          {previews[milestone.id].wordCount < MIN_CHAPTER_WORDS &&
                             (lang === "id"
-                              ? ` — belum mencapai 1.000 kata, penerimaan akan ditolak server (kurang ${formatCount(1000 - previews[milestone.id].wordCount, lang)} kata). Minta penerjemah melengkapi dulu.`
-                              : ` — under the 1,000-word floor, the server will refuse acceptance (${formatCount(1000 - previews[milestone.id].wordCount, lang)} words short). Ask the translator to complete it first.`)}
+                              ? ` — belum mencapai 700 kata, penerimaan akan ditolak server (kurang ${formatCount(missingChapterWords(previews[milestone.id].wordCount), lang)} kata). Minta penerjemah melengkapi dulu.`
+                              : ` — under the 700-word floor, the server will refuse acceptance (${formatCount(missingChapterWords(previews[milestone.id].wordCount), lang)} words short). Ask the translator to complete it first.`)}
                         </p>
                         <div className="mt-3 max-h-[420px] overflow-y-auto whitespace-pre-wrap break-words font-reader text-[16px] leading-relaxed text-ink/90 dark:text-white/90">
                           {previews[milestone.id].body}

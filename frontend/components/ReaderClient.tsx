@@ -215,7 +215,7 @@ function CommentList({
                 <button
                   type="button"
                   onClick={() => onDelete(c)}
-                  className="ml-auto inline-flex min-h-[34px] items-center rounded-md px-2.5 text-[13px] font-semibold text-danger transition hover:bg-danger-soft dark:text-danger-bright dark:hover:bg-danger/10"
+                  className="ml-auto inline-flex min-h-[40px] items-center rounded-md px-2.5 text-[13px] font-semibold text-danger transition hover:bg-danger-soft dark:text-danger-bright dark:hover:bg-danger/10"
                 >
                   {deleteLabel}
                 </button>
@@ -234,7 +234,7 @@ function CommentList({
                 type="button"
                 aria-expanded={replyToId === c.id}
                 onClick={() => setReplyToId(replyToId === c.id ? null : c.id)}
-                className="mt-1 inline-flex min-h-[34px] items-center rounded-md px-2 text-[13px] font-semibold text-ice-deep transition hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-ice/10"
+                className="mt-1 inline-flex min-h-[40px] items-center rounded-md px-2 text-[13px] font-semibold text-ice-deep transition hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-ice/10"
               >
                 {lang === "id" ? "Balas" : "Reply"}
               </button>
@@ -1972,8 +1972,8 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
               <span aria-hidden="true" className="mr-1.5">☰</span> {t.chapterList}
             </button>
             <span className="inline-flex shrink-0 items-center overflow-hidden rounded-md bg-ink/[0.05] dark:bg-white/[0.07]" role="group" aria-label={lang === "id" ? "Ukuran huruf" : "Font size"}>
-              <button type="button" aria-label={lang === "id" ? "Perkecil huruf" : "Decrease font size"} onClick={() => changeFont(-1)} className="flex min-h-[38px] min-w-[40px] items-center justify-center text-sm font-semibold text-ink/70 transition hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright">A−</button>
-              <button type="button" aria-label={lang === "id" ? "Perbesar huruf" : "Increase font size"} onClick={() => changeFont(1)} className="flex min-h-[38px] min-w-[40px] items-center justify-center text-base font-semibold text-ink/70 transition hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright">A+</button>
+              <button type="button" aria-label={lang === "id" ? "Perkecil huruf" : "Decrease font size"} onClick={() => changeFont(-1)} className="flex min-h-[40px] min-w-[40px] items-center justify-center text-sm font-semibold text-ink/70 transition hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright">A−</button>
+              <button type="button" aria-label={lang === "id" ? "Perbesar huruf" : "Increase font size"} onClick={() => changeFont(1)} className="flex min-h-[40px] min-w-[40px] items-center justify-center text-base font-semibold text-ink/70 transition hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright">A+</button>
             </span>
           </div>
         </div>

@@ -177,8 +177,52 @@ function CaseList({
   );
 }
 
+/** Excerpts of one chapter pair, bounded: a heavily copied pair
+ * can carry dozens of excerpt blocks. */
+function PairExcerpts({
+  excerpts,
+}: {
+  excerpts: PlagiarismCase["evidence"]["pairs"][number]["excerpts"];
+}) {
+  const { t } = useI18n();
+  const pages = useVisibleCount(3);
+  return (
+    <>
+      {excerpts.slice(0, pages.visible).map((excerpt, excerptIndex) => (
+        <div key={excerptIndex} className="mt-3 grid gap-3 md:grid-cols-2">
+          {(
+            [
+              [t["plag.excerptAccused"], excerpt.accused],
+              [t["plag.excerptOriginal"], excerpt.original],
+            ] as const
+          ).map(([label, text]) =>
+            text ? (
+              <figure
+                key={label}
+                className="rounded-lg border border-ink/10 bg-ink/[0.02] px-4 py-3 dark:border-white/10 dark:bg-white/[0.03]"
+              >
+                <figcaption className="aks-stat-label">{label}</figcaption>
+                <blockquote className="mt-1.5 whitespace-pre-wrap break-words font-reader text-[15px] leading-7 text-ink/90 dark:text-white/90">
+                  {text}
+                </blockquote>
+              </figure>
+            ) : null,
+          )}
+        </div>
+      ))}
+      <AdminShowMore
+        total={excerpts.length}
+        visible={pages.visible}
+        onShowMore={pages.showMore}
+      />
+    </>
+  );
+}
+
 function EvidenceDetail({ item }: { item: PlagiarismCase }) {
   const { t, lang } = useI18n();
+  const notePages = useVisibleCount(5);
+  const pairPages = useVisibleCount(5);
   const evidence = item.evidence;
   const evidenceUrl = evidence.url ? safeHttpUrl(evidence.url) : null;
   const hasEvidence =
@@ -207,7 +251,7 @@ function EvidenceDetail({ item }: { item: PlagiarismCase }) {
               </p>
             </div>
           )}
-          {evidence.notes.map((note, index) => (
+          {evidence.notes.slice(0, notePages.visible).map((note, index) => (
             <p
               key={index}
               className="mt-3 max-w-3xl whitespace-pre-wrap break-words text-[15px] leading-7 text-ink/90 dark:text-white/90"
@@ -215,6 +259,11 @@ function EvidenceDetail({ item }: { item: PlagiarismCase }) {
               {note}
             </p>
           ))}
+          <AdminShowMore
+            total={evidence.notes.length}
+            visible={notePages.visible}
+            onShowMore={notePages.showMore}
+          />
           {evidence.url && (
             <p className="mt-3 text-sm">
               <span className="font-semibold text-ink dark:text-white">
@@ -241,7 +290,7 @@ function EvidenceDetail({ item }: { item: PlagiarismCase }) {
             <div className="mt-6">
               <h3 className="aks-stat-label">{t["plag.chapterPairs"]}</h3>
               <div className="mt-2 border-b border-ink/10 dark:border-white/10">
-                {evidence.pairs.map((pair, pairIndex) => (
+                {evidence.pairs.slice(0, pairPages.visible).map((pair, pairIndex) => (
                   <article
                     key={pairIndex}
                     className="border-t border-ink/10 py-4 dark:border-white/10"
@@ -269,36 +318,15 @@ function EvidenceDetail({ item }: { item: PlagiarismCase }) {
                         </span>
                       )}
                     </div>
-                    {pair.excerpts.map((excerpt, excerptIndex) => (
-                      <div
-                        key={excerptIndex}
-                        className="mt-3 grid gap-3 md:grid-cols-2"
-                      >
-                        {(
-                          [
-                            [t["plag.excerptAccused"], excerpt.accused],
-                            [t["plag.excerptOriginal"], excerpt.original],
-                          ] as const
-                        ).map(([label, text]) =>
-                          text ? (
-                            <figure
-                              key={label}
-                              className="rounded-lg border border-ink/10 bg-ink/[0.02] px-4 py-3 dark:border-white/10 dark:bg-white/[0.03]"
-                            >
-                              <figcaption className="aks-stat-label">
-                                {label}
-                              </figcaption>
-                              <blockquote className="mt-1.5 whitespace-pre-wrap break-words font-reader text-[15px] leading-7 text-ink/90 dark:text-white/90">
-                                {text}
-                              </blockquote>
-                            </figure>
-                          ) : null,
-                        )}
-                      </div>
-                    ))}
+                    <PairExcerpts excerpts={pair.excerpts} />
                   </article>
                 ))}
               </div>
+              <AdminShowMore
+                total={evidence.pairs.length}
+                visible={pairPages.visible}
+                onShowMore={pairPages.showMore}
+              />
             </div>
           )}
         </div>

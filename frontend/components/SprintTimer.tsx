@@ -130,7 +130,7 @@ export function SprintTimer({
             disabled={phase === "running" || phase === "paused"}
             onClick={() => chooseMinutes(m)}
             aria-pressed={minutes === m}
-            className={`min-h-[34px] rounded-md px-3.5 text-[13px] font-semibold tabular-nums transition-colors disabled:opacity-50 ${
+            className={`min-h-[40px] rounded-md px-3.5 text-[13px] font-semibold tabular-nums transition-colors disabled:opacity-50 ${
               minutes === m
                 ? "bg-ice-calm text-white"
                 : "text-ink/65 hover:bg-white hover:text-ink dark:text-white/65 dark:hover:bg-white/10 dark:hover:text-white"

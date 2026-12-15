@@ -89,7 +89,7 @@ export function Header() {
                 type="button"
                 aria-pressed={lang === code}
                 onClick={() => setLang(code)}
-                className={`inline-flex min-h-[36px] items-center rounded-md px-3 uppercase transition ${
+                className={`inline-flex min-h-[40px] items-center rounded-md px-3 uppercase transition ${
                   lang === code
                     ? "bg-ice-calm text-white dark:bg-ice-calmDark"
                     : "text-ink/70 dark:text-white/70 hover:text-ice-deep dark:hover:text-white"
@@ -123,7 +123,7 @@ export function Header() {
                 {user.displayName}
               </span>
               <span
-                className="inline-flex min-h-[36px] items-center rounded-md bg-ice/15 px-3 text-sm font-semibold tabular-nums text-ice-deep dark:text-ice-bright ring-1 ring-ice/40"
+                className="inline-flex min-h-[40px] items-center rounded-md bg-ice/15 px-3 text-sm font-semibold tabular-nums text-ice-deep dark:text-ice-bright ring-1 ring-ice/40"
                 aria-label={`${t.yourBalance}: ${balance === null || balance === undefined ? "–" : formatCount(balance, lang)} ${t.coins}`}
               >
                 {`${balance === null || balance === undefined ? "–" : formatCount(balance, lang)} ${t.coins}`}

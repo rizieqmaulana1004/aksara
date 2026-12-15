@@ -15,6 +15,7 @@ import {
   AdminGuard,
   AdminShell,
   AdminShowMore,
+  AdminTableWrap,
   ClassificationBadge,
   adminErrorMessage,
   useVisibleCount,
@@ -472,7 +473,8 @@ function UsersAdmin() {
 
       {!loading && users.length > 0 && (
         <div className="aks-card mt-6 min-w-0">
-          <table className="aks-table [&_td]:align-middle">
+          <AdminTableWrap>
+          <table className="aks-table aks-admin-table [&_td]:align-middle">
             <thead>
               <tr>
                 <th scope="col">{t.displayName}</th>
@@ -500,7 +502,7 @@ function UsersAdmin() {
                         {target.id}
                       </p>
                     </td>
-                    <td>
+                    <td data-label={t.admClassification}>
                       <span className="flex flex-wrap gap-1.5">
                         <ClassificationBadge classification={target.classification} />
                         {target.suspended && (
@@ -508,7 +510,10 @@ function UsersAdmin() {
                         )}
                       </span>
                     </td>
-                    <td className="hidden md:table-cell">
+                    <td
+                      className="hidden md:table-cell"
+                      data-label={t.adminCapabilities}
+                    >
                       {target.capabilities.length > 0 ? (
                         <span className="flex flex-wrap gap-1">
                           {target.capabilities.map((cap) => (
@@ -555,10 +560,17 @@ function UsersAdmin() {
                         </button>
                       )}
                     </td>
-                    <td className="hidden tabular-nums text-ink/70 dark:text-white/70 lg:table-cell">
+                    <td
+                      className="hidden tabular-nums text-ink/70 dark:text-white/70 lg:table-cell"
+                      data-label={t.adminJoined}
+                    >
                       {formatDate(target.createdAt, lang)}
                     </td>
-                    <td>
+                    <td
+                      data-label={
+                        isOwner ? t.adminChangeRole : t["admx.userActions"]
+                      }
+                    >
                       <div className="flex flex-wrap items-center gap-1">
                       {isOwner &&
                         (locked ? (
@@ -637,6 +649,7 @@ function UsersAdmin() {
               })}
             </tbody>
           </table>
+          </AdminTableWrap>
           <div className="px-3 pb-3">
             <AdminShowMore total={users.length} visible={userPages.visible} onShowMore={userPages.showMore} />
           </div>

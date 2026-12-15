@@ -9,9 +9,12 @@
 import { useEffect, useState } from "react";
 import { ModalShell } from "@/components/ModalShell";
 import {
+  AdminShowMore,
+  AdminTableWrap,
   ClassificationBadge,
   adminErrorMessage,
   capabilityLabel,
+  useVisibleCount,
 } from "@/components/AdminUi";
 import { ErrorBox, StatusBadge } from "@/components/MarketplaceUi";
 import { DeviceDetailLines } from "@/components/AbuseFlagExplain";
@@ -48,6 +51,13 @@ export function AdminUserDetailPanel({
   const [detail, setDetail] = useState<AdminUserDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  // Bounded lists: a farmed/multi-account user can carry hundreds
+  // of signals/sessions/flags — never render them all at once in
+  // this panel (re-audit HP: console pages/panels very long).
+  const signalPages = useVisibleCount(15);
+  const relatedPages = useVisibleCount(15);
+  const sessionPages = useVisibleCount(20);
+  const flagPages = useVisibleCount(15);
 
   useEffect(() => {
     let cancelled = false;
@@ -209,7 +219,8 @@ export function AdminUserDetailPanel({
               </div>
             ) : (
               <div className="aks-card mt-3 min-w-0">
-                <table className="aks-table">
+                <AdminTableWrap>
+                <table className="aks-table aks-admin-table">
                   <thead>
                     <tr>
                       <th scope="col">{t.admDetailSignals}</th>
@@ -219,7 +230,7 @@ export function AdminUserDetailPanel({
                     </tr>
                   </thead>
                   <tbody>
-                    {detail.signals.map((sig) => (
+                    {detail.signals.slice(0, signalPages.visible).map((sig) => (
                       <tr key={`${sig.type}-${sig.hashPrefix}`}>
                         <td>
                           <p className="font-semibold text-ink dark:text-white">
@@ -244,19 +255,36 @@ export function AdminUserDetailPanel({
                               ` · ${t.admSignalAdblock}`}
                           </p>
                         </td>
-                        <td className="hidden sm:table-cell">
+                        <td
+                          className="hidden sm:table-cell"
+                          data-label={t.admSignalHash}
+                        >
                           <span className="aks-id">{sig.hashPrefix}…</span>
                         </td>
-                        <td className="hidden tabular-nums text-ink/70 dark:text-white/70 md:table-cell">
+                        <td
+                          className="hidden tabular-nums text-ink/70 dark:text-white/70 md:table-cell"
+                          data-label={t.admSignalFirstSeen}
+                        >
                           {formatDateTime(sig.firstSeenAt, lang)}
                         </td>
-                        <td className="tabular-nums text-ink/70 dark:text-white/70">
+                        <td
+                          className="tabular-nums text-ink/70 dark:text-white/70"
+                          data-label={t.admSignalLastSeen}
+                        >
                           {formatDateTime(sig.lastSeenAt, lang)}
                         </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
+                </AdminTableWrap>
+                <div className="px-3 pb-3">
+                  <AdminShowMore
+                    total={detail.signals.length}
+                    visible={signalPages.visible}
+                    onShowMore={signalPages.showMore}
+                  />
+                </div>
               </div>
             )}
 
@@ -266,8 +294,9 @@ export function AdminUserDetailPanel({
                 <p className="aks-empty-title">{t.admDetailNoRelated}</p>
               </div>
             ) : (
+              <>
               <ul className="mt-3 divide-y divide-ink/10 border-y border-ink/10 dark:divide-white/10 dark:border-white/10">
-                {detail.relatedAccounts.map((rel) => (
+                {detail.relatedAccounts.slice(0, relatedPages.visible).map((rel) => (
                   <li
                     key={rel.id}
                     className="flex flex-wrap items-center gap-x-3 gap-y-1 py-3"
@@ -288,6 +317,12 @@ export function AdminUserDetailPanel({
                   </li>
                 ))}
               </ul>
+              <AdminShowMore
+                total={detail.relatedAccounts.length}
+                visible={relatedPages.visible}
+                onShowMore={relatedPages.showMore}
+              />
+              </>
             )}
 
             <SectionTitle>{t.admDetailSessions}</SectionTitle>
@@ -307,8 +342,9 @@ export function AdminUserDetailPanel({
                 <p className="aks-empty-title">{t.admDetailNoSessions}</p>
               </div>
             ) : (
+              <>
               <ul className="mt-3 divide-y divide-ink/10 border-y border-ink/10 dark:divide-white/10 dark:border-white/10">
-                {detail.sessions.map((ses, i) => (
+                {detail.sessions.slice(0, sessionPages.visible).map((ses, i) => (
                   <li
                     key={`${ses.createdAt}-${i}`}
                     className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5"
@@ -332,6 +368,12 @@ export function AdminUserDetailPanel({
                   </li>
                 ))}
               </ul>
+              <AdminShowMore
+                total={detail.sessions.length}
+                visible={sessionPages.visible}
+                onShowMore={sessionPages.showMore}
+              />
+              </>
             )}
 
             <SectionTitle>{t.admDetailFlags}</SectionTitle>
@@ -340,8 +382,9 @@ export function AdminUserDetailPanel({
                 <p className="aks-empty-title">{t.admDetailNoFlags}</p>
               </div>
             ) : (
+              <>
               <ul className="mt-3 divide-y divide-ink/10 border-y border-ink/10 dark:divide-white/10 dark:border-white/10">
-                {detail.flags.map((flag) => (
+                {detail.flags.slice(0, flagPages.visible).map((flag) => (
                   <li
                     key={flag.id}
                     className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5"
@@ -362,6 +405,12 @@ export function AdminUserDetailPanel({
                   </li>
                 ))}
               </ul>
+              <AdminShowMore
+                total={detail.flags.length}
+                visible={flagPages.visible}
+                onShowMore={flagPages.showMore}
+              />
+              </>
             )}
           </>
         )}

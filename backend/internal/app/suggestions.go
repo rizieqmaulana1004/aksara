@@ -715,7 +715,7 @@ func (s *server) decideSuggestion(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "body_required")
 		return
 	}
-	// Scheduled chapters keep the 1,000-word floor when a
+	// Scheduled chapters keep the 700-word floor when a
 	// suggestion is accepted (Batch C); the suggestion stays
 	// pending so the author can decide after lengthening.
 	if words, min, ok := s.scheduledChapterWordsOK(chapterPublished, chapterScheduledAt, newBody); !ok {

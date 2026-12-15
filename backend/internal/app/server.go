@@ -32,10 +32,11 @@ import (
 )
 
 type server struct {
-	pool    *pgxpool.Pool
-	sqlDB   *sql.DB
-	cfg     config.Config
-	limiter *rateLimiter
+	pool            *pgxpool.Pool
+	sqlDB           *sql.DB
+	cfg             config.Config
+	limiter         *rateLimiter
+	chapterVelocity *chapterVelocityLimiter
 
 	// Transient DB failures arrive in bursts (one pooler hiccup
 	// fails every in-flight request). Log the first, then at most
@@ -53,7 +54,8 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 	// at startup so a console edit never swaps the live gateway
 	// mid-flight (PATCH reports requires_restart).
 	cfg = applyStoredPaymentConfig(pool, cfg)
-	s := &server{pool: pool, sqlDB: sqlDB, cfg: cfg, limiter: newRateLimiter()}
+	s := &server{pool: pool, sqlDB: sqlDB, cfg: cfg, limiter: newRateLimiter(),
+		chapterVelocity: newChapterVelocityLimiter()}
 	mailerServer = s
 	if !cfg.IsDev() && len(cfg.TrustedProxies) == 0 {
 		// Behind Caddy/Cloudflare Tunnel every visitor then
@@ -247,11 +249,16 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		// final rule) — anonymous free AND locked chapters get a
 		// clean 401 with zero content; locked chapters then stay
 		// paywalled inside the handler (403 chapter_locked).
-		// Staff console-only still applies. The content ceiling
-		// is generous for infinite scroll + next-chapter prefetch
-		// + several tabs; mass scraping is caught by the velocity
-		// detectors (abuse.go), not by throttling normal readers.
-		r.With(s.requireAuth, rejectStaff, s.rateLimit("content", 600, time.Minute, userIPKey)).
+		// Staff console-only still applies. This per-minute
+		// ceiling is only a coarse backstop (120/min is still
+		// 2 requests/second sustained — far above infinite
+		// scroll + prefetch + several tabs); the real
+		// anti-scraper gate is the inline distinct-chapter
+		// velocity limit in the handler (chapter_velocity.go),
+		// backed by the hourly detectors (abuse.go). Own bucket
+		// name so chapter reads never share a counter with the
+		// audiobook routes above.
+		r.With(s.requireAuth, rejectStaff, s.rateLimit("chapter-content", 120, time.Minute, userIPKey)).
 			Get("/novels/{slug}/chapters/{number}", s.getChapterContent)
 
 		// Chapter + paragraph comments (reader). Same read-access rule
@@ -733,16 +740,25 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 // cover uploads (up to 5MB on a slow connection) and manuscript
 // export (a whole novel assembled + streamed) legitimately run
 // longer; the flat 15s cap cancelled them mid-flight, which read
-// as a hung/failed upload. Those paths get a minute; everything
-// else stays tight so a stuck query cannot pin a connection.
-func requestTimeoutForPath(path string) time.Duration {
+// as a hung/failed upload. Those paths get a minute. Audio chapter
+// uploads (up to 50MiB) and audio streaming get the full audio
+// transfer window: on a phone uplink a 60s context cancelled the
+// DB insert after the body arrived / cut playback mid-stream.
+// Everything else stays tight so a stuck query cannot pin a
+// connection.
+func requestTimeoutForPath(method, path string) time.Duration {
+	if (method == http.MethodPost &&
+		(strings.HasSuffix(path, "/deliveries") ||
+			strings.HasSuffix(path, "/voice-sample"))) ||
+		(method == http.MethodGet &&
+			(strings.HasSuffix(path, "/audio") ||
+				strings.Contains(path, "/voice-samples/"))) {
+		return audioTransferWindow
+	}
 	if strings.HasSuffix(path, "/export") ||
 		strings.HasSuffix(path, "/cover-upload") ||
 		strings.HasSuffix(path, "/cover") ||
-		strings.HasSuffix(path, "/avatar") ||
-		strings.HasSuffix(path, "/voice-sample") ||
-		strings.HasSuffix(path, "/deliveries") ||
-		strings.HasSuffix(path, "/audio") {
+		strings.HasSuffix(path, "/avatar") {
 		return 60 * time.Second
 	}
 	return 15 * time.Second
@@ -752,7 +768,7 @@ func requestTimeout(d time.Duration) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			timeout := d
-			if long := requestTimeoutForPath(r.URL.Path); long > timeout {
+			if long := requestTimeoutForPath(r.Method, r.URL.Path); long > timeout {
 				timeout = long
 			}
 			ctx, cancel := context.WithTimeout(r.Context(), timeout)
@@ -786,7 +802,9 @@ var errorMessagesID = map[string]string{
 	"invalid_format":                   "Format belum didukung. Pakai txt atau md ya.",
 	"title_required":                   "Judul bab wajib diisi sebelum diterbitkan.",
 	"body_required":                    "Isi bab masih kosong. Tulis dulu sebelum diterbitkan.",
-	"chapter_too_short":                "Bab belum mencapai 1.000 kata. Tambah lagi sebelum diterbitkan atau dijadwalkan ya.",
+	"chapter_too_short":                "Bab belum mencapai 700 kata. Tambah lagi sebelum diterbitkan atau dijadwalkan ya.",
+	"title_too_long":                   "Judul maksimal 15 kata. Pendekkan dulu ya.",
+	"synopsis_too_long":                "Sinopsis maksimal 200 kata. Pendekkan dulu ya.",
 	"invalid_unlock_price":             "Harga buka kunci harus 1–1000 koin.",
 	"chapter_exists":                   "Nomor bab itu sudah dipakai. Pakai nomor lain ya.",
 	"slug_taken":                       "Alamat novel itu sudah dipakai. Ganti judul/alamatnya ya.",
@@ -803,6 +821,11 @@ var errorMessagesID = map[string]string{
 	"password_too_long":                "Kata sandi maksimal 72 karakter.",
 	"password_too_weak":                "Kata sandi itu terlalu mudah ditebak. Pakai kombinasi yang lebih unik ya.",
 	"body_too_large":                   "Isian terlalu besar. Kecilkan dulu lalu coba lagi ya.",
+	"invalid_upload":                   "Unggahan gagal dibaca. Coba kirim lagi ya.",
+	"invalid_audio_type":               "Format audio tidak dikenali. Pakai MP3, M4A, WAV, OGG/Opus, WebM, AAC, atau AMR ya.",
+	"audio_too_large":                  "File audio terlalu besar (maksimal 50 MB per bab). Kecilkan dulu lalu coba lagi ya.",
+	"delivery_not_found":               "Audio bab itu tidak ditemukan.",
+	"sample_not_found":                 "Contoh suara tidak ditemukan.",
 	"moderation_reason_required":       "Alasan tindakan wajib diisi.",
 	"flag_not_found":                   "Flag tidak ditemukan.",
 	"target_mismatch":                  "Konten itu bukan milik pengguna yang di-flag.",

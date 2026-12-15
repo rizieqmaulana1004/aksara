@@ -403,11 +403,18 @@ func (s *server) createFanfic(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
+	// A fanfic is a novel too: same 15-word title and 200-word
+	// synopsis caps.
+	if rejectTitleTooLong(w, body.Title) {
+		return
+	}
+	if rejectSynopsisTooLong(w, body.Synopsis) {
+		return
+	}
 	if utf8.RuneCountInString(body.Title) < 1 || utf8.RuneCountInString(body.Title) > 200 ||
 		!slugRe.MatchString(body.Slug) || len(body.Slug) > 100 ||
 		!s.genreExists(r.Context(), body.Genre) || !languageRe.MatchString(body.Language) ||
 		!countryRe.MatchString(body.Country) ||
-		utf8.RuneCountInString(body.Synopsis) > 5000 ||
 		utf8.RuneCountInString(body.Message) > 2000 {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return

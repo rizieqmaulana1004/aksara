@@ -318,22 +318,25 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
 
         {/* Full modal width, not squeezed beside the cover: 4 stat
         columns next to a 96px cover overlapped on phones. */}
-        <dl className="mt-5 grid grid-cols-4 gap-x-3 gap-y-4 border-t border-ink/10 pt-4 dark:border-white/10 [@media(max-height:700px)]:mt-3 [@media(max-height:700px)]:pt-3">
+        {/* 2x2 on phones: 4 columns squeezed "Belum ada rating"
+            and the stat labels into truncation (re-audit
+            2026-12-16); 4-across only once there is room. */}
+        <dl className="mt-5 grid grid-cols-2 gap-x-3 gap-y-4 border-t border-ink/10 pt-4 dark:border-white/10 min-[560px]:grid-cols-4 [@media(max-height:700px)]:mt-3 [@media(max-height:700px)]:pt-3">
           <div className="min-w-0">
-            <dt className="aks-stat-label truncate">
+            <dt className="aks-stat-label break-words leading-tight">
               {t.mpRating}
             </dt>
-            <dd className="aks-stat-num mt-1 flex items-center gap-1 whitespace-nowrap text-[17px] text-ice-deep dark:text-ice-bright sm:gap-1.5 sm:text-[19px]">
+            <dd className="aks-stat-num mt-1 flex items-center gap-1 text-[17px] text-ice-deep dark:text-ice-bright sm:gap-1.5 sm:text-[19px]">
               <StarIcon className="h-[18px] w-[18px] shrink-0 text-ice-deep dark:text-ice-bright" />
               {formatLikeRating(novel) ?? (
-                <span className="min-w-0 truncate text-[13px] font-semibold leading-tight text-ink/55 dark:text-white/55">
+                <span className="min-w-0 break-words text-[13px] font-semibold leading-tight text-ink/55 dark:text-white/55">
                   {t.mpNoRating}
                 </span>
               )}
             </dd>
           </div>
           <div className="min-w-0">
-            <dt className="aks-stat-label truncate">
+            <dt className="aks-stat-label break-words leading-tight">
               {t.likesLabel}
             </dt>
             <dd className="aks-stat-num mt-1 flex items-center gap-1 whitespace-nowrap text-[17px] sm:gap-1.5 sm:text-[19px]">
@@ -342,7 +345,7 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
             </dd>
           </div>
           <div className="min-w-0">
-            <dt className="aks-stat-label truncate">
+            <dt className="aks-stat-label break-words leading-tight">
               {t.readersLabel}
             </dt>
             <dd className="aks-stat-num mt-1 whitespace-nowrap text-[17px] sm:text-[19px]">
@@ -350,7 +353,7 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
             </dd>
           </div>
           <div className="min-w-0">
-            <dt className="aks-stat-label truncate">
+            <dt className="aks-stat-label break-words leading-tight">
               {t.chapters}
             </dt>
             <dd className="aks-stat-num mt-1 whitespace-nowrap text-[17px] sm:text-[19px]">{chapterCount}</dd>

@@ -32,13 +32,18 @@ import (
 
 const maxAudioBytes = 50 << 20 // 50MB per chapter
 
-var audioNameRe = regexp.MustCompile(`^[a-f0-9]{32}\.(mp3|m4a|wav|ogg|webm)$`)
+var audioNameRe = regexp.MustCompile(`^[a-f0-9]{32}\.(mp3|m4a|wav|ogg|webm|aac|amr)$`)
 
-// Sniffed content type -> stored extension. DetectContentType
-// reports audio/mpeg for MP3, audio/wav (or x-wav), audio/ogg;
-// M4A often sniffs as video/mp4 or application/octet-stream, so the
-// extension is cross-checked with the sniffed family instead of
-// trusting the client name alone.
+// Stored extension is decided by magic bytes, cross-checked with
+// the client filename — never by http.DetectContentType strings:
+// Go sniffs Ogg as application/ogg (not audio/ogg) and WAV as
+// audio/wave (not audio/wav), so the old string checks rejected
+// every real .ogg/.wav upload, including Firefox-Android
+// MediaRecorder takes (audio/ogg;codecs=opus). M4A/MP4 brands
+// sniff as video/mp4 or application/octet-stream depending on the
+// ftyp brand, which also let arbitrary binaries renamed .m4a pass;
+// the ftyp box check below is both wider (Safari/HP brands) and
+// stricter (real container required).
 // isWebmOpus sniffs a browser MediaRecorder take: EBML magic,
 // DocType "webm" (rejects Matroska .mkv renamed to .webm), and an
 // Opus codec id in the track header. All three must appear in the
@@ -70,27 +75,100 @@ func audioContentType(name string) string {
 		return "audio/ogg"
 	case ".webm":
 		return "audio/webm; codecs=opus"
+	case ".aac":
+		return "audio/aac"
+	case ".amr":
+		return "audio/amr"
 	}
 	return "application/octet-stream"
 }
 
-func audioExtension(data []byte, contentType, filename string) (string, bool) {
+// audioTransferWindow bounds one audio upload/playback request.
+// The server-wide Read/WriteTimeout is 60s and the handler context
+// was 60s too: a chapter take (MBs) over a phone uplink / home
+// tunnel, or streaming it back on a slow connection, was cut
+// mid-flight even though the size cap allows 50MiB. Audio handlers
+// extend their own connection deadlines (ResponseController) and
+// requestTimeoutForPath grants the same window, so the global
+// slowloris-tight defaults stay for everything else.
+const audioTransferWindow = 15 * time.Minute
+
+func extendAudioDeadlines(w http.ResponseWriter) {
+	rc := http.NewResponseController(w)
+	deadline := time.Now().Add(audioTransferWindow)
+	// Best-effort: httptest recorders and exotic wrappers may not
+	// support deadlines; the request then keeps server defaults.
+	_ = rc.SetReadDeadline(deadline)
+	_ = rc.SetWriteDeadline(deadline)
+}
+
+func hasPrefixBytes(data, prefix []byte) bool {
+	return len(data) >= len(prefix) && bytes.Equal(data[:len(prefix)], prefix)
+}
+
+// isFtypContainer: ISO-BMFF (MP4/M4A/3GP) — box size then "ftyp"
+// at offset 4. Safari MediaRecorder (audio/mp4), Android recorder
+// apps (.m4a/.mp4/.3gp) all start this way whatever the brand.
+func isFtypContainer(data []byte) bool {
+	return len(data) >= 12 && string(data[4:8]) == "ftyp"
+}
+
+func isOggAudio(data []byte) bool {
+	if !hasPrefixBytes(data, []byte("OggS")) {
+		return false
+	}
+	head := data
+	if len(head) > 64<<10 {
+		head = head[:64<<10]
+	}
+	// Opus (Firefox/WhatsApp .opus) or Vorbis identification header;
+	// a bare Ogg container (e.g. Theora video) does not pass.
+	return bytes.Contains(head, []byte("OpusHead")) ||
+		bytes.Contains(head, []byte("\x01vorbis"))
+}
+
+func isMp3(data []byte) bool {
+	if hasPrefixBytes(data, []byte("ID3")) {
+		return true
+	}
+	// MPEG audio frame sync: 11 sync bits, layer bits non-zero.
+	return len(data) >= 2 && data[0] == 0xff && data[1]&0xe0 == 0xe0 &&
+		data[1]&0x06 != 0
+}
+
+func isAdtsAac(data []byte) bool {
+	// ADTS syncword 0xFFF with layer bits always 00 (unlike MP3).
+	return len(data) >= 2 && data[0] == 0xff && data[1]&0xf6 == 0xf0
+}
+
+// audioExtension validates magic bytes against the filename family
+// and returns the stored extension. contentType (the sniffed or
+// client-declared type) is deliberately not trusted — see above.
+func audioExtension(data []byte, _ string, filename string) (string, bool) {
 	lower := strings.ToLower(filename)
 	switch {
 	case strings.HasSuffix(lower, ".webm") && isWebmOpus(data):
 		return ".webm", true
-	case strings.HasPrefix(contentType, "audio/mpeg") && strings.HasSuffix(lower, ".mp3"):
+	case strings.HasSuffix(lower, ".mp3") && isMp3(data):
 		return ".mp3", true
-	case (strings.HasPrefix(contentType, "audio/wav") ||
-		strings.HasPrefix(contentType, "audio/x-wav")) && strings.HasSuffix(lower, ".wav"):
+	case strings.HasSuffix(lower, ".wav") &&
+		hasPrefixBytes(data, []byte("RIFF")) &&
+		len(data) >= 12 && string(data[8:12]) == "WAVE":
 		return ".wav", true
-	case strings.HasPrefix(contentType, "audio/ogg") && strings.HasSuffix(lower, ".ogg"):
+	case (strings.HasSuffix(lower, ".ogg") ||
+		strings.HasSuffix(lower, ".opus")) && isOggAudio(data):
 		return ".ogg", true
-	case strings.HasSuffix(lower, ".m4a") &&
-		(strings.HasPrefix(contentType, "audio/mp4") ||
-			strings.HasPrefix(contentType, "video/mp4") ||
-			contentType == "application/octet-stream"):
+	case (strings.HasSuffix(lower, ".m4a") ||
+		strings.HasSuffix(lower, ".mp4") ||
+		strings.HasSuffix(lower, ".3gp") ||
+		strings.HasSuffix(lower, ".3ga")) && isFtypContainer(data):
 		return ".m4a", true
+	case strings.HasSuffix(lower, ".aac") && isAdtsAac(data):
+		return ".aac", true
+	case strings.HasSuffix(lower, ".amr") &&
+		(hasPrefixBytes(data, []byte("#!AMR\n")) ||
+			hasPrefixBytes(data, []byte("#!AMR-WB\n"))):
+		return ".amr", true
 	}
 	return "", false
 }
@@ -194,6 +272,7 @@ func (s *server) uploadAudioDelivery(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "invalid_state")
 		return
 	}
+	extendAudioDeadlines(w)
 	r.Body = http.MaxBytesReader(w, r.Body, maxAudioBytes+(1<<20))
 	if err := r.ParseMultipartForm(8 << 20); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_upload")
@@ -317,6 +396,7 @@ func (s *server) serveAudioDelivery(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	extendAudioDeadlines(w)
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Type", audioContentType(name))
