@@ -25,12 +25,14 @@ import {
   fetchChapterList,
   fetchHomeFeed,
   fetchParagraphComments,
+  isAdultHiddenError,
   postComment,
   sendHeartbeat,
   unlockChapter,
   type ChapterComment,
   type ChapterContent,
 } from "@/lib/api";
+import { AdultHiddenCard } from "@/components/AdultContentGate";
 import { LikeButton } from "@/components/LikeButton";
 import { NovelCover } from "@/components/NovelCover";
 import { ReportButton } from "@/components/ReportButton";
@@ -88,12 +90,14 @@ type TailState =
   | { kind: "idle" }
   | { kind: "loading"; number: number }
   | { kind: "locked"; number: number; chapterId: string; cost: number; mock: boolean }
+  | { kind: "adult"; number: number }
   | { kind: "error"; number: number }
   | { kind: "end" };
 
 type InitialState =
   | { kind: "loading" }
   | { kind: "locked"; chapterId: string; cost: number; mock: boolean }
+  | { kind: "adult" }
   | { kind: "ready" }
   | { kind: "error" };
 
@@ -276,6 +280,7 @@ function MascotShelfTransition({ label, small = false }: { label: string; small?
 type FetchResult =
   | { kind: "ready"; segment: Segment }
   | { kind: "locked"; chapterId: string; cost: number; mock: boolean }
+  | { kind: "adult" }
   | { kind: "error" }
   | { kind: "unauthorized" };
 
@@ -506,6 +511,9 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
           },
         };
       } catch (err) {
+        // 18+ story hidden from this viewer: the opt-in gate, never
+        // the paywall or a generic error.
+        if (isAdultHiddenError(err)) return { kind: "adult" };
         if (err instanceof ApiError && err.status === 403 && err.data.error === "chapter_locked") {
           void refreshBalance();
           return {
@@ -606,6 +614,8 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
       loadSegmentComments(result.segment);
     } else if (result.kind === "locked") {
       setInitial({ kind: "locked", chapterId: result.chapterId, cost: result.cost, mock: result.mock });
+    } else if (result.kind === "adult") {
+      setInitial({ kind: "adult" });
     } else if (result.kind === "unauthorized") {
       router.replace(`/login?next=${encodeURIComponent(`/novel/${slug}/chapter/${number}`)}`);
     } else {
@@ -701,6 +711,8 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
           cost: result.cost,
           mock: result.mock,
         });
+      } else if (result.kind === "adult") {
+        setTail({ kind: "adult", number: target });
       } else if (result.kind === "unauthorized") {
         router.replace(`/login?next=${encodeURIComponent(`/novel/${slug}/chapter/${target}`)}`);
       } else {
@@ -748,7 +760,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
           loading: loadingNextRef.current,
           hasNext: nextNumber() !== null,
           locked: tail.kind === "locked",
-          failed: tail.kind === "error",
+          failed: tail.kind === "error" || tail.kind === "adult",
         })
       ) {
         void loadNext();
@@ -1552,6 +1564,10 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     );
   }
 
+  if (initial.kind === "adult") {
+    return <AdultHiddenCard loginNext={returnPath} />;
+  }
+
   const novelTitle = segments[0]?.content.novel.title ?? "";
   const currentSummary = chapters.find((c) => c.number === currentNumber);
   const currentSegment = segments.find((s) => s.number === currentNumber);
@@ -1891,6 +1907,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
           {lockedCard(tail.number, tail.chapterId, tail.cost, tail.mock, false)}
         </div>
       )}
+      {tail.kind === "adult" && <AdultHiddenCard loginNext={returnPath} />}
       {tail.kind === "error" && (
         <div className="aks-card mt-10 px-6 py-10 text-center">
           <p role="alert" className="font-semibold text-ink/80 dark:text-white/80">{t.readerError}</p>

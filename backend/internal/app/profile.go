@@ -22,16 +22,21 @@ import (
 type patchProfileBody struct {
 	DisplayName       *string `json:"display_name"`
 	PreferredLanguage *string `json:"preferred_language"`
+	// ShowAdultContent is the "Tampilkan cerita dewasa" opt-in
+	// (000050): nil leaves it untouched.
+	ShowAdultContent *bool `json:"show_adult_content"`
 }
 
-// patchProfile: PATCH /me/profile {display_name?, preferred_language?}
+// patchProfile: PATCH /me/profile
+// {display_name?, preferred_language?, show_adult_content?}
 func (s *server) patchProfile(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	var body patchProfileBody
 	if !decodeStrict(w, r, &body, 8192, false) {
 		return
 	}
-	if body.DisplayName == nil && body.PreferredLanguage == nil {
+	if body.DisplayName == nil && body.PreferredLanguage == nil &&
+		body.ShowAdultContent == nil {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
@@ -51,16 +56,21 @@ func (s *server) patchProfile(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	showAdult := u.ShowAdultContent
+	if body.ShowAdultContent != nil {
+		showAdult = *body.ShowAdultContent
+	}
 	var updated user
 	err := s.pool.QueryRow(r.Context(),
 		`UPDATE users SET display_name = $2, preferred_language = $3,
-		        updated_at = now()
+		        show_adult_content = $4, updated_at = now()
 		  WHERE id = $1
 		  RETURNING id::text, display_name, email::text, role,
-		            preferred_language`,
-		u.ID, name, lang).
+		            preferred_language, show_adult_content`,
+		u.ID, name, lang, showAdult).
 		Scan(&updated.ID, &updated.DisplayName, &updated.Email,
-			&updated.Role, &updated.PreferredLanguage)
+			&updated.Role, &updated.PreferredLanguage,
+			&updated.ShowAdultContent)
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -181,10 +191,11 @@ func (s *server) changeEmail(w http.ResponseWriter, r *http.Request) {
 		        updated_at = now()
 		  WHERE id = $1
 		  RETURNING id::text, display_name, email::text, role,
-		            preferred_language`,
+		            preferred_language, show_adult_content`,
 		u.ID, body.Email).
 		Scan(&updated.ID, &updated.DisplayName, &updated.Email,
-			&updated.Role, &updated.PreferredLanguage)
+			&updated.Role, &updated.PreferredLanguage,
+			&updated.ShowAdultContent)
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
@@ -276,6 +287,7 @@ type publicNovel struct {
 	Language     string  `json:"language"`
 	Status       string  `json:"status"`
 	ChapterCount int64   `json:"chapter_count"`
+	IsAdult      bool    `json:"is_adult"`
 }
 
 func (s *server) userProfile(w http.ResponseWriter, r *http.Request) {
@@ -447,12 +459,14 @@ func (s *server) userProfile(w http.ResponseWriter, r *http.Request) {
 		       n.genre, n.language, n.status,
 		       (SELECT COUNT(*) FROM chapters c
 		         WHERE c.novel_id = n.id AND c.is_published
-		           AND (c.scheduled_at IS NULL OR c.scheduled_at <= now()))
+		           AND (c.scheduled_at IS NULL OR c.scheduled_at <= now())),
+		       `+adultNovelPredicate+`
 		  FROM novels n
 		 WHERE n.author_id = $1 AND n.takedown_at IS NULL
 		   AND `+publicNovelPredicate+`
+		   AND ($2 OR NOT `+adultNovelPredicate+`)
 		 ORDER BY n.updated_at DESC
-		 LIMIT 60`, id)
+		 LIMIT 60`, id, viewerShowsAdult(r))
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -461,7 +475,8 @@ func (s *server) userProfile(w http.ResponseWriter, r *http.Request) {
 		var novel publicNovel
 		if err := rows.Scan(&novel.ID, &novel.Slug, &novel.Title,
 			&novel.Synopsis, &novel.CoverURL, &novel.Genre,
-			&novel.Language, &novel.Status, &novel.ChapterCount); err != nil {
+			&novel.Language, &novel.Status, &novel.ChapterCount,
+			&novel.IsAdult); err != nil {
 			rows.Close()
 			s.serverError(w, err)
 			return

@@ -683,6 +683,7 @@ var errorMessagesID = map[string]string{
 	"fanfic_license_pending":           "Fanfic ini belum punya izin terbit dari penulis aslinya.",
 	"invalid_license_share":            "Bagian penulis asli harus 0–70%.",
 	"chapter_locked":                   "Bab ini terkunci.",
+	"adult_content_hidden":             "Cerita 18+ disembunyikan. Aktifkan Tampilkan cerita dewasa di Pengaturan Akun.",
 	"invalid_reset_token":              "Tautan atur ulang kata sandi tidak valid atau sudah kedaluwarsa. Minta tautan baru ya.",
 	"amount_mismatch":                  "Jumlah pembayaran tidak cocok. Hubungi admin ya.",
 	"comment_not_found":                "Komentar tidak ditemukan.",

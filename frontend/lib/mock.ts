@@ -19,6 +19,7 @@ import { seedCoverUrl } from "./seedCovers";
 import { tagsOf, type NovelTag } from "./tags";
 
 export type { NovelTag };
+export { isAdultNovel } from "./tags";
 
 /**
  * Genre slug. Admin-managed via the dashboard taxonomy (GET /tags
@@ -78,6 +79,9 @@ export interface Novel {
   likeRating: number | null;
   /** 000025: false = draft/private novel (author preview only). */
   isPublic?: boolean;
+  /** 18+ story (age_rating tag "age-18"); backend `is_adult`.
+   *  Undefined on older/stored objects — use isAdultNovel(). */
+  isAdult?: boolean;
   totalChapters: number;
   latestChapterNumber: number | null;
   latestChapterTitle: string | null;

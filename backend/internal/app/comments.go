@@ -59,12 +59,13 @@ func scanComment(row pgx.Row) (commentJSON, error) {
 // 404 unknown/unpublished chapter, 403 locked and not entitled.
 func (s *server) chapterForComments(w http.ResponseWriter, r *http.Request, u user) (chapterID, body, authorID string, ok bool) {
 	chapterID = chi.URLParam(r, "id")
-	var isLocked, entitled bool
+	var isLocked, entitled, isAdult bool
 	var unlockCost int
 	err := s.pool.QueryRow(r.Context(),
 		`SELECT c.body, c.is_locked, c.unlock_cost_coins, n.author_id::text,
 		        EXISTS (SELECT 1 FROM chapter_unlocks cu
-		                 WHERE cu.user_id = $2 AND cu.chapter_id = c.id)
+		                 WHERE cu.user_id = $2 AND cu.chapter_id = c.id),
+		        `+adultNovelPredicate+`
 		   FROM chapters c
 		   JOIN novels n ON n.id = c.novel_id
 		   LEFT JOIN novels fo ON fo.id = n.fanfic_of_novel_id
@@ -77,7 +78,7 @@ func (s *server) chapterForComments(w http.ResponseWriter, r *http.Request, u us
 		         OR n.author_id = $2 OR fo.author_id = $2
 		         OR EXISTS (SELECT 1 FROM users su WHERE su.id = $2
 		                      AND su.role IN ('admin', 'super_admin')))`,
-		chapterID, u.ID).Scan(&body, &isLocked, &unlockCost, &authorID, &entitled)
+		chapterID, u.ID).Scan(&body, &isLocked, &unlockCost, &authorID, &entitled, &isAdult)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "chapter_not_found")
 		return "", "", "", false
@@ -85,6 +86,10 @@ func (s *server) chapterForComments(w http.ResponseWriter, r *http.Request, u us
 	if err != nil {
 		// Malformed UUID etc.: treat as not found, leak nothing.
 		writeError(w, http.StatusNotFound, "chapter_not_found")
+		return "", "", "", false
+	}
+	if adultBlockedFor(isAdult, u.ShowAdultContent, authorID == u.ID, isAdmin(u)) {
+		writeError(w, http.StatusForbidden, "adult_content_hidden")
 		return "", "", "", false
 	}
 	if (isLocked || unlockCost > 0) && !entitled && authorID != u.ID && !isAdmin(u) {

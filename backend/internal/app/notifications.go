@@ -303,6 +303,10 @@ func (s *server) notifyChapterPublished(ctx context.Context, chapterID, actorID,
 		   AND c.is_published
 		   AND (c.scheduled_at IS NULL OR c.scheduled_at <= now())
 		   AND n.is_public
+		   AND (NOT `+adultNovelPredicate+`
+		        OR EXISTS (SELECT 1 FROM users ru
+		                    WHERE ru.id = le.user_id
+		                      AND ru.show_adult_content))
 		   AND le.user_id <> n.author_id
 		   AND le.user_id <> $2::uuid
 		   AND NOT EXISTS (

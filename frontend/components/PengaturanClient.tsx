@@ -45,7 +45,15 @@ function userFromResponse(data: unknown, fallback: User): User | null {
         ? raw.displayName
         : null;
   const email = typeof raw.email === "string" ? raw.email : null;
-  if (displayName === null && email === null) return null;
+  const showAdultContent =
+    typeof raw.show_adult_content === "boolean"
+      ? raw.show_adult_content
+      : typeof raw.showAdultContent === "boolean"
+        ? raw.showAdultContent
+        : null;
+  if (displayName === null && email === null && showAdultContent === null) {
+    return null;
+  }
   return {
     ...fallback,
     displayName: displayName ?? fallback.displayName,
@@ -67,6 +75,7 @@ function userFromResponse(data: unknown, fallback: User): User | null {
         : raw.preferred_language === "id" || raw.preferredLanguage === "id"
           ? "id"
           : fallback.preferredLanguage,
+    showAdultContent: showAdultContent ?? fallback.showAdultContent,
   };
 }
 
@@ -138,6 +147,8 @@ export function PengaturanClient() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [passwordState, setPasswordState] = useState<FormState>(IDLE);
   const [verifyState, setVerifyState] = useState<FormState>(IDLE);
+  const [showAdult, setShowAdult] = useState(false);
+  const [contentState, setContentState] = useState<FormState>(IDLE);
   const [devVerifyToken, setDevVerifyToken] = useState<string | null>(null);
 
   // Seed the forms from the session once it resolves (and re-seed if
@@ -146,6 +157,7 @@ export function PengaturanClient() {
     if (user) {
       setDisplayName(user.displayName);
       setEmail(user.email);
+      setShowAdult(user.showAdultContent ?? false);
     }
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -225,6 +237,46 @@ export function PengaturanClient() {
       });
     } catch (err) {
       setProfileState({ kind: "error", message: errorMessage(err) });
+    }
+  };
+
+  // 18+ opt-in toggle: optimistic switch, reverts on failure. Its
+  // own error text — the shared errorMessage() reads 401/403 as a
+  // wrong password, which would be nonsense here.
+  const toggleShowAdult = async () => {
+    if (!user || contentState.kind === "pending") return;
+    const next = !showAdult;
+    setShowAdult(next);
+    setContentState({ kind: "pending" });
+    try {
+      const data = await authFetch<unknown>("/api/v1/me/profile", {
+        method: "PATCH",
+        body: JSON.stringify({ show_adult_content: next }),
+      });
+      await syncUser(data, { showAdultContent: next });
+      setContentState({
+        kind: "success",
+        message: next
+          ? id
+            ? "Cerita dewasa (18+) sekarang ditampilkan."
+            : "Adult stories (18+) are now shown."
+          : id
+            ? "Cerita dewasa (18+) sekarang disembunyikan."
+            : "Adult stories (18+) are now hidden.",
+      });
+    } catch (err) {
+      setShowAdult(!next);
+      setContentState({
+        kind: "error",
+        message:
+          err instanceof ApiError && (err.status === 404 || err.status === 501)
+            ? id
+              ? "Fitur ini belum tersedia di server. Coba lagi nanti ya."
+              : "This feature is not available on the server yet. Please try again later."
+            : id
+              ? "Gagal menyimpan. Periksa koneksimu lalu coba lagi."
+              : "Could not save. Check your connection and try again.",
+      });
     }
   };
 
@@ -447,6 +499,51 @@ export function PengaturanClient() {
             ))}
           </div>
         </div>
+      </Section>
+
+      <Section
+        title={id ? "Konten" : "Content"}
+        hint={
+          id
+            ? "Cerita berating 18+ disembunyikan dari katalog, pencarian, dan halaman detail secara bawaan. Aktifkan hanya bila kamu sudah cukup umur dan ingin melihatnya."
+            : "Stories rated 18+ are hidden from the catalog, search, and detail pages by default. Turn this on only if you are of age and want to see them."
+        }
+      >
+        <button
+          type="button"
+          role="switch"
+          aria-checked={showAdult}
+          aria-label={
+            id ? "Tampilkan cerita dewasa (18+)" : "Show adult stories (18+)"
+          }
+          disabled={contentState.kind === "pending"}
+          onClick={() => void toggleShowAdult()}
+          className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-lg text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice disabled:opacity-60"
+        >
+          <span className="text-[15px] font-semibold text-ink/85 dark:text-white/85">
+            {id ? "Tampilkan cerita dewasa (18+)" : "Show adult stories (18+)"}
+            <span className="mt-0.5 block text-sm font-medium leading-relaxed text-ink/60 dark:text-white/60">
+              {id
+                ? "Mati secara bawaan; cerita 18+ tidak muncul sampai kamu mengaktifkannya."
+                : "Off by default; 18+ stories do not appear until you turn this on."}
+            </span>
+          </span>
+          <span
+            aria-hidden="true"
+            className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${
+              showAdult
+                ? "bg-ice-calm dark:bg-ice-calmDark"
+                : "bg-ink/20 dark:bg-white/20"
+            }`}
+          >
+            <span
+              className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all ${
+                showAdult ? "left-[22px]" : "left-0.5"
+              }`}
+            />
+          </span>
+        </button>
+        <StateNote state={contentState} />
       </Section>
 
       <Section

@@ -50,7 +50,11 @@ type novel struct {
 	Status   string     `json:"status"`
 	// IsPublic (000025): false = draft/private novel, hidden from
 	// catalogue/search/detail for everyone but author/staff.
-	IsPublic   bool    `json:"is_public"`
+	IsPublic bool `json:"is_public"`
+	// IsAdult (000050): carries the age_rating/age-18 tag. Hidden
+	// from catalogue/search/detail/reader unless the viewer opted
+	// in via "Tampilkan cerita dewasa" (author always sees own).
+	IsAdult    bool    `json:"is_adult"`
 	ReadsCount int64   `json:"reads_count"`
 	RatingAvg  float64 `json:"rating_avg"`
 	// Likes + rating (000013): likes_count is base_likes
@@ -102,6 +106,28 @@ const likesCountExpr = `(n.base_likes + (SELECT COUNT(*) FROM novel_likes nl
 // fanfic, its license must be accepted.
 const publicNovelPredicate = `(n.is_public AND n.deleted_at IS NULL AND n.takedown_at IS NULL AND (n.fanfic_of_novel_id IS NULL OR n.fanfic_status = 'accepted'))`
 
+// adultNovelPredicate (alias n = novels) is true when the novel is
+// rated 18+: the age_rating facet's age-18 tag (label match too, so
+// an admin-renamed slug with the 18+ label still gates).
+const adultNovelPredicate = `EXISTS (SELECT 1 FROM novel_tags nt
+	                                  JOIN tags t ON t.id = nt.tag_id
+	                                 WHERE nt.novel_id = n.id
+	                                   AND t.facet = 'age_rating'
+	                                   AND (t.slug = 'age-18' OR t.label_id = '18+'))`
+
+// viewerShowsAdult reports the viewer's "Tampilkan cerita dewasa"
+// opt-in. Guests (no user in context) never see 18+.
+func viewerShowsAdult(r *http.Request) bool {
+	u, ok := userFromContext(r.Context())
+	return ok && u.ShowAdultContent
+}
+
+// adultBlockedFor is the pure gate: an 18+ novel is closed to a
+// viewer who has not opted in, except its own author and staff.
+func adultBlockedFor(isAdult, optedIn, isAuthor, isStaff bool) bool {
+	return isAdult && !optedIn && !isAuthor && !isStaff
+}
+
 // novelSelect is the shared projection. The latest chapter is the highest
 // PUBLISHED chapter number (lateral join), with its real title — not a
 // hardcoded "Bab 3" and not merely the most recently touched row.
@@ -128,7 +154,8 @@ SELECT n.id::text, n.slug, n.title, u.id::text, u.display_name,
        COALESCE(fl.enabled, false), fl.author_share_percent,
        COALESCE(fl.terms, ''),
        fo.id::text, fo.slug, fo.title, fou.display_name,
-       n.fanfic_status, n.fanfic_author_share_percent
+       n.fanfic_status, n.fanfic_author_share_percent,
+       ` + adultNovelPredicate + ` AS is_adult
   FROM novels n
   JOIN users u ON u.id = n.author_id
   LEFT JOIN fanfic_licenses fl ON fl.novel_id = n.id
@@ -179,7 +206,7 @@ func scanNovel(row pgx.Row) (novel, error) {
 		&n.LatestChapterPublishedAt,
 		&n.FanficLicenseEnabled, &n.FanficAuthorShare, &n.FanficLicenseTerms,
 		&foID, &foSlug, &foTitle, &foAuthor,
-		&n.FanficStatus, &n.FanficAgreedShare)
+		&n.FanficStatus, &n.FanficAgreedShare, &n.IsAdult)
 	if err != nil {
 		return n, err
 	}
@@ -278,6 +305,12 @@ func (s *server) listNovels(w http.ResponseWriter, r *http.Request) {
 	// unaccepted fanfic are hidden from catalogue/search until public
 	// (studio/inbox still see them).
 	where := []string{publicNovelPredicate}
+	// 18+ novels stay out of catalogue/home/search/recommendations
+	// (all served by this list) unless the viewer opted in.
+	// Guests never see them; the author finds their own in Studio.
+	if !viewerShowsAdult(r) {
+		where = append(where, `NOT `+adultNovelPredicate)
+	}
 	// $1 is the viewer for liked_by_me (see novelSelect); filters
 	// number from $2 via add() below.
 	args := []any{viewerArg(r)}
@@ -368,39 +401,67 @@ func (s *server) novelBySlug(r *http.Request, slug string) (novel, error) {
 // license is not yet accepted (pending/countered/rejected) is hidden
 // from the public catalogue, search, detail and likes; only its own
 // author, the original author, and staff may see it (studio/inbox).
+// An 18+ novel (000050) is likewise closed unless the viewer opted
+// in via "Tampilkan cerita dewasa"; its author and staff pass.
 // Returns found=false for an unknown slug.
 func (s *server) novelVisibility(r *http.Request, slug string) (novelID, authorID string, visible, found bool, err error) {
+	novelID, authorID, visible, found, _, err = s.novelVisibilityAdult(r, slug)
+	return novelID, authorID, visible, found, err
+}
+
+// novelVisibilityAdult is novelVisibility plus adultBlocked: true
+// when the novel exists and is public but closed ONLY by the 18+
+// gate, so detail/reader can answer an honest 403
+// adult_content_hidden (enable it in Pengaturan) instead of a 404
+// that looks like the book vanished.
+func (s *server) novelVisibilityAdult(r *http.Request, slug string) (novelID, authorID string, visible, found, adultBlocked bool, err error) {
 	var fanficOf, originalAuthorID *string
 	var fanficStatus string
-	var isPublic bool
+	var isPublic, isAdult bool
 	err = s.pool.QueryRow(r.Context(),
 		`SELECT n.id::text, n.author_id::text, n.fanfic_of_novel_id::text,
-		        n.fanfic_status, fo.author_id::text, n.is_public
+		        n.fanfic_status, fo.author_id::text, n.is_public,
+		        `+adultNovelPredicate+`
 		   FROM novels n
 		   LEFT JOIN novels fo ON fo.id = n.fanfic_of_novel_id
 		  WHERE n.slug = $1`, slug).
-		Scan(&novelID, &authorID, &fanficOf, &fanficStatus, &originalAuthorID, &isPublic)
+		Scan(&novelID, &authorID, &fanficOf, &fanficStatus, &originalAuthorID, &isPublic, &isAdult)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", "", false, false, nil
+		return "", "", false, false, false, nil
 	}
 	if err != nil {
-		return "", "", false, false, err
+		return "", "", false, false, false, err
+	}
+	u, loggedIn := userFromContext(r.Context())
+	isAuthor := loggedIn && u.ID == authorID
+	staff := loggedIn && isAdmin(u)
+	if adultBlockedFor(isAdult, viewerShowsAdult(r), isAuthor, staff) {
+		// Only report the adult gate when the novel would otherwise
+		// be public; a private/unaccepted 18+ novel stays a plain
+		// 404 so the gate never leaks a hidden book's existence.
+		public := isPublic && (fanficOf == nil || fanficStatus == "accepted")
+		return novelID, authorID, false, true, public, nil
 	}
 	if isPublic && (fanficOf == nil || fanficStatus == "accepted") {
-		return novelID, authorID, true, true, nil
+		return novelID, authorID, true, true, false, nil
 	}
-	if u, ok := userFromContext(r.Context()); ok &&
-		(u.ID == authorID || isAdmin(u) ||
+	if loggedIn &&
+		(isAuthor || staff ||
 			(originalAuthorID != nil && u.ID == *originalAuthorID)) {
-		return novelID, authorID, true, true, nil
+		return novelID, authorID, true, true, false, nil
 	}
-	return novelID, authorID, false, true, nil
+	return novelID, authorID, false, true, false, nil
 }
 
 func (s *server) getNovel(w http.ResponseWriter, r *http.Request) {
-	// Unaccepted fanfic detail is a clean 404 for the public.
-	if _, _, visible, found, err := s.novelVisibility(r, chi.URLParam(r, "slug")); err != nil {
+	// Unaccepted fanfic detail is a clean 404 for the public; an
+	// 18+ novel closed by the adult gate is an honest 403 so the
+	// client can point at Pengaturan instead of "not found".
+	if _, _, visible, found, adultBlocked, err := s.novelVisibilityAdult(r, chi.URLParam(r, "slug")); err != nil {
 		s.serverError(w, err)
+		return
+	} else if adultBlocked {
+		writeError(w, http.StatusForbidden, "adult_content_hidden")
 		return
 	} else if !found || !visible {
 		writeError(w, http.StatusNotFound, "novel_not_found")
@@ -463,9 +524,13 @@ func scanChapterMeta(row pgx.Row) (chapterMeta, error) {
 // listChapters returns published chapter METADATA only — never bodies.
 func (s *server) listChapters(w http.ResponseWriter, r *http.Request) {
 	slug := chi.URLParam(r, "slug")
-	novelID, authorID, visible, found, err := s.novelVisibility(r, slug)
+	novelID, authorID, visible, found, adultBlocked, err := s.novelVisibilityAdult(r, slug)
 	if err != nil {
 		s.serverError(w, err)
+		return
+	}
+	if adultBlocked {
+		writeError(w, http.StatusForbidden, "adult_content_hidden")
 		return
 	}
 	if !found || !visible {
@@ -553,6 +618,7 @@ func (s *server) getChapterContent(w http.ResponseWriter, r *http.Request) {
 		chapterID, title, body, authorNote           string
 		chapterLabel                                 string
 		isLocked                                     bool
+		isAdult                                      bool
 		unlockCost, wordCount                        int
 		publishedAt                                  *time.Time
 		entitled                                     bool
@@ -563,7 +629,8 @@ func (s *server) getChapterContent(w http.ResponseWriter, r *http.Request) {
 		        c.unlock_cost_coins, c.word_count, c.published_at,
 		        c.author_note, c.chapter_label,
 		        EXISTS (SELECT 1 FROM chapter_unlocks cu
-		                 WHERE cu.user_id = $3 AND cu.chapter_id = c.id)
+		                 WHERE cu.user_id = $3 AND cu.chapter_id = c.id),
+		        `+adultNovelPredicate+`
 		   FROM novels n
 		   JOIN chapters c ON c.novel_id = n.id
 		   LEFT JOIN novels fo ON fo.id = n.fanfic_of_novel_id
@@ -580,13 +647,19 @@ func (s *server) getChapterContent(w http.ResponseWriter, r *http.Request) {
 		                       AND su.role IN ('admin', 'super_admin')))`,
 		slug, number, u.ID).
 		Scan(&novelID, &novelTitle, &novelLanguage, &authorID, &chapterID, &title, &body,
-			&isLocked, &unlockCost, &wordCount, &publishedAt, &authorNote, &chapterLabel, &entitled)
+			&isLocked, &unlockCost, &wordCount, &publishedAt, &authorNote, &chapterLabel, &entitled, &isAdult)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "chapter_not_found")
 		return
 	}
 	if err != nil {
 		s.serverError(w, err)
+		return
+	}
+	// 18+ gate (000050): closed reader until the user opts in via
+	// Pengaturan; the author (and staff) always pass. Zero content.
+	if adultBlockedFor(isAdult, u.ShowAdultContent, authorID == u.ID, isAdmin(u)) {
+		writeError(w, http.StatusForbidden, "adult_content_hidden")
 		return
 	}
 	go s.recordChapterAccess(r, u.ID, slug, number)

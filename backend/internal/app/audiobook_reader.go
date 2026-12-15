@@ -72,8 +72,10 @@ type audiobookChapter struct {
 // fanfic author, staff). ok=false after writing 404.
 func (s *server) audiobookNovel(w http.ResponseWriter, r *http.Request, u user) (novelID, slug, title, authorID string, ok bool) {
 	slug = chi.URLParam(r, "slug")
+	var isAdult bool
 	err := s.pool.QueryRow(r.Context(),
-		`SELECT n.id::text, n.title, n.author_id::text
+		`SELECT n.id::text, n.title, n.author_id::text,
+		        `+adultNovelPredicate+`
 		   FROM novels n
 		   LEFT JOIN novels fo ON fo.id = n.fanfic_of_novel_id
 		  WHERE n.slug = $1
@@ -82,13 +84,17 @@ func (s *server) audiobookNovel(w http.ResponseWriter, r *http.Request, u user) 
 		         OR n.author_id = $2 OR fo.author_id = $2
 		         OR EXISTS (SELECT 1 FROM users su WHERE su.id = $2
 		                      AND su.role IN ('admin', 'super_admin')))`,
-		slug, u.ID).Scan(&novelID, &title, &authorID)
+		slug, u.ID).Scan(&novelID, &title, &authorID, &isAdult)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "novel_not_found")
 		return "", "", "", "", false
 	}
 	if err != nil {
 		s.serverError(w, err)
+		return "", "", "", "", false
+	}
+	if adultBlockedFor(isAdult, u.ShowAdultContent, authorID == u.ID, isAdmin(u)) {
+		writeError(w, http.StatusForbidden, "adult_content_hidden")
 		return "", "", "", "", false
 	}
 	return novelID, slug, title, authorID, true

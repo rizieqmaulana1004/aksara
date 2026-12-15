@@ -81,6 +81,9 @@ export interface User {
   /** From auth responses / GET /me (email_verified); undefined on
    *  older stored sessions until /me refreshes them. */
   emailVerified?: boolean;
+  /** "Tampilkan cerita dewasa (18+)": opt-in, default false. 18+
+   *  stories stay hidden from catalog/search/detail until enabled. */
+  showAdultContent: boolean;
 }
 
 export interface AuthResponse {
@@ -140,6 +143,8 @@ interface ApiNovel {
   cover_url?: string | null;
   status?: string;
   is_public?: boolean;
+  /** 18+ story (age_rating tag "age-18"); absent on older backends. */
+  is_adult?: boolean;
   reads_count?: number;
   rating_avg?: number;
   likes_count?: number | null;
@@ -180,16 +185,19 @@ interface ApiChapter {
   word_count?: number;
 }
 
+interface ApiUser {
+  id: string;
+  display_name: string;
+  email: string;
+  role: string;
+  roles?: string[];
+  preferred_language: string;
+  email_verified?: boolean;
+  show_adult_content?: boolean;
+}
+
 interface ApiAuth {
-  user: {
-    id: string;
-    display_name: string;
-    email: string;
-    role: string;
-    roles?: string[];
-    preferred_language: string;
-    email_verified?: boolean;
-  };
+  user: ApiUser;
   access_token: string;
   refresh_token: string;
   token_type: string;
@@ -282,6 +290,12 @@ function toNovel(api: ApiNovel): Novel {
       api.like_rating ??
       (api.rating_percent != null ? api.rating_percent / 20 : null),
     isPublic: api.is_public ?? true,
+    // Backend flag wins; tag fallback for payloads without is_adult.
+    isAdult:
+      api.is_adult ??
+      (api.tags ?? []).some(
+        (t) => t.facet === "age_rating" && t.slug === "age-18",
+      ),
     totalChapters: api.total_chapters ?? 0,
     // Real latest-chapter fields from the API — never derived from
     // total_chapters (that was the old seed limitation).
@@ -324,17 +338,22 @@ function toChapter(api: ApiChapter): ChapterSummary {
   };
 }
 
+function toUser(api: ApiUser, emailVerifiedFallback?: boolean): User {
+  return {
+    id: api.id,
+    displayName: api.display_name,
+    email: api.email,
+    role: toRole(api.role),
+    roles: api.roles,
+    preferredLanguage: api.preferred_language === "en" ? "en" : "id",
+    emailVerified: api.email_verified ?? emailVerifiedFallback,
+    showAdultContent: api.show_adult_content ?? false,
+  };
+}
+
 function toAuth(api: ApiAuth): AuthResponse {
   return {
-    user: {
-      id: api.user.id,
-      displayName: api.user.display_name,
-      email: api.user.email,
-      role: toRole(api.user.role),
-      roles: api.user.roles,
-      preferredLanguage: api.user.preferred_language === "en" ? "en" : "id",
-      emailVerified: api.user.email_verified ?? api.email_verified ?? false,
-    },
+    user: toUser(api.user, api.email_verified ?? false),
     accessToken: api.access_token,
     refreshToken: api.refresh_token,
     tokenType: api.token_type,
@@ -507,7 +526,11 @@ export function getStoredUser(): User | null {
   if (typeof window === "undefined") return null;
   try {
     const raw = readStored(USER_KEY);
-    return raw ? (JSON.parse(raw) as User) : null;
+    if (!raw) return null;
+    const user = JSON.parse(raw) as User;
+    // Sessions stored before the 18+ opt-in existed lack the flag.
+    user.showAdultContent = user.showAdultContent ?? false;
+    return user;
   } catch {
     return null;
   }
@@ -515,26 +538,8 @@ export function getStoredUser(): User | null {
 
 /** Current user with activity-derived roles (GET /me). */
 export async function fetchMe(): Promise<User> {
-  const data = await authFetch<{
-    user: {
-      id: string;
-      display_name: string;
-      email: string;
-      role: string;
-      roles?: string[];
-      preferred_language: string;
-      email_verified?: boolean;
-    };
-  }>("/api/v1/me");
-  return {
-    id: data.user.id,
-    displayName: data.user.display_name,
-    email: data.user.email,
-    role: toRole(data.user.role),
-    roles: data.user.roles,
-    preferredLanguage: data.user.preferred_language === "en" ? "en" : "id",
-    emailVerified: data.user.email_verified,
-  };
+  const data = await authFetch<{ user: ApiUser }>("/api/v1/me");
+  return toUser(data.user);
 }
 
 // ---------------------------------------------------------------------------
@@ -910,6 +915,40 @@ export interface NovelFilters {
   q?: string;
 }
 
+/** True for the backend's 403 when an 18+ story is hidden from this
+ *  viewer (guest, or signed in without the adult-content opt-in). */
+export function isAdultHiddenError(err: unknown): boolean {
+  return (
+    err instanceof ApiError &&
+    err.status === 403 &&
+    err.code === "adult_content_hidden"
+  );
+}
+
+/**
+ * Public read with the session attached when one exists in the
+ * browser (null on the server, so SSR stays anonymous): the backend
+ * only reveals 18+ stories to viewers who opted in (or the author),
+ * and it can only tell when the token rides along. An expired token
+ * must not break public reads, so a 401 retries once anonymously —
+ * 18+ simply stays hidden on that retry, exactly like a guest.
+ */
+async function fetchJsonOptionalAuth<T>(path: string): Promise<T> {
+  const token = getAccessToken();
+  if (!token) return fetchJson<T>(path, { cache: "no-store" });
+  try {
+    return await fetchJson<T>(path, {
+      cache: "no-store",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 401) {
+      return fetchJson<T>(path, { cache: "no-store" });
+    }
+    throw err;
+  }
+}
+
 export async function fetchNovels(
   filters: NovelFilters & { sort?: NovelSort; limit?: number } = {},
 ): Promise<Novel[]> {
@@ -923,9 +962,8 @@ export async function fetchNovels(
   if (filters.sort) params.set("sort", filters.sort);
   if (filters.limit) params.set("limit", String(filters.limit));
   const qs = params.toString();
-  const data = await fetchJson<{ novels: ApiNovel[] }>(
+  const data = await fetchJsonOptionalAuth<{ novels: ApiNovel[] }>(
     `/api/v1/novels${qs ? `?${qs}` : ""}`,
-    { cache: "no-store" },
   );
   return (data.novels ?? []).map(toNovel);
 }
@@ -1108,16 +1146,24 @@ export interface NovelDetail {
   chaptersError: boolean;
 }
 
-/** Returns null only for a genuine API 404 (or unknown mock slug). */
-export async function fetchNovelDetail(slug: string): Promise<NovelDetail | null> {
+/**
+ * Detail result: the novel, `{ adultHidden: true }` when the story
+ * exists but is 18+ and hidden from this viewer (the page shows a
+ * gate instead of title/cover/synopsis — never a fake 404), or null
+ * only for a genuine API 404 (or unknown mock slug).
+ */
+export type NovelDetailResult = NovelDetail | { adultHidden: true };
+
+export async function fetchNovelDetail(
+  slug: string,
+): Promise<NovelDetailResult | null> {
   try {
     const [novelData, chaptersResult] = await Promise.all([
-      fetchJson<{ novel: ApiNovel }>(`/api/v1/novels/${encodeURIComponent(slug)}`, {
-        cache: "no-store",
-      }),
-      fetchJson<{ chapters: ApiChapter[] }>(
+      fetchJsonOptionalAuth<{ novel: ApiNovel }>(
+        `/api/v1/novels/${encodeURIComponent(slug)}`,
+      ),
+      fetchJsonOptionalAuth<{ chapters: ApiChapter[] }>(
         `/api/v1/novels/${encodeURIComponent(slug)}/chapters`,
-        { cache: "no-store" },
       ).then(
         (data) => ({ data, failed: false }),
         () => ({ data: { chapters: [] as ApiChapter[] }, failed: true }),
@@ -1132,6 +1178,7 @@ export async function fetchNovelDetail(slug: string): Promise<NovelDetail | null
       chaptersError: chaptersResult.failed,
     };
   } catch (err) {
+    if (isAdultHiddenError(err)) return { adultHidden: true };
     if (err instanceof ApiError && err.status === 404) return null;
     if (err instanceof ApiError && err.status < 500) throw err;
     console.warn("[novelovia] fetchNovelDetail fallback to mock (API unreachable)");
@@ -1150,9 +1197,8 @@ export async function fetchChapterList(
   slug: string,
 ): Promise<{ chapters: ChapterSummary[]; source: "api" | "mock" }> {
   try {
-    const data = await fetchJson<{ chapters: ApiChapter[] }>(
+    const data = await fetchJsonOptionalAuth<{ chapters: ApiChapter[] }>(
       `/api/v1/novels/${encodeURIComponent(slug)}/chapters`,
-      { cache: "no-store" },
     );
     return {
       chapters: (data.chapters ?? []).map(toChapter).sort((a, b) => a.number - b.number),

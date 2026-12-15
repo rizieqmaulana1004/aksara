@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { cache } from "react";
 import { notFound } from "next/navigation";
+import { AdultContentGate } from "@/components/AdultContentGate";
 import { NovelDetailClient } from "@/components/NovelDetailClient";
 import { fetchNovelDetail } from "@/lib/api";
 
@@ -29,6 +30,11 @@ export async function generateMetadata({
   // Real 404 before the shell streams (see chapter page): an
   // unknown slug must not be a soft-404 200.
   if (!detail) notFound();
+  if ("adultHidden" in detail) {
+    // 18+ story hidden from anonymous SSR: no title/cover/synopsis
+    // in metadata either — the client gate retries with auth.
+    return { title: "Novelovia", robots: { index: false } };
+  }
   const { novel } = detail;
   const description = novel.synopsis.trim().slice(0, 200) || undefined;
   return {
@@ -51,5 +57,6 @@ export default async function NovelPage({ params }: NovelPageProps) {
   // Real 404 status (not-found.tsx renders the branded UI),
   // not a soft-404 200.
   if (!detail) notFound();
+  if ("adultHidden" in detail) return <AdultContentGate slug={slug} />;
   return <NovelDetailClient detail={detail} />;
 }

@@ -315,9 +315,11 @@ func (s *server) register(w http.ResponseWriter, r *http.Request) {
 	err = tx.QueryRow(ctx,
 		`INSERT INTO users (display_name, email, password_hash, role, preferred_language)
 		 VALUES ($1, $2, $3, $4, $5)
-		 RETURNING id::text, display_name, email::text, role, preferred_language`,
+		 RETURNING id::text, display_name, email::text, role, preferred_language,
+		          show_adult_content`,
 		body.DisplayName, body.Email, string(hash), body.Role, body.PreferredLanguage).
-		Scan(&u.ID, &u.DisplayName, &u.Email, &u.Role, &u.PreferredLanguage)
+		Scan(&u.ID, &u.DisplayName, &u.Email, &u.Role, &u.PreferredLanguage,
+			&u.ShowAdultContent)
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
@@ -535,10 +537,12 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	var verifiedAt sql.NullTime
 	var suspendedAt sql.NullTime
 	err := s.pool.QueryRow(r.Context(),
-		`SELECT id::text, display_name, email::text, role, preferred_language, password_hash,
+		`SELECT id::text, display_name, email::text, role, preferred_language,
+		        show_adult_content, password_hash,
 		        email_verified_at, suspended_at
 		   FROM users WHERE email = $1 AND deleted_at IS NULL`, body.Email).
-		Scan(&u.ID, &u.DisplayName, &u.Email, &u.Role, &u.PreferredLanguage, &passwordHash, &verifiedAt, &suspendedAt)
+		Scan(&u.ID, &u.DisplayName, &u.Email, &u.Role, &u.PreferredLanguage,
+			&u.ShowAdultContent, &passwordHash, &verifiedAt, &suspendedAt)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		// Database unreachable/slow is not a wrong password:
 		// a 401 here reads as "session/credentials dead" and the
@@ -696,9 +700,10 @@ func (s *server) refresh(w http.ResponseWriter, r *http.Request) {
 	var verifiedAt sql.NullTime
 	if err := tx.QueryRow(ctx,
 		`SELECT id::text, display_name, email::text, role, preferred_language,
-		        email_verified_at
+		        show_adult_content, email_verified_at
 		   FROM users WHERE id = $1 AND deleted_at IS NULL`, userID).
-		Scan(&u.ID, &u.DisplayName, &u.Email, &u.Role, &u.PreferredLanguage, &verifiedAt); err != nil {
+		Scan(&u.ID, &u.DisplayName, &u.Email, &u.Role, &u.PreferredLanguage,
+			&u.ShowAdultContent, &verifiedAt); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			// Account deleted: the session really is over.
 			writeError(w, http.StatusUnauthorized, "invalid_refresh_token")

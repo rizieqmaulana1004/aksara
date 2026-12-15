@@ -12,6 +12,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { AdultBadge } from "@/components/AdultBadge";
 import { HeartIcon, formatLikeRating } from "@/components/LikeButton";
 import { NovelCover } from "@/components/NovelCover";
 import {
@@ -22,7 +23,7 @@ import {
   type PopularSearch,
 } from "@/lib/api";
 import { genreLabel, useI18n } from "@/lib/i18n";
-import type { Novel } from "@/lib/mock";
+import { isAdultNovel, type Novel } from "@/lib/mock";
 import { tagLabel } from "@/lib/tags";
 import { useGenreOptions } from "@/lib/useGenreOptions";
 
@@ -47,6 +48,28 @@ function saveHistory(items: string[]): void {
   } catch {
     // Storage unavailable: history simply does not persist.
   }
+}
+
+/** Result-row cover with the 18+ pill when the story is adult. */
+function SearchCover({ novel }: { novel: Novel }) {
+  const { t } = useI18n();
+  return (
+    <span className="relative block shrink-0">
+      <NovelCover
+        title={novel.title}
+        author={novel.author.displayName}
+        genre={genreLabel(t, novel.genre)}
+        coverUrl={novel.coverUrl}
+        coverTone={novel.coverTone}
+        bare
+        compact
+        className="aspect-[3/4] w-10"
+      />
+      {isAdultNovel(novel) && (
+        <AdultBadge className="absolute right-0.5 top-0.5" />
+      )}
+    </span>
+  );
 }
 
 /* ---------- small flat icons ---------- */
@@ -334,16 +357,7 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                         onClick={() => openNovel(novel, true)}
                         className={rowClass(i === active)}
                       >
-                        <NovelCover
-                          title={novel.title}
-                          author={novel.author.displayName}
-                          genre={genreLabel(t, novel.genre)}
-                          coverUrl={novel.coverUrl}
-                          coverTone={novel.coverTone}
-                          bare
-                          compact
-                          className="aspect-[3/4] w-10 shrink-0"
-                        />
+                        <SearchCover novel={novel} />
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-bold text-ink dark:text-white">
                             {novel.title}
@@ -462,16 +476,7 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                           onClick={() => openNovel(novel, false)}
                           className={rowClass(false)}
                         >
-                          <NovelCover
-                            title={novel.title}
-                            author={novel.author.displayName}
-                            genre={genreLabel(t, novel.genre)}
-                            coverUrl={novel.coverUrl}
-                            coverTone={novel.coverTone}
-                            bare
-                            compact
-                            className="aspect-[3/4] w-10 shrink-0"
-                          />
+                          <SearchCover novel={novel} />
                           <span className="min-w-0 flex-1">
                             <span className="block truncate text-sm font-bold text-ink dark:text-white">
                               {novel.title}

@@ -23,6 +23,7 @@ import {
   LikeButton,
   formatLikeRating,
 } from "@/components/LikeButton";
+import { AdultBadge } from "@/components/AdultBadge";
 import { LibraryToggleButton } from "@/components/LibraryToggleButton";
 import { NovelCover } from "@/components/NovelCover";
 import { usableCoverUrl } from "@/lib/coverArt";
@@ -30,7 +31,7 @@ import { SynopsisText } from "@/components/SynopsisText";
 import { formatChapterTitle } from "@/lib/formatChapter";
 import { formatCount, genreLabel, novelStatusLabel, useI18n } from "@/lib/i18n";
 import { useLibrary } from "@/lib/library";
-import type { Novel } from "@/lib/mock";
+import { isAdultNovel, type Novel } from "@/lib/mock";
 import { tagLabel } from "@/lib/tags";
 
 interface QuickViewContextValue {
@@ -91,13 +92,15 @@ export function NovelCard({
 }) {
   const { t, lang } = useI18n();
   const { open } = useQuickView();
+  const adult = isAdultNovel(novel);
+  const rating = formatLikeRating(novel);
   return (
     <article className="group min-w-0">
       <button
         type="button"
         onClick={() => open(novel)}
         aria-haspopup="dialog"
-        aria-label={`${novel.title} — ${t.quickView}`}
+        aria-label={`${novel.title}${adult ? " (18+)" : ""} — ${t.quickView}`}
         className="block w-full rounded-md text-left transition duration-200 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
       >
         <span className="relative block transition duration-300 ease-out group-hover:-translate-y-1">
@@ -146,11 +149,18 @@ export function NovelCard({
                 {novel.fanficOf ? t.fanficBadge : t.fanficLicensedBadge}
               </span>
             )}
-            {formatLikeRating(novel) !== null && (
+            {rating !== null && (
               <span className="absolute right-2 top-2 flex items-center gap-1 rounded bg-navy-deeper/85 px-2 py-0.5 text-xs font-extrabold text-white">
                 <StarIcon className="h-3 w-3 shrink-0 text-ice-bright" />
-                {formatLikeRating(novel)}
+                {rating}
               </span>
+            )}
+            {/* 18+ pill: under the rating when there is one, else in
+                the corner. Rank/fanfic badges live on the left. */}
+            {adult && (
+              <AdultBadge
+                className={`absolute right-2 ${rating !== null ? "top-8" : "top-2"}`}
+              />
             )}
           </span>
           {rank !== undefined && (
@@ -256,7 +266,7 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
         </button>
 
         <div className="flex gap-4 sm:gap-6">
-          <div className="w-24 shrink-0 sm:w-44">
+          <div className="relative w-24 shrink-0 sm:w-44">
             <NovelCover
               title={novel.title}
               author={novel.author.displayName}
@@ -266,6 +276,9 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
               bare
               className="aspect-[3/4] w-full"
             />
+            {isAdultNovel(novel) && (
+              <AdultBadge className="absolute right-2 top-2" />
+            )}
           </div>
           <div className="min-w-0 flex-1 pr-10 sm:pr-12">
             <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-ice-deep dark:text-ice-bright">

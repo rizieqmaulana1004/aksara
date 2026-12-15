@@ -136,8 +136,9 @@ func (s *server) myLibrary(w http.ResponseWriter, r *http.Request) {
 		                       AND fo.author_id = $1)
 		         OR EXISTS (SELECT 1 FROM users su WHERE su.id = $1
 		                      AND su.role IN ('admin', 'super_admin')))
+		    AND ($2 OR n.author_id = $1 OR NOT `+adultNovelPredicate+`)
 		  ORDER BY COALESCE(lr.updated_at, le.created_at) DESC,
-		           le.created_at DESC`, u.ID)
+		           le.created_at DESC`, u.ID, u.ShowAdultContent)
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -254,12 +255,13 @@ func (s *server) recordReadingProgress(w http.ResponseWriter, r *http.Request) {
 	// the library last-read points there by design), but it does not
 	// auto-save the novel — only readable chapters do.
 	var chapterID string
-	var isLocked, entitled bool
+	var isLocked, entitled, isAdult bool
 	var unlockCost int
 	err = s.pool.QueryRow(r.Context(),
 		`SELECT c.id::text, c.is_locked, c.unlock_cost_coins,
 		        EXISTS (SELECT 1 FROM chapter_unlocks cu
-		                 WHERE cu.user_id = $3 AND cu.chapter_id = c.id)
+		                 WHERE cu.user_id = $3 AND cu.chapter_id = c.id),
+		        `+adultNovelPredicate+`
 		   FROM chapters c
 		   JOIN novels n ON n.id = c.novel_id
 		   LEFT JOIN novels fo ON fo.id = n.fanfic_of_novel_id
@@ -272,13 +274,17 @@ func (s *server) recordReadingProgress(w http.ResponseWriter, r *http.Request) {
 		         OR n.author_id = $3 OR fo.author_id = $3
 		         OR EXISTS (SELECT 1 FROM users su WHERE su.id = $3
 		                      AND su.role IN ('admin', 'super_admin')))`,
-		novelID, body.ChapterNumber, u.ID).Scan(&chapterID, &isLocked, &unlockCost, &entitled)
+		novelID, body.ChapterNumber, u.ID).Scan(&chapterID, &isLocked, &unlockCost, &entitled, &isAdult)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "chapter_not_found")
 		return
 	}
 	if err != nil {
 		s.serverError(w, err)
+		return
+	}
+	if adultBlockedFor(isAdult, u.ShowAdultContent, authorID == u.ID, isAdmin(u)) {
+		writeError(w, http.StatusForbidden, "adult_content_hidden")
 		return
 	}
 	// Authors previewing their own novel don't get it auto-saved;

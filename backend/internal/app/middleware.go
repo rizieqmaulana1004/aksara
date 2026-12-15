@@ -25,6 +25,10 @@ type user struct {
 	Email             string `json:"email"`
 	Role              string `json:"role"`
 	PreferredLanguage string `json:"preferred_language"`
+	// ShowAdultContent is the "Tampilkan cerita dewasa" opt-in
+	// (000050): false (default) hides age_rating/age-18 novels from
+	// catalogue/search/detail/reader; guests never see them.
+	ShowAdultContent bool `json:"show_adult_content"`
 	// Roles is the activity-derived display list, populated by /me.
 	Roles []string `json:"roles,omitempty"`
 	// EmailVerified mirrors users.email_verified_at. Pointer +
@@ -67,9 +71,11 @@ func (s *server) requireAuth(next http.Handler) http.Handler {
 		}
 		var u user
 		err = s.pool.QueryRow(r.Context(),
-			`SELECT id::text, display_name, email::text, role, preferred_language
+			`SELECT id::text, display_name, email::text, role, preferred_language,
+			        show_adult_content
 			   FROM users WHERE id = $1 AND deleted_at IS NULL`, claims.Subject).
-			Scan(&u.ID, &u.DisplayName, &u.Email, &u.Role, &u.PreferredLanguage)
+			Scan(&u.ID, &u.DisplayName, &u.Email, &u.Role, &u.PreferredLanguage,
+				&u.ShowAdultContent)
 		if errors.Is(err, pgx.ErrNoRows) {
 			// Account deleted: session really is over.
 			writeError(w, http.StatusUnauthorized, "unauthorized")
@@ -110,9 +116,11 @@ func (s *server) optionalAuth(next http.Handler) http.Handler {
 			if claims, err := verifyAccessToken(s.cfg.JWTSecret, token); err == nil {
 				var u user
 				err = s.pool.QueryRow(r.Context(),
-					`SELECT id::text, display_name, email::text, role, preferred_language
+					`SELECT id::text, display_name, email::text, role, preferred_language,
+					        show_adult_content
 					   FROM users WHERE id = $1 AND deleted_at IS NULL`, claims.Subject).
-					Scan(&u.ID, &u.DisplayName, &u.Email, &u.Role, &u.PreferredLanguage)
+					Scan(&u.ID, &u.DisplayName, &u.Email, &u.Role, &u.PreferredLanguage,
+						&u.ShowAdultContent)
 				if err == nil {
 					r = r.WithContext(context.WithValue(r.Context(), userCtxKey, decorateUser(u)))
 				}

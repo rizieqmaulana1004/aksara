@@ -18,11 +18,12 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from "react";
+import { AdultBadge } from "@/components/AdultBadge";
 import { HeartIcon, formatLikeRating } from "@/components/LikeButton";
 import { NovelCover } from "@/components/NovelCover";
 import { formatCount, genreLabel, novelStatusLabel, useI18n } from "@/lib/i18n";
 import type { PromoSlide } from "@/lib/heroSlides";
-import type { Novel } from "@/lib/mock";
+import { isAdultNovel, type Novel } from "@/lib/mock";
 
 export type HeroSlide =
   | { kind: "novel"; novel: Novel }
@@ -71,6 +72,9 @@ function NovelSlide({ novel }: { novel: Novel }) {
           coverTone={novel.coverTone}
           className="aspect-[3/4] w-full"
         />
+        {isAdultNovel(novel) && (
+          <AdultBadge className="absolute right-2 top-2" />
+        )}
       </Link>
       <div className="relative min-w-0 flex-1">
         <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[11px] font-bold uppercase tracking-[0.18em] text-ice-deep dark:text-ice-bright">

@@ -169,13 +169,14 @@ func (s *server) fanficEarningGuard(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		var blocked bool
+		var blocked, adultBlocked bool
 		err := s.pool.QueryRow(r.Context(),
 			`SELECT n.fanfic_of_novel_id IS NOT NULL
 			        AND n.fanfic_status <> 'accepted'
-			        AND n.author_id <> $2
+			        AND n.author_id <> $2,
+		        n.author_id <> $2 AND `+adultNovelPredicate+`
 			   FROM chapters c JOIN novels n ON n.id = c.novel_id
-			  WHERE c.id = $1`, chapterID, u.ID).Scan(&blocked)
+			  WHERE c.id = $1`, chapterID, u.ID).Scan(&blocked, &adultBlocked)
 		if err != nil {
 			// Unknown/malformed chapter: let the coin handler
 			// answer its usual 404 (no existence oracle here).
@@ -184,6 +185,10 @@ func (s *server) fanficEarningGuard(next http.Handler) http.Handler {
 		}
 		if blocked {
 			writeError(w, http.StatusForbidden, "fanfic_license_pending")
+			return
+		}
+		if adultBlocked && !u.ShowAdultContent {
+			writeError(w, http.StatusForbidden, "adult_content_hidden")
 			return
 		}
 		next.ServeHTTP(w, r)

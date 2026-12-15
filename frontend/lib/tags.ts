@@ -10,6 +10,21 @@ export interface NovelTag {
   labelEn: string;
 }
 
+/**
+ * True for 18+ stories: the backend's `is_adult` flag when present,
+ * else the age_rating "age-18" tag (mock/stored novels predating the
+ * flag). An explicit isAdult=false wins over the tag fallback.
+ */
+export function isAdultNovel(novel: {
+  isAdult?: boolean;
+  tags: NovelTag[];
+}): boolean {
+  return (
+    novel.isAdult ??
+    novel.tags.some((tag) => tag.facet === "age_rating" && tag.slug === "age-18")
+  );
+}
+
 export interface TagFacet {
   facet: string;
   /** Bilingual facet label from the DB (GET /tags); absent in fallback. */

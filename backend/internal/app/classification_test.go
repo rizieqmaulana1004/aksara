@@ -182,12 +182,22 @@ func TestAuthorTagAssignmentAndPatch(t *testing.T) {
 		t.Fatalf("toggle public: %d %s", res.status, res.raw)
 	}
 	// Filters find it by country + AND tags; a non-matching tag excludes it.
+	// The novel is age-18, so the catalogue only shows it to a viewer
+	// who opted in to adult content (000050) — guests never see it.
+	if got := novelsOf(t, do(t, "GET",
+		"/api/v1/novels?country=JP&tags=badass,revenge", "", nil)); slugsOf(got)[slug] {
+		t.Fatalf("guest catalogue contains age-18 novel %s", slug)
+	}
+	if res := do(t, "PATCH", "/api/v1/me/profile", authorAccess,
+		map[string]any{"show_adult_content": true}); res.status != 200 {
+		t.Fatalf("opt in adult content: %d %s", res.status, res.raw)
+	}
 	got := novelsOf(t, do(t, "GET",
-		"/api/v1/novels?country=JP&tags=badass,revenge", "", nil))
+		"/api/v1/novels?country=JP&tags=badass,revenge", authorAccess, nil))
 	if !slugsOf(got)[slug] {
 		t.Fatalf("country=JP&tags=badass,revenge missing %s: %v", slug, slugsOf(got))
 	}
-	got = novelsOf(t, do(t, "GET", "/api/v1/novels?tags=badass,fluffy", "", nil))
+	got = novelsOf(t, do(t, "GET", "/api/v1/novels?tags=badass,fluffy", authorAccess, nil))
 	if slugsOf(got)[slug] {
 		t.Fatalf("badass+fluffy must exclude %s (AND semantics)", slug)
 	}

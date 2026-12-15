@@ -178,7 +178,11 @@ func (s *server) listPublicHeroSlides(w http.ResponseWriter, r *http.Request) {
 		  WHERE is_active
 		    AND (starts_at IS NULL OR starts_at <= now())
 		    AND (ends_at IS NULL OR ends_at > now())
-		  ORDER BY sort_order, created_at, id`)
+		    AND ($1 OR novel_slug IS NULL OR NOT EXISTS (
+		          SELECT 1 FROM novels n
+		           WHERE n.slug = hero_slides.novel_slug
+		             AND `+adultNovelPredicate+`))
+		  ORDER BY sort_order, created_at, id`, viewerShowsAdult(r))
 	if err != nil {
 		s.serverError(w, err)
 		return

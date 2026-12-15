@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   FilterBar,
@@ -12,6 +12,8 @@ import { HeroCarousel, type HeroSlide } from "@/components/HeroCarousel";
 import { NovelCover } from "@/components/NovelCover";
 import { NovelCard, useQuickView } from "@/components/NovelQuickView";
 import { Reveal } from "@/components/Reveal";
+import { fetchBrowseNovels, fetchHomeFeed } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import type { PromoSlide } from "@/lib/heroSlides";
 import { allocateHomeSections } from "@/lib/homeSections";
 import { genreLabel, useI18n } from "@/lib/i18n";
@@ -203,13 +205,86 @@ function RankingRow({ novel, rank }: { novel: Novel; rank: number }) {
   );
 }
 
-export function HomeClient({ feed, browse, catalog, filters, facets, promoSlides, mockParts }: HomeClientProps) {
+export function HomeClient({ feed: ssrFeed, browse: ssrBrowse, catalog: ssrCatalog, filters, facets, promoSlides, mockParts: ssrMockParts }: HomeClientProps) {
   const { t, lang } = useI18n();
   // Browser tab follows the UI language (static metadata is ID-only).
   useEffect(() => {
     document.title = t.homeTabTitle;
   }, [t]);
   const router = useRouter();
+  const { user } = useAuth();
+
+  // SSR is anonymous, so 18+ stories are absent from the props. A
+  // viewer who opted in to adult content re-fetches feed/browse/
+  // catalog in the browser (those calls now carry the token, and
+  // the hero novel slides derive from the feed). Guests and
+  // opted-out viewers never refetch. The live result is keyed to
+  // account + filters and only used while the opt-in stays on, so
+  // logging out or turning it off falls straight back to the
+  // anonymous SSR data; a failed or mock-fallback refetch likewise
+  // keeps the SSR data instead of replacing real content.
+  const showAdult = user?.showAdultContent === true;
+  const filtersKey = filtersToQuery(filters);
+  const liveKey = showAdult && user ? `${user.id}|${filtersKey}` : null;
+  const [live, setLive] = useState<{
+    key: string;
+    feed: HomeFeed;
+    browse: Novel[];
+    catalog: Novel[];
+  } | null>(null);
+  const filtersRef = useRef(filters);
+  filtersRef.current = filters;
+  useEffect(() => {
+    if (!liveKey || live?.key === liveKey) return;
+    let cancelled = false;
+    const current = filtersRef.current;
+    const isDefaultBrowse =
+      !current.q &&
+      !current.genre &&
+      !current.language &&
+      !current.status &&
+      !current.country &&
+      current.tags.length === 0 &&
+      current.sort === "popular";
+    const browsePromise = fetchBrowseNovels(current);
+    Promise.all([
+      fetchHomeFeed(),
+      browsePromise,
+      isDefaultBrowse
+        ? browsePromise
+        : fetchBrowseNovels({ sort: "popular" }),
+    ])
+      .then(([nextFeed, nextBrowse, nextCatalog]) => {
+        if (cancelled) return;
+        if (
+          nextFeed.source !== "api" ||
+          nextBrowse.source !== "api" ||
+          nextCatalog.source !== "api"
+        ) {
+          return; // mock fallback: keep the labeled SSR data
+        }
+        setLive({
+          key: liveKey,
+          feed: nextFeed,
+          browse: nextBrowse.novels,
+          catalog: nextCatalog.novels,
+        });
+      })
+      .catch(() => {
+        // Keep the SSR data; the homepage must not break over this.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [liveKey, live?.key]);
+
+  const liveActive = liveKey !== null && live?.key === liveKey ? live : null;
+  const feed = liveActive?.feed ?? ssrFeed;
+  const browse = liveActive?.browse ?? ssrBrowse;
+  const catalog = liveActive?.catalog ?? ssrCatalog;
+  const mockParts = liveActive
+    ? { ...ssrMockParts, browse: false, catalog: false }
+    : ssrMockParts;
   const featured = feed.featured;
   const filtering =
     activeFilterCount(filters) > 0 || filters.sort !== "popular" || Boolean(filters.browseAll);

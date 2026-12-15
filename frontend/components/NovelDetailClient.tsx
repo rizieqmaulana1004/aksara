@@ -8,6 +8,7 @@ import {
   LikeButton,
   formatLikeRating,
 } from "@/components/LikeButton";
+import { AdultBadge } from "@/components/AdultBadge";
 import { LibraryToggleButton } from "@/components/LibraryToggleButton";
 import { CreateFanficButton } from "@/components/FanficUi";
 import { AudiobookPlayer } from "@/components/AudiobookPlayer";
@@ -16,7 +17,7 @@ import { ReportButton } from "@/components/ReportButton";
 import { SynopsisText } from "@/components/SynopsisText";
 import { fetchNovelAuthed, type NovelDetail } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import type { Novel } from "@/lib/mock";
+import { isAdultNovel, type Novel } from "@/lib/mock";
 import { formatChapterTitle } from "@/lib/formatChapter";
 import { formatCount, genreLabel, novelStatusLabel, relativeTime, useI18n, type Dict } from "@/lib/i18n";
 import { FACET_ORDER, tagLabel } from "@/lib/tags";
@@ -134,7 +135,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
       {/* Header: flat ground, cover + meta. No blurred backdrop. */}
       <section className="border-b-2 border-ice-deep/70 pb-8 text-ink dark:border-ice-bright/60 dark:text-white">
         <div className="flex flex-col gap-6 sm:flex-row sm:gap-8 lg:gap-10">
-          <div className="w-36 shrink-0 sm:w-60 lg:w-64">
+          <div className="relative w-36 shrink-0 sm:w-60 lg:w-64">
             <NovelCover
               title={novel.title}
               author={novel.author.displayName}
@@ -143,6 +144,9 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
               coverTone={novel.coverTone}
               className="aspect-[3/4] w-full"
             />
+            {isAdultNovel(novel) && (
+              <AdultBadge className="absolute right-2 top-2" />
+            )}
           </div>
           <div className="min-w-0 flex-1">
             <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-ice-deep dark:text-ice-bright">

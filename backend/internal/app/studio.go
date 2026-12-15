@@ -76,18 +76,22 @@ func (s *server) becomeAuthor(w http.ResponseWriter, r *http.Request) {
 		err := s.pool.QueryRow(r.Context(),
 			`UPDATE users SET role = 'author', updated_at = now()
 			  WHERE id = $1 AND role = 'reader'
-			  RETURNING id::text, display_name, email::text, role, preferred_language`,
+			  RETURNING id::text, display_name, email::text, role, preferred_language,
+			          show_adult_content`,
 			u.ID).Scan(&upgraded.ID, &upgraded.DisplayName, &upgraded.Email,
-			&upgraded.Role, &upgraded.PreferredLanguage)
+			&upgraded.Role, &upgraded.PreferredLanguage,
+			&upgraded.ShowAdultContent)
 		if err == nil {
 			u = upgraded
 		} else if errors.Is(err, pgx.ErrNoRows) {
 			// Role changed concurrently (e.g. staff promotion): reload
 			// and return the current row untouched.
 			err = s.pool.QueryRow(r.Context(),
-				`SELECT id::text, display_name, email::text, role, preferred_language
+				`SELECT id::text, display_name, email::text, role, preferred_language,
+				        show_adult_content
 				   FROM users WHERE id = $1`, u.ID).
-				Scan(&u.ID, &u.DisplayName, &u.Email, &u.Role, &u.PreferredLanguage)
+				Scan(&u.ID, &u.DisplayName, &u.Email, &u.Role, &u.PreferredLanguage,
+					&u.ShowAdultContent)
 			if err != nil {
 				s.serverError(w, err)
 				return
