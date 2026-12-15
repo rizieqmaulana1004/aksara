@@ -131,7 +131,7 @@ interface NavItem {
   label: string;
   icon: ReactNode;
   active: boolean;
-  /** Indented sub-links (role studios under Studio). */
+  /** Indented sub-links (staff console sections under Admin). */
   children?: { href: string; label: string }[];
 }
 
@@ -198,26 +198,18 @@ function useNavItems(): NavItem[] {
       icon: ICONS.coins,
       active: pathname.startsWith("/coins"),
     },
-    // Creator Studio: logged-in goes to the /studio hub (never the
-    // editor or create-novel form), logged-out to login first.
-    // Role studios hang under it as sub-links so editor/translator/
-    // illustrator/voice are reachable without the Marketplace.
+    // Creator Studio: one plain item, no dropdown (Maulana,
+    // 2026-12-15). Clicking Studio lands on the Studio dashboard,
+    // where the user picks Penulis/Editor/Penerjemah/Ilustrator/
+    // Voice Over from the panel/cards there.
     {
       href: user ? "/studio" : "/login?next=%2Fstudio",
       label: t.navStudio,
       icon: ICONS.studio,
       active: pathname.startsWith("/studio"),
-      children: user
-        ? [
-            { href: "/studio/editor", label: t.studioOpenEditor },
-            { href: "/studio/translator", label: t.studioOpenTranslator },
-            { href: "/studio/illustrator", label: t.studioOpenIllustrator },
-            { href: "/studio/voice", label: t.studioOpenVoice },
-          ]
-        : undefined,
     },
     // Sidebar: Beranda, Populer, Baru Diperbarui, Library,
-    // Marketplace, Kontrak, Koin, Studio (+ role studios). Panduan,
+    // Marketplace, Kontrak, Koin, Studio. Panduan,
     // Admin, theme and language live in the profile dropdown.
   ];
 }
@@ -239,15 +231,6 @@ function SidebarNav({
   const { t } = useI18n();
   const navItems = useNavItems();
   const pathname = usePathname();
-  // Role studios stay folded away (Maulana, 2026-12-15: the sidebar
-  // got crowded) — the chevron beside Studio expands them, and
-  // they auto-open while inside the Studio area.
-  const inStudio =
-    pathname.startsWith("/studio") || pathname.startsWith("/admin");
-  const [studioOpen, setStudioOpen] = useState(inStudio);
-  useEffect(() => {
-    if (inStudio) setStudioOpen(true);
-  }, [inStudio]);
   return (
     <nav aria-label={t.navLabel} className="flex flex-col gap-1 px-3 py-4 [@media(max-height:600px)]:gap-0.5 [@media(max-height:600px)]:py-2">
       {navItems.map((item, i) => (
@@ -263,32 +246,8 @@ function SidebarNav({
               <NavIcon path={item.icon} />
               <span className="min-w-0 flex-1 break-words">{item.label}</span>
             </PendingLink>
-            {item.children && item.children.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setStudioOpen((open) => !open)}
-                aria-expanded={studioOpen}
-                aria-label={studioOpen ? t.navStudioCollapse : t.navStudioExpand}
-                title={studioOpen ? t.navStudioCollapse : t.navStudioExpand}
-                className="grid w-11 shrink-0 place-items-center rounded-lg text-ink/60 transition hover:bg-ice-soft/70 hover:text-ice-deep dark:text-white/60 dark:hover:bg-white/10 dark:hover:text-ice-bright"
-              >
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className={`h-4 w-4 transition-transform duration-200 ${studioOpen ? "rotate-180" : ""}`}
-                >
-                  <path d="m6 9 6 6 6-6" />
-                </svg>
-              </button>
-            )}
           </div>
-          {studioOpen &&
-            item.children?.map((child) => (
+          {item.children?.map((child) => (
             <PendingLink
               key={child.href}
               href={child.href}
@@ -310,7 +269,7 @@ function SidebarNav({
 function DropdownPanel({
   label,
   children,
-  className = "w-[320px]",
+  className = "w-[304px]",
 }: {
   label: string;
   children: ReactNode;
@@ -341,7 +300,7 @@ function CoinMark() {
 }
 
 const menuItemClass =
-  "flex min-h-[44px] w-full items-center gap-3 rounded-lg px-3 text-[15px] font-semibold text-ink/85 transition duration-200 hover:translate-x-0.5 hover:bg-ice-soft/70 hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright";
+  "flex min-h-[40px] w-full items-center gap-3 rounded-lg px-3 text-sm font-semibold text-ink/85 transition duration-200 hover:translate-x-0.5 hover:bg-ice-soft/70 hover:text-ice-deep dark:text-white/85 dark:hover:bg-white/10 dark:hover:text-ice-bright";
 
 /* ---------- slim footer inside main ---------- */
 
@@ -856,29 +815,43 @@ export function AppShell({ children }: { children: ReactNode }) {
                     {!isAdminRole(user.role) && (
                     <div className="mt-1 border-t border-ice-deep/10 px-1 pt-2 dark:border-white/10">
                       <div
-                        className="flex min-h-[44px] items-center justify-between rounded-lg bg-ice/15 px-3 ring-1 ring-ice/40"
+                        className="rounded-lg bg-ice/10 px-3 py-2.5 ring-1 ring-ice/30"
                         aria-label={`${t.yourBalance}: ${balance === null || balance === undefined ? "…" : formatCount(balance, lang)} ${t.coins}`}
                       >
-                        <span className="text-sm font-semibold text-ink/75 dark:text-white/75">
-                          {t.yourBalance}
-                        </span>
-                        <span
-                          key={balance ?? "none"}
-                          className="aks-coin-pop text-sm font-extrabold text-ice-deep dark:text-ice-bright"
-                        >
-<span className="inline-flex items-center gap-1.5"><CoinMark /> {balance === null || balance === undefined ? <span aria-hidden="true" className="aks-skeleton h-4 w-10" /> : <>{`${formatCount(balance, lang)} ${t.coins}}`}</>}</span>
-                        </span>
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="text-[13px] font-semibold text-ink/70 dark:text-white/70">
+                            {t.yourBalance}
+                          </span>
+                          <span
+                            key={balance ?? "none"}
+                            className="aks-coin-pop inline-flex items-center gap-1.5 text-[15px] font-extrabold text-ice-deep dark:text-ice-bright"
+                          >
+                            <CoinMark />
+                            {balance === null || balance === undefined ? (
+                              <span aria-hidden="true" className="aks-skeleton h-4 w-10" />
+                            ) : (
+                              <span>{`${formatCount(balance, lang)} ${t.coins}`}</span>
+                            )}
+                          </span>
+                        </div>
+                        {balanceSplit && (
+                          <div className="mt-2 grid grid-cols-2 gap-2 border-t border-ice-deep/10 pt-2 text-xs dark:border-white/10">
+                            <span className="flex items-baseline justify-between gap-2">
+                              <span className="font-semibold text-ink/55 dark:text-white/55">{t["cn.balancePaid"]}</span>
+                              <span className="font-bold text-ink/80 dark:text-white/80">{formatCount(balanceSplit.paid, lang)}</span>
+                            </span>
+                            <span className="flex items-baseline justify-between gap-2">
+                              <span className="font-semibold text-ink/55 dark:text-white/55">{t["cn.balanceFree"]}</span>
+                              <span className="font-bold text-ink/80 dark:text-white/80">{formatCount(balanceSplit.free, lang)}</span>
+                            </span>
+                          </div>
+                        )}
                       </div>
-                      {balanceSplit && (
-                        <p className="px-1 pt-1.5 text-xs font-semibold text-ink/60 dark:text-white/60">
-                          {`${t["cn.balancePaid"]}: ${formatCount(balanceSplit.paid, lang)} · ${t["cn.balanceFree"]}: ${formatCount(balanceSplit.free, lang)}`}
-                        </p>
-                      )}
                       <button
                         type="button"
                         onClick={onCheckIn}
                         disabled={checkingIn || checkedInToday}
-                        className="aks-btn-primary mt-2 w-full"
+                        className="aks-btn-primary mt-2 min-h-[40px] w-full text-sm"
                       >
                         <NavIcon path={ICONS.checkIn} className="h-[18px] w-[18px]" />
                         {checkingIn ? t.submitting : checkedInToday ? t.checkInAlready : t.checkIn}
@@ -894,7 +867,16 @@ export function AppShell({ children }: { children: ReactNode }) {
                     </div>
                     )}
 
-                    {renderSettings()}
+                    <div className="mt-2 border-t border-ice-deep/10 pt-2 dark:border-white/10">
+                      <Link href="/pengaturan" onClick={() => setOpenMenu(null)} className={menuItemClass}>
+                        <NavIcon path={ICONS.settings} />
+                        {lang === "id" ? "Pengaturan Akun" : "Account Settings"}
+                      </Link>
+                      <Link href="/panduan" onClick={() => setOpenMenu(null)} className={menuItemClass}>
+                        <NavIcon path={ICONS.guide} />
+                        {t.navGuide}
+                      </Link>
+                    </div>
 
                     {/* Links + logout */}
                     <div className="mt-2 border-t border-ice-deep/10 pt-2 dark:border-white/10">

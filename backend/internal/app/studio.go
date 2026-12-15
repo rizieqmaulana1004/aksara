@@ -546,6 +546,89 @@ func (s *server) myEarningsBreakdown(w http.ResponseWriter, r *http.Request) {
 	}})
 }
 
+// myEarningsSeries: GET /me/earnings/series?days=14|30 — daily
+// creator-earnings totals (same canonical kinds as the breakdown:
+// escrow_release, revenue_share, retainer; positive credits only)
+// for the Studio summary chart. Days are calendar days in the
+// caller's stored timezone, zero-filled, oldest first, ending
+// today. Own data only (user id from the session, never a param).
+func (s *server) myEarningsSeries(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	ctx := r.Context()
+
+	days := 30
+	if raw := r.URL.Query().Get("days"); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil || (parsed != 14 && parsed != 30) {
+			writeError(w, http.StatusBadRequest, "invalid_days")
+			return
+		}
+		days = parsed
+	}
+
+	tz, err := userTimezone(ctx, s.pool, u.ID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+
+	type point struct {
+		Date  string `json:"date"`
+		Coins int64  `json:"coins"`
+	}
+	points := []point{}
+	var total int64
+	rows, err := s.pool.Query(ctx,
+		`WITH bounds AS (
+		   SELECT (now() AT TIME ZONE $3)::date AS today
+		 ), days AS (
+		   SELECT generate_series(
+		     (SELECT today FROM bounds) - ($2::int - 1),
+		     (SELECT today FROM bounds),
+		     interval '1 day')::date AS day
+		 )
+		 SELECT d.day::text,
+		        COALESCE(SUM(l.amount), 0)
+		   FROM days d
+		   LEFT JOIN coin_ledger l
+		     ON l.user_id = $1
+		    AND l.amount > 0
+		    AND l.kind IN ('escrow_release', 'revenue_share', 'retainer')
+		    AND (l.created_at AT TIME ZONE $3)::date = d.day
+		  GROUP BY d.day
+		  ORDER BY d.day`,
+		u.ID, days, tz)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var p point
+		if err := rows.Scan(&p.Date, &p.Coins); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		total += p.Coins
+		points = append(points, p)
+	}
+	if err := rows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	today := int64(0)
+	if len(points) > 0 {
+		today = points[len(points)-1].Coins
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"series": map[string]any{
+		"days":     days,
+		"timezone": tz,
+		"total":    total,
+		"today":    today,
+		"points":   points,
+	}})
+}
+
 // --- Voice profile -----------------------------------------------------------
 
 type voiceProfile struct {

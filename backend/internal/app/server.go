@@ -286,6 +286,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Get("/me/capabilities", s.myCapabilities)
 			r.Post("/me/become-author", s.becomeAuthor)
 			r.Get("/me/earnings/breakdown", s.myEarningsBreakdown)
+			r.Get("/me/earnings/series", s.myEarningsSeries)
 			r.Get("/me/studio-tools/{kind}", s.getStudioTool)
 			r.Put("/me/studio-tools/{kind}", s.putStudioTool)
 			// Role-studio extras (000043): editor queue/notes/stats,

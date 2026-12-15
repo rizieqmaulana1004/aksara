@@ -46,9 +46,11 @@ import {
   fetchMyCapabilities,
   fetchMyCoverContracts,
   fetchEarningsBreakdown,
+  fetchEarningsSeries,
   fetchMyNovels,
   fetchStudioChapters,
   type EarningsBreakdown,
+  type EarningsSeries,
   type NovelDocument,
   type StudioChapterMeta,
   type StudioNovel,
@@ -94,8 +96,7 @@ type HubSection =
   | "editor"
   | "translator"
   | "illustrator"
-  | "voice"
-  | "earnings";
+  | "voice";
 
 const HUB_SECTIONS: HubSection[] = [
   "summary",
@@ -104,12 +105,11 @@ const HUB_SECTIONS: HubSection[] = [
   "translator",
   "illustrator",
   "voice",
-  "earnings",
 ];
 
 /* Flat stroke icons per section (same style as AppShell NavIcon).
    The collapsed panel used to show label initials, which collided
-   (Penulis/Penerjemah/Penghasilan all "P") and meant nothing. */
+   (Penulis/Penerjemah all "P") and meant nothing. */
 const SECTION_ICONS: Record<HubSection, ReactNode> = {
   // Ringkasan: dashboard grid
   summary: (
@@ -148,17 +148,10 @@ const SECTION_ICONS: Record<HubSection, ReactNode> = {
       <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
     </>
   ),
-  // Penghasilan: coin (same path as AppShell coins icon)
-  earnings: (
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 7v10M15 9.2c-.6-.8-1.7-1.2-3-1.2-1.7 0-3 .9-3 2s1.2 1.8 3 2 3 .9 3 2-1.3 2-3 2c-1.3 0-2.4-.4-3-1.2" />
-    </>
-  ),
 };
 
 interface HubRole {
-  section: Exclude<HubSection, "summary" | "earnings">;
+  section: Exclude<HubSection, "summary">;
   title: string;
   description: string;
   activateHint: string;
@@ -219,24 +212,33 @@ function readLastWrite(userId: string | undefined): {
 
 /** Section (+ comments inbox) from the URL. Legacy ?view= links
  *  map onto their section so old bookmarks keep working. */
-function sectionFromUrl(): { section: HubSection; comments: boolean } {
+function sectionFromUrl(): {
+  section: HubSection;
+  comments: boolean;
+  earnings: boolean;
+} {
   const query = new URLSearchParams(window.location.search);
   const section = query.get("section");
+  // Penghasilan merged into the Ringkasan dashboard (Maulana,
+  // 2026-12-15): old ?section=earnings / ?view=earnings links land
+  // on the summary, scrolled to the earnings block.
+  if (section === "earnings" || query.get("view") === "earnings") {
+    return { section: "summary", comments: false, earnings: true };
+  }
   if (section && HUB_SECTIONS.includes(section as HubSection)) {
     return {
       section: section as HubSection,
       comments: query.get("view") === "comments",
+      earnings: false,
     };
   }
   switch (query.get("view")) {
-    case "earnings":
-      return { section: "earnings", comments: false };
     case "comments":
-      return { section: "writer", comments: true };
+      return { section: "writer", comments: true, earnings: false };
     case "dashboard":
-      return { section: "writer", comments: false };
+      return { section: "writer", comments: false, earnings: false };
     default:
-      return { section: "summary", comments: false };
+      return { section: "summary", comments: false, earnings: false };
   }
 }
 
@@ -271,6 +273,18 @@ export function StudioHubClient() {
   const [targetSaved, setTargetSaved] = useState(false);
   const [earnings, setEarnings] = useState<EarningsBreakdown | null>(null);
   const [earningsError, setEarningsError] = useState<string | null>(null);
+  // Earnings chart on the summary dashboard (14/30-day daily
+  // creator earnings from the ledger).
+  const [seriesRange, setSeriesRange] = useState<14 | 30>(30);
+  const [series, setSeries] = useState<EarningsSeries | null>(null);
+  const [seriesError, setSeriesError] = useState(false);
+  const earningsBlockRef = useRef<HTMLElement>(null);
+  const scrollToEarnings = useCallback(() => {
+    earningsBlockRef.current?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
+  }, []);
   const [needsLogin, setNeedsLogin] = useState(false);
   // Capability status + worker queues, fetched by the hub itself:
   // the stored user object right after login carries no roles yet,
@@ -383,9 +397,14 @@ export function StudioHubClient() {
   // Initial section from the URL + back/forward support.
   useEffect(() => {
     const apply = () => {
-      const { section: next, comments } = sectionFromUrl();
+      const { section: next, comments, earnings: toEarnings } =
+        sectionFromUrl();
       setSection(next);
       setCommentsOpen(comments);
+      if (toEarnings) {
+        // Wait for the summary (and its earnings block) to mount.
+        window.setTimeout(() => scrollToEarnings(), 350);
+      }
     };
     apply();
     window.addEventListener("popstate", apply);
@@ -402,7 +421,7 @@ export function StudioHubClient() {
       // Default target stays.
     }
     return () => window.removeEventListener("popstate", apply);
-  }, []);
+  }, [scrollToEarnings]);
 
   const loadEarnings = useCallback(async () => {
     setEarningsError(null);
@@ -427,6 +446,32 @@ export function StudioHubClient() {
   useEffect(() => {
     if (userId) void loadEarnings();
   }, [userId, loadEarnings]);
+
+  useEffect(() => {
+    if (!userId) return;
+    let cancelled = false;
+    setSeriesError(false);
+    fetchEarningsSeries(seriesRange)
+      .then((value) => {
+        if (!cancelled) setSeries(value);
+      })
+      .catch(() => {
+        if (!cancelled) setSeriesError(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, seriesRange, reloadKey]);
+
+  // Earnings buttons elsewhere in the hub now jump to the summary
+  // dashboard's earnings block instead of a separate section.
+  const goToEarnings = useCallback(() => {
+    setSection("summary");
+    setCommentsOpen(false);
+    setMobileNavOpen(false);
+    window.history.pushState(null, "", "/studio?section=summary");
+    window.setTimeout(() => scrollToEarnings(), 60);
+  }, [scrollToEarnings]);
 
   const loadDashboard = useCallback(async () => {
     // Stats + inbox are best-effort and independent of the novel
@@ -833,7 +878,6 @@ export function StudioHubClient() {
       label: role.title,
       active: role.active,
     })),
-    { section: "earnings", label: t.studioEarningsTitle },
   ];
 
   function onNavKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
@@ -878,6 +922,295 @@ export function StudioHubClient() {
         {role.active ? role.description : role.activateHint}
       </span>
     </p>
+  );
+
+  // Penghasilan lives on the Ringkasan dashboard now (Maulana,
+  // 2026-12-15): daily earnings chart on top, then balance /
+  // totals / by-role / recent entries / CSV export — everything
+  // the old separate section had.
+  const earningsBlock = (
+    <section
+      ref={earningsBlockRef}
+      id="studio-earnings"
+      aria-label={t.studioEarningsTitle}
+      className="mt-8 scroll-mt-24 border-t border-ice-deep/15 pt-6 dark:border-white/10"
+    >
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <h2 className="font-reader text-[26px] font-semibold leading-tight text-ink dark:text-white">
+          {t.studioEarningsTitle}
+        </h2>
+        <span className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-ice-deep dark:text-ice-bright">
+          {t.hubEarningsChartTitle}
+        </span>
+        <div
+          role="group"
+          aria-label={t.hubEarningsRangeLabel}
+          className="ml-auto flex overflow-hidden rounded-lg border border-ice-deep/25 dark:border-white/15"
+        >
+          {([14, 30] as const).map((range) => (
+            <button
+              key={range}
+              type="button"
+              aria-pressed={seriesRange === range}
+              onClick={() => setSeriesRange(range)}
+              className={`min-h-[44px] px-3.5 text-sm font-bold transition ${
+                seriesRange === range
+                  ? "bg-ice-calm text-white"
+                  : "text-ink/70 hover:bg-ice-soft/70 hover:text-ice-deep dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+              }`}
+            >
+              {range === 14 ? t.hubEarningsRange14 : t.hubEarningsRange30}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {seriesError ? (
+        <div className="mt-4">
+          <ErrorBox
+            message={t.hubEarningsChartError}
+            onRetry={() => setReloadKey((k) => k + 1)}
+          />
+        </div>
+      ) : series === null ? (
+        <div
+          aria-hidden="true"
+          className="mt-5 h-36 animate-pulse rounded-lg bg-ice-soft/60 dark:bg-white/5"
+        />
+      ) : (
+        <>
+          <dl className="mt-4 flex flex-wrap gap-x-10 gap-y-3">
+            <div>
+              <dt className="text-[11px] font-bold uppercase tracking-[0.14em] text-ink/50 dark:text-white/50">
+                {t.hubEarningsToday}
+              </dt>
+              <dd className="mt-0.5 font-display text-[22px] font-extrabold tabular-nums text-navy dark:text-white">
+                {`+${formatCount(series.today, lang)} `}
+                <span className="text-sm font-bold text-ink/55 dark:text-white/55">
+                  {t.coins}
+                </span>
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[11px] font-bold uppercase tracking-[0.14em] text-ink/50 dark:text-white/50">
+                {t.hubEarningsRangeTotal.replace(
+                  "{days}",
+                  String(seriesRange),
+                )}
+              </dt>
+              <dd className="mt-0.5 font-display text-[22px] font-extrabold tabular-nums text-navy dark:text-white">
+                {`${formatCount(series.total, lang)} `}
+                <span className="text-sm font-bold text-ink/55 dark:text-white/55">
+                  {t.coins}
+                </span>
+              </dd>
+            </div>
+          </dl>
+
+          <div
+            role="img"
+            aria-label={`${t.hubEarningsChartTitle}: ${t.hubEarningsRangeTotal.replace("{days}", String(seriesRange))} ${formatCount(series.total, lang)} ${t.coins}, ${t.hubEarningsToday} +${formatCount(series.today, lang)} ${t.coins}`}
+            className="mt-4 flex h-36 items-end gap-[3px] border-b border-ice-deep/20 dark:border-white/15"
+          >
+            {series.points.map((point, index) => {
+              const max = Math.max(1, ...series.points.map((p) => p.coins));
+              const isToday = index === series.points.length - 1;
+              const label = t.hubEarningsDayCoins
+                .replace(
+                  "{date}",
+                  new Date(`${point.date}T00:00:00`).toLocaleDateString(
+                    lang === "id" ? "id-ID" : "en-US",
+                    { day: "numeric", month: "short" },
+                  ),
+                )
+                .replace("{coins}", formatCount(point.coins, lang));
+              return (
+                <div
+                  key={point.date}
+                  title={label}
+                  className={`min-w-0 flex-1 rounded-t-[3px] ${
+                    point.coins === 0
+                      ? "bg-ice-deep/10 dark:bg-white/10"
+                      : isToday
+                        ? "bg-ice-calm"
+                        : "bg-ice"
+                  }`}
+                  style={{
+                    height:
+                      point.coins === 0
+                        ? "3px"
+                        : `${Math.max(6, (point.coins / max) * 100)}%`,
+                  }}
+                />
+              );
+            })}
+          </div>
+          <div
+            aria-hidden="true"
+            className="mt-1.5 flex justify-between text-[11px] font-semibold tabular-nums text-ink/50 dark:text-white/50"
+          >
+            {[series.points[0], series.points[series.points.length - 1]]
+              .filter(Boolean)
+              .map((point) => (
+                <span key={point.date}>
+                  {new Date(`${point.date}T00:00:00`).toLocaleDateString(
+                    lang === "id" ? "id-ID" : "en-US",
+                    { day: "numeric", month: "short" },
+                  )}
+                </span>
+              ))}
+          </div>
+          {series.total === 0 && (
+            <p className="mt-3 max-w-2xl text-sm leading-relaxed text-ink/65 dark:text-white/65">
+              {t.hubEarningsChartEmpty}
+            </p>
+          )}
+        </>
+      )}
+      <div className="mt-4">
+        <button
+          type="button"
+          onClick={async () => {
+            const { API_URL, getAccessToken } = await import("@/lib/api");
+            const token = getAccessToken();
+            const res = await fetch(
+              `${API_URL}/api/v1/me/earnings/export.csv`,
+              { headers: token ? { Authorization: `Bearer ${token}` } : {} },
+            );
+            if (!res.ok) return;
+            const blob = await res.blob();
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = "novelovia-earnings.csv";
+            link.click();
+            URL.revokeObjectURL(url);
+          }}
+          className="aks-btn-secondary min-h-[44px]"
+        >
+          {t.studioExportEarnings}
+        </button>
+        {earningsError ? (
+          <div className="mt-4">
+            <ErrorBox
+              message={earningsError}
+              onRetry={() => setReloadKey((k) => k + 1)}
+            />
+          </div>
+        ) : earnings === null ? (
+          <LoadingCards count={3} />
+        ) : (
+          <>
+            <dl className="mt-5 flex flex-wrap gap-x-10 gap-y-4">
+              {[
+                { label: t.yourBalance, value: earnings.balance },
+                { label: t.ctTotalEarned, value: earnings.totalEarned },
+                { label: t.ctTotalSpent, value: earnings.totalSpent },
+              ].map((stat) => (
+                <div key={stat.label}>
+                  <dt className="text-[11px] font-bold uppercase tracking-[0.14em] text-ink/50 dark:text-white/50">
+                    {stat.label}
+                  </dt>
+                  <dd className="mt-0.5 font-display text-[22px] font-extrabold tabular-nums text-navy dark:text-white">
+                    {`${formatCount(stat.value, lang)} `}
+                    <span className="text-sm font-bold text-ink/55 dark:text-white/55">
+                      {t.coins}
+                    </span>
+                  </dd>
+                </div>
+              ))}
+            </dl>
+
+            {earnings.totalEarned === 0 && earnings.totalSpent === 0 ? (
+              <details className="group mt-4">
+                <summary className="inline-flex min-h-[44px] cursor-pointer list-none items-center text-sm font-bold text-ice-deep underline-offset-4 hover:underline dark:text-ice-bright [&::-webkit-details-marker]:hidden">
+                  {lang === "id"
+                    ? "Belum ada penghasilan — lihat cara koin masuk"
+                    : "No earnings yet — see how coins come in"}
+                  <span aria-hidden="true" className="ml-1.5 transition group-open:rotate-180">{" ↓"}</span>
+                </summary>
+                <p className="mt-1 max-w-2xl text-sm leading-relaxed text-ink/70 dark:text-white/70">
+                  {lang === "id"
+                    ? "Koin masuk dari bab berbayar yang dibuka pembaca dan dari kontrak Marketplace (terjemahan, editor, cover, voice over). Fee platform 30% dipotong dari setiap transaksi; sisanya dibagi sesuai kesepakatan, dan dana kontrak ditahan (escrow) sampai pekerjaan diterima."
+                    : "Coins come in from paid chapters readers unlock and from Marketplace contracts (translation, editing, covers, voice over). A 30% platform fee is taken from each transaction; the rest is split as agreed, and contract funds are held (escrow) until the work is accepted."}
+                </p>
+              </details>
+            ) : (
+              <>
+                <h3 className="mt-6 text-sm font-extrabold uppercase tracking-wide text-ink/55 dark:text-white/55">
+                  {t.studioByRole}
+                </h3>
+                <dl className="mt-2 divide-y divide-ice-deep/10 border-y border-ice-deep/15 dark:divide-white/[0.07] dark:border-white/10">
+                  {byRole
+                    .filter((row) => row.value !== 0)
+                    .map((row) => (
+                      <div key={row.label} className="flex items-baseline justify-between gap-4 py-2.5">
+                        <dt className="min-w-0 break-words text-sm font-semibold text-ink/70 dark:text-white/70">
+                          {row.label}
+                        </dt>
+                        <dd className="shrink-0 font-display text-lg font-bold tabular-nums text-ice-deep dark:text-ice-bright">
+                          {`${formatCount(row.value, lang)} `}
+                          <span className="text-sm font-bold text-ink/55 dark:text-white/55">{t.coins}</span>
+                        </dd>
+                      </div>
+                    ))}
+                </dl>
+              </>
+            )}
+
+            <p className="mt-3 text-[13px] font-medium leading-relaxed text-ink/60 dark:text-white/60">
+              {lang === "id"
+                ? "Pendapatan kreator hanya menghitung koin dari karya & kontrak. Aktivitas di bawah mencakup semua koin (check-in, hadiah baca, buka bab), jadi totalnya memang berbeda."
+                : "Creator earnings only count coins from your work and contracts. The activity below covers every coin (check-ins, reading rewards, unlocks), so the totals differ on purpose."}
+            </p>
+            <h3 className="mt-6 text-sm font-extrabold uppercase tracking-wide text-ink/55 dark:text-white/55">
+              {t.ctRecentEntries}
+            </h3>
+            {earnings.entries.length === 0 ? (
+              <div className="mt-3">
+                <StudioEmptyState
+                  compact
+                  variant="bookshelf"
+                  title={t.studioNoEntries}
+                  hint={s2(
+                    "earningsEmptyHint",
+                    "Koin dari bab berbayar dan kontrak akan muncul di sini.",
+                    "Coins from paid chapters and contracts will show up here.",
+                  )}
+                />
+              </div>
+            ) : (
+              <div className="mt-2 overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <tbody className="divide-y divide-ice-deep/10 dark:divide-white/10">
+                    {earnings.entries.slice(0, 15).map((entry) => (
+                      <tr key={entry.id}>
+                        <td className="py-2.5 pr-3 font-semibold text-ink/85 dark:text-white/85">
+                          {kindLabel(t, entry.kind, lang)}
+                        </td>
+                        <td className="hidden whitespace-nowrap py-2.5 pr-3 text-ink/55 dark:text-white/55 min-[480px]:table-cell">
+                          {formatDate(entry.createdAt, lang)}
+                        </td>
+                        <td
+                          className={`whitespace-nowrap py-2.5 text-right font-display font-bold ${
+                            entry.amount >= 0
+                              ? "text-emerald-700 dark:text-emerald-300"
+                              : "text-red-700 dark:text-red-300"
+                          }`}
+                        >
+                          {entry.amount >= 0 ? "+" : "−"}
+                          {`${formatCount(Math.abs(entry.amount), lang)} ${t.coins}`}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </section>
   );
 
   const summaryContent = (
@@ -981,28 +1314,7 @@ export function StudioHubClient() {
         ))}
       </ul>
 
-      <div className="mt-6 flex flex-wrap items-baseline gap-x-8 gap-y-3">
-        <p className="text-sm font-semibold text-ink/70 dark:text-white/70">
-          {`${t.yourBalance}: `}
-          <strong className="font-display text-lg font-extrabold tabular-nums text-navy dark:text-white">
-            {earnings
-              ? `${formatCount(earnings.balance, lang)} ${t.coins}`
-              : "…"}
-          </strong>
-        </p>
-        {earnings && earnings.totalEarned === 0 && (
-          <p className="max-w-xl text-sm leading-relaxed text-ink/65 dark:text-white/65">
-            {t.hubNoEarningsYet}
-          </p>
-        )}
-        <button
-          type="button"
-          onClick={() => selectSection("earnings")}
-          className="inline-flex min-h-[44px] items-center text-sm font-bold text-ice-deep underline-offset-4 transition hover:underline dark:text-ice-bright"
-        >
-          {`${t.hubEarningsLink} →`}
-        </button>
-      </div>
+      {earningsBlock}
     </div>
   );
 
@@ -1316,7 +1628,7 @@ export function StudioHubClient() {
         </PendingLink>
         <button
           type="button"
-          onClick={() => selectSection("earnings")}
+          onClick={goToEarnings}
           className={secondaryButtonClass}
         >
           {t.studioEarningsTitle}
@@ -1363,7 +1675,7 @@ export function StudioHubClient() {
         </PendingLink>
         <button
           type="button"
-          onClick={() => selectSection("earnings")}
+          onClick={goToEarnings}
           className={secondaryButtonClass}
         >
           {t.hubEarningsLink}
@@ -1386,157 +1698,6 @@ export function StudioHubClient() {
           <TermbaseManager />
         </>
       )}
-    </div>
-  );
-
-  const earningsContent = (
-    <div>
-      <h2 className="font-reader text-[26px] font-semibold leading-tight text-ink dark:text-white">
-        {t.studioEarningsTitle}
-      </h2>
-      <div className="mt-4">
-        <button
-          type="button"
-          onClick={async () => {
-            const { API_URL, getAccessToken } = await import("@/lib/api");
-            const token = getAccessToken();
-            const res = await fetch(
-              `${API_URL}/api/v1/me/earnings/export.csv`,
-              { headers: token ? { Authorization: `Bearer ${token}` } : {} },
-            );
-            if (!res.ok) return;
-            const blob = await res.blob();
-            const url = URL.createObjectURL(blob);
-            const link = document.createElement("a");
-            link.href = url;
-            link.download = "novelovia-earnings.csv";
-            link.click();
-            URL.revokeObjectURL(url);
-          }}
-          className="aks-btn-secondary min-h-[44px]"
-        >
-          {t.studioExportEarnings}
-        </button>
-        {earningsError ? (
-          <div className="mt-4">
-            <ErrorBox
-              message={earningsError}
-              onRetry={() => setReloadKey((k) => k + 1)}
-            />
-          </div>
-        ) : earnings === null ? (
-          <LoadingCards count={3} />
-        ) : (
-          <>
-            <dl className="mt-5 flex flex-wrap gap-x-10 gap-y-4">
-              {[
-                { label: t.yourBalance, value: earnings.balance },
-                { label: t.ctTotalEarned, value: earnings.totalEarned },
-                { label: t.ctTotalSpent, value: earnings.totalSpent },
-              ].map((stat) => (
-                <div key={stat.label}>
-                  <dt className="text-[11px] font-bold uppercase tracking-[0.14em] text-ink/50 dark:text-white/50">
-                    {stat.label}
-                  </dt>
-                  <dd className="mt-0.5 font-display text-[22px] font-extrabold tabular-nums text-navy dark:text-white">
-                    {`${formatCount(stat.value, lang)} `}
-                    <span className="text-sm font-bold text-ink/55 dark:text-white/55">
-                      {t.coins}
-                    </span>
-                  </dd>
-                </div>
-              ))}
-            </dl>
-
-            {earnings.totalEarned === 0 && earnings.totalSpent === 0 ? (
-              <details className="group mt-4">
-                <summary className="inline-flex min-h-[44px] cursor-pointer list-none items-center text-sm font-bold text-ice-deep underline-offset-4 hover:underline dark:text-ice-bright [&::-webkit-details-marker]:hidden">
-                  {lang === "id"
-                    ? "Belum ada penghasilan — lihat cara koin masuk"
-                    : "No earnings yet — see how coins come in"}
-                  <span aria-hidden="true" className="ml-1.5 transition group-open:rotate-180">{" ↓"}</span>
-                </summary>
-                <p className="mt-1 max-w-2xl text-sm leading-relaxed text-ink/70 dark:text-white/70">
-                  {lang === "id"
-                    ? "Koin masuk dari bab berbayar yang dibuka pembaca dan dari kontrak Marketplace (terjemahan, editor, cover, voice over). Fee platform 30% dipotong dari setiap transaksi; sisanya dibagi sesuai kesepakatan, dan dana kontrak ditahan (escrow) sampai pekerjaan diterima."
-                    : "Coins come in from paid chapters readers unlock and from Marketplace contracts (translation, editing, covers, voice over). A 30% platform fee is taken from each transaction; the rest is split as agreed, and contract funds are held (escrow) until the work is accepted."}
-                </p>
-              </details>
-            ) : (
-              <>
-                <h3 className="mt-6 text-sm font-extrabold uppercase tracking-wide text-ink/55 dark:text-white/55">
-                  {t.studioByRole}
-                </h3>
-                <dl className="mt-2 divide-y divide-ice-deep/10 border-y border-ice-deep/15 dark:divide-white/[0.07] dark:border-white/10">
-                  {byRole
-                    .filter((row) => row.value !== 0)
-                    .map((row) => (
-                      <div key={row.label} className="flex items-baseline justify-between gap-4 py-2.5">
-                        <dt className="min-w-0 break-words text-sm font-semibold text-ink/70 dark:text-white/70">
-                          {row.label}
-                        </dt>
-                        <dd className="shrink-0 font-display text-lg font-bold tabular-nums text-ice-deep dark:text-ice-bright">
-                          {`${formatCount(row.value, lang)} `}
-                          <span className="text-sm font-bold text-ink/55 dark:text-white/55">{t.coins}</span>
-                        </dd>
-                      </div>
-                    ))}
-                </dl>
-              </>
-            )}
-
-            <p className="mt-3 text-[13px] font-medium leading-relaxed text-ink/60 dark:text-white/60">
-              {lang === "id"
-                ? "Pendapatan kreator hanya menghitung koin dari karya & kontrak. Aktivitas di bawah mencakup semua koin (check-in, hadiah baca, buka bab), jadi totalnya memang berbeda."
-                : "Creator earnings only count coins from your work and contracts. The activity below covers every coin (check-ins, reading rewards, unlocks), so the totals differ on purpose."}
-            </p>
-            <h3 className="mt-6 text-sm font-extrabold uppercase tracking-wide text-ink/55 dark:text-white/55">
-              {t.ctRecentEntries}
-            </h3>
-            {earnings.entries.length === 0 ? (
-              <div className="mt-3">
-                <StudioEmptyState
-                  compact
-                  variant="bookshelf"
-                  title={t.studioNoEntries}
-                  hint={s2(
-                    "earningsEmptyHint",
-                    "Koin dari bab berbayar dan kontrak akan muncul di sini.",
-                    "Coins from paid chapters and contracts will show up here.",
-                  )}
-                />
-              </div>
-            ) : (
-              <div className="mt-2 overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <tbody className="divide-y divide-ice-deep/10 dark:divide-white/10">
-                    {earnings.entries.slice(0, 15).map((entry) => (
-                      <tr key={entry.id}>
-                        <td className="py-2.5 pr-3 font-semibold text-ink/85 dark:text-white/85">
-                          {kindLabel(t, entry.kind, lang)}
-                        </td>
-                        <td className="hidden whitespace-nowrap py-2.5 pr-3 text-ink/55 dark:text-white/55 min-[480px]:table-cell">
-                          {formatDate(entry.createdAt, lang)}
-                        </td>
-                        <td
-                          className={`whitespace-nowrap py-2.5 text-right font-display font-bold ${
-                            entry.amount >= 0
-                              ? "text-emerald-700 dark:text-emerald-300"
-                              : "text-red-700 dark:text-red-300"
-                          }`}
-                        >
-                          {entry.amount >= 0 ? "+" : "−"}
-                          {`${formatCount(Math.abs(entry.amount), lang)} ${t.coins}}`}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </>
-        )}
-      </div>
     </div>
   );
 
@@ -1735,14 +1896,12 @@ export function StudioHubClient() {
         </aside>
 
         <div className="min-w-0 flex-1">
-          {novels === null && section !== "earnings" ? (
+          {novels === null ? (
             <LoadingCards />
           ) : section === "summary" ? (
             summaryContent
           ) : section === "writer" ? (
             writerContent
-          ) : section === "earnings" ? (
-            earningsContent
           ) : activeRole ? (
             workerContent(activeRole)
           ) : (

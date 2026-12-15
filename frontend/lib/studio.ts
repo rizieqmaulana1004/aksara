@@ -1041,6 +1041,47 @@ export async function fetchEarningsBreakdown(): Promise<EarningsBreakdown> {
   };
 }
 
+export interface EarningsSeriesPoint {
+  date: string; // YYYY-MM-DD in the user's timezone
+  coins: number;
+}
+
+export interface EarningsSeries {
+  days: 14 | 30;
+  timezone: string;
+  total: number;
+  today: number;
+  points: EarningsSeriesPoint[];
+}
+
+/** Daily creator-earnings totals for the Studio summary chart.
+ *  Canonical earnings only (escrow release, revenue share,
+ *  retainer) — free coins and purchases never enter the series. */
+export async function fetchEarningsSeries(
+  days: 14 | 30,
+): Promise<EarningsSeries> {
+  const data = await authFetch<{
+    series: {
+      days?: number | null;
+      timezone?: string | null;
+      total?: number | null;
+      today?: number | null;
+      points?: { date: string; coins?: number | null }[] | null;
+    };
+  }>(`/api/v1/me/earnings/series?days=${days}`);
+  const s = data?.series ?? {};
+  return {
+    days,
+    timezone: s.timezone ?? "Asia/Jakarta",
+    total: s.total ?? 0,
+    today: s.today ?? 0,
+    points: (s.points ?? []).map((p) => ({
+      date: p.date,
+      coins: p.coins ?? 0,
+    })),
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Voice profile
 // ---------------------------------------------------------------------------

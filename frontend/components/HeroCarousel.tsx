@@ -86,7 +86,7 @@ function NovelSlide({ novel }: { novel: Novel }) {
         <p className="mt-2.5 font-semibold text-ink/75 dark:text-white/75">
           <span className="text-ink dark:text-white">{`${t.by} ${novel.author.displayName}`}</span>
         </p>
-        <p className="mt-4 line-clamp-3 max-w-2xl font-reader text-[17px] leading-relaxed text-ink/85 dark:text-white/85">
+        <p className="mt-4 line-clamp-2 max-w-xl break-words pr-2 font-reader text-[17px] leading-relaxed text-ink/85 dark:text-white/85">
           {novel.synopsis}
         </p>
         <dl className="mt-6 flex max-w-2xl flex-wrap gap-x-8 gap-y-3 border-t border-ice-deep/15 pt-4 dark:border-white/10">

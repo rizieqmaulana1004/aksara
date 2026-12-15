@@ -19,7 +19,8 @@ import {
   type User,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { useI18n } from "@/lib/i18n";
+import { useI18n, type UiLanguage } from "@/lib/i18n";
+import { ThemeToggle } from "@/components/ThemeToggle";
 
 type FormState =
   | { kind: "idle" }
@@ -118,7 +119,7 @@ function StateNote({ state }: { state: FormState }) {
 }
 
 export function PengaturanClient() {
-  const { t, lang } = useI18n();
+  const { t, lang, setLang } = useI18n();
   const id = lang === "id";
   const { user, loading, updateUser } = useAuth();
   useEffect(() => {
@@ -405,6 +406,48 @@ export function PengaturanClient() {
           <StateNote state={verifyState} />
         </div>
       )}
+
+      <Section
+        title={id ? "Tampilan" : "Appearance"}
+        hint={
+          id
+            ? "Tema dan bahasa antarmuka di perangkat ini."
+            : "Theme and interface language on this device."
+        }
+      >
+        <div className="flex min-h-[44px] items-center justify-between gap-3">
+          <span className="text-[15px] font-semibold text-ink/85 dark:text-white/85">
+            {id ? "Tema" : "Theme"}
+          </span>
+          <ThemeToggle />
+        </div>
+        <div className="mt-2 flex min-h-[44px] items-center justify-between gap-3">
+          <span className="text-[15px] font-semibold text-ink/85 dark:text-white/85">
+            {t.languageLabel}
+          </span>
+          <div
+            role="group"
+            aria-label={t.languageLabel}
+            className="flex rounded-lg bg-ice-soft p-1 text-xs font-extrabold ring-1 ring-ice-deep/20 dark:bg-white/10 dark:ring-white/20"
+          >
+            {(["id", "en"] as UiLanguage[]).map((code) => (
+              <button
+                key={code}
+                type="button"
+                aria-pressed={lang === code}
+                onClick={() => setLang(code)}
+                className={`inline-flex min-h-[36px] items-center justify-center rounded-md px-4 uppercase transition ${
+                  lang === code
+                    ? "bg-ice-calm text-white dark:bg-ice-calmDark"
+                    : "text-ink/70 hover:text-ice-deep dark:text-white/70 dark:hover:text-white"
+                }`}
+              >
+                {code}
+              </button>
+            ))}
+          </div>
+        </div>
+      </Section>
 
       <Section
         title={t.settingsProfile}

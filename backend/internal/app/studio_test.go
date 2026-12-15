@@ -462,6 +462,65 @@ func TestEarningsBreakdown(t *testing.T) {
 	}
 }
 
+func TestEarningsSeries(t *testing.T) {
+	setup(t)
+	token, _, me := register(t, "author", "id")
+	otherToken, _, other := register(t, "author", "id")
+	meID := me["id"].(string)
+
+	// Canonical earnings today: 40 revenue + 9 retainer. Free
+	// coins, purchases and debits never enter the series, and
+	// another user's earnings stay invisible.
+	seedLedger(t, meID, 40, "revenue_share", "chapter", "")
+	seedLedger(t, meID, 9, "retainer", "contract", "")
+	seedLedger(t, meID, 10, "checkin", "", "")
+	seedLedger(t, meID, 50, "purchase", "", "")
+	seedLedger(t, meID, -14, "retainer", "contract", "")
+	seedLedger(t, other["id"].(string), 999, "revenue_share", "chapter", "")
+
+	for _, days := range []int{14, 30} {
+		res := do(t, "GET",
+			fmt.Sprintf("/api/v1/me/earnings/series?days=%d", days),
+			token, nil)
+		series, _ := res.body["series"].(map[string]any)
+		points, _ := series["points"].([]any)
+		if res.status != 200 || series["days"] != float64(days) ||
+			len(points) != days || series["total"] != float64(49) ||
+			series["today"] != float64(49) {
+			t.Fatalf("series %dd: %d %s", days, res.status, res.raw)
+		}
+		last, _ := points[len(points)-1].(map[string]any)
+		if last["coins"] != float64(49) || last["date"] == nil {
+			t.Fatalf("series %dd last point = %v", days, last)
+		}
+		for _, raw := range points[:len(points)-1] {
+			if p, _ := raw.(map[string]any); p["coins"] != float64(0) {
+				t.Fatalf("series %dd earlier point = %v, want 0", days, p)
+			}
+		}
+	}
+
+	// Default range is 30; anything but 14/30 is rejected.
+	res := do(t, "GET", "/api/v1/me/earnings/series", token, nil)
+	if res.status != 200 {
+		t.Fatalf("series default: %d %s", res.status, res.raw)
+	}
+	for _, bad := range []string{"7", "0", "abc"} {
+		res = do(t, "GET", "/api/v1/me/earnings/series?days="+bad, token, nil)
+		if res.status != 400 || res.body["error"] != "invalid_days" {
+			t.Fatalf("series days=%s: %d %s, want 400 invalid_days",
+				bad, res.status, res.raw)
+		}
+	}
+
+	// The other account sees only its own 999.
+	res = do(t, "GET", "/api/v1/me/earnings/series?days=14", otherToken, nil)
+	series, _ := res.body["series"].(map[string]any)
+	if res.status != 200 || series["total"] != float64(999) {
+		t.Fatalf("other series: %d %s", res.status, res.raw)
+	}
+}
+
 func TestVoiceProfileActivatesCapability(t *testing.T) {
 	setup(t)
 	token, _, _ := register(t, "reader", "id")
