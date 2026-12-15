@@ -392,6 +392,41 @@ function viewportSize(): { width: number; height: number } {
   };
 }
 
+/**
+ * Height the on-screen keyboard covers at the bottom of the layout
+ * viewport (Maulana: the mobile toolbar stayed hidden behind the
+ * keyboard). Android Chrome overlays the keyboard without shrinking
+ * the layout viewport, so a `fixed bottom-0` bar sits underneath it;
+ * visualViewport is the only signal. Returns 0 when no keyboard (or
+ * when interactive-widget=resizes-content already shrank the layout,
+ * so the bar rises on its own and must not be lifted twice).
+ */
+function useKeyboardInset(): number {
+  const [inset, setInset] = useState(0);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    let raf = 0;
+    const update = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const covered = window.innerHeight - (vv.height + vv.offsetTop);
+        // Ignore browser-chrome wobble; a real keyboard is >80px.
+        setInset(covered > 80 ? Math.round(covered) : 0);
+      });
+    };
+    update();
+    vv.addEventListener("resize", update);
+    vv.addEventListener("scroll", update);
+    return () => {
+      cancelAnimationFrame(raf);
+      vv.removeEventListener("resize", update);
+      vv.removeEventListener("scroll", update);
+    };
+  }, []);
+  return inset;
+}
+
 function RailIcon({ path }: { path: ReactNode }) {
   return (
     <svg
@@ -1006,6 +1041,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
   }, [sidebarOpen]);
   const [rightPanel, setRightPanel] = useState<RightPanel>(null);
   const [focusMode, setFocusMode] = useState(false);
+  const keyboardInset = useKeyboardInset();
   const [smartQuotes, setSmartQuotes] = useState(false);
   // Writing comfort (lib/comfortSettings.ts), split-view pin
   // (lib/resumePosition.ts PinSelection), quick jump (Ctrl/Cmd+P),
@@ -7630,12 +7666,18 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           </span>
         )}
 
-        {/* Mobile symbol bar: every command reachable by tap, above
-            the keyboard area, safe-area aware. Desktop uses the rail. */}
+        {/* Mobile symbol bar: every command reachable by tap, riding
+            on top of the on-screen keyboard via visualViewport
+            (keyboardInset), safe-area aware. Desktop uses the rail. */}
         {!focusMode && !isStructureDoc && (
           <nav
             aria-label={t.wrMobileBarLabel}
-            className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 gap-1 border-t border-ice-deep/15 bg-white px-2 pt-1.5 [padding-bottom:calc(0.375rem+env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-graphite sm:hidden"
+            style={
+              keyboardInset > 0
+                ? { transform: `translateY(-${keyboardInset}px)` }
+                : undefined
+            }
+            className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 gap-1 border-t border-ice-deep/15 bg-white px-2 pt-1.5 transition-transform duration-150 [padding-bottom:calc(0.375rem+env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-graphite sm:hidden"
           >
             {/* Dialog is the most-used helper and ~ is buried in
                 phone keyboards — prominent tap button instead
@@ -7745,7 +7787,12 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           <div
             role="menu"
             aria-label={t.wrBox}
-            className="aks-fade-in aks-menu-panel fixed bottom-[7.75rem] left-2 right-2 z-40 rounded-2xl border border-ice-deep/15 bg-white p-2 shadow-xl dark:border-white/10 dark:bg-graphite-surface sm:bottom-6 sm:left-16 sm:right-auto sm:w-80 [@media(max-height:600px)]:bottom-20"
+            style={
+              keyboardInset > 0
+                ? { transform: `translateY(-${keyboardInset}px)` }
+                : undefined
+            }
+            className="aks-fade-in aks-menu-panel fixed bottom-[7.75rem] left-2 right-2 z-40 rounded-2xl border border-ice-deep/15 bg-white p-2 shadow-xl transition-transform duration-150 dark:border-white/10 dark:bg-graphite-surface sm:bottom-6 sm:left-16 sm:right-auto sm:w-80 [@media(max-height:600px)]:bottom-20"
           >
             <p className="px-3 pb-1 pt-2 text-xs font-extrabold uppercase tracking-[0.16em] text-ice-deep dark:text-ice-bright">
               {t.wrBox}

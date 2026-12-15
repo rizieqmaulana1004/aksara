@@ -62,6 +62,11 @@ export async function generateMetadata(): Promise<Metadata> {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  // Android Chrome: shrink the layout viewport when the keyboard
+  // opens so fixed bottom bars (editor toolbar) ride above it
+  // instead of hiding underneath. iOS ignores this; the editor's
+  // visualViewport lift covers it there.
+  interactiveWidget: "resizes-content",
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#ffffff" },
     { media: "(prefers-color-scheme: dark)", color: "#111113" },
