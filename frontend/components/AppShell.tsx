@@ -699,11 +699,14 @@ export function AppShell({ children }: { children: ReactNode }) {
               <span aria-hidden="true" className="aks-skeleton h-11 w-24 shrink-0" />
             )}
 
-            {/* Coin balance: always visible in the header when signed in */}
-            {!loading && user && (
-              <button
-                type="button"
-                onClick={() => setOpenMenu(openMenu === "profile" ? null : "profile")}
+            {/* Coin balance: always visible in the header when signed in.
+                Clicking goes straight to /coins (top-up lives there);
+                the profile dropdown stays on the avatar. Staff are
+                console-only, so no coin pill for them. */}
+            {!loading && user && !isAdminRole(user.role) && (
+              <Link
+                href="/coins"
+                onClick={() => setOpenMenu(null)}
                 aria-label={`${t.yourBalance}: ${balance === null || balance === undefined ? "…" : formatCount(balance, lang)} ${t.coins}`}
                 title={`${t.yourBalance}: ${balance === null || balance === undefined ? "…" : formatCount(balance, lang)} ${t.coins}`}
                 className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg bg-ice/15 px-3 text-sm font-extrabold text-ice-deep ring-1 ring-ice/40 transition hover:bg-ice/25 active:scale-[0.98] dark:text-ice-bright"
@@ -719,7 +722,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   </span>
                 )}
                 <span className="hidden font-bold sm:inline">{t.coins}</span>
-              </button>
+              </Link>
             )}
 
             {/* Notifications */}
