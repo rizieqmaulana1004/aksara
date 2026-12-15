@@ -48,6 +48,82 @@ test("normalize drops dangling/self edges and fixes bad types", () => {
   assert.equal(graph.edges[1].label, "related");
 });
 
+import {
+  anchorPoint,
+  edgeGeometry,
+  facingAnchor,
+  nearestAnchor,
+  normalizeAnchor,
+} from "./conflictGraph.ts";
+
+test("anchors: any border point, nearest-anchor drag math", () => {
+  const n = { id: "a", type: "conflict" as const, title: "", note: "", x: 100, y: 200 };
+  // Grabbed near the top border, a quarter across.
+  assert.deepEqual(nearestAnchor(n, { x: 100 + 44, y: 196 }), {
+    side: "top",
+    t: 0.25,
+  });
+  // Grabbed past the right border, near the bottom corner.
+  const corner = nearestAnchor(n, { x: 100 + 176 + 30, y: 200 + 60 });
+  assert.equal(corner.side, "right");
+  assert.equal(corner.t, 60 / 68);
+  // Inside point exits through the nearest border.
+  assert.equal(nearestAnchor(n, { x: 110, y: 234 }).side, "left");
+  // Anchor points land exactly on the border with outward normals.
+  assert.deepEqual(anchorPoint(n, { side: "bottom", t: 0.5 }), {
+    x: 188,
+    y: 268,
+    nx: 0,
+    ny: 1,
+  });
+  // Facing anchor picks the side toward the other node (below here).
+  const below = { ...n, id: "b", x: 100, y: 500 };
+  assert.equal(facingAnchor(n, below).side, "bottom");
+  assert.equal(facingAnchor(below, n).side, "top");
+});
+
+test("edge geometry honors stored anchors, defaults to right->left", () => {
+  const a = { id: "a", type: "conflict" as const, title: "", note: "", x: 0, y: 0 };
+  const b = { id: "b", type: "clue" as const, title: "", note: "", x: 400, y: 300 };
+  const legacy = edgeGeometry(a, b, {});
+  assert.equal(legacy.x1, 176);
+  assert.equal(legacy.y1, 34);
+  assert.equal(legacy.x2, 400);
+  assert.equal(legacy.y2, 334);
+  const custom = edgeGeometry(a, b, {
+    fromAnchor: { side: "bottom", t: 0.25 },
+    toAnchor: { side: "top", t: 0.75 },
+  });
+  assert.equal(custom.x1, 44);
+  assert.equal(custom.y1, 68);
+  assert.equal(custom.x2, 400 + 132);
+  assert.equal(custom.y2, 300);
+  assert.ok(custom.d.startsWith("M 44 68 C"));
+});
+
+test("normalize keeps valid anchors, drops invalid ones", () => {
+  const graph = normalizeGraph({
+    nodes: [
+      { id: "a", type: "clue", title: "A", x: 0, y: 0 },
+      { id: "b", type: "clue", title: "B", x: 300, y: 0 },
+    ],
+    edges: [
+      {
+        id: "e1",
+        from: "a",
+        to: "b",
+        label: "leads",
+        fromAnchor: { side: "bottom", t: 1.4 },
+        toAnchor: { side: "atas", t: 0.5 },
+      },
+    ],
+  });
+  assert.deepEqual(graph.edges[0].fromAnchor, { side: "bottom", t: 1 });
+  assert.equal(graph.edges[0].toAnchor, undefined);
+  assert.equal(normalizeAnchor({ side: "left", t: "x" }), undefined);
+  assert.equal(normalizeAnchor(null), undefined);
+});
+
 test("auto-layout arranges a tree left-to-right by depth", () => {
   const graph: ConflictGraph = {
     nodes: [

@@ -16,9 +16,13 @@
 // fit keeps every node inside with safe padding, and the first
 // paint fits the graph so no node starts clipped by an edge.
 // SVG-based, pointer events (mouse + touch): drag nodes, drag the
-// background to pan, tap a node to edit it, "Hubungkan" then tap a
-// target to draw an edge, tap an edge to relabel or delete it.
-// Every change flows up through onChange for the shared autosave.
+// background to pan, tap a node to edit it, drag from anywhere on
+// a node's border to another node to draw a line that attaches at
+// the nearest border point (Maulana 2026-12-15 — no fixed dot),
+// or "Hubungkan" then tap a target; a selected line's endpoints
+// can be dragged along the border or onto another node. Tap an
+// edge to relabel or delete it. Every change flows up through
+// onChange for the shared autosave.
 
 import {
   useEffect,
@@ -33,13 +37,21 @@ import {
   GRAPH_NODE_TYPES,
   NODE_H,
   NODE_W,
+  anchorPoint,
   autoLayoutGraph,
   centeredGraphView,
+  dragGeometry,
+  edgeGeometry,
   emptyGraphNode,
+  facingAnchor,
   fitGraphView,
   graphId,
+  nearestAnchor,
+  pointInNode,
   zoomGraphViewAt,
   type ConflictGraph,
+  type GraphAnchor,
+  type GraphEdge,
   type GraphEdgeLabel,
   type GraphNode,
   type GraphNodeType,
@@ -165,6 +177,16 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [connectFromId, setConnectFromId] = useState<string | null>(null);
+  const [hoverNodeId, setHoverNodeId] = useState<string | null>(null);
+  // Live border-drag: line being pulled from a node's border.
+  const [connectDrag, setConnectDrag] = useState<{
+    fromId: string;
+    fromAnchor: GraphAnchor;
+    x: number;
+    y: number;
+    targetId: string | null;
+    targetAnchor: GraphAnchor | null;
+  } | null>(null);
   const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0 });
   const svgRef = useRef<SVGSVGElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -175,6 +197,8 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
     | { kind: "node"; id: string; dx: number; dy: number; moved: boolean }
     | { kind: "pan"; startX: number; startY: number; viewX: number; viewY: number }
     | { kind: "pinch"; dist: number; view: GraphView }
+    | { kind: "connect"; fromId: string; fromAnchor: GraphAnchor }
+    | { kind: "edgeEnd"; edgeId: string; end: "from" | "to" }
     | null
   >(null);
 
@@ -226,6 +250,46 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
       ...graph,
       nodes: graph.nodes.map((n) => (n.id === id ? { ...n, ...patch } : n)),
     });
+
+  const updateEdge = (id: string, patch: Partial<GraphEdge>) =>
+    onChange({
+      ...graph,
+      edges: graph.edges.map((e) => (e.id === id ? { ...e, ...patch } : e)),
+    });
+
+  /** Topmost node under a graph point (generous pad for fingers). */
+  const nodeAtPoint = (
+    point: { x: number; y: number },
+    excludeId?: string,
+  ): GraphNode | null => {
+    const pad = 16 / view.k;
+    for (let i = graph.nodes.length - 1; i >= 0; i -= 1) {
+      const node = graph.nodes[i];
+      if (node.id !== excludeId && pointInNode(node, point, pad)) return node;
+    }
+    return null;
+  };
+
+  const createEdge = (
+    fromId: string,
+    toId: string,
+    fromAnchor: GraphAnchor,
+    toAnchor: GraphAnchor,
+  ) => {
+    const exists = graph.edges.some((e) => e.from === fromId && e.to === toId);
+    if (exists || fromId === toId) return;
+    const edge: GraphEdge = {
+      id: graphId("e"),
+      from: fromId,
+      to: toId,
+      label: "related",
+      fromAnchor,
+      toAnchor,
+    };
+    onChange({ ...graph, edges: [...graph.edges, edge] });
+    setSelectedEdgeId(edge.id);
+    setSelectedNodeId(null);
+  };
 
   const addNode = () => {
     const rect = svgRef.current?.getBoundingClientRect();
@@ -296,19 +360,15 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (startPinchIfTwoPointers()) return;
     if (connectFromId && connectFromId !== node.id) {
-      const exists = graph.edges.some(
-        (edge) => edge.from === connectFromId && edge.to === node.id,
-      );
-      if (!exists) {
-        const edge = {
-          id: graphId("e"),
-          from: connectFromId,
-          to: node.id,
-          label: "related" as GraphEdgeLabel,
-        };
-        onChange({ ...graph, edges: [...graph.edges, edge] });
-        setSelectedEdgeId(edge.id);
-        setSelectedNodeId(null);
+      const source = graph.nodes.find((n) => n.id === connectFromId);
+      if (source) {
+        // Tap-to-connect attaches on the sides facing each other.
+        createEdge(
+          source.id,
+          node.id,
+          facingAnchor(source, node),
+          facingAnchor(node, source),
+        );
       }
       setConnectFromId(null);
       return;
@@ -323,6 +383,46 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
     };
     setSelectedNodeId(node.id);
     setSelectedEdgeId(null);
+  };
+
+  // Grab anywhere on a node's border and pull: a line follows the
+  // pointer and attaches to the nearest border point of the node
+  // it is dropped on. No fixed dot to hunt for.
+  const onBorderPointerDown = (e: ReactPointerEvent, node: GraphNode) => {
+    e.stopPropagation();
+    (e.target as Element).setPointerCapture?.(e.pointerId);
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (startPinchIfTwoPointers()) return;
+    const pos = toGraphCoords(e.clientX, e.clientY);
+    const fromAnchor = nearestAnchor(node, pos);
+    dragRef.current = { kind: "connect", fromId: node.id, fromAnchor };
+    setConnectDrag({
+      fromId: node.id,
+      fromAnchor,
+      x: pos.x,
+      y: pos.y,
+      targetId: null,
+      targetAnchor: null,
+    });
+    setSelectedNodeId(node.id);
+    setSelectedEdgeId(null);
+    setConnectFromId(null);
+  };
+
+  // Drag a selected line's endpoint along the border — or drop it
+  // on another node to move the line there.
+  const onEdgeEndPointerDown = (
+    e: ReactPointerEvent,
+    edge: GraphEdge,
+    end: "from" | "to",
+  ) => {
+    e.stopPropagation();
+    (e.target as Element).setPointerCapture?.(e.pointerId);
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (startPinchIfTwoPointers()) return;
+    dragRef.current = { kind: "edgeEnd", edgeId: edge.id, end };
+    setSelectedEdgeId(edge.id);
+    setSelectedNodeId(null);
   };
 
   const onBackgroundPointerDown = (e: ReactPointerEvent) => {
@@ -372,11 +472,66 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
         x: Math.round(pos.x - drag.dx),
         y: Math.round(pos.y - drag.dy),
       });
+      return;
+    }
+    if (drag.kind === "connect") {
+      const pos = toGraphCoords(e.clientX, e.clientY);
+      const target = nodeAtPoint(pos, drag.fromId);
+      setConnectDrag({
+        fromId: drag.fromId,
+        fromAnchor: drag.fromAnchor,
+        x: pos.x,
+        y: pos.y,
+        targetId: target?.id ?? null,
+        targetAnchor: target ? nearestAnchor(target, pos) : null,
+      });
+      return;
+    }
+    if (drag.kind === "edgeEnd") {
+      const edge = graph.edges.find((item) => item.id === drag.edgeId);
+      if (!edge) return;
+      const pos = toGraphCoords(e.clientX, e.clientY);
+      const otherId = drag.end === "from" ? edge.to : edge.from;
+      const hovered = nodeAtPoint(pos, otherId);
+      const currentId = drag.end === "from" ? edge.from : edge.to;
+      const anchorNode =
+        hovered ?? graph.nodes.find((n) => n.id === currentId);
+      if (!anchorNode) return;
+      const anchor = nearestAnchor(anchorNode, pos);
+      // Moving onto a different node re-homes the endpoint, unless
+      // that would duplicate an existing line in the same direction.
+      const nextFrom = drag.end === "from" ? anchorNode.id : edge.from;
+      const nextTo = drag.end === "to" ? anchorNode.id : edge.to;
+      const duplicate = graph.edges.some(
+        (item) =>
+          item.id !== edge.id && item.from === nextFrom && item.to === nextTo,
+      );
+      if (duplicate) return;
+      updateEdge(
+        edge.id,
+        drag.end === "from"
+          ? { from: nextFrom, fromAnchor: anchor }
+          : { to: nextTo, toAnchor: anchor },
+      );
     }
   };
 
   const endPointer = (e: ReactPointerEvent) => {
     pointersRef.current.delete(e.pointerId);
+    const drag = dragRef.current;
+    if (drag?.kind === "connect" && e.type === "pointerup") {
+      const pos = toGraphCoords(e.clientX, e.clientY);
+      const target = nodeAtPoint(pos, drag.fromId);
+      if (target) {
+        createEdge(
+          drag.fromId,
+          target.id,
+          drag.fromAnchor,
+          nearestAnchor(target, pos),
+        );
+      }
+    }
+    if (drag?.kind === "connect") setConnectDrag(null);
     if (pointersRef.current.size === 0) dragRef.current = null;
   };
 
@@ -493,17 +648,12 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
               const from = nodeById.get(edge.from);
               const to = nodeById.get(edge.to);
               if (!from || !to) return null;
-              const x1 = from.x + NODE_W;
-              const y1 = from.y + NODE_H / 2;
-              const x2 = to.x;
-              const y2 = to.y + NODE_H / 2;
-              const midX = (x1 + x2) / 2;
+              const geo = edgeGeometry(from, to, edge);
               const selected = edge.id === selectedEdgeId;
-              const path = `M ${x1} ${y1} C ${midX} ${y1}, ${midX} ${y2}, ${x2} ${y2}`;
               return (
                 <g key={edge.id}>
                   <path
-                    d={path}
+                    d={geo.d}
                     fill="none"
                     stroke="transparent"
                     strokeWidth={22}
@@ -516,7 +666,7 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
                     }}
                   />
                   <path
-                    d={path}
+                    d={geo.d}
                     fill="none"
                     stroke={selected ? "#B42318" : "#0369A1"}
                     strokeWidth={selected ? 2.5 : 1.75}
@@ -524,22 +674,81 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
                     pointerEvents="none"
                   />
                   <text
-                    x={midX}
-                    y={(y1 + y2) / 2 - 8}
+                    x={geo.labelX}
+                    y={geo.labelY - 8}
                     textAnchor="middle"
                     fontSize={13}
                     fontWeight={600}
                     fill={selected ? "#B42318" : "#4E5A66"}
+                    stroke="#FFFFFF"
+                    strokeWidth={4}
+                    paintOrder="stroke"
                     pointerEvents="none"
                   >
                     {edgeLabelText(t, edge.label)}
                   </text>
+                  {selected &&
+                    (["from", "to"] as const).map((end) => (
+                      <g key={end}>
+                        <circle
+                          cx={end === "from" ? geo.x1 : geo.x2}
+                          cy={end === "from" ? geo.y1 : geo.y2}
+                          r={16 / view.k}
+                          fill="transparent"
+                          className="cursor-grab active:cursor-grabbing"
+                          onPointerDown={(e) =>
+                            onEdgeEndPointerDown(e, edge, end)
+                          }
+                        />
+                        <circle
+                          cx={end === "from" ? geo.x1 : geo.x2}
+                          cy={end === "from" ? geo.y1 : geo.y2}
+                          r={6 / view.k}
+                          fill="#FFFFFF"
+                          stroke="#B42318"
+                          strokeWidth={2 / view.k}
+                          pointerEvents="none"
+                        />
+                      </g>
+                    ))}
                 </g>
               );
             })}
+            {connectDrag &&
+              (() => {
+                const source = nodeById.get(connectDrag.fromId);
+                if (!source) return null;
+                const target = connectDrag.targetId
+                  ? nodeById.get(connectDrag.targetId)
+                  : null;
+                const geo =
+                  target && connectDrag.targetAnchor
+                    ? edgeGeometry(source, target, {
+                        fromAnchor: connectDrag.fromAnchor,
+                        toAnchor: connectDrag.targetAnchor,
+                      })
+                    : dragGeometry(source, connectDrag.fromAnchor, {
+                        x: connectDrag.x,
+                        y: connectDrag.y,
+                      });
+                return (
+                  <path
+                    d={geo.d}
+                    fill="none"
+                    stroke="#B42318"
+                    strokeWidth={2}
+                    strokeDasharray="6 5"
+                    markerEnd="url(#nv-graph-arrow)"
+                    pointerEvents="none"
+                  />
+                );
+              })()}
             {graph.nodes.map((node) => {
               const selected = node.id === selectedNodeId;
               const connectSource = node.id === connectFromId;
+              const connectTarget = node.id === connectDrag?.targetId;
+              const showHints =
+                selected || connectSource || node.id === hoverNodeId;
               const title = node.title.trim() || nodeTypeLabel(t, node.type);
               const shown =
                 title.length > 26 ? `${title.slice(0, 25)}…` : title;
@@ -549,6 +758,10 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
                   transform={`translate(${node.x} ${node.y})`}
                   className="cursor-grab active:cursor-grabbing"
                   onPointerDown={(e) => onNodePointerDown(e, node)}
+                  onPointerEnter={() => setHoverNodeId(node.id)}
+                  onPointerLeave={() =>
+                    setHoverNodeId((id) => (id === node.id ? null : id))
+                  }
                 >
                   <rect
                     width={NODE_W}
@@ -556,13 +769,15 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
                     rx={8}
                     fill={NODE_FILL[node.type]}
                     stroke={
-                      connectSource
+                      connectSource || connectTarget
                         ? "#B42318"
                         : selected
                           ? "#0369A1"
                           : NODE_STROKE[node.type]
                     }
-                    strokeWidth={selected || connectSource ? 2.5 : 1.5}
+                    strokeWidth={
+                      selected || connectSource || connectTarget ? 2.5 : 1.5
+                    }
                   />
                   <text
                     x={14}
@@ -583,14 +798,66 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
                   >
                     {shown}
                   </text>
-                  <circle
-                    cx={NODE_W}
-                    cy={NODE_H / 2}
-                    r={5}
-                    fill="#FFFFFF"
-                    stroke="#0369A1"
-                    strokeWidth={1.75}
+                  {/* Border grab area: pull a line from anywhere on
+                      the border. Invisible, but the cursor changes
+                      and hint dots appear on hover/selection. */}
+                  <rect
+                    width={NODE_W}
+                    height={NODE_H}
+                    rx={8}
+                    fill="none"
+                    stroke="transparent"
+                    strokeWidth={Math.max(14, 18 / view.k)}
+                    className="cursor-crosshair"
+                    onPointerDown={(e) => onBorderPointerDown(e, node)}
                   />
+                  {showHints &&
+                    (
+                      [
+                        { side: "top", t: 0.5 },
+                        { side: "right", t: 0.5 },
+                        { side: "bottom", t: 0.5 },
+                        { side: "left", t: 0.5 },
+                      ] as GraphAnchor[]
+                    ).map((anchor) => {
+                      const p = anchorPoint(
+                        { ...node, x: 0, y: 0 },
+                        anchor,
+                      );
+                      return (
+                        <circle
+                          key={anchor.side}
+                          cx={p.x}
+                          cy={p.y}
+                          r={4.5 / view.k}
+                          fill="#FFFFFF"
+                          stroke="#0369A1"
+                          strokeWidth={1.75 / view.k}
+                          pointerEvents="none"
+                        />
+                      );
+                    })}
+                  {connectTarget && connectDrag?.targetAnchor && (
+                    <circle
+                      cx={
+                        anchorPoint(
+                          { ...node, x: 0, y: 0 },
+                          connectDrag.targetAnchor,
+                        ).x
+                      }
+                      cy={
+                        anchorPoint(
+                          { ...node, x: 0, y: 0 },
+                          connectDrag.targetAnchor,
+                        ).y
+                      }
+                      r={6 / view.k}
+                      fill="#B42318"
+                      stroke="#FFFFFF"
+                      strokeWidth={2 / view.k}
+                      pointerEvents="none"
+                    />
+                  )}
                 </g>
               );
             })}
@@ -602,12 +869,12 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
             {t.wrGraphEmpty}
           </p>
         )}
-        {connectFromId && (
+        {(connectFromId || connectDrag) && (
           <p
             role="status"
-            className="absolute left-1/2 top-3 z-20 max-w-[calc(100%-24px)] -translate-x-1/2 rounded-lg border border-ice-deep/25 bg-white px-3.5 py-2 text-center text-[13px] font-semibold text-ice-deep shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-ice/30 dark:bg-graphite-surface dark:text-ice-bright"
+            className="pointer-events-none absolute left-1/2 top-3 z-20 max-w-[calc(100%-24px)] -translate-x-1/2 rounded-lg border border-ice-deep/25 bg-white px-3.5 py-2 text-center text-[13px] font-semibold text-ice-deep shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-ice/30 dark:bg-graphite-surface dark:text-ice-bright"
           >
-            {t.wrGraphConnectHint}
+            {connectDrag ? t.wrGraphDragHint : t.wrGraphConnectHint}
           </p>
         )}
 

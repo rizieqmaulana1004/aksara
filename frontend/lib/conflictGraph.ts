@@ -34,11 +34,30 @@ export interface GraphNode {
   y: number;
 }
 
+/**
+ * Where a line attaches to a node: any point on the node's border.
+ * `side` is the border (top/right/bottom/left), `t` the position
+ * along it (0..1, left→right on top/bottom, top→bottom on
+ * left/right). Maulana 2026-12-15: lines must be attachable
+ * anywhere on the border, not only at a fixed right-side dot.
+ */
+export const GRAPH_SIDES = ["top", "right", "bottom", "left"] as const;
+export type GraphSide = (typeof GRAPH_SIDES)[number];
+
+export interface GraphAnchor {
+  side: GraphSide;
+  t: number;
+}
+
 export interface GraphEdge {
   id: string;
   from: string;
   to: string;
   label: GraphEdgeLabel;
+  /** Border attachment on the source node (absent = right center). */
+  fromAnchor?: GraphAnchor;
+  /** Border attachment on the target node (absent = left center). */
+  toAnchor?: GraphAnchor;
 }
 
 export interface ConflictGraph {
@@ -153,7 +172,12 @@ export function normalizeGraph(raw: unknown): ConflictGraph {
     )
       ? (str(e.label) as GraphEdgeLabel)
       : "related";
-    edges.push({ id: str(e.id) || graphId("e"), from, to, label });
+    const edge: GraphEdge = { id: str(e.id) || graphId("e"), from, to, label };
+    const fromAnchor = normalizeAnchor(e.fromAnchor);
+    if (fromAnchor) edge.fromAnchor = fromAnchor;
+    const toAnchor = normalizeAnchor(e.toAnchor);
+    if (toAnchor) edge.toAnchor = toAnchor;
+    edges.push(edge);
   }
   return { nodes, edges };
 }
@@ -226,6 +250,167 @@ export function autoLayoutGraph(graph: ConflictGraph): GraphNode[] {
     const original = byId.get(n.id) ?? n;
     return pos ? { ...original, x: pos.x, y: pos.y } : original;
   });
+}
+
+/* ------------------------------------------------------------------ */
+/* Border anchors: a line can attach anywhere on a node's border.    */
+/* Pure geometry, unit-tested; the editor drags from the border.     */
+/* ------------------------------------------------------------------ */
+
+export const DEFAULT_FROM_ANCHOR: GraphAnchor = { side: "right", t: 0.5 };
+export const DEFAULT_TO_ANCHOR: GraphAnchor = { side: "left", t: 0.5 };
+
+function clamp01(v: number): number {
+  return Math.min(1, Math.max(0, v));
+}
+
+/** Validate an untrusted anchor; undefined = use the legacy default. */
+export function normalizeAnchor(raw: unknown): GraphAnchor | undefined {
+  const a = obj(raw);
+  if (!(GRAPH_SIDES as readonly string[]).includes(str(a.side))) {
+    return undefined;
+  }
+  if (typeof a.t !== "number" || !Number.isFinite(a.t)) return undefined;
+  return { side: str(a.side) as GraphSide, t: clamp01(a.t) };
+}
+
+export interface AnchorPoint {
+  x: number;
+  y: number;
+  /** Outward normal of the border at this point (unit vector). */
+  nx: number;
+  ny: number;
+}
+
+/** Absolute canvas point + outward normal for a border anchor. */
+export function anchorPoint(node: GraphNode, anchor: GraphAnchor): AnchorPoint {
+  const t = clamp01(anchor.t);
+  switch (anchor.side) {
+    case "top":
+      return { x: node.x + t * NODE_W, y: node.y, nx: 0, ny: -1 };
+    case "bottom":
+      return { x: node.x + t * NODE_W, y: node.y + NODE_H, nx: 0, ny: 1 };
+    case "left":
+      return { x: node.x, y: node.y + t * NODE_H, nx: -1, ny: 0 };
+    case "right":
+      return { x: node.x + NODE_W, y: node.y + t * NODE_H, nx: 1, ny: 0 };
+  }
+}
+
+/**
+ * The border anchor closest to a canvas point — this is what makes
+ * "drag from anywhere on the border" work: wherever the pointer
+ * grabs (or drops), the line attaches at the nearest border point.
+ * Works for points inside the node too (nearest way out).
+ */
+export function nearestAnchor(
+  node: GraphNode,
+  point: { x: number; y: number },
+): GraphAnchor {
+  const candidates: { anchor: GraphAnchor; dist: number }[] = [];
+  const push = (side: GraphSide, t: number) => {
+    const p = anchorPoint(node, { side, t });
+    candidates.push({
+      anchor: { side, t: clamp01(t) },
+      dist: Math.hypot(point.x - p.x, point.y - p.y),
+    });
+  };
+  push("top", (point.x - node.x) / NODE_W);
+  push("bottom", (point.x - node.x) / NODE_W);
+  push("left", (point.y - node.y) / NODE_H);
+  push("right", (point.y - node.y) / NODE_H);
+  candidates.sort((a, b) => a.dist - b.dist);
+  return candidates[0].anchor;
+}
+
+/** Anchor on `node` facing another node (for tap-to-connect). */
+export function facingAnchor(node: GraphNode, other: GraphNode): GraphAnchor {
+  return nearestAnchor(node, {
+    x: other.x + NODE_W / 2,
+    y: other.y + NODE_H / 2,
+  });
+}
+
+export function pointInNode(
+  node: GraphNode,
+  point: { x: number; y: number },
+  pad = 0,
+): boolean {
+  return (
+    point.x >= node.x - pad &&
+    point.x <= node.x + NODE_W + pad &&
+    point.y >= node.y - pad &&
+    point.y <= node.y + NODE_H + pad
+  );
+}
+
+export interface EdgeGeometry {
+  /** SVG cubic path from the source anchor to the target anchor. */
+  d: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  /** Curve midpoint, for the edge label. */
+  labelX: number;
+  labelY: number;
+}
+
+/**
+ * Cubic edge path between two border anchors. Control points leave
+ * along each border's outward normal, so a line attached at the top
+ * rises up first, one at the bottom drops down, etc. — the curve
+ * never cuts through its own node.
+ */
+export function edgeGeometry(
+  from: GraphNode,
+  to: GraphNode,
+  edge: Pick<GraphEdge, "fromAnchor" | "toAnchor">,
+): EdgeGeometry {
+  const a = anchorPoint(from, edge.fromAnchor ?? DEFAULT_FROM_ANCHOR);
+  const b = anchorPoint(to, edge.toAnchor ?? DEFAULT_TO_ANCHOR);
+  return curveGeometry(a, b);
+}
+
+/** Same curve, but the far end is a free point (live connect drag). */
+export function dragGeometry(
+  from: GraphNode,
+  fromAnchor: GraphAnchor,
+  point: { x: number; y: number },
+): EdgeGeometry {
+  const a = anchorPoint(from, fromAnchor);
+  // Free end approaches along the drag direction, roughly.
+  const dx = point.x - a.x;
+  const dy = point.y - a.y;
+  const len = Math.hypot(dx, dy) || 1;
+  return curveGeometry(a, {
+    x: point.x,
+    y: point.y,
+    nx: -dx / len,
+    ny: -dy / len,
+  });
+}
+
+function curveGeometry(a: AnchorPoint, b: AnchorPoint): EdgeGeometry {
+  const dist = Math.hypot(b.x - a.x, b.y - a.y);
+  const reach = Math.min(160, Math.max(36, dist * 0.45));
+  const c1x = a.x + a.nx * reach;
+  const c1y = a.y + a.ny * reach;
+  const c2x = b.x + b.nx * reach;
+  const c2y = b.y + b.ny * reach;
+  // Cubic point at t=0.5.
+  const labelX = (a.x + 3 * c1x + 3 * c2x + b.x) / 8;
+  const labelY = (a.y + 3 * c1y + 3 * c2y + b.y) / 8;
+  const r = (v: number) => Math.round(v * 10) / 10;
+  return {
+    d: `M ${r(a.x)} ${r(a.y)} C ${r(c1x)} ${r(c1y)}, ${r(c2x)} ${r(c2y)}, ${r(b.x)} ${r(b.y)}`,
+    x1: a.x,
+    y1: a.y,
+    x2: b.x,
+    y2: b.y,
+    labelX,
+    labelY,
+  };
 }
 
 export function graphWordCount(graph: ConflictGraph): number {

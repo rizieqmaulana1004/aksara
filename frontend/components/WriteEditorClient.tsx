@@ -7711,8 +7711,10 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         </div>
       )}
       <div className="relative flex min-h-0 flex-1">
-        {/* Left icon rail (bottom bar on small screens) */}
-        {!focusMode && (
+        {/* Left icon rail (bottom bar on small screens). Struktur
+            Konflik has no text formatting — canvas full width, only
+            the graph's own tool rail inside it (Maulana 2026-12-15). */}
+        {!focusMode && !isStructureDoc && (
           <nav
             aria-label={t.wrShortcuts}
             className="z-30 flex min-h-0 w-11 shrink-0 flex-col items-center gap-0 overflow-y-auto overflow-x-hidden overscroll-contain border-r border-ice-deep/10 bg-white px-1 py-1.5 [scrollbar-width:none] dark:border-white/10 dark:bg-graphite max-sm:hidden [@media(max-height:640px)]:py-1 [&::-webkit-scrollbar]:hidden"
@@ -7745,7 +7747,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           </nav>
         )}
 
-        {railTip && !focusMode && (
+        {railTip && !focusMode && !isStructureDoc && (
           <span
             role="tooltip"
             aria-hidden="true"
