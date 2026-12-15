@@ -23,7 +23,6 @@ import {
 } from "react";
 import { roleLabel } from "@/components/AdminUi";
 import { Logo, LogoMark, LogoWordmark } from "@/components/Logo";
-import { ThemeToggle } from "@/components/ThemeToggle";
 import { SearchCard } from "@/components/SearchCard";
 import { NotificationBell } from "@/components/NotificationBell";
 import { LegalLinks } from "@/components/LegalPage";
@@ -31,7 +30,6 @@ import { PendingLink } from "@/components/PendingLink";
 import { API_URL, isAdminRole } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatCount, useI18n } from "@/lib/i18n";
-import type { Language } from "@/lib/mock";
 
 // Overlay drawer state; fresh key so the old always-open desktop
 // sidebar preference does not auto-open the overlay on first visit.
@@ -409,10 +407,10 @@ function SlimFooter() {
 
 /* ---------- shell: top bar + hideable sidebar ---------- */
 
-type OpenMenu = "profile" | "settings" | null;
+type OpenMenu = "profile" | null;
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { t, lang, setLang } = useI18n();
+  const { t, lang } = useI18n();
   const { user, loading, balance, logout } = useAuth();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
@@ -421,7 +419,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const pathname = usePathname();
   const profileRef = useRef<HTMLDivElement>(null);
-  const settingsRef = useRef<HTMLDivElement>(null);
 
   // Browser tab follows the UI language on static routes (page
   // metadata is ID-only, except the home title the server layout
@@ -553,8 +550,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!openMenu) return;
     function onDown(e: MouseEvent) {
-      const root =
-        openMenu === "settings" ? settingsRef.current : profileRef.current;
+      const root = profileRef.current;
       if (root && !root.contains(e.target as Node)) setOpenMenu(null);
     }
     function onKeyDown(e: KeyboardEvent) {
@@ -567,67 +563,6 @@ export function AppShell({ children }: { children: ReactNode }) {
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [openMenu]);
-
-  // Pengaturan section (theme + language + Panduan) — lives in the
-  // profile dropdown; logged-out visitors get the same section from
-  // a gear button so the controls stay reachable. Never in sidebar.
-  const renderSettings = () => (
-    <div className="mt-2 border-t border-ice-deep/10 pt-2 dark:border-white/10">
-      <p className="px-3 pb-1 pt-1 text-xs font-extrabold uppercase tracking-[0.14em] text-ink/50 dark:text-white/50">
-        {t.wrSettings}
-      </p>
-      <div className="flex min-h-[44px] items-center justify-between px-3">
-        <span className="text-[15px] font-semibold text-ink/85 dark:text-white/85">
-          {lang === "id" ? "Tema" : "Theme"}
-        </span>
-        <ThemeToggle />
-      </div>
-      <div className="flex min-h-[44px] items-center justify-between gap-3 px-3">
-        <span className="text-[15px] font-semibold text-ink/85 dark:text-white/85">
-          {t.languageLabel}
-        </span>
-        <div
-          role="group"
-          aria-label={t.languageLabel}
-          className="flex rounded-lg bg-ice-soft p-1 text-xs font-extrabold ring-1 ring-ice-deep/20 dark:bg-white/10 dark:ring-white/20"
-        >
-          {(["id", "en"] as Language[]).map((code) => (
-            <button
-              key={code}
-              type="button"
-              aria-pressed={lang === code}
-              onClick={() => setLang(code)}
-              className={`inline-flex min-h-[36px] items-center justify-center rounded-md px-4 uppercase transition ${
-                lang === code
-                  ? "bg-ice-calm text-white dark:bg-ice-calmDark"
-                  : "text-ink/70 hover:text-ice-deep dark:text-white/70 dark:hover:text-white"
-              }`}
-            >
-              {code}
-            </button>
-          ))}
-        </div>
-      </div>
-      {user && (
-        <Link
-          href="/pengaturan"
-          onClick={() => setOpenMenu(null)}
-          className={menuItemClass}
-        >
-          <NavIcon path={ICONS.settings} />
-          {t.tabSettings}
-        </Link>
-      )}
-      <Link
-        href="/panduan"
-        onClick={() => setOpenMenu(null)}
-        className={menuItemClass}
-      >
-        <NavIcon path={ICONS.guide} />
-        {t.navGuide}
-      </Link>
-    </div>
-  );
 
   const iconBtn = "aks-icon-btn";
 
@@ -724,28 +659,6 @@ export function AppShell({ children }: { children: ReactNode }) {
             <NotificationBell icon={<NavIcon path={ICONS.bell} />} />
 
             {/* Profile / auth */}
-            {!loading && !user && (
-              <div ref={settingsRef} className="relative shrink-0">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setOpenMenu(openMenu === "settings" ? null : "settings")
-                  }
-                  aria-label={t.wrSettings}
-                  aria-haspopup="menu"
-                  aria-expanded={openMenu === "settings"}
-                  className={iconBtn}
-                >
-                  <NavIcon path={ICONS.settings} />
-                </button>
-                {openMenu === "settings" && (
-                  <DropdownPanel label={t.wrSettings}>
-                    {renderSettings()}
-                  </DropdownPanel>
-                )}
-              </div>
-            )}
-
             {!loading && !user && (
               <div className="flex shrink-0 items-center gap-2">
                 <Link
