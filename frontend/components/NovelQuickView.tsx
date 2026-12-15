@@ -100,7 +100,7 @@ export function NovelCard({
         type="button"
         onClick={() => open(novel)}
         aria-haspopup="dialog"
-        aria-label={`${novel.title}${adult ? " (18+)" : ""} — ${t.quickView}`}
+        aria-label={`${novel.title}${adult ? " (18+)" : ""}, ${formatCount(novel.readsCount, lang)} ${t.readersLabel} — ${t.quickView}`}
         className="block w-full rounded-md text-left transition duration-200 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
       >
         <span className="relative block transition duration-300 ease-out group-hover:-translate-y-1">
@@ -111,6 +111,14 @@ export function NovelCard({
             coverUrl={novel.coverUrl}
             coverTone={novel.coverTone}
             bare
+            card
+            reserveTopLeft={rank !== undefined}
+            reserveTopRight={rating !== null || adult}
+            readsLabel={
+              usableCoverUrl(novel.coverUrl)
+                ? undefined
+                : formatCount(novel.readsCount, lang)
+            }
             alt=""
             className="aspect-[3/4] w-full"
           />
@@ -122,27 +130,27 @@ export function NovelCard({
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 overflow-hidden rounded-r-md rounded-l-[3px]"
           >
-            {usableCoverUrl(novel.coverUrl) ? (
-              <>
-                <span className="absolute inset-x-0 bottom-0 block bg-graphite/75 p-3 pl-4">
-                  <span className="line-clamp-2 font-reader text-[16px] font-semibold leading-snug text-white sm:text-[17px]">
-                    {novel.title}
+            {usableCoverUrl(novel.coverUrl) && (
+              <span className="absolute inset-x-0 bottom-0 block bg-graphite/75 p-3 pl-4">
+                {/* Fixed 2-line title zone + one author/readers row:
+                    same hierarchy and baselines as placeholder cards. */}
+                <span className="line-clamp-2 min-h-[2.75rem] break-words font-reader text-[16px] font-semibold leading-snug text-white [overflow-wrap:anywhere] sm:min-h-[2.9375rem] sm:text-[17px]">
+                  {novel.title}
+                </span>
+                <span className="mt-1.5 flex items-center gap-2">
+                  <span className="min-w-0 flex-1 truncate text-[10px] font-bold uppercase leading-snug tracking-[0.12em] text-white/75">
+                    {novel.author.displayName}
                   </span>
-                  <span className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-white/85">
+                  <span className="flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-semibold tabular-nums text-white/85">
                     <EyeIcon />
                     {formatCount(novel.readsCount, lang)}
                   </span>
                 </span>
-              </>
-            ) : (
-              <span className="absolute bottom-3 right-3 flex items-center gap-1.5 rounded bg-white px-2 py-0.5 text-xs font-bold text-ice-deep ring-1 ring-ice-deep/15 dark:bg-graphite dark:text-ice-bright dark:ring-white/15">
-                <EyeIcon />
-                {formatCount(novel.readsCount, lang)}
               </span>
             )}
             {(novel.fanficOf || novel.fanficLicenseEnabled) && (
               <span
-                className={`absolute left-2 rounded bg-ice px-2 py-0.5 text-[11px] font-extrabold text-navy-deeper ${
+                className={`absolute left-2 whitespace-nowrap rounded bg-ice px-2 py-0.5 text-[11px] font-extrabold text-navy-deeper ${
                   rank !== undefined ? "top-11" : "top-2"
                 }`}
               >
@@ -150,7 +158,7 @@ export function NovelCard({
               </span>
             )}
             {rating !== null && (
-              <span className="absolute right-2 top-2 flex items-center gap-1 rounded bg-navy-deeper/85 px-2 py-0.5 text-xs font-extrabold text-white">
+              <span className="absolute right-2 top-2 flex items-center gap-1 whitespace-nowrap rounded bg-navy-deeper/85 px-2 py-0.5 text-xs font-extrabold tabular-nums text-white">
                 <StarIcon className="h-3 w-3 shrink-0 text-ice-bright" />
                 {rating}
               </span>
@@ -274,6 +282,7 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
               coverUrl={novel.coverUrl}
               coverTone={novel.coverTone}
               bare
+              reserveTopRight={isAdultNovel(novel)}
               className="aspect-[3/4] w-full"
             />
             {isAdultNovel(novel) && (
@@ -298,44 +307,6 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
               {`${t.by} ${novel.author.displayName}`}
             </p>
 
-            <dl className="mt-4 grid grid-cols-4 gap-3">
-              <div>
-                <dt className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
-                  {t.mpRating}
-                </dt>
-                <dd className="flex items-center gap-1.5 font-display text-base font-extrabold sm:text-lg text-ice-deep dark:text-ice-bright">
-                  <StarIcon className="h-4 w-4 shrink-0 text-ice" />
-                  {formatLikeRating(novel) ?? (
-                    <span className="text-sm font-bold text-ink/55 dark:text-white/55">
-                      {t.mpNoRating}
-                    </span>
-                  )}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
-                  {t.likesLabel}
-                </dt>
-                <dd className="flex items-center gap-1.5 font-display text-base font-extrabold sm:text-lg">
-                  <HeartIcon filled className="h-4 w-4 shrink-0 text-ice-deep dark:text-ice-bright" />
-                  {formatCount(novel.likesCount, lang)}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
-                  {t.readersLabel}
-                </dt>
-                <dd className="font-display text-base font-extrabold sm:text-lg">
-                  {formatCount(novel.readsCount, lang)}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/50 dark:text-white/50">
-                  {t.chapters}
-                </dt>
-                <dd className="font-display text-base font-extrabold sm:text-lg">{chapterCount}</dd>
-              </div>
-            </dl>
             {lastRead && (
               <p className="mt-3 text-sm font-bold text-ice-deep dark:text-ice-bright">
                 {`${t.lastRead}: ${formatChapterTitle(lastRead.chapterLabel, lastRead.chapterNumber, lastRead.chapterTitle)} · ${Math.min(100, Math.max(1, Math.round(lastRead.overallPercent)))}%`}
@@ -343,6 +314,47 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
             )}
           </div>
         </div>
+
+        {/* Full modal width, not squeezed beside the cover: 4 stat
+        columns next to a 96px cover overlapped on phones. */}
+        <dl className="mt-5 grid grid-cols-4 gap-x-3 gap-y-4 border-t border-ice-deep/10 pt-4 dark:border-white/10">
+          <div className="min-w-0">
+            <dt className="truncate text-[10px] font-extrabold uppercase tracking-[0.08em] sm:text-[11px] sm:tracking-[0.16em] text-ink/50 dark:text-white/50">
+              {t.mpRating}
+            </dt>
+            <dd className="flex items-center gap-1 whitespace-nowrap font-display text-[15px] font-extrabold tabular-nums sm:gap-1.5 sm:text-lg text-ice-deep dark:text-ice-bright">
+              <StarIcon className="h-4 w-4 shrink-0 text-ice" />
+              {formatLikeRating(novel) ?? (
+                <span className="text-sm font-bold text-ink/55 dark:text-white/55">
+                  {t.mpNoRating}
+                </span>
+              )}
+            </dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="truncate text-[10px] font-extrabold uppercase tracking-[0.08em] sm:text-[11px] sm:tracking-[0.16em] text-ink/50 dark:text-white/50">
+              {t.likesLabel}
+            </dt>
+            <dd className="flex items-center gap-1 whitespace-nowrap font-display text-[15px] font-extrabold tabular-nums sm:gap-1.5 sm:text-lg">
+              <HeartIcon filled className="h-4 w-4 shrink-0 text-ice-deep dark:text-ice-bright" />
+              {formatCount(novel.likesCount, lang)}
+            </dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="truncate text-[10px] font-extrabold uppercase tracking-[0.08em] sm:text-[11px] sm:tracking-[0.16em] text-ink/50 dark:text-white/50">
+              {t.readersLabel}
+            </dt>
+            <dd className="whitespace-nowrap font-display text-[15px] font-extrabold tabular-nums sm:text-lg">
+              {formatCount(novel.readsCount, lang)}
+            </dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="truncate text-[10px] font-extrabold uppercase tracking-[0.08em] sm:text-[11px] sm:tracking-[0.16em] text-ink/50 dark:text-white/50">
+              {t.chapters}
+            </dt>
+            <dd className="whitespace-nowrap font-display text-[15px] font-extrabold tabular-nums sm:text-lg">{chapterCount}</dd>
+          </div>
+        </dl>
 
         {novel.tags.length > 0 && (
           <p className="mt-4 truncate text-[13px] font-semibold text-ink/55 dark:text-white/55">

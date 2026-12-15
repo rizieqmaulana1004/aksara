@@ -142,6 +142,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
               genre={genreLabel(t, novel.genre)}
               coverUrl={novel.coverUrl}
               coverTone={novel.coverTone}
+              reserveTopRight={isAdultNovel(novel)}
               className="aspect-[3/4] w-full"
             />
             {isAdultNovel(novel) && (

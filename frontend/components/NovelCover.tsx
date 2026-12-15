@@ -31,6 +31,19 @@ interface NovelCoverProps {
   bare?: boolean;
   /** Tiny thumbnail: placeholder shows a miniature title setting. */
   compact?: boolean;
+  /**
+   * Shelf-card setting: fixed-height genre/title/author zones so text
+   * baselines line up across a row of cards, and the reader count sits
+   * in flow beside the author instead of overlaying (and hiding) it.
+   */
+  card?: boolean;
+  /** A badge overlays the top-left corner (rank/fanfic): indent genre. */
+  reserveTopLeft?: boolean;
+  /** A badge overlays the top-right corner (rating/18+): genre wraps
+   *  before it instead of running underneath. */
+  reserveTopRight?: boolean;
+  /** Formatted reader count, shown as a pill beside the author (card). */
+  readsLabel?: string;
 }
 
 interface CoverVariant {
@@ -90,6 +103,24 @@ function variantFor(title: string): CoverVariant {
   return VARIANTS[hash % VARIANTS.length];
 }
 
+function EyeIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-3 w-3 shrink-0"
+    >
+      <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  );
+}
+
 export function NovelCover({
   title,
   author,
@@ -99,6 +130,10 @@ export function NovelCover({
   alt,
   bare = false,
   compact = false,
+  card = false,
+  reserveTopLeft = false,
+  reserveTopRight = false,
+  readsLabel,
 }: NovelCoverProps) {
   const variant = variantFor(title);
   const artUrl = usableCoverUrl(coverUrl);
@@ -161,34 +196,78 @@ export function NovelCover({
               </span>
             </span>
           ) : (
-            <span className="absolute inset-0 flex flex-col justify-between py-4 pl-[19%] pr-4 sm:py-5">
+            <span
+              className={`absolute inset-0 flex flex-col justify-between pl-[19%] ${
+                card ? "py-3 pr-3" : "py-4 pr-4 sm:py-5"
+              }`}
+            >
               {genre ? (
                 <span
-                  className={`line-clamp-2 text-[10px] font-bold uppercase leading-snug tracking-[0.22em] ${variant.meta}`}
+                  className={`line-clamp-2 break-words text-[10px] font-bold uppercase leading-snug ${
+                    card
+                      ? "min-h-[1.75rem] tracking-[0.16em]"
+                      : "tracking-[0.22em]"
+                  } ${reserveTopLeft ? "pl-5" : ""} ${
+                    reserveTopRight ? "pr-14" : ""
+                  } ${variant.meta}`}
                 >
                   {genre}
                 </span>
               ) : (
-                <span aria-hidden="true" />
+                <span aria-hidden="true" className={card ? "min-h-[1.75rem]" : ""} />
               )}{" "}
-              <span className="block">
-                <span
-                  aria-hidden="true"
-                  className={`mb-2.5 block h-px w-8 ${variant.rule}`}
-                />
-                <span
-                  className={`line-clamp-4 break-words font-reader text-[17px] font-semibold leading-snug [overflow-wrap:anywhere] sm:text-[19px] ${variant.title}`}
-                >
-                  {title}
-                </span>{" "}
-                {author && (
+              {card ? (
+                <span className="block">
                   <span
-                    className={`mt-2 line-clamp-2 break-words text-[10px] font-bold uppercase leading-snug tracking-[0.18em] ${variant.meta}`}
+                    aria-hidden="true"
+                    className={`mb-2.5 block h-px w-8 ${variant.rule}`}
+                  />
+                  {/* Fixed 3-line title zone, top-aligned: the first
+                      title line and the author row below sit at the
+                      same height on every card in the row. */}
+                  <span
+                    className={`line-clamp-3 min-h-[4.375rem] break-words font-reader text-[17px] font-semibold leading-snug [overflow-wrap:anywhere] sm:min-h-[4.875rem] sm:text-[19px] ${variant.title}`}
                   >
-                    {author}
+                    {title}
+                  </span>{" "}
+                  <span className="mt-2 flex min-h-[1.75rem] items-end gap-2">
+                    {author ? (
+                      <span
+                        className={`line-clamp-2 min-w-0 flex-1 break-words text-[10px] font-bold uppercase leading-snug tracking-[0.12em] ${variant.meta}`}
+                      >
+                        {author}
+                      </span>
+                    ) : (
+                      <span aria-hidden="true" className="flex-1" />
+                    )}
+                    {readsLabel && (
+                      <span className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded bg-white px-1.5 py-0.5 text-[11px] font-bold tabular-nums text-ice-deep ring-1 ring-ice-deep/15 dark:bg-graphite dark:text-ice-bright dark:ring-white/15">
+                        <EyeIcon />
+                        {readsLabel}
+                      </span>
+                    )}
                   </span>
-                )}
-              </span>
+                </span>
+              ) : (
+                <span className="block">
+                  <span
+                    aria-hidden="true"
+                    className={`mb-2.5 block h-px w-8 ${variant.rule}`}
+                  />
+                  <span
+                    className={`line-clamp-4 break-words font-reader text-[17px] font-semibold leading-snug [overflow-wrap:anywhere] sm:text-[19px] ${variant.title}`}
+                  >
+                    {title}
+                  </span>{" "}
+                  {author && (
+                    <span
+                      className={`mt-2 line-clamp-2 break-words text-[10px] font-bold uppercase leading-snug tracking-[0.18em] ${variant.meta}`}
+                    >
+                      {author}
+                    </span>
+                  )}
+                </span>
+              )}
             </span>
           )}
         </span>
