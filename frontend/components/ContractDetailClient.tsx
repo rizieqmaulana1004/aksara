@@ -624,7 +624,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
                               ? ` — belum mencapai 1.000 kata, penerimaan akan ditolak server (kurang ${formatCount(1000 - previews[milestone.id].wordCount, lang)} kata). Minta penerjemah melengkapi dulu.`
                               : ` — under the 1,000-word floor, the server will refuse acceptance (${formatCount(1000 - previews[milestone.id].wordCount, lang)} words short). Ask the translator to complete it first.`)}
                         </p>
-                        <div className="mt-3 max-h-[420px] overflow-y-auto whitespace-pre-wrap font-reader text-[16px] leading-relaxed text-ink/90 dark:text-white/90">
+                        <div className="mt-3 max-h-[420px] overflow-y-auto whitespace-pre-wrap break-words font-reader text-[16px] leading-relaxed text-ink/90 dark:text-white/90">
                           {previews[milestone.id].body}
                         </div>
                       </>
@@ -870,7 +870,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
             <span className="text-ink/25 dark:text-white/25">{"★".repeat(5 - contract.myRating.stars)}</span>
           </p>
           {contract.myRating.comment && (
-            <p className="mt-2 whitespace-pre-wrap text-ink/85 dark:text-white/85">{contract.myRating.comment}</p>
+            <p className="mt-2 whitespace-pre-wrap break-words text-ink/85 dark:text-white/85">{contract.myRating.comment}</p>
           )}
         </section>
       ) : (

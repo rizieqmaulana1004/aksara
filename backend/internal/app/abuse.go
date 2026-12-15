@@ -15,8 +15,11 @@ package app
 //   - Plagiarism similarity only compares works ON this platform.
 // Everything is a FLAG for staff review with a risk score — never
 // an automatic ban. Staff confirm (reward hold), ban, throttle,
-// or dismiss from the queue, all audit-logged. Privacy: only
-// SHA-256 hashes of IP/UA/device/destination are stored.
+// or dismiss from the queue, all audit-logged. Privacy: matching
+// uses SHA-256 hashes; raw IP/UA/device values are additionally
+// stored AES-256-GCM-encrypted (000057, staff-only detail) so
+// staff can see which IP/device a flag came from. Pre-000057 rows
+// are hash-only and reported as such.
 
 import (
 	"context"
@@ -134,25 +137,208 @@ func (sr *signalRecorder) shouldRecord(key string) bool {
 	return true
 }
 
-// recordSignal upserts one hashed signal for a user.
+// signalEncryptionKey mirrors payoutEncryptionKey: console config
+// key when set, else derived from the JWT secret, so raw signals
+// are never stored plaintext. Rotating either makes old raw values
+// undecryptable; hashes (matching) keep working and the UI then
+// honestly reports the raw value as unavailable.
+func (s *server) signalEncryptionKey() string {
+	if k := s.configEncryptionKey(); k != "" {
+		return k
+	}
+	return "novelovia-user-signal:" + s.cfg.JWTSecret
+}
+
+// rawSignalKinds are the kinds whose raw value staff may inspect.
+// Identity-ish kinds (email alias, pen name, payout/payment) stay
+// hash-only.
+func rawSignalKind(kind string) bool {
+	switch kind {
+	case "ip", "user_agent", "device":
+		return true
+	}
+	return false
+}
+
+// recordSignal upserts one hashed signal for a user, plus the
+// encrypted raw value for ip/user_agent/device (staff detail).
 func (s *server) recordSignal(ctx context.Context, userID, kind, rawValue, country string, vpn, adblock bool) {
 	if userID == "" || rawValue == "" {
 		return
 	}
 	hash := signalHash(kind, rawValue)
+	var rawEncrypted any
+	if rawSignalKind(kind) {
+		if enc, err := encryptPaymentSecret(s.signalEncryptionKey(), "signal:"+kind, rawValue); err == nil {
+			rawEncrypted = enc
+		}
+	}
 	_, _ = s.pool.Exec(ctx,
 		`INSERT INTO user_signals
 		   (user_id, signal_type, signal_hash, country, vpn_suspected,
-		    adblock_suspected)
-		 VALUES ($1,$2,$3,$4,$5,$6)
+		    adblock_suspected, raw_value_encrypted)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7)
 		 ON CONFLICT (user_id, signal_type, signal_hash) DO UPDATE
 		   SET seen_count = user_signals.seen_count + 1,
 		       last_seen_at = now(),
+		       raw_value_encrypted = COALESCE(EXCLUDED.raw_value_encrypted, user_signals.raw_value_encrypted),
 		       country = CASE WHEN EXCLUDED.country <> ''
 		                      THEN EXCLUDED.country ELSE user_signals.country END,
 		       vpn_suspected = user_signals.vpn_suspected OR EXCLUDED.vpn_suspected,
 		       adblock_suspected = user_signals.adblock_suspected OR EXCLUDED.adblock_suspected`,
-		userID, kind, hash, country, vpn, adblock)
+		userID, kind, hash, country, vpn, adblock, rawEncrypted)
+}
+
+// decryptRawSignal returns "" for hash-only rows / rotated keys.
+func (s *server) decryptRawSignal(kind string, encrypted *string) string {
+	if encrypted == nil || *encrypted == "" || !rawSignalKind(kind) {
+		return ""
+	}
+	plain, err := decryptPaymentSecret(s.signalEncryptionKey(), "signal:"+kind, *encrypted)
+	if err != nil {
+		return ""
+	}
+	return plain
+}
+
+// parseUserAgent extracts a human device/browser/OS summary.
+// Honest best-effort from the UA string; unknown stays "Tidak
+// diketahui" via empty fields the UI labels.
+func parseUserAgent(ua string) (device, browser, os string) {
+	lower := strings.ToLower(ua)
+	switch {
+	case strings.Contains(lower, "iphone"):
+		device, os = "iPhone", "iOS"
+	case strings.Contains(lower, "ipad"):
+		device, os = "iPad", "iPadOS"
+	case strings.Contains(lower, "android"):
+		os = "Android"
+		device = "Android"
+		if m := regexp.MustCompile(`(?i)android[^;]*;\s*([^;)]+)`).FindStringSubmatch(ua); m != nil {
+			model := strings.TrimSpace(strings.TrimSuffix(m[1], "Build"))
+			if model != "" && len(model) <= 40 {
+				device = model
+			}
+		}
+		if strings.Contains(lower, "mobile") {
+			device += " (HP)"
+		} else {
+			device += " (tablet)"
+		}
+	case strings.Contains(lower, "windows"):
+		device, os = "PC Windows", "Windows"
+	case strings.Contains(lower, "macintosh") || strings.Contains(lower, "mac os"):
+		device, os = "Mac", "macOS"
+	case strings.Contains(lower, "linux"):
+		device, os = "Linux", "Linux"
+	case strings.Contains(lower, "cros"):
+		device, os = "Chromebook", "ChromeOS"
+	}
+	switch {
+	case strings.Contains(lower, "edg/"):
+		browser = "Microsoft Edge"
+	case strings.Contains(lower, "opr/") || strings.Contains(lower, "opera"):
+		browser = "Opera"
+	case strings.Contains(lower, "samsungbrowser"):
+		browser = "Samsung Internet"
+	case strings.Contains(lower, "firefox/"):
+		browser = "Firefox"
+	case strings.Contains(lower, "crios/") || strings.Contains(lower, "chrome/"):
+		browser = "Chrome"
+	case strings.Contains(lower, "safari/"):
+		browser = "Safari"
+	case isBotUA(ua):
+		browser = "Bot / alat otomatis"
+	}
+	versionRe := `(?i)(?:chrome|crios|firefox|edg|opr)/([0-9]+)`
+	if browser == "Safari" {
+		versionRe = `(?i)version/([0-9]+)`
+	}
+	if m := regexp.MustCompile(versionRe).FindStringSubmatch(ua); m != nil && browser != "" {
+		browser += " " + m[1]
+	}
+	return device, browser, os
+}
+
+// userDeviceDetail: latest staff-visible IP / UA / fingerprint for
+// a user. raw_available=false means only hashes exist (flag/user
+// predates encrypted raw storage, or the key rotated).
+func (s *server) userDeviceDetail(ctx context.Context, userID string) map[string]any {
+	out := map[string]any{"raw_available": false}
+	rows, err := s.pool.Query(ctx,
+		`SELECT DISTINCT ON (signal_type) signal_type, signal_hash,
+		        raw_value_encrypted, country, vpn_suspected,
+		        adblock_suspected, last_seen_at
+		   FROM user_signals
+		  WHERE user_id = $1
+		    AND signal_type IN ('ip','user_agent','device')
+		  ORDER BY signal_type, last_seen_at DESC`, userID)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var kind, hash, country string
+		var rawEnc *string
+		var vpn, adblock bool
+		var lastSeen time.Time
+		if err := rows.Scan(&kind, &hash, &rawEnc, &country, &vpn, &adblock, &lastSeen); err != nil {
+			continue
+		}
+		raw := s.decryptRawSignal(kind, rawEnc)
+		switch kind {
+		case "ip":
+			out["ip"] = raw
+			out["ip_hash_prefix"] = hash[:min(12, len(hash))]
+			out["country"] = country
+			out["vpn_suspected"] = vpn
+			out["ip_last_seen_at"] = lastSeen
+		case "user_agent":
+			out["user_agent"] = raw
+			device, browser, osName := parseUserAgent(raw)
+			out["device"] = device
+			out["browser"] = browser
+			out["os"] = osName
+			out["adblock_suspected"] = adblock
+		case "device":
+			out["fingerprint"] = raw
+			out["fingerprint_hash_prefix"] = hash[:min(12, len(hash))]
+		}
+		if raw != "" {
+			out["raw_available"] = true
+		}
+	}
+	return out
+}
+
+// relatedAccountsForEvidence resolves every user-id array in flag
+// evidence to names (staff UI never shows bare UUIDs).
+func (s *server) relatedAccountsForEvidence(ctx context.Context, evidence []byte, excludeUserID string) []map[string]any {
+	out := []map[string]any{}
+	var ev map[string]json.RawMessage
+	if json.Unmarshal(evidence, &ev) != nil {
+		return out
+	}
+	seen := map[string]bool{excludeUserID: true}
+	for _, key := range []string{"related_user_ids", "cluster_likers", "cluster_raters", "cluster_unlockers"} {
+		var ids []string
+		if json.Unmarshal(ev[key], &ids) != nil {
+			continue
+		}
+		for _, rid := range ids {
+			if seen[rid] || !uuidRe.MatchString(rid) {
+				continue
+			}
+			seen[rid] = true
+			var name, email string
+			if err := s.pool.QueryRow(ctx,
+				`SELECT display_name, email::text FROM users WHERE id = $1`,
+				rid).Scan(&name, &email); err == nil {
+				out = append(out, map[string]any{"id": rid, "display_name": name, "email": email})
+			}
+		}
+	}
+	return out
 }
 
 // recordRequestSignals captures IP/UA/device hashes for an
@@ -1480,6 +1666,7 @@ type abuseQueueFlag struct {
 	CreatedAt       time.Time        `json:"created_at"`
 	RelatedAccounts []map[string]any `json:"related_accounts"`
 	Signals         []map[string]any `json:"signals"`
+	DeviceDetail    map[string]any   `json:"device_detail"`
 }
 
 // listAbuseQueue: GET /admin/abuse/queue?status=open
@@ -1527,19 +1714,8 @@ func (s *server) listAbuseQueue(w http.ResponseWriter, r *http.Request) {
 	}
 	for i := range flags {
 		flags[i].Signals = s.userSignalSummary(r.Context(), flags[i].UserID)
-		var ev struct {
-			RelatedUserIDs []string `json:"related_user_ids"`
-		}
-		_ = json.Unmarshal(flags[i].Evidence, &ev)
-		for _, rid := range ev.RelatedUserIDs {
-			var name, email string
-			if err := s.pool.QueryRow(r.Context(),
-				`SELECT display_name, email::text FROM users WHERE id = $1`,
-				rid).Scan(&name, &email); err == nil {
-				flags[i].RelatedAccounts = append(flags[i].RelatedAccounts,
-					map[string]any{"id": rid, "display_name": name, "email": email})
-			}
-		}
+		flags[i].RelatedAccounts = s.relatedAccountsForEvidence(r.Context(), flags[i].Evidence, flags[i].UserID)
+		flags[i].DeviceDetail = s.userDeviceDetail(r.Context(), flags[i].UserID)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"flags": flags,
@@ -1555,7 +1731,7 @@ func (s *server) listAbuseQueue(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) userSignalSummary(ctx context.Context, userID string) []map[string]any {
 	rows, err := s.pool.Query(ctx,
-		`SELECT us.signal_type,
+		`SELECT us.signal_type, us.raw_value_encrypted,
 		        (SELECT COUNT(DISTINCT other.user_id) FROM user_signals other
 		          WHERE other.signal_type = us.signal_type
 		            AND other.signal_hash = us.signal_hash
@@ -1571,17 +1747,24 @@ func (s *server) userSignalSummary(ctx context.Context, userID string) []map[str
 	out := []map[string]any{}
 	for rows.Next() {
 		var typ, country string
+		var rawEnc *string
 		var shared int
 		var vpn, adblock bool
 		var lastSeen time.Time
-		if err := rows.Scan(&typ, &shared, &country, &vpn, &adblock, &lastSeen); err != nil {
+		if err := rows.Scan(&typ, &rawEnc, &shared, &country, &vpn, &adblock, &lastSeen); err != nil {
 			continue
 		}
-		out = append(out, map[string]any{
-			"type": typ, "shared_users": shared, "country": country,
+		raw := s.decryptRawSignal(typ, rawEnc)
+		entry := map[string]any{
+			"type": typ, "raw_value": raw, "shared_users": shared, "country": country,
 			"vpn_suspected": vpn, "adblock_suspected": adblock,
 			"last_seen": lastSeen,
-		})
+		}
+		if typ == "user_agent" && raw != "" {
+			device, browser, osName := parseUserAgent(raw)
+			entry["device"], entry["browser"], entry["os"] = device, browser, osName
+		}
+		out = append(out, entry)
 	}
 	return out
 }

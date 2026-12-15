@@ -15,6 +15,7 @@
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { ApiError } from "@/lib/api";
+import { GiftButton } from "@/components/GiftButton";
 import { useAuth } from "@/lib/auth";
 import {
   formatCount,
@@ -343,6 +344,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
             </div>
           ) : (
             <div className="flex shrink-0 flex-wrap gap-3">
+              <GiftButton authorId={profile.id} authorName={profile.displayName} />
               {user ? (
                 <button
                   type="button"

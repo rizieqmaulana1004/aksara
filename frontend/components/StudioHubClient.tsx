@@ -192,6 +192,9 @@ function toInboxComment(comment: AuthorInboxComment): StudioInboxComment {
         : undefined,
     chapterTitle: comment.chapterTitle || undefined,
     replyCount: comment.replyCount,
+    replies: comment.replies.map((r) => ({
+      id: r.id, authorName: r.author.displayName, body: r.body, createdAt: r.createdAt,
+    })),
     href:
       comment.novelSlug && comment.chapterNumber !== null
         ? `/novel/${encodeURIComponent(comment.novelSlug)}/chapter/${comment.chapterNumber}?comment=${encodeURIComponent(comment.id)}${comment.paragraphIndex !== null ? `&paragraph=${comment.paragraphIndex}` : ""}#comment-${encodeURIComponent(comment.id)}`
@@ -1638,10 +1641,12 @@ export function StudioHubClient() {
           <CommentsInbox
             comments={comments.map(toInboxComment)}
             onReply={async (comment, text) => {
-              await replyToAuthorComment(comment.id, text);
+              const reply = await replyToAuthorComment(comment.id, text);
               setComments((prev) =>
                 prev.map((c) =>
-                  c.id === comment.id ? { ...c, isRead: true } : c,
+                  c.id === comment.id
+                    ? { ...c, isRead: true, replies: [...c.replies, reply], replyCount: c.replyCount + 1 }
+                    : c,
                 ),
               );
               setUnreadComments((n) => Math.max(0, n - 1));

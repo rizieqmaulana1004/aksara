@@ -349,3 +349,31 @@ func (s *server) notifyFanficOffer(ctx context.Context, offerID, actorID, actorN
 			"fanfic_title": fanficTitle, "fanfic_slug": fanficSlug,
 		})
 }
+
+// notifyCommentReply notifies the author of the parent comment
+// that someone replied, deep-linking to the reply in the reader.
+func (s *server) notifyCommentReply(ctx context.Context, chapterID, commentID, recipientID string, actor user) {
+	var slug, title string
+	var number int
+	var para *int
+	err := s.pool.QueryRow(ctx, `
+		SELECT n.slug, n.title, c.number, cm.paragraph_index
+		  FROM comments cm
+		  JOIN chapters c ON c.id = cm.chapter_id
+		  JOIN novels n ON n.id = c.novel_id
+		 WHERE cm.id = $1`, commentID).Scan(&slug, &title, &number, &para)
+	if err != nil {
+		return
+	}
+	href := "/novel/" + slug + "/chapter/" + strconv.Itoa(number) +
+		"?comment=" + commentID
+	if para != nil {
+		href += "&paragraph=" + strconv.Itoa(*para)
+	}
+	href += "#comment-" + commentID
+	s.notify(ctx, recipientID, actor.ID, "comment_reply", "comments", href,
+		map[string]any{
+			"actor_name": actor.DisplayName, "novel_title": title,
+			"novel_slug": slug, "chapter_number": number,
+		})
+}

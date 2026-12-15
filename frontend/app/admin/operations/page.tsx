@@ -1,6 +1,7 @@
 "use client";
 
 import { useConfirm } from "@/components/ConfirmDialog";
+import { AbuseFlagExplain } from "@/components/AbuseFlagExplain";
 
 // Admin operations & moderation, one section at a time inside the
 // AdminShell side panel (?section=overview|reports|disputes|holds|
@@ -721,23 +722,20 @@ function OperationsAdmin() {
                   <strong className="font-semibold text-ink dark:text-white">
                     {`${flag.displayName} `}
                   </strong>
-                  <span className="aks-id break-all">
-                    {flag.userId}
-                  </span>
+                  {flag.email && <span className="aks-meta">{flag.email}</span>}
                   {flag.createdAt && (
                     <time className="aks-meta tabular-nums">
                       {formatDate(flag.createdAt, lang)}
                     </time>
                   )}
                 </p>
-                <p className="mt-1 text-sm leading-6 text-ink/80 dark:text-white/80">
-                  {flag.reason}
-                </p>
-                {flag.evidence && flag.evidence !== "{}" && (
-                  <p className="aks-id mt-1 break-all">
-                    {flag.evidence}
-                  </p>
-                )}
+                <AbuseFlagExplain
+                  reason={flag.reason}
+                  evidence={flag.evidence}
+                  riskScore={flag.riskScore}
+                  relatedAccounts={flag.relatedAccounts}
+                  deviceDetail={flag.deviceDetail}
+                />
                 <div className="mt-3 flex flex-wrap gap-2">
                   {(
                     [

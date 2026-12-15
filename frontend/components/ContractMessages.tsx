@@ -70,7 +70,7 @@ export function ContractMessages({
                 <p className="text-xs font-semibold opacity-70">
                   {`${message.senderName} · ${relativeTime(message.createdAt, lang)}`}
                 </p>
-                <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed">
+                <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed">
                   {message.body}
                 </p>
               </li>

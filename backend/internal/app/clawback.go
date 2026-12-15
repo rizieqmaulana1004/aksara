@@ -309,6 +309,35 @@ func attributeOrderCoins(ctx context.Context, tx pgx.Tx,
 			}
 		}
 	}
+	// Gift credits keyed by the sender debit's idempotency suffix
+	// (gift-send:<sender>:<key> -> gift-receive:<sender>:<key>).
+	giftCredits := map[string][]simLedgerRow{}
+	{
+		keys := []string{}
+		for _, r := range buyerRows {
+			if r.Kind == coins.KindGiftSend && r.Amount < 0 &&
+				strings.HasPrefix(r.Key, "gift-send:") {
+				keys = append(keys, "gift-receive:"+strings.TrimPrefix(r.Key, "gift-send:"))
+			}
+		}
+		if len(keys) > 0 {
+			rows, err := tx.Query(ctx,
+				`SELECT `+simLedgerCols+` FROM coin_ledger
+				  WHERE idempotency_key = ANY($1)
+				  ORDER BY created_at, id`, keys)
+			if err != nil {
+				return nil, err
+			}
+			credits, err := scanSimRows(rows)
+			if err != nil {
+				return nil, err
+			}
+			for _, c := range credits {
+				suffix := strings.TrimPrefix(c.Key, "gift-receive:")
+				giftCredits[suffix] = append(giftCredits[suffix], c)
+			}
+		}
+	}
 	// Dispute releases: hold ledger id -> final recipient credit.
 	disputeReleaseByHold := map[string]simLedgerRow{}
 	{
@@ -613,6 +642,14 @@ func attributeOrderCoins(ctx context.Context, tx pgx.Tx,
 			}
 			suffix := strings.TrimPrefix(r.Key, "retainer:")
 			creditAlloc(target, sourcePaid, retainerCredits[suffix])
+		case r.Kind == coins.KindGiftSend && r.Amount < 0:
+			target := drawLots(r.purchasedDebit(), "")
+			sourcePaid := -r.Paid
+			if r.unbucketed() {
+				sourcePaid = -r.Amount
+			}
+			suffix := strings.TrimPrefix(r.Key, "gift-send:")
+			creditAlloc(target, sourcePaid, giftCredits[suffix])
 		case r.Kind == coins.KindRefund && r.Amount < 0:
 			// A refund debit is collection, not a spend. This
 			// order's own claw rows must not shrink attribution

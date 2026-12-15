@@ -187,14 +187,16 @@ func TestAdminUserDetailPanel(t *testing.T) {
 	if res.status != 200 {
 		t.Fatalf("detail: %d %s", res.status, res.raw)
 	}
-	// Hash prefix only, never the full hash or a raw IP claim.
+	// Hash prefix present, never the full hash; raw IP/UA storage
+	// is encrypted + staff-only and stated honestly.
 	if !strings.Contains(res.raw, `"hash_prefix":"bbbbbbbbbbbb"`) {
 		t.Fatalf("hash prefix missing: %s", res.raw)
 	}
 	if strings.Contains(res.raw, hash) {
 		t.Fatal("full signal hash leaked")
 	}
-	if !strings.Contains(res.raw, `"raw_ip_stored":false`) {
+	if !strings.Contains(res.raw, `"raw_ip_stored":true`) ||
+		!strings.Contains(res.raw, `"raw_encrypted":true`) {
 		t.Fatal("privacy note missing")
 	}
 	user := res.body["user"].(map[string]any)

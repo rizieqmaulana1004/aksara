@@ -79,6 +79,8 @@ export function NotificationBell({ icon }: { icon: React.ReactNode }) {
   const labelFor = (n: AppNotification): string => {
     const templates: Record<string, string> = {
       comment_new: t.notifCommentNew,
+      comment_reply: t.notifCommentReply,
+      gift_received: t.notifGiftReceived,
       bid_new: t.notifBidNew,
       contract_started: t.notifContractStarted,
       milestone_delivered: t.notifMilestoneDelivered,

@@ -1242,15 +1242,18 @@ func (s *server) adminUserDetail(w http.ResponseWriter, r *http.Request) {
 		"published_chapters_count": publishedChapters,
 		"is_staff":                 usr.Role == "admin" || usr.Role == "super_admin",
 		"signals":                  signals,
+		"device_detail":            s.userDeviceDetail(ctx, id),
 		"related_accounts":         related,
 		"sessions":                 sessions,
 		"active_sessions":          activeSessions,
 		"last_session_at":          lastSessionAt,
 		"flags":                    flags,
-		// Stated plainly so the UI never implies a raw IP exists.
+		// Raw IP/UA/device: AES-256-GCM at rest (000057),
+		// staff-only detail. Older rows are hash-only.
 		"privacy": map[string]any{
-			"raw_ip_stored":         false,
-			"raw_user_agent_stored": false,
+			"raw_ip_stored":         true,
+			"raw_user_agent_stored": true,
+			"raw_encrypted":         true,
 			"imei_available":        false,
 		},
 	}
@@ -1272,13 +1275,13 @@ func (s *server) adminUserDetail(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"user": detail})
 }
 
-// adminUserSignals lists the hashed anti-abuse signals stored for a
-// user (user_signals, 000048). Only a 12-char hash prefix leaves the
-// server: enough for staff to match two rows by eye, not a full
-// correlation identifier to copy around.
+// adminUserSignals lists anti-abuse signals for a user
+// (user_signals). Staff see the decrypted raw IP/UA/device value
+// when stored (000057, encrypted at rest); older rows carry only
+// the 12-char hash prefix and raw_value stays empty.
 func (s *server) adminUserSignals(ctx context.Context, userID string) ([]map[string]any, error) {
 	rows, err := s.pool.Query(ctx,
-		`SELECT us.signal_type, left(us.signal_hash, 12), us.country,
+		`SELECT us.signal_type, left(us.signal_hash, 12), us.raw_value_encrypted, us.country,
 		        us.vpn_suspected, us.adblock_suspected, us.seen_count,
 		        us.first_seen_at, us.last_seen_at,
 		        (SELECT COUNT(DISTINCT other.user_id) FROM user_signals other
@@ -1294,19 +1297,26 @@ func (s *server) adminUserSignals(ctx context.Context, userID string) ([]map[str
 	out := []map[string]any{}
 	for rows.Next() {
 		var typ, hashPrefix, country string
+		var rawEnc *string
 		var vpn, adblock bool
 		var seenCount, shared int64
 		var firstSeen, lastSeen time.Time
-		if err := rows.Scan(&typ, &hashPrefix, &country, &vpn, &adblock,
+		if err := rows.Scan(&typ, &hashPrefix, &rawEnc, &country, &vpn, &adblock,
 			&seenCount, &firstSeen, &lastSeen, &shared); err != nil {
 			return nil, err
 		}
-		out = append(out, map[string]any{
-			"type": typ, "hash_prefix": hashPrefix, "country": country,
+		raw := s.decryptRawSignal(typ, rawEnc)
+		entry := map[string]any{
+			"type": typ, "hash_prefix": hashPrefix, "raw_value": raw, "country": country,
 			"vpn_suspected": vpn, "adblock_suspected": adblock,
 			"seen_count": seenCount, "first_seen_at": firstSeen,
 			"last_seen_at": lastSeen, "shared_users": shared,
-		})
+		}
+		if typ == "user_agent" && raw != "" {
+			device, browser, osName := parseUserAgent(raw)
+			entry["device"], entry["browser"], entry["os"] = device, browser, osName
+		}
+		out = append(out, entry)
 	}
 	return out, rows.Err()
 }

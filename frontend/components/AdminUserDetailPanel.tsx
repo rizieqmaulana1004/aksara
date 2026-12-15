@@ -2,9 +2,9 @@
 
 // Admin user detail panel (Maulana 2026-12-15): device/network
 // signals, related accounts, login sessions, flags, balance, works.
-// Honest privacy limit, stated in the panel itself: raw IP /
-// user-agent / device fingerprint are never stored — only SHA-256
-// hashes — so staff see a hash prefix + last seen, never a raw IP.
+// Raw IP / user-agent / device fingerprint are stored encrypted
+// (000057) and shown to staff here; pre-000057 rows are hash-only
+// and labelled as such.
 
 import { useEffect, useState } from "react";
 import { ModalShell } from "@/components/ModalShell";
@@ -14,6 +14,7 @@ import {
   capabilityLabel,
 } from "@/components/AdminUi";
 import { ErrorBox, StatusBadge } from "@/components/MarketplaceUi";
+import { DeviceDetailLines } from "@/components/AbuseFlagExplain";
 import {
   adminGetUserDetail,
   type AdminUser,
@@ -197,6 +198,11 @@ export function AdminUserDetailPanel({
             <p className="aks-meta mt-1.5 max-w-2xl leading-5">
               {t.admDetailPrivacyNote}
             </p>
+            {detail.deviceDetail && (
+              <div className="mt-3">
+                <DeviceDetailLines detail={detail.deviceDetail} />
+              </div>
+            )}
             {detail.signals.length === 0 ? (
               <div className="aks-empty mt-3">
                 <p className="aks-empty-title">{t.admDetailNoSignals}</p>
@@ -219,6 +225,11 @@ export function AdminUserDetailPanel({
                           <p className="font-semibold text-ink dark:text-white">
                             {signalLabel(sig.type)}
                           </p>
+                          {(sig.rawValue || sig.device) && (
+                            <p className="aks-meta mt-0.5 break-all">
+                              {[sig.device, sig.browser, sig.rawValue].filter(Boolean).join(" · ")}
+                            </p>
+                          )}
                           <p className="aks-meta mt-0.5">
                             {t.admSignalSeen.replace(
                               "{count}",

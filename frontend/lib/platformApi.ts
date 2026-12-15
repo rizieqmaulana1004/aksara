@@ -68,6 +68,7 @@ import {
   type ApiTalentPackage,
   type TalentPackage,
 } from "./roleWorkflows";
+import { toDeviceDetail, type DeviceDetail } from "./abuseFlagExplain.ts";
 
 export type { TalentPackage };
 
@@ -670,10 +671,14 @@ export interface CoinAbuseFlag {
   id: string;
   userId: string;
   displayName: string;
+  email: string;
   reason: string;
+  riskScore: number;
   evidence: string;
   status: string;
   createdAt: string;
+  relatedAccounts: { id: string; displayName: string; email: string }[];
+  deviceDetail: DeviceDetail | null;
 }
 
 export async function adminListAbuseFlags(): Promise<CoinAbuseFlag[]> {
@@ -682,20 +687,30 @@ export async function adminListAbuseFlags(): Promise<CoinAbuseFlag[]> {
       id: string;
       user_id: string;
       display_name: string;
+      email?: string;
       reason: string;
+      risk_score?: number;
       evidence?: string;
       status: string;
       created_at?: string;
+      related_accounts?: { id: string; display_name: string; email: string }[];
+      device_detail?: unknown;
     }[];
   }>("/api/v1/admin/coin-abuse-flags?status=open");
   return (data.flags ?? []).map((f) => ({
     id: f.id,
     userId: f.user_id,
     displayName: f.display_name,
+    email: f.email ?? "",
     reason: f.reason,
+    riskScore: f.risk_score ?? 0,
     evidence: f.evidence ?? "",
     status: f.status,
     createdAt: f.created_at ?? "",
+    relatedAccounts: (f.related_accounts ?? []).map((a) => ({
+      id: a.id, displayName: a.display_name, email: a.email,
+    })),
+    deviceDetail: toDeviceDetail(f.device_detail),
   }));
 }
 

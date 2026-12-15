@@ -1373,6 +1373,7 @@ func (s *server) authorStats(w http.ResponseWriter, r *http.Request) {
 
 type inboxComment struct {
 	commentJSON
+	Replies []commentJSON   `json:"replies"`
 	Novel   inboxNovelRef   `json:"novel"`
 	Chapter inboxChapterRef `json:"chapter"`
 	Unread  bool            `json:"unread"`
@@ -1417,7 +1418,7 @@ func (s *server) authorComments(w http.ResponseWriter, r *http.Request) {
 		limit = n
 	}
 	rows, err := s.pool.Query(r.Context(),
-		`SELECT c.id::text, c.chapter_id::text, c.paragraph_index,
+		`SELECT c.id::text, c.chapter_id::text, c.parent_id::text, c.paragraph_index,
 		        c.body, c.user_id::text, cu.display_name,
 		        c.created_at, c.updated_at,
 		        n.slug, n.title,
@@ -1443,7 +1444,7 @@ func (s *server) authorComments(w http.ResponseWriter, r *http.Request) {
 	unreadCount := 0
 	for rows.Next() {
 		var ic inboxComment
-		if err := rows.Scan(&ic.ID, &ic.ChapterID, &ic.ParagraphIndex,
+		if err := rows.Scan(&ic.ID, &ic.ChapterID, &ic.ParentID, &ic.ParagraphIndex,
 			&ic.Body, &ic.Author.ID, &ic.Author.DisplayName,
 			&ic.CreatedAt, &ic.UpdatedAt,
 			&ic.Novel.Slug, &ic.Novel.Title,
@@ -1480,6 +1481,34 @@ func (s *server) authorComments(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = unreadCount
+	// Attach replies (including the author's own) so the replier
+	// sees their reply under the original in the inbox.
+	if len(comments) > 0 {
+		ids := make([]string, len(comments))
+		byID := map[string]int{}
+		for i, c := range comments {
+			ids[i] = c.ID
+			byID[c.ID] = i
+			comments[i].Replies = []commentJSON{}
+		}
+		rrows, rerr := s.pool.Query(r.Context(),
+			`SELECT `+commentCols+`
+			   FROM comments c JOIN users u ON u.id = c.user_id
+			  WHERE c.parent_id = ANY($1) AND c.hidden_at IS NULL
+			  ORDER BY c.created_at ASC, c.id ASC`, ids)
+		if rerr == nil {
+			for rrows.Next() {
+				rc, serr := scanComment(rrows)
+				if serr != nil || rc.ParentID == nil {
+					continue
+				}
+				if ix, ok := byID[*rc.ParentID]; ok {
+					comments[ix].Replies = append(comments[ix].Replies, rc)
+				}
+			}
+			rrows.Close()
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"comments": comments, "unread_count": totalUnread,
 	})
@@ -1522,10 +1551,9 @@ type replyCommentBody struct {
 }
 
 // replyToComment: POST /author/comments/{id}/reply — creates a
-// comment as the author on the same chapter, anchored to the same
-// paragraph as the original (comments have no thread column, so
-// same-anchor is how the reply lands next to what it answers), and
-// marks the original read.
+// threaded reply (parent_id) as the author on the same chapter and
+// paragraph anchor, marks the original read, and notifies the
+// original commenter.
 func (s *server) replyToComment(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	commentID, chapterID, paragraphIndex, chapterLive, ok := s.inboxCommentTarget(w, r, u)
@@ -1556,11 +1584,11 @@ func (s *server) replyToComment(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(r.Context())
 	c, err := scanComment(tx.QueryRow(r.Context(),
-		`INSERT INTO comments (chapter_id, user_id, paragraph_index, body)
-		 VALUES ($1, $2, $3, $4)
-		 RETURNING id::text, chapter_id::text, paragraph_index, body,
-		           user_id::text, $5, created_at, updated_at`,
-		chapterID, u.ID, paragraphIndex, body.Body, u.DisplayName))
+		`INSERT INTO comments (chapter_id, user_id, paragraph_index, body, parent_id)
+		 VALUES ($1, $2, $3, $4, $5)
+		 RETURNING id::text, chapter_id::text, parent_id::text, paragraph_index, body,
+		           user_id::text, $6, created_at, updated_at`,
+		chapterID, u.ID, paragraphIndex, body.Body, commentID, u.DisplayName))
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -1575,6 +1603,12 @@ func (s *server) replyToComment(w http.ResponseWriter, r *http.Request) {
 	if err := tx.Commit(r.Context()); err != nil {
 		s.serverError(w, err)
 		return
+	}
+	var parentAuthorID string
+	if err := s.pool.QueryRow(r.Context(),
+		`SELECT user_id::text FROM comments WHERE id = $1`,
+		commentID).Scan(&parentAuthorID); err == nil && parentAuthorID != u.ID {
+		s.notifyCommentReply(r.Context(), chapterID, c.ID, parentAuthorID, u)
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"comment": c})
 }

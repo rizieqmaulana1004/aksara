@@ -33,6 +33,7 @@ import {
 import { AdultHiddenCard } from "@/components/AdultContentGate";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { LikeButton } from "@/components/LikeButton";
+import { GiftButton } from "@/components/GiftButton";
 import { NovelCover } from "@/components/NovelCover";
 import { ReportButton } from "@/components/ReportButton";
 import { useAuth } from "@/lib/auth";
@@ -155,6 +156,7 @@ function CommentList({
   lang,
   deleteLabel,
   onDelete,
+  onReply,
   highlightedId,
 }: {
   comments: ChapterComment[];
@@ -162,8 +164,19 @@ function CommentList({
   lang: string;
   deleteLabel: string;
   onDelete: (comment: ChapterComment) => void;
+  onReply?: (parent: ChapterComment, body: string) => Promise<boolean>;
   highlightedId?: string | null;
 }) {
+  const [replyToId, setReplyToId] = useState<string | null>(null);
+  const byId = new Map(comments.map((c) => [c.id, c]));
+  const roots = comments.filter((c) => !c.parentId || !byId.has(c.parentId));
+  const childrenOf = (id: string) => comments.filter((c) => c.parentId === id);
+  const ordered: { c: ChapterComment; depth: number }[] = [];
+  const walk = (c: ChapterComment, depth: number) => {
+    ordered.push({ c, depth: Math.min(depth, 3) });
+    for (const child of childrenOf(c.id)) walk(child, depth + 1);
+  };
+  for (const root of roots) walk(root, 0);
   const fmt = new Intl.DateTimeFormat(lang === "id" ? "id-ID" : "en-US", {
     day: "numeric",
     month: "short",
@@ -173,10 +186,11 @@ function CommentList({
   });
   return (
     <ul className="divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
-      {comments.map((c) => (
+      {ordered.map(({ c, depth }) => (
         <li
           key={c.id}
           id={`comment-${c.id}`}
+          style={depth ? { marginLeft: depth * 28 } : undefined}
           className={`flex scroll-mt-24 gap-3 py-4 first:pt-0 last:pb-0 ${
             highlightedId === c.id
               ? "-mx-2 rounded-md bg-ice-soft/60 px-2 dark:bg-ice/10"
@@ -215,6 +229,28 @@ function CommentList({
             <p className="mt-1 whitespace-pre-wrap break-words text-[15px] leading-[1.7] text-ink/85 dark:text-white/85">
               {c.body}
             </p>
+            {onReply && currentUserId && (
+              <button
+                type="button"
+                aria-expanded={replyToId === c.id}
+                onClick={() => setReplyToId(replyToId === c.id ? null : c.id)}
+                className="mt-1 inline-flex min-h-[34px] items-center rounded-md px-2 text-[13px] font-semibold text-ice-deep transition hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-ice/10"
+              >
+                {lang === "id" ? "Balas" : "Reply"}
+              </button>
+            )}
+            {onReply && replyToId === c.id && (
+              <CommentComposer
+                placeholder={lang === "id" ? `Balas ${c.author.displayName}…` : `Reply to ${c.author.displayName}…`}
+                submitLabel={lang === "id" ? "Kirim Balasan" : "Send Reply"}
+                submittingLabel={lang === "id" ? "Mengirim…" : "Sending…"}
+                onSubmit={async (body) => {
+                  const ok = await onReply(c, body);
+                  if (ok) setReplyToId(null);
+                  return ok;
+                }}
+              />
+            )}
           </div>
         </li>
       ))}
@@ -1373,6 +1409,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     segment: Segment,
     body: string,
     paragraphIndex: number | null,
+    parentId?: string,
   ): Promise<boolean> {
     const forIdentity = identityRef.current;
     try {
@@ -1380,24 +1417,25 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
         chapterId: segment.content.chapter.id,
         body,
         paragraphIndex,
+        parentId,
       });
       if (identityRef.current !== forIdentity) return true;
       setSegments((prev) =>
         prev.map((s) => {
           if (s.number !== segment.number || s.content.chapter.id !== segment.content.chapter.id) return s;
-          if (paragraphIndex == null) {
+          if (created.paragraphIndex == null) {
             return { ...s, comments: [...(s.comments ?? []), created] };
           }
           return {
             ...s,
             paragraphCounts: {
               ...s.paragraphCounts,
-              [paragraphIndex]: (s.paragraphCounts[paragraphIndex] ?? 0) + 1,
+              [created.paragraphIndex]: (s.paragraphCounts[created.paragraphIndex] ?? 0) + 1,
             },
           };
         }),
       );
-      if (paragraphIndex != null) setParaComments((prev) => [...prev, created]);
+      if (created.paragraphIndex != null) setParaComments((prev) => [...prev, created]);
       setCommentsError(false);
       return true;
     } catch {
@@ -2154,6 +2192,9 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
               />
               )}
               {!segment.mock && (
+                <GiftButton novelSlug={content.novel.slug} />
+              )}
+              {!segment.mock && (
                 <button
                   type="button"
                   aria-expanded={segment.commentsOpen}
@@ -2215,6 +2256,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                       lang={lang}
                       deleteLabel={t.deleteComment}
                       highlightedId={deepLinkComment?.id}
+                      onReply={(parent, body) => submitComment(segment, body, null, parent.id)}
                       onDelete={(c) => void removeComment(segment, c)}
                     />
                   )}
@@ -2429,6 +2471,12 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                     lang={lang}
                     deleteLabel={t.deleteComment}
                     highlightedId={deepLinkComment?.id}
+                    onReply={(parent, body) => {
+                      const segment = segments.find((s) => s.number === activePara.chapterNumber);
+                      return segment
+                        ? submitComment(segment, body, activePara.index, parent.id)
+                        : Promise.resolve(false);
+                    }}
                     onDelete={(c) => {
                       const segment = segments.find((s) => s.number === activePara.chapterNumber);
                       if (segment) void removeComment(segment, c);

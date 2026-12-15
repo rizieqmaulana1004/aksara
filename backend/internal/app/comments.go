@@ -29,6 +29,7 @@ import (
 type commentJSON struct {
 	ID             string    `json:"id"`
 	ChapterID      string    `json:"chapter_id"`
+	ParentID       *string   `json:"parent_id"`
 	ParagraphIndex *int      `json:"paragraph_index"`
 	Body           string    `json:"body"`
 	Author         userRef   `json:"author"`
@@ -41,15 +42,17 @@ type userRef struct {
 	DisplayName string `json:"display_name"`
 }
 
-const commentCols = `c.id::text, c.chapter_id::text, c.paragraph_index,
+const commentCols = `c.id::text, c.chapter_id::text, c.parent_id::text, c.paragraph_index,
 	c.body, c.user_id::text, u.display_name, c.created_at, c.updated_at`
 
 func scanComment(row pgx.Row) (commentJSON, error) {
 	var c commentJSON
 	var para *int
-	err := row.Scan(&c.ID, &c.ChapterID, &para, &c.Body,
+	var parent *string
+	err := row.Scan(&c.ID, &c.ChapterID, &parent, &para, &c.Body,
 		&c.Author.ID, &c.Author.DisplayName, &c.CreatedAt, &c.UpdatedAt)
 	c.ParagraphIndex = para
+	c.ParentID = parent
 	return c, err
 }
 
@@ -285,6 +288,7 @@ func (s *server) listComments(w http.ResponseWriter, r *http.Request) {
 type createCommentBody struct {
 	Body           string `json:"body"`
 	ParagraphIndex *int   `json:"paragraph_index"`
+	ParentID       string `json:"parent_id"`
 }
 
 // createComment: POST /chapters/{id}/comments (auth).
@@ -310,18 +314,43 @@ func (s *server) createComment(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// Reply: parent must be a visible comment on this chapter; the
+	// reply inherits its paragraph anchor and threads under it.
+	var parentID any
+	parentAuthorID := ""
+	if body.ParentID != "" {
+		if !uuidRe.MatchString(body.ParentID) {
+			writeError(w, http.StatusNotFound, "comment_not_found")
+			return
+		}
+		var parentPara *int
+		err := s.pool.QueryRow(r.Context(),
+			`SELECT user_id::text, paragraph_index FROM comments
+			  WHERE id = $1 AND chapter_id = $2 AND hidden_at IS NULL`,
+			body.ParentID, chapterID).Scan(&parentAuthorID, &parentPara)
+		if err != nil {
+			writeError(w, http.StatusNotFound, "comment_not_found")
+			return
+		}
+		parentID = body.ParentID
+		body.ParagraphIndex = parentPara
+	}
 	row := s.pool.QueryRow(r.Context(),
-		`INSERT INTO comments (chapter_id, user_id, paragraph_index, body)
-		 VALUES ($1, $2, $3, $4)
-		 RETURNING id::text, chapter_id::text, paragraph_index, body,
-		           user_id::text, $5, created_at, updated_at`,
-		chapterID, u.ID, body.ParagraphIndex, body.Body, u.DisplayName)
+		`INSERT INTO comments (chapter_id, user_id, paragraph_index, body, parent_id)
+		 VALUES ($1, $2, $3, $4, $5)
+		 RETURNING id::text, chapter_id::text, parent_id::text, paragraph_index, body,
+		           user_id::text, $6, created_at, updated_at`,
+		chapterID, u.ID, body.ParagraphIndex, body.Body, parentID, u.DisplayName)
 	c, err := scanComment(row)
 	if err != nil {
 		s.serverError(w, err)
 		return
 	}
-	s.notifyNovelAuthor(r.Context(), chapterID, u.ID, u.DisplayName, "comment_new")
+	if parentAuthorID != "" && parentAuthorID != u.ID {
+		s.notifyCommentReply(r.Context(), chapterID, c.ID, parentAuthorID, u)
+	} else {
+		s.notifyNovelAuthor(r.Context(), chapterID, u.ID, u.DisplayName, "comment_new")
+	}
 	writeJSON(w, http.StatusCreated, map[string]any{"comment": c})
 }
 

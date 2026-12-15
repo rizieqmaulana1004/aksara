@@ -45,6 +45,7 @@ import {
 } from "./apiRetry";
 import { normalizeCheckInGranted } from "./checkInToast";
 import { getDeviceSignalHeaders } from "./deviceSignals";
+import { toDeviceDetail, type DeviceDetail } from "./abuseFlagExplain.ts";
 
 export type { NovelTag, TagFacet };
 
@@ -1490,6 +1491,7 @@ export async function setNovelLike(slug: string, like: boolean): Promise<LikeRes
 export interface ChapterComment {
   id: string;
   chapterId: string;
+  parentId: string | null;
   /** null = chapter-level; otherwise 0-based rendered paragraph index. */
   paragraphIndex: number | null;
   body: string;
@@ -1500,6 +1502,7 @@ export interface ChapterComment {
 interface ApiComment {
   id: string;
   chapter_id: string;
+  parent_id?: string | null;
   paragraph_index: number | null;
   body: string;
   author: { id: string; display_name: string };
@@ -1510,6 +1513,7 @@ function toComment(c: ApiComment): ChapterComment {
   return {
     id: c.id,
     chapterId: c.chapter_id,
+    parentId: c.parent_id ?? null,
     paragraphIndex: c.paragraph_index ?? null,
     body: c.body,
     author: { id: c.author.id, displayName: c.author.display_name },
@@ -1547,6 +1551,7 @@ export async function postComment(input: {
   chapterId: string;
   body: string;
   paragraphIndex?: number | null;
+  parentId?: string;
 }): Promise<ChapterComment> {
   const data = await authFetch<{ comment: ApiComment }>(
     `/api/v1/chapters/${encodeURIComponent(input.chapterId)}/comments`,
@@ -1557,6 +1562,7 @@ export async function postComment(input: {
         ...(input.paragraphIndex != null
           ? { paragraph_index: input.paragraphIndex }
           : {}),
+        ...(input.parentId ? { parent_id: input.parentId } : {}),
       }),
     },
   );
@@ -1931,10 +1937,14 @@ export async function adminSetUserPartner(
   return toAdminUser(data.user);
 }
 
-/** Hashed anti-abuse signal (raw IP/UA/device are never stored). */
+/** Anti-abuse signal; raw IP/UA/device encrypted at rest, staff-only. */
 export interface AdminUserSignal {
   type: string;
   hashPrefix: string;
+  rawValue: string;
+  device: string;
+  browser: string;
+  os: string;
   country: string;
   vpnSuspected: boolean;
   adblockSuspected: boolean;
@@ -1983,6 +1993,7 @@ export interface AdminUserDetail extends AdminUser {
   chaptersCount: number;
   publishedChaptersCount: number;
   signals: AdminUserSignal[];
+  deviceDetail: DeviceDetail | null;
   relatedAccounts: AdminRelatedAccount[];
   sessions: AdminUserSession[];
   activeSessions: number;
@@ -1990,7 +2001,7 @@ export interface AdminUserDetail extends AdminUser {
   flags: AdminUserFlag[];
 }
 
-/** Staff detail panel: signals (hash only), related accounts, sessions. */
+/** Staff detail panel: signals + device detail, related accounts, sessions. */
 export async function adminGetUserDetail(id: string): Promise<AdminUserDetail> {
   const data = await authFetch<{ user: Record<string, unknown> }>(
     `/api/v1/admin/users/${encodeURIComponent(id)}`,
@@ -2010,6 +2021,10 @@ export async function adminGetUserDetail(id: string): Promise<AdminUserDetail> {
     signals: (u.signals ?? []).map((sig: Record<string, any>) => ({
       type: sig.type ?? "",
       hashPrefix: sig.hash_prefix ?? "",
+      rawValue: sig.raw_value ?? "",
+      device: sig.device ?? "",
+      browser: sig.browser ?? "",
+      os: sig.os ?? "",
       country: sig.country ?? "",
       vpnSuspected: Boolean(sig.vpn_suspected),
       adblockSuspected: Boolean(sig.adblock_suspected),
@@ -2018,6 +2033,7 @@ export async function adminGetUserDetail(id: string): Promise<AdminUserDetail> {
       lastSeenAt: sig.last_seen_at ?? "",
       sharedUsers: sig.shared_users ?? 0,
     })),
+    deviceDetail: toDeviceDetail(u.device_detail),
     relatedAccounts: (u.related_accounts ?? []).map(
       (rel: Record<string, any>) => ({
         id: rel.id,
@@ -2948,6 +2964,7 @@ export async function updateNotificationPreference(
 // --- Comments inbox -------------------------------------------------------------
 
 export interface AuthorInboxComment extends ChapterComment {
+  replies: ChapterComment[];
   novelSlug: string;
   novelTitle: string;
   chapterNumber: number | null;
@@ -2974,6 +2991,7 @@ interface ApiInboxComment extends ApiComment {
   is_read?: boolean | null;
   read_at?: string | null;
   reply_count?: number | null;
+  replies?: ApiComment[];
 }
 
 function toInboxComment(c: ApiInboxComment): AuthorInboxComment {
@@ -2988,7 +3006,8 @@ function toInboxComment(c: ApiInboxComment): AuthorInboxComment {
       c.unread !== null && c.unread !== undefined
         ? !c.unread
         : Boolean(c.is_read ?? c.read_at),
-    replyCount: c.reply_count ?? 0,
+    replies: (c.replies ?? []).map(toComment),
+    replyCount: c.reply_count ?? (c.replies ?? []).length,
   };
 }
 
@@ -3009,6 +3028,29 @@ export async function fetchAuthorComments(
     comments,
     unreadCount: data.unread_count ?? comments.filter((c) => !c.isRead).length,
   };
+}
+
+/** Reader -> author coin gift (server ledger). */
+export async function sendGift(input: {
+  novelSlug?: string;
+  authorId?: string;
+  amount: number;
+  message?: string;
+  idempotencyKey: string;
+}): Promise<{ balance: number; granted: boolean; authorName: string }> {
+  const data = await authFetch<{ balance: number; granted: boolean; author_name: string }>(
+    "/api/v1/coins/gift",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        ...(input.novelSlug ? { novel_slug: input.novelSlug } : { author_id: input.authorId }),
+        amount: input.amount,
+        message: input.message ?? "",
+        idempotency_key: input.idempotencyKey,
+      }),
+    },
+  );
+  return { balance: data.balance, granted: data.granted, authorName: data.author_name };
 }
 
 /** Reply as the author; returns the created reply comment. */

@@ -376,7 +376,7 @@ export function ContractDeadlineSection({
                   </span>
                 </div>
                 {extension.reason && (
-                  <p className="mt-1.5 whitespace-pre-wrap text-sm leading-relaxed text-ink/80 dark:text-white/80">
+                  <p className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-relaxed text-ink/80 dark:text-white/80">
                     {extension.reason}
                   </p>
                 )}

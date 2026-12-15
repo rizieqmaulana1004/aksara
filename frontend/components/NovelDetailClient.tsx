@@ -8,6 +8,7 @@ import {
   LikeButton,
   formatLikeRating,
 } from "@/components/LikeButton";
+import { GiftButton } from "@/components/GiftButton";
 import { AdultBadge } from "@/components/AdultBadge";
 import { LibraryToggleButton } from "@/components/LibraryToggleButton";
 import { CreateFanficButton } from "@/components/FanficUi";
@@ -267,6 +268,11 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                 </Link>
               )}
               <LibraryToggleButton novel={novel} />
+              <GiftButton
+                novelSlug={novel.slug}
+                authorId={novel.author.id}
+                authorName={novel.author.displayName}
+              />
               <LikeButton
                 slug={novel.slug}
                 initialLikes={novel.likesCount}

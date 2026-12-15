@@ -22,6 +22,7 @@ export interface StudioInboxComment {
   /** Quoted paragraph the comment hangs on, if paragraph-level. */
   paragraphExcerpt?: string;
   replyCount?: number;
+  replies?: { id: string; authorName: string; body: string; createdAt: string }[];
   /** Deep link to the chapter + comment (reader highlights it). */
   href?: string;
 }
@@ -227,9 +228,20 @@ export function CommentsInbox({
                         {comment.paragraphExcerpt}
                       </blockquote>
                     )}
-                    <p className="mt-1.5 whitespace-pre-wrap text-[15px] leading-relaxed text-ink/90 dark:text-white/90">
+                    <p className="mt-1.5 whitespace-pre-wrap break-words text-[15px] leading-relaxed text-ink/90 dark:text-white/90">
                       {comment.body}
                     </p>
+                    {(comment.replies ?? []).length > 0 && (
+                      <ul className="mt-3 space-y-2 border-l-2 border-ice/40 pl-3">
+                        {(comment.replies ?? []).map((reply) => (
+                          <li key={reply.id} className="text-sm leading-relaxed">
+                            <strong className="font-semibold text-ink dark:text-white">{`${reply.authorName} `}</strong>
+                            <span className="aks-meta">{relativeTime(reply.createdAt, lang)}</span>
+                            <p className="whitespace-pre-wrap break-words text-ink/90 dark:text-white/90">{reply.body}</p>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                     {sentId === comment.id && !replyOpen && (
                       <p className="mt-2 text-sm font-semibold text-ice-deep dark:text-ice-bright">
                         {s2("commentReplySent", "Balasan terkirim.", "Reply sent.")}

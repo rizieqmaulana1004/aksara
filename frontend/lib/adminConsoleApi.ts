@@ -25,6 +25,7 @@ import {
   type ApiRecord,
 } from "./apiShape";
 import { toCoinEvent, type CoinEvent } from "./coinsApi";
+import { toDeviceDetail, type DeviceDetail } from "./abuseFlagExplain.ts";
 
 export interface AdminDashboard {
   totals: {
@@ -969,6 +970,10 @@ export interface AbuseRelatedAccount {
 
 export interface AbuseSignal {
   type: string;
+  rawValue: string;
+  device: string;
+  browser: string;
+  os: string;
   sharedUsers: number;
   lastSeen: string;
   country: string;
@@ -989,6 +994,7 @@ export interface AbuseFlag {
   createdAt: string;
   relatedAccounts: AbuseRelatedAccount[];
   signals: AbuseSignal[];
+  deviceDetail: DeviceDetail | null;
 }
 
 function evidenceText(value: unknown): string {
@@ -1025,12 +1031,17 @@ export async function adminAbuseQueue(status: string): Promise<AbuseFlag[]> {
     })),
     signals: pickRows(row, "signals").map((signal) => ({
       type: pickString(signal, "type"),
+      rawValue: pickString(signal, "raw_value"),
+      device: pickString(signal, "device"),
+      browser: pickString(signal, "browser"),
+      os: pickString(signal, "os"),
       sharedUsers: pickNumber(signal, "shared_users"),
       lastSeen: pickString(signal, "last_seen"),
       country: pickString(signal, "country"),
       vpnSuspected: pickBool(signal, "vpn_suspected"),
       adblockSuspected: pickBool(signal, "adblock_suspected"),
     })),
+    deviceDetail: toDeviceDetail(row.device_detail),
   }));
 }
 

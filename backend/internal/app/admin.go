@@ -1050,14 +1050,18 @@ func (s *server) patchUserPartner(w http.ResponseWriter, r *http.Request) {
 // ledger with a caller-supplied idempotency key.
 
 type abuseFlag struct {
-	ID          string     `json:"id"`
-	UserID      string     `json:"user_id"`
-	DisplayName string     `json:"display_name"`
-	Reason      string     `json:"reason"`
-	Evidence    string     `json:"evidence"`
-	Status      string     `json:"status"`
-	CreatedAt   time.Time  `json:"created_at"`
-	ResolvedAt  *time.Time `json:"resolved_at"`
+	ID              string           `json:"id"`
+	UserID          string           `json:"user_id"`
+	DisplayName     string           `json:"display_name"`
+	Email           string           `json:"email"`
+	Reason          string           `json:"reason"`
+	RiskScore       int              `json:"risk_score"`
+	Evidence        string           `json:"evidence"`
+	Status          string           `json:"status"`
+	CreatedAt       time.Time        `json:"created_at"`
+	ResolvedAt      *time.Time       `json:"resolved_at"`
+	RelatedAccounts []map[string]any `json:"related_accounts"`
+	DeviceDetail    map[string]any   `json:"device_detail"`
 }
 
 func (s *server) listAbuseFlags(w http.ResponseWriter, r *http.Request) {
@@ -1075,7 +1079,8 @@ func (s *server) listAbuseFlags(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows, err := s.pool.Query(r.Context(),
-		`SELECT f.id::text, f.user_id::text, u.display_name, f.reason,
+		`SELECT f.id::text, f.user_id::text, u.display_name, u.email::text,
+		        f.reason, f.risk_score,
 		        f.evidence::text, f.status, f.created_at, f.resolved_at
 		   FROM coin_abuse_flags f
 		   JOIN users u ON u.id = f.user_id
@@ -1089,7 +1094,8 @@ func (s *server) listAbuseFlags(w http.ResponseWriter, r *http.Request) {
 	flags := []abuseFlag{}
 	for rows.Next() {
 		var f abuseFlag
-		if err := rows.Scan(&f.ID, &f.UserID, &f.DisplayName, &f.Reason,
+		if err := rows.Scan(&f.ID, &f.UserID, &f.DisplayName, &f.Email,
+			&f.Reason, &f.RiskScore,
 			&f.Evidence, &f.Status, &f.CreatedAt, &f.ResolvedAt); err != nil {
 			s.serverError(w, err)
 			return
@@ -1099,6 +1105,10 @@ func (s *server) listAbuseFlags(w http.ResponseWriter, r *http.Request) {
 	if err := rows.Err(); err != nil {
 		s.serverError(w, err)
 		return
+	}
+	for i := range flags {
+		flags[i].RelatedAccounts = s.relatedAccountsForEvidence(r.Context(), []byte(flags[i].Evidence), flags[i].UserID)
+		flags[i].DeviceDetail = s.userDeviceDetail(r.Context(), flags[i].UserID)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"flags": flags})
 }

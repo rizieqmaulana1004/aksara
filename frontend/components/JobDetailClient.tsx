@@ -281,7 +281,7 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
 
       <section className="mt-6 aks-card aks-card-pad">
         <h2 className="aks-h2">{t.mpDescription}</h2>
-        <p className="mt-2 whitespace-pre-wrap leading-7 text-ink/85 dark:text-white/85">
+        <p className="mt-2 whitespace-pre-wrap break-words leading-7 text-ink/85 dark:text-white/85">
           {job.description || t.mpNoDescription}
         </p>
       </section>
@@ -295,7 +295,7 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
           {termsText(t, ownBid, lang) && (
             <p className="mt-2 font-semibold tabular-nums text-ice-deep dark:text-ice-bright">{termsText(t, ownBid, lang)}</p>
           )}
-          {ownBid.message && <p className="mt-2 whitespace-pre-wrap leading-7 text-ink/85 dark:text-white/85">{ownBid.message}</p>}
+          {ownBid.message && <p className="mt-2 whitespace-pre-wrap break-words leading-7 text-ink/85 dark:text-white/85">{ownBid.message}</p>}
           {ownBid.status === "pending" && job.status === "open" && (
             <button
               type="button"
@@ -525,7 +525,7 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
                     <p className="mt-1 font-semibold tabular-nums text-ice-deep dark:text-ice-bright">{termsText(t, bid, lang)}</p>
                   )}
                   {bid.message && (
-                    <p className="mt-2 whitespace-pre-wrap leading-7 text-ink/85 dark:text-white/85">{bid.message}</p>
+                    <p className="mt-2 whitespace-pre-wrap break-words leading-7 text-ink/85 dark:text-white/85">{bid.message}</p>
                   )}
                   {job.status === "open" && bid.status === "pending" && (
                     <button

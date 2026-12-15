@@ -1083,3 +1083,13 @@
   /* No drop cap (Maulana, 2026-12-13): chapter text renders exactly
      in the author's format, first letter included. */
 }
+
+/* Long unbroken text (URLs, pasted strings without spaces) must
+   never overflow cards — offer/bid cards especially (Maulana
+   2026-12-16). overflow-wrap:anywhere only breaks when needed. */
+.whitespace-pre-wrap,
+.aks-card p,
+.aks-card li,
+.aks-card blockquote {
+  overflow-wrap: anywhere;
+}

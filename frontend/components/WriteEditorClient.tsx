@@ -3511,6 +3511,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         : undefined,
     chapterTitle: comment.chapterTitle || undefined,
     replyCount: comment.replyCount,
+    replies: comment.replies.map((r) => ({
+      id: r.id, authorName: r.author.displayName, body: r.body, createdAt: r.createdAt,
+    })),
   });
 
 
@@ -10085,10 +10088,12 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               <CommentsInbox
                 comments={inboxComments.map(toInboxItem)}
                 onReply={async (comment, text) => {
-                  await replyToAuthorComment(comment.id, text);
+                  const reply = await replyToAuthorComment(comment.id, text);
                   setInboxComments((prev) =>
                     prev.map((c) =>
-                      c.id === comment.id ? { ...c, isRead: true } : c,
+                      c.id === comment.id
+                        ? { ...c, isRead: true, replies: [...c.replies, reply], replyCount: c.replyCount + 1 }
+                        : c,
                     ),
                   );
                   setUnreadComments((n) => Math.max(0, n - 1));

@@ -80,6 +80,7 @@ import {
   type AbuseFlag,
 } from "@/lib/adminConsoleApi";
 import type { Role } from "@/lib/api";
+import { AbuseFlagExplain } from "@/components/AbuseFlagExplain";
 
 const smallSecondary = `${secondaryButtonClass} aks-btn-sm`;
 const smallGhost = "aks-btn-ghost aks-btn-sm";
@@ -2111,26 +2112,6 @@ export function AntiAbuseSection() {
     }
   };
 
-  // Flag reasons arrive as codes (scraper_bot, plagiarism, ...);
-  // show the localized label, free-text reasons pass through as-is.
-  const reasonLabel = (reason: string) => {
-    switch (reason.trim().toLowerCase()) {
-      case "scraper_bot":
-        return t["admx.abuseReasonScraperBot"];
-      case "plagiarism":
-        return t["admx.abuseReasonPlagiarism"];
-      case "shared_device":
-        return t["admx.abuseReasonSharedDevice"];
-      case "shared_ip":
-        return t["admx.abuseReasonSharedIp"];
-      case "coin_farming":
-        return t["admx.abuseReasonCoinFarming"];
-      case "multi_account":
-        return t["admx.abuseReasonMultiAccount"];
-      default:
-        return reason;
-    }
-  };
 
   async function onScan() {
     setScanning(true);
@@ -2363,43 +2344,16 @@ export function AntiAbuseSection() {
                     )}
                   </div>
 
-                  {flag.reason && (
-                    <p className="mt-3 text-sm leading-6 text-ink/90 dark:text-white/90">
-                      <span className="font-semibold">{reasonLabel(flag.reason)}</span>
-                      {reasonLabel(flag.reason) !== flag.reason && (
-                        <span className="text-ink/50 dark:text-white/50">
-                          {` (${flag.reason})`}
-                        </span>
-                      )}
-                    </p>
-                  )}
-                  {flag.evidence && (
-                    <p className="aks-meta mt-2 break-words">
-                      <span className="font-semibold">{`${t["admx.abuseEvidence"]}: `}</span>
-                      {flag.evidence}
-                    </p>
-                  )}
+                  <div className="mt-3">
+                    <AbuseFlagExplain
+                      reason={flag.reason}
+                      evidence={flag.evidence}
+                      riskScore={flag.riskScore}
+                      relatedAccounts={flag.relatedAccounts}
+                      deviceDetail={flag.deviceDetail}
+                    />
+                  </div>
 
-                  {flag.relatedAccounts.length > 0 && (
-                    <div className="mt-3">
-                      <h3 className="aks-stat-label">
-                        {t["admx.abuseRelated"]}
-                      </h3>
-                      <ul className="mt-1.5 flex flex-wrap gap-1.5">
-                        {flag.relatedAccounts.map((account) => (
-                          <li
-                            key={account.id || account.email}
-                            className="aks-badge max-w-full truncate bg-ice-soft normal-case tracking-normal text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
-                          >
-                            {account.displayName || account.email || account.id}
-                            {account.displayName && account.email
-                              ? ` · ${account.email}`
-                              : ""}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
 
                   {flag.signals.length > 0 && (
                     <div className="mt-3">
@@ -2415,8 +2369,10 @@ export function AntiAbuseSection() {
                             <span className="font-semibold text-ink dark:text-white">
                               {`${humanizeKey(signal.type, lang)} `}
                             </span>
-                            <span className="aks-meta">
+                            <span className="aks-meta break-all">
                               {[
+                                signal.rawValue,
+                                [signal.device, signal.browser].filter(Boolean).join(" · "),
                                 signal.sharedUsers > 0
                                   ? t["admx.abuseSharedUsers"].replace(
                                       "{count}",

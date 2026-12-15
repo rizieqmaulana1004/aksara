@@ -15,6 +15,7 @@ import type {
   PlagiarismCase,
   PlagiarismStats,
 } from "./plagiarism.ts";
+import { explainAbuseFlag } from "./abuseFlagExplain.ts";
 
 export type MonitoringCategoryKey =
   | "bot_scraper"
@@ -277,23 +278,23 @@ export function aggregateAdminMonitoring(input: {
       id: flag.id,
       category: classifyAbuseFlag(flag),
       title: flag.displayName || flag.email || flag.userId || flag.id,
-      meta: flag.reason,
+      meta: explainAbuseFlag(flag.reason, flag.evidence ?? "", flag.riskScore, "id").label,
       status: flag.status || "open",
       severity: Math.min(1, Math.max(0, flag.riskScore / 100)),
       createdAt: flag.createdAt,
       href: "/admin?section=anti-abuse",
-      evidence: [
-        flag.evidence ?? "",
-        ...(flag.signals ?? []).map(
-          (signal) =>
-            `${signal.type.replace(/_/g, " ")}${signal.sharedUsers ? ` · ${signal.sharedUsers}` : ""}${signal.country ? ` · ${signal.country}` : ""}${signal.vpnSuspected ? " · VPN" : ""}${signal.adblockSuspected ? " · adblock" : ""}`,
-        ),
-        ...(flag.relatedAccounts ?? []).map(
-          (account) => account.displayName || account.email || account.id,
-        ),
-      ]
-        .filter(Boolean)
-        .join("\n"),
+      evidence: (() => {
+        const ex = explainAbuseFlag(flag.reason, flag.evidence ?? "", flag.riskScore, "id");
+        const related = (flag.relatedAccounts ?? [])
+          .map((a) => a.displayName || a.email)
+          .filter(Boolean);
+        return [
+          `${ex.label} · Keparahan ${ex.severityLabel} (risiko ${flag.riskScore})`,
+          ...ex.lines,
+          ...(related.length ? [`Akun terkait: ${related.join(", ")}`] : []),
+          ex.recommendation,
+        ].join("\n");
+      })(),
         userId: flag.userId,
         novelSlug: "",
       })),

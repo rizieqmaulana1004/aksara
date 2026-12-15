@@ -61,6 +61,10 @@ const (
 	// transfer proof on the payout request instead.
 	KindPayoutHold   = "payout_hold"
 	KindPayoutReturn = "payout_return"
+	// Reader -> author gifts (000058): gift_send debit,
+	// gift_receive credit with source-traced earned bucket.
+	KindGiftSend    = "gift_send"
+	KindGiftReceive = "gift_receive"
 )
 
 // PlatformUserID is the system user (created by 000004_marketplace) that
@@ -112,6 +116,7 @@ var validKinds = map[string]bool{
 	KindPlatformFee: true, KindRetainer: true,
 	KindDisputeHold: true, KindDisputeRelease: true,
 	KindPayoutHold: true, KindPayoutReturn: true,
+	KindGiftSend: true, KindGiftReceive: true,
 	"event_reward": true, "referral_reward": true, "streak_bonus": true,
 }
 
