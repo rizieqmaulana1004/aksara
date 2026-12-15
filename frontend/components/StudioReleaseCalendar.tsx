@@ -19,7 +19,7 @@ function dayKey(date: Date): string {
   return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
 }
 
-export function StudioReleaseCalendar({ sectionClassName }: { sectionClassName?: string } = {}) {
+export function StudioReleaseCalendar({ sectionClassName, hideTitleOnMobile }: { sectionClassName?: string; hideTitleOnMobile?: boolean } = {}) {
   const { t, lang } = useI18n();
   const [entries, setEntries] = useState<ReleaseCalendarEntry[] | null>(null);
   const [stockpile, setStockpile] = useState<ReleaseStockpile[]>([]);
@@ -67,14 +67,14 @@ export function StudioReleaseCalendar({ sectionClassName }: { sectionClassName?:
 
   if (error && !entries) {
     return (
-      <StudioSection title={t.studioCalendarTitle} className={sectionClassName}>
+      <StudioSection title={t.studioCalendarTitle} className={sectionClassName} hideTitleOnMobile={hideTitleOnMobile}>
         <ErrorBox message={t.mpLoadError} onRetry={() => void load()} />
       </StudioSection>
     );
   }
   if (!entries) {
     return (
-      <StudioSection title={t.studioCalendarTitle} className={sectionClassName}>
+      <StudioSection title={t.studioCalendarTitle} className={sectionClassName} hideTitleOnMobile={hideTitleOnMobile}>
         <p role="status" className="text-sm font-bold text-ink/60 dark:text-white/60">
           {t.mpLoading}
         </p>
@@ -100,7 +100,7 @@ export function StudioReleaseCalendar({ sectionClassName }: { sectionClassName?:
   );
 
   return (
-    <StudioSection title={t.studioCalendarTitle} className={sectionClassName}>
+    <StudioSection title={t.studioCalendarTitle} className={sectionClassName} hideTitleOnMobile={hideTitleOnMobile}>
       <p className="max-w-xl text-sm text-ink/60 dark:text-white/60">
         {t.studioCalendarHint}
       </p>

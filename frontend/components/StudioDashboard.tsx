@@ -104,6 +104,8 @@ export function StudioDashboard({
   const { t, lang } = useI18n();
   const s2 = useStudio2Text();
   const [pendingAction, setPendingAction] = useState<string | null>(null);
+  // Recent documents fold away on mobile; always open on desktop.
+  const [recentOpen, setRecentOpen] = useState(false);
   const isEmpty = !continueWriting && recentDocuments.length === 0;
   const target = stats.dailyTarget ?? 0;
   const targetPercent =
@@ -430,9 +432,26 @@ export function StudioDashboard({
 
       {!isEmpty && (
         <section>
-          <h2 className="aks-section-title !text-[17px] sm:!text-lg">
+          <button
+            type="button"
+            aria-expanded={recentOpen}
+            onClick={() => setRecentOpen((v) => !v)}
+            className="flex min-h-[48px] w-full items-center justify-between gap-3 text-left xl:hidden"
+          >
+            <span className="aks-section-title !text-[17px]">
+              {s2("recentDocuments", "Dokumen Terbaru", "Recent Documents")}
+            </span>
+            <span
+              aria-hidden="true"
+              className={`shrink-0 text-ice-deep transition-transform dark:text-ice-bright ${recentOpen ? "rotate-180" : ""}`}
+            >
+              ▾
+            </span>
+          </button>
+          <h2 className="aks-section-title hidden !text-[17px] sm:!text-lg xl:block">
             {s2("recentDocuments", "Dokumen Terbaru", "Recent Documents")}
           </h2>
+          <div className={recentOpen ? "block" : "hidden xl:block"}>
           {recentDocuments.length === 0 ? (
             <p className="mt-2 border-b border-ice-deep/10 pb-3 text-sm font-medium italic text-ink/60 dark:border-white/10 dark:text-white/60">
               {s2(
@@ -489,6 +508,7 @@ export function StudioDashboard({
               })}
             </ul>
           )}
+          </div>
         </section>
       )}
     </div>

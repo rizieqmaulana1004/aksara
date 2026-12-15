@@ -17,7 +17,7 @@ import { StudioSection } from "./StudioUi";
 
 type Days = 7 | 30 | 90;
 
-export function StudioAnalytics({ sectionClassName }: { sectionClassName?: string } = {}) {
+export function StudioAnalytics({ sectionClassName, hideTitleOnMobile }: { sectionClassName?: string; hideTitleOnMobile?: boolean } = {}) {
   const { t, lang } = useI18n();
   const [days, setDays] = useState<Days>(30);
   const [slug, setSlug] = useState<string>("");
@@ -63,14 +63,14 @@ export function StudioAnalytics({ sectionClassName }: { sectionClassName?: strin
 
   if (error && !data) {
     return (
-      <StudioSection title={t.studioAnalyticsTitle} className={sectionClassName}>
+      <StudioSection title={t.studioAnalyticsTitle} className={sectionClassName} hideTitleOnMobile={hideTitleOnMobile}>
         <ErrorBox message={t.mpLoadError} onRetry={() => void load()} />
       </StudioSection>
     );
   }
   if (!data) {
     return (
-      <StudioSection title={t.studioAnalyticsTitle} className={sectionClassName}>
+      <StudioSection title={t.studioAnalyticsTitle} className={sectionClassName} hideTitleOnMobile={hideTitleOnMobile}>
         <p role="status" className="text-sm font-bold text-ink/60 dark:text-white/60">
           {t.mpLoading}
         </p>
@@ -107,7 +107,7 @@ export function StudioAnalytics({ sectionClassName }: { sectionClassName?: strin
     data.window.paywallHits === 0;
 
   return (
-    <StudioSection title={t.studioAnalyticsTitle} className={sectionClassName}>
+    <StudioSection title={t.studioAnalyticsTitle} className={sectionClassName} hideTitleOnMobile={hideTitleOnMobile}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-xl text-sm text-ink/60 dark:text-white/60">
           {t.studioAnalyticsHint}

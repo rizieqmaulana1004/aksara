@@ -23,10 +23,12 @@ export function ManuscriptCheck({
   novelSlug,
   novelTitle,
   sectionClassName,
+  hideTitleOnMobile,
 }: {
   novelSlug?: string;
   novelTitle?: string;
   sectionClassName?: string;
+  hideTitleOnMobile?: boolean;
 } = {}) {
   const { t, lang } = useI18n();
   const L = (id: string, en: string) => (lang === "id" ? id : en);
@@ -96,6 +98,7 @@ export function ManuscriptCheck({
   return (
     <StudioSection
       className={sectionClassName}
+      hideTitleOnMobile={hideTitleOnMobile}
       title={t.checkTitle}
       subtitle={
         locked && novelTitle

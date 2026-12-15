@@ -208,20 +208,33 @@ export function StudioSection({
   subtitle,
   actions,
   className = "mt-10",
+  hideTitleOnMobile = false,
   children,
 }: {
   title: string;
   subtitle?: string;
   actions?: ReactNode;
+  /** Accordion header already shows the title below xl. */
+  hideTitleOnMobile?: boolean;
   /** Margin/placement override, e.g. "mt-0" inside a two-column grid. */
   className?: string;
   children: ReactNode;
 }) {
   return (
-    <section className={`${className} min-w-0 border-t border-ice-deep/15 pt-5 dark:border-white/10`}>
+    <section
+      className={`${className} min-w-0 ${
+        hideTitleOnMobile
+          ? "pt-1 xl:border-t xl:border-ice-deep/15 xl:pt-5 dark:xl:border-white/10"
+          : "border-t border-ice-deep/15 pt-5 dark:border-white/10"
+      }`}
+    >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1 basis-56">
-          <h2 className="aks-section-title !text-[17px] sm:!text-lg">{title}</h2>
+          <h2
+            className={`aks-section-title !text-[17px] sm:!text-lg ${hideTitleOnMobile ? "hidden xl:block" : ""}`}
+          >
+            {title}
+          </h2>
           {subtitle && (
             <p className="mt-1 text-sm leading-relaxed text-ink/65 dark:text-white/65">
               {subtitle}

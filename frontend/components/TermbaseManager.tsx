@@ -26,10 +26,12 @@ export function TermbaseManager({
   novelSlug,
   novelTitle,
   sectionClassName,
+  hideTitleOnMobile,
 }: {
   novelSlug?: string;
   novelTitle?: string;
   sectionClassName?: string;
+  hideTitleOnMobile?: boolean;
 } = {}) {
   const { t, lang } = useI18n();
   const confirm = useConfirm();
@@ -144,7 +146,7 @@ export function TermbaseManager({
       );
 
   return (
-    <StudioSection title={title} subtitle={subtitle} className={sectionClassName}>
+    <StudioSection title={title} subtitle={subtitle} className={sectionClassName} hideTitleOnMobile={hideTitleOnMobile}>
       {!locked && novels === null && !loadError ? (
         <p role="status" className="text-sm font-bold text-ink/60 dark:text-white/60">
           {t.mpLoading}

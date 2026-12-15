@@ -242,6 +242,59 @@ function sectionFromUrl(): {
   }
 }
 
+/**
+ * Secondary writer tools: on mobile/tablet (<xl) each tool folds
+ * into a one-open accordion so the writer page is not a wall of
+ * stacked sections; on desktop (xl, two-column grids) everything
+ * is expanded as before. The inner section title is hidden below
+ * xl (hideTitleOnMobile) so it is not duplicated by the header.
+ */
+function WriterTool({
+  id,
+  title,
+  summary,
+  openTool,
+  onToggle,
+  children,
+}: {
+  id: string;
+  title: string;
+  summary?: string;
+  openTool: string | null;
+  onToggle: (id: string) => void;
+  children: ReactNode;
+}) {
+  const open = openTool === id;
+  return (
+    <div className="min-w-0">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => onToggle(id)}
+        className="mt-3 flex min-h-[52px] w-full items-center gap-3 border-t border-ice-deep/15 py-3 text-left dark:border-white/10 xl:hidden"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-display text-[17px] font-extrabold text-navy dark:text-white">
+            {title}
+          </span>
+          {summary && (
+            <span className="block truncate text-[13px] font-semibold text-ink/55 dark:text-white/55">
+              {summary}
+            </span>
+          )}
+        </span>
+        <span
+          aria-hidden="true"
+          className={`shrink-0 text-ice-deep transition-transform dark:text-ice-bright ${open ? "rotate-180" : ""}`}
+        >
+          ▾
+        </span>
+      </button>
+      <div className={open ? "block" : "hidden xl:block"}>{children}</div>
+    </div>
+  );
+}
+
 export function StudioHubClient() {
   const { t, lang } = useI18n();
   const s2 = useStudio2Text();
@@ -250,6 +303,11 @@ export function StudioHubClient() {
   const router = useRouter();
   const [section, setSection] = useState<HubSection>("summary");
   const [commentsOpen, setCommentsOpen] = useState(false);
+  // Mobile writer tools accordion: one open at a time, all closed
+  // by default so Lanjut Menulis/stats/quick actions lead.
+  const [openWriterTool, setOpenWriterTool] = useState<string | null>(null);
+  const toggleWriterTool = (id: string) =>
+    setOpenWriterTool((prev) => (prev === id ? null : id));
   const [novels, setNovels] = useState<StudioNovel[] | null>(null);
   const [novelChapters, setNovelChapters] = useState<NovelChapters[]>([]);
   const [documents, setDocuments] = useState<
@@ -1285,14 +1343,16 @@ export function StudioHubClient() {
                   </p>
                 )}
             </div>
-            {role.active ? (
+            {role.section !== "writer" || role.active ? (
               <PendingLink
                 href={role.studioHref}
-                className={secondaryButtonClass}
+                className={primaryButtonClass}
               >
-                {h2("openStudio", "Buka {studio}", "Open {studio}", {
-                  studio: role.openLabel,
-                })}
+                {role.section === "writer"
+                  ? h2("openStudio", "Buka {studio}", "Open {studio}", {
+                      studio: role.openLabel,
+                    })
+                  : role.openLabel}
               </PendingLink>
             ) : (
               <button
@@ -1300,14 +1360,7 @@ export function StudioHubClient() {
                 onClick={() => selectSection(role.section)}
                 className={primaryButtonClass}
               >
-                {role.section === "writer"
-                  ? t.studioBecomeAuthor
-                  : h2(
-                      "startRole",
-                      "Mulai sebagai {role}",
-                      "Start as {role}",
-                      { role: role.title },
-                    )}
+                {t.studioBecomeAuthor}
               </button>
             )}
           </li>
@@ -1486,9 +1539,10 @@ export function StudioHubClient() {
       )}
 
       {/* Quick links: one tidy row, not scattered buttons */}
+      {/* Duplicates Aksi Cepat + sidebar on mobile: desktop only. */}
       <nav
         aria-label={t.studioQuickTitle}
-        className="mt-5 flex flex-wrap gap-2"
+        className="mt-5 hidden flex-wrap gap-2 xl:flex"
       >
         <PendingLink href="/studio/novels/new" className={secondaryButtonClass}>
           {t.studioWriteNew}
@@ -1517,9 +1571,22 @@ export function StudioHubClient() {
         }
       >
       {hasNovels && (
-        <section className="mt-8 min-w-0 border-t border-ice-deep/15 pt-5 dark:border-white/10">
+        <WriterTool
+          id="stock"
+          title={s2("stockTargetTitle", "Stok Bab & Target", "Chapter Stock & Target")}
+          summary={
+            stockpile.status === "empty"
+              ? s2("insightsStockEmpty", "Stok bab kosong", "No chapter stock")
+              : stockpile.status === "low"
+                ? s2("insightsStockLow", "Stok bab menipis", "Chapter stock low")
+                : s2("insightsStockHealthy", "Stok bab aman", "Chapter stock healthy")
+          }
+          openTool={openWriterTool}
+          onToggle={toggleWriterTool}
+        >
+        <section className="min-w-0 pt-1 xl:mt-8 xl:border-t xl:border-ice-deep/15 xl:pt-5 dark:xl:border-white/10">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h2 className="aks-section-title !text-[17px] sm:!text-lg">
+            <h2 className="aks-section-title hidden !text-[17px] sm:!text-lg xl:block">
               {s2("stockTargetTitle", "Stok Bab & Target", "Chapter Stock & Target")}
             </h2>
             <span className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-ice-deep dark:text-ice-bright">
@@ -1647,18 +1714,47 @@ export function StudioHubClient() {
             ))}
           </ul>
         </section>
+        </WriterTool>
       )}
 
-        <StudioReleaseCalendar sectionClassName="mt-8" />
+        <WriterTool
+          id="calendar"
+          title={t.studioCalendarTitle}
+          openTool={openWriterTool}
+          onToggle={toggleWriterTool}
+        >
+          <StudioReleaseCalendar sectionClassName="mt-1 xl:mt-8" hideTitleOnMobile />
+        </WriterTool>
       </div>
 
       {/* Reader analytics spans the full width (charts + tables) */}
-      <StudioAnalytics sectionClassName="mt-8" />
+      <WriterTool
+        id="analytics"
+        title={t.studioAnalyticsTitle}
+        openTool={openWriterTool}
+        onToggle={toggleWriterTool}
+      >
+        <StudioAnalytics sectionClassName="mt-1 xl:mt-8" hideTitleOnMobile />
+      </WriterTool>
 
       {/* Manuscript tools side by side on desktop */}
       <div className="grid items-start gap-x-10 xl:grid-cols-2">
-        <ManuscriptCheck sectionClassName="mt-8" />
-        <TermbaseManager sectionClassName="mt-8" />
+        <WriterTool
+          id="checker"
+          title={t.checkTitle}
+          openTool={openWriterTool}
+          onToggle={toggleWriterTool}
+        >
+          <ManuscriptCheck sectionClassName="mt-1 xl:mt-8" hideTitleOnMobile />
+        </WriterTool>
+        <WriterTool
+          id="termbase"
+          title={lang === "id" ? "Termbase Istilah" : "Termbase"}
+          openTool={openWriterTool}
+          onToggle={toggleWriterTool}
+        >
+          <TermbaseManager sectionClassName="mt-1 xl:mt-8" hideTitleOnMobile />
+        </WriterTool>
       </div>
 
       <div className="mt-8">
@@ -1733,38 +1829,34 @@ export function StudioHubClient() {
         }
       />
 
-      {/* Phone: section nav hides behind this toggle (drawer), so
-          the content keeps the full width. */}
-      <div className="mt-5 lg:hidden">
-        <button
-          ref={mobileToggleRef}
-          type="button"
-          onClick={() => setMobileNavOpen(true)}
-          aria-expanded={mobileNavOpen}
-          aria-controls="studio-section-drawer"
-          aria-label={t.studioPanelOpen}
-          className="flex min-h-[44px] w-full items-center gap-2 rounded-lg border border-ice-deep/20 px-3.5 text-left text-[15px] font-bold text-navy transition hover:bg-ice-soft/70 dark:border-white/15 dark:text-white dark:hover:bg-white/10"
-        >
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            className="h-5 w-5 shrink-0 text-ice-deep dark:text-ice-bright"
-          >
-            <path d="M4 6h16M4 12h16M4 18h16" />
-          </svg>
-          <span className="min-w-0 flex-1 truncate">
-            {navItems.find((item) => item.section === section)?.label ??
-              t.hubSummary}
-          </span>
-          <span aria-hidden="true" className="shrink-0 text-ink/50 dark:text-white/50">
-            ›
-          </span>
-        </button>
-      </div>
+      {/* Phone: every studio section is a visible chip — the role
+          rooms must not hide behind a drawer toggle. */}
+      <nav
+        aria-label={t.hubSectionNavLabel}
+        className="-mx-4 mt-4 flex gap-2 overflow-x-auto px-4 pb-1 lg:hidden"
+      >
+        {navItems.map((item) => {
+          const isActive = section === item.section;
+          return (
+            <button
+              key={item.section}
+              type="button"
+              aria-current={isActive ? "page" : undefined}
+              onClick={() => selectSection(item.section)}
+              className={`min-h-[44px] shrink-0 rounded-full px-4 text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice ${
+                isActive
+                  ? "bg-ice-calm text-white"
+                  : "bg-ice-soft text-ice-deep dark:bg-white/10 dark:text-ice-bright"
+              }`}
+            >
+              {item.label}
+              {item.active && (
+                <span aria-hidden="true" className="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-current align-middle" />
+              )}
+            </button>
+          );
+        })}
+      </nav>
 
       <div className="mt-6 flex flex-col gap-6 lg:flex-row lg:gap-10">
         {/* Side panel: pinned + collapsible on desktop, drawer on
