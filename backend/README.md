@@ -94,6 +94,13 @@ English texts, first 5 chapters each, free, SVG covers):
 `SEED_CATALOG_REPLACE=true` to also delete dev-seed rows and the 7
 fictional seed novels (conjunctively scoped; real user rows untouched).
 
+Forgot the super_admin (or any) password? There is no default
+password; set a new one from the server terminal:
+`go run ./cmd/resetpassword -email admin@novelovia.com` prompts for
+the new password on stdin (never a flag/argument, never printed),
+hashes it with bcrypt cost 12 like login, and revokes every refresh
+session of that account in the same transaction.
+
 Dev-only volume data (60 generated original novels, ~800 chapters) for
 debugging grids/search/filters/reader: `SEED_DEV=true go run
 ./cmd/seeddev`, remove with `-clean`. Refuses to run without

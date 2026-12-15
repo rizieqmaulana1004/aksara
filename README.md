@@ -414,6 +414,23 @@ UPDATE users SET role = 'super_admin' WHERE email = 'emailmu@contoh.com';
 Logout lalu login lagi — menu **Admin** muncul di sidebar. Dari situ
 super admin bisa mengangkat admin lain lewat `/admin/users` tanpa SQL.
 
+### Lupa / ganti password super admin (atau akun apa pun)
+
+Tidak ada password bawaan. Kalau password akun staff lupa, set yang
+baru langsung dari terminal server (membaca `DATABASE_URL` dari
+`backend/.env`):
+
+```bash
+cd backend
+go run ./cmd/resetpassword -email admin@novelovia.com
+# ketik password baru (8–72 karakter), lalu ulangi untuk konfirmasi
+```
+
+Password dibaca dari stdin saja (tidak lewat argumen, jadi tidak masuk
+riwayat shell) dan tidak pernah dicetak. Hash-nya bcrypt cost 12 sama
+seperti login, dan semua sesi refresh akun itu dicabut — login lagi
+pakai password baru. PowerShell sama persis.
+
 Layout frontend sekarang **sidebar** (desktop): logo, navigasi utama,
 saldo koin + check-in, switch bahasa, toggle tema, dan blok akun di
 bawah; mobile jadi top bar + drawer hamburger. Light mode putih +
