@@ -77,13 +77,19 @@ var commonPasswords = map[string]bool{
 	"sayangku": true, "sayang123": true, "cintaku123": true,
 	"bismillah": true, "indonesia": true, "jakarta123": true,
 	"rahasia123": true, "passwordku": true, "katasandi": true,
+	// Trimmed stems: "admin12345" -> "admin", "welcome2024" ->
+	// "welcome", etc. Exact-stem match only, so a passphrase
+	// merely containing the word still passes.
+	"admin": true, "administrator": true, "welcome": true,
+	"letmein": true, "qwerty": true, "abc123": true,
+	"master": true, "shadow": true, "dragon": true,
+	"monkey": true,
 }
 
 // weakPassword reports whether a NEW password is too guessable to
-// accept at register. It never applies to login (existing
-// passwords keep working) — and, until their handlers adopt this
-// helper, reset/change-password still enforce length only; that
-// inconsistency is deliberate to flag, not hide.
+// accept. Applied at register, reset, change-password, and
+// admin-created accounts; never at login (existing passwords keep
+// working).
 func weakPassword(password, email, displayName string) bool {
 	lower := strings.ToLower(password)
 	trimmed := strings.TrimRight(lower, "0123456789!@#$%^&*._-")

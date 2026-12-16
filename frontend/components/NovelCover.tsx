@@ -136,13 +136,13 @@ function titleSizeClass(title: string, card: boolean): string {
     // 15-word titles (the max) at 16px needed 5+ lines in a
     // ~150px card and clipped against genre/foot (re-audit
     // 2026-12-16); step down so 4 clamped lines fit the frame.
-    return "text-[length:clamp(10.5px,9.5cqw,16px)]";
+    return "text-[length:clamp(10px,8.5cqw,15px)]";
   }
   if (len <= 14) return "text-[length:clamp(15px,17cqw,31px)]";
   if (len <= 28) return "text-[length:clamp(14px,14.5cqw,26px)]";
   if (len <= 45) return "text-[length:clamp(13px,12.5cqw,23px)]";
   if (len <= 65) return "text-[length:clamp(12px,11cqw,20px)]";
-  return "text-[length:clamp(11px,10cqw,18px)]";
+  return "text-[length:clamp(10px,9cqw,16px)]";
 }
 
 // Miniature (ranking/search/studio rows, 40-60px wide): the title is
@@ -245,13 +245,17 @@ export function NovelCover({
               />
             </span>
           ) : (
-            <span className="absolute inset-0 flex flex-col items-center px-[11%] py-[8%] text-center">
+            <span className="absolute inset-0 flex flex-col items-center px-[11%] py-[6%] text-center">
               {/* Head: author in small caps. Badge reservations pad
-                  this line so rank/rating pills never sit on it. */}
+                  this line so rank/rating pills never sit on it.
+                  Height is em-relative (2 lines at the author size),
+                  not a fixed 1.9rem: on a 104px hero cover the fixed
+                  zones + fixed rule margins summed past the frame
+                  and the title clipped mid-line (audit 2026-12-16). */}
               <span
-                className={`line-clamp-2 min-h-[1.9rem] w-full break-words text-[length:clamp(8px,6.5cqw,11px)] font-semibold uppercase leading-snug tracking-[0.04em] ${
-                  reserveTopLeft ? "pl-6" : ""
-                } ${reserveTopRight ? "pr-12" : ""} ${variant.meta}`}
+                className={`aks-cover-author line-clamp-2 min-h-[2.6em] w-full break-words text-[length:clamp(8px,6.5cqw,11px)] font-semibold uppercase leading-snug tracking-[0.04em] ${
+                  reserveTopLeft ? "pl-7" : ""
+                } ${reserveTopRight ? "pr-10" : ""} ${variant.meta}`}
               >
                 {author ?? ""}
               </span>
@@ -259,8 +263,8 @@ export function NovelCover({
                   centers in the remaining height on every card, so a
                   one-word title and a three-line title both sit in
                   the middle of the cover instead of sinking. */}
-              <span className="flex min-h-0 w-full flex-1 flex-col items-center justify-center py-2">
-                <span aria-hidden="true" className="mb-3 flex items-center gap-2">
+              <span className="flex min-h-0 w-full flex-1 flex-col items-center justify-center overflow-hidden py-[2%]">
+                <span aria-hidden="true" className="mb-[clamp(4px,3.5cqw,12px)] flex items-center gap-2">
                   <span className={`block h-px w-7 ${variant.rule}`} />
                   <span className={`block h-[5px] w-[5px] rotate-45 ${variant.rule}`} />
                   <span className={`block h-px w-7 ${variant.rule}`} />
@@ -270,21 +274,21 @@ export function NovelCover({
                 >
                   {title}
                 </span>
-                <span aria-hidden="true" className="mt-3 flex items-center gap-2">
+                <span aria-hidden="true" className="mt-[clamp(4px,3.5cqw,12px)] flex items-center gap-2">
                   <span className={`block h-px w-7 ${variant.rule}`} />
                   <span className={`block h-[5px] w-[5px] rotate-45 ${variant.rule}`} />
                   <span className={`block h-px w-7 ${variant.rule}`} />
                 </span>
                 {genre && (
                   <span
-                    className={`mt-3 line-clamp-1 w-full break-words text-[length:clamp(8px,6.5cqw,11px)] font-semibold uppercase leading-snug tracking-[0.04em] min-[480px]:line-clamp-2 ${variant.meta}`}
+                    className={`aks-cover-genre mt-[clamp(4px,3.5cqw,12px)] line-clamp-1 w-full break-words text-[length:clamp(8px,6.5cqw,11px)] font-semibold uppercase leading-snug tracking-[0.04em] min-[480px]:line-clamp-2 ${variant.meta}`}
                   >
                     {genre}
                   </span>
                 )}
               </span>
               {/* Foot: imprint left, reader count right. */}
-              <span className="aks-cover-foot flex min-h-[1.375rem] w-full items-center justify-between gap-2">
+              <span className="aks-cover-foot flex min-h-[1.25rem] w-full items-center justify-between gap-2">
                 <span
                   aria-hidden="true"
                   className={`aks-cover-imprint shrink-0 text-[length:clamp(7px,5.5cqw,9px)] font-semibold uppercase tracking-[0.1em] ${variant.meta}`}

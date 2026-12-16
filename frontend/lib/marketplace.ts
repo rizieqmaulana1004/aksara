@@ -150,6 +150,8 @@ export interface Contract extends Terms {
   sourceLanguage: string;
   targetLanguage: string | null;
   chaptersCount: number;
+  /** Contracted source chapter numbers (translation; may not start at 1). */
+  chapterNumbers: number[];
   escrow: Escrow;
   platformFeePercent: number;
   status: ContractStatus;
@@ -254,6 +256,7 @@ interface ApiContract extends ApiTerms {
   source_language: string;
   target_language: string | null;
   chapters_count: number;
+  chapter_numbers?: number[];
   escrow: { total: number; released: number; refunded: number; held: number };
   platform_fee_percent: number;
   status: string;
@@ -378,6 +381,7 @@ function toContract(api: ApiContract): Contract {
     sourceLanguage: api.source_language,
     targetLanguage: api.target_language ?? null,
     chaptersCount: api.chapters_count ?? 0,
+    chapterNumbers: api.chapter_numbers ?? [],
     escrow: {
       total: api.escrow?.total ?? 0,
       released: api.escrow?.released ?? 0,

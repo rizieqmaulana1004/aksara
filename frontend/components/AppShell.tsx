@@ -848,7 +848,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             home, inline nav (desktop), search, coins, bell,
             profile. */}
         <header className="sticky top-0 z-40 border-b border-ink/10 bg-white dark:border-white/10 dark:bg-graphite">
-          <div className="flex h-14 min-w-0 items-center gap-1.5 px-3 sm:px-4">
+          <div className="flex h-14 min-w-0 items-center gap-0.5 px-2 min-[400px]:gap-1.5 min-[400px]:px-3 sm:px-4">
             {!isStaff && (
             <button
               ref={logoRef}
@@ -871,7 +871,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               aria-label="Novelovia"
               className="inline-flex min-h-[40px] shrink-0 items-center gap-2"
             >
-              <LogoMark className="h-8 w-8" />
+              <LogoMark className="h-7 w-7 min-[400px]:h-8 min-[400px]:w-8" />
               <LogoWordmark className="hidden text-[22px] min-[480px]:inline" />
             </Link>
             {!isStaff && <InlineNav />}
@@ -931,7 +931,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 onClick={() => setOpenMenu(null)}
                 aria-label={`${t.yourBalance}: ${balance === null || balance === undefined ? "…" : formatCount(balance, lang)} ${t.coins}`}
                 title={`${t.yourBalance}: ${balance === null || balance === undefined ? "…" : formatCount(balance, lang)} ${t.coins}`}
-                className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-lg border border-ink/10 bg-white px-3 text-sm font-semibold tabular-nums text-ink transition-colors hover:border-ice-deep/40 hover:text-ice-deep dark:border-white/15 dark:bg-graphite-surface dark:text-white dark:hover:border-ice/50 dark:hover:text-ice-bright"
+                className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-lg border border-ink/10 bg-white px-2 text-sm font-semibold tabular-nums text-ink transition-colors hover:border-ice-deep/40 hover:text-ice-deep dark:border-white/15 dark:bg-graphite-surface dark:text-white dark:hover:border-ice/50 dark:hover:text-ice-bright min-[400px]:px-3"
               >
                 <CoinMark />
                 {balance === null || balance === undefined ? (
@@ -1042,6 +1042,15 @@ export function AppShell({ children }: { children: ReactNode }) {
                         <NavIcon path={ICONS.settings} />
                         {t.tabSettings}
                       </Link>
+                      {/* Pesan: header chat icon hides under 400px
+                          (top bar cannot fit it at 40px targets), so
+                          the profile menu always carries it. */}
+                      {!isAdminRole(user.role) && (
+                        <Link href="/chat" onClick={() => setOpenMenu(null)} className={menuItemClass}>
+                          <NavIcon path={ICONS.chat} />
+                          {t["chat.title"]}
+                        </Link>
+                      )}
                       {/* Kontrak lives here, not in the reader nav
                           (audit 2026-12-16); legal/contact/about
                           stay in the footer + Panduan. */}
@@ -1102,7 +1111,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <main
           id="main-content"
           tabIndex={-1}
-          className={`mx-auto w-full flex-1 px-4 outline-none sm:px-6 lg:px-8 ${
+          className={`mx-auto min-h-[calc(100dvh-3.5rem)] w-full flex-1 px-4 outline-none sm:px-6 lg:px-8 ${
             // Admin console runs full width (its one nav column
             // lives inside AdminShell); other pages keep the
             // reading measure.

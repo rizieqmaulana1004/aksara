@@ -37,3 +37,23 @@ test("invalid params are dropped, defaults stay canonical", () => {
   assert.equal(f.status, "completed");
   assert.equal(f.country, "KR");
 });
+
+test("advanced browse filters round-trip and validate", () => {
+  assert.equal(
+    browseFiltersToHref(
+      parseBrowseFilters({
+        min_chapters: "50",
+        updated_within_days: "30",
+        sort: "chapters",
+      }),
+    ),
+    "/jelajahi?min_chapters=50&updated_within_days=30&sort=chapters",
+  );
+  assert.equal(
+    browseFiltersToHref(
+      parseBrowseFilters({ min_chapters: "-5", updated_within_days: "9999" }),
+    ),
+    "/jelajahi",
+  );
+  assert.equal(hasBrowseParams({ min_chapters: "10" }), true);
+});

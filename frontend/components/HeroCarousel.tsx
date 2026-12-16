@@ -61,7 +61,7 @@ function NovelSlide({ novel }: { novel: Novel }) {
     { label: t.chapters, value: formatCount(novel.totalChapters, lang), icon: null },
   ];
   return (
-    <div className="relative grid grid-cols-[104px_minmax(0,1fr)] items-start gap-x-4 gap-y-5 bg-white p-5 dark:bg-graphite sm:grid-cols-[192px_minmax(0,1fr)] sm:items-center sm:gap-x-8 sm:p-8 lg:grid-cols-[224px_minmax(0,1fr)] lg:gap-x-12 lg:p-10">
+    <div className="relative grid w-full flex-1 grid-cols-[104px_minmax(0,1fr)] content-center items-start gap-x-4 gap-y-5 bg-white p-5 dark:bg-graphite sm:grid-cols-[192px_minmax(0,1fr)] sm:items-center sm:gap-x-8 sm:p-8 lg:grid-cols-[224px_minmax(0,1fr)] lg:gap-x-12 lg:p-10">
       <Link
         href={`/novel/${novel.slug}`}
         className="group relative w-full shrink-0 self-start sm:row-span-2 sm:self-center"
@@ -72,11 +72,11 @@ function NovelSlide({ novel }: { novel: Novel }) {
           genre={genreLabel(t, novel.genre)}
           coverUrl={novel.coverUrl}
           coverTone={novel.coverTone}
-          reserveTopRight={isAdultNovel(novel)}
+          reserveTopLeft={isAdultNovel(novel)}
           className="aspect-[3/4] w-full"
         />
         {isAdultNovel(novel) && (
-          <AdultBadge className="absolute right-2 top-2" />
+          <AdultBadge className="absolute left-2 top-2" />
         )}
       </Link>
       <div className="relative min-w-0 flex-1">
@@ -154,7 +154,7 @@ function SlideCtas({ slide, dark = false }: { slide: PromoSlide; dark?: boolean 
 function BannerSlideView({ slide }: { slide: PromoSlide }) {
   const { lang } = useI18n();
   return (
-    <div className="relative min-h-[300px] bg-graphite sm:min-h-[360px]">
+    <div className="relative min-h-[300px] w-full flex-1 bg-graphite sm:min-h-[360px]">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={slide.imageUrl ?? ""}
@@ -189,7 +189,7 @@ function RecommendedNovelSlideView({ slide }: { slide: PromoSlide }) {
   const novel = slide.novel;
   if (!novel) return null;
   return (
-    <div className="relative grid grid-cols-[104px_minmax(0,1fr)] items-start gap-x-4 gap-y-5 bg-white p-5 dark:bg-graphite sm:grid-cols-[192px_minmax(0,1fr)] sm:items-center sm:gap-x-8 sm:p-8 lg:grid-cols-[224px_minmax(0,1fr)] lg:gap-x-12 lg:p-10">
+    <div className="relative grid w-full flex-1 grid-cols-[104px_minmax(0,1fr)] content-center items-start gap-x-4 gap-y-5 bg-white p-5 dark:bg-graphite sm:grid-cols-[192px_minmax(0,1fr)] sm:items-center sm:gap-x-8 sm:p-8 lg:grid-cols-[224px_minmax(0,1fr)] lg:gap-x-12 lg:p-10">
       <Link href={`/novel/${novel.slug}`} className="relative w-full shrink-0 self-start sm:row-span-2 sm:self-center">
         <NovelCover
           title={novel.title}
@@ -266,7 +266,7 @@ function PromoSlideView({ slide }: { slide: PromoSlide }) {
             : []),
         ];
   return (
-    <div className="relative flex flex-col justify-center bg-ice-soft/50 p-5 dark:bg-graphite-surface sm:p-8 lg:p-10">
+    <div className="relative flex w-full flex-1 flex-col justify-center bg-ice-soft/50 p-5 dark:bg-graphite-surface sm:p-8 lg:p-10">
       <div className="grid items-center gap-8 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-12">
         <div className="min-w-0">
           <p className="flex items-center gap-3 text-[11px] font-semibold uppercase tracking-[0.04em] text-ice-deep dark:text-ice-bright">
@@ -370,22 +370,6 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
   const dragStartX = useRef<number | null>(null);
   const draggedRef = useRef(false);
   const count = slides.length;
-  // Viewport height follows the ACTIVE slide (re-audit
-  // 2026-12-16: the flex track stretched every slide to the
-  // tallest one, so shorter promo/novel slides sat in a band of
-  // empty space). Measured per slide, animated on change;
-  // null until first measure (SSR / first paint = tallest).
-  const slideRefs = useRef<(HTMLDivElement | null)[]>([]);
-  const [viewportHeight, setViewportHeight] = useState<number | null>(null);
-  useEffect(() => {
-    const el = slideRefs.current[index];
-    if (!el) return;
-    const measure = () => setViewportHeight(el.offsetHeight);
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [index, count]);
 
   const goTo = useCallback(
     (next: number) => {
@@ -506,10 +490,7 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
       className="relative mt-6 overflow-hidden rounded-lg border border-ink/10 bg-white text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-ice dark:border-white/10 dark:bg-graphite dark:text-white"
     >
       <div
-        className={`cursor-grab touch-pan-y select-none overflow-hidden active:cursor-grabbing ${
-          reducedMotion ? "" : "transition-[height] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
-        }`}
-        style={viewportHeight !== null ? { height: viewportHeight } : undefined}
+        className="cursor-grab touch-pan-y select-none overflow-hidden active:cursor-grabbing"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}
@@ -528,7 +509,7 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
         onDragStart={(e) => e.preventDefault()}
       >
         <div
-          className={`flex items-start ${
+          className={`flex items-stretch ${
             dragX === null && !reducedMotion
               ? "transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
               : ""
@@ -540,15 +521,12 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
           {slides.map((slide, i) => (
             <div
               key={slide.kind === "novel" ? `novel-${slide.novel.id}` : slide.id}
-              ref={(el) => {
-                slideRefs.current[i] = el;
-              }}
               role="group"
               aria-roledescription="slide"
               aria-label={slideLabel(slide, i)}
               aria-hidden={i !== index}
               inert={i !== index}
-              className={`w-full shrink-0 ${
+              className={`flex w-full shrink-0 ${
                 i === index || i === prevIndex || dragX !== null
                   ? "visible opacity-100"
                   : "invisible opacity-0"

@@ -629,11 +629,17 @@ func (s *server) suspendOrUnsuspend(w http.ResponseWriter, r *http.Request, susp
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	var targetRole string
-	var suspendedAt *time.Time
+	var suspendedAt, suspendedUntil *time.Time
 	err = tx.QueryRow(ctx,
-		`SELECT role, suspended_at FROM users
-		  WHERE id = $1 AND id <> $2 FOR UPDATE`,
-		id, coins.PlatformUserID).Scan(&targetRole, &suspendedAt)
+		`SELECT role, suspended_at, suspended_until FROM users
+		  WHERE id = $1 AND id <> $2 AND deleted_at IS NULL FOR UPDATE`,
+		id, coins.PlatformUserID).Scan(&targetRole, &suspendedAt, &suspendedUntil)
+	// A lapsed temporary suspension is not an active suspension,
+	// even if no request has lazily cleared it yet.
+	if suspendedAt != nil && suspendedUntil != nil &&
+		!suspendedUntil.After(time.Now()) {
+		suspendedAt = nil
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "user_not_found")
 		return
@@ -663,9 +669,12 @@ func (s *server) suspendOrUnsuspend(w http.ResponseWriter, r *http.Request, susp
 	if suspend {
 		action = "user.suspend"
 		if _, err := tx.Exec(ctx,
+			// suspended_until cleared: a stale lapsed deadline
+			// must not auto-lift this (permanent) suspension on
+			// the target's next request.
 			`UPDATE users
-			    SET suspended_at = now(), suspend_reason = $2,
-			        updated_at = now()
+			    SET suspended_at = now(), suspended_until = NULL,
+			        suspend_reason = $2, updated_at = now()
 			  WHERE id = $1`, id, body.Reason); err != nil {
 			s.serverError(w, err)
 			return
@@ -679,8 +688,8 @@ func (s *server) suspendOrUnsuspend(w http.ResponseWriter, r *http.Request, susp
 	} else {
 		if _, err := tx.Exec(ctx,
 			`UPDATE users
-			    SET suspended_at = NULL, suspend_reason = '',
-			        updated_at = now()
+			    SET suspended_at = NULL, suspended_until = NULL,
+			        suspend_reason = '', updated_at = now()
 			  WHERE id = $1`, id); err != nil {
 			s.serverError(w, err)
 			return

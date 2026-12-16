@@ -402,6 +402,21 @@ func chapterAccessInfo(ctx context.Context, q rowQuerier, userID, chapterID stri
 	err := q.QueryRowContext(ctx,
 		`SELECT c.is_locked, c.unlock_cost_coins,
 		        c.is_published
+		          -- Moderation/deletion/adult gates mirror the
+		          -- reader: no paying for, or earning read
+		          -- rewards on, hidden or 18+-gated chapters.
+		          AND c.deleted_at IS NULL AND n.deleted_at IS NULL
+		          AND (n.takedown_at IS NULL OR n.author_id = $2
+		               OR u.role IN ('admin', 'super_admin'))
+		          AND (c.moderation_hidden_at IS NULL OR n.author_id = $2
+		               OR u.role IN ('admin', 'super_admin'))
+		          AND (u.show_adult_content OR n.author_id = $2
+		               OR u.role IN ('admin', 'super_admin')
+		               OR NOT EXISTS (SELECT 1 FROM novel_tags nt
+		                               JOIN tags t ON t.id = nt.tag_id
+		                              WHERE nt.novel_id = n.id
+		                                AND t.facet = 'age_rating'
+		                                AND (t.slug = 'age-18' OR t.label_id = '18+')))
 		          AND (c.scheduled_at IS NULL OR c.scheduled_at <= now()
 		               OR n.author_id = $2
 		               OR u.role IN ('admin', 'super_admin'))

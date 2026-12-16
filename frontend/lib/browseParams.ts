@@ -16,6 +16,8 @@ export interface BrowseSearchParams {
   country?: string;
   tags?: string;
   sort?: string;
+  min_chapters?: string;
+  updated_within_days?: string;
   browse?: string;
 }
 
@@ -47,11 +49,20 @@ export function parseBrowseFilters(params: BrowseSearchParams): BrowseFilters {
       .filter((s) => SLUG.test(s))
       .slice(0, 30);
   }
+  const minChapters = Number(params.min_chapters);
+  if (Number.isInteger(minChapters) && minChapters > 0 && minChapters <= 10000) {
+    filters.minChapters = minChapters;
+  }
+  const updatedWithin = Number(params.updated_within_days);
+  if (Number.isInteger(updatedWithin) && updatedWithin > 0 && updatedWithin <= 365) {
+    filters.updatedWithinDays = updatedWithin;
+  }
   if (params.browse === "1") filters.browseAll = true;
   if (
     params.sort === "popular" ||
     params.sort === "latest" ||
     params.sort === "rating" ||
+    params.sort === "chapters" ||
     params.sort === "updated"
   ) {
     filters.sort = params.sort as NovelSort;
@@ -68,6 +79,8 @@ export function browseFiltersToHref(f: BrowseFilters): string {
   if (f.status) params.set("status", f.status);
   if (f.country) params.set("country", f.country);
   if (f.tags.length > 0) params.set("tags", f.tags.join(","));
+  if (f.minChapters) params.set("min_chapters", String(f.minChapters));
+  if (f.updatedWithinDays) params.set("updated_within_days", String(f.updatedWithinDays));
   if (f.sort !== "popular") params.set("sort", f.sort);
   const qs = params.toString();
   return qs ? `/jelajahi?${qs}` : "/jelajahi";
@@ -84,6 +97,8 @@ export function hasBrowseParams(params: BrowseSearchParams): boolean {
       params.country ||
       params.tags ||
       params.sort ||
+      params.min_chapters ||
+      params.updated_within_days ||
       params.browse,
   );
 }

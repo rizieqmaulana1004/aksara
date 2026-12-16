@@ -23,6 +23,10 @@ export interface BrowseFilters {
   country?: string;
   tags: string[];
   sort: NovelSort;
+  /** Minimum live chapters (advanced browse). */
+  minChapters?: number;
+  /** Chapter went live within N days (advanced browse). */
+  updatedWithinDays?: number;
   /** Explicit "view all" browse mode (?browse=1): shows the results
       grid even with the default sort and no active filters. */
   browseAll?: boolean;
@@ -37,6 +41,8 @@ export function activeFilterCount(f: BrowseFilters): number {
     (f.language ? 1 : 0) +
     (f.status ? 1 : 0) +
     (f.country ? 1 : 0) +
+    (f.minChapters ? 1 : 0) +
+    (f.updatedWithinDays ? 1 : 0) +
     f.tags.length
   );
 }
@@ -313,6 +319,20 @@ export function FilterBar({
       clear: () => onChange({ ...filters, country: undefined }),
     });
   }
+  if (filters.minChapters) {
+    activePills.push({
+      key: "min-chapters",
+      label: lang === "id" ? `Minimal ${filters.minChapters} bab` : `At least ${filters.minChapters} chapters`,
+      clear: () => onChange({ ...filters, minChapters: undefined }),
+    });
+  }
+  if (filters.updatedWithinDays) {
+    activePills.push({
+      key: "updated-within",
+      label: lang === "id" ? `Update ${filters.updatedWithinDays} hari terakhir` : `Updated in last ${filters.updatedWithinDays} days`,
+      clear: () => onChange({ ...filters, updatedWithinDays: undefined }),
+    });
+  }
   for (const slug of filters.tags) {
     const tag = tagBySlug.get(slug);
     activePills.push({
@@ -343,6 +363,10 @@ export function FilterBar({
     draftSummary.push(draft.language === "id" ? t.languageId : t.languageEn);
   }
   if (draft.country) draftSummary.push(countryName(draft.country, lang));
+  if (draft.minChapters)
+    draftSummary.push(lang === "id" ? `Minimal ${draft.minChapters} bab` : `At least ${draft.minChapters} chapters`);
+  if (draft.updatedWithinDays)
+    draftSummary.push(lang === "id" ? `Update ${draft.updatedWithinDays} hari terakhir` : `Updated in last ${draft.updatedWithinDays} days`);
   for (const slug of draft.tags) {
     const tag = tagBySlug.get(slug);
     draftSummary.push(tag ? tagLabel(tag, lang) : slug);
@@ -468,6 +492,52 @@ export function FilterBar({
           ]}
         />
 
+        <Section
+          title={lang === "id" ? "Jumlah Bab" : "Chapter Count"}
+          type="radio"
+          name="filter-min-chapters"
+          {...sectionProps("filter-min-chapters")}
+          searchPlaceholder={t.filterSearchOption}
+          noMatchLabel={t.filterNoMatch}
+          options={[
+            {
+              key: "__all",
+              label: lang === "id" ? "Berapa pun" : "Any length",
+              checked: !draft.minChapters,
+              onChange: () => setDraft({ ...draft, minChapters: undefined }),
+            },
+            ...[10, 50, 100, 300].map((n) => ({
+              key: String(n),
+              label: lang === "id" ? `Minimal ${n} bab` : `At least ${n} chapters`,
+              checked: draft.minChapters === n,
+              onChange: () => setDraft({ ...draft, minChapters: n }),
+            })),
+          ]}
+        />
+
+        <Section
+          title={lang === "id" ? "Terakhir Update" : "Recently Updated"}
+          type="radio"
+          name="filter-updated-within"
+          {...sectionProps("filter-updated-within")}
+          searchPlaceholder={t.filterSearchOption}
+          noMatchLabel={t.filterNoMatch}
+          options={[
+            {
+              key: "__all",
+              label: lang === "id" ? "Kapan pun" : "Any time",
+              checked: !draft.updatedWithinDays,
+              onChange: () => setDraft({ ...draft, updatedWithinDays: undefined }),
+            },
+            ...[7, 30, 90].map((n) => ({
+              key: String(n),
+              label: lang === "id" ? `${n} hari terakhir` : `Last ${n} days`,
+              checked: draft.updatedWithinDays === n,
+              onChange: () => setDraft({ ...draft, updatedWithinDays: n }),
+            })),
+          ]}
+        />
+
         {tagFacets.map((facet) => (
           <Section
             key={facet.facet}
@@ -574,6 +644,7 @@ export function FilterBar({
               <option value="updated">{t.sortUpdated}</option>
               <option value="latest">{t.sortLatest}</option>
               <option value="rating">{t.sortRating}</option>
+              <option value="chapters">{lang === "id" ? "Bab Terbanyak" : "Most Chapters"}</option>
             </select>
             <svg
               aria-hidden="true"

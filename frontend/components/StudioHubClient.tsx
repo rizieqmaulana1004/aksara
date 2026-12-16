@@ -2000,7 +2000,7 @@ export function StudioHubClient({
       <h2 className="aks-section-title">
         {s2("writerQueueTitle", "Antrean Hari Ini", "Today's Queue")}
       </h2>
-      <div className="mt-5">
+      <div className="mt-5 min-h-[16rem]">
         <AuthorTodayQueue userId={user.id} />
       </div>
       <div className="mt-8">{commentsContent}</div>
@@ -2154,7 +2154,15 @@ export function StudioHubClient({
         title={pageTitle}
         subtitle={pageSubtitle}
         actions={
-          continueTarget ? (
+          novels === null ? (
+            // Reserve the action row while novels load: the
+            // continue-writing button appearing late widened the
+            // header and shoved the summary down (CLS 0.40).
+            <span aria-hidden="true" className="flex flex-wrap gap-2">
+              <span className="aks-skeleton h-10 w-36 rounded-lg" />
+              <span className="aks-skeleton h-10 w-[28rem] max-w-full rounded-lg" />
+            </span>
+          ) : continueTarget ? (
             <>
               <PendingLink
                 href="/studio/novels/new"
@@ -2164,9 +2172,11 @@ export function StudioHubClient({
               </PendingLink>
               <PendingLink
                 href={`/studio/write/${continueTarget.novel.slug}/${continueTarget.chapter}`}
-                className={primaryButtonClass}
+                className={`${primaryButtonClass} min-w-0 max-w-full sm:max-w-[28rem]`}
               >
-                {`${t.hubContinueWriting}: ${continueTarget.novel.title}`}
+                <span className="truncate">
+                  {`${t.hubContinueWriting}: ${continueTarget.novel.title}`}
+                </span>
               </PendingLink>
             </>
           ) : (

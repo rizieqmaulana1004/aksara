@@ -6,13 +6,22 @@
 // Dialog (Maulana 2026-12-16): coin icon, pretty nominal cards,
 // clear balance + balance-after, elegant light/dark, HP/desktop.
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Alert, Modal } from "@/components/UiPrimitives";
 import { useAuth } from "@/lib/auth";
 import { sendGift } from "@/lib/api";
 import { formatCount, useI18n } from "@/lib/i18n";
 
 const PRESETS = [10, 50, 100, 500];
+
+function newGiftKey(): string {
+  // randomUUID needs a secure context; plain-http LAN previews
+  // must still render (and gift) instead of throwing.
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
+    return crypto.randomUUID();
+  }
+  return `gift-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
 
 /** Flat coin: amber disc, darker rim, "N" mint mark. */
 export function CoinIcon({ className = "h-5 w-5" }: { className?: string }) {
@@ -71,6 +80,11 @@ export function GiftButton({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState(false);
+  // One idempotency key per dialog attempt (same pattern as
+  // PayoutPanel): a retry after a timeout replays the same gift
+  // instead of sending a second one. Regenerated when the dialog
+  // is reopened for a fresh gift.
+  const idemRef = useRef<string>(newGiftKey());
 
   if (user && authorId && user.id === authorId) return null;
   const id = lang !== "en";
@@ -89,7 +103,7 @@ export function GiftButton({
     try {
       const res = await sendGift({
         novelSlug, authorId, amount, message: message.trim(),
-        idempotencyKey: crypto.randomUUID(),
+        idempotencyKey: idemRef.current,
       });
       setBalance(res.balance);
       setDone(true);
@@ -112,7 +126,12 @@ export function GiftButton({
       <button
         type="button"
         className={className}
-        onClick={() => { setOpen(true); setDone(false); setError(""); }}
+        onClick={() => {
+          idemRef.current = newGiftKey();
+          setOpen(true);
+          setDone(false);
+          setError("");
+        }}
       >
         <CoinIcon className="h-4 w-4 shrink-0" />
         {id ? "Beri Hadiah" : "Send Gift"}

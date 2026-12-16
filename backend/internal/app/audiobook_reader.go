@@ -78,7 +78,10 @@ func (s *server) audiobookNovel(w http.ResponseWriter, r *http.Request, u user) 
 		        `+adultNovelPredicate+`
 		   FROM novels n
 		   LEFT JOIN novels fo ON fo.id = n.fanfic_of_novel_id
-		  WHERE n.slug = $1
+		  WHERE n.slug = $1 AND n.deleted_at IS NULL
+		    AND (n.takedown_at IS NULL OR n.author_id = $2
+		         OR EXISTS (SELECT 1 FROM users su WHERE su.id = $2
+		                      AND su.role IN ('admin', 'super_admin')))
 		    AND ((n.is_public AND (n.fanfic_of_novel_id IS NULL
 		                           OR n.fanfic_status = 'accepted'))
 		         OR n.author_id = $2 OR fo.author_id = $2
@@ -121,7 +124,12 @@ const acceptedAudioQuery = `
                     WHERE cm.content_type = 'audiobook'
                       AND cm.content_id = p.id::text)
 	   AND d.status = 'accepted'
-	   AND c.is_published
+	   AND c.is_published AND c.deleted_at IS NULL
+	   AND (c.moderation_hidden_at IS NULL
+	        OR EXISTS (SELECT 1 FROM novels n
+	                    WHERE n.id = $1 AND n.author_id = $2)
+	        OR EXISTS (SELECT 1 FROM users su WHERE su.id = $2
+	                     AND su.role IN ('admin', 'super_admin')))
 	   AND (c.scheduled_at IS NULL OR c.scheduled_at <= now()
 	        OR EXISTS (SELECT 1 FROM novels n
 	                    WHERE n.id = $1 AND n.author_id = $2)

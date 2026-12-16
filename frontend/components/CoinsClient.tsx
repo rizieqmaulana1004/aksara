@@ -838,7 +838,7 @@ export function CoinsClient({ variant = "coins" }: { variant?: "coins" | "events
                 tabIndex={isActive ? 0 : -1}
                 onClick={() => selectSection(key)}
                 onKeyDown={(event) => onNavKeyDown(event, index)}
-                className={`flex min-h-[44px] shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-3.5 text-[15px] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice ${
+                className={`flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-2.5 text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice min-[480px]:gap-2 min-[480px]:px-3.5 min-[480px]:text-[15px] ${
                   isActive
                     ? "border-ice-calm font-semibold text-ice-deep dark:border-ice dark:text-ice-bright"
                     : "border-transparent font-semibold text-ink/65 hover:text-ice-deep dark:text-white/65 dark:hover:text-ice-bright"

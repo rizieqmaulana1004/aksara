@@ -39,7 +39,7 @@ export function ChatBadgeLink({ icon }: { icon: React.ReactNode }) {
         unread > 0 ? `${t["chat.title"]} (${unread})` : t["chat.title"]
       }
       title={t["chat.title"]}
-      className="relative inline-flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-lg text-ink/70 transition-colors hover:bg-ink/[0.04] hover:text-ink dark:text-white/70 dark:hover:bg-white/[0.06] dark:hover:text-white"
+      className="relative hidden min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-lg text-ink/70 transition-colors hover:bg-ink/[0.04] hover:text-ink dark:text-white/70 dark:hover:bg-white/[0.06] dark:hover:text-white min-[360px]:inline-flex"
     >
       {icon}
       {unread > 0 && (

@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { AppShell } from "@/components/AppShell";
 import { ConfirmProvider } from "@/components/ConfirmDialog";
 import { DropdownDismiss } from "@/components/DropdownDismiss";
+import { PwaRegister } from "@/components/PwaRegister";
 import { AuthProvider } from "@/lib/auth";
 import { dictionaries, type UiLanguage } from "@/lib/dictionaries";
 import { I18nProvider } from "@/lib/i18n";
@@ -49,6 +50,8 @@ export async function generateMetadata(): Promise<Metadata> {
     metadataBase: new URL(SITE_URL),
     title: t.homeTabTitle,
     description: t.homeTabDescription,
+    manifest: "/manifest.webmanifest",
+    appleWebApp: { capable: true, title: "Novelovia", statusBarStyle: "default" },
     // Icons come from file conventions: app/icon.svg (favicon),
     // app/apple-icon.tsx (Apple touch), app/opengraph-image.tsx (OG).
     openGraph: {
@@ -104,6 +107,7 @@ export default async function RootLayout({
             <LibraryProvider>
                 <ConfirmProvider>
                   <DropdownDismiss />
+                  <PwaRegister />
                   <AppShell>{children}</AppShell>
                 </ConfirmProvider>
             </LibraryProvider>

@@ -46,7 +46,7 @@ func (s *server) listContractMessages(w http.ResponseWriter, r *http.Request) {
 		  FROM contract_messages m
 		  JOIN users u ON u.id = m.sender_id
 		 WHERE m.contract_id = $1
-		 ORDER BY m.created_at ASC
+		 ORDER BY m.created_at DESC, m.id DESC
 		 LIMIT 500`, c.ID)
 	if err != nil {
 		s.serverError(w, err)
@@ -66,6 +66,11 @@ func (s *server) listContractMessages(w http.ResponseWriter, r *http.Request) {
 	if err := rows.Err(); err != nil {
 		s.serverError(w, err)
 		return
+	}
+	// Newest 500, presented chronologically: the old ASC+LIMIT
+	// silently hid every message after the 500th.
+	for i, j := 0, len(messages)-1; i < j; i, j = i+1, j-1 {
+		messages[i], messages[j] = messages[j], messages[i]
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"messages": messages})
 }

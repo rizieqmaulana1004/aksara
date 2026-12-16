@@ -25,6 +25,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -659,20 +660,27 @@ type contract struct {
 	// Current-period (WIB month) retainer state so the writer UI can
 	// show "sudah terbayar" persistently instead of offering a second
 	// charge click that the server silently idempotently rejects.
-	RetainerCurrentPeriodPaid bool                  `json:"retainer_current_period_paid"`
-	RetainerPeriodStart       string                `json:"retainer_period_start"`
-	ChaptersCount             int                   `json:"chapters_count"`
-	DeadlineAt                *time.Time            `json:"deadline_at"`
-	RevisionsIncluded         int                   `json:"revisions_included"`
-	RevisionsUsed             int                   `json:"revisions_used"`
-	Escrow                    escrowView            `json:"escrow"`
-	PlatformFeePercent        int                   `json:"platform_fee_percent"`
-	Status                    string                `json:"status"`
-	Milestones                []milestone           `json:"milestones"`
-	EditorReviews             []editorChapterReview `json:"editor_reviews"`
-	MyRating                  *myRating             `json:"my_rating"`
-	CreatedAt                 time.Time             `json:"created_at"`
-	EndedAt                   *time.Time            `json:"ended_at"`
+	RetainerCurrentPeriodPaid bool   `json:"retainer_current_period_paid"`
+	RetainerPeriodStart       string `json:"retainer_period_start"`
+	ChaptersCount             int    `json:"chapters_count"`
+	// ChapterNumbers are the contracted source chapter numbers
+	// (translation only, filled by loadContract): the acceptance
+	// snapshot keys for direct/bidding, else the first
+	// chapters_count published chapters. Novels are not always
+	// numbered from 1, and the workbench queue must offer the
+	// real numbers instead of assuming 1..chapters_count.
+	ChapterNumbers     []int                 `json:"chapter_numbers"`
+	DeadlineAt         *time.Time            `json:"deadline_at"`
+	RevisionsIncluded  int                   `json:"revisions_included"`
+	RevisionsUsed      int                   `json:"revisions_used"`
+	Escrow             escrowView            `json:"escrow"`
+	PlatformFeePercent int                   `json:"platform_fee_percent"`
+	Status             string                `json:"status"`
+	Milestones         []milestone           `json:"milestones"`
+	EditorReviews      []editorChapterReview `json:"editor_reviews"`
+	MyRating           *myRating             `json:"my_rating"`
+	CreatedAt          time.Time             `json:"created_at"`
+	EndedAt            *time.Time            `json:"ended_at"`
 }
 
 type myRating struct {
@@ -728,6 +736,7 @@ func scanContract(row pgx.Row) (contract, error) {
 	if feePercent != nil && *feePercent >= 0 && *feePercent <= 100 {
 		c.PlatformFeePercent = *feePercent
 	}
+	c.ChapterNumbers = []int{}
 	c.Milestones = []milestone{}
 	c.EditorReviews = []editorChapterReview{}
 	return c, nil
@@ -773,6 +782,9 @@ func (s *server) loadContract(w http.ResponseWriter, r *http.Request, id string)
 		s.serverError(w, err)
 		return c, false
 	}
+	if c.Type == "translation" {
+		c.ChapterNumbers = s.contractedChapterNumbers(r, c)
+	}
 	if c.Type == "editor" {
 		reviews, err := s.listEditorReviews(r, c.ID)
 		if err != nil {
@@ -793,6 +805,50 @@ func (s *server) loadContract(w http.ResponseWriter, r *http.Request, id string)
 		return c, false
 	}
 	return c, true
+}
+
+// contractedChapterNumbers resolves the source chapter numbers a
+// translation contract covers (see ChapterNumbers). Best-effort:
+// an empty result makes the client fall back to 1..chapters_count.
+func (s *server) contractedChapterNumbers(r *http.Request, c contract) []int {
+	if c.Scheme == "direct" || c.Scheme == "bidding" {
+		var termsRaw []byte
+		if err := s.pool.QueryRow(r.Context(),
+			`SELECT terms FROM contracts WHERE id = $1`, c.ID).
+			Scan(&termsRaw); err == nil {
+			var terms struct {
+				ChapterAmounts map[string]int64 `json:"chapter_amounts"`
+			}
+			_ = json.Unmarshal(termsRaw, &terms)
+			if len(terms.ChapterAmounts) > 0 {
+				numbers := make([]int, 0, len(terms.ChapterAmounts))
+				for key := range terms.ChapterAmounts {
+					if n, err := strconv.Atoi(key); err == nil {
+						numbers = append(numbers, n)
+					}
+				}
+				sort.Ints(numbers)
+				return numbers
+			}
+		}
+	}
+	rows, err := s.pool.Query(r.Context(),
+		`SELECT number FROM chapters
+		  WHERE novel_id = $1 AND is_published
+		    AND (scheduled_at IS NULL OR scheduled_at <= now())
+		  ORDER BY number ASC LIMIT $2`, c.Novel.ID, c.ChaptersCount)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	numbers := []int{}
+	for rows.Next() {
+		var n int
+		if err := rows.Scan(&n); err == nil {
+			numbers = append(numbers, n)
+		}
+	}
+	return numbers
 }
 
 func (s *server) myContracts(w http.ResponseWriter, r *http.Request) {
@@ -1301,12 +1357,11 @@ func (s *server) deliverChapter(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Direct/bidding contracts snapshot their chapter numbers at
-	// acceptance (terms.chapter_amounts, checked in the tx below);
-	// other schemes deliver chapters 1..chapters_count.
-	if c.Scheme == "revenue_share" && body.ChapterNumber > c.ChaptersCount {
-		writeError(w, http.StatusConflict, "invalid_state")
-		return
-	}
+	// acceptance (terms.chapter_amounts, checked in the tx below).
+	// Revenue-share contracts cap the number of DISTINCT delivered
+	// chapters at chapters_count (checked in the tx), not the
+	// chapter number itself: a novel numbered 5,6,7 must be
+	// deliverable exactly like 1,2,3.
 	ctx := r.Context()
 	// Original chapter: word count is recorded on the milestone; the
 	// chapter label is inherited by the translation.
@@ -1357,6 +1412,7 @@ func (s *server) deliverChapter(w http.ResponseWriter, r *http.Request) {
 	// but are capped at the escrow still held, so a release can
 	// never exceed the hold.
 	var amount int64
+	capDistinct := c.Scheme == "revenue_share"
 	if c.Scheme == "direct" || c.Scheme == "bidding" {
 		var terms struct {
 			ChapterAmounts map[string]int64 `json:"chapter_amounts"`
@@ -1370,10 +1426,7 @@ func (s *server) deliverChapter(w http.ResponseWriter, r *http.Request) {
 			}
 			amount = snap
 		} else {
-			if body.ChapterNumber > c.ChaptersCount {
-				writeError(w, http.StatusConflict, "invalid_state")
-				return
-			}
+			capDistinct = true
 			if c.PricePer1000Words != nil {
 				amount = chapterUnits(origWords) * int64(*c.PricePer1000Words)
 			}
@@ -1400,6 +1453,21 @@ func (s *server) deliverChapter(w http.ResponseWriter, r *http.Request) {
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		s.serverError(w, err)
 		return
+	}
+	if capDistinct && errors.Is(err, pgx.ErrNoRows) {
+		// New chapter beyond the contracted count: refuse. A
+		// redelivery of an existing milestone stays open.
+		var delivered int
+		if err := tx.QueryRow(ctx,
+			`SELECT COUNT(*) FROM contract_milestones WHERE contract_id = $1`,
+			c.ID).Scan(&delivered); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if delivered >= c.ChaptersCount {
+			writeError(w, http.StatusConflict, "invalid_state")
+			return
+		}
 	}
 
 	// Never overwrite a live translated chapter. This applies to
@@ -2553,9 +2621,10 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var novelID, authorID string
+	var novelTakedownAt *time.Time
 	err = s.pool.QueryRow(r.Context(),
-		`SELECT id::text, author_id::text FROM novels WHERE slug=$1`,
-		chi.URLParam(r, "slug")).Scan(&novelID, &authorID)
+		`SELECT id::text, author_id::text, takedown_at FROM novels WHERE slug=$1`,
+		chi.URLParam(r, "slug")).Scan(&novelID, &authorID, &novelTakedownAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "novel_not_found")
 		return
@@ -2593,6 +2662,7 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 	// Current state drives published_at / novels.updated_at, the
 	// autosave conflict check, version snapshots, and word delta.
 	var wasPublished, curLocked, curQuarantined, hasUnlocks bool
+	var curModerationHidden bool
 	var curCost int
 	var chapterID, curTitle, curBody string
 	var curUpdatedAt time.Time
@@ -2600,13 +2670,14 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 	err = s.pool.QueryRow(r.Context(),
 		`SELECT id::text, title, body, is_published, is_locked,
 		        unlock_cost_coins, updated_at, scheduled_at, published_at,
-		        is_quarantined,
+		        is_quarantined, moderation_hidden_at IS NOT NULL,
 		        EXISTS (SELECT 1 FROM chapter_unlocks cu
 		                 WHERE cu.chapter_id = chapters.id)
 		   FROM chapters WHERE novel_id=$1 AND number=$2`,
 		novelID, number).Scan(&chapterID, &curTitle, &curBody,
 		&wasPublished, &curLocked, &curCost, &curUpdatedAt,
-		&curScheduledAt, &curPublishedAt, &curQuarantined, &hasUnlocks)
+		&curScheduledAt, &curPublishedAt, &curQuarantined,
+		&curModerationHidden, &hasUnlocks)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "chapter_not_found")
 		return
@@ -2719,6 +2790,21 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 	// here would take the translator's work unpaid.
 	if curQuarantined && resultSched.published {
 		writeError(w, http.StatusConflict, "chapter_quarantined")
+		return
+	}
+	// Moderation takedown: only staff restore brings the chapter
+	// back. The author may keep editing it as a draft, but any
+	// publish/schedule transition is refused (staff exempt).
+	if curModerationHidden && resultSched.published && !isAdmin(u) {
+		writeError(w, http.StatusForbidden, "chapter_taken_down")
+		return
+	}
+	// Novel takedown blocks NEW publish transitions (text edits
+	// to already-live chapters stay open so the author can fix
+	// the content staff flagged).
+	if novelTakedownAt != nil && resultSched.published &&
+		!wasPublished && !isAdmin(u) {
+		writeError(w, http.StatusForbidden, "novel_taken_down")
 		return
 	}
 	// Author-set lock + price: a locked chapter must carry a price in

@@ -46,6 +46,7 @@ var permissionLabels = map[adminAction][2]string{
 	actionTaxonomyManage:         {"Kelola kategori novel", "Manage novel categories"},
 	actionContentModeration:      {"Moderasi konten", "Content moderation"},
 	actionPayoutsManage:          {"Konfirmasi penarikan", "Confirm withdrawals"},
+	actionChatManage:             {"Kelola chat dukungan", "Manage support chat"},
 	actionRoleChange:             {"Ubah peran user", "Change user roles"},
 	actionPartnerChange:          {"Ubah status partner", "Change partner status"},
 	actionRetainersBatch:         {"Proses retainer", "Process retainers"},
@@ -200,7 +201,11 @@ func validNewAccount(body createAccountBody) (email, name string, ok bool) {
 	name = strings.TrimSpace(body.DisplayName)
 	ok = emailRe.MatchString(email) && len(email) <= 254 &&
 		utf8.RuneCountInString(name) >= 1 && utf8.RuneCountInString(name) <= 80 &&
-		len(body.Password) >= 8 && len(body.Password) <= 72
+		len(body.Password) >= 8 && len(body.Password) <= 72 &&
+		// Staff/created accounts get the register guessability
+		// bar too: an admin account with "admin123" is the
+		// whole platform.
+		!weakPassword(body.Password, email, name)
 	return email, name, ok
 }
 

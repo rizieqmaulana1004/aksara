@@ -96,6 +96,7 @@ export function TranslatorWorkbench({
     "write" | "notes" | "termbase" | "tools"
   >("write");
   const [chaptersCount, setChaptersCount] = useState(chaptersCountProp ?? 0);
+  const [chapterNumbers, setChapterNumbers] = useState<number[]>([]);
   const [milestones, setMilestones] = useState<QueueMilestone[]>(milestonesProp ?? []);
   const [deadlineAt, setDeadlineAt] = useState<string | null>(deadlineProp ?? null);
   const [revisionsIncluded, setRevisionsIncluded] = useState(revisionsIncludedProp ?? 2);
@@ -129,6 +130,12 @@ export function TranslatorWorkbench({
     if (milestonesProp !== undefined && chaptersCountProp !== undefined) {
       setMilestones(milestonesProp);
       setChaptersCount(chaptersCountProp);
+      // Embedded in the studio dashboard the props carry no
+      // contracted chapter numbers; fetch them so a novel
+      // numbered 5,6,7 queues 5,6,7 instead of 1,2,3.
+      fetchContract(contractId)
+        .then((contract) => setChapterNumbers(contract.chapterNumbers))
+        .catch(() => undefined);
       setDeadlineAt(deadlineProp ?? null);
       setRevisionsIncluded(revisionsIncludedProp ?? 2);
       setRevisionsUsed(revisionsUsedProp ?? 0);
@@ -144,6 +151,7 @@ export function TranslatorWorkbench({
           revisionsUsed?: number;
         };
         setChaptersCount(contract.chaptersCount);
+        setChapterNumbers(contract.chapterNumbers);
         setMilestones(
           contract.milestones.map((m) => ({
             ...m,
@@ -269,12 +277,12 @@ export function TranslatorWorkbench({
   }, [initialChapter, loadChapter]);
 
   const queue = useMemo(
-    () => translatorChapterQueue(chaptersCount, milestones),
-    [chaptersCount, milestones],
+    () => translatorChapterQueue(chaptersCount, milestones, chapterNumbers),
+    [chaptersCount, milestones, chapterNumbers],
   );
   const progress = useMemo(
-    () => translatorProgress(chaptersCount, milestones),
-    [chaptersCount, milestones],
+    () => translatorProgress(chaptersCount, milestones, chapterNumbers),
+    [chaptersCount, milestones, chapterNumbers],
   );
   const currentMilestone =
     loadedNumber !== null

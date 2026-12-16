@@ -9,6 +9,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { LogoMark } from "@/components/Logo";
 import { NovelCard } from "@/components/NovelCard";
+import { ReadingListsSection } from "@/components/ReadingLists";
 import { useAuth } from "@/lib/auth";
 import { formatChapterTitle } from "@/lib/formatChapter";
 import { useI18n } from "@/lib/i18n";
@@ -64,8 +65,8 @@ export function LibraryClient() {
         <div role="status" aria-label={t.libraryLoading} aria-busy="true" className="mt-8">
           <span className="sr-only">{t.libraryLoading}</span>
           <div aria-hidden="true" className={gridClass}>
-            {Array.from({ length: 5 }).map((_, i) => (
-              <div key={i}>
+            {Array.from({ length: 10 }).map((_, i) => (
+              <div key={i} className={i >= 8 ? "hidden lg:block" : i >= 4 ? "hidden sm:block" : undefined}>
                 <div className="aks-skeleton aspect-[3/4] w-full" />
                 <div className="aks-skeleton mt-3 h-4 w-3/4" />
               </div>
@@ -263,6 +264,7 @@ export function LibraryClient() {
           </div>
         </>
       ) : null}
+      <ReadingListsSection />
     </div>
   );
 }

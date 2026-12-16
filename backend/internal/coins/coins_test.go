@@ -112,6 +112,12 @@ func setupDB(t *testing.T) {
 			migrationPath("../../migrations/000044_coin_buckets.up.sql"),
 			// 000054 earned bucket: ledger core writes earned_amount.
 			migrationPath("../../migrations/000054_payout_engine.up.sql"),
+			// Unlock/heartbeat moderation gates (2026-12-16 audit):
+			// takedown (000040), deleted_at + moderation_hidden_at
+			// + taxonomy tags (000047), adult opt-in (000050).
+			migrationPath("../../migrations/000040_novel_takedown.up.sql"),
+			migrationPath("../../migrations/000047_dynamic_dashboard.up.sql"),
+			migrationPath("../../migrations/000050_adult_content.up.sql"),
 		} {
 			b, err := os.ReadFile(p)
 			if err != nil {

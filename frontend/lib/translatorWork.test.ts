@@ -39,6 +39,19 @@ test("chapter queue + progress from milestones", () => {
   assert.equal(progress.revision, 1);
 });
 
+test("chapter queue uses contracted numbers, not 1..count", () => {
+  const milestones = [milestone(5, "delivered")];
+  const rows = translatorChapterQueue(2, milestones, [5, 6]);
+  assert.deepEqual(
+    rows.map((r) => [r.number, r.state]),
+    [
+      [5, "delivered"],
+      [6, "not-started"],
+    ],
+  );
+  assert.equal(translatorProgress(2, milestones, [5, 6]).total, 2);
+});
+
 test("QA: missing term, numbers, untranslated paragraph", () => {
   const source = "Raka membawa 3 pedang Aether.\n\nIa pergi ke pasar pagi ini.";
   const target = "Raka carried two swords.\n\nIa pergi ke pasar pagi ini.";

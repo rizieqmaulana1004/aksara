@@ -287,7 +287,7 @@ export function EmptyState({
 export function LoadingCards({ count = 3 }: { count?: number }) {
   const { t } = useI18n();
   return (
-    <div role="status" aria-label={t.mpLoading} className="mt-6">
+    <div role="status" aria-label={t.mpLoading} className="mt-6 min-h-[60dvh]">
       <p className="text-sm font-semibold text-ink/60 dark:text-white/60">{t.mpLoading}</p>
       <div aria-hidden="true" className="mt-4 divide-y divide-ink/10 border-y aks-divider dark:divide-white/[0.07]">
         {Array.from({ length: count }, (_, i) => (

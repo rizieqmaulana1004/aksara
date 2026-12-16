@@ -142,11 +142,11 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
               genre={genreLabel(t, novel.genre)}
               coverUrl={novel.coverUrl}
               coverTone={novel.coverTone}
-              reserveTopRight={isAdultNovel(novel)}
+              reserveTopLeft={isAdultNovel(novel)}
               className="aspect-[3/4] w-full"
             />
             {isAdultNovel(novel) && (
-              <AdultBadge className="absolute right-2 top-2" />
+              <AdultBadge className="absolute left-2 top-2" />
             )}
           </div>
           <div className="min-w-0 flex-1">
@@ -457,8 +457,13 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                     )}
                   </span>
                   {chapter.isLocked ? (
-                    <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-ice-deep dark:text-ice-bright">
-                      <LockIcon />{` ${t.locked} · ${chapter.unlockCostCoins} ${t.coins}`}
+                    <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs font-semibold text-ice-deep dark:text-ice-bright">
+                      <LockIcon />
+                      {/* Phones: icon + price only — the full
+                          "Terkunci · 10 koin" squeezed the chapter
+                          title into a narrow truncated column. */}
+                      <span className="hidden min-[480px]:inline">{`${t.locked} · `}</span>
+                      {`${chapter.unlockCostCoins} ${t.coins}`}
                     </span>
                   ) : (
                     <span className="aks-badge shrink-0 bg-ink/[0.05] text-ink/55 dark:bg-white/[0.07] dark:text-white/55">

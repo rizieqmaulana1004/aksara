@@ -421,7 +421,7 @@ export function MarketplaceClient() {
           <h1 className="aks-page-title mt-1">{t.mpTitle}</h1>
           <p className="aks-page-sub">{t.mpSubtitle}</p>
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:shrink-0">
           {user && (
             <PendingLink href="/studio" className="aks-btn-ghost aks-btn-sm">
               {t.studioBackToStudio}

@@ -21,7 +21,9 @@ import { Reveal } from "@/components/Reveal";
 import {
   fetchBrowseNovels,
   fetchHomeFeed,
+  fetchRecommendations,
   type HomeSectionConfig,
+  type Recommendations,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { PromoSlide } from "@/lib/heroSlides";
@@ -179,6 +181,7 @@ function gridVisibility(index: number): string {
 function NovelGridSection({
   id,
   title,
+  subtitle,
   viewAllHref,
   novels,
   ranked = false,
@@ -186,6 +189,7 @@ function NovelGridSection({
 }: {
   id: string;
   title: string;
+  subtitle?: string;
   viewAllHref?: string;
   novels: Novel[];
   /** Rating row: rank badge on each card (same NovelCard). */
@@ -196,6 +200,7 @@ function NovelGridSection({
   return (
     <Reveal id={id} ariaLabel={title} className="mt-10 scroll-mt-24 sm:mt-14">
       <SectionHeading title={title} viewAllHref={viewAllHref} />
+      {subtitle && <p className="aks-meta mt-1.5">{subtitle}</p>}
       <div className="aks-stagger mt-5 grid grid-cols-2 gap-x-4 gap-y-6 min-[480px]:grid-cols-3 sm:grid-cols-4 sm:gap-x-6 lg:grid-cols-5">
         {novels.map((novel, i) => {
           const footer = footerFor?.(novel);
@@ -339,6 +344,32 @@ export function HomeClient({ feed: ssrFeed, catalog: ssrCatalog, candidates: ssr
     : ssrMockParts;
   const featured = feed.featured;
 
+  // "Untuk Kamu" (000065): personal recommendations for signed-in
+  // readers, scored server-side from library/likes/progress. Only a
+  // genuinely personal result renders — basis "popular" (no signal
+  // yet) hides the row instead of duplicating Populer.
+  const [recommendations, setRecommendations] = useState<{
+    userId: string;
+    data: Recommendations;
+  } | null>(null);
+  useEffect(() => {
+    if (!user) {
+      setRecommendations(null);
+      return;
+    }
+    let cancelled = false;
+    fetchRecommendations(10)
+      .then((data) => {
+        if (!cancelled) setRecommendations({ userId: user.id, data });
+      })
+      .catch(() => {
+        // Recommendations are an enhancement; home must not break.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
   // Hero carousel = promo space: top novels interleaved with promo
   // slides (event, marketplace, custom), admin-managed via the API.
   // Admin-recommended novels already occupy a hero slot; don't repeat
@@ -471,6 +502,34 @@ export function HomeClient({ feed: ssrFeed, catalog: ssrCatalog, candidates: ssr
       )}
 
       {featured && <HeroCarousel slides={heroSlides} />}
+
+      {(() => {
+        if (!user || recommendations?.userId !== user.id) return null;
+        const data = recommendations.data;
+        if (data.basis !== "personal") return null;
+        const heroIds = new Set(heroNovels.map((n) => n.id));
+        const novels = data.novels.filter((n) => !heroIds.has(n.id));
+        if (novels.length < 4) return null;
+        const genres = data.basedOnGenres
+          .map((genre) => genreLabel(t, genre as Genre))
+          .join(", ");
+        return (
+          <div>
+            <NovelGridSection
+              id="untuk-kamu"
+              title={lang === "id" ? "Untuk Kamu" : "For You"}
+              novels={novels}
+              subtitle={
+                genres
+                  ? lang === "id"
+                    ? `Dipilih dari seleramu: ${genres}`
+                    : `Picked from your taste: ${genres}`
+                  : undefined
+              }
+            />
+          </div>
+        );
+      })()}
 
       {renderedSections.map(({ section, novels }) => {
         const title = sectionTitle(section);

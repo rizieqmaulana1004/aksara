@@ -265,8 +265,16 @@ func (s *server) listPublicHeroSlides(w http.ResponseWriter, r *http.Request) {
 		    AND (hero_slides.starts_at IS NULL OR hero_slides.starts_at <= now())
 		    AND (hero_slides.ends_at IS NULL OR hero_slides.ends_at > now())
 		    AND (hero_slides.kind <> 'novel' OR (n.id IS NOT NULL AND n.is_public))
+		    -- Any slide carrying a novel slug joins that novel's
+		    -- title/synopsis/cover into the public payload, so a
+		    -- private/taken-down/deleted novel must hide the
+		    -- slide whatever its kind (banner/promo included).
+		    AND (hero_slides.novel_slug IS NULL OR (n.id IS NOT NULL
+		         AND n.is_public AND n.deleted_at IS NULL
+		         AND n.takedown_at IS NULL))
 		    AND ($1 OR hero_slides.novel_slug IS NULL OR n.id IS NULL OR NOT (`+adultNovelPredicate+`))
-		  ORDER BY hero_slides.sort_order, hero_slides.created_at, hero_slides.id`, viewerShowsAdult(r))
+		  ORDER BY hero_slides.sort_order, hero_slides.created_at, hero_slides.id
+		  LIMIT 50`, viewerShowsAdult(r))
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -1136,7 +1144,8 @@ func (s *server) patchUserRole(w http.ResponseWriter, r *http.Request) {
 	defer func() { _ = tx.Rollback(ctx) }()
 	var oldRole string
 	err = tx.QueryRow(ctx,
-		`SELECT role FROM users WHERE id = $1 AND id <> $2 FOR UPDATE`,
+		`SELECT role FROM users
+		  WHERE id = $1 AND id <> $2 AND deleted_at IS NULL FOR UPDATE`,
 		id, coins.PlatformUserID).Scan(&oldRole)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "user_not_found")
@@ -1152,6 +1161,29 @@ func (s *server) patchUserRole(w http.ResponseWriter, r *http.Request) {
 		id, role, accountTypeForRole(role)); err != nil {
 		s.serverError(w, err)
 		return
+	}
+	if oldRole != role {
+		// Privilege level changed: old sessions die (a promoted
+		// reader session must not silently become a staff
+		// session with a reader-length refresh token, and a
+		// demoted admin must re-login as an ordinary user), and
+		// a demoted admin's custom grants are cleared so they
+		// cannot resurrect on a later re-promotion.
+		if _, err := tx.Exec(ctx,
+			`UPDATE refresh_tokens SET revoked_at = now(),
+			        revoked_reason = 'logout'
+			  WHERE user_id = $1 AND revoked_at IS NULL`, id); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if oldRole == "admin" && role != "admin" {
+			if _, err := tx.Exec(ctx,
+				`DELETE FROM admin_permissions WHERE user_id = $1`,
+				id); err != nil {
+				s.serverError(w, err)
+				return
+			}
+		}
 	}
 	if err := auditAdminTx(ctx, tx, u.ID, "user.role_change", "user", id,
 		map[string]any{"from": oldRole, "to": role}); err != nil {

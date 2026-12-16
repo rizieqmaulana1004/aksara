@@ -188,7 +188,23 @@ func (s *server) translationChapterInScope(r *http.Request, c contract, number i
 			}
 		}
 	}
-	return number >= 1 && number <= c.ChaptersCount
+	// Revenue-share (and legacy no-snapshot) scope: the first
+	// chapters_count published chapters, whatever their numbers
+	// are — mirroring deliverChapter's distinct-chapter cap and
+	// contractedChapterNumbers. Assuming 1..chapters_count made
+	// the source of a novel numbered 5,6,7 unreadable in the
+	// workbench even though delivery was allowed.
+	var inScope bool
+	_ = s.pool.QueryRow(r.Context(),
+		`SELECT EXISTS (
+		   SELECT 1 FROM (
+		     SELECT number FROM chapters
+		      WHERE novel_id = $1 AND is_published
+		        AND (scheduled_at IS NULL OR scheduled_at <= now())
+		      ORDER BY number ASC LIMIT $2
+		   ) scoped WHERE number = $3)`,
+		c.Novel.ID, c.ChaptersCount, number).Scan(&inScope)
+	return inScope
 }
 
 const draftVersionCap = 50

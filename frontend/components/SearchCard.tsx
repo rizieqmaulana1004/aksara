@@ -79,7 +79,7 @@ function SearchCover({ novel }: { novel: Novel }) {
         className="aspect-[3/4] w-10"
       />
       {isAdultNovel(novel) && (
-        <AdultBadge className="absolute right-0.5 top-0.5" />
+        <AdultBadge className="absolute left-0.5 top-0.5" />
       )}
     </span>
   );

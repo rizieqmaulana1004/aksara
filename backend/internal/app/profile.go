@@ -191,6 +191,10 @@ func (s *server) changePassword(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
+	if weakPassword(body.NewPassword, u.Email, u.DisplayName) {
+		writeError(w, http.StatusBadRequest, "password_too_weak")
+		return
+	}
 	if !s.verifyCurrentPassword(w, r, u, body.CurrentPassword) {
 		return
 	}

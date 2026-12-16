@@ -14,6 +14,8 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { LikeButton } from "@/components/LikeButton";
+import { AddToReadingListModal } from "@/components/ReadingLists";
+import { useAuth } from "@/lib/auth";
 import { LibraryToggleButton } from "@/components/LibraryToggleButton";
 import { useI18n } from "@/lib/i18n";
 import { useLibrary } from "@/lib/library";
@@ -39,7 +41,9 @@ export function NovelActionBar({
   menuPlacement?: "down" | "up";
   className?: string;
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const { user } = useAuth();
+  const [listModalOpen, setListModalOpen] = useState(false);
   const { entryFor } = useLibrary();
   const [menuOpen, setMenuOpen] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -96,7 +100,7 @@ export function NovelActionBar({
       {readChapter !== null && readChapter > 0 && (
         <Link
           href={`/novel/${novel.slug}/chapter/${readChapter}`}
-          className={`aks-btn-primary order-1 min-w-[6.5rem] flex-1 whitespace-nowrap text-center leading-tight sm:order-none sm:flex-none sm:basis-auto ${
+          className={`aks-btn-primary order-1 min-w-[6.5rem] flex-1 whitespace-nowrap !px-3 text-center leading-tight sm:order-none sm:flex-none sm:basis-auto sm:!px-5 ${
             showDetailButton ? "basis-[42%]" : "basis-0"
           }`}
         >
@@ -112,9 +116,14 @@ export function NovelActionBar({
         </Link>
       )}
       <div
-        className={`[&>span]:flex [&_button]:w-full [&_button]:text-center [&_button]:leading-tight [&_a]:w-full [&_a]:text-center [&_a]:leading-tight sm:order-none sm:w-auto sm:basis-auto sm:[&_button]:whitespace-nowrap sm:[&_a]:whitespace-nowrap ${
+        className={`[&>span]:flex [&_button]:w-full [&_button]:text-center [&_button]:leading-tight [&_a]:w-full [&_a]:text-center [&_a]:leading-tight sm:order-none sm:w-auto sm:basis-auto sm:flex-none sm:[&_button]:whitespace-nowrap sm:[&_a]:whitespace-nowrap ${
           showDetailButton
-            ? "order-3 min-w-[8rem] flex-1 basis-[45%]"
+            ? // Guest label ("Masuk untuk Menyimpan") is long: full
+              // row on phones instead of wrapping to two lines beside
+              // the like button; signed-in label fits the 45% slot.
+              user
+              ? "order-3 min-w-[8rem] flex-1 basis-[45%]"
+              : "order-3 w-full basis-full"
             : "order-4 w-full basis-full"
         }`}
       >
@@ -166,6 +175,26 @@ export function NovelActionBar({
                 {t.viewDetail}
               </Link>
             )}
+            {user ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  setListModalOpen(true);
+                }}
+                className={menuItemClass}
+              >
+                {lang === "id" ? "Tambah ke Koleksi" : "Add to Reading List"}
+              </button>
+            ) : (
+              <Link
+                href={`/login?next=${encodeURIComponent(`/novel/${novel.slug}`)}`}
+                onClick={() => setMenuOpen(false)}
+                className={menuItemClass}
+              >
+                {lang === "id" ? "Tambah ke Koleksi" : "Add to Reading List"}
+              </Link>
+            )}
             <button
               type="button"
               onClick={() => void copyLink()}
@@ -176,6 +205,13 @@ export function NovelActionBar({
           </div>
         )}
       </div>
+      {listModalOpen && (
+        <AddToReadingListModal
+          slug={novel.slug}
+          novelTitle={novel.title}
+          onClose={() => setListModalOpen(false)}
+        />
+      )}
     </div>
   );
 }

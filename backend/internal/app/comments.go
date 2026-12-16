@@ -73,6 +73,13 @@ func (s *server) chapterForComments(w http.ResponseWriter, r *http.Request, u us
 		   JOIN novels n ON n.id = c.novel_id
 		   LEFT JOIN novels fo ON fo.id = n.fanfic_of_novel_id
 		  WHERE c.id = $1 AND c.is_published
+		    AND n.deleted_at IS NULL AND c.deleted_at IS NULL
+		    AND (n.takedown_at IS NULL OR n.author_id = $2
+		         OR EXISTS (SELECT 1 FROM users su WHERE su.id = $2
+		                      AND su.role IN ('admin', 'super_admin')))
+		    AND (c.moderation_hidden_at IS NULL OR n.author_id = $2
+		         OR EXISTS (SELECT 1 FROM users su WHERE su.id = $2
+		                      AND su.role IN ('admin', 'super_admin')))
 		    AND (c.scheduled_at IS NULL OR c.scheduled_at <= now()
 		         OR n.author_id = $2
 		         OR EXISTS (SELECT 1 FROM users su WHERE su.id = $2

@@ -291,6 +291,26 @@ func (s *server) listNovels(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	search := strings.TrimSpace(q.Get("q"))
+	// Advanced browse (2026-12-16): minimum live chapters and
+	// "updated within N days" (a chapter actually went live in the
+	// window — not merely a metadata edit touching updated_at).
+	minChapters, updatedWithinDays := 0, 0
+	if v := q.Get("min_chapters"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 || n > 10000 {
+			writeError(w, http.StatusBadRequest, "invalid_query")
+			return
+		}
+		minChapters = n
+	}
+	if v := q.Get("updated_within_days"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > 365 {
+			writeError(w, http.StatusBadRequest, "invalid_query")
+			return
+		}
+		updatedWithinDays = n
+	}
 	limit, offset := 20, 0
 	if v := q.Get("limit"); v != "" {
 		n, err := strconv.Atoi(v)
@@ -312,7 +332,7 @@ func (s *server) listNovels(w http.ResponseWriter, r *http.Request) {
 		(genre != "" && !slugRe.MatchString(genre)) ||
 		(status != "" && status != "ongoing" && status != "completed" && status != "hiatus") ||
 		(country != "" && !countryRe.MatchString(country)) ||
-		(sort != "popular" && sort != "updated" && sort != "latest" && sort != "rating") ||
+		(sort != "popular" && sort != "updated" && sort != "latest" && sort != "rating" && sort != "chapters") ||
 		(fanfic != "" && fanfic != "licensed" && fanfic != "fanfic") ||
 		len(search) > 100 {
 		writeError(w, http.StatusBadRequest, "invalid_query")
@@ -375,12 +395,32 @@ func (s *server) listNovels(w http.ResponseWriter, r *http.Request) {
 		where = append(where, fmt.Sprintf(
 			`(n.title ILIKE $%d OR n.synopsis ILIKE $%d OR u.display_name ILIKE $%d)`, i, i, i))
 	}
+	if minChapters > 0 {
+		add(`(SELECT COUNT(*) FROM chapters mc
+		       WHERE mc.novel_id = n.id AND mc.is_published
+		         AND (mc.scheduled_at IS NULL OR mc.scheduled_at <= now())) >= $%d`,
+			minChapters)
+	}
+	if updatedWithinDays > 0 {
+		add(`EXISTS (SELECT 1 FROM chapters uc
+		              WHERE uc.novel_id = n.id AND uc.is_published
+		                AND (uc.scheduled_at IS NULL OR uc.scheduled_at <= now())
+		                AND COALESCE(uc.published_at, uc.created_at)
+		                    >= now() - make_interval(days => $%d))`,
+			updatedWithinDays)
+	}
 	order := "n.reads_count DESC, n.rating_avg DESC, n.updated_at DESC"
 	switch sort {
 	case "updated", "latest":
 		order = "n.updated_at DESC, n.reads_count DESC"
 	case "rating":
 		order = wilsonRatingOrder
+	case "chapters":
+		// Longest reads first (live published chapters only).
+		order = `(SELECT COUNT(*) FROM chapters cc
+		           WHERE cc.novel_id = n.id AND cc.is_published
+		             AND (cc.scheduled_at IS NULL OR cc.scheduled_at <= now()))
+		         DESC, n.reads_count DESC`
 	}
 	query := novelSelect
 	if len(where) > 0 {
@@ -664,6 +704,16 @@ func (s *server) getChapterContent(w http.ResponseWriter, r *http.Request) {
 		   JOIN chapters c ON c.novel_id = n.id
 		   LEFT JOIN novels fo ON fo.id = n.fanfic_of_novel_id
 		  WHERE n.slug = $1 AND c.number = $2 AND c.is_published AND n.deleted_at IS NULL AND c.deleted_at IS NULL
+		    -- Moderation takedown is a hard gate, not just the
+		    -- is_public/is_published flips it also performs: a
+		    -- chapter/novel restored to published by any other
+		    -- path stays closed to readers until staff restore.
+		    AND (n.takedown_at IS NULL OR n.author_id = $3::uuid
+		         OR EXISTS (SELECT 1 FROM users su WHERE su.id = $3::uuid
+		                      AND su.role IN ('admin', 'super_admin')))
+		    AND (c.moderation_hidden_at IS NULL OR n.author_id = $3::uuid
+		         OR EXISTS (SELECT 1 FROM users su WHERE su.id = $3::uuid
+		                      AND su.role IN ('admin', 'super_admin')))
 		    AND (c.scheduled_at IS NULL OR c.scheduled_at <= now()
 		         OR n.author_id = $3::uuid
 		         OR EXISTS (SELECT 1 FROM users su
@@ -1146,6 +1196,12 @@ func (s *server) createChapter(w http.ResponseWriter, r *http.Request) {
 	}
 	if authorID != u.ID && !isAdmin(u) {
 		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	// Publishing into a moderation-taken-down novel would queue
+	// unreviewed chapters to go live the moment staff restore it.
+	if sched.published && takedownAt != nil && !isAdmin(u) {
+		writeError(w, http.StatusForbidden, "novel_taken_down")
 		return
 	}
 	words := countChapterWords(body.Body)

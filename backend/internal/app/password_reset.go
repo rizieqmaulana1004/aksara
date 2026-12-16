@@ -98,7 +98,7 @@ func (s *server) forgotPassword(w http.ResponseWriter, r *http.Request) {
 func (s *server) issueAndMailPasswordReset(ctx context.Context, email string) {
 	var userID string
 	err := s.pool.QueryRow(ctx,
-		`SELECT id::text FROM users WHERE email = $1`, email).Scan(&userID)
+		`SELECT id::text FROM users WHERE email = $1 AND deleted_at IS NULL`, email).Scan(&userID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		_, _, _ = newRefreshToken() // timing parity, see above
 		return
@@ -147,6 +147,13 @@ func (s *server) resetPassword(w http.ResponseWriter, r *http.Request) {
 	// password attempt does not burn a valid reset link.
 	if !validNewPassword(body.NewPassword) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	// Same guessability bar as register: a reset must not be a
+	// back door to "password123" (checked before the token is
+	// touched, so the link stays usable).
+	if weakPassword(body.NewPassword, "", "") {
+		writeError(w, http.StatusBadRequest, "password_too_weak")
 		return
 	}
 	if token == "" || len(token) > 200 {

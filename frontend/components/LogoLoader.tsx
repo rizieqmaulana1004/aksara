@@ -43,7 +43,7 @@ export function LogoLoader({
 /** Full-area centered loader for route/data loading states. */
 export function PageLoader({ label }: { label?: string }) {
   return (
-    <div className="flex min-h-[40dvh] items-center justify-center py-16" aria-busy="true">
+    <div className="flex min-h-[calc(100dvh-3.5rem)] items-center justify-center py-16" aria-busy="true">
       <LogoLoader label={label} />
     </div>
   );

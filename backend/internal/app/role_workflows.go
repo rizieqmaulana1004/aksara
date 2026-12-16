@@ -187,13 +187,30 @@ func (s *server) submitEditorReview(w http.ResponseWriter, r *http.Request) {
 	var exists bool
 	if err := s.pool.QueryRow(r.Context(),
 		`SELECT EXISTS (SELECT 1 FROM chapters
-		                 WHERE novel_id = $1 AND number = $2)`,
+		                 WHERE novel_id = $1 AND number = $2
+		                   AND deleted_at IS NULL)`,
 		c.Novel.ID, body.ChapterNumber).Scan(&exists); err != nil {
 		s.serverError(w, err)
 		return
 	}
 	if !exists {
 		writeError(w, http.StatusNotFound, "chapter_not_found")
+		return
+	}
+	// Distinct-chapter cap mirrors the translator milestone rule:
+	// progress is accepted/chapters_count, so reviews beyond the
+	// contracted count would push it past 100%. Resubmitting an
+	// existing chapter stays open.
+	var already, distinct int
+	if err := s.pool.QueryRow(r.Context(),
+		`SELECT COUNT(*) FILTER (WHERE chapter_number = $2), COUNT(*)
+		   FROM editor_chapter_reviews WHERE contract_id = $1`,
+		c.ID, body.ChapterNumber).Scan(&already, &distinct); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if already == 0 && distinct >= c.ChaptersCount {
+		writeError(w, http.StatusConflict, "invalid_state")
 		return
 	}
 	rev, err := scanEditorReview(s.pool.QueryRow(r.Context(), `
@@ -726,7 +743,7 @@ func (s *server) listStudioDealMessages(w http.ResponseWriter, r *http.Request) 
 		  FROM studio_deal_messages m
 		  JOIN users u ON u.id = m.sender_id
 		 WHERE m.ref_type = $1 AND m.ref_id = $2
-		 ORDER BY m.created_at ASC LIMIT 500`, d.RefType, d.ID)
+		 ORDER BY m.created_at DESC, m.id DESC LIMIT 500`, d.RefType, d.ID)
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -745,6 +762,11 @@ func (s *server) listStudioDealMessages(w http.ResponseWriter, r *http.Request) 
 	if err := rows.Err(); err != nil {
 		s.serverError(w, err)
 		return
+	}
+	// Newest 500, presented chronologically: the old ASC+LIMIT
+	// silently hid every message after the 500th.
+	for i, j := 0, len(messages)-1; i < j; i, j = i+1, j-1 {
+		messages[i], messages[j] = messages[j], messages[i]
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"messages": messages})
 }

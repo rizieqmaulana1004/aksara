@@ -386,8 +386,10 @@ export interface MockNovelFilters {
   status?: "ongoing" | "completed" | "hiatus";
   country?: string;
   tags?: string[];
-  sort?: "popular" | "updated" | "latest" | "rating";
+  sort?: "popular" | "updated" | "latest" | "rating" | "chapters";
   q?: string;
+  minChapters?: number;
+  updatedWithinDays?: number;
 }
 
 /** Client-side mirror of backend classification filtering (AND tags). */
@@ -403,7 +405,11 @@ export function mockFilterNovels(filters: MockNovelFilters = {}): Novel[] {
         filters.tags.every((slug) => n.tags.some((t) => t.slug === slug))) &&
       (!q ||
         n.title.toLowerCase().includes(q) ||
-        n.author.displayName.toLowerCase().includes(q)),
+        n.author.displayName.toLowerCase().includes(q)) &&
+      (!filters.minChapters || n.totalChapters >= filters.minChapters) &&
+      (!filters.updatedWithinDays ||
+        +new Date(n.latestChapterPublishedAt ?? n.updatedAt) >=
+          Date.now() - filters.updatedWithinDays * 86400000),
   );
   switch (filters.sort) {
     case "updated":
@@ -412,6 +418,10 @@ export function mockFilterNovels(filters: MockNovelFilters = {}): Novel[] {
         (a, b) =>
           +new Date(b.latestChapterPublishedAt ?? b.updatedAt) -
           +new Date(a.latestChapterPublishedAt ?? a.updatedAt),
+      );
+    case "chapters":
+      return [...filtered].sort(
+        (a, b) => b.totalChapters - a.totalChapters || b.readsCount - a.readsCount,
       );
     case "rating":
       return [...filtered].sort(

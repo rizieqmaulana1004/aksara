@@ -72,7 +72,8 @@ func collectHomeSections(rows pgx.Rows) ([]homeSection, error) {
 func (s *server) listPublicHomeSections(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.pool.Query(r.Context(),
 		`SELECT `+homeSectionCols+` FROM home_sections
-		  WHERE is_visible ORDER BY sort_order, created_at, id`)
+		  WHERE is_visible ORDER BY sort_order, created_at, id
+		  LIMIT 100`)
 	if err != nil {
 		s.serverError(w, err)
 		return

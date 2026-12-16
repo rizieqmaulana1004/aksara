@@ -1167,7 +1167,7 @@ export async function authFetch<T>(
 // Public novel reads (server components; mock fallback when API is down)
 // ---------------------------------------------------------------------------
 
-export type NovelSort = "popular" | "updated" | "latest" | "rating";
+export type NovelSort = "popular" | "updated" | "latest" | "rating" | "chapters";
 
 export interface NovelFilters {
   genre?: Genre;
@@ -1181,6 +1181,10 @@ export interface NovelFilters {
   q?: string;
   /** Manual picks by slug (backend `slugs` param). */
   slugs?: string[];
+  /** Minimum live published chapters (backend `min_chapters`). */
+  minChapters?: number;
+  /** A chapter went live within N days (backend `updated_within_days`). */
+  updatedWithinDays?: number;
 }
 
 /** True for the backend's 403 when an 18+ story is hidden from this
@@ -1244,6 +1248,9 @@ export async function fetchNovels(
   if (filters.tags?.length) params.set("tags", filters.tags.join(","));
   if (filters.q?.trim()) params.set("q", filters.q.trim());
   if (filters.slugs?.length) params.set("slugs", filters.slugs.join(","));
+  if (filters.minChapters) params.set("min_chapters", String(filters.minChapters));
+  if (filters.updatedWithinDays)
+    params.set("updated_within_days", String(filters.updatedWithinDays));
   if (filters.sort) params.set("sort", filters.sort);
   if (filters.limit) params.set("limit", String(filters.limit));
   const qs = params.toString();
@@ -1420,6 +1427,182 @@ export async function fetchBrowseNovels(
     console.warn("[novelovia] fetchBrowseNovels fallback to mock (API unreachable)");
     return { novels: mockFilterNovels(filters), source: "mock" };
   }
+}
+
+// ---------------------------------------------------------------------------
+// Reader features (000065): reading lists, personal recommendations,
+// own-data export. No mock fallback — these are the caller's own data,
+// so a failure must surface honestly instead of inventing shelves.
+// ---------------------------------------------------------------------------
+
+export interface ReadingListPreview {
+  slug: string;
+  title: string;
+  genre: string;
+  coverUrl: string | null;
+}
+
+export interface ReadingList {
+  id: string;
+  ownerId: string;
+  ownerName: string;
+  title: string;
+  description: string;
+  isPublic: boolean;
+  isMine: boolean;
+  novelCount: number;
+  preview: ReadingListPreview[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface ApiReadingList {
+  id: string;
+  owner_id: string;
+  owner_name: string;
+  title: string;
+  description: string;
+  is_public: boolean;
+  is_mine: boolean;
+  novel_count: number;
+  preview?: { slug: string; title: string; genre: string; cover_url: string | null }[];
+  created_at: string;
+  updated_at: string;
+}
+
+function toReadingList(api: ApiReadingList): ReadingList {
+  return {
+    id: api.id,
+    ownerId: api.owner_id,
+    ownerName: api.owner_name,
+    title: api.title,
+    description: api.description,
+    isPublic: api.is_public,
+    isMine: api.is_mine,
+    novelCount: api.novel_count,
+    preview: (api.preview ?? []).map((p) => ({
+      slug: p.slug,
+      title: p.title,
+      genre: p.genre,
+      coverUrl: p.cover_url,
+    })),
+    createdAt: api.created_at,
+    updatedAt: api.updated_at,
+  };
+}
+
+export async function fetchMyReadingLists(): Promise<ReadingList[]> {
+  const data = await authFetch<{ lists: ApiReadingList[] }>(
+    "/api/v1/me/reading-lists",
+  );
+  return (data.lists ?? []).map(toReadingList);
+}
+
+/** A user's public shelves (profile page); works signed-out too. */
+export async function fetchUserReadingLists(
+  userId: string,
+): Promise<ReadingList[]> {
+  const data = await fetchJsonOptionalAuth<{ lists: ApiReadingList[] }>(
+    `/api/v1/users/${encodeURIComponent(userId)}/reading-lists`,
+  );
+  return (data.lists ?? []).map(toReadingList);
+}
+
+export async function fetchReadingList(
+  id: string,
+): Promise<{ list: ReadingList; novels: Novel[] }> {
+  const data = await fetchJsonOptionalAuth<{
+    list: ApiReadingList;
+    novels: ApiNovel[];
+  }>(`/api/v1/reading-lists/${encodeURIComponent(id)}`);
+  return {
+    list: toReadingList(data.list),
+    novels: (data.novels ?? []).map(toNovel),
+  };
+}
+
+export async function createReadingList(input: {
+  title: string;
+  description?: string;
+  isPublic?: boolean;
+}): Promise<ReadingList> {
+  const data = await authFetch<{ list: ApiReadingList }>(
+    "/api/v1/me/reading-lists",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        title: input.title,
+        description: input.description ?? "",
+        is_public: input.isPublic ?? false,
+      }),
+    },
+  );
+  return toReadingList(data.list);
+}
+
+export async function updateReadingList(
+  id: string,
+  patch: { title?: string; description?: string; isPublic?: boolean },
+): Promise<ReadingList> {
+  const body: Record<string, unknown> = {};
+  if (patch.title !== undefined) body.title = patch.title;
+  if (patch.description !== undefined) body.description = patch.description;
+  if (patch.isPublic !== undefined) body.is_public = patch.isPublic;
+  const data = await authFetch<{ list: ApiReadingList }>(
+    `/api/v1/me/reading-lists/${encodeURIComponent(id)}`,
+    { method: "PATCH", body: JSON.stringify(body) },
+  );
+  return toReadingList(data.list);
+}
+
+export async function deleteReadingList(id: string): Promise<void> {
+  await authFetch(`/api/v1/me/reading-lists/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+}
+
+export async function addNovelToReadingList(
+  listId: string,
+  slug: string,
+): Promise<void> {
+  await authFetch(
+    `/api/v1/me/reading-lists/${encodeURIComponent(listId)}/novels/${encodeURIComponent(slug)}`,
+    { method: "POST", body: "{}" },
+  );
+}
+
+export async function removeNovelFromReadingList(
+  listId: string,
+  slug: string,
+): Promise<void> {
+  await authFetch(
+    `/api/v1/me/reading-lists/${encodeURIComponent(listId)}/novels/${encodeURIComponent(slug)}`,
+    { method: "DELETE" },
+  );
+}
+
+export interface Recommendations {
+  novels: Novel[];
+  /** "personal" = scored from the caller's taste; "popular" = no
+   *  signal yet (the UI hides the row rather than duplicating
+   *  the Populer section under a personal label). */
+  basis: "personal" | "popular";
+  basedOnGenres: string[];
+}
+
+export async function fetchRecommendations(
+  limit = 10,
+): Promise<Recommendations> {
+  const data = await authFetch<{
+    novels: ApiNovel[];
+    basis: string;
+    based_on_genres?: string[];
+  }>(`/api/v1/me/recommendations?limit=${limit}`);
+  return {
+    novels: (data.novels ?? []).map(toNovel),
+    basis: data.basis === "personal" ? "personal" : "popular",
+    basedOnGenres: data.based_on_genres ?? [],
+  };
 }
 
 export interface NovelDetail {
@@ -1763,30 +1946,59 @@ function toComment(c: ApiComment): ChapterComment {
   };
 }
 
+/**
+ * Follow the backend comment cursor until exhausted (bounded at
+ * 10 pages x 200). The old single fetch stopped at the backend's
+ * default page of 100 oldest comments, so every comment after
+ * the 100th — including the reader's own just-posted one after a
+ * reload — was invisible.
+ */
+async function fetchAllCommentPages(
+  basePath: string,
+): Promise<{ comments: ApiComment[]; paragraphCounts?: Record<string, number> }> {
+  const comments: ApiComment[] = [];
+  let paragraphCounts: Record<string, number> | undefined;
+  let cursor: string | null = null;
+  for (let page = 0; page < 10; page += 1) {
+    const sep = basePath.includes("?") ? "&" : "?";
+    const data: {
+      comments: ApiComment[];
+      paragraph_counts?: Record<string, number>;
+      next_cursor?: string | null;
+    } = await authFetch(
+      `${basePath}${sep}limit=200${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+    );
+    comments.push(...(data.comments ?? []));
+    paragraphCounts ??= data.paragraph_counts;
+    cursor = data.next_cursor ?? null;
+    if (!cursor) break;
+  }
+  return { comments, paragraphCounts };
+}
+
 /** Chapter-level comments + per-paragraph counts for icon badges. */
 export async function fetchChapterComments(chapterId: string): Promise<{
   comments: ChapterComment[];
   paragraphCounts: Record<number, number>;
 }> {
-  const data = await authFetch<{
-    comments: ApiComment[];
-    paragraph_counts?: Record<string, number>;
-  }>(`/api/v1/chapters/${encodeURIComponent(chapterId)}/comments`);
+  const data = await fetchAllCommentPages(
+    `/api/v1/chapters/${encodeURIComponent(chapterId)}/comments`,
+  );
   const paragraphCounts: Record<number, number> = {};
-  for (const [k, v] of Object.entries(data.paragraph_counts ?? {})) {
+  for (const [k, v] of Object.entries(data.paragraphCounts ?? {})) {
     paragraphCounts[Number(k)] = v;
   }
-  return { comments: (data.comments ?? []).map(toComment), paragraphCounts };
+  return { comments: data.comments.map(toComment), paragraphCounts };
 }
 
 export async function fetchParagraphComments(
   chapterId: string,
   paragraphIndex: number,
 ): Promise<ChapterComment[]> {
-  const data = await authFetch<{ comments: ApiComment[] }>(
+  const data = await fetchAllCommentPages(
     `/api/v1/chapters/${encodeURIComponent(chapterId)}/comments?paragraph=${paragraphIndex}`,
   );
-  return (data.comments ?? []).map(toComment);
+  return data.comments.map(toComment);
 }
 
 export async function postComment(input: {
@@ -2734,6 +2946,17 @@ export async function downloadNovelExport(
     `/api/v1/author/novels/${encodeURIComponent(slug)}/export?format=${encodeURIComponent(format)}`,
   );
   return { blob, filename: filename ?? `${slug}.${format}` };
+}
+
+/** Own-data export (Pengaturan → Unduh data saya): one JSON file
+ *  with profile, library, lists, progress, likes, comments, coin
+ *  ledger, and own-novel metadata. Secrets never leave the server. */
+export async function downloadMyDataExport(): Promise<{
+  blob: Blob;
+  filename: string;
+}> {
+  const { blob, filename } = await authFetchBlob("/api/v1/me/export");
+  return { blob, filename: filename ?? "novelovia-data.json" };
 }
 
 // --- Find & replace across a novel -------------------------------------------
@@ -4103,15 +4326,26 @@ export async function startDirectChat(
 export async function fetchChatMessages(
   conversationId: string,
   admin = false,
-): Promise<{ conversation: ChatConversation; messages: ChatMessage[] }> {
+  before?: string,
+): Promise<{
+  conversation: ChatConversation;
+  messages: ChatMessage[];
+  hasMore: boolean;
+}> {
   const base = admin ? "/api/v1/admin/chat" : "/api/v1/chat";
   const data = await authFetch<{
     conversation: ApiChatConversation;
     messages: ApiChatMessage[];
-  }>(`${base}/conversations/${encodeURIComponent(conversationId)}/messages`);
+    has_more?: boolean;
+  }>(
+    `${base}/conversations/${encodeURIComponent(conversationId)}/messages${
+      before ? `?before=${encodeURIComponent(before)}` : ""
+    }`,
+  );
   return {
     conversation: toChatConversation(data.conversation),
     messages: (data.messages ?? []).map(toChatMessage),
+    hasMore: data.has_more === true,
   };
 }
 

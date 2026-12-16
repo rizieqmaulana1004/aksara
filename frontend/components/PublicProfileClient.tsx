@@ -18,6 +18,7 @@ import { ApiError, startDirectChat } from "@/lib/api";
 import { useRouter } from "next/navigation";
 import { GiftButton } from "@/components/GiftButton";
 import { NovelCover } from "@/components/NovelCover";
+import { PublicReadingLists } from "@/components/ReadingLists";
 import { Alert, StateBlock } from "@/components/UiPrimitives";
 import { useAuth } from "@/lib/auth";
 import {
@@ -878,6 +879,8 @@ export function PublicProfileClient({ userId }: { userId: string }) {
           </ul>
         )}
       </section>
+
+      <PublicReadingLists userId={profile.id} />
 
       </div>
 

@@ -278,9 +278,10 @@ func (s *server) notifyContractCounterparty(ctx context.Context, contractID, act
 // every reader who saved the novel in their library, in one
 // INSERT..SELECT. Callers invoke it after the publish commits,
 // only on a not-live -> live transition (manual publish, a past
-// scheduled_at going live, bulk publish, milestone acceptance);
-// a future-scheduled chapter has no go-live event in the backend
-// yet, so it notifies nobody when its time merely passes.
+// scheduled_at going live, bulk publish, milestone acceptance).
+// A future-scheduled chapter whose time merely passes is claimed
+// by the scheduled-release sweeper (reader_features.go, 000065),
+// which calls this same fan-out.
 //
 // Aggregation/dedup: at most one chapter_new per reader per
 // chapter ever (matched on payload chapter_id, so unpublish +

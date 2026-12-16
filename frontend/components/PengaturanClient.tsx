@@ -13,6 +13,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import {
   ApiError,
   authFetch,
+  downloadMyDataExport,
   fetchMe,
   resendVerification,
   resolveCoverUrl,
@@ -173,6 +174,7 @@ export function PengaturanClient() {
   const [verifyState, setVerifyState] = useState<FormState>(IDLE);
   const [showAdult, setShowAdult] = useState(false);
   const [contentState, setContentState] = useState<FormState>(IDLE);
+  const [exportState, setExportState] = useState<FormState>(IDLE);
   const [devVerifyToken, setDevVerifyToken] = useState<string | null>(null);
 
   // Seed the forms from the session once it resolves (and re-seed if
@@ -559,6 +561,7 @@ export function PengaturanClient() {
                 ["profil", t.settingsProfile],
                 ["email", "Email"],
                 ["kata-sandi", t.settingsPassword],
+                ["data-saya", id ? "Data Saya" : "My Data"],
               ] as const
             ).map(([secId, label], i) => (
               <li
@@ -1042,6 +1045,59 @@ export function PengaturanClient() {
           </button>
           <StateNote state={passwordState} />
         </form>
+      </Section>
+
+      <Section
+        id="data-saya"
+        title={id ? "Data Saya" : "My Data"}
+        hint={
+          id
+            ? "Unduh salinan data akunmu — profil, Perpustakaan, koleksi baca, progres, suka, komentar, dan riwayat koin — dalam satu berkas JSON. Kata sandi, token, dan tujuan pembayaran tidak pernah disertakan."
+            : "Download a copy of your account data — profile, Library, reading lists, progress, likes, comments, and coin history — as one JSON file. Passwords, tokens, and payout destinations are never included."
+        }
+      >
+        <button
+          type="button"
+          disabled={exportState.kind === "pending"}
+          onClick={() => {
+            setExportState({ kind: "pending" });
+            downloadMyDataExport()
+              .then(({ blob, filename }) => {
+                const url = URL.createObjectURL(blob);
+                const anchor = document.createElement("a");
+                anchor.href = url;
+                anchor.download = filename;
+                document.body.appendChild(anchor);
+                anchor.click();
+                anchor.remove();
+                window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+                setExportState({
+                  kind: "success",
+                  message: id
+                    ? "Berkas datamu sudah diunduh."
+                    : "Your data file has been downloaded.",
+                });
+              })
+              .catch(() =>
+                setExportState({
+                  kind: "error",
+                  message: id
+                    ? "Gagal mengunduh data. Coba lagi sebentar lagi ya."
+                    : "Could not download your data. Please try again shortly.",
+                }),
+              );
+          }}
+          className="aks-btn-primary"
+        >
+          {exportState.kind === "pending"
+            ? id
+              ? "Menyiapkan…"
+              : "Preparing…"
+            : id
+              ? "Unduh Data Saya (JSON)"
+              : "Download My Data (JSON)"}
+        </button>
+        <StateNote state={exportState} />
       </Section>
         </div>
       </div>

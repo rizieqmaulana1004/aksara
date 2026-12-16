@@ -83,19 +83,46 @@ func (s *server) loadChatConversation(ctx context.Context, id string) (chatConve
 	return c, err
 }
 
+// creatorActivitySQL is true when the user acts as a creator,
+// whatever their registration account_type says: a reader account
+// that became an author (role='author'), took a worker capability
+// (editor/translator/illustrator/voice_over), or owns a novel is a
+// creator for chat lanes. classifyUser alone returned "reader" for
+// those accounts (account_type wins there), which made
+// reader<->creator chat reject exactly the creators readers most
+// want to reach.
+const creatorActivitySQL = `(
+	account_type = 'creator' OR role = 'author'
+	OR EXISTS (SELECT 1 FROM user_capabilities uc WHERE uc.user_id = users.id)
+	OR EXISTS (SELECT 1 FROM novels nv
+	            WHERE nv.author_id = users.id AND nv.deleted_at IS NULL))`
+
+func (s *server) isCreatorUser(ctx context.Context, userID string) bool {
+	var creator bool
+	_ = s.pool.QueryRow(ctx,
+		`SELECT `+creatorActivitySQL+` FROM users
+		  WHERE id = $1 AND deleted_at IS NULL`, userID).Scan(&creator)
+	return creator
+}
+
 func (s *server) chatPeerOf(ctx context.Context, userID string) *chatPeer {
 	var p chatPeer
 	var role string
 	var accountType *string
+	var creator bool
 	err := s.pool.QueryRow(ctx, `
 		SELECT id::text, display_name, username::text, avatar_url,
-		       role, account_type
+		       role, account_type, `+creatorActivitySQL+`
 		  FROM users WHERE id = $1 AND deleted_at IS NULL`, userID).
-		Scan(&p.ID, &p.DisplayName, &p.Username, &p.AvatarURL, &role, &accountType)
+		Scan(&p.ID, &p.DisplayName, &p.Username, &p.AvatarURL, &role,
+			&accountType, &creator)
 	if err != nil {
 		return nil
 	}
 	p.Classification = classifyUser(role, accountType, nil)
+	if creator && p.Classification == "reader" {
+		p.Classification = "creator"
+	}
 	return &p
 }
 
@@ -110,6 +137,12 @@ func (s *server) listChatConversations(w http.ResponseWriter, r *http.Request) {
 // reported direct threads for moderation context).
 func (s *server) adminListChatConversations(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
+	// Support threads carry private user messages: a stripped
+	// custom-permission admin must not read them (or, with
+	// kind=all, direct-thread previews) just for being staff.
+	if !requireStaffAction(w, u, actionChatManage) {
+		return
+	}
 	s.writeChatInbox(w, r, u, true)
 }
 
@@ -162,6 +195,8 @@ func (s *server) writeChatInbox(w http.ResponseWriter, r *http.Request, u user, 
 	}
 	defer rows.Close()
 	convs := []chatConversation{}
+	peerIDs := []string{}
+	peerOf := map[int]string{}
 	for rows.Next() {
 		var c chatConversation
 		var lastSender string
@@ -183,21 +218,63 @@ func (s *server) writeChatInbox(w http.ResponseWriter, r *http.Request, u user, 
 			peerID = c.participantA
 		}
 		if peerID != "" {
-			c.Peer = s.chatPeerOf(r.Context(), peerID)
-			var blockedByMe, blockedMe bool
-			_ = s.pool.QueryRow(r.Context(), `
-				SELECT EXISTS (SELECT 1 FROM chat_blocks
-				                WHERE blocker_id = $1 AND blocked_id = $2),
-				       EXISTS (SELECT 1 FROM chat_blocks
-				                WHERE blocker_id = $2 AND blocked_id = $1)`,
-				u.ID, peerID).Scan(&blockedByMe, &blockedMe)
-			c.BlockedByMe, c.BlockedMe = blockedByMe, blockedMe
+			peerOf[len(convs)] = peerID
+			peerIDs = append(peerIDs, peerID)
 		}
 		convs = append(convs, c)
 	}
 	if err := rows.Err(); err != nil {
 		s.serverError(w, err)
 		return
+	}
+	// Batch peer profiles + block flags: the inbox used to run two
+	// queries per conversation (up to 200 round-trips per load).
+	if len(peerIDs) > 0 {
+		peers := map[string]*chatPeer{}
+		prows, perr := s.pool.Query(r.Context(), `
+			SELECT id::text, display_name, username::text, avatar_url,
+			       role, account_type
+			  FROM users WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL`,
+			peerIDs)
+		if perr == nil {
+			for prows.Next() {
+				var peer chatPeer
+				var role string
+				var accountType *string
+				if prows.Scan(&peer.ID, &peer.DisplayName, &peer.Username,
+					&peer.AvatarURL, &role, &accountType) == nil {
+					peer.Classification = classifyUser(role, accountType, nil)
+					cp := peer
+					peers[peer.ID] = &cp
+				}
+			}
+			prows.Close()
+		}
+		blockedByMe := map[string]bool{}
+		blockedMe := map[string]bool{}
+		brows, berr := s.pool.Query(r.Context(), `
+			SELECT blocker_id::text, blocked_id::text FROM chat_blocks
+			 WHERE (blocker_id = $1 AND blocked_id = ANY($2::uuid[]))
+			    OR (blocked_id = $1 AND blocker_id = ANY($2::uuid[]))`,
+			u.ID, peerIDs)
+		if berr == nil {
+			for brows.Next() {
+				var blocker, blocked string
+				if brows.Scan(&blocker, &blocked) == nil {
+					if blocker == u.ID {
+						blockedByMe[blocked] = true
+					} else {
+						blockedMe[blocker] = true
+					}
+				}
+			}
+			brows.Close()
+		}
+		for i, peerID := range peerOf {
+			convs[i].Peer = peers[peerID]
+			convs[i].BlockedByMe = blockedByMe[peerID]
+			convs[i].BlockedMe = blockedMe[peerID]
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"conversations": convs})
 }
@@ -267,7 +344,8 @@ func (s *server) startDirectChat(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "user_not_found")
 		return
 	}
-	meCreator := classificationForUser(u) == "creator"
+	meCreator := classificationForUser(u) == "creator" ||
+		s.isCreatorUser(r.Context(), u.ID)
 	peerCreator := peer.Classification == "creator"
 	if !meCreator && !peerCreator {
 		writeError(w, http.StatusForbidden, "chat_creator_required")
@@ -465,6 +543,9 @@ func (s *server) markChatRead(ctx context.Context, convID, userID string) {
 // (also /admin/chat/conversations/{id}/messages for staff).
 func (s *server) listChatMessages(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
+	if isAdmin(u) && !requireStaffAction(w, u, actionChatManage) {
+		return
+	}
 	id := chi.URLParam(r, "id")
 	if !uuidRe.MatchString(id) {
 		writeError(w, http.StatusNotFound, "chat_not_found")
@@ -485,12 +566,29 @@ func (s *server) listChatMessages(w http.ResponseWriter, r *http.Request) {
 			limit = parsed
 		}
 	}
+	// Older-page cursor: ?before=<RFC3339Nano>|<message id> (the
+	// oldest message the client already has). Without it a thread
+	// longer than one page silently lost its beginning.
+	var beforeAt *time.Time
+	var beforeID any
+	if raw := r.URL.Query().Get("before"); raw != "" {
+		ts, mid, found := strings.Cut(raw, "|")
+		at, perr := time.Parse(time.RFC3339Nano, ts)
+		if !found || perr != nil || !uuidRe.MatchString(mid) {
+			writeError(w, http.StatusBadRequest, "invalid_query")
+			return
+		}
+		beforeAt, beforeID = &at, mid
+	}
 	rows, err := s.pool.Query(r.Context(), `
 		SELECT m.id::text, m.conversation_id::text, m.sender_id::text,
 		       u.display_name, u.role, m.body, m.created_at
 		  FROM chat_messages m JOIN users u ON u.id = m.sender_id
 		 WHERE m.conversation_id = $1
-		 ORDER BY m.created_at DESC LIMIT $2`, id, limit)
+		   AND ($3::timestamptz IS NULL
+		        OR (m.created_at, m.id) < ($3::timestamptz, $4::uuid))
+		 ORDER BY m.created_at DESC, m.id DESC LIMIT $2`,
+		id, limit+1, beforeAt, beforeID)
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -512,11 +610,19 @@ func (s *server) listChatMessages(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	hasMore := len(messages) > limit
+	if hasMore {
+		messages = messages[:limit]
+	}
 	// Chronological for the thread view.
 	for i, j := 0, len(messages)-1; i < j; i, j = i+1, j-1 {
 		messages[i], messages[j] = messages[j], messages[i]
 	}
-	s.markChatRead(r.Context(), id, u.ID)
+	if beforeAt == nil {
+		// Only the newest page marks the thread read; paging into
+		// history must not clear unread newer messages.
+		s.markChatRead(r.Context(), id, u.ID)
+	}
 	if conv.Kind == "direct" {
 		peerID := conv.participantA
 		if peerID == u.ID && conv.participantB != nil {
@@ -527,7 +633,7 @@ func (s *server) listChatMessages(w http.ResponseWriter, r *http.Request) {
 		conv.Peer = s.chatPeerOf(r.Context(), conv.participantA)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"conversation": conv, "messages": messages,
+		"conversation": conv, "messages": messages, "has_more": hasMore,
 	})
 }
 
@@ -535,6 +641,9 @@ func (s *server) listChatMessages(w http.ResponseWriter, r *http.Request) {
 // (also /admin/chat/conversations/{id}/messages).
 func (s *server) sendChatMessage(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
+	if isAdmin(u) && !requireStaffAction(w, u, actionChatManage) {
+		return
+	}
 	id := chi.URLParam(r, "id")
 	if !uuidRe.MatchString(id) {
 		writeError(w, http.StatusNotFound, "chat_not_found")
@@ -584,6 +693,10 @@ func (s *server) blockChatUser(w http.ResponseWriter, r *http.Request) {
 	target := chi.URLParam(r, "id")
 	if !uuidRe.MatchString(target) || target == u.ID {
 		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	if s.chatPeerOf(r.Context(), target) == nil {
+		writeError(w, http.StatusNotFound, "user_not_found")
 		return
 	}
 	if _, err := s.pool.Exec(r.Context(), `
@@ -637,7 +750,21 @@ func (s *server) reportChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var messageID any
-	if body.MessageID != "" && uuidRe.MatchString(body.MessageID) {
+	if body.MessageID != "" {
+		// The reported message must belong to THIS conversation;
+		// otherwise a report could pin an unrelated message id
+		// into the moderation queue as false evidence.
+		var belongs bool
+		if uuidRe.MatchString(body.MessageID) {
+			_ = s.pool.QueryRow(r.Context(), `
+				SELECT EXISTS (SELECT 1 FROM chat_messages
+				                WHERE id = $1 AND conversation_id = $2)`,
+				body.MessageID, id).Scan(&belongs)
+		}
+		if !belongs {
+			writeError(w, http.StatusBadRequest, "invalid_body")
+			return
+		}
 		messageID = body.MessageID
 	}
 	var reportID string
@@ -657,6 +784,10 @@ func (s *server) reportChat(w http.ResponseWriter, r *http.Request) {
 
 // adminSetChatStatus: POST /admin/chat/conversations/{id}/status
 func (s *server) adminSetChatStatus(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	if !requireStaffAction(w, u, actionChatManage) {
+		return
+	}
 	id := chi.URLParam(r, "id")
 	var body struct {
 		Status string `json:"status"`
@@ -695,6 +826,10 @@ type chatReport struct {
 
 // adminListChatReports: GET /admin/chat/reports
 func (s *server) adminListChatReports(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	if !requireStaffAction(w, u, actionChatManage) {
+		return
+	}
 	rows, err := s.pool.Query(r.Context(), `
 		SELECT r.id::text, ru.display_name, r.reported_id::text,
 		       du.display_name, r.conversation_id::text, r.reason,
@@ -730,6 +865,9 @@ func (s *server) adminListChatReports(w http.ResponseWriter, r *http.Request) {
 // adminResolveChatReport: POST /admin/chat/reports/{id}/resolve
 func (s *server) adminResolveChatReport(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
+	if !requireStaffAction(w, u, actionChatManage) {
+		return
+	}
 	id := chi.URLParam(r, "id")
 	var body struct {
 		Status string `json:"status"`

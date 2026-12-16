@@ -28,15 +28,27 @@ export interface TranslatorChapterRow {
 export function translatorChapterQueue(
   chaptersCount: number,
   milestones: QueueMilestone[],
+  chapterNumbers?: number[],
 ): TranslatorChapterRow[] {
   const byNumber = new Map(milestones.map((m) => [m.chapterNumber, m]));
+  // Contracted numbers from the server (novels are not always
+  // numbered from 1); milestones outside the list still show so
+  // delivered work never disappears from the queue.
+  const contracted =
+    chapterNumbers && chapterNumbers.length > 0
+      ? [...new Set([...chapterNumbers, ...milestones.map((m) => m.chapterNumber)])].sort(
+          (a, b) => a - b,
+        )
+      : null;
   const total = Math.max(
     chaptersCount,
     ...milestones.map((m) => m.chapterNumber),
     0,
   );
+  const numbers =
+    contracted ?? Array.from({ length: total }, (_, i) => i + 1);
   const rows: TranslatorChapterRow[] = [];
-  for (let number = 1; number <= total; number++) {
+  for (const number of numbers) {
     const milestone = byNumber.get(number) ?? null;
     rows.push({
       number,
@@ -57,8 +69,9 @@ export function translatorChapterQueue(
 export function translatorProgress(
   chaptersCount: number,
   milestones: QueueMilestone[],
+  chapterNumbers?: number[],
 ): { accepted: number; delivered: number; revision: number; total: number; percent: number } {
-  const rows = translatorChapterQueue(chaptersCount, milestones);
+  const rows = translatorChapterQueue(chaptersCount, milestones, chapterNumbers);
   const accepted = rows.filter((r) => r.state === "accepted").length;
   return {
     accepted,

@@ -472,7 +472,8 @@ func (s *server) createFanfic(w http.ResponseWriter, r *http.Request) {
 		            AND (c.scheduled_at IS NULL OR c.scheduled_at <= now()))
 		   FROM novels n
 		   LEFT JOIN fanfic_licenses fl ON fl.novel_id = n.id
-		  WHERE n.slug = $1
+		  WHERE n.slug = $1 AND n.deleted_at IS NULL
+		    AND n.takedown_at IS NULL
 		  FOR UPDATE OF n`, origSlug).
 		Scan(&origID, &origAuthorID, &origIsFanfic, &licEnabled,
 			&licShare, &licTerms, &origPublished)

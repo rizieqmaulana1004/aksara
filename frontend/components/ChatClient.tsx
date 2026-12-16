@@ -63,6 +63,14 @@ export function ChatClient({ admin = false }: { admin?: boolean }) {
 
   const [conversations, setConversations] = useState<ChatConversation[]>([]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  // Older pages loaded on demand; the 10s poll only refreshes the
+  // newest page, so history lives separately and is merged for
+  // display (deduped by id).
+  const [older, setOlder] = useState<ChatMessage[]>([]);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const olderRef = useRef<ChatMessage[]>([]);
+  olderRef.current = older;
   const [active, setActive] = useState<ChatConversation | null>(null);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
@@ -83,7 +91,9 @@ export function ChatClient({ admin = false }: { admin?: boolean }) {
   const loadThread = useCallback(
     async (id: string) => {
       try {
-        const { conversation, messages: msgs } = await fetchChatMessages(id, admin);
+        const { conversation, messages: msgs, hasMore: more } =
+          await fetchChatMessages(id, admin);
+        if (olderRef.current.length === 0) setHasMore(more);
         setActive((prev) => {
           const fromInbox = conversations.find((c) => c.id === id);
           return {
@@ -110,6 +120,8 @@ export function ChatClient({ admin = false }: { admin?: boolean }) {
   }, [loadInbox]);
 
   useEffect(() => {
+    setOlder([]);
+    setHasMore(false);
     if (!selectedId) {
       setActive(null);
       setMessages([]);
@@ -120,9 +132,38 @@ export function ChatClient({ admin = false }: { admin?: boolean }) {
     return () => window.clearInterval(timer);
   }, [selectedId, loadThread]);
 
+  const lastMessageId = messages[messages.length - 1]?.id;
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ block: "end" });
-  }, [messages.length, selectedId]);
+  }, [lastMessageId, selectedId]);
+
+  const visibleMessages = (() => {
+    const seen = new Set<string>();
+    return [...older, ...messages].filter((m) => {
+      if (seen.has(m.id)) return false;
+      seen.add(m.id);
+      return true;
+    });
+  })();
+
+  async function loadOlder() {
+    const first = visibleMessages[0];
+    if (!selectedId || !first || loadingOlder) return;
+    setLoadingOlder(true);
+    try {
+      const { messages: page, hasMore: more } = await fetchChatMessages(
+        selectedId,
+        admin,
+        `${first.createdAt}|${first.id}`,
+      );
+      setOlder((prev) => [...page, ...prev]);
+      setHasMore(more);
+    } catch {
+      // Keep the button; the reader can retry.
+    } finally {
+      setLoadingOlder(false);
+    }
+  }
 
   useEffect(() => {
     if (!admin) return;
@@ -412,7 +453,21 @@ export function ChatClient({ admin = false }: { admin?: boolean }) {
 
             <div className="flex-1 overflow-y-auto bg-ice-soft/30 px-3 py-4 dark:bg-black/20 sm:px-5">
               <div className="mx-auto flex max-w-2xl flex-col gap-1.5">
-                {messages.map((m) => {
+                {hasMore && (
+                  <button
+                    type="button"
+                    disabled={loadingOlder}
+                    onClick={() => void loadOlder()}
+                    className="aks-btn-secondary mx-auto mb-2 min-h-[40px] px-4 text-sm"
+                  >
+                    {loadingOlder
+                      ? t.submitting
+                      : lang === "id"
+                        ? "Muat pesan lama"
+                        : "Load older messages"}
+                  </button>
+                )}
+                {visibleMessages.map((m) => {
                   const mine = m.senderId === user?.id;
                   return (
                     <div key={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>

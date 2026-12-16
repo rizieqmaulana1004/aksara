@@ -128,7 +128,13 @@ export function TabPanel({
 }
 
 /** Localized language name for an ISO code, e.g. "ja" -> "Jepang"/"Japanese". */
-export function languageName(code: string, lang: UiLanguage): string {
+export function languageName(
+  code: string | null | undefined,
+  lang: UiLanguage,
+): string {
+  // A job payload without a language must degrade to an em dash,
+  // never crash the whole marketplace list (audit 2026-12-16).
+  if (!code) return "—";
   try {
     return (
       new Intl.DisplayNames([lang === "id" ? "id-ID" : "en-US"], {

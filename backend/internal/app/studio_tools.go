@@ -992,6 +992,19 @@ func (s *server) bulkChapters(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(r.Context())
+	if body.Action != "draft" {
+		var novelTakedown bool
+		if err := tx.QueryRow(r.Context(),
+			`SELECT takedown_at IS NOT NULL FROM novels WHERE id = $1`,
+			novelID).Scan(&novelTakedown); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if novelTakedown {
+			writeError(w, http.StatusForbidden, "novel_taken_down")
+			return
+		}
+	}
 	// Atomic fanfic publish gate inside the tx (license accepted +
 	// original at 20 published chapters), under the novel row lock.
 	if body.Action != "draft" {
@@ -1008,6 +1021,7 @@ func (s *server) bulkChapters(w http.ResponseWriter, r *http.Request) {
 	rows, err := tx.Query(r.Context(),
 		`SELECT id::text, title, body, is_published, is_locked, unlock_cost_coins,
 		        scheduled_at, is_quarantined,
+		        moderation_hidden_at IS NOT NULL,
 		        EXISTS (SELECT 1 FROM chapter_unlocks cu
 		                 WHERE cu.chapter_id = chapters.id)
 		   FROM chapters WHERE novel_id = $1 AND id = ANY($2::uuid[])
@@ -1022,13 +1036,14 @@ func (s *server) bulkChapters(w http.ResponseWriter, r *http.Request) {
 		cost                 int
 		scheduledAt          *time.Time
 		quarantined, unlocks bool
+		moderationHidden     bool
 	}
 	var targets []bulkRow
 	for rows.Next() {
 		var t bulkRow
 		if err := rows.Scan(&t.id, &t.title, &t.body, &t.published,
 			&t.locked, &t.cost, &t.scheduledAt, &t.quarantined,
-			&t.unlocks); err != nil {
+			&t.moderationHidden, &t.unlocks); err != nil {
 			rows.Close()
 			s.serverError(w, err)
 			return
@@ -1060,6 +1075,12 @@ func (s *server) bulkChapters(w http.ResponseWriter, r *http.Request) {
 		}
 		if t.quarantined && body.Action != "draft" {
 			writeError(w, http.StatusConflict, "chapter_quarantined")
+			return
+		}
+		// A moderation-taken-down chapter stays down until staff
+		// restore it; bulk publish/schedule must not resurrect it.
+		if t.moderationHidden && body.Action != "draft" {
+			writeError(w, http.StatusForbidden, "chapter_taken_down")
 			return
 		}
 	}

@@ -124,7 +124,9 @@ func applyReferralTx(ctx context.Context, tx pgx.Tx,
 	var referrerID string
 	err = tx.QueryRow(ctx,
 		`SELECT id::text FROM users
-		  WHERE referral_code = $1 AND id <> $2`,
+		  WHERE referral_code = $1 AND id <> $2
+		    AND deleted_at IS NULL AND suspended_at IS NULL
+		    AND role NOT IN ('admin', 'super_admin')`,
 		referralCode, userID).Scan(&referrerID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "invalid_referral_code", nil

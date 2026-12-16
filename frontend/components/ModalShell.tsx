@@ -9,7 +9,7 @@
 // can clip or bury it), closes on Esc and backdrop click, and never
 // persists its open state anywhere (reload = closed).
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 export function ModalShell({
@@ -44,6 +44,11 @@ export function ModalShell({
   children: ReactNode;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
+  // Portal only after mount: a dialog that starts open (register
+  // account-type chooser) otherwise portals on the first client
+  // render where SSR rendered null — hydration mismatch (#418).
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const closeDisabledRef = useRef(closeDisabled);
@@ -136,7 +141,7 @@ export function ModalShell({
     };
   }, []);
 
-  if (typeof document === "undefined") return null;
+  if (!mounted) return null;
   return createPortal(
     <div
       className={`aks-modal-backdrop fixed inset-0 ${layer === "confirm" ? "z-confirm" : "z-modal"} flex items-end justify-center bg-ink/45 p-2 dark:bg-black/60 sm:items-center sm:p-6 [@media(max-height:600px)]:p-2`}

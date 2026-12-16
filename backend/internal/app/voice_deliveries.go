@@ -26,6 +26,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 
 	"novelovia/backend/internal/coins"
 )
@@ -288,11 +289,11 @@ func (s *server) uploadAudioDelivery(w http.ResponseWriter, r *http.Request) {
 		duration = 0
 	}
 	// An accepted chapter is final; resubmission would double-pay.
-	var existingStatus string
+	var existingStatus, existingName string
 	err = s.pool.QueryRow(r.Context(), `
-		SELECT status FROM audiobook_deliveries
+		SELECT status, audio_name FROM audiobook_deliveries
 		 WHERE project_id = $1 AND chapter_number = $2`,
-		p.ID, chapterNumber).Scan(&existingStatus)
+		p.ID, chapterNumber).Scan(&existingStatus, &existingName)
 	if err == nil && existingStatus == "accepted" {
 		writeError(w, http.StatusConflict, "already_accepted")
 		return
@@ -345,9 +346,24 @@ func (s *server) uploadAudioDelivery(w http.ResponseWriter, r *http.Request) {
 		WHERE audiobook_deliveries.status <> 'accepted'
 		RETURNING id::text`,
 		p.ID, chapterNumber, name, duration).Scan(&deliveryID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		// Accepted between the pre-check and the upsert: the
+		// WHERE clause refused the overwrite. That is a clean
+		// conflict, not a 500; drop the just-written file.
+		_ = os.Remove(filepath.Join(dir, name))
+		writeError(w, http.StatusConflict, "already_accepted")
+		return
+	}
 	if err != nil {
+		_ = os.Remove(filepath.Join(dir, name))
 		s.serverError(w, err)
 		return
+	}
+	// Resubmission replaced the take: remove the orphaned old
+	// file so repeated revisions do not fill the disk.
+	if existingName != "" && existingName != name &&
+		audioNameRe.MatchString(existingName) {
+		_ = os.Remove(filepath.Join(dir, existingName))
 	}
 	// Progress counter follows submitted-or-accepted chapters.
 	_, _ = s.pool.Exec(r.Context(), `

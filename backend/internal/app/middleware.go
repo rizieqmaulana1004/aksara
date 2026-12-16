@@ -236,6 +236,7 @@ const (
 	actionTaxonomyManage       adminAction = "taxonomy_manage"
 	actionContentModeration    adminAction = "content_moderation"
 	actionPayoutsManage        adminAction = "payouts_manage"
+	actionChatManage           adminAction = "chat_manage"
 	// Owner (super_admin) only, never grantable.
 	actionRoleChange     adminAction = "role_change"
 	actionPartnerChange  adminAction = "partner_change"
@@ -259,7 +260,7 @@ var allAdminActionsList = []adminAction{
 	actionHeroManage, actionAuditLogRead, actionCoinPackagesRead,
 	actionPlatformSettingsRead, actionUsersList, actionUsersManage,
 	actionCoinAdjust, actionSuspendUser, actionTaxonomyManage,
-	actionContentModeration, actionPayoutsManage,
+	actionContentModeration, actionPayoutsManage, actionChatManage,
 	actionRoleChange, actionPartnerChange, actionRetainersBatch,
 	actionAdminsManage, actionCoinPackagesManage,
 	actionPlatformSettingsManage, actionPaymentConfigManage,
@@ -277,7 +278,7 @@ var defaultEmployeeActions = map[adminAction]bool{
 	actionUsersList: true, actionUsersManage: true,
 	actionCoinAdjust: true, actionSuspendUser: true,
 	actionTaxonomyManage: true, actionContentModeration: true,
-	actionPayoutsManage: true,
+	actionPayoutsManage: true, actionChatManage: true,
 }
 
 // grantableToEmployee reports whether the owner may put this

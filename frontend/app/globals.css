@@ -35,6 +35,11 @@
   }
   html {
     overflow-x: clip;
+    /* Reserve the scrollbar gutter from first paint: without it the
+       classic desktop scrollbar appears only once async content
+       grows past the viewport, narrowing the layout and shifting
+       everything sideways (measured CLS on library/coins/admin). */
+    scrollbar-gutter: stable;
     scroll-behavior: smooth;
     -webkit-text-size-adjust: 100%;
     -webkit-tap-highlight-color: transparent;
@@ -143,6 +148,24 @@
     }
     .aks-cover-foot {
       justify-content: flex-end;
+    }
+  }
+  /* Hero/detail covers on phones (~104px): badge side-padding
+     squeezed the author into an ellipsis and author+title+genre
+     overflowed the frame, clipping the title mid-line. Below
+     130px the author drops under the corner badge at full width
+     and the genre line steps aside (the page beside the cover
+     already names it). */
+  @container (max-width: 200px) {
+    .aks-cover-author {
+      padding: 1.35rem 0 0 !important;
+    }
+  }
+  @container (max-width: 130px) {
+    .aks-cover-genre {
+      /* !important: line-clamp's display (utilities layer) would
+         otherwise win over this base-layer rule. */
+      display: none !important;
     }
   }
   /* Share card preview (Kartu Bagikan): OG ratio 1200x630, but a
@@ -558,6 +581,12 @@
   /* Inline text link in body copy. */
   .aks-link {
     @apply font-semibold text-ice-deep underline decoration-ice/50 underline-offset-[3px] transition hover:decoration-ice-deep dark:text-ice-bright dark:decoration-ice/40;
+    /* Standalone text links measured 16-19px tall on phones —
+       under the 40px target rule. Padding grows the hit area,
+       negative margin keeps the line box (and prose flow) put. */
+    display: inline-block;
+    padding-block: 0.625rem;
+    margin-block: -0.625rem;
   }
 
   /* ---- Primitives (2026-12-16, audit konsistensi PRIMITIF+P2):

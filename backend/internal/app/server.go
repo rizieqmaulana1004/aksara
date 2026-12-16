@@ -73,6 +73,9 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 	// Scheduled anti-abuse detection (abuse.go): periodic detector
 	// pass creating review flags only, env-configurable/off-able.
 	s.startAbuseMonitor()
+	// Scheduled chapters going live (000065): one-minute sweeper
+	// notifying library savers, env-configurable/off-able.
+	s.startScheduledReleaseNotifier()
 
 	coinHandler := coins.Handler{
 		DB: sqlDB,
@@ -240,6 +243,11 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			// optionalAuth only lets owner/staff see a suspended
 			// account's profile. Same per-IP public rate limit.
 			r.With(s.optionalAuth, rejectStaff).Get("/users/{id}/profile", s.userProfile)
+			// Public reading lists (000065): a user's public shelves
+			// + one list's novels. Private lists 404 for non-owners
+			// inside the handlers; novel visibility re-checked there.
+			r.With(s.optionalAuth, rejectStaff).Get("/users/{id}/reading-lists", s.userReadingLists)
+			r.With(s.optionalAuth, rejectStaff).Get("/reading-lists/{id}", s.getReadingList)
 			r.With(s.optionalAuth, rejectStaff).Get("/hero-slides", s.listPublicHeroSlides)
 			r.With(s.optionalAuth, rejectStaff).Get("/home-sections", s.listPublicHomeSections)
 			// Pasar Kerja katalog publik read-only (audit UI 2026-12-16):
@@ -536,6 +544,27 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Post("/library/{slug}", s.saveToLibrary)
 			r.Delete("/library/{slug}", s.removeFromLibrary)
 			r.Post("/reading/progress", s.recordReadingProgress)
+			// Reader features (000065, reader_features.go): reading
+			// lists, personal recommendations, own-data export.
+			// Writes get their own tighter bucket so list spam
+			// cannot ride the generous studio ceiling.
+			r.With(s.rateLimit("reading-lists", 120, time.Minute, userKey)).
+				Get("/me/reading-lists", s.myReadingLists)
+			r.With(s.rateLimit("reading-lists-write", 60, time.Minute, userKey)).
+				Post("/me/reading-lists", s.createReadingList)
+			r.With(s.rateLimit("reading-lists-write", 60, time.Minute, userKey)).
+				Patch("/me/reading-lists/{id}", s.updateReadingList)
+			r.With(s.rateLimit("reading-lists-write", 60, time.Minute, userKey)).
+				Delete("/me/reading-lists/{id}", s.deleteReadingList)
+			r.With(s.rateLimit("reading-lists-write", 120, time.Minute, userKey)).
+				Post("/me/reading-lists/{id}/novels/{slug}", s.addReadingListNovel)
+			r.With(s.rateLimit("reading-lists-write", 120, time.Minute, userKey)).
+				Delete("/me/reading-lists/{id}/novels/{slug}", s.removeReadingListNovel)
+			r.With(s.rateLimit("recommendations", 120, time.Minute, userKey)).
+				Get("/me/recommendations", s.myRecommendations)
+			// Export assembles the whole account: tight per-user cap.
+			r.With(s.rateLimit("data-export", 5, time.Hour, userKey)).
+				Get("/me/export", s.exportMyData)
 			// Illustrator profile + cover commissions (escrow via the
 			// coin ledger, ref_type='cover_contract').
 			r.Get("/me/illustrator-profile", s.myIllustratorProfile)
@@ -972,6 +1001,7 @@ var errorMessagesID = map[string]string{
 	"not_suspended":                    "Akun itu tidak sedang ditangguhkan.",
 	"audio_not_found":                  "Audio bab ini tidak ditemukan.",
 	"novel_taken_down":                 "Novel ini sedang diturunkan oleh moderator dan belum bisa diterbitkan lagi.",
+	"chapter_taken_down":               "Bab ini sedang diturunkan oleh moderator dan belum bisa diterbitkan lagi.",
 	"insufficient_balance":             "Koin kamu belum cukup.",
 	"price_changed":                    "Harga bab ini baru saja berubah. Periksa harga terbarunya ya.",
 	"email_verification_required":      "Verifikasi email dulu untuk membuka bab berbayar, atau tunggu akunmu berumur 24 jam.",

@@ -58,7 +58,10 @@ func (s *server) sendGift(w http.ResponseWriter, r *http.Request) {
 		err = s.pool.QueryRow(ctx,
 			`SELECT n.author_id::text, au.display_name, n.slug, n.title
 			   FROM novels n JOIN users au ON au.id = n.author_id
-			  WHERE n.slug = $1 AND n.is_public AND n.deleted_at IS NULL`,
+			  WHERE n.slug = $1 AND n.is_public AND n.deleted_at IS NULL
+			    AND n.takedown_at IS NULL
+			    AND au.deleted_at IS NULL
+			    AND au.role NOT IN ('admin', 'super_admin')`,
 			body.NovelSlug).Scan(&authorID, &authorName, &novelSlug, &novelTitle)
 	} else {
 		if !uuidRe.MatchString(body.AuthorID) {

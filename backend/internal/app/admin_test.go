@@ -390,13 +390,24 @@ func TestSuperAdminUserRoles(t *testing.T) {
 		t.Fatalf("bad limit: %d, want 400", res.status)
 	}
 
-	// Promote reader -> admin; the target's existing token immediately
-	// gains admin access (role is reloaded per request).
+	// Promote reader -> admin. Role changes revoke existing
+	// sessions (2026-12-16 audit): a reader session must not
+	// silently become a staff session; the promoted user logs
+	// in again and then has admin access.
 	res = do(t, "PATCH", "/api/v1/admin/users/"+targetID+"/role", superAccess,
 		map[string]any{"role": "admin"})
 	usr, _ := res.body["user"].(map[string]any)
 	if res.status != 200 || usr["role"] != "admin" || usr["id"] != targetID {
 		t.Fatalf("promote to admin: %d %s", res.status, res.raw)
+	}
+	if res := do(t, "GET", "/api/v1/admin/hero-slides", targetAccess, nil); res.status != 401 {
+		t.Fatalf("promoted user old token: %d, want 401", res.status)
+	}
+	res = do(t, "POST", "/api/v1/auth/login", "", map[string]any{
+		"email": targetEmail, "password": "password-tes-123"})
+	targetAccess, _ = res.body["access_token"].(string)
+	if res.status != 200 || targetAccess == "" {
+		t.Fatalf("promoted user re-login: %d %s", res.status, res.raw)
 	}
 	if res := do(t, "GET", "/api/v1/admin/hero-slides", targetAccess, nil); res.status != 200 {
 		t.Fatalf("promoted user GET slides: %d, want 200", res.status)
