@@ -35,6 +35,7 @@ import {
   type SuggestionCounts,
 } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
+import { chapterTooShortDetail } from "@/lib/chapterPublish";
 import { SkeletonLines } from "@/components/LogoLoader";
 import { suggestBatchGroups } from "@/lib/editorChecks";
 import { alignClass, parseAlignPrefix } from "@/lib/alignment";
@@ -534,6 +535,17 @@ export function SuggestionModePanel({
             ),
           );
           void load();
+        } else if (
+          err instanceof ApiError &&
+          err.data.error === "chapter_too_short"
+        ) {
+          const detail = chapterTooShortDetail(err);
+          setNotice(
+            L(
+              `Saran belum diterapkan: bab terbit ini akan turun di bawah 700 kata${detail ? ` ${detail}` : ""}. Saran tetap menunggu — panjangkan babnya dulu.`,
+              `Suggestion not applied: this published chapter would drop below 700 words${detail ? ` ${detail}` : ""}. It stays pending — lengthen the chapter first.`,
+            ),
+          );
         } else {
           setNotice(L("Gagal memutuskan saran.", "Failed to decide the suggestion."));
         }
@@ -553,6 +565,8 @@ export function SuggestionModePanel({
     let done = 0;
     let orphaned = 0;
     let failed = 0;
+    let tooShort = 0;
+    let tooShortDetail: string | null = null;
     for (const sg of rows) {
       try {
         await decideSuggestion(sg.id, action);
@@ -560,14 +574,20 @@ export function SuggestionModePanel({
       } catch (err) {
         if (err instanceof ApiError && err.data.error === "suggestion_orphaned")
           orphaned += 1;
-        else failed += 1;
+        else if (
+          err instanceof ApiError &&
+          err.data.error === "chapter_too_short"
+        ) {
+          tooShort += 1;
+          tooShortDetail ??= chapterTooShortDetail(err);
+        } else failed += 1;
       }
     }
     setBatchBusy(false);
     setNotice(
       L(
-        `${done} saran di bab ini ${action === "accept" ? "diterima" : "ditolak"}${orphaned ? `, ${orphaned} terlepas` : ""}${failed ? `, ${failed} gagal (masih menunggu, belum berubah)` : ""}.`,
-        `${done} suggestion(s) in this chapter ${action === "accept" ? "accepted" : "rejected"}${orphaned ? `, ${orphaned} orphaned` : ""}${failed ? `, ${failed} failed (still pending, unchanged)` : ""}.`,
+        `${done} saran di bab ini ${action === "accept" ? "diterima" : "ditolak"}${orphaned ? `, ${orphaned} terlepas` : ""}${tooShort ? `, ${tooShort} dilewati karena bab akan di bawah 700 kata${tooShortDetail ? ` ${tooShortDetail}` : ""} (tetap menunggu)` : ""}${failed ? `, ${failed} gagal (masih menunggu, belum berubah)` : ""}.`,
+        `${done} suggestion(s) in this chapter ${action === "accept" ? "accepted" : "rejected"}${orphaned ? `, ${orphaned} orphaned` : ""}${tooShort ? `, ${tooShort} skipped because the chapter would drop below 700 words${tooShortDetail ? ` ${tooShortDetail}` : ""} (still pending)` : ""}${failed ? `, ${failed} failed (still pending, unchanged)` : ""}.`,
       ),
     );
     await load();
@@ -585,8 +605,8 @@ export function SuggestionModePanel({
       const result = await acceptAllSuggestions(slug, chapterId);
       setNotice(
         L(
-          `Terima semua di bab ini: ${result.applied} diterapkan, ${result.orphaned} terlepas, ${result.skippedComments} komentar dilewati (tetap menunggu)${result.failed ? `, ${result.failed} gagal (masih menunggu)` : ""}. Bab lain tidak berubah.`,
-          `Accept all in this chapter: ${result.applied} applied, ${result.orphaned} orphaned, ${result.skippedComments} comment(s) skipped (still pending)${result.failed ? `, ${result.failed} failed (still pending)` : ""}. Other chapters are unchanged.`,
+          `Terima semua di bab ini: ${result.applied} diterapkan, ${result.orphaned} terlepas, ${result.skippedComments} komentar dilewati (tetap menunggu)${result.tooShort ? `, ${result.tooShort} dilewati karena bab akan di bawah 700 kata${result.tooShortDetail ? ` ${result.tooShortDetail}` : ""} (tetap menunggu)` : ""}${result.failed ? `, ${result.failed} gagal (masih menunggu)` : ""}. Bab lain tidak berubah.`,
+          `Accept all in this chapter: ${result.applied} applied, ${result.orphaned} orphaned, ${result.skippedComments} comment(s) skipped (still pending)${result.tooShort ? `, ${result.tooShort} skipped because the chapter would drop below 700 words${result.tooShortDetail ? ` ${result.tooShortDetail}` : ""} (still pending)` : ""}${result.failed ? `, ${result.failed} failed (still pending)` : ""}. Other chapters are unchanged.`,
         ),
       );
       setConfirmAcceptAll(false);

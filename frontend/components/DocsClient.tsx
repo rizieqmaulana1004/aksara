@@ -119,7 +119,7 @@ const CONTENT: Record<"id" | "en", { title: string; subtitle: string; sections: 
         id: "terbit",
         title: "Menerbitkan bab",
         bullets: [
-          "Setiap bab minimal 700 kata untuk bisa diterbitkan atau dijadwalkan (prolog/epilog ikut aturan yang sama). Draf boleh lebih pendek — editor menunjukkan sisa kata yang kurang.",
+          "Setiap bab terbit minimal 700 kata — untuk diterbitkan, dijadwalkan, dan setiap suntingan bab yang sudah live (prolog/epilog ikut aturan yang sama). Draf boleh lebih pendek — editor menunjukkan sisa kata yang kurang.",
           "Klik Terbitkan: pilih Gratis atau Terkunci. Kalau terkunci, kamu yang mengatur harga buka babnya dalam koin (1–1.000).",
           "Jadwal terbit bisa diatur di Pengaturan Bab — bab terjadwal tidak tampil ke pembaca sebelum waktunya, lalu muncul sendiri.",
           "Catatan penulis tampil di akhir bab. Pratinjau menunjukkan tampilan persis seperti yang dibaca pembaca.",

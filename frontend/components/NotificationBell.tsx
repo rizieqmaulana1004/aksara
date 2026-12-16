@@ -80,7 +80,12 @@ export function NotificationBell({ icon }: { icon: React.ReactNode }) {
     const templates: Record<string, string> = {
       comment_new: t.notifCommentNew,
       comment_reply: t.notifCommentReply,
-      gift_received: t.notifGiftReceived,
+      // Profile gifts carry no novel — the novel template would
+      // hang on "…untuk" with nothing after it.
+      gift_received:
+        n.payload.novel_title || n.payload.novel_slug
+          ? t.notifGiftReceived
+          : t.notifGiftReceivedProfile,
       bid_new: t.notifBidNew,
       contract_started: t.notifContractStarted,
       milestone_delivered: t.notifMilestoneDelivered,

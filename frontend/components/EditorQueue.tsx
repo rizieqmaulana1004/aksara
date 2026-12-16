@@ -76,10 +76,13 @@ export function EditorQueue({
         return (
         <li
           key={`${item.book.contractId}-${item.chapter.id}`}
-          className="flex flex-wrap items-center gap-3 py-3"
+          className="flex flex-col gap-3 py-3 sm:flex-row sm:flex-wrap sm:items-center"
         >
-          <div className="min-w-0 flex-1">
-            <p className="truncate font-reader text-[16px] font-semibold text-ink dark:text-white">
+          {/* Phone: title/meta own the full width (buttons used to
+              squeeze this column to "N…" with vertical meta); the
+              actions move to their own tappable row below. */}
+          <div className="min-w-0 w-full sm:w-auto sm:flex-1">
+            <p className="line-clamp-2 break-words font-reader text-[16px] font-semibold leading-snug text-ink dark:text-white sm:line-clamp-1">
               {`${item.book.sourceNovel?.title ?? item.book.novel.title} · ${item.chapter.number}. ${item.chapter.title || L("Bab kontrak", "Contract chapter")}`}
             </p>
             <p className="aks-meta mt-0.5 flex flex-wrap gap-x-2">
@@ -122,9 +125,10 @@ export function EditorQueue({
               </p>
             )}
           </div>
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
           <button
             type="button"
-            className={secondaryButtonClass}
+            className={`${secondaryButtonClass} min-h-[44px] whitespace-normal text-center leading-tight`}
             onClick={() => onSelectBook(item.book.contractId)}
           >
             {t["estudio.queueBook"]}
@@ -132,7 +136,7 @@ export function EditorQueue({
           {item.book.role === "editor" && reviewStatus !== "accepted" && (
             <button
               type="button"
-              className={secondaryButtonClass}
+              className={`${secondaryButtonClass} min-h-[44px] whitespace-normal text-center leading-tight`}
               disabled={handoverBusy === handoverKey || reviewStatus === "submitted"}
               onClick={async () => {
                 setHandoverBusy(handoverKey);
@@ -159,7 +163,7 @@ export function EditorQueue({
           )}
           <button
             type="button"
-            className={primaryButtonClass}
+            className={`${primaryButtonClass} col-span-2 min-h-[44px] whitespace-normal text-center leading-tight sm:col-span-1`}
             disabled={openingId === item.chapter.id}
             onClick={() => onOpen(item.book, item.chapter)}
           >
@@ -167,6 +171,7 @@ export function EditorQueue({
               ? t["estudio.opening"]
               : t["estudio.queueOpen"]}
           </button>
+          </div>
           {review && (
             <p className="aks-meta w-full">
               <span className="font-semibold text-ice-deep dark:text-ice-bright">

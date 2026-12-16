@@ -15,7 +15,7 @@ import type {
   PlagiarismCase,
   PlagiarismStats,
 } from "./plagiarism.ts";
-import { explainAbuseFlag } from "./abuseFlagExplain.ts";
+import { explainAbuseFlag, flagDisplayName } from "./abuseFlagExplain.ts";
 
 export type MonitoringCategoryKey =
   | "bot_scraper"
@@ -277,7 +277,7 @@ export function aggregateAdminMonitoring(input: {
       kind: "abuse" as const,
       id: flag.id,
       category: classifyAbuseFlag(flag),
-      title: flag.displayName || flag.email || flag.userId || flag.id,
+      title: flagDisplayName(flag.displayName, flag.email, "id"),
       meta: explainAbuseFlag(flag.reason, flag.evidence ?? "", flag.riskScore, "id").label,
       status: flag.status || "open",
       severity: Math.min(1, Math.max(0, flag.riskScore / 100)),

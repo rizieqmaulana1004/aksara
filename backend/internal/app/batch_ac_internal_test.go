@@ -2,7 +2,7 @@ package app
 
 // Batch A+C pure-logic tests: sandbox fail-closed at the provider
 // switch, chargeback mapping, proportional partial-refund math,
-// event reward cap, and the scheduled-chapter word gate.
+// event reward cap, and the published-chapter word gate.
 
 import (
 	"strings"
@@ -110,22 +110,71 @@ func TestCoinEventRewardCap(t *testing.T) {
 	}
 }
 
-func TestScheduledChapterWordGate(t *testing.T) {
+// Published-chapter word gate: restore / find & replace /
+// suggestion paths (publishedChapterEditWordsOK) and the direct
+// edit transitions (chapterEditWordsOK). A live chapter edited
+// under 700 words blocks on every path; drafts stay short-able.
+func TestPublishedChapterWordGate(t *testing.T) {
 	s := &server{cfg: config.Config{MinChapterWords: 700}}
-	future := time.Now().Add(24 * time.Hour)
-	past := time.Now().Add(-time.Hour)
 	short := strings.Repeat("kata ", 100)
+	otherShort := strings.Repeat("lain ", 100)
 	long := strings.Repeat("kata ", 700)
-	if _, _, ok := s.scheduledChapterWordsOK(true, &future, short); ok {
-		t.Error("scheduled chapter shrunk below floor must block")
+	if words, min, ok := s.publishedChapterEditWordsOK(true, long, short); ok ||
+		words != 100 || min != 700 {
+		t.Errorf("live chapter shrunk below floor: (%d,%d,%v), want block 100/700",
+			words, min, ok)
 	}
-	if _, _, ok := s.scheduledChapterWordsOK(true, &future, long); !ok {
-		t.Error("scheduled chapter at floor must pass")
+	if _, _, ok := s.publishedChapterEditWordsOK(true, long, long+"lagi"); !ok {
+		t.Error("published chapter at/above floor must pass")
 	}
-	if _, _, ok := s.scheduledChapterWordsOK(true, &past, short); !ok {
-		t.Error("already-live chapter is grandfathered")
+	if _, _, ok := s.publishedChapterEditWordsOK(true, short, otherShort); ok {
+		t.Error("legacy short live chapter body edit under floor must block")
 	}
-	if _, _, ok := s.scheduledChapterWordsOK(false, &future, short); !ok {
+	if _, _, ok := s.publishedChapterEditWordsOK(true, short, short); !ok {
+		t.Error("no-op rewrite of legacy short live chapter must pass")
+	}
+	if _, _, ok := s.publishedChapterEditWordsOK(false, long, short); !ok {
 		t.Error("draft may be short")
+	}
+}
+
+func TestChapterEditWordGateTransitions(t *testing.T) {
+	s := &server{cfg: config.Config{MinChapterWords: 700}}
+	now := time.Now()
+	future := now.Add(24 * time.Hour)
+	past := now.Add(-time.Hour)
+	short := strings.Repeat("kata ", 100)
+	otherShort := strings.Repeat("lain ", 100)
+	long := strings.Repeat("kata ", 700)
+	draft := chapterSchedule{}
+	live := chapterSchedule{published: true, publishedAt: &past}
+	scheduled := chapterSchedule{
+		published: true, scheduledAt: &future, publishedAt: &future}
+	cases := []struct {
+		name       string
+		cur, res   chapterSchedule
+		curB, resB string
+		wantOK     bool
+	}{
+		{"live body shrink", live, live, long, short, false},
+		{"live body edit at floor", live, live, long, long + "lagi", true},
+		{"live non-body edit legacy short", live, live, short, short, true},
+		{"live body edit legacy short", live, live, short, otherShort, false},
+		{"live pushed to schedule short", live, scheduled, short, short, false},
+		{"live pushed to schedule long", live, scheduled, long, long, true},
+		{"live unpublish and shrink", live, draft, long, short, true},
+		{"draft edit short", draft, draft, long, short, true},
+		{"draft publish short", draft, live, short, short, false},
+		{"draft schedule short", draft, scheduled, short, short, false},
+		{"scheduled edit short", scheduled, scheduled, long, short, false},
+		{"scheduled title-only legacy short", scheduled, scheduled, short, short, false},
+		{"scheduled goes live short", scheduled, live, short, short, false},
+		{"scheduled unpublish shrink", scheduled, draft, long, short, true},
+	}
+	for _, tc := range cases {
+		if _, _, ok := s.chapterEditWordsOK(tc.cur, tc.res,
+			tc.curB, tc.resB, now); ok != tc.wantOK {
+			t.Errorf("%s: ok = %v, want %v", tc.name, ok, tc.wantOK)
+		}
 	}
 }

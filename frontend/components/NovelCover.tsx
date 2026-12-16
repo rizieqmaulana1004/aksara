@@ -121,23 +121,28 @@ function titleSizeClass(title: string, card: boolean): string {
     .trim()
     .split(/\s+/)
     .reduce((m, w) => Math.max(m, w.length), 0);
-  if (longest >= 13) return card ? "text-[13px] sm:text-[15px]" : "text-[14px] sm:text-[17px]";
-  if (longest >= 11) return card ? "text-[15px] sm:text-[17px]" : "text-[16px] sm:text-[19px]";
+  // Sizes are container-relative (cqw; .aks-cover is the query
+  // container): fixed px steps overflowed the 104px hero cover
+  // on phones — author + 4 title lines + genre exceeded the
+  // 139px frame and clipped (HP re-audit). The clamp ceilings
+  // preserve the old px sizes at shelf/detail widths.
+  if (longest >= 13) return "text-[length:clamp(11px,9.5cqw,17px)]";
+  if (longest >= 11) return "text-[length:clamp(12px,11cqw,19px)]";
   if (card) {
-    if (len <= 14) return "text-[26px] sm:text-[28px]";
-    if (len <= 28) return "text-[22px] sm:text-[24px]";
-    if (len <= 45) return "text-[19px] sm:text-[21px]";
-    if (len <= 65) return "text-[16px] sm:text-[18px]";
+    if (len <= 14) return "text-[length:clamp(14px,16.5cqw,28px)]";
+    if (len <= 28) return "text-[length:clamp(13px,14cqw,24px)]";
+    if (len <= 45) return "text-[length:clamp(12px,12cqw,21px)]";
+    if (len <= 65) return "text-[length:clamp(11px,10.5cqw,18px)]";
     // 15-word titles (the max) at 16px needed 5+ lines in a
     // ~150px card and clipped against genre/foot (re-audit
     // 2026-12-16); step down so 4 clamped lines fit the frame.
-    return "text-[14px] sm:text-[16px]";
+    return "text-[length:clamp(10.5px,9.5cqw,16px)]";
   }
-  if (len <= 14) return "text-[27px] sm:text-[31px]";
-  if (len <= 28) return "text-[23px] sm:text-[26px]";
-  if (len <= 45) return "text-[20px] sm:text-[23px]";
-  if (len <= 65) return "text-[17px] sm:text-[20px]";
-  return "text-[15px] sm:text-[18px]";
+  if (len <= 14) return "text-[length:clamp(15px,17cqw,31px)]";
+  if (len <= 28) return "text-[length:clamp(14px,14.5cqw,26px)]";
+  if (len <= 45) return "text-[length:clamp(13px,12.5cqw,23px)]";
+  if (len <= 65) return "text-[length:clamp(12px,11cqw,20px)]";
+  return "text-[length:clamp(11px,10cqw,18px)]";
 }
 
 // Miniature (ranking/search/studio rows, 40-60px wide): the title is
@@ -148,10 +153,10 @@ function titleSizeClass(title: string, card: boolean): string {
 function compactTitleSizeClass(title: string): string {
   const words = title.trim().split(/\s+/).filter(Boolean);
   const longest = words.reduce((m, w) => Math.max(m, w.length), 0);
-  if (longest <= 5 && title.trim().length <= 22) return "text-[11px]";
-  if (longest <= 7) return "text-[10px]";
-  if (longest <= 9) return "text-[9px]";
-  return "text-[8px]";
+  if (longest <= 5 && title.trim().length <= 22) return "text-[length:clamp(8px,19cqw,11px)]";
+  if (longest <= 7) return "text-[length:clamp(7.5px,17cqw,10px)]";
+  if (longest <= 9) return "text-[length:clamp(7px,15cqw,9px)]";
+  return "text-[length:clamp(6.5px,13cqw,8px)]";
 }
 
 function EyeIcon() {
@@ -244,7 +249,7 @@ export function NovelCover({
               {/* Head: author in small caps. Badge reservations pad
                   this line so rank/rating pills never sit on it. */}
               <span
-                className={`line-clamp-2 min-h-[1.9rem] w-full break-words text-[10px] font-semibold uppercase leading-snug tracking-[0.07em] sm:text-[11px] ${
+                className={`line-clamp-2 min-h-[1.9rem] w-full break-words text-[length:clamp(8px,6.5cqw,11px)] font-semibold uppercase leading-snug tracking-[0.04em] ${
                   reserveTopLeft ? "pl-6" : ""
                 } ${reserveTopRight ? "pr-12" : ""} ${variant.meta}`}
               >
@@ -272,7 +277,7 @@ export function NovelCover({
                 </span>
                 {genre && (
                   <span
-                    className={`mt-3 line-clamp-1 w-full break-words text-[10px] font-semibold uppercase leading-snug tracking-[0.07em] min-[480px]:line-clamp-2 sm:text-[11px] ${variant.meta}`}
+                    className={`mt-3 line-clamp-1 w-full break-words text-[length:clamp(8px,6.5cqw,11px)] font-semibold uppercase leading-snug tracking-[0.04em] min-[480px]:line-clamp-2 ${variant.meta}`}
                   >
                     {genre}
                   </span>
@@ -282,7 +287,7 @@ export function NovelCover({
               <span className="aks-cover-foot flex min-h-[1.375rem] w-full items-center justify-between gap-2">
                 <span
                   aria-hidden="true"
-                  className={`aks-cover-imprint shrink-0 text-[9px] font-semibold uppercase tracking-[0.14em] ${variant.meta}`}
+                  className={`aks-cover-imprint shrink-0 text-[length:clamp(7px,5.5cqw,9px)] font-semibold uppercase tracking-[0.1em] ${variant.meta}`}
                 >
                   Novelovia
                 </span>
@@ -308,11 +313,11 @@ export function NovelCover({
           so no dark band is stacked on top of it. */}
       {artUrl && !bare && (
         <span className="absolute inset-x-0 bottom-0 block bg-graphite/70 py-3 pl-[12%] pr-3 text-left">
-          <span className="line-clamp-2 break-words font-reader text-[16px] font-bold leading-snug text-white">
+          <span className="line-clamp-2 break-words font-reader text-[length:clamp(12px,10cqw,16px)] font-bold leading-snug text-white">
             {title}
           </span>{" "}
           {author && (
-            <span className="mt-1 line-clamp-1 break-words text-[10px] font-semibold uppercase leading-snug tracking-[0.07em] text-ice-bright">
+            <span className="mt-1 line-clamp-1 break-words text-[length:clamp(8px,6.5cqw,10px)] font-semibold uppercase leading-snug tracking-[0.04em] text-ice-bright">
               {author}
             </span>
           )}

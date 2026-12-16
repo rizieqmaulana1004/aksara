@@ -18,11 +18,15 @@ import {
   countWords,
   fetchDraftVersionBody,
   fetchDraftVersions,
+  qaIssueCount,
   qaTranslation,
+  summarizeQaList,
   translatorChapterQueue,
   translatorProgress,
   type DraftVersionMeta,
 } from "@/lib/translatorWork";
+import { MIN_CHAPTER_WORDS, missingChapterWords } from "@/lib/chapterPublish";
+import { useConfirm } from "./ConfirmDialog";
 import {
   deleteTermbaseEntry,
   deliverChapter,
@@ -80,6 +84,11 @@ export function TranslatorWorkbench({
   initialChapter,
 }: TranslatorWorkbenchProps) {
   const { t, lang } = useI18n();
+  const confirm = useConfirm();
+  const L = (id: string, en: string) => (lang === "id" ? id : en);
+  // Phone: source and target are one pane at a time (stacked they
+  // made a ~4,500px page); desktop keeps them side by side.
+  const [pane, setPane] = useState<"source" | "target">("target");
   // Audit #7: one workbench section at a time — writing (source/
   // target + QA + deliver), notes & versions, termbase, or tools —
   // instead of all of them stacked under the editor.
@@ -280,8 +289,25 @@ export function TranslatorWorkbench({
     [body, find, replace],
   );
 
+  const targetWords = countWords(body);
+  const belowFloor = targetWords > 0 && targetWords < MIN_CHAPTER_WORDS;
+
   async function onDeliver() {
     if (loadedNumber === null || !title.trim() || !body.trim()) return;
+    // Delivering under the 700-word floor is allowed (201), but the
+    // writer cannot accept/publish it — say so before sending
+    // instead of letting acceptance fail later. The accept gate
+    // itself stays server-side, unchanged.
+    if (belowFloor) {
+      const ok = await confirm(
+        L(
+          `Terjemahan ini baru ${formatCount(targetWords, lang)} kata, di bawah batas terbit ${MIN_CHAPTER_WORDS} kata (kurang ${formatCount(missingChapterWords(targetWords), lang)} kata). Tetap boleh dikirim, tapi penulis belum bisa menerimanya sampai dilengkapi. Kirim sekarang?`,
+          `This translation is only ${formatCount(targetWords, lang)} words, under the ${MIN_CHAPTER_WORDS}-word publish floor (${formatCount(missingChapterWords(targetWords), lang)} short). You may still deliver it, but the writer cannot accept it until it is completed. Deliver now?`,
+        ),
+        { confirmLabel: L("Tetap Kirim", "Deliver Anyway") },
+      );
+      if (!ok) return;
+    }
     setDelivering(true);
     setError(null);
     try {
@@ -453,17 +479,44 @@ export function TranslatorWorkbench({
       <StudioTabPanel idPrefix="translator-workbench" tabKey="write" active={toolTab}>
       {source && loadedNumber !== null && qa && (
         <>
-          <div className="mt-1 grid gap-5 lg:grid-cols-2">
-            <div>
+          <div
+            className="mt-1 grid grid-cols-2 gap-1 rounded-lg bg-ink/[0.04] p-1 dark:bg-white/[0.06] lg:hidden"
+            role="tablist"
+            aria-label={L("Sumber atau terjemahan", "Source or translation")}
+          >
+            {(
+              [
+                ["source", `${t["tstudio.sourceTitle"]} · ${formatCount(source.wordCount, lang)}`],
+                ["target", `${t["tstudio.targetTitle"]} · ${formatCount(targetWords, lang)}`],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={pane === key}
+                onClick={() => setPane(key)}
+                className={`min-h-[44px] rounded-md px-2 text-sm font-semibold transition ${
+                  pane === key
+                    ? "bg-white text-ice-deep shadow-card dark:bg-graphite-surface dark:text-ice-bright"
+                    : "text-ink/65 dark:text-white/65"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="mt-3 grid gap-5 lg:mt-1 lg:grid-cols-2">
+            <div className={pane === "source" ? "" : "hidden lg:block"}>
               <h3 className="aks-stat-label">
                 {`${t["tstudio.sourceTitle"]} · ${formatCount(source.wordCount, lang)} ${t["tstudio.words"]}`}
               </h3>
               <p className="mt-2 font-reader text-[20px] font-bold leading-snug text-ink dark:text-white">{source.title}</p>
-              <div className="mt-2 max-h-[560px] overflow-y-auto whitespace-pre-wrap border-l-[3px] border-ink/15 bg-ink/[0.02] px-4 py-3 font-reader text-[16px] leading-relaxed text-ink/85 dark:border-white/15 dark:bg-white/[0.03] dark:text-white/85">
+              <div className="mt-2 max-h-[52dvh] overflow-y-auto whitespace-pre-wrap border-l-[3px] border-ink/15 bg-ink/[0.02] px-4 py-3 font-reader text-[16px] leading-relaxed text-ink/85 dark:border-white/15 dark:bg-white/[0.03] dark:text-white/85 lg:max-h-[560px]">
                 {source.body}
               </div>
             </div>
-            <div>
+            <div className={pane === "target" ? "" : "hidden lg:block"}>
               <h3 className="aks-stat-label">
                 {`${t["tstudio.targetTitle"]} · ${formatCount(countWords(body), lang)} ${t["tstudio.words"]}`}
                 {qa.ratio !== null ? ` · ${Math.round(qa.ratio * 100)}%` : ""}
@@ -492,7 +545,7 @@ export function TranslatorWorkbench({
                   setBody(e.target.value);
                 }}
                 rows={18}
-                className={`${inputClass} font-reader leading-relaxed`}
+                className={`${inputClass} h-[46dvh] font-reader leading-relaxed lg:h-auto`}
               />
               {/* Find/replace on the target draft */}
               <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
@@ -523,28 +576,68 @@ export function TranslatorWorkbench({
             !qa.ratioWarning ? (
               <p className="aks-meta mt-1 font-semibold">{t["tstudio.qaClean"]}</p>
             ) : (
+              <>
+              {/* Summary first, capped details below: a chapter can
+                  miss hundreds of numbers and must not flood a phone. */}
+              <p className="aks-meta mt-1 font-semibold">
+                {[
+                  qa.missingTerms.length > 0 &&
+                    L(`${qa.missingTerms.length} istilah`, `${qa.missingTerms.length} terms`),
+                  qa.missingNumbers.length > 0 &&
+                    L(`${qa.missingNumbers.length} angka hilang`, `${qa.missingNumbers.length} missing numbers`),
+                  qa.extraNumbers.length > 0 &&
+                    L(`${qa.extraNumbers.length} angka tambahan`, `${qa.extraNumbers.length} extra numbers`),
+                  qa.untranslatedParagraphs.length > 0 &&
+                    L(`${qa.untranslatedParagraphs.length} paragraf belum diterjemahkan`, `${qa.untranslatedParagraphs.length} untranslated paragraphs`),
+                ]
+                  .filter(Boolean)
+                  .join(" · ") ||
+                  L(`${qaIssueCount(qa)} temuan`, `${qaIssueCount(qa)} findings`)}
+              </p>
               <ul className="mt-1.5 list-disc space-y-1 pl-5 text-sm font-medium text-ink/80 dark:text-white/80">
-                {qa.missingTerms.map((term) => (
+                {summarizeQaList(qa.missingTerms, 5).shown.map((term) => (
                   <li key={`${term.sourceTerm}-${term.targetTerm}`}>
                     {t["tstudio.qaMissingTerm"]}: {term.sourceTerm} → {term.targetTerm}
                   </li>
                 ))}
+                {summarizeQaList(qa.missingTerms, 5).hidden > 0 && (
+                  <li>{L(`…dan ${summarizeQaList(qa.missingTerms, 5).hidden} istilah lainnya`, `…and ${summarizeQaList(qa.missingTerms, 5).hidden} more terms`)}</li>
+                )}
                 {qa.missingNumbers.length > 0 && (
-                  <li>{t["tstudio.qaMissingNumbers"]}: {qa.missingNumbers.join(", ")}</li>
+                  <li>
+                    {t["tstudio.qaMissingNumbers"]}: {summarizeQaList(qa.missingNumbers).shown.join(", ")}
+                    {summarizeQaList(qa.missingNumbers).hidden > 0 &&
+                      L(` …dan ${summarizeQaList(qa.missingNumbers).hidden} lainnya`, ` …and ${summarizeQaList(qa.missingNumbers).hidden} more`)}
+                  </li>
                 )}
                 {qa.extraNumbers.length > 0 && (
-                  <li>{t["tstudio.qaExtraNumbers"]}: {qa.extraNumbers.join(", ")}</li>
+                  <li>
+                    {t["tstudio.qaExtraNumbers"]}: {summarizeQaList(qa.extraNumbers).shown.join(", ")}
+                    {summarizeQaList(qa.extraNumbers).hidden > 0 &&
+                      L(` …dan ${summarizeQaList(qa.extraNumbers).hidden} lainnya`, ` …and ${summarizeQaList(qa.extraNumbers).hidden} more`)}
+                  </li>
                 )}
                 {qa.untranslatedParagraphs.length > 0 && (
                   <li>
-                    {t["tstudio.qaUntranslated"]}: ¶{qa.untranslatedParagraphs.map((i) => i + 1).join(", ¶")}
+                    {t["tstudio.qaUntranslated"]}: ¶{summarizeQaList(qa.untranslatedParagraphs).shown.map((i) => i + 1).join(", ¶")}
+                    {summarizeQaList(qa.untranslatedParagraphs).hidden > 0 &&
+                      L(` …dan ${summarizeQaList(qa.untranslatedParagraphs).hidden} paragraf lainnya`, ` …and ${summarizeQaList(qa.untranslatedParagraphs).hidden} more paragraphs`)}
                   </li>
                 )}
                 {qa.ratioWarning && <li>{t["tstudio.qaRatio"]}</li>}
               </ul>
+              </>
             )}
           </div>
 
+          {belowFloor && (
+            <p role="note" className="mt-5 border-l-[3px] border-coin bg-coin-soft/60 px-4 py-3 text-sm font-semibold text-ink dark:border-coin-bright dark:bg-coin/10 dark:text-coin-bright">
+              {L(
+                `Baru ${formatCount(targetWords, lang)}/${MIN_CHAPTER_WORDS} kata — kurang ${formatCount(missingChapterWords(targetWords), lang)} kata dari batas terbit. Boleh dikirim, tapi penulis belum bisa menerimanya sampai dilengkapi.`,
+                `Only ${formatCount(targetWords, lang)}/${MIN_CHAPTER_WORDS} words — ${formatCount(missingChapterWords(targetWords), lang)} short of the publish floor. You may deliver it, but the writer cannot accept it until it is completed.`,
+              )}
+            </p>
+          )}
           {/* Deliver is the one primary action of the write tab. */}
           <button
             type="button"

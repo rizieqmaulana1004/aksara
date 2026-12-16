@@ -143,6 +143,28 @@ export function qaTranslation(
   };
 }
 
+/** Cap a QA list for display: a chapter can miss hundreds of
+ * numbers, and dumping them all floods a phone screen. The UI
+ * shows `shown` plus an honest "+N more" from `hidden`. */
+export function summarizeQaList<T>(
+  items: readonly T[],
+  cap = 8,
+): { shown: T[]; hidden: number } {
+  const shown = items.slice(0, Math.max(0, cap));
+  return { shown, hidden: items.length - shown.length };
+}
+
+/** Total QA findings, for the one-line summary above the details. */
+export function qaIssueCount(qa: TranslationQa): number {
+  return (
+    qa.missingTerms.length +
+    qa.missingNumbers.length +
+    qa.extraNumbers.length +
+    qa.untranslatedParagraphs.length +
+    (qa.ratioWarning ? 1 : 0)
+  );
+}
+
 // --- Draft versions (worker-only, backend translation_draft_versions) -------
 
 export interface DraftVersionMeta {

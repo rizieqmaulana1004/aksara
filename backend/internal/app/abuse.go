@@ -205,6 +205,13 @@ func (s *server) decryptRawSignal(kind string, encrypted *string) string {
 // Honest best-effort from the UA string; unknown stays "Tidak
 // diketahui" via empty fields the UI labels.
 func parseUserAgent(ua string) (device, browser, os string) {
+	// No UA stored (hash-only flag) is NOT a bot: isBotUA("")
+	// is true for traffic classification, but labelling an
+	// unstored device "Bot / alat otomatis" misleads staff.
+	// Empty in, empty out — the UI says "tidak tersimpan".
+	if strings.TrimSpace(ua) == "" {
+		return "", "", ""
+	}
 	lower := strings.ToLower(ua)
 	switch {
 	case strings.Contains(lower, "iphone"):
@@ -311,6 +318,15 @@ func (s *server) userDeviceDetail(ctx context.Context, userID string) map[string
 	return out
 }
 
+// staffDisplayNameSQL (alias u = users) is the name staff see for
+// a flagged account: display name, then username / pen name, then
+// the email local part — never a bare UUID or an empty header
+// when display_name is blank-ish.
+const staffDisplayNameSQL = `COALESCE(NULLIF(btrim(u.display_name), ''),
+	        NULLIF(u.username::text, ''),
+	        NULLIF(btrim(COALESCE(u.pen_name, '')), ''),
+	        split_part(u.email::text, '@', 1))`
+
 // relatedAccountsForEvidence resolves every user-id array in flag
 // evidence to names (staff UI never shows bare UUIDs).
 func (s *server) relatedAccountsForEvidence(ctx context.Context, evidence []byte, excludeUserID string) []map[string]any {
@@ -332,7 +348,8 @@ func (s *server) relatedAccountsForEvidence(ctx context.Context, evidence []byte
 			seen[rid] = true
 			var name, email string
 			if err := s.pool.QueryRow(ctx,
-				`SELECT display_name, email::text FROM users WHERE id = $1`,
+				`SELECT `+staffDisplayNameSQL+`, u.email::text
+				   FROM users u WHERE u.id = $1`,
 				rid).Scan(&name, &email); err == nil {
 				out = append(out, map[string]any{"id": rid, "display_name": name, "email": email})
 			}
@@ -1686,7 +1703,7 @@ func (s *server) listAbuseQueue(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows, err := s.pool.Query(r.Context(),
-		`SELECT f.id::text, f.user_id::text, u.display_name, u.email::text,
+		`SELECT f.id::text, f.user_id::text, `+staffDisplayNameSQL+`, u.email::text,
 		        f.reason, f.risk_score, f.evidence, f.status, f.created_at
 		   FROM coin_abuse_flags f JOIN users u ON u.id = f.user_id
 		  WHERE ($1 = 'all' OR f.status = $1)

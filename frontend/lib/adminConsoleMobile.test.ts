@@ -155,3 +155,39 @@ test("creator payout panel shows chargeback debt with numbers", () => {
   const api = read("lib/payoutApi.ts");
   assert.ok(api.includes('"chargeback_debt_coins"'));
 });
+
+test("anti-abuse flags: phone accordion + actions wrap in viewport", () => {
+  const whole = read("components/AdminDynamicSections.tsx");
+  const src = whole.slice(whole.indexOf("export function AntiAbuseSection"));
+  // One flag's evidence open at a time on phones, collapsed default.
+  assert.ok(src.includes("expandedFlagId"), "no accordion state");
+  assert.ok(
+    src.includes('expanded ? "block" : "hidden sm:block"'),
+    "flag detail not collapsed by default on phones",
+  );
+  assert.ok(src.includes("aria-expanded={expanded}"), "no accordion toggle");
+  // Actions: full-width wrap, 2-per-row basis on phones — never the
+  // old shrink-0 row that pushed throttle/ban off the 390px screen.
+  assert.ok(
+    src.includes("flex w-full flex-wrap gap-1.5 sm:w-auto"),
+    "action row does not wrap full-width on phones",
+  );
+  assert.ok(
+    src.includes("basis-[calc(50%-0.1875rem)]"),
+    "action buttons have no phone basis",
+  );
+  assert.ok(
+    !src.includes('className="flex shrink-0 flex-wrap gap-1"'),
+    "old off-screen action row still present",
+  );
+  // Header is a name, never a raw UUID fallback.
+  assert.ok(src.includes("flagDisplayName(flag.displayName"), "header name");
+  assert.ok(
+    !src.includes("flag.displayName || flag.email || flag.userId"),
+    "UUID header fallback still present",
+  );
+  // Badge dedupe: AppShell must not fetch the queue for counts.
+  const shell = read("components/AppShell.tsx");
+  assert.ok(!shell.includes("adminAbuseQueue"), "badge still fetches queue");
+  assert.ok(shell.includes("computeAdminBadges"), "badge dedupe not wired");
+});

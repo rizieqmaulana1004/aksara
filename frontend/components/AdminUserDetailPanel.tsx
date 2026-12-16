@@ -24,6 +24,7 @@ import {
   type AdminUserDetail,
 } from "@/lib/api";
 import { humanizeKey } from "@/lib/apiShape";
+import { signalTypeLabel } from "@/lib/abuseFlagExplain";
 import { useI18n, type UiLanguage } from "@/lib/i18n";
 
 function formatDateTime(iso: string | null, lang: UiLanguage): string {
@@ -92,7 +93,8 @@ export function AdminUserDetailPanel({
       case "payment_account":
         return t.admSignalPayment;
       default:
-        return humanizeKey(type, lang);
+        // ip_ua / email_alias etc: human Indonesian, not "Ip ua".
+        return signalTypeLabel(type, lang);
     }
   };
 

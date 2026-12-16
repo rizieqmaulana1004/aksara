@@ -43,6 +43,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -57,14 +58,20 @@ import (
 // requested change is blocked (map to 409 chapter_has_unlocks).
 var errChapterHasUnlocks = errors.New("chapter has unlocks")
 
-// minChapterPublishWords is the word floor for publishing or
-// scheduling a chapter (Maulana: minimum 700 words per
-// chapter since 2026-12-16, lowered from 1,000;
-// prolog/epilog included). Drafts may be shorter and
-// chapters already live are never pulled back; the gate only runs
-// on the transition into published/scheduled. A zero config value
-// (handlers built without config.Load) still gets the default, so
-// the rule cannot silently vanish.
+// minChapterPublishWords is the word floor for a published
+// chapter (Maulana: minimum 700 words per chapter since
+// 2026-12-16, lowered from 1,000; prolog/epilog included).
+// Drafts may be shorter. The gate runs on the transition into
+// published/scheduled AND on every later body edit of a chapter
+// that stays published (live or scheduled): shrinking a live
+// chapter under the floor is rejected on every path (direct
+// edit, editor suggestion, find & replace, version restore,
+// bulk/schedule, translator milestone). A legacy live chapter
+// already under the floor is never pulled back, and edits that
+// touch neither body nor publication state (title, price, note)
+// stay open; any body change must land at or above the floor.
+// A zero config value (handlers built without config.Load) still
+// gets the default, so the rule cannot silently vanish.
 func (s *server) minChapterPublishWords() int {
 	if s.cfg.MinChapterWords > 0 {
 		return s.cfg.MinChapterWords
@@ -81,9 +88,16 @@ func chapterPublishWordsOK(body string, min int) (words int, ok bool) {
 
 // writeChapterTooShort sends 400 chapter_too_short with the counts
 // the editor needs to show "kurang N kata lagi" without guessing.
+// The human message carries the same counts, so a client that only
+// surfaces `message` still tells the author exactly how far short
+// the chapter is (and that nothing was saved).
 func writeChapterTooShort(w http.ResponseWriter, words, min int) {
 	writeErrorFields(w, http.StatusBadRequest, "chapter_too_short",
 		map[string]any{
+			"message": fmt.Sprintf(
+				"Bab ini %d kata, minimal %d kata — kurang %d kata lagi. "+
+					"Tambah dulu ya, perubahan belum disimpan.",
+				words, min, min-words),
 			"word_count":    words,
 			"min_words":     min,
 			"missing_words": min - words,
@@ -142,26 +156,43 @@ func chapterBodyEmptied(oldBody, newBody string) bool {
 	return utf8.RuneCountInString(newTrimmed)*10 < utf8.RuneCountInString(oldTrimmed)
 }
 
-// chapterScheduledNotLive reports whether a chapter is scheduled
-// to go live in the future (is_published with a future
-// scheduled_at). Such chapters passed the publish word floor when
-// scheduled; every later body-rewriting path (version restore,
-// find & replace, accepting editor suggestions) must re-check the
-// floor or it becomes a bypass that shrinks a scheduled chapter
-// below 700 words before go-live (Batch C). Already-live
-// chapters stay grandfathered, matching editChapter.
-func chapterScheduledNotLive(published bool, scheduledAt *time.Time, now time.Time) bool {
-	return published && scheduledAt != nil && scheduledAt.After(now)
-}
-
-// scheduledChapterWordsOK is the gate for those paths: blocked
-// only for a not-yet-live scheduled chapter whose new body falls
-// under the publish floor.
-func (s *server) scheduledChapterWordsOK(published bool, scheduledAt *time.Time, newBody string) (words, min int, ok bool) {
+// publishedChapterEditWordsOK is the word-floor gate for the
+// body-rewriting paths that keep a chapter's publication state
+// (version restore, find & replace, accepting editor
+// suggestions — singly or accept-all). A published chapter —
+// already live or scheduled to go live — may not be edited under
+// the floor through any of them; drafts stay free to be short.
+// A no-op rewrite (newBody identical to oldBody, e.g. restoring
+// the current text or a same-text replacement) is not an edit
+// into shortness, so a legacy short live chapter is not frozen
+// by it; the first real body change must clear the floor.
+func (s *server) publishedChapterEditWordsOK(published bool, oldBody, newBody string) (words, min int, ok bool) {
 	min = s.minChapterPublishWords()
 	words = countChapterWords(newBody)
-	if !chapterScheduledNotLive(published, scheduledAt, time.Now()) {
+	if !published || newBody == oldBody {
 		return words, min, true
 	}
 	return words, min, words >= min
+}
+
+// chapterEditWordsOK is the same gate for editChapter, where one
+// request can change body and publication state together. The
+// floor applies whenever the result stays published and the
+// request either moves the chapter into published/scheduled
+// (draft or scheduled chapter publishing, scheduling, or being
+// edited while scheduled), moves a live chapter back into a
+// future schedule, or changes the body of a live chapter.
+// Unpublishing to draft in the same edit is exempt (the result
+// is a draft; republishing re-checks), as are non-body edits
+// (title/price/note) on an already-live chapter.
+func (s *server) chapterEditWordsOK(cur, result chapterSchedule, curBody, resultBody string, now time.Time) (words, min int, ok bool) {
+	min = s.minChapterPublishWords()
+	words = countChapterWords(resultBody)
+	if !result.published || words >= min {
+		return words, min, true
+	}
+	gateApplies := !cur.liveVisible(now) || // into published/scheduled, or editing while scheduled
+		resultBody != curBody || // body edit on a live chapter
+		!result.liveVisible(now) // live chapter pushed back into a future schedule
+	return words, min, !gateApplies
 }

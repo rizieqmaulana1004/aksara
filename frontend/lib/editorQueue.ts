@@ -406,6 +406,30 @@ export function changedParagraphs(
   return { aligned: true, changed };
 }
 
+/** Changed paragraphs that have NOT been sent yet. `submittedBody`
+ * is the snapshot of what the last successful submit delivered
+ * (paragraphs sent = working text, the rest = author text), so
+ * after a submit the banner/button must not flip back to "unsent"
+ * and a resubmit must not duplicate suggestions the writer already
+ * has. A paragraph edited again after submitting counts as unsent;
+ * one reverted to the author text does not. */
+export function unsentChangedParagraphs(
+  originalBody: string,
+  workingBody: string,
+  submittedBody: string | null,
+): { aligned: boolean; changed: ChangedParagraph[] } {
+  const diff = changedParagraphs(originalBody, workingBody);
+  if (!diff.aligned || submittedBody === null) return diff;
+  const submitted = splitParagraphs(submittedBody);
+  if (submitted.length !== splitParagraphs(originalBody).length) return diff;
+  return {
+    aligned: true,
+    changed: diff.changed.filter(
+      (row) => submitted[row.paragraphIndex] !== row.replacement,
+    ),
+  };
+}
+
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }

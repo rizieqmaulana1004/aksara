@@ -2669,7 +2669,9 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           setSaveStatus("error");
           setSaveError(
             err instanceof ApiError && err.code === "chapter_too_short"
-              ? t.errChapterTooShort
+              ? // Includes the server counts (640/700, -60): a live
+                // chapter edited under the floor must say by how much.
+                studioErrorMessage(t, err)
               : err instanceof ApiError && err.status === 409
                 ? t.wrNumberConflict
                 : t.wrSaveError,
@@ -3303,14 +3305,17 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
         }
       }
       // Publish/schedule word floor: warn before sending when a
-      // selected not-yet-live chapter is under 700 words (the
-      // backend rejects the whole batch otherwise). The open
+      // selected chapter is under 700 words (the backend rejects
+      // the whole batch otherwise). Bulk publish of an already-live
+      // chapter is a no-op and exempt; bulk schedule moves even a
+      // live chapter into a future go-live, so it is not. The open
       // chapter uses the live editor count, others the saved one.
       if (action !== "draft") {
         const short = chapters.filter(
           (c) =>
             bulkSelected.includes(c.id) &&
             !(
+              action === "publish" &&
               c.isPublished &&
               !(
                 c.scheduledAt &&

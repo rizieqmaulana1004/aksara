@@ -178,6 +178,15 @@ export function MarketplaceClient() {
 
   const loadSeqRef = useRef(0);
   const load = useCallback(async () => {
+    // Guests get the honest login gate below; the job list is
+    // account-only, so don't fire a request that can only 401.
+    if (!authLoading && !user) {
+      setJobs([]);
+      setNeedsLogin(true);
+      setRefreshing(false);
+      return;
+    }
+    if (authLoading) return;
     const seq = ++loadSeqRef.current;
     setError(null);
     setNeedsLogin(false);
@@ -206,7 +215,7 @@ export function MarketplaceClient() {
     }
     // t is stable per language; refetching on language switch is harmless.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [type, scheme, sourceLanguage, targetLanguage, reloadKey]);
+  }, [type, scheme, sourceLanguage, targetLanguage, reloadKey, user, authLoading]);
 
   useEffect(() => {
     // Keep the previous results on screen while a filter change
@@ -273,6 +282,8 @@ export function MarketplaceClient() {
     }
   };
 
+  const guest = !authLoading && !user;
+
   return (
     <div className="py-8">
       {/* Compact header: title left, Post a Job prominent right. */}
@@ -286,6 +297,7 @@ export function MarketplaceClient() {
             {t.mpSubtitle}
           </p>
         </div>
+        {!guest && (
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           <PendingLink
             href={user ? "/studio" : "/login?next=%2Fstudio"}
@@ -300,10 +312,12 @@ export function MarketplaceClient() {
             {t.mpPostJob}
           </PendingLink>
         </div>
+        )}
       </div>
 
       {/* Illustrator + Voice Over live in their studios, not the job
           board — one slim line of links, not a big block. */}
+      {!guest && (
       <p className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 border-y border-ink/10 py-2.5 text-sm dark:border-white/10">
         <span className="font-semibold text-ink/60 dark:text-white/60">
           {`${t.mpOtherPaths}:`}
@@ -322,19 +336,29 @@ export function MarketplaceClient() {
           {`${t.studioOpenVoice} →`}
         </Link>
       </p>
-
-      {!authLoading && !user && (
-        <p role="status" className="mt-4 rounded-lg border border-ice/30 bg-ice-soft px-4 py-3 text-sm font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
-          {`${t.mpLoginPrompt} `}
-          <Link
-            href="/login?next=%2Fmarketplace"
-            className="aks-link"
-          >
-            {t.login}
-          </Link>
-        </p>
       )}
 
+      {guest && (
+        <div className="aks-empty mt-6 text-center">
+          <p className="aks-section-title">{t.mpLoginRequired}</p>
+          <p className="aks-empty-sub mx-auto">
+            {lang === "id"
+              ? "Daftar lowongan, filter, dan pasang lowongan hanya untuk akun yang sudah masuk. Masuk atau daftar dulu, lalu kamu bisa mengajukan tawaran dan memasang lowongan."
+              : "The job list, filters, and posting a job are for signed-in accounts only. Log in or register first, then you can bid and post jobs."}
+          </p>
+          <div className="mt-5 flex flex-wrap justify-center gap-2.5">
+            <Link href="/login?next=%2Fmarketplace" className={primaryButtonClass}>
+              {t.login}
+            </Link>
+            <Link href="/register?next=%2Fmarketplace" className={secondaryButtonClass}>
+              {t.register}
+            </Link>
+          </div>
+        </div>
+      )}
+
+      {!guest && (
+      <>
       <div className="mt-6 grid items-start gap-8 lg:grid-cols-[230px_minmax(0,1fr)]">
         {/* Filter rail: stacked + sticky on desktop, compact 2-col
             grid above the list on phones. */}
@@ -583,6 +607,8 @@ export function MarketplaceClient() {
       <div className="mt-12">
         <TalentSearch />
       </div>
+      </>
+      )}
     </div>
   );
 }

@@ -637,6 +637,8 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                   slug: novel.slug,
                   title: novel.title,
                   language: novel.language,
+                  authorId: novel.author.id,
+                  authorName: novel.author.displayName,
                   likesCount: novel.likesCount,
                   likedByMe: novel.likedByMe,
                   ratingPercent: novel.ratingPercent,
@@ -1859,7 +1861,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
         <p className="aks-meta mx-auto mt-4 max-w-sm">
           {checkedInToday
             ? lang === "id"
-              ? "Check-in hari ini sudah diambil — tombol nonaktif sampai besok."
+              ? "Absen harian hari ini sudah diambil — tombol nonaktif sampai besok."
               : "Today's check-in is already claimed — the button stays disabled until tomorrow."
             : t.checkInHint}
         </p>
@@ -2192,7 +2194,11 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
               />
               )}
               {!segment.mock && (
-                <GiftButton novelSlug={content.novel.slug} />
+                <GiftButton
+                  novelSlug={content.novel.slug}
+                  authorId={content.novel.authorId}
+                  authorName={content.novel.authorName}
+                />
               )}
               {!segment.mock && (
                 <button

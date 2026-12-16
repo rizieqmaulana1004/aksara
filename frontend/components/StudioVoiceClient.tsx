@@ -59,7 +59,8 @@ import { VoiceDeliveries } from "./VoiceDeliveries";
 import { VoiceRecordingRoom } from "./VoiceRecordingRoom";
 import { VoiceRecorder } from "./VoiceRecorder";
 import { vt } from "@/lib/voiceText";
-import { takeFileName } from "@/lib/voiceTakes";
+import { formatDuration, takeFileName } from "@/lib/voiceTakes";
+import { VoiceAudioPlayer } from "./VoiceAudioPlayer";
 import { StudioDealActions } from "./StudioDealActions";
 import { VoiceRolePanel } from "./StudioRolePanels";
 import { TalentPackagesEditor } from "./TalentPackagesEditor";
@@ -157,6 +158,14 @@ export function StudioVoiceClient() {
   const [needsLogin, setNeedsLogin] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  // Sample file staged for preview — picking a file must not
+  // publish it as the public voice sample immediately.
+  const [pendingSample, setPendingSample] = useState<{
+    file: File;
+    url: string;
+    duration: number | null;
+    state: "preview" | "sending" | "sent" | "error";
+  } | null>(null);
 
   // Audit #7: one studio section at a time behind a side nav (like
   // the illustrator studio) instead of room + profile + jobs +
@@ -727,23 +736,121 @@ export function StudioVoiceClient() {
                 type="file"
                 accept="audio/mpeg,audio/mp4,audio/wav,audio/ogg,audio/webm,audio/aac,audio/amr,audio/3gpp,.mp3,.m4a,.mp4,.wav,.ogg,.opus,.webm,.aac,.amr,.3gp,.3ga"
                 className="sr-only"
-                onChange={async (e) => {
+                onChange={(e) => {
                   const file = e.target.files?.[0];
                   e.target.value = "";
                   if (!file) return;
                   setError(null);
-                  try {
-                    await uploadVoiceSample(file);
-                    setNotice(vt(t, "vstudio.sampleRecorded"));
-                    setReloadKey((k) => k + 1);
-                  } catch (err) {
-                    // Never fail silently: a rejected format or a
-                    // slow phone upload must say what happened.
-                    setError(studioErrorMessage(t, err));
-                  }
+                  setNotice(null);
+                  setPendingSample((prev) => {
+                    if (prev) URL.revokeObjectURL(prev.url);
+                    return {
+                      file,
+                      url: URL.createObjectURL(file),
+                      duration: null,
+                      state: "preview",
+                    };
+                  });
                 }}
               />
             </label>
+            {pendingSample && (
+              <div className="mt-3 max-w-md rounded-xl border border-ice-deep/20 bg-ice-soft/50 p-3 dark:border-white/15 dark:bg-white/5">
+                <p className="break-all text-sm font-semibold text-navy dark:text-white">
+                  {pendingSample.file.name}
+                </p>
+                <p className="mt-0.5 text-sm font-medium text-ink/70 dark:text-white/70">
+                  {`${(pendingSample.file.size / (1024 * 1024)).toFixed(1)} MB · ${
+                    pendingSample.duration !== null
+                      ? formatDuration(pendingSample.duration)
+                      : lang === "id"
+                        ? "durasi tidak terbaca dari file"
+                        : "duration not readable from file"
+                  }`}
+                </p>
+                <VoiceAudioPlayer
+                  src={pendingSample.url}
+                  className="mt-2 min-h-[44px] w-full"
+                  ariaLabel={lang === "id" ? "Pratinjau contoh suara" : "Voice sample preview"}
+                  onDuration={(seconds) =>
+                    setPendingSample((prev) =>
+                      prev && prev.url === pendingSample.url
+                        ? { ...prev, duration: seconds }
+                        : prev,
+                    )
+                  }
+                />
+                <p className="mt-2 text-sm font-semibold text-ice-deep dark:text-ice-bright" role="status">
+                  {pendingSample.state === "sent"
+                    ? lang === "id"
+                      ? "Contoh suara terpasang dan tampil di profilmu."
+                      : "Voice sample installed and shown on your profile."
+                    : pendingSample.state === "sending"
+                      ? lang === "id"
+                        ? "Mengunggah…"
+                        : "Uploading…"
+                      : pendingSample.state === "error"
+                        ? lang === "id"
+                          ? "Unggahan gagal — file masih di sini, coba lagi."
+                          : "Upload failed — the file is still here, try again."
+                        : lang === "id"
+                          ? "Belum terpasang. Dengarkan dulu, lalu pasang kalau sudah benar."
+                          : "Not installed yet. Listen first, then install when it is right."}
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {pendingSample.state !== "sent" && (
+                    <button
+                      type="button"
+                      disabled={pendingSample.state === "sending"}
+                      onClick={async () => {
+                        const staged = pendingSample;
+                        setError(null);
+                        setPendingSample({ ...staged, state: "sending" });
+                        try {
+                          await uploadVoiceSample(staged.file);
+                          setPendingSample({ ...staged, state: "sent" });
+                          setNotice(vt(t, "vstudio.sampleRecorded"));
+                          setReloadKey((k) => k + 1);
+                        } catch (err) {
+                          // Never fail silently: a rejected format or a
+                          // slow phone upload must say what happened.
+                          setPendingSample({ ...staged, state: "error" });
+                          setError(studioErrorMessage(t, err));
+                        }
+                      }}
+                      className={primaryButtonClass}
+                    >
+                      {pendingSample.state === "sending"
+                        ? lang === "id"
+                          ? "Mengunggah…"
+                          : "Uploading…"
+                        : lang === "id"
+                          ? "Pasang Contoh Suara Ini"
+                          : "Install This Voice Sample"}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={pendingSample.state === "sending"}
+                    onClick={() =>
+                      setPendingSample((prev) => {
+                        if (prev) URL.revokeObjectURL(prev.url);
+                        return null;
+                      })
+                    }
+                    className={secondaryButtonClass}
+                  >
+                    {pendingSample.state === "sent"
+                      ? lang === "id"
+                        ? "Tutup"
+                        : "Close"
+                      : lang === "id"
+                        ? "Batal / Ganti File"
+                        : "Cancel / Replace File"}
+                  </button>
+                </div>
+              </div>
+            )}
             <div className="mt-4 max-w-xl">
               <h4 className="aks-h3">
                 {vt(t, "vstudio.sampleRecord")}
@@ -772,11 +879,10 @@ export function StudioVoiceClient() {
               </div>
             </div>
             {profile?.hasSample ? (
-              <audio
-                controls
-                preload="none"
+              <VoiceAudioPlayer
                 src={`${API_URL}/api/v1/voice-samples/${user.id}`}
                 className="mt-3 min-h-[44px] w-full max-w-md"
+                ariaLabel={t.voiceSampleTitle}
               />
             ) : (
               <p className="aks-meta mt-3">

@@ -1079,7 +1079,7 @@ func (s *server) listAbuseFlags(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows, err := s.pool.Query(r.Context(),
-		`SELECT f.id::text, f.user_id::text, u.display_name, u.email::text,
+		`SELECT f.id::text, f.user_id::text, `+staffDisplayNameSQL+`, u.email::text,
 		        f.reason, f.risk_score,
 		        f.evidence::text, f.status, f.created_at, f.resolved_at
 		   FROM coin_abuse_flags f

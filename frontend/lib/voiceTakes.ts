@@ -45,6 +45,9 @@ export function nextChapterToRecord(
 }
 
 export function formatDuration(totalSeconds: number): string {
+  // MediaRecorder webm blobs report duration=Infinity until the
+  // browser seeks to the end; never render that (or NaN) as a time.
+  if (!Number.isFinite(totalSeconds)) return "--:--";
   const s = Math.max(0, Math.floor(totalSeconds));
   const h = Math.floor(s / 3600);
   const m = Math.floor((s % 3600) / 60);

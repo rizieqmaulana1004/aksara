@@ -44,6 +44,9 @@ test("duration formatting", () => {
   assert.equal(formatDuration(0), "0:00");
   assert.equal(formatDuration(65), "1:05");
   assert.equal(formatDuration(3661), "1:01:01");
+  // Webm MediaRecorder blobs report Infinity until seeked.
+  assert.equal(formatDuration(Number.POSITIVE_INFINITY), "--:--");
+  assert.equal(formatDuration(Number.NaN), "--:--");
 });
 
 test("recorder mime prefers webm/opus, falls back mp4", () => {

@@ -22,6 +22,8 @@ import {
   marketplaceErrorMessage,
   primaryButtonClass,
 } from "./MarketplaceUi";
+import { useConfirm } from "./ConfirmDialog";
+import { VoiceAudioPlayer } from "./VoiceAudioPlayer";
 
 export function VoiceDeliveries({
   project,
@@ -34,6 +36,8 @@ export function VoiceDeliveries({
   onChanged: () => void;
 }) {
   const { t, lang } = useI18n();
+  const confirm = useConfirm();
+  const [playingId, setPlayingId] = useState<string | null>(null);
   const [deliveries, setDeliveries] = useState<AudioDelivery[]>([]);
   const [chapterNumber, setChapterNumber] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
@@ -69,8 +73,9 @@ export function VoiceDeliveries({
   );
 
   async function play(delivery: AudioDelivery) {
-    if (audioUrls[delivery.id]) return;
+    if (audioUrls[delivery.id] || playingId === delivery.id) return;
     setError(null);
+    setPlayingId(delivery.id);
     try {
       const token = getAccessToken();
       const res = await fetch(
@@ -93,6 +98,8 @@ export function VoiceDeliveries({
     } catch {
       // Network failure on the phone: say so instead of a dead button.
       setError(vt(t, "vstudio.playError"));
+    } finally {
+      setPlayingId(null);
     }
   }
 
@@ -100,6 +107,16 @@ export function VoiceDeliveries({
     delivery: AudioDelivery,
     decision: "accept" | "revision",
   ) {
+    // Accepting releases escrow — never on a single stray tap.
+    if (decision === "accept") {
+      const ok = await confirm(
+        lang === "id"
+          ? `Terima audio Bab ${delivery.chapterNumber} dan cairkan escrow untuk bab ini ke pengisi suara?`
+          : `Accept the Chapter ${delivery.chapterNumber} audio and release this chapter's escrow to the voice actor?`,
+        { confirmLabel: t.voiceAcceptDelivery },
+      );
+      if (!ok) return;
+    }
     setBusy(delivery.id);
     setError(null);
     try {
@@ -164,20 +181,29 @@ export function VoiceDeliveries({
                 </p>
               )}
               {audioUrls[delivery.id] ? (
-                <audio
-                  key={audioUrls[delivery.id]}
-                  controls
-                  preload="metadata"
+                <VoiceAudioPlayer
                   src={audioUrls[delivery.id]}
                   className="mt-2 min-h-[44px] w-full"
+                  ariaLabel={
+                    lang === "id"
+                      ? `Audio Bab ${delivery.chapterNumber}`
+                      : `Chapter ${delivery.chapterNumber} audio`
+                  }
                 />
               ) : (
                 <button
                   type="button"
+                  disabled={playingId === delivery.id}
                   onClick={() => void play(delivery)}
-                  className="mt-2 inline-flex min-h-[44px] items-center rounded-full bg-white px-4 text-sm font-semibold text-ice-deep ring-1 ring-ice-deep/20 transition hover:bg-ice-soft dark:bg-graphite-surface dark:text-ice-bright dark:ring-white/15"
+                  className="mt-2 inline-flex min-h-[44px] items-center rounded-full bg-white px-4 text-sm font-semibold text-ice-deep ring-1 ring-ice-deep/20 transition hover:bg-ice-soft disabled:opacity-60 dark:bg-graphite-surface dark:text-ice-bright dark:ring-white/15"
                 >
-                  {`${t.readNow} ▶`}
+                  {playingId === delivery.id
+                    ? lang === "id"
+                      ? "Memuat audio…"
+                      : "Loading audio…"
+                    : lang === "id"
+                      ? "▶ Putar Audio"
+                      : "▶ Play Audio"}
                 </button>
               )}
               {isWriter && delivery.status === "submitted" && (

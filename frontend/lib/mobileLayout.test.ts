@@ -75,21 +75,32 @@ test("grid base column cannot size to max-content (role-studio overflow)", () =>
 });
 
 test("word spacing root fix present; label tracking stays calm", () => {
-  // Re-audit 2026-12-16: 0.03em was not enough — Jakarta's space
-  // advance is 0.17em (measured from the shipped woff2), so the
-  // body correction is 0.09em (effective ~0.26em) and Newsreader
-  // text (0.229em space) opts back down to 0.01em.
-  assert.match(globals, /word-spacing:\s*0\.09em;/);
+  // Re-audits 2026-12-16: 0.03em and then 0.09em both still read
+  // glued ("AbsenHarian", "TerbitkanSekarang") — Jakarta's space
+  // advance is 0.17em (measured from the shipped woff2) against
+  // a wide 0.572em 'a'. Body correction is 0.13em (effective
+  // 0.30em space), stated on form controls too so UA/preflight
+  // font resets cannot drop it; Newsreader text (0.229em space)
+  // opts back down to 0.01em.
+  assert.match(globals, /word-spacing:\s*0\.13em;/);
+  assert.match(
+    globals,
+    /button,\s*input,\s*select,\s*textarea,\s*label \{\s*word-spacing:\s*0\.13em;/,
+  );
   assert.match(globals, /\.font-reader,[\s\S]*?word-spacing:\s*0\.01em;/);
   // Touch floor: coarse pointers never render a button/select/
   // tab/text input under 40px, whatever utility it carries.
   assert.match(globals, /@media \(pointer: coarse\) \{[\s\S]*?min-height:\s*40px !important;/);
+  // Remainder: standalone links and 20px checkboxes.
+  assert.match(globals, /a\[href\]:not\(\.aks-btn-primary\)[\s\S]*?min-height:\s*40px !important;/);
+  assert.match(globals, /input\[type="checkbox"\],[\s\S]*?width:\s*24px !important;/);
+  assert.match(globals, /label:has\(> input\[type="checkbox"\]\)[\s\S]*?min-height:\s*40px !important;/);
   for (const cls of ["aks-kicker", "aks-stat-label"]) {
     const m = globals.match(
       new RegExp(`\\.${cls} \\{[^}]*tracking-\\[([0-9.]+)em\\]`),
     );
     assert.ok(m, `${cls} tracking not found`);
-    assert.ok(Number(m[1]) <= 0.07, `${cls} tracking ${m[1]}em splits words`);
+    assert.ok(Number(m[1]) <= 0.04, `${cls} tracking ${m[1]}em splits words`);
   }
   // No wide-tracking uppercase labels in the audited surfaces
   // (cover imprint at 0.14em/9px is the one deliberate exception).
@@ -140,4 +151,69 @@ test("zero rating means no rating, never 0,0", () => {
   assert.equal(likeRatingOf({ likeRating: null, ratingPercent: null }), null);
   assert.equal(likeRatingOf({ likeRating: 4.6, ratingPercent: null }), 4.6);
   assert.equal(likeRatingOf({ likeRating: null, ratingPercent: 92 }), 4.6);
+});
+
+test("cover type scales with cover width; hero labels cannot split", () => {
+  const cover = read("components/NovelCover.tsx");
+  assert.ok(cover.includes("cqw"), "cover title must be container-relative");
+  assert.ok(!/tracking-\[0\.0[7-9]em\]/.test(cover), "cover meta tracking splits");
+  const hero = read("components/HeroCarousel.tsx");
+  assert.ok(hero.includes('whitespace-nowrap">{`${t.heroKicker} `}'));
+  assert.ok(hero.includes('aks-stat-label whitespace-nowrap'));
+  // Filter result count ("22 novel") never truncates; sort shrinks.
+  const filter = read("components/FilterBar.tsx");
+  assert.ok(filter.includes("shrink-0 whitespace-nowrap tabular-nums"));
+});
+
+test("marketplace guest gate; gift hidden on own novel; ID labels", () => {
+  const mp = read("components/MarketplaceClient.tsx");
+  assert.ok(mp.includes("const guest = !authLoading && !user;"));
+  assert.ok(mp.includes("{!guest && ("), "board/filters/post hidden for guests");
+  const reader = read("components/ReaderClient.tsx");
+  assert.ok(reader.includes("authorId={content.novel.authorId}"));
+  const bell = read("components/NotificationBell.tsx");
+  assert.ok(bell.includes("notifGiftReceivedProfile"));
+  const dict = read("lib/dictionaries.ts");
+  const idHalf = dict.slice(0, dict.indexOf("const en"));
+  for (const bad of ["Tarif & Fee", "Budget (koin)", "check-in dulu"]) {
+    assert.ok(!idHalf.includes(bad), `ID dictionary still has ${bad}`);
+  }
+});
+
+test("editor queue card + translator panes + voice upload preview (HP 390)", () => {
+  // Editor queue: title owns full phone width, actions in own row.
+  const queue = read("components/EditorQueue.tsx");
+  assert.ok(queue.includes("flex flex-col gap-3 py-3 sm:flex-row"));
+  assert.ok(queue.includes("line-clamp-2 break-words"));
+  assert.ok(queue.includes("grid w-full grid-cols-2 gap-2 sm:flex"));
+  // Submitted working copy stays honest (no flip back to unsent).
+  const workspace = read("components/EditorWorkspace.tsx");
+  assert.ok(workspace.includes("unsentChangedParagraphs"));
+  assert.ok(workspace.includes("Sudah terkirim sebagai saran"));
+  // Translator: one pane at a time on phones, capped QA, <700 warning.
+  const wb = read("components/TranslatorWorkbench.tsx");
+  assert.ok(wb.includes('pane === "source" ? "" : "hidden lg:block"'));
+  assert.ok(wb.includes('pane === "target" ? "" : "hidden lg:block"'));
+  assert.ok(wb.includes("summarizeQaList(qa.missingNumbers)"));
+  assert.ok(wb.includes("belowFloor"));
+  // invalid_state is a state conflict, not form validation.
+  const mpUi = read("components/MarketplaceUi.tsx");
+  assert.ok(mpUi.includes('case "invalid_state":'));
+  assert.ok(mpUi.includes("t.errInvalidState"));
+  // Voice: upload stages a preview, never sends on file pick;
+  // accept confirms; play label says play, not "read now".
+  const room = read("components/VoiceRecordingRoom.tsx");
+  assert.ok(room.includes("stageUpload(file)"));
+  assert.ok(!room.includes("void sendUpload(file)"));
+  assert.ok(room.includes("Belum terkirim. Dengarkan dulu"));
+  const deliveries = read("components/VoiceDeliveries.tsx");
+  assert.ok(deliveries.includes("▶ Putar Audio"));
+  assert.ok(!deliveries.includes("t.readNow"));
+  assert.ok(deliveries.includes('decision === "accept"'));
+  const voice = read("components/StudioVoiceClient.tsx");
+  assert.ok(voice.includes("pendingSample"));
+  assert.ok(voice.includes("Belum terpasang. Dengarkan dulu"));
+  // Webm Infinity duration is fixed by seeking, not displayed.
+  const player = read("components/VoiceAudioPlayer.tsx");
+  assert.ok(player.includes("Number.MAX_SAFE_INTEGER"));
 });

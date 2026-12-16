@@ -291,7 +291,7 @@ function QuickViewModal({ novel, onClose }: { novel: Novel; onClose: () => void 
             )}
           </div>
           <div className="min-w-0 flex-1 pr-10 sm:pr-12">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-ice-deep dark:text-ice-bright">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.04em] text-ice-deep dark:text-ice-bright">
               {genreLabel(t, novel.genre)}
               <span aria-hidden="true" className="mx-2 text-ink/30 dark:text-white/30">{" · "}</span>
               <span className="font-semibold normal-case tracking-normal text-ink/60 dark:text-white/60">

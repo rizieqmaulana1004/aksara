@@ -178,7 +178,7 @@ export function Footer() {
           <p className="mt-2 max-w-md text-sm leading-relaxed text-ink/70 dark:text-white/70">{t.footerTagline}</p>
         </div>
         <nav aria-label={lang === "id" ? "Navigasi kaki halaman" : "Footer navigation"} className="text-sm">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-ice-deep dark:text-ice-bright">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-ice-deep dark:text-ice-bright">
             Novelovia
           </p>
           <ul className="mt-2 space-y-0.5 font-semibold text-ink/80 dark:text-white/80">
@@ -200,7 +200,7 @@ export function Footer() {
           </ul>
         </nav>
         <nav aria-label={t.navMarketplace} className="text-sm">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-ice-deep dark:text-ice-bright">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-ice-deep dark:text-ice-bright">
             {t.navMarketplace}
           </p>
           <ul className="mt-2 space-y-0.5 font-semibold text-ink/80 dark:text-white/80">

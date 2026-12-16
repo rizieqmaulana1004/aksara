@@ -26,6 +26,7 @@ import {
   findReplaceLiteral,
   parseWorkingCopy,
   serializeWorkingCopy,
+  unsentChangedParagraphs,
   workingCopyKey,
   splitParagraphs,
   termConsistency,
@@ -79,6 +80,11 @@ export function EditorWorkspace({
   // honest "saved on this device" stamp.
   const [staleDraft, setStaleDraft] = useState<string | null>(null);
   const [localSavedAt, setLocalSavedAt] = useState<string | null>(null);
+  // Snapshot of what the last submit actually delivered. Without
+  // it the status line flipped back to "unsent, don't close" the
+  // moment suggestions were sent (working still differs from the
+  // author text) and a second submit duplicated every suggestion.
+  const [submittedWorking, setSubmittedWorking] = useState<string | null>(null);
   const restoredForRef = useRef<string | null>(null);
   const storageKey = workingCopyKey(book.contractId, chapter.id);
   const L = (id: string, en: string) => (lang === "id" ? id : en);
@@ -90,6 +96,7 @@ export function EditorWorkspace({
     restoredForRef.current = storageKey;
     setStaleDraft(null);
     setLocalSavedAt(null);
+    setSubmittedWorking(null);
     let restored: ReturnType<typeof parseWorkingCopy> = null;
     try {
       restored = parseWorkingCopy(localStorage.getItem(storageKey), body);
@@ -140,15 +147,17 @@ export function EditorWorkspace({
     return () => window.clearTimeout(timer);
   }, [working, body, storageKey]);
 
-  // Reload/close guard while unsent edits exist.
+  // Reload/close guard only while edits exist that were not sent
+  // yet — a fully submitted working copy is safe to leave.
   useEffect(() => {
-    if (working === body) return;
+    const unsent = unsentChangedParagraphs(body, working, submittedWorking);
+    if (working === body || (unsent.aligned && unsent.changed.length === 0)) return;
     const warn = (event: BeforeUnloadEvent) => {
       event.preventDefault();
     };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [working, body]);
+  }, [working, body, submittedWorking]);
 
   const loadComments = useCallback(async () => {
     try {
@@ -172,6 +181,15 @@ export function EditorWorkspace({
 
   const paragraphs = useMemo(() => splitParagraphs(body), [body]);
   const diff = useMemo(() => changedParagraphs(body, working), [body, working]);
+  const unsentDiff = useMemo(
+    () => unsentChangedParagraphs(body, working, submittedWorking),
+    [body, working, submittedWorking],
+  );
+  const fullySubmitted =
+    submittedWorking !== null &&
+    diff.aligned &&
+    diff.changed.length > 0 &&
+    unsentDiff.changed.length === 0;
   const replacePreview = useMemo(
     () => findReplaceLiteral(working, find, replace, { wholeWord }),
     [working, find, replace, wholeWord],
@@ -216,8 +234,10 @@ export function EditorWorkspace({
   }
 
   async function submitMilestone() {
-    if (!diff.aligned || diff.changed.length === 0) return;
-    const batch = diff.changed.slice(0, MAX_SUGGESTIONS_PER_SUBMIT);
+    // Only paragraphs not already delivered: resubmitting the whole
+    // diff would duplicate suggestions the writer already has.
+    if (!unsentDiff.aligned || unsentDiff.changed.length === 0) return;
+    const batch = unsentDiff.changed.slice(0, MAX_SUGGESTIONS_PER_SUBMIT);
     const tooLong = batch.some(
       (row) =>
         Array.from(row.original).length > MAX_ANCHOR_RUNES ||
@@ -230,6 +250,22 @@ export function EditorWorkspace({
     setBusy("submit");
     setError(null);
     let sent = 0;
+    // Record exactly which paragraphs landed, even on a partial
+    // failure, so status stays honest and retries send only the rest.
+    const recordSent = (count: number) => {
+      if (count === 0) return;
+      const sentRows = new Map(
+        batch.slice(0, count).map((row) => [row.paragraphIndex, row.replacement]),
+      );
+      const prior = submittedWorking
+        ? splitParagraphs(submittedWorking)
+        : splitParagraphs(body);
+      setSubmittedWorking(
+        splitParagraphs(body)
+          .map((paragraph, index) => sentRows.get(index) ?? prior[index] ?? paragraph)
+          .join("\n\n"),
+      );
+    };
     try {
       for (const row of batch) {
         await createSuggestion(slug, chapter.id, {
@@ -249,7 +285,8 @@ export function EditorWorkspace({
         book.contractId,
         `${t["estudio.wsMilestoneMessage"]} ${chapter.number}. ${chapter.title} — ${sent} ${t["estudio.wsSuggestionsSent"]}`,
       ).catch(() => undefined);
-      if (diff.changed.length <= sent) {
+      recordSent(sent);
+      if (unsentDiff.changed.length <= sent) {
         try {
           localStorage.removeItem(storageKey);
         } catch {
@@ -259,12 +296,13 @@ export function EditorWorkspace({
       }
       setNotice(
         `${sent} ${t["estudio.wsSuggestionsSent"]}` +
-          (diff.changed.length > sent
-            ? ` (${diff.changed.length - sent} ${t["estudio.wsSuggestionsLeft"]})`
+          (unsentDiff.changed.length > sent
+            ? ` (${unsentDiff.changed.length - sent} ${t["estudio.wsSuggestionsLeft"]})`
             : ""),
       );
       onSubmitted();
     } catch {
+      recordSent(sent);
       setError(
         sent > 0
           ? `${sent} ${t["estudio.wsSuggestionsSent"]} — ${t["estudio.wsSubmitError"]}`
@@ -353,20 +391,30 @@ export function EditorWorkspace({
           className={`${inputClass} font-reader leading-relaxed`}
         />
         <p className="aks-meta mt-1.5" role="status">
-          {working !== body
-            ? localSavedAt
-              ? L(
-                  `Perubahan belum terkirim — tersimpan lokal di perangkat ini (${formatDate(localSavedAt, lang)}). Aman dari reload, tapi belum terlihat penulis sampai kamu kirim.`,
-                  `Unsent changes — saved locally on this device (${formatDate(localSavedAt, lang)}). Safe from reload, but the writer cannot see them until you submit.`,
-                )
-              : L(
-                  "Perubahan belum terkirim dan belum tersimpan lokal — jangan tutup halaman ini.",
-                  "Unsent changes are not saved locally yet — do not close this page.",
-                )
-            : L(
+          {working === body
+            ? L(
                 "Salinan kerja sama dengan teks penulis. Edit di sini tersimpan lokal otomatis.",
                 "Working copy matches the author's text. Edits here auto-save locally.",
-              )}
+              )
+            : fullySubmitted
+              ? L(
+                  "Sudah terkirim sebagai saran ke penulis — menunggu ia menerima atau menolaknya. Salinan ini sama dengan yang terkirim; edit lagi kalau mau mengirim saran baru.",
+                  "Already submitted as suggestions to the writer — awaiting their accept/reject. This copy matches what was sent; edit again to send new suggestions.",
+                )
+              : submittedWorking !== null && unsentDiff.aligned
+                ? L(
+                    `Sebagian sudah terkirim. ${unsentDiff.changed.length} paragraf berubah sejak kiriman terakhir dan belum terkirim${localSavedAt ? ` — tersimpan lokal di perangkat ini (${formatDate(localSavedAt, lang)})` : ""}.`,
+                    `Partly submitted. ${unsentDiff.changed.length} paragraph(s) changed since the last submit and are not sent yet${localSavedAt ? ` — saved locally on this device (${formatDate(localSavedAt, lang)})` : ""}.`,
+                  )
+                : localSavedAt
+                  ? L(
+                      `Perubahan belum terkirim — tersimpan lokal di perangkat ini (${formatDate(localSavedAt, lang)}). Aman dari reload, tapi belum terlihat penulis sampai kamu kirim.`,
+                      `Unsent changes — saved locally on this device (${formatDate(localSavedAt, lang)}). Safe from reload, but the writer cannot see them until you submit.`,
+                    )
+                  : L(
+                      "Perubahan belum terkirim dan belum tersimpan lokal — jangan tutup halaman ini.",
+                      "Unsent changes are not saved locally yet — do not close this page.",
+                    )}
         </p>
         <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
           <div>
@@ -408,12 +456,14 @@ export function EditorWorkspace({
           <button
             type="button"
             className={primaryButtonClass}
-            disabled={busy !== null || !diff.aligned || diff.changed.length === 0}
+            disabled={busy !== null || !unsentDiff.aligned || unsentDiff.changed.length === 0}
             onClick={() => void submitMilestone()}
           >
             {busy === "submit"
               ? t["estudio.wsSubmitting"]
-              : `${t["estudio.wsSubmitMilestone"]} (${diff.changed.length})`}
+              : fullySubmitted
+                ? L("Sudah Terkirim", "Already Submitted")
+                : `${t["estudio.wsSubmitMilestone"]} (${unsentDiff.changed.length})`}
           </button>
           <button
             type="button"

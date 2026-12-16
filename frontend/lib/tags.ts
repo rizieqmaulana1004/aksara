@@ -210,6 +210,14 @@ const LEGACY_LABEL_ID: Record<string, string> = {
   "Open Ending": "Akhir Terbuka",
   Bittersweet: "Pahit Manis",
   Overpowered: "Terlalu Kuat",
+  // Genre/visibility slugs that leaked raw into ID chips.
+  Historical: "Fiksi Sejarah",
+  historical: "Fiksi Sejarah",
+  Public: "Publik",
+  PUBLIC: "Publik",
+  public: "Publik",
+  Deadline: "Tenggat",
+  Budget: "Anggaran",
 };
 
 export function tagLabel(tag: NovelTag, lang: "id" | "en"): string {

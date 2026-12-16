@@ -458,3 +458,36 @@ func TestSanitizeTinyPNGFixture(t *testing.T) {
 		t.Error("clean PNG was modified")
 	}
 }
+
+// Console section-hopping is read-heavy: GETs must not 429 at the
+// old shared 120/min, while mutations keep that ceiling.
+func TestRateLimitAdminReadWriteBuckets(t *testing.T) {
+	s := hardeningServer()
+	handler := s.rateLimitAdmin()(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	call := func(method string) int {
+		req := httptest.NewRequest(method, "/api/v1/admin/abuse/queue", nil)
+		req.RemoteAddr = "203.0.113.9:1"
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	for i := 0; i < 300; i++ {
+		if code := call(http.MethodGet); code != http.StatusOK {
+			t.Fatalf("admin GET %d = %d, want 200", i, code)
+		}
+	}
+	for i := 0; i < 120; i++ {
+		if code := call(http.MethodPost); code != http.StatusOK {
+			t.Fatalf("admin POST %d = %d, want 200", i, code)
+		}
+	}
+	if code := call(http.MethodPost); code != http.StatusTooManyRequests {
+		t.Errorf("admin POST past ceiling = %d, want 429", code)
+	}
+	// Write ceiling reached does not block reads.
+	if code := call(http.MethodGet); code != http.StatusOK {
+		t.Errorf("admin GET after write ceiling = %d, want 200", code)
+	}
+}

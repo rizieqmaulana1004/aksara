@@ -78,4 +78,12 @@ func TestChapterPublishWordsFloor(t *testing.T) {
 		body["missing_words"] != float64(60) {
 		t.Fatalf("error body = %v, want chapter_too_short 640/700/60", body)
 	}
+	// The human message itself carries the counts, so a client
+	// surfacing only `message` still shows how far short it is.
+	msg, _ := body["message"].(string)
+	for _, want := range []string{"640 kata", "700 kata", "kurang 60 kata"} {
+		if !strings.Contains(msg, want) {
+			t.Fatalf("error message %q missing %q", msg, want)
+		}
+	}
 }

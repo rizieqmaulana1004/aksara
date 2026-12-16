@@ -11,6 +11,7 @@ import {
   findReplaceLiteral,
   splitParagraphs,
   termConsistency,
+  unsentChangedParagraphs,
   type QueueBook,
 } from "./editorQueue.ts";
 
@@ -181,4 +182,25 @@ test("working copy: round-trip, base change, corrupt/unchanged", () => {
   assert.equal(parseWorkingCopy(null, "Teks penulis."), null);
   const unchanged = serializeWorkingCopy("Teks penulis.", "Teks penulis.", "2026-12-16T00:00:00Z");
   assert.equal(parseWorkingCopy(unchanged, "Teks penulis."), null);
+});
+
+test("unsent diff: submitted snapshot does not flip back to unsent", () => {
+  const body = "Satu.\n\nDua.\n\nTiga.";
+  const working = "Satu sunting.\n\nDua.\n\nTiga sunting.";
+  // Nothing submitted yet: both changes are unsent.
+  assert.equal(unsentChangedParagraphs(body, working, null).changed.length, 2);
+  // Fully submitted: nothing unsent, no duplicate resubmit.
+  assert.equal(unsentChangedParagraphs(body, working, working).changed.length, 0);
+  // Partial submit (first paragraph landed): only the rest is unsent.
+  const partial = "Satu sunting.\n\nDua.\n\nTiga.";
+  const rest = unsentChangedParagraphs(body, working, partial);
+  assert.deepEqual(rest.changed.map((r) => r.paragraphIndex), [2]);
+  // Edited again after submitting: that paragraph is unsent again.
+  const reEdited = "Satu sunting lagi.\n\nDua.\n\nTiga sunting.";
+  assert.deepEqual(
+    unsentChangedParagraphs(body, reEdited, working).changed.map((r) => r.paragraphIndex),
+    [0],
+  );
+  // Reverted to author text: not unsent.
+  assert.equal(unsentChangedParagraphs(body, body, working).changed.length, 0);
 });

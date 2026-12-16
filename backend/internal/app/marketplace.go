@@ -2677,16 +2677,17 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	// Publish/schedule word floor (700 words): gates the move
-	// out of draft and edits to a not-yet-live scheduled chapter.
-	// A chapter already live is never pulled back or frozen for
-	// being short — typo fixes on legacy short chapters stay open.
-	if resultSched.published && !curSched.liveVisible(now) {
-		if words, ok := chapterPublishWordsOK(resultBody,
-			s.minChapterPublishWords()); !ok {
-			writeChapterTooShort(w, words, s.minChapterPublishWords())
-			return
-		}
+	// Publish/schedule/live-edit word floor (700 words): gates
+	// the move out of draft, edits to a scheduled chapter, a live
+	// chapter pushed back into a future schedule, and any body
+	// edit that would shrink a live chapter under the floor.
+	// Non-body edits on an already-live chapter and unpublishing
+	// to draft stay open (see chapterEditWordsOK). Re-checked
+	// against the locked row inside the tx below.
+	if words, min, ok := s.chapterEditWordsOK(curSched, resultSched,
+		curBody, resultBody, now); !ok {
+		writeChapterTooShort(w, words, min)
+		return
 	}
 	// Quarantined translation drafts publish only via milestone
 	// acceptance (which clears the flag); manual publish/schedule
@@ -2744,14 +2745,15 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 	// + original at 20 published chapters).
 	var lockPublished, lockLocked, lockQuarantined, lockUnlocks bool
 	var lockCost int
+	var lockBody string
 	var lockScheduledAt, lockPublishedAt *time.Time
 	if err := tx.QueryRow(r.Context(),
-		`SELECT is_published, is_locked, unlock_cost_coins,
+		`SELECT body, is_published, is_locked, unlock_cost_coins,
 		        scheduled_at, published_at, is_quarantined,
 		        EXISTS (SELECT 1 FROM chapter_unlocks cu
 		                 WHERE cu.chapter_id = chapters.id)
 		   FROM chapters WHERE id = $1 FOR UPDATE`, chapterID).
-		Scan(&lockPublished, &lockLocked, &lockCost,
+		Scan(&lockBody, &lockPublished, &lockLocked, &lockCost,
 			&lockScheduledAt, &lockPublishedAt, &lockQuarantined,
 			&lockUnlocks); err != nil {
 		s.serverError(w, err)
@@ -2774,6 +2776,20 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 	}
 	if lockQuarantined && resultSched.published {
 		writeError(w, http.StatusConflict, "chapter_quarantined")
+		return
+	}
+	// Word floor re-checked against the locked row: a concurrent
+	// publish landing after the pre-check must not let this save
+	// shrink the now-live chapter under 700 words (and a body
+	// omitted from the request keeps the locked body, so the
+	// comparison is against what will actually be stored).
+	lockResultBody := lockBody
+	if body.Body != nil {
+		lockResultBody = *body.Body
+	}
+	if words, min, ok := s.chapterEditWordsOK(lockSched, resultSched,
+		lockBody, lockResultBody, now); !ok {
+		writeChapterTooShort(w, words, min)
 		return
 	}
 	if resultSched.published && !lockPublished {

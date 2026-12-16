@@ -37,6 +37,7 @@ export interface AdminDashboard {
     eventsActive: number;
     reportsOpen: number;
     disputesOpen: number;
+    abuseFlagsOpen: number;
   };
   series: { date: string; signups: number; orders: number }[];
   queues: { reports: ApiRecord[]; disputes: ApiRecord[] };
@@ -56,6 +57,7 @@ export async function fetchAdminDashboard(): Promise<AdminDashboard> {
       eventsActive: pickNumber(totals, "events_active"),
       reportsOpen: pickNumber(totals, "reports_open"),
       disputesOpen: pickNumber(totals, "disputes_open"),
+      abuseFlagsOpen: pickNumber(totals, "abuse_flags_open"),
     },
     series: pickRows(data, "series", "daily").map((row) => ({
       date: pickString(row, "date"),

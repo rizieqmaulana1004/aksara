@@ -44,6 +44,45 @@ const SIGNAL_LABELS: Record<string, [string, string]> = {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+export function isUuidLike(value: string): boolean {
+  return UUID_RE.test(value.trim());
+}
+
+/**
+ * Header name for a flagged account: a real name, else the email,
+ * else an honest placeholder — never a raw UUID (some test/bot
+ * accounts literally carry a UUID as display_name).
+ */
+export function flagDisplayName(
+  displayName: string,
+  email: string,
+  lang: AbuseLang,
+): string {
+  const name = displayName.trim();
+  if (name && !isUuidLike(name)) return name;
+  if (email.trim()) return email.trim();
+  return lang === "en" ? "Unnamed user" : "Pengguna tanpa nama";
+}
+
+const SIGNAL_TYPE_LABELS: Record<string, [string, string]> = {
+  ip: ["Alamat IP", "IP address"],
+  ip_ua: ["IP + browser/perangkat yang sama", "Same IP + browser/device"],
+  user_agent: ["Browser (user-agent)", "Browser (user-agent)"],
+  device: ["Fingerprint perangkat", "Device fingerprint"],
+  email_alias: ["Alias email (hash)", "Email alias (hash)"],
+  pen_name: ["Nama pena (hash)", "Pen name (hash)"],
+  payout_destination: ["Tujuan penarikan (hash)", "Payout destination (hash)"],
+  payment_account: ["Akun pembayaran (hash)", "Payment account (hash)"],
+};
+
+/** Human label for a user_signals type ("pen_name" -> "Nama pena (hash)"). */
+export function signalTypeLabel(type: string, lang: AbuseLang): string {
+  const pair = SIGNAL_TYPE_LABELS[type.trim().toLowerCase()];
+  if (pair) return lang === "id" ? pair[0] : pair[1];
+  const words = type.replace(/_/g, " ").trim();
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : type;
+}
+
 function num(v: unknown): number | null {
   return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
@@ -261,4 +300,73 @@ export function toDeviceDetail(raw: unknown): DeviceDetail | null {
     fingerprint: s("fingerprint"),
     fingerprintHashPrefix: s("fingerprint_hash_prefix"),
   };
+}
+
+/**
+ * Staff-only IP/device rows. Hash-only detail (older flags, raw
+ * never stored) must say so plainly — in particular it must never
+ * claim "Perangkat: Bot/alat otomatis" just because no user-agent
+ * was stored. A bot label only appears with a real stored UA.
+ */
+export function deviceDetailRows(
+  detail: DeviceDetail,
+  lang: AbuseLang,
+): [string, string][] {
+  const en = lang === "en";
+  const rows: [string, string][] = [];
+  if (detail.ip)
+    rows.push([
+      "IP",
+      detail.ip +
+        (detail.country ? ` (${detail.country})` : "") +
+        (detail.vpnSuspected
+          ? en
+            ? " · VPN suspected"
+            : " · diduga VPN"
+          : ""),
+    ]);
+  else if (detail.ipHashPrefix)
+    rows.push([
+      "IP",
+      en
+        ? `not stored raw (hash ${detail.ipHashPrefix}…)`
+        : `tidak tersimpan mentah (hash ${detail.ipHashPrefix}…)`,
+    ]);
+  if (detail.userAgent) {
+    const deviceLine = [
+      detail.device,
+      detail.browser,
+      detail.os && detail.os !== detail.device ? detail.os : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    if (deviceLine)
+      rows.push([
+        en ? "Device" : "Perangkat",
+        deviceLine +
+          (detail.adblockSuspected
+            ? en
+              ? " · adblock suspected"
+              : " · diduga adblock"
+            : ""),
+      ]);
+    rows.push(["User-agent", detail.userAgent]);
+  } else if (detail.ipHashPrefix || detail.fingerprintHashPrefix || !detail.rawAvailable) {
+    // Signals exist but the raw UA does not: say that, don't guess.
+    rows.push([
+      en ? "Device" : "Perangkat",
+      en
+        ? "not stored raw (hash only) — device/browser unknown"
+        : "tidak tersimpan mentah (hanya hash) — perangkat/browser tidak diketahui",
+    ]);
+  }
+  if (detail.fingerprint) rows.push(["Fingerprint", detail.fingerprint]);
+  else if (detail.fingerprintHashPrefix)
+    rows.push([
+      "Fingerprint",
+      en
+        ? `hash only (${detail.fingerprintHashPrefix}…)`
+        : `hanya hash (${detail.fingerprintHashPrefix}…)`,
+    ]);
+  return rows;
 }

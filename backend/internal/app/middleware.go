@@ -760,6 +760,28 @@ func (s *server) rateLimit(name string, limit int, window time.Duration, key key
 	}
 }
 
+// rateLimitAdmin bounds staff-console traffic per staff account.
+// Reads get a generous bucket (600/min, like studio): jumping
+// between console sections fires several GETs per section plus
+// the badge poll, and the old shared 120/min 429'd legitimate
+// staff mid-audit. Mutations keep the tighter 120/min ceiling.
+// Staff-only routes either way — public buckets are untouched.
+func (s *server) rateLimitAdmin() func(http.Handler) http.Handler {
+	read := s.rateLimit("admin-read", 600, time.Minute, userKey)
+	write := s.rateLimit("admin", 120, time.Minute, userKey)
+	return func(next http.Handler) http.Handler {
+		readHandler := read(next)
+		writeHandler := write(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodGet || r.Method == http.MethodHead {
+				readHandler.ServeHTTP(w, r)
+				return
+			}
+			writeHandler.ServeHTTP(w, r)
+		})
+	}
+}
+
 // blocked reports whether key is already at limit in its current
 // window, without consuming a slot. Paired with record for
 // failure-only limiting (login): successes never consume, so a

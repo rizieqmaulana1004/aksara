@@ -550,25 +550,25 @@ export function FilterBar({
           )}
         </button>
 
-        <p className="aks-meta min-w-0 flex-1 truncate tabular-nums">
+        <p className="aks-meta shrink-0 whitespace-nowrap tabular-nums">
           {t.filterResults.replace(
             "{count}",
             resultCapped ? `${resultCount}+` : String(resultCount),
           )}
         </p>
 
-        <label className="flex shrink-0 items-center gap-2 text-sm font-medium text-ink/60 dark:text-white/60">
+        <label className="ml-auto flex min-w-0 items-center justify-end gap-2 text-sm font-medium text-ink/60 dark:text-white/60">
           <span className="hidden sm:inline">{t.sortLabel}</span>
           {/* Sort select dressed as the same pill as the filter chips:
               native select (a11y/keyboard intact), custom chevron. */}
-          <span className="relative inline-flex">
+          <span className="relative inline-flex min-w-0">
             <select
               value={filters.sort}
               onChange={(e) =>
                 onChange({ ...filters, sort: e.target.value as NovelSort })
               }
               aria-label={t.sortLabel}
-              className="min-h-[40px] cursor-pointer appearance-none rounded-lg border border-ink/15 bg-white py-2 pl-3.5 pr-9 text-sm font-semibold text-ink outline-none transition hover:border-ink/35 focus:border-ice-deep focus:ring-2 focus:ring-ice/25 dark:border-white/20 dark:bg-graphite-surface dark:text-white dark:hover:border-ice/60 [&>option]:bg-white [&>option]:text-ink dark:[&>option]:bg-graphite-surface dark:[&>option]:text-white"
+              className="min-h-[40px] w-full min-w-0 cursor-pointer appearance-none truncate rounded-lg border border-ink/15 bg-white py-2 pl-3.5 pr-9 text-sm font-semibold text-ink outline-none transition hover:border-ink/35 focus:border-ice-deep focus:ring-2 focus:ring-ice/25 dark:border-white/20 dark:bg-graphite-surface dark:text-white dark:hover:border-ice/60 [&>option]:bg-white [&>option]:text-ink dark:[&>option]:bg-graphite-surface dark:[&>option]:text-white"
             >
               <option value="popular">{t.sortPopular}</option>
               <option value="updated">{t.sortUpdated}</option>

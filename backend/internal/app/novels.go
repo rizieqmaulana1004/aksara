@@ -619,6 +619,7 @@ func (s *server) getChapterContent(w http.ResponseWriter, r *http.Request) {
 	}
 	var (
 		novelID, novelTitle, novelLanguage, authorID string
+		authorName                                   string
 		chapterID, title, body, authorNote           string
 		chapterLabel                                 string
 		isLocked                                     bool
@@ -629,6 +630,7 @@ func (s *server) getChapterContent(w http.ResponseWriter, r *http.Request) {
 	)
 	err = s.pool.QueryRow(r.Context(),
 		`SELECT n.id::text, n.title, n.language, n.author_id::text,
+		        COALESCE(NULLIF(u.pen_name, ''), u.display_name),
 		        c.id::text, c.title, c.body, c.is_locked,
 		        c.unlock_cost_coins, c.word_count, c.published_at,
 		        c.author_note, c.chapter_label,
@@ -636,6 +638,7 @@ func (s *server) getChapterContent(w http.ResponseWriter, r *http.Request) {
 		                 WHERE cu.user_id = $3::uuid AND cu.chapter_id = c.id),
 		        `+adultNovelPredicate+`
 		   FROM novels n
+		   JOIN users u ON u.id = n.author_id
 		   JOIN chapters c ON c.novel_id = n.id
 		   LEFT JOIN novels fo ON fo.id = n.fanfic_of_novel_id
 		  WHERE n.slug = $1 AND c.number = $2 AND c.is_published AND n.deleted_at IS NULL AND c.deleted_at IS NULL
@@ -650,7 +653,7 @@ func (s *server) getChapterContent(w http.ResponseWriter, r *http.Request) {
 		                     WHERE su.id = $3::uuid
 		                       AND su.role IN ('admin', 'super_admin')))`,
 		slug, number, viewerID).
-		Scan(&novelID, &novelTitle, &novelLanguage, &authorID, &chapterID, &title, &body,
+		Scan(&novelID, &novelTitle, &novelLanguage, &authorID, &authorName, &chapterID, &title, &body,
 			&isLocked, &unlockCost, &wordCount, &publishedAt, &authorNote, &chapterLabel, &entitled, &isAdult)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "chapter_not_found")
@@ -729,6 +732,9 @@ func (s *server) getChapterContent(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"novel": map[string]any{
 			"slug": slug, "title": novelTitle, "language": novelLanguage,
+			// Lets the reader hide the gift button on the author's
+			// own novel (self-gift is refused server-side anyway).
+			"author_id": authorID, "author_name": authorName,
 		},
 		"chapter": map[string]any{
 			"id": chapterID, "number": number, "title": title,

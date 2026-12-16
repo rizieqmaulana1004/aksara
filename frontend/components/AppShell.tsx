@@ -28,10 +28,10 @@ import {
   type AdminSection,
 } from "@/components/AdminUi";
 import {
-  adminAbuseQueue,
   adminListPayouts,
   fetchAdminDashboard,
 } from "@/lib/adminConsoleApi";
+import { computeAdminBadges } from "@/lib/adminBadges";
 import {
   adminOverview,
   adminPlagiarismOpenCount,
@@ -310,45 +310,41 @@ function useAdminBadges(enabled: boolean, pathname: string): AdminBadges {
     }
     let cancelled = false;
     async function load() {
-      const [dashboard, overview, abuse, payouts, plagiarism] =
+      // No abuse-queue fetch here: the flag count comes from the
+      // dashboard totals (exact, not the queue's capped list) and
+      // the queue itself is a heavy per-flag signal fan-out that
+      // helped 429 the console when hopping sections.
+      const [dashboard, overview, payouts, plagiarism] =
         await Promise.allSettled([
           fetchAdminDashboard(),
           adminOverview(),
-          adminAbuseQueue("open"),
           adminListPayouts("pending"),
           adminPlagiarismOpenCount(),
         ]);
       if (cancelled) return;
-      const next: AdminBadges = {};
-      if (dashboard.status === "fulfilled") {
-        if (dashboard.value.totals.reportsOpen > 0)
-          next.reports = dashboard.value.totals.reportsOpen;
-        if (dashboard.value.totals.disputesOpen > 0)
-          next.disputes = dashboard.value.totals.disputesOpen;
-      }
-      if (overview.status === "fulfilled") {
-        const holds = overview.value.dispute_holds as
-          | { holds?: unknown }
-          | undefined;
-        const flags = overview.value.coin_abuse_flags as
-          | { open?: unknown }
-          | undefined;
-        const holdCount =
-          (typeof holds?.holds === "number" ? holds.holds : 0) +
-          (typeof flags?.open === "number" ? flags.open : 0);
-        if (holdCount > 0) next.holds = holdCount;
-      }
-      if (abuse.status === "fulfilled" && abuse.value.length > 0)
-        next["anti-abuse"] = abuse.value.length;
-      if (payouts.status === "fulfilled" && payouts.value.payouts.length > 0)
-        next.payouts = payouts.value.payouts.length;
-      if (plagiarism.status === "fulfilled" && plagiarism.value > 0)
-        next.plagiarism = plagiarism.value;
-      // No aggregate badge on Dashboard: anti-abuse + plagiarism
-      // already badge their own sections and the Moderasi group
-      // sums them — an aggregate here double-counted (44 shown on
-      // Dashboard, 88 across the drawer).
-      setBadges(next);
+      const holds =
+        overview.status === "fulfilled"
+          ? (overview.value.dispute_holds as { holds?: unknown } | undefined)
+          : undefined;
+      // Dedupe lives in computeAdminBadges: open flags badge only
+      // anti-abuse, holds counts dispute holds only (32 flags
+      // used to show as a 64 Moderasi group badge). No aggregate
+      // badge on Dashboard either.
+      setBadges(
+        computeAdminBadges({
+          dashboard:
+            dashboard.status === "fulfilled"
+              ? dashboard.value.totals
+              : null,
+          disputeHolds: typeof holds?.holds === "number" ? holds.holds : null,
+          payoutsPending:
+            payouts.status === "fulfilled"
+              ? payouts.value.payouts.length
+              : null,
+          plagiarismOpen:
+            plagiarism.status === "fulfilled" ? plagiarism.value : null,
+        }),
+      );
     }
     void load();
     const timer = window.setInterval(() => void load(), 60_000);

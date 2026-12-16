@@ -83,6 +83,11 @@ import {
 } from "@/lib/adminConsoleApi";
 import type { Role } from "@/lib/api";
 import { AbuseFlagExplain } from "@/components/AbuseFlagExplain";
+import {
+  explainAbuseFlag,
+  flagDisplayName,
+  signalTypeLabel,
+} from "@/lib/abuseFlagExplain";
 
 const smallSecondary = `${secondaryButtonClass} aks-btn-sm`;
 const smallGhost = "aks-btn-ghost aks-btn-sm";
@@ -2084,7 +2089,7 @@ export function ModerationSection() {
  * can carry very many) with an explicit show-more. */
 function AbuseSignalList({ signals }: { signals: AbuseSignal[] }) {
   const { t, lang } = useI18n();
-  const pages = useVisibleCount(10);
+  const pages = useVisibleCount(5);
   if (signals.length === 0) return null;
   return (
     <div className="mt-3">
@@ -2096,11 +2101,18 @@ function AbuseSignalList({ signals }: { signals: AbuseSignal[] }) {
             className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2 text-sm"
           >
             <span className="font-semibold text-ink dark:text-white">
-              {`${humanizeKey(signal.type, lang)} `}
+              {`${signalTypeLabel(signal.type, lang)} `}
             </span>
             <span className="aks-meta break-all">
               {[
                 signal.rawValue,
+                // Hash-only signal: say so instead of a blank gap
+                // staff might read as "no device".
+                !signal.rawValue && !signal.device
+                  ? lang === "en"
+                    ? "hash only, raw value not stored"
+                    : "hanya hash, nilai mentah tidak tersimpan"
+                  : "",
                 [signal.device, signal.browser].filter(Boolean).join(" · "),
                 signal.sharedUsers > 0
                   ? t["admx.abuseSharedUsers"].replace(
@@ -2154,6 +2166,10 @@ export function AntiAbuseSection() {
   const [notice, setNotice] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
+  // Phone accordion: one flag's evidence/signals open at a time,
+  // all collapsed by default (10 expanded flags were ±16.400px).
+  // Desktop keeps the detail visible (sm:block) as before.
+  const [expandedFlagId, setExpandedFlagId] = useState<string | null>(null);
 
   const load = useCallback(async (statusFilter: string) => {
     setError(null);
@@ -2221,7 +2237,7 @@ export function AntiAbuseSection() {
       setActionError(t["admx.abuseReasonRequired"]);
       return;
     }
-    const name = flag.displayName || flag.email || flag.userId;
+    const name = flagDisplayName(flag.displayName, flag.email, lang);
     const confirmText =
       action === "dismiss"
         ? t["admx.abuseConfirmDismiss"]
@@ -2325,18 +2341,30 @@ export function AntiAbuseSection() {
               const isOpen =
                 flagStatus === "open" || flagStatus === "reviewed" || flag.status === "";
               const isConfirmed = flagStatus === "confirmed";
+              const name = flagDisplayName(flag.displayName, flag.email, lang);
+              const summary = explainAbuseFlag(
+                flag.reason,
+                flag.evidence,
+                flag.riskScore,
+                lang,
+              );
+              const expanded = expandedFlagId === flag.id;
+              // Phone: actions form a full-width 2-column wrap so
+              // every button stays inside the 390px viewport (the
+              // old shrink-0 row pushed "Batasi 24 jam"/"Banned"
+              // off-screen). Desktop keeps the inline row.
+              const actionClass = `${smallGhost} min-w-0 flex-1 basis-[calc(50%-0.1875rem)] sm:flex-none sm:basis-auto`;
+              const dangerClass = `${smallDanger} min-w-0 flex-1 basis-[calc(50%-0.1875rem)] sm:flex-none sm:basis-auto`;
               return (
                 <section
                   key={flag.id}
-                  className="border-t border-ink/10 py-5 dark:border-white/10"
-                  aria-label={flag.displayName || flag.email || flag.id}
+                  className="border-t border-ink/10 py-4 dark:border-white/10 sm:py-5"
+                  aria-label={name}
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
                     <span className="min-w-0">
                       <span className="flex flex-wrap items-center gap-2">
-                        <strong className="aks-h3">
-                          {flag.displayName || flag.email || flag.userId}
-                        </strong>
+                        <strong className="aks-h3 break-words">{name}</strong>
                         <AdminBadge
                           label={t["admx.abuseRisk"].replace(
                             "{score}",
@@ -2351,13 +2379,9 @@ export function AntiAbuseSection() {
                           />
                         )}
                       </span>
-                      <span
-                        className="aks-meta mt-0.5 block max-w-xl truncate"
-                        title={flag.userId || flag.email}
-                      >
+                      <span className="aks-meta mt-0.5 block max-w-xl break-all">
                         {[
-                          flag.email,
-                          flag.userId,
+                          flag.email && flag.email !== name ? flag.email : "",
                           flag.createdAt
                             ? formatAdminDate(flag.createdAt, lang)
                             : "",
@@ -2365,78 +2389,107 @@ export function AntiAbuseSection() {
                           .filter(Boolean)
                           .join(" · ")}
                       </span>
+                      <span className="mt-1.5 line-clamp-2 block text-sm leading-6 text-ink/85 dark:text-white/85 sm:hidden">
+                        <strong className="font-semibold">{`${summary.label} `}</strong>
+                        {summary.lines[0] ?? ""}
+                      </span>
                     </span>
                     {(isOpen || isConfirmed) && (
-                      <span className="flex shrink-0 flex-wrap gap-1">
+                      <span className="flex w-full flex-wrap gap-1.5 sm:w-auto sm:shrink-0 sm:justify-end">
                         {isConfirmed ? (
                           <button
                             type="button"
                             disabled={busy}
-                            className={smallGhost}
+                            className={actionClass}
                             onClick={() => void onAction(flag, "release_hold")}
                           >
                             {busy ? t.submitting : t["admx.abuseReleaseHold"]}
                           </button>
                         ) : (
                           <>
-                        <button
-                          type="button"
-                          disabled={busy}
-                          className={smallGhost}
-                          onClick={() => void onAction(flag, "dismiss")}
-                        >
-                          {busy ? t.submitting : t["admx.abuseDismiss"]}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busy}
-                          className={smallGhost}
-                          onClick={() => void onAction(flag, "warn")}
-                        >
-                          {t["admx.abuseWarn"]}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busy}
-                          className={smallGhost}
-                          onClick={() => void onAction(flag, "confirm_hold")}
-                        >
-                          {t["admx.abuseHold"]}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busy}
-                          className={smallGhost}
-                          onClick={() => void onAction(flag, "throttle")}
-                        >
-                          {t["admx.abuseThrottle"]}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busy}
-                          className={smallDanger}
-                          onClick={() => void onAction(flag, "ban_permanent")}
-                        >
-                          {t["admx.abuseBan"]}
-                        </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              className={actionClass}
+                              onClick={() => void onAction(flag, "dismiss")}
+                            >
+                              {busy ? t.submitting : t["admx.abuseDismiss"]}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              className={actionClass}
+                              onClick={() => void onAction(flag, "warn")}
+                            >
+                              {t["admx.abuseWarn"]}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              className={actionClass}
+                              onClick={() => void onAction(flag, "confirm_hold")}
+                            >
+                              {t["admx.abuseHold"]}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              className={actionClass}
+                              onClick={() => void onAction(flag, "throttle")}
+                            >
+                              {t["admx.abuseThrottle"]}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              className={dangerClass}
+                              onClick={() => void onAction(flag, "ban_permanent")}
+                            >
+                              {t["admx.abuseBan"]}
+                            </button>
                           </>
                         )}
                       </span>
                     )}
                   </div>
 
-                  <div className="mt-3">
-                    <AbuseFlagExplain
-                      reason={flag.reason}
-                      evidence={flag.evidence}
-                      riskScore={flag.riskScore}
-                      relatedAccounts={flag.relatedAccounts}
-                      deviceDetail={flag.deviceDetail}
-                    />
+                  <button
+                    type="button"
+                    aria-expanded={expanded}
+                    onClick={() =>
+                      setExpandedFlagId(expanded ? null : flag.id)
+                    }
+                    className="aks-btn-ghost aks-btn-sm mt-2 w-full justify-between sm:hidden"
+                  >
+                    <span>
+                      {expanded
+                        ? lang === "en"
+                          ? "Hide evidence & signals"
+                          : "Sembunyikan bukti & sinyal"
+                        : lang === "en"
+                          ? "Show evidence & signals"
+                          : "Lihat bukti & sinyal"}
+                    </span>
+                    <span aria-hidden="true">{expanded ? "▴" : "▾"}</span>
+                  </button>
+
+                  <div className={expanded ? "block" : "hidden sm:block"}>
+                    <div className="mt-3">
+                      <AbuseFlagExplain
+                        reason={flag.reason}
+                        evidence={flag.evidence}
+                        riskScore={flag.riskScore}
+                        relatedAccounts={flag.relatedAccounts}
+                        deviceDetail={flag.deviceDetail}
+                      />
+                    </div>
+                    <AbuseSignalList signals={flag.signals} />
+                    {flag.userId && (
+                      <p className="aks-meta mt-3 break-all">
+                        {`${lang === "en" ? "User ID" : "ID pengguna"}: ${flag.userId}`}
+                      </p>
+                    )}
                   </div>
-
-
-                  <AbuseSignalList signals={flag.signals} />
                 </section>
               );
             })}

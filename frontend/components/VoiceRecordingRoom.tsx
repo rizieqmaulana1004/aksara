@@ -37,6 +37,7 @@ import {
   type ChapterWorkStatus,
   type VoiceTake,
 } from "@/lib/voiceTakes";
+import { VoiceAudioPlayer } from "./VoiceAudioPlayer";
 import { VoiceRecorder } from "./VoiceRecorder";
 import { VoiceScriptReader } from "./VoiceScriptReader";
 import { EmptyState, formatDate } from "./StudioUi";
@@ -90,6 +91,15 @@ export function VoiceRecordingRoom({
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [unsent, setUnsent] = useState(0);
+  // Uploaded file awaiting preview/confirmation — selecting a file
+  // must never send it straight to the writer.
+  const [pendingUpload, setPendingUpload] = useState<{
+    file: File;
+    url: string;
+    chapter: number;
+    duration: number | null;
+    state: "preview" | "sending" | "sent" | "error";
+  } | null>(null);
   const urlsRef = useRef<Record<string, string>>({});
   const jumpedForRef = useRef<string | null>(null);
 
@@ -293,27 +303,56 @@ export function VoiceRecordingRoom({
     }
   }
 
-  async function sendUpload(file: File) {
-    if (!project) return;
+  function stageUpload(file: File) {
+    setError(null);
+    setNotice(null);
+    setPendingUpload((prev) => {
+      if (prev) URL.revokeObjectURL(prev.url);
+      return {
+        file,
+        url: URL.createObjectURL(file),
+        chapter,
+        duration: null,
+        state: "preview",
+      };
+    });
+  }
+
+  function clearPendingUpload() {
+    setPendingUpload((prev) => {
+      if (prev) URL.revokeObjectURL(prev.url);
+      return null;
+    });
+  }
+
+  // A staged file belongs to one chapter of one project; switching
+  // either drops it so it can never land on the wrong chapter.
+  useEffect(() => {
+    clearPendingUpload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project?.id, chapter]);
+
+  async function sendPendingUpload() {
+    if (!project || !pendingUpload || pendingUpload.state === "sending") return;
+    const staged = pendingUpload;
     setBusy("upload");
     setError(null);
     setNotice(null);
+    setPendingUpload({ ...staged, state: "sending" });
     try {
-      const duration = await new Promise<number>((resolve) => {
-        const audio = document.createElement("audio");
-        audio.preload = "metadata";
-        audio.onloadedmetadata = () => {
-          URL.revokeObjectURL(audio.src);
-          resolve(Number.isFinite(audio.duration) ? audio.duration : 0);
-        };
-        audio.onerror = () => resolve(0);
-        audio.src = URL.createObjectURL(file);
-      });
-      await uploadAudioDelivery(project.id, chapter, file, duration);
+      await uploadAudioDelivery(
+        project.id,
+        staged.chapter,
+        staged.file,
+        staged.duration ?? 0,
+      );
+      setPendingUpload({ ...staged, state: "sent" });
       setNotice(vt(t, "vstudio.sendSuccess"));
       await refreshQueue();
       onChanged();
     } catch (err) {
+      // Keep the preview so the same file can be retried.
+      setPendingUpload({ ...staged, state: "error" });
       setError(sendErrorMessage(err));
     } finally {
       setBusy(null);
@@ -542,11 +581,84 @@ export function VoiceRecordingRoom({
               disabled={busy !== null}
               onChange={(e) => {
                 const file = e.target.files?.[0];
-                if (file) void sendUpload(file);
+                if (file) stageUpload(file);
                 e.target.value = "";
               }}
               className="block min-h-[48px] w-full max-w-md text-sm font-semibold text-ink/80 file:mr-3 file:min-h-[44px] file:rounded-full file:border-0 file:bg-ice-soft file:px-4 file:font-semibold file:text-ice-deep dark:text-white/80 dark:file:bg-white/10 dark:file:text-ice-bright"
             />
+            {pendingUpload && (
+              <div className="mt-3 max-w-md rounded-xl border border-ice-deep/20 bg-ice-soft/50 p-3 dark:border-white/15 dark:bg-white/5">
+                <p className="break-all text-sm font-semibold text-navy dark:text-white">
+                  {pendingUpload.file.name}
+                </p>
+                <p className="mt-0.5 text-sm font-medium text-ink/70 dark:text-white/70">
+                  {`${(pendingUpload.file.size / (1024 * 1024)).toFixed(1)} MB · ${
+                    pendingUpload.duration !== null
+                      ? formatDuration(pendingUpload.duration)
+                      : lang === "id"
+                        ? "durasi tidak terbaca dari file"
+                        : "duration not readable from file"
+                  } · ${t.chapter} ${pendingUpload.chapter}`}
+                </p>
+                <VoiceAudioPlayer
+                  src={pendingUpload.url}
+                  className="mt-2 min-h-[44px] w-full"
+                  ariaLabel={lang === "id" ? "Pratinjau file audio" : "Audio file preview"}
+                  onDuration={(seconds) =>
+                    setPendingUpload((prev) =>
+                      prev && prev.url === pendingUpload.url
+                        ? { ...prev, duration: seconds }
+                        : prev,
+                    )
+                  }
+                />
+                <p className="mt-2 text-sm font-semibold text-ice-deep dark:text-ice-bright" role="status">
+                  {pendingUpload.state === "sent"
+                    ? lang === "id"
+                      ? `Terkirim ke penulis untuk Bab ${pendingUpload.chapter} — menunggu tinjauan.`
+                      : `Sent to the writer for Chapter ${pendingUpload.chapter} — awaiting review.`
+                    : pendingUpload.state === "sending"
+                      ? vt(t, "vstudio.takeSending")
+                      : pendingUpload.state === "error"
+                        ? lang === "id"
+                          ? "Pengiriman gagal — file masih di sini, coba kirim lagi."
+                          : "Sending failed — the file is still here, try again."
+                        : lang === "id"
+                          ? "Belum terkirim. Dengarkan dulu, lalu kirim kalau sudah benar."
+                          : "Not sent yet. Listen first, then send when it is right."}
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {pendingUpload.state !== "sent" && (
+                    <button
+                      type="button"
+                      disabled={busy !== null}
+                      onClick={() => void sendPendingUpload()}
+                      className={primaryButtonClass}
+                    >
+                      {pendingUpload.state === "sending"
+                        ? vt(t, "vstudio.takeSending")
+                        : lang === "id"
+                          ? "Kirim File Ini"
+                          : "Send This File"}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={busy !== null}
+                    onClick={clearPendingUpload}
+                    className={secondaryButtonClass}
+                  >
+                    {pendingUpload.state === "sent"
+                      ? lang === "id"
+                        ? "Tutup"
+                        : "Close"
+                      : lang === "id"
+                        ? "Batal / Ganti File"
+                        : "Cancel / Replace File"}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </section>
 
@@ -577,7 +689,7 @@ export function VoiceRecordingRoom({
                     )}
                   </div>
                   {takeUrls[take.id] && (
-                    <audio key={takeUrls[take.id]} controls preload="metadata" src={takeUrls[take.id]} className="mt-2 min-h-[44px] w-full max-w-md" />
+                    <VoiceAudioPlayer src={takeUrls[take.id]} className="mt-2 min-h-[44px] w-full max-w-md" ariaLabel={take.name} />
                   )}
                   {!take.sentAt && (
                     <div className="mt-2 flex flex-wrap gap-2">

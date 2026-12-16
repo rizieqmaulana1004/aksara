@@ -1,7 +1,13 @@
 // Run: node --test lib/abuseFlagExplain.test.ts
 import assert from "node:assert/strict";
 import test from "node:test";
-import { explainAbuseFlag, toDeviceDetail } from "./abuseFlagExplain.ts";
+import {
+  deviceDetailRows,
+  explainAbuseFlag,
+  flagDisplayName,
+  signalTypeLabel,
+  toDeviceDetail,
+} from "./abuseFlagExplain.ts";
 
 test("multi_account shared IP reads as human Indonesian, no JSON/UUID", () => {
   const ex = explainAbuseFlag(
@@ -55,4 +61,70 @@ test("toDeviceDetail maps staff device detail", () => {
   assert.equal(d?.ip, "203.0.113.7");
   assert.equal(d?.device, "SM-A145F (HP)");
   assert.equal(toDeviceDetail(null), null);
+});
+
+test("signal labels are human Indonesian, not half-English keys", () => {
+  assert.equal(signalTypeLabel("pen_name", "id"), "Nama pena (hash)");
+  assert.equal(
+    signalTypeLabel("ip_ua", "id"),
+    "IP + browser/perangkat yang sama",
+  );
+  assert.equal(signalTypeLabel("email_alias", "id"), "Alias email (hash)");
+  assert.equal(signalTypeLabel("user_agent", "id"), "Browser (user-agent)");
+  assert.equal(signalTypeLabel("pen_name", "en"), "Pen name (hash)");
+});
+
+test("flag header name never falls back to a raw UUID", () => {
+  const uuid = "74174ab0-dd0a-4125-858f-a77f020a2d05";
+  assert.equal(flagDisplayName("Sari", "sari@example.com", "id"), "Sari");
+  assert.equal(flagDisplayName(uuid, "sari@example.com", "id"), "sari@example.com");
+  assert.equal(flagDisplayName("", "", "id"), "Pengguna tanpa nama");
+  assert.equal(flagDisplayName(uuid, "", "en"), "Unnamed user");
+});
+
+test("hash-only device detail is honest, never claims bot", () => {
+  const rows = deviceDetailRows(
+    {
+      rawAvailable: false,
+      ip: "",
+      ipHashPrefix: "abc123",
+      country: "",
+      vpnSuspected: false,
+      userAgent: "",
+      device: "",
+      // Even if a stale backend sends the old bot label with no UA:
+      browser: "Bot / alat otomatis",
+      os: "",
+      adblockSuspected: false,
+      fingerprint: "",
+      fingerprintHashPrefix: "def456",
+    },
+    "id",
+  );
+  const text = rows.map(([k, v]) => `${k}: ${v}`).join("\n");
+  assert.ok(!text.includes("Bot"), text);
+  assert.ok(text.includes("Perangkat: tidak tersimpan mentah (hanya hash)"), text);
+  assert.ok(text.includes("IP: tidak tersimpan mentah (hash abc123…)"), text);
+});
+
+test("real stored bot UA still shows as bot device", () => {
+  const rows = deviceDetailRows(
+    {
+      rawAvailable: true,
+      ip: "203.0.113.7",
+      ipHashPrefix: "abc123",
+      country: "ID",
+      vpnSuspected: false,
+      userAgent: "curl/8.0",
+      device: "",
+      browser: "Bot / alat otomatis",
+      os: "",
+      adblockSuspected: false,
+      fingerprint: "",
+      fingerprintHashPrefix: "",
+    },
+    "id",
+  );
+  assert.ok(rows.some(([k, v]) => k === "Perangkat" && v.includes("Bot")));
+  assert.ok(rows.some(([k, v]) => k === "IP" && v.includes("203.0.113.7")));
 });

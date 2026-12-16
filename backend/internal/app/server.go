@@ -536,7 +536,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		// Retainer batch processing moves coins for many accounts at
 		// once: owner/cron only, never an employee.
 		r.With(s.requireAuth, requireRole("super_admin"),
-			s.rateLimit("admin", 120, time.Minute, userKey),
+			s.rateLimitAdmin(),
 			s.auditStaff("retainer.process", "retainers")).
 			Post("/marketplace/retainers/process", s.processRetainers)
 
@@ -547,7 +547,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
 			r.Use(requireRole("admin"))
-			r.Use(s.rateLimit("admin", 120, time.Minute, userKey))
+			r.Use(s.rateLimitAdmin())
 			r.Get("/admin/hero-slides", s.listAdminHeroSlides)
 			r.Post("/admin/hero-slides", s.createHeroSlide)
 			r.Patch("/admin/hero-slides/{id}", s.patchHeroSlide)
@@ -571,7 +571,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
 			r.Use(requireRole("super_admin"))
-			r.Use(s.rateLimit("admin", 120, time.Minute, userKey))
+			r.Use(s.rateLimitAdmin())
 			// Revenue IDR + order list: owner only (Batch B).
 			r.Get("/admin/coin-orders", s.listAdminCoinOrders)
 			r.Post("/admin/coin-orders/{id}/refund", s.refundAdminCoinOrder)
@@ -644,7 +644,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
 			r.Use(requireRole("admin"))
-			r.Use(s.rateLimit("admin", 120, time.Minute, userKey))
+			r.Use(s.rateLimitAdmin())
 			r.Get("/admin/dashboard", s.adminDashboardConsole)
 			r.Get("/admin/coin-events", s.listAdminCoinEvents)
 			r.Post("/admin/coin-events", s.createAdminCoinEvent)
@@ -802,7 +802,7 @@ var errorMessagesID = map[string]string{
 	"invalid_format":                   "Format belum didukung. Pakai txt atau md ya.",
 	"title_required":                   "Judul bab wajib diisi sebelum diterbitkan.",
 	"body_required":                    "Isi bab masih kosong. Tulis dulu sebelum diterbitkan.",
-	"chapter_too_short":                "Bab belum mencapai 700 kata. Tambah lagi sebelum diterbitkan atau dijadwalkan ya.",
+	"chapter_too_short":                "Bab belum mencapai 700 kata. Tambah lagi dulu ya, perubahan belum disimpan.",
 	"title_too_long":                   "Judul maksimal 15 kata. Pendekkan dulu ya.",
 	"synopsis_too_long":                "Sinopsis maksimal 200 kata. Pendekkan dulu ya.",
 	"invalid_unlock_price":             "Harga buka kunci harus 1–1000 koin.",

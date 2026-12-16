@@ -4,7 +4,11 @@
 // signal lines, related accounts by name, recommendation. Used by
 // every staff surface so raw detector JSON/UUIDs never show.
 
-import { explainAbuseFlag, type DeviceDetail } from "@/lib/abuseFlagExplain";
+import {
+  deviceDetailRows,
+  explainAbuseFlag,
+  type DeviceDetail,
+} from "@/lib/abuseFlagExplain";
 import { useI18n } from "@/lib/i18n";
 
 export interface RelatedAccountName {
@@ -81,14 +85,7 @@ export function AbuseFlagExplain({
 export function DeviceDetailLines({ detail }: { detail: DeviceDetail }) {
   const { lang } = useI18n();
   const en = lang === "en";
-  const rows: [string, string][] = [];
-  if (detail.ip) rows.push(["IP", detail.ip + (detail.country ? ` (${detail.country})` : "") + (detail.vpnSuspected ? (en ? " · VPN suspected" : " · diduga VPN") : "")]);
-  else if (detail.ipHashPrefix) rows.push(["IP", en ? `not stored raw (hash ${detail.ipHashPrefix}…)` : `tidak tersimpan mentah (hash ${detail.ipHashPrefix}…)`]);
-  const deviceLine = [detail.device, detail.browser, detail.os && detail.os !== detail.device ? detail.os : ""].filter(Boolean).join(" · ");
-  if (deviceLine) rows.push([en ? "Device" : "Perangkat", deviceLine + (detail.adblockSuspected ? (en ? " · adblock suspected" : " · diduga adblock") : "")]);
-  if (detail.userAgent) rows.push(["User-agent", detail.userAgent]);
-  if (detail.fingerprint) rows.push(["Fingerprint", detail.fingerprint]);
-  else if (detail.fingerprintHashPrefix) rows.push(["Fingerprint", en ? `hash only (${detail.fingerprintHashPrefix}…)` : `hanya hash (${detail.fingerprintHashPrefix}…)`]);
+  const rows = deviceDetailRows(detail, en ? "en" : "id");
   if (rows.length === 0) return null;
   return (
     <dl className="mt-2 space-y-1 text-sm leading-6">

@@ -32,17 +32,20 @@
     /* Variable-font body weight: a hair above regular so copy does
        not read thin, well below semibold chrome (2026-12-15). */
     font-weight: 450;
-    /* Re-audit 2026-12-16: glued words STILL pervasive at 0.03em.
-       Measured from the shipped woff2 (fontTools hmtx): Plus
-       Jakarta Sans' space advance is only 0.17em — a typical UI
-       sans is ~0.25em — so at 13px meta text the gap was
-       2.2px + 0.4px = 2.6px against ~7px letters, and negative
-       heading tracking ate 0.01em more. 0.09em restores an
-       effective ~0.26em space (3.4px at 13px, 2.9px at 11px
-       labels) without touching letterforms. Newsreader's space
-       is a normal 0.229em, so reader-set text opts back down
-       below instead of inheriting the Jakarta correction. */
-    word-spacing: 0.09em;
+    /* Glued words, root cause (measured from the shipped woff2,
+       fontTools hmtx): Plus Jakarta Sans' space advance is only
+       0.17em — a typical UI sans is ~0.25em — while its lowercase
+       'a' is a wide 0.572em, so at 13-14px semibold button text
+       the inter-word gap (2.2-2.5px) is barely wider than an
+       inter-letter gap and "Absen Harian" reads as one word.
+       0.03em (first fix) and 0.09em (second) both still read
+       glued in the HP re-audits, especially white-on-ice primary
+       buttons where halation eats the gap. 0.13em makes the
+       effective space 0.30em (3.9px at 13px, 4.2px at 14px) —
+       clearly a word break at arm's length without stretching
+       prose. Newsreader's space is a normal 0.229em, so
+       reader-set text opts back down below. */
+    word-spacing: 0.13em;
     text-rendering: optimizeLegibility;
     overflow-x: clip;
   }
@@ -76,6 +79,19 @@
   h1, h2, h3 {
     letter-spacing: -0.01em;
     text-wrap: balance;
+  }
+  /* Form controls do not reliably inherit word-spacing through
+     UA/preflight font resets in every engine, and buttons/labels
+     are exactly where the glued-word audits keep landing
+     ("TerbitkanSekarang", "PindaiSekarang"). State the Jakarta
+     correction on the controls themselves so no reset in the
+     chain can drop it. */
+  button,
+  input,
+  select,
+  textarea,
+  label {
+    word-spacing: 0.13em;
   }
   /* Newsreader (reader column, section/page titles, cover titles)
      has a normal 0.229em space; the body's 0.09em Jakarta
@@ -111,14 +127,33 @@
      reader and console screens. On coarse pointers no button /
      select / text input / tab may render under 40px tall,
      whatever utility it carries; fine-pointer (desktop) layout
-     is untouched. Checkboxes/radios/sliders keep their glyph
-     size — their labels carry the target. */
+     is untouched.
+     Remainder pass: standalone links (footer/nav/action links
+     at py-1.5 rendered 18-32px tall) and 20px checkboxes were
+     still under the floor. min-height only bites on
+     block/inline-block/flex links — inline prose links ignore
+     it, so body copy is unaffected; aks-btn/pill/icon links
+     already carry the floor. Checkbox/radio glyphs grow to
+     24px and their wrapping label becomes a 40px target. */
   @media (pointer: coarse) {
     button,
     select,
+    summary,
     [role="tab"],
     [role="button"],
     input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="hidden"]) {
+      min-height: 40px !important;
+    }
+    a[href]:not(.aks-btn-primary):not(.aks-btn-secondary):not(.aks-btn-ghost):not(.aks-btn-danger):not(.aks-pill):not(.aks-icon-btn) {
+      min-height: 40px !important;
+    }
+    input[type="checkbox"],
+    input[type="radio"] {
+      width: 24px !important;
+      height: 24px !important;
+    }
+    label:has(> input[type="checkbox"]),
+    label:has(> input[type="radio"]) {
       min-height: 40px !important;
     }
   }
@@ -257,7 +292,7 @@
     @apply bg-ice-calm text-white hover:bg-ice-calmHover dark:bg-ice-calmDark dark:text-white dark:hover:bg-ice-calm;
   }
   .aks-kicker {
-    @apply text-[11px] font-semibold uppercase tracking-[0.07em] text-ink/50 dark:text-white/50;
+    @apply text-[11px] font-semibold uppercase tracking-[0.04em] text-ink/50 dark:text-white/50;
   }
   /* Section titles are set in Newsreader — the literary serif is
      Novelovia's editorial voice; Plus Jakarta stays for UI chrome,
@@ -352,7 +387,7 @@
     @apply text-[13px] leading-5 text-ink/60 dark:text-white/60;
   }
   .aks-badge {
-    @apply inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-[0.06em];
+    @apply inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-[0.04em];
   }
   /* Raw identifiers (UUIDs, slugs): small mono meta, never body
      size. Add truncate + a max-w at the use site in tables. */
@@ -368,7 +403,7 @@
     @apply w-full border-collapse text-left text-sm;
   }
   .aks-table th {
-    @apply border-b border-ink/15 px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-ink/50 dark:border-white/15 dark:text-white/50;
+    @apply border-b border-ink/15 px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.04em] text-ink/50 dark:border-white/15 dark:text-white/50;
   }
   .aks-table td {
     @apply border-b border-ink/[0.07] px-3 py-2.5 align-top dark:border-white/[0.07];
@@ -454,7 +489,7 @@
     @apply text-[22px] font-bold leading-tight tabular-nums tracking-[-0.01em] text-ink dark:text-white;
   }
   .aks-stat-label {
-    @apply text-[11px] font-semibold uppercase tracking-[0.06em] text-ink/50 dark:text-white/50;
+    @apply text-[11px] font-semibold uppercase tracking-[0.04em] text-ink/50 dark:text-white/50;
   }
   /* Empty state: one quiet ruled block, left-aligned, no dashed
      box, no giant icon. */

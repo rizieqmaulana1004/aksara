@@ -2,7 +2,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  qaIssueCount,
   qaTranslation,
+  summarizeQaList,
   translatorChapterQueue,
   translatorProgress,
 } from "./translatorWork.ts";
@@ -63,4 +65,14 @@ test("QA: clean translation passes, ratio warning on truncation", () => {
     [],
   );
   assert.equal(truncated.ratioWarning, true);
+});
+
+test("QA summary: lists are capped with honest hidden count", () => {
+  const numbers = Array.from({ length: 30 }, (_, i) => String(i + 1));
+  const capped = summarizeQaList(numbers);
+  assert.equal(capped.shown.length, 8);
+  assert.equal(capped.hidden, 22);
+  assert.deepEqual(summarizeQaList(["1", "2"]), { shown: ["1", "2"], hidden: 0 });
+  const qa = qaTranslation("Ada 1 2 3 pedang.", "Swords.", []);
+  assert.equal(qaIssueCount(qa), qa.missingNumbers.length + (qa.ratioWarning ? 1 : 0));
 });

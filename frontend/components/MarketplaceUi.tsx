@@ -5,7 +5,7 @@
 
 import Link from "next/link";
 import { ApiError } from "@/lib/api";
-import { MIN_CHAPTER_WORDS } from "@/lib/chapterPublish";
+import { chapterTooShortDetail } from "@/lib/chapterPublish";
 import { formatCount, formatDecimal, useI18n, type Dict, type UiLanguage } from "@/lib/i18n";
 import type {
   BidStatus,
@@ -267,6 +267,11 @@ export function marketplaceErrorMessage(t: Dict, err: unknown): string {
       return t.errAlreadyBid;
     case "contract_not_active":
       return t.errContractNotActive;
+    case "invalid_state":
+      // 409 state conflict (e.g. accepting a milestone that is no
+      // longer "delivered") — NOT a form-validation problem, so it
+      // must not fall into the invalid* -> errValidation bucket.
+      return t.errInvalidState;
     case "revisions_exhausted":
       return t.errRevisionsExhausted;
     case "sketch_not_approved":
@@ -278,18 +283,8 @@ export function marketplaceErrorMessage(t: Dict, err: unknown): string {
     case "chapter_too_short": {
       // Publish floor (700 words) hit on milestone acceptance:
       // name the actual counts the server sent, never a bare code.
-      const data = err instanceof ApiError ? err.data : {};
-      const words = typeof data.word_count === "number" ? data.word_count : null;
-      const min = typeof data.min_words === "number" ? data.min_words : MIN_CHAPTER_WORDS;
-      const missing =
-        typeof data.missing_words === "number"
-          ? data.missing_words
-          : words !== null
-            ? Math.max(0, min - words)
-            : null;
-      return words !== null && missing !== null
-        ? `${t.errChapterTooShort} (${words}/${min}, -${missing})`
-        : t.errChapterTooShort;
+      const detail = chapterTooShortDetail(err);
+      return detail ? `${t.errChapterTooShort} ${detail}` : t.errChapterTooShort;
     }
     default:
       // Never append the raw machine code: readers saw

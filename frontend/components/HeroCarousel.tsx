@@ -79,8 +79,8 @@ function NovelSlide({ novel }: { novel: Novel }) {
         )}
       </Link>
       <div className="relative min-w-0 flex-1">
-        <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-ice-deep dark:text-ice-bright">
-          <span>{`${t.heroKicker} `}</span>
+        <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[11px] font-semibold uppercase tracking-[0.04em] text-ice-deep dark:text-ice-bright">
+          <span className="shrink-0 whitespace-nowrap">{`${t.heroKicker} `}</span>
           <span aria-hidden="true" className="hidden h-px w-8 self-center bg-ink/20 dark:bg-white/25 sm:block" />
           <span className="font-semibold normal-case tracking-normal text-ink/60 dark:text-white/60">
             {`${genreLabel(t, novel.genre)} · ${novel.language === "en" ? t.languageEn : t.languageId} · ${novelStatusLabel(t, novel.status)}`}
@@ -100,7 +100,7 @@ function NovelSlide({ novel }: { novel: Novel }) {
         <dl className="mt-5 grid max-w-2xl grid-cols-2 gap-x-4 gap-y-3 border-t border-ink/10 pt-4 dark:border-white/10 min-[560px]:grid-cols-4 sm:flex sm:flex-wrap sm:gap-x-8">
           {stats.map((stat) => (
             <div key={stat.label} className="min-w-0">
-              <dt className="aks-stat-label">
+              <dt className="aks-stat-label whitespace-nowrap">
                 {stat.label}
               </dt>
               <dd className="aks-stat-num mt-1 flex items-center gap-1.5 text-[19px]">
@@ -156,7 +156,7 @@ function PromoSlideView({ slide }: { slide: PromoSlide }) {
     <div className="relative flex flex-col justify-center bg-ice-soft/50 p-5 dark:bg-graphite-surface sm:p-8 lg:p-10">
       <div className="grid items-center gap-8 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-12">
         <div className="min-w-0">
-          <p className="flex items-center gap-3 text-[11px] font-semibold uppercase tracking-[0.06em] text-ice-deep dark:text-ice-bright">
+          <p className="flex items-center gap-3 text-[11px] font-semibold uppercase tracking-[0.04em] text-ice-deep dark:text-ice-bright">
             <span aria-hidden="true" className="h-px w-8 bg-ink/25 dark:bg-white/30" />
             {slide.kicker[lang]}
           </p>

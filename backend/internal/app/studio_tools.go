@@ -280,10 +280,9 @@ func (s *server) restoreChapterVersion(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(r.Context())
 	var curTitle, curBody string
 	var curPublished bool
-	var curScheduledAt *time.Time
 	err = tx.QueryRow(r.Context(),
-		`SELECT title, body, is_published, scheduled_at FROM chapters WHERE id = $1 FOR UPDATE`,
-		chapterID).Scan(&curTitle, &curBody, &curPublished, &curScheduledAt)
+		`SELECT title, body, is_published FROM chapters WHERE id = $1 FOR UPDATE`,
+		chapterID).Scan(&curTitle, &curBody, &curPublished)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "chapter_not_found")
 		return
@@ -309,9 +308,10 @@ func (s *server) restoreChapterVersion(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "title_required")
 		return
 	}
-	// Scheduled (not-yet-live) chapters keep the 700-word floor
-	// through a restore (Batch C).
-	if words, min, ok := s.scheduledChapterWordsOK(curPublished, curScheduledAt, verBody); !ok {
+	// Published chapters (live or scheduled) keep the 700-word
+	// floor through a restore; restoring a short draft version
+	// onto a live chapter is rejected, drafts may restore short.
+	if words, min, ok := s.publishedChapterEditWordsOK(curPublished, curBody, verBody); !ok {
 		writeChapterTooShort(w, words, min)
 		return
 	}
@@ -655,7 +655,7 @@ func (s *server) findReplace(w http.ResponseWriter, r *http.Request) {
 	// Lock the novel's chapters so a concurrent autosave cannot be
 	// silently overwritten by the sweep (and vice versa).
 	rows, err := tx.Query(r.Context(),
-		`SELECT id::text, number, title, body, is_published, scheduled_at,
+		`SELECT id::text, number, title, body, is_published,
 		        EXISTS (SELECT 1 FROM chapter_unlocks cu
 		                 WHERE cu.chapter_id = chapters.id)
 		   FROM chapters
@@ -669,13 +669,12 @@ func (s *server) findReplace(w http.ResponseWriter, r *http.Request) {
 		id, title, body    string
 		number             int
 		published, unlocks bool
-		scheduledAt        *time.Time
 	}
 	var chapters []frChapter
 	for rows.Next() {
 		var c frChapter
 		if err := rows.Scan(&c.id, &c.number, &c.title, &c.body,
-			&c.published, &c.scheduledAt, &c.unlocks); err != nil {
+			&c.published, &c.unlocks); err != nil {
 			rows.Close()
 			s.serverError(w, err)
 			return
@@ -765,9 +764,10 @@ func (s *server) findReplace(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		// Scheduled chapters keep the word floor through the
-		// sweep (Batch C); the whole sweep rolls back.
-		if words, min, ok := s.scheduledChapterWordsOK(c.published, c.scheduledAt, newBody); !ok {
+		// Published chapters (live or scheduled) keep the word
+		// floor through the sweep; the whole sweep rolls back.
+		// Draft chapters in the same sweep may stay short.
+		if words, min, ok := s.publishedChapterEditWordsOK(c.published, c.body, newBody); !ok {
 			writeChapterTooShort(w, words, min)
 			return
 		}
@@ -1073,12 +1073,15 @@ func (s *server) bulkChapters(w http.ResponseWriter, r *http.Request) {
 				writeError(w, http.StatusBadRequest, "body_required")
 				return
 			}
-			// Publish/schedule word floor (700 words) for
-			// chapters not already live; live ones are never
-			// pulled back for being short.
+			// Publish/schedule word floor (700 words). Bulk
+			// publish of an already-live chapter is a no-op for
+			// its body/state, so a legacy short live chapter is
+			// not pulled back by it; bulk schedule moves even a
+			// live chapter into a future go-live, so it is gated
+			// like any other schedule.
 			live := t.published &&
 				(t.scheduledAt == nil || !t.scheduledAt.After(now))
-			if !live {
+			if !live || body.Action == "schedule" {
 				if words, ok := chapterPublishWordsOK(t.body,
 					s.minChapterPublishWords()); !ok {
 					writeChapterTooShort(w, words,

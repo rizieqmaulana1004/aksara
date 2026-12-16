@@ -13,6 +13,14 @@ func TestParseUserAgentAndRawSignalEncryption(t *testing.T) {
 	if device != "iPhone" || browser != "Safari 17" {
 		t.Fatalf("iphone UA = %q %q", device, browser)
 	}
+	// Hash-only flag (no UA stored) must not read as a bot device.
+	if device, browser, osName := parseUserAgent(""); device != "" || browser != "" || osName != "" {
+		t.Fatalf("empty UA = %q %q %q, want all empty", device, browser, osName)
+	}
+	// A real bot UA still labels as bot.
+	if _, browser, _ := parseUserAgent("curl/8.0"); browser != "Bot / alat otomatis" {
+		t.Fatalf("bot UA browser = %q", browser)
+	}
 	s := &server{}
 	s.cfg.JWTSecret = "test-secret-for-signal-encryption-0123456789"
 	enc, err := encryptPaymentSecret(s.signalEncryptionKey(), "signal:ip", "203.0.113.7")

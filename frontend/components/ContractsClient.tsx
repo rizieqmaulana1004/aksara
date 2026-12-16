@@ -237,7 +237,7 @@ export function ContractsClient() {
           </div>
           <p className="mt-3 aks-meta">
             {lang === "id"
-              ? "Total dikeluarkan mencakup buka bab berbayar dan dana kontrak (escrow/retainer). Total penghasilan hanya koin dari karya & kontrak — check-in dan hadiah baca tidak dihitung sebagai penghasilan, jadi aktivitas di bawah bisa lebih besar dari total penghasilan."
+              ? "Total dikeluarkan mencakup buka bab berbayar dan dana kontrak (escrow/retainer). Total penghasilan hanya koin dari karya & kontrak — absen harian dan hadiah baca tidak dihitung sebagai penghasilan, jadi aktivitas di bawah bisa lebih besar dari total penghasilan."
               : "Total spent covers paid-chapter unlocks and contract funds (escrow/retainer). Total earned only counts coins from your work and contracts — check-ins and reading rewards are not earnings, so the activity below can exceed total earned."}
           </p>
           </div>

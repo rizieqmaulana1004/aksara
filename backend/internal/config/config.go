@@ -27,12 +27,13 @@ type Config struct {
 	// RateLimitDisabled turns off the in-memory rate limiter.
 	// Test-only: never set from the environment.
 	RateLimitDisabled bool
-	// MinChapterWords is the minimum word count a chapter needs
-	// before it may be published or scheduled (Maulana,
-	// 2026-12-15: Novelovia is a novel platform; floor lowered
-	// 1,000 -> 700 words per chapter on 2026-12-16). Drafts may
-	// be shorter; chapters already live are never pulled back. Load() sets the default; only tests
-	// lower it (short fixture chapters), never the environment.
+	// MinChapterWords is the minimum word count a published
+	// chapter needs (Maulana, 2026-12-15: Novelovia is a novel
+	// platform; floor lowered 1,000 -> 700 words per chapter on
+	// 2026-12-16). Drafts may be shorter; editing a live or
+	// scheduled chapter under the floor is rejected on every
+	// path. Load() sets the default; only tests lower it (short
+	// fixture chapters), never the environment.
 	MinChapterWords int
 	// AppEnv is APP_ENV verbatim (lower-cased). Only the exact
 	// value "dev" enables local-only behaviour (the sandbox

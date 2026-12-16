@@ -27,6 +27,7 @@ import {
   type CoinBalanceSplit,
 } from "./coinBalance";
 import { seedCoverUrl } from "./seedCovers";
+import { chapterTooShortDetail } from "./chapterPublish";
 import { PROMO_SLIDES, type PromoSlide } from "./heroSlides";
 import { MOCK_TAG_FACETS, type NovelTag, type TagFacet } from "./tags";
 import {
@@ -1301,6 +1302,8 @@ export interface ChapterContent {
     slug: string;
     title: string;
     language: Language;
+    authorId?: string;
+    authorName?: string;
     likesCount: number;
     likedByMe: boolean;
     ratingPercent: number | null;
@@ -1336,6 +1339,8 @@ export async function fetchChapterContent(
       slug: string;
       title: string;
       language: string;
+      author_id?: string | null;
+      author_name?: string | null;
       likes_count?: number | null;
       liked_by_me?: boolean | null;
       rating_percent?: number | null;
@@ -1360,6 +1365,8 @@ export async function fetchChapterContent(
     novel: {
       slug: data.novel.slug,
       title: data.novel.title,
+      authorId: data.novel.author_id ?? undefined,
+      authorName: data.novel.author_name ?? undefined,
       language: data.novel.language === "en" ? "en" : "id",
       likesCount: data.novel.likes_count ?? 0,
       likedByMe: Boolean(data.novel.liked_by_me),
@@ -3329,6 +3336,11 @@ export interface AcceptAllSuggestionsResult {
   skippedComments: number;
   /** Suggestions whose decide call failed (still pending). */
   failed: number;
+  /** Suggestions skipped because accepting would drop a published
+   * chapter under the 700-word floor (still pending). */
+  tooShort: number;
+  /** "(696/700, -4)" for the first too-short skip, when known. */
+  tooShortDetail: string | null;
   results: { id: string; chapterId: string; status: SuggestionStatus }[];
 }
 
@@ -3353,6 +3365,8 @@ export async function acceptAllSuggestions(
     let applied = 0;
     let orphaned = 0;
     let failed = 0;
+    let tooShort = 0;
+    let tooShortDetail: string | null = null;
     const results: AcceptAllSuggestionsResult["results"] = [];
     for (const row of textRows) {
       try {
@@ -3363,6 +3377,12 @@ export async function acceptAllSuggestions(
         if (err instanceof ApiError && err.code === "suggestion_orphaned") {
           orphaned += 1;
           results.push({ id: row.id, chapterId, status: "orphaned" });
+        } else if (err instanceof ApiError && err.code === "chapter_too_short") {
+          // Accepting would shrink a published chapter under
+          // 700 words: skipped, still pending, counts kept.
+          tooShort += 1;
+          tooShortDetail ??= chapterTooShortDetail(err);
+          results.push({ id: row.id, chapterId, status: "pending" });
         } else {
           failed += 1;
           results.push({ id: row.id, chapterId, status: "pending" });
@@ -3371,22 +3391,41 @@ export async function acceptAllSuggestions(
         }
       }
     }
-    return { applied, orphaned, skippedComments, failed, results };
+    return {
+      applied, orphaned, skippedComments, failed,
+      tooShort, tooShortDetail, results,
+    };
   }
   const data = await authFetch<{
     applied?: number;
     orphaned?: number;
     skipped_comments?: number;
-    results?: { id: string; chapter_id: string; status: string }[];
+    results?: {
+      id: string;
+      chapter_id: string;
+      status: string;
+      reason?: string;
+      word_count?: number;
+      min_words?: number;
+      missing_words?: number;
+    }[];
   }>(
     `/api/v1/author/novels/${encodeURIComponent(slug)}/suggestions/accept-all`,
     { method: "POST", body: JSON.stringify({}) },
+  );
+  const tooShortRows = (data.results ?? []).filter(
+    (r) => r.status === "skipped" && r.reason === "chapter_too_short",
   );
   return {
     applied: data.applied ?? 0,
     orphaned: data.orphaned ?? 0,
     skippedComments: data.skipped_comments ?? 0,
     failed: 0,
+    tooShort: tooShortRows.length,
+    tooShortDetail:
+      tooShortRows.length > 0
+        ? chapterTooShortDetail(tooShortRows[0])
+        : null,
     results: (data.results ?? []).map((r) => ({
       id: r.id,
       chapterId: r.chapter_id,

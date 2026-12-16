@@ -23,7 +23,10 @@ import {
 import { humanizeKey } from "@/lib/apiShape";
 import { CoverUpload } from "./CoverUpload";
 import { PublishDialog } from "./PublishDialog";
-import { missingChapterWords } from "@/lib/chapterPublish";
+import {
+  chapterTooShortDetail,
+  missingChapterWords,
+} from "@/lib/chapterPublish";
 import {
   countSynopsisWords,
   synopsisExcessWords,
@@ -168,8 +171,12 @@ export function studioErrorMessage(t: Dict, err: unknown): string {
       return t.studioErrChapterExists;
     case "chapter_has_unlocks":
       return t.studioErrChapterHasUnlocks;
-    case "chapter_too_short":
-      return t.errChapterTooShort;
+    case "chapter_too_short": {
+      // Name the server counts (640/700, -60), never a bare code:
+      // the author must see how far short the edit landed.
+      const detail = chapterTooShortDetail(err);
+      return detail ? `${t.errChapterTooShort} ${detail}` : t.errChapterTooShort;
+    }
     case "title_too_long":
       return t.errTitleTooLong;
     case "synopsis_too_long":
