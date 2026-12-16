@@ -85,7 +85,7 @@ import { StudioReleaseCalendar } from "./StudioReleaseCalendar";
 import { ManuscriptCheck } from "./ManuscriptCheck";
 import { TermbaseManager } from "./TermbaseManager";
 import { StudioEmptyState, useStudio2Text } from "./StudioEmptyState";
-import { PayoutPanel } from "./PayoutPanel";
+import { PayoutLinkCard } from "./PayoutPanel";
 import { StudioShell } from "./StudioShell";
 import {
   hubLegacyRedirect,
@@ -111,6 +111,56 @@ interface HubRole {
   active: boolean;
   studioHref: string;
   openLabel: string;
+}
+
+// Masuk Studio card icons — same flat stroke language as AppShell
+// nav icons (24 viewBox, 1.75 stroke, currentColor).
+function HubRoleIcon({ section }: { section: StudioRole | "marketplace" }) {
+  const paths: Record<StudioRole | "marketplace", ReactNode> = {
+    writer: <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />,
+    editor: (
+      <>
+        <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5" />
+        <path d="m9 15 2 2 4-4" />
+      </>
+    ),
+    translator: (
+      <>
+        <circle cx="12" cy="12" r="9" />
+        <path d="M3 12h18M12 3c2.5 2.6 3.9 5.7 3.9 9S14.5 18.4 12 21c-2.5-2.6-3.9-5.7-3.9-9S9.5 5.6 12 3z" />
+      </>
+    ),
+    illustrator: (
+      <>
+        <rect x="3" y="4" width="18" height="16" rx="2" />
+        <circle cx="9" cy="10" r="2" />
+        <path d="m4 18 5-5 3 3 3.5-3.5L20 17" />
+      </>
+    ),
+    voice: (
+      <>
+        <rect x="9" y="3" width="6" height="11" rx="3" />
+        <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+      </>
+    ),
+    marketplace: (
+      <path d="M4 7h16l-1.2 12.2a1 1 0 0 1-1 .8H6.2a1 1 0 0 1-1-.8L4 7zM8 10V6a4 4 0 0 1 8 0v4" />
+    ),
+  };
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-6 w-6 shrink-0"
+    >
+      {paths[section]}
+    </svg>
+  );
 }
 
 interface NovelChapters {
@@ -825,24 +875,6 @@ export function StudioHubClient({
       ]
     : [];
 
-  const roleStatusLine = (role: HubRole) => (
-    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-ink/70 dark:text-white/70">
-      <span
-        className={
-          role.active
-            ? "font-semibold text-ice-deep dark:text-ice-bright"
-            : "font-semibold text-ink/50 dark:text-white/50"
-        }
-      >
-        {role.active ? t.studioActive : t.studioInactive}
-      </span>
-      <span aria-hidden="true">{" · "}</span>
-      <span className="min-w-0">
-        {role.active ? role.description : role.activateHint}
-      </span>
-    </p>
-  );
-
   // Penghasilan lives on the Ringkasan dashboard now (Maulana,
   // 2026-12-15). Layout: header (title + range + CSV export),
   // chart beside balance/by-role, recent entries beside payout —
@@ -1147,7 +1179,7 @@ export function StudioHubClient({
             )}
           </div>
         )}
-        <PayoutPanel embedded />
+        <PayoutLinkCard embedded />
       </div>
     </section>
   );
@@ -1467,7 +1499,7 @@ export function StudioHubClient({
 
       <section aria-label={t.studioRolesTitle} className="mt-10">
         <h3 className="aks-h2">{t.studioRolesTitle}</h3>
-        <ul className="mt-3 divide-y divide-ink/10 border-y aks-divider dark:divide-white/[0.07]">
+        <ul className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {hubRoles.map((role) => {
             const queue =
               role.section !== "writer" &&
@@ -1478,24 +1510,47 @@ export function StudioHubClient({
             return (
               <li
                 key={role.section}
-                className={`flex min-w-0 flex-col rounded-lg border aks-divider p-4 ${
+                className={`aks-card aks-card-pad flex min-w-0 flex-col ${
                   role.active
                     ? "border-t-2 border-t-ice-calm dark:border-t-ice"
                     : ""
                 }`}
               >
-                <div className="min-w-0 flex-1">
-                  <p className="aks-h3">{role.title}</p>
-                  <div className="mt-0.5">{roleStatusLine(role)}</div>
-                  {queue && queue.open > 0 && (
-                    <p className="aks-meta mt-1 font-semibold tabular-nums">
-                      {`${formatCount(queue.open, lang)} ${h2("queueOpen", "kontrak berjalan", "contracts in progress")}`}
-                      {queue.disputed > 0
-                        ? ` · ${formatCount(queue.disputed, lang)} ${h2("queueDisputedShort", "dalam sengketa", "disputed")}`
-                        : ""}
+                <div className="flex items-start gap-3">
+                  <span
+                    aria-hidden="true"
+                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg ${
+                      role.active
+                        ? "bg-ice/15 text-ice-deep dark:bg-ice/10 dark:text-ice-bright"
+                        : "bg-ink/[0.04] text-ink/55 dark:bg-white/[0.06] dark:text-white/55"
+                    }`}
+                  >
+                    <HubRoleIcon section={role.section} />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="aks-h3 leading-tight">{role.title}</p>
+                    <p
+                      className={`mt-1 text-[13px] font-semibold ${
+                        role.active
+                          ? "text-ice-deep dark:text-ice-bright"
+                          : "text-ink/50 dark:text-white/50"
+                      }`}
+                    >
+                      {role.active ? t.studioActive : t.studioInactive}
                     </p>
-                  )}
+                  </div>
                 </div>
+                <p className="mt-3 flex-1 text-sm font-semibold leading-relaxed text-ink/70 dark:text-white/70">
+                  {role.active ? role.description : role.activateHint}
+                </p>
+                {queue && queue.open > 0 && (
+                  <p className="aks-meta mt-2 font-semibold tabular-nums">
+                    {`${formatCount(queue.open, lang)} ${h2("queueOpen", "kontrak berjalan", "contracts in progress")}`}
+                    {queue.disputed > 0
+                      ? ` · ${formatCount(queue.disputed, lang)} ${h2("queueDisputedShort", "dalam sengketa", "disputed")}`
+                      : ""}
+                  </p>
+                )}
                 <PendingLink
                   href={role.studioHref}
                   className={`${secondaryButtonClass} mt-4 w-full text-center`}
@@ -1505,13 +1560,21 @@ export function StudioHubClient({
               </li>
             );
           })}
-          <li className="flex min-w-0 flex-col rounded-lg border aks-divider p-4">
-            <div className="min-w-0 flex-1">
-              <p className="aks-h3">{t.navMarketplace}</p>
-              <p className="mt-0.5 text-sm font-semibold leading-relaxed text-ink/70 dark:text-white/70">
-                {t.marketplaceCtaBody}
-              </p>
+          <li className="aks-card aks-card-pad flex min-w-0 flex-col">
+            <div className="flex items-start gap-3">
+              <span
+                aria-hidden="true"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-ice/15 text-ice-deep dark:bg-ice/10 dark:text-ice-bright"
+              >
+                <HubRoleIcon section="marketplace" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="aks-h3 leading-tight">{t.navMarketplace}</p>
+              </div>
             </div>
+            <p className="mt-3 flex-1 text-sm font-semibold leading-relaxed text-ink/70 dark:text-white/70">
+              {t.marketplaceCtaBody}
+            </p>
             <PendingLink
               href="/marketplace"
               className={`${secondaryButtonClass} mt-4 w-full text-center`}

@@ -64,7 +64,7 @@ import { VoiceAudioPlayer } from "./VoiceAudioPlayer";
 import { StudioDealActions } from "./StudioDealActions";
 import { StudioSubTabs, VoiceRolePanel } from "./StudioRolePanels";
 import { StudioShell } from "./StudioShell";
-import { PayoutPanel } from "./PayoutPanel";
+import { PayoutLinkCard } from "./PayoutPanel";
 import {
   resolveStudioSection,
   type StudioSectionKey,
@@ -1524,11 +1524,11 @@ export function StudioVoiceClient() {
         </h2>
         <p className="aks-meta mt-1 max-w-2xl">
           {L(
-            "Koin hasil proyek audiobook yang sudah cair bisa ditarik di sini; rincian per peran ada di Ringkasan Studio.",
-            "Released coins from audiobook projects can be paid out here; the per-role breakdown lives in the Studio summary.",
+            "Koin hasil proyek audiobook yang sudah cair bisa ditarik dari halaman Koin; rincian per peran ada di Ringkasan Studio.",
+            "Released coins from audiobook projects can be withdrawn from the Coins page; the per-role breakdown lives in the Studio summary.",
           )}
         </p>
-        <PayoutPanel />
+        <PayoutLinkCard />
       </div>
       </div>
     </StudioShell>

@@ -7,8 +7,9 @@
 // quick-view modal is gone; its actions live on the detail page
 // and in the hero, so nothing was lost. Movie-site style: pure
 // cover, title overlaid inside the image over a flat graphite
-// band, eye + reader count under the title, rating pill top-right,
-// rank badge top-left in rankings. No gradients.
+// band, eye + reader count under the title, small rating pill
+// top-right, small 18+ pill top-left, rank badge top-left in
+// rankings. No gradients.
 
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -16,7 +17,7 @@ import { formatLikeRating } from "@/components/LikeButton";
 import { AdultBadge } from "@/components/AdultBadge";
 import { NovelCover } from "@/components/NovelCover";
 import { usableCoverUrl } from "@/lib/coverArt";
-import { formatCount, genreLabel, useI18n } from "@/lib/i18n";
+import { formatCount, formatDecimal, genreLabel, useI18n } from "@/lib/i18n";
 import { isAdultNovel, type Novel } from "@/lib/mock";
 
 function StarIcon({ className = "h-3.5 w-3.5" }: { className?: string }) {
@@ -57,7 +58,9 @@ export function NovelCard({
 }) {
   const { t, lang } = useI18n();
   const adult = isAdultNovel(novel);
-  const rating = formatLikeRating(novel);
+  // Rating pill always shows (Maulana 2026-12-16): a novel with
+  // no likes yet reads 0,0 instead of losing the badge entirely.
+  const rating = formatLikeRating(novel) ?? formatDecimal(0, lang);
   return (
     <article className="group min-w-0">
       <Link
@@ -74,8 +77,8 @@ export function NovelCard({
             coverTone={novel.coverTone}
             bare
             card
-            reserveTopLeft={rank !== undefined}
-            reserveTopRight={rating !== null || adult}
+            reserveTopLeft={rank !== undefined || adult}
+            reserveTopRight
             readsLabel={
               usableCoverUrl(novel.coverUrl)
                 ? undefined
@@ -113,23 +116,26 @@ export function NovelCard({
             {(novel.fanficOf || novel.fanficLicenseEnabled) && (
               <span
                 className={`aks-badge absolute left-2 whitespace-nowrap bg-ice text-navy-deeper ${
-                  rank !== undefined ? "top-11" : "top-2"
+                  rank !== undefined && adult
+                    ? "top-[4.25rem]"
+                    : rank !== undefined || adult
+                      ? "top-11"
+                      : "top-2"
                 }`}
               >
                 {novel.fanficOf ? t.fanficBadge : t.fanficLicensedBadge}
               </span>
             )}
-            {rating !== null && (
-              <span className="absolute right-2 top-2 flex items-center gap-1 whitespace-nowrap rounded bg-graphite/85 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-white">
-                <StarIcon className="h-3 w-3 shrink-0 text-ice-bright" />
-                {rating}
-              </span>
-            )}
-            {/* 18+ pill: under the rating when there is one, else in
-                the corner. Rank/fanfic badges live on the left. */}
+            {/* Rating: small pill, top-right corner. */}
+            <span className="absolute right-2 top-2 flex items-center gap-1 whitespace-nowrap rounded bg-graphite/85 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-white">
+              <StarIcon className="h-3 w-3 shrink-0 text-ice-bright" />
+              {rating}
+            </span>
+            {/* 18+: small pill, top-left corner (under the rank
+                badge in rankings). */}
             {adult && (
               <AdultBadge
-                className={`absolute right-2 ${rating !== null ? "top-8" : "top-2"}`}
+                className={`absolute left-2 px-1.5 text-[11px] ${rank !== undefined ? "top-11" : "top-2"}`}
               />
             )}
           </span>

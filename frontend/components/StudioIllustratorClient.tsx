@@ -54,7 +54,7 @@ import {
 } from "@/lib/studio";
 import { IllustratorRolePanel, StudioSubTabs } from "./StudioRolePanels";
 import { StudioShell } from "./StudioShell";
-import { PayoutPanel } from "./PayoutPanel";
+import { PayoutLinkCard } from "./PayoutPanel";
 import {
   resolveStudioSection,
   type StudioSectionKey,
@@ -1417,7 +1417,7 @@ export function StudioIllustratorClient() {
                   </div>
                 </dl>
               )}
-              <PayoutPanel />
+              <PayoutLinkCard />
             </section>
           )}
         </div>

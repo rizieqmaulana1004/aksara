@@ -239,7 +239,7 @@ export function StudioSubTabs<T extends string>({
     <div
       role="tablist"
       aria-label={label}
-      className="mt-4 flex gap-1 overflow-x-auto pb-1"
+      className="aks-no-scrollbar mt-4 flex gap-1 overflow-x-auto overflow-y-hidden pb-1"
     >
       {tabs.map((tab, index) => {
         const isActive = tab.key === active;

@@ -71,7 +71,7 @@ export function UnderlineTabs<T extends string>({
     <div
       role="tablist"
       aria-label={label}
-      className="flex gap-1 overflow-x-auto border-b border-ink/10 dark:border-white/10"
+      className="aks-no-scrollbar flex gap-1 overflow-x-auto overflow-y-hidden border-b border-ink/10 dark:border-white/10"
     >
       {tabs.map((tab, index) => {
         const isActive = tab.key === active;

@@ -1,6 +1,8 @@
 "use client";
 
-// Creator payout panel (Studio Ringkasan, under Penghasilan):
+// Creator payout panel (Coins page, Penarikan tab; moved from
+// Studio Penghasilan 2026-12-16 — Studio keeps the earnings
+// summary + PayoutLinkCard below):
 // earned balance / matured / holding, request form with saved
 // destination, and request history with statuses. All numbers
 // (rate, minimum, hold days) come from the server settings.
@@ -19,6 +21,7 @@ import {
 } from "@/lib/payoutApi";
 import { fillPayoutError, payoutErrorInfo } from "@/lib/payoutErrors";
 import { ErrorBox, SuccessBox } from "./MarketplaceUi";
+import { PendingLink } from "./PendingLink";
 
 function newIdempotencyKey(): string {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
@@ -530,6 +533,29 @@ export function PayoutPanel({
         )}
         </>
       )}
+    </section>
+  );
+}
+
+/** Studio Penghasilan keeps the summary; withdrawal itself lives
+ *  on the Coins page Penarikan tab. */
+export function PayoutLinkCard({ embedded = false }: { embedded?: boolean } = {}) {
+  const { t } = useI18n();
+  return (
+    <section
+      aria-label={t["payout.title"]}
+      className={embedded ? "min-w-0" : "mt-8"}
+    >
+      <h3 className={embedded ? "aks-h3" : "aks-section-title"}>
+        {t["payout.title"]}
+      </h3>
+      <p className="aks-meta mt-2 max-w-2xl">{t["payout.movedHint"]}</p>
+      <PendingLink
+        href="/coins?section=payout"
+        className="aks-btn-secondary mt-4 inline-flex"
+      >
+        {t["payout.openInCoins"]}
+      </PendingLink>
     </section>
   );
 }

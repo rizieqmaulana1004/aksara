@@ -5,7 +5,7 @@
 // sticky tab bar under the top bar (audit 2026-12-16: the old side
 // panel meant two hamburgers/two left drawers on phones; the app
 // drawer is the only drawer now), section in the URL
-// (?section=buy|events|streak|referral|orders).
+// (?section=buy|events|streak|referral|orders|payout).
 // Payment provider is Midtrans Snap: when the order
 // response carries snap_token + client_key we load Snap.js (sandbox
 // vs production by `mode`) and call snap.pay, falling back to
@@ -44,6 +44,7 @@ import {
   type StreakInfo,
 } from "@/lib/coinsApi";
 import { DailyCheckIn } from "@/components/DailyCheckIn";
+import { PayoutPanel } from "@/components/PayoutPanel";
 import {
   ErrorBox,
   StatusBadge,
@@ -54,9 +55,9 @@ import {
   secondaryButtonClass,
 } from "@/components/MarketplaceUi";
 
-type Tab = "buy" | "events" | "streak" | "referral" | "orders";
+type Tab = "buy" | "events" | "streak" | "referral" | "orders" | "payout";
 
-const TABS: Tab[] = ["buy", "events", "streak", "referral", "orders"];
+const TABS: Tab[] = ["buy", "events", "streak", "referral", "orders", "payout"];
 
 /* Flat stroke icons per section (same style as the Studio panel). */
 const SECTION_ICONS: Record<Tab, ReactNode> = {
@@ -91,6 +92,13 @@ const SECTION_ICONS: Record<Tab, ReactNode> = {
   // Riwayat Order: receipt
   orders: (
     <path d="M6 3h12v18l-2-1.5L14 21l-2-1.5L10 21l-2-1.5L6 21zM9 8h6M9 12h6" />
+  ),
+  // Penarikan: wallet with arrow out
+  payout: (
+    <>
+      <path d="M3 7a2 2 0 0 1 2-2h13a1 1 0 0 1 1 1v2M3 7v10a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1H5a2 2 0 0 1-2-2Z" />
+      <path d="M16.5 14.5h.01" />
+    </>
   ),
 };
 
@@ -570,6 +578,7 @@ export function CoinsClient() {
     { key: "streak", label: t["cn.tabStreak"] },
     { key: "referral", label: t["cn.tabReferral"] },
     { key: "orders", label: t["cn.tabOrders"] },
+    { key: "payout", label: t["cn.tabPayout"] },
   ];
 
   const eventTypes = [
@@ -1244,6 +1253,12 @@ export function CoinsClient() {
                 )}
               </div>
             )}
+          </section>
+        )}
+
+        {tab === "payout" && (
+          <section aria-label={t["payout.title"]}>
+            <PayoutPanel />
           </section>
         )}
 

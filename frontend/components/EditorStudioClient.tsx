@@ -119,7 +119,7 @@ import {
 } from "./StudioRolePanels";
 import { ManuscriptCheck } from "./ManuscriptCheck";
 import { StudioShell } from "./StudioShell";
-import { PayoutPanel } from "./PayoutPanel";
+import { PayoutLinkCard } from "./PayoutPanel";
 import {
   resolveStudioSection,
   type StudioSectionKey,
@@ -1750,7 +1750,7 @@ export function EditorStudioClient({
           )}
 
           <div className={section === "earnings" ? "" : "hidden"}>
-            <PayoutPanel />
+            <PayoutLinkCard />
           </div>
           <div className={section === "profile" ? "" : "hidden"}>
           <StudioTabPanel
