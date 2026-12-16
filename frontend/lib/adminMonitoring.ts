@@ -81,7 +81,7 @@ export function classifyAbuseFlag(flag: AbuseFlagLike): MonitoringCategoryKey {
 function classifyText(text: string): MonitoringCategoryKey {
   if (/plagiar|copyright|dmca/.test(text)) return "plagiarism";
   if (/referral|invite|invitee|inviter/.test(text)) return "referral";
-  if (/reading|read_|heartbeat|chapter_farm|progress/.test(text)) {
+  if (/reading|read_|heartbeat|chapter_farm|progress|tuba|reciprocal|tukar_baca|mutual_reading/.test(text)) {
     return "reading";
   }
   if (/like|rating|vote|engagement|follow/.test(text)) return "engagement";

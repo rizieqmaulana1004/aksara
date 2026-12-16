@@ -1,7 +1,7 @@
 // Unit tests for lib/authErrors.ts — run: node --test lib/authErrors.test.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { authErrorKey } from "./authErrors.ts";
+import { authErrorField, authErrorKey } from "./authErrors.ts";
 import { dictionaries } from "./dictionaries.ts";
 
 test("specific backend codes map to specific messages", () => {
@@ -44,10 +44,36 @@ test("every mapped key exists in ID and EN, localized", () => {
     "authInvalidRole", "authInvalidLanguage", "authNetworkError",
     "authTimeout", "authServerError", "authError", "invalidEmail",
     "passwordTooShort", "passwordTooLong", "nameTooShort", "nameTooLong",
+    "authInvalidAccountType", "fullNameInvalid", "fullNameTooLong",
+    "usernameInvalid", "usernameTaken", "passwordConfirmationMismatch",
+    "paymentRequired", "paymentDestinationInvalid", "paymentNameMismatch",
+    "authGoogleEmailExists", "authGoogleFailed", "authGoogleExpired",
   ] as const;
   for (const key of keys) {
     assert.ok(dictionaries.id[key].length > 0, `id.${key}`);
     assert.ok(dictionaries.en[key].length > 0, `en.${key}`);
     assert.notEqual(dictionaries.id[key], dictionaries.en[key], key);
   }
+});
+
+test("register-flow server codes map to specific messages + fields", () => {
+  const cases = [
+    ["invalid_account_type", "authInvalidAccountType", "accountType"],
+    ["invalid_full_name", "fullNameInvalid", "fullName"],
+    ["full_name_too_long", "fullNameTooLong", "fullName"],
+    ["invalid_username", "usernameInvalid", "username"],
+    ["username_taken", "usernameTaken", "username"],
+    ["email_taken", "authEmailTaken", "email"],
+    ["password_confirmation_mismatch", "passwordConfirmationMismatch", "passwordConfirmation"],
+    ["payment_required", "paymentRequired", "payment"],
+    ["invalid_destination", "paymentDestinationInvalid", "paymentDestination"],
+    ["payment_name_mismatch", "paymentNameMismatch", "paymentAccountName"],
+    ["email_exists", "authGoogleEmailExists", null],
+  ] as const;
+  for (const [code, key, field] of cases) {
+    assert.equal(authErrorKey({ status: 400, code }), key, code);
+    assert.equal(authErrorField({ status: 400, code }), field, code);
+  }
+  assert.equal(authErrorField(new TypeError("Failed to fetch")), null);
+  assert.equal(authErrorField(null), null);
 });

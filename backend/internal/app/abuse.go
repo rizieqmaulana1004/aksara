@@ -658,6 +658,11 @@ func (s *server) scanAbuseDetectors(ctx context.Context) (int, error) {
 	// 9. Account-creation bursts sharing one device/IP.
 	created += s.scanAccountClusters(ctx)
 
+	// 9b. Anti-tuba: audience/income dominated by other creators
+	// + reciprocal reading pairs (abuse_reciprocal.go). Flag
+	// with ratio evidence only — staff decide, never auto-ban.
+	created += s.scanReciprocalReading(ctx)
+
 	// 10. Plagiarism similarity between chapters of different authors
 	// (opens review cases, plagiarism.go) + sweep confirmed-case
 	// earnings-redirect debt. Runs under the plagiarism scan lock:
@@ -1697,6 +1702,8 @@ type abuseQueueFlag struct {
 	DisplayName     string           `json:"display_name"`
 	Email           string           `json:"email"`
 	Reason          string           `json:"reason"`
+	ReasonLabel     string           `json:"reason_label"`
+	Explanation     string           `json:"explanation,omitempty"`
 	RiskScore       int              `json:"risk_score"`
 	Evidence        json.RawMessage  `json:"evidence"`
 	Status          string           `json:"status"`
@@ -1741,6 +1748,8 @@ func (s *server) listAbuseQueue(w http.ResponseWriter, r *http.Request) {
 			s.serverError(w, err)
 			return
 		}
+		f.ReasonLabel = flagReasonLabelID(f.Reason)
+		f.Explanation = flagExplanationID(f.Evidence)
 		f.RelatedAccounts = []map[string]any{}
 		f.Signals = []map[string]any{}
 		flags = append(flags, f)

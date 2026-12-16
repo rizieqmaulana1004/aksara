@@ -32,10 +32,10 @@ func TestEmailVerificationAndSybilUnlockGate(t *testing.T) {
 	// Register returns a verification token outside production and
 	// reports email_verified=false.
 	email := uniqueEmail("verify")
-	res := do(t, "POST", "/api/v1/auth/register", "", map[string]any{
-		"display_name": "Verif Tes", "email": email,
-		"password": "password-tes-123", "preferred_language": "id", "role": "reader",
-	})
+	regBody := registerBodyFor("reader")
+	regBody["full_name"] = "Verif Tes"
+	regBody["email"] = email
+	res := do(t, "POST", "/api/v1/auth/register", "", regBody)
 	if res.status != 201 || res.body["email_verified"] != false {
 		t.Fatalf("register: %d %s", res.status, res.raw)
 	}

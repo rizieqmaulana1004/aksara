@@ -234,6 +234,31 @@ func validPayoutDestination(method, accountName, destination string) bool {
 	return true
 }
 
+// resolvePayoutAccountName enforces the full-name lock (000059):
+// when the account has a full name, the destination account name
+// must equal it (spacing/case normalised) and the stored name is
+// the full name itself; an empty account_name means "use my full
+// name". Legacy accounts without a full name keep the old free
+// behaviour until staff fills full_name in. Returns the name to
+// store, or errCode payment_name_mismatch.
+func (s *server) resolvePayoutAccountName(ctx context.Context,
+	q querier, userID, provided string) (string, string, error) {
+	var fullName string
+	if err := q.QueryRow(ctx,
+		`SELECT full_name FROM users WHERE id = $1`, userID).
+		Scan(&fullName); err != nil {
+		return "", "", err
+	}
+	if strings.TrimSpace(fullName) == "" {
+		return normalizePersonName(provided), "", nil
+	}
+	if strings.TrimSpace(provided) != "" &&
+		personNameKey(provided) != personNameKey(fullName) {
+		return "", "payment_name_mismatch", nil
+	}
+	return fullName, "", nil
+}
+
 // savePayoutDestinationTx upserts the creator's saved destination
 // (encrypted + hash + last4) inside tx and returns the stored row
 // fields for snapshotting onto a request.
@@ -298,11 +323,22 @@ func (s *server) putMyPayoutDestination(w http.ResponseWriter, r *http.Request) 
 	body.Method = strings.TrimSpace(body.Method)
 	body.AccountName = strings.TrimSpace(body.AccountName)
 	body.Destination = strings.TrimSpace(body.Destination)
+	ctx := r.Context()
+	resolvedName, nameCode, err := s.resolvePayoutAccountName(
+		ctx, s.pool, u.ID, body.AccountName)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if nameCode != "" {
+		writeError(w, http.StatusBadRequest, nameCode)
+		return
+	}
+	body.AccountName = resolvedName
 	if !validPayoutDestination(body.Method, body.AccountName, body.Destination) {
 		writeError(w, http.StatusBadRequest, "invalid_destination")
 		return
 	}
-	ctx := r.Context()
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		s.serverError(w, err)
@@ -523,6 +559,17 @@ func (s *server) createMyPayout(w http.ResponseWriter, r *http.Request) {
 	method, accountName := body.Method, body.AccountName
 	var ciphertext, hash, last4 string
 	if body.Destination != "" {
+		resolvedName, nameCode, err := s.resolvePayoutAccountName(
+			ctx, tx, u.ID, accountName)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if nameCode != "" {
+			writeError(w, http.StatusBadRequest, nameCode)
+			return
+		}
+		accountName = resolvedName
 		if !validPayoutDestination(method, accountName, body.Destination) {
 			writeError(w, http.StatusBadRequest, "invalid_destination")
 			return

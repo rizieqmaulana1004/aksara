@@ -128,3 +128,54 @@ test("real stored bot UA still shows as bot device", () => {
   assert.ok(rows.some(([k, v]) => k === "Perangkat" && v.includes("Bot")));
   assert.ok(rows.some(([k, v]) => k === "IP" && v.includes("203.0.113.7")));
 });
+
+test("tuba flag: Indonesian label, ratio evidence humanized, no auto-ban", () => {
+  const partner = "74174ab0-dd0a-4125-858f-a77f020a2d05";
+  for (const reason of ["reciprocal_reading", "tuba", "tukar_baca"]) {
+    const ex = explainAbuseFlag(
+      reason,
+      JSON.stringify({
+        detector: "reciprocal_reading",
+        reciprocal_ratio: 0.87,
+        reads_given: 42,
+        reads_received: 40,
+        partner_count: 3,
+        window_days: 14,
+        partner_user_ids: [partner],
+      }),
+      70,
+      "id",
+    );
+    assert.equal(ex.label, "Tukar baca antar penulis (tuba)", reason);
+    assert.ok(ex.lines.some((l) => l.includes("Pola tukar baca")), reason);
+    assert.ok(ex.lines.some((l) => l.includes("Rasio tukar baca 87%")), reason);
+    assert.ok(
+      ex.lines.some((l) => l.includes("42 kali") && l.includes("40 kali")),
+      reason,
+    );
+    assert.ok(ex.lines.some((l) => l.includes("3 pasangan tukar baca")), reason);
+    assert.ok(ex.lines.some((l) => l.includes("14 hari")), reason);
+    assert.ok(ex.recommendation.includes("Jangan ban otomatis"), reason);
+    assert.deepEqual(ex.relatedIds, [partner], reason);
+    assert.ok(!JSON.stringify(ex.lines).includes(partner), reason);
+  }
+  // Percent-shaped ratio + mutual counts also read humanly.
+  const pct = explainAbuseFlag(
+    "reciprocal_reading",
+    JSON.stringify({ reciprocal_percent: 92, mutual_reads: 55, total_reads: 60 }),
+    85,
+    "id",
+  );
+  assert.ok(pct.lines.some((l) => l.includes("Rasio tukar baca 92%")));
+  assert.ok(pct.lines.some((l) => l.includes("55 bacaan timbal-balik") && l.includes("60")));
+  // EN stays English.
+  const en = explainAbuseFlag(
+    "reciprocal_reading",
+    JSON.stringify({ reciprocal_ratio: 0.5 }),
+    60,
+    "en",
+  );
+  assert.equal(en.label, "Reciprocal reading between authors");
+  assert.ok(en.lines.some((l) => l.includes("Reciprocity ratio 50%")));
+  assert.ok(en.recommendation.includes("Never auto-ban"));
+});

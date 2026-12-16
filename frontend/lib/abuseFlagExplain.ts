@@ -28,6 +28,13 @@ const REASON_LABELS: Record<string, [string, string]> = {
   like_manipulation: ["Manipulasi suka", "Like manipulation"],
   rating_manipulation: ["Manipulasi rating", "Rating manipulation"],
   plagiarism: ["Dugaan plagiarisme", "Suspected plagiarism"],
+  // Tukar baca antar penulis ("tuba"): authors reciprocally
+  // reading/unlocking each other's work to farm stats/rewards.
+  reciprocal_reading: ["Tukar baca antar penulis (tuba)", "Reciprocal reading between authors"],
+  tuba: ["Tukar baca antar penulis (tuba)", "Reciprocal reading between authors"],
+  tukar_baca: ["Tukar baca antar penulis (tuba)", "Reciprocal reading between authors"],
+  mutual_reading: ["Tukar baca antar penulis (tuba)", "Reciprocal reading between authors"],
+  read_exchange: ["Tukar baca antar penulis (tuba)", "Reciprocal reading between authors"],
   shared_device: ["Perangkat bersama", "Shared device"],
   shared_ip: ["IP bersama", "Shared IP"],
 };
@@ -106,11 +113,20 @@ export function parseEvidence(evidence: string): Record<string, unknown> {
 
 export function relatedIdsFromEvidence(ev: Record<string, unknown>): string[] {
   const ids = new Set<string>();
-  for (const key of ["related_user_ids", "cluster_likers", "cluster_raters", "cluster_unlockers"]) {
+  for (const key of [
+    "related_user_ids", "cluster_likers", "cluster_raters", "cluster_unlockers",
+    // Tuba: the reciprocal-reading partners.
+    "partner_user_ids", "reciprocal_partner_ids", "partner_ids",
+    "counterpart_user_ids", "exchange_partner_ids",
+  ]) {
     const v = ev[key];
     if (Array.isArray(v)) {
       for (const item of v) if (typeof item === "string" && UUID_RE.test(item)) ids.add(item);
     }
+  }
+  for (const key of ["partner_user_id", "counterpart_user_id", "other_user_id", "exchange_partner_id"]) {
+    const v = ev[key];
+    if (typeof v === "string" && UUID_RE.test(v)) ids.add(v);
   }
   return [...ids];
 }
@@ -231,6 +247,99 @@ export function explainAbuseFlag(
   if (detector === "user_report")
     add("Dilaporkan pengguna sebagai dugaan plagiarisme; periksa laporan dan isi karyanya.",
         "Reported by a user as suspected plagiarism; check the report and the work.");
+  // --- Tukar baca (tuba): reciprocal reading between authors.
+  // Evidence carries a reciprocity ratio plus given/received
+  // counts; render both in plain language. The ratio may arrive
+  // as a 0–1 share or a percent — normalize to a percent.
+  const isTuba =
+    key === "reciprocal_reading" || key === "tuba" ||
+    key === "tukar_baca" || key === "mutual_reading" ||
+    key === "read_exchange" ||
+    detector === "reciprocal_reading" || detector === "tuba" ||
+    detector === "tukar_baca" || detector === "mutual_reading";
+  if (isTuba) {
+    add(
+      "Pola tukar baca: akun ini dan penulis lain saling membaca/membuka karya satu sama lain jauh lebih sering daripada pembaca biasa.",
+      "Reciprocal-reading pattern: this account and other authors read/unlock each other's work far more than ordinary readers do.",
+    );
+    const ratio =
+      n("reciprocal_ratio") ?? n("reciprocity_ratio") ??
+      n("reciprocal_share") ?? n("mutual_ratio") ??
+      n("exchange_ratio") ?? n("ratio") ??
+      n("reciprocal_percent") ?? n("reciprocity_percent");
+    if (ratio !== null && ratio > 0) {
+      const percent = ratio <= 1 ? ratio * 100 : ratio;
+      if (percent <= 100) {
+        add(
+          `Rasio tukar baca ${fmt(Math.round(percent), lang)}% — sebesar itu porsi bacaan yang bersifat timbal-balik dengan pasangan tukar bacanya.`,
+          `Reciprocity ratio ${fmt(Math.round(percent), lang)}% — that share of the reading is reciprocal with the exchange partner(s).`,
+        );
+      } else {
+        add(
+          `Rasio tukar baca ${fmt(Math.round(ratio * 10) / 10, lang)} : 1 dibanding bacaan dari pembaca di luar pasangan tukar baca.`,
+          `Reciprocal reading ratio ${fmt(Math.round(ratio * 10) / 10, lang)} : 1 versus reading from outside the exchange pair.`,
+        );
+      }
+    }
+    const given =
+      n("reads_given") ?? n("chapters_read_of_partner") ??
+      n("given_reads") ?? n("outgoing_reads") ?? n("unlocks_given");
+    const received =
+      n("reads_received") ?? n("partner_reads") ??
+      n("received_reads") ?? n("incoming_reads") ?? n("unlocks_received");
+    if (given !== null || received !== null) {
+      add(
+        `Dalam jendela deteksi: membaca/membuka karya pasangan ${fmt(given ?? 0, lang)} kali, dibaca/dibuka pasangan ${fmt(received ?? 0, lang)} kali.`,
+        `In the detection window: read/unlocked the partner's work ${fmt(given ?? 0, lang)} times, was read/unlocked by the partner ${fmt(received ?? 0, lang)} times.`,
+      );
+    }
+    const mutual =
+      n("mutual_reads") ?? n("reciprocal_reads") ?? n("exchange_reads");
+    if (mutual !== null)
+      add(
+        `${fmt(mutual, lang)} bacaan timbal-balik terdeteksi${n("total_reads") !== null ? ` dari total ${fmt(n("total_reads")!, lang)} bacaan` : ""}.`,
+        `${fmt(mutual, lang)} reciprocal reads detected${n("total_reads") !== null ? ` out of ${fmt(n("total_reads")!, lang)} total reads` : ""}.`,
+      );
+    const partners =
+      n("partner_count") ?? n("partners") ?? n("reciprocal_partners") ??
+      n("reciprocal_pairs");
+    if (partners !== null && partners > 0)
+      add(
+        `Terhubung dengan ${fmt(partners, lang)} pasangan tukar baca.`,
+        `Linked to ${fmt(partners, lang)} reciprocal-reading partner(s).`,
+      );
+    // Backend evidence (abuse_reciprocal.go): reader/income mix.
+    if (n("unique_readers") !== null)
+      add(
+        `${fmt(n("creator_readers") ?? 0, lang)} dari ${fmt(n("unique_readers")!, lang)} pembaca unik adalah akun creator (${fmt(Math.round(n("creator_reader_percent") ?? 0), lang)}%).`,
+        `${fmt(n("creator_readers") ?? 0, lang)} of ${fmt(n("unique_readers")!, lang)} unique readers are creator accounts (${fmt(Math.round(n("creator_reader_percent") ?? 0), lang)}%).`,
+      );
+    if (n("unlock_coins_total") !== null && n("unlock_coins_total")! > 0)
+      add(
+        `Penghasilan unlock ${fmt(n("unlock_coins_from_creators") ?? 0, lang)} dari ${fmt(n("unlock_coins_total")!, lang)} koin berasal dari creator (${fmt(Math.round(n("creator_income_percent") ?? 0), lang)}%).`,
+        `${fmt(n("unlock_coins_from_creators") ?? 0, lang)} of ${fmt(n("unlock_coins_total")!, lang)} unlock coins came from creators (${fmt(Math.round(n("creator_income_percent") ?? 0), lang)}%).`,
+      );
+    const novels = Array.isArray(ev.novels) ? ev.novels : [];
+    for (const nv of novels.slice(0, 3)) {
+      if (!nv || typeof nv !== "object") continue;
+      const rec = nv as Record<string, unknown>;
+      const slug = typeof rec.novel_slug === "string" ? rec.novel_slug : "";
+      const readers = typeof rec.unique_readers === "number" ? rec.unique_readers : null;
+      const creators = typeof rec.creator_readers === "number" ? rec.creator_readers : null;
+      const pct = typeof rec.creator_reader_percent === "number" ? rec.creator_reader_percent : null;
+      if (slug && readers !== null)
+        add(
+          `Novel “${slug}”: ${fmt(creators ?? 0, lang)}/${fmt(readers, lang)} pembaca creator (${fmt(Math.round(pct ?? 0), lang)}%).`,
+          `Novel “${slug}”: ${fmt(creators ?? 0, lang)}/${fmt(readers, lang)} creator readers (${fmt(Math.round(pct ?? 0), lang)}%).`,
+        );
+    }
+    const windowDays = n("window_days") ?? n("days");
+    if (windowDays !== null && windowDays > 0)
+      add(
+        `Pola diamati selama ${fmt(windowDays, lang)} hari terakhir.`,
+        `Pattern observed over the last ${fmt(windowDays, lang)} days.`,
+      );
+  }
   if (n("account_age_days") !== null && lines.length > 0)
     add(`Umur akun saat terdeteksi: ${fmt(n("account_age_days")!, lang)} hari.`,
         `Account age when detected: ${fmt(n("account_age_days")!, lang)} days.`);
@@ -253,7 +362,11 @@ export function explainAbuseFlag(
     key === "multi_account" &&
     shared && typeof shared === "object" &&
     Object.keys(shared as object).every((k) => k === "ip" || k === "ip_ua" || k === "user_agent");
-  const recommendation = weakSharedOnly
+  const recommendation = isTuba
+    ? id
+      ? "Saran: rasio ini bukti pola, bukan vonis — periksa akun pasangan tukar baca dan riwayat koin/unlock-nya. Tegur atau konfirmasi flag bila terbukti rekayasa; abaikan bila ini komunitas baca yang wajar. Jangan ban otomatis hanya dari rasio tukar baca."
+      : "Suggestion: this ratio is pattern evidence, not a verdict — check the reciprocal-reading partner account(s) and their coin/unlock history. Warn or confirm the flag if it is engineered; dismiss if it is a genuine reading community. Never auto-ban on the reciprocity ratio alone."
+    : weakSharedOnly
     ? id
       ? "Saran: IP bersama saja bisa berarti satu rumah/kampus/kantor — tandai ditinjau atau abaikan bila tidak ada pola nuyul lain; konfirmasi hanya bila akun terkait juga farming."
       : "Suggestion: a shared IP alone can mean one home/campus/office — mark reviewed or dismiss if there is no other farming pattern; confirm only if related accounts also farm."

@@ -87,3 +87,28 @@ func TestValidateHardeningConfig(t *testing.T) {
 		t.Errorf("wildcard parse = %v, %v", prefixes, err)
 	}
 }
+
+// Google OAuth config: all three env vars or none; redirect URL
+// must be https outside dev/loopback.
+func TestGoogleConfigValidation(t *testing.T) {
+	if (Config{}).GoogleEnabled() {
+		t.Error("empty config must not enable Google")
+	}
+	full := Config{GoogleClientID: "id", GoogleClientSecret: "secret",
+		GoogleRedirectURL: "https://api.example.id/api/v1/auth/google/callback"}
+	if !full.GoogleEnabled() {
+		t.Error("full config must enable Google")
+	}
+	if err := validateGoogleRedirectURL(
+		"http://localhost:8080/api/v1/auth/google/callback", false); err != nil {
+		t.Errorf("loopback http redirect rejected: %v", err)
+	}
+	for _, bad := range []string{
+		"http://api.example.id/callback", "ftp://api.example.id/cb",
+		"https://api.example.id/cb?x=1", "bukan-url",
+	} {
+		if err := validateGoogleRedirectURL(bad, false); err == nil {
+			t.Errorf("bad Google redirect %q accepted", bad)
+		}
+	}
+}

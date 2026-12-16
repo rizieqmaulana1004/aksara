@@ -155,12 +155,32 @@ func uniqueEmail(prefix string) string {
 		time.Now().UnixNano(), emailSeq.Add(1))
 }
 
+// register creates an account through the new registration
+// contract (000059): role "author" maps to account_type creator
+// (with the mandatory payout destination), "reader" to reader.
+// Full name is "Penulis Tes" so payout tests' account_name
+// passes the full-name lock; username/destination are unique
+// per call.
 func register(t *testing.T, role, language string) (access, refresh string, user map[string]any) {
 	t.Helper()
-	res := do(t, "POST", "/api/v1/auth/register", "", map[string]any{
-		"display_name": "Pengguna Tes", "email": uniqueEmail(role),
-		"password": "password-tes-123", "preferred_language": language, "role": role,
-	})
+	seq := emailSeq.Add(1)
+	accountType := "reader"
+	body := map[string]any{
+		"account_type": accountType, "full_name": "Penulis Tes",
+		"username":              fmt.Sprintf("pengguna_%d_%d", time.Now().UnixNano()%100000000, seq),
+		"email":                 uniqueEmail(role),
+		"password":              "password-tes-123",
+		"password_confirmation": "password-tes-123",
+		"preferred_language":    language,
+	}
+	if role == "author" {
+		accountType = "creator"
+		body["account_type"] = accountType
+		body["payment"] = map[string]any{
+			"method": "DANA", "destination": fmt.Sprintf("08%010d", seq),
+		}
+	}
+	res := do(t, "POST", "/api/v1/auth/register", "", body)
 	if res.status != http.StatusCreated {
 		t.Fatalf("register %s: %d %s", role, res.status, res.raw)
 	}
@@ -173,7 +193,33 @@ func register(t *testing.T, role, language string) (access, refresh string, user
 	if res.body["token_type"] != "Bearer" || res.body["expires_in"] != float64(900) {
 		t.Fatalf("register token fields: %s", res.raw)
 	}
+	if user["account_type"] != accountType ||
+		user["classification"] != accountType ||
+		user["full_name"] != "Penulis Tes" {
+		t.Fatalf("register user shape: %s", res.raw)
+	}
 	return access, refresh, user
+}
+
+// registerBodyFor builds a valid new-contract register payload
+// for direct-call tests; mutate the returned map per case.
+func registerBodyFor(accountType string) map[string]any {
+	seq := emailSeq.Add(1)
+	body := map[string]any{
+		"account_type":          accountType,
+		"full_name":             "Penulis Tes",
+		"username":              fmt.Sprintf("pengguna_%d_%d", time.Now().UnixNano()%100000000, seq),
+		"email":                 uniqueEmail(accountType),
+		"password":              "password-tes-123",
+		"password_confirmation": "password-tes-123",
+		"preferred_language":    "id",
+	}
+	if accountType == "creator" {
+		body["payment"] = map[string]any{
+			"method": "DANA", "destination": fmt.Sprintf("08%010d", seq),
+		}
+	}
+	return body
 }
 
 func novelsOf(t *testing.T, res response) []map[string]any {
@@ -289,71 +335,80 @@ func TestHealthAndSeedCatalogue(t *testing.T) {
 func TestAuthFlowAndRefreshReuse(t *testing.T) {
 	setup(t)
 
-	// Admin is never self-assignable.
-	res := do(t, "POST", "/api/v1/auth/register", "", map[string]any{
-		"display_name": "Calon Admin", "email": uniqueEmail("admin"),
-		"password": "password-tes-123", "preferred_language": "id", "role": "admin",
-	})
-	if res.status != 400 || res.body["error"] != "invalid_role" {
-		t.Fatalf("register role=admin: %d %s, want 400 invalid_role", res.status, res.raw)
+	// Staff account types are never self-assignable, and the old
+	// role field is rejected outright (strict decode).
+	body := registerBodyFor("reader")
+	body["account_type"] = "admin"
+	res := do(t, "POST", "/api/v1/auth/register", "", body)
+	if res.status != 400 || res.body["error"] != "invalid_account_type" {
+		t.Fatalf("register account_type=admin: %d %s, want 400 invalid_account_type", res.status, res.raw)
+	}
+	body = registerBodyFor("reader")
+	body["role"] = "reader"
+	if res := do(t, "POST", "/api/v1/auth/register", "", body); res.status != 400 {
+		t.Fatalf("register legacy role field: %d, want 400", res.status)
 	}
 	// Unknown fields and short passwords are rejected.
-	res = do(t, "POST", "/api/v1/auth/register", "", map[string]any{
-		"display_name": "X", "email": uniqueEmail("x"), "password": "password-tes-123",
-		"preferred_language": "id", "role": "reader", "is_admin": true,
-	})
-	if res.status != 400 {
+	body = registerBodyFor("reader")
+	body["is_admin"] = true
+	if res := do(t, "POST", "/api/v1/auth/register", "", body); res.status != 400 {
 		t.Fatalf("register unknown field: %d, want 400", res.status)
 	}
-	res = do(t, "POST", "/api/v1/auth/register", "", map[string]any{
-		"display_name": "X", "email": uniqueEmail("x"), "password": "short",
-		"preferred_language": "id", "role": "reader",
-	})
+	body = registerBodyFor("reader")
+	body["password"] = "short"
+	body["password_confirmation"] = "short"
+	res = do(t, "POST", "/api/v1/auth/register", "", body)
 	if res.status != 400 || res.body["error"] != "password_too_short" {
 		t.Fatalf("register short password: %d %s, want 400 password_too_short", res.status, res.raw)
 	}
 	// Each validation failure names its field, never a generic code.
 	for name, tc := range map[string]struct {
-		body map[string]any
-		code string
+		mutate func(map[string]any)
+		code   string
 	}{
-		"bad email": {map[string]any{
-			"display_name": "X", "email": "bukan-email", "password": "password-tes-123",
-			"preferred_language": "id", "role": "reader"}, "invalid_email"},
-		"long password": {map[string]any{
-			"display_name": "X", "email": uniqueEmail("x"),
-			"password":           "password-yang-sangat-panjang-sekali-melebihi-tujuh-puluh-dua-karakter-1234567890",
-			"preferred_language": "id", "role": "reader"}, "password_too_long"},
-		"empty name": {map[string]any{
-			"display_name": "  ", "email": uniqueEmail("x"), "password": "password-tes-123",
-			"preferred_language": "id", "role": "reader"}, "invalid_display_name"},
-		"bad language": {map[string]any{
-			"display_name": "X", "email": uniqueEmail("x"), "password": "password-tes-123",
-			"preferred_language": "fr", "role": "reader"}, "invalid_language"},
+		"bad email": {func(b map[string]any) { b["email"] = "bukan-email" },
+			"invalid_email"},
+		"long password": {func(b map[string]any) {
+			b["password"] = "password-yang-sangat-panjang-sekali-melebihi-tujuh-puluh-dua-karakter-1234567890"
+			b["password_confirmation"] = b["password"]
+		}, "password_too_long"},
+		"empty name": {func(b map[string]any) { b["full_name"] = "  " },
+			"invalid_full_name"},
+		"bad language": {func(b map[string]any) { b["preferred_language"] = "fr" },
+			"invalid_language"},
+		"bad username": {func(b map[string]any) { b["username"] = "1abc" },
+			"invalid_username"},
+		"reserved username": {func(b map[string]any) { b["username"] = "admin" },
+			"invalid_username"},
+		"confirmation mismatch": {func(b map[string]any) {
+			b["password_confirmation"] = "password-lain-123"
+		}, "password_confirmation_mismatch"},
 	} {
-		res = do(t, "POST", "/api/v1/auth/register", "", tc.body)
+		b := registerBodyFor("reader")
+		tc.mutate(b)
+		res = do(t, "POST", "/api/v1/auth/register", "", b)
 		if res.status != 400 || res.body["error"] != tc.code {
 			t.Fatalf("register %s: %d %s, want 400 %s", name, res.status, res.raw, tc.code)
 		}
 	}
 
 	email := uniqueEmail("reader")
-	res = do(t, "POST", "/api/v1/auth/register", "", map[string]any{
-		"display_name": "Pembaca Tes", "email": email,
-		"password": "password-tes-123", "preferred_language": "en", "role": "reader",
-	})
+	body = registerBodyFor("reader")
+	body["full_name"] = "Pembaca Tes"
+	body["email"] = email
+	body["preferred_language"] = "en"
+	res = do(t, "POST", "/api/v1/auth/register", "", body)
 	if res.status != 201 {
 		t.Fatalf("register: %d %s", res.status, res.raw)
 	}
 	access, _ := res.body["access_token"].(string)
 
-	// Duplicate email -> 409; wrong password -> generic 401.
-	res = do(t, "POST", "/api/v1/auth/register", "", map[string]any{
-		"display_name": "Duplikat", "email": email,
-		"password": "password-tes-123", "preferred_language": "id", "role": "reader",
-	})
-	if res.status != 409 {
-		t.Fatalf("duplicate email: %d, want 409", res.status)
+	// Duplicate email -> 409 email_taken; wrong password -> generic 401.
+	dup := registerBodyFor("reader")
+	dup["email"] = email
+	res = do(t, "POST", "/api/v1/auth/register", "", dup)
+	if res.status != 409 || res.body["error"] != "email_taken" {
+		t.Fatalf("duplicate email: %d %s, want 409 email_taken", res.status, res.raw)
 	}
 	res = do(t, "POST", "/api/v1/auth/login", "", map[string]any{
 		"email": email, "password": "password-salah-123",

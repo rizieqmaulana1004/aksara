@@ -733,8 +733,13 @@ func (s *server) moveHeroSlide(w http.ResponseWriter, r *http.Request) {
 type adminUser struct {
 	ID          string `json:"id"`
 	DisplayName string `json:"display_name"`
-	Email       string `json:"email"`
-	Role        string `json:"role"`
+	// FullName/AccountType (000059): staff see the legal name
+	// (they are the only ones who can change it) and the
+	// reader/creator choice behind Classification.
+	FullName    string  `json:"full_name"`
+	AccountType *string `json:"account_type"`
+	Email       string  `json:"email"`
+	Role        string  `json:"role"`
 	// Classification is the simple Maulana-facing grouping
 	// (2026-12-15): reader vs creator, staff stay admin/super_admin.
 	// A writer who also edits/narrates is one Creator with several
@@ -748,7 +753,8 @@ type adminUser struct {
 // adminUserCols: capabilities union stored rows with activity-derived
 // ones (same derivation as roles.go) plus 'author' when a book
 // exists, so the console badges reflect what the user actually does.
-const adminUserCols = `u.id::text, u.display_name, u.email::text, u.role,
+const adminUserCols = `u.id::text, u.display_name, u.full_name, u.account_type,
+	u.email::text, u.role,
 	COALESCE((SELECT array_agg(capability ORDER BY capability) FROM (
 	            SELECT capability FROM user_capabilities WHERE user_id = u.id
 	            UNION SELECT 'author' WHERE u.role = 'author'
@@ -778,18 +784,22 @@ const adminUserCols = `u.id::text, u.display_name, u.email::text, u.role,
 	          ) caps), '{}'),
 	u.created_at`
 
-// classifyUser maps stored role + derived capabilities to the simple
-// reader/creator/staff grouping shown in the console.
-func classifyUser(role string, capabilities []string) string {
+// classifyUser maps account_type (000059, the registration
+// choice) to the console grouping. Staff keep their staff role
+// labels (the console distinguishes admin from super_admin);
+// legacy rows without account_type fall back to role/capabilities.
+func classifyUser(role string, accountType *string, capabilities []string) string {
 	switch role {
 	case "super_admin":
 		return "super_admin"
 	case "admin":
 		return "admin"
-	case "author":
-		return "creator"
 	}
-	if len(capabilities) > 0 {
+	if accountType != nil &&
+		(*accountType == "reader" || *accountType == "creator") {
+		return *accountType
+	}
+	if role == "author" || len(capabilities) > 0 {
 		return "creator"
 	}
 	return "reader"
@@ -797,12 +807,14 @@ func classifyUser(role string, capabilities []string) string {
 
 func scanAdminUser(row pgx.Row) (adminUser, error) {
 	var usr adminUser
-	err := row.Scan(&usr.ID, &usr.DisplayName, &usr.Email, &usr.Role,
+	err := row.Scan(&usr.ID, &usr.DisplayName, &usr.FullName,
+		&usr.AccountType, &usr.Email, &usr.Role,
 		&usr.Capabilities, &usr.CreatedAt)
 	if usr.Capabilities == nil {
 		usr.Capabilities = []string{}
 	}
-	usr.Classification = classifyUser(usr.Role, usr.Capabilities)
+	usr.Classification = classifyUser(usr.Role, usr.AccountType,
+		usr.Capabilities)
 	return usr, err
 }
 
@@ -863,6 +875,95 @@ func (s *server) listAdminUsers(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"users": users})
 }
 
+type patchUserFullNameBody struct {
+	FullName string `json:"full_name"`
+}
+
+// patchUserFullName: PATCH /admin/users/{id}/full-name — the
+// ONLY way a full name changes after registration (000059).
+// Users cannot edit it themselves (profile patch rejects the
+// field) because payout destinations are locked to it; staff
+// with user-management permission correct it here, the saved
+// payout destination name is synced in the same transaction,
+// and the change is audit-logged. Employees may not target
+// staff accounts (same guard as delete/suspend).
+func (s *server) patchUserFullName(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	if !requireStaffAction(w, u, actionUsersManage) {
+		return
+	}
+	id := chi.URLParam(r, "id")
+	if !uuidRe.MatchString(id) || strings.EqualFold(id, coins.PlatformUserID) {
+		writeError(w, http.StatusNotFound, "user_not_found")
+		return
+	}
+	var body patchUserFullNameBody
+	if !decodeStrict(w, r, &body, 4096, false) {
+		return
+	}
+	fullName, nameCode := validateFullName(body.FullName)
+	if nameCode != "" {
+		writeError(w, http.StatusBadRequest, nameCode)
+		return
+	}
+	ctx := r.Context()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var oldName, targetRole string
+	err = tx.QueryRow(ctx,
+		`SELECT full_name, role FROM users
+		  WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`, id).
+		Scan(&oldName, &targetRole)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "user_not_found")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if !employeeMayTargetAccount(u.Role, targetRole) {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	if _, err := tx.Exec(ctx,
+		`UPDATE users SET full_name = $2, updated_at = now() WHERE id = $1`,
+		id, fullName); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	tag, err := tx.Exec(ctx,
+		`UPDATE payout_destinations SET account_name = $2, updated_at = now()
+		  WHERE user_id = $1`, id, fullName)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := auditAdminTx(ctx, tx, u.ID, "user.full_name_change", "user", id,
+		map[string]any{
+			"from": oldName, "to": fullName,
+			"payout_destination_synced": tag.RowsAffected() > 0,
+		}); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	usr, err := scanAdminUser(tx.QueryRow(ctx,
+		`SELECT `+adminUserCols+` FROM users u WHERE u.id = $1`, id))
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"user": usr})
+}
+
 type patchUserRoleBody struct {
 	Role string `json:"role"`
 }
@@ -915,8 +1016,9 @@ func (s *server) patchUserRole(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := tx.Exec(ctx,
-		`UPDATE users SET role = $2, updated_at = now() WHERE id = $1`,
-		id, role); err != nil {
+		`UPDATE users SET role = $2, account_type = $3, updated_at = now()
+		  WHERE id = $1`,
+		id, role, accountTypeForRole(role)); err != nil {
 		s.serverError(w, err)
 		return
 	}

@@ -35,8 +35,19 @@ type profileStats struct {
 }
 
 type user struct {
-	ID                string            `json:"id"`
-	DisplayName       string            `json:"display_name"`
+	ID          string `json:"id"`
+	DisplayName string `json:"display_name"`
+	// FullName is the legal name from registration (000059); the
+	// payout destination account name is locked to it. Private:
+	// only self (/me, auth responses) and staff payloads carry
+	// it — public profile shapes never include it.
+	FullName string `json:"full_name"`
+	// AccountType is the reader/creator choice from registration;
+	// nil for staff and pre-000059 rows the backfill could not
+	// classify. Classification is the derived grouping
+	// (reader/creator/staff) filled by decorateUser.
+	AccountType       *string           `json:"account_type"`
+	Classification    string            `json:"classification"`
 	Username          *string           `json:"username"`
 	PenName           string            `json:"pen_name"`
 	Bio               string            `json:"bio"`
@@ -94,7 +105,8 @@ func (s *server) requireAuth(next http.Handler) http.Handler {
 		var suspendedUntil *time.Time
 		var sessionAlive bool
 		err = s.pool.QueryRow(r.Context(),
-			`SELECT id::text, display_name, email::text, role, preferred_language,
+			`SELECT id::text, display_name, full_name, account_type,
+			        email::text, role, preferred_language,
 			        show_adult_content, suspended_until,
 			        ($2 = '' OR EXISTS (
 			           SELECT 1 FROM refresh_tokens
@@ -103,7 +115,8 @@ func (s *server) requireAuth(next http.Handler) http.Handler {
 			              AND revoked_at IS NULL))
 			   FROM users WHERE id = $1 AND deleted_at IS NULL`,
 			claims.Subject, claims.Family).
-			Scan(&u.ID, &u.DisplayName, &u.Email, &u.Role, &u.PreferredLanguage,
+			Scan(&u.ID, &u.DisplayName, &u.FullName, &u.AccountType,
+				&u.Email, &u.Role, &u.PreferredLanguage,
 				&u.ShowAdultContent, &suspendedUntil, &sessionAlive)
 		if errors.Is(err, pgx.ErrNoRows) {
 			// Account deleted: session really is over.

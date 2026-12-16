@@ -137,6 +137,23 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		r.With(s.rateLimit("auth-register", 15, time.Minute, ipKey),
 			s.rateLimitEmail("auth-register-email", 5, time.Hour, false)).
 			Post("/auth/register", s.register)
+		// Google OAuth (000059) + public username check for the
+		// register form. Callback/start are browser redirects;
+		// complete/exchange are POSTs with their own buckets.
+		r.With(s.rateLimit("auth-google-config", 120, time.Minute, ipKey)).
+			Get("/auth/google/config", s.googleConfig)
+		r.With(s.rateLimit("auth-google-start", 30, time.Minute, ipKey)).
+			Get("/auth/google/start", s.googleStart)
+		r.With(s.rateLimit("auth-google-callback", 30, time.Minute, ipKey)).
+			Get("/auth/google/callback", s.googleCallback)
+		r.With(s.rateLimit("auth-google-pending", 30, time.Minute, ipKey)).
+			Get("/auth/google/pending", s.googlePendingInfo)
+		r.With(s.rateLimit("auth-google-complete", 15, time.Minute, ipKey)).
+			Post("/auth/google/complete", s.googleComplete)
+		r.With(s.rateLimit("auth-google-exchange", 30, time.Minute, ipKey)).
+			Post("/auth/google/exchange", s.googleExchange)
+		r.With(s.rateLimit("auth-username-check", 60, time.Minute, ipKey)).
+			Get("/auth/username-available", s.publicUsernameAvailable)
 		r.With(s.rateLimit("auth-login-attempts", 120, time.Minute, ipKey),
 			s.rateLimitFailures("auth-login", 30, time.Minute, ipKey),
 			s.rateLimitEmailFailures("auth-login-email-ip", 10, 15*time.Minute, true),
@@ -678,6 +695,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Post("/admin/users", s.createAdminUser)
 			r.Get("/admin/users/{id}", s.adminUserDetail)
 			r.Delete("/admin/users/{id}", s.deleteAdminUser)
+			r.Patch("/admin/users/{id}/full-name", s.patchUserFullName)
 			r.Post("/admin/users/{id}/suspend", s.suspendUser)
 			r.Post("/admin/users/{id}/unsuspend", s.unsuspendUser)
 			r.Post("/admin/coins/adjust", s.adjustCoins)
@@ -838,7 +856,19 @@ var errorMessagesID = map[string]string{
 	"target_mismatch":                  "Konten itu bukan milik pengguna yang di-flag.",
 	"invalid_state":                    "Tindakan itu tidak valid untuk status saat ini.",
 	"invalid_language":                 "Pilihan bahasa tidak valid. Pilih Bahasa Indonesia atau Inggris.",
-	"invalid_role":                     "Pilihan peran tidak valid. Pilih Pembaca atau Penulis.",
+	"invalid_role":                     "Pilihan peran tidak valid. Pilih Pembaca atau Creator.",
+	"invalid_account_type":             "Pilih daftar sebagai Pembaca atau Creator dulu ya.",
+	"invalid_full_name":                "Nama lengkap wajib diisi sesuai pemilik rekening.",
+	"full_name_too_long":               "Nama lengkap terlalu panjang.",
+	"password_confirmation_mismatch":   "Konfirmasi kata sandi tidak sama.",
+	"payment_required":                 "Creator wajib mengisi data pembayaran.",
+	"payment_not_allowed":              "Data pembayaran hanya untuk Creator.",
+	"payment_name_mismatch":            "Nama pemilik pembayaran harus sama dengan nama lengkap. Hubungi admin untuk mengubahnya.",
+	"google_not_configured":            "Login Google belum dikonfigurasi di server ini.",
+	"google_auth_failed":               "Login Google gagal. Coba lagi ya.",
+	"invalid_google_token":             "Sesi Google kedaluwarsa. Ulangi login Google ya.",
+	"google_token_expired":             "Sesi Google kedaluwarsa. Ulangi login Google ya.",
+	"invalid_google_code":              "Kode login Google tidak valid. Ulangi login Google ya.",
 	"rate_limited":                     "Terlalu banyak permintaan. Tunggu sebentar lalu coba lagi.",
 	"conflict":                         "Bab berubah di tempat lain. Muat ulang untuk melihat versi terbaru.",
 	"chapter_has_unlocks":              "Bab ini sudah dibeli pembaca, jadi tidak bisa diubah/ditarik.",

@@ -27,7 +27,21 @@ export type AuthErrorKey =
   | "passwordTooShort"
   | "passwordTooLong"
   | "nameTooShort"
-  | "nameTooLong";
+  | "nameTooLong"
+  // Register flow (account type / full name / username / creator
+  // payment) and Google sign-in.
+  | "authInvalidAccountType"
+  | "fullNameInvalid"
+  | "fullNameTooLong"
+  | "usernameInvalid"
+  | "usernameTaken"
+  | "passwordConfirmationMismatch"
+  | "paymentRequired"
+  | "paymentDestinationInvalid"
+  | "paymentNameMismatch"
+  | "authGoogleEmailExists"
+  | "authGoogleFailed"
+  | "authGoogleExpired";
 
 const BY_CODE: Record<string, AuthErrorKey> = {
   email_taken: "authEmailTaken",
@@ -44,6 +58,25 @@ const BY_CODE: Record<string, AuthErrorKey> = {
   display_name_too_long: "nameTooLong",
   password_too_short: "passwordTooShort",
   password_too_long: "passwordTooLong",
+  invalid_account_type: "authInvalidAccountType",
+  invalid_full_name: "fullNameInvalid",
+  full_name_too_long: "fullNameTooLong",
+  invalid_username: "usernameInvalid",
+  username_taken: "usernameTaken",
+  password_confirmation_mismatch: "passwordConfirmationMismatch",
+  payment_required: "paymentRequired",
+  invalid_destination: "paymentDestinationInvalid",
+  payment_name_mismatch: "paymentNameMismatch",
+  // Google callback bounces to /login?google_error=email_exists;
+  // the same code can also surface from complete/exchange.
+  email_exists: "authGoogleEmailExists",
+  google_email_exists: "authGoogleEmailExists",
+  invalid_google_token: "authGoogleExpired",
+  google_token_expired: "authGoogleExpired",
+  google_pending_not_found: "authGoogleExpired",
+  invalid_google_code: "authGoogleFailed",
+  google_exchange_failed: "authGoogleFailed",
+  google_not_enabled: "authGoogleFailed",
   timeout: "authTimeout",
   internal: "authServerError",
   database_unavailable: "authServerError",
@@ -67,4 +100,45 @@ export function authErrorKey(err: unknown): AuthErrorKey {
     }
   }
   return "authError";
+}
+
+/** Register-form field a server error belongs to, so the message
+ *  lands under the input that caused it (and the creator flow can
+ *  jump back to the payment step) instead of only in the generic
+ *  banner. Null = form-level error. */
+export type AuthErrorField =
+  | "accountType"
+  | "fullName"
+  | "username"
+  | "email"
+  | "password"
+  | "passwordConfirmation"
+  | "payment"
+  | "paymentDestination"
+  | "paymentAccountName";
+
+const FIELD_BY_CODE: Record<string, AuthErrorField> = {
+  invalid_account_type: "accountType",
+  invalid_full_name: "fullName",
+  full_name_too_long: "fullName",
+  invalid_username: "username",
+  username_taken: "username",
+  email_taken: "email",
+  invalid_email: "email",
+  password_too_short: "password",
+  password_too_long: "password",
+  password_confirmation_mismatch: "passwordConfirmation",
+  payment_required: "payment",
+  invalid_destination: "paymentDestination",
+  payment_name_mismatch: "paymentAccountName",
+};
+
+export function authErrorField(err: unknown): AuthErrorField | null {
+  if (err && typeof err === "object") {
+    const { code } = err as { code?: unknown };
+    if (typeof code === "string" && FIELD_BY_CODE[code]) {
+      return FIELD_BY_CODE[code];
+    }
+  }
+  return null;
 }

@@ -61,6 +61,24 @@ func landingPathForRole(role string) string {
 	return userLandingPath
 }
 
+// classificationForUser is the reader/creator/staff grouping on
+// user JSON (000059): staff first, then the account_type chosen
+// at registration, then the legacy role derivation for rows the
+// backfill left NULL (seed authors and the like).
+func classificationForUser(u user) string {
+	if isAdmin(u) {
+		return "staff"
+	}
+	if u.AccountType != nil &&
+		(*u.AccountType == "reader" || *u.AccountType == "creator") {
+		return *u.AccountType
+	}
+	if u.Role == "author" {
+		return "creator"
+	}
+	return "reader"
+}
+
 // decorateUser fills the console-only flags on a user payload. Every
 // user loaded by requireAuth/optionalAuth passes through here, so
 // is_staff/console_only/landing_path are never stale defaults.
@@ -68,6 +86,7 @@ func decorateUser(u user) user {
 	u.IsStaff = isAdmin(u)
 	u.ConsoleOnly = u.IsStaff
 	u.LandingPath = landingPathForRole(u.Role)
+	u.Classification = classificationForUser(u)
 	return u
 }
 
@@ -1187,7 +1206,8 @@ func (s *server) adminUserDetail(w http.ResponseWriter, r *http.Request) {
 		          WHERE n.author_id = u.id AND c.is_published)
 		   FROM users u WHERE u.id = $1 AND u.id <> $2`,
 		id, coins.PlatformUserID).
-		Scan(&usr.ID, &usr.DisplayName, &usr.Email, &usr.Role,
+		Scan(&usr.ID, &usr.DisplayName, &usr.FullName, &usr.AccountType,
+			&usr.Email, &usr.Role,
 			&usr.Capabilities, &usr.CreatedAt, &suspendedAt, &suspendReason,
 			&verifiedAt, &deletedAt, &coinBalance, &paidBalance, &freeBalance,
 			&novelsCount, &chaptersCount, &publishedChapters)
@@ -1202,7 +1222,7 @@ func (s *server) adminUserDetail(w http.ResponseWriter, r *http.Request) {
 	if usr.Capabilities == nil {
 		usr.Capabilities = []string{}
 	}
-	usr.Classification = classifyUser(usr.Role, usr.Capabilities)
+	usr.Classification = classifyUser(usr.Role, usr.AccountType, usr.Capabilities)
 
 	signals, err := s.adminUserSignals(ctx, id)
 	if err != nil {
@@ -1231,8 +1251,10 @@ func (s *server) adminUserDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	detail := map[string]any{
-		"id": usr.ID, "display_name": usr.DisplayName, "email": usr.Email,
-		"role": usr.Role, "classification": usr.Classification,
+		"id": usr.ID, "display_name": usr.DisplayName,
+		"full_name": usr.FullName, "account_type": usr.AccountType,
+		"email": usr.Email,
+		"role":  usr.Role, "classification": usr.Classification,
 		"capabilities": usr.Capabilities,
 		"created_at":   usr.CreatedAt, "suspended_at": suspendedAt,
 		"suspend_reason": suspendReason, "email_verified": verifiedAt != nil,

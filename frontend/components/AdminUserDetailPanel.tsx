@@ -20,9 +20,11 @@ import { ErrorBox, StatusBadge } from "@/components/MarketplaceUi";
 import { DeviceDetailLines } from "@/components/AbuseFlagExplain";
 import {
   adminGetUserDetail,
+  adminSetUserFullName,
   type AdminUser,
   type AdminUserDetail,
 } from "@/lib/api";
+import { FULL_NAME_MAX, fullNameProblem } from "@/lib/registerFlow";
 import { humanizeKey } from "@/lib/apiShape";
 import { signalTypeLabel } from "@/lib/abuseFlagExplain";
 import { useI18n, type UiLanguage } from "@/lib/i18n";
@@ -55,6 +57,11 @@ export function AdminUserDetailPanel({
   // Bounded lists: a farmed/multi-account user can carry hundreds
   // of signals/sessions/flags — never render them all at once in
   // this panel (re-audit HP: console pages/panels very long).
+  // Locked full name (Creator payout holder): admin-only edit.
+  const [fullNameInput, setFullNameInput] = useState("");
+  const [fullNameSaving, setFullNameSaving] = useState(false);
+  const [fullNameNotice, setFullNameNotice] = useState<string | null>(null);
+  const [fullNameError, setFullNameError] = useState<string | null>(null);
   const signalPages = useVisibleCount(15);
   const relatedPages = useVisibleCount(15);
   const sessionPages = useVisibleCount(20);
@@ -77,6 +84,40 @@ export function AdminUserDetailPanel({
     // t identity is stable per language; reloadKey forces a retry.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target.id, reloadKey]);
+
+  useEffect(() => {
+    if (detail) {
+      setFullNameInput(detail.fullName ?? target.fullName ?? "");
+      setFullNameNotice(null);
+      setFullNameError(null);
+    }
+    // Seed once per loaded user, not on every detail mutation.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [detail?.id]);
+
+  async function saveFullName() {
+    const problem = fullNameProblem(fullNameInput);
+    if (problem) {
+      setFullNameNotice(null);
+      setFullNameError(t[problem]);
+      return;
+    }
+    setFullNameSaving(true);
+    setFullNameNotice(null);
+    setFullNameError(null);
+    try {
+      const updated = await adminSetUserFullName(target.id, fullNameInput);
+      setDetail((prev) =>
+        prev ? { ...prev, fullName: updated.fullName } : prev,
+      );
+      setFullNameInput(updated.fullName ?? fullNameInput.trim());
+      setFullNameNotice(t.admFullNameSaved);
+    } catch (err) {
+      setFullNameError(adminErrorMessage(t, err));
+    } finally {
+      setFullNameSaving(false);
+    }
+  }
 
   const signalLabel = (type: string): string => {
     switch (type) {
@@ -205,6 +246,62 @@ export function AdminUserDetailPanel({
                 </dd>
               </div>
             </dl>
+
+            <SectionTitle>{t.admFullName}</SectionTitle>
+            <p className="aks-meta mt-1.5 max-w-2xl leading-5">
+              {t.admFullNameHint}
+            </p>
+            <div className="mt-3 flex flex-wrap items-start gap-3">
+              <div className="min-w-0 flex-1 basis-64">
+                <label htmlFor="adm-full-name" className="aks-label">
+                  {t.admFullName}
+                </label>
+                <input
+                  id="adm-full-name"
+                  className="aks-input"
+                  maxLength={FULL_NAME_MAX}
+                  value={fullNameInput}
+                  onChange={(e) => {
+                    setFullNameInput(e.target.value);
+                    setFullNameNotice(null);
+                    setFullNameError(null);
+                  }}
+                  aria-invalid={Boolean(fullNameError)}
+                  aria-describedby={
+                    fullNameError ? "adm-full-name-error" : undefined
+                  }
+                />
+                {fullNameError && (
+                  <p
+                    id="adm-full-name-error"
+                    role="alert"
+                    className="mt-1.5 text-sm font-medium text-danger dark:text-danger-bright"
+                  >
+                    {fullNameError}
+                  </p>
+                )}
+                {fullNameNotice && (
+                  <p
+                    role="status"
+                    className="mt-1.5 text-sm font-medium text-success dark:text-success-bright"
+                  >
+                    {fullNameNotice}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                disabled={
+                  fullNameSaving ||
+                  fullNameInput.trim() ===
+                    (detail.fullName ?? target.fullName ?? "")
+                }
+                onClick={() => void saveFullName()}
+                className="aks-btn-primary mt-6 disabled:opacity-50"
+              >
+                {fullNameSaving ? t.submitting : t.admFullNameSave}
+              </button>
+            </div>
 
             <SectionTitle>{t.admDetailSignals}</SectionTitle>
             <p className="aks-meta mt-1.5 max-w-2xl leading-5">

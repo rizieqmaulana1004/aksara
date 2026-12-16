@@ -1,0 +1,102 @@
+"use client";
+
+// Google OAuth callback landing for EXISTING accounts:
+// /auth/google?code=…&next=… — trade the one-time code for a
+// session (POST /auth/google/exchange), then continue to the
+// sanitized return path. Brand-new Google users never land here;
+// the backend sends them to /register?google_token=… instead.
+// The code is single-use, so the exchange runs once even under
+// React strict-mode double effects.
+
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { Logo, LogoMark } from "@/components/Logo";
+import { PageLoader } from "@/components/LogoLoader";
+import { useAuth } from "@/lib/auth";
+import { authErrorKey, type AuthErrorKey } from "@/lib/authErrors";
+import { postLoginDestination } from "@/lib/authRedirect";
+import { useI18n } from "@/lib/i18n";
+import { safeNextPath } from "@/lib/registerFlow";
+
+function GoogleAuthInner() {
+  const { t } = useI18n();
+  const { exchangeGoogle } = useAuth();
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const code = searchParams.get("code");
+  const next = safeNextPath(searchParams.get("next"));
+  const [error, setError] = useState<AuthErrorKey | null>(null);
+  const startedRef = useRef(false);
+
+  useEffect(() => {
+    document.title = `${t.tabLogin} — Novelovia`;
+  }, [t]);
+
+  useEffect(() => {
+    if (startedRef.current) return;
+    startedRef.current = true;
+    if (!code) {
+      setError("authGoogleFailed");
+      return;
+    }
+    exchangeGoogle(code)
+      .then((user) => {
+        router.replace(postLoginDestination(user.role, next));
+        router.refresh();
+      })
+      .catch((err) => {
+        setError(authErrorKey(err));
+      });
+    // code/next are fixed for this landing; exchange is one-shot.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return (
+    <div className="mx-auto max-w-md py-10 sm:py-14">
+      <div className="aks-card p-6 sm:p-8">
+        <div className="flex items-start justify-between gap-4">
+          <p aria-hidden="true">
+            <Logo markClassName="h-9 w-9" wordmarkClassName="text-2xl" />
+          </p>
+          <LogoMark className="-mt-1 h-14 w-14" />
+        </div>
+        <h1 className="aks-page-title mt-4 text-[28px] sm:text-[32px]">
+          {t.googleExchangeTitle}
+        </h1>
+        {error ? (
+          <div className="mt-6 space-y-4">
+            <p
+              role="alert"
+              className="rounded-lg border border-danger/30 bg-danger-soft px-4 py-3 text-sm font-medium text-danger dark:border-danger-bright/30 dark:bg-danger/10 dark:text-danger-bright"
+            >
+              {error === "authGoogleEmailExists" ||
+              error === "authGoogleExpired" ||
+              error === "authNetworkError" ||
+              error === "authTimeout" ||
+              error === "authServerError"
+                ? t[error]
+                : t.googleExchangeError}
+            </p>
+            <Link href="/login" className="aks-btn-primary w-full">
+              {t.login}
+            </Link>
+          </div>
+        ) : (
+          <div className="mt-6 flex flex-col gap-2" aria-busy="true">
+            <div className="aks-skeleton h-12" />
+            <div className="aks-skeleton h-12" />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function GoogleAuthClient() {
+  return (
+    <Suspense fallback={<PageLoader />}>
+      <GoogleAuthInner />
+    </Suspense>
+  );
+}

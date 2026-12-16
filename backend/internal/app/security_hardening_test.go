@@ -46,10 +46,11 @@ func insertFlag(t *testing.T, userID, reason string) string {
 func TestAuthHardeningFlows(t *testing.T) {
 	setup(t)
 	// Weak password rejected with its own code.
-	res := do(t, "POST", "/api/v1/auth/register", "", map[string]any{
-		"display_name": "Lemah", "email": uniqueEmail("weak"),
-		"password": "password123", "preferred_language": "id", "role": "reader",
-	})
+	weakBody := registerBodyFor("reader")
+	weakBody["full_name"] = "Lemah Sekali"
+	weakBody["password"] = "password123"
+	weakBody["password_confirmation"] = "password123"
+	res := do(t, "POST", "/api/v1/auth/register", "", weakBody)
 	if res.status != 400 || !strings.Contains(res.raw, "password_too_weak") {
 		t.Fatalf("weak register: %d %s", res.status, res.raw)
 	}

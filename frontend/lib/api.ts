@@ -47,6 +47,13 @@ import {
 import { normalizeCheckInGranted } from "./checkInToast";
 import { getDeviceSignalHeaders } from "./deviceSignals";
 import { toDeviceDetail, type DeviceDetail } from "./abuseFlagExplain.ts";
+import {
+  googleStartUrl as buildGoogleStartUrl,
+  normalizeUsername,
+  type AccountType,
+} from "./registerFlow";
+
+export type { AccountType };
 
 export type { NovelTag, TagFacet };
 
@@ -79,9 +86,23 @@ export interface ProfileStats {
   novels: number;
 }
 
+/** Pembaca vs Creator grouping (staff stay admin/super_admin). */
+export type UserClassification =
+  | "reader"
+  | "creator"
+  | "admin"
+  | "super_admin";
+
 export interface User {
   id: string;
   displayName: string;
+  /** Legal full name from registration; locked for the user
+   *  (admin-only change) because it is the Creator payout holder
+   *  name. Undefined on sessions stored before it existed. */
+  fullName?: string;
+  /** Chosen at registration; null/absent on older accounts. */
+  accountType?: AccountType | null;
+  classification?: UserClassification | null;
   username?: string | null;
   penName?: string;
   bio?: string;
@@ -205,6 +226,9 @@ interface ApiChapter {
 interface ApiUser {
   id: string;
   display_name: string;
+  full_name?: string | null;
+  account_type?: string | null;
+  classification?: string | null;
   username?: string | null;
   pen_name?: string;
   bio?: string;
@@ -365,6 +389,20 @@ function toUser(api: ApiUser, emailVerifiedFallback?: boolean): User {
   return {
     id: api.id,
     displayName: api.display_name,
+    fullName: api.full_name ?? undefined,
+    accountType:
+      api.account_type === "creator"
+        ? "creator"
+        : api.account_type === "reader"
+          ? "reader"
+          : null,
+    classification:
+      api.classification === "reader" ||
+      api.classification === "creator" ||
+      api.classification === "admin" ||
+      api.classification === "super_admin"
+        ? api.classification
+        : null,
     username: api.username ?? null,
     penName: api.pen_name ?? "",
     bio: api.bio ?? "",
@@ -584,27 +622,154 @@ export async function fetchMe(): Promise<User> {
 // Auth endpoints
 // ---------------------------------------------------------------------------
 
-export async function register(input: {
-  displayName: string;
+/** Creator payout destination collected at registration. The
+ *  account holder name must equal the full name (server:
+ *  payment_name_mismatch) and stays locked afterwards. */
+export interface RegisterPayment {
+  method: string;
+  destination: string;
+  accountName: string;
+}
+
+export interface RegisterInput {
+  accountType: AccountType;
+  fullName: string;
+  username: string;
   email: string;
   password: string;
+  passwordConfirmation: string;
   preferredLanguage: Language;
-  role: Role;
   /** Invite code from /register?ref=CODE, forwarded when present. */
   referralCode?: string;
-}): Promise<AuthResponse> {
+  /** Required for creators (server: payment_required). */
+  payment?: RegisterPayment;
+}
+
+function paymentBody(payment: RegisterPayment) {
+  return {
+    method: payment.method.trim(),
+    destination: payment.destination.trim(),
+    account_name: payment.accountName.trim(),
+  };
+}
+
+export async function register(input: RegisterInput): Promise<AuthResponse> {
   const data = await fetchJson<ApiAuth>("/api/v1/auth/register", {
     method: "POST",
     body: JSON.stringify({
-      display_name: input.displayName,
+      account_type: input.accountType,
+      full_name: input.fullName.trim(),
+      username: normalizeUsername(input.username),
       email: input.email,
       password: input.password,
+      password_confirmation: input.passwordConfirmation,
       preferred_language: input.preferredLanguage,
-      role: input.role,
       ...(input.referralCode
         ? { referral_code: input.referralCode }
         : {}),
+      ...(input.payment ? { payment: paymentBody(input.payment) } : {}),
     }),
+  });
+  const auth = toAuth(data);
+  saveTokens(auth);
+  return auth;
+}
+
+/** Public availability check for the register form (debounced by
+ *  the caller). Throws on network/server failure so the UI can
+ *  stay neutral instead of claiming the name is taken. */
+export async function checkUsernameAvailable(
+  username: string,
+): Promise<boolean> {
+  const data = await fetchJson<{ available: boolean }>(
+    `/api/v1/auth/username-available?username=${encodeURIComponent(normalizeUsername(username))}`,
+  );
+  return Boolean(data.available);
+}
+
+/** Whether Google sign-in is configured on this server. Any
+ *  failure (older backend, network) reads as disabled so the
+ *  button can say so honestly instead of bouncing to a dead end. */
+export async function getGoogleAuthConfig(): Promise<{ enabled: boolean }> {
+  try {
+    const data = await fetchJson<{ enabled: boolean }>(
+      "/api/v1/auth/google/config",
+    );
+    return { enabled: Boolean(data.enabled) };
+  } catch {
+    return { enabled: false };
+  }
+}
+
+/** Full-page redirect target that starts Google OAuth on the API
+ *  origin. Omit accountType on the login page: the backend
+ *  defaults a brand-new Google user to reader. */
+export function googleStartUrl(input: {
+  accountType?: AccountType | null;
+  next?: string | null;
+  referralCode?: string | null;
+} = {}): string {
+  return buildGoogleStartUrl(API_URL, input);
+}
+
+/** Pending Google registration (callback -> /register?google_token=):
+ *  identity fields are locked to the Google account. */
+export interface GooglePending {
+  fullName: string;
+  email: string;
+  accountType: AccountType;
+  next: string;
+}
+
+export async function fetchGooglePending(
+  token: string,
+): Promise<GooglePending> {
+  const data = await fetchJson<{
+    full_name: string;
+    email: string;
+    account_type: string;
+    next?: string;
+  }>(`/api/v1/auth/google/pending?token=${encodeURIComponent(token)}`);
+  return {
+    fullName: data.full_name ?? "",
+    email: data.email ?? "",
+    accountType: data.account_type === "creator" ? "creator" : "reader",
+    next: data.next ?? "/",
+  };
+}
+
+export async function completeGoogleRegistration(input: {
+  token: string;
+  username: string;
+  preferredLanguage: Language;
+  referralCode?: string;
+  payment?: RegisterPayment;
+}): Promise<AuthResponse> {
+  const data = await fetchJson<ApiAuth>("/api/v1/auth/google/complete", {
+    method: "POST",
+    body: JSON.stringify({
+      token: input.token,
+      username: normalizeUsername(input.username),
+      preferred_language: input.preferredLanguage,
+      ...(input.referralCode
+        ? { referral_code: input.referralCode }
+        : {}),
+      ...(input.payment ? { payment: paymentBody(input.payment) } : {}),
+    }),
+  });
+  const auth = toAuth(data);
+  saveTokens(auth);
+  return auth;
+}
+
+/** Existing-account Google callback (/auth/google?code=): trade
+ *  the one-time code for a session. */
+export async function exchangeGoogleCode(
+  code: string,
+): Promise<AuthResponse> {
+  const data = await fetchJson<ApiAuth>("/api/v1/auth/google/exchange", {
+    method: "POST",
+    body: JSON.stringify({ code }),
   });
   const auth = toAuth(data);
   saveTokens(auth);
@@ -1870,6 +2035,8 @@ export type AdminClassification = "reader" | "creator" | "admin" | "super_admin"
 export interface AdminUser {
   id: string;
   displayName: string;
+  /** Locked legal name (Creator payout holder); admin-editable. */
+  fullName?: string;
   email: string;
   role: Role;
   /** Simple grouping: Pembaca vs Creator; staff stay Admin/Super Admin. */
@@ -1883,6 +2050,7 @@ export interface AdminUser {
 interface ApiAdminUser {
   id: string;
   display_name: string;
+  full_name?: string | null;
   email: string;
   role: string;
   classification?: string | null;
@@ -1912,6 +2080,7 @@ function toAdminUser(api: ApiAdminUser): AdminUser {
   return {
     id: api.id,
     displayName: api.display_name,
+    fullName: api.full_name ?? undefined,
     email: api.email,
     role,
     classification,
@@ -1940,6 +2109,19 @@ export async function adminSetUserRole(
   const data = await authFetch<{ user: ApiAdminUser }>(
     `/api/v1/admin/users/${encodeURIComponent(id)}/role`,
     { method: "PATCH", body: JSON.stringify({ role }) },
+  );
+  return toAdminUser(data.user);
+}
+
+/** Staff only: change a user's locked full name (the Creator
+ *  payout holder name users cannot edit themselves). */
+export async function adminSetUserFullName(
+  id: string,
+  fullName: string,
+): Promise<AdminUser> {
+  const data = await authFetch<{ user: ApiAdminUser }>(
+    `/api/v1/admin/users/${encodeURIComponent(id)}/full-name`,
+    { method: "PATCH", body: JSON.stringify({ full_name: fullName.trim() }) },
   );
   return toAdminUser(data.user);
 }

@@ -9,6 +9,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { formatIdr } from "@/lib/apiShape";
 import { formatCount, useI18n } from "@/lib/i18n";
 import {
@@ -40,6 +41,7 @@ export function PayoutPanel({
   const sectionClass = embedded ? "min-w-0" : "mt-8";
   const headingClass = embedded ? "aks-h3" : "aks-section-title";
   const { t, lang } = useI18n();
+  const { user } = useAuth();
   const [summary, setSummary] = useState<PayoutSummary | null>(null);
   const [payouts, setPayouts] = useState<MyPayout[]>([]);
   const [destination, setDestination] =
@@ -47,7 +49,11 @@ export function PayoutPanel({
   const [loadError, setLoadError] = useState(false);
   const [coins, setCoins] = useState("");
   const [method, setMethod] = useState("");
-  const [accountName, setAccountName] = useState("");
+  // Holder name is locked to the account full name (set at
+  // registration, admin-only change). This editable state only
+  // serves legacy accounts that have neither a full name nor a
+  // saved destination yet.
+  const [accountNameInput, setAccountNameInput] = useState("");
   const [destNumber, setDestNumber] = useState("");
   const [editingDest, setEditingDest] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -91,6 +97,10 @@ export function PayoutPanel({
         return lang === "id" ? "Status tidak dikenal" : "Unknown status";
     }
   };
+
+  const lockedAccountName =
+    user?.fullName?.trim() || destination?.accountName?.trim() || "";
+  const accountName = lockedAccountName || accountNameInput;
 
   const coinsNum = Number.parseInt(coins, 10);
   const estimate =
@@ -404,12 +414,26 @@ export function PayoutPanel({
                   </label>
                   <input
                     id="payout-name"
-                    className="aks-input mt-1.5 w-full"
+                    className={`aks-input mt-1.5 w-full${
+                      lockedAccountName
+                        ? " bg-ink/[0.03] text-ink/70 dark:bg-white/5 dark:text-white/70"
+                        : ""
+                    }`}
                     required
                     maxLength={120}
                     value={accountName}
-                    onChange={(e) => setAccountName(e.target.value)}
+                    readOnly={Boolean(lockedAccountName)}
+                    aria-readonly={Boolean(lockedAccountName)}
+                    aria-describedby={
+                      lockedAccountName ? "payout-name-note" : undefined
+                    }
+                    onChange={(e) => setAccountNameInput(e.target.value)}
                   />
+                  {lockedAccountName && (
+                    <p id="payout-name-note" className="aks-meta mt-1 leading-5">
+                      {t["payout.accountNameLockedNote"]}
+                    </p>
+                  )}
                 </div>
               </div>
               <div>

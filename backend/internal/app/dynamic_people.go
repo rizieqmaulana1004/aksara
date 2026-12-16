@@ -246,9 +246,9 @@ func (s *server) createAdmin(w http.ResponseWriter, r *http.Request) {
 	var id string
 	var createdAt time.Time
 	err = tx.QueryRow(ctx,
-		`INSERT INTO users (display_name, email, password_hash, role,
+		`INSERT INTO users (display_name, full_name, email, password_hash, role,
 		                    preferred_language, email_verified_at)
-		 VALUES ($1, $2, $3, 'admin', 'id', now())
+		 VALUES ($1, $1, $2, $3, 'admin', 'id', now())
 		 RETURNING id::text, created_at`, name, email, string(hash)).
 		Scan(&id, &createdAt)
 	if err != nil {
@@ -405,7 +405,7 @@ func (s *server) deleteAdmin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := tx.Exec(ctx,
-		`UPDATE users SET role = 'reader', updated_at = now() WHERE id = $1`, id); err != nil {
+		`UPDATE users SET role = 'reader', account_type = 'reader', updated_at = now() WHERE id = $1`, id); err != nil {
 		s.serverError(w, err)
 		return
 	}
@@ -465,11 +465,13 @@ func (s *server) createAdminUser(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	usr, err := scanAdminUser(tx.QueryRow(ctx,
-		`INSERT INTO users (display_name, email, password_hash, role,
+		`INSERT INTO users (display_name, full_name, account_type, email,
+		                    password_hash, role,
 		                    preferred_language, email_verified_at)
-		 VALUES ($1, $2, $3, $4, 'id', now())
-		 RETURNING id::text, display_name, email::text, role,
-		           '{}'::text[], created_at`, name, email, string(hash), role))
+		 VALUES ($1, $1, $5, $2, $3, $4, 'id', now())
+		 RETURNING id::text, display_name, full_name, account_type,
+		           email::text, role, '{}'::text[], created_at`,
+		name, email, string(hash), role, accountTypeForRole(role)))
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {

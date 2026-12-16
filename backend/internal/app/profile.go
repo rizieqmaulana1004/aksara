@@ -20,6 +20,11 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
+// patchProfileBody deliberately has no full_name/account_type:
+// the legal name is locked at registration (payout destinations
+// depend on it) and only staff can change it
+// (PATCH /admin/users/{id}/full-name). Strict decoding rejects
+// those fields here with invalid_body.
 type patchProfileBody struct {
 	DisplayName       *string            `json:"display_name"`
 	Username          *string            `json:"username"`
@@ -120,10 +125,12 @@ func (s *server) patchProfile(w http.ResponseWriter, r *http.Request) {
 		        preferred_language = $7, show_adult_content = $8,
 		        updated_at = now()
 		  WHERE id = $1
-		  RETURNING id::text, display_name, email::text, role,
+		  RETURNING id::text, display_name, full_name, account_type,
+		            email::text, role,
 		            preferred_language, show_adult_content`,
 		u.ID, name, username, penName, bio, string(socialJSON), lang, showAdult).
-		Scan(&updated.ID, &updated.DisplayName, &updated.Email,
+		Scan(&updated.ID, &updated.DisplayName, &updated.FullName,
+			&updated.AccountType, &updated.Email,
 			&updated.Role, &updated.PreferredLanguage,
 			&updated.ShowAdultContent)
 	if err != nil {
@@ -135,11 +142,11 @@ func (s *server) patchProfile(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	updated = decorateUser(updated)
 	if err := s.enrichProfileUser(r.Context(), &updated); err != nil {
 		s.serverError(w, err)
 		return
 	}
+	updated = decorateUser(updated)
 	writeJSON(w, http.StatusOK, map[string]any{"user": updated})
 }
 
@@ -255,10 +262,12 @@ func (s *server) changeEmail(w http.ResponseWriter, r *http.Request) {
 		`UPDATE users SET email = $2, email_verified_at = NULL,
 		        updated_at = now()
 		  WHERE id = $1
-		  RETURNING id::text, display_name, email::text, role,
+		  RETURNING id::text, display_name, full_name, account_type,
+		            username::text, email::text, role,
 		            preferred_language, show_adult_content`,
 		u.ID, body.Email).
-		Scan(&updated.ID, &updated.DisplayName, &updated.Email,
+		Scan(&updated.ID, &updated.DisplayName, &updated.FullName,
+			&updated.AccountType, &updated.Username, &updated.Email,
 			&updated.Role, &updated.PreferredLanguage,
 			&updated.ShowAdultContent)
 	if err != nil {
@@ -290,7 +299,7 @@ func (s *server) changeEmail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sendVerificationEmail(updated.Email, verifyToken)
-	writeJSON(w, http.StatusOK, map[string]any{"user": updated})
+	writeJSON(w, http.StatusOK, map[string]any{"user": decorateUser(updated)})
 }
 
 // --- Public profile -------------------------------------------------------

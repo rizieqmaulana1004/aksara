@@ -23,11 +23,14 @@ import {
   getRefreshToken,
   getStoredUser,
   isAdminRole,
+  completeGoogleRegistration as apiCompleteGoogle,
+  exchangeGoogleCode as apiExchangeGoogle,
   login as apiLogin,
   logout as apiLogout,
   updateStoredUser,
   register as apiRegister,
-  type Role,
+  type RegisterInput,
+  type RegisterPayment,
   type User,
 } from "./api";
 import type { Language } from "./mock";
@@ -44,14 +47,17 @@ interface AuthContextValue {
   setBalance: (balance: number) => void;
   refreshBalance: () => Promise<void>;
   login: (email: string, password: string) => Promise<User>;
-  register: (input: {
-    displayName: string;
-    email: string;
-    password: string;
+  register: (input: RegisterInput) => Promise<User>;
+  /** Finish a pending Google registration (saves the session). */
+  completeGoogle: (input: {
+    token: string;
+    username: string;
     preferredLanguage: Language;
-    role: Role;
     referralCode?: string;
+    payment?: RegisterPayment;
   }) => Promise<User>;
+  /** Trade the Google callback code for a session. */
+  exchangeGoogle: (code: string) => Promise<User>;
   logout: () => Promise<void>;
   checkIn: () => Promise<{ balance: number; granted: number }>;
   /** True once today's check-in is done (persisted per user/day). */
@@ -246,15 +252,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const register = useCallback(
-    async (input: {
-      displayName: string;
-      email: string;
-      password: string;
-      preferredLanguage: Language;
-      role: Role;
-      referralCode?: string;
-    }) => {
+    async (input: RegisterInput) => {
       const auth = await apiRegister(input);
+      if (getStoredUser()?.id !== auth.user.id) return auth.user;
+      setCurrentUser(auth.user);
+      void refreshBalance();
+      return auth.user;
+    },
+    [refreshBalance, setCurrentUser],
+  );
+
+  const completeGoogle = useCallback(
+    async (input: {
+      token: string;
+      username: string;
+      preferredLanguage: Language;
+      referralCode?: string;
+      payment?: RegisterPayment;
+    }) => {
+      const auth = await apiCompleteGoogle(input);
+      if (getStoredUser()?.id !== auth.user.id) return auth.user;
+      setCurrentUser(auth.user);
+      void refreshBalance();
+      return auth.user;
+    },
+    [refreshBalance, setCurrentUser],
+  );
+
+  const exchangeGoogle = useCallback(
+    async (code: string) => {
+      const auth = await apiExchangeGoogle(code);
       if (getStoredUser()?.id !== auth.user.id) return auth.user;
       setCurrentUser(auth.user);
       void refreshBalance();
@@ -342,6 +369,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         refreshBalance,
         login,
         register,
+        completeGoogle,
+        exchangeGoogle,
         logout,
         checkIn,
         checkedInToday,

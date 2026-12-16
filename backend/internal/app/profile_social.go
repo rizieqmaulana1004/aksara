@@ -84,9 +84,11 @@ func (s *server) enrichProfileUser(ctx context.Context, u *user) error {
 	var username, avatar *string
 	var socialRaw []byte
 	err := s.pool.QueryRow(ctx, `
-		SELECT username::text, pen_name, bio, avatar_url, social_links
+		SELECT username::text, pen_name, bio, avatar_url, social_links,
+		       full_name, account_type
 		  FROM users WHERE id = $1`, u.ID).
-		Scan(&username, &u.PenName, &u.Bio, &avatar, &socialRaw)
+		Scan(&username, &u.PenName, &u.Bio, &avatar, &socialRaw,
+			&u.FullName, &u.AccountType)
 	if err != nil {
 		return err
 	}
@@ -106,11 +108,11 @@ func (s *server) enrichProfileUser(ctx context.Context, u *user) error {
 	return nil
 }
 
-// usernameAvailable: GET /me/username-available?username=...
-// Authenticated + rate-limited by route; own current username reads
-// as available so the settings form does not flag itself.
-func (s *server) usernameAvailable(w http.ResponseWriter, r *http.Request) {
-	u, _ := userFromContext(r.Context())
+// usernameAvailability answers the shared availability check:
+// invalid format/reserved -> reason invalid, owned by someone
+// else -> reason taken, own current username (ownID) -> available.
+func (s *server) usernameAvailability(w http.ResponseWriter,
+	r *http.Request, ownID string) {
 	username := normalizeUsername(r.URL.Query().Get("username"))
 	if !validUsername(username) {
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -131,12 +133,28 @@ func (s *server) usernameAvailable(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	available := ownerID != nil && *ownerID == u.ID
+	available := ownerID != nil && ownID != "" && *ownerID == ownID
 	resp := map[string]any{"username": username, "available": available}
 	if !available {
 		resp["reason"] = "taken"
 	}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+// usernameAvailable: GET /me/username-available?username=...
+// Authenticated + rate-limited by route; own current username reads
+// as available so the settings form does not flag itself.
+func (s *server) usernameAvailable(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	s.usernameAvailability(w, r, u.ID)
+}
+
+// publicUsernameAvailable: GET /auth/username-available?username=...
+// Public (register form, before an account exists) and rate-limited
+// per IP by route. It necessarily reveals whether a username is
+// taken — that is the point of the check — but nothing else.
+func (s *server) publicUsernameAvailable(w http.ResponseWriter, r *http.Request) {
+	s.usernameAvailability(w, r, "")
 }
 
 func (s *server) followTarget(w http.ResponseWriter, r *http.Request) (string, bool) {

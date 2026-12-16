@@ -16,10 +16,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -268,6 +266,10 @@ type authResponse struct {
 	// reaches the user only by email (mailer.go); the token row is
 	// stored hashed either way.
 	VerificationToken string `json:"verification_token,omitempty"`
+	// NextPath is set only by the Google exchange/complete
+	// responses: the internal path the person was heading to
+	// before the OAuth detour.
+	NextPath string `json:"next,omitempty"`
 }
 
 func boolPtr(b bool) *bool { return &b }
@@ -354,16 +356,21 @@ func (s *server) startSession(ctx context.Context, u user) (authResponse, error)
 
 // --- Handlers -------------------------------------------------------------
 
+// registerBody is the new registration contract (000059).
+// display_name is accepted as a legacy alias for full_name only;
+// the old role field is gone (strict decode rejects it) —
+// account_type reader|creator decides the stored role.
 type registerBody struct {
-	DisplayName       string `json:"display_name"`
-	Email             string `json:"email"`
-	Password          string `json:"password"`
-	PreferredLanguage string `json:"preferred_language"`
-	Role              string `json:"role"`
-	// ReferralCode is optional (000042): a valid code records a
-	// pending referral in the register transaction; rewards pay
-	// out later, after qualification (economy.go), never at signup.
-	ReferralCode string `json:"referral_code"`
+	AccountType          string       `json:"account_type"`
+	FullName             string       `json:"full_name"`
+	DisplayName          string       `json:"display_name"`
+	Username             string       `json:"username"`
+	Email                string       `json:"email"`
+	Password             string       `json:"password"`
+	PasswordConfirmation string       `json:"password_confirmation"`
+	PreferredLanguage    string       `json:"preferred_language"`
+	ReferralCode         string       `json:"referral_code"`
+	Payment              *paymentBody `json:"payment"`
 }
 
 func (s *server) register(w http.ResponseWriter, r *http.Request) {
@@ -371,28 +378,29 @@ func (s *server) register(w http.ResponseWriter, r *http.Request) {
 	if !decodeStrict(w, r, &body, 8192, false) {
 		return
 	}
-	body.DisplayName = strings.TrimSpace(body.DisplayName)
+	body.AccountType = strings.ToLower(strings.TrimSpace(body.AccountType))
 	body.Email = strings.ToLower(strings.TrimSpace(body.Email))
-	if body.Role == "" {
-		body.Role = "reader"
-	}
 	if body.PreferredLanguage == "" {
 		body.PreferredLanguage = "id"
 	}
-	// Admin/super_admin are NEVER self-assignable; only reader/author may register.
-	if body.Role != "reader" && body.Role != "author" {
-		writeError(w, http.StatusBadRequest, "invalid_role")
-		return
+	rawName := body.FullName
+	if strings.TrimSpace(rawName) == "" {
+		rawName = body.DisplayName
 	}
+	fullName, nameCode := validateFullName(rawName)
+	username := normalizeUsername(body.Username)
 	// One specific code per failed field, so the client can tell
 	// the user exactly what to fix instead of a generic
-	// "check your details" (the dunianaskah.my.id register report).
+	// "check your details".
 	switch {
-	case utf8.RuneCountInString(body.DisplayName) < 1:
-		writeError(w, http.StatusBadRequest, "invalid_display_name")
+	case body.AccountType != "reader" && body.AccountType != "creator":
+		writeError(w, http.StatusBadRequest, "invalid_account_type")
 		return
-	case utf8.RuneCountInString(body.DisplayName) > 80:
-		writeError(w, http.StatusBadRequest, "display_name_too_long")
+	case nameCode != "":
+		writeError(w, http.StatusBadRequest, nameCode)
+		return
+	case !validUsername(username):
+		writeError(w, http.StatusBadRequest, "invalid_username")
 		return
 	case len(body.Email) > 254 || !emailRe.MatchString(body.Email):
 		writeError(w, http.StatusBadRequest, "invalid_email")
@@ -403,11 +411,19 @@ func (s *server) register(w http.ResponseWriter, r *http.Request) {
 	case len(body.Password) > 72:
 		writeError(w, http.StatusBadRequest, "password_too_long")
 		return
-	case weakPassword(body.Password, body.Email, body.DisplayName):
+	case weakPassword(body.Password, body.Email, fullName):
 		writeError(w, http.StatusBadRequest, "password_too_weak")
+		return
+	case body.PasswordConfirmation != body.Password:
+		writeError(w, http.StatusBadRequest, "password_confirmation_mismatch")
 		return
 	case body.PreferredLanguage != "id" && body.PreferredLanguage != "en":
 		writeError(w, http.StatusBadRequest, "invalid_language")
+		return
+	}
+	if _, _, _, code := validateRegistrationPayment(
+		body.AccountType, fullName, body.Payment); code != "" {
+		writeError(w, http.StatusBadRequest, code)
 		return
 	}
 	referralCode := ""
@@ -424,6 +440,7 @@ func (s *server) register(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	hashStr := string(hash)
 	ctx := r.Context()
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -431,50 +448,23 @@ func (s *server) register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	var u user
-	err = tx.QueryRow(ctx,
-		`INSERT INTO users (display_name, email, password_hash, role, preferred_language)
-		 VALUES ($1, $2, $3, $4, $5)
-		 RETURNING id::text, display_name, email::text, role, preferred_language,
-		          show_adult_content`,
-		body.DisplayName, body.Email, string(hash), body.Role, body.PreferredLanguage).
-		Scan(&u.ID, &u.DisplayName, &u.Email, &u.Role, &u.PreferredLanguage,
-			&u.ShowAdultContent)
+	u, code, err := s.createAccountTx(ctx, tx, newAccountParams{
+		AccountType:       body.AccountType,
+		FullName:          fullName,
+		Username:          username,
+		Email:             body.Email,
+		PasswordHash:      &hashStr,
+		PreferredLanguage: body.PreferredLanguage,
+		ReferralCode:      referralCode,
+		Payment:           body.Payment,
+	})
 	if err != nil {
-		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-			writeError(w, http.StatusConflict, "email_taken")
-			return
-		}
 		s.serverError(w, err)
 		return
 	}
-	// Referral (000042): resolve the inviter inside the register
-	// transaction. An unknown code rejects the registration (the
-	// client can retry without it) rather than silently dropping
-	// the invite; the platform system user can never be a referrer.
-	// Self-referral is impossible here (the account did not exist
-	// a moment ago) and the referrals CHECK enforces it anyway.
-	if referralCode != "" {
-		var referrerID string
-		err := tx.QueryRow(ctx,
-			`SELECT id::text FROM users
-			  WHERE referral_code = $1 AND id <> $2`,
-			referralCode, u.ID).Scan(&referrerID)
-		if errors.Is(err, pgx.ErrNoRows) {
-			writeError(w, http.StatusBadRequest, "invalid_referral_code")
-			return
-		}
-		if err != nil {
-			s.serverError(w, err)
-			return
-		}
-		if _, err := tx.Exec(ctx,
-			`INSERT INTO referrals (referrer_id, referee_id, code)
-			 VALUES ($1, $2, $3)`, referrerID, u.ID, referralCode); err != nil {
-			s.serverError(w, err)
-			return
-		}
+	if code != "" {
+		writeError(w, registrationErrorStatus(code), code)
+		return
 	}
 	// New accounts start email-unverified (000021 sybil gate): the
 	// verification token is issued in the same transaction as the
@@ -658,11 +648,13 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	var verifiedAt sql.NullTime
 	var suspendedAt, suspendedUntil sql.NullTime
 	err := s.pool.QueryRow(r.Context(),
-		`SELECT id::text, display_name, email::text, role, preferred_language,
+		`SELECT id::text, display_name, full_name, account_type, username::text,
+		        email::text, role, preferred_language,
 		        show_adult_content, password_hash,
 		        email_verified_at, suspended_at, suspended_until
 		   FROM users WHERE email = $1 AND deleted_at IS NULL`, body.Email).
-		Scan(&u.ID, &u.DisplayName, &u.Email, &u.Role, &u.PreferredLanguage,
+		Scan(&u.ID, &u.DisplayName, &u.FullName, &u.AccountType, &u.Username,
+			&u.Email, &u.Role, &u.PreferredLanguage,
 			&u.ShowAdultContent, &passwordHash, &verifiedAt, &suspendedAt,
 			&suspendedUntil)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -860,11 +852,13 @@ func (s *server) refresh(w http.ResponseWriter, r *http.Request) {
 	var u user
 	var verifiedAt, suspendedAt, suspendedUntil sql.NullTime
 	if err := tx.QueryRow(ctx,
-		`SELECT id::text, display_name, email::text, role, preferred_language,
+		`SELECT id::text, display_name, full_name, account_type, username::text,
+		        email::text, role, preferred_language,
 		        show_adult_content, email_verified_at, suspended_at,
 		        suspended_until
 		   FROM users WHERE id = $1 AND deleted_at IS NULL`, userID).
-		Scan(&u.ID, &u.DisplayName, &u.Email, &u.Role, &u.PreferredLanguage,
+		Scan(&u.ID, &u.DisplayName, &u.FullName, &u.AccountType, &u.Username,
+			&u.Email, &u.Role, &u.PreferredLanguage,
 			&u.ShowAdultContent, &verifiedAt, &suspendedAt,
 			&suspendedUntil); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

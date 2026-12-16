@@ -99,6 +99,23 @@ type Config struct {
 	// backend port must not be reachable except through that
 	// proxy, or anyone can spoof X-Forwarded-For.
 	TrustedProxies []netip.Prefix
+	// Google OAuth (authorization-code flow, google_auth.go).
+	// All three env vars must be set for the flow to enable;
+	// none set = Google sign-in off (config endpoint reports
+	// enabled=false, start answers 503). A partial set is a
+	// Load error: silently disabling Google because one var was
+	// typo'd is exactly the failure that goes unnoticed.
+	// GoogleRedirectURL must match the authorized redirect URI
+	// in Google Cloud Console byte for byte, e.g.
+	// https://api.dunianaskah.my.id/api/v1/auth/google/callback
+	GoogleClientID     string
+	GoogleClientSecret string
+	GoogleRedirectURL  string
+	// GoogleAuthBaseURL / GoogleTokenBaseURL override the Google
+	// endpoints. Test-only (httptest stub): never set from the
+	// environment, empty = the real Google hosts.
+	GoogleAuthBaseURL  string
+	GoogleTokenBaseURL string
 }
 
 // DefaultMinChapterWords is the publish/schedule word floor.
@@ -224,7 +241,53 @@ func Load() (Config, error) {
 		}
 	}
 	cfg.TrustedProxies = proxies
+	cfg.GoogleClientID = strings.TrimSpace(os.Getenv("GOOGLE_CLIENT_ID"))
+	cfg.GoogleClientSecret = strings.TrimSpace(os.Getenv("GOOGLE_CLIENT_SECRET"))
+	cfg.GoogleRedirectURL = strings.TrimSpace(os.Getenv("GOOGLE_REDIRECT_URL"))
+	googleSet := 0
+	for _, v := range []string{cfg.GoogleClientID, cfg.GoogleClientSecret,
+		cfg.GoogleRedirectURL} {
+		if v != "" {
+			googleSet++
+		}
+	}
+	if googleSet != 0 && googleSet != 3 {
+		return cfg, errors.New("GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, and " +
+			"GOOGLE_REDIRECT_URL must be set together (or all left empty " +
+			"to disable Google sign-in)")
+	}
+	if cfg.GoogleRedirectURL != "" {
+		if err := validateGoogleRedirectURL(cfg.GoogleRedirectURL,
+			cfg.IsDev()); err != nil {
+			return cfg, err
+		}
+	}
 	return cfg, nil
+}
+
+// GoogleEnabled reports whether the Google OAuth flow is fully
+// configured.
+func (c Config) GoogleEnabled() bool {
+	return c.GoogleClientID != "" && c.GoogleClientSecret != "" &&
+		c.GoogleRedirectURL != ""
+}
+
+// validateGoogleRedirectURL: the authorization code lands on this
+// URL, so cleartext http to a non-loopback host would put it on
+// the wire outside dev.
+func validateGoogleRedirectURL(raw string, dev bool) error {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || u.User != nil ||
+		u.RawQuery != "" || u.Fragment != "" {
+		return fmt.Errorf("GOOGLE_REDIRECT_URL %q is not a valid redirect URL", raw)
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return fmt.Errorf("GOOGLE_REDIRECT_URL %q must use http or https", raw)
+	}
+	if u.Scheme == "http" && !dev && !isLoopbackHost(u.Hostname()) {
+		return fmt.Errorf("GOOGLE_REDIRECT_URL %q uses plain http outside APP_ENV=dev; the authorization code must travel over https", raw)
+	}
+	return nil
 }
 
 // validateJWTSecret: length alone is not entropy — a 32-char

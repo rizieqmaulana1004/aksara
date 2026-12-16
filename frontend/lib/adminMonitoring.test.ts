@@ -35,6 +35,8 @@ test("classifyAbuseFlag maps every signal family", () => {
   assert.equal(classifyAbuseFlag(flag({ reason: "rating_boost" })), "engagement");
   assert.equal(classifyAbuseFlag(flag({ reason: "referral_farming" })), "referral");
   assert.equal(classifyAbuseFlag(flag({ reason: "reading_farming" })), "reading");
+  assert.equal(classifyAbuseFlag(flag({ reason: "reciprocal_reading" })), "reading");
+  assert.equal(classifyAbuseFlag(flag({ reason: "tuba" })), "reading");
   assert.equal(classifyAbuseFlag(flag({ reason: "multi_account" })), "multi_account");
   assert.equal(classifyAbuseFlag(flag({ reason: "shared_device" })), "multi_account");
   assert.equal(

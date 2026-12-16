@@ -134,11 +134,10 @@ func TestStaffConsoleOnlySurface(t *testing.T) {
 func TestStaffLoginLanding(t *testing.T) {
 	setup(t)
 	email := uniqueEmail("staff-login")
-	res := do(t, "POST", "/api/v1/auth/register", "", map[string]any{
-		"display_name": "Staff Tes", "email": email,
-		"password": "password-tes-123", "preferred_language": "id",
-		"role": "reader",
-	})
+	regBody := registerBodyFor("reader")
+	regBody["full_name"] = "Staff Tes"
+	regBody["email"] = email
+	res := do(t, "POST", "/api/v1/auth/register", "", regBody)
 	if res.status != 201 || res.body["landing_path"] != "/" ||
 		res.body["is_staff"] != false {
 		t.Fatalf("register reader: %d %s", res.status, res.raw)
