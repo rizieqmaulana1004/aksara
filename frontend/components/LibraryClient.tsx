@@ -7,7 +7,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { MascotStill } from "@/components/MascotAnimation";
+import { LogoMark } from "@/components/Logo";
 import { NovelCard } from "@/components/NovelCard";
 import { useAuth } from "@/lib/auth";
 import { formatChapterTitle } from "@/lib/formatChapter";
@@ -105,7 +105,7 @@ export function LibraryClient() {
               {t.login}
             </Link>
           </div>
-          <MascotStill variant="waving" className="hidden h-56 w-56 shrink-0 justify-self-center lg:block" />
+          <LogoMark className="hidden h-28 w-28 shrink-0 justify-self-center lg:block" />
         </div>
       ) : entries === null && loadError ? (
         <div className="aks-empty mt-8 max-w-xl">
@@ -152,7 +152,7 @@ export function LibraryClient() {
               </Link>
             </div>
           </div>
-          <MascotStill variant="waving" className="hidden h-56 w-56 shrink-0 justify-self-center lg:block" />
+          <LogoMark className="hidden h-28 w-28 shrink-0 justify-self-center lg:block" />
         </div>
       ) : entries !== null ? (
         <>

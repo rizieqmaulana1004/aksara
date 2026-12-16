@@ -1,7 +1,7 @@
 "use client";
 
 import { Logo } from "@/components/Logo";
-import { MascotStill } from "@/components/MascotAnimation";
+import { LogoMark } from "@/components/Logo";
 import { PageLoader } from "@/components/LogoLoader";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -154,7 +154,7 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
           <p aria-hidden="true">
             <Logo markClassName="h-9 w-9" wordmarkClassName="text-2xl" />
           </p>
-          <MascotStill variant="waving" className="-mt-1 h-20 w-20" />
+          <LogoMark className="-mt-1 h-14 w-14" />
         </div>
         <h1 className="aks-page-title mt-4 text-[28px] sm:text-[32px]">
           {verifyNotice ? t.verifyEmailTitle : mode === "login" ? t.loginTitle : t.registerTitle}

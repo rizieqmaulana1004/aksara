@@ -6,7 +6,7 @@
 // like an empty state, not an error page. One state language:
 // StateBlock (UiPrimitives).
 
-import { MascotStill } from "@/components/MascotAnimation";
+import { LogoMark } from "@/components/Logo";
 import { StateBlock } from "@/components/UiPrimitives";
 import { useI18n } from "@/lib/i18n";
 
@@ -17,7 +17,7 @@ export default function NotFound() {
       kind="empty"
       title={`${t.pageNotFoundTitle} (404)`}
       description={t.pageNotFoundBody}
-      leading={<MascotStill variant="bookshelf" className="h-28 w-28 shrink-0" />}
+      leading={<LogoMark className="h-20 w-20 shrink-0" />}
       className="mx-auto my-16 max-w-lg"
       primary={{ label: t.backHome, href: "/" }}
     />

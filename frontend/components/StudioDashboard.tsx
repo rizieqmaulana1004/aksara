@@ -2,7 +2,7 @@
 
 // Studio dashboard (props-driven, no API calls — parent wires data):
 // continue-writing card, today's stats with a daily-target ring,
-// recent documents, and quick actions. Empty state uses a Velo still.
+// recent documents, and quick actions. Empty state uses the Novelovia logo.
 // Flat ice blue #38BDF8; white light / graphite dark; Plus Jakarta Sans
 // via the existing aks-* classes and font-display.
 
@@ -190,7 +190,6 @@ export function StudioDashboard({
 
       {isEmpty ? (
         <StudioEmptyState
-          variant="waving"
           title={s2(
             "dashboardEmptyTitle",
             "Belum ada cerita di sini",
@@ -198,8 +197,8 @@ export function StudioDashboard({
           )}
           hint={s2(
             "dashboardEmptyHint",
-            "Velo sudah siap di rak. Buat novel pertamamu, atau impor naskah yang sudah kamu tulis.",
-            "Velo is waiting by the shelf. Create your first novel, or import a manuscript you have already written.",
+            "Buat novel pertamamu, atau impor naskah yang sudah kamu tulis.",
+            "Create your first novel, or import a manuscript you have already written.",
           )}
           ctaLabel={
             onCreateNovel
@@ -386,8 +385,8 @@ export function StudioDashboard({
             <p className="mt-3 text-sm font-semibold text-ice-deep dark:text-ice-bright">
               {s2(
                 "targetReached",
-                "Target harian tercapai. Velo bangga.",
-                "Daily target reached. Velo is proud.",
+                "Target harian tercapai. Kerja bagus.",
+                "Daily target reached. Well done.",
               )}
             </p>
           )}

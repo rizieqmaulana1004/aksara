@@ -80,6 +80,12 @@ const ICONS = {
   studio: (
     <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />
   ),
+  events: (
+    <>
+      <rect x="3" y="8" width="18" height="4" rx="1" />
+      <path d="M5 12v9h14v-9M12 8v13M12 8a3 3 0 1 1 3-3c0 2-3 3-3 3Zm0 0a3 3 0 1 0-3-3c0 2 3 3 3 3Z" />
+    </>
+  ),
   guide: (
     <>
       <circle cx="12" cy="12" r="9" />
@@ -178,9 +184,15 @@ function useNavItems(): NavItem[] {
       icon: ICONS.studio,
       active: pathname.startsWith("/studio"),
     },
-    // Nav: Beranda, Jelajahi, Perpustakaan, Pasar Kerja, Studio.
-    // Koin lives on the top-bar balance pill; Kontrak + Panduan
-    // live in the profile menu (Kontrak is not reader nav).
+    {
+      href: user ? "/acara" : "/login?next=%2Facara",
+      label: t.navEvents,
+      icon: ICONS.events,
+      active: pathname.startsWith("/acara"),
+    },
+    // Nav: Beranda, Jelajahi, Perpustakaan, Pasar Kerja, Studio,
+    // Acara. Koin lives on the top-bar balance pill; Kontrak +
+    // Panduan live in the profile menu (Kontrak is not reader nav).
   ];
 }
 
@@ -401,6 +413,7 @@ function SlimFooter() {
         { href: "/jelajahi?sort=updated", label: t.navUpdated },
         { href: user ? "/library" : "/login?next=%2Flibrary", label: t.navLibrary },
         { href: "/marketplace", label: t.navMarketplace },
+        { href: user ? "/acara" : "/login?next=%2Facara", label: t.navEvents },
         { href: "/contracts", label: t.navContracts },
       ],
     },
@@ -583,6 +596,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       "/marketplace/new": t.mpPostJob,
       "/contracts": t.navContracts,
       "/coins": t.navCoins,
+      "/acara": t.navEvents,
       "/library": t.libraryTitle,
       "/panduan": t.navGuide,
       "/pengaturan": t.tabSettings,

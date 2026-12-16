@@ -13,7 +13,7 @@ import {
   parseManuscript,
   type ImportedChapter,
 } from "@/lib/manuscriptImport";
-import { MascotStill } from "./MascotAnimation";
+import { LogoMark } from "./Logo";
 import { ModalShell } from "./ModalShell";
 import { useStudio2Text } from "./StudioEmptyState";
 
@@ -201,7 +201,7 @@ export function ImportManuscriptModal({
     >
       <div className="flex max-h-[calc(92dvh-3rem)] flex-col">
         <div className="flex items-start gap-4">
-          <MascotStill variant="bookshelf" className="hidden h-14 w-14 shrink-0 sm:block" />
+          <LogoMark className="hidden h-12 w-12 shrink-0 sm:block" />
           <div className="min-w-0 flex-1">
             <h2 className="font-reader text-[22px] font-bold leading-tight text-ink dark:text-white">
               {s2("importTitle", "Impor Naskah", "Import Manuscript")}

@@ -129,7 +129,7 @@ export function VersionHistoryPanel({
         <div className="mt-4">
           <StudioEmptyState
             compact
-            variant="bookshelf"
+           
             title={s2(
               "versionHistoryEmpty",
               "Belum ada versi tersimpan",

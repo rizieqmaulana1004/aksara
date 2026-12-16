@@ -1,5 +1,5 @@
 // Route skeleton shaped like the novel manager, shown while the
-// segment loads instead of a blank/Velo-only wait.
+// segment loads instead of a logo-only wait.
 import { serverDict } from "@/lib/pageTitle";
 
 export default async function StudioNovelLoading() {

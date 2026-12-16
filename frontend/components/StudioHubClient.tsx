@@ -1140,7 +1140,6 @@ export function StudioHubClient({
               <div className="mt-3">
                 <StudioEmptyState
                   compact
-                  variant="bookshelf"
                   title={t.studioNoEntries}
                   hint={s2(
                     "earningsEmptyHint",

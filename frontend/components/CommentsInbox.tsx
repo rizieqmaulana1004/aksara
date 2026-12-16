@@ -144,7 +144,6 @@ export function CommentsInbox({
         <div className="mt-4">
           <StudioEmptyState
             compact
-            variant="reading"
             title={
               filter === "unread"
                 ? s2(

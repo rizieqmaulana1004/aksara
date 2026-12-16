@@ -127,7 +127,7 @@ export function StudioNovelsClient() {
       ) : novels.length === 0 && !error ? (
         <div className="mt-6">
           <StudioEmptyState
-            variant="waving"
+           
             title={t.studioNovelsEmpty}
             hint={t.studioNovelsEmptyHint}
             ctaLabel={t.studioWriteNew}

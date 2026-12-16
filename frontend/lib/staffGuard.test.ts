@@ -14,6 +14,7 @@ test("staff are redirected from the whole ordinary surface", () => {
     "/library",
     "/coins",
     "/coins/checkout/abc",
+    "/acara",
     "/studio",
     "/studio/editor",
     "/studio/write/x/1",
@@ -56,6 +57,7 @@ test("guests on protected routes redirect to login with next", () => {
   for (const path of [
     "/library",
     "/coins",
+    "/acara",
     "/contracts",
     "/studio",
     "/studio/voice",

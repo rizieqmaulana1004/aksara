@@ -189,7 +189,6 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
         {header}
         <div className="mt-6">
           <StudioEmptyState
-            variant="bookshelf"
             title={t.notFoundTitle}
             hint={t.errNovelNotFound}
           >
@@ -337,7 +336,6 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
         ) : chapters.length === 0 ? (
           <StudioEmptyState
             compact
-            variant="reading"
             title={t.studioNoChapters}
           />
         ) : (

@@ -1,6 +1,6 @@
 "use client";
 
-// Reusable Studio empty state: Velo still (static only, no GIF) +
+// Reusable Studio empty state: Novelovia logo (theme-aware) +
 // title + optional hint + CTA. Also hosts the studio2 i18n fallback
 // helper shared by the newer Studio components.
 //
@@ -13,7 +13,7 @@
 
 import type { ReactNode } from "react";
 import { useI18n, type Dict, type UiLanguage } from "@/lib/i18n";
-import { MascotStill, type MascotVariant } from "./MascotAnimation";
+import { LogoMark } from "./Logo";
 import { StateBlock } from "./UiPrimitives";
 
 export type Studio2Vars = Record<string, string | number>;
@@ -71,9 +71,7 @@ export interface StudioEmptyStateProps {
   onCta?: () => void;
   secondaryLabel?: string;
   onSecondary?: () => void;
-  /** Velo pose. Default "waving" (official standalone pose). */
-  variant?: MascotVariant;
-  /** Smaller mascot + tighter padding, for panels/inboxes. */
+  /** Smaller logo + tighter padding, for panels/inboxes. */
   compact?: boolean;
   children?: ReactNode;
 }
@@ -85,12 +83,11 @@ export function StudioEmptyState({
   onCta,
   secondaryLabel,
   onSecondary,
-  variant = "waving",
   compact = false,
   children,
 }: StudioEmptyStateProps) {
   // One empty-state language site-wide (StateBlock); Studio only
-  // adds the Velo still as the leading node.
+  // adds the Novelovia logo as the leading node.
   return (
     <StateBlock
       kind="empty"
@@ -98,9 +95,7 @@ export function StudioEmptyState({
       description={hint}
       compact={compact}
       leading={
-        <MascotStill
-          variant={variant}
-          className={compact ? "h-16 w-16 shrink-0" : "h-20 w-20 shrink-0"}
+        <LogoMark className={compact ? "h-12 w-12 shrink-0" : "h-16 w-16 shrink-0"}
         />
       }
       primary={ctaLabel ? { label: ctaLabel, onClick: onCta } : undefined}

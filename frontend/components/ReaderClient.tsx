@@ -1,11 +1,11 @@
 "use client";
 
 // Reader (Maulana, 2026-12-13): infinite scroll — scrolling near the
-// bottom auto-loads and appends the next chapter, with the mascot
+// bottom auto-loads and appends the next chapter, with the logo
 // taking a book from the shelf as the transition. No "Bab Berikutnya"
 // / "Kembali ke Novel" bottom buttons anymore; chapter access lives in
 // the header chapter list. Locked next chapter stops the scroll with
-// an unlock card; the last chapter ends with mascot + recommendations.
+// an unlock card; the last chapter ends with logo + recommendations.
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -50,7 +50,7 @@ import {
 } from "@/lib/readerAccess";
 import { formatCount, useI18n } from "@/lib/i18n";
 import { useLibrary } from "@/lib/library";
-import { MascotStill } from "@/components/MascotAnimation";
+import { LogoMark } from "@/components/Logo";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import {
   mockChapterBody,
@@ -306,14 +306,12 @@ function CommentComposer({
   );
 }
 
-/** Static Velo bookshelf still for chapter transitions. */
-function MascotShelfTransition({ label, small = false }: { label: string; small?: boolean }) {
+/** Novelovia logo for chapter transitions (theme-aware). */
+function LogoTransition({ label, small = false }: { label: string; small?: boolean }) {
   return (
     <div role="status" aria-label={label} className="flex flex-col items-center py-8 text-center">
       <span className="relative inline-block">
-        <MascotStill
-          variant="bookshelf"
-          className={`relative ${small ? "h-28 w-28" : "h-40 w-40"}`}
+        <LogoMark className={`relative ${small ? "h-14 w-14" : "h-20 w-20"}`}
         />
       </span>
       {label !== "" && (
@@ -861,7 +859,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
       const token = ++loadingNextTokenRef.current;
       loadingNextRef.current = true;
       setTail({ kind: "loading", number: target });
-      // Let the mascot transition be seen even on fast networks.
+      // Let the logo transition be seen even on fast networks.
       const [result] = await Promise.all([
         fetchSegment(target),
         new Promise((r) => window.setTimeout(r, 650)),
@@ -1649,9 +1647,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     return (
       <div className="aks-card p-5 text-center text-ink dark:bg-graphite dark:text-white min-[375px]:p-6 sm:p-8">
         <span className="relative mx-auto block w-fit">
-          <MascotStill
-            variant="bookshelf"
-            className="h-32 w-32 max-w-full min-[375px]:h-40 min-[375px]:w-40"
+          <LogoMark className="h-20 w-20 max-w-full sm:h-24 sm:w-24"
           />
         </span>
         <h2 className="mt-2 font-reader text-[26px] font-bold leading-tight text-ink dark:text-white sm:text-[30px]">
@@ -1689,9 +1685,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     return (
       <div className="aks-card p-5 text-center text-ink dark:bg-graphite dark:text-white min-[375px]:p-6 sm:p-8">
         <span className="relative mx-auto block w-fit">
-          <MascotStill
-            variant="bookshelf"
-            className="h-32 w-32 max-w-full min-[375px]:h-40 min-[375px]:w-40"
+          <LogoMark className="h-20 w-20 max-w-full sm:h-24 sm:w-24"
           />
         </span>
         <h2 className="mt-2 font-reader text-[26px] font-bold leading-tight text-ink dark:text-white sm:text-[30px]">
@@ -1789,11 +1783,9 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     const insufficientBalance = balance !== null && balance < cost;
     return (
       <div className="aks-card p-5 text-center text-ink dark:bg-graphite dark:text-white min-[375px]:p-6 sm:p-8">
-        {/* Mascot paywall: static grumpy-cute Velo still. No coin jar. */}
+        {/* Paywall: Novelovia logo, theme-aware. */}
         <span className="relative mx-auto block w-fit">
-          <MascotStill
-            variant="locked"
-            className="h-32 w-32 max-w-full min-[375px]:h-40 min-[375px]:w-40 sm:h-44 sm:w-44"
+          <LogoMark className="h-20 w-20 max-w-full sm:h-24 sm:w-24"
           />
         </span>
         {summary && (
@@ -1913,7 +1905,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
   if (authLoading) {
     return (
       <div className="mx-auto max-w-md py-16">
-        <MascotShelfTransition label={t.loadingChapter} />
+        <LogoTransition label={t.loadingChapter} />
       </div>
     );
   }
@@ -1932,7 +1924,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
   if (initial.kind === "loading") {
     return (
       <div className="mx-auto max-w-md py-16">
-        <MascotShelfTransition label={t.loadingChapter} />
+        <LogoTransition label={t.loadingChapter} />
       </div>
     );
   }
@@ -2147,12 +2139,12 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
               content.chapter.title,
             )}
           >
-            {/* Chapter divider header (mascot moment for appended ones). */}
+            {/* Chapter divider header. */}
             <div className={segmentIndex === 0 ? "mt-8" : "mt-16"}>
               {segmentIndex > 0 && (
                 <div aria-hidden="true" className="mb-2 flex flex-col items-center">
                   <span className="h-8 w-px bg-ink/15 dark:bg-white/20" />
-                  <MascotStill variant="bookshelf" className="h-16 w-16" />
+                  <LogoMark className="h-12 w-12" />
                   <span className="font-reader text-lg text-ink/35 dark:text-white/35">❦</span>
                 </div>
               )}
@@ -2346,7 +2338,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
 
       {/* Infinite-scroll sentinel + tail states. */}
       <div ref={sentinelRef} aria-hidden="true" className="h-2" />
-      {tail.kind === "loading" && <MascotShelfTransition label={t.loadingNextChapter} />}
+      {tail.kind === "loading" && <LogoTransition label={t.loadingNextChapter} />}
       {tail.kind === "locked" && (
         <div className="mt-10">
           {lockedCard(tail.number, tail.chapterId, tail.cost, tail.mock, false)}
@@ -2389,7 +2381,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
       )}
       {tail.kind === "end" && (
         <section className="mt-14 text-center">
-          <MascotShelfTransition label="" small />
+          <LogoTransition label="" small />
           <h2 className="aks-section-title">
             {t.endOfNovelTitle}
           </h2>

@@ -317,7 +317,7 @@ export function StateBlock({
   primary?: StateAction;
   secondary?: StateAction;
   compact?: boolean;
-  /** Optional mascot/illustration node, left of the text. */
+  /** Optional illustration node, left of the text. */
   leading?: ReactNode;
   children?: ReactNode;
   className?: string;

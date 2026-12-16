@@ -1,21 +1,20 @@
 "use client";
 
 // Novelovia loading rule (2026-12-16, one language):
-//   full-area / route load  -> PageLoader (static Velo + label)
+//   full-area / route load  -> PageLoader (logo + label)
 //   in-panel / list load    -> skeleton rows shaped like the
 //                              content (SkeletonLines here, or
 //                              LoadingState in UiPrimitives) with
 //                              an sr-only status label
 //   button/link pending     -> .aks-spinner beside its label
 // Never a bare "Memuat…" line, never a lone full-screen spinner,
-// no animated mascots (Maulana). The still lazy-loads from
-// lib/mascotFrames/.
+// LogoMark is theme-aware (graphite light, white dark).
 
-import { MascotStill } from "@/components/MascotAnimation";
+import { LogoMark } from "@/components/Logo";
 import { useI18n } from "@/lib/i18n";
 
 export function LogoLoader({
-  className = "h-36 w-36",
+  className = "h-20 w-20",
   label,
 }: {
   className?: string;
@@ -31,7 +30,7 @@ export function LogoLoader({
       aria-label={label ?? t.mpLoading}
       className="inline-flex flex-col items-center gap-2"
     >
-      <MascotStill variant="reading" className={className} />
+      <LogoMark className={className} />
       {label !== "" && (
         <span className="text-sm font-semibold text-ink/60 dark:text-white/60">
           {text}…
@@ -54,7 +53,7 @@ const SKELETON_WIDTHS = ["w-2/5", "w-3/5", "w-1/2", "w-2/3"];
 
 /**
  * In-panel loading state: label + skeleton bars in the same style
- * as StudioUi's LoadingCards, for panels/forms too small for Velo.
+ * as StudioUi's LoadingCards, for panels/forms too small for the logo.
  */
 export function SkeletonLines({
   label,

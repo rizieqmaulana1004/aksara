@@ -1,11 +1,10 @@
 "use client";
 
-// Coins hub (/coins): balance, packages + buy, coin events + claim,
-// check-in streak calendar, referral invite, order history — a
-// sticky tab bar under the top bar (audit 2026-12-16: the old side
-// panel meant two hamburgers/two left drawers on phones; the app
-// drawer is the only drawer now), section in the URL
-// (?section=buy|events|streak|referral|orders|payout).
+// Two sibling hubs sharing one client (Maulana, 2026-12-16):
+// /coins is coins only (buy, payout, order history) and /acara is
+// events only (coin events + claim, check-in streak, referral).
+// Sticky tab bar under the top bar, section in the URL. Legacy
+// /coins?section=events|streak|referral redirects to /acara.
 // Payment provider is Midtrans Snap: when the order
 // response carries snap_token + client_key we load Snap.js (sandbox
 // vs production by `mode`) and call snap.pay, falling back to
@@ -57,7 +56,8 @@ import {
 
 type Tab = "buy" | "events" | "streak" | "referral" | "orders" | "payout";
 
-const TABS: Tab[] = ["buy", "events", "streak", "referral", "orders", "payout"];
+const COIN_TABS: Tab[] = ["buy", "payout", "orders"];
+const EVENT_TABS: Tab[] = ["events", "streak", "referral"];
 
 /* Flat stroke icons per section (same style as the Studio panel). */
 const SECTION_ICONS: Record<Tab, ReactNode> = {
@@ -221,7 +221,10 @@ function EmptyNote({ text }: { text: string }) {
   );
 }
 
-export function CoinsClient() {
+export function CoinsClient({ variant = "coins" }: { variant?: "coins" | "events" }) {
+  const isEvents = variant === "events";
+  const TABS = isEvents ? EVENT_TABS : COIN_TABS;
+  const basePath = isEvents ? "/acara" : "/coins";
   const { t, lang } = useI18n();
   const {
     user,
@@ -233,18 +236,29 @@ export function CoinsClient() {
     markCheckedInToday,
   } = useAuth();
   const router = useRouter();
-  const [tab, setTab] = useState<Tab>("buy");
+  const [tab, setTab] = useState<Tab>(isEvents ? "events" : "buy");
   const navButtonRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  const selectSection = useCallback((next: Tab) => {
-    setTab(next);
-    window.history.pushState(null, "", `/coins?section=${next}`);
-  }, []);
+  const selectSection = useCallback(
+    (next: Tab) => {
+      setTab(next);
+      window.history.pushState(null, "", `${basePath}?section=${next}`);
+    },
+    [basePath],
+  );
   // Initial section from the URL + back/forward support. ?tab= is
   // accepted too, in case an old link used it.
   useEffect(() => {
     const apply = () => {
       const params = new URLSearchParams(window.location.search);
       const next = params.get("section") ?? params.get("tab");
+      if (next && (EVENT_TABS as string[]).includes(next) && !isEvents) {
+        router.replace(`/acara?section=${next}`);
+        return;
+      }
+      if (next && (COIN_TABS as string[]).includes(next) && isEvents) {
+        router.replace(`/coins?section=${next}`);
+        return;
+      }
       if (next && (TABS as string[]).includes(next)) {
         setTab(next as Tab);
       }
@@ -252,7 +266,8 @@ export function CoinsClient() {
     apply();
     window.addEventListener("popstate", apply);
     return () => window.removeEventListener("popstate", apply);
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isEvents]);
   function onNavKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     const delta =
       event.key === "ArrowRight"
@@ -537,7 +552,7 @@ export function CoinsClient() {
   if (authLoading) {
     return (
       <div className="py-10" aria-busy="true">
-        <p className="aks-kicker">{t.navCoins}</p>
+        <p className="aks-kicker">{isEvents ? t.navEvents : t.navCoins}</p>
         <div className="mt-6 grid gap-4 sm:grid-cols-2">
           <div className="aks-skeleton h-36" />
           <div className="aks-skeleton h-36" />
@@ -554,7 +569,7 @@ export function CoinsClient() {
           {t["cn.loginRequiredBody"]}
         </p>
         <Link
-          href="/login?next=%2Fcoins"
+          href={`/login?next=${encodeURIComponent(basePath)}`}
           className={`mt-5 inline-block ${primaryButtonClass}`}
         >
           {t.login}
@@ -562,7 +577,7 @@ export function CoinsClient() {
         <p className="aks-meta mt-5">
           {`${t.noAccount} `}
           <Link
-            href="/register?next=%2Fcoins"
+            href={`/register?next=${encodeURIComponent(basePath)}`}
             className="aks-link"
           >
             {t.register}
@@ -572,7 +587,7 @@ export function CoinsClient() {
     );
   }
 
-  const tabs: { key: Tab; label: string }[] = [
+  const allTabs: { key: Tab; label: string }[] = [
     { key: "buy", label: t["cn.tabBuy"] },
     { key: "events", label: t["cn.tabEvents"] },
     { key: "streak", label: t["cn.tabStreak"] },
@@ -580,6 +595,7 @@ export function CoinsClient() {
     { key: "orders", label: t["cn.tabOrders"] },
     { key: "payout", label: t["cn.tabPayout"] },
   ];
+  const tabs = TABS.map((key) => allTabs.find((row) => row.key === key)!);
 
   const eventTypes = [
     ...new Set((events ?? []).map((event) => event.type).filter(Boolean)),
@@ -635,12 +651,15 @@ export function CoinsClient() {
   return (
     <div className="pb-16">
       <div className="mt-10">
-        <p className="aks-kicker">{t.navCoins}</p>
+        <p className="aks-kicker">{isEvents ? t.navEvents : t.navCoins}</p>
         <h1 className="aks-page-title mt-1">
-          {t["cn.title"]}
+          {isEvents ? t["ev.title"] : t["cn.title"]}
         </h1>
         <p className="aks-page-sub">
-          {t["cn.subtitle"]}
+          {`${isEvents ? t["ev.subtitle"] : t["cn.subtitle"]} `}
+          <Link href={isEvents ? "/coins" : "/acara"} className="aks-link">
+            {isEvents ? t["ev.toCoins"] : t["cn.toEvents"]}
+          </Link>
         </p>
       </div>
 
@@ -665,7 +684,7 @@ export function CoinsClient() {
             </p>
           )}
         </div>
-        {streak && (
+        {isEvents && streak && (
           <p className="aks-meta font-semibold">
             {`${t["cn.streakCurrent"]}: `}
             <strong className="tabular-nums text-ink dark:text-white">
@@ -678,7 +697,7 @@ export function CoinsClient() {
         )}
       </div>
 
-      {(providerMode === "sandbox" || providerMode === "test") && (
+      {!isEvents && (providerMode === "sandbox" || providerMode === "test") && (
         <p
           role="note"
           className="mt-5 border-l-2 border-ice px-3.5 py-1 text-sm text-ink/70 dark:text-white/70"
@@ -744,8 +763,7 @@ export function CoinsClient() {
 
         {tab === "buy" && (
           <section aria-label={t["cn.packagesTitle"]}>
-            <DailyCheckIn onCheckedIn={() => void refreshStreak()} />
-            <h2 className="aks-section-title mt-8">{t["cn.packagesTitle"]}</h2>
+            <h2 className="aks-section-title">{t["cn.packagesTitle"]}</h2>
             {buyError && (
               <ErrorBox message={t["cn.loadError"]} onRetry={() => setBuyError(false)} />
             )}
@@ -807,7 +825,7 @@ export function CoinsClient() {
                       disabled={buyingId !== null}
                       onClick={() => void onBuy(pkg)}
                       className={`${
-                        bestValue && streak?.todayCheckedIn
+                        bestValue
                           ? primaryButtonClass
                           : secondaryButtonClass
                       } mt-3 w-full`}

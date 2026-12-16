@@ -8628,7 +8628,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             className="absolute inset-0 z-40 flex items-center justify-center bg-white dark:bg-graphite"
           >
             <div className="px-4 text-center">
-              <LogoLoader label={t.wrLoading} className="h-28 w-28" />
+              <LogoLoader label={t.wrLoading} className="h-16 w-16" />
               <div aria-hidden="true" className="mx-auto mt-5 w-64 max-w-full space-y-2.5">
                 <div className="aks-skeleton mx-auto h-3 w-40 max-w-full" />
                 <div className="aks-skeleton h-3 w-full" />
@@ -9023,7 +9023,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             {chapters.length === 0 && chapterNumber !== null && !chaptersError && (
               <StudioEmptyState
                 compact
-                variant="bookshelf"
+               
                 title={t.studioNoChapters}
                 hint={s2(
                   "noChaptersHint",
@@ -9938,7 +9938,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                     {bibleEntries.length === 0 && !bibleError ? (
                       <StudioEmptyState
                         compact
-                        variant="reading"
+                       
                         title={t.wrBible}
                         hint={t.wrBibleEmpty}
                         ctaLabel={t.wrBibleNew}
@@ -10140,7 +10140,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               ) : (
                 <StudioEmptyState
                   compact
-                  variant="reading"
+                 
                   title={s2("sceneGoalTitle", "Tujuan Adegan", "Scene Goal")}
                   hint={s2(
                     "sceneGoalNeedChapter",
