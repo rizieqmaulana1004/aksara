@@ -16,11 +16,15 @@ const read = (rel: string) => readFileSync(join(root, rel), "utf8");
 
 test("one nav: desktop collapse, phone bottom bar + sheet, no rail", () => {
   const ui = read("components/AdminUi.tsx");
-  assert.ok(ui.includes('"w-12 overflow-visible px-1.5"'), "tight icon-only column");
+  assert.ok(ui.includes('"w-12 overflow-hidden px-1.5"'), "tight icon-only column, no spill over footer");
+  assert.ok(ui.includes("ADMIN_GROUP_ICONS"), "icon-only category accordion icons");
+  assert.ok(ui.includes("!min-h-7 h-7"), "28px icon rows fit one screen");
   assert.ok(ui.includes('"w-60 overflow-y-auto'), "expanded column");
   assert.ok(ui.includes("AdminNavGroups"), "category accordion");
   assert.ok(ui.includes("setOpenGroup(open ? null : group.key)"), "one group open");
-  assert.ok(!ui.includes('t["admx.navCollapse"]}</span>'), "no Ciutkan menu label row");
+  assert.ok(!ui.includes('t["admx.navCollapse"]'), "no close-arrow toggle at all");
+  assert.ok(ui.includes('document.addEventListener("pointerdown"'), "outside click collapses sidebar");
+  assert.ok(ui.includes("onExpandGroup"), "category icon reopens sidebar");
   assert.ok(ui.includes("novelovia-admin-nav-collapsed"), "collapse persisted");
   assert.ok(ui.includes("grid grid-cols-4"), "phone bottom bar of 4");
   assert.ok(ui.includes("max-h-[85dvh]"), "labelled bottom sheet");
