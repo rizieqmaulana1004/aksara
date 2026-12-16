@@ -15,7 +15,9 @@ import {
   useState,
   type FormEvent,
 } from "react";
+import Link from "next/link";
 import { useAuth } from "@/lib/auth";
+import { moderationInspectHref } from "@/components/AdminModerationInspect";
 import { formatCount, useI18n } from "@/lib/i18n";
 import { formatIdr, humanizeKey } from "@/lib/apiShape";
 import {
@@ -35,10 +37,6 @@ import {
   formatAdminDate,
 } from "@/components/AdminUi";
 import { useConfirm } from "@/components/ConfirmDialog";
-import {
-  FormattedParagraph,
-  shouldIndentParagraph,
-} from "@/lib/formatChapter";
 import {
   ErrorBox,
   SuccessBox,
@@ -62,10 +60,7 @@ import {
   adminListAdmins,
   adminListPayouts,
   adminModerationAction,
-  adminModerationChapter,
   adminModerationContent,
-  adminModerationNovel,
-  adminModerationWarn,
   adminPayoutAction,
   adminRevealPayoutDestination,
   adminUpdatePayoutSettings,
@@ -85,9 +80,7 @@ import {
   type AvailablePermission,
   type IntegrationsInput,
   type ModerationAction,
-  type ModerationChapterDetail,
   type ModerationItem,
-  type ModerationNovelDetail,
   type ModerationType,
   type PayoutAction,
   type AbuseAction,
@@ -95,7 +88,6 @@ import {
   type AbuseSignal,
 } from "@/lib/adminConsoleApi";
 import type { Role } from "@/lib/api";
-import { adminSuspendUser } from "@/lib/platformApi";
 import { NovelCover } from "@/components/NovelCover";
 import { AbuseFlagExplain } from "@/components/AbuseFlagExplain";
 import {
@@ -2073,148 +2065,6 @@ export function ModerationSection() {
     }
   }
 
-  // --- Inspection: read cover/synopsis/chapter before acting ---
-  const [inspectSlug, setInspectSlug] = useState<string | null>(null);
-  const [inspectNovel, setInspectNovel] =
-    useState<ModerationNovelDetail | null>(null);
-  const [inspectChapter, setInspectChapter] =
-    useState<ModerationChapterDetail | null>(null);
-  const [inspectLoading, setInspectLoading] = useState(false);
-  const [inspectError, setInspectError] = useState<string | null>(null);
-
-  async function openInspect(slug: string) {
-    setInspectSlug(slug);
-    setInspectChapter(null);
-    setInspectNovel(null);
-    setInspectError(null);
-    setInspectLoading(true);
-    try {
-      setInspectNovel(await adminModerationNovel(slug));
-    } catch (err) {
-      setInspectError(adminErrorMessage(t, err));
-    } finally {
-      setInspectLoading(false);
-    }
-  }
-
-  async function openChapter(id: string) {
-    setInspectError(null);
-    setInspectLoading(true);
-    try {
-      setInspectChapter(await adminModerationChapter(id));
-    } catch (err) {
-      setInspectError(adminErrorMessage(t, err));
-    } finally {
-      setInspectLoading(false);
-    }
-  }
-
-  function requireReason(): boolean {
-    if (reason.trim().length >= 3) return true;
-    setNotice(null);
-    setActionError(t["admx.modReasonRequired"]);
-    setInspectError(t["admx.modReasonRequired"]);
-    return false;
-  }
-
-  async function inspectModerate(
-    modType: string,
-    id: string,
-    action: ModerationAction,
-    title: string,
-  ) {
-    if (action !== "restore" && !requireReason()) return;
-    const confirmText =
-      action === "takedown"
-        ? t["admx.modConfirmTakedown"]
-        : action === "restore"
-          ? t["admx.modConfirmRestore"]
-          : t["admx.modConfirmDelete"];
-    if (
-      !(await confirm(confirmText.replace("{title}", title), {
-        destructive: action !== "restore",
-      }))
-    ) {
-      return;
-    }
-    setBusyKey(`inspect-${modType}-${id}-${action}`);
-    setInspectError(null);
-    try {
-      await adminModerationAction(modType, id, action, reason);
-      setReason("");
-      setNotice(
-        t["admx.modActionDoneStatus"]
-          .replace(
-            "{action}",
-            action === "takedown"
-              ? t["admx.takedown"]
-              : action === "delete"
-                ? t["admx.modDelete"]
-                : t["admx.restore"],
-          )
-          .replace("{title}", title)
-          .replace(
-            "{status}",
-            action === "takedown"
-              ? t["admx.takenDown"]
-              : action === "delete"
-                ? humanizeKey("deleted", lang)
-                : t["admx.live"],
-          ),
-      );
-      if (inspectSlug) {
-        setInspectNovel(await adminModerationNovel(inspectSlug));
-        if (inspectChapter) {
-          setInspectChapter(
-            await adminModerationChapter(inspectChapter.id),
-          );
-        }
-      }
-      await load(type, query);
-    } catch (err) {
-      setInspectError(adminErrorMessage(t, err));
-    } finally {
-      setBusyKey(null);
-    }
-  }
-
-  async function inspectWarnOrBan(kind: "warn" | "ban") {
-    const author = inspectChapter?.author ?? inspectNovel?.author;
-    if (!author?.id || !requireReason()) return;
-    const confirmText =
-      kind === "warn" ? t["admx.modConfirmWarn"] : t["admx.modConfirmBan"];
-    if (
-      !(await confirm(confirmText.replace("{name}", author.name), {
-        destructive: kind === "ban",
-      }))
-    ) {
-      return;
-    }
-    setBusyKey(`inspect-${kind}`);
-    setInspectError(null);
-    try {
-      const context = inspectChapter
-        ? `${inspectChapter.novelTitle} — ${inspectChapter.number}. ${inspectChapter.title}`
-        : (inspectNovel?.title ?? "");
-      if (kind === "warn") {
-        await adminModerationWarn(author.id, reason, context);
-        setNotice(t["admx.modWarnDone"].replace("{name}", author.name));
-      } else {
-        await adminSuspendUser(author.id, reason);
-        setNotice(t["admx.modBanDone"].replace("{name}", author.name));
-      }
-      setReason("");
-      if (inspectSlug) {
-        setInspectNovel(await adminModerationNovel(inspectSlug));
-      }
-      await load(type, query);
-    } catch (err) {
-      setInspectError(adminErrorMessage(t, err));
-    } finally {
-      setBusyKey(null);
-    }
-  }
-
   return (
     <div>
       <AdminToolbar>
@@ -2365,16 +2215,14 @@ export function ModerationSection() {
                   <span className="inline-flex flex-wrap justify-end gap-1">
                     {(item.novelSlug ||
                       (item.type === "novel" && item.id)) && (
-                      <button
-                        type="button"
-                        disabled={busy}
+                      <Link
+                        href={moderationInspectHref(
+                          item.novelSlug || item.id,
+                        )}
                         className={smallSecondary}
-                        onClick={() =>
-                          void openInspect(item.novelSlug || item.id)
-                        }
                       >
                         {t["admx.modInspect"]}
-                      </button>
+                      </Link>
                     )}
                     {takenDown || deleted ? (
                       <button
@@ -2417,327 +2265,6 @@ export function ModerationSection() {
         </>
       )}
 
-      <AdminSheet
-        open={inspectSlug !== null}
-        title={
-          inspectChapter
-            ? `${inspectChapter.number}. ${inspectChapter.title}`
-            : inspectNovel?.title || t["admx.modInspectTitle"]
-        }
-        subtitle={
-          inspectChapter
-            ? inspectChapter.novelTitle
-            : inspectNovel
-              ? `${inspectNovel.author.name} · ${inspectNovel.genre} · ${humanizeKey(inspectNovel.status, lang)}`
-              : undefined
-        }
-        onClose={() => {
-          setInspectSlug(null);
-          setInspectNovel(null);
-          setInspectChapter(null);
-        }}
-      >
-        {inspectError && <ErrorBox message={inspectError} />}
-        {inspectLoading && !inspectNovel && !inspectChapter ? (
-          <p className="aks-meta py-6">{t["admx.modInspectLoading"]}</p>
-        ) : inspectChapter ? (
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <AdminBadge
-                label={humanizeKey(inspectChapter.status, lang)}
-                tone={
-                  inspectChapter.status === "published" ? "green" : "muted"
-                }
-              />
-              <span className="aks-meta">
-                {[
-                  t["admx.modWords"].replace(
-                    "{count}",
-                    formatCount(inspectChapter.wordCount, lang),
-                  ),
-                  inspectChapter.isLocked
-                    ? t["admx.modLocked"].replace(
-                        "{cost}",
-                        String(inspectChapter.unlockCost),
-                      )
-                    : "",
-                  inspectChapter.author.suspended
-                    ? t["admx.modAuthorSuspended"]
-                    : "",
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </span>
-            </div>
-            <div className="mt-4 max-h-[50vh] space-y-3 overflow-y-auto rounded-lg border border-ink/10 p-4 dark:border-white/10">
-              {/* Render exactly like the reader (one stored line =
-                  one paragraph): alignment markers, headings,
-                  quotes, dividers, text boxes and inline markup
-                  must never show raw to staff. */}
-              {inspectChapter.body
-                .split("\n")
-                .filter((line) => line.trim())
-                .map((line, index, lines) => (
-                  <FormattedParagraph
-                    key={index}
-                    text={line}
-                    lang={lang}
-                    indent={shouldIndentParagraph(
-                      index === 0 ? null : lines[index - 1],
-                    )}
-                    className="font-reader text-[15px] leading-7 text-ink/90 dark:text-white/90"
-                  />
-                ))}
-            </div>
-            <div className="mt-4">
-              <label className={labelClass} htmlFor="mod-inspect-reason">
-                {t["admx.modReason"]}
-              </label>
-              <input
-                id="mod-inspect-reason"
-                className={inputClass}
-                value={reason}
-                maxLength={500}
-                onChange={(e) => setReason(e.target.value)}
-              />
-              <p className="aks-meta mt-1.5">{t["admx.modReasonHint"]}</p>
-            </div>
-            <div className="mt-4 flex flex-wrap gap-2">
-              <button
-                type="button"
-                className={smallSecondary}
-                onClick={() => setInspectChapter(null)}
-              >
-                {t["admx.modBackToNovel"]}
-              </button>
-              {inspectChapter.status !== "deleted" && (
-                <button
-                  type="button"
-                  disabled={busyKey !== null}
-                  className={smallDanger}
-                  onClick={() =>
-                    void inspectModerate(
-                      "chapter",
-                      inspectChapter.id,
-                      "delete",
-                      `${inspectChapter.number}. ${inspectChapter.title}`,
-                    )
-                  }
-                >
-                  {t["admx.modDeleteChapter"]}
-                </button>
-              )}
-              {inspectChapter.status === "published" && (
-                <button
-                  type="button"
-                  disabled={busyKey !== null}
-                  className={smallDanger}
-                  onClick={() =>
-                    void inspectModerate(
-                      "chapter",
-                      inspectChapter.id,
-                      "takedown",
-                      `${inspectChapter.number}. ${inspectChapter.title}`,
-                    )
-                  }
-                >
-                  {t["admx.takedown"]}
-                </button>
-              )}
-              <button
-                type="button"
-                disabled={busyKey !== null}
-                className={smallSecondary}
-                onClick={() => void inspectWarnOrBan("warn")}
-              >
-                {t["admx.modWarnAuthor"]}
-              </button>
-              {!inspectChapter.author.suspended && (
-                <button
-                  type="button"
-                  disabled={busyKey !== null}
-                  className={smallDanger}
-                  onClick={() => void inspectWarnOrBan("ban")}
-                >
-                  {t["admx.modBanAuthor"]}
-                </button>
-              )}
-            </div>
-          </div>
-        ) : inspectNovel ? (
-          <div>
-            <div className="flex items-start gap-4">
-              <NovelCover
-                title={inspectNovel.title}
-                author={inspectNovel.author.name}
-                genre={inspectNovel.genre}
-                coverUrl={inspectNovel.coverUrl || null}
-                coverTone=""
-                className="aspect-[3/4] w-28 shrink-0 sm:w-36"
-              />
-              <div className="min-w-0">
-                <h3 className="aks-stat-label">{t["admx.modSynopsis"]}</h3>
-                <p className="mt-1.5 whitespace-pre-line text-sm leading-6 text-ink/85 dark:text-white/85">
-                  {inspectNovel.synopsis || t["admx.modNoSynopsis"]}
-                </p>
-                <p className="aks-meta mt-2">
-                  {[
-                    inspectNovel.language.toUpperCase(),
-                    humanizeKey(inspectNovel.completionStatus, lang),
-                    inspectNovel.author.suspended
-                      ? t["admx.modAuthorSuspended"]
-                      : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </p>
-              </div>
-            </div>
-            <div className="mt-4">
-              <label className={labelClass} htmlFor="mod-inspect-reason">
-                {t["admx.modReason"]}
-              </label>
-              <input
-                id="mod-inspect-reason"
-                className={inputClass}
-                value={reason}
-                maxLength={500}
-                onChange={(e) => setReason(e.target.value)}
-              />
-              <p className="aks-meta mt-1.5">{t["admx.modReasonHint"]}</p>
-            </div>
-            <div className="mt-4 flex flex-wrap gap-2">
-              {inspectNovel.coverUrl && (
-                <button
-                  type="button"
-                  disabled={busyKey !== null}
-                  className={smallDanger}
-                  onClick={() =>
-                    void inspectModerate(
-                      "cover",
-                      inspectNovel.slug,
-                      "delete",
-                      inspectNovel.title,
-                    )
-                  }
-                >
-                  {t["admx.modDeleteCover"]}
-                </button>
-              )}
-              {inspectNovel.status === "public" && (
-                <button
-                  type="button"
-                  disabled={busyKey !== null}
-                  className={smallDanger}
-                  onClick={() =>
-                    void inspectModerate(
-                      "novel",
-                      inspectNovel.slug,
-                      "takedown",
-                      inspectNovel.title,
-                    )
-                  }
-                >
-                  {t["admx.takedown"]}
-                </button>
-              )}
-              {(inspectNovel.status === "taken_down" ||
-                inspectNovel.status === "deleted") && (
-                <button
-                  type="button"
-                  disabled={busyKey !== null}
-                  className={smallSecondary}
-                  onClick={() =>
-                    void inspectModerate(
-                      "novel",
-                      inspectNovel.slug,
-                      "restore",
-                      inspectNovel.title,
-                    )
-                  }
-                >
-                  {t["admx.restore"]}
-                </button>
-              )}
-              <button
-                type="button"
-                disabled={busyKey !== null}
-                className={smallSecondary}
-                onClick={() => void inspectWarnOrBan("warn")}
-              >
-                {t["admx.modWarnAuthor"]}
-              </button>
-              {!inspectNovel.author.suspended && (
-                <button
-                  type="button"
-                  disabled={busyKey !== null}
-                  className={smallDanger}
-                  onClick={() => void inspectWarnOrBan("ban")}
-                >
-                  {t["admx.modBanAuthor"]}
-                </button>
-              )}
-            </div>
-            <h3 className="aks-stat-label mt-6">{t["admx.modChapters"]}</h3>
-            <ul className="mt-2 max-h-[40vh] divide-y divide-ink/[0.07] overflow-y-auto dark:divide-white/[0.07]">
-              {inspectNovel.chapters.map((chapter) => (
-                <li
-                  key={chapter.id}
-                  className="flex items-center gap-3 py-2.5"
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-semibold text-ink dark:text-white">
-                      {`${chapter.number}. ${chapter.title}`}
-                    </span>
-                    <span className="aks-meta block">
-                      {[
-                        humanizeKey(chapter.status, lang),
-                        t["admx.modWords"].replace(
-                          "{count}",
-                          formatCount(chapter.wordCount, lang),
-                        ),
-                        chapter.isLocked
-                          ? t["admx.modLocked"].replace(
-                              "{cost}",
-                              String(chapter.unlockCost),
-                            )
-                          : "",
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </span>
-                  </span>
-                  <button
-                    type="button"
-                    disabled={inspectLoading}
-                    className={smallSecondary}
-                    onClick={() => void openChapter(chapter.id)}
-                  >
-                    {t["admx.modReadChapter"]}
-                  </button>
-                  {chapter.status !== "deleted" && (
-                    <button
-                      type="button"
-                      disabled={busyKey !== null}
-                      className={smallDanger}
-                      onClick={() =>
-                        void inspectModerate(
-                          "chapter",
-                          chapter.id,
-                          "delete",
-                          `${chapter.number}. ${chapter.title}`,
-                        )
-                      }
-                    >
-                      {t["admx.modDeleteChapter"]}
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-      </AdminSheet>
     </div>
   );
 }

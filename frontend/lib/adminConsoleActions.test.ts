@@ -123,13 +123,34 @@ test("NovelActionBar wraps on phones without overlap", () => {
 
 test("moderation chapter reader renders like the reader, never raw markers", () => {
   // Maulana 2026-12-16: baca bab di moderasi menampilkan marker
-  // mentah "::align-left::". The inspect sheet must render the
+  // mentah "::align-left::". The inspect page must render the
   // stored body through the reader's FormattedParagraph (which
   // strips alignment/heading/quote/text-box markers), not print
   // raw paragraphs.
-  assert.match(dynamic, /FormattedParagraph/);
-  assert.match(dynamic, /from "@\/lib\/formatChapter"/);
-  assert.doesNotMatch(dynamic, /\{para\.trim\(\)\}/);
+  const inspect = read("components/AdminModerationInspect.tsx");
+  assert.match(inspect, /FormattedParagraph/);
+  assert.match(inspect, /from "@\/lib\/formatChapter"/);
+  assert.doesNotMatch(inspect, /\{para\.trim\(\)\}/);
+});
+
+test("moderation inspect is a page, not a modal/sheet", () => {
+  // Maulana 2026-12-16: "periksa nya juga di bikinin halaman aja
+  // jangan modal gini". Periksa links to /admin/moderation/[slug],
+  // reading a chapter goes to .../chapter/[chapterId], and the
+  // old inspect sheet state is gone from the list section.
+  const inspect = read("components/AdminModerationInspect.tsx");
+  assert.match(dynamic, /moderationInspectHref\(/);
+  assert.doesNotMatch(dynamic, /inspectSlug|openInspect/);
+  assert.doesNotMatch(inspect, /AdminSheet/);
+  assert.match(inspect, /active="moderation"/);
+  assert.match(inspect, /moderationChapterHref\(/);
+  for (const route of [
+    "app/admin/moderation/page.tsx",
+    "app/admin/moderation/[slug]/page.tsx",
+    "app/admin/moderation/[slug]/chapter/[chapterId]/page.tsx",
+  ]) {
+    assert.ok(read(route).length > 0, route);
+  }
 });
 
 test("sheet form errors render inside the sheet", () => {
