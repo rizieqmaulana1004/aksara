@@ -53,6 +53,7 @@ import {
   StudioSection,
   formatDate,
   studioErrorMessage,
+  studioPageClass,
 } from "./StudioUi";
 import { PendingLink } from "./PendingLink";
 import { VoiceDeliveries } from "./VoiceDeliveries";
@@ -302,7 +303,7 @@ export function StudioVoiceClient() {
 
   if (authLoading) {
     return (
-      <div className="pb-4">
+      <div className={studioPageClass}>
         {header}
         <LoadingCards />
       </div>
@@ -310,7 +311,7 @@ export function StudioVoiceClient() {
   }
   if (!user || needsLogin) {
     return (
-      <div className="pb-4">
+      <div className={studioPageClass}>
         {header}
         <LoginPrompt next="/studio/voice" />
       </div>
@@ -591,6 +592,7 @@ export function StudioVoiceClient() {
       {/* Recording room: active projects where I am the voice actor */}
       <div className={section === "workspace" && workspaceTab === "room" ? "mt-5" : "hidden"}>
       <StudioSection
+        hideTitle
         title={vt(t, "vstudio.roomTitle")}
         subtitle={vt(t, "vstudio.roomSubtitle")}
         className="mt-0 !border-t-0 !pt-0"
@@ -893,7 +895,7 @@ export function StudioVoiceClient() {
 
       {/* Open jobs */}
       <div className={section === "jobs" && jobsTab === "open" ? "mt-5" : "hidden"}>
-      <StudioSection title={t.studioAudiobookOpenJobs} className="mt-0 !border-t-0 !pt-0">
+      <StudioSection hideTitle title={t.studioAudiobookOpenJobs} className="mt-0 !border-t-0 !pt-0">
         <div className="mb-4 flex flex-wrap gap-3">
           <label className="text-sm font-semibold text-ink/70 dark:text-white/70">
             {t.studioFilterLanguage}
@@ -1237,6 +1239,7 @@ export function StudioVoiceClient() {
       {/* Writer side: post a job */}
       <div className={section === "jobs" && jobsTab === "post" ? "mt-5" : "hidden"}>
       <StudioSection
+        hideTitle
         title={t.studioPostAudiobookJob}
         subtitle={t.studioPostAudiobookJobSubtitle}
         className="mt-0 !border-t-0 !pt-0"
@@ -1388,7 +1391,7 @@ export function StudioVoiceClient() {
 
       {/* Writer side: my jobs + applicants */}
       <div className={section === "jobs" && jobsTab === "mine" ? "mt-5" : "hidden"}>
-      <StudioSection title={t.studioMyAudiobookJobs} className="mt-0 !border-t-0 !pt-0">
+      <StudioSection hideTitle title={t.studioMyAudiobookJobs} className="mt-0 !border-t-0 !pt-0">
         {myJobs === null ? (
           <LoadingCards count={2} />
         ) : myJobs.length === 0 ? (

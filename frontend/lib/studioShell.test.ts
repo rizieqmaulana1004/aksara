@@ -3,6 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  isWritingEditorPath,
   STUDIO_ROLE_HREFS,
   STUDIO_SECTIONS,
   hubLegacyRedirect,
@@ -80,4 +81,13 @@ test("hub is Ringkasan murni: role sections redirect to their studio", () => {
   assert.equal(hubLegacyRedirect("summary", null), null);
   assert.equal(hubLegacyRedirect("earnings", null), null);
   assert.equal(hubLegacyRedirect(null, null), null);
+});
+
+test("writing editor path is segment-exact, writer studio keeps the shell", () => {
+  assert.equal(isWritingEditorPath("/studio/write"), true);
+  assert.equal(isWritingEditorPath("/studio/write/hujan/1"), true);
+  assert.equal(isWritingEditorPath("/studio/writer"), false);
+  assert.equal(isWritingEditorPath("/studio"), false);
+  assert.equal(isWritingEditorPath(null), false);
+  assert.equal(isWritingEditorPath(undefined), false);
 });

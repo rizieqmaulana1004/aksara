@@ -111,7 +111,7 @@ test("Struktur Konflik is full-screen: no headbar/word bar/badge, floating contr
   assert.ok(graph.includes('className="absolute inset-0 overflow-hidden'));
   assert.ok(
     graph.includes(
-      "absolute bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-1/2 z-30",
+      "absolute bottom-[calc(1.5rem+env(safe-area-inset-bottom))] left-1/2 z-30",
     ),
   );
   assert.ok(
@@ -119,7 +119,7 @@ test("Struktur Konflik is full-screen: no headbar/word bar/badge, floating contr
     "solid side rail must not come back",
   );
   // Node panel + connect hint clear the floating top row/toolbar.
-  assert.ok(graph.includes("max-sm:bottom-[calc(5rem+env(safe-area-inset-bottom))]"));
+  assert.ok(graph.includes("max-sm:bottom-[calc(6.5rem+env(safe-area-inset-bottom))]"));
   assert.ok(
     graph.includes(
       "top-[calc(3.625rem+env(safe-area-inset-top))] z-40 max-w-[min(calc(100%-24px)",
@@ -146,6 +146,6 @@ test("pinned Outline button is normal menu-item size, not a huge pill", () => {
   );
   // Struktur canvas: above the bottom graph toolbar, not on it.
   assert.ok(
-    editor.includes("bottom-[calc(5rem+env(safe-area-inset-bottom))]"),
+    editor.includes("bottom-[calc(6rem+env(safe-area-inset-bottom))]"),
   );
 });

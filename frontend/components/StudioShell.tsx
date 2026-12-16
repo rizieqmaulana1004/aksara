@@ -33,6 +33,7 @@ import {
 import { ghostButtonClass } from "./MarketplaceUi";
 import { PendingLink } from "./PendingLink";
 import {
+  studioPageClass,
   StudioHeader,
   primaryButtonClass,
   secondaryButtonClass,
@@ -182,7 +183,7 @@ export function StudioShell({
     lang === "id" ? "Bagian studio" : "Studio sections";
 
   return (
-    <div className="pb-4">
+    <div className={studioPageClass}>
       <StudioHeader
         title={title}
         subtitle={subtitle}

@@ -101,6 +101,7 @@ import {
   primaryButtonClass,
   secondaryButtonClass,
   studioErrorMessage,
+  studioPageClass,
 } from "./StudioUi";
 
 interface HubRole {
@@ -784,7 +785,7 @@ export function StudioHubClient({
 
   if (authLoading) {
     return (
-      <div className="pb-4">
+      <div className={studioPageClass}>
         <StudioHeader title={pageTitle} subtitle={pageSubtitle} />
         <LoadingCards />
       </div>
@@ -793,7 +794,7 @@ export function StudioHubClient({
 
   if (!user || needsLogin) {
     return (
-      <div className="pb-4">
+      <div className={studioPageClass}>
         <StudioHeader title={pageTitle} subtitle={t.studioLoginBody} />
         <LoginPrompt next={isWriterStudio ? "/studio/writer" : "/studio"} />
       </div>
@@ -1630,6 +1631,7 @@ export function StudioHubClient({
           />
         ) : (
           <CommentsInbox
+            hideTitle
             comments={comments.map(toInboxComment)}
             onReply={async (comment, text) => {
               const reply = await replyToAuthorComment(comment.id, text);
@@ -2000,8 +2002,8 @@ export function StudioHubClient({
       <h2 className="aks-section-title">
         {s2("writerQueueTitle", "Antrean Hari Ini", "Today's Queue")}
       </h2>
-      <div className="mt-5 min-h-[16rem]">
-        <AuthorTodayQueue userId={user.id} />
+      <div className="mt-2 min-h-[16rem]">
+        <AuthorTodayQueue userId={user.id} hideTitle />
       </div>
       <div className="mt-8">{commentsContent}</div>
     </div>
@@ -2149,7 +2151,7 @@ export function StudioHubClient({
   // the one main action (continue writing, else write a new novel);
   // role studios are reached from the role list in the summary.
   return (
-    <div className="pb-4">
+    <div className={studioPageClass}>
       <StudioHeader
         title={pageTitle}
         subtitle={pageSubtitle}

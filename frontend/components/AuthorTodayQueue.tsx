@@ -33,7 +33,14 @@ const KIND_TITLE: Partial<Record<AuthorQueueItem["kind"], AstudioKey>> = {
   stock: "astudio.stockTitle",
 };
 
-export function AuthorTodayQueue({ userId }: { userId: string }) {
+export function AuthorTodayQueue({
+  userId,
+  hideTitle = false,
+}: {
+  userId: string;
+  /** Parent section already shows "Antrean Hari Ini". */
+  hideTitle?: boolean;
+}) {
   const { t, lang } = useI18n();
   const tx = (key: AstudioKey, vars?: Record<string, string | number>) =>
     astudioText(t as unknown as Record<string, unknown>, lang, key, vars);
@@ -80,9 +87,7 @@ export function AuthorTodayQueue({ userId }: { userId: string }) {
 
   return (
     <section aria-label={tx("astudio.title")} className="min-w-0">
-      <h2 className="aks-h2">
-        {tx("astudio.title")}
-      </h2>
+      {!hideTitle && <h2 className="aks-h2">{tx("astudio.title")}</h2>}
       <p className="aks-meta mt-1 max-w-xl">
         {tx("astudio.hint")}
       </p>

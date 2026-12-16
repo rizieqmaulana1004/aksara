@@ -106,6 +106,7 @@ import {
   primaryButtonClass,
   secondaryButtonClass,
   studioErrorMessage,
+  studioPageClass,
 } from "./StudioUi";
 import { SuggestionModePanel } from "./SuggestionModePanel";
 import type { ContractStatus } from "@/lib/marketplace";
@@ -747,7 +748,7 @@ export function EditorStudioClient({
       : L("Studio Editor", "Editor Studio");
   if (authLoading) {
     return (
-      <div className="pb-4">
+      <div className={studioPageClass}>
         <StudioHeader title={studioTitle} />
         <LoadingCards />
       </div>
@@ -755,7 +756,7 @@ export function EditorStudioClient({
   }
   if (!user) {
     return (
-      <div className="pb-4">
+      <div className={studioPageClass}>
         <StudioHeader title={studioTitle} />
         <LoginPrompt
           next={roleFilter === "translator" ? "/studio/translator" : "/studio/editor"}
@@ -985,6 +986,8 @@ export function EditorStudioClient({
             <StudioSection
               title={t["estudio.queueTitle"]}
               subtitle={t["estudio.queueSubtitle"]}
+              hideTitle
+              className="mt-5 !border-t-0 !pt-0"
             >
               <EditorQueue
                 items={buildQueue(books, deadlines, new Date())}
@@ -1002,6 +1005,8 @@ export function EditorStudioClient({
             <StudioTabPanel idPrefix="editor-queue" tabKey="books" active={effectiveQueueTab}>
           {/* Contract books */}
           <StudioSection
+            hideTitle
+            className="mt-5 !border-t-0 !pt-0"
             title={L("Buku Kontrak", "Contract Books")}
             subtitle={L(
               "Pilih buku untuk antrean, pemeriksa, dan panduan gaya. Penerjemah bekerja di novel terjemahan.",

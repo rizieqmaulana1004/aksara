@@ -40,6 +40,19 @@ export const STUDIO_SECTIONS: StudioSectionConfig[] = [
   { key: "earnings", labelId: "Penghasilan", labelEn: "Earnings" },
 ];
 
+/**
+ * The dedicated writing editor (/studio/write/[slug]/[chapter])
+ * renders full-screen outside the AppShell. Segment-exact on
+ * purpose: a bare startsWith("/studio/write") also matches the
+ * Writer Studio (/studio/writer), which then lost the top header,
+ * nav, and page container padding entirely (Maulana, 2026-12-17).
+ */
+export function isWritingEditorPath(
+  pathname: string | null | undefined,
+): boolean {
+  return pathname === "/studio/write" || !!pathname?.startsWith("/studio/write/");
+}
+
 export const STUDIO_ROLE_HREFS: Record<StudioRole, string> = {
   writer: "/studio/writer",
   editor: "/studio/editor",

@@ -8068,7 +8068,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           ref={scrollRef}
           className={
             isStructureDoc
-              ? "min-w-0 flex-1 overflow-hidden"
+              ? "min-h-0 min-w-0 flex-1 overflow-hidden"
               : "min-w-0 flex-1 overflow-x-hidden overflow-y-auto"
           }
           onWheel={(e) => {
@@ -8667,7 +8667,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           className={`aks-fade-in fixed right-5 z-40 inline-flex min-h-[44px] items-center gap-2 rounded-full bg-ice-calm px-4 text-sm font-semibold text-white transition hover:bg-ice-deep active:scale-[0.98] ${
             // Above the Struktur graph toolbar, not on top of it.
             isStructureDoc
-              ? "bottom-[calc(5rem+env(safe-area-inset-bottom))]"
+              ? "bottom-[calc(6rem+env(safe-area-inset-bottom))]"
               : "bottom-5"
           }`}
         >
@@ -10798,7 +10798,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           // bottom-center graph toolbar, never overlapping it.
           className={`aks-fade-in fixed right-4 z-40 inline-flex min-h-[44px] max-w-[min(60vw,220px)] items-center gap-1.5 rounded-full bg-ice-calm px-3.5 text-sm font-semibold text-white shadow-lift transition hover:bg-ice-deep active:scale-[0.98] lg:hidden [&_svg]:h-[18px] [&_svg]:w-[18px] ${
             isStructureDoc
-              ? "bottom-[calc(5rem+env(safe-area-inset-bottom))]"
+              ? "bottom-[calc(6rem+env(safe-area-inset-bottom))]"
               : "bottom-[calc(4.75rem+env(safe-area-inset-bottom))]"
           }`}
         >

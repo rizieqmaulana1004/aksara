@@ -124,7 +124,7 @@ const labelClass = "aks-label";
 // pills (daftar bab/judul/tersimpan/⋯) and ends above the
 // bottom toolbar; HP bottom sheet sits above that toolbar too.
 const panelClass =
-  "aks-fade-in absolute right-3 top-[calc(3.625rem+env(safe-area-inset-top))] z-40 max-h-[calc(100%-8.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-[320px] max-w-[min(calc(100%-24px),calc(100vw-24px))] overflow-y-auto overscroll-contain rounded-lg border border-ink/10 bg-white p-4 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite-surface max-sm:inset-x-3 max-sm:top-auto max-sm:bottom-[calc(5rem+env(safe-area-inset-bottom))] max-sm:max-h-[min(55%,calc(100dvh-10.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom)))] max-sm:w-auto";
+  "aks-fade-in absolute right-3 top-[calc(3.625rem+env(safe-area-inset-top))] z-40 max-h-[calc(100%-8.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-[320px] max-w-[min(calc(100%-24px),calc(100vw-24px))] overflow-y-auto overscroll-contain rounded-lg border border-ink/10 bg-white p-4 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite-surface max-sm:inset-x-3 max-sm:top-auto max-sm:bottom-[calc(6.5rem+env(safe-area-inset-bottom))] max-sm:max-h-[min(55%,calc(100dvh-10.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom)))] max-sm:w-auto";
 
 function RailTool({
   label,
@@ -225,12 +225,13 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
   }, []);
 
   // Fit/center inside the safe band between the floating top row
-  // (~56px) and the bottom toolbar (~76px), so Pas Layar/Rapikan
+  // (~56px) and the raised bottom toolbar (~100px incl. its lift
+  // above the bottom edge), so Pas Layar/Rapikan
   // never park a node underneath a floating control.
   const fitViewFor = (nodes: readonly GraphNode[]): GraphView => {
     const view = fitGraphView(nodes, {
       width: canvasSize.width,
-      height: Math.max(40, canvasSize.height - 132),
+      height: Math.max(40, canvasSize.height - 156),
     });
     return { ...view, y: view.y + 56 };
   };
@@ -572,7 +573,7 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
           desktop, clear of the floating top row and node panel. */}
       <nav
         aria-label={t.wrGraphToolsLabel}
-        className="absolute bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-1/2 z-30 flex max-w-[calc(100%-16px)] -translate-x-1/2 items-stretch gap-0.5 overflow-x-auto overflow-y-hidden overscroll-contain rounded-xl border border-ink/10 bg-white p-1 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.35)] [scrollbar-width:none] dark:border-white/10 dark:bg-graphite-surface [&::-webkit-scrollbar]:hidden"
+        className="absolute bottom-[calc(1.5rem+env(safe-area-inset-bottom))] left-1/2 z-30 flex max-w-[calc(100%-16px)] -translate-x-1/2 items-stretch gap-0.5 overflow-x-auto overflow-y-hidden overscroll-contain rounded-xl border border-ink/10 bg-white p-1 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.35)] [scrollbar-width:none] dark:border-white/10 dark:bg-graphite-surface [&::-webkit-scrollbar]:hidden"
       >
         <RailTool label={t.wrGraphAddNode} primary onClick={addNode}>
           <RailIcon path={<path d="M12 5v14M5 12h14" />} />

@@ -87,6 +87,7 @@ import {
   primaryButtonClass,
   secondaryButtonClass,
   studioErrorMessage,
+  studioPageClass,
 } from "./StudioUi";
 
 const MAX_PORTFOLIO_URLS = 12;
@@ -355,7 +356,7 @@ export function StudioIllustratorClient() {
 
   if (authLoading) {
     return (
-      <div className="pb-4">
+      <div className={studioPageClass}>
         {header}
         <LoadingCards count={3} />
       </div>
@@ -363,7 +364,7 @@ export function StudioIllustratorClient() {
   }
   if (!user || needsLogin) {
     return (
-      <div className="pb-4">
+      <div className={studioPageClass}>
         {header}
         <LoginPrompt next="/studio/illustrator" />
       </div>
@@ -864,8 +865,7 @@ export function StudioIllustratorClient() {
             />
             {jobsTab === "ordered" && (
               <section aria-label={tx("istudio.writerSideTitle")} className="mt-5">
-                <h2 className="aks-h2">{tx("istudio.writerSideTitle")}</h2>
-                <p className="aks-meta mt-1 max-w-xl">
+                <p className="aks-meta max-w-xl">
                   {tx("istudio.writerSideHint")}
                 </p>
                 {writerCommissions.length === 0 ? (

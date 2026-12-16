@@ -37,6 +37,9 @@ export interface CommentsInboxProps {
   onMarkAllRead?: () => void | Promise<void>;
   /** Jump to the chapter/paragraph in context. */
   onOpenComment?: (comment: StudioInboxComment) => void;
+  /** Parent already shows a comments heading + hint; keep only
+   *  the unread badge / mark-all row, no second title. */
+  hideTitle?: boolean;
 }
 
 export function CommentsInbox({
@@ -45,6 +48,7 @@ export function CommentsInbox({
   onMarkRead,
   onMarkAllRead,
   onOpenComment,
+  hideTitle = false,
 }: CommentsInboxProps) {
   const { t, lang } = useI18n();
   const s2 = useStudio2Text();
@@ -92,6 +96,13 @@ export function CommentsInbox({
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
+          {hideTitle && unreadCount > 0 && (
+            <span className="aks-badge bg-ice-calm text-white">
+              {formatCount(unreadCount, lang)}
+            </span>
+          )}
+          {!hideTitle && (
+          <>
           <h2 className="aks-h2">
             {s2("commentsInboxTitle", "Kotak Komentar", "Comments Inbox")}
             {unreadCount > 0 && (
@@ -107,6 +118,8 @@ export function CommentsInbox({
               "Reader comments across all your novels. Reply right from here.",
             )}
           </p>
+          </>
+          )}
         </div>
         {onMarkAllRead && unreadCount > 0 && (
           <button

@@ -195,6 +195,15 @@ export function studioErrorMessage(t: Dict, err: unknown): string {
 // Page scaffolding
 // ---------------------------------------------------------------------------
 
+/**
+ * Roomy page container for every studio surface (shell, hub,
+ * loading/login states). The AppShell <main> already pads, but
+ * studio content sat too close to the screen edge (Maulana,
+ * 2026-12-17), so studios add their own breathing room.
+ */
+export const studioPageClass =
+  "mx-auto w-full px-3 pb-10 sm:px-6 lg:px-10";
+
 export function StudioHeader({
   title,
   subtitle,
@@ -227,6 +236,7 @@ export function StudioSection({
   actions,
   className = "mt-10",
   hideTitleOnMobile = false,
+  hideTitle = false,
   children,
 }: {
   title: string;
@@ -234,12 +244,16 @@ export function StudioSection({
   actions?: ReactNode;
   /** Accordion header already shows the title below xl. */
   hideTitleOnMobile?: boolean;
+  /** Active sub-tab/nav already names this block; keep the
+   *  subtitle/actions, drop the repeated heading. */
+  hideTitle?: boolean;
   /** Margin/placement override, e.g. "mt-0" inside a two-column grid. */
   className?: string;
   children: ReactNode;
 }) {
   return (
     <section
+      aria-label={hideTitle ? title : undefined}
       className={`${className} min-w-0 ${
         hideTitleOnMobile
           ? "pt-1 xl:border-t aks-divider xl:pt-5"
@@ -248,11 +262,13 @@ export function StudioSection({
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1 basis-56">
-          <h2
-            className={`aks-h2 ${hideTitleOnMobile ? "hidden xl:block" : ""}`}
-          >
-            {title}
-          </h2>
+          {!hideTitle && (
+            <h2
+              className={`aks-h2 ${hideTitleOnMobile ? "hidden xl:block" : ""}`}
+            >
+              {title}
+            </h2>
+          )}
           {subtitle && (
             <p className="aks-meta mt-1 max-w-2xl">
               {subtitle}

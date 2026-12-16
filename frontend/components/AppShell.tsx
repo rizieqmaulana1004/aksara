@@ -36,6 +36,7 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { API_URL, isAdminRole } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { routeGuardAction } from "@/lib/staffGuard";
+import { isWritingEditorPath } from "@/lib/studioShell";
 import { formatCount, uiLanguages, useI18n } from "@/lib/i18n";
 
 // Overlay drawer state; fresh key so the old always-open desktop
@@ -737,7 +738,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     function onKeyDown(e: KeyboardEvent) {
       // The writing editor is outside the shell; leave Ctrl+K alone there.
       // Staff have no catalogue search (console-only accounts).
-      if (pathname?.startsWith("/studio/write") || isStaff) return;
+      if (isWritingEditorPath(pathname) || isStaff) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setOpenMenu(null);
@@ -838,7 +839,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   // Dedicated writing editor: full-screen page outside the normal
   // shell (no top bar / sidebar / footer). Hooks above run regardless.
   // The guard still applies: staff/guests never see the editor shell.
-  if (pathname?.startsWith("/studio/write")) {
+  if (isWritingEditorPath(pathname)) {
     return guardPlaceholder ?? <>{children}</>;
   }
 
