@@ -9033,10 +9033,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
               />
             )}
             {documents.length > 0 && (
-              <>
-                <p className="aks-kicker px-2 pb-2 pt-6">
-                  {t.wrDocuments} · {t.wrDocPrivate}
-                </p>
+              <div className="pt-5">
                 {DOCUMENT_KINDS.map((kind) => {
                   const docs = documents.filter((d) => d.kind === kind);
                   if (docs.length === 0) return null;
@@ -9101,7 +9098,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                     </div>
                   );
                 })}
-              </>
+              </div>
             )}
             </DrawerGroup>
             <DrawerGroup
