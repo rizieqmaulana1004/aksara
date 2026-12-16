@@ -1396,10 +1396,15 @@ func (s *server) resolveAbuseFlag(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "invalid_state")
 		return
 	}
-	// Confirming a flag holds the account's free-coin rewards: an
-	// employee may not do that to a staff account (owner only).
-	// Reviewed/dismissed are queue hygiene and stay employee work.
-	if status == "confirmed" && !employeeMayTargetAccount(u.Role, flaggedRole) {
+	// Same targeting rule as the queue action endpoint
+	// (abuseFlagAction): a regular admin may not act on a staff
+	// account's flag at all — including their own — while the
+	// owner (super_admin) may mark reviewed/dismiss a flag on
+	// their own account (queue hygiene, audit-logged below).
+	// Confirming your own flag stays forbidden even for the
+	// owner: it holds rewards, a punitive self-action.
+	if !employeeMayTargetAccount(u.Role, flaggedRole) ||
+		(flaggedUserID == u.ID && status == "confirmed") {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}
@@ -1416,6 +1421,7 @@ func (s *server) resolveAbuseFlag(w http.ResponseWriter, r *http.Request) {
 	if err := auditAdminTx(ctx, tx, u.ID, "coin_abuse_flag.resolve",
 		"coin_abuse_flag", id, map[string]any{
 			"status": status, "flagged_user_id": flaggedUserID, "reason": reason,
+			"self_action": flaggedUserID == u.ID,
 		}); err != nil {
 		s.serverError(w, err)
 		return

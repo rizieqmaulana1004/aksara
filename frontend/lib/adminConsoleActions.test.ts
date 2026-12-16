@@ -121,6 +121,17 @@ test("NovelActionBar wraps on phones without overlap", () => {
   assert.doesNotMatch(bar, /basis-\[calc\(50%-5px\)\]/);
 });
 
+test("moderation chapter reader renders like the reader, never raw markers", () => {
+  // Maulana 2026-12-16: baca bab di moderasi menampilkan marker
+  // mentah "::align-left::". The inspect sheet must render the
+  // stored body through the reader's FormattedParagraph (which
+  // strips alignment/heading/quote/text-box markers), not print
+  // raw paragraphs.
+  assert.match(dynamic, /FormattedParagraph/);
+  assert.match(dynamic, /from "@\/lib\/formatChapter"/);
+  assert.doesNotMatch(dynamic, /\{para\.trim\(\)\}/);
+});
+
 test("sheet form errors render inside the sheet", () => {
   assert.match(dynamic, /formError && <ErrorBox message=\{formError\} \/>/);
   assert.match(dashboard, /formError && <ErrorBox message=\{formError\} \/>/);

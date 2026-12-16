@@ -518,3 +518,117 @@ func TestAbuseQueueActions(t *testing.T) {
 		t.Fatalf("stats days bound: %d, want 400", res.status)
 	}
 }
+
+// TestAbuseFlagSelfAction (Maulana 2026-12-16): detectors flag
+// the owner's own account too (shared device with his reader
+// account), and the owner must be able to clear that flag —
+// reviewed/dismiss/release_hold only, audit-logged as a
+// self-action. Punitive self-actions stay forbidden even for
+// super_admin, and a regular admin still cannot act on any
+// staff flag, including their own, on either endpoint.
+func TestAbuseFlagSelfAction(t *testing.T) {
+	setup(t)
+	superAccess, superID := makeStaff(t, "super_admin")
+	adminAccess, adminID := makeStaff(t, "admin")
+
+	// Owner marks own flag reviewed, then dismisses it.
+	flagID := insertFlag(t, superID, "multi_account")
+	res := do(t, "POST", "/api/v1/admin/abuse/flags/"+flagID+"/action",
+		superAccess, map[string]any{"action": "reviewed"})
+	if res.status != 200 || res.body["status"] != "reviewed" {
+		t.Fatalf("super reviewed own flag: %d %s", res.status, res.raw)
+	}
+	res = do(t, "POST", "/api/v1/admin/abuse/flags/"+flagID+"/action",
+		superAccess, map[string]any{
+			"action": "dismiss", "reason": "perangkat saya sendiri"})
+	if res.status != 200 || res.body["status"] != "dismissed" {
+		t.Fatalf("super dismiss own flag: %d %s", res.status, res.raw)
+	}
+	var selfAudits int
+	if err := testPool.QueryRow(context.Background(),
+		`SELECT COUNT(*) FROM admin_audit_log
+		  WHERE target_id = $1
+		    AND details->>'self_action' = 'true'`, flagID).Scan(&selfAudits); err != nil {
+		t.Fatal(err)
+	}
+	if selfAudits != 2 {
+		t.Fatalf("self-action audit rows = %d, want 2", selfAudits)
+	}
+
+	// Owner releasing a confirmed hold on own flag also works.
+	flagID = insertFlag(t, superID, "multi_account")
+	if _, err := testPool.Exec(context.Background(),
+		`UPDATE coin_abuse_flags SET status = 'confirmed' WHERE id = $1`,
+		flagID); err != nil {
+		t.Fatal(err)
+	}
+	res = do(t, "POST", "/api/v1/admin/abuse/flags/"+flagID+"/action",
+		superAccess, map[string]any{
+			"action": "release_hold", "reason": "flag perangkat sendiri"})
+	if res.status != 200 || res.body["status"] != "dismissed" {
+		t.Fatalf("super release_hold own flag: %d %s", res.status, res.raw)
+	}
+
+	// Punitive self-actions stay forbidden for the owner.
+	flagID = insertFlag(t, superID, "multi_account")
+	for _, action := range []map[string]any{
+		{"action": "ban_permanent", "reason": "uji ban diri"},
+		{"action": "confirm_hold", "reason": "uji tahan diri"},
+		{"action": "clawback_coins", "reason": "uji clawback diri", "amount": 1},
+	} {
+		res = do(t, "POST", "/api/v1/admin/abuse/flags/"+flagID+"/action",
+			superAccess, action)
+		if res.status != 403 {
+			t.Fatalf("super self %v: %d, want 403 (%s)",
+				action["action"], res.status, res.raw)
+		}
+	}
+	var suspended bool
+	if err := testPool.QueryRow(context.Background(),
+		`SELECT suspended_at IS NOT NULL FROM users WHERE id = $1`,
+		superID).Scan(&suspended); err != nil {
+		t.Fatal(err)
+	}
+	if suspended {
+		t.Fatal("owner got suspended by self-action attempt")
+	}
+
+	// Regular admin: own flag and the owner's flag are both
+	// off-limits, queue action and legacy resolve alike.
+	ownFlag := insertFlag(t, adminID, "multi_account")
+	res = do(t, "POST", "/api/v1/admin/abuse/flags/"+ownFlag+"/action",
+		adminAccess, map[string]any{"action": "reviewed"})
+	if res.status != 403 {
+		t.Fatalf("admin reviewed own flag: %d, want 403 (%s)", res.status, res.raw)
+	}
+	res = do(t, "POST", "/api/v1/admin/abuse/flags/"+ownFlag+"/action",
+		adminAccess, map[string]any{
+			"action": "dismiss", "reason": "perangkat saya sendiri"})
+	if res.status != 403 {
+		t.Fatalf("admin dismiss own flag: %d, want 403 (%s)", res.status, res.raw)
+	}
+	res = do(t, "POST", "/api/v1/admin/coin-abuse-flags/"+ownFlag+"/resolve",
+		adminAccess, map[string]any{"status": "dismissed"})
+	if res.status != 403 {
+		t.Fatalf("admin resolve own flag: %d, want 403 (%s)", res.status, res.raw)
+	}
+	res = do(t, "POST", "/api/v1/admin/abuse/flags/"+flagID+"/action",
+		adminAccess, map[string]any{
+			"action": "dismiss", "reason": "flag pemilik"})
+	if res.status != 403 {
+		t.Fatalf("admin dismiss super flag: %d, want 403 (%s)", res.status, res.raw)
+	}
+
+	// Legacy resolve: owner dismisses own flag there too, but
+	// cannot confirm it.
+	res = do(t, "POST", "/api/v1/admin/coin-abuse-flags/"+flagID+"/resolve",
+		superAccess, map[string]any{"status": "confirmed"})
+	if res.status != 403 {
+		t.Fatalf("super confirm own flag: %d, want 403 (%s)", res.status, res.raw)
+	}
+	res = do(t, "POST", "/api/v1/admin/coin-abuse-flags/"+flagID+"/resolve",
+		superAccess, map[string]any{"status": "dismissed"})
+	if res.status != 200 || res.body["status"] != "dismissed" {
+		t.Fatalf("super resolve own flag: %d %s", res.status, res.raw)
+	}
+}

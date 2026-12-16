@@ -36,6 +36,10 @@ import {
 } from "@/components/AdminUi";
 import { useConfirm } from "@/components/ConfirmDialog";
 import {
+  FormattedParagraph,
+  shouldIndentParagraph,
+} from "@/lib/formatChapter";
+import {
   ErrorBox,
   SuccessBox,
   inputClass,
@@ -2465,17 +2469,24 @@ export function ModerationSection() {
                   .join(" · ")}
               </span>
             </div>
-            <div className="mt-4 max-h-[50vh] overflow-y-auto rounded-lg border border-ink/10 p-4 dark:border-white/10">
+            <div className="mt-4 max-h-[50vh] space-y-3 overflow-y-auto rounded-lg border border-ink/10 p-4 dark:border-white/10">
+              {/* Render exactly like the reader (one stored line =
+                  one paragraph): alignment markers, headings,
+                  quotes, dividers, text boxes and inline markup
+                  must never show raw to staff. */}
               {inspectChapter.body
-                .split(/\n{2,}/)
-                .filter((para) => para.trim())
-                .map((para, index) => (
-                  <p
+                .split("\n")
+                .filter((line) => line.trim())
+                .map((line, index, lines) => (
+                  <FormattedParagraph
                     key={index}
-                    className="mb-3 whitespace-pre-line font-serif text-[15px] leading-7 text-ink/90 last:mb-0 dark:text-white/90"
-                  >
-                    {para.trim()}
-                  </p>
+                    text={line}
+                    lang={lang}
+                    indent={shouldIndentParagraph(
+                      index === 0 ? null : lines[index - 1],
+                    )}
+                    className="font-reader text-[15px] leading-7 text-ink/90 dark:text-white/90"
+                  />
                 ))}
             </div>
             <div className="mt-4">

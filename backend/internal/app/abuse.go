@@ -1872,6 +1872,28 @@ func abuseActionPermission(action string) (adminAction, bool) {
 	return "", false
 }
 
+// abuseFlagSelfActionAllowed: the owner (super_admin) may clear
+// a flag the detectors raised on their OWN account — queue
+// hygiene only (reviewed / dismiss / release_hold), audit-logged
+// like every other decision, so a false-positive flag on the
+// owner is not stuck forever waiting for another super_admin
+// (Maulana 2026-12-16: "masa superadmin gak punya akses buat
+// hilangin flag dirinya sendiri"). Punitive self-actions stay
+// forbidden even for the owner (no self-ban lockout, no
+// self-clawback), and a regular admin still may not act on any
+// staff account, including their own flag — that goes to the
+// owner.
+func abuseFlagSelfActionAllowed(actorRole, action string) bool {
+	if actorRole != "super_admin" {
+		return false
+	}
+	switch action {
+	case "reviewed", "dismiss", "release_hold":
+		return true
+	}
+	return false
+}
+
 // normalizeAbuseAction folds aliases to canonical action names.
 func normalizeAbuseAction(action string) string {
 	switch strings.ToLower(strings.TrimSpace(action)) {
@@ -1998,7 +2020,8 @@ func (s *server) abuseFlagAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !employeeMayTargetAccount(u.Role, flaggedRole) ||
-		flaggedUserID == u.ID {
+		(flaggedUserID == u.ID &&
+			!abuseFlagSelfActionAllowed(u.Role, body.Action)) {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}
@@ -2006,6 +2029,11 @@ func (s *server) abuseFlagAction(w http.ResponseWriter, r *http.Request) {
 	details := map[string]any{
 		"flagged_user_id": flaggedUserID, "flag_reason": flagReason,
 		"reason": body.Reason,
+	}
+	if flaggedUserID == u.ID {
+		// Owner clearing their own flag: say so in the audit
+		// log, never silently.
+		details["self_action"] = true
 	}
 	var suspendedUntil *time.Time
 	switch body.Action {
