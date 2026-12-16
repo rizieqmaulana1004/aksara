@@ -135,6 +135,26 @@ const HEARTBEAT_INTERVAL_MS = 30_000;
 const MIN_READ_SECONDS = 60;
 const MIN_SCROLL_PERCENT = 80;
 
+// Anti-copy kasual untuk isi bab (Maulana, 2026-12-17): seleksi
+// dimatikan lewat CSS (select-none + -webkit-touch-callout di wadah
+// bab), copy/cut/context menu/drag diblokir di sini. Batas jujur:
+// ini hanya menghentikan select-copy biasa — screenshot, OCR,
+// devtools, view-source, dan respons jaringan tetap bisa mengambil
+// teks yang memang sudah terkirim ke browser pembaca. Perlindungan
+// aslinya tetap paywall + login + throttle di server. Komentar
+// paragraf tidak terpengaruh: tombolnya tetap bisa diklik dan panel
+// komentar dirender di luar wadah terproteksi ini.
+function preventChapterCopy(event: { preventDefault: () => void }) {
+  event.preventDefault();
+}
+
+const chapterCopyProtectionProps = {
+  onCopy: preventChapterCopy,
+  onCut: preventChapterCopy,
+  onContextMenu: preventChapterCopy,
+  onDragStart: preventChapterCopy,
+};
+
 function CommentIcon({ className = "h-[18px] w-[18px]" }: { className?: string }) {
   return (
     <svg
@@ -2165,7 +2185,11 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
               )}
             </div>
 
-            <div className="mt-8 space-y-5 break-words font-reader text-ink/92 dark:text-white/92 sm:mt-10 sm:space-y-6" style={{ fontSize: `calc(clamp(1.02rem, 4.6vw, 1.22rem) * ${fontScale})`, lineHeight }} >
+            <div
+              {...chapterCopyProtectionProps}
+              className="mt-8 select-none space-y-5 break-words font-reader text-ink/92 [-webkit-touch-callout:none] dark:text-white/92 sm:mt-10 sm:space-y-6"
+              style={{ fontSize: `calc(clamp(1.02rem, 4.6vw, 1.22rem) * ${fontScale})`, lineHeight }}
+            >
               {paragraphs.map((paragraph, index) => {
                 const count = segment.paragraphCounts[index] ?? 0;
                 const paraKey = `${segment.number}:${index}`;
@@ -2222,7 +2246,10 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
             </div>
 
             {content.chapter.authorNote?.trim() && (
-              <aside className="mt-12 border-t border-ink/10 pt-6 dark:border-white/10">
+              <aside
+                {...chapterCopyProtectionProps}
+                className="mt-12 select-none border-t border-ink/10 pt-6 [-webkit-touch-callout:none] dark:border-white/10"
+              >
                 <p className="aks-stat-label">{t.wrAuthorNote}</p>
                 <p className="mt-2 whitespace-pre-wrap font-reader text-[17px] italic leading-[1.7] text-ink/85 dark:text-white/85">
                   {content.chapter.authorNote}
