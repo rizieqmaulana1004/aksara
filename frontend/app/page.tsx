@@ -13,8 +13,11 @@ import {
   type BrowseSearchParams,
 } from "@/lib/browseParams";
 
-// Slim home (audit 2026-12-16): Hero + Peringkat 10 + Genre + CTA.
-// The catalogue + classification filters live on /jelajahi; legacy
+// Rich home: Hero + Peringkat 10 + Populer + Pilihan Editor +
+// Tamat + Rating + Baru Diperbarui + Genre + Pasar Kerja CTA,
+// de-duplicated across sections in HomeClient. Each row fetches
+// its own sort/filter candidate list below. The catalogue +
+// classification filters live on /jelajahi; legacy
 // browse URLs (/?genre=…, /?q=…, /?browse=1, old view-all links)
 // redirect there with their filters intact instead of rendering a
 // dead filter zone on the home page.
@@ -29,20 +32,31 @@ export default async function HomePage({
   if (hasBrowseParams(params)) {
     redirect(browseFiltersToHref(parseBrowseFilters(params)));
   }
-  const [feed, catalog, tags, hero] = await Promise.all([
-    fetchHomeFeed(),
-    fetchBrowseNovels({ sort: "popular" }),
-    fetchTagsWithSource(),
-    fetchHeroSlidesWithSource(),
-  ]);
+  const [feed, catalog, completed, topRated, recentlyUpdated, tags, hero] =
+    await Promise.all([
+      fetchHomeFeed(),
+      fetchBrowseNovels({ sort: "popular" }),
+      fetchBrowseNovels({ status: "completed", sort: "popular" }),
+      fetchBrowseNovels({ sort: "rating" }),
+      fetchBrowseNovels({ sort: "updated" }),
+      fetchTagsWithSource(),
+      fetchHeroSlidesWithSource(),
+    ]);
   return (
     <HomeClient
       feed={feed}
       catalog={catalog.novels}
+      candidates={{
+        completed: completed.novels,
+        topRated: topRated.novels,
+        recentlyUpdated: recentlyUpdated.novels,
+      }}
       facets={tags.facets}
       promoSlides={hero.slides}
       mockParts={{
-        catalog: catalog.source === "mock",
+        catalog: [catalog, completed, topRated, recentlyUpdated].some(
+          (part) => part.source === "mock",
+        ),
         tags: tags.source === "mock",
         hero: hero.source === "fallback",
       }}

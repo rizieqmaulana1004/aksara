@@ -1611,7 +1611,7 @@ func (s *server) replyToComment(w http.ResponseWriter, r *http.Request) {
 	if err := s.pool.QueryRow(r.Context(),
 		`SELECT user_id::text FROM comments WHERE id = $1`,
 		commentID).Scan(&parentAuthorID); err == nil && parentAuthorID != u.ID {
-		s.notifyCommentReply(r.Context(), chapterID, c.ID, parentAuthorID, u)
+		s.notifyCommentReply(r.Context(), c.ID, parentAuthorID, u)
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"comment": c})
 }

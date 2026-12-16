@@ -719,10 +719,11 @@ func (s *server) writeOrderCheckout(w http.ResponseWriter, order coinOrder, stat
 	snapToken, redirectURL := order.checkoutFields()
 	checkoutURL := redirectURL
 	instructions := ""
-	if order.Provider == "sandbox" {
+	switch order.Provider {
+	case "sandbox":
 		checkoutURL = s.cfg.FrontendBaseURL + "/coins/checkout/" + order.ID
 		instructions = "Mode sandbox lokal: tidak ada uang asli. Selesaikan pembayaran simulasi di halaman checkout."
-	} else if order.Provider == "midtrans" {
+	case "midtrans":
 		instructions = "Selesaikan pembayaran di halaman Midtrans. Koin masuk otomatis setelah pembayaran terkonfirmasi."
 	}
 	// Mode follows the ORDER's provider, not today's config: an

@@ -307,7 +307,7 @@ export function StudioShell({
                   onKeyDown={(event) => onNavKeyDown(event, index)}
                   className={`flex min-h-[44px] w-full items-center gap-2 rounded-lg px-3.5 text-left text-[15px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice ${
                     isActive
-                      ? "bg-ice-soft/70 text-ice-deep dark:bg-ice/10 dark:text-ice-bright"
+                      ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
                       : "text-ink/75 hover:bg-ink/[0.03] hover:text-ink dark:text-white/75 dark:hover:bg-white/[0.05] dark:hover:text-white"
                   }`}
                 >

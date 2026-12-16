@@ -844,18 +844,24 @@ export function StudioHubClient({
   );
 
   // Penghasilan lives on the Ringkasan dashboard now (Maulana,
-  // 2026-12-15): daily earnings chart on top, then balance /
-  // totals / by-role / recent entries / CSV export — everything
-  // the old separate section had.
-  const earningsBlock = (
+  // 2026-12-15). Layout: header (title + range + CSV export),
+  // chart beside balance/by-role, recent entries beside payout —
+  // two balanced columns on desktop, stacked on phone. In the Hub
+  // it is one subsection among peers (aks-h2, ruled top); in the
+  // Writer studio Penghasilan section it is the page heading.
+  const earningsBlockFor = (hubLayout: boolean) => (
     <section
       ref={earningsBlockRef}
       id="studio-earnings"
       aria-label={t.studioEarningsTitle}
-      className="mt-10 scroll-mt-24 border-t aks-divider pt-6"
+      className={
+        hubLayout
+          ? "mt-10 scroll-mt-24 border-t aks-divider pt-6"
+          : "scroll-mt-24"
+      }
     >
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <h2 className="aks-section-title">
+        <h2 className={hubLayout ? "aks-h2" : "aks-section-title"}>
           {t.studioEarningsTitle}
         </h2>
         <span className="aks-stat-label">
@@ -882,10 +888,34 @@ export function StudioHubClient({
             </button>
           ))}
         </div>
+        <button
+          type="button"
+          onClick={async () => {
+            const { API_URL, getAccessToken } = await import("@/lib/api");
+            const token = getAccessToken();
+            const res = await fetch(
+              `${API_URL}/api/v1/me/earnings/export.csv`,
+              { headers: token ? { Authorization: `Bearer ${token}` } : {} },
+            );
+            if (!res.ok) return;
+            const blob = await res.blob();
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = "novelovia-earnings.csv";
+            link.click();
+            URL.revokeObjectURL(url);
+          }}
+          className="aks-btn-secondary"
+        >
+          {t.studioExportEarnings}
+        </button>
       </div>
 
+      <div className="mt-5 grid items-start gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="min-w-0">
       {seriesError ? (
-        <div className="mt-4">
+        <div>
           <ErrorBox
             message={t.hubEarningsChartError}
             onRetry={() => setReloadKey((k) => k + 1)}
@@ -894,11 +924,11 @@ export function StudioHubClient({
       ) : series === null ? (
         <div
           aria-hidden="true"
-          className="mt-5 h-36 animate-pulse rounded-lg bg-ink/[0.03] dark:bg-white/5"
+          className="h-36 animate-pulse rounded-lg bg-ink/[0.03] dark:bg-white/5"
         />
       ) : (
         <>
-          <dl className="mt-4 flex flex-wrap gap-x-10 gap-y-3">
+          <dl className="flex flex-wrap gap-x-10 gap-y-3">
             <div>
               <dt className="aks-stat-label">
                 {t.hubEarningsToday}
@@ -986,31 +1016,10 @@ export function StudioHubClient({
           )}
         </>
       )}
-      <div className="mt-4">
-        <button
-          type="button"
-          onClick={async () => {
-            const { API_URL, getAccessToken } = await import("@/lib/api");
-            const token = getAccessToken();
-            const res = await fetch(
-              `${API_URL}/api/v1/me/earnings/export.csv`,
-              { headers: token ? { Authorization: `Bearer ${token}` } : {} },
-            );
-            if (!res.ok) return;
-            const blob = await res.blob();
-            const url = URL.createObjectURL(blob);
-            const link = document.createElement("a");
-            link.href = url;
-            link.download = "novelovia-earnings.csv";
-            link.click();
-            URL.revokeObjectURL(url);
-          }}
-          className="aks-btn-secondary"
-        >
-          {t.studioExportEarnings}
-        </button>
+        </div>
+        <div className="min-w-0">
         {earningsError ? (
-          <div className="mt-4">
+          <div>
             <ErrorBox
               message={earningsError}
               onRetry={() => setReloadKey((k) => k + 1)}
@@ -1020,19 +1029,19 @@ export function StudioHubClient({
           <LoadingCards count={3} />
         ) : (
           <>
-            <dl className="mt-5 flex flex-wrap gap-x-10 gap-y-4 border-y aks-divider py-4">
+            <dl className="grid grid-cols-3 gap-x-4 gap-y-3 border-y aks-divider py-4">
               {[
                 { label: t.yourBalance, value: earnings.balance },
                 { label: t.ctTotalEarned, value: earnings.totalEarned },
                 { label: t.ctTotalSpent, value: earnings.totalSpent },
               ].map((stat) => (
-                <div key={stat.label}>
+                <div key={stat.label} className="min-w-0">
                   <dt className="aks-stat-label">
                     {stat.label}
                   </dt>
-                  <dd className="aks-stat-num mt-1">
+                  <dd className="aks-stat-num mt-1 break-words !text-[17px] leading-tight">
                     {`${formatCount(stat.value, lang)} `}
-                    <span className="aks-meta font-semibold">
+                    <span className="aks-meta block font-semibold">
                       {t.coins}
                     </span>
                   </dd>
@@ -1082,9 +1091,19 @@ export function StudioHubClient({
                 ? "Pendapatan kreator hanya menghitung koin dari karya & kontrak. Aktivitas di bawah mencakup semua koin (check-in, hadiah baca, buka bab), jadi totalnya memang berbeda."
                 : "Creator earnings only count coins from your work and contracts. The activity below covers every coin (check-ins, reading rewards, unlocks), so the totals differ on purpose."}
             </p>
-            <h3 className="aks-h3 mt-6">
-              {t.ctRecentEntries}
-            </h3>
+          </>
+        )}
+        </div>
+      </div>
+
+      <div
+        className={`mt-8 grid items-start gap-x-10 gap-y-8 ${
+          earnings && !earningsError ? "lg:grid-cols-2" : ""
+        }`}
+      >
+        {earnings && !earningsError && (
+          <div className="min-w-0">
+            <h3 className="aks-h3">{t.ctRecentEntries}</h3>
             {earnings.entries.length === 0 ? (
               <div className="mt-3">
                 <StudioEmptyState
@@ -1126,9 +1145,9 @@ export function StudioHubClient({
                 </table>
               </div>
             )}
-          </>
+          </div>
         )}
-        <PayoutPanel />
+        <PayoutPanel embedded />
       </div>
     </section>
   );
@@ -1164,7 +1183,7 @@ export function StudioHubClient({
   const todayBlock = activeSections.writer ? (
     <section aria-label={t.hubDashTodayTitle} className="mt-8">
       <h3 className="aks-h2">{t.hubDashTodayTitle}</h3>
-      <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-4 border-y aks-divider py-4 sm:grid-cols-4">
+      <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-4 border-y aks-divider py-4 lg:grid-cols-4">
         {[
           {
             label: t.hubDashWordsToday,
@@ -1192,6 +1211,23 @@ export function StudioHubClient({
           </div>
         ))}
       </dl>
+      {dailyTarget > 0 && (
+        <div
+          role="progressbar"
+          aria-label={t.hubDashDailyTarget}
+          aria-valuemin={0}
+          aria-valuemax={dailyTarget}
+          aria-valuenow={Math.min(stats?.wordsToday ?? 0, dailyTarget)}
+          className="mt-3 h-1.5 overflow-hidden rounded-full bg-ink/10 dark:bg-white/10"
+        >
+          <div
+            className="h-full rounded-full bg-ice-calm transition-[width]"
+            style={{
+              width: `${Math.min(100, ((stats?.wordsToday ?? 0) / dailyTarget) * 100)}%`,
+            }}
+          />
+        </div>
+      )}
     </section>
   ) : null;
 
@@ -1207,7 +1243,7 @@ export function StudioHubClient({
         </PendingLink>
       </div>
       <p className="aks-meta mt-1 max-w-2xl">{t.hubDashNovelsHint}</p>
-      <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-5">
+      <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-4 border-y aks-divider py-4 min-[480px]:grid-cols-3 xl:grid-cols-5">
         {[
           { label: t.hubDashReaders, value: totals.readers },
           { label: t.hubDashLikes, value: totals.likes },
@@ -1226,7 +1262,7 @@ export function StudioHubClient({
       {novels === null ? (
         <LoadingCards count={2} />
       ) : top.length === 0 ? (
-        <p className="aks-empty mt-4">
+        <p className="aks-empty mt-4 py-5">
           <span className="aks-empty-title">{t.hubDashNoNovels}</span>
         </p>
       ) : (
@@ -1298,18 +1334,18 @@ export function StudioHubClient({
       ) : openContracts.length === 0 &&
         openCover.length === 0 &&
         openAudio.length === 0 ? (
-        <p className="aks-empty mt-4">
+        <p className="aks-empty mt-4 py-5">
           <span className="aks-empty-title">{t.hubDashNoContracts}</span>
         </p>
       ) : (
-        <ul className="mt-3 divide-y divide-ink/10 border-y aks-divider dark:divide-white/[0.07]">
+        <ul className="mt-4 grid gap-3 min-[480px]:grid-cols-2 lg:grid-cols-3">
           {openContracts.map((contract) => (
             <li key={contract.id}>
               <PendingLink
                 href={`/contracts/${contract.id}`}
-                className="flex min-h-[52px] flex-wrap items-center gap-x-3 gap-y-1 py-2.5"
+                className="flex min-h-[52px] items-center gap-x-3 py-2.5"
               >
-                <span className="min-w-0 flex-1 basis-56">
+                <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold text-ink/90 dark:text-white/90">
                     {contract.novel.title}
                   </span>
@@ -1323,6 +1359,7 @@ export function StudioHubClient({
                       : t.hubDashAsWorker}
                   </span>
                 </span>
+                <span className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-3">
                 <span className="aks-badge">{contractStatusLabel(contract.status)}</span>
                 <span
                   className={`text-sm font-semibold tabular-nums ${
@@ -1333,6 +1370,7 @@ export function StudioHubClient({
                 >
                   {deadlineLabel(contract.deadlineAt)}
                 </span>
+                </span>
               </PendingLink>
             </li>
           ))}
@@ -1340,9 +1378,9 @@ export function StudioHubClient({
             <li key={contract.id}>
               <PendingLink
                 href="/studio/illustrator"
-                className="flex min-h-[52px] flex-wrap items-center gap-x-3 gap-y-1 py-2.5"
+                className="flex min-h-[52px] items-center gap-x-3 py-2.5"
               >
-                <span className="min-w-0 flex-1 basis-56">
+                <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold text-ink/90 dark:text-white/90">
                     {contract.novel.title}
                   </span>
@@ -1354,9 +1392,11 @@ export function StudioHubClient({
                       : t.hubDashAsWorker}
                   </span>
                 </span>
+                <span className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-3">
                 <span className="aks-badge">{contractStatusLabel(contract.status)}</span>
                 <span className="text-sm font-semibold text-ink/70 dark:text-white/70">
                   {t.hubDashNoDeadline}
+                </span>
                 </span>
               </PendingLink>
             </li>
@@ -1365,9 +1405,9 @@ export function StudioHubClient({
             <li key={project.id}>
               <PendingLink
                 href="/studio/voice"
-                className="flex min-h-[52px] flex-wrap items-center gap-x-3 gap-y-1 py-2.5"
+                className="flex min-h-[52px] items-center gap-x-3 py-2.5"
               >
-                <span className="min-w-0 flex-1 basis-56">
+                <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold text-ink/90 dark:text-white/90">
                     {project.novel.title}
                   </span>
@@ -1381,9 +1421,11 @@ export function StudioHubClient({
                     {`${formatCount(project.deliveredChapters, lang)}/${formatCount(project.chaptersCount, lang)} ${t.chapters}`}
                   </span>
                 </span>
+                <span className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-3">
                 <span className="aks-badge">{contractStatusLabel(project.status)}</span>
                 <span className="text-sm font-semibold text-ink/70 dark:text-white/70">
                   {t.hubDashNoDeadline}
+                </span>
                 </span>
               </PendingLink>
             </li>
@@ -1412,8 +1454,14 @@ export function StudioHubClient({
 
       {todayBlock}
 
-      <div className="grid gap-x-10 xl:grid-cols-2">
-        <div className="min-w-0">{novelPerfBlock}</div>
+      <div
+        className={
+          novelPerfBlock
+            ? "grid items-start gap-x-10 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]"
+            : undefined
+        }
+      >
+        {novelPerfBlock && <div className="min-w-0">{novelPerfBlock}</div>}
         <div className="min-w-0">{contractsBlock}</div>
       </div>
 
@@ -1430,9 +1478,13 @@ export function StudioHubClient({
             return (
               <li
                 key={role.section}
-                className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3.5"
+                className={`flex min-w-0 flex-col rounded-lg border aks-divider p-4 ${
+                  role.active
+                    ? "border-t-2 border-t-ice-calm dark:border-t-ice"
+                    : ""
+                }`}
               >
-                <div className="min-w-0 flex-1 basis-64">
+                <div className="min-w-0 flex-1">
                   <p className="aks-h3">{role.title}</p>
                   <div className="mt-0.5">{roleStatusLine(role)}</div>
                   {queue && queue.open > 0 && (
@@ -1446,17 +1498,31 @@ export function StudioHubClient({
                 </div>
                 <PendingLink
                   href={role.studioHref}
-                  className={secondaryButtonClass}
+                  className={`${secondaryButtonClass} mt-4 w-full text-center`}
                 >
                   {role.openLabel}
                 </PendingLink>
               </li>
             );
           })}
+          <li className="flex min-w-0 flex-col rounded-lg border aks-divider p-4">
+            <div className="min-w-0 flex-1">
+              <p className="aks-h3">{t.navMarketplace}</p>
+              <p className="mt-0.5 text-sm font-semibold leading-relaxed text-ink/70 dark:text-white/70">
+                {t.marketplaceCtaBody}
+              </p>
+            </div>
+            <PendingLink
+              href="/marketplace"
+              className={`${secondaryButtonClass} mt-4 w-full text-center`}
+            >
+              {t.studioViewMarketplace}
+            </PendingLink>
+          </li>
         </ul>
       </section>
 
-      {earningsBlock}
+      {earningsBlockFor(true)}
     </div>
   );
 
@@ -1959,7 +2025,7 @@ export function StudioHubClient({
     ) : section === "profile" ? (
       profileContent
     ) : (
-      <div>{earningsBlock}</div>
+      <div>{earningsBlockFor(false)}</div>
     );
 
   const importModal = hasNovels ? (

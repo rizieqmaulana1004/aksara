@@ -239,7 +239,7 @@ export function StudioSubTabs<T extends string>({
     <div
       role="tablist"
       aria-label={label}
-      className="mt-4 flex gap-1 overflow-x-auto border-b aks-divider"
+      className="mt-4 flex gap-1 overflow-x-auto pb-1"
     >
       {tabs.map((tab, index) => {
         const isActive = tab.key === active;
@@ -257,10 +257,10 @@ export function StudioSubTabs<T extends string>({
             tabIndex={isActive ? 0 : -1}
             onClick={() => onChange(tab.key)}
             onKeyDown={(event) => onKeyDown(event, index)}
-            className={`-mb-px min-h-[44px] shrink-0 whitespace-nowrap border-b-2 px-3.5 text-sm transition ${
+            className={`min-h-[44px] shrink-0 whitespace-nowrap rounded-lg px-3.5 text-sm transition ${
               isActive
-                ? "border-ice-calm font-semibold text-ice-deep dark:border-ice dark:text-ice-bright"
-                : "border-transparent font-semibold text-ink/60 hover:border-ink/25 hover:text-ink dark:text-white/60 dark:hover:border-white/25 dark:hover:text-white"
+                ? "bg-ice-soft font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+                : "font-semibold text-ink/60 hover:bg-ink/[0.04] hover:text-ink dark:text-white/60 dark:hover:bg-white/[0.06] dark:hover:text-white"
             }`}
           >
             {tab.label}

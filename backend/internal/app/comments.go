@@ -347,7 +347,7 @@ func (s *server) createComment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if parentAuthorID != "" && parentAuthorID != u.ID {
-		s.notifyCommentReply(r.Context(), chapterID, c.ID, parentAuthorID, u)
+		s.notifyCommentReply(r.Context(), c.ID, parentAuthorID, u)
 	} else {
 		s.notifyNovelAuthor(r.Context(), chapterID, u.ID, u.DisplayName, "comment_new")
 	}

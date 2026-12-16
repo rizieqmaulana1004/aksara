@@ -1105,19 +1105,17 @@ func (s *server) acceptBid(w http.ResponseWriter, r *http.Request) {
 					s.serverError(w, err)
 					return
 				}
-				if err == nil {
-					translatedNovelID = id
-					// Classification carries over to the translation.
-					if _, err := tx.ExecContext(ctx,
-						`INSERT INTO novel_tags (novel_id, tag_id)
-						 SELECT $1, tag_id FROM novel_tags WHERE novel_id = $2
-						 ON CONFLICT (novel_id, tag_id) DO NOTHING`,
-						id, j.Novel.ID); err != nil {
-						s.serverError(w, err)
-						return
-					}
-					break
+				translatedNovelID = id
+				// Classification carries over to the translation.
+				if _, err := tx.ExecContext(ctx,
+					`INSERT INTO novel_tags (novel_id, tag_id)
+					 SELECT $1, tag_id FROM novel_tags WHERE novel_id = $2
+					 ON CONFLICT (novel_id, tag_id) DO NOTHING`,
+					id, j.Novel.ID); err != nil {
+					s.serverError(w, err)
+					return
 				}
+				break
 			}
 		default:
 			s.serverError(w, err)

@@ -46,6 +46,15 @@ export function readAttemptTimeoutMs(attempt: number): number {
 export const MUTATION_TIMEOUT_MS = 10_000;
 
 /**
+ * Deadline for long-running admin operations the server itself
+ * allows minutes for (anti-abuse scan, plagiarism scan, SMTP /
+ * WhatsApp test sends). The flat 10s mutation deadline aborted
+ * these on a home-PC + tunnel setup while the server kept working,
+ * so the console reported failure for actions that were running.
+ */
+export const LONG_OPERATION_TIMEOUT_MS = 180_000;
+
+/**
  * Deadline for a multipart (FormData) upload. The flat 10s mutation
  * deadline aborted real phone uploads mid-flight: a chapter voice
  * take is megabytes over a mobile uplink (and a home tunnel), so

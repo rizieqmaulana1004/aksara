@@ -418,7 +418,7 @@ export function TextBoxCard({
         role="group"
         aria-label={BOX_LABELS.chat[lang]}
         {...lookAttrs}
-        className={`nv-box nv-box-chat max-w-full min-w-0 break-words rounded-3xl border border-ice-deep/15 bg-ice-soft/50 px-3 py-4 font-sans min-[375px]:px-4 dark:border-white/10 dark:bg-white/5 sm:px-5 ${className}`}
+        className={`nv-box nv-box-chat max-w-full min-w-0 break-words rounded-2xl border px-3 py-4 font-sans min-[375px]:px-4 sm:px-5 ${className}`}
       >
         <div className="flex flex-col gap-3">
           {box.bubbles.map((bubble, i) => {
@@ -429,17 +429,13 @@ export function TextBoxCard({
                 className={`flex min-w-0 max-w-[88%] flex-col sm:max-w-[85%] ${right ? "self-end items-end" : "self-start items-start"}`}
               >
                 {bubble.from.trim() && (
-                  <span className="nv-box-name mb-1 px-1 text-xs font-extrabold text-ice-deep dark:text-ice-bright">
+                  <span className="nv-box-name">
                     {renderInline(bubble.from, `cf${i}`)}
                   </span>
                 )}
                 <span
                   data-side={right ? "right" : "left"}
-                  className={`nv-chat-bubble whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-[15px] leading-relaxed sm:text-base ${alignCls} ${
-                    right
-                      ? "rounded-br-md bg-ice text-navy-deeper"
-                      : "rounded-bl-md border border-ice-deep/10 bg-white text-ink dark:border-white/10 dark:bg-graphite-surface dark:text-white"
-                  }`}
+                  className={`nv-chat-bubble whitespace-pre-wrap break-words text-[15px] sm:text-base ${alignCls}`}
                 >
                   {renderInline(bubble.text, `ct${i}`)}
                 </span>

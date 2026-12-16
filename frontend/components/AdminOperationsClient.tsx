@@ -265,6 +265,8 @@ function OperationsAdmin({ section }: { section: AdminOperationsSection }) {
   const [holdContractId, setHoldContractId] = useState("");
   // List-detail: one report open at a time, evidence before actions.
   const [openReportId, setOpenReportId] = useState<string | null>(null);
+  const [reportStatus, setReportStatus] = useState("open");
+  const [manualError, setManualError] = useState<string | null>(null);
   // Manual-ID forms in a sheet instead of stacked under the list.
   const [manualOpen, setManualOpen] = useState(false);
 
@@ -272,23 +274,27 @@ function OperationsAdmin({ section }: { section: AdminOperationsSection }) {
     const seq = ++requestSeq.current;
     setLoading(true);
     setLoadError(null);
-    const [overviewR, reportsR, auditR] = await Promise.allSettled([
-      adminOverview(),
-      adminListReports(),
-      adminAuditLog(),
-    ]);
-    if (seq !== requestSeq.current) return;
-    if (overviewR.status === "fulfilled") setOverview(overviewR.value);
-    if (reportsR.status === "fulfilled") setReports(reportsR.value);
-    if (auditR.status === "fulfilled") setAudit(auditR.value);
-    const firstFailure = [overviewR, reportsR, auditR].find(
-      (r) => r.status === "rejected",
-    );
-    if (firstFailure && firstFailure.status === "rejected") {
-      setLoadError(adminErrorMessage(t, firstFailure.reason));
+    // Only the active section's data: one failing endpoint must
+    // not blank a healthy section (audit konsol 2026-12-16).
+    try {
+      if (section === "reports") {
+        const loaded = await adminListReports(reportStatus);
+        if (seq === requestSeq.current) setReports(loaded);
+      } else if (section === "audit") {
+        const loaded = await adminAuditLog();
+        if (seq === requestSeq.current) setAudit(loaded);
+      } else {
+        const loaded = await adminOverview();
+        if (seq === requestSeq.current) setOverview(loaded);
+      }
+    } catch (err) {
+      if (seq === requestSeq.current) {
+        setLoadError(adminErrorMessage(t, err));
+      }
+    } finally {
+      if (seq === requestSeq.current) setLoading(false);
     }
-    setLoading(false);
-  }, [t]);
+  }, [t, section, reportStatus]);
 
   useEffect(() => {
     void load();
@@ -297,17 +303,22 @@ function OperationsAdmin({ section }: { section: AdminOperationsSection }) {
   async function runAction(
     key: string,
     action: () => Promise<string | void>,
+    manual = false,
   ) {
     if (!(await confirm(t.admConfirmAction, { destructive: true }))) return;
     setBusy(key);
     setActionError(null);
+    setManualError(null);
     setNotice(null);
     try {
       const message = await action();
-      setNotice(message || t.admActionDone);
+      if (manual) setManualOpen(false);
+      setNotice(message || (manual ? t["admx.opsManualDone"] : t.admActionDone));
       await load();
     } catch (err) {
-      setActionError(adminErrorMessage(t, err));
+      // Manual-ID errors render inside the sheet, not behind it.
+      if (manual) setManualError(adminErrorMessage(t, err));
+      else setActionError(adminErrorMessage(t, err));
     } finally {
       setBusy(null);
     }
@@ -327,50 +338,79 @@ function OperationsAdmin({ section }: { section: AdminOperationsSection }) {
     refType: StudioDisputeRefType,
     id: string,
     outcome: DisputeOutcome,
+    manual = false,
   ) {
     if (!id.trim()) return;
-    void runAction(`dispute-${id}-${outcome}`, async () => {
-      await adminResolveStudioDispute(refType, id.trim(), outcome);
-      setDisputeId("");
-    });
+    void runAction(
+      `dispute-${id}-${outcome}`,
+      async () => {
+        await adminResolveStudioDispute(refType, id.trim(), outcome);
+        setDisputeId("");
+      },
+      manual,
+    );
   }
+
+  const filteredAudit = audit.filter((entry) => {
+    const needle = auditQuery.trim().toLowerCase();
+    if (!needle) return true;
+    return [entry.action, entry.targetType, entry.targetId, entry.actorName, entry.actorId, entry.details]
+      .join(" ")
+      .toLowerCase()
+      .includes(needle);
+  });
 
   return (
     <AdminShell active={section} title={sectionTitle} subtitle={t.admOpsSubtitle}>
       <AdminToolbar>
+        {(loadError || actionError || notice) && (
+          <div className="w-full">
+            {loadError && <ErrorBox message={loadError} />}
+            {actionError && <ErrorBox message={actionError} />}
+            {notice && <SuccessBox message={notice} />}
+          </div>
+        )}
         <button
           type="button"
           onClick={() => void load()}
           disabled={loading}
+          aria-busy={loading || undefined}
           className="aks-btn-secondary"
         >
           {loading ? t.mpLoading : t.admRefresh}
         </button>
+        {section === "reports" && (
+          <div>
+            <label className="aks-label" htmlFor="report-status">
+              {t.admStatusLabel}
+            </label>
+            <select
+              id="report-status"
+              className="aks-input"
+              value={reportStatus}
+              aria-busy={loading || undefined}
+              onChange={(e) => setReportStatus(e.target.value)}
+            >
+              <option value="open">{humanizeKey("open", lang)}</option>
+              <option value="actioned">{humanizeKey("actioned", lang)}</option>
+              <option value="dismissed">{humanizeKey("dismissed", lang)}</option>
+              <option value="all">{t["admx.abuseQueueAll"]}</option>
+            </select>
+          </div>
+        )}
         {(section === "disputes" || section === "holds") && (
           <button
             type="button"
-            onClick={() => setManualOpen(true)}
+            onClick={() => {
+              setManualError(null);
+              setManualOpen(true);
+            }}
             className="aks-btn-primary"
           >
             {section === "disputes" ? t.admDisputeId : t.admContractId}
           </button>
         )}
       </AdminToolbar>
-      {loadError && (
-        <div className="mt-4">
-          <ErrorBox message={loadError} />
-        </div>
-      )}
-      {actionError && (
-        <div className="mt-4">
-          <ErrorBox message={actionError} />
-        </div>
-      )}
-      {notice && (
-        <div className="mt-4">
-          <SuccessBox message={notice} />
-        </div>
-      )}
 
       {section === "reports" && (
       <Section>
@@ -602,10 +642,13 @@ function OperationsAdmin({ section }: { section: AdminOperationsSection }) {
                       void runAction(
                         `hold-${hold.contractId}-${outcome}`,
                         async () => {
-                          await adminReleaseDisputeHolds(
+                          const result = await adminReleaseDisputeHolds(
                             hold.contractId,
                             outcome,
                           );
+                          return t["admx.opsHoldsReleased"]
+                            .replace("{released}", String(result.released))
+                            .replace("{total}", String(result.totalCoins));
                         },
                       )
                     }
@@ -655,18 +698,12 @@ function OperationsAdmin({ section }: { section: AdminOperationsSection }) {
         </div>
         {audit.length === 0 ? (
           <EmptyNote text={t.admAuditEmpty} />
+        ) : filteredAudit.length === 0 ? (
+          <EmptyNote text={t["admx.opsAuditNoResults"]} />
         ) : (
           <>
           <ul className="border-t border-ink/10 dark:border-white/10">
-            {audit
-              .filter((entry) => {
-                const needle = auditQuery.trim().toLowerCase();
-                if (!needle) return true;
-                return [entry.action, entry.targetType, entry.targetId, entry.actorName, entry.actorId, entry.details]
-                  .join(" ")
-                  .toLowerCase()
-                  .includes(needle);
-              })
+            {filteredAudit
               .slice(0, auditPages.visible)
               .map((entry) => (
               <li
@@ -701,16 +738,7 @@ function OperationsAdmin({ section }: { section: AdminOperationsSection }) {
               ))}
           </ul>
           <AdminShowMore
-            total={
-              audit.filter((entry) => {
-                const needle = auditQuery.trim().toLowerCase();
-                if (!needle) return true;
-                return [entry.action, entry.targetType, entry.targetId, entry.actorName, entry.actorId, entry.details]
-                  .join(" ")
-                  .toLowerCase()
-                  .includes(needle);
-              }).length
-            }
+            total={filteredAudit.length}
             visible={auditPages.visible}
             onShowMore={auditPages.showMore}
           />
@@ -724,6 +752,11 @@ function OperationsAdmin({ section }: { section: AdminOperationsSection }) {
         subtitle={section === "disputes" ? t.admDisputesHint : t.admHoldHint}
         onClose={() => setManualOpen(false)}
       >
+        {manualError && (
+          <div className="mb-4">
+            <ErrorBox message={manualError} />
+          </div>
+        )}
         {section === "disputes" ? (
           <div>
         <div className="grid max-w-2xl gap-4 sm:grid-cols-[180px_minmax(0,1fr)]">
@@ -760,7 +793,7 @@ function OperationsAdmin({ section }: { section: AdminOperationsSection }) {
           <button
             type="button"
             disabled={busy !== null || !disputeId.trim()}
-            onClick={() => resolveDispute(disputeRefType, disputeId, "worker")}
+            onClick={() => resolveDispute(disputeRefType, disputeId, "worker", true)}
             className="aks-btn-primary"
           >
             {`${t.admResolve}: ${t.admOutcomeWorker}`}
@@ -768,7 +801,7 @@ function OperationsAdmin({ section }: { section: AdminOperationsSection }) {
           <button
             type="button"
             disabled={busy !== null || !disputeId.trim()}
-            onClick={() => resolveDispute(disputeRefType, disputeId, "writer")}
+            onClick={() => resolveDispute(disputeRefType, disputeId, "writer", true)}
             className="aks-btn-secondary"
           >
             {`${t.admResolve}: ${t.admOutcomeWriter}`}
@@ -796,13 +829,20 @@ function OperationsAdmin({ section }: { section: AdminOperationsSection }) {
               type="button"
               disabled={busy !== null || !holdContractId.trim()}
               onClick={() =>
-                void runAction(`hold-${outcome}`, async () => {
-                  await adminReleaseDisputeHolds(
-                    holdContractId.trim(),
-                    outcome,
-                  );
-                  setHoldContractId("");
-                })
+                void runAction(
+                  `hold-${outcome}`,
+                  async () => {
+                    const result = await adminReleaseDisputeHolds(
+                      holdContractId.trim(),
+                      outcome,
+                    );
+                    setHoldContractId("");
+                    return t["admx.opsHoldsReleased"]
+                      .replace("{released}", String(result.released))
+                      .replace("{total}", String(result.totalCoins));
+                  },
+                  true,
+                )
               }
               className={
                 outcome === "worker"

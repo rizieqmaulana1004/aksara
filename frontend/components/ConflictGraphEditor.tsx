@@ -7,10 +7,12 @@
 // / berhubungan), so mystery writers can see how conflicts and clues
 // interconnect.
 //
-// The canvas fills the whole editor viewport (no small box in the
-// middle): tools live in a side rail like the chapter editor rail
-// (+ Node, Rapikan pohon, Pas Layar, zoom −/100%/+), and the
-// selected node/edge editor floats over the canvas edge instead of
+// The canvas fills the whole viewport, truly full-screen (no
+// headbar, no side rail — Maulana 2026-12-16): tools float in one
+// bottom-center toolbar (+ Simpul, Rapikan, Pas Layar, zoom
+// −/100%/+), clear of the floating top row (daftar bab/judul/
+// tersimpan/⋯ in WriteEditorClient) and of the selected
+// node/edge editor, which floats over the canvas instead of
 // shrinking it. Pan/zoom/fit math is in lib/conflictGraph.ts —
 // wheel/pinch zoom keeps the point under the cursor/midpoint fixed,
 // fit keeps every node inside with safe padding, and the first
@@ -116,14 +118,13 @@ export function edgeLabelText(t: Dict, label: GraphEdgeLabel): string {
 
 const fieldClass = "aks-input";
 const labelClass = "aks-label";
-// z-40: the node/edge menu must paint ABOVE the left tool rail
-// (z-30) — at z-20 the rail covered the menu's left edge on HP
-// (re-audit 91a1212). Bounded to the canvas/viewport on every
-// side: HP gets a bottom sheet inset from the canvas edges (the
-// canvas starts right of the rail, so the sheet never sits under
-// it), desktop a 320px card capped by canvas and viewport width.
+// z-40: above the floating graph toolbar (z-30), below the
+// floating top row's ⋯ menu. Offset so it never overlaps the
+// other floating controls: desktop card starts below the top
+// pills (daftar bab/judul/tersimpan/⋯) and ends above the
+// bottom toolbar; HP bottom sheet sits above that toolbar too.
 const panelClass =
-  "aks-fade-in absolute right-3 top-3 z-40 max-h-[calc(100%-24px)] w-[320px] max-w-[min(calc(100%-24px),calc(100vw-24px))] overflow-y-auto overscroll-contain rounded-lg border border-ink/10 bg-white p-4 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite-surface max-sm:inset-x-3 max-sm:top-auto max-sm:bottom-3 max-sm:max-h-[min(55%,calc(100dvh-120px))] max-sm:w-auto";
+  "aks-fade-in absolute right-3 top-[calc(3.625rem+env(safe-area-inset-top))] z-40 max-h-[calc(100%-8.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-[320px] max-w-[min(calc(100%-24px),calc(100vw-24px))] overflow-y-auto overscroll-contain rounded-lg border border-ink/10 bg-white p-4 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite-surface max-sm:inset-x-3 max-sm:top-auto max-sm:bottom-[calc(5rem+env(safe-area-inset-bottom))] max-sm:max-h-[min(55%,calc(100dvh-10.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom)))] max-sm:w-auto";
 
 function RailTool({
   label,
@@ -144,7 +145,7 @@ function RailTool({
       aria-label={title ?? label}
       title={title ?? label}
       onClick={onClick}
-      className={`flex min-h-[52px] w-full flex-col items-center justify-center gap-1 rounded-lg px-1 py-1.5 transition-colors ${
+      className={`flex min-h-[48px] min-w-[44px] flex-col items-center justify-center gap-1 rounded-lg px-1.5 py-1.5 transition-colors ${
         primary
           ? "bg-ice-calm text-white hover:bg-ice-calmHover"
           : "text-ink/65 hover:bg-ink/[0.04] hover:text-ink dark:text-white/65 dark:hover:bg-white/[0.06] dark:hover:text-white"
@@ -153,7 +154,7 @@ function RailTool({
       {children}
       <span
         aria-hidden="true"
-        className="text-center text-[10px] font-semibold leading-tight"
+        className="whitespace-nowrap text-center text-[10px] font-semibold leading-tight"
       >
         {label}
       </span>
@@ -223,6 +224,17 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
     return () => observer.disconnect();
   }, []);
 
+  // Fit/center inside the safe band between the floating top row
+  // (~56px) and the bottom toolbar (~76px), so Pas Layar/Rapikan
+  // never park a node underneath a floating control.
+  const fitViewFor = (nodes: readonly GraphNode[]): GraphView => {
+    const view = fitGraphView(nodes, {
+      width: canvasSize.width,
+      height: Math.max(40, canvasSize.height - 132),
+    });
+    return { ...view, y: view.y + 56 };
+  };
+
   // First paint (and first real graph after an empty one): fit every
   // node inside the viewport with safe padding — never start with a
   // node clipped by an edge. Later resizes/pans are the user's.
@@ -234,7 +246,8 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
     }
     if (fittedRef.current) return;
     fittedRef.current = true;
-    setView(fitGraphView(graph.nodes, canvasSize));
+    setView(fitViewFor(graph.nodes));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canvasSize, graph.nodes]);
 
   const canvasPoint = (clientX: number, clientY: number) => {
@@ -324,17 +337,26 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
   const tidyTree = () => {
     const nodes = autoLayoutGraph(graph);
     onChange({ ...graph, nodes });
-    // Refit so the tidied tree is fully visible, nothing clipped.
-    if (canvasSize.width > 0) setView(fitGraphView(nodes, canvasSize));
+    // Refit so the tidied tree is fully visible, nothing clipped
+    // or hidden under the floating controls.
+    if (canvasSize.width > 0) setView(fitViewFor(nodes));
   };
 
   const fitView = () => {
-    if (canvasSize.width > 0) setView(fitGraphView(graph.nodes, canvasSize));
+    if (canvasSize.width > 0) setView(fitViewFor(graph.nodes));
   };
 
   const resetZoom = () => {
     if (canvasSize.width > 0) {
-      setView(centeredGraphView(graph.nodes, canvasSize, 1));
+      const view = centeredGraphView(
+        graph.nodes,
+        {
+          width: canvasSize.width,
+          height: Math.max(40, canvasSize.height - 132),
+        },
+        1,
+      );
+      setView({ ...view, y: view.y + 56 });
     } else {
       setView({ x: 0, y: 0, k: 1 });
     }
@@ -544,11 +566,13 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
   const nodeById = new Map(graph.nodes.map((n) => [n.id, n]));
 
   return (
-    <div className="flex h-full min-h-0 w-full">
-      {/* Side tool rail, like the chapter editor rail */}
+    <div className="relative h-full min-h-0 w-full">
+      {/* Floating bottom-center toolbar: + Simpul / Rapikan /
+          Pas Layar / zoom, reachable by thumb on HP and mouse on
+          desktop, clear of the floating top row and node panel. */}
       <nav
         aria-label={t.wrGraphToolsLabel}
-        className="z-30 flex w-16 shrink-0 flex-col items-stretch gap-0.5 overflow-y-auto overflow-x-hidden overscroll-contain border-r border-ink/10 bg-white px-1.5 py-2 [scrollbar-width:none] dark:border-white/10 dark:bg-graphite [&::-webkit-scrollbar]:hidden"
+        className="absolute bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-1/2 z-30 flex max-w-[calc(100%-16px)] -translate-x-1/2 items-stretch gap-0.5 overflow-x-auto overflow-y-hidden overscroll-contain rounded-xl border border-ink/10 bg-white p-1 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.35)] [scrollbar-width:none] dark:border-white/10 dark:bg-graphite-surface [&::-webkit-scrollbar]:hidden"
       >
         <RailTool label={t.wrGraphAddNode} primary onClick={addNode}>
           <RailIcon path={<path d="M12 5v14M5 12h14" />} />
@@ -577,7 +601,7 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
         </RailTool>
         <span
           aria-hidden="true"
-          className="mx-2 my-1.5 border-t border-ink/10 dark:border-white/10"
+          className="mx-1 my-1.5 shrink-0 border-l border-ink/10 dark:border-white/10"
         />
         <RailTool
           label={t.wrGraphZoomOut}
@@ -599,10 +623,11 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
         </RailTool>
       </nav>
 
-      {/* Full-viewport canvas */}
+      {/* Full-viewport canvas, edge to edge under the floating
+          controls — nothing in flow shrinks it. */}
       <div
         ref={canvasRef}
-        className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-ink/[0.02] dark:bg-white/[0.02]"
+        className="absolute inset-0 overflow-hidden bg-ink/[0.02] dark:bg-white/[0.02]"
       >
         <svg
           ref={svgRef}
@@ -871,14 +896,14 @@ export function ConflictGraphEditor({ graph, t, onChange }: Props) {
         </svg>
 
         {graph.nodes.length === 0 && (
-          <p className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center font-reader text-lg font-medium text-ink/55 dark:text-white/55">
+          <p className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 pb-20 pt-16 text-center font-reader text-lg font-medium text-ink/55 dark:text-white/55">
             {t.wrGraphEmpty}
           </p>
         )}
         {(connectFromId || connectDrag) && (
           <p
             role="status"
-            className="pointer-events-none absolute left-1/2 top-3 z-40 max-w-[min(calc(100%-24px),calc(100vw-24px))] -translate-x-1/2 rounded-lg border border-ice-deep/25 bg-white px-3.5 py-2 text-center text-[13px] font-semibold text-ice-deep shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-ice/30 dark:bg-graphite-surface dark:text-ice-bright"
+            className="pointer-events-none absolute left-1/2 top-[calc(3.625rem+env(safe-area-inset-top))] z-40 max-w-[min(calc(100%-24px),calc(100vw-24px))] -translate-x-1/2 rounded-lg border border-ice-deep/25 bg-white px-3.5 py-2 text-center text-[13px] font-semibold text-ice-deep shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-ice/30 dark:bg-graphite-surface dark:text-ice-bright"
           >
             {connectDrag ? t.wrGraphDragHint : t.wrGraphConnectHint}
           </p>

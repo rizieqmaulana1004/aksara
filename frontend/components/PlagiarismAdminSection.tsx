@@ -360,8 +360,9 @@ function DecisionForm({
   async function decide(decision: PlagiarismDecision) {
     // Reason is mandatory for confirmed/rejected, optional for
     // marking reviewing (backend rule).
-    if (decision !== "reviewing" && reason.trim() === "") {
+    if (decision !== "reviewing" && reason.trim().length < 3) {
       setError(t["plag.reasonRequired"]);
+      document.getElementById("plag-decision-reason")?.focus();
       return;
     }
     const title = item.accused.title || item.id;
@@ -397,8 +398,9 @@ function DecisionForm({
   }
 
   async function takedownNow() {
-    if (reason.trim() === "") {
+    if (reason.trim().length < 3) {
       setError(t["plag.reasonRequired"]);
+      document.getElementById("plag-decision-reason")?.focus();
       return;
     }
     if (

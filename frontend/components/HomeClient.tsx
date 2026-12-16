@@ -1,29 +1,44 @@
 "use client";
 
-// Slim home (audit UI konsistensi 2026-12-16): Hero + Peringkat 10 +
-// Genre + CTA, nothing else. The old six cannibalising novel
-// sections and the filter-without-grid dead zone moved to
-// /jelajahi, where FilterBar + results always render together.
-// Genre tiles and "Lihat Semua" land on /jelajahi with filters in
-// the URL; cover clicks open the novel detail page (one behaviour
-// everywhere, NovelActionBar lives there and in the hero).
+// Rich home (Maulana, 2026-12-16: the slim audit version read too
+// empty): Hero + Peringkat 10 + Populer + Pilihan Editor + Novel
+// Tamat + Rating Tertinggi + Baru Diperbarui + Genre + Pasar Kerja
+// CTA. Sections claim titles through allocateHomeSections so no
+// row repeats another row (or the hero); a section with too few
+// unseen titles drops out entirely instead of rendering a dead
+// zone. There is still no filter UI here — filters live on
+// /jelajahi with their grid, and genre tiles / "Lihat Semua" land
+// there with filters in the URL. Every cover (grid card, ranking
+// row, editor row) opens the novel detail page: one behaviour
+// everywhere, NovelActionBar lives there and in the hero.
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { HeroCarousel, type HeroSlide } from "@/components/HeroCarousel";
+import { NovelCard } from "@/components/NovelCard";
 import { NovelCover } from "@/components/NovelCover";
 import { Reveal } from "@/components/Reveal";
 import { fetchBrowseNovels, fetchHomeFeed } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { PromoSlide } from "@/lib/heroSlides";
-import { genreLabel, useI18n } from "@/lib/i18n";
+import { allocateHomeSections, rankEditorPicks } from "@/lib/homeSections";
+import { formatCount, genreLabel, useI18n } from "@/lib/i18n";
 import type { Genre, HomeFeed, Novel } from "@/lib/mock";
 import { genreOptionsFromFacets, tagLabel, type TagFacet } from "@/lib/tags";
 
 interface HomeClientProps {
   feed: HomeFeed;
-  /** Unfiltered catalog (popularity order) powering Peringkat 10. */
+  /** Unfiltered catalog (popularity order) powering Peringkat 10
+   *  and the Populer / Pilihan Editor candidate pools. */
   catalog: Novel[];
+  /** Per-section candidate lists fetched with their own sort/filter
+   *  (completed / rating / updated) so those rows are honest even
+   *  for titles outside the popularity top 60. */
+  candidates: {
+    completed: Novel[];
+    topRated: Novel[];
+    recentlyUpdated: Novel[];
+  };
   facets: TagFacet[];
   /** Admin-managed hero promos (API, or PROMO_SLIDES fallback). */
   promoSlides: PromoSlide[];
@@ -140,7 +155,100 @@ function RankingRow({ novel, rank }: { novel: Novel; rank: number }) {
   );
 }
 
-export function HomeClient({ feed: ssrFeed, catalog: ssrCatalog, facets, promoSlides, mockParts: ssrMockParts }: HomeClientProps) {
+
+/** How many grid cards each breakpoint shows: full rows only, so a
+ *  10-title section is 3 rows of 2 on a 390px phone, 2 rows of 4 on
+ *  tablet, 2 rows of 5 on desktop — never a ragged half row. */
+function gridVisibility(index: number): string {
+  if (index >= 8) return "hidden lg:block";
+  if (index >= 6) return "hidden sm:block";
+  return "";
+}
+
+function NovelGridSection({
+  id,
+  title,
+  viewAllHref,
+  novels,
+  ranked = false,
+  footerFor,
+}: {
+  id: string;
+  title: string;
+  viewAllHref?: string;
+  novels: Novel[];
+  /** Rating row: rank badge on each card (same NovelCard). */
+  ranked?: boolean;
+  footerFor?: (novel: Novel) => string | null;
+}) {
+  if (novels.length === 0) return null;
+  return (
+    <Reveal id={id} ariaLabel={title} className="mt-10 scroll-mt-24 sm:mt-14">
+      <SectionHeading title={title} viewAllHref={viewAllHref} />
+      <div className="aks-stagger mt-5 grid grid-cols-2 gap-x-4 gap-y-6 min-[480px]:grid-cols-3 sm:grid-cols-4 sm:gap-x-6 lg:grid-cols-5">
+        {novels.map((novel, i) => {
+          const footer = footerFor?.(novel);
+          return (
+            <div key={novel.id} className={gridVisibility(i)}>
+              <NovelCard
+                novel={novel}
+                rank={ranked ? i + 1 : undefined}
+                footer={
+                  footer ? (
+                    <p className="aks-meta mt-2 truncate font-semibold">
+                      {footer}
+                    </p>
+                  ) : undefined
+                }
+              />
+            </div>
+          );
+        })}
+      </div>
+    </Reveal>
+  );
+}
+
+/** Pilihan Editor row: cover + title + synopsis, an editorial list
+ *  instead of a fourth identical card grid. Same cover behaviour:
+ *  the whole row opens the novel detail page. */
+function EditorRow({ novel }: { novel: Novel }) {
+  const { t, lang } = useI18n();
+  return (
+    <Link
+      href={`/novel/${novel.slug}`}
+      aria-label={`${novel.title} — ${t.viewDetail}`}
+      className="group flex items-start gap-4 py-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+    >
+      <NovelCover
+        title={novel.title}
+        author={novel.author.displayName}
+        genre={genreLabel(t, novel.genre)}
+        coverUrl={novel.coverUrl}
+        coverTone={novel.coverTone}
+        bare
+        compact
+        alt=""
+        className="aspect-[3/4] w-[72px] shrink-0 sm:w-20"
+      />
+      <span className="min-w-0 flex-1">
+        <span className="line-clamp-2 font-reader text-[17px] font-semibold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
+          {`${novel.title} `}
+        </span>
+        <span className="aks-meta mt-0.5 block truncate">
+          {`${novel.author.displayName} · ${genreLabel(t, novel.genre)} · ${formatCount(novel.readsCount, lang)} ${t.readersLabel}`}
+        </span>
+        {novel.synopsis && (
+          <span className="mt-1.5 line-clamp-2 block text-sm leading-relaxed text-ink/65 dark:text-white/65">
+            {novel.synopsis}
+          </span>
+        )}
+      </span>
+    </Link>
+  );
+}
+
+export function HomeClient({ feed: ssrFeed, catalog: ssrCatalog, candidates: ssrCandidates, facets, promoSlides, mockParts: ssrMockParts }: HomeClientProps) {
   const { t, lang } = useI18n();
   // Browser tab follows the UI language (static metadata is ID-only).
   useEffect(() => {
@@ -161,15 +269,32 @@ export function HomeClient({ feed: ssrFeed, catalog: ssrCatalog, facets, promoSl
     key: string;
     feed: HomeFeed;
     catalog: Novel[];
+    candidates: HomeClientProps["candidates"];
   } | null>(null);
   useEffect(() => {
     if (!liveKey || live?.key === liveKey) return;
     let cancelled = false;
-    Promise.all([fetchHomeFeed(), fetchBrowseNovels({ sort: "popular" })])
-      .then(([nextFeed, nextCatalog]) => {
+    Promise.all([
+      fetchHomeFeed(),
+      fetchBrowseNovels({ sort: "popular" }),
+      fetchBrowseNovels({ status: "completed", sort: "popular" }),
+      fetchBrowseNovels({ sort: "rating" }),
+      fetchBrowseNovels({ sort: "updated" }),
+    ])
+      .then(([nextFeed, nextCatalog, nextCompleted, nextRated, nextUpdated]) => {
         if (cancelled) return;
-        if (nextFeed.source !== "api" || nextCatalog.source !== "api") return;
-        setLive({ key: liveKey, feed: nextFeed, catalog: nextCatalog.novels });
+        const parts = [nextCatalog, nextCompleted, nextRated, nextUpdated];
+        if (nextFeed.source !== "api" || parts.some((part) => part.source !== "api")) return;
+        setLive({
+          key: liveKey,
+          feed: nextFeed,
+          catalog: nextCatalog.novels,
+          candidates: {
+            completed: nextCompleted.novels,
+            topRated: nextRated.novels,
+            recentlyUpdated: nextUpdated.novels,
+          },
+        });
       })
       .catch(() => {
         // Keep the SSR data; the homepage must not break over this.
@@ -182,6 +307,7 @@ export function HomeClient({ feed: ssrFeed, catalog: ssrCatalog, facets, promoSl
   const liveActive = liveKey !== null && live?.key === liveKey ? live : null;
   const feed = liveActive?.feed ?? ssrFeed;
   const catalog = liveActive?.catalog ?? ssrCatalog;
+  const candidates = liveActive?.candidates ?? ssrCandidates;
   const mockParts = liveActive
     ? { ...ssrMockParts, catalog: false }
     : ssrMockParts;
@@ -202,10 +328,21 @@ export function HomeClient({ feed: ssrFeed, catalog: ssrCatalog, facets, promoSl
   });
   for (const promo of promoSlides.slice(heroNovels.length)) heroSlides.push(promo);
 
-  // Peringkat 10: honest reads ranking of the unfiltered catalog.
-  const top10 = [...catalog]
-    .sort((a, b) => b.readsCount - a.readsCount)
-    .slice(0, 10);
+  // Cross-section de-duplication: Peringkat 10 claims the true
+  // top 10 by reads first, the hero titles are claimed next, and
+  // every row below only shows titles no earlier row showed.
+  const byReads = [...catalog].sort((a, b) => b.readsCount - a.readsCount);
+  const sections = allocateHomeSections({
+    top10: byReads,
+    hero: heroNovels,
+    popular: byReads,
+    editorPicks: rankEditorPicks([...catalog, ...candidates.topRated]),
+    completed: candidates.completed,
+    topRated: candidates.topRated,
+    recentlyUpdated: candidates.recentlyUpdated,
+  }, { editorPicks: 6 });
+  const top10 = sections.top10;
+  const editorPicks = sections.editorPicks;
   // Genre tiles list the admin-managed genres (taxonomy facet
   // "genre" from GET /tags, DB labels; canonical fallback offline).
   const genreOptions = genreOptionsFromFacets(facets);
@@ -257,6 +394,67 @@ export function HomeClient({ feed: ssrFeed, catalog: ssrCatalog, facets, promoSl
           </div>
         </Reveal>
       )}
+
+      <NovelGridSection
+        id="popular"
+        title={t.popular}
+        viewAllHref="/jelajahi"
+        novels={sections.popular}
+      />
+
+      {editorPicks.length > 0 && (
+        <Reveal
+          id="editor-picks"
+          ariaLabel={t.editorPick}
+          className="mt-10 scroll-mt-24 sm:mt-14"
+        >
+          <SectionHeading title={t.editorPick} />
+          <ul className="aks-stagger mt-2 grid gap-x-10 border-b border-ink/10 dark:border-white/10 lg:grid-cols-2">
+            {editorPicks.map((novel, i) => (
+              <li
+                key={novel.id}
+                className={`border-t border-ink/[0.07] dark:border-white/[0.07] ${
+                  i >= 4 ? "hidden lg:block" : ""
+                }`}
+              >
+                <EditorRow novel={novel} />
+              </li>
+            ))}
+          </ul>
+        </Reveal>
+      )}
+
+      <NovelGridSection
+        id="completed"
+        title={t.completedPicks}
+        viewAllHref="/jelajahi?status=completed"
+        novels={sections.completed}
+        footerFor={(novel) =>
+          `${t.completed} · ${formatCount(novel.totalChapters, lang)} ${t.chapters}`
+        }
+      />
+
+      <NovelGridSection
+        id="top-rated"
+        title={t.topRated}
+        viewAllHref="/jelajahi?sort=rating"
+        novels={sections.topRated}
+        ranked
+      />
+
+      <NovelGridSection
+        id="recently-updated"
+        title={t.recentlyUpdated}
+        viewAllHref="/jelajahi?sort=updated"
+        novels={sections.recentlyUpdated}
+        footerFor={(novel) =>
+          novel.latestChapterNumber !== null
+            ? `${novel.latestChapterLabel ?? t.chapter} ${novel.latestChapterNumber}${
+                novel.latestChapterTitle ? ` · ${novel.latestChapterTitle}` : ""
+              }`
+            : null
+        }
+      />
 
       <Reveal ariaLabel={t.exploreGenres} className="mt-10 sm:mt-14">
         <SectionHeading title={t.exploreGenres} viewAllHref="/jelajahi" />

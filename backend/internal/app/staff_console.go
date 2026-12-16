@@ -815,9 +815,10 @@ func (s *server) paymentConfigView(st platformSettings) map[string]any {
 		// last4 matches the stored hint and no env key exists for
 		// that provider, it came from the console row.
 		envKey := ""
-		if s.cfg.PaymentProvider == "midtrans" {
+		switch s.cfg.PaymentProvider {
+		case "midtrans":
 			envKey = strings.TrimSpace(os.Getenv("MIDTRANS_SERVER_KEY"))
-		} else if s.cfg.PaymentProvider == "xendit" {
+		case "xendit":
 			envKey = strings.TrimSpace(os.Getenv("XENDIT_SECRET_KEY"))
 		}
 		if envKey != "" {

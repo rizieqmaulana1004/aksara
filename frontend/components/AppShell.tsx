@@ -184,9 +184,12 @@ function useNavItems(): NavItem[] {
   ];
 }
 
+// Active nav reads as lit (tint background + accent text), never
+// a blue side bar (Maulana, 2026-12-16) — same rule in the admin
+// console and Studio shells.
 const navLinkClass = (active: boolean) =>
   active
-    ? "relative bg-ice-soft/80 font-semibold text-ice-deep before:absolute before:left-0 before:top-1/2 before:h-5 before:w-[3px] before:-translate-y-1/2 before:rounded-r-full before:bg-ice-calm dark:bg-ice/10 dark:text-ice-bright dark:before:bg-ice"
+    ? "bg-ice-soft font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
     : "font-semibold text-ink/70 hover:bg-ink/[0.04] hover:text-ink dark:text-white/70 dark:hover:bg-white/[0.06] dark:hover:text-white";
 
 /* ---------- sidebar: navigation only ---------- */

@@ -866,19 +866,27 @@ export async function fetchNovelAuthed(slug: string): Promise<Novel> {
  * refresh keeps the stored session so the header and the page
  * stay consistent and the next attempt can recover (P0-7).
  */
-export async function authFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function authFetch<T>(
+  path: string,
+  init: RequestInit = {},
+  timeoutMs?: number,
+): Promise<T> {
   const attempt = async (token: string | null) => {
     // Anti-abuse device signals (fingerprint hash + adblock flag);
     // best-effort, only the hash is sent. See lib/deviceSignals.ts.
     const signalHeaders = await getDeviceSignalHeaders();
-    return fetchJson<T>(path, {
-      ...init,
-      headers: {
-        ...(init.headers ?? {}),
-        ...signalHeaders,
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    return fetchJson<T>(
+      path,
+      {
+        ...init,
+        headers: {
+          ...(init.headers ?? {}),
+          ...signalHeaders,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
       },
-    });
+      timeoutMs,
+    );
   };
   const userAtStart = getStoredUser()?.id ?? null;
   const sessionChanged = () =>

@@ -4,13 +4,17 @@
 //    title full-width above the text, controls in their own row —
 //    never a flex row where the title is the only shrinkable item
 //    between the chapter-list pill and the font-size control.
-// 2. Editor ⋯ menu covered by the Struktur Konflik rail: the menu
+// 2. Editor ⋯ menu covered by Struktur Konflik chrome: the menu
 //    lives in the header's stacking context (was z-30), while the
-//    rail is z-30 later in the DOM and the floating pinned-doc
-//    (Outline) button is z-40, so both painted over the open menu.
-//    Header is z-[45] (drawers z-50+ still above), the menu is
-//    capped to the phone viewport, and the pinned button is
-//    normal menu-item size instead of a 48px/70vw floating pill.
+//    graph tools are z-30 later in the DOM and the floating
+//    pinned-doc (Outline) button is z-40, so both painted over
+//    the open menu. Header is z-[45] (drawers z-50+ still above),
+//    the menu is capped to the phone viewport, and the pinned
+//    button is normal menu-item size, not a 48px/70vw pill.
+// 3. Struktur Konflik full-screen (2026-12-16): no headbar, word
+//    bar, badge or big title in flow — canvas edge-to-edge with
+//    floating pills (daftar bab/judul/tersimpan/⋯) on top and one
+//    bottom-center graph toolbar, none overlapping.
 // Run: node --test lib/readerEditorMobile.test.ts
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -56,13 +60,18 @@ test("reader title is full-width above the chapter text on phones", () => {
   assert.ok(preview.includes("block w-full min-w-0 break-words text-center font-reader"));
 });
 
-test("editor header stacking outranks rail and floating pin button", () => {
+test("editor header stacking outranks graph toolbar and floating pin button", () => {
   assert.ok(
-    editor.includes('<header className="relative z-[45] flex h-12'),
+    editor.includes(
+      '"relative z-[45] flex h-12 shrink-0 items-center gap-1.5 border-b',
+    ),
     "header (menu's stacking context) must be z-[45]",
   );
   // The things it must beat, pinned so a bump there reopens this:
-  assert.ok(graph.includes('className="z-30 flex w-16 shrink-0'), "graph rail z-30");
+  assert.ok(
+    graph.includes("left-1/2 z-30 flex max-w-[calc(100%-16px)]"),
+    "graph floating toolbar z-30",
+  );
   assert.ok(editor.includes("fixed right-4 z-40 inline-flex min-h-[44px]"), "pin button z-40");
   // Drawers stay above the header menu.
   assert.ok(editor.includes("fixed inset-0 z-50 ${sidebarOpen"));
@@ -71,7 +80,55 @@ test("editor header stacking outranks rail and floating pin button", () => {
 test("editor ⋯ menu fits the phone viewport", () => {
   assert.ok(
     editor.includes(
-      "fixed inset-x-3 top-[52px] z-50 max-h-[calc(100dvh-64px)] w-auto max-w-[calc(100vw-24px)] overflow-y-auto overscroll-contain",
+      "fixed inset-x-3 z-50 w-auto max-w-[calc(100vw-24px)] overflow-y-auto overscroll-contain",
+    ),
+  );
+  assert.ok(editor.includes('"top-[52px] max-h-[calc(100dvh-64px)]"'));
+});
+
+test("Struktur Konflik is full-screen: no headbar/word bar/badge, floating controls only", () => {
+  // Headbar becomes a pointer-events-none overlay of pills; the
+  // canvas is never shrunk by chrome in flow.
+  assert.ok(
+    editor.includes(
+      '"pointer-events-none absolute inset-x-0 top-0 z-[45] flex items-start gap-1.5 px-2 pt-[max(0.5rem,env(safe-area-inset-top))]',
+    ),
+    "structure header must float, not take layout space",
+  );
+  assert.ok(
+    !editor.includes('isStructureDoc ? "px-4 pt-3 sm:px-5"'),
+    "badge/big-title block above the canvas must not come back",
+  );
+  assert.ok(
+    editor.includes("{isStructureDoc ? null : pageKind !== \"chapter\" ? ("),
+    "structure heading block removed (compact floating title instead)",
+  );
+  assert.ok(
+    editor.includes("{!isStructureDoc && (\n      <div className=\"z-20 flex shrink-0"),
+    "0-kata word bar hidden on Struktur Konflik",
+  );
+  // Canvas edge-to-edge; tools in one bottom-center floating bar.
+  assert.ok(graph.includes('className="absolute inset-0 overflow-hidden'));
+  assert.ok(
+    graph.includes(
+      "absolute bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-1/2 z-30",
+    ),
+  );
+  assert.ok(
+    !graph.includes("w-16 shrink-0 flex-col"),
+    "solid side rail must not come back",
+  );
+  // Node panel + connect hint clear the floating top row/toolbar.
+  assert.ok(graph.includes("max-sm:bottom-[calc(5rem+env(safe-area-inset-bottom))]"));
+  assert.ok(
+    graph.includes(
+      "top-[calc(3.625rem+env(safe-area-inset-top))] z-40 max-w-[min(calc(100%-24px)",
+    ),
+  );
+  // Autosave pill stays visible on HP in structure mode.
+  assert.ok(
+    editor.includes(
+      "min-h-[40px] max-w-[148px] rounded-lg px-2.5 sm:max-w-[190px] ${floatPill}",
     ),
   );
 });
@@ -87,6 +144,8 @@ test("pinned Outline button is normal menu-item size, not a huge pill", () => {
     !editor.includes("min-h-[48px] max-w-[70vw]"),
     "oversized floating pill must not come back",
   );
-  // Struktur canvas has no mobile symbol bar: hug the corner.
-  assert.ok(editor.includes("bottom-[max(1rem,env(safe-area-inset-bottom))]"));
+  // Struktur canvas: above the bottom graph toolbar, not on it.
+  assert.ok(
+    editor.includes("bottom-[calc(5rem+env(safe-area-inset-bottom))]"),
+  );
 });

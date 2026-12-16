@@ -159,7 +159,7 @@
      already carry the floor. Checkbox/radio glyphs grow to
      24px and their wrapping label becomes a 40px target. */
   @media (pointer: coarse) {
-    button,
+    button:not(.nv-box-btn):not(.nv-box-swatch):not(.nv-box-variant),
     select,
     summary,
     [role="tab"],
@@ -841,7 +841,17 @@
     @apply mb-3 text-left font-sans text-sm font-bold normal-case tracking-normal text-ice-deep dark:text-ice-bright;
   }
   .nv-editor .nv-status-row {
-    @apply relative mb-2 flex items-center gap-3 pr-8;
+    @apply relative mb-2 flex items-center gap-2.5 pr-7;
+  }
+  /* Status × : small and centred in its own reserved lane, never
+     overlapping the bar/value (Maulana, 2026-12-16). */
+  .nv-editor .nv-status-row .nv-box-btn {
+    top: 50%;
+    transform: translateY(-50%);
+    height: 1.25rem;
+    width: 1.25rem;
+    font-size: 0.75rem;
+    line-height: 1;
   }
   .nv-editor .nv-status-label {
     @apply w-14 shrink-0 text-sm font-extrabold uppercase tracking-wide text-ice-deep dark:text-ice-bright;
@@ -943,6 +953,84 @@
   }
   .nv-editor .nv-box-add {
     @apply mt-1 inline-flex min-h-[36px] items-center rounded-full border border-dashed border-ice-deep/30 px-3.5 text-sm font-extrabold text-ice-deep transition hover:border-ice hover:bg-ice-soft dark:border-ice/40 dark:text-ice-bright dark:hover:bg-ice/10;
+  }
+
+
+  /* Chat box like WhatsApp (Maulana, 2026-12-16): chat-wallpaper
+     panel, white bubbles left / green bubbles right (deep teal in
+     dark), a tail at the top outer corner, sender name above the
+     bubble. Applies to the editor (.nv-editor) and reader/preview
+     (.nv-box-chat in lib/formatChapter.tsx) alike; author colour/
+     model overrides below still win for customized boxes. */
+  .nv-box-chat,
+  .nv-editor .nv-box-chat {
+    background-color: #e7dfd3;
+    border-color: rgba(0, 0, 0, 0.06);
+  }
+  .dark .nv-box-chat,
+  .dark .nv-editor .nv-box-chat {
+    background-color: #0b141a;
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+  .nv-box-chat .nv-box-name {
+    margin-bottom: 0.125rem;
+    padding: 0 0.125rem;
+    font-size: 0.8125rem;
+    font-weight: 700;
+    line-height: 1.25;
+    color: #b45309;
+  }
+  .dark .nv-box-chat .nv-box-name {
+    color: #f0b429;
+  }
+  .nv-box-chat .nv-chat-bubble {
+    position: relative;
+    border: none;
+    border-radius: 0.5rem;
+    border-top-left-radius: 0;
+    background-color: #ffffff;
+    color: #111b21;
+    box-shadow: 0 1px 0.5px rgba(11, 20, 26, 0.13);
+    padding: 0.375rem 0.5625rem 0.5rem;
+    line-height: 1.45;
+  }
+  .dark .nv-box-chat .nv-chat-bubble {
+    background-color: #202c33;
+    color: #e9edef;
+  }
+  .nv-box-chat .nv-chat-bubble::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: -0.5rem;
+    width: 0.5rem;
+    height: 0.8125rem;
+    background: inherit;
+    clip-path: polygon(100% 0, 0 0, 100% 100%);
+  }
+  .nv-box-chat .nv-chat-bubble[data-side="right"],
+  .nv-editor .nv-box-chat .nv-chat-row[data-side="right"] .nv-chat-bubble {
+    border-radius: 0.5rem;
+    border-top-right-radius: 0;
+    background-color: #d9fdd3;
+    color: #111b21;
+  }
+  .dark .nv-box-chat .nv-chat-bubble[data-side="right"],
+  .dark .nv-editor .nv-box-chat .nv-chat-row[data-side="right"] .nv-chat-bubble {
+    background-color: #005c4b;
+    color: #e9edef;
+  }
+  .nv-box-chat .nv-chat-bubble[data-side="right"]::before,
+  .nv-editor .nv-box-chat .nv-chat-row[data-side="right"] .nv-chat-bubble::before {
+    left: auto;
+    right: -0.5rem;
+    clip-path: polygon(0 0, 100% 0, 0 100%);
+  }
+  /* Room for the tails inside the panel padding. */
+  .nv-box-chat .nv-chat-row,
+  .nv-box-chat .flex.flex-col.gap-3 > div {
+    margin-left: 0.5rem;
+    margin-right: 0.5rem;
   }
 
   /* Author-customized text-box appearance (lib/textBoxStyle.ts):

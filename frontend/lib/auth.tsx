@@ -22,6 +22,7 @@ import {
   getCoins,
   getRefreshToken,
   getStoredUser,
+  isAdminRole,
   login as apiLogin,
   logout as apiLogout,
   updateStoredUser,
@@ -115,6 +116,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // rewards landed during the earlier fetch.
   const refreshBalance = useCallback(async () => {
     if (!getAccessToken()) return;
+    // Staff are console-only: /me/coins 403s for them by design.
+    if (isAdminRole(getStoredUser()?.role)) return;
     if (balanceInFlight.current) {
       balanceQueued.current = true;
       return balanceInFlight.current;

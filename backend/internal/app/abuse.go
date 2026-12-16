@@ -336,6 +336,7 @@ func (s *server) relatedAccountsForEvidence(ctx context.Context, evidence []byte
 		return out
 	}
 	seen := map[string]bool{excludeUserID: true}
+	var want []string
 	for _, key := range []string{"related_user_ids", "cluster_likers", "cluster_raters", "cluster_unlockers"} {
 		var ids []string
 		if json.Unmarshal(ev[key], &ids) != nil {
@@ -346,13 +347,32 @@ func (s *server) relatedAccountsForEvidence(ctx context.Context, evidence []byte
 				continue
 			}
 			seen[rid] = true
-			var name, email string
-			if err := s.pool.QueryRow(ctx,
-				`SELECT `+staffDisplayNameSQL+`, u.email::text
-				   FROM users u WHERE u.id = $1`,
-				rid).Scan(&name, &email); err == nil {
-				out = append(out, map[string]any{"id": rid, "display_name": name, "email": email})
-			}
+			want = append(want, rid)
+		}
+	}
+	if len(want) == 0 {
+		return out
+	}
+	// One batched lookup (was one query per related account per
+	// flag — a cluster flag could mean dozens of round trips).
+	rows, err := s.pool.Query(ctx,
+		`SELECT u.id::text, `+staffDisplayNameSQL+`, u.email::text
+		   FROM users u WHERE u.id = ANY($1::uuid[])`, want)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	found := map[string]map[string]any{}
+	for rows.Next() {
+		var id, name, email string
+		if err := rows.Scan(&id, &name, &email); err != nil {
+			continue
+		}
+		found[id] = map[string]any{"id": id, "display_name": name, "email": email}
+	}
+	for _, rid := range want {
+		if entry, ok := found[rid]; ok {
+			out = append(out, entry)
 		}
 	}
 	return out
@@ -1729,10 +1749,27 @@ func (s *server) listAbuseQueue(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	// Enrichment deduped per account: a farming cluster puts many
+	// flags on the same user, and re-querying signals/device per
+	// flag made the queue (and every status-filter change) crawl
+	// past the client's read deadline, so the filter looked dead.
+	type enrichment struct {
+		signals []map[string]any
+		device  map[string]any
+	}
+	byUser := map[string]enrichment{}
 	for i := range flags {
-		flags[i].Signals = s.userSignalSummary(r.Context(), flags[i].UserID)
+		e, ok := byUser[flags[i].UserID]
+		if !ok {
+			e = enrichment{
+				signals: s.userSignalSummary(r.Context(), flags[i].UserID),
+				device:  s.userDeviceDetail(r.Context(), flags[i].UserID),
+			}
+			byUser[flags[i].UserID] = e
+		}
+		flags[i].Signals = e.signals
+		flags[i].DeviceDetail = e.device
 		flags[i].RelatedAccounts = s.relatedAccountsForEvidence(r.Context(), flags[i].Evidence, flags[i].UserID)
-		flags[i].DeviceDetail = s.userDeviceDetail(r.Context(), flags[i].UserID)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"flags": flags,
@@ -1814,7 +1851,7 @@ type abuseActionBody struct {
 // side door around that restriction).
 func abuseActionPermission(action string) (adminAction, bool) {
 	switch action {
-	case "dismiss", "warn", "confirm_hold", "release_hold", "throttle":
+	case "reviewed", "dismiss", "warn", "confirm_hold", "release_hold", "throttle":
 		return actionFlagsResolve, true
 	case "suspend_temporary", "ban_permanent":
 		return actionSuspendUser, true
@@ -1878,15 +1915,13 @@ func (s *server) abuseFlagAction(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
-	// Reason is mandatory for every punitive action; dismiss and
-	// warn may carry an optional note (warn sends it to the user).
-	switch body.Action {
-	case "confirm_hold", "release_hold", "throttle", "suspend_temporary",
-		"ban_permanent", "takedown_content", "clawback_coins":
-		if !validModerationReason(body.Reason) {
-			writeError(w, http.StatusBadRequest, "moderation_reason_required")
-			return
-		}
+	// Reason is mandatory (>= 3 chars) for every decision except
+	// the non-punitive "reviewed" marker: dismiss/warn included,
+	// so the audit log always says WHY (Maulana 2026-12-16) and
+	// the UI rule matches the API rule exactly.
+	if body.Action != "reviewed" && !validModerationReason(body.Reason) {
+		writeError(w, http.StatusBadRequest, "moderation_reason_required")
+		return
 	}
 	switch body.Action {
 	case "throttle":
@@ -1965,6 +2000,9 @@ func (s *server) abuseFlagAction(w http.ResponseWriter, r *http.Request) {
 	}
 	var suspendedUntil *time.Time
 	switch body.Action {
+	case "reviewed":
+		// Queue hygiene only: no punishment, no reason needed.
+		newStatus = "reviewed"
 	case "dismiss":
 		newStatus = "dismissed"
 	case "warn":
@@ -1981,7 +2019,7 @@ func (s *server) abuseFlagAction(w http.ResponseWriter, r *http.Request) {
 	case "throttle":
 		newStatus = "reviewed"
 		details["duration_hours"] = body.DurationHours
-		if _, err := tx.Exec(ctx,
+		tag, err := tx.Exec(ctx,
 			`INSERT INTO abuse_throttles
 			   (signal_type, signal_hash, reason, expires_at, created_by)
 			 SELECT signal_type, signal_hash, $2,
@@ -1991,10 +2029,21 @@ func (s *server) abuseFlagAction(w http.ResponseWriter, r *http.Request) {
 			 ON CONFLICT (signal_type, signal_hash) DO UPDATE
 			   SET expires_at = EXCLUDED.expires_at,
 			       reason = EXCLUDED.reason, created_by = EXCLUDED.created_by`,
-			flaggedUserID, body.Reason, u.ID, body.DurationHours); err != nil {
+			flaggedUserID, body.Reason, u.ID, body.DurationHours)
+		if err != nil {
 			s.serverError(w, err)
 			return
 		}
+		if tag.RowsAffected() == 0 {
+			// No ip/device signal on record: the INSERT...SELECT
+			// throttled NOTHING, yet the old code reported success
+			// and closed the flag as reviewed — a silent no-op
+			// staff read as "Batasi tidak bisa". Fail honestly,
+			// flag stays as it was (tx rolls back).
+			writeError(w, http.StatusConflict, "no_throttle_signal")
+			return
+		}
+		details["throttled_signals"] = tag.RowsAffected()
 	case "suspend_temporary", "ban_permanent":
 		newStatus = "confirmed"
 		if body.Action == "suspend_temporary" {
@@ -2026,8 +2075,13 @@ func (s *server) abuseFlagAction(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// resolved_at only for terminal decisions (dismissed /
+	// confirmed); reviewed/warn/throttle keep the case open for
+	// the next decision instead of stamping it resolved.
 	if _, err := tx.Exec(ctx,
-		`UPDATE coin_abuse_flags SET status = $2, resolved_at = now(),
+		`UPDATE coin_abuse_flags SET status = $2,
+		   resolved_at = CASE WHEN $2 IN ('dismissed','confirmed')
+		                      THEN now() ELSE NULL END,
 		   reviewed_by = $3 WHERE id = $1`, id, newStatus, u.ID); err != nil {
 		s.serverError(w, err)
 		return

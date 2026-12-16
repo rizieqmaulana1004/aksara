@@ -15,6 +15,7 @@
 //   GET   /admin/coin-ledger?kind=
 
 import { authFetch } from "./api";
+import { LONG_OPERATION_TIMEOUT_MS } from "./apiRetry";
 import {
   asRecord,
   pickBool,
@@ -80,7 +81,12 @@ export async function adminListCoinEvents(): Promise<AdminCoinEvent[]> {
   const data = await authFetch<unknown>("/api/v1/admin/coin-events");
   return pickRows(data, "events", "items").map((row) => ({
     ...toCoinEvent(row),
-    active: row.active === undefined ? true : pickBool(row, "active"),
+    // Backend field is is_active; "active" was the old wrong guess
+    // that made every event look active.
+    active:
+      row.is_active === undefined && row.active === undefined
+        ? true
+        : pickBool(row, "is_active", "active"),
     startsAt: pickString(row, "starts_at"),
   }));
 }
@@ -97,12 +103,39 @@ export interface CoinEventInput {
   active: boolean;
 }
 
+/**
+ * Translate the console form shape to the backend contract
+ * (economy.go coinEventBody, strict decoder): event_type /
+ * is_active, and ends_at omitted when empty — the old payload
+ * sent type/active/ends_at:"" and every create/edit/toggle
+ * failed with 400 invalid_body. Exported for tests.
+ */
+export function toCoinEventPayload(
+  input: Partial<CoinEventInput>,
+): Record<string, unknown> {
+  const payload: Record<string, unknown> = {};
+  if (input.title_id !== undefined) payload.title_id = input.title_id;
+  if (input.title_en !== undefined) payload.title_en = input.title_en;
+  if (input.description_id !== undefined)
+    payload.description_id = input.description_id;
+  if (input.description_en !== undefined)
+    payload.description_en = input.description_en;
+  if (input.type !== undefined) payload.event_type = input.type;
+  if (input.target !== undefined) payload.target = input.target;
+  if (input.reward_coins !== undefined)
+    payload.reward_coins = input.reward_coins;
+  if (input.ends_at !== undefined && input.ends_at.trim() !== "")
+    payload.ends_at = input.ends_at;
+  if (input.active !== undefined) payload.is_active = input.active;
+  return payload;
+}
+
 export async function adminCreateCoinEvent(
   input: CoinEventInput,
 ): Promise<void> {
   await authFetch("/api/v1/admin/coin-events", {
     method: "POST",
-    body: JSON.stringify(input),
+    body: JSON.stringify(toCoinEventPayload(input)),
   });
 }
 
@@ -112,7 +145,7 @@ export async function adminUpdateCoinEvent(
 ): Promise<void> {
   await authFetch(`/api/v1/admin/coin-events/${encodeURIComponent(id)}`, {
     method: "PATCH",
-    body: JSON.stringify(input),
+    body: JSON.stringify(toCoinEventPayload(input)),
   });
 }
 
@@ -199,8 +232,11 @@ export interface AdminCoinOrder {
   createdAt: string;
 }
 
-export async function adminListCoinOrders(): Promise<AdminCoinOrder[]> {
-  const data = await authFetch<unknown>("/api/v1/admin/coin-orders");
+export async function adminListCoinOrders(
+  status = "",
+): Promise<AdminCoinOrder[]> {
+  const query = status ? `?status=${encodeURIComponent(status)}` : "";
+  const data = await authFetch<unknown>(`/api/v1/admin/coin-orders${query}`);
   return pickRows(data, "orders", "items").map((row) => {
     const user = asRecord(row.user);
     return {
@@ -642,10 +678,13 @@ export async function adminUpdateIntegrations(
 }
 
 export async function adminTestSmtp(to: string): Promise<void> {
-  await authFetch("/api/v1/admin/integrations/smtp/test", {
-    method: "POST",
-    body: JSON.stringify({ to }),
-  });
+  // Backend allows the SMTP dial/send 20s; the 10s mutation
+  // deadline aborted healthy slow sends.
+  await authFetch(
+    "/api/v1/admin/integrations/smtp/test",
+    { method: "POST", body: JSON.stringify({ to }) },
+    LONG_OPERATION_TIMEOUT_MS,
+  );
 }
 
 export async function adminTestWhatsapp(input: {
@@ -653,10 +692,11 @@ export async function adminTestWhatsapp(input: {
   template_name: string;
   language_code: string;
 }): Promise<void> {
-  await authFetch("/api/v1/admin/integrations/whatsapp/test", {
-    method: "POST",
-    body: JSON.stringify(input),
-  });
+  await authFetch(
+    "/api/v1/admin/integrations/whatsapp/test",
+    { method: "POST", body: JSON.stringify(input) },
+    LONG_OPERATION_TIMEOUT_MS,
+  );
 }
 
 // --- Admins & permissions (super_admin) --------------------------------------
@@ -928,20 +968,28 @@ export async function adminModerationContent(
 
 export type ModerationAction = "takedown" | "restore" | "delete";
 
-/** Reason is required by the API for takedown/delete. */
+/**
+ * Reason (>= 3 chars) is required by the API for takedown/delete.
+ * Returns the backend `changed` flag so the UI can say honestly
+ * when the item was already in that state instead of claiming a
+ * fresh takedown happened.
+ */
 export async function adminModerationAction(
   type: string,
   id: string,
   action: ModerationAction,
   reason: string,
-): Promise<void> {
-  await authFetch(
-    `/api/v1/admin/moderation/${encodeURIComponent(type)}/${encodeURIComponent(id)}/${action}`,
-    {
-      method: "POST",
-      body: JSON.stringify(reason.trim() ? { reason: reason.trim() } : {}),
-    },
+): Promise<{ changed: boolean }> {
+  const data = asRecord(
+    await authFetch<unknown>(
+      `/api/v1/admin/moderation/${encodeURIComponent(type)}/${encodeURIComponent(id)}/${action}`,
+      {
+        method: "POST",
+        body: JSON.stringify(reason.trim() ? { reason: reason.trim() } : {}),
+      },
+    ),
   );
+  return { changed: data.changed !== false };
 }
 
 // --- Anti-abuse review queue (admin + super_admin) ---------------------------
@@ -1048,6 +1096,7 @@ export async function adminAbuseQueue(status: string): Promise<AbuseFlag[]> {
 }
 
 export type AbuseAction =
+  | "reviewed"
   | "dismiss"
   | "warn"
   | "confirm_hold"
@@ -1069,10 +1118,11 @@ export interface AbuseActionOptions {
 }
 
 /**
- * One staff decision on a flag. Punitive actions require a reason
- * (backend 400 moderation_reason_required); dismiss/warn may carry
- * an optional note (warn sends it to the user). Only the fields
- * the action uses are sent — the decoder is strict.
+ * One staff decision on a flag. Every action except "reviewed"
+ * (queue hygiene, no punishment) requires a reason of at least 3
+ * characters (backend 400 moderation_reason_required); warn sends
+ * the reason to the user. Only the fields the action uses are
+ * sent — the decoder is strict.
  */
 export async function adminAbuseFlagAction(
   id: string,
@@ -1120,10 +1170,14 @@ export async function adminAbuseScan(): Promise<{
   skippedLocked: boolean;
 }> {
   const data = asRecord(
-    await authFetch<unknown>("/api/v1/admin/abuse/scan", {
-      method: "POST",
-      body: JSON.stringify({}),
-    }),
+    await authFetch<unknown>(
+      "/api/v1/admin/abuse/scan",
+      { method: "POST", body: JSON.stringify({}) },
+      // The scan walks chapters/signals server-side (15-minute
+      // server context); the 10s mutation deadline made "Pindai
+      // Sekarang" report failure while the scan kept running.
+      LONG_OPERATION_TIMEOUT_MS,
+    ),
   );
   return {
     flagsCreated: pickNumber(data, "flags_created", "created"),

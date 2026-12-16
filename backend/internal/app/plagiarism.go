@@ -1030,7 +1030,8 @@ func (s *server) decidePlagiarismCase(w http.ResponseWriter, r *http.Request) {
 	var redirect *plagiarismRedirectResult
 	takedown := false
 	recipientID := ""
-	if body.Decision == "reviewing" {
+	switch body.Decision {
+	case "reviewing":
 		if _, err := tx.Exec(ctx,
 			`UPDATE plagiarism_cases
 			    SET status = 'reviewing', decision_reason = $2,
@@ -1039,7 +1040,7 @@ func (s *server) decidePlagiarismCase(w http.ResponseWriter, r *http.Request) {
 			s.serverError(w, err)
 			return
 		}
-	} else if body.Decision == "rejected" {
+	case "rejected":
 		if _, err := tx.Exec(ctx,
 			`UPDATE plagiarism_cases
 			    SET status = 'rejected', decision_reason = $2,
@@ -1048,7 +1049,7 @@ func (s *server) decidePlagiarismCase(w http.ResponseWriter, r *http.Request) {
 			s.serverError(w, err)
 			return
 		}
-	} else { // confirmed
+	default: // confirmed
 		recipientID = body.OriginalAuthorID
 		if recipientID == "" && originalID != nil {
 			recipientID = *originalID

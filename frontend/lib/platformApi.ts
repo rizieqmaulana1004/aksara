@@ -69,6 +69,7 @@ import {
   type TalentPackage,
 } from "./roleWorkflows";
 import { toDeviceDetail, type DeviceDetail } from "./abuseFlagExplain.ts";
+import { LONG_OPERATION_TIMEOUT_MS } from "./apiRetry";
 
 export type { TalentPackage };
 
@@ -547,9 +548,12 @@ interface ApiAdminReport {
   created_at?: string;
 }
 
-export async function adminListReports(): Promise<AdminReport[]> {
+export async function adminListReports(
+  status = "open",
+): Promise<AdminReport[]> {
+  const query = status ? `?status=${encodeURIComponent(status)}` : "";
   const data = await authFetch<{ reports?: ApiAdminReport[] }>(
-    "/api/v1/admin/reports",
+    `/api/v1/admin/reports${query}`,
   );
   return (data.reports ?? []).map((r) => ({
     id: r.id,
@@ -938,10 +942,13 @@ export async function adminScanPlagiarism(): Promise<{
     flags_created?: number;
     redirects_swept?: number;
     skipped_locked?: boolean;
-  }>("/api/v1/admin/plagiarism/scan", {
-    method: "POST",
-    body: JSON.stringify({}),
-  });
+  }>(
+    "/api/v1/admin/plagiarism/scan",
+    { method: "POST", body: JSON.stringify({}) },
+    // Same long-scan discipline as the anti-abuse scan: the 10s
+    // mutation deadline aborted healthy scans mid-flight.
+    LONG_OPERATION_TIMEOUT_MS,
+  );
   return {
     casesCreated: data.cases_created ?? 0,
     flagsCreated: data.flags_created ?? 0,

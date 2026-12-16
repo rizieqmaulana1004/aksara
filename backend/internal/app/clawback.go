@@ -851,7 +851,7 @@ func collectAllocationTx(ctx context.Context, tx pgx.Tx,
 		return delta, nil
 	}
 	if alloc.Kind == "escrow_pool" {
-		return collectEscrowPoolTx(ctx, tx, order, alloc, delta, source, actorID)
+		return collectEscrowPoolTx(ctx, tx, order, alloc, delta, source)
 	}
 	// Lock payout holds before the balance row (same order as
 	// payout review: payout row -> balance) to avoid deadlocks.
@@ -1035,7 +1035,7 @@ func clawItoa(v int64) string {
 // grows by the gross slice, capping every later release path.
 func collectEscrowPoolTx(ctx context.Context, tx pgx.Tx,
 	order coinOrder, alloc *clawAllocation, delta int64,
-	source, actorID string) (int64, error) {
+	source string) (int64, error) {
 	refType := alloc.metaString("ref_type")
 	refID := alloc.metaString("ref_id")
 	if refType == "" || refID == "" || alloc.Attributed <= 0 {

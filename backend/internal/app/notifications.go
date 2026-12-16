@@ -352,7 +352,7 @@ func (s *server) notifyFanficOffer(ctx context.Context, offerID, actorID, actorN
 
 // notifyCommentReply notifies the author of the parent comment
 // that someone replied, deep-linking to the reply in the reader.
-func (s *server) notifyCommentReply(ctx context.Context, chapterID, commentID, recipientID string, actor user) {
+func (s *server) notifyCommentReply(ctx context.Context, commentID, recipientID string, actor user) {
 	var slug, title string
 	var number int
 	var para *int

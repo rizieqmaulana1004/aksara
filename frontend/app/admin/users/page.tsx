@@ -130,6 +130,7 @@ function UsersAdmin() {
   // Danger-zone forms in a sheet (row action or toolbar), never
   // stacked under the list.
   const [dangerOpen, setDangerOpen] = useState<"adjust" | "suspend" | null>(null);
+  const [sheetError, setSheetError] = useState<string | null>(null);
 
   const load = useCallback(
     async (q: string) => {
@@ -214,6 +215,7 @@ function UsersAdmin() {
     e.preventDefault();
     setCreating(true);
     setActionError(null);
+    setSheetError(null);
     setNotice(null);
     try {
       await adminCreateUser({
@@ -224,10 +226,10 @@ function UsersAdmin() {
       });
       setNewUser({ displayName: "", email: "", password: "", role: "reader" });
       setCreateOpen(false);
-      setNotice(t["admx.userAdded"]);
+      setNotice(`${t["admx.userAdded"]} ${newUser.displayName.trim() || newUser.email.trim()}`);
       await load(query);
     } catch (err) {
-      setActionError(adminErrorMessage(t, err));
+      setSheetError(adminErrorMessage(t, err));
     } finally {
       setCreating(false);
     }
@@ -247,7 +249,7 @@ function UsersAdmin() {
     try {
       await adminDeleteUser(target.id);
       setUsers((prev) => prev.filter((u) => u.id !== target.id));
-      setNotice(t["admx.userDeleted"]);
+      setNotice(`${t["admx.userDeleted"]} ${target.displayName}`);
     } catch (err) {
       setActionError(adminErrorMessage(t, err));
     } finally {
@@ -259,6 +261,7 @@ function UsersAdmin() {
   function prefillDanger(kind: "adjust" | "suspend", target: AdminUser) {
     if (kind === "adjust") setAdjustUserId(target.id);
     else setSuspendUserId(target.id);
+    setSheetError(null);
     setDangerOpen(kind);
   }
 
@@ -296,6 +299,7 @@ function UsersAdmin() {
         : `adj-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     setDangerBusy("adjust");
     setActionError(null);
+    setSheetError(null);
     setNotice(null);
     try {
       const result = await adminAdjustCoins({
@@ -310,7 +314,7 @@ function UsersAdmin() {
       setDangerOpen(null);
       setNotice(t.admAdjustDone.replace("{balance}", String(result.balance)));
     } catch (err) {
-      setActionError(adminErrorMessage(t, err));
+      setSheetError(adminErrorMessage(t, err));
     } finally {
       setDangerBusy(null);
     }
@@ -328,6 +332,7 @@ function UsersAdmin() {
     if (!confirmed) return;
     setDangerBusy(suspend ? "suspend" : "unsuspend");
     setActionError(null);
+    setSheetError(null);
     setNotice(null);
     try {
       if (suspend) {
@@ -337,10 +342,12 @@ function UsersAdmin() {
         await adminUnsuspendUser(userId);
       }
       setDangerOpen(null);
-      setNotice(t.admActionDone);
+      setNotice(
+        `${suspend ? t.admSuspendSubmit : t.admUnsuspendSubmit}: ${t.admActionDone}`,
+      );
       await load(query);
     } catch (err) {
-      setActionError(adminErrorMessage(t, err));
+      setSheetError(adminErrorMessage(t, err));
     } finally {
       setDangerBusy(null);
     }
@@ -359,6 +366,7 @@ function UsersAdmin() {
         onClose={() => setCreateOpen(false)}
       >
       <form onSubmit={onCreateUser} className="grid gap-4">
+        {sheetError && <ErrorBox message={sheetError} />}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div>
             <label className={labelClass} htmlFor="user-new-name">
@@ -463,29 +471,32 @@ function UsersAdmin() {
       </form>
       <button
         type="button"
-        onClick={() => setCreateOpen(true)}
+        onClick={() => { setSheetError(null); setCreateOpen(true); }}
         className={primaryButtonClass}
       >
         {t["admx.userNew"]}
       </button>
       <button
         type="button"
-        onClick={() => setDangerOpen("adjust")}
+        onClick={() => { setSheetError(null); setDangerOpen("adjust"); }}
         className="aks-btn-secondary"
       >
         {t.admAdjustCoins}
       </button>
       <button
         type="button"
-        onClick={() => setDangerOpen("suspend")}
+        onClick={() => { setSheetError(null); setDangerOpen("suspend"); }}
         className="aks-btn-secondary"
       >
         {t.admSuspend}
       </button>
+        {(notice || actionError) && (
+          <div className="w-full">
+            {notice && <SuccessBox message={notice} />}
+            {actionError && <ErrorBox message={actionError} />}
+          </div>
+        )}
       </AdminToolbar>
-
-      {notice && <SuccessBox message={notice} />}
-      {actionError && <ErrorBox message={actionError} />}
 
       {loading && (
         <div className="mt-6 flex flex-col gap-2" aria-busy="true">
@@ -700,6 +711,7 @@ function UsersAdmin() {
         onClose={() => setDangerOpen(null)}
       >
         <form onSubmit={onAdjustSubmit} className="grid gap-4">
+          {sheetError && <ErrorBox message={sheetError} />}
           <div>
             <label htmlFor="adjust-user-id" className="aks-label">
               {t.admUserId}
@@ -759,6 +771,11 @@ function UsersAdmin() {
         subtitle={`${t.admDangerZone} — ${t.admSuspendHint}`}
         onClose={() => setDangerOpen(null)}
       >
+        {sheetError && (
+          <div className="mb-4">
+            <ErrorBox message={sheetError} />
+          </div>
+        )}
         <div className="grid gap-4">
           <div>
             <label htmlFor="suspend-user-id" className="aks-label">

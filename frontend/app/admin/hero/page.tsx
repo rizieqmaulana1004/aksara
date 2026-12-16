@@ -9,6 +9,7 @@ import { useConfirm } from "@/components/ConfirmDialog";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
   AdminGuard,
+  AdminIconButton,
   AdminSheet,
   AdminShell,
   AdminShowMore,
@@ -294,7 +295,7 @@ function HeroAdmin() {
       );
       setFormOpen(false);
       setEditingId(null);
-      setNotice(t.adminSlideSaved);
+      setNotice(`${t.adminSlideSaved} ${form.titleId.trim()}`);
     } catch (err) {
       setFormError(adminErrorMessage(t, err));
     } finally {
@@ -319,11 +320,17 @@ function HeroAdmin() {
     runRowAction(slide.id, async () => {
       const updated = await adminUpdateHeroSlide(slide.id, { isActive: !slide.isActive });
       setSlides((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+      setNotice(
+        `${slide.titleId || slide.titleEn}: ${updated.isActive ? t.adminActive : t.adminInactive}`,
+      );
     });
 
   const move = (slide: AdminHeroSlide, direction: "up" | "down") =>
     runRowAction(slide.id, async () => {
       setSlides(await adminMoveHeroSlide(slide.id, direction));
+      setNotice(
+        `${direction === "up" ? t.adminMoveUp : t.adminMoveDown}: ${slide.titleId || slide.titleEn}`,
+      );
     });
 
   const remove = async (slide: AdminHeroSlide) => {
@@ -336,20 +343,23 @@ function HeroAdmin() {
         setFormOpen(false);
         setEditingId(null);
       }
-      setNotice(t.adminSlideDeleted);
+      setNotice(`${t.adminSlideDeleted} ${title}`);
     });
   };
 
   return (
     <AdminShell active="hero" title={t.adminHeroTitle} subtitle={t.adminHeroSubtitle}>
       <AdminToolbar>
+        {(notice || actionError) && (
+          <div className="w-full">
+            {notice && <SuccessBox message={notice} />}
+            {actionError && <ErrorBox message={actionError} />}
+          </div>
+        )}
         <button type="button" onClick={openCreate} className={primaryButtonClass}>
           + {t.adminNewSlide}
         </button>
       </AdminToolbar>
-
-      {notice && <SuccessBox message={notice} />}
-      {actionError && <ErrorBox message={actionError} />}
 
       <AdminSheet
         open={formOpen}
@@ -615,43 +625,39 @@ function HeroAdmin() {
 
                   <button
                     type="button"
-                    aria-label={t.adminMoveUp}
-                    title={t.adminMoveUp}
+                    aria-label={`${t.adminMoveUp}: ${slide.titleId || slide.titleEn}`}
+                    title={`${t.adminMoveUp}: ${slide.titleId || slide.titleEn}`}
                     disabled={busy || index === 0}
                     onClick={() => void move(slide, "up")}
-                    className="aks-icon-btn h-9 w-9 text-sm"
+                    className="aks-icon-btn text-sm"
                   >
                     ↑
                   </button>
                   <button
                     type="button"
-                    aria-label={t.adminMoveDown}
-                    title={t.adminMoveDown}
+                    aria-label={`${t.adminMoveDown}: ${slide.titleId || slide.titleEn}`}
+                    title={`${t.adminMoveDown}: ${slide.titleId || slide.titleEn}`}
                     disabled={busy || index === slides.length - 1}
                     onClick={() => void move(slide, "down")}
-                    className="aks-icon-btn h-9 w-9 text-sm"
+                    className="aks-icon-btn text-sm"
                   >
                     ↓
                   </button>
 
                   <span className="flex-1" />
 
-                  <button
-                    type="button"
+                  <AdminIconButton
+                    icon="edit"
+                    label={`${t.adminEdit}: ${slide.titleId || slide.titleEn}`}
                     disabled={busy}
                     onClick={() => openEdit(slide)}
-                    className="aks-btn-ghost aks-btn-sm"
-                  >
-                    {t.adminEdit}
-                  </button>
-                  <button
-                    type="button"
+                  />
+                  <AdminIconButton
+                    icon="delete"
+                    label={`${t.adminDelete}: ${slide.titleId || slide.titleEn}`}
                     disabled={busy}
-                    onClick={() => remove(slide)}
-                    className="aks-btn-danger aks-btn-sm"
-                  >
-                    {t.adminDelete}
-                  </button>
+                    onClick={() => void remove(slide)}
+                  />
                 </div>
               </li>
             );

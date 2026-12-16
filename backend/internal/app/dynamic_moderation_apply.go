@@ -14,7 +14,7 @@ import (
 func applyModeration(ctx context.Context, tx pgx.Tx, typ, id, action, reason, actorID string) (bool, string, error) {
 	switch typ {
 	case "novel":
-		return moderateNovel(ctx, tx, id, action, reason)
+		return moderateNovel(ctx, tx, id, action)
 	case "chapter":
 		return moderateChapter(ctx, tx, id, action)
 	case "comment":
@@ -31,7 +31,7 @@ func applyModeration(ctx context.Context, tx pgx.Tx, typ, id, action, reason, ac
 	return false, "", pgx.ErrNoRows
 }
 
-func moderateNovel(ctx context.Context, tx pgx.Tx, id, action, reason string) (bool, string, error) {
+func moderateNovel(ctx context.Context, tx pgx.Tx, id, action string) (bool, string, error) {
 	var novelID, ownerRole string
 	var isPublic bool
 	var takedownAt, deletedAt *string

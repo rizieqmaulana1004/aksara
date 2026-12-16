@@ -161,6 +161,57 @@ export function adminErrorMessage(t: Dict, err: unknown): string {
       return t["admx.taxErrFacetHasTags"];
     case "tag_in_use":
       return t["admx.taxErrTagInUse"];
+    // Console actions must explain themselves: these codes used to
+    // collapse into a generic error + code, so a click looked dead
+    // (audit konsol 2026-12-16).
+    case "moderation_reason_required":
+      return t["admx.errReasonRequired"];
+    case "invalid_state":
+      return t["admx.errInvalidState"];
+    case "flag_not_found":
+      return t["admx.errFlagNotFound"];
+    case "content_not_found":
+      return t["admx.errContentNotFound"];
+    case "no_throttle_signal":
+      return t["admx.errNoThrottleSignal"];
+    case "timeout":
+      return t["admx.errTimeout"];
+    case "facet_exists":
+      return t["admx.errFacetExists"];
+    case "tag_exists":
+      return t["admx.errTagExists"];
+    case "facet_is_system":
+      return t["admx.errFacetSystem"];
+    case "facet_not_found":
+      return t["admx.errFacetNotFound"];
+    case "email_taken":
+      return t["admx.errEmailTaken"];
+    case "invalid_permission":
+      return t["admx.errInvalidPermission"];
+    case "reject_reason_required":
+      return t["admx.errRejectReason"];
+    case "smtp_not_configured":
+      return t["admx.errSmtpNotConfigured"];
+    case "smtp_send_failed":
+      return t["admx.errSmtpSendFailed"];
+    case "whatsapp_not_configured":
+      return t["admx.errWhatsappNotConfigured"];
+    case "whatsapp_send_failed":
+      return t["admx.errWhatsappSendFailed"];
+    case "order_not_paid":
+      return t["admx.errOrderNotPaid"];
+    case "chargeback_debt":
+      return t["admx.errChargebackDebt"];
+    case "package_code_taken":
+      return t["admx.errPackageCodeTaken"];
+    case "event_not_found":
+      return t["admx.errEventNotFound"];
+    case "report_not_found":
+      return t["admx.errReportNotFound"];
+    case "payout_not_found":
+      return t["admx.errPayoutNotFound"];
+    case "user_not_found":
+      return t["admx.errUserNotFound"];
     case "invalid_role":
       return t.errInvalidRole;
     case "forbidden":
@@ -179,6 +230,99 @@ export function adminErrorMessage(t: Dict, err: unknown): string {
   }
 }
 
+
+
+export type AdminIconName =
+  | "edit"
+  | "delete"
+  | "deactivate"
+  | "activate"
+  | "tag"
+  | "plus";
+
+const ADMIN_ICON_PATHS: Record<AdminIconName, ReactNode> = {
+  edit: (
+    <>
+      <path d="M12 20h9" />
+      <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+    </>
+  ),
+  delete: (
+    <>
+      <path d="M4 7h16" />
+      <path d="M9 7V5h6v2" />
+      <path d="M6 7l1 13h10l1-13" />
+      <path d="M10 11v6M14 11v6" />
+    </>
+  ),
+  deactivate: (
+    <>
+      <path d="M12 3v8" />
+      <path d="M6.3 6.5a8 8 0 1 0 11.4 0" />
+    </>
+  ),
+  activate: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="m8.5 12.5 2.5 2.5 4.5-5" />
+    </>
+  ),
+  tag: (
+    <>
+      <path d="M3 12V4h8l9 9-8 8-9-9Z" />
+      <circle cx="7.5" cy="7.5" r="1" fill="currentColor" stroke="none" />
+      <path d="M15.5 15.5h.01" />
+    </>
+  ),
+  plus: <path d="M12 5v14M5 12h14" />,
+};
+
+/**
+ * Icon-only console row action (Maulana, 2026-12-16): Ubah /
+ * Nonaktifkan / Hapus / Tag Baru and friends render as a 40x40
+ * icon button (.aks-icon-btn) with the full "action: name" label
+ * as both tooltip (title) and aria-label, so touch target and
+ * screen-reader name never depend on visible text.
+ */
+export function AdminIconButton({
+  icon,
+  label,
+  onClick,
+  disabled = false,
+  busy = false,
+}: {
+  icon: AdminIconName;
+  /** Full label, e.g. "Ubah: Genre" — tooltip + aria-label. */
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+  busy?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      title={label}
+      aria-label={label}
+      aria-busy={busy || undefined}
+      disabled={disabled || busy}
+      onClick={onClick}
+      className={`aks-icon-btn ${icon === "delete" ? "text-danger hover:bg-danger-soft hover:text-danger dark:text-danger-bright dark:hover:bg-danger/10 dark:hover:text-danger-bright" : ""} ${busy ? "animate-pulse" : ""}`}
+    >
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="h-5 w-5"
+      >
+        {ADMIN_ICON_PATHS[icon]}
+      </svg>
+    </button>
+  );
+}
 
 /** Shared date formatting for admin lists. */
 export function formatAdminDate(iso: string, lang: UiLanguage): string {
@@ -736,9 +880,11 @@ function AdminCountBadge({
   );
 }
 
+// Active = lit tint + accent text, no side bar (Maulana,
+// 2026-12-16), matching the main nav and Studio.
 const adminNavLinkClass = (active: boolean) =>
   active
-    ? "bg-ice-soft/80 font-semibold text-ice-deep dark:bg-ice/10 dark:text-ice-bright"
+    ? "bg-ice-soft font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
     : "font-semibold text-ink/70 hover:bg-ink/[0.04] hover:text-ink dark:text-white/70 dark:hover:bg-white/[0.06] dark:hover:text-white";
 
 function AdminNavLink({
@@ -967,7 +1113,7 @@ export function AdminShell({
                 }
                 className={`relative flex min-h-[56px] flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-semibold ${
                   isActive
-                    ? "text-ice-deep dark:text-ice-bright"
+                    ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
                     : "text-ink/60 dark:text-white/60"
                 }`}
               >

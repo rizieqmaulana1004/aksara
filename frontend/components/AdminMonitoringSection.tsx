@@ -108,7 +108,7 @@ function DecisionPanel({
   item: MonitoringQueueItem;
   onDone: (message: string) => Promise<void>;
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const confirm = useConfirm();
   const [reason, setReason] = useState("");
   const [clawbackCoins, setClawbackCoins] = useState("");
@@ -175,8 +175,11 @@ function DecisionPanel({
   ];
 
   async function run(action: MonitoringAction, label: string, heavy: boolean) {
-    if (reason.trim() === "") {
+    if (reason.trim().length < 3) {
       setError(t["mon.actReasonRequired"]);
+      document
+        .getElementById(`mon-reason-${item.kind}-${item.id}`)
+        ?.focus();
       return;
     }
     const coins = Number(clawbackCoins);
@@ -208,42 +211,46 @@ function DecisionPanel({
     setError(null);
     try {
       const trimmed = reason.trim();
+      let resultStatus = "";
       switch (action) {
         case "dismiss":
           if (item.kind === "abuse") {
-            await adminAbuseFlagAction(item.id, "dismiss", trimmed);
+            resultStatus = (await adminAbuseFlagAction(item.id, "dismiss", trimmed)).status;
           } else {
-            await adminDecidePlagiarismCase(item.id, {
-              decision: "rejected",
-              reason: trimmed,
-            });
+            resultStatus = (
+              await adminDecidePlagiarismCase(item.id, {
+                decision: "rejected",
+                reason: trimmed,
+              })
+            ).item.status;
           }
           break;
         case "warn":
           await adminWarnAbuseFlag(item.id, trimmed);
           break;
         case "hold":
-          await adminAbuseFlagAction(item.id, "confirm_hold", trimmed);
+          resultStatus = (await adminAbuseFlagAction(item.id, "confirm_hold", trimmed)).status;
           break;
         case "throttle":
-          await adminAbuseFlagAction(item.id, "throttle", trimmed, {
-            durationHours: 24,
-          });
+          resultStatus = (
+            await adminAbuseFlagAction(item.id, "throttle", trimmed, {
+              durationHours: 24,
+            })
+          ).status;
           break;
         case "suspend":
           if (item.kind === "abuse") {
-            await adminAbuseFlagAction(
-              item.id,
-              "suspend_temporary",
-              trimmed,
-              { durationHours: hours },
-            );
+            resultStatus = (
+              await adminAbuseFlagAction(item.id, "suspend_temporary", trimmed, {
+                durationHours: hours,
+              })
+            ).status;
           } else {
             await adminSuspendUser(item.userId, trimmed);
           }
           break;
         case "ban":
-          await adminAbuseFlagAction(item.id, "ban_permanent", trimmed);
+          resultStatus = (await adminAbuseFlagAction(item.id, "ban_permanent", trimmed)).status;
           break;
         case "takedown":
           if (item.kind === "plagiarism") {
@@ -251,19 +258,23 @@ function DecisionPanel({
             // confirmation + redirect stay a separate decision.
             await adminTakedownPlagiarismCase(item.id, trimmed);
           } else {
-            await adminAbuseFlagAction(item.id, "takedown_content", trimmed, {
-              targetType: "novel",
-              targetId: item.novelSlug,
-            });
+            resultStatus = (
+              await adminAbuseFlagAction(item.id, "takedown_content", trimmed, {
+                targetType: "novel",
+                targetId: item.novelSlug,
+              })
+            ).status;
           }
           break;
         case "clawback":
           if (item.kind === "abuse") {
             // Flag-bound idempotency server-side: one clawback
             // per flag, a retry replays instead of debiting twice.
-            await adminAbuseFlagAction(item.id, "clawback_coins", trimmed, {
-              amount: Math.round(coins),
-            });
+            resultStatus = (
+              await adminAbuseFlagAction(item.id, "clawback_coins", trimmed, {
+                amount: Math.round(coins),
+              })
+            ).status;
           } else {
             await adminAdjustCoins({
               userId: item.userId,
@@ -279,14 +290,21 @@ function DecisionPanel({
         case "redirect":
           // Confirming always redirects earnings server-side;
           // there is no separate redirect flag to send.
-          await adminDecidePlagiarismCase(item.id, {
-            decision: "confirmed",
-            reason: trimmed,
-            takedown: false,
-          });
+          resultStatus = (
+            await adminDecidePlagiarismCase(item.id, {
+              decision: "confirmed",
+              reason: trimmed,
+              takedown: false,
+            })
+          ).item.status;
           break;
       }
-      await onDone(t["mon.actDone"].replace("{action}", label));
+      await onDone(
+        t["mon.actDone"].replace("{action}", label) +
+          (resultStatus
+            ? ` ${t.admStatusLabel}: ${humanizeKey(resultStatus, lang)}`
+            : ""),
+      );
     } catch (err) {
       setError(`${t["mon.actFailed"]} ${adminErrorMessage(t, err)}`);
     } finally {

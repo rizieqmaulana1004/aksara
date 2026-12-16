@@ -81,25 +81,30 @@ export function NovelActionBar({
     <div
       className={`flex flex-wrap items-start gap-2.5 [&>*]:min-w-0 ${className}`}
     >
+      {/* Phone layout (screenshot Maulana 2026-12-16): Baca shares
+          row 1 with Like + ⋯, Perpustakaan takes its own full row
+          below — the old 50/50 split squeezed "Tambah ke
+          Perpustakaan" into half width and the labels overlapped.
+          From sm up everything returns to one row in DOM order. */}
       {readChapter !== null && readChapter > 0 && (
         <Link
           href={`/novel/${novel.slug}/chapter/${readChapter}`}
-          className="aks-btn-primary flex-1 basis-[calc(50%-5px)] whitespace-nowrap sm:flex-none sm:basis-auto"
+          className="aks-btn-primary order-1 min-w-0 flex-1 basis-0 text-center leading-tight sm:order-none sm:flex-none sm:basis-auto sm:whitespace-nowrap"
         >
           {`${lastRead ? t.continueReading : t.readNow} →`}
         </Link>
       )}
-      <div className="flex-1 basis-[calc(50%-5px)] [&>span]:flex [&_button]:w-full [&_a]:w-full sm:flex-none sm:basis-auto">
-        <LibraryToggleButton novel={novel} className="whitespace-nowrap" />
+      <div className="order-4 w-full basis-full [&>span]:flex [&_button]:w-full [&_button]:text-center [&_button]:leading-tight [&_a]:w-full [&_a]:text-center [&_a]:leading-tight sm:order-none sm:w-auto sm:basis-auto sm:[&_button]:whitespace-nowrap sm:[&_a]:whitespace-nowrap">
+        <LibraryToggleButton novel={novel} />
       </div>
       <LikeButton
         slug={novel.slug}
         initialLikes={novel.likesCount}
         initialLiked={novel.likedByMe}
         compact
-        className="shrink-0"
+        className="order-2 shrink-0 sm:order-none"
       />
-      <div ref={menuRef} className="relative shrink-0">
+      <div ref={menuRef} className="relative order-3 shrink-0 sm:order-none">
         <button
           type="button"
           onClick={() => setMenuOpen((v) => !v)}

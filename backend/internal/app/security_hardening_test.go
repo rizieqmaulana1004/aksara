@@ -283,8 +283,36 @@ func TestAbuseQueueActions(t *testing.T) {
 		t.Fatalf("warn notif/audit = %d/%d, want 1/1", notifs, audits)
 	}
 
-	// --- throttle with duration.
+	// --- reviewed: one-click queue hygiene, no reason needed.
+	flagID = insertFlag(t, warnedID, "behavior")
+	res = do(t, "POST", "/api/v1/admin/abuse/flags/"+flagID+"/action",
+		adminAccess, map[string]any{"action": "reviewed"})
+	if res.status != 200 || res.body["status"] != "reviewed" {
+		t.Fatalf("reviewed: %d %s", res.status, res.raw)
+	}
+	// --- dismiss still needs a real reason (>= 3 chars).
+	res = do(t, "POST", "/api/v1/admin/abuse/flags/"+flagID+"/action",
+		adminAccess, map[string]any{"action": "dismiss", "reason": "ok"})
+	if res.status != 400 {
+		t.Fatalf("dismiss short reason: %d, want 400 (%s)", res.status, res.raw)
+	}
+
+	// --- throttle with duration. Without an ip/device signal on
+	// record it must fail honestly (409 no_throttle_signal, flag
+	// untouched) instead of the old silent no-op success.
 	flagID = insertFlag(t, warnedID, "scraper_bot")
+	res = do(t, "POST", "/api/v1/admin/abuse/flags/"+flagID+"/action",
+		adminAccess, map[string]any{
+			"action": "throttle", "reason": "scraping bab", "duration_hours": 48})
+	if res.status != 409 || res.body["error"] != "no_throttle_signal" {
+		t.Fatalf("throttle without signal: %d %s, want 409 no_throttle_signal", res.status, res.raw)
+	}
+	if _, err := testPool.Exec(context.Background(),
+		`INSERT INTO user_signals (user_id, signal_type, signal_hash)
+		 VALUES ($1, 'device', $2) ON CONFLICT DO NOTHING`,
+		warnedID, strings.Repeat("e", 64)); err != nil {
+		t.Fatal(err)
+	}
 	res = do(t, "POST", "/api/v1/admin/abuse/flags/"+flagID+"/action",
 		adminAccess, map[string]any{
 			"action": "throttle", "reason": "scraping bab", "duration_hours": 48})

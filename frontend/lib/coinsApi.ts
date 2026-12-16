@@ -173,7 +173,7 @@ export function toCoinEvent(row: ApiRecord): CoinEvent {
     titleEn: pickString(row, "title_en", "title"),
     descriptionId: pickString(row, "description_id", "description"),
     descriptionEn: pickString(row, "description_en", "description"),
-    type: pickString(row, "type", "kind"),
+    type: pickString(row, "event_type", "type", "kind"),
     target: pickNumber(row, "target"),
     rewardCoins: pickNumber(row, "reward_coins"),
     endsAt: pickString(row, "ends_at"),

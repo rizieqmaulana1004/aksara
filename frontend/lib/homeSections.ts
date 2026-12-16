@@ -48,8 +48,15 @@ export interface HomeSections<T extends HasId> {
   recentlyUpdated: T[];
 }
 
+/** Per-row display sizes; a row only claims what it will show,
+ *  so a 6-title editorial list does not burn 4 unseen titles. */
+export type HomeSectionSizes = Partial<
+  Record<"popular" | "editorPicks" | "completed" | "topRated" | "recentlyUpdated", number>
+>;
+
 export function allocateHomeSections<T extends HasId>(
   candidates: HomeSectionCandidates<T>,
+  sizes: HomeSectionSizes = {},
 ): HomeSections<T> {
   const seen = new Set<string>();
 
@@ -66,8 +73,8 @@ export function allocateHomeSections<T extends HasId>(
 
   // Row sections: unseen only; too few unseen → drop the row and
   // release its claims so later sections can still use those titles.
-  const claimRow = (ranked: T[], anchor = false): T[] => {
-    const picked = claim(ranked);
+  const claimRow = (ranked: T[], anchor = false, size = SECTION_SIZE): T[] => {
+    const picked = claim(ranked, size);
     if (picked.length >= MIN_SECTION) return picked;
     if (!anchor) {
       for (const novel of picked) seen.delete(novel.id);
@@ -87,10 +94,54 @@ export function allocateHomeSections<T extends HasId>(
 
   return {
     top10,
-    popular: claimRow(candidates.popular, true),
-    editorPicks: claimRow(candidates.editorPicks),
-    completed: claimRow(candidates.completed),
-    topRated: claimRow(candidates.topRated),
-    recentlyUpdated: claimRow(candidates.recentlyUpdated, true),
+    popular: claimRow(candidates.popular, true, sizes.popular),
+    editorPicks: claimRow(candidates.editorPicks, false, sizes.editorPicks),
+    completed: claimRow(candidates.completed, false, sizes.completed),
+    topRated: claimRow(candidates.topRated, false, sizes.topRated),
+    recentlyUpdated: claimRow(candidates.recentlyUpdated, true, sizes.recentlyUpdated),
   };
+}
+
+/** Structural subset of Novel the editorial score needs. */
+export interface EditorPickCandidate {
+  id: string;
+  likeRating: number | null;
+  ratingPercent: number | null;
+  readsCount: number;
+  totalChapters: number;
+}
+
+/**
+ * Pilihan Editor ranking. There is no admin curation flag in the
+ * API yet, so the row is an editorial blend instead of a copy of
+ * Populer (reads only) or Rating Tertinggi (rating only): quality
+ * weighs most, audience size counts logarithmically (a 10x reader
+ * gap must not bury a much better-loved book), and a deeper
+ * catalogue of chapters adds a small bonus. Unrated books get a
+ * neutral quality term so new work is not excluded outright.
+ * When a real editor-pick flag lands, feed those novels in first
+ * and keep this as the filler ranking.
+ */
+export function editorPickScore(novel: EditorPickCandidate): number {
+  const rating =
+    novel.likeRating !== null && novel.likeRating > 0
+      ? novel.likeRating
+      : novel.ratingPercent !== null && novel.ratingPercent > 0
+        ? novel.ratingPercent / 20
+        : 2.5;
+  return (
+    rating * 2 +
+    Math.log10(Math.max(0, novel.readsCount) + 1) +
+    Math.min(Math.max(0, novel.totalChapters), 100) / 100
+  );
+}
+
+export function rankEditorPicks<T extends EditorPickCandidate>(
+  novels: T[],
+): T[] {
+  const unique = [...new Map(novels.map((n) => [n.id, n])).values()];
+  return unique.sort(
+    (a, b) =>
+      editorPickScore(b) - editorPickScore(a) || b.readsCount - a.readsCount,
+  );
 }

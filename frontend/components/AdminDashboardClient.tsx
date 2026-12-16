@@ -18,6 +18,7 @@ import { useRouter } from "next/navigation";
 import {
   useCallback,
   useEffect,
+  useRef,
   useState,
   type FormEvent,
 } from "react";
@@ -32,6 +33,7 @@ import { formatIdr, humanizeKey, pickString, type ApiRecord } from "@/lib/apiSha
 import {
   AdminBadge,
   AdminEmptyNote,
+  AdminIconButton,
   AdminGuard,
   AdminLoadingRows,
   AdminSectionError,
@@ -398,15 +400,19 @@ const emptyEventForm: CoinEventInput = {
   title_en: "",
   description_id: "",
   description_en: "",
-  type: "",
-  target: 0,
-  reward_coins: 0,
+  type: "read_chapters",
+  target: 1,
+  reward_coins: 1,
   ends_at: "",
   active: true,
 };
 
 function CoinEventsSection() {
   const { t, lang } = useI18n();
+  const { user } = useAuth();
+  // Create/edit/toggle are super_admin-only on the server;
+  // employees read the list (no buttons that 403).
+  const isOwner = user?.role === "super_admin";
   const confirm = useConfirm();
   const [events, setEvents] = useState<AdminCoinEvent[] | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -416,6 +422,8 @@ function CoinEventsSection() {
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const eventPages = useVisibleCount(20);
 
   const load = useCallback(async () => {
@@ -435,6 +443,7 @@ function CoinEventsSection() {
     e.preventDefault();
     setSaving(true);
     setNotice(null);
+    setFormError(null);
     try {
       const input: CoinEventInput = {
         ...form,
@@ -445,10 +454,11 @@ function CoinEventsSection() {
       setForm(emptyEventForm);
       setEditingId(null);
       setFormOpen(false);
-      setNotice(t["admx.eventSaved"]);
+      setNotice(`${t["admx.eventSaved"]} ${form.title_id.trim()}`);
       await load();
     } catch (err) {
-      setError(err);
+      // Inside the sheet, never behind the modal.
+      setFormError(adminErrorMessage(t, err));
     } finally {
       setSaving(false);
     }
@@ -469,18 +479,22 @@ function CoinEventsSection() {
     }
     setBusyId(event.id);
     setNotice(null);
+    setActionError(null);
     try {
       await adminUpdateCoinEvent(event.id, { active: !event.active });
-      setNotice(t["admx.actionDone"]);
+      setNotice(
+        `${lang === "id" ? event.titleId : event.titleEn}: ${!event.active ? t.adminActive : t.adminInactive}`,
+      );
       await load();
     } catch (err) {
-      setError(err);
+      setActionError(adminErrorMessage(t, err));
     } finally {
       setBusyId(null);
     }
   }
 
   function startEdit(event: AdminCoinEvent) {
+    setFormError(null);
     setFormOpen(true);
     setEditingId(event.id);
     setForm({
@@ -498,7 +512,7 @@ function CoinEventsSection() {
 
   const textField = (
     label: string,
-    key: "title_id" | "title_en" | "type",
+    key: "title_id" | "title_en",
     required = false,
   ) => (
     <div>
@@ -518,6 +532,8 @@ function CoinEventsSection() {
   return (
     <div>
       {notice && <SuccessBox message={notice} />}
+      {actionError && <ErrorBox message={actionError} />}
+      {!isOwner && <SuperOnlyNote />}
       {error !== null && events === null ? (
         <SectionError error={error} onRetry={() => void load()} />
       ) : (
@@ -525,25 +541,29 @@ function CoinEventsSection() {
           {error !== null && (
             <SectionError error={error} onRetry={() => void load()} />
           )}
-          <AdminToolbar>
-            <button
-              type="button"
-              onClick={() => {
-                setEditingId(null);
-                setForm(emptyEventForm);
-                setFormOpen(true);
-              }}
-              className={primaryButtonClass}
-            >
-              {t["admx.eventNew"]}
-            </button>
-          </AdminToolbar>
+          {isOwner && (
+            <AdminToolbar>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingId(null);
+                  setForm(emptyEventForm);
+                  setFormError(null);
+                  setFormOpen(true);
+                }}
+                className={primaryButtonClass}
+              >
+                {t["admx.eventNew"]}
+              </button>
+            </AdminToolbar>
+          )}
           <AdminSheet
-            open={formOpen}
+            open={formOpen && isOwner}
             title={editingId ? `${t.adminEdit} — ${t["admx.eventsTitle"]}` : t["admx.eventNew"]}
             onClose={() => setFormOpen(false)}
           >
           <form onSubmit={onSubmit} className="grid gap-4">
+            {formError && <ErrorBox message={formError} />}
             <div className="grid gap-4 sm:grid-cols-2">
               {textField(t["admx.eventTitleId"], "title_id", true)}
               {textField(t["admx.eventTitleEn"], "title_en", true)}
@@ -573,7 +593,23 @@ function CoinEventsSection() {
                   }
                 />
               </div>
-              {textField(t["admx.eventType"], "type", true)}
+              <div>
+                <label className={labelClass} htmlFor="event-type">
+                  {t["admx.eventType"]}
+                </label>
+                <select
+                  id="event-type"
+                  className={inputClass}
+                  value={form.type}
+                  onChange={(e) =>
+                    setForm((prev) => ({ ...prev, type: e.target.value }))
+                  }
+                >
+                  <option value="read_chapters">{t["admx.coinEventTypeRead"]}</option>
+                  <option value="checkin_days">{t["admx.coinEventTypeCheckin"]}</option>
+                  <option value="invite_friends">{t["admx.coinEventTypeInvite"]}</option>
+                </select>
+              </div>
               <div>
                 <label className={labelClass} htmlFor="event-target">
                   {t["admx.eventTarget"]}
@@ -581,7 +617,8 @@ function CoinEventsSection() {
                 <input
                   id="event-target"
                   type="number"
-                  min={0}
+                  min={1}
+                  required
                   className={inputClass}
                   value={form.target}
                   onChange={(e) =>
@@ -596,7 +633,8 @@ function CoinEventsSection() {
                 <input
                   id="event-reward"
                   type="number"
-                  min={0}
+                  min={1}
+                  required
                   className={inputClass}
                   value={form.reward_coins}
                   onChange={(e) =>
@@ -693,27 +731,21 @@ function CoinEventsSection() {
                     className="text-right align-middle"
                     data-label={t["admx.userActions"]}
                   >
-                  <span className="inline-flex flex-wrap justify-end gap-1">
-                    <button
-                      type="button"
-                      onClick={() => startEdit(event)}
-                      className="aks-btn-ghost aks-btn-sm"
-                    >
-                      {t.adminEdit}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busyId === event.id}
-                      onClick={() => void onToggleActive(event)}
-                      className="aks-btn-ghost aks-btn-sm"
-                    >
-                      {busyId === event.id
-                        ? t.submitting
-                        : event.active
-                          ? t["admx.eventDeactivate"]
-                          : t["admx.eventActivate"]}
-                    </button>
-                  </span>
+                  {isOwner && (
+                    <span className="inline-flex flex-wrap justify-end gap-1">
+                      <AdminIconButton
+                        icon="edit"
+                        label={`${t.adminEdit}: ${lang === "id" ? event.titleId : event.titleEn}`}
+                        onClick={() => startEdit(event)}
+                      />
+                      <AdminIconButton
+                        icon={event.active ? "deactivate" : "activate"}
+                        label={`${event.active ? t["admx.eventDeactivate"] : t["admx.eventActivate"]}: ${lang === "id" ? event.titleId : event.titleEn}`}
+                        busy={busyId === event.id}
+                        onClick={() => void onToggleActive(event)}
+                      />
+                    </span>
+                  )}
                   </td>
                 </tr>
               ))}
@@ -741,34 +773,48 @@ function CoinOrdersSection() {
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState("");
+  const [loading, setLoading] = useState(false);
+  const requestSeq = useRef(0);
   const orderPages = useVisibleCount(20);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (status = "") => {
+    const seq = ++requestSeq.current;
+    setLoading(true);
     setError(null);
     try {
-      setOrders(await adminListCoinOrders());
+      const loaded = await adminListCoinOrders(status);
+      if (seq !== requestSeq.current) return;
+      setOrders(loaded);
     } catch (err) {
+      if (seq !== requestSeq.current) return;
       setError(err);
+    } finally {
+      if (seq === requestSeq.current) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     // Orders/revenue are super-admin only: plain admins never even
     // fetch the list.
-    if (isOwner) void load();
-  }, [isOwner, load]);
+    if (isOwner) void load(statusFilter);
+  }, [isOwner, load, statusFilter]);
 
   async function onRefund(order: AdminCoinOrder) {
     if (!(await confirm(t["admx.confirmRefund"].replace("{id}", order.id), { destructive: true })))
       return;
     setBusyId(order.id);
     setNotice(null);
+    setActionError(null);
     try {
       await adminRefundCoinOrder(order.id);
-      setNotice(t["admx.refunded"]);
-      await load();
+      setNotice(
+        `${t["admx.refunded"]} ${order.userName} · ${formatCount(order.coins, lang)} ${t.coins} · ${formatIdr(order.priceIdr, lang)}`,
+      );
+      await load(statusFilter);
     } catch (err) {
-      setError(err);
+      setActionError(adminErrorMessage(t, err));
     } finally {
       setBusyId(null);
     }
@@ -780,9 +826,37 @@ function CoinOrdersSection() {
 
   return (
     <div>
-      {notice && <SuccessBox message={notice} />}
+      <AdminToolbar>
+        {(notice || actionError) && (
+          <div className="w-full">
+            {notice && <SuccessBox message={notice} />}
+            {actionError && <ErrorBox message={actionError} />}
+          </div>
+        )}
+        <div>
+          <label className={labelClass} htmlFor="order-status">
+            {t.admStatusLabel}
+          </label>
+          <select
+            id="order-status"
+            className={inputClass}
+            value={statusFilter}
+            aria-busy={loading || undefined}
+            onChange={(e) => setStatusFilter(e.target.value)}
+          >
+            <option value="">{t["admx.payStatusAll"]}</option>
+            {["pending", "paid", "failed", "expired", "refunded", "partially_refunded"].map(
+              (value) => (
+                <option key={value} value={value}>
+                  {coinStatusLabel(t, value)}
+                </option>
+              ),
+            )}
+          </select>
+        </div>
+      </AdminToolbar>
       {error !== null && orders === null ? (
-        <SectionError error={error} onRetry={() => void load()} />
+        <SectionError error={error} onRetry={() => void load(statusFilter)} />
       ) : orders === null ? (
         <LoadingRows />
       ) : orders.length === 0 ? (
@@ -790,7 +864,7 @@ function CoinOrdersSection() {
       ) : (
         <>
           {error !== null && (
-            <SectionError error={error} onRetry={() => void load()} />
+            <SectionError error={error} onRetry={() => void load(statusFilter)} />
           )}
           <AdminTableWrap className="mt-4 min-w-0">
             <table className="aks-table aks-admin-table">
@@ -871,6 +945,15 @@ const LEDGER_KINDS = [
   "revenue_share",
   "platform_fee",
   "retainer",
+  "dispute_hold",
+  "dispute_release",
+  "event_reward",
+  "referral_reward",
+  "streak_bonus",
+  "payout_hold",
+  "payout_return",
+  "gift_send",
+  "gift_receive",
 ] as const;
 
 function LedgerSection() {
@@ -881,13 +964,22 @@ function LedgerSection() {
   const [entries, setEntries] = useState<CoinLedgerEntry[] | null>(null);
   const ledgerPages = useVisibleCount(25);
   const [error, setError] = useState<unknown>(null);
+  const [loading, setLoading] = useState(false);
+  const requestSeq = useRef(0);
 
   const load = useCallback(async (kindFilter: string) => {
+    const seq = ++requestSeq.current;
+    setLoading(true);
     setError(null);
     try {
-      setEntries(await adminCoinLedger(kindFilter.trim()));
+      const loaded = await adminCoinLedger(kindFilter.trim());
+      if (seq !== requestSeq.current) return;
+      setEntries(loaded);
     } catch (err) {
+      if (seq !== requestSeq.current) return;
       setError(err);
+    } finally {
+      if (seq === requestSeq.current) setLoading(false);
     }
   }, []);
 
@@ -910,8 +1002,12 @@ function LedgerSection() {
       >
         <select
           value={kind}
-          onChange={(e) => setKind(e.target.value)}
+          onChange={(e) => {
+            setKind(e.target.value);
+            void load(e.target.value);
+          }}
           aria-label={t["admx.ledgerKind"]}
+          aria-busy={loading || undefined}
           className={inputClass}
         >
           <option value="">{t["admx.ledgerKindAll"]}</option>
@@ -921,17 +1017,26 @@ function LedgerSection() {
             </option>
           ))}
         </select>
-        <button type="submit" className={`${primaryButtonClass} shrink-0`}>
-          {t.adminSearch}
+        <button
+          type="submit"
+          disabled={loading}
+          aria-busy={loading || undefined}
+          className={`${primaryButtonClass} shrink-0`}
+        >
+          {loading ? t["admx.ledgerLoading"] : t.adminSearch}
         </button>
       </form>
-      {error !== null ? (
+      {error !== null && entries === null ? (
         <SectionError error={error} onRetry={() => void load(kind)} />
       ) : entries === null ? (
         <LoadingRows />
       ) : entries.length === 0 ? (
         <EmptyNote text={t["admx.ledgerEmpty"]} />
       ) : (
+        <>
+        {error !== null && (
+          <SectionError error={error} onRetry={() => void load(kind)} />
+        )}
         <AdminTableWrap className="mt-4 min-w-0">
           <table className="aks-table aks-admin-table">
             <thead>
@@ -982,6 +1087,7 @@ function LedgerSection() {
           </table>
           <AdminShowMore total={entries.length} visible={ledgerPages.visible} onShowMore={ledgerPages.showMore} />
         </AdminTableWrap>
+        </>
       )}
     </div>
   );
@@ -1006,6 +1112,8 @@ function PackagesSection() {
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setError(null);
@@ -1024,6 +1132,7 @@ function PackagesSection() {
     e.preventDefault();
     setSaving(true);
     setNotice(null);
+    setFormError(null);
     try {
       const input = {
         coins: form.coins,
@@ -1036,10 +1145,12 @@ function PackagesSection() {
       setEditingId(null);
       setForm({ coins: 0, bonusCoins: 0, priceIdr: 0, active: true });
       setFormOpen(false);
-      setNotice(t["admx.packageSaved"]);
+      setNotice(
+        `${t["admx.packageSaved"]} ${formatCount(form.coins, lang)} ${t.coins} · ${formatIdr(form.priceIdr, lang)}`,
+      );
       await load();
     } catch (err) {
-      setError(err);
+      setFormError(adminErrorMessage(t, err));
     } finally {
       setSaving(false);
     }
@@ -1060,12 +1171,15 @@ function PackagesSection() {
     }
     setBusyId(pkg.id);
     setNotice(null);
+    setActionError(null);
     try {
       await adminUpdateCoinPackage(pkg.id, { active: !pkg.active });
-      setNotice(t["admx.actionDone"]);
+      setNotice(
+        `${formatCount(pkg.coins, lang)} ${t.coins}: ${!pkg.active ? t.adminActive : t.adminInactive}`,
+      );
       await load();
     } catch (err) {
-      setError(err);
+      setActionError(adminErrorMessage(t, err));
     } finally {
       setBusyId(null);
     }
@@ -1074,6 +1188,7 @@ function PackagesSection() {
   const numberField = (
     label: string,
     key: "coins" | "bonusCoins" | "priceIdr",
+    min = 0,
   ) => (
     <div>
       <label className={labelClass} htmlFor={`package-${key}`}>
@@ -1082,7 +1197,7 @@ function PackagesSection() {
       <input
         id={`package-${key}`}
         type="number"
-        min={0}
+        min={min}
         required={key !== "bonusCoins"}
         className={inputClass}
         value={form[key]}
@@ -1099,6 +1214,7 @@ function PackagesSection() {
   return (
     <div>
       {notice && <SuccessBox message={notice} />}
+      {actionError && <ErrorBox message={actionError} />}
       {error !== null && (
         <SectionError error={error} onRetry={() => void load()} />
       )}
@@ -1119,6 +1235,7 @@ function PackagesSection() {
             onClick={() => {
               setEditingId(null);
               setForm({ coins: 0, bonusCoins: 0, priceIdr: 0, active: true });
+              setFormError(null);
               setFormOpen(true);
             }}
             className={primaryButtonClass}
@@ -1133,10 +1250,11 @@ function PackagesSection() {
         onClose={() => setFormOpen(false)}
       >
       <form onSubmit={onSubmit} className="grid gap-4">
+        {formError && <ErrorBox message={formError} />}
         <div className="grid gap-4 sm:grid-cols-3">
-          {numberField(t["admx.packageCoins"], "coins")}
-          {numberField(t["admx.packageBonus"], "bonusCoins")}
-          {numberField(t["admx.packagePrice"], "priceIdr")}
+          {numberField(t["admx.packageCoins"], "coins", 1)}
+          {numberField(t["admx.packageBonus"], "bonusCoins", 0)}
+          {numberField(t["admx.packagePrice"], "priceIdr", 100)}
         </div>
         <label className="flex min-h-[38px] cursor-pointer items-center gap-2.5 text-sm font-semibold text-ink/85 dark:text-white/85">
           <input
@@ -1217,9 +1335,11 @@ function PackagesSection() {
               >
               {isOwner && (
               <span className="inline-flex flex-wrap justify-end gap-1">
-                <button
-                  type="button"
+                <AdminIconButton
+                  icon="edit"
+                  label={`${t.adminEdit}: ${formatCount(pkg.coins, lang)} ${t.coins}`}
                   onClick={() => {
+                    setFormError(null);
                     setFormOpen(true);
                     setEditingId(pkg.id);
                     setForm({
@@ -1229,22 +1349,13 @@ function PackagesSection() {
                       active: pkg.active,
                     });
                   }}
-                  className="aks-btn-ghost aks-btn-sm"
-                >
-                  {t.adminEdit}
-                </button>
-                <button
-                  type="button"
-                  disabled={busyId === pkg.id}
+                />
+                <AdminIconButton
+                  icon={pkg.active ? "deactivate" : "activate"}
+                  label={`${pkg.active ? t["admx.eventDeactivate"] : t["admx.eventActivate"]}: ${formatCount(pkg.coins, lang)} ${t.coins}`}
+                  busy={busyId === pkg.id}
                   onClick={() => void onToggleActive(pkg)}
-                  className="aks-btn-ghost aks-btn-sm"
-                >
-                  {busyId === pkg.id
-                    ? t.submitting
-                    : pkg.active
-                      ? t["admx.eventDeactivate"]
-                      : t["admx.eventActivate"]}
-                </button>
+                />
               </span>
               )}
               </td>
@@ -1283,6 +1394,7 @@ function RatesSection() {
   const [rates, setRates] = useState<AdminRates | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
@@ -1303,12 +1415,13 @@ function RatesSection() {
     if (!rates) return;
     setSaving(true);
     setNotice(null);
+    setActionError(null);
     try {
       await adminUpdateRates(rates);
       setNotice(t["admx.ratesSaved"]);
       await load();
     } catch (err) {
-      setError(err);
+      setActionError(adminErrorMessage(t, err));
     } finally {
       setSaving(false);
     }
@@ -1337,6 +1450,7 @@ function RatesSection() {
         <EmptyNote text={t["admx.ratesEmpty"]} />
       ) : (
         <form onSubmit={onSubmit} className="mt-2 grid max-w-3xl gap-4 border-y border-ink/10 py-5 dark:border-white/10">
+          {actionError && <ErrorBox message={actionError} />}
           <div className="grid gap-4 sm:grid-cols-2">
             {fields.map((field) => (
               <div key={field}>
@@ -1387,6 +1501,7 @@ function PaymentSection() {
   const [form, setForm] = useState({ provider: "", mode: "sandbox", clientKey: "", serverKey: "" });
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
@@ -1421,6 +1536,7 @@ function PaymentSection() {
     }
     setSaving(true);
     setNotice(null);
+    setActionError(null);
     try {
       await adminUpdatePaymentConfig({
         provider: form.provider.trim(),
@@ -1433,7 +1549,7 @@ function PaymentSection() {
       setNotice(t["admx.paymentSaved"]);
       await load();
     } catch (err) {
-      setError(err);
+      setActionError(adminErrorMessage(t, err));
     } finally {
       setSaving(false);
     }
@@ -1451,6 +1567,7 @@ function PaymentSection() {
         <SectionError error={error} onRetry={() => void load()} />
       )}
       <form onSubmit={onSubmit} className="mt-2 grid max-w-3xl gap-4 border-y border-ink/10 py-5 dark:border-white/10">
+        {actionError && <ErrorBox message={actionError} />}
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <label className={labelClass} htmlFor="payment-provider">

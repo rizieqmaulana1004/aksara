@@ -1152,7 +1152,7 @@ func (s *server) resolveAbuseFlag(w http.ResponseWriter, r *http.Request) {
 		  FOR UPDATE OF f`, id).
 		Scan(&flaggedUserID, &flaggedRole, &reason, &flagStatus)
 	if errors.Is(err, pgx.ErrNoRows) {
-		writeError(w, http.StatusConflict, "invalid_state")
+		writeError(w, http.StatusNotFound, "flag_not_found")
 		return
 	}
 	if err != nil {
@@ -1172,8 +1172,11 @@ func (s *server) resolveAbuseFlag(w http.ResponseWriter, r *http.Request) {
 	}
 	if _, err := tx.Exec(ctx,
 		`UPDATE coin_abuse_flags
-		    SET status = $2, resolved_at = now()
-		  WHERE id = $1`, id, status); err != nil {
+		    SET status = $2,
+		        resolved_at = CASE WHEN $2 = 'reviewed' THEN NULL
+		                           ELSE now() END,
+		        reviewed_by = $3
+		  WHERE id = $1`, id, status, u.ID); err != nil {
 		s.serverError(w, err)
 		return
 	}

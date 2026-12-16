@@ -7487,36 +7487,80 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
 
   const inputClass =
     "mt-1.5 min-h-[44px] w-full rounded-xl border border-ice-deep/25 bg-white px-3.5 py-2.5 text-base text-ink outline-none transition placeholder:text-ink/40 focus:border-ice focus:ring-4 focus:ring-ice/20 dark:border-white/15 dark:bg-graphite dark:text-white dark:placeholder:text-white/40";
-  // Struktur Konflik is a full-viewport canvas (Maulana, 2026-12-15),
-  // not a document in the centered writing column: no comfort
+  // Struktur Konflik is a truly full-screen canvas (Maulana,
+  // 2026-12-15; headbar removed 2026-12-16): no headbar, no
+  // word-count bar, no badge/big title eating space above it —
+  // the canvas owns the whole viewport and only minimal floating
+  // controls ride over it (daftar bab + compact title top-left,
+  // autosave + ⋯ top-right, graph tools bottom-center in
+  // ConflictGraphEditor), none overlapping each other. No comfort
   // max-width, no typewriter bottom padding, no page scroll (the
   // canvas pans/zooms itself), no chapter mobile bar over it.
   const isStructureDoc =
     pageKind === "document" && structuredDoc?.format === "structure-v1";
+  // Floating pill chrome for the structure controls (the header
+  // itself is a pointer-events-none overlay in that mode).
+  const floatPill = isStructureDoc
+    ? "pointer-events-auto border border-ice-deep/15 bg-white shadow-[0_8px_24px_-12px_rgba(16,24,40,0.35)] dark:border-white/10 dark:bg-graphite-surface"
+    : "";
   const labelClass = "block text-sm font-semibold tracking-wide text-navy dark:text-white";
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-white text-ink transition-colors duration-300 dark:bg-graphite dark:text-white">
-      {/* Slim top bar */}
+    <div className="relative flex h-dvh flex-col overflow-hidden bg-white text-ink transition-colors duration-300 dark:bg-graphite dark:text-white">
+      {/* Slim top bar — except Struktur Konflik, where there is no
+          headbar at all: the same controls float as pills over the
+          full-screen canvas (pointer-events-none shell, each pill
+          re-enables events) so nothing shrinks the canvas. */}
       {!focusMode && (
         // z-[45]: the ⋯ menu lives in this header's stacking context,
-        // so the header itself must outrank the Struktur Konflik rail
-        // (z-30, later in DOM — it painted over the open menu on HP),
-        // the mobile symbol bar (z-30) and the floating pinned-doc
-        // button (z-40). Drawers/panels (z-50+) still sit above it.
-        <header className="relative z-[45] flex h-12 shrink-0 items-center gap-1.5 border-b border-ice-deep/10 bg-white px-2 dark:border-white/10 dark:bg-graphite sm:gap-2 sm:px-3">
+        // so the header itself must outrank the Struktur Konflik
+        // floating toolbar (z-30, later in DOM), the mobile symbol
+        // bar (z-30) and the floating pinned-doc button (z-40).
+        // Drawers/panels (z-50+) still sit above it.
+        <header
+          className={
+            isStructureDoc
+              ? "pointer-events-none absolute inset-x-0 top-0 z-[45] flex items-start gap-1.5 px-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:gap-2 sm:px-3"
+              : "relative z-[45] flex h-12 shrink-0 items-center gap-1.5 border-b border-ice-deep/10 bg-white px-2 dark:border-white/10 dark:bg-graphite sm:gap-2 sm:px-3"
+          }
+        >
           {/* Labeled chapter-list opener (discoverable, not just a logo) */}
           <button
             type="button"
             onClick={() => setSidebarOpen(true)}
             aria-label={t.wrOpenChapterList}
             title={t.wrOpenChapterList}
-            className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-navy transition hover:bg-ice-soft hover:text-ice-deep active:scale-[0.98] dark:text-white dark:hover:bg-white/10 dark:hover:text-ice-bright sm:px-2.5"
+            className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-navy transition hover:bg-ice-soft hover:text-ice-deep active:scale-[0.98] dark:text-white dark:hover:bg-white/10 dark:hover:text-ice-bright sm:px-2.5 ${floatPill}`}
           >
             <RailIcon path={ICON.list} />
             <span className="max-[420px]:hidden">{t.wrOpenChapterList}</span>
           </button>
-          {/* Novel switcher / title — proper case, never the slug */}
+          {isStructureDoc ? (
+            /* Compact floating document title (the big title +
+               badge above the canvas are gone; novel switching
+               stays in the daftar bab drawer, novel/kind/private
+               context lives in the ⋯ menu footer). */
+            <input
+              ref={titleInputRef}
+              aria-label={t.wrDocTitlePlaceholder}
+              title={`${novelTitle} · ${documentKindLabel(t, documentKind)} · ${t.wrDocPrivate}`}
+              value={title}
+              placeholder={t.wrDocTitlePlaceholder}
+              maxLength={200}
+              onChange={(e) => {
+                setTitle(e.target.value);
+                markDirty();
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  e.currentTarget.blur();
+                }
+              }}
+              className={`h-10 min-w-[64px] max-w-[300px] flex-1 rounded-lg px-3 text-sm font-semibold text-navy outline-none transition placeholder:text-ink/35 focus:border-ice focus:ring-4 focus:ring-ice/20 dark:text-white dark:placeholder:text-white/35 ${floatPill}`}
+            />
+          ) : (
+          /* Novel switcher / title — proper case, never the slug */
           <div className="min-w-0 flex-1">
             {myNovels.length > 1 ? (
               <>
@@ -7563,12 +7607,22 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                 ` · ${t.wrScheduledAt.replace("{date}", new Date(settings.scheduledAt).toLocaleString(lang === "id" ? "id-ID" : "en-US"))}`}
             </p>
           </div>
-          {/* Autosave status: always visible in the top bar */}
+          )}
+          {isStructureDoc && (
+            <span aria-hidden="true" className="min-w-1 flex-1" />
+          )}
+          {/* Autosave status: always visible — top bar, or floating
+              pill on the full-screen Struktur Konflik canvas
+              (also on HP, where the bar used to hide it). */}
           <span
             role="status"
             aria-live="polite"
             title={saveStatus === "error" ? (saveError ?? t.wrSaveError) : saveStatusText}
-            className={`inline-flex max-w-[180px] shrink items-center gap-1.5 truncate px-1 text-xs font-medium max-[560px]:max-w-[110px] max-[420px]:hidden ${
+            className={`inline-flex shrink items-center gap-1.5 truncate text-xs font-medium ${
+              isStructureDoc
+                ? `min-h-[40px] max-w-[148px] rounded-lg px-2.5 sm:max-w-[190px] ${floatPill}`
+                : "max-w-[180px] px-1 max-[560px]:max-w-[110px] max-[420px]:hidden"
+            } ${
               saveStatus === "error"
                 ? "font-semibold text-red-600 dark:text-red-300"
                 : saveStatus === "dirty" || saveStatus === "saving"
@@ -7596,11 +7650,14 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           </span>
           {/* Overflow: everything secondary lives behind one ⋯ menu
               so the bar stays Daftar bab · judul/status · Terbitkan. */}
-          <details data-dropdown className="group relative shrink-0">
+          <details
+            data-dropdown
+            className={`group relative shrink-0 ${isStructureDoc ? "pointer-events-auto" : ""}`}
+          >
             <summary
               aria-label={lang === "id" ? "Menu lainnya" : "More actions"}
               title={lang === "id" ? "Menu lainnya" : "More actions"}
-              className="flex h-10 w-10 cursor-pointer list-none items-center justify-center rounded-lg text-xl font-semibold leading-none text-navy transition hover:bg-ice-soft hover:text-ice-deep active:scale-95 dark:text-white dark:hover:bg-white/10 dark:hover:text-ice-bright [&::-webkit-details-marker]:hidden"
+              className={`flex h-10 w-10 cursor-pointer list-none items-center justify-center rounded-lg text-xl font-semibold leading-none text-navy transition hover:bg-ice-soft hover:text-ice-deep active:scale-95 dark:text-white dark:hover:bg-white/10 dark:hover:text-ice-bright [&::-webkit-details-marker]:hidden ${floatPill}`}
             >
               <span aria-hidden="true">⋯</span>
               {pendingSuggestions !== null && pendingSuggestions > 0 && (
@@ -7609,13 +7666,14 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             </summary>
             <div
               role="menu"
-              // HP Struktur Konflik: the graph tool rail (w-16) owns
-              // the left edge, so the menu starts right of it
-              // instead of covering it; still bounded by the
-              // viewport on the other three sides. Chapter pages
-              // have no left rail on HP and keep the full width.
-              className={`aks-fade-in fixed inset-x-3 top-[52px] z-50 max-h-[calc(100dvh-64px)] w-auto max-w-[calc(100vw-24px)] overflow-y-auto overscroll-contain rounded-xl border border-ice-deep/15 bg-white p-1.5 shadow-lift dark:border-white/10 dark:bg-graphite-surface sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+6px)] sm:w-64 ${
-                isStructureDoc ? "max-sm:left-[4.75rem]" : ""
+              // HP: fixed sheet bounded by the viewport. Struktur
+              // Konflik has no headbar/rail anymore — the menu just
+              // opens below the floating top row (safe-area aware)
+              // and above the bottom graph toolbar.
+              className={`aks-fade-in fixed inset-x-3 z-50 w-auto max-w-[calc(100vw-24px)] overflow-y-auto overscroll-contain rounded-xl border border-ice-deep/15 bg-white p-1.5 shadow-lift dark:border-white/10 dark:bg-graphite-surface sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+6px)] sm:w-64 ${
+                isStructureDoc
+                  ? "top-[calc(3.625rem+env(safe-area-inset-top))] max-h-[calc(100dvh-8.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))]"
+                  : "top-[52px] max-h-[calc(100dvh-64px)]"
               }`}
             >
               {pageKind === "chapter" && (
@@ -7682,6 +7740,11 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   </button>
                 </>
               )}
+              {isStructureDoc && (
+                <p className="truncate px-3 pt-2 text-xs font-semibold text-ink/60 dark:text-white/60" title={novelTitle}>
+                  {`${novelTitle} · ${documentKindLabel(t, documentKind)} · ${t.wrDocPrivate}`}
+                </p>
+              )}
               <p className="px-3 pb-1.5 pt-2 text-xs font-medium text-ink/50 dark:text-white/50">
                 {`${wordCount.toLocaleString(lang === "id" ? "id-ID" : "en-US")} ${t.words}`} · {t.wrReadMinutes.replace("{count}", String(readMinutes))}
                 {pageKind === "chapter" && settings.wordTarget > 0 &&
@@ -7723,7 +7786,11 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
 
       {/* Word count + 700-word publish floor: ALWAYS visible
           (Batch D), not buried in the ⋯ menu. Chapter pages show
-          the floor status; documents just show their count. */}
+          the floor status; documents just show their count.
+          Exception: Struktur Konflik — a "0 kata" bar over a
+          full-screen canvas is pure waste (Maulana 2026-12-16);
+          its count stays in the ⋯ menu footer. */}
+      {!isStructureDoc && (
       <div className="z-20 flex shrink-0 items-center gap-3 border-b border-ice-deep/10 bg-white px-3 py-1.5 text-xs font-semibold text-ink/65 dark:border-white/10 dark:bg-graphite dark:text-white/65 sm:px-4">
         <span role="status" className="min-w-0 truncate tabular-nums">
           {pageKind === "chapter"
@@ -7765,12 +7832,17 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           </span>
         )}
       </div>
+      )}
 
       {navPending && (
         <div
           role="status"
           aria-live="polite"
-          className="aks-fade-in z-40 flex shrink-0 items-center gap-2 border-b border-ice/30 bg-ice-soft px-4 py-1.5 text-[13px] font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+          className={
+            isStructureDoc
+              ? "aks-fade-in absolute left-1/2 top-[calc(3.625rem+env(safe-area-inset-top))] z-40 flex max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-2 rounded-full border border-ice/30 bg-ice-soft px-3.5 py-1.5 text-[13px] font-semibold text-ice-deep shadow-lift dark:bg-ice/15 dark:text-ice-bright"
+              : "aks-fade-in z-40 flex shrink-0 items-center gap-2 border-b border-ice/30 bg-ice-soft px-4 py-1.5 text-[13px] font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
+          }
         >
           <span aria-hidden="true" className="aks-coin-pop inline-block h-2 w-2 rounded-full bg-ice-deep dark:bg-ice-bright" />
           <span className="min-w-0 truncate">
@@ -7780,8 +7852,8 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
       )}
       <div className="relative flex min-h-0 flex-1">
         {/* Left icon rail (bottom bar on small screens). Struktur
-            Konflik has no text formatting — canvas full width, only
-            the graph's own tool rail inside it (Maulana 2026-12-15). */}
+            Konflik has no text formatting — full-screen canvas,
+            only its floating graph toolbar over it. */}
         {!focusMode && !isStructureDoc && (
           <nav
             aria-label={t.wrShortcuts}
@@ -8033,14 +8105,17 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             style={isStructureDoc ? undefined : comfortColumnStyle(comfort)}
             className={
               isStructureDoc
-                ? "flex h-full min-h-0 w-full flex-col"
+                ? "relative flex h-full min-h-0 w-full flex-col"
                 : "mx-auto w-full px-5 pb-[45vh] pt-6 transition-[max-width] duration-300 max-sm:pb-[50vh] sm:px-8 sm:pt-9"
             }
           >
             {/* Heading: chapter = [label] [number] - [title];
-                document = kind chip + plain title; blank = picker. */}
-            {pageKind !== "chapter" ? (
-              <div className={isStructureDoc ? "px-4 pt-3 sm:px-5" : undefined}>
+                document = kind chip + plain title; blank = picker.
+                Struktur Konflik: none of it — badge/big title/word
+                count over the canvas are gone, the compact title
+                floats in the top-left pill instead. */}
+            {isStructureDoc ? null : pageKind !== "chapter" ? (
+              <div>
                 {pageKind === "document" && (
                   <span className="inline-flex items-center rounded-full bg-ice-soft px-3 py-1 text-xs font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
                     {`${documentKindLabel(t, documentKind)} · ${t.wrDocPrivate}`}
@@ -8190,6 +8265,16 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             </div>
             )}
 
+            {/* Alerts: in-flow on text pages; on the full-screen
+                Struktur Konflik canvas they float as one stack
+                below the top pills instead of shrinking it. */}
+            <div
+              className={
+                isStructureDoc
+                  ? "pointer-events-none absolute inset-x-3 top-[calc(3.625rem+env(safe-area-inset-top))] z-40 mx-auto flex max-w-xl flex-col gap-2 [&>*]:pointer-events-auto [&>*]:!mt-0"
+                  : "contents"
+              }
+            >
             {conflict && (
               <div
                 role="alert"
@@ -8381,12 +8466,13 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
                   )}
                 </div>
               )}
+            </div>
 
             {structuredDoc && pageKind === "document" ? (
               <div
                 className={
                   structuredDoc.format === "structure-v1"
-                    ? "mt-3 min-h-0 flex-1 border-t border-ice-deep/10 dark:border-white/10"
+                    ? "min-h-0 flex-1"
                     : "mt-8"
                 }
               >
@@ -8578,7 +8664,12 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           onClick={() => setFocusMode(false)}
           title={t.wrExitFocus}
           aria-label={t.wrExitFocus}
-          className="aks-fade-in fixed bottom-5 right-5 z-40 inline-flex min-h-[44px] items-center gap-2 rounded-full bg-ice-calm px-4 text-sm font-semibold text-white transition hover:bg-ice-deep active:scale-[0.98]"
+          className={`aks-fade-in fixed right-5 z-40 inline-flex min-h-[44px] items-center gap-2 rounded-full bg-ice-calm px-4 text-sm font-semibold text-white transition hover:bg-ice-deep active:scale-[0.98] ${
+            // Above the Struktur graph toolbar, not on top of it.
+            isStructureDoc
+              ? "bottom-[calc(5rem+env(safe-area-inset-bottom))]"
+              : "bottom-5"
+          }`}
         >
           <RailIcon path={ICON.focus} />
           {t.wrExitFocus}
@@ -10706,11 +10797,11 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
           // Normal menu-item size (44px, text-sm, 18px icon, capped
           // width) — the old 48px/70vw pill floated huge over the
           // Struktur Konflik canvas and the open ⋯ menu (z-40 stays
-          // under the header menu). Struktur has no mobile symbol
-          // bar, so it hugs the bottom corner instead of floating.
+          // under the header menu). On Struktur it sits above the
+          // bottom-center graph toolbar, never overlapping it.
           className={`aks-fade-in fixed right-4 z-40 inline-flex min-h-[44px] max-w-[min(60vw,220px)] items-center gap-1.5 rounded-full bg-ice-calm px-3.5 text-sm font-semibold text-white shadow-lift transition hover:bg-ice-deep active:scale-[0.98] lg:hidden [&_svg]:h-[18px] [&_svg]:w-[18px] ${
             isStructureDoc
-              ? "bottom-[max(1rem,env(safe-area-inset-bottom))]"
+              ? "bottom-[calc(5rem+env(safe-area-inset-bottom))]"
               : "bottom-[calc(4.75rem+env(safe-area-inset-bottom))]"
           }`}
         >

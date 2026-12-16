@@ -11,6 +11,7 @@
 import {
   useCallback,
   useEffect,
+  useRef,
   useState,
   type FormEvent,
 } from "react";
@@ -20,6 +21,7 @@ import { formatIdr, humanizeKey } from "@/lib/apiShape";
 import {
   AdminBadge,
   AdminEmptyNote,
+  AdminIconButton,
   AdminLoadingRows,
   AdminSectionError,
   AdminSheet,
@@ -85,7 +87,6 @@ import {
 } from "@/lib/adminConsoleApi";
 import type { Role } from "@/lib/api";
 import { AbuseFlagExplain } from "@/components/AbuseFlagExplain";
-import { adminResolveAbuseFlag } from "@/lib/platformApi";
 import {
   explainAbuseFlag,
   flagDisplayName,
@@ -125,6 +126,7 @@ export function TaxonomySection() {
   const [error, setError] = useState<unknown>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
   const [facetForm, setFacetForm] = useState<FacetForm>(emptyFacetForm);
   const [editingFacet, setEditingFacet] = useState<string | null>(null);
   const [tagForm, setTagForm] = useState<TagForm | null>(null);
@@ -158,9 +160,15 @@ export function TaxonomySection() {
   const tagLabel = (tag: AdminTaxonomyTag) =>
     (lang === "id" ? tag.labelId : tag.labelEn) || tag.slug;
 
-  async function run(key: string, action: () => Promise<void>, done: string) {
+  async function run(
+    key: string,
+    action: () => Promise<void>,
+    done: string,
+    inSheet = false,
+  ) {
     setBusyKey(key);
     setActionError(null);
+    setFormError(null);
     setNotice(null);
     try {
       await action();
@@ -168,8 +176,12 @@ export function TaxonomySection() {
       await load();
       return true;
     } catch (err) {
-      // 409 facet_has_tags / tag_in_use land here with a plain message.
-      setActionError(adminErrorMessage(t, err));
+      // 409 facet_has_tags / tag_in_use land here with a plain
+      // message — inside the sheet when the form lives there, so
+      // the error is never hidden behind the modal.
+      const message = adminErrorMessage(t, err);
+      if (inSheet) setFormError(message);
+      else setActionError(message);
       return false;
     } finally {
       setBusyKey(null);
@@ -197,7 +209,8 @@ export function TaxonomySection() {
           });
         }
       },
-      t["admx.taxFacetSaved"],
+      `${t["admx.taxFacetSaved"]} ${facetForm.labelId.trim() || facetForm.slug}`,
+      true,
     );
     setSaving(false);
     if (ok) {
@@ -230,7 +243,8 @@ export function TaxonomySection() {
           });
         }
       },
-      t["admx.taxTagSaved"],
+      `${t["admx.taxTagSaved"]} ${tagForm.labelId.trim() || tagForm.slug}`,
+      true,
     );
     setSaving(false);
     if (ok) {
@@ -251,7 +265,7 @@ export function TaxonomySection() {
     await run(
       `facet-del-${facet.slug}`,
       () => adminDeleteTaxonomyFacet(facet.slug),
-      t["admx.deleted"],
+      `${t["admx.deleted"]} ${facetLabel(facet)}`,
     );
   }
 
@@ -264,7 +278,11 @@ export function TaxonomySection() {
     ) {
       return;
     }
-    await run(`tag-del-${tag.id}`, () => adminDeleteTaxonomyTag(tag.id), t["admx.deleted"]);
+    await run(
+      `tag-del-${tag.id}`,
+      () => adminDeleteTaxonomyTag(tag.id),
+      `${t["admx.deleted"]} ${tagLabel(tag)}`,
+    );
   }
 
   if (error !== null && facets === null) {
@@ -369,6 +387,7 @@ export function TaxonomySection() {
           onClick={() => {
             setEditingFacet(null);
             setFacetForm(emptyFacetForm);
+            setFormError(null);
             setFacetFormOpen(true);
           }}
           className={primaryButtonClass}
@@ -387,6 +406,7 @@ export function TaxonomySection() {
         }}
       >
       <form id="tax-facet-form" onSubmit={onFacetSubmit} className="grid gap-4">
+        {formError && <ErrorBox message={formError} />}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div>
             <label className={labelClass} htmlFor="tax-facet-slug">
@@ -443,6 +463,7 @@ export function TaxonomySection() {
       >
         {tagForm && (
         <form id="tax-tag-form" onSubmit={onTagSubmit} className="grid gap-4">
+          {formError && <ErrorBox message={formError} />}
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div>
               <label className={labelClass} htmlFor="tax-tag-slug">
@@ -530,20 +551,20 @@ export function TaxonomySection() {
                   </span>
                 </span>
                 <span className="flex shrink-0 flex-wrap gap-1">
-                  <button
-                    type="button"
-                    className={smallSecondary}
+                  <AdminIconButton
+                    icon="tag"
+                    label={`${t["admx.taxTagNew"]}: ${facetLabel(facet)}`}
                     onClick={() => {
                       setEditingTagId(null);
+                      setFormError(null);
                       setTagForm({ ...emptyTagForm, facet: facet.slug });
                     }}
-                  >
-                    {t["admx.taxTagNew"]}
-                  </button>
-                  <button
-                    type="button"
-                    className={smallGhost}
+                  />
+                  <AdminIconButton
+                    icon="edit"
+                    label={`${t.adminEdit}: ${facetLabel(facet)}`}
                     onClick={() => {
+                      setFormError(null);
                       setFacetFormOpen(true);
                       setEditingFacet(facet.slug);
                       setFacetForm({
@@ -553,13 +574,11 @@ export function TaxonomySection() {
                         sortOrder: facet.sortOrder,
                       });
                     }}
-                  >
-                    {t.adminEdit}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busyKey === `facet-toggle-${facet.slug}`}
-                    className={smallGhost}
+                  />
+                  <AdminIconButton
+                    icon={facet.isActive ? "deactivate" : "activate"}
+                    label={`${facet.isActive ? t["admx.eventDeactivate"] : t["admx.eventActivate"]}: ${facetLabel(facet)}`}
+                    busy={busyKey === `facet-toggle-${facet.slug}`}
                     onClick={() =>
                       void run(
                         `facet-toggle-${facet.slug}`,
@@ -567,20 +586,16 @@ export function TaxonomySection() {
                           adminUpdateTaxonomyFacet(facet.slug, {
                             is_active: !facet.isActive,
                           }),
-                        t["admx.actionDone"],
+                        `${facetLabel(facet)}: ${!facet.isActive ? t.adminActive : t.adminInactive}`,
                       )
                     }
-                  >
-                    {facet.isActive ? t["admx.eventDeactivate"] : t["admx.eventActivate"]}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busyKey === `facet-del-${facet.slug}`}
-                    className={smallDanger}
+                  />
+                  <AdminIconButton
+                    icon="delete"
+                    label={`${t["admx.delete"]}: ${facetLabel(facet)}`}
+                    busy={busyKey === `facet-del-${facet.slug}`}
                     onClick={() => void onDeleteFacet(facet)}
-                  >
-                    {t["admx.delete"]}
-                  </button>
+                  />
                 </span>
               </div>
 
@@ -610,11 +625,12 @@ export function TaxonomySection() {
                         </span>
                       </span>
                       <span className="flex shrink-0 flex-wrap gap-1">
-                        <button
-                          type="button"
-                          className={smallGhost}
+                        <AdminIconButton
+                          icon="edit"
+                          label={`${t.adminEdit}: ${tagLabel(tag)}`}
                           onClick={() => {
                             setEditingTagId(tag.id);
+                            setFormError(null);
                             setTagForm({
                               facet: facet.slug,
                               slug: tag.slug,
@@ -622,14 +638,12 @@ export function TaxonomySection() {
                               labelEn: tag.labelEn,
                               sortOrder: tag.sortOrder,
                             });
-                                }}
-                        >
-                          {t.adminEdit}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busyKey === `tag-toggle-${tag.id}`}
-                          className={smallGhost}
+                          }}
+                        />
+                        <AdminIconButton
+                          icon={tag.isActive ? "deactivate" : "activate"}
+                          label={`${tag.isActive ? t["admx.eventDeactivate"] : t["admx.eventActivate"]}: ${tagLabel(tag)}`}
+                          busy={busyKey === `tag-toggle-${tag.id}`}
                           onClick={() =>
                             void run(
                               `tag-toggle-${tag.id}`,
@@ -637,20 +651,16 @@ export function TaxonomySection() {
                                 adminUpdateTaxonomyTag(tag.id, {
                                   is_active: !tag.isActive,
                                 }),
-                              t["admx.actionDone"],
+                              `${tagLabel(tag)}: ${!tag.isActive ? t.adminActive : t.adminInactive}`,
                             )
                           }
-                        >
-                          {tag.isActive ? t["admx.eventDeactivate"] : t["admx.eventActivate"]}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busyKey === `tag-del-${tag.id}`}
-                          className={smallDanger}
+                        />
+                        <AdminIconButton
+                          icon="delete"
+                          label={`${t["admx.delete"]}: ${tagLabel(tag)}`}
+                          busy={busyKey === `tag-del-${tag.id}`}
                           onClick={() => void onDeleteTag(tag)}
-                        >
-                          {t["admx.delete"]}
-                        </button>
+                        />
                       </span>
                     </li>
                   ))}
@@ -764,6 +774,12 @@ export function IntegrationsSection() {
     setActionError(null);
     setNotice(null);
     const port = Number(form.smtpPort);
+    if (form.smtpPort.trim() !== "" && (!Number.isInteger(port) || port < 1 || port > 65535)) {
+      setSaving(false);
+      setActionError(`${t.errValidation} (smtp_port)`);
+      document.getElementById("int-smtp-port")?.focus();
+      return;
+    }
     const input: IntegrationsInput = {
       smtp_host: form.smtpHost.trim(),
       ...(Number.isInteger(port) && port > 0 ? { smtp_port: port } : {}),
@@ -895,8 +911,12 @@ export function IntegrationsSection() {
 
   return (
     <div>
-      {notice && <SuccessBox message={notice} />}
-      {actionError && <ErrorBox message={actionError} />}
+      {(notice || actionError) && (
+        <div className="sticky top-14 z-30 -mx-1 bg-white/95 px-1 py-2 backdrop-blur dark:bg-graphite/95">
+          {notice && <SuccessBox message={notice} />}
+          {actionError && <ErrorBox message={actionError} />}
+        </div>
+      )}
       {error !== null && (
         <AdminSectionError error={error} onRetry={() => void load()} />
       )}
@@ -1057,6 +1077,7 @@ export function AdminsSection() {
   });
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setError(null);
@@ -1135,6 +1156,7 @@ export function AdminsSection() {
     e.preventDefault();
     setSaving(true);
     setActionError(null);
+    setFormError(null);
     setNotice(null);
     try {
       await adminCreateAdmin({
@@ -1145,10 +1167,11 @@ export function AdminsSection() {
       });
       setForm({ displayName: "", email: "", password: "", permissions: [] });
       setCreateOpen(false);
-      setNotice(t["admx.admAdminAdded"]);
+      setNotice(`${t["admx.admAdminAdded"]} ${form.displayName.trim() || form.email.trim()}`);
       await load();
     } catch (err) {
-      setActionError(adminErrorMessage(t, err));
+      // Inside the sheet, never behind the modal.
+      setFormError(adminErrorMessage(t, err));
     } finally {
       setSaving(false);
     }
@@ -1200,7 +1223,10 @@ export function AdminsSection() {
       <AdminToolbar>
         <button
           type="button"
-          onClick={() => setCreateOpen(true)}
+          onClick={() => {
+            setFormError(null);
+            setCreateOpen(true);
+          }}
           className={primaryButtonClass}
         >
           {t["admx.admAdminNew"]}
@@ -1212,6 +1238,7 @@ export function AdminsSection() {
         onClose={() => setCreateOpen(false)}
       >
       <form onSubmit={onCreate} className="grid gap-4">
+        {formError && <ErrorBox message={formError} />}
         <div className="grid gap-4 sm:grid-cols-3">
           <div>
             <label className={labelClass} htmlFor="admin-new-name">
@@ -1422,16 +1449,25 @@ export function PayoutsSection() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [settingsBusy, setSettingsBusy] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsError, setSettingsError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const requestSeq = useRef(0);
 
   const load = useCallback(async (statusFilter: string) => {
+    const seq = ++requestSeq.current;
+    setLoading(true);
     setError(null);
     try {
       const data = await adminListPayouts(statusFilter);
+      if (seq !== requestSeq.current) return;
       setPayouts(data.payouts);
       setSettings(data.settings);
       setCanDecide(data.canDecide);
     } catch (err) {
+      if (seq !== requestSeq.current) return;
       setError(err);
+    } finally {
+      if (seq === requestSeq.current) setLoading(false);
     }
   }, []);
 
@@ -1458,11 +1494,15 @@ export function PayoutsSection() {
 
   async function onAction(payout: AdminPayout, action: PayoutAction) {
     if (action === "reject" && note.trim().length < 3) {
-      setActionError(t["admx.payRejectReason"]);
+      setNotice(null);
+      setActionError(t["admx.errRejectReason"]);
+      document.getElementById("payout-note")?.focus();
       return;
     }
     if (action === "mark-paid" && transferRef.trim().length < 3) {
+      setNotice(null);
       setActionError(t["admx.payTransferRef"]);
+      document.getElementById("payout-transfer-ref")?.focus();
       return;
     }
     const amount = formatIdr(payout.amountIdr, lang);
@@ -1488,7 +1528,11 @@ export function PayoutsSection() {
       await adminPayoutAction(payout.id, action, note, transferRef);
       setNote("");
       setTransferRef("");
-      setNotice(t["admx.payDone"]);
+      const nextStatus =
+        action === "approve" ? "approved" : action === "reject" ? "rejected" : "paid";
+      setNotice(
+        `${t["admx.payDone"]} ${name} · ${amount} · ${statusLabel(nextStatus)}`,
+      );
       await load(status);
     } catch (err) {
       setActionError(adminErrorMessage(t, err));
@@ -1519,6 +1563,7 @@ export function PayoutsSection() {
     if (!settings || settingsBusy) return;
     setSettingsBusy(true);
     setActionError(null);
+    setSettingsError(null);
     setNotice(null);
     try {
       const saved = await adminUpdatePayoutSettings(settings);
@@ -1526,7 +1571,7 @@ export function PayoutsSection() {
       setSettingsOpen(false);
       setNotice(t["admx.paySettingsSaved"]);
     } catch (err) {
-      setActionError(adminErrorMessage(t, err));
+      setSettingsError(adminErrorMessage(t, err));
     } finally {
       setSettingsBusy(false);
     }
@@ -1534,8 +1579,6 @@ export function PayoutsSection() {
 
   return (
     <div>
-      {notice && <SuccessBox message={notice} />}
-      {actionError && <ErrorBox message={actionError} />}
       <p className="aks-meta mt-2 max-w-3xl leading-6">
         {t["admx.payManualNote"]}
       </p>
@@ -1552,6 +1595,7 @@ export function PayoutsSection() {
       >
       {isOwner && settings && (
         <form onSubmit={onSaveSettings}>
+          {settingsError && <ErrorBox message={settingsError} />}
           <div className="mt-3 grid gap-4 sm:grid-cols-3">
             <div>
               <label className={labelClass} htmlFor="payout-rate">
@@ -1645,6 +1689,12 @@ export function PayoutsSection() {
       </AdminSheet>
 
       <AdminToolbar className="grid max-w-none gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {(notice || actionError) && (
+          <div className="sm:col-span-2 lg:col-span-4">
+            {notice && <SuccessBox message={notice} />}
+            {actionError && <ErrorBox message={actionError} />}
+          </div>
+        )}
         <div>
           <label className={labelClass} htmlFor="payout-status">
             {t.admStatusLabel}
@@ -1653,6 +1703,7 @@ export function PayoutsSection() {
             id="payout-status"
             className={inputClass}
             value={status}
+            aria-busy={loading || undefined}
             onChange={(e) => setStatus(e.target.value)}
           >
             {PAYOUT_STATUSES.map((value) => (
@@ -1891,13 +1942,23 @@ export function ModerationSection() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const requestSeq = useRef(0);
+  const reasonRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async (nextType: ModerationType, q: string) => {
+    const seq = ++requestSeq.current;
+    setLoading(true);
     setError(null);
     try {
-      setItems(await adminModerationContent(nextType, q));
+      const loaded = await adminModerationContent(nextType, q);
+      if (seq !== requestSeq.current) return;
+      setItems(loaded);
     } catch (err) {
+      if (seq !== requestSeq.current) return;
       setError(err);
+    } finally {
+      if (seq === requestSeq.current) setLoading(false);
     }
   }, []);
 
@@ -1930,11 +1991,18 @@ export function ModerationSection() {
     ["taken_down", "takedown", "hidden", "removed", "suspended"].includes(
       item.status.toLowerCase(),
     );
+  const isDeleted = (item: ModerationItem) =>
+    item.status.toLowerCase() === "deleted";
 
   async function onAction(item: ModerationItem, action: ModerationAction) {
-    // Reason is mandatory for takedown/delete (API enforces it too).
-    if (action !== "restore" && reason.trim() === "") {
+    // Reason >= 3 chars is mandatory for takedown/delete (API
+    // rule); validate here and focus the field so the click never
+    // looks dead.
+    if (action !== "restore" && reason.trim().length < 3) {
+      setNotice(null);
       setActionError(t["admx.modReasonRequired"]);
+      reasonRef.current?.focus();
+      reasonRef.current?.scrollIntoView({ block: "center" });
       return;
     }
     const title = item.title || item.id;
@@ -1956,8 +2024,34 @@ export function ModerationSection() {
     setActionError(null);
     setNotice(null);
     try {
-      await adminModerationAction(item.type || type, item.id, action, reason);
-      setNotice(action === "delete" ? t["admx.deleted"] : t["admx.actionDone"]);
+      const result = await adminModerationAction(
+        item.type || type,
+        item.id,
+        action,
+        reason,
+      );
+      const actionLabel =
+        action === "takedown"
+          ? t["admx.takedown"]
+          : action === "delete"
+            ? t["admx.modDelete"]
+            : t["admx.restore"];
+      const statusLabel =
+        action === "takedown"
+          ? t["admx.takenDown"]
+          : action === "delete"
+            ? humanizeKey("deleted", lang)
+            : t["admx.live"];
+      setNotice(
+        result.changed
+          ? t["admx.modActionDoneStatus"]
+              .replace("{action}", actionLabel)
+              .replace("{title}", title)
+              .replace("{status}", statusLabel)
+          : t["admx.modActionNoChange"]
+              .replace("{title}", title)
+              .replace("{status}", statusLabel),
+      );
       if (action !== "restore") setReason("");
       await load(type, query);
     } catch (err) {
@@ -1969,9 +2063,13 @@ export function ModerationSection() {
 
   return (
     <div>
-      {notice && <SuccessBox message={notice} />}
-      {actionError && <ErrorBox message={actionError} />}
       <AdminToolbar>
+      {(notice || actionError) && (
+        <div className="w-full">
+          {notice && <SuccessBox message={notice} />}
+          {actionError && <ErrorBox message={actionError} />}
+        </div>
+      )}
       <form
         className="flex w-full flex-wrap items-center gap-2"
         onSubmit={(e) => {
@@ -1999,8 +2097,13 @@ export function ModerationSection() {
           aria-label={t["admx.modSearchPlaceholder"]}
           className={`${inputClass} min-w-[200px] flex-1`}
         />
-        <button type="submit" className={`${primaryButtonClass} shrink-0`}>
-          {t.adminSearch}
+        <button
+          type="submit"
+          disabled={loading}
+          aria-busy={loading || undefined}
+          className={`${primaryButtonClass} shrink-0`}
+        >
+          {loading ? t["admx.modLoading"] : t.adminSearch}
         </button>
       </form>
 
@@ -2010,9 +2113,11 @@ export function ModerationSection() {
         </label>
         <input
           id="mod-reason"
+          ref={reasonRef}
           className={inputClass}
           value={reason}
           maxLength={500}
+          aria-invalid={actionError === t["admx.modReasonRequired"] || undefined}
           onChange={(e) => setReason(e.target.value)}
         />
         <p className="aks-meta mt-1.5">
@@ -2046,6 +2151,7 @@ export function ModerationSection() {
               <tbody>
             {items.slice(0, moderationPages.visible).map((item) => {
               const takenDown = isTakenDown(item);
+              const deleted = isDeleted(item);
               const busy = busyKey?.startsWith(`${item.type}-${item.id}-`) ?? false;
               return (
                 <tr key={`${item.type}-${item.id}`}>
@@ -2073,11 +2179,13 @@ export function ModerationSection() {
                   <td className="align-middle" data-label={t.admStatusLabel}>
                       <AdminBadge
                         label={
-                          takenDown
-                            ? t["admx.takenDown"]
-                            : item.status ? humanizeKey(item.status, lang) : t["admx.live"]
+                          deleted
+                            ? humanizeKey(item.status, lang)
+                            : takenDown
+                              ? t["admx.takenDown"]
+                              : item.status ? humanizeKey(item.status, lang) : t["admx.live"]
                         }
-                        tone={takenDown ? "muted" : "green"}
+                        tone={deleted ? "red" : takenDown ? "muted" : "green"}
                       />
                   </td>
                   <td
@@ -2085,7 +2193,7 @@ export function ModerationSection() {
                     data-label={t["admx.userActions"]}
                   >
                   <span className="inline-flex flex-wrap justify-end gap-1">
-                    {takenDown ? (
+                    {takenDown || deleted ? (
                       <button
                         type="button"
                         disabled={busy}
@@ -2104,14 +2212,16 @@ export function ModerationSection() {
                         {busy ? t.submitting : t["admx.takedown"]}
                       </button>
                     )}
-                    <button
-                      type="button"
-                      disabled={busy}
-                      className={smallDanger}
-                      onClick={() => void onAction(item, "delete")}
-                    >
-                      {t["admx.modDelete"]}
-                    </button>
+                    {!deleted && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        className={smallDanger}
+                        onClick={() => void onAction(item, "delete")}
+                      >
+                        {t["admx.modDelete"]}
+                      </button>
+                    )}
                   </span>
                   </td>
                 </tr>
@@ -2200,18 +2310,60 @@ function AbuseSignalList({ signals }: { signals: AbuseSignal[] }) {
   );
 }
 
+function abuseActionLabel(t: ReturnType<typeof useI18n>["t"], lang: "id" | "en", action: AbuseAction) {
+  switch (action) {
+    case "reviewed":
+      return t.admFlagReviewed;
+    case "dismiss":
+      return t["admx.abuseDismiss"];
+    case "warn":
+      return t["admx.abuseWarn"];
+    case "confirm_hold":
+      return t["admx.abuseHold"];
+    case "release_hold":
+      return t["admx.abuseReleaseHold"];
+    case "throttle":
+      return t["admx.abuseThrottle"];
+    case "ban_permanent":
+      return t["admx.abuseBan"];
+    default:
+      return humanizeKey(action, lang);
+  }
+};
+
+function abuseResultStatusLabel(
+t: ReturnType<typeof useI18n>["t"],
+statusLabel: (value: string) => string,
+action: AbuseAction,
+resultStatus: string,
+) {
+  // DB status alone misleads (ban and hold both land on
+  // "confirmed"); name the effect the staff member chose.
+  if (action === "ban_permanent") return t["admx.abuseStatusBanned"];
+  if (action === "throttle") return t["admx.abuseStatusThrottled"];
+  if (action === "confirm_hold") return t["admx.abuseStatusConfirmed"];
+  return statusLabel(resultStatus);
+};
+
 export function AntiAbuseSection() {
   const { t, lang } = useI18n();
   const confirm = useConfirm();
   const [status, setStatus] = useState("open");
   const [flags, setFlags] = useState<AbuseFlag[] | null>(null);
   const flagPages = useVisibleCount(15);
-  const [reason, setReason] = useState("");
+  // Reason lives per flag, right above its action buttons: the
+  // old single toolbar input sat far from the buttons, so staff
+  // clicked an action, validation failed off-screen, and the
+  // console looked dead (Maulana, 2026-12-16).
+  const [reasons, setReasons] = useState<Record<string, string>>({});
+  const [flagErrors, setFlagErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<unknown>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const requestSeq = useRef(0);
   // Phone accordion: one flag's evidence/signals/actions open at
   // a time, all collapsed by default — evidence-first, so Ban is
   // unreachable until the proof is on screen. Desktop keeps the
@@ -2219,11 +2371,18 @@ export function AntiAbuseSection() {
   const [expandedFlagId, setExpandedFlagId] = useState<string | null>(null);
 
   const load = useCallback(async (statusFilter: string) => {
+    const seq = ++requestSeq.current;
+    setLoading(true);
     setError(null);
     try {
-      setFlags(await adminAbuseQueue(statusFilter));
+      const loaded = await adminAbuseQueue(statusFilter);
+      if (seq !== requestSeq.current) return;
+      setFlags(loaded);
     } catch (err) {
+      if (seq !== requestSeq.current) return;
       setError(err);
+    } finally {
+      if (seq === requestSeq.current) setLoading(false);
     }
   }, []);
 
@@ -2271,7 +2430,12 @@ export function AntiAbuseSection() {
               formatCount(scan.flagsCreated, lang),
             ),
       );
-      await load(status);
+      if (scan.flagsCreated > 0 && status !== "open" && status !== "all") {
+        // New flags are open; jump to that queue so they are visible.
+        setStatus("open");
+      } else {
+        await load(status);
+      }
     } catch (err) {
       setActionError(adminErrorMessage(t, err));
     } finally {
@@ -2279,9 +2443,35 @@ export function AntiAbuseSection() {
     }
   }
 
+
+  function applyResult(flag: AbuseFlag, action: AbuseAction, resultStatus: string) {
+    const name = flagDisplayName(flag.displayName, flag.email, lang);
+    if (resultStatus) {
+      setFlags((current) =>
+        current?.map((item) =>
+          item.id === flag.id ? { ...item, status: resultStatus } : item,
+        ) ?? current,
+      );
+    }
+    setNotice(
+      t["admx.abuseActionDoneStatus"]
+        .replace("{action}", abuseActionLabel(t, lang, action))
+        .replace("{name}", name)
+        .replace("{status}", abuseResultStatusLabel(t, statusLabel, action, resultStatus)),
+    );
+  }
+
   async function onAction(flag: AbuseFlag, action: AbuseAction) {
-    if (reason.trim() === "") {
-      setActionError(t["admx.abuseReasonRequired"]);
+    const reason = reasons[flag.id] ?? "";
+    if (reason.trim().length < 3) {
+      setNotice(null);
+      setFlagErrors((current) => ({
+        ...current,
+        [flag.id]: t["admx.abuseReasonRequired"],
+      }));
+      const input = document.getElementById(`abuse-reason-${flag.id}`);
+      input?.focus();
+      input?.scrollIntoView({ block: "center" });
       return;
     }
     const name = flagDisplayName(flag.displayName, flag.email, lang);
@@ -2307,34 +2497,38 @@ export function AntiAbuseSection() {
     setBusyKey(`${flag.id}-${action}`);
     setActionError(null);
     setNotice(null);
+    setFlagErrors((current) => ({ ...current, [flag.id]: "" }));
     try {
-      await adminAbuseFlagAction(flag.id, action, reason);
-      setReason("");
-      setNotice(t["admx.abuseActionDone"]);
+      const result = await adminAbuseFlagAction(flag.id, action, reason);
+      setReasons((current) => ({ ...current, [flag.id]: "" }));
+      applyResult(flag, action, result.status);
       await load(status);
     } catch (err) {
-      setActionError(adminErrorMessage(t, err));
+      setFlagErrors((current) => ({
+        ...current,
+        [flag.id]: adminErrorMessage(t, err),
+      }));
     } finally {
       setBusyKey(null);
     }
   }
 
   async function onReviewed(flag: AbuseFlag) {
-    const name = flagDisplayName(flag.displayName, flag.email, lang);
-    if (
-      !(await confirm(t.admFlagReviewed + ": " + name + "?"))
-    ) {
-      return;
-    }
+    // One click, no confirm and no reason: marking reviewed is
+    // queue hygiene, not a punishment (backend action "reviewed").
     setBusyKey(`${flag.id}-reviewed`);
     setActionError(null);
     setNotice(null);
+    setFlagErrors((current) => ({ ...current, [flag.id]: "" }));
     try {
-      await adminResolveAbuseFlag(flag.id, "reviewed");
-      setNotice(t["admx.abuseActionDone"]);
+      const result = await adminAbuseFlagAction(flag.id, "reviewed", "");
+      applyResult(flag, "reviewed", result.status || "reviewed");
       await load(status);
     } catch (err) {
-      setActionError(adminErrorMessage(t, err));
+      setFlagErrors((current) => ({
+        ...current,
+        [flag.id]: adminErrorMessage(t, err),
+      }));
     } finally {
       setBusyKey(null);
     }
@@ -2342,8 +2536,6 @@ export function AntiAbuseSection() {
 
   return (
     <div>
-      {notice && <SuccessBox message={notice} />}
-      {actionError && <ErrorBox message={actionError} />}
       <p
         role="note"
         className="mt-2 border-l-2 border-ice bg-ice-soft/60 px-3.5 py-2.5 text-sm font-semibold leading-6 text-ice-deep dark:bg-ice/10 dark:text-ice-bright"
@@ -2352,6 +2544,12 @@ export function AntiAbuseSection() {
       </p>
 
       <AdminToolbar>
+      {(notice || actionError) && (
+        <div className="w-full">
+          {notice && <SuccessBox message={notice} />}
+          {actionError && <ErrorBox message={actionError} />}
+        </div>
+      )}
       <div className="flex w-full max-w-3xl flex-wrap items-end gap-3">
         <div>
           <label className={labelClass} htmlFor="abuse-status">
@@ -2361,36 +2559,31 @@ export function AntiAbuseSection() {
             id="abuse-status"
             className={inputClass}
             value={status}
+            aria-busy={loading || undefined}
             onChange={(e) => setStatus(e.target.value)}
           >
             <option value="open">{t["admx.abuseQueueOpen"]}</option>
-            <option value="">{t["admx.abuseQueueAll"]}</option>
+            <option value="reviewed">{t["admx.abuseQueueReviewed"]}</option>
+            <option value="dismissed">{t["admx.abuseQueueDismissed"]}</option>
+            <option value="confirmed">{t["admx.abuseQueueConfirmed"]}</option>
+            <option value="all">{t["admx.abuseQueueAll"]}</option>
           </select>
-        </div>
-        <div className="min-w-[220px] flex-1">
-          <label className={labelClass} htmlFor="abuse-reason">
-            {t["admx.abuseReason"]}
-          </label>
-          <input
-            id="abuse-reason"
-            className={inputClass}
-            value={reason}
-            maxLength={500}
-            onChange={(e) => setReason(e.target.value)}
-          />
         </div>
         <button
           type="button"
           disabled={scanning}
+          aria-busy={scanning || undefined}
           onClick={() => void onScan()}
           className={primaryButtonClass}
         >
           {scanning ? t.submitting : t["admx.abuseScan"]}
         </button>
+        {loading && (
+          <span className="aks-meta pb-2" role="status">
+            {t["admx.abuseLoading"]}
+          </span>
+        )}
       </div>
-      <p className="aks-meta w-full">
-        {t["admx.abuseReasonHint"]}
-      </p>
       </AdminToolbar>
 
       {error !== null && flags === null ? (
@@ -2507,6 +2700,40 @@ export function AntiAbuseSection() {
                         on phones only once the flag is expanded —
                         Ban never precedes the proof. */}
                     {(isOpen || isConfirmed) && (
+                      <>
+                      <div className="mt-4 max-w-2xl">
+                        <label
+                          className={labelClass}
+                          htmlFor={`abuse-reason-${flag.id}`}
+                        >
+                          {t["admx.abuseReason"]}
+                        </label>
+                        <input
+                          id={`abuse-reason-${flag.id}`}
+                          className={inputClass}
+                          value={reasons[flag.id] ?? ""}
+                          maxLength={500}
+                          aria-invalid={flagErrors[flag.id] ? true : undefined}
+                          aria-describedby={`abuse-reason-hint-${flag.id}`}
+                          onChange={(e) =>
+                            setReasons((current) => ({
+                              ...current,
+                              [flag.id]: e.target.value,
+                            }))
+                          }
+                        />
+                        <p
+                          id={`abuse-reason-hint-${flag.id}`}
+                          className="aks-meta mt-1.5"
+                        >
+                          {t["admx.abuseReasonHint"]}
+                        </p>
+                        {flagErrors[flag.id] && (
+                          <div className="mt-2">
+                            <ErrorBox message={flagErrors[flag.id]} />
+                          </div>
+                        )}
+                      </div>
                       <span className="mt-4 flex w-full flex-wrap gap-1.5">
                         {isConfirmed ? (
                           <button
@@ -2515,7 +2742,7 @@ export function AntiAbuseSection() {
                             className={actionClass}
                             onClick={() => void onAction(flag, "release_hold")}
                           >
-                            {busy ? t.submitting : t["admx.abuseReleaseHold"]}
+                            {busyKey === `${flag.id}-release_hold` ? t.submitting : t["admx.abuseReleaseHold"]}
                           </button>
                         ) : (
                           <>
@@ -2525,7 +2752,7 @@ export function AntiAbuseSection() {
                               className={actionClass}
                               onClick={() => void onReviewed(flag)}
                             >
-                              {t.admFlagReviewed}
+                              {busyKey === `${flag.id}-reviewed` ? t.submitting : t.admFlagReviewed}
                             </button>
                             <button
                               type="button"
@@ -2533,7 +2760,7 @@ export function AntiAbuseSection() {
                               className={actionClass}
                               onClick={() => void onAction(flag, "dismiss")}
                             >
-                              {busy ? t.submitting : t["admx.abuseDismiss"]}
+                              {busyKey === `${flag.id}-dismiss` ? t.submitting : t["admx.abuseDismiss"]}
                             </button>
                             <button
                               type="button"
@@ -2541,7 +2768,7 @@ export function AntiAbuseSection() {
                               className={actionClass}
                               onClick={() => void onAction(flag, "warn")}
                             >
-                              {t["admx.abuseWarn"]}
+                              {busyKey === `${flag.id}-warn` ? t.submitting : t["admx.abuseWarn"]}
                             </button>
                             <button
                               type="button"
@@ -2549,7 +2776,7 @@ export function AntiAbuseSection() {
                               className={actionClass}
                               onClick={() => void onAction(flag, "confirm_hold")}
                             >
-                              {t["admx.abuseHold"]}
+                              {busyKey === `${flag.id}-confirm_hold` ? t.submitting : t["admx.abuseHold"]}
                             </button>
                             <button
                               type="button"
@@ -2557,7 +2784,7 @@ export function AntiAbuseSection() {
                               className={actionClass}
                               onClick={() => void onAction(flag, "throttle")}
                             >
-                              {t["admx.abuseThrottle"]}
+                              {busyKey === `${flag.id}-throttle` ? t.submitting : t["admx.abuseThrottle"]}
                             </button>
                             <button
                               type="button"
@@ -2565,11 +2792,12 @@ export function AntiAbuseSection() {
                               className={dangerClass}
                               onClick={() => void onAction(flag, "ban_permanent")}
                             >
-                              {t["admx.abuseBan"]}
+                              {busyKey === `${flag.id}-ban_permanent` ? t.submitting : t["admx.abuseBan"]}
                             </button>
                           </>
                         )}
                       </span>
+                      </>
                     )}
                   </div>
                 </section>

@@ -27,7 +27,15 @@ function newIdempotencyKey(): string {
   return `payout-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-export function PayoutPanel() {
+export function PayoutPanel({
+  embedded = false,
+}: {
+  /** Inside a two-column earnings layout: no top margin and a
+   *  peer-sized heading so it aligns with the neighbouring column. */
+  embedded?: boolean;
+} = {}) {
+  const sectionClass = embedded ? "min-w-0" : "mt-8";
+  const headingClass = embedded ? "aks-h3" : "aks-section-title";
   const { t, lang } = useI18n();
   const [summary, setSummary] = useState<PayoutSummary | null>(null);
   const [payouts, setPayouts] = useState<MyPayout[]>([]);
@@ -177,8 +185,8 @@ export function PayoutPanel() {
 
   if (loadError) {
     return (
-      <section aria-label={t["payout.title"]} className="mt-8">
-        <h3 className="aks-section-title">{t["payout.title"]}</h3>
+      <section aria-label={t["payout.title"]} className={sectionClass}>
+        <h3 className={headingClass}>{t["payout.title"]}</h3>
         <div className="mt-3">
           <ErrorBox
             message={t["payout.loadError"]}
@@ -190,8 +198,8 @@ export function PayoutPanel() {
   }
   if (summary === null) {
     return (
-      <section aria-label={t["payout.title"]} className="mt-8">
-        <h3 className="aks-section-title">{t["payout.title"]}</h3>
+      <section aria-label={t["payout.title"]} className={sectionClass}>
+        <h3 className={headingClass}>{t["payout.title"]}</h3>
         <div
           aria-hidden="true"
           className="mt-4 h-28 animate-pulse rounded-lg bg-ink/[0.03] dark:bg-white/5"
@@ -251,8 +259,8 @@ export function PayoutPanel() {
     fillPayoutError(template, params, (n) => formatCount(n, lang));
 
   return (
-    <section aria-label={t["payout.title"]} className="mt-10">
-      <h3 className="aks-section-title">{t["payout.title"]}</h3>
+    <section aria-label={t["payout.title"]} className={embedded ? sectionClass : "mt-10"}>
+      <h3 className={headingClass}>{t["payout.title"]}</h3>
       <p className="aks-meta mt-1 max-w-2xl leading-6">
         {t["payout.subtitle"]}
       </p>
