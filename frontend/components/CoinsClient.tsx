@@ -552,7 +552,7 @@ export function CoinsClient({ variant = "coins" }: { variant?: "coins" | "events
   if (authLoading) {
     return (
       <div className="py-10" aria-busy="true">
-        <p className="aks-kicker">{isEvents ? t.navEvents : t.navCoins}</p>
+        {!isEvents && <p className="aks-kicker">{t.navCoins}</p>}
         <div className="mt-6 grid gap-4 sm:grid-cols-2">
           <div className="aks-skeleton h-36" />
           <div className="aks-skeleton h-36" />
@@ -651,18 +651,47 @@ export function CoinsClient({ variant = "coins" }: { variant?: "coins" | "events
   return (
     <div className="pb-16">
       <div className="mt-10">
-        <p className="aks-kicker">{isEvents ? t.navEvents : t.navCoins}</p>
+        {!isEvents && <p className="aks-kicker">{t.navCoins}</p>}
         <h1 className="aks-page-title mt-1">
           {isEvents ? t["ev.title"] : t["cn.title"]}
         </h1>
         <p className="aks-page-sub">
-          {`${isEvents ? t["ev.subtitle"] : t["cn.subtitle"]} `}
-          <Link href={isEvents ? "/coins" : "/acara"} className="aks-link">
-            {isEvents ? t["ev.toCoins"] : t["cn.toEvents"]}
-          </Link>
+          {isEvents ? (
+            t["ev.subtitle"]
+          ) : (
+            <>
+              {`${t["cn.subtitle"]} `}
+              <Link href="/acara" className="aks-link">
+                {t["cn.toEvents"]}
+              </Link>
+            </>
+          )}
         </p>
       </div>
 
+      {isEvents ? (
+        <p className="aks-meta mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 font-semibold">
+          <span>
+            {`${t["cn.balance"]}: `}
+            <strong className="tabular-nums text-ice-deep dark:text-ice-bright">
+              {balance === null
+                ? "…"
+                : `${formatCount(balance, lang)} ${t.coins}`}
+            </strong>
+          </span>
+          {streak && (
+            <span>
+              {`${t["cn.streakCurrent"]}: `}
+              <strong className="tabular-nums text-ink dark:text-white">
+                {t["cn.streakDays"].replace(
+                  "{count}",
+                  formatCount(streak.currentStreak, lang),
+                )}
+              </strong>
+            </span>
+          )}
+        </p>
+      ) : (
       <div className="mt-6 flex flex-wrap items-end justify-between gap-4 border-y border-ink/10 py-5 dark:border-white/10">
         <div>
           <p className="aks-stat-label">
@@ -684,18 +713,9 @@ export function CoinsClient({ variant = "coins" }: { variant?: "coins" | "events
             </p>
           )}
         </div>
-        {isEvents && streak && (
-          <p className="aks-meta font-semibold">
-            {`${t["cn.streakCurrent"]}: `}
-            <strong className="tabular-nums text-ink dark:text-white">
-              {t["cn.streakDays"].replace(
-                "{count}",
-                formatCount(streak.currentStreak, lang),
-              )}
-            </strong>
-          </p>
-        )}
       </div>
+
+      )}
 
       {!isEvents && (providerMode === "sandbox" || providerMode === "test") && (
         <p
@@ -844,7 +864,6 @@ export function CoinsClient({ variant = "coins" }: { variant?: "coins" | "events
         {tab === "events" && (
           <section aria-label={t["cn.eventsTitle"]}>
             <DailyCheckIn onCheckedIn={() => void refreshStreak()} />
-            <h2 className="aks-section-title mt-8">{t["cn.eventsTitle"]}</h2>
             {claimNotice && (
               <p
                 role="status"

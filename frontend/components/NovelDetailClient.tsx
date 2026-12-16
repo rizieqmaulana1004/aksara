@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { HeartIcon, formatLikeRating } from "@/components/LikeButton";
 import { GiftButton } from "@/components/GiftButton";
+import { ShareNovelButton } from "@/components/ShareNovel";
 import { AdultBadge } from "@/components/AdultBadge";
 import { NovelActionBar } from "@/components/NovelActionBar";
 import { CreateFanficButton } from "@/components/FanficUi";
@@ -264,11 +265,23 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
               onDetailPage
               className="mt-7"
             />
-            <div className="mt-2 flex flex-wrap items-center gap-x-4">
+            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
               <GiftButton
                 novelSlug={novel.slug}
                 authorId={novel.author.id}
                 authorName={novel.author.displayName}
+              />
+              <ShareNovelButton
+                novel={{
+                  slug: novel.slug,
+                  title: novel.title,
+                  authorName: novel.author.displayName,
+                  genreLabel: genreLabel(t, novel.genre),
+                  synopsis: novel.synopsis,
+                  coverUrl: novel.coverUrl,
+                  coverTone: novel.coverTone,
+                  shareCard: novel.shareCard,
+                }}
               />
               <ReportButton targetType="novel" targetId={novel.id} />
               <PlagiarismClaimButton

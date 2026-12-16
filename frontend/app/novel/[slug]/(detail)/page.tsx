@@ -37,6 +37,15 @@ export async function generateMetadata({
   }
   const { novel } = detail;
   const description = novel.synopsis.trim().slice(0, 200) || undefined;
+  // Kartu Bagikan dinamis (tema/layout custom penulis), bukan
+  // cover mentah: WhatsApp/X/Facebook menampilkan kartu 1200×630
+  // yang sama dengan preview dialog Bagikan.
+  const shareImage = {
+    url: `/novel/${novel.slug}/opengraph-image`,
+    width: 1200,
+    height: 630,
+    alt: novel.title,
+  };
   return {
     title: `${novel.title} — Novelovia`,
     description,
@@ -46,7 +55,13 @@ export async function generateMetadata({
       description,
       type: "book",
       url: `/novel/${novel.slug}`,
-      ...(novel.coverUrl ? { images: [{ url: novel.coverUrl }] } : {}),
+      images: [shareImage],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `${novel.title} — Novelovia`,
+      description,
+      images: [shareImage],
     },
   };
 }

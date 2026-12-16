@@ -309,6 +309,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Use(s.rateLimit("author", 300, time.Minute, userKey))
 			r.Post("/author/novels", s.createNovel)
 			r.Patch("/author/novels/{slug}", s.patchNovel)
+			r.Patch("/author/novels/{slug}/share-card", s.patchShareCard)
 			r.Post("/author/novels/{slug}/chapters", s.createChapter)
 			r.Get("/author/novels/{slug}/termbase", s.listTermbase)
 			r.Get("/author/novels/{slug}/manuscript-check", s.manuscriptCheck)
@@ -828,6 +829,10 @@ var errorMessagesID = map[string]string{
 	"chapter_too_short":                "Bab belum mencapai 700 kata. Tambah lagi dulu ya, perubahan belum disimpan.",
 	"title_too_long":                   "Judul maksimal 15 kata. Pendekkan dulu ya.",
 	"synopsis_too_long":                "Sinopsis maksimal 200 kata. Pendekkan dulu ya.",
+	"share_headline_too_long":          "Judul kartu bagikan maksimal 80 karakter. Pendekkan dulu ya.",
+	"share_quote_too_long":             "Kutipan kartu bagikan maksimal 200 karakter. Pendekkan dulu ya.",
+	"invalid_share_theme":              "Tema kartu bagikan tidak valid. Pilih tema yang tersedia ya.",
+	"invalid_share_layout":             "Tata letak kartu bagikan tidak valid. Pilih tata letak yang tersedia ya.",
 	"invalid_unlock_price":             "Harga buka kunci harus 1–1000 koin.",
 	"chapter_exists":                   "Nomor bab itu sudah dipakai. Pakai nomor lain ya.",
 	"slug_taken":                       "Alamat novel itu sudah dipakai. Ganti judul/alamatnya ya.",

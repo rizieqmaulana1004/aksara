@@ -6,6 +6,7 @@
 // flag is updated in place.
 
 import Link from "next/link";
+import { AuthBackdrop } from "@/components/AuthBackdrop";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { resendVerification, verifyEmail } from "@/lib/api";
@@ -57,14 +58,15 @@ function VerifyEmailInner() {
   const ok = state === "done" || state === "already";
 
   return (
-    <div className="mx-auto max-w-md py-12 sm:py-16">
+    <div className="relative z-10 mx-auto max-w-md py-12 sm:py-16">
+      <AuthBackdrop />
       <div className="aks-card relative overflow-hidden p-6 sm:p-9">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-0 top-0 h-1.5 bg-ice"
         />
-        <p aria-hidden="true">
-          <Logo markClassName="h-10 w-10" wordmarkClassName="text-3xl" />
+        <p aria-hidden="true" className="flex justify-center">
+          <Logo markClassName="h-9 w-9" wordmarkClassName="text-2xl" />
         </p>
         <h1 className="mt-3 font-display text-3xl font-bold tracking-tight text-navy dark:text-white">
           {t.verifyEmailTitle}

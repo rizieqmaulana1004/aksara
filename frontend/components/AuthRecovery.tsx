@@ -7,6 +7,7 @@
 // registered — account enumeration via this page must stay impossible.
 
 import { Logo } from "@/components/Logo";
+import { AuthBackdrop } from "@/components/AuthBackdrop";
 import { PageLoader } from "@/components/LogoLoader";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -23,14 +24,15 @@ function RecoveryCard({
   children: React.ReactNode;
 }) {
   return (
-    <div className="mx-auto max-w-md py-12 sm:py-16">
+    <div className="relative z-10 mx-auto max-w-md py-12 sm:py-16">
+      <AuthBackdrop />
       <div className="aks-card relative overflow-hidden p-6 sm:p-9">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-0 top-0 h-1.5 bg-ice"
         />
-        <p aria-hidden="true">
-          <Logo markClassName="h-10 w-10" wordmarkClassName="text-3xl" />
+        <p aria-hidden="true" className="flex justify-center">
+          <Logo markClassName="h-9 w-9" wordmarkClassName="text-2xl" />
         </p>
         <h1 className="mt-3 font-display text-3xl font-bold tracking-tight text-navy dark:text-white">
           {title}

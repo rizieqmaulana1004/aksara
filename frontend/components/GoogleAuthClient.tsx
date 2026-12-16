@@ -9,9 +9,10 @@
 // React strict-mode double effects.
 
 import Link from "next/link";
+import { AuthBackdrop } from "@/components/AuthBackdrop";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
-import { Logo, LogoMark } from "@/components/Logo";
+import { Logo } from "@/components/Logo";
 import { PageLoader } from "@/components/LogoLoader";
 import { useAuth } from "@/lib/auth";
 import { authErrorKey, type AuthErrorKey } from "@/lib/authErrors";
@@ -53,14 +54,12 @@ function GoogleAuthInner() {
   }, []);
 
   return (
-    <div className="mx-auto max-w-md py-10 sm:py-14">
+    <div className="relative z-10 mx-auto max-w-md py-10 sm:py-14">
+      <AuthBackdrop />
       <div className="aks-card p-6 sm:p-8">
-        <div className="flex items-start justify-between gap-4">
-          <p aria-hidden="true">
-            <Logo markClassName="h-9 w-9" wordmarkClassName="text-2xl" />
-          </p>
-          <LogoMark className="-mt-1 h-14 w-14" />
-        </div>
+        <p aria-hidden="true" className="flex justify-center">
+          <Logo markClassName="h-9 w-9" wordmarkClassName="text-2xl" />
+        </p>
         <h1 className="aks-page-title mt-4 text-[28px] sm:text-[32px]">
           {t.googleExchangeTitle}
         </h1>

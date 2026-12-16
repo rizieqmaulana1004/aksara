@@ -145,6 +145,23 @@
       justify-content: flex-end;
     }
   }
+  /* Share card preview (Kartu Bagikan): OG ratio 1200x630, but a
+     narrow phone dialog cannot fit cover + headline + title +
+     quote + footer at readable sizes in that ratio — below 400px
+     card width it grows taller (5/4) instead of clipping text.
+     The wrapper is the query container; cqw type inside the card
+     resolves against it. */
+  .aks-share-card-wrap {
+    container-type: inline-size;
+  }
+  .aks-share-card {
+    aspect-ratio: 1200 / 630;
+  }
+  @container (max-width: 400px) {
+    .aks-share-card {
+      aspect-ratio: 5 / 4;
+    }
+  }
   /* Touch floor, re-audit 2026-12-16: one-off min-h-[32-38px]
      utilities survived the aks-* pass across editor, filter,
      reader and console screens. On coarse pointers no button /

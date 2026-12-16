@@ -16,9 +16,10 @@
 // user novels without covers render a flat placeholder (NovelCover).
 
 import { seedCoverUrl } from "./seedCovers.ts";
+import { DEFAULT_SHARE_CARD, type ShareCard } from "./shareCard.ts";
 import { tagsOf, type NovelTag } from "./tags.ts";
 
-export type { NovelTag };
+export type { NovelTag, ShareCard };
 export { isAdultNovel } from "./tags.ts";
 
 /**
@@ -96,6 +97,9 @@ export interface Novel {
   fanficOf?: { id: string; slug: string; title: string; authorName: string } | null;
   fanficStatus?: string;
   fanficAgreedSharePercent?: number | null;
+  /** Author-customized share card (backend `share_card`); always
+   *  present — older payloads normalize to DEFAULT_SHARE_CARD. */
+  shareCard: ShareCard;
   createdAt: string; // ISO 8601
   updatedAt: string; // ISO 8601
 }
@@ -195,6 +199,7 @@ const senja: Novel = {
   latestChapterNumber: 3,
   latestChapterTitle: "Juru Arsip",
   latestChapterPublishedAt: daysAgoIso(22),
+  shareCard: { ...DEFAULT_SHARE_CARD },
   createdAt: daysAgoIso(24),
   updatedAt: daysAgoIso(22),
 };
@@ -223,6 +228,7 @@ const nirmala: Novel = {
   latestChapterNumber: 3,
   latestChapterTitle: "Yang Tak Pernah Terkirim",
   latestChapterPublishedAt: daysAgoIso(28),
+  shareCard: { ...DEFAULT_SHARE_CARD },
   createdAt: daysAgoIso(30),
   updatedAt: daysAgoIso(28),
 };
@@ -251,6 +257,7 @@ const arsitek: Novel = {
   latestChapterNumber: 3,
   latestChapterTitle: "Fondasi",
   latestChapterPublishedAt: daysAgoIso(16),
+  shareCard: { ...DEFAULT_SHARE_CARD },
   createdAt: daysAgoIso(18),
   updatedAt: daysAgoIso(16),
 };
@@ -279,6 +286,7 @@ const menara: Novel = {
   latestChapterNumber: 3,
   latestChapterTitle: "Tangga yang Berputar",
   latestChapterPublishedAt: daysAgoIso(13),
+  shareCard: { ...DEFAULT_SHARE_CARD },
   createdAt: daysAgoIso(15),
   updatedAt: daysAgoIso(13),
 };
@@ -307,6 +315,7 @@ const gema: Novel = {
   latestChapterNumber: 3,
   latestChapterTitle: "Gema",
   latestChapterPublishedAt: daysAgoIso(38),
+  shareCard: { ...DEFAULT_SHARE_CARD },
   createdAt: daysAgoIso(40),
   updatedAt: daysAgoIso(38),
 };
@@ -335,6 +344,7 @@ const peron: Novel = {
   latestChapterNumber: 3,
   latestChapterTitle: "Pertemuan Tak Terduga",
   latestChapterPublishedAt: minutesAgoIso(12),
+  shareCard: { ...DEFAULT_SHARE_CARD },
   createdAt: daysAgoIso(2),
   updatedAt: minutesAgoIso(12),
 };
@@ -363,6 +373,7 @@ const tinta: Novel = {
   latestChapterNumber: 3,
   latestChapterTitle: "Kota Kecil",
   latestChapterPublishedAt: minutesAgoIso(40),
+  shareCard: { ...DEFAULT_SHARE_CARD },
   createdAt: daysAgoIso(2),
   updatedAt: minutesAgoIso(40),
 };

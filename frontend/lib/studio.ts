@@ -19,6 +19,9 @@ import {
   type User,
 } from "./api";
 import type { NovelTag } from "./tags";
+import { normalizeShareCard, type ShareCard } from "./shareCard";
+
+export type { ShareCard };
 import {
   talentPackagesToApi,
   toCoverSketch,
@@ -105,6 +108,8 @@ export interface StudioNovel {
   fanficOf: { slug: string; title: string; authorName: string } | null;
   fanficStatus: string;
   fanficAgreedSharePercent: number | null;
+  /** Kartu Bagikan custom penulis (backend `share_card`). */
+  shareCard: ShareCard;
   createdAt: string;
   updatedAt: string;
 }
@@ -351,6 +356,12 @@ interface ApiStudioNovel {
   fanfic_of?: { slug: string; title: string; author_name: string } | null;
   fanfic_status?: string | null;
   fanfic_agreed_author_share_percent?: number | null;
+  share_card?: {
+    headline?: string | null;
+    quote?: string | null;
+    theme?: string | null;
+    layout?: string | null;
+  } | null;
   created_at?: string | null;
   updated_at?: string | null;
 }
@@ -490,6 +501,7 @@ function toStudioNovel(api: ApiStudioNovel): StudioNovel {
       : null,
     fanficStatus: api.fanfic_status ?? "none",
     fanficAgreedSharePercent: api.fanfic_agreed_author_share_percent ?? null,
+    shareCard: normalizeShareCard(api.share_card),
     createdAt: api.created_at ?? "",
     updatedAt: api.updated_at ?? "",
   };

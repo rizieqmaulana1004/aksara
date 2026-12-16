@@ -79,8 +79,11 @@ type novel struct {
 	FanficOf             *fanficRef `json:"fanfic_of"`
 	FanficStatus         string     `json:"fanfic_status"`
 	FanficAgreedShare    *int       `json:"fanfic_agreed_author_share_percent"`
-	CreatedAt            time.Time  `json:"created_at"`
-	UpdatedAt            time.Time  `json:"updated_at"`
+	// ShareCard (000060): creator-customised "Bagikan Novel" card,
+	// edited via PATCH /author/novels/{slug}/share-card.
+	ShareCard shareCard `json:"share_card"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 // fanficRef identifies the original work a fanfic novel derives from.
@@ -155,7 +158,8 @@ SELECT n.id::text, n.slug, n.title, u.id::text, u.display_name,
        COALESCE(fl.terms, ''),
        fo.id::text, fo.slug, fo.title, fou.display_name,
        n.fanfic_status, n.fanfic_author_share_percent,
-       ` + adultNovelPredicate + ` AS is_adult
+       ` + adultNovelPredicate + ` AS is_adult,
+       n.share_headline, n.share_quote, n.share_theme, n.share_layout
   FROM novels n
   JOIN users u ON u.id = n.author_id
   LEFT JOIN fanfic_licenses fl ON fl.novel_id = n.id
@@ -206,7 +210,9 @@ func scanNovel(row pgx.Row) (novel, error) {
 		&n.LatestChapterPublishedAt,
 		&n.FanficLicenseEnabled, &n.FanficAuthorShare, &n.FanficLicenseTerms,
 		&foID, &foSlug, &foTitle, &foAuthor,
-		&n.FanficStatus, &n.FanficAgreedShare, &n.IsAdult)
+		&n.FanficStatus, &n.FanficAgreedShare, &n.IsAdult,
+		&n.ShareCard.Headline, &n.ShareCard.Quote,
+		&n.ShareCard.Theme, &n.ShareCard.Layout)
 	if err != nil {
 		return n, err
 	}

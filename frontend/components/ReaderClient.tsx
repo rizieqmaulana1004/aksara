@@ -34,6 +34,7 @@ import { AdultHiddenCard } from "@/components/AdultContentGate";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { LikeButton } from "@/components/LikeButton";
 import { GiftButton } from "@/components/GiftButton";
+import { ShareNovelButton } from "@/components/ShareNovel";
 import { NovelCover } from "@/components/NovelCover";
 import { ReportButton } from "@/components/ReportButton";
 import { useAuth } from "@/lib/auth";
@@ -2243,6 +2244,16 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                   novelSlug={content.novel.slug}
                   authorId={content.novel.authorId}
                   authorName={content.novel.authorName}
+                />
+              )}
+              {!segment.mock && (
+                <ShareNovelButton
+                  novel={{
+                    slug: content.novel.slug,
+                    title: content.novel.title,
+                    authorName: content.novel.authorName ?? "Novelovia",
+                    coverUrl: null,
+                  }}
                 />
               )}
               {!segment.mock && (

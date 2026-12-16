@@ -47,6 +47,11 @@ import {
   type NovelFormValue,
 } from "./StudioUi";
 import { PendingLink } from "./PendingLink";
+import {
+  ShareCardEditor,
+  shareLayoutLabel,
+  shareThemeLabel,
+} from "./ShareNovel";
 
 export function StudioNovelManagerClient({ slug }: { slug: string }) {
   const { t, lang } = useI18n();
@@ -646,6 +651,30 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
               <CoverJobForm novelSlug={novel.slug} />
             </div>
           )}
+        </AccordionSection>
+      )}
+
+      {novel && (
+        <AccordionSection
+          title={t["share.cardTitle"]}
+          summary={`${shareThemeLabel(t, novel.shareCard.theme)} · ${shareLayoutLabel(t, novel.shareCard.layout)}`}
+          open={openSection === "share-card"}
+          onToggle={() => setOpenSection(openSection === "share-card" ? null : "share-card")}
+        >
+          <ShareCardEditor
+            slug={novel.slug}
+            novel={{
+              title: novel.title,
+              authorName: user?.penName?.trim() || user?.displayName || "Novelovia",
+              genreLabel: studioGenreLabel(t, novel.genre),
+              synopsis: novel.synopsis,
+              coverUrl: novel.coverUrl,
+            }}
+            initial={novel.shareCard}
+            onSaved={(card) =>
+              setNovel((prev) => (prev ? { ...prev, shareCard: card } : prev))
+            }
+          />
         </AccordionSection>
       )}
 

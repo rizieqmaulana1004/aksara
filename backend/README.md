@@ -134,6 +134,7 @@ debugging grids/search/filters/reader: `SEED_DEV=true go run
 | GET | `/api/v1/novels/{slug}/chapters/{number}` | Bearer | paragraph `chunks`, `Cache-Control: no-store`; locked+not unlocked → 403 `chapter_locked` with zero content |
 | POST | `/api/v1/author/novels` | author/admin | author = token user; slug auto-generated if omitted |
 | POST | `/api/v1/author/novels/{slug}/chapters` | author/admin (own novel) | `is_published` defaults to **false** (draft); unlock price is server-side (10) |
+| PATCH | `/api/v1/author/novels/{slug}/share-card` | author (own novel) | partial `{headline≤80, quote≤200, theme: ice\|graphite\|paper\|rose, layout: classic\|bold\|minimal}`; returns `{"novel": …}`; every novel payload carries `share_card` |
 | POST | `/api/v1/coins/check-in` | Bearer | +10/day (WIB), idempotent |
 | GET | `/api/v1/me/coins` | Bearer | balance + own ledger |
 | POST | `/api/v1/reading/heartbeat` | Bearer | access-checked; ≥25s gap, monotonic scroll |

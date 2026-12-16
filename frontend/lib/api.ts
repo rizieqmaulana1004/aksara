@@ -52,6 +52,13 @@ import {
   normalizeUsername,
   type AccountType,
 } from "./registerFlow";
+import {
+  normalizeShareCard,
+  type ShareCard,
+  type ShareCardInput,
+} from "./shareCard";
+
+export type { ShareCard, ShareCardInput };
 
 export type { AccountType };
 
@@ -206,6 +213,13 @@ interface ApiNovel {
   } | null;
   fanfic_status?: string;
   fanfic_agreed_author_share_percent?: number | null;
+  /** Author-customized share card; absent on older backends. */
+  share_card?: {
+    headline?: string | null;
+    quote?: string | null;
+    theme?: string | null;
+    layout?: string | null;
+  } | null;
   created_at?: string;
   updated_at?: string;
 }
@@ -364,6 +378,7 @@ function toNovel(api: ApiNovel): Novel {
       : null,
     fanficStatus: api.fanfic_status ?? "none",
     fanficAgreedSharePercent: api.fanfic_agreed_author_share_percent ?? null,
+    shareCard: normalizeShareCard(api.share_card),
     createdAt: api.created_at ?? now,
     updatedAt: api.updated_at ?? api.latest_chapter_published_at ?? now,
   };
@@ -1021,6 +1036,46 @@ export async function fetchNovelAuthed(slug: string): Promise<Novel> {
     `/api/v1/novels/${encodeURIComponent(slug)}`,
   );
   return toNovel(data.novel);
+}
+
+/**
+ * Simpan Kartu Bagikan (Studio, pemilik novel saja — server yang
+ * menegakkan kepemilikan): PATCH partial {headline, quote, theme,
+ * layout}, headline maks 80 / quote maks 200. Balasan server
+ * dibaca toleran ({share_card}, {novel:{share_card}}, atau objek
+ * kartu langsung); bila server tidak mengembalikan kartu, nilai
+ * yang dikirim dipakai sebagai hasil agar UI tidak mengarang.
+ */
+export async function updateShareCard(
+  slug: string,
+  input: ShareCardInput,
+): Promise<ShareCard> {
+  const body: Record<string, string> = {};
+  if (input.headline !== undefined) body.headline = input.headline.trim();
+  if (input.quote !== undefined) body.quote = input.quote.trim();
+  if (input.theme !== undefined) body.theme = input.theme;
+  if (input.layout !== undefined) body.layout = input.layout;
+  const data = await authFetch<unknown>(
+    `/api/v1/author/novels/${encodeURIComponent(slug)}/share-card`,
+    { method: "PATCH", body: JSON.stringify(body) },
+  );
+  if (data !== null && typeof data === "object") {
+    const obj = data as Record<string, unknown>;
+    if (obj.share_card !== undefined) return normalizeShareCard(obj.share_card);
+    const novel = obj.novel as Record<string, unknown> | undefined;
+    if (novel && novel.share_card !== undefined) {
+      return normalizeShareCard(novel.share_card);
+    }
+    if (
+      obj.headline !== undefined ||
+      obj.quote !== undefined ||
+      obj.theme !== undefined ||
+      obj.layout !== undefined
+    ) {
+      return normalizeShareCard(obj);
+    }
+  }
+  return normalizeShareCard(input);
 }
 
 /**

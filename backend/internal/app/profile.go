@@ -360,16 +360,17 @@ type publicReview struct {
 }
 
 type publicNovel struct {
-	ID           string  `json:"id"`
-	Slug         string  `json:"slug"`
-	Title        string  `json:"title"`
-	Synopsis     string  `json:"synopsis"`
-	CoverURL     *string `json:"cover_url"`
-	Genre        string  `json:"genre"`
-	Language     string  `json:"language"`
-	Status       string  `json:"status"`
-	ChapterCount int64   `json:"chapter_count"`
-	IsAdult      bool    `json:"is_adult"`
+	ID           string    `json:"id"`
+	Slug         string    `json:"slug"`
+	Title        string    `json:"title"`
+	Synopsis     string    `json:"synopsis"`
+	CoverURL     *string   `json:"cover_url"`
+	Genre        string    `json:"genre"`
+	Language     string    `json:"language"`
+	Status       string    `json:"status"`
+	ChapterCount int64     `json:"chapter_count"`
+	IsAdult      bool      `json:"is_adult"`
+	ShareCard    shareCard `json:"share_card"`
 }
 
 func (s *server) userProfile(w http.ResponseWriter, r *http.Request) {
@@ -581,7 +582,8 @@ func (s *server) userProfile(w http.ResponseWriter, r *http.Request) {
 		       (SELECT COUNT(*) FROM chapters c
 		         WHERE c.novel_id = n.id AND c.is_published
 		           AND (c.scheduled_at IS NULL OR c.scheduled_at <= now())),
-		       `+adultNovelPredicate+`
+		       `+adultNovelPredicate+`,
+		       n.share_headline, n.share_quote, n.share_theme, n.share_layout
 		  FROM novels n
 		 WHERE n.author_id = $1 AND n.takedown_at IS NULL
 		   AND `+publicNovelPredicate+`
@@ -597,7 +599,9 @@ func (s *server) userProfile(w http.ResponseWriter, r *http.Request) {
 		if err := rows.Scan(&novel.ID, &novel.Slug, &novel.Title,
 			&novel.Synopsis, &novel.CoverURL, &novel.Genre,
 			&novel.Language, &novel.Status, &novel.ChapterCount,
-			&novel.IsAdult); err != nil {
+			&novel.IsAdult, &novel.ShareCard.Headline,
+			&novel.ShareCard.Quote, &novel.ShareCard.Theme,
+			&novel.ShareCard.Layout); err != nil {
 			rows.Close()
 			s.serverError(w, err)
 			return
