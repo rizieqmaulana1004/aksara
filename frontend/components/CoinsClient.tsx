@@ -1,9 +1,11 @@
 "use client";
 
 // Coins hub (/coins): balance, packages + buy, coin events + claim,
-// check-in streak calendar, referral invite, order history — a side
-// panel like Studio (collapsible on desktop, drawer on phones),
-// section in the URL (?section=buy|events|streak|referral|orders).
+// check-in streak calendar, referral invite, order history — a
+// sticky tab bar under the top bar (audit 2026-12-16: the old side
+// panel meant two hamburgers/two left drawers on phones; the app
+// drawer is the only drawer now), section in the URL
+// (?section=buy|events|streak|referral|orders).
 // Payment provider is Midtrans Snap: when the order
 // response carries snap_token + client_key we load Snap.js (sandbox
 // vs production by `mode`) and call snap.pay, falling back to
@@ -224,89 +226,10 @@ export function CoinsClient() {
   } = useAuth();
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("buy");
-  // Side panel like Studio: collapsible on desktop (persisted), a
-  // drawer behind a toggle button on phones so content keeps the
-  // full width. A closed phone drawer is inert + visibility:hidden
-  // so its buttons never stay in the tab order off-screen.
-  const [panelCollapsed, setPanelCollapsed] = useState(false);
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [isPhone, setIsPhone] = useState(false);
   const navButtonRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  const mobileToggleRef = useRef<HTMLButtonElement>(null);
-  const mobileCloseRef = useRef<HTMLButtonElement>(null);
-  const asideRef = useRef<HTMLElement>(null);
-  useEffect(() => {
-    const query = window.matchMedia("(max-width: 1023px)");
-    const apply = () => setIsPhone(query.matches);
-    apply();
-    query.addEventListener("change", apply);
-    return () => query.removeEventListener("change", apply);
-  }, []);
-  const closeMobileNav = useCallback((returnFocus = true) => {
-    setMobileNavOpen(false);
-    if (returnFocus) mobileToggleRef.current?.focus();
-  }, []);
-  useEffect(() => {
-    try {
-      setPanelCollapsed(
-        localStorage.getItem("novelovia:coinsPanelCollapsed") === "1",
-      );
-    } catch {
-      // Expanded default stays.
-    }
-  }, []);
-  const togglePanel = useCallback(() => {
-    setPanelCollapsed((prev) => {
-      try {
-        localStorage.setItem("novelovia:coinsPanelCollapsed", prev ? "0" : "1");
-      } catch {
-        // Preference just will not persist.
-      }
-      return !prev;
-    });
-  }, []);
-  // Drawer open (phones): focus the close button, trap Tab inside
-  // the drawer, Esc closes and returns focus to the toggle.
-  useEffect(() => {
-    if (!mobileNavOpen) return;
-    mobileCloseRef.current?.focus();
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") {
-        closeMobileNav();
-        return;
-      }
-      if (event.key !== "Tab" || !asideRef.current) return;
-      const focusables = asideRef.current.querySelectorAll<HTMLElement>(
-        'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
-      );
-      const visible = [...focusables].filter(
-        (el) => el.offsetParent !== null,
-      );
-      if (visible.length === 0) return;
-      const first = visible[0];
-      const last = visible[visible.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [mobileNavOpen, closeMobileNav]);
   const selectSection = useCallback((next: Tab) => {
     setTab(next);
-    setMobileNavOpen(false);
-    if (window.innerWidth < 1024) mobileToggleRef.current?.focus();
     window.history.pushState(null, "", `/coins?section=${next}`);
-    window.scrollTo({ top: 0, behavior: "auto" });
   }, []);
   // Initial section from the URL + back/forward support. ?tab= is
   // accepted too, in case an old link used it.
@@ -324,15 +247,16 @@ export function CoinsClient() {
   }, []);
   function onNavKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     const delta =
-      event.key === "ArrowDown" || event.key === "ArrowRight"
+      event.key === "ArrowRight"
         ? 1
-        : event.key === "ArrowUp" || event.key === "ArrowLeft"
+        : event.key === "ArrowLeft"
           ? -1
           : 0;
     if (delta === 0) return;
     event.preventDefault();
     const next = (index + delta + TABS.length) % TABS.length;
     navButtonRefs.current[next]?.focus();
+    selectSection(TABS[next]);
   }
 
   const [packages, setPackages] = useState<CoinPackage[] | null>(null);
@@ -754,172 +678,61 @@ export function CoinsClient() {
         </p>
       )}
 
-      {/* Phone: section nav hides behind this toggle (drawer), so
-          the content keeps the full width. */}
-      <div className="mt-5 lg:hidden">
-        <button
-          ref={mobileToggleRef}
-          type="button"
-          onClick={() => setMobileNavOpen(true)}
-          aria-expanded={mobileNavOpen}
-          aria-controls="coins-section-drawer"
-          aria-label={t["cn.panelOpen"]}
-          className="flex min-h-[40px] w-full items-center gap-2 rounded-lg border border-ink/15 px-3.5 text-left text-[15px] font-semibold text-ink transition hover:bg-ice-soft/70 dark:border-white/15 dark:text-white dark:hover:bg-white/10"
+      {/* Sticky section tabs: one row, scrollable on phones,
+          pinned under the top bar. No second drawer. */}
+      <div className="sticky top-14 z-30 -mx-4 mt-5 border-b border-ink/10 bg-white px-4 dark:border-white/10 dark:bg-graphite sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+        <nav
+          aria-label={t["cn.panelLabel"]}
+          role="tablist"
+          className="aks-no-scrollbar -mb-px flex gap-1 overflow-x-auto"
         >
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            className="h-5 w-5 shrink-0 text-ice-deep dark:text-ice-bright"
-          >
-            <path d="M4 6h16M4 12h16M4 18h16" />
-          </svg>
-          <span className="min-w-0 flex-1 truncate">
-            {tabs.find((item) => item.key === tab)?.label ?? t["cn.tabBuy"]}
-          </span>
-          <span aria-hidden="true" className="shrink-0 text-ink/50 dark:text-white/50">
-            ›
-          </span>
-        </button>
-      </div>
-
-      <div className="mt-6 flex flex-col gap-6 lg:flex-row lg:gap-10">
-        {/* Side panel: pinned + collapsible on desktop, drawer on
-            phones (backdrop/Esc/select closes it). */}
-        {mobileNavOpen && (
-          <button
-            type="button"
-            aria-label={t["cn.panelClose"]}
-            onClick={() => closeMobileNav()}
-            className="fixed inset-0 z-[60] bg-navy-deeper/50 dark:bg-black/60 lg:hidden"
-          />
-        )}
-        <aside
-          ref={asideRef}
-          id="coins-section-drawer"
-          inert={isPhone && !mobileNavOpen}
-          aria-hidden={isPhone && !mobileNavOpen}
-          className={`fixed inset-y-0 left-0 z-[61] w-72 max-w-[85vw] shrink-0 overflow-y-auto bg-white p-4 shadow-lift transition-[transform,visibility] duration-200 dark:bg-graphite lg:sticky lg:top-20 lg:z-auto lg:max-w-none lg:overflow-visible lg:bg-transparent lg:p-0 lg:shadow-none lg:transition-[width] dark:lg:bg-transparent ${
-            mobileNavOpen
-              ? "visible translate-x-0"
-              : "invisible -translate-x-full lg:visible"
-          } lg:translate-x-0 lg:self-start ${
-            panelCollapsed ? "lg:w-14" : "lg:w-56"
-          }`}
-        >
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <span
-              className={`aks-kicker ${
-                panelCollapsed ? "lg:sr-only" : ""
-              }`}
-            >
-              {t["cn.panelLabel"]}
-            </span>
-            <button
-              ref={mobileCloseRef}
-              type="button"
-              onClick={() => closeMobileNav()}
-              aria-label={t["cn.panelClose"]}
-              className="aks-icon-btn shrink-0 lg:hidden"
-            >
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                className="h-5 w-5"
-              >
-                <path d="M6 6l12 12M18 6L6 18" />
-              </svg>
-            </button>
-            <button
-              type="button"
-              onClick={togglePanel}
-              aria-expanded={!panelCollapsed}
-              aria-label={
-                panelCollapsed ? t["cn.panelExpand"] : t["cn.panelCollapse"]
-              }
-              title={
-                panelCollapsed ? t["cn.panelExpand"] : t["cn.panelCollapse"]
-              }
-              className="aks-icon-btn hidden shrink-0 lg:grid"
-            >
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className={`h-4 w-4 transition-transform duration-200 ${
-                  panelCollapsed ? "rotate-180" : ""
+          {tabs.map(({ key, label }, index) => {
+            const isActive = tab === key;
+            return (
+              <button
+                key={key}
+                ref={(el) => {
+                  navButtonRefs.current[index] = el;
+                }}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                tabIndex={isActive ? 0 : -1}
+                onClick={() => selectSection(key)}
+                onKeyDown={(event) => onNavKeyDown(event, index)}
+                className={`flex min-h-[44px] shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-3.5 text-[15px] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice ${
+                  isActive
+                    ? "border-ice-calm font-semibold text-ice-deep dark:border-ice dark:text-ice-bright"
+                    : "border-transparent font-semibold text-ink/65 hover:text-ice-deep dark:text-white/65 dark:hover:text-ice-bright"
                 }`}
               >
-                <path d="m14 6-6 6 6 6" />
-              </svg>
-            </button>
-          </div>
-          <nav aria-label={t["cn.panelLabel"]} className="flex flex-col gap-1">
-            {tabs.map(({ key, label }, index) => {
-              const isActive = tab === key;
-              return (
-                <button
-                  key={key}
-                  ref={(el) => {
-                    navButtonRefs.current[index] = el;
-                  }}
-                  type="button"
-                  aria-current={isActive ? "page" : undefined}
-                  aria-label={label}
-                  title={panelCollapsed ? label : undefined}
-                  onClick={() => selectSection(key)}
-                  onKeyDown={(event) => onNavKeyDown(event, index)}
-                  className={`flex min-h-[40px] w-full items-center gap-2 rounded-lg px-3.5 text-left text-[15px] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice ${
-                    panelCollapsed ? "lg:justify-center lg:px-0" : ""
-                  } ${
-                    isActive
-                      ? "bg-ice-soft font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
-                      : "font-semibold text-ink/75 hover:bg-ice-soft/70 hover:text-ice-deep dark:text-white/75 dark:hover:bg-white/10 dark:hover:text-ice-bright"
+                <span
+                  aria-hidden="true"
+                  className={`grid h-5 w-5 shrink-0 place-items-center ${
+                    isActive ? "text-ice-deep dark:text-ice-bright" : "text-ink/45 dark:text-white/45"
                   }`}
                 >
-                  <span
-                    aria-hidden="true"
-                    className={`grid h-5 w-5 shrink-0 place-items-center ${
-                      isActive ? "text-ice-deep dark:text-ice-bright" : "text-ink/50 dark:text-white/50"
-                    }`}
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="h-[18px] w-[18px]"
                   >
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      className="h-[18px] w-[18px]"
-                    >
-                      {SECTION_ICONS[key]}
-                    </svg>
-                  </span>
-                  <span
-                    className={`min-w-0 flex-1 ${
-                      panelCollapsed ? "lg:sr-only" : ""
-                    }`}
-                  >
-                    {label}
-                  </span>
-                </button>
-              );
-            })}
-          </nav>
-        </aside>
+                    {SECTION_ICONS[key]}
+                  </svg>
+                </span>
+                {label}
+              </button>
+            );
+          })}
+        </nav>
+      </div>
 
-        <div className="min-w-0 flex-1">
+      <div className="mt-6">
+
         {tab === "buy" && (
           <section aria-label={t["cn.packagesTitle"]}>
             <DailyCheckIn onCheckedIn={() => void refreshStreak()} />
@@ -1505,7 +1318,6 @@ export function CoinsClient() {
             )}
           </section>
         )}
-        </div>
       </div>
     </div>
   );

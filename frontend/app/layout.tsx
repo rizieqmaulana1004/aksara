@@ -5,7 +5,6 @@ import type { ReactNode } from "react";
 import { AppShell } from "@/components/AppShell";
 import { ConfirmProvider } from "@/components/ConfirmDialog";
 import { DropdownDismiss } from "@/components/DropdownDismiss";
-import { QuickViewProvider } from "@/components/NovelQuickView";
 import { AuthProvider } from "@/lib/auth";
 import { dictionaries, type UiLanguage } from "@/lib/dictionaries";
 import { I18nProvider } from "@/lib/i18n";
@@ -103,12 +102,10 @@ export default async function RootLayout({
         <I18nProvider initialLang={lang}>
           <AuthProvider>
             <LibraryProvider>
-              <QuickViewProvider>
                 <ConfirmProvider>
                   <DropdownDismiss />
                   <AppShell>{children}</AppShell>
                 </ConfirmProvider>
-              </QuickViewProvider>
             </LibraryProvider>
           </AuthProvider>
         </I18nProvider>

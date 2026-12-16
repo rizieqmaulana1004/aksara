@@ -118,6 +118,12 @@ import {
   TranslatorRolePanel,
 } from "./StudioRolePanels";
 import { ManuscriptCheck } from "./ManuscriptCheck";
+import { StudioShell } from "./StudioShell";
+import { PayoutPanel } from "./PayoutPanel";
+import {
+  resolveStudioSection,
+  type StudioSectionKey,
+} from "@/lib/studioShell";
 import { TermbaseManager } from "./TermbaseManager";
 
 interface ChapterBody {
@@ -157,10 +163,7 @@ export function EditorStudioClient({
     (id: string, en: string) => (lang === "id" ? id : en),
     [lang],
   );
-  const hubHref =
-    roleFilter === "translator"
-      ? "/studio?section=translator"
-      : "/studio?section=editor";
+  const role = roleFilter === "translator" ? "translator" : "editor";
 
   const [dashboard, setDashboard] = useState<EditorDashboard | null>(null);
   const [roleEarnings, setRoleEarnings] = useState<number | null>(null);
@@ -179,16 +182,31 @@ export function EditorStudioClient({
   } | null>(null);
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [section, setSection] = useState<
-    "queue" | "workspace" | "tools" | "earnings" | "panel"
-  >("queue");
+  // Canonical taxonomy section (StudioShell); legacy ?section=
+  // tools/panel/portfolio resolve onto workspace/profile.
+  const [section, setSectionState] = useState<StudioSectionKey>("queue");
+  useEffect(() => {
+    setSectionState(
+      resolveStudioSection(
+        role,
+        new URLSearchParams(window.location.search).get("section"),
+      ),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const setSection = useCallback((next: StudioSectionKey) => {
+    setSectionState(next);
+    const url = new URL(window.location.href);
+    url.searchParams.set("section", next);
+    window.history.replaceState(null, "", url);
+  }, []);
   // Audit #7: sub-tabs inside each section so one block shows at a
   // time instead of every block stacked down the page.
   const [queueTab, setQueueTab] = useState<"queue" | "books" | "awaiting">(
     "queue",
   );
   const [workspaceTab, setWorkspaceTab] = useState<
-    "chapters" | "work" | "checklist"
+    "chapters" | "work" | "checklist" | "tools" | "panel"
   >("chapters");
   const [toolsTab, setToolsTab] = useState<
     "checkers" | "termbase" | "search"
@@ -305,6 +323,7 @@ export function EditorStudioClient({
 
   useEffect(() => {
     if (!user || window.location.hash !== "#worker-profile") return;
+    setSection("profile");
     const timer = window.setTimeout(() => {
       document
         .getElementById("worker-profile")
@@ -722,12 +741,26 @@ export function EditorStudioClient({
     );
   }, [bodies, bible, guide, dictionary]);
 
-  if (authLoading) return <LoadingCards />;
+  const studioTitle =
+    roleFilter === "translator"
+      ? L("Studio Penerjemah", "Translator Studio")
+      : L("Studio Editor", "Editor Studio");
+  if (authLoading) {
+    return (
+      <div className="pb-4">
+        <StudioHeader title={studioTitle} />
+        <LoadingCards />
+      </div>
+    );
+  }
   if (!user) {
     return (
-      <LoginPrompt
-        next={roleFilter === "translator" ? "/studio/translator" : "/studio/editor"}
-      />
+      <div className="pb-4">
+        <StudioHeader title={studioTitle} />
+        <LoginPrompt
+          next={roleFilter === "translator" ? "/studio/translator" : "/studio/editor"}
+        />
+      </div>
     );
   }
 
@@ -805,111 +838,68 @@ export function EditorStudioClient({
   };
 
   return (
-    <div className="pb-16">
-      <StudioHeader
-        title={
-          roleFilter === "translator"
-            ? L("Studio Penerjemah", "Translator Studio")
-            : L("Studio Editor", "Editor Studio")
-        }
-        subtitle={
-          roleFilter === "translator"
-            ? L(
-                "Novel terjemahan kontrakmu, antrean tinjauan, saran per kalimat (stabilo), dan penghasilan penerjemahmu.",
-                "Your contracted translated novels, review queue, per-sentence suggestions (highlights), and translator earnings.",
-              )
-            : L(
-                "Buku kontrak, antrean tinjauan, saran per kalimat (stabilo), pemeriksa naskah, dan penghasilanmu.",
-                "Contract books, review queue, per-sentence suggestions (highlights), manuscript checkers, and your earnings.",
-              )
-        }
-        actions={
-          <>
-            <PendingLink href={hubHref} className={ghostButtonClass}>
-              {t.studioBackToStudio}
-            </PendingLink>
-            <PendingLink href="/contracts" className={secondaryButtonClass}>
-              {L("Semua Kontrak", "All Contracts")}
-            </PendingLink>
-          </>
-        }
-      />
-      {error && (
-        <>
-          <ErrorBox message={error} onRetry={() => void load()} />
-          <div className="mt-4 flex flex-wrap gap-2">
-            <PendingLink href="/marketplace" className={primaryButtonClass}>
-              {L("Cari Lowongan di Marketplace", "Find Jobs in the Marketplace")}
-            </PendingLink>
-            <PendingLink href={hubHref} className={ghostButtonClass}>
-              {t.studioBackToStudio}
-            </PendingLink>
-          </div>
-        </>
+    <>
+    <StudioShell
+      title={studioTitle}
+      subtitle={
+        roleFilter === "translator"
+          ? L(
+              "Novel terjemahan kontrakmu, antrean tinjauan, saran per kalimat (stabilo), dan penghasilan penerjemahmu.",
+              "Your contracted translated novels, review queue, per-sentence suggestions (highlights), and translator earnings.",
+            )
+          : L(
+              "Buku kontrak, antrean tinjauan, saran per kalimat (stabilo), pemeriksa naskah, dan penghasilanmu.",
+              "Contract books, review queue, per-sentence suggestions (highlights), manuscript checkers, and your earnings.",
+            )
+      }
+      primaryAction={{
+        label: L("Cari Lowongan", "Find Jobs"),
+        href: "/marketplace",
+      }}
+      secondaryAction={{
+        label: L("Semua Kontrak", "All Contracts"),
+        href: "/contracts",
+      }}
+      activeSection={section}
+      onSelectSection={setSection}
+      sectionBadges={{ queue: stats?.pending ?? 0 }}
+      navFooter={
+        dashboard && stats ? (
+          <dl className="mt-4 hidden space-y-4 border-t aks-divider pt-4 lg:block">
+            <div>
+              <dt className="aks-stat-label">
+                {L("Penghasilan", "Earnings")}
+              </dt>
+              <dd className="aks-stat-num mt-1">
+                {`${formatCount(roleEarnings ?? dashboard.earnings.totalEarned, lang)} ${t.coins}`}
+              </dd>
+            </div>
+            <div>
+              <dt className="aks-stat-label">
+                {t["estudio.pendingSuggestions"]}
+              </dt>
+              <dd className="aks-stat-num mt-1">
+                {formatCount(stats.pending, lang)}
+              </dd>
+            </div>
+          </dl>
+        ) : undefined
+      }
+    >
+      {error && section !== "profile" && section !== "jobs" && (
+        <ErrorBox message={error} onRetry={() => void load()} />
       )}
       {notice && (
-        <p role="status" className="mt-6 border-l-[3px] border-ice-calm bg-ice-soft/60 px-4 py-3 font-semibold text-ice-deep dark:border-ice dark:bg-ice/10 dark:text-ice-bright">
+        <p role="status" className="mb-6 border-l-[3px] border-ice-calm bg-ice-soft/60 px-4 py-3 font-semibold text-ice-deep dark:border-ice dark:bg-ice/10 dark:text-ice-bright">
           {notice}
         </p>
       )}
-      {!dashboard && !error && <LoadingCards />}
+      {!dashboard && !error && section !== "profile" && section !== "jobs" && (
+        <LoadingCards />
+      )}
 
       {dashboard && stats && (
-        <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[220px_minmax(0,1fr)]">
-          <aside className="min-w-0 lg:sticky lg:top-20 lg:self-start">
-            <nav
-              aria-label={t["estudio.navLabel"]}
-              className="flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible"
-            >
-              {(
-                [
-                  ["queue", t["estudio.navQueue"]],
-                  ["workspace", t["estudio.navWorkspace"]],
-                  ["tools", t["estudio.navTools"]],
-                  ["earnings", t["estudio.navEarnings"]],
-                  [
-                    "panel",
-                    roleFilter === "translator"
-                      ? L("Glosarium & Statistik", "Glossary & Stats")
-                      : L("Catatan & Statistik", "Notes & Stats"),
-                  ],
-                ] as const
-              ).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  aria-pressed={section === key}
-                  onClick={() => setSection(key)}
-                  className={`min-h-[44px] shrink-0 rounded-lg px-4 text-left text-sm font-semibold transition lg:w-full ${
-                    section === key
-                      ? "bg-ice-soft/70 text-ice-deep dark:bg-ice/10 dark:text-ice-bright"
-                      : "text-ink/70 hover:bg-ink/[0.03] hover:text-ink dark:text-white/70 dark:hover:bg-white/[0.05] dark:hover:text-white"
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </nav>
-            <dl className="mt-4 hidden space-y-4 border-t aks-divider pt-4 lg:block">
-              <div>
-                <dt className="aks-stat-label">
-                  {t["estudio.navEarnings"]}
-                </dt>
-                <dd className="aks-stat-num mt-1">
-                  {`${formatCount(roleEarnings ?? dashboard.earnings.totalEarned, lang)} ${t.coins}`}
-                </dd>
-              </div>
-              <div>
-                <dt className="aks-stat-label">
-                  {t["estudio.pendingSuggestions"]}
-                </dt>
-                <dd className="aks-stat-num mt-1">
-                  {formatCount(stats.pending, lang)}
-                </dd>
-              </div>
-            </dl>
-          </aside>
-          <div className="min-w-0">
+        <div className="min-w-0">
           {/* Stats + earnings */}
           <div className={section === "earnings" ? "" : "hidden"}>
           <div className="mt-6 flex flex-wrap gap-x-10 gap-y-4 border-y aks-divider py-4">
@@ -939,23 +929,17 @@ export function EditorStudioClient({
               <div className="h-full rounded-full bg-ice-calm transition-all dark:bg-ice" style={{ width: `${overallProgress.percent}%` }} />
             </div>
           )}
-          <StudioSubTabs
-            idPrefix="editor-earnings"
-            label={t["estudio.navEarnings"]}
-            tabs={[
-              ...(book
-                ? [
-                    {
-                      key: "forecast" as const,
-                      label: L("Proyeksi", "Forecast"),
-                    },
-                  ]
-                : []),
-              { key: "portfolio", label: L("Portofolio", "Portfolio") },
-            ]}
-            active={book ? earningsTab : "portfolio"}
-            onChange={setEarningsTab}
-          />
+          {book && (
+            <StudioSubTabs
+              idPrefix="editor-earnings"
+              label={L("Penghasilan", "Earnings")}
+              tabs={[
+                { key: "forecast" as const, label: L("Proyeksi", "Forecast") },
+              ]}
+              active={earningsTab}
+              onChange={setEarningsTab}
+            />
+          )}
 
           </div>
           <div className={section === "queue" ? "" : "hidden"}>
@@ -1049,9 +1033,6 @@ export function EditorStudioClient({
                     </PendingLink>
                     <PendingLink href="/contracts" className={secondaryButtonClass}>
                       {L("Lihat Kontrakku", "View My Contracts")}
-                    </PendingLink>
-                    <PendingLink href={hubHref} className={ghostButtonClass}>
-                      {t.studioBackToStudio}
                     </PendingLink>
                   </>
                 }
@@ -1157,6 +1138,14 @@ export function EditorStudioClient({
                   ...(checklist
                     ? [{ key: "checklist" as const, label: "Checklist" }]
                     : []),
+                  { key: "tools" as const, label: t["estudio.navTools"] },
+                  {
+                    key: "panel" as const,
+                    label:
+                      roleFilter === "translator"
+                        ? L("Glosarium & Statistik", "Glossary & Stats")
+                        : L("Catatan & Statistik", "Notes & Stats"),
+                  },
                 ]}
                 active={workspaceTab}
                 onChange={setWorkspaceTab}
@@ -1306,7 +1295,7 @@ export function EditorStudioClient({
               )}
               </StudioTabPanel>
               </div>
-              <div className={section === "tools" ? "" : "hidden"}>
+              <div className={section === "workspace" && workspaceTab === "tools" ? "" : "hidden"}>
               <StudioSubTabs
                 idPrefix="editor-tools"
                 label={t["estudio.navTools"]}
@@ -1436,7 +1425,7 @@ export function EditorStudioClient({
               )}
               </StudioTabPanel>
               </div>
-              <div className={section === "tools" ? "" : "hidden"}>
+              <div className={section === "workspace" && workspaceTab === "tools" ? "" : "hidden"}>
               <StudioTabPanel idPrefix="editor-tools" tabKey="checkers" active={toolsTab}>
               <ManuscriptCheck novelSlug={book.novel.slug} novelTitle={book.novel.title} />
               {/* Checkers */}
@@ -1761,10 +1750,13 @@ export function EditorStudioClient({
           )}
 
           <div className={section === "earnings" ? "" : "hidden"}>
+            <PayoutPanel />
+          </div>
+          <div className={section === "profile" ? "" : "hidden"}>
           <StudioTabPanel
-            idPrefix="editor-earnings"
+            idPrefix="editor-profile"
             tabKey="portfolio"
-            active={book ? earningsTab : "portfolio"}
+            active="portfolio"
           >
           {/* Portfolio / sample edit (local cache, server-synced) */}
           <StudioSection
@@ -1774,7 +1766,7 @@ export function EditorStudioClient({
                 : L("Portofolio & Contoh Edit", "Portfolio & Sample Edit")
             }
             subtitle={L(
-              "Tersimpan di akunmu dan tersinkron antar perangkat. Untuk tampil ke penulis, isi Profil Publik di atas.",
+              "Tersimpan di akunmu dan tersinkron antar perangkat. Untuk tampil ke penulis, isi Profil Publik di bawah.",
               "Saved to your account and synced across devices. To appear to writers, fill in the Public Profile above.",
             )}
             actions={
@@ -1856,58 +1848,96 @@ export function EditorStudioClient({
           </StudioTabPanel>
           </div>
 
-          {/* Role panel: its own section (audit #7), tabbed inside,
-              instead of appended under every section. */}
-          <div className={section === "panel" ? "" : "hidden"}>
+          {/* Role panel (catatan/glosarium & statistik): a Ruang
+              Kerja sub-tab now, not its own top-level section. */}
+          <div
+            className={
+              section === "workspace" && workspaceTab === "panel"
+                ? ""
+                : "hidden"
+            }
+          >
             {roleFilter === "translator" ? (
               <TranslatorRolePanel className="mt-0 !border-t-0 !pt-0" />
             ) : (
               <EditorRolePanel className="mt-0 !border-t-0 !pt-0" />
             )}
           </div>
-          </div>
         </div>
       )}
 
-      {/* Dashboard failed / still loading: no section nav yet, so
-          the role panel stays reachable below. */}
+      {/* Lowongan: find work / track contracts. Reachable even
+          when the dashboard failed to load. */}
+      <div className={section === "jobs" ? "" : "hidden"}>
+        <h2 className="aks-section-title">
+          {L("Lowongan & Kontrak", "Jobs & Contracts")}
+        </h2>
+        <p className="aks-meta mt-1 max-w-2xl">
+          {roleFilter === "translator"
+            ? L(
+                "Lowongan terjemahan terbuka di Pasar Kerja; kontrak yang kamu menangkan masuk ke Antrean.",
+                "Open translation jobs live in the Marketplace; contracts you win land in your Queue.",
+              )
+            : L(
+                "Lowongan editor terbuka di Pasar Kerja; kontrak yang kamu menangkan masuk ke Antrean.",
+                "Open editor jobs live in the Marketplace; contracts you win land in your Queue.",
+              )}
+        </p>
+        <div className="mt-5 flex flex-wrap gap-2">
+          <PendingLink href="/marketplace" className={primaryButtonClass}>
+            {L("Cari Lowongan di Marketplace", "Find Jobs in the Marketplace")}
+          </PendingLink>
+          <PendingLink href="/contracts" className={secondaryButtonClass}>
+            {L("Semua Kontrak", "All Contracts")}
+          </PendingLink>
+        </div>
+      </div>
+
+      {/* Dashboard failed / still loading: the role panel stays
+          reachable in Ruang Kerja. */}
       {!dashboard &&
+        section === "workspace" &&
         (roleFilter === "translator" ? (
           <TranslatorRolePanel />
         ) : (
           <EditorRolePanel />
         ))}
 
-      {/* Worker profile + tools stay reachable with no contracts
-          (and even if the dashboard failed to load): setting the
-          profile up is how a new editor/translator gets found. */}
+      {/* Profil & Portofolio: worker profile stays reachable with
+          no contracts (and even if the dashboard failed): setting
+          it up is how a new editor/translator gets found. */}
       <div
         id="worker-profile"
-        className={`mt-10 scroll-mt-20 ${
-          section === "earnings" || !dashboard ? "" : "hidden"
-        }`}
+        className={`scroll-mt-20 ${section === "profile" ? "" : "hidden"}`}
       >
         <WorkerProfileForm
           capability={roleFilter === "translator" ? "translator" : "editor"}
         />
       </div>
-      {/* No contracts yet: the standalone tools live in the Tools
-          section instead of stacking under every section. */}
-      {dashboard && books.length === 0 && section === "tools" && (
+      {/* No contracts yet: standalone tools + role panel live in
+          Ruang Kerja instead of stacking under every section. */}
+      {dashboard && books.length === 0 && section === "workspace" && (
         <>
           <p className="aks-meta mt-6 max-w-2xl">
             {`${t.hubNoContractTools} `}
-            <PendingLink
-              href="/studio?section=earnings"
+            <button
+              type="button"
+              onClick={() => setSection("earnings")}
               className="aks-link"
             >
               {t.hubEarningsLink}
-            </PendingLink>
+            </button>
           </p>
           <ManuscriptCheck />
           <TermbaseManager />
+          {roleFilter === "translator" ? (
+            <TranslatorRolePanel />
+          ) : (
+            <EditorRolePanel />
+          )}
         </>
       )}
+    </StudioShell>
 
       {/* Suggestion mode overlay — same UI for editor/translator */}
       {openChapter && (
@@ -1932,6 +1962,6 @@ export function EditorStudioClient({
           />
         </div>
       )}
-    </div>
+    </>
   );
 }

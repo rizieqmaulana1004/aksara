@@ -21,6 +21,7 @@ import {
 } from "react";
 import { AdultBadge } from "@/components/AdultBadge";
 import { HeartIcon, formatLikeRating } from "@/components/LikeButton";
+import { NovelActionBar } from "@/components/NovelActionBar";
 import { NovelCover } from "@/components/NovelCover";
 import { formatCount, genreLabel, novelStatusLabel, useI18n } from "@/lib/i18n";
 import type { PromoSlide } from "@/lib/heroSlides";
@@ -110,16 +111,9 @@ function NovelSlide({ novel }: { novel: Novel }) {
             </div>
           ))}
         </dl>
-        <div className="mt-6 flex flex-col gap-2.5 min-[420px]:flex-row sm:flex-wrap sm:gap-3">
-          {(novel.totalChapters > 0 || novel.latestChapterNumber !== null) && (
-            <Link href={`/novel/${novel.slug}/chapter/1`} className="aks-btn-primary min-w-0 flex-1 whitespace-nowrap px-3 text-center sm:flex-none sm:px-6">
-              {`${t.readNow} →`}
-            </Link>
-          )}
-          <Link href={`/novel/${novel.slug}`} className="aks-btn-secondary min-w-0 flex-1 whitespace-nowrap px-3 text-center sm:flex-none sm:px-5">
-            {t.viewDetail}
-          </Link>
-        </div>
+        {/* Same NovelActionBar as the detail page: Baca |
+            Perpustakaan | Suka | ⋯ (Lihat Detail inside ⋯). */}
+        <NovelActionBar novel={novel} className="mt-6" />
       </div>
     </div>
   );

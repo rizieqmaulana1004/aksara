@@ -245,7 +245,7 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
     if (!term) return;
     remember(term);
     onClose();
-    router.push(`/?q=${encodeURIComponent(term)}`);
+    router.push(`/jelajahi?q=${encodeURIComponent(term)}`);
   }
 
   function openNovel(novel: Novel, fromQuery: boolean) {
@@ -519,7 +519,7 @@ export function SearchCard({ open, onClose }: { open: boolean; onClose: () => vo
                         type="button"
                         onClick={() => {
                           onClose();
-                          router.push(`/?genre=${genre.slug}`);
+                          router.push(`/jelajahi?genre=${genre.slug}`);
                         }}
                         className="aks-pill"
                       >

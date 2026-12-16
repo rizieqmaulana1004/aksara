@@ -172,7 +172,7 @@ const AST_EXCLUDED = new Set([
   "StudioHubClient.tsx",
   "PayoutPanel.tsx",
   "NovelCover.tsx",
-  "NovelQuickView.tsx",
+  "NovelCard.tsx",
   "FilterBar.tsx",
 ]);
 

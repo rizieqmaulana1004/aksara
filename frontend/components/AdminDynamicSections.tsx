@@ -22,8 +22,10 @@ import {
   AdminEmptyNote,
   AdminLoadingRows,
   AdminSectionError,
+  AdminSheet,
   AdminShowMore,
   AdminTableWrap,
+  AdminToolbar,
   useVisibleCount,
   RoleBadge,
   SuperOnlyNote,
@@ -83,6 +85,7 @@ import {
 } from "@/lib/adminConsoleApi";
 import type { Role } from "@/lib/api";
 import { AbuseFlagExplain } from "@/components/AbuseFlagExplain";
+import { adminResolveAbuseFlag } from "@/lib/platformApi";
 import {
   explainAbuseFlag,
   flagDisplayName,
@@ -149,14 +152,6 @@ export function TaxonomySection() {
     void load();
   }, [load]);
 
-  // Edit/new forms live above the list; bring them into view.
-  const scrollToForm = (id: string) => {
-    window.setTimeout(() => {
-      document
-        .getElementById(id)
-        ?.scrollIntoView({ behavior: "smooth", block: "start" });
-    }, 0);
-  };
 
   const facetLabel = (facet: AdminTaxonomyFacet) =>
     (lang === "id" ? facet.labelId : facet.labelEn) || facet.slug;
@@ -208,6 +203,7 @@ export function TaxonomySection() {
     if (ok) {
       setFacetForm(emptyFacetForm);
       setEditingFacet(null);
+      setFacetFormOpen(false);
     }
   }
 
@@ -352,7 +348,7 @@ export function TaxonomySection() {
         <AdminSectionError error={error} onRetry={() => void load()} />
       )}
 
-      <div className="mt-2 flex flex-wrap items-end gap-2">
+      <AdminToolbar>
         <div className="min-w-[200px] flex-1">
           <label className={labelClass} htmlFor="tax-search">
             {lang === "id" ? "Cari faset / tag" : "Search facets / tags"}
@@ -370,21 +366,27 @@ export function TaxonomySection() {
         </div>
         <button
           type="button"
-          aria-expanded={facetFormOpen || editingFacet !== null}
-          onClick={() => setFacetFormOpen((open) => !open)}
-          className={secondaryButtonClass}
+          onClick={() => {
+            setEditingFacet(null);
+            setFacetForm(emptyFacetForm);
+            setFacetFormOpen(true);
+          }}
+          className={primaryButtonClass}
         >
-          {facetFormOpen || editingFacet
-            ? t.cancel
-            : t["admx.taxFacetNew"]}
+          {t["admx.taxFacetNew"]}
         </button>
-      </div>
+      </AdminToolbar>
 
-      {(facetFormOpen || editingFacet !== null) && (
-      <form id="tax-facet-form" onSubmit={onFacetSubmit} className="mt-2 grid gap-4 border-y border-ink/10 py-5 dark:border-white/10">
-        <h2 className="aks-h3">
-          {editingFacet ? t["admx.taxFacetEdit"] : t["admx.taxFacetNew"]}
-        </h2>
+      <AdminSheet
+        open={facetFormOpen || editingFacet !== null}
+        title={editingFacet ? t["admx.taxFacetEdit"] : t["admx.taxFacetNew"]}
+        onClose={() => {
+          setFacetFormOpen(false);
+          setEditingFacet(null);
+          setFacetForm(emptyFacetForm);
+        }}
+      >
+      <form id="tax-facet-form" onSubmit={onFacetSubmit} className="grid gap-4">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div>
             <label className={labelClass} htmlFor="tax-facet-slug">
@@ -416,28 +418,31 @@ export function TaxonomySection() {
           <button type="submit" disabled={saving} className={primaryButtonClass}>
             {saving ? t.submitting : t["admx.taxFacetSave"]}
           </button>
-          {editingFacet && (
-            <button
-              type="button"
-              onClick={() => {
-                setEditingFacet(null);
-                setFacetForm(emptyFacetForm);
-              }}
-              className={secondaryButtonClass}
-            >
-              {t.cancel}
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => {
+              setFacetFormOpen(false);
+              setEditingFacet(null);
+              setFacetForm(emptyFacetForm);
+            }}
+            className={secondaryButtonClass}
+          >
+            {t.cancel}
+          </button>
         </div>
       </form>
-      )}
+      </AdminSheet>
 
-      {tagForm && (
-        <form id="tax-tag-form" onSubmit={onTagSubmit} className="mt-4 grid gap-4 border-y border-ink/10 py-5 dark:border-white/10">
-          <h2 className="aks-h3">
-            {editingTagId ? t["admx.taxTagEdit"] : t["admx.taxTagNew"]}
-            {` — ${tagForm.facet}`}
-          </h2>
+      <AdminSheet
+        open={tagForm !== null}
+        title={`${editingTagId ? t["admx.taxTagEdit"] : t["admx.taxTagNew"]}${tagForm ? ` — ${tagForm.facet}` : ""}`}
+        onClose={() => {
+          setTagForm(null);
+          setEditingTagId(null);
+        }}
+      >
+        {tagForm && (
+        <form id="tax-tag-form" onSubmit={onTagSubmit} className="grid gap-4">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div>
               <label className={labelClass} htmlFor="tax-tag-slug">
@@ -479,7 +484,8 @@ export function TaxonomySection() {
             </button>
           </div>
         </form>
-      )}
+        )}
+      </AdminSheet>
 
       {facets === null ? (
         <AdminLoadingRows />
@@ -530,7 +536,6 @@ export function TaxonomySection() {
                     onClick={() => {
                       setEditingTagId(null);
                       setTagForm({ ...emptyTagForm, facet: facet.slug });
-                      scrollToForm("tax-tag-form");
                     }}
                   >
                     {t["admx.taxTagNew"]}
@@ -547,7 +552,6 @@ export function TaxonomySection() {
                         labelEn: facet.labelEn,
                         sortOrder: facet.sortOrder,
                       });
-                      scrollToForm("tax-facet-form");
                     }}
                   >
                     {t.adminEdit}
@@ -618,8 +622,7 @@ export function TaxonomySection() {
                               labelEn: tag.labelEn,
                               sortOrder: tag.sortOrder,
                             });
-                            scrollToForm("tax-tag-form");
-                          }}
+                                }}
                         >
                           {t.adminEdit}
                         </button>
@@ -1045,6 +1048,7 @@ export function AdminsSection() {
   const [error, setError] = useState<unknown>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
   const [form, setForm] = useState({
     displayName: "",
     email: "",
@@ -1140,6 +1144,7 @@ export function AdminsSection() {
         permissions: form.permissions,
       });
       setForm({ displayName: "", email: "", password: "", permissions: [] });
+      setCreateOpen(false);
       setNotice(t["admx.admAdminAdded"]);
       await load();
     } catch (err) {
@@ -1192,10 +1197,21 @@ export function AdminsSection() {
         <AdminSectionError error={error} onRetry={() => void load()} />
       )}
 
-      <form onSubmit={onCreate} className="mt-2 grid max-w-4xl gap-4 border-y border-ink/10 py-5 dark:border-white/10">
-        <h2 className="aks-h3">
+      <AdminToolbar>
+        <button
+          type="button"
+          onClick={() => setCreateOpen(true)}
+          className={primaryButtonClass}
+        >
           {t["admx.admAdminNew"]}
-        </h2>
+        </button>
+      </AdminToolbar>
+      <AdminSheet
+        open={createOpen}
+        title={t["admx.admAdminNew"]}
+        onClose={() => setCreateOpen(false)}
+      >
+      <form onSubmit={onCreate} className="grid gap-4">
         <div className="grid gap-4 sm:grid-cols-3">
           <div>
             <label className={labelClass} htmlFor="admin-new-name">
@@ -1249,12 +1265,20 @@ export function AdminsSection() {
               permissions: togglePermission(prev.permissions, key),
             })),
           )}
-        <div>
+        <div className="flex flex-wrap gap-2">
           <button type="submit" disabled={saving} className={primaryButtonClass}>
             {saving ? t.submitting : t["admx.admAdminAdd"]}
           </button>
+          <button
+            type="button"
+            onClick={() => setCreateOpen(false)}
+            className={secondaryButtonClass}
+          >
+            {t.cancel}
+          </button>
         </div>
       </form>
+      </AdminSheet>
 
       {admins === null ? (
         <AdminLoadingRows />
@@ -1397,6 +1421,7 @@ export function PayoutsSection() {
   const [notice, setNotice] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [settingsBusy, setSettingsBusy] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const load = useCallback(async (statusFilter: string) => {
     setError(null);
@@ -1498,6 +1523,7 @@ export function PayoutsSection() {
     try {
       const saved = await adminUpdatePayoutSettings(settings);
       setSettings(saved);
+      setSettingsOpen(false);
       setNotice(t["admx.paySettingsSaved"]);
     } catch (err) {
       setActionError(adminErrorMessage(t, err));
@@ -1519,14 +1545,13 @@ export function PayoutsSection() {
         </p>
       )}
 
+      <AdminSheet
+        open={settingsOpen && isOwner && settings !== null}
+        title={t["admx.paySettingsTitle"]}
+        onClose={() => setSettingsOpen(false)}
+      >
       {isOwner && settings && (
-        <form
-          onSubmit={onSaveSettings}
-          className="mt-5 max-w-3xl border-y aks-divider py-4"
-        >
-          <h3 className="text-base font-semibold text-ink dark:text-white">
-            {t["admx.paySettingsTitle"]}
-          </h3>
+        <form onSubmit={onSaveSettings}>
           <div className="mt-3 grid gap-4 sm:grid-cols-3">
             <div>
               <label className={labelClass} htmlFor="payout-rate">
@@ -1599,17 +1624,27 @@ export function PayoutsSection() {
           <p className="aks-meta mt-2 leading-5">
             {t["admx.paySettingsHint"]}
           </p>
-          <button
-            type="submit"
-            disabled={settingsBusy}
-            className={`${primaryButtonClass} mt-3`}
-          >
-            {settingsBusy ? t.submitting : t["admx.paySettingsSave"]}
-          </button>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              type="submit"
+              disabled={settingsBusy}
+              className={primaryButtonClass}
+            >
+              {settingsBusy ? t.submitting : t["admx.paySettingsSave"]}
+            </button>
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(false)}
+              className={secondaryButtonClass}
+            >
+              {t.cancel}
+            </button>
+          </div>
         </form>
       )}
+      </AdminSheet>
 
-      <div className="mt-4 grid max-w-3xl gap-4 sm:grid-cols-2">
+      <AdminToolbar className="grid max-w-none gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <label className={labelClass} htmlFor="payout-status">
             {t.admStatusLabel}
@@ -1655,7 +1690,16 @@ export function PayoutsSection() {
             </div>
           </>
         )}
-      </div>
+        {isOwner && settings && (
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(true)}
+            className={secondaryButtonClass}
+          >
+            {t["admx.paySettingsTitle"]}
+          </button>
+        )}
+      </AdminToolbar>
 
       {error !== null && payouts === null ? (
         <AdminSectionError error={error} onRetry={() => void load(status)} />
@@ -1927,8 +1971,9 @@ export function ModerationSection() {
     <div>
       {notice && <SuccessBox message={notice} />}
       {actionError && <ErrorBox message={actionError} />}
+      <AdminToolbar>
       <form
-        className="mt-2 flex max-w-3xl flex-wrap items-center gap-2"
+        className="flex w-full flex-wrap items-center gap-2"
         onSubmit={(e) => {
           e.preventDefault();
           void load(type, query);
@@ -1959,7 +2004,7 @@ export function ModerationSection() {
         </button>
       </form>
 
-      <div className="mt-4 max-w-2xl">
+      <div className="w-full max-w-2xl">
         <label className={labelClass} htmlFor="mod-reason">
           {t["admx.modReason"]}
         </label>
@@ -1974,6 +2019,7 @@ export function ModerationSection() {
           {t["admx.modReasonHint"]}
         </p>
       </div>
+      </AdminToolbar>
 
       {error !== null && items === null ? (
         <AdminSectionError error={error} onRetry={() => void load(type, query)} />
@@ -2166,9 +2212,10 @@ export function AntiAbuseSection() {
   const [notice, setNotice] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
-  // Phone accordion: one flag's evidence/signals open at a time,
-  // all collapsed by default (10 expanded flags were ±16.400px).
-  // Desktop keeps the detail visible (sm:block) as before.
+  // Phone accordion: one flag's evidence/signals/actions open at
+  // a time, all collapsed by default — evidence-first, so Ban is
+  // unreachable until the proof is on screen. Desktop keeps the
+  // detail (and actions after it) visible as before.
   const [expandedFlagId, setExpandedFlagId] = useState<string | null>(null);
 
   const load = useCallback(async (statusFilter: string) => {
@@ -2272,6 +2319,27 @@ export function AntiAbuseSection() {
     }
   }
 
+  async function onReviewed(flag: AbuseFlag) {
+    const name = flagDisplayName(flag.displayName, flag.email, lang);
+    if (
+      !(await confirm(t.admFlagReviewed + ": " + name + "?"))
+    ) {
+      return;
+    }
+    setBusyKey(`${flag.id}-reviewed`);
+    setActionError(null);
+    setNotice(null);
+    try {
+      await adminResolveAbuseFlag(flag.id, "reviewed");
+      setNotice(t["admx.abuseActionDone"]);
+      await load(status);
+    } catch (err) {
+      setActionError(adminErrorMessage(t, err));
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
   return (
     <div>
       {notice && <SuccessBox message={notice} />}
@@ -2283,7 +2351,8 @@ export function AntiAbuseSection() {
         {t["admx.abuseNote"]}
       </p>
 
-      <div className="mt-4 flex max-w-3xl flex-wrap items-end gap-3">
+      <AdminToolbar>
+      <div className="flex w-full max-w-3xl flex-wrap items-end gap-3">
         <div>
           <label className={labelClass} htmlFor="abuse-status">
             {t.admStatusLabel}
@@ -2319,9 +2388,10 @@ export function AntiAbuseSection() {
           {scanning ? t.submitting : t["admx.abuseScan"]}
         </button>
       </div>
-      <p className="aks-meta mt-1.5">
+      <p className="aks-meta w-full">
         {t["admx.abuseReasonHint"]}
       </p>
+      </AdminToolbar>
 
       {error !== null && flags === null ? (
         <AdminSectionError error={error} onRetry={() => void load(status)} />
@@ -2394,8 +2464,50 @@ export function AntiAbuseSection() {
                         {summary.lines[0] ?? ""}
                       </span>
                     </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    aria-expanded={expanded}
+                    onClick={() =>
+                      setExpandedFlagId(expanded ? null : flag.id)
+                    }
+                    className="aks-btn-ghost aks-btn-sm mt-2 w-full justify-between sm:hidden"
+                  >
+                    <span>
+                      {expanded
+                        ? lang === "en"
+                          ? "Hide evidence & signals"
+                          : "Sembunyikan bukti & sinyal"
+                        : lang === "en"
+                          ? "Show evidence & signals"
+                          : "Lihat bukti & sinyal"}
+                    </span>
+                    <span aria-hidden="true">{expanded ? "▴" : "▾"}</span>
+                  </button>
+
+                  <div className={expanded ? "block" : "hidden sm:block"}>
+                    <div className="mt-3">
+                      <AbuseFlagExplain
+                        reason={flag.reason}
+                        evidence={flag.evidence}
+                        riskScore={flag.riskScore}
+                        relatedAccounts={flag.relatedAccounts}
+                        deviceDetail={flag.deviceDetail}
+                      />
+                    </div>
+                    <AbuseSignalList signals={flag.signals} />
+                    {flag.userId && (
+                      <p className="aks-meta mt-3 break-all">
+                        {`${lang === "en" ? "User ID" : "ID pengguna"}: ${flag.userId}`}
+                      </p>
+                    )}
+                    {/* Evidence first (audit HP): actions render
+                        only after the evidence/signals above, and
+                        on phones only once the flag is expanded —
+                        Ban never precedes the proof. */}
                     {(isOpen || isConfirmed) && (
-                      <span className="flex w-full flex-wrap gap-1.5 sm:w-auto sm:shrink-0 sm:justify-end">
+                      <span className="mt-4 flex w-full flex-wrap gap-1.5">
                         {isConfirmed ? (
                           <button
                             type="button"
@@ -2407,6 +2519,14 @@ export function AntiAbuseSection() {
                           </button>
                         ) : (
                           <>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              className={actionClass}
+                              onClick={() => void onReviewed(flag)}
+                            >
+                              {t.admFlagReviewed}
+                            </button>
                             <button
                               type="button"
                               disabled={busy}
@@ -2450,44 +2570,6 @@ export function AntiAbuseSection() {
                           </>
                         )}
                       </span>
-                    )}
-                  </div>
-
-                  <button
-                    type="button"
-                    aria-expanded={expanded}
-                    onClick={() =>
-                      setExpandedFlagId(expanded ? null : flag.id)
-                    }
-                    className="aks-btn-ghost aks-btn-sm mt-2 w-full justify-between sm:hidden"
-                  >
-                    <span>
-                      {expanded
-                        ? lang === "en"
-                          ? "Hide evidence & signals"
-                          : "Sembunyikan bukti & sinyal"
-                        : lang === "en"
-                          ? "Show evidence & signals"
-                          : "Lihat bukti & sinyal"}
-                    </span>
-                    <span aria-hidden="true">{expanded ? "▴" : "▾"}</span>
-                  </button>
-
-                  <div className={expanded ? "block" : "hidden sm:block"}>
-                    <div className="mt-3">
-                      <AbuseFlagExplain
-                        reason={flag.reason}
-                        evidence={flag.evidence}
-                        riskScore={flag.riskScore}
-                        relatedAccounts={flag.relatedAccounts}
-                        deviceDetail={flag.deviceDetail}
-                      />
-                    </div>
-                    <AbuseSignalList signals={flag.signals} />
-                    {flag.userId && (
-                      <p className="aks-meta mt-3 break-all">
-                        {`${lang === "en" ? "User ID" : "ID pengguna"}: ${flag.userId}`}
-                      </p>
                     )}
                   </div>
                 </section>

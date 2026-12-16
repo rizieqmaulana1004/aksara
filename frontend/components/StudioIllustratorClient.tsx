@@ -52,7 +52,13 @@ import {
   type CoverContract,
   type StudioNovel,
 } from "@/lib/studio";
-import { IllustratorRolePanel } from "./StudioRolePanels";
+import { IllustratorRolePanel, StudioSubTabs } from "./StudioRolePanels";
+import { StudioShell } from "./StudioShell";
+import { PayoutPanel } from "./PayoutPanel";
+import {
+  resolveStudioSection,
+  type StudioSectionKey,
+} from "@/lib/studioShell";
 import { CoverJobForm } from "./CoverJobForm";
 import { IllustratorUpload } from "./IllustratorUpload";
 import { CoverSketchPanel } from "./CoverSketchPanel";
@@ -86,8 +92,9 @@ import {
 const MAX_PORTFOLIO_URLS = 12;
 const isHttpUrl = (value: string) => /^https?:\/\//i.test(value.trim());
 
-type Section = "queue" | "jobs" | "portfolio" | "myjobs" | "panel";
-const SECTIONS: Section[] = ["queue", "jobs", "portfolio", "myjobs", "panel"];
+// Canonical StudioShell taxonomy; writer-side cover jobs are a
+// Lowongan sub-tab, gallery/stats is Ruang Kerja, earnings has its
+// own section (no longer buried in the queue).
 
 function contractStatusLabel(
   t: Dict,
@@ -209,16 +216,16 @@ export function StudioIllustratorClient() {
     [t, lang],
   );
   const { user, loading: authLoading, refreshBalance } = useAuth();
-  const [section, setSection] = useState<Section>("queue");
+  const [section, setSection] = useState<StudioSectionKey>("queue");
+  const [jobsTab, setJobsTab] = useState<"open" | "mine" | "ordered">("open");
 
   useEffect(() => {
     const param = new URLSearchParams(window.location.search).get("section");
-    if (param && (SECTIONS as string[]).includes(param)) {
-      setSection(param as Section);
-    }
+    setSection(resolveStudioSection("illustrator", param));
+    if (param === "myjobs") setJobsTab("mine");
   }, []);
 
-  function selectSection(next: Section) {
+  function selectSection(next: StudioSectionKey) {
     setSection(next);
     const url = new URL(window.location.href);
     url.searchParams.set("section", next);
@@ -319,15 +326,7 @@ export function StudioIllustratorClient() {
   }, [user, load]);
 
   const header = (
-    <StudioHeader
-      title={t.illTitle}
-      subtitle={t.illSubtitle}
-      actions={
-        <PendingLink href="/studio?section=illustrator" className={ghostButtonClass}>
-          {t.studioBackToStudio}
-        </PendingLink>
-      }
-    />
+    <StudioHeader title={t.illTitle} subtitle={t.illSubtitle} />
   );
 
   const myCommissions = useMemo(
@@ -789,54 +788,33 @@ export function StudioIllustratorClient() {
     );
   }
 
-  const navItems: { section: Section; label: string }[] = [
-    { section: "queue", label: tx("istudio.navQueue") },
-    { section: "jobs", label: tx("istudio.navJobs") },
-    { section: "portfolio", label: tx("istudio.navPortfolio") },
-    { section: "myjobs", label: tx("istudio.navMyJobs") },
-    // Audit #7: gallery + stats is its own section, not a block
-    // appended under every other section.
-    {
-      section: "panel",
-      label: lang === "id" ? "Galeri & Statistik" : "Gallery & Stats",
-    },
-  ];
-
   return (
-    <div className="pb-4">
-      {header}
-      <p className="aks-meta mt-3 max-w-2xl">
-        {t.illEscrowNote}
-      </p>
+    <StudioShell
+      title={t.illTitle}
+      subtitle={t.illSubtitle}
+      primaryAction={{
+        label: tx("istudio.navJobs"),
+        onClick: () => {
+          setJobsTab("open");
+          selectSection("jobs");
+        },
+      }}
+      secondaryAction={{
+        label: tx("istudio.navMyJobs"),
+        onClick: () => {
+          setJobsTab("mine");
+          selectSection("jobs");
+        },
+      }}
+      activeSection={section}
+      onSelectSection={selectSection}
+      sectionBadges={{ queue: myCommissions.length }}
+    >
+      <p className="aks-meta max-w-2xl">{t.illEscrowNote}</p>
       {notice && <SuccessBox message={notice} />}
       {error && <ErrorBox message={error} onRetry={() => setReloadKey((k) => k + 1)} />}
 
-      <div className="mt-8 grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-10">
-        <nav aria-label={tx("istudio.navLabel")} className="min-w-0 lg:sticky lg:top-24 lg:self-start">
-          <ul className="flex gap-1 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
-            {navItems.map((item) => {
-              const current = item.section === section;
-              return (
-                <li key={item.section} className="shrink-0 lg:shrink">
-                  <button
-                    type="button"
-                    aria-current={current ? "page" : undefined}
-                    onClick={() => selectSection(item.section)}
-                    className={`flex min-h-[44px] w-full items-center whitespace-nowrap rounded-lg px-3.5 text-left text-sm transition lg:whitespace-normal ${
-                      current
-                        ? "bg-ice-soft/70 font-semibold text-ice-deep dark:bg-ice/10 dark:text-ice-bright"
-                        : "font-semibold text-ink/70 hover:bg-ink/[0.03] hover:text-ink dark:text-white/70 dark:hover:bg-white/[0.05] dark:hover:text-white"
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </nav>
-
-        <div className="min-w-0">
+      <div className="mt-6 min-w-0">
           {section === "queue" && (
             <section aria-label={tx("istudio.queueTitle")}>
               <h2 className="aks-h2">
@@ -845,34 +823,6 @@ export function StudioIllustratorClient() {
               <p className="aks-meta mt-1 max-w-xl">
                 {tx("istudio.queueHint")}
               </p>
-              {earningsSummary && (
-                <dl className="mt-4 flex flex-wrap gap-x-10 gap-y-3 border-y aks-divider py-4">
-                  <div>
-                    <dt className="aks-stat-label">
-                      {tx("istudio.earningsTitle")} · {tx("istudio.earningsTotal")}
-                    </dt>
-                    <dd className="aks-stat-num mt-1 text-ice-deep dark:text-ice-bright">
-                      {`${formatCount(illustratorEarnings ?? earningsSummary.releasedCoins, lang)} ${t.coins}`}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="aks-stat-label">
-                      {tx("istudio.earningsHeld")}
-                    </dt>
-                    <dd className="aks-stat-num mt-1">
-                      {`${formatCount(earningsSummary.heldCoins, lang)} ${t.coins}`}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="aks-stat-label">
-                      {tx("istudio.earningsActive")}
-                    </dt>
-                    <dd className="aks-stat-num mt-1">
-                      {formatCount(earningsSummary.activeCount, lang)}
-                    </dd>
-                  </div>
-                </dl>
-              )}
               {contracts === null ? (
                 <LoadingCards count={2} />
               ) : myCommissions.length === 0 ? (
@@ -893,24 +843,45 @@ export function StudioIllustratorClient() {
                 <ul className="mt-2 divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">{myCommissions.map(contractCard)}</ul>
               )}
 
-              {writerCommissions.length > 0 && (
-                <div className="mt-10">
-                  <h2 className="aks-h2">
-                    {tx("istudio.writerSideTitle")}
-                  </h2>
-                  <p className="aks-meta mt-1 max-w-xl">
-                    {tx("istudio.writerSideHint")}
-                  </p>
-                  <ul className="mt-2 divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
-                    {writerCommissions.map(contractCard)}
-                  </ul>
-                </div>
-              )}
             </section>
           )}
 
           {section === "jobs" && (
-            <section aria-label={t.illOpenJobs}>
+            <>
+            <StudioSubTabs
+              idPrefix="illustrator-jobs"
+              label={lang === "id" ? "Lowongan cover" : "Cover jobs"}
+              tabs={[
+                { key: "open" as const, label: tx("istudio.navJobs") },
+                { key: "mine" as const, label: tx("istudio.navMyJobs") },
+                {
+                  key: "ordered" as const,
+                  label: tx("istudio.writerSideTitle"),
+                },
+              ]}
+              active={jobsTab}
+              onChange={setJobsTab}
+            />
+            {jobsTab === "ordered" && (
+              <section aria-label={tx("istudio.writerSideTitle")} className="mt-5">
+                <h2 className="aks-h2">{tx("istudio.writerSideTitle")}</h2>
+                <p className="aks-meta mt-1 max-w-xl">
+                  {tx("istudio.writerSideHint")}
+                </p>
+                {writerCommissions.length === 0 ? (
+                  <EmptyState
+                    title={tx("istudio.queueEmpty")}
+                    hint={tx("istudio.writerSideHint")}
+                  />
+                ) : (
+                  <ul className="mt-2 divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
+                    {writerCommissions.map(contractCard)}
+                  </ul>
+                )}
+              </section>
+            )}
+            {jobsTab === "open" && (
+            <section aria-label={t.illOpenJobs} className="mt-5">
               <h2 className="aks-h2">
                 {t.illOpenJobs}
               </h2>
@@ -1066,9 +1037,154 @@ export function StudioIllustratorClient() {
                 </ul>
               )}
             </section>
+            )}
+          {jobsTab === "mine" && (
+            <section aria-label={t.illMyJobs} className="mt-5">
+              <h2 className="aks-h2">
+                {t.illMyJobs}
+              </h2>
+              <p className="aks-meta mt-1 max-w-xl">
+                {t.illMyJobsHint}
+              </p>
+              {myJobs === null ? (
+                <LoadingCards count={2} />
+              ) : myJobs.length === 0 ? (
+                <EmptyState title={t.illMyJobsEmpty} />
+              ) : (
+                <ul className="mt-2 divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
+                  {myJobs.map((job) => {
+                    const expanded = expandedJobId === job.id;
+                    const bids = bidsByJob[job.id];
+                    return (
+                      <li
+                        key={job.id}
+                        className="py-4"
+                      >
+                        {jobMeta(job)}
+                        <div className="mt-4">
+                          <button
+                            type="button"
+                            onClick={() => void onToggleBids(job)}
+                            aria-expanded={expanded}
+                            className={ghostButtonClass}
+                          >
+                            {busyKey === `bids-${job.id}`
+                              ? t.mpLoading
+                              : expanded
+                                ? t.illHideBids
+                                : `${t.illViewBids} (${job.bidCount})`}
+                          </button>
+                        </div>
+                        {expanded && bids && (
+                          <div className="mt-4 border-t aks-divider pt-4">
+                            {bids.length === 0 ? (
+                              <p className="aks-meta font-semibold">
+                                {t.mpNoBids}
+                              </p>
+                            ) : (
+                              <ul className="divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
+                                {bids.map((bid, bidIndex) => (
+                                  <li key={bid.id} className="py-3.5">
+                                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                                      <span className="font-reader text-[16px] font-semibold text-ink dark:text-white">
+                                        {bid.bidder.displayName}
+                                      </span>
+                                      <span className="font-semibold tabular-nums text-ice-deep dark:text-ice-bright">
+                                        {`${formatCount(bid.priceCoins, lang)} ${t.coins}`}
+                                      </span>
+                                      <StatusBadge
+                                        label={bidStatusLabel(t, bid.status)}
+                                        tone={bidStatusTone(bid.status)}
+                                      />
+                                      <span className="aks-meta">
+                                        {formatDate(bid.createdAt, lang)}
+                                      </span>
+                                    </div>
+                                    {bid.message && (
+                                      <p className="mt-1.5 text-sm leading-relaxed text-ink/75 dark:text-white/75">
+                                        {bid.message}
+                                      </p>
+                                    )}
+                                    {job.status === "open" && bid.status === "pending" && (
+                                      <button
+                                        type="button"
+                                        disabled={busyKey === `accept-bid-${bid.id}`}
+                                        onClick={() => void onAcceptBid(job, bid)}
+                                        className={`${
+                                          bidIndex ===
+                                          bids.findIndex(
+                                            (row) => row.status === "pending",
+                                          )
+                                            ? primaryButtonClass
+                                            : secondaryButtonClass
+                                        } mt-3`}
+                                      >
+                                        {busyKey === `accept-bid-${bid.id}`
+                                          ? t.submitting
+                                          : t.mpAcceptBid}
+                                      </button>
+                                    )}
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+
+              <div className="mt-8 border-t aks-divider pt-6">
+                <h3 className="aks-h2">
+                  {t.illPostJob}
+                </h3>
+                <p className="aks-meta mb-4 mt-1">
+                  {t.illPostJobHint}
+                </p>
+                {myNovelsError ? (
+                  <div
+                    role="alert"
+                    className="border-l-[3px] border-danger bg-danger-soft px-4 py-3 font-semibold text-danger dark:border-danger-bright dark:bg-danger/10 dark:text-danger-bright"
+                  >
+                    <p>
+                      {lang === "id"
+                        ? "Daftar novelmu gagal dimuat, jadi form Pesan Cover belum bisa ditampilkan. Ini bukan berarti kamu tidak punya novel."
+                        : "Your novel list failed to load, so the order-cover form cannot be shown yet. This does not mean you have no novels."}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setReloadKey((k) => k + 1)}
+                      className="aks-btn-secondary mt-3"
+                    >
+                      {t.retry}
+                    </button>
+                  </div>
+                ) : myNovels === null ? (
+                  <div role="status" aria-label={t.mpLoading} className="grid gap-3">
+                    <div aria-hidden="true" className="aks-skeleton h-11" />
+                    <div aria-hidden="true" className="aks-skeleton h-24" />
+                  </div>
+                ) : (
+                  <CoverJobForm
+                    novels={myNovels.map((n) => ({ slug: n.slug, title: n.title }))}
+                    showManageLink={false}
+                    onCreated={() => {
+                      // Reload so deadline/revision terms come from
+                      // the server, not a guessed default.
+                      setReloadKey((k) => k + 1);
+                    }}
+                  />
+                )}
+              </div>
+            </section>
           )}
 
-          {section === "portfolio" && (
+            </>
+          )}
+
+          {section === "profile" && (
             <section aria-label={t.illProfileTitle}>
               <h2 className="aks-h2">
                 {t.illProfileTitle}
@@ -1263,156 +1379,48 @@ export function StudioIllustratorClient() {
             </section>
           )}
 
-          {section === "myjobs" && (
-            <section aria-label={t.illMyJobs}>
-              <h2 className="aks-h2">
-                {t.illMyJobs}
-              </h2>
-              <p className="aks-meta mt-1 max-w-xl">
-                {t.illMyJobsHint}
-              </p>
-              {myJobs === null ? (
-                <LoadingCards count={2} />
-              ) : myJobs.length === 0 ? (
-                <EmptyState title={t.illMyJobsEmpty} />
-              ) : (
-                <ul className="mt-2 divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
-                  {myJobs.map((job) => {
-                    const expanded = expandedJobId === job.id;
-                    const bids = bidsByJob[job.id];
-                    return (
-                      <li
-                        key={job.id}
-                        className="py-4"
-                      >
-                        {jobMeta(job)}
-                        <div className="mt-4">
-                          <button
-                            type="button"
-                            onClick={() => void onToggleBids(job)}
-                            aria-expanded={expanded}
-                            className={ghostButtonClass}
-                          >
-                            {busyKey === `bids-${job.id}`
-                              ? t.mpLoading
-                              : expanded
-                                ? t.illHideBids
-                                : `${t.illViewBids} (${job.bidCount})`}
-                          </button>
-                        </div>
-                        {expanded && bids && (
-                          <div className="mt-4 border-t aks-divider pt-4">
-                            {bids.length === 0 ? (
-                              <p className="aks-meta font-semibold">
-                                {t.mpNoBids}
-                              </p>
-                            ) : (
-                              <ul className="divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">
-                                {bids.map((bid, bidIndex) => (
-                                  <li key={bid.id} className="py-3.5">
-                                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-                                      <span className="font-reader text-[16px] font-semibold text-ink dark:text-white">
-                                        {bid.bidder.displayName}
-                                      </span>
-                                      <span className="font-semibold tabular-nums text-ice-deep dark:text-ice-bright">
-                                        {`${formatCount(bid.priceCoins, lang)} ${t.coins}`}
-                                      </span>
-                                      <StatusBadge
-                                        label={bidStatusLabel(t, bid.status)}
-                                        tone={bidStatusTone(bid.status)}
-                                      />
-                                      <span className="aks-meta">
-                                        {formatDate(bid.createdAt, lang)}
-                                      </span>
-                                    </div>
-                                    {bid.message && (
-                                      <p className="mt-1.5 text-sm leading-relaxed text-ink/75 dark:text-white/75">
-                                        {bid.message}
-                                      </p>
-                                    )}
-                                    {job.status === "open" && bid.status === "pending" && (
-                                      <button
-                                        type="button"
-                                        disabled={busyKey === `accept-bid-${bid.id}`}
-                                        onClick={() => void onAcceptBid(job, bid)}
-                                        className={`${
-                                          bidIndex ===
-                                          bids.findIndex(
-                                            (row) => row.status === "pending",
-                                          )
-                                            ? primaryButtonClass
-                                            : secondaryButtonClass
-                                        } mt-3`}
-                                      >
-                                        {busyKey === `accept-bid-${bid.id}`
-                                          ? t.submitting
-                                          : t.mpAcceptBid}
-                                      </button>
-                                    )}
-                                  </li>
-                                ))}
-                              </ul>
-                            )}
-                          </div>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-
-              <div className="mt-8 border-t aks-divider pt-6">
-                <h3 className="aks-h2">
-                  {t.illPostJob}
-                </h3>
-                <p className="aks-meta mb-4 mt-1">
-                  {t.illPostJobHint}
-                </p>
-                {myNovelsError ? (
-                  <div
-                    role="alert"
-                    className="border-l-[3px] border-danger bg-danger-soft px-4 py-3 font-semibold text-danger dark:border-danger-bright dark:bg-danger/10 dark:text-danger-bright"
-                  >
-                    <p>
-                      {lang === "id"
-                        ? "Daftar novelmu gagal dimuat, jadi form Pesan Cover belum bisa ditampilkan. Ini bukan berarti kamu tidak punya novel."
-                        : "Your novel list failed to load, so the order-cover form cannot be shown yet. This does not mean you have no novels."}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setReloadKey((k) => k + 1)}
-                      className="aks-btn-secondary mt-3"
-                    >
-                      {t.retry}
-                    </button>
-                  </div>
-                ) : myNovels === null ? (
-                  <div role="status" aria-label={t.mpLoading} className="grid gap-3">
-                    <div aria-hidden="true" className="aks-skeleton h-11" />
-                    <div aria-hidden="true" className="aks-skeleton h-24" />
-                  </div>
-                ) : (
-                  <CoverJobForm
-                    novels={myNovels.map((n) => ({ slug: n.slug, title: n.title }))}
-                    showManageLink={false}
-                    onCreated={() => {
-                      // Reload so deadline/revision terms come from
-                      // the server, not a guessed default.
-                      setReloadKey((k) => k + 1);
-                    }}
-                  />
-                )}
-              </div>
-            </section>
-          )}
-
-          {/* Gallery + stats panel: its own section (audit #7),
-              tabbed inside so one part shows at a time. */}
-          {section === "panel" && (
+          {/* Ruang Kerja: gallery + stats, tabbed inside. */}
+          {section === "workspace" && (
             <IllustratorRolePanel className="mt-0 !border-t-0 !pt-0" />
           )}
+
+          {/* Penghasilan: illustrator earnings + payout, no longer
+              buried at the top of the queue. */}
+          {section === "earnings" && (
+            <section aria-label={tx("istudio.earningsTitle")}>
+              <h2 className="aks-h2">{tx("istudio.earningsTitle")}</h2>
+              {earningsSummary && (
+                <dl className="mt-4 flex flex-wrap gap-x-10 gap-y-3 border-y aks-divider py-4">
+                  <div>
+                    <dt className="aks-stat-label">
+                      {tx("istudio.earningsTitle")} · {tx("istudio.earningsTotal")}
+                    </dt>
+                    <dd className="aks-stat-num mt-1 text-ice-deep dark:text-ice-bright">
+                      {`${formatCount(illustratorEarnings ?? earningsSummary.releasedCoins, lang)} ${t.coins}`}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="aks-stat-label">
+                      {tx("istudio.earningsHeld")}
+                    </dt>
+                    <dd className="aks-stat-num mt-1">
+                      {`${formatCount(earningsSummary.heldCoins, lang)} ${t.coins}`}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="aks-stat-label">
+                      {tx("istudio.earningsActive")}
+                    </dt>
+                    <dd className="aks-stat-num mt-1">
+                      {formatCount(earningsSummary.activeCount, lang)}
+                    </dd>
+                  </div>
+                </dl>
+              )}
+              <PayoutPanel />
+            </section>
+          )}
         </div>
-      </div>
-    </div>
+    </StudioShell>
   );
 }

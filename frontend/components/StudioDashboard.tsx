@@ -76,6 +76,9 @@ export interface StudioDashboardProps {
   onOpenComments?: () => void;
   /** Unread comment count, shown as a badge on the default action. */
   unreadComments?: number;
+  /** Inside StudioShell the shell owns the page h1 — hide this
+   *  dashboard's own greeting header so titles never stack. */
+  embedded?: boolean;
 }
 
 const KIND_FALLBACK: Record<string, [string, string]> = {
@@ -100,6 +103,7 @@ export function StudioDashboard({
   onImportManuscript,
   onOpenComments,
   unreadComments = 0,
+  embedded = false,
 }: StudioDashboardProps) {
   const { t, lang } = useI18n();
   const s2 = useStudio2Text();
@@ -165,6 +169,7 @@ export function StudioDashboard({
 
   return (
     <div className="grid gap-5">
+      {!embedded && (
       <header>
         <h1 className="aks-page-title">
           {authorName
@@ -181,6 +186,7 @@ export function StudioDashboard({
           )}
         </p>
       </header>
+      )}
 
       {isEmpty ? (
         <StudioEmptyState

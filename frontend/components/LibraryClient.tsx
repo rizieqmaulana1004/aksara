@@ -8,7 +8,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { MascotStill } from "@/components/MascotAnimation";
-import { NovelCard } from "@/components/NovelQuickView";
+import { NovelCard } from "@/components/NovelCard";
 import { useAuth } from "@/lib/auth";
 import { formatChapterTitle } from "@/lib/formatChapter";
 import { useI18n } from "@/lib/i18n";
@@ -127,12 +127,12 @@ export function LibraryClient() {
               {(lang === "id"
                 ? [
                     "Jelajahi katalog dan ketuk kartu novel yang menarik.",
-                    "Pilih “Tambah ke Perpustakaan” di jendela ringkasannya.",
+                    "Buka novelnya, lalu pilih “Tambah ke Perpustakaan”.",
                     "Novelnya muncul di sini lengkap dengan posisi bacamu.",
                   ]
                 : [
                     "Browse the catalog and tap a novel card that catches your eye.",
-                    "Choose “Add to Library” in its quick view.",
+                    "Open the novel, then choose “Add to Library”.",
                     "It lands here together with your reading position.",
                   ]).map((step, i) => (
                 <li key={step} className="flex gap-3 py-3">
@@ -144,10 +144,10 @@ export function LibraryClient() {
               ))}
             </ol>
             <div className="mt-6 flex flex-wrap gap-3">
-              <Link href="/" className="aks-btn-primary">
+              <Link href="/jelajahi" className="aks-btn-primary">
                 {`${t.browseTitle} →`}
               </Link>
-              <Link href="/#popular" className="aks-btn-secondary">
+              <Link href="/jelajahi?sort=popular" className="aks-btn-secondary">
                 {t.popular}
               </Link>
             </div>

@@ -12,12 +12,10 @@ const config: Config = {
       colors: {
         navy: {
           // Desaturated ink-navy: headings read as printed ink, not
-          // saturated SaaS blue. Deep/deeper stay for dark grounds.
+          // saturated SaaS blue. Deeper stays for dark grounds.
+          // (deep/soft/mist removed 2026-12-16: zero usages.)
           DEFAULT: "#1D2B3A",
-          deep: "#051A3D",
           deeper: "#030F26",
-          soft: "#1E3E74",
-          mist: "#DCE6F5",
         },
         ice: {
           // DEFAULT stays the bright accent (highlights, logo, small
@@ -46,47 +44,100 @@ const config: Config = {
           soft: "#FEF3F2",
           bright: "#F97066",
         },
+        // Semantic status tokens (2026-12-16): success/warning join
+        // danger so no surface needs raw emerald/amber/red palette
+        // classes. Muted, flat, paired soft (light bg) + bright
+        // (dark-mode text) like danger.
+        success: {
+          DEFAULT: "#067647",
+          soft: "#ECFDF3",
+          bright: "#32D583",
+        },
+        warning: {
+          DEFAULT: "#B54708",
+          soft: "#FFFAEB",
+          bright: "#FDB022",
+        },
         // Dark-mode neutrals: graphite grays that pair with ice blue.
+        // (border removed 2026-12-16: zero usages; hairlines are
+        // white/10 in dark mode.)
         graphite: {
           DEFAULT: "#111113",
           surface: "#1C1C1F",
           raised: "#26262B",
-          border: "#2E2E33",
           text: "#F4F4F5",
           muted: "#A1A1AA",
         },
-        paper: { DEFAULT: "#FFFFFF", warm: "#EFF9FF", card: "#FFFFFF" },
-        // Neutral blue-black ink (was saturated navy #0A2547, the main
+        // Neutral blue-black ink (was saturated navy, the main
         // "generic dark-blue SaaS" tell in light mode).
-        ink: { DEFAULT: "#21262B", soft: "#4E5A66" },
+        // (paper + ink.soft removed 2026-12-16: zero usages.)
+        ink: { DEFAULT: "#21262B" },
       },
       fontFamily: {
         // next/font variables set in app/layout.tsx; stacks as fallback.
         // Headings/UI: Plus Jakarta Sans. Reading column: Newsreader.
         display: ["var(--font-body)", "'Plus Jakarta Sans'", "system-ui", "-apple-system", "'Segoe UI'", "sans-serif"],
-        headline: ["var(--font-body)", "'Plus Jakarta Sans'", "system-ui", "-apple-system", "'Segoe UI'", "sans-serif"],
         reader: ["var(--font-reader)", "Newsreader", "Georgia", "'Times New Roman'", "serif"],
         body: ["var(--font-body)", "'Plus Jakarta Sans'", "system-ui", "-apple-system", "'Segoe UI'", "sans-serif"],
         sans: ["var(--font-body)", "'Plus Jakarta Sans'", "system-ui", "-apple-system", "'Segoe UI'", "sans-serif"],
       },
+      // Two shadow levels only (2026-12-16): card (resting) and
+      // lift (floating: modal/drawer/popover). The stock
+      // sm/md/lg/xl/2xl names alias onto them so a stray
+      // shadow-xl cannot invent a third elevation; cover keeps
+      // its deeper book shadow. (accent + fade animation removed: dead.)
       boxShadow: {
+        sm: "0 1px 2px rgba(16,24,40,0.04), 0 4px 16px -6px rgba(16,24,40,0.08)",
+        DEFAULT: "0 1px 2px rgba(16,24,40,0.04), 0 4px 16px -6px rgba(16,24,40,0.08)",
         card: "0 1px 2px rgba(16,24,40,0.04), 0 4px 16px -6px rgba(16,24,40,0.08)",
+        md: "0 2px 4px rgba(16,24,40,0.05), 0 12px 32px -12px rgba(16,24,40,0.14)",
+        lg: "0 2px 4px rgba(16,24,40,0.05), 0 12px 32px -12px rgba(16,24,40,0.14)",
+        xl: "0 2px 4px rgba(16,24,40,0.05), 0 12px 32px -12px rgba(16,24,40,0.14)",
+        "2xl": "0 2px 4px rgba(16,24,40,0.05), 0 12px 32px -12px rgba(16,24,40,0.14)",
         lift: "0 2px 4px rgba(16,24,40,0.05), 0 12px 32px -12px rgba(16,24,40,0.14)",
         cover: "0 1px 3px rgba(16,24,40,0.18), 0 12px 28px -10px rgba(16,24,40,0.35)",
-        accent: "0 4px 14px -6px rgba(3,105,161,0.28)",
         inset: "inset 0 1px 0 rgba(255,255,255,0.14)",
       },
+      // Radius scale (2026-12-16): 4 badge/kbd, 6 chip, 8 card /
+      // button / input / dialog; full only for true pills,
+      // avatars and progress tracks. xl-4xl alias onto 8 so the
+      // old rounded-xl/2xl/3xl surfaces land on the same radius
+      // without a flag-day rename; new code writes rounded-lg.
       borderRadius: {
-        "4xl": "2rem",
+        sm: "4px",
+        DEFAULT: "6px",
+        md: "6px",
+        lg: "8px",
+        xl: "8px",
+        "2xl": "8px",
+        "3xl": "8px",
+        "4xl": "8px",
       },
-      keyframes: {
-        "fade-up": {
-          from: { opacity: "0", transform: "translateY(14px)" },
-          to: { opacity: "1", transform: "translateY(0)" },
-        },
+      // Official z-scale (2026-12-16). One layer per job; new
+      // code uses the named utilities (z-modal, z-popover, …),
+      // never z-[61]-style one-offs. Local stacking inside a
+      // component (canvas rails, cover badges) stays z-10/z-20.
+      zIndex: {
+        raised: "10",
+        sticky: "30",
+        header: "40",
+        popover: "50",
+        drawer: "60",
+        sheet: "70",
+        modal: "80",
+        toast: "90",
+        confirm: "100",
       },
-      animation: {
-        "fade-up": "fade-up 0.6s cubic-bezier(0.22,1,0.36,1) both",
+      // Type scale (2026-12-16), six steps: caption 11, meta 13,
+      // body 15, lead 17, title 22 (dialog/section-small), plus
+      // .aks-section-title 24/28 and .aks-page-title 30/36 in
+      // globals.css for the two display steps.
+      fontSize: {
+        caption: ["11px", { lineHeight: "16px" }],
+        meta: ["13px", { lineHeight: "20px" }],
+        body: ["15px", { lineHeight: "24px" }],
+        lead: ["17px", { lineHeight: "26px" }],
+        title: ["22px", { lineHeight: "28px" }],
       },
     },
   },

@@ -112,6 +112,7 @@ export function NotificationBell({ icon }: { icon: React.ReactNode }) {
       suggestion_new: t.notifSuggestionNew,
       dispute_resolved: t.notifDisputeResolved,
       job_alert: t.notifJobAlert,
+      talent_invited: t.notifTalentInvited,
       rating_new: t.notifRatingNew,
       chapter_new: t.notifChapterNew,
       fanfic_offer_new: t.notifFanficOfferNew,
@@ -204,7 +205,7 @@ export function NotificationBell({ icon }: { icon: React.ReactNode }) {
         <div
           role="menu"
           aria-label={t.notifications}
-          className="aks-dropdown aks-menu-panel fixed inset-x-3 top-[60px] z-50 w-auto rounded-lg border border-ink/10 bg-white p-1.5 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite-surface sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+8px)] sm:w-[340px] sm:max-w-[calc(100vw-32px)]"
+          className="aks-dropdown aks-menu-panel fixed inset-x-3 top-[60px] z-popover w-auto rounded-lg border border-ink/10 bg-white p-1.5 shadow-lift dark:border-white/10 dark:bg-graphite-surface sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+8px)] sm:w-[340px] sm:max-w-[calc(100vw-32px)]"
         >
           <div className="flex items-center justify-between gap-2 border-b border-ink/[0.08] px-2.5 py-2 dark:border-white/10">
             <p className="text-sm font-semibold text-ink dark:text-white">
@@ -214,7 +215,7 @@ export function NotificationBell({ icon }: { icon: React.ReactNode }) {
               {unread > 0 && (
                 <button
                   type="button"
-                  className="min-h-[32px] rounded-md px-2 text-xs font-semibold text-ice-deep transition-colors hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-white/10"
+                  className="min-h-[40px] rounded-md px-2.5 text-[13px] font-semibold text-ice-deep transition-colors hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-white/10"
                   onClick={async () => {
                     setUnread(await markNotificationsRead("all"));
                     setItems((prev) => prev.map((n) => ({ ...n, read: true })));
@@ -226,7 +227,7 @@ export function NotificationBell({ icon }: { icon: React.ReactNode }) {
               <button
                 type="button"
                 aria-expanded={showPrefs}
-                className="min-h-[32px] rounded-md px-2 text-xs font-semibold text-ice-deep transition-colors hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-white/10"
+                className="min-h-[40px] rounded-md px-2.5 text-[13px] font-semibold text-ice-deep transition-colors hover:bg-ice-soft dark:text-ice-bright dark:hover:bg-white/10"
                 onClick={() => void togglePrefs()}
               >
                 {t.notifPreferences}
@@ -238,7 +239,7 @@ export function NotificationBell({ icon }: { icon: React.ReactNode }) {
             <ul className="border-b border-ink/[0.08] px-2.5 py-1.5 dark:border-white/10">
               {CATEGORIES.map((category) => (
                 <li key={category}>
-                  <label className="flex min-h-[38px] cursor-pointer items-center justify-between gap-3 rounded-md px-1 text-sm font-medium text-ink transition-colors hover:bg-ink/[0.03] dark:text-white dark:hover:bg-white/[0.04]">
+                  <label className="flex min-h-[40px] cursor-pointer items-center justify-between gap-3 rounded-md px-1 text-sm font-medium text-ink transition-colors hover:bg-ink/[0.03] dark:text-white dark:hover:bg-white/[0.04]">
                     {categoryLabel(category)}
                     <input
                       type="checkbox"
@@ -256,7 +257,7 @@ export function NotificationBell({ icon }: { icon: React.ReactNode }) {
                           );
                         }
                       }}
-                      className="h-[18px] w-[18px] shrink-0 accent-[#0369a1]"
+                      className="h-[18px] w-[18px] shrink-0 accent-ice-deep"
                     />
                   </label>
                 </li>

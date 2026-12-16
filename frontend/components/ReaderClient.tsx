@@ -51,6 +51,7 @@ import {
 import { formatCount, useI18n } from "@/lib/i18n";
 import { useLibrary } from "@/lib/library";
 import { MascotStill } from "@/components/MascotAnimation";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import {
   mockChapterBody,
   mockChapters,
@@ -402,6 +403,12 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
   const [paraIsSheet, setParaIsSheet] = useState(false);
   // Reader font scale (persisted): 0.9 / 1 / 1.1 / 1.25 steps.
   const [fontScale, setFontScale] = useState(1);
+  // Sheet kenyamanan (audit UI 2026-12-16): jarak baris + lebar
+  // teks, sama-sama persisten seperti ukuran huruf.
+  const [lineHeight, setLineHeight] = useState(1.8);
+  const [textWidth, setTextWidth] = useState<"sempit" | "sedang" | "lebar">("sedang");
+  const [comfortOpen, setComfortOpen] = useState(false);
+  const [chapterSheetOpen, setChapterSheetOpen] = useState(false);
   // Deep link from the author comments inbox:
   // ?comment=<id>[&paragraph=<n>]#comment-<id>
   const [deepLinkComment, setDeepLinkComment] = useState<{
@@ -423,7 +430,33 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
   useEffect(() => {
     const saved = Number(localStorage.getItem("novelovia-reader-font"));
     if ([0.9, 1, 1.1, 1.25].includes(saved)) setFontScale(saved);
+    const savedLine = Number(localStorage.getItem("novelovia-reader-line"));
+    if ([1.65, 1.8, 2].includes(savedLine)) setLineHeight(savedLine);
+    const savedWidth = localStorage.getItem("novelovia-reader-width");
+    if (savedWidth === "sempit" || savedWidth === "sedang" || savedWidth === "lebar") {
+      setTextWidth(savedWidth);
+    }
   }, []);
+  function changeLineHeight(value: number) {
+    setLineHeight(value);
+    localStorage.setItem("novelovia-reader-line", String(value));
+  }
+  function changeTextWidth(value: "sempit" | "sedang" | "lebar") {
+    setTextWidth(value);
+    localStorage.setItem("novelovia-reader-width", value);
+  }
+  // Esc menutup sheet kenyamanan / daftar bab dari bar bawah.
+  useEffect(() => {
+    if (!comfortOpen && !chapterSheetOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setComfortOpen(false);
+        setChapterSheetOpen(false);
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [comfortOpen, chapterSheetOpen]);
   function changeFont(delta: number) {
     const steps = [0.9, 1, 1.1, 1.25];
     const i = Math.min(steps.length - 1, Math.max(0, steps.indexOf(fontScale) + delta));
@@ -1795,8 +1828,8 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
         {insufficientBalance && balance !== null && (
           <p role="status" className="mx-auto mt-2 max-w-sm text-sm leading-6 text-danger dark:text-danger-bright">
             {lang === "id"
-              ? `Kurang ${cost - balance} koin lagi. Absen harian atau baca bab gratis untuk dapat koin, lalu kembali ke sini.`
-              : `You need ${cost - balance} more coins. Daily check-in or reading free chapters earns coins, then come back here.`}
+              ? `Kurang ${cost - balance} koin lagi. Isi koin, atau absen harian / baca bab gratis untuk dapat koin gratis, lalu kembali ke sini.`
+              : `You need ${cost - balance} more coins. Top up, or earn free coins via daily check-in / free chapters, then come back here.`}
           </p>
         )}
         {mock && (
@@ -1827,7 +1860,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                   ? t.insufficient
                   : undefined
             }
-            className="aks-btn-primary w-full disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+            className={`${insufficientBalance ? "aks-btn-secondary" : "aks-btn-primary"} w-full disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto`}
           >
             {mock
               ? lang === "id"
@@ -1837,6 +1870,18 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                 ? t.unlocking
                 : t.unlock}
           </button>
+          {/* Jalan keluar paywall (audit 2026-12-16): Isi Koin is
+              THE primary when the balance cannot unlock; when it
+              can, Unlock stays primary and Isi Koin is secondary.
+              Never two primaries. */}
+          {!mock && (
+            <Link
+              href="/coins?section=buy"
+              className={`${insufficientBalance ? "aks-btn-primary" : "aks-btn-secondary"} w-full sm:w-auto`}
+            >
+              {t.topUpCoins}
+            </Link>
+          )}
           <button
             type="button"
             onClick={() => void onCheckIn()}
@@ -1849,11 +1894,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                   : "Today's check-in is already claimed"
                 : undefined
             }
-            className={
-              insufficientBalance
-                ? "aks-btn-primary w-full disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
-                : "aks-btn-secondary w-full disabled:opacity-60 sm:w-auto"
-            }
+            className="aks-btn-secondary w-full disabled:opacity-60 sm:w-auto"
           >
             {checkingIn ? t.submitting : checkedInToday ? t.checkInAlready : t.checkIn}
           </button>
@@ -1940,7 +1981,15 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
   const currentSegment = segments.find((s) => s.number === currentNumber);
 
   return (
-    <article className="mx-auto w-full min-w-0 max-w-[42rem] px-1 py-6 min-[375px]:px-2 sm:py-12 lg:max-w-[44rem]">
+    <article
+      className={`mx-auto w-full min-w-0 px-1 pb-28 pt-6 min-[375px]:px-2 sm:pb-32 sm:pt-12 ${
+        textWidth === "sempit"
+          ? "max-w-[38rem]"
+          : textWidth === "lebar"
+            ? "max-w-[48rem]"
+            : "max-w-[42rem] lg:max-w-[44rem]"
+      }`}
+    >
       {/* Minimal header: novel, current chapter, chapter list, progress.
           HP (screenshot Maulana, 2026-12-16): judul harus full-width
           di atas teks bab — tidak boleh menyempit jadi kolom vertikal
@@ -1973,10 +2022,16 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
             >
               <span aria-hidden="true" className="mr-1.5">☰</span> {t.chapterList}
             </button>
-            <span className="inline-flex shrink-0 items-center overflow-hidden rounded-md bg-ink/[0.05] dark:bg-white/[0.07]" role="group" aria-label={lang === "id" ? "Ukuran huruf" : "Font size"}>
-              <button type="button" aria-label={lang === "id" ? "Perkecil huruf" : "Decrease font size"} onClick={() => changeFont(-1)} className="flex min-h-[40px] min-w-[40px] items-center justify-center text-sm font-semibold text-ink/70 transition hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright">A−</button>
-              <button type="button" aria-label={lang === "id" ? "Perbesar huruf" : "Increase font size"} onClick={() => changeFont(1)} className="flex min-h-[40px] min-w-[40px] items-center justify-center text-base font-semibold text-ink/70 transition hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright">A+</button>
-            </span>
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded={comfortOpen}
+              onClick={() => setComfortOpen(true)}
+              className="aks-pill shrink-0"
+            >
+              <span aria-hidden="true" className="mr-1.5 font-reader font-bold">Aa</span>
+              {lang === "id" ? "Kenyamanan" : "Comfort"}
+            </button>
           </div>
         </div>
         {chapterListOpen && (
@@ -2102,9 +2157,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                 </div>
               )}
               <h2
-                className={`block w-full min-w-0 break-words px-1 text-center font-reader font-bold leading-[1.2] tracking-[-0.01em] text-ink text-balance dark:text-white ${
-                  segmentIndex === 0 ? "text-[clamp(1.625rem,7vw,2.125rem)]" : "text-[clamp(1.375rem,6vw,1.75rem)]"
-                }`}
+                className="block w-full min-w-0 break-words px-1 text-center font-reader text-[clamp(1.5rem,6.5vw,2rem)] font-bold leading-[1.2] tracking-[-0.01em] text-ink text-balance dark:text-white"
               >
                 {formatChapterTitle(
                   content.chapter.chapterLabel,
@@ -2119,7 +2172,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
               )}
             </div>
 
-            <div className="mt-8 space-y-5 break-words font-reader leading-[1.8] text-ink/92 dark:text-white/92 sm:mt-10 sm:space-y-6 sm:leading-[1.9]" style={{ fontSize: `calc(clamp(1.02rem, 4.6vw, 1.22rem) * ${fontScale})` }} >
+            <div className="mt-8 space-y-5 break-words font-reader text-ink/92 dark:text-white/92 sm:mt-10 sm:space-y-6" style={{ fontSize: `calc(clamp(1.02rem, 4.6vw, 1.22rem) * ${fontScale})`, lineHeight }} >
               {paragraphs.map((paragraph, index) => {
                 const count = segment.paragraphCounts[index] ?? 0;
                 const paraKey = `${segment.number}:${index}`;
@@ -2142,7 +2195,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                       <FormattedParagraph
                         text={paragraph}
                         lang={lang}
-                        className="pr-11 sm:pr-12"
+                        className="sm:pr-12"
                         indent={shouldIndentParagraph(
                           index === 0 ? null : paragraphs[index - 1],
                         )}
@@ -2160,10 +2213,10 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                             e.currentTarget.closest<HTMLElement>("[data-para]"),
                           )
                         }
-                        className={`absolute right-0 top-0 flex min-h-[40px] min-w-[40px] items-center justify-center gap-1 rounded-md px-2 font-sans text-xs font-semibold tabular-nums transition duration-200 hover:bg-ink/[0.05] hover:text-ice-deep focus-visible:opacity-100 dark:hover:bg-white/10 dark:hover:text-ice-bright ${
+                        className={`absolute right-0 top-0 flex min-h-[40px] min-w-[40px] items-center justify-center gap-1 rounded-md px-2 font-sans text-xs font-semibold tabular-nums transition duration-200 hover:text-ice-deep focus-visible:opacity-100 dark:hover:text-ice-bright ${
                           revealed
-                            ? "text-ice-deep opacity-100 dark:text-ice-bright"
-                            : "text-ink/40 opacity-0 group-hover:opacity-100 dark:text-white/40"
+                            ? "bg-white/85 text-ice-deep opacity-100 backdrop-blur-sm dark:bg-graphite/85 dark:text-ice-bright sm:bg-transparent sm:backdrop-blur-none dark:sm:bg-transparent"
+                            : "pointer-events-none text-ink/40 opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 dark:text-white/40"
                         }`}
                       >
                         <CommentIcon />
@@ -2383,11 +2436,245 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
       {rewardMsg && (
         <div
           role="status"
-          className="aks-fade-in fixed bottom-[max(1.5rem,env(safe-area-inset-bottom))] left-1/2 z-[72] w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 break-words rounded-lg bg-graphite px-4 py-2.5 text-center text-sm font-medium text-white dark:bg-graphite-raised"
+          className="aks-fade-in fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] left-1/2 z-[72] w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 break-words rounded-lg bg-graphite px-4 py-2.5 text-center text-sm font-medium text-white dark:bg-graphite-raised"
         >
           {rewardMsg}
         </div>
       )}
+
+      {/* Bar bawah sticky (audit UI 2026-12-16): kontrol baca tidak
+          hilang saat scroll jauh. Tanpa tombol bab berikut/sebelumnya
+          (keputusan Maulana: infinite scroll), isinya daftar bab,
+          posisi, dan kenyamanan. */}
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-ink/10 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur dark:border-white/10 dark:bg-graphite/95">
+        <div
+          className="h-0.5 bg-ink/[0.08] dark:bg-white/10"
+          role="progressbar"
+          aria-valuenow={scrollPercent}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-label={`${scrollPercent}%`}
+        >
+          <div
+            className="h-full bg-ice-calm transition-all dark:bg-ice"
+            style={{ width: `${scrollPercent}%` }}
+          />
+        </div>
+        <div className="mx-auto flex w-full max-w-[44rem] items-center gap-1 px-2 py-1.5 sm:px-4">
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            aria-expanded={chapterSheetOpen}
+            onClick={() => setChapterSheetOpen(true)}
+            className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-md px-3 text-sm font-semibold text-ink/80 transition hover:bg-ink/[0.04] hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/[0.06] dark:hover:text-ice-bright"
+          >
+            <span aria-hidden="true">☰</span> {t.chapterList}
+          </button>
+          <p className="min-w-0 flex-1 truncate text-center aks-meta font-semibold">
+            {currentSegment
+              ? formatChapterTitle(
+                  currentSegment.content.chapter.chapterLabel,
+                  currentSegment.number,
+                  currentSegment.content.chapter.title,
+                )
+              : currentSummary
+                ? formatChapterTitle(currentSummary.chapterLabel, currentSummary.number, currentSummary.title)
+                : ""}
+            {` · ${scrollPercent}%`}
+          </p>
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            aria-expanded={comfortOpen}
+            onClick={() => setComfortOpen(true)}
+            className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-md px-3 text-sm font-semibold text-ink/80 transition hover:bg-ink/[0.04] hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/[0.06] dark:hover:text-ice-bright"
+          >
+            <span aria-hidden="true" className="font-reader text-base font-bold">Aa</span>
+            {lang === "id" ? "Kenyamanan" : "Comfort"}
+          </button>
+        </div>
+      </div>
+
+      {chapterSheetOpen &&
+        createPortal(
+          <>
+            <div
+              aria-hidden="true"
+              className="fixed inset-0 z-[70] bg-navy-deeper/55 dark:bg-black/65"
+              onClick={() => setChapterSheetOpen(false)}
+            />
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={t.chapterList}
+              className="aks-modal-panel fixed inset-x-0 bottom-0 z-[71] max-h-[85dvh] overflow-y-auto overscroll-contain rounded-t-lg border-t border-ink/10 bg-white p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-graphite-surface sm:inset-x-auto sm:left-1/2 sm:w-full sm:max-w-md sm:-translate-x-1/2 sm:rounded-lg sm:border"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <h2 className="aks-h2">{t.chapterList}</h2>
+                <button
+                  type="button"
+                  aria-label={lang === "id" ? "Tutup daftar bab" : "Close chapter list"}
+                  onClick={() => setChapterSheetOpen(false)}
+                  className="aks-icon-btn shrink-0 text-lg"
+                >
+                  ×
+                </button>
+              </div>
+              {chaptersMock && (
+                <p role="status" className="aks-meta mt-2 border-l-2 border-ice-deep/50 py-0.5 pl-2.5 dark:border-ice-bright/50">
+                  {mockLabel}
+                </p>
+              )}
+              {chaptersError ? (
+                <div className="py-3">
+                  <p role="alert" className="aks-empty-sub mt-0">
+                    {lang === "id"
+                      ? "Daftar bab gagal dimuat — ini bukan berarti novelnya kosong."
+                      : "The chapter list failed to load — that does not mean the novel is empty."}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setChaptersReloadKey((k) => k + 1)}
+                    className="aks-btn-primary aks-btn-sm mt-3"
+                  >
+                    {t.retry}
+                  </button>
+                </div>
+              ) : chaptersLoaded && chapters.length === 0 ? (
+                <p className="aks-empty-sub py-3">
+                  {lang === "id" ? "Belum ada bab terbit." : "No published chapters yet."}
+                </p>
+              ) : null}
+              <nav aria-label={t.chapterList} className="mt-2">
+                {chapters.map((c) => (
+                  <Link
+                    key={c.id}
+                    href={`/novel/${slug}/chapter/${c.number}`}
+                    aria-current={c.number === currentNumber ? "page" : undefined}
+                    onClick={() => setChapterSheetOpen(false)}
+                    className={`flex min-h-[44px] items-center justify-between gap-3 rounded-md px-3 py-2 text-sm transition-colors hover:bg-ink/[0.03] dark:hover:bg-white/[0.04] ${
+                      c.number === currentNumber
+                        ? "font-semibold text-ice-deep dark:text-ice-bright"
+                        : "font-medium text-ink/80 dark:text-white/80"
+                    }`}
+                  >
+                    <span className="min-w-0 truncate">
+                      {formatChapterTitle(c.chapterLabel, c.number, c.title)}
+                    </span>
+                    {c.isLocked && (
+                      <span className="aks-badge shrink-0 bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright">
+                        {t.locked}
+                      </span>
+                    )}
+                  </Link>
+                ))}
+              </nav>
+            </div>
+          </>,
+          document.body,
+        )}
+
+      {comfortOpen &&
+        createPortal(
+          <>
+            <div
+              aria-hidden="true"
+              className="fixed inset-0 z-[70] bg-navy-deeper/55 dark:bg-black/65"
+              onClick={() => setComfortOpen(false)}
+            />
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={lang === "id" ? "Kenyamanan membaca" : "Reading comfort"}
+              className="aks-modal-panel fixed inset-x-0 bottom-0 z-[71] max-h-[85dvh] overflow-y-auto overscroll-contain rounded-t-lg border-t border-ink/10 bg-white p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-graphite-surface sm:inset-x-auto sm:left-1/2 sm:w-full sm:max-w-md sm:-translate-x-1/2 sm:rounded-lg sm:border"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <h2 className="aks-h2">
+                  {lang === "id" ? "Kenyamanan membaca" : "Reading comfort"}
+                </h2>
+                <button
+                  type="button"
+                  aria-label={lang === "id" ? "Tutup kenyamanan membaca" : "Close reading comfort"}
+                  onClick={() => setComfortOpen(false)}
+                  className="aks-icon-btn shrink-0 text-lg"
+                >
+                  ×
+                </button>
+              </div>
+
+              <div className="mt-5 space-y-5">
+                <div className="flex items-center justify-between gap-4">
+                  <p className="text-sm font-semibold text-ink dark:text-white">
+                    {lang === "id" ? "Ukuran huruf" : "Font size"}
+                  </p>
+                  <span className="inline-flex shrink-0 items-center overflow-hidden rounded-md bg-ink/[0.05] dark:bg-white/[0.07]" role="group" aria-label={lang === "id" ? "Ukuran huruf" : "Font size"}>
+                    <button type="button" aria-label={lang === "id" ? "Perkecil huruf" : "Decrease font size"} onClick={() => changeFont(-1)} className="flex min-h-[44px] min-w-[44px] items-center justify-center text-sm font-semibold text-ink/70 transition hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright">A−</button>
+                    <span className="min-w-[3rem] text-center text-sm font-semibold tabular-nums text-ink/70 dark:text-white/70">
+                      {`${Math.round(fontScale * 100)}%`}
+                    </span>
+                    <button type="button" aria-label={lang === "id" ? "Perbesar huruf" : "Increase font size"} onClick={() => changeFont(1)} className="flex min-h-[44px] min-w-[44px] items-center justify-center text-base font-semibold text-ink/70 transition hover:text-ice-deep dark:text-white/70 dark:hover:text-ice-bright">A+</button>
+                  </span>
+                </div>
+
+                <div>
+                  <p className="text-sm font-semibold text-ink dark:text-white">
+                    {lang === "id" ? "Jarak baris" : "Line spacing"}
+                  </p>
+                  <div className="mt-2 flex gap-2" role="group" aria-label={lang === "id" ? "Jarak baris" : "Line spacing"}>
+                    {[
+                      { value: 1.65, label: lang === "id" ? "Rapat" : "Compact" },
+                      { value: 1.8, label: lang === "id" ? "Normal" : "Normal" },
+                      { value: 2, label: lang === "id" ? "Longgar" : "Relaxed" },
+                    ].map((option) => (
+                      <button
+                        key={option.value}
+                        type="button"
+                        aria-pressed={lineHeight === option.value}
+                        onClick={() => changeLineHeight(option.value)}
+                        className={`aks-pill flex-1 ${lineHeight === option.value ? "aks-pill-active" : ""}`}
+                      >
+                        {option.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <p className="text-sm font-semibold text-ink dark:text-white">
+                    {lang === "id" ? "Lebar teks" : "Text width"}
+                  </p>
+                  <div className="mt-2 flex gap-2" role="group" aria-label={lang === "id" ? "Lebar teks" : "Text width"}>
+                    {(
+                      [
+                        { value: "sempit", label: lang === "id" ? "Sempit" : "Narrow" },
+                        { value: "sedang", label: lang === "id" ? "Sedang" : "Medium" },
+                        { value: "lebar", label: lang === "id" ? "Lebar" : "Wide" },
+                      ] as const
+                    ).map((option) => (
+                      <button
+                        key={option.value}
+                        type="button"
+                        aria-pressed={textWidth === option.value}
+                        onClick={() => changeTextWidth(option.value)}
+                        className={`aks-pill flex-1 ${textWidth === option.value ? "aks-pill-active" : ""}`}
+                      >
+                        {option.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-4">
+                  <p className="text-sm font-semibold text-ink dark:text-white">
+                    {lang === "id" ? "Tema" : "Theme"}
+                  </p>
+                  <ThemeToggle />
+                </div>
+              </div>
+            </div>
+          </>,
+          document.body,
+        )}
 
       {activePara &&
         createPortal(

@@ -73,10 +73,10 @@ function VerifyEmailInner() {
           role={state === "invalid" || state === "missing" ? "alert" : "status"}
           className={`mt-5 rounded-lg border px-4 py-3 text-sm font-semibold ${
             ok
-              ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-400/30 dark:bg-emerald-500/10 dark:text-emerald-200"
+              ? "border-success/40 bg-success-soft text-success dark:border-success-bright/30 dark:bg-success/10 dark:text-success-bright"
               : state === "pending"
                 ? "border-ice/30 bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright"
-                : "border-red-200 bg-red-50 text-red-800 dark:border-red-400/30 dark:bg-red-500/10 dark:text-red-200"
+                : "border-danger/40 bg-danger-soft text-danger dark:border-danger-bright/30 dark:bg-danger/10 dark:text-danger-bright"
           }`}
         >
           {message}
@@ -85,12 +85,12 @@ function VerifyEmailInner() {
         {(state === "invalid" || state === "missing") && user && (
           <div className="mt-5 space-y-3">
             {resendState === "sent" && (
-              <p role="status" className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">
+              <p role="status" className="text-sm font-semibold text-success dark:text-success-bright">
                 {t.verifyEmailResent}
               </p>
             )}
             {resendState === "error" && (
-              <p role="alert" className="text-sm font-semibold text-red-700 dark:text-red-300">
+              <p role="alert" className="text-sm font-semibold text-danger dark:text-danger-bright">
                 {t.authError}
               </p>
             )}

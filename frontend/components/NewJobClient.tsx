@@ -26,6 +26,8 @@ import {
 import { PendingLink } from "./PendingLink";
 import { SkeletonLines } from "@/components/LogoLoader";
 import { fetchMyNovels, type StudioNovel } from "@/lib/studio";
+import { fetchPublicProfile } from "@/lib/platformApi";
+import Link from "next/link";
 
 export function NewJobClient() {
   const { t, lang } = useI18n();
@@ -48,6 +50,34 @@ export function NewJobClient() {
   const [myNovels, setMyNovels] = useState<StudioNovel[] | null>(null);
   const [novelsError, setNovelsError] = useState(false);
   const [novelsReload, setNovelsReload] = useState(0);
+  // Rekrut langsung dari tab Talenta: ?talent=<id>&role=<capability>.
+  const [talentId, setTalentId] = useState("");
+  const [talentRole, setTalentRole] = useState("");
+  const [talentName, setTalentName] = useState("");
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const talent = params.get("talent") ?? "";
+    const role = params.get("role") ?? "";
+    setTalentId(talent);
+    setTalentRole(role);
+    if (role === "editor") {
+      setType("editor");
+      setScheme("revenue_share");
+    } else if (role === "translator") {
+      setType("translation");
+    }
+    if (talent) {
+      let cancelled = false;
+      fetchPublicProfile(talent)
+        .then((profile) => {
+          if (!cancelled) setTalentName(profile.displayName);
+        })
+        .catch(() => undefined);
+      return () => {
+        cancelled = true;
+      };
+    }
+  }, []);
 
   useEffect(() => {
     if (!user) return;
@@ -83,7 +113,12 @@ export function NewJobClient() {
     );
   }
   if (!user) {
-    return <LoginPrompt next="/marketplace/new" />;
+    // Pertahankan ?talent= melewati login supaya rekrut tidak hilang.
+    const next =
+      typeof window !== "undefined"
+        ? `${window.location.pathname}${window.location.search}`
+        : "/marketplace/new";
+    return <LoginPrompt next={next} />;
   }
 
   function onTypeChange(next: JobType) {
@@ -116,6 +151,7 @@ export function NewJobClient() {
       scheme,
       chaptersCount: chapters,
       description,
+      ...(talentId ? { invitedTalentId: talentId } : {}),
     };
     if (type === "translation") input.targetLanguage = targetLanguage;
     if (deadlineDays.trim() !== "") {
@@ -193,6 +229,74 @@ export function NewJobClient() {
       </h1>
       <p className="aks-page-sub">{t.mpNewSubtitle}</p>
 
+      {talentId && (
+        <div className="mt-5 rounded-lg border border-ice/30 bg-ice-soft px-4 py-3 text-sm leading-relaxed text-ice-deep dark:bg-ice/10 dark:text-ice-bright">
+          <p className="font-semibold">
+            {lang === "id"
+              ? `Merekrut ${talentName || "talenta ini"}`
+              : `Recruiting ${talentName || "this talent"}`}
+            {talentRole
+              ? ` · ${
+                  talentRole === "editor"
+                    ? t.mpTypeEditor
+                    : talentRole === "translator"
+                      ? t.mpTranslator
+                      : talentRole === "illustrator"
+                        ? t.studioRoleIllustrator
+                        : t.studioRoleVoice
+                }`
+              : ""}
+          </p>
+          <p className="mt-1">
+            {talentRole === "illustrator" || talentRole === "voice_over"
+              ? lang === "id"
+                ? "Lowongan cover dan audiobook dipasang dari studio masing-masing — talenta ini tetap terbawa ke sana."
+                : "Cover and audiobook jobs are posted from their own studios — this talent carries over there."
+              : lang === "id"
+                ? "Isi lowongannya; setelah terpasang, dia menerima notifikasi undangan untuk melamar."
+                : "Fill in the job; once posted, they get an invitation notification to apply."} 
+            <Link href={`/users/${encodeURIComponent(talentId)}`} className="aks-link font-semibold">
+              {lang === "id" ? "Lihat profil" : "View profile"}
+            </Link>
+          </p>
+          {(talentRole === "illustrator" || talentRole === "voice_over") && (
+            <p className="mt-3 flex flex-wrap gap-2">
+              <PendingLink
+                href={
+                  talentRole === "illustrator"
+                    ? `/studio/illustrator?section=jobs&talent=${encodeURIComponent(talentId)}`
+                    : `/studio/voice?section=post&talent=${encodeURIComponent(talentId)}`
+                }
+                className={primaryButtonClass}
+              >
+                {talentRole === "illustrator"
+                  ? lang === "id"
+                    ? "Pasang Lowongan Cover"
+                    : "Post a Cover Job"
+                  : lang === "id"
+                    ? "Pasang Lowongan Audiobook"
+                    : "Post an Audiobook Job"}
+              </PendingLink>
+              <button
+                type="button"
+                onClick={() => {
+                  setTalentId("");
+                  setTalentRole("");
+                  setTalentName("");
+                  window.history.replaceState(null, "", "/marketplace/new");
+                }}
+                className="aks-btn-ghost"
+              >
+                {lang === "id"
+                  ? "Atau pasang lowongan penerjemah/editor"
+                  : "Or post a translator/editor job"}
+              </button>
+            </p>
+          )}
+        </div>
+      )}
+
+      {talentRole !== "illustrator" && talentRole !== "voice_over" && (
       <form onSubmit={onSubmit} className="mt-6 space-y-5 aks-card aks-card-pad" noValidate>
         <div>
           <label htmlFor="novel-slug" className={labelClass}>
@@ -462,6 +566,7 @@ export function NewJobClient() {
           );
         })()}
       </form>
+      )}
     </div>
   );
 }

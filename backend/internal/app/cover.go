@@ -373,13 +373,17 @@ func (s *server) createCoverJob(w http.ResponseWriter, r *http.Request) {
 // listCoverJobs returns open cover jobs, or with ?mine=1 the caller's
 // own jobs in any status.
 func (s *server) listCoverJobs(w http.ResponseWriter, r *http.Request) {
-	u, _ := userFromContext(r.Context())
+	u, signedIn := userFromContext(r.Context())
 	query := coverJobSelect
 	var args []any
 	switch r.URL.Query().Get("mine") {
 	case "", "0", "false":
 		query += " WHERE j.status = 'open'"
 	case "1", "true":
+		if !signedIn {
+			writeError(w, http.StatusUnauthorized, "unauthorized")
+			return
+		}
 		query += " WHERE j.writer_id = $1"
 		args = append(args, u.ID)
 	default:

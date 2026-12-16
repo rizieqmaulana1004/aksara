@@ -165,7 +165,7 @@ export function FanficLicenseSection({ slug }: { slug: string }) {
           checked={enabled}
           disabled={!license?.eligible && !enabled}
           onChange={(e) => setEnabled(e.target.checked)}
-          className="h-5 w-5 accent-[#0369a1]"
+          className="h-5 w-5 accent-ice-deep"
         />
         {t.fanficEnable}
       </label>
@@ -197,7 +197,7 @@ export function FanficLicenseSection({ slug }: { slug: string }) {
         {t.fanficShareHint}
       </p>
       {msg && (
-        <p role="status" className="mt-3 text-sm font-semibold text-emerald-700 dark:text-emerald-300">
+        <p role="status" className="mt-3 text-sm font-semibold text-success dark:text-success-bright">
           {msg}
         </p>
       )}
@@ -315,7 +315,7 @@ export function CreateFanficButton({ novel }: { novel: Novel }) {
       </button>
       {open && (
         <div
-          className="aks-drawer-backdrop fixed inset-0 z-50 flex items-end justify-center bg-navy-deeper/55 p-0 dark:bg-black/65 sm:items-center sm:p-6"
+          className="aks-modal-backdrop fixed inset-0 z-modal flex items-end justify-center bg-ink/45 p-0 dark:bg-black/60 sm:items-center sm:p-6"
           role="dialog"
           aria-modal="true"
           aria-label={t.fanficCreate}
@@ -338,7 +338,7 @@ export function CreateFanficButton({ novel }: { novel: Novel }) {
             )}
             {done ? (
               <>
-                <p role="status" className="mt-5 font-semibold text-emerald-700 dark:text-emerald-300">
+                <p role="status" className="mt-5 font-semibold text-success dark:text-success-bright">
                   {done}
                 </p>
                 <div className="mt-5 flex gap-2">
@@ -367,7 +367,7 @@ export function CreateFanficButton({ novel }: { novel: Novel }) {
                     aria-live="polite"
                     className={`mt-1 block text-right text-[13px] font-semibold tabular-nums ${
                       titleExcess > 0
-                        ? "text-red-700 dark:text-red-300"
+                        ? "text-danger dark:text-danger-bright"
                         : "text-ink/50 dark:text-white/50"
                     }`}
                   >
@@ -379,7 +379,7 @@ export function CreateFanficButton({ novel }: { novel: Novel }) {
                   {titleExcess > 0 && (
                     <span
                       role="alert"
-                      className="mt-1 block text-[13px] font-semibold text-red-700 dark:text-red-300"
+                      className="mt-1 block text-[13px] font-semibold text-danger dark:text-danger-bright"
                     >
                       {t.studioTitleTooLong
                         .replace("{count}", String(titleWords))
@@ -402,7 +402,7 @@ export function CreateFanficButton({ novel }: { novel: Novel }) {
                     aria-live="polite"
                     className={`mt-1 block text-right text-[13px] font-semibold tabular-nums ${
                       synopsisExcess > 0
-                        ? "text-red-700 dark:text-red-300"
+                        ? "text-danger dark:text-danger-bright"
                         : "text-ink/50 dark:text-white/50"
                     }`}
                   >
@@ -414,7 +414,7 @@ export function CreateFanficButton({ novel }: { novel: Novel }) {
                   {synopsisExcess > 0 && (
                     <span
                       role="alert"
-                      className="mt-1 block text-[13px] font-semibold text-red-700 dark:text-red-300"
+                      className="mt-1 block text-[13px] font-semibold text-danger dark:text-danger-bright"
                     >
                       {t.studioSynopsisTooLong
                         .replace("{count}", String(synopsisWords))

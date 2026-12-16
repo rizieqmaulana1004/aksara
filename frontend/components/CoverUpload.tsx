@@ -172,7 +172,7 @@ export function CoverUpload({
                   type="button"
                   disabled={busy}
                   onClick={() => void handleRemove()}
-                  className="inline-flex min-h-[44px] items-center rounded-full border border-red-300 px-4 text-sm font-semibold text-red-700 transition hover:bg-red-50 disabled:opacity-50 dark:border-red-400/40 dark:text-red-300 dark:hover:bg-red-500/10"
+                  className="inline-flex min-h-[44px] items-center rounded-full border border-danger/40 px-4 text-sm font-semibold text-danger transition hover:bg-danger-soft disabled:opacity-50 dark:border-danger-bright/40 dark:text-danger-bright dark:hover:bg-danger/10"
                 >
                   {t.studioCoverRemove}
                 </button>
@@ -180,7 +180,7 @@ export function CoverUpload({
             </div>
           )}
           {error && (
-            <p role="alert" className="mt-3 text-sm font-semibold text-red-700 dark:text-red-300">
+            <p role="alert" className="mt-3 text-sm font-semibold text-danger dark:text-danger-bright">
               {error}
             </p>
           )}

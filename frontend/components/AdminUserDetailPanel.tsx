@@ -226,8 +226,8 @@ export function AdminUserDetailPanel({
                   <thead>
                     <tr>
                       <th scope="col">{t.admDetailSignals}</th>
-                      <th scope="col" className="hidden sm:table-cell">{t.admSignalHash}</th>
-                      <th scope="col" className="hidden md:table-cell">{t.admSignalFirstSeen}</th>
+                      <th scope="col">{t.admSignalHash}</th>
+                      <th scope="col">{t.admSignalFirstSeen}</th>
                       <th scope="col">{t.admSignalLastSeen}</th>
                     </tr>
                   </thead>
@@ -257,14 +257,11 @@ export function AdminUserDetailPanel({
                               ` · ${t.admSignalAdblock}`}
                           </p>
                         </td>
-                        <td
-                          className="hidden sm:table-cell"
-                          data-label={t.admSignalHash}
-                        >
+                        <td data-label={t.admSignalHash}>
                           <span className="aks-id">{sig.hashPrefix}…</span>
                         </td>
                         <td
-                          className="hidden tabular-nums text-ink/70 dark:text-white/70 md:table-cell"
+                          className="tabular-nums text-ink/70 dark:text-white/70"
                           data-label={t.admSignalFirstSeen}
                         >
                           {formatDateTime(sig.firstSeenAt, lang)}

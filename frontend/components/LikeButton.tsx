@@ -4,7 +4,7 @@
 // toggle with rollback on error, pop animation on like. Logged-out
 // clicks go to login (returning to the current page). A session-level
 // cache keeps the count/liked state consistent when the same novel is
-// shown again (e.g. quick-view reopened after liking in the modal)
+// shown again (e.g. hero slide after liking on the detail page)
 // even though the underlying list data is stale.
 //
 // Rating display is like-based: (likes/readers)*5 on a 5-point scale
@@ -150,8 +150,8 @@ export function LikeButton({
         aria-pressed={liked}
         aria-label={`${liked ? t.likedNovel : t.likeNovel} — ${t.likesCount.replace("{count}", String(likes))}`}
         title={!user && !loading ? t.likeLoginPrompt : liked ? t.likedNovel : t.likeNovel}
-        className={`inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold ring-1 transition duration-200 active:scale-[0.97] disabled:opacity-60 ${
-          compact ? "rounded-lg px-3" : "gap-2 rounded-full px-4"
+        className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-lg text-sm font-semibold ring-1 transition duration-200 active:scale-[0.97] disabled:opacity-60 ${
+          compact ? "px-3" : "gap-2 px-4"
         } ${
           liked
             ? "bg-ice-soft text-ice-deep ring-ice-deep/40 dark:bg-ice/15 dark:text-ice-bright dark:ring-ice-bright/40"
@@ -166,7 +166,7 @@ export function LikeButton({
           : `${formatCount(likes, lang)} ${liked ? t.likedNovel : t.likesLabel}`}
       </button>
       {error && (
-        <span role="alert" className="text-xs font-semibold text-red-600 dark:text-red-400">
+        <span role="alert" className="text-xs font-semibold text-danger dark:text-danger-bright">
           {t.likeError}
         </span>
       )}

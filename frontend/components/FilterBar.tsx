@@ -203,7 +203,7 @@ function CheckOption({
         name={name}
         checked={checked}
         onChange={onChange}
-        className="h-[18px] w-[18px] shrink-0 cursor-pointer accent-[#0369A1]"
+        className="h-[18px] w-[18px] shrink-0 cursor-pointer accent-ice-deep"
       />
       <span className="min-w-0">{children}</span>
     </label>

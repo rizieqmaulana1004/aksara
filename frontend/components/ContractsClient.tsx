@@ -7,7 +7,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatCount, relativeTime, useI18n } from "@/lib/i18n";
-import { fetchMyContracts, type Contract } from "@/lib/marketplace";
+import {
+  fetchMyContracts,
+  type Contract,
+  type ContractStatus,
+} from "@/lib/marketplace";
 import {
   fetchEarningsBreakdown,
   type EarningsBreakdown,
@@ -116,6 +120,7 @@ export function ContractsClient() {
   const [error, setError] = useState<string | null>(null);
   const [needsLogin, setNeedsLogin] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const [statusFilter, setStatusFilter] = useState<string>("all");
 
   const load = useCallback(async () => {
     setError(null);
@@ -176,11 +181,137 @@ export function ContractsClient() {
         </PendingLink>
       </div>
 
+
+      {error && <ErrorBox message={error} onRetry={() => setReloadKey((k) => k + 1)} />}
+
+      {!error && contracts === null && <ContractsSkeleton label={t.mpLoading} />}
+      {!error && contracts !== null && contracts.length === 0 && (
+        <div className="mt-10 grid gap-10 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-16">
+          <div className="min-w-0">
+          <h2 className="aks-section-title">
+            {t.ctEmpty}
+          </h2>
+          <p className="aks-page-sub">
+            {lang === "id"
+              ? "Kontrak terbentuk saat tawaran diterima di Marketplace. Dana koin ditahan (escrow) sampai bab atau pekerjaan diterima, jadi kedua pihak aman."
+              : "A contract forms when a bid is accepted in the Marketplace. Coins are held (escrow) until the chapter or work is accepted, so both sides are protected."}
+          </p>
+          <PendingLink href="/marketplace" className="aks-btn-primary mt-5">
+            {`${t.navMarketplace} →`}
+          </PendingLink>
+          </div>
+          <div className="border-t border-ink/10 pt-4 dark:border-white/10 lg:border-l lg:border-t-0 lg:pl-10 lg:pt-0 dark:lg:border-white/15">
+            <h3 className="aks-kicker text-ice-deep dark:text-ice-bright">
+              {lang === "id" ? "Dari lowongan jadi kontrak" : "From job to contract"}
+            </h3>
+            <ol className="mt-3 space-y-3.5 text-[15px] leading-relaxed text-ink/75 dark:text-white/75">
+              {(lang === "id"
+                ? [
+                    "Terima satu tawaran di Marketplace — kontrak terbentuk otomatis.",
+                    "Koin masuk escrow; pekerja mengerjakan bab demi bab.",
+                    "Bab yang kamu terima mencairkan koinnya. Sengketa bisa diajukan kapan pun.",
+                  ]
+                : [
+                    "Accept a bid in the Marketplace — the contract forms automatically.",
+                    "Coins move into escrow while the work proceeds chapter by chapter.",
+                    "Each accepted chapter releases its coins. Disputes can be raised anytime.",
+                  ]).map((step, i) => (
+                <li key={step} className="flex gap-3">
+                  <span aria-hidden="true" className="font-reader text-lg font-semibold leading-snug text-ice-deep dark:text-ice-bright">
+                    {`${i + 1}. `}
+                  </span>
+                  <span>{step}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </div>
+      )}
+      {contracts !== null && contracts.length > 0 && (
+        <>
+          {/* Filter status (audit UI 2026-12-16): hanya status yang
+              benar-benar ada, dengan hitungannya. */}
+          <div
+            className="mt-8 flex flex-wrap gap-2"
+            role="group"
+            aria-label={lang === "id" ? "Saring kontrak menurut status" : "Filter contracts by status"}
+          >
+            {(
+              [
+                "all",
+                ...(
+                  ["active", "completed", "disputed", "payment_failed", "cancelled"] as ContractStatus[]
+                ).filter((status) => contracts.some((c) => c.status === status)),
+              ] as string[]
+            ).map((status) => {
+              const count =
+                status === "all"
+                  ? contracts.length
+                  : contracts.filter((c) => c.status === status).length;
+              const active = statusFilter === status;
+              return (
+                <button
+                  key={status}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setStatusFilter(status)}
+                  className={`aks-pill ${active ? "aks-pill-active" : ""}`}
+                >
+                  {status === "all"
+                    ? lang === "id"
+                      ? "Semua"
+                      : "All"
+                    : contractStatusLabel(t, status as ContractStatus)}
+                  {` (${formatCount(count, lang)})`}
+                </button>
+              );
+            })}
+          </div>
+          {(() => {
+            const visible =
+              statusFilter === "all"
+                ? contracts
+                : contracts.filter((c) => c.status === statusFilter);
+            if (visible.length === 0) {
+              return (
+                <div className="aks-empty mt-6">
+                  <p className="aks-empty-sub mt-0">
+                    {lang === "id"
+                      ? "Tidak ada kontrak dengan status ini."
+                      : "No contracts with this status."}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setStatusFilter("all")}
+                    className="aks-btn-secondary mt-4"
+                  >
+                    {lang === "id" ? "Lihat Semua" : "Show All"}
+                  </button>
+                </div>
+              );
+            }
+            return (
+              <div
+                className={`mt-4 grid gap-x-8 gap-y-2 ${
+                  visible.length === 1 ? "" : "sm:grid-cols-2"
+                }`}
+              >
+                {visible.map((contract) => (
+                  <ContractCard key={contract.id} contract={contract} userId={user.id} />
+                ))}
+              </div>
+            );
+          })()}
+        </>
+      )}
+
+      {/* Penghasilan setelah daftar kontrak (audit UI 2026-12-16):
+          daftar adalah pekerjaan utama halaman ini. */}
       {/* Earnings placeholder while both fetches are in flight, so
           the summary does not pop in and shove the list down. It
           leaves with the list skeleton once contracts land, even
           if the earnings fetch failed. */}
-      {earnings === null && contracts === null && !error && (
+      {earnings === null && contracts !== null && contracts.length > 0 && !error && (
         <div aria-hidden="true" className="mt-8 border-y border-ink/10 py-6 dark:border-white/10">
           <div className="aks-skeleton h-7 w-40" />
           <div className="mt-5 grid gap-6 sm:grid-cols-3">
@@ -277,65 +408,6 @@ export function ContractsClient() {
           </div>
           </div>
         </section>
-      )}
-
-      {error && <ErrorBox message={error} onRetry={() => setReloadKey((k) => k + 1)} />}
-
-      {!error && contracts === null && <ContractsSkeleton label={t.mpLoading} />}
-      {!error && contracts !== null && contracts.length === 0 && (
-        <div className="mt-10 grid gap-10 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-16">
-          <div className="min-w-0">
-          <h2 className="aks-section-title">
-            {t.ctEmpty}
-          </h2>
-          <p className="aks-page-sub">
-            {lang === "id"
-              ? "Kontrak terbentuk saat tawaran diterima di Marketplace. Dana koin ditahan (escrow) sampai bab atau pekerjaan diterima, jadi kedua pihak aman."
-              : "A contract forms when a bid is accepted in the Marketplace. Coins are held (escrow) until the chapter or work is accepted, so both sides are protected."}
-          </p>
-          <PendingLink href="/marketplace" className="aks-btn-primary mt-5">
-            {`${t.navMarketplace} →`}
-          </PendingLink>
-          </div>
-          <div className="border-t border-ink/10 pt-4 dark:border-white/10 lg:border-l lg:border-t-0 lg:pl-10 lg:pt-0 dark:lg:border-white/15">
-            <h3 className="aks-kicker text-ice-deep dark:text-ice-bright">
-              {lang === "id" ? "Dari lowongan jadi kontrak" : "From job to contract"}
-            </h3>
-            <ol className="mt-3 space-y-3.5 text-[15px] leading-relaxed text-ink/75 dark:text-white/75">
-              {(lang === "id"
-                ? [
-                    "Terima satu tawaran di Marketplace — kontrak terbentuk otomatis.",
-                    "Koin masuk escrow; pekerja mengerjakan bab demi bab.",
-                    "Bab yang kamu terima mencairkan koinnya. Sengketa bisa diajukan kapan pun.",
-                  ]
-                : [
-                    "Accept a bid in the Marketplace — the contract forms automatically.",
-                    "Coins move into escrow while the work proceeds chapter by chapter.",
-                    "Each accepted chapter releases its coins. Disputes can be raised anytime.",
-                  ]).map((step, i) => (
-                <li key={step} className="flex gap-3">
-                  <span aria-hidden="true" className="font-reader text-lg font-semibold leading-snug text-ice-deep dark:text-ice-bright">
-                    {`${i + 1}. `}
-                  </span>
-                  <span>{step}</span>
-                </li>
-              ))}
-            </ol>
-          </div>
-        </div>
-      )}
-      {contracts !== null && contracts.length > 0 && (
-        // A lone contract spans the full width; in the two-column
-        // grid it left the whole right half empty.
-        <div
-          className={`mt-8 grid gap-x-8 gap-y-2 ${
-            contracts.length === 1 ? "" : "sm:grid-cols-2"
-          }`}
-        >
-          {contracts.map((contract) => (
-            <ContractCard key={contract.id} contract={contract} userId={user.id} />
-          ))}
-        </div>
       )}
     </div>
   );

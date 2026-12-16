@@ -1,11 +1,15 @@
 "use client";
 
-// Novelovia loading states — one consistent vocabulary everywhere:
-// full-area loads show the STATIC Velo reading still + label;
-// in-panel/list loads show skeleton bars + the same label style.
-// No animation, sparkles, or bouncing dots (Maulana: no animated
-// mascots). The still lazy-loads from lib/mascotFrames/.
-// Never render a bare "Memuat…" text on its own.
+// Novelovia loading rule (2026-12-16, one language):
+//   full-area / route load  -> PageLoader (static Velo + label)
+//   in-panel / list load    -> skeleton rows shaped like the
+//                              content (SkeletonLines here, or
+//                              LoadingState in UiPrimitives) with
+//                              an sr-only status label
+//   button/link pending     -> .aks-spinner beside its label
+// Never a bare "Memuat…" line, never a lone full-screen spinner,
+// no animated mascots (Maulana). The still lazy-loads from
+// lib/mascotFrames/.
 
 import { MascotStill } from "@/components/MascotAnimation";
 import { useI18n } from "@/lib/i18n";
@@ -65,8 +69,8 @@ export function SkeletonLines({
   const text = label ?? t.mpLoading;
   return (
     <div role="status" aria-label={text} aria-busy="true" className={className}>
-      <p className="text-sm font-semibold text-ink/60 dark:text-white/60">{text}</p>
-      <div aria-hidden="true" className="mt-3 space-y-2.5">
+      <span className="sr-only">{text}</span>
+      <div aria-hidden="true" className="space-y-2.5">
         {Array.from({ length: lines }, (_, i) => (
           <div
             key={i}

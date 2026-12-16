@@ -22,6 +22,12 @@ import {
 import { useAuth } from "@/lib/auth";
 import { useI18n, type UiLanguage } from "@/lib/i18n";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import {
+  Alert,
+  LoadingState,
+  PageHeader,
+  StateBlock,
+} from "@/components/UiPrimitives";
 
 type FormState =
   | { kind: "idle" }
@@ -99,25 +105,21 @@ function userFromResponse(data: unknown, fallback: User): User | null {
 }
 
 function Section({
+  id,
   title,
   hint,
   children,
 }: {
+  id: string;
   title: string;
   hint: string;
   children: ReactNode;
 }) {
   return (
-    <section className="grid gap-4 border-t aks-divider py-8 lg:grid-cols-[300px_minmax(0,1fr)] lg:gap-16">
-      <div>
-        <h2 className="aks-section-title">
-          {title}
-        </h2>
-        <p className="aks-meta mt-1.5 max-w-sm">
-          {hint}
-        </p>
-      </div>
-      <div className="min-w-0 max-w-md">{children}</div>
+    <section id={id} className="scroll-mt-24 border-t aks-divider py-8 first:border-t-0 first:pt-2">
+      <h2 className="aks-section-title">{title}</h2>
+      <p className="aks-meta mt-1.5 max-w-xl">{hint}</p>
+      <div className="mt-5 min-w-0 max-w-xl">{children}</div>
     </section>
   );
 }
@@ -125,22 +127,16 @@ function Section({
 function StateNote({ state }: { state: FormState }) {
   if (state.kind === "success") {
     return (
-      <p
-        role="status"
-        className="mt-3 border-l-[3px] border-emerald-600 bg-emerald-50 px-3.5 py-2.5 text-sm font-semibold text-emerald-800 dark:border-emerald-400 dark:bg-emerald-500/10 dark:text-emerald-200"
-      >
+      <Alert tone="success" className="mt-3">
         {state.message}
-      </p>
+      </Alert>
     );
   }
   if (state.kind === "error") {
     return (
-      <p
-        role="alert"
-        className="mt-3 border-l-[3px] border-danger bg-danger-soft px-3.5 py-2.5 text-sm font-semibold text-danger dark:border-danger-bright dark:bg-danger/10 dark:text-danger-bright"
-      >
+      <Alert tone="danger" className="mt-3">
         {state.message}
-      </p>
+      </Alert>
     );
   }
   return null;
@@ -467,56 +463,42 @@ export function PengaturanClient() {
   };
 
   if (loading) {
-    return (
-      <div role="status" aria-label={t.settingsLoading} className="py-10">
-        <p className="text-sm font-semibold text-ink/60 dark:text-white/60">
-          {id ? "Memuat pengaturan…" : "Loading settings…"}
-        </p>
-        <div aria-hidden="true" className="mt-6 max-w-md space-y-3">
-          <div className="aks-skeleton h-6 w-2/5" />
-          <div className="aks-skeleton h-11 w-full" />
-          <div className="aks-skeleton h-11 w-full" />
-        </div>
-      </div>
-    );
+    return <LoadingState label={t.settingsLoading} className="py-10" />;
   }
 
   if (!user) {
     return (
-      <div className="mx-auto my-16 max-w-md border-y aks-divider py-10 text-center">
-        <h1 className="aks-page-title">
-          {id ? "Pengaturan Akun" : "Account Settings"}
-        </h1>
-        <p className="aks-page-sub mx-auto text-center">
-          {id
+      <StateBlock
+        kind="login"
+        title={id ? "Pengaturan Akun" : "Account Settings"}
+        description={
+          id
             ? "Masuk dulu untuk mengubah nama tampilan, email, dan kata sandimu."
-            : "Sign in first to change your display name, email, and password."}
-        </p>
-        <Link href="/login?next=%2Fpengaturan" className="aks-btn-primary mt-6">
-          {id ? "Masuk" : "Log in"}
-        </Link>
-      </div>
+            : "Sign in first to change your display name, email, and password."
+        }
+        className="mx-auto my-16 max-w-md"
+        primary={{
+          label: id ? "Masuk" : "Log in",
+          href: "/login?next=%2Fpengaturan",
+        }}
+      />
     );
   }
 
   return (
     <div className="pb-4 pt-8">
-      <h1 className="aks-page-title">
-        {id ? "Pengaturan Akun" : "Account Settings"}
-      </h1>
-      <p className="aks-page-sub">
-        {id
-          ? "Nama tampilan yang dilihat pembaca, email untuk masuk, dan kata sandimu."
-          : "The display name readers see, the email you sign in with, and your password."}
-      </p>
-      <span aria-hidden="true" className="mt-6 block border-b aks-divider" />
+      <PageHeader
+        title={id ? "Pengaturan Akun" : "Account Settings"}
+        sub={
+          id
+            ? "Nama tampilan yang dilihat pembaca, email untuk masuk, dan kata sandimu."
+            : "The display name readers see, the email you sign in with, and your password."
+        }
+      />
 
       {user.emailVerified === false && (
-        <div
-          role="status"
-          className="mt-6 border-l-[3px] border-ice-calm bg-ice-soft/60 px-4 py-3 dark:border-ice dark:bg-ice/10"
-        >
-          <p className="break-words text-sm font-semibold text-ice-deep dark:text-ice-bright">
+        <Alert tone="info" className="mt-6">
+          <p className="break-words">
             {`${t.verifyEmailUnverified} `}
             {t.verifyEmailNotice.replace("{email}", user.email)}
           </p>
@@ -561,10 +543,49 @@ export function PengaturanClient() {
             )}
           </div>
           <StateNote state={verifyState} />
-        </div>
+        </Alert>
       )}
 
+      <div className="mt-8 grid gap-10 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-14">
+        <nav
+          aria-label={id ? "Bagian pengaturan" : "Settings sections"}
+          className="lg:sticky lg:top-24 lg:self-start"
+        >
+          <ol className="grid grid-cols-2 gap-x-6 border-t border-ink/10 dark:border-white/10 lg:grid-cols-1">
+            {(
+              [
+                ["tampilan", id ? "Tampilan" : "Appearance"],
+                ["konten", id ? "Konten" : "Content"],
+                ["profil", t.settingsProfile],
+                ["email", "Email"],
+                ["kata-sandi", t.settingsPassword],
+              ] as const
+            ).map(([secId, label], i) => (
+              <li
+                key={secId}
+                className="border-b border-ink/[0.07] dark:border-white/[0.07]"
+              >
+                <a
+                  href={`#${secId}`}
+                  className="group flex min-h-[40px] items-baseline gap-2.5 px-1 py-2 text-sm font-medium text-ink/75 transition-colors hover:bg-ink/[0.03] hover:text-ice-deep dark:text-white/75 dark:hover:bg-white/[0.04] dark:hover:text-ice-bright"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="shrink-0 text-xs font-semibold tabular-nums text-ink/40 dark:text-white/40"
+                  >
+                    {String(i + 1).padStart(2, "0")}
+                  </span>
+                  <span className="min-w-0 break-words underline-offset-4 group-hover:underline">
+                    {label}
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ol>
+        </nav>
+        <div className="min-w-0">
       <Section
+        id="tampilan"
         title={id ? "Tampilan" : "Appearance"}
         hint={
           id
@@ -609,6 +630,7 @@ export function PengaturanClient() {
       </Section>
 
       <Section
+        id="konten"
         title={id ? "Konten" : "Content"}
         hint={
           id
@@ -654,6 +676,7 @@ export function PengaturanClient() {
       </Section>
 
       <Section
+        id="profil"
         title={t.settingsProfile}
         hint={
           id
@@ -908,6 +931,7 @@ export function PengaturanClient() {
       </Section>
 
       <Section
+        id="email"
         title="Email"
         hint={
           id
@@ -962,6 +986,7 @@ export function PengaturanClient() {
       </Section>
 
       <Section
+        id="kata-sandi"
         title={t.settingsPassword}
         hint={
           id
@@ -1027,6 +1052,8 @@ export function PengaturanClient() {
           <StateNote state={passwordState} />
         </form>
       </Section>
+        </div>
+      </div>
     </div>
   );
 }

@@ -3,7 +3,8 @@
 // Shared marketplace UI pieces: labels, badges, terms line, error mapping.
 // Style: white + ice blue in light mode, graphite gray + ice blue in dark.
 
-import Link from "next/link";
+import { Alert, StateBlock } from "@/components/UiPrimitives";
+import { useRef, type KeyboardEvent, type ReactNode } from "react";
 import { ApiError } from "@/lib/api";
 import { chapterTooShortDetail } from "@/lib/chapterPublish";
 import { formatCount, formatDecimal, useI18n, type Dict, type UiLanguage } from "@/lib/i18n";
@@ -27,14 +28,104 @@ export const labelClass = "aks-label";
 export const primaryButtonClass = "aks-btn-primary";
 export const secondaryButtonClass = "aks-btn-secondary";
 export const ghostButtonClass = "aks-btn-ghost";
-/** Muted red outline — the one destructive style site-wide. */
-export const dangerButtonClass = "aks-btn-danger";
-export const pillClass = "aks-pill";
-export const pillActiveClass = "aks-pill aks-pill-active";
-/** Small (36) modifier + 44 icon button + card padding (16/24). */
-export const smallButtonClass = "aks-btn-sm";
-export const iconButtonClass = "aks-icon-btn";
-export const cardPadClass = "aks-card-pad";
+// Dead aliases removed 2026-12-16 (dangerButtonClass, pillClass,
+// pillActiveClass, smallButtonClass, iconButtonClass, cardPadClass
+// had zero usages): write the aks-* class directly, or use
+// UiPrimitives. The aliases above survive only because hundreds of
+// call sites import them; new code writes aks-btn-*/aks-input.
+
+/**
+ * Underline tabs (audit UI konsistensi 2026-12-16): satu pola tab
+ * untuk Pasar Kerja (Lowongan|Talenta) dan Kontrak
+ * (Pekerjaan|Pesan|Dokumen) — sama rupa dengan sub-tab Studio.
+ * Panel tetap mounted (hidden) supaya form/pesan tak hilang saat
+ * pindah tab. Panah kiri/kanan berpindah tab.
+ */
+export function UnderlineTabs<T extends string>({
+  idPrefix,
+  label,
+  tabs,
+  active,
+  onChange,
+}: {
+  idPrefix: string;
+  label: string;
+  tabs: readonly { key: T; label: string }[];
+  active: T;
+  onChange: (key: T) => void;
+}) {
+  const buttonRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const onKeyDown = (event: KeyboardEvent, index: number) => {
+    let next: number | null = null;
+    if (event.key === "ArrowRight") next = (index + 1) % tabs.length;
+    else if (event.key === "ArrowLeft")
+      next = (index - 1 + tabs.length) % tabs.length;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = tabs.length - 1;
+    if (next === null) return;
+    event.preventDefault();
+    onChange(tabs[next].key);
+    buttonRefs.current[next]?.focus();
+  };
+  return (
+    <div
+      role="tablist"
+      aria-label={label}
+      className="flex gap-1 overflow-x-auto border-b border-ink/10 dark:border-white/10"
+    >
+      {tabs.map((tab, index) => {
+        const isActive = tab.key === active;
+        return (
+          <button
+            key={tab.key}
+            ref={(el) => {
+              buttonRefs.current[index] = el;
+            }}
+            type="button"
+            role="tab"
+            id={`${idPrefix}-tab-${tab.key}`}
+            aria-selected={isActive}
+            aria-controls={`${idPrefix}-panel-${tab.key}`}
+            tabIndex={isActive ? 0 : -1}
+            onClick={() => onChange(tab.key)}
+            onKeyDown={(event) => onKeyDown(event, index)}
+            className={`-mb-px min-h-[44px] shrink-0 whitespace-nowrap border-b-2 px-3.5 text-sm transition ${
+              isActive
+                ? "border-ice-calm font-semibold text-ice-deep dark:border-ice dark:text-ice-bright"
+                : "border-transparent font-semibold text-ink/60 hover:border-ink/25 hover:text-ink dark:text-white/60 dark:hover:border-white/25 dark:hover:text-white"
+            }`}
+          >
+            {tab.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Panel tab: tetap mounted, disembunyikan saat tab lain aktif. */
+export function TabPanel({
+  idPrefix,
+  tabKey,
+  active,
+  children,
+}: {
+  idPrefix: string;
+  tabKey: string;
+  active: string;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      role="tabpanel"
+      id={`${idPrefix}-panel-${tabKey}`}
+      aria-labelledby={`${idPrefix}-tab-${tabKey}`}
+      hidden={tabKey !== active}
+    >
+      {children}
+    </div>
+  );
+}
 
 /** Localized language name for an ISO code, e.g. "ja" -> "Jepang"/"Japanese". */
 export function languageName(code: string, lang: UiLanguage): string {
@@ -117,11 +208,11 @@ export function milestoneStatusLabel(t: Dict, status: MilestoneStatus): string {
 type Tone = "green" | "navy" | "ice" | "red" | "muted";
 
 const TONE_CLASSES: Record<Tone, string> = {
-  green: "bg-emerald-100 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-200",
+  green: "aks-badge-success",
   navy: "bg-ice-soft dark:bg-white/10 text-ink dark:text-white",
-  ice: "bg-ice-soft dark:bg-ice/15 text-ice-deep dark:text-ice-bright",
-  red: "bg-danger-soft dark:bg-danger/15 text-danger dark:text-danger-bright",
-  muted: "bg-ink/[0.06] dark:bg-white/10 text-ink/60 dark:text-white/60",
+  ice: "aks-badge-ice",
+  red: "aks-badge-danger",
+  muted: "aks-badge-muted",
 };
 
 export function StatusBadge({ label, tone }: { label: string; tone: Tone }) {
@@ -299,52 +390,41 @@ export function marketplaceErrorMessage(t: Dict, err: unknown): string {
 export function LoginPrompt({ next }: { next: string }) {
   const { t } = useI18n();
   return (
-    <div className="aks-empty mx-auto my-16 max-w-md text-center">
-      <p className="aks-section-title">{t.mpLoginRequired}</p>
-      <Link
-        href={`/login?next=${encodeURIComponent(next)}`}
-        className={`mt-5 inline-block ${primaryButtonClass}`}
-      >
-        {t.login}
-      </Link>
-      <p className="mt-5 aks-meta">
-        {`${t.noAccount} `}
-        <Link
-          href={`/register?next=${encodeURIComponent(next)}`}
-          className="aks-link"
-        >
-          {t.register}
-        </Link>
-      </p>
-    </div>
+    <StateBlock
+      kind="login"
+      title={t.mpLoginRequired}
+      description={t.noAccount}
+      className="mx-auto my-16 max-w-md"
+      primary={{
+        label: t.login,
+        href: `/login?next=${encodeURIComponent(next)}`,
+      }}
+      secondary={{
+        label: t.register,
+        href: `/register?next=${encodeURIComponent(next)}`,
+      }}
+    />
   );
 }
 
 export function ErrorBox({ message, onRetry }: { message: string; onRetry?: () => void }) {
   const { t } = useI18n();
   return (
-    <div role="alert" className="mt-6 rounded-lg border border-danger/25 dark:border-danger-bright/30 bg-danger-soft dark:bg-danger/10 px-4 py-3 text-sm font-semibold text-danger dark:text-danger-bright">
+    <Alert tone="danger" className="mt-6">
       <p>{message}</p>
       {onRetry && (
-        <button
-          type="button"
-          onClick={onRetry}
-          className="aks-btn-danger mt-4"
-        >
+        <button type="button" onClick={onRetry} className="aks-btn-danger mt-3 bg-white dark:bg-transparent">
           {t.retry}
         </button>
       )}
-    </div>
+    </Alert>
   );
 }
 
 export function SuccessBox({ message }: { message: string }) {
   return (
-    <p
-      role="status"
-      className="mt-6 rounded-lg border border-emerald-200 dark:border-emerald-400/30 bg-emerald-50 dark:bg-emerald-500/10 px-4 py-3 text-sm font-semibold text-emerald-800 dark:text-emerald-200"
-    >
+    <Alert tone="success" className="mt-6">
       {message}
-    </p>
+    </Alert>
   );
 }

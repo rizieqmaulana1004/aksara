@@ -1,16 +1,19 @@
 "use client";
 
-// App shell (Maulana, 2026-12-13): slim top bar + overlay sidebar.
-//   Top bar (sticky) contains ONLY: logo button (toggles the sidebar),
-//   platform name, search icon, notification bell, profile avatar.
-//   Search itself lives in the SearchCard panel (magnifier / Ctrl+K).
-//   Sidebar contains navigation only and is an OVERLAY drawer at every
-//   breakpoint: it slides in on top of the page with a dimmed/blurred
-//   backdrop and never shifts or resizes the main content. Logo toggle,
-//   backdrop click, Esc, and nav clicks close it. Default closed.
-//   Coin balance lives on the top-bar pill (straight to /coins,
-//   where daily check-in lives too); the profile dropdown is
-//   identity + account/platform links only (Maulana, 2026-12-15).
+// App shell — navigation (audit UI konsistensi 2026-12-16):
+//   Logo = home, always visible, never a toggle. Desktop shows the
+//   main nav inline in the top bar (Beranda, Jelajahi, Perpustakaan,
+//   Pasar Kerja, Studio); phones get a real hamburger button opening
+//   the ONE overlay drawer (backdrop/Esc/nav click closes it).
+//   Staff get no hamburger here at all: the console's one nav
+//   lives in AdminShell.
+//   Guests get theme + language controls (top bar on desktop,
+//   drawer + footer on phones): an international platform must not
+//   lock guests into Indonesian UI. Kontrak moved out of the reader
+//   nav into the profile menu; Populer/Baru anchor links are gone
+//   (/jelajahi carries those sorts).
+//   Search lives in the SearchCard panel (magnifier / Ctrl+K).
+//   Coin balance lives on the top-bar pill (straight to /coins).
 //   Flat ice blue / graphite, no gradients.
 
 import Link from "next/link";
@@ -21,26 +24,13 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import {
-  adminNavGroups,
-  type AdminNavGroupKey,
-  roleLabel,
-  type AdminSection,
-} from "@/components/AdminUi";
-import {
-  adminListPayouts,
-  fetchAdminDashboard,
-} from "@/lib/adminConsoleApi";
-import { computeAdminBadges } from "@/lib/adminBadges";
-import {
-  adminOverview,
-  adminPlagiarismOpenCount,
-} from "@/lib/platformApi";
+import { roleLabel } from "@/components/AdminUi";
 import { Logo, LogoMark, LogoWordmark } from "@/components/Logo";
 import { SearchCard } from "@/components/SearchCard";
 import { NotificationBell } from "@/components/NotificationBell";
 import { LegalLinks } from "@/components/LegalPage";
 import { PendingLink } from "@/components/PendingLink";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { API_URL, isAdminRole } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { routeGuardAction } from "@/lib/staffGuard";
@@ -48,7 +38,8 @@ import { formatCount, useI18n } from "@/lib/i18n";
 
 // Overlay drawer state; fresh key so the old always-open desktop
 // sidebar preference does not auto-open the overlay on first visit.
-const SIDEBAR_KEY = "novelovia-sidebar-overlay";
+// (The old persisted-drawer key is gone: the drawer is phone-only
+// now and must never auto-open on load.)
 
 /* ---------- flat stroke icons (18-20px, 1.75 stroke, currentColor) ---------- */
 
@@ -71,13 +62,11 @@ function NavIcon({ path, className = "h-5 w-5" }: { path: ReactNode; className?:
 
 const ICONS = {
   home: <path d="M3 10.5 12 3l9 7.5V21a1 1 0 0 1-1 1h-5v-7h-6v7H4a1 1 0 0 1-1-1z" />,
-  popular: (
-    <path d="M12 22c4.4 0 7-2.8 7-6.5 0-3-1.8-5.2-3.2-7C14.3 6.7 13 5 13 2c-3 2-5 4.6-5 7.5 0 1 .2 1.9.6 2.7C7.7 11.4 7 10.2 6.6 8.8 5.6 10.2 5 11.8 5 13.7 5 18.2 7.6 22 12 22z" />
-  ),
-  updated: (
+  menu: <path d="M4 6h16M4 12h16M4 18h16" />,
+  explore: (
     <>
       <circle cx="12" cy="12" r="9" />
-      <path d="M12 7v5l3.5 2" />
+      <path d="m15.5 8.5-2 5-5 2 2-5z" />
     </>
   ),
   library: <path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4.5L5 21V4a1 1 0 0 1 1-1z" />,
@@ -105,27 +94,6 @@ const ICONS = {
     </>
   ),
   logout: <path d="M9 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3M16 17l5-5-5-5M21 12H9" />,
-  terms: (
-    <path d="M8 3h8l4 4v14a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM16 3v4h4M10 12h6M10 16h6" />
-  ),
-  privacy: (
-    <>
-      <rect x="5" y="11" width="14" height="9" rx="2" />
-      <path d="M8 11V8a4 4 0 0 1 8 0v3M12 15.5v2" />
-    </>
-  ),
-  contact: (
-    <>
-      <rect x="3" y="5" width="18" height="14" rx="2" />
-      <path d="m3 7 9 6 9-6" />
-    </>
-  ),
-  about: (
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 11v5M12 8h.01" />
-    </>
-  ),
   close: <path d="M6 6l12 12M18 6L6 18" />,
   search: (
     <>
@@ -147,226 +115,6 @@ const ICONS = {
   ),
 } as const;
 
-/* Icon per admin console section — the staff icon rail (sidebar
-   closed) and the drawer children share these. */
-const ADMIN_ICONS: Record<AdminSection, ReactNode> = {
-  dashboard: (
-    <>
-      <rect x="3.5" y="3.5" width="7" height="7" rx="1.5" />
-      <rect x="13.5" y="3.5" width="7" height="7" rx="1.5" />
-      <rect x="3.5" y="13.5" width="7" height="7" rx="1.5" />
-      <rect x="13.5" y="13.5" width="7" height="7" rx="1.5" />
-    </>
-  ),
-  overview: <path d="M5 20v-6M10 20V5M15 20v-9M20 20H3" />,
-  reports: <path d="M5 21V4h11l-2 4 2 4H5" />,
-  disputes: (
-    <path d="M12 3v18M5 7l7-4 7 4M3 13l2-6 2 6a3.5 3.5 0 0 1-4 0zM17 13l2-6 2 6a3.5 3.5 0 0 1-4 0z" />
-  ),
-  holds: (
-    <>
-      <path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6z" />
-      <path d="M12 8v5M12 16.5h.01" />
-    </>
-  ),
-  moderation: (
-    <>
-      <circle cx="11" cy="11" r="7" />
-      <path d="m20 20-3.8-3.8M8.5 11h5" />
-    </>
-  ),
-  "anti-abuse": (
-    <>
-      <path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6z" />
-      <path d="m9 9 6 6M15 9l-6 6" />
-    </>
-  ),
-  plagiarism: (
-    <>
-      <rect x="8" y="8" width="12" height="12" rx="2" />
-      <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
-    </>
-  ),
-  taxonomy: (
-    <path d="M20.6 13.4 11 3.8A2 2 0 0 0 9.6 3.2H4a1 1 0 0 0-1 1v5.6c0 .5.2 1 .6 1.4l9.6 9.6a2 2 0 0 0 2.8 0l4.6-4.6a2 2 0 0 0 0-2.8zM7.5 7.5h.01" />
-  ),
-  hero: (
-    <>
-      <rect x="3" y="5" width="18" height="14" rx="2" />
-      <circle cx="9" cy="10" r="2" />
-      <path d="m5 19 5-5 3 3 3-3 3 3" />
-    </>
-  ),
-  packages: (
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 7v10M15 9.5c-.6-1-1.7-1.5-3-1.5-1.7 0-3 .9-3 2.2 0 3 6 1.6 6 4 0 1.3-1.3 2.3-3 2.3-1.4 0-2.6-.6-3.2-1.7" />
-    </>
-  ),
-  rates: <path d="M19 5 5 19M7.5 9a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM16.5 20a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z" />,
-  "coin-events": (
-    <>
-      <rect x="3" y="5" width="18" height="16" rx="2" />
-      <path d="M3 10h18M8 3v4M16 3v4" />
-    </>
-  ),
-  payouts: (
-    <>
-      <rect x="3" y="6" width="18" height="13" rx="2" />
-      <path d="M3 10h18M7 15h4" />
-    </>
-  ),
-  finance: <path d="M3 17l6-6 4 4 8-8M15 7h6v6" />,
-  "coin-orders": (
-    <path d="M6 3h12l1 5H5zM5 8v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M9 13h6" />
-  ),
-  ledger: (
-    <path d="M5 3h14a1 1 0 0 1 1 1v17l-3-2-2.5 2L12 19l-2.5 2L7 19l-3 2V4a1 1 0 0 1 1-1zM8 8h8M8 12h8" />
-  ),
-  payment: (
-    <>
-      <rect x="3" y="5" width="18" height="14" rx="2" />
-      <path d="M3 10h18" />
-    </>
-  ),
-  integrations: (
-    <>
-      <path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0zM12 16v5" />
-    </>
-  ),
-  admins: (
-    <>
-      <circle cx="9" cy="8" r="3.5" />
-      <path d="M2.5 20c.5-3.5 3.2-5.5 6.5-5.5s6 2 6.5 5.5M16 5.5a3.5 3.5 0 0 1 0 6M18.5 14.7c1.7.8 2.7 2.4 3 5.3" />
-    </>
-  ),
-  users: (
-    <>
-      <circle cx="12" cy="8" r="4" />
-      <path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5" />
-    </>
-  ),
-  audit: (
-    <>
-      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5" />
-      <path d="m9 15 2 2 4-4" />
-    </>
-  ),
-};
-
-
-/* Icon per admin group (Ringkasan/Moderasi/Katalog/Koin & Event/
-   Keuangan/Sistem) — accordion headers + rail group markers, so
-   each cluster is recognisable at a glance. */
-const ADMIN_GROUP_ICONS: Record<AdminNavGroupKey, ReactNode> = {
-  overview: (
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="m15.5 8.5-2 5-5 2 2-5z" />
-    </>
-  ),
-  moderation: (
-    <>
-      <path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6z" />
-      <path d="m9 11.5 2 2 4-4" />
-    </>
-  ),
-  catalog: (
-    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5zM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5" />
-  ),
-  coins: (
-    <>
-      <ellipse cx="9" cy="6" rx="6" ry="3" />
-      <path d="M3 6v6c0 1.7 2.7 3 6 3s6-1.3 6-3V6M3 12v6c0 1.7 2.7 3 6 3 1.2 0 2.4-.2 3.4-.5M18.5 12.5a5.5 5.5 0 1 0 0 9 5.5 5.5 0 0 0 0-9z" />
-    </>
-  ),
-  finance: (
-    <>
-      <rect x="2.5" y="6" width="19" height="12" rx="2" />
-      <circle cx="12" cy="12" r="2.8" />
-      <path d="M6 9.5h.01M18 14.5h.01" />
-    </>
-  ),
-  system: (
-    <>
-      <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
-      <circle cx="16" cy="7" r="2.2" />
-      <circle cx="10" cy="17" r="2.2" />
-    </>
-  ),
-};
-
-/** Open-case counts per admin section, from the existing API only.
- * A section is absent (no badge) when its source failed or is zero
- * — never invented. */
-export type AdminBadges = Partial<Record<AdminSection, number>>;
-
-function useAdminBadges(enabled: boolean, pathname: string): AdminBadges {
-  const [badges, setBadges] = useState<AdminBadges>({});
-  useEffect(() => {
-    if (!enabled) {
-      setBadges({});
-      return;
-    }
-    let cancelled = false;
-    async function load() {
-      // No abuse-queue fetch here: the flag count comes from the
-      // dashboard totals (exact, not the queue's capped list) and
-      // the queue itself is a heavy per-flag signal fan-out that
-      // helped 429 the console when hopping sections.
-      const [dashboard, overview, payouts, plagiarism] =
-        await Promise.allSettled([
-          fetchAdminDashboard(),
-          adminOverview(),
-          adminListPayouts("pending"),
-          adminPlagiarismOpenCount(),
-        ]);
-      if (cancelled) return;
-      const holds =
-        overview.status === "fulfilled"
-          ? (overview.value.dispute_holds as { holds?: unknown } | undefined)
-          : undefined;
-      // Dedupe lives in computeAdminBadges: open flags badge only
-      // anti-abuse, holds counts dispute holds only (32 flags
-      // used to show as a 64 Moderasi group badge). No aggregate
-      // badge on Dashboard either.
-      setBadges(
-        computeAdminBadges({
-          dashboard:
-            dashboard.status === "fulfilled"
-              ? dashboard.value.totals
-              : null,
-          disputeHolds: typeof holds?.holds === "number" ? holds.holds : null,
-          payoutsPending:
-            payouts.status === "fulfilled"
-              ? payouts.value.payouts.length
-              : null,
-          plagiarismOpen:
-            plagiarism.status === "fulfilled" ? plagiarism.value : null,
-        }),
-      );
-    }
-    void load();
-    const timer = window.setInterval(() => void load(), 60_000);
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-    };
-  }, [enabled, pathname]);
-  return badges;
-}
-
-function AdminBadge({ count, className = "" }: { count: number; className?: string }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={`inline-flex min-h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-semibold leading-none tabular-nums text-white ${className}`}
-    >
-      {count > 99 ? "99+" : count}
-    </span>
-  );
-}
-
 /* ---------- nav model ---------- */
 
 interface NavItem {
@@ -374,19 +122,9 @@ interface NavItem {
   label: string;
   icon: ReactNode;
   active: boolean;
-  /** Indented sub-links (staff console sections under Admin);
-   * heading entries render as group labels, not links. */
-  children?: {
-    href?: string;
-    label: string;
-    heading?: boolean;
-    groupKey?: AdminNavGroupKey;
-    section?: AdminSection;
-    badge?: number;
-  }[];
 }
 
-function useNavItems(badges: AdminBadges = {}): NavItem[] {
+function useNavItems(): NavItem[] {
   const { t } = useI18n();
   const { user } = useAuth();
   const pathname = usePathname();
@@ -396,35 +134,27 @@ function useNavItems(badges: AdminBadges = {}): NavItem[] {
   // work stays in /admin. Account settings/logout remain in the
   // profile dropdown.
   if (isAdminRole(user?.role)) {
-    // Every console menu lives here in the main sidebar (logo
-    // drawer); the admin pages themselves have no inner sidebar
-    // and run full width (Maulana, 2026-12-15). Grouped exactly
-    // like the old inner panel, owner-only entries hidden from
-    // employees.
+    // Staff console-only: the ONE console nav lives in AdminShell
+    // (desktop column / phone bottom bar + sheet). The app drawer
+    // is not rendered for staff at all — no duplicate menu, no
+    // icon rail (audit UI konsistensi 2026-12-16).
     return [
       {
         href: "/admin",
         label: t.navAdmin,
         icon: ICONS.admin,
         active: pathname.startsWith("/admin"),
-        children: adminNavGroups(t, user?.role === "super_admin").flatMap(
-          (group) => [
-            { label: group.label, heading: true, groupKey: group.key },
-            ...group.items.map((item) => ({
-              href: item.href,
-              label: item.label,
-              section: item.section,
-              badge: badges[item.section],
-            })),
-          ],
-        ),
       },
     ];
   }
   return [
     { href: "/", label: t.navHome, icon: ICONS.home, active: pathname === "/" },
-    { href: "/#popular", label: t.navPopular, icon: ICONS.popular, active: false },
-    { href: "/#updated", label: t.navUpdated, icon: ICONS.updated, active: false },
+    {
+      href: "/jelajahi",
+      label: t.navExplore,
+      icon: ICONS.explore,
+      active: pathname.startsWith("/jelajahi"),
+    },
     // Library: logged-in goes to /library, logged-out to login first.
     {
       href: user ? "/library" : "/login?next=%2Flibrary",
@@ -438,12 +168,6 @@ function useNavItems(badges: AdminBadges = {}): NavItem[] {
       icon: ICONS.marketplace,
       active: pathname.startsWith("/marketplace"),
     },
-    {
-      href: "/contracts",
-      label: t.navContracts,
-      icon: ICONS.contracts,
-      active: pathname.startsWith("/contracts"),
-    },
     // Creator Studio: one plain item, no dropdown (Maulana,
     // 2026-12-15). Clicking Studio lands on the Studio dashboard,
     // where the user picks Penulis/Editor/Penerjemah/Ilustrator/
@@ -454,10 +178,9 @@ function useNavItems(badges: AdminBadges = {}): NavItem[] {
       icon: ICONS.studio,
       active: pathname.startsWith("/studio"),
     },
-    // Sidebar: Beranda, Populer, Baru Diperbarui, Library,
-    // Marketplace, Kontrak, Studio. Koin lives on the top-bar
-    // balance pill (straight to /coins); Panduan, Admin, theme
-    // and language live in the profile dropdown.
+    // Nav: Beranda, Jelajahi, Perpustakaan, Pasar Kerja, Studio.
+    // Koin lives on the top-bar balance pill; Kontrak + Panduan
+    // live in the profile menu (Kontrak is not reader nav).
   ];
 }
 
@@ -471,218 +194,28 @@ const navLinkClass = (active: boolean) =>
 function SidebarNav({
   onNavigate,
   animate = false,
-  badges = {},
 }: {
   onNavigate?: () => void;
   animate?: boolean;
-  badges?: AdminBadges;
 }) {
   const { t } = useI18n();
-  const navItems = useNavItems(badges);
-  const pathname = usePathname();
-  // Section links differ only by ?section=…, so the active child
-  // needs the query string too (read after navigation; avoids a
-  // useSearchParams suspense boundary in the shell).
-  const [search, setSearch] = useState("");
-  useEffect(() => {
-    setSearch(window.location.search);
-  }, [pathname]);
-  // Admin menu groups (Ringkasan/Moderasi/Katalog/…) are a
-  // one-open accordion (Maulana, 2026-12-15): opening one group
-  // closes the others. The group holding the active section is
-  // open by default; collapsed groups still show their summed
-  // case badge so new cases stay visible.
-  const activeHref = pathname + search;
-  const activeGroup = (() => {
-    for (const item of navItems) {
-      let group = "";
-      for (const child of item.children ?? []) {
-        if (child.heading) group = child.label;
-        else if (child.href === activeHref && group) return group;
-      }
-    }
-    return "";
-  })();
-  // null = follow the active group; a label = user opened that
-  // group; "" = user folded everything.
-  const [openGroup, setOpenGroup] = useState<string | null>(null);
-  const shownGroup = openGroup ?? activeGroup;
+  const navItems = useNavItems();
   return (
     <nav aria-label={t.navLabel} className="flex flex-col gap-0.5 px-3 py-3 [@media(max-height:600px)]:py-2">
       {navItems.map((item, i) => (
-        <div key={item.href} className="flex flex-col gap-1">
-          <div className="flex items-stretch gap-1">
-            <PendingLink
-              href={item.href}
-              onClick={onNavigate}
-              aria-current={item.active ? "page" : undefined}
-              style={animate ? { animationDelay: `${60 + i * 35}ms` } : undefined}
-              className={`flex min-h-[40px] min-w-0 flex-1 items-center gap-3 rounded-lg px-3 text-sm transition-colors duration-150 ${animate ? "aks-nav-item" : ""} ${navLinkClass(item.active)}`}
-            >
-              <NavIcon path={item.icon} />
-              <span className="min-w-0 flex-1 break-words">{item.label}</span>
-            </PendingLink>
-          </div>
-          {(() => {
-            // Split flat children into heading groups for the
-            // one-open accordion.
-            const groups: { label: string; key?: AdminNavGroupKey; items: NonNullable<NavItem["children"]> }[] = [];
-            for (const child of item.children ?? []) {
-              if (child.heading || !child.href) groups.push({ label: child.label, key: child.groupKey, items: [] });
-              else if (groups.length) groups[groups.length - 1].items.push(child);
-            }
-            return groups.map((group) => {
-              const open = shownGroup === group.label;
-              const badgeSum = group.items.reduce((n, c) => n + (c.badge ?? 0), 0);
-              return (
-                <div key={group.label} className="flex flex-col gap-1">
-                  <button
-                    type="button"
-                    aria-expanded={open}
-                    onClick={() => setOpenGroup(open ? "" : group.label)}
-                    className="mt-2 flex min-h-[44px] w-full items-center gap-2 rounded-lg px-3 text-left text-[11px] font-semibold uppercase tracking-[0.06em] text-ink/50 transition-colors duration-150 hover:bg-ink/[0.04] hover:text-ink dark:text-white/50 dark:hover:bg-white/[0.06] dark:hover:text-white"
-                  >
-                    {group.key && (
-                      <NavIcon
-                        path={ADMIN_GROUP_ICONS[group.key]}
-                        className={`h-4 w-4 ${open ? "text-ice-deep dark:text-ice-bright" : "text-ink/40 dark:text-white/40"}`}
-                      />
-                    )}
-                    <span className="min-w-0 flex-1 break-words">{group.label}</span>
-                    {!open && badgeSum ? <AdminBadge count={badgeSum} /> : null}
-                    <svg aria-hidden="true" viewBox="0 0 24 24" className={`h-[18px] w-[18px] shrink-0 transition-transform duration-200 ${open ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
-                  </button>
-                  {open &&
-                    group.items.map((child) => (
-                      <PendingLink
-                        key={child.href}
-                        href={child.href!}
-                        onClick={onNavigate}
-                        aria-current={activeHref === child.href ? "page" : undefined}
-                        aria-label={
-                          child.badge
-                            ? `${child.label} — ${t.admOpenCases.replace("{count}", String(child.badge))}`
-                            : undefined
-                        }
-                        className={`flex min-h-[44px] items-center gap-2.5 rounded-lg py-1 pl-6 pr-3 text-sm transition-colors duration-150 ${navLinkClass(activeHref === child.href)}`}
-                      >
-                        {child.section && (
-                          <NavIcon path={ADMIN_ICONS[child.section]} className="h-[18px] w-[18px]" />
-                        )}
-                        <span className="min-w-0 flex-1 break-words">{child.label}</span>
-                        {child.badge ? <AdminBadge count={child.badge} /> : null}
-                      </PendingLink>
-                    ))}
-                </div>
-              );
-            });
-          })()}
-        </div>
+        <PendingLink
+          key={item.href}
+          href={item.href}
+          onClick={onNavigate}
+          aria-current={item.active ? "page" : undefined}
+          style={animate ? { animationDelay: `${60 + i * 35}ms` } : undefined}
+          className={`flex min-h-[40px] min-w-0 items-center gap-3 rounded-lg px-3 text-sm transition-colors duration-150 ${animate ? "aks-nav-item" : ""} ${navLinkClass(item.active)}`}
+        >
+          <NavIcon path={item.icon} />
+          <span className="min-w-0 flex-1 break-words">{item.label}</span>
+        </PendingLink>
       ))}
     </nav>
-  );
-}
-
-/* Staff icon rail (Maulana, 2026-12-15; redesigned same day
-   after "ikon only-nya jelek banget"): when the main sidebar is
-   closed, admin/super_admin keep a narrow icon-only rail instead
-   of losing navigation entirely. One quiet column: 52px, no
-   visible scrollbar, 38px targets, active = soft ice fill +
-   edge pill, badge pinned to the icon corner. The tooltip is
-   fixed-positioned from the hovered item's rect — an in-flow
-   tooltip inside the scrolling rail gets clipped by overflow.
-   Clicking an icon goes straight to that console section; the
-   logo still opens the full labelled drawer. */
-function AdminIconRail({ badges }: { badges: AdminBadges }) {
-  const { t } = useI18n();
-  const { user } = useAuth();
-  const pathname = usePathname();
-  const [search, setSearch] = useState("");
-  const [tip, setTip] = useState<{ label: string; badge?: number; top: number } | null>(null);
-  useEffect(() => {
-    setSearch(window.location.search);
-    setTip(null);
-  }, [pathname]);
-  if (!isAdminRole(user?.role)) return null;
-  const groups = adminNavGroups(t, user?.role === "super_admin");
-  const showTip = (el: HTMLElement, label: string, badge?: number) => {
-    const r = el.getBoundingClientRect();
-    setTip({ label, badge, top: r.top + r.height / 2 });
-  };
-  return (
-    <>
-      <nav
-        aria-label={t.admRailLabel}
-        className="fixed inset-y-0 left-0 z-30 w-[52px] border-r border-ink/[0.08] bg-ink/[0.015] dark:border-white/[0.08] dark:bg-white/[0.02]"
-      >
-        <div
-          className="aks-no-scrollbar flex h-full flex-col items-center overflow-y-auto overscroll-contain px-[7px] pb-4 pt-[68px]"
-          onScroll={() => setTip(null)}
-        >
-          {groups.map((group, gi) => (
-            <div key={group.label} className="flex flex-col items-center">
-              <span
-                aria-hidden="true"
-                title={group.label}
-                onMouseEnter={(e) => showTip(e.currentTarget, group.label)}
-                onMouseLeave={() => setTip(null)}
-                className={`flex h-6 w-[38px] items-center justify-center text-ink/35 dark:text-white/35 ${gi > 0 ? "mt-2.5 border-t border-ink/[0.07] pt-1 dark:border-white/[0.07]" : ""}`}
-              >
-                <NavIcon path={ADMIN_GROUP_ICONS[group.key]} className="h-[15px] w-[15px]" />
-              </span>
-              <div className="flex flex-col items-center gap-1">
-                {group.items.map((item) => {
-                  const badge = badges[item.section];
-                  const active = pathname + search === item.href;
-                  const label = badge
-                    ? `${item.label} — ${t.admOpenCases.replace("{count}", String(badge))}`
-                    : item.label;
-                  return (
-                    <PendingLink
-                      key={item.href}
-                      href={item.href}
-                      aria-label={label}
-                      aria-current={active ? "page" : undefined}
-                      onMouseEnter={(e) => showTip(e.currentTarget, item.label, badge)}
-                      onMouseLeave={() => setTip(null)}
-                      onFocus={(e) => showTip(e.currentTarget, item.label, badge)}
-                      onBlur={() => setTip(null)}
-                      className={`relative flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-[10px] outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ice-calm/50 [&>span.animate-spin]:absolute [&>span.animate-spin]:-bottom-1 [&>span.animate-spin]:h-3 [&>span.animate-spin]:w-3 ${
-                        active
-                          ? "bg-ice-soft text-ice-deep before:absolute before:-left-[7px] before:top-1/2 before:h-5 before:w-[3px] before:-translate-y-1/2 before:rounded-r-full before:bg-ice-calm dark:bg-ice/15 dark:text-ice-bright dark:before:bg-ice"
-                          : "text-ink/50 hover:bg-ink/[0.05] hover:text-ink dark:text-white/50 dark:hover:bg-white/[0.07] dark:hover:text-white"
-                      }`}
-                    >
-                      <NavIcon path={ADMIN_ICONS[item.section]} className="h-[19px] w-[19px]" />
-                      {badge ? (
-                        <AdminBadge
-                          count={badge}
-                          className="absolute -right-1 -top-1 min-h-4 min-w-4 px-[3px] text-[9px] ring-2 ring-white dark:ring-graphite"
-                        />
-                      ) : null}
-                    </PendingLink>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-        </div>
-      </nav>
-      {tip && (
-        <span
-          aria-hidden="true"
-          style={{ top: tip.top }}
-          className="pointer-events-none fixed left-[60px] z-50 flex -translate-y-1/2 items-center gap-2 whitespace-nowrap rounded-md bg-ink px-2.5 py-1.5 text-xs font-medium leading-none text-white shadow-[0_12px_32px_-16px_rgba(16,24,40,0.35)] dark:bg-white dark:text-ink"
-        >
-          {`${tip.label} `}
-          {tip.badge ? (
-            <span className="inline-flex min-h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[9px] font-semibold tabular-nums text-white">
-              {tip.badge > 99 ? "99+" : tip.badge}
-            </span>
-          ) : null}
-        </span>
-      )}
-    </>
   );
 }
 
@@ -734,18 +267,106 @@ function CoinMark() {
 const menuItemClass =
   "flex min-h-[40px] w-full items-center gap-2.5 rounded-md px-2.5 text-sm font-semibold text-ink/85 transition-colors duration-150 hover:bg-ink/[0.04] hover:text-ink dark:text-white/85 dark:hover:bg-white/[0.06] dark:hover:text-white [&>svg]:h-[18px] [&>svg]:w-[18px] [&>svg]:text-ink/50 dark:[&>svg]:text-white/50";
 
+/* ---------- guest theme + language ---------- */
+/* Guests are not locked into Indonesian UI (audit 2026-12-16):
+   theme + language sit in the top bar on desktop and in the
+   drawer/footer on phones. Signed-in users keep these in
+   Pengaturan Akun (Maulana, 2026-12-15) — not duplicated there. */
+
+function LanguageToggle({ compact = false }: { compact?: boolean }) {
+  const { t, lang, setLang } = useI18n();
+  const option = (code: "id" | "en", label: string) => (
+    <button
+      type="button"
+      aria-pressed={lang === code}
+      onClick={() => setLang(code)}
+      className={`inline-flex min-h-[40px] items-center justify-center rounded-md font-semibold transition active:scale-[0.97] ${
+        compact ? "px-2 text-[13px]" : "flex-1 px-3 text-[13px]"
+      } ${
+        lang === code
+          ? "bg-ice-calm text-white dark:bg-ice-calmDark"
+          : "text-ice-deep hover:text-ice-calmHover dark:text-white/70 dark:hover:text-white"
+      }`}
+    >
+      {label}
+    </button>
+  );
+  return (
+    <div
+      role="group"
+      aria-label={t.languageLabel}
+      className={`flex shrink-0 rounded-lg bg-ice-soft p-1 ring-1 ring-ice-deep/20 dark:bg-white/10 dark:ring-white/20 ${compact ? "" : "w-full"}`}
+    >
+      {option("id", "ID")}
+      {option("en", "EN")}
+    </div>
+  );
+}
+
+function GuestPrefs({ compact = false }: { compact?: boolean }) {
+  const { t } = useI18n();
+  if (compact) {
+    return (
+      <span className="flex shrink-0 items-center gap-1">
+        <ThemeToggle compact />
+        <LanguageToggle compact />
+      </span>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-3 px-3 py-3">
+      <div>
+        <p className="aks-kicker mb-1.5">{t.themeLabel}</p>
+        <ThemeToggle />
+      </div>
+      <div>
+        <p className="aks-kicker mb-1.5">{t.languageLabel}</p>
+        <LanguageToggle />
+      </div>
+    </div>
+  );
+}
+
+/* ---------- desktop inline nav ---------- */
+/* The main destinations, visible without opening anything.
+   Phones use the hamburger drawer with the same items. */
+
+function InlineNav() {
+  const { t } = useI18n();
+  const navItems = useNavItems();
+  return (
+    <nav aria-label={t.navLabel} className="ml-2 hidden items-center gap-0.5 lg:flex">
+      {navItems.map((item) => (
+        <PendingLink
+          key={item.href}
+          href={item.href}
+          aria-current={item.active ? "page" : undefined}
+          className={`inline-flex min-h-[40px] items-center whitespace-nowrap rounded-lg px-3 text-sm transition-colors duration-150 ${navLinkClass(item.active)}`}
+        >
+          {item.label}
+        </PendingLink>
+      ))}
+    </nav>
+  );
+}
+
 /* ---------- slim footer inside main ---------- */
 
 function SlimFooter() {
   const { t, lang } = useI18n();
   const { user } = useAuth();
+  const pathname = usePathname();
   const year = new Date().getFullYear();
+  // Reader: footer ramping satu baris (audit UI 2026-12-16) —
+  // bukan sitemap setelah bab; padding bawah memberi ruang bar
+  // kontrol sticky reader.
+  const isReader = /^\/novel\/[^/]+\/chapter\//.test(pathname);
   // Staff are console-only: the ordinary Explore/Studio footer
   // columns would only bounce them back to /admin (audit P1-4),
   // so their footer is brand + legal + help only.
-  if (isAdminRole(user?.role)) {
+  if (isAdminRole(user?.role) || isReader) {
     return (
-      <footer className="mt-16 border-t border-ink/10 dark:border-white/10">
+      <footer className={`border-t border-ink/10 dark:border-white/10 ${isReader ? "mt-8 pb-24" : "mt-16"}`}>
         <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-6 sm:px-6 lg:px-8">
           <Logo markClassName="h-7 w-7" wordmarkClassName="text-[20px]" />
           <p className="text-[13px] text-ink/55 dark:text-white/55">
@@ -764,7 +385,7 @@ function SlimFooter() {
       </footer>
     );
   }
-  // Column heights are balanced on purpose (6 / 5 / 5 links): the
+  // Column heights are roughly balanced (7 / 5 / 5 links): the
   // old 4 / 7 / 3 split left the right-hand Help column ending
   // halfway down with a large empty block under it.
   const columns: { title: string; links: { href: string; label: string }[] }[] = [
@@ -772,8 +393,9 @@ function SlimFooter() {
       title: lang === "id" ? "Jelajahi" : "Explore",
       links: [
         { href: "/", label: t.navHome },
-        { href: "/#popular", label: t.navPopular },
-        { href: "/#updated", label: t.navUpdated },
+        { href: "/jelajahi", label: t.navExplore },
+        { href: "/jelajahi?sort=popular", label: t.navPopular },
+        { href: "/jelajahi?sort=updated", label: t.navUpdated },
         { href: user ? "/library" : "/login?next=%2Flibrary", label: t.navLibrary },
         { href: "/marketplace", label: t.navMarketplace },
         { href: "/contracts", label: t.navContracts },
@@ -783,6 +405,7 @@ function SlimFooter() {
       title: t.navStudio,
       links: [
         { href: user ? "/studio" : "/login?next=%2Fstudio", label: t.studioRolesTitle },
+        { href: user ? "/studio/writer" : "/login?next=%2Fstudio%2Fwriter", label: t.tabWriterStudio },
         { href: user ? "/studio/editor" : "/login?next=%2Fstudio%2Feditor", label: t.studioOpenEditor },
         { href: user ? "/studio/translator" : "/login?next=%2Fstudio%2Ftranslator", label: t.studioOpenTranslator },
         { href: user ? "/studio/illustrator" : "/login?next=%2Fstudio%2Fillustrator", label: t.studioOpenIllustrator },
@@ -798,7 +421,7 @@ function SlimFooter() {
           label: lang === "id" ? "Mulai menulis" : "Getting started",
         },
         {
-          href: "/panduan#simbol",
+          href: "/panduan/studio#simbol",
           label: lang === "id" ? "Simbol editor" : "Editor symbols",
         },
         {
@@ -862,6 +485,7 @@ function SlimFooter() {
         </div>
         <div className="mt-8 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-ink/[0.08] pt-5 text-[13px] text-ink/55 dark:border-white/10 dark:text-white/55">
           <p>{`© ${year} Novelovia. ${t.footerRights}`}</p>
+          {!user && <GuestPrefs compact />}
           <LegalLinks className="ml-auto" />
         </div>
         {/* Anti-scraper honeypot: invisible and unfocusable for
@@ -897,11 +521,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const profileRef = useRef<HTMLDivElement>(null);
   const isStaff = isAdminRole(user?.role);
-  // The staff icon rail never shows on the login page: a staff
-  // session bounced there is on its way to the console, and the
-  // rail (plus its reserved 56px) only crowds the form.
-  const showAdminRail = isStaff && pathname !== "/login";
-  const adminBadges = useAdminBadges(showAdminRail, pathname);
   const router = useRouter();
   // Route guard (audit P1-4): staff on the ordinary surface and
   // guests on protected routes redirect instead of rendering a
@@ -956,6 +575,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       return;
     }
     const titles: Record<string, string> = {
+      "/jelajahi": t.navExplore,
       "/marketplace": t.navMarketplace,
       "/marketplace/new": t.mpPostJob,
       "/contracts": t.navContracts,
@@ -985,15 +605,6 @@ export function AppShell({ children }: { children: ReactNode }) {
     if (entry) document.title = `${entry} — Novelovia`;
   }, [pathname, t]);
 
-  // Restore persisted drawer state (default closed on first visit).
-  useEffect(() => {
-    try {
-      if (localStorage.getItem(SIDEBAR_KEY) === "open") setDrawerOpen(true);
-    } catch {
-      // Storage unavailable: drawer simply starts closed.
-    }
-  }, []);
-
   // Ctrl/Cmd+K opens the search card from anywhere.
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -1010,24 +621,14 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [pathname, isStaff]);
 
-  function persistDrawer(open: boolean) {
-    try {
-      localStorage.setItem(SIDEBAR_KEY, open ? "open" : "closed");
-    } catch {
-      // Ignore storage failures.
-    }
-  }
-
   function openDrawer() {
     setDrawerOpen(true);
-    persistDrawer(true);
   }
 
-  // Close the overlay. Focus returns to the logo toggle except when a
+  // Close the overlay. Focus returns to the hamburger except when a
   // nav link was clicked (navigation owns focus then).
   function closeDrawer(returnFocus = true) {
     setDrawerOpen(false);
-    persistDrawer(false);
     if (returnFocus) logoRef.current?.focus();
   }
 
@@ -1122,36 +723,38 @@ export function AppShell({ children }: { children: ReactNode }) {
       >
         {lang === "id" ? "Lewati ke konten" : "Skip to content"}
       </a>
-      {/* Staff keep the icon rail when the drawer is closed, so
-          the page reserves its 52px instead of sliding under it. */}
-      {showAdminRail && !drawerOpen && <AdminIconRail badges={adminBadges} />}
-      <div
-        className={`flex min-h-screen min-w-0 flex-col ${showAdminRail && !drawerOpen ? "pl-[52px]" : ""}`}
-      >
-        {/* Top bar: logo toggle + name, search, notifications, profile */}
+      <div className="flex min-h-screen min-w-0 flex-col">
+        {/* Top bar: hamburger (phones only, never staff), logo =
+            home, inline nav (desktop), search, coins, bell,
+            profile. */}
         <header className="sticky top-0 z-40 border-b border-ink/10 bg-white dark:border-white/10 dark:bg-graphite">
           <div className="flex h-14 min-w-0 items-center gap-1.5 px-3 sm:px-4">
+            {!isStaff && (
             <button
               ref={logoRef}
               type="button"
               onClick={toggleSidebar}
-              aria-label={drawerOpen ? t.sidebarHide : t.sidebarShow}
+              aria-label={drawerOpen ? t.menuClose : t.menuOpen}
               aria-expanded={drawerOpen}
               aria-haspopup="dialog"
-              title={drawerOpen ? t.sidebarHide : t.sidebarShow}
-              className="aks-icon-btn"
+              title={drawerOpen ? t.menuClose : t.menuOpen}
+              className="aks-icon-btn lg:hidden"
             >
-              <LogoMark className="h-8 w-8" />
+              <NavIcon path={ICONS.menu} />
             </button>
-            {/* Staff wordmark goes to the console, not the
-                catalogue they are closed out of. */}
+            )}
+            {/* Logo = home (staff: the console), mark always
+                visible including phones; wordmark joins when
+                there is room. Never a toggle. */}
             <Link
               href={isStaff ? "/admin" : "/"}
               aria-label="Novelovia"
-              className="hidden min-h-[40px] shrink-0 items-center min-[560px]:inline-flex"
+              className="inline-flex min-h-[40px] shrink-0 items-center gap-2"
             >
-              <LogoWordmark className="text-[22px]" />
+              <LogoMark className="h-8 w-8" />
+              <LogoWordmark className="hidden text-[22px] min-[480px]:inline" />
             </Link>
+            {!isStaff && <InlineNav />}
 
             <div className="flex-1" />
 
@@ -1228,6 +831,11 @@ export function AppShell({ children }: { children: ReactNode }) {
             <NotificationBell icon={<NavIcon path={ICONS.bell} />} />
 
             {/* Profile / auth */}
+            {!loading && !user && (
+              <span className="hidden shrink-0 lg:block">
+                <GuestPrefs compact />
+              </span>
+            )}
             {!loading && !user && (
               <div className="flex shrink-0 items-center gap-2">
                 <Link
@@ -1312,29 +920,18 @@ export function AppShell({ children }: { children: ReactNode }) {
                         <NavIcon path={ICONS.settings} />
                         {t.tabSettings}
                       </Link>
-                    </div>
-
-                    {/* Platform: legal, help, contact, about */}
-                    <div className="mt-1.5 border-t border-ink/[0.08] pt-1.5 dark:border-white/10">
-                      <Link href="/legal/terms" onClick={() => setOpenMenu(null)} className={menuItemClass}>
-                        <NavIcon path={ICONS.terms} />
-                        {t.menuTerms}
-                      </Link>
-                      <Link href="/legal/privacy" onClick={() => setOpenMenu(null)} className={menuItemClass}>
-                        <NavIcon path={ICONS.privacy} />
-                        {t.legalPrivacy}
-                      </Link>
+                      {/* Kontrak lives here, not in the reader nav
+                          (audit 2026-12-16); legal/contact/about
+                          stay in the footer + Panduan. */}
+                      {!isAdminRole(user.role) && (
+                        <Link href="/contracts" onClick={() => setOpenMenu(null)} className={menuItemClass}>
+                          <NavIcon path={ICONS.contracts} />
+                          {t.navContracts}
+                        </Link>
+                      )}
                       <Link href="/panduan" onClick={() => setOpenMenu(null)} className={menuItemClass}>
                         <NavIcon path={ICONS.guide} />
                         {t.menuHelpGuide}
-                      </Link>
-                      <Link href="/panduan#hubungi-kami" onClick={() => setOpenMenu(null)} className={menuItemClass}>
-                        <NavIcon path={ICONS.contact} />
-                        {t.menuContact}
-                      </Link>
-                      <Link href="/panduan#tentang" onClick={() => setOpenMenu(null)} className={menuItemClass}>
-                        <NavIcon path={ICONS.about} />
-                        {t.menuAbout}
                       </Link>
                     </div>
 
@@ -1373,9 +970,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           id="main-content"
           tabIndex={-1}
           className={`mx-auto w-full flex-1 px-4 outline-none sm:px-6 lg:px-8 ${
-            // Admin console runs full width — no inner sidebar
-            // (Maulana, 2026-12-15); other pages keep the reading
-            // measure.
+            // Admin console runs full width (its one nav column
+            // lives inside AdminShell); other pages keep the
+            // reading measure.
             pathname.startsWith("/admin") ? "max-w-none" : "max-w-7xl"
           }`}
         >
@@ -1403,9 +1000,10 @@ export function AppShell({ children }: { children: ReactNode }) {
         <SlimFooter />
       </div>
 
-      {/* Sidebar: overlay drawer at ALL breakpoints. It slides in on
-          top of the page (backdrop dims/blurs) and never shifts the
-          main content. Always mounted so open/close both animate. */}
+      {/* The ONE drawer: phone hamburger only (staff nav lives in
+          AdminShell). Overlay; never shifts content. Always
+          mounted so open/close both animate. */}
+      {!isStaff && (
       <div
         aria-hidden={!drawerOpen}
         className={`fixed inset-0 z-50 ${drawerOpen ? "" : "pointer-events-none"}`}
@@ -1441,12 +1039,17 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
             <SidebarNav
               animate={drawerOpen}
-              badges={adminBadges}
               onNavigate={() => closeDrawer(false)}
             />
           </div>
+          {!loading && !user && (
+            <div className="shrink-0 border-t border-ink/[0.08] dark:border-white/10">
+              <GuestPrefs />
+            </div>
+          )}
         </div>
       </div>
+      )}
 
       <SearchCard open={searchOpen} onClose={() => setSearchOpen(false)} />
     </div>

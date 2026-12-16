@@ -93,7 +93,7 @@ export function LibraryToggleButton({
         {busy ? t.submitting : saved ? t.inLibrary : t.addToLibrary}
       </button>
       {error && (
-        <span role="alert" className="text-center text-[13px] font-semibold text-red-600 dark:text-red-400">
+        <span role="alert" className="text-center text-[13px] font-semibold text-danger dark:text-danger-bright">
           {t.libraryToggleError}
         </span>
       )}

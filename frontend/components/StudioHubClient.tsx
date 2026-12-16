@@ -1,17 +1,16 @@
 "use client";
 
-// Studio hub (/studio): the landing for EVERY signed-in account —
-// writer, editor, translator, illustrator, voice over, and pure
-// readers alike. It never redirects into the editor or the
-// create-novel form; those open only from explicit actions
-// ("Lanjutkan menulis", "Buat Novel"). Layout is a side panel:
-// section navigation pinned left, one section at a time on the
-// right (horizontal scroll bar on mobile). The active section
-// lives in the URL (?section=writer|editor|...) so refresh and
-// the back button land where the user left off. Legacy
-// ?view=dashboard|earnings|comments links still resolve.
-// Roles are automatic from activity — sections show what is
-// active and, for the rest, the first action that activates it.
+// Studio hub (/studio) + Writer studio (/studio/writer) — UI
+// consistency audit 2026-12-16. The Hub is Ringkasan murni: greeting,
+// today's numbers, novel performance, active contracts, aggregate
+// earnings, and one row per role studio. It has NO section sidebar
+// and no embedded writer/worker dashboards anymore; old
+// ?section=writer|editor|... links redirect to that role's studio.
+// The writer gets a studio sejajar with the other four roles,
+// rendered through the shared StudioShell with the canonical
+// taxonomy (Antrean · Ruang Kerja · Lowongan · Profil & Portofolio ·
+// Penghasilan); every writer feature that lived in the old Hub
+// writer section lives in one of those sections here.
 
 import { useRouter } from "next/navigation";
 import {
@@ -20,7 +19,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type KeyboardEvent,
   type ReactNode,
 } from "react";
 import {
@@ -68,10 +66,7 @@ import type {
 } from "@/lib/studio";
 import { CommentsInbox, type StudioInboxComment } from "./CommentsInbox";
 import { AuthorTodayQueue } from "./AuthorTodayQueue";
-import {
-  StudioQueueSummary,
-  useHub2Text,
-} from "./StudioQueue";
+import { useHub2Text } from "./StudioQueue";
 import {
   activeHubSections,
   hubQueueCounts,
@@ -91,6 +86,13 @@ import { ManuscriptCheck } from "./ManuscriptCheck";
 import { TermbaseManager } from "./TermbaseManager";
 import { StudioEmptyState, useStudio2Text } from "./StudioEmptyState";
 import { PayoutPanel } from "./PayoutPanel";
+import { StudioShell } from "./StudioShell";
+import {
+  hubLegacyRedirect,
+  resolveStudioSection,
+  type StudioRole,
+  type StudioSectionKey,
+} from "@/lib/studioShell";
 import {
   LoadingCards,
   StudioHeader,
@@ -101,68 +103,8 @@ import {
   studioErrorMessage,
 } from "./StudioUi";
 
-type HubSection =
-  | "summary"
-  | "writer"
-  | "editor"
-  | "translator"
-  | "illustrator"
-  | "voice";
-
-const HUB_SECTIONS: HubSection[] = [
-  "summary",
-  "writer",
-  "editor",
-  "translator",
-  "illustrator",
-  "voice",
-];
-
-/* Flat stroke icons per section (same style as AppShell NavIcon).
-   The collapsed panel used to show label initials, which collided
-   (Penulis/Penerjemah all "P") and meant nothing. */
-const SECTION_ICONS: Record<HubSection, ReactNode> = {
-  // Ringkasan: dashboard grid
-  summary: (
-    <>
-      <rect x="3" y="3" width="7" height="9" rx="1" />
-      <rect x="14" y="3" width="7" height="5" rx="1" />
-      <rect x="14" y="12" width="7" height="9" rx="1" />
-      <rect x="3" y="16" width="7" height="5" rx="1" />
-    </>
-  ),
-  // Penulis: pen (same path as AppShell studio icon)
-  writer: <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />,
-  // Editor: document with check
-  editor: (
-    <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 15l2 2 4-4" />
-  ),
-  // Penerjemah: globe
-  translator: (
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M3 12h18M12 3c2.5 2.6 3.8 5.7 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3z" />
-    </>
-  ),
-  // Ilustrator: image/palette frame
-  illustrator: (
-    <>
-      <rect x="3" y="4" width="18" height="16" rx="2" />
-      <circle cx="9" cy="10" r="2" />
-      <path d="m4 18 5-5 3 3 4-4 4 4" />
-    </>
-  ),
-  // Voice Over: microphone
-  voice: (
-    <>
-      <rect x="9" y="3" width="6" height="11" rx="3" />
-      <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
-    </>
-  ),
-};
-
 interface HubRole {
-  section: Exclude<HubSection, "summary">;
+  section: StudioRole;
   title: string;
   description: string;
   activateHint: string;
@@ -224,36 +166,20 @@ function readLastWrite(userId: string | undefined): {
   }
 }
 
-/** Section (+ comments inbox) from the URL. Legacy ?view= links
- *  map onto their section so old bookmarks keep working. */
-function sectionFromUrl(): {
-  section: HubSection;
+/** Writer-studio section (+ comments inbox) from the URL. Legacy
+ *  ?view=dashboard|comments links map onto their section. */
+function writerSectionFromUrl(): {
+  section: StudioSectionKey;
   comments: boolean;
-  earnings: boolean;
 } {
   const query = new URLSearchParams(window.location.search);
-  const section = query.get("section");
-  // Penghasilan merged into the Ringkasan dashboard (Maulana,
-  // 2026-12-15): old ?section=earnings / ?view=earnings links land
-  // on the summary, scrolled to the earnings block.
-  if (section === "earnings" || query.get("view") === "earnings") {
-    return { section: "summary", comments: false, earnings: true };
-  }
-  if (section && HUB_SECTIONS.includes(section as HubSection)) {
-    return {
-      section: section as HubSection,
-      comments: query.get("view") === "comments",
-      earnings: false,
-    };
-  }
-  switch (query.get("view")) {
-    case "comments":
-      return { section: "writer", comments: true, earnings: false };
-    case "dashboard":
-      return { section: "writer", comments: false, earnings: false };
-    default:
-      return { section: "summary", comments: false, earnings: false };
-  }
+  const view = query.get("view");
+  if (view === "comments") return { section: "queue", comments: true };
+  if (view === "dashboard") return { section: "workspace", comments: false };
+  return {
+    section: resolveStudioSection("writer", query.get("section")),
+    comments: false,
+  };
 }
 
 /**
@@ -309,13 +235,18 @@ function WriterTool({
   );
 }
 
-export function StudioHubClient() {
+export function StudioHubClient({
+  mode = "hub",
+}: {
+  mode?: "hub" | "writer";
+}) {
+  const isWriterStudio = mode === "writer";
   const { t, lang } = useI18n();
   const s2 = useStudio2Text();
   const h2 = useHub2Text();
   const { user, loading: authLoading, setBalance } = useAuth();
   const router = useRouter();
-  const [section, setSection] = useState<HubSection>("summary");
+  const [section, setSection] = useState<StudioSectionKey>("queue");
   const [commentsOpen, setCommentsOpen] = useState(false);
   // Mobile writer tools accordion: one open at a time, all closed
   // by default so Lanjut Menulis/stats/quick actions lead.
@@ -373,119 +304,47 @@ export function StudioHubClient() {
     AudiobookProject[] | null
   >(null);
   const [reloadKey, setReloadKey] = useState(0);
-  const navButtonRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  // Side panel (Maulana, 2026-12-15): collapsible on desktop
-  // (persisted), a drawer behind a toggle button on phones so the
-  // content is never squeezed.
-  const [panelCollapsed, setPanelCollapsed] = useState(false);
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  // Phone drawer a11y (Batch D): the aside is always mounted (it is
-  // the desktop side panel), so on phones a closed drawer must be
-  // inert + visibility:hidden — otherwise its buttons stay in the
-  // tab order off-screen. Track the breakpoint to know when the
-  // aside is a drawer at all; desktop is never inert.
-  const [isPhone, setIsPhone] = useState(false);
-  const mobileToggleRef = useRef<HTMLButtonElement>(null);
-  const mobileCloseRef = useRef<HTMLButtonElement>(null);
-  const asideRef = useRef<HTMLElement>(null);
-  useEffect(() => {
-    const query = window.matchMedia("(max-width: 1023px)");
-    const apply = () => setIsPhone(query.matches);
-    apply();
-    query.addEventListener("change", apply);
-    return () => query.removeEventListener("change", apply);
-  }, []);
-  const closeMobileNav = useCallback((returnFocus = true) => {
-    setMobileNavOpen(false);
-    if (returnFocus) mobileToggleRef.current?.focus();
-  }, []);
-  useEffect(() => {
-    try {
-      setPanelCollapsed(
-        localStorage.getItem("novelovia:studioPanelCollapsed") === "1",
-      );
-    } catch {
-      // Expanded default stays.
-    }
-  }, []);
-  const togglePanel = useCallback(() => {
-    setPanelCollapsed((prev) => {
-      try {
-        localStorage.setItem(
-          "novelovia:studioPanelCollapsed",
-          prev ? "0" : "1",
-        );
-      } catch {
-        // Preference just will not persist.
-      }
-      return !prev;
-    });
-  }, []);
-  // Drawer open (phones): focus the close button, trap Tab inside
-  // the drawer, Esc closes and returns focus to the toggle.
-  useEffect(() => {
-    if (!mobileNavOpen) return;
-    mobileCloseRef.current?.focus();
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") {
-        closeMobileNav();
-        return;
-      }
-      if (event.key !== "Tab" || !asideRef.current) return;
-      const focusables = asideRef.current.querySelectorAll<HTMLElement>(
-        'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
-      );
-      // The desktop collapse button is display:none on phones.
-      const visible = [...focusables].filter(
-        (el) => el.offsetParent !== null,
-      );
-      if (visible.length === 0) return;
-      const first = visible[0];
-      const last = visible[visible.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [mobileNavOpen, closeMobileNav]);
-
+  // Writer-studio section selection (the Hub has no sections).
   const selectSection = useCallback(
-    (next: HubSection, comments = false) => {
+    (next: StudioSectionKey, comments = false) => {
       setSection(next);
       setCommentsOpen(comments);
-      setMobileNavOpen(false);
-      if (window.innerWidth < 1024) mobileToggleRef.current?.focus();
       window.history.pushState(
         null,
         "",
-        `/studio?section=${next}${comments ? "&view=comments" : ""}`,
+        `/studio/writer?section=${next}${comments ? "&view=comments" : ""}`,
       );
       window.scrollTo({ top: 0, behavior: "auto" });
     },
     [],
   );
 
-  // Initial section from the URL + back/forward support.
+  // Initial routing: Hub redirects legacy role sections to that
+  // role's studio; writer studio reads its section from the URL.
+  // Back/forward support via popstate in both modes.
   useEffect(() => {
     const apply = () => {
-      const { section: next, comments, earnings: toEarnings } =
-        sectionFromUrl();
+      const query = new URLSearchParams(window.location.search);
+      if (!isWriterStudio) {
+        const redirect = hubLegacyRedirect(
+          query.get("section"),
+          query.get("view"),
+        );
+        if (redirect) {
+          router.replace(redirect);
+          return;
+        }
+        if (
+          query.get("section") === "earnings" ||
+          query.get("view") === "earnings"
+        ) {
+          window.setTimeout(() => scrollToEarnings(), 350);
+        }
+        return;
+      }
+      const { section: next, comments } = writerSectionFromUrl();
       setSection(next);
       setCommentsOpen(comments);
-      if (toEarnings) {
-        // Wait for the summary (and its earnings block) to mount.
-        window.setTimeout(() => scrollToEarnings(), 350);
-      }
     };
     apply();
     window.addEventListener("popstate", apply);
@@ -502,7 +361,7 @@ export function StudioHubClient() {
       // Default target stays.
     }
     return () => window.removeEventListener("popstate", apply);
-  }, [scrollToEarnings]);
+  }, [isWriterStudio, router, scrollToEarnings]);
 
   const loadEarnings = useCallback(async () => {
     setEarningsError(null);
@@ -543,16 +402,6 @@ export function StudioHubClient() {
       cancelled = true;
     };
   }, [userId, seriesRange, reloadKey]);
-
-  // Earnings buttons elsewhere in the hub now jump to the summary
-  // dashboard's earnings block instead of a separate section.
-  const goToEarnings = useCallback(() => {
-    setSection("summary");
-    setCommentsOpen(false);
-    setMobileNavOpen(false);
-    window.history.pushState(null, "", "/studio?section=summary");
-    window.setTimeout(() => scrollToEarnings(), 60);
-  }, [scrollToEarnings]);
 
   const loadDashboard = useCallback(async () => {
     // Stats + inbox are best-effort and independent of the novel
@@ -872,10 +721,21 @@ export function StudioHubClient() {
     setTargetSaved(true);
   }
 
+  const pageTitle = isWriterStudio
+    ? s2("writerStudioTitle", "Studio Penulis", "Writer Studio")
+    : t.studioTitle;
+  const pageSubtitle = isWriterStudio
+    ? s2(
+        "writerStudioSubtitle",
+        "Novel, antrean hari ini, komentar pembaca, dan penghasilan menulismu.",
+        "Your novels, today's queue, reader comments, and writing earnings.",
+      )
+    : t.studioSubtitle;
+
   if (authLoading) {
     return (
       <div className="pb-4">
-        <StudioHeader title={t.studioTitle} subtitle={t.studioSubtitle} />
+        <StudioHeader title={pageTitle} subtitle={pageSubtitle} />
         <LoadingCards />
       </div>
     );
@@ -884,8 +744,8 @@ export function StudioHubClient() {
   if (!user || needsLogin) {
     return (
       <div className="pb-4">
-        <StudioHeader title={t.studioTitle} subtitle={t.studioLoginBody} />
-        <LoginPrompt next="/studio" />
+        <StudioHeader title={pageTitle} subtitle={t.studioLoginBody} />
+        <LoginPrompt next={isWriterStudio ? "/studio/writer" : "/studio"} />
       </div>
     );
   }
@@ -911,8 +771,8 @@ export function StudioHubClient() {
       description: t.studioRoleWriterDesc,
       activateHint: t.hubActivateWriter,
       active: activeSections.writer,
-      studioHref: "/studio/novels",
-      openLabel: t.studioOpenWriter,
+      studioHref: "/studio/writer",
+      openLabel: s2("openWriterStudio", "Buka Studio Penulis", "Open Writer Studio"),
     },
     {
       section: "editor",
@@ -953,31 +813,6 @@ export function StudioHubClient() {
   ];
   const isPureReader =
     novels !== null && !hubRoles.some((role) => role.active);
-  const activeRole = hubRoles.find((role) => role.section === section);
-
-  const navItems: { section: HubSection; label: string; active?: boolean }[] = [
-    { section: "summary", label: t.hubSummary },
-    ...hubRoles.map((role) => ({
-      section: role.section as HubSection,
-      label: role.title,
-      active: role.active,
-    })),
-  ];
-
-  function onNavKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
-    const delta =
-      event.key === "ArrowDown" || event.key === "ArrowRight"
-        ? 1
-        : event.key === "ArrowUp" || event.key === "ArrowLeft"
-          ? -1
-          : 0;
-    if (delta === 0) return;
-    event.preventDefault();
-    const next =
-      (index + delta + navItems.length) % navItems.length;
-    navButtonRefs.current[next]?.focus();
-  }
-
   const byRole = earnings
     ? [
         { label: t.studioRoleWriter, value: earnings.byRole.writer },
@@ -1558,6 +1393,10 @@ export function StudioHubClient() {
     </section>
   );
 
+  // Hub = Ringkasan murni: greeting, today, novel performance,
+  // active contracts, the five role studios, aggregate earnings.
+  // The primary action lives in the header (continue writing / new
+  // novel) — never duplicated in the body.
   const summaryContent = (
     <div>
       <h2 className="aks-section-title">
@@ -1571,29 +1410,51 @@ export function StudioHubClient() {
         </p>
       )}
 
-      {continueTarget && (
-        <p className="mt-5">
-          <PendingLink
-            href={`/studio/write/${continueTarget.novel.slug}/${continueTarget.chapter}`}
-            className={primaryButtonClass}
-          >
-            {`${t.hubContinueWriting}: ${continueTarget.novel.title}`}
-          </PendingLink>
-        </p>
-      )}
-
       {todayBlock}
-
-      {activeSections.writer && (
-        <div className="mt-8">
-          <AuthorTodayQueue userId={user.id} />
-        </div>
-      )}
 
       <div className="grid gap-x-10 xl:grid-cols-2">
         <div className="min-w-0">{novelPerfBlock}</div>
         <div className="min-w-0">{contractsBlock}</div>
       </div>
+
+      <section aria-label={t.studioRolesTitle} className="mt-10">
+        <h3 className="aks-h2">{t.studioRolesTitle}</h3>
+        <ul className="mt-3 divide-y divide-ink/10 border-y aks-divider dark:divide-white/[0.07]">
+          {hubRoles.map((role) => {
+            const queue =
+              role.section !== "writer" &&
+              queues !== null &&
+              queues !== "error"
+                ? queues[role.section]
+                : null;
+            return (
+              <li
+                key={role.section}
+                className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3.5"
+              >
+                <div className="min-w-0 flex-1 basis-64">
+                  <p className="aks-h3">{role.title}</p>
+                  <div className="mt-0.5">{roleStatusLine(role)}</div>
+                  {queue && queue.open > 0 && (
+                    <p className="aks-meta mt-1 font-semibold tabular-nums">
+                      {`${formatCount(queue.open, lang)} ${h2("queueOpen", "kontrak berjalan", "contracts in progress")}`}
+                      {queue.disputed > 0
+                        ? ` · ${formatCount(queue.disputed, lang)} ${h2("queueDisputedShort", "dalam sengketa", "disputed")}`
+                        : ""}
+                    </p>
+                  )}
+                </div>
+                <PendingLink
+                  href={role.studioHref}
+                  className={secondaryButtonClass}
+                >
+                  {role.openLabel}
+                </PendingLink>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
 
       {earningsBlock}
     </div>
@@ -1614,13 +1475,15 @@ export function StudioHubClient() {
             )}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => selectSection("writer")}
-          className={secondaryButtonClass}
-        >
-          {s2("backToDashboard", "← Dashboard", "← Dashboard")}
-        </button>
+        {commentsOpen && (
+          <button
+            type="button"
+            onClick={() => selectSection("queue")}
+            className={secondaryButtonClass}
+          >
+            {s2("backToQueue", "← Antrean", "← Queue")}
+          </button>
+        )}
       </div>
       <div className="mt-6">
         {!commentsLoaded ? (
@@ -1683,11 +1546,42 @@ export function StudioHubClient() {
     </div>
   );
 
-  const writerContent = commentsOpen ? (
-    commentsContent
-  ) : (
+  const workspaceContent = (
     <div>
       <StudioDashboard
+        embedded
+        quickActions={[
+          ...(hasNovels
+            ? [
+                {
+                  id: "import-manuscript",
+                  label: s2("quickImport", "Impor Naskah", "Import Manuscript"),
+                  hint: s2(
+                    "quickImportHint",
+                    "Dari file .txt atau .md",
+                    "From a .txt or .md file",
+                  ),
+                },
+              ]
+            : []),
+          {
+            id: "comments",
+            label: s2("quickComments", "Komentar Pembaca", "Reader Comments"),
+            hint:
+              unreadComments > 0
+                ? s2(
+                    "quickCommentsUnread",
+                    "{count} belum dibaca",
+                    "{count} unread",
+                    { count: unreadComments },
+                  )
+                : s2(
+                    "quickCommentsHint",
+                    "Balas komentar terbaru",
+                    "Reply to the latest comments",
+                  ),
+          },
+        ]}
         authorName={user.displayName}
         continueWriting={
           continueTarget
@@ -1756,7 +1650,7 @@ export function StudioHubClient() {
         onImportManuscript={
           hasNovels ? () => setImportOpen(true) : undefined
         }
-        onOpenComments={() => selectSection("writer", true)}
+        onOpenComments={() => selectSection("queue", true)}
       />
 
       {notice && (
@@ -1767,30 +1661,6 @@ export function StudioHubClient() {
           {notice}
         </p>
       )}
-
-      {/* Quick links: one tidy row, not scattered buttons */}
-      {/* Duplicates Aksi Cepat + sidebar on mobile: desktop only. */}
-      <nav
-        aria-label={t.studioQuickTitle}
-        className="mt-5 hidden flex-wrap gap-2 xl:flex"
-      >
-        <PendingLink href="/studio/novels/new" className={secondaryButtonClass}>
-          {t.studioWriteNew}
-        </PendingLink>
-        <PendingLink href="/marketplace" className={secondaryButtonClass}>
-          {t.studioViewMarketplace}
-        </PendingLink>
-        <PendingLink href="/contracts" className={secondaryButtonClass}>
-          {t.studioMyContracts}
-        </PendingLink>
-        <button
-          type="button"
-          onClick={goToEarnings}
-          className={secondaryButtonClass}
-        >
-          {t.studioEarningsTitle}
-        </button>
-      </nav>
 
       {/* Stock/target/export beside the release calendar on desktop */}
       <div
@@ -1987,312 +1857,204 @@ export function StudioHubClient() {
         </WriterTool>
       </div>
 
-      <div className="mt-8">
+    </div>
+  );
+
+  // Writer taxonomy sections (canonical order via StudioShell):
+  // Antrean = today's queue + reader comments; Ruang Kerja =
+  // dashboard/tools above; Lowongan = hiring + fanfic offers;
+  // Profil & Portofolio = public profile + novel performance;
+  // Penghasilan = the earnings block (chart, ledger, payout).
+  const queueContent = commentsOpen ? (
+    commentsContent
+  ) : (
+    <div>
+      <h2 className="aks-section-title">
+        {s2("writerQueueTitle", "Antrean Hari Ini", "Today's Queue")}
+      </h2>
+      <div className="mt-5">
+        <AuthorTodayQueue userId={user.id} />
+      </div>
+      <div className="mt-8">{commentsContent}</div>
+    </div>
+  );
+
+  const jobsContent = (
+    <div>
+      <h2 className="aks-section-title">
+        {s2("writerJobsTitle", "Lowongan & Kontrak", "Jobs & Contracts")}
+      </h2>
+      <p className="aks-meta mt-1 max-w-2xl">
+        {s2(
+          "writerJobsHint",
+          "Rekrut editor, penerjemah, ilustrator, atau pengisi suara untuk novelmu, dan pantau kontrak yang berjalan.",
+          "Hire an editor, translator, illustrator, or voice actor for your novels, and track running contracts.",
+        )}
+      </p>
+      <div className="mt-5 flex flex-wrap gap-2">
+        <PendingLink href="/marketplace/new" className={primaryButtonClass}>
+          {s2("writerPostJob", "Pasang Lowongan", "Post a Job")}
+        </PendingLink>
+        <PendingLink href="/marketplace" className={secondaryButtonClass}>
+          {t.studioViewMarketplace}
+        </PendingLink>
+        <PendingLink href="/contracts" className={secondaryButtonClass}>
+          {t.studioMyContracts}
+        </PendingLink>
+      </div>
+      {contractsBlock}
+      <div className="mt-10">
         <FanficOffersInbox />
       </div>
     </div>
   );
 
-  // Editor / translator / illustrator / voice sections: status,
-  // how to activate when inactive, and direct links into their
-  // studio (profile editing lives there), Marketplace jobs, and
-  // earnings. Editor/translator also get the manuscript checker
-  // and termbase right here.
-  const workerContent = (role: HubRole) => (
+  const profileContent = (
     <div>
       <h2 className="aks-section-title">
-        {role.title}
-      </h2>
-      <div className="mt-2 max-w-2xl">{roleStatusLine(role)}</div>
-      <div className="mt-5 flex flex-wrap gap-2">
-        <PendingLink href={role.studioHref} className={primaryButtonClass}>
-          {role.openLabel}
-        </PendingLink>
-        {(role.section === "editor" || role.section === "translator") && (
-          <PendingLink
-            href={`${role.studioHref}#worker-profile`}
-            className={secondaryButtonClass}
-          >
-            {t.hubEditWorkerProfile}
-          </PendingLink>
+        {s2(
+          "writerProfileTitle",
+          "Profil & Portofolio",
+          "Profile & Portfolio",
         )}
-        <PendingLink href="/marketplace" className={secondaryButtonClass}>
-          {t.hubFindJobs}
-        </PendingLink>
-        <button
-          type="button"
-          onClick={goToEarnings}
+      </h2>
+      <p className="aks-meta mt-1 max-w-2xl">
+        {s2(
+          "writerProfileHint",
+          "Profil publik dan karya yang tampil ke pembaca. Nama pena, bio, dan tautan sosial diatur di Pengaturan Akun.",
+          "Your public profile and the work readers see. Pen name, bio, and social links live in Account Settings.",
+        )}
+      </p>
+      <div className="mt-5 flex flex-wrap gap-2">
+        <PendingLink
+          href={`/users/${user.id}`}
           className={secondaryButtonClass}
         >
-          {t.hubEarningsLink}
-        </button>
+          {s2("writerPublicProfile", "Lihat Profil Publik", "View Public Profile")}
+        </PendingLink>
+        <PendingLink href="/pengaturan" className={secondaryButtonClass}>
+          {s2("writerAccountSettings", "Pengaturan Akun", "Account Settings")}
+        </PendingLink>
+        <PendingLink href="/studio/novels" className={secondaryButtonClass}>
+          {t.studioManageNovelsTitle}
+        </PendingLink>
       </div>
-      {role.active && role.section !== "writer" && (
-        <StudioQueueSummary
-          queue={
-            queues === null || queues === "error"
-              ? queues
-              : queues[role.section]
-          }
-          studioHref={role.studioHref}
-          openLabel={role.openLabel}
-        />
-      )}
-      {(role.section === "editor" || role.section === "translator") && (
-        <>
-          <ManuscriptCheck />
-          <TermbaseManager />
-        </>
+      {novelPerfBlock ?? (
+        <p className="aks-empty mt-8">
+          <span className="aks-empty-title">{t.hubDashNoNovels}</span>
+        </p>
       )}
     </div>
   );
 
+  const writerSectionContent =
+    novels === null ? (
+      <LoadingCards />
+    ) : section === "queue" ? (
+      queueContent
+    ) : section === "workspace" ? (
+      workspaceContent
+    ) : section === "jobs" ? (
+      jobsContent
+    ) : section === "profile" ? (
+      profileContent
+    ) : (
+      <div>{earningsBlock}</div>
+    );
+
+  const importModal = hasNovels ? (
+    <>
+      {importOpen && (novels?.length ?? 0) > 1 && (
+        <div className="fixed inset-x-0 top-3 z-[90] mx-auto w-fit max-w-[92vw] rounded-lg bg-white px-4 py-2 shadow-card ring-1 ring-ink/10 dark:bg-graphite-surface dark:ring-white/15">
+          <label className="aks-h3 flex items-center gap-2">
+            {s2("importInto", "Impor ke novel", "Import into novel")}
+            <select
+              value={importSlug}
+              onChange={(e) => setImportSlug(e.target.value)}
+              className={`${filterSelectClass} !mt-0 !w-auto max-w-[220px] truncate text-sm`}
+            >
+              {(novels ?? []).map((novel) => (
+                <option key={novel.id} value={novel.slug}>
+                  {novel.title}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
+      <ImportManuscriptModal
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        onConfirmImport={handleImport}
+        novelTitle={importNovel?.title}
+        busy={importBusy}
+      />
+    </>
+  ) : null;
+
+  if (isWriterStudio) {
+    return (
+      <>
+        <StudioShell
+          title={pageTitle}
+          subtitle={pageSubtitle}
+          primaryAction={{
+            label: t.studioWriteNew,
+            href: "/studio/novels/new",
+          }}
+          secondaryAction={{
+            label: t.studioManageNovelsTitle,
+            href: "/studio/novels",
+          }}
+          activeSection={section}
+          onSelectSection={(next) => selectSection(next)}
+          sectionBadges={{ queue: unreadComments }}
+        >
+          {writerSectionContent}
+        </StudioShell>
+        {importModal}
+      </>
+    );
+  }
+
+  // Hub: Ringkasan murni, no sidebar at all. Header primary is
+  // the one main action (continue writing, else write a new novel);
+  // role studios are reached from the role list in the summary.
   return (
     <div className="pb-4">
       <StudioHeader
-        title={t.studioTitle}
-        subtitle={t.studioSubtitle}
+        title={pageTitle}
+        subtitle={pageSubtitle}
         actions={
-          <PendingLink href="/studio/novels/new" className={secondaryButtonClass}>
-            {t.studioWriteNew}
-          </PendingLink>
+          continueTarget ? (
+            <>
+              <PendingLink
+                href="/studio/novels/new"
+                className={secondaryButtonClass}
+              >
+                {t.studioWriteNew}
+              </PendingLink>
+              <PendingLink
+                href={`/studio/write/${continueTarget.novel.slug}/${continueTarget.chapter}`}
+                className={primaryButtonClass}
+              >
+                {`${t.hubContinueWriting}: ${continueTarget.novel.title}`}
+              </PendingLink>
+            </>
+          ) : (
+            <PendingLink
+              href="/studio/novels/new"
+              className={primaryButtonClass}
+            >
+              {t.studioWriteNew}
+            </PendingLink>
+          )
         }
       />
-
-      {/* Phone: section navigation lives in the sidebar drawer
-          (Maulana, 2026-12-15 — chips were tried and rejected);
-          this bar shows the active section and opens it. */}
-      <button
-        ref={mobileToggleRef}
-        type="button"
-        aria-label={t.studioPanelOpen}
-        aria-expanded={mobileNavOpen}
-        aria-controls="studio-section-drawer"
-        onClick={() => setMobileNavOpen(true)}
-        className="mt-4 flex min-h-[48px] w-full items-center gap-3 rounded-lg border border-ink/15 px-4 text-left text-sm font-semibold transition hover:bg-ink/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice dark:border-white/15 dark:hover:bg-white/10 lg:hidden"
-      >
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          className="h-5 w-5 shrink-0"
-        >
-          <path d="M4 6h16M4 12h16M4 18h16" />
-        </svg>
-        <span className="min-w-0 flex-1 truncate">
-          {navItems.find((item) => item.section === section)?.label ??
-            t.hubSectionNavLabel}
-        </span>
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className="h-[18px] w-[18px] shrink-0 opacity-60"
-        >
-          <path d="m9 6 6 6-6 6" />
-        </svg>
-      </button>
-
-      <div className="mt-6 flex flex-col gap-6 lg:flex-row lg:gap-10">
-        {/* Side panel: pinned + collapsible on desktop, drawer on
-            phones (backdrop/Esc/select closes it). */}
-        {mobileNavOpen && (
-          <button
-            type="button"
-            aria-label={t.studioPanelClose}
-            onClick={() => closeMobileNav()}
-            className="fixed inset-0 z-[60] bg-navy-deeper/50 dark:bg-black/60 lg:hidden"
-          />
-        )}
-        <aside
-          ref={asideRef}
-          id="studio-section-drawer"
-          inert={isPhone && !mobileNavOpen}
-          aria-hidden={isPhone && !mobileNavOpen}
-          className={`fixed inset-y-0 left-0 z-[61] w-72 max-w-[85vw] shrink-0 overflow-y-auto bg-white p-4 shadow-lift transition-[transform,visibility] duration-200 dark:bg-graphite lg:sticky lg:top-20 lg:z-auto lg:max-w-none lg:overflow-visible lg:bg-transparent lg:p-0 lg:shadow-none lg:transition-[width] dark:lg:bg-transparent ${
-            mobileNavOpen
-              ? "visible translate-x-0"
-              : "invisible -translate-x-full lg:visible"
-          } lg:translate-x-0 lg:self-start ${
-            panelCollapsed ? "lg:w-14" : "lg:w-56"
-          }`}
-        >
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <span
-              className={`aks-stat-label ${
-                panelCollapsed ? "lg:sr-only" : ""
-              }`}
-            >
-              {t.hubSectionNavLabel}
-            </span>
-            <button
-              ref={mobileCloseRef}
-              type="button"
-              onClick={() => closeMobileNav()}
-              aria-label={t.studioPanelClose}
-              className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-ink/70 transition hover:bg-ink/[0.04] hover:text-ice-deep dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright lg:hidden"
-            >
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                className="h-5 w-5"
-              >
-                <path d="M6 6l12 12M18 6L6 18" />
-              </svg>
-            </button>
-            <button
-              type="button"
-              onClick={togglePanel}
-              aria-expanded={!panelCollapsed}
-              aria-label={
-                panelCollapsed ? t.studioPanelExpand : t.studioPanelCollapse
-              }
-              title={
-                panelCollapsed ? t.studioPanelExpand : t.studioPanelCollapse
-              }
-              className="hidden h-11 w-11 shrink-0 place-items-center rounded-lg text-ink/60 transition hover:bg-ink/[0.04] hover:text-ice-deep dark:text-white/60 dark:hover:bg-white/10 dark:hover:text-ice-bright lg:grid"
-            >
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className={`h-[18px] w-[18px] transition-transform duration-200 ${
-                  panelCollapsed ? "rotate-180" : ""
-                }`}
-              >
-                <path d="m14 6-6 6 6 6" />
-              </svg>
-            </button>
-          </div>
-          <nav
-            aria-label={t.hubSectionNavLabel}
-            className="flex flex-col gap-1"
-          >
-            {navItems.map((item, index) => {
-              const isActive = section === item.section;
-              return (
-                <button
-                  key={item.section}
-                  ref={(el) => {
-                    navButtonRefs.current[index] = el;
-                  }}
-                  type="button"
-                  aria-current={isActive ? "page" : undefined}
-                  aria-label={item.label}
-                  title={panelCollapsed ? item.label : undefined}
-                  onClick={() => selectSection(item.section)}
-                  onKeyDown={(event) => onNavKeyDown(event, index)}
-                  className={`flex min-h-[44px] w-full items-center gap-2 rounded-lg px-3.5 text-left text-[15px] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice ${
-                    panelCollapsed ? "lg:justify-center lg:px-0" : ""
-                  } ${
-                    isActive
-                      ? "bg-ice-soft/70 font-semibold text-ice-deep dark:bg-ice/10 dark:text-ice-bright"
-                      : "font-semibold text-ink/75 hover:bg-ink/[0.03] hover:text-ink dark:text-white/75 dark:hover:bg-white/[0.05] dark:hover:text-white"
-                  }`}
-                >
-                  <span
-                    aria-hidden="true"
-                    className={`grid h-7 w-7 shrink-0 place-items-center ${
-                      isActive
-                        ? "text-ice-deep dark:text-ice-bright"
-                        : "text-ink/50 dark:text-white/50"
-                    }`}
-                  >
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      className="h-[18px] w-[18px]"
-                    >
-                      {SECTION_ICONS[item.section]}
-                    </svg>
-                  </span>
-                  <span
-                    className={`min-w-0 flex-1 ${
-                      panelCollapsed ? "lg:sr-only" : ""
-                    }`}
-                  >
-                    {item.label}
-                  </span>
-                  {item.active && (
-                    <>
-                      <span
-                        aria-hidden="true"
-                        className={`h-1.5 w-1.5 shrink-0 rounded-full bg-ice-deep dark:bg-ice-bright ${
-                          panelCollapsed ? "lg:hidden" : ""
-                        }`}
-                      />
-                      <span className="sr-only">{t.studioActive}</span>
-                    </>
-                  )}
-                </button>
-              );
-            })}
-          </nav>
-        </aside>
-
-        <div className="min-w-0 flex-1">
-          {novels === null ? (
-            <LoadingCards />
-          ) : section === "summary" ? (
-            summaryContent
-          ) : section === "writer" ? (
-            writerContent
-          ) : activeRole ? (
-            workerContent(activeRole)
-          ) : (
-            summaryContent
-          )}
-        </div>
+      <div className="mt-6">
+        {novels === null ? <LoadingCards /> : summaryContent}
       </div>
-
-      {hasNovels && (
-        <>
-          {importOpen && (novels?.length ?? 0) > 1 && (
-            <div className="fixed inset-x-0 top-3 z-[90] mx-auto w-fit max-w-[92vw] rounded-lg bg-white px-4 py-2 shadow-card ring-1 ring-ink/10 dark:bg-graphite-surface dark:ring-white/15">
-              <label className="aks-h3 flex items-center gap-2">
-                {s2("importInto", "Impor ke novel", "Import into novel")}
-                <select
-                  value={importSlug}
-                  onChange={(e) => setImportSlug(e.target.value)}
-                  className={`${filterSelectClass} !mt-0 !w-auto max-w-[220px] truncate text-sm`}
-                >
-                  {(novels ?? []).map((novel) => (
-                    <option key={novel.id} value={novel.slug}>
-                      {novel.title}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-          )}
-          <ImportManuscriptModal
-            open={importOpen}
-            onClose={() => setImportOpen(false)}
-            onConfirmImport={handleImport}
-            novelTitle={importNovel?.title}
-            busy={importBusy}
-          />
-        </>
-      )}
+      {importModal}
     </div>
   );
 }

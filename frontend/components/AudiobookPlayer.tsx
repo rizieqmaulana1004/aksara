@@ -173,7 +173,7 @@ export function AudiobookPlayer({ slug }: { slug: string }) {
               {errorNumber === chapter.chapterNumber && (
                 <p
                   role="alert"
-                  className="px-2 pt-2 text-sm font-semibold text-red-700 dark:text-red-300 sm:px-3 sm:pl-16"
+                  className="px-2 pt-2 text-sm font-semibold text-danger dark:text-danger-bright sm:px-3 sm:pl-16"
                 >
                   {t.audiobookError}
                 </p>

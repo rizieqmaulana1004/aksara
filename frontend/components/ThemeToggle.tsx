@@ -48,7 +48,7 @@ function MoonIcon() {
   );
 }
 
-export function ThemeToggle() {
+export function ThemeToggle({ compact = false }: { compact?: boolean }) {
   const { lang } = useI18n();
   const [isDark, setIsDark] = useState<boolean | null>(null);
 
@@ -70,6 +70,32 @@ export function ThemeToggle() {
     } catch {
       // Storage unavailable (private mode): theme still applies this session.
     }
+  }
+
+  if (compact) {
+    // Icon-only toggle for the guest top bar: shows the CURRENT
+    // theme's icon with a label naming the target, so it never
+    // reads backwards. Pure CSS dark: variants pick the icon.
+    return (
+      <button
+        type="button"
+        onClick={() => setTheme(isDark !== true)}
+        aria-label={
+          isDark
+            ? lang === "id" ? "Tema terang" : "Light theme"
+            : lang === "id" ? "Tema gelap" : "Dark theme"
+        }
+        title={
+          isDark
+            ? lang === "id" ? "Tema terang" : "Light theme"
+            : lang === "id" ? "Tema gelap" : "Dark theme"
+        }
+        className="aks-icon-btn"
+      >
+        <span className="dark:hidden [&>svg]:h-[18px] [&>svg]:w-[18px]"><MoonIcon /></span>
+        <span className="hidden dark:inline [&>svg]:h-[18px] [&>svg]:w-[18px]"><SunIcon /></span>
+      </button>
+    );
   }
 
   const optionClass =

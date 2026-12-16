@@ -64,13 +64,12 @@ test("globals.css stacks .aks-admin-table under 640px only", () => {
 test("long console lists are bounded with show-more", () => {
   const expectations: [string, string[]][] = [
     [
-      "app/admin/operations/page.tsx",
+      "components/AdminOperationsClient.tsx",
       [
         "disputes.slice(0, disputePages.visible)",
         "contractDisputes.slice(0, contractDisputePages.visible)",
         "holdGroups.slice(0, holdPages.visible)",
         "reports.slice(0, reportPages.visible)",
-        "flags.slice(0, flagPages.visible)",
       ],
     ],
     ["app/admin/hero/page.tsx", ["slides.slice(0, slidePages.visible)"]],
@@ -91,7 +90,6 @@ test("long console lists are bounded with show-more", () => {
         "signals.slice(0, pages.visible)",
         "payouts.slice(0, payoutPages.visible)",
         "items.slice(0, moderationPages.visible)",
-        "flags.slice(0, flagPages.visible)",
         "admins.slice(0, adminPages.visible)",
       ],
     ],
@@ -128,7 +126,7 @@ test("long console lists are bounded with show-more", () => {
   }
   // No unbounded render of the known long collections remains.
   const unbounded: [string, RegExp][] = [
-    ["app/admin/operations/page.tsx", /\{disputes\.map\(|\{contractDisputes\.map\(|\{holdGroups\.map\(/],
+    ["components/AdminOperationsClient.tsx", /\{disputes\.map\(|\{contractDisputes\.map\(|\{holdGroups\.map\(/],
     ["app/admin/hero/page.tsx", /\{slides\.map\(/],
     ["components/AdminUserDetailPanel.tsx", /\{detail\.(signals|relatedAccounts|sessions|flags)\.map\(/],
     ["components/PlagiarismAdminSection.tsx", /\{evidence\.(notes|pairs)\.map\(|\{pair\.excerpts\.map\(/],
@@ -169,8 +167,14 @@ test("anti-abuse flags: phone accordion + actions wrap in viewport", () => {
   // Actions: full-width wrap, 2-per-row basis on phones — never the
   // old shrink-0 row that pushed throttle/ban off the 390px screen.
   assert.ok(
-    src.includes("flex w-full flex-wrap gap-1.5 sm:w-auto"),
+    src.includes("mt-4 flex w-full flex-wrap gap-1.5"),
     "action row does not wrap full-width on phones",
+  );
+  // Evidence-first: actions render after the evidence detail,
+  // never in the collapsed header (Ban before proof on phones).
+  assert.ok(
+    src.indexOf("AbuseFlagExplain") < src.indexOf("abuseBan"),
+    "ban action precedes evidence",
   );
   assert.ok(
     src.includes("basis-[calc(50%-0.1875rem)]"),
@@ -186,8 +190,12 @@ test("anti-abuse flags: phone accordion + actions wrap in viewport", () => {
     !src.includes("flag.displayName || flag.email || flag.userId"),
     "UUID header fallback still present",
   );
-  // Badge dedupe: AppShell must not fetch the queue for counts.
+  // Badge dedupe: the one nav (AdminShell) must not fetch the
+  // queue for counts; AppShell has no admin nav/badges at all.
+  const ui = read("components/AdminUi.tsx");
+  assert.ok(!ui.includes("adminAbuseQueue"), "badge still fetches queue");
+  assert.ok(ui.includes("computeAdminBadges"), "badge dedupe not wired");
   const shell = read("components/AppShell.tsx");
-  assert.ok(!shell.includes("adminAbuseQueue"), "badge still fetches queue");
-  assert.ok(shell.includes("computeAdminBadges"), "badge dedupe not wired");
+  assert.ok(!shell.includes("computeAdminBadges"), "duplicate badge fetch");
+  assert.ok(!shell.includes("AdminIconRail"), "icon rail still present");
 });

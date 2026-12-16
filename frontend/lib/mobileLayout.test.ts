@@ -51,19 +51,27 @@ const FOCUS = [
 test("grid base column cannot size to max-content (role-studio overflow)", () => {
   assert.match(globals, /\.grid\s*\{\s*grid-template-columns:\s*minmax\(0,\s*1fr\);/);
   assert.match(globals, /\.grid > \*\s*\{\s*min-width:\s*0;/);
-  // The three role-studio shells also state it explicitly, with a
-  // shrinkable nav, so a globals refactor cannot reopen the P1.
+  // All five role studios share StudioShell (2026-12-16): pinned
+  // 220px nav on desktop, drawer on phones, shrinkable content —
+  // no per-role grid/strip that can reopen the overflow P1.
+  const shell = read("components/StudioShell.tsx");
+  assert.ok(shell.includes("lg:w-[220px]"), "shell nav is 220px desktop");
+  assert.ok(
+    shell.includes('<div className="min-w-0 flex-1">{children}</div>'),
+    "shell content must shrink",
+  );
   for (const file of [
+    "components/StudioHubClient.tsx",
     "components/EditorStudioClient.tsx",
     "components/StudioVoiceClient.tsx",
     "components/StudioIllustratorClient.tsx",
   ]) {
     const src = read(file);
+    assert.ok(src.includes("<StudioShell"), `${file}: must use StudioShell`);
     assert.ok(
-      src.includes("grid grid-cols-[minmax(0,1fr)]"),
-      `${file}: missing explicit phone column`,
+      !src.includes("overflow-x-auto pb-1 lg:flex-col"),
+      `${file}: role nav strip must be gone`,
     );
-    assert.ok(src.includes("min-w-0 lg:sticky"), `${file}: nav must shrink`);
   }
   // Coins referral: the long link code sized the implicit column
   // and pushed the Salin button to right=500px.
@@ -165,10 +173,26 @@ test("cover type scales with cover width; hero labels cannot split", () => {
   assert.ok(filter.includes("shrink-0 whitespace-nowrap tabular-nums"));
 });
 
-test("marketplace guest gate; gift hidden on own novel; ID labels", () => {
+test("marketplace public catalogue; gift hidden on own novel; ID labels", () => {
+  // Audit UI konsistensi 2026-12-16: katalog Pasar Kerja publik
+  // read-only — tamu melihat tab Lowongan|Talenta semua role,
+  // mutasi (pasang/tawar/rekrut) tetap lewat login.
   const mp = read("components/MarketplaceClient.tsx");
   assert.ok(mp.includes("const guest = !authLoading && !user;"));
-  assert.ok(mp.includes("{!guest && ("), "board/filters/post hidden for guests");
+  assert.ok(mp.includes('key: "lowongan"') && mp.includes('key: "talenta"'), "tab Lowongan|Talenta");
+  assert.ok(mp.includes("fetchCoverJobs") && mp.includes("fetchAudiobookJobs"), "ilustrator+VO ikut di Lowongan");
+  assert.ok(mp.includes("katalog publik"), "tamu diberi tahu ini katalog publik");
+  assert.ok(!mp.includes("{!guest && ("), "board tidak lagi disembunyikan dari tamu");
+  const talent = read("components/TalentSearch.tsx");
+  assert.ok(talent.includes("?talent="), "rekrut membawa talenta");
+  const contracts = read("components/ContractsClient.tsx");
+  assert.ok(contracts.includes("statusFilter"), "filter status kontrak");
+  const detail = read("components/ContractDetailClient.tsx");
+  assert.ok(detail.includes('key: "pekerjaan"') && detail.includes('key: "pesan"') && detail.includes('key: "dokumen"'), "tab kontrak");
+  assert.ok(detail.includes("Zona bahaya"), "zona bahaya terpisah");
+  const readerBar = read("components/ReaderClient.tsx");
+  assert.ok(readerBar.includes("Bar bawah sticky"), "reader bar bawah sticky");
+  assert.ok(readerBar.includes("Kenyamanan membaca"), "sheet kenyamanan");
   const reader = read("components/ReaderClient.tsx");
   assert.ok(reader.includes("authorId={content.novel.authorId}"));
   const bell = read("components/NotificationBell.tsx");

@@ -8,6 +8,7 @@
 
 import Link from "next/link";
 import { useI18n, type Dict } from "@/lib/i18n";
+import { PageHeader } from "@/components/UiPrimitives";
 import {
   LEGAL_CONTENT,
   LEGAL_DOCS,
@@ -45,6 +46,63 @@ export function LegalLinks({ className = "" }: { className?: string }) {
         ))}
       </ul>
     </nav>
+  );
+}
+
+/**
+ * Legal index (/legal): every document in one ruled list instead of
+ * footer-only discovery (audit 2026-12-16). Same archetype as the
+ * guides: PageHeader + hairline rows, 40px+ targets.
+ */
+export function LegalIndex() {
+  const { t, lang } = useI18n();
+  const id = lang !== "en";
+  return (
+    <div className="py-8 sm:py-12">
+      <PageHeader
+        title={id ? "Dokumen Hukum" : "Legal Documents"}
+        sub={
+          id
+            ? "Syarat, privasi, hak cipta, dan pedoman komunitas Novelovia — versi yang tampil di halaman ini adalah yang sedang berlaku."
+            : "Novelovia's terms, privacy, copyright, and community rules — the version shown here is the one currently in force."
+        }
+      />
+      <ol className="mt-2">
+        {LEGAL_DOCS.map((doc, i) => {
+          const document_ = LEGAL_CONTENT[lang][doc];
+          return (
+            <li
+              key={doc}
+              className="border-b border-ink/[0.07] dark:border-white/[0.07]"
+            >
+              <Link
+                href={`/legal/${doc}`}
+                className="group flex min-h-[40px] items-baseline gap-4 px-1 py-5 transition-colors hover:bg-ink/[0.03] dark:hover:bg-white/[0.04]"
+              >
+                <span
+                  aria-hidden="true"
+                  className="shrink-0 text-[13px] font-semibold tabular-nums text-ice-deep dark:text-ice-bright"
+                >
+                  {`${String(i + 1).padStart(2, "0")} `}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-reader text-[22px] font-bold leading-tight text-ink underline-offset-4 group-hover:underline dark:text-white">
+                    {`${String(t[DOC_LABEL_KEY[doc]])} `}
+                  </span>
+                  <span className="aks-meta mt-1 block max-w-2xl">
+                    {`${document_.intro} `}
+                  </span>
+                  <span className="aks-caption mt-2 block tabular-nums">
+                    {`${t.legalUpdated}: ${LEGAL_UPDATED}`}
+                  </span>
+                </span>
+                <span aria-hidden="true" className="shrink-0 text-ink/40 transition group-hover:text-ice-deep dark:text-white/40 dark:group-hover:text-ice-bright">{" →"}</span>
+              </Link>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
   );
 }
 
@@ -92,16 +150,24 @@ export function LegalPage({ doc }: { doc: LegalDocId }) {
       </nav>
 
       <div className="min-w-0 max-w-3xl">
-        <h1 className="aks-page-title">{document_.title}</h1>
-        <p className="aks-meta mt-2 tabular-nums">
-          {`${t.legalUpdated}: ${LEGAL_UPDATED}`}
-        </p>
-        <p className="aks-meta mt-1 max-w-xl">
-          {lang === "en"
-            ? "This document may be updated from time to time; the version shown on this page is the one currently in force."
-            : "Dokumen ini dapat diperbarui dari waktu ke waktu; versi yang tampil di halaman ini adalah yang sedang berlaku."}
-        </p>
-        <p className="mt-6 border-t border-ink/10 pt-6 font-reader text-[18px] leading-[1.75] text-ink/90 dark:border-white/10 dark:text-white/90">
+        <PageHeader
+          title={document_.title}
+          backHref="/legal"
+          backLabel={lang === "en" ? "Legal Documents" : "Dokumen Hukum"}
+          sub={
+            <>
+              <span className="tabular-nums">
+                {`${t.legalUpdated}: ${LEGAL_UPDATED}`}
+              </span>
+              <span className="mt-1 block max-w-xl">
+                {lang === "en"
+                  ? "This document may be updated from time to time; the version shown on this page is the one currently in force."
+                  : "Dokumen ini dapat diperbarui dari waktu ke waktu; versi yang tampil di halaman ini adalah yang sedang berlaku."}
+              </span>
+            </>
+          }
+        />
+        <p className="mt-6 font-reader text-[18px] leading-[1.75] text-ink/90 dark:border-white/10 dark:text-white/90">
           {document_.intro}
         </p>
         {document_.sections.map((section, i) => (

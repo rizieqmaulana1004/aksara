@@ -370,13 +370,14 @@ export function VoiceRecordingRoom({
   );
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[19rem_minmax(0,1fr)]">
-      {/* Side panel: queue + chapters */}
-      <nav aria-label={vt(t, "vstudio.queueTitle")} className="lg:sticky lg:top-4 lg:self-start">
+    <div className="grid gap-6">
+      {/* Project + chapter picker: stacked above the recorder,
+          not a third sidebar inside the studio shell. */}
+      <nav aria-label={vt(t, "vstudio.queueTitle")} className="min-w-0">
         <h3 className="text-sm font-semibold uppercase tracking-wide text-ink/60 dark:text-white/60">
           {vt(t, "vstudio.queueTitle")}
         </h3>
-        <ul className="mt-2 divide-y divide-ice-deep/10 dark:divide-white/10">
+        <ul className="mt-2 grid gap-1.5 sm:grid-cols-2 xl:grid-cols-3">
           {projects.map((p) => {
             const m = metas[p.id];
             const next = nextChapterToRecord(
@@ -417,7 +418,7 @@ export function VoiceRecordingRoom({
         <h3 className="mt-5 text-sm font-semibold uppercase tracking-wide text-ink/60 dark:text-white/60">
           {vt(t, "vstudio.chaptersTitle")}
         </h3>
-        <ul className="mt-2 grid grid-cols-2 gap-1.5 lg:grid-cols-1">
+        <ul className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-3 xl:grid-cols-4">
           {Array.from({ length: project.chaptersCount }, (_, i) => i + 1).map(
             (n) => {
               const status = statusOf(n);

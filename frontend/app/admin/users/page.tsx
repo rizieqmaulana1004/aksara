@@ -13,9 +13,11 @@ import { AdminUserDetailPanel } from "@/components/AdminUserDetailPanel";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
   AdminGuard,
+  AdminSheet,
   AdminShell,
   AdminShowMore,
   AdminTableWrap,
+  AdminToolbar,
   ClassificationBadge,
   adminErrorMessage,
   useVisibleCount,
@@ -124,6 +126,10 @@ function UsersAdmin() {
   });
   const [creating, setCreating] = useState(false);
   const [detailUser, setDetailUser] = useState<AdminUser | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
+  // Danger-zone forms in a sheet (row action or toolbar), never
+  // stacked under the list.
+  const [dangerOpen, setDangerOpen] = useState<"adjust" | "suspend" | null>(null);
 
   const load = useCallback(
     async (q: string) => {
@@ -217,6 +223,7 @@ function UsersAdmin() {
         role: newUser.role,
       });
       setNewUser({ displayName: "", email: "", password: "", role: "reader" });
+      setCreateOpen(false);
       setNotice(t["admx.userAdded"]);
       await load(query);
     } catch (err) {
@@ -248,15 +255,11 @@ function UsersAdmin() {
     }
   }
 
-  /** Prefill a danger-zone form from a table row and focus it. */
+  /** Prefill a danger-zone sheet from a table row and open it. */
   function prefillDanger(kind: "adjust" | "suspend", target: AdminUser) {
     if (kind === "adjust") setAdjustUserId(target.id);
     else setSuspendUserId(target.id);
-    const field = document.getElementById(
-      kind === "adjust" ? "adjust-amount" : "suspend-reason",
-    );
-    field?.scrollIntoView({ behavior: "smooth", block: "center" });
-    field?.focus({ preventScroll: true });
+    setDangerOpen(kind);
   }
 
   const adjustAmountValue = Number(adjustAmount);
@@ -304,6 +307,7 @@ function UsersAdmin() {
       adjustKeyRef.current = null;
       setAdjustAmount("");
       setAdjustReason("");
+      setDangerOpen(null);
       setNotice(t.admAdjustDone.replace("{balance}", String(result.balance)));
     } catch (err) {
       setActionError(adminErrorMessage(t, err));
@@ -332,6 +336,7 @@ function UsersAdmin() {
       } else {
         await adminUnsuspendUser(userId);
       }
+      setDangerOpen(null);
       setNotice(t.admActionDone);
       await load(query);
     } catch (err) {
@@ -348,13 +353,12 @@ function UsersAdmin() {
       subtitle={t.adminUsersSubtitle}
     >
 
-      <form
-        onSubmit={onCreateUser}
-        className="aks-card aks-card-pad mb-6 grid gap-4"
+      <AdminSheet
+        open={createOpen}
+        title={t["admx.userNew"]}
+        onClose={() => setCreateOpen(false)}
       >
-        <h2 className="aks-h2">
-          {t["admx.userNew"]}
-        </h2>
+      <form onSubmit={onCreateUser} className="grid gap-4">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div>
             <label className={labelClass} htmlFor="user-new-name">
@@ -426,14 +430,23 @@ function UsersAdmin() {
             </select>
           </div>
         </div>
-        <div>
+        <div className="flex flex-wrap gap-2">
           <button type="submit" disabled={creating} className={primaryButtonClass}>
             {creating ? t.submitting : t["admx.userAdd"]}
           </button>
+          <button
+            type="button"
+            onClick={() => setCreateOpen(false)}
+            className="aks-btn-secondary"
+          >
+            {t.cancel}
+          </button>
         </div>
       </form>
+      </AdminSheet>
 
-      <form onSubmit={onSearchSubmit} className="flex flex-wrap items-end gap-3" role="search">
+      <AdminToolbar>
+      <form onSubmit={onSearchSubmit} className="flex min-w-[220px] flex-1 flex-wrap items-end gap-3" role="search">
         <label className="min-w-[220px] flex-1">
           <span className="sr-only">{t.adminSearchUsers}</span>
           <input
@@ -444,10 +457,32 @@ function UsersAdmin() {
             placeholder={t.adminSearchUsers}
           />
         </label>
-        <button type="submit" className={primaryButtonClass}>
+        <button type="submit" className="aks-btn-secondary">
           {t.adminSearch}
         </button>
       </form>
+      <button
+        type="button"
+        onClick={() => setCreateOpen(true)}
+        className={primaryButtonClass}
+      >
+        {t["admx.userNew"]}
+      </button>
+      <button
+        type="button"
+        onClick={() => setDangerOpen("adjust")}
+        className="aks-btn-secondary"
+      >
+        {t.admAdjustCoins}
+      </button>
+      <button
+        type="button"
+        onClick={() => setDangerOpen("suspend")}
+        className="aks-btn-secondary"
+      >
+        {t.admSuspend}
+      </button>
+      </AdminToolbar>
 
       {notice && <SuccessBox message={notice} />}
       {actionError && <ErrorBox message={actionError} />}
@@ -479,8 +514,8 @@ function UsersAdmin() {
               <tr>
                 <th scope="col">{t.displayName}</th>
                 <th scope="col">{t.admClassification}</th>
-                <th scope="col" className="hidden md:table-cell">{t.adminCapabilities}</th>
-                <th scope="col" className="hidden lg:table-cell">{t.adminJoined}</th>
+                <th scope="col">{t.adminCapabilities}</th>
+                <th scope="col">{t.adminJoined}</th>
                 <th scope="col">{isOwner ? t.adminChangeRole : t["admx.userActions"]}</th>
               </tr>
             </thead>
@@ -510,10 +545,7 @@ function UsersAdmin() {
                         )}
                       </span>
                     </td>
-                    <td
-                      className="hidden md:table-cell"
-                      data-label={t.adminCapabilities}
-                    >
+                    <td data-label={t.adminCapabilities}>
                       {target.capabilities.length > 0 ? (
                         <span className="flex flex-wrap gap-1">
                           {target.capabilities.map((cap) => (
@@ -557,11 +589,16 @@ function UsersAdmin() {
                                 : ICONS.partnerPlus
                             }
                           />
+                          <span>
+                            {target.capabilities.includes("partner")
+                              ? t.adminPartnerRevoke
+                              : t.adminPartnerGrant}
+                          </span>
                         </button>
                       )}
                     </td>
                     <td
-                      className="hidden tabular-nums text-ink/70 dark:text-white/70 lg:table-cell"
+                      className="tabular-nums text-ink/70 dark:text-white/70"
                       data-label={t.adminJoined}
                     >
                       {formatDate(target.createdAt, lang)}
@@ -656,22 +693,13 @@ function UsersAdmin() {
         </div>
       )}
 
-      <section
-        aria-label={t.admDangerZone}
-        className="mt-12 border-t border-danger/25 pt-8 dark:border-danger-bright/25"
+      <AdminSheet
+        open={dangerOpen === "adjust"}
+        title={t.admAdjustCoins}
+        subtitle={`${t.admDangerZone} — ${t.admAdjustHint}`}
+        onClose={() => setDangerOpen(null)}
       >
-        <h2 className="aks-section-title">{t.admDangerZone}</h2>
-        <p className="mt-1.5 max-w-2xl text-sm leading-6 text-ink/60 dark:text-white/60">
-          {t.admDangerHint}
-        </p>
-
-        <h3 className="aks-h3 mt-8">
-          {t.admAdjustCoins}
-        </h3>
-        <p className="mt-1 max-w-2xl text-sm leading-6 text-ink/60 dark:text-white/60">
-          {t.admAdjustHint}
-        </p>
-        <form onSubmit={onAdjustSubmit} className="mt-4 grid max-w-2xl gap-4">
+        <form onSubmit={onAdjustSubmit} className="grid gap-4">
           <div>
             <label htmlFor="adjust-user-id" className="aks-label">
               {t.admUserId}
@@ -724,14 +752,14 @@ function UsersAdmin() {
             </button>
           </div>
         </form>
-
-        <h3 className="aks-h3 mt-10">
-          {t.admSuspend}
-        </h3>
-        <p className="mt-1 max-w-2xl text-sm leading-6 text-ink/60 dark:text-white/60">
-          {t.admSuspendHint}
-        </p>
-        <div className="mt-4 grid max-w-2xl gap-4">
+      </AdminSheet>
+      <AdminSheet
+        open={dangerOpen === "suspend"}
+        title={t.admSuspend}
+        subtitle={`${t.admDangerZone} — ${t.admSuspendHint}`}
+        onClose={() => setDangerOpen(null)}
+      >
+        <div className="grid gap-4">
           <div>
             <label htmlFor="suspend-user-id" className="aks-label">
               {t.admUserId}
@@ -775,7 +803,7 @@ function UsersAdmin() {
             {t.admUnsuspendSubmit}
           </button>
         </div>
-      </section>
+      </AdminSheet>
       {detailUser && (
         <AdminUserDetailPanel
           target={detailUser}

@@ -1,9 +1,12 @@
 "use client";
 
-// Unified admin monitoring (Maulana, 2026-12-15): all anti-abuse
-// signals (bot/scraper, coin farming, like/rating, referral,
-// reading, multi-account) + plagiarism in one dashboard summary —
-// per-category counts, daily trend, one action queue. No combined
+// Unified admin monitoring: all anti-abuse signals (bot/scraper,
+// coin farming, like/rating, referral, reading, multi-account) +
+// plagiarism in ONE canonical queue at /admin/monitoring
+// (variant="full": per-category counts, daily trend, queue). The
+// work inbox embeds variant="inbox": the same queue's top items
+// only, linking here — no second monitoring summary anywhere.
+// No combined
 // stats endpoint exists, so this aggregates in the frontend
 // (lib/adminMonitoring.ts) from GET /admin/abuse/queue,
 // GET /admin/abuse/stats, GET /admin/plagiarism/stats, and the
@@ -76,9 +79,7 @@ function categoryLabel(t: Dict, key: MonitoringCategoryKey): string {
 }
 
 function categoryHref(key: MonitoringCategoryKey): string {
-  return key === "plagiarism"
-    ? "/admin/plagiarism"
-    : "/admin?section=anti-abuse";
+  return key === "plagiarism" ? "/admin/plagiarism" : "/admin/anti-abuse";
 }
 
 type MonitoringAction =
@@ -390,7 +391,11 @@ function DecisionPanel({
   );
 }
 
-export function AdminMonitoringSection() {
+export function AdminMonitoringSection({
+  variant = "full",
+}: {
+  variant?: "full" | "inbox";
+}) {
   const { t, lang } = useI18n();
   const [summary, setSummary] = useState<AdminMonitoringSummary | null>(null);
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
@@ -423,9 +428,10 @@ export function AdminMonitoringSection() {
           abuseStats.status === "fulfilled" ? abuseStats.value.trend : null,
         plagiarismCases: cases.status === "fulfilled" ? cases.value : [],
         plagiarismStats: stats.status === "fulfilled" ? stats.value : null,
+        queueLimit: variant === "inbox" ? 5 : 100,
       }),
     );
-  }, []);
+  }, [variant]);
 
   useEffect(() => {
     void load();
@@ -445,7 +451,11 @@ export function AdminMonitoringSection() {
   return (
     <section
       aria-label={t["mon.title"]}
-      className="mb-10 border-b border-ink/10 pb-8 dark:border-white/10"
+      className={
+        variant === "inbox"
+          ? "border-b border-ink/10 pb-8 dark:border-white/10"
+          : "mb-10 border-b border-ink/10 pb-8 dark:border-white/10"
+      }
     >
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
@@ -492,6 +502,7 @@ export function AdminMonitoringSection() {
           )}
 
           {/* Per-category summary; click opens that queue. */}
+          {variant === "full" && (
           <div className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 lg:grid-cols-4">
             {summary.categories.map((category) => (
               <Link
@@ -515,9 +526,17 @@ export function AdminMonitoringSection() {
               </Link>
             ))}
           </div>
+          )}
 
-          <div className="mt-7 grid gap-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:gap-12">
+          <div
+            className={
+              variant === "inbox"
+                ? "mt-5"
+                : "mt-7 grid gap-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:gap-12"
+            }
+          >
             {/* Daily trend: stacked abuse (ice) + plagiarism (coin). */}
+            {variant === "full" && (
             <div>
               <p className="aks-stat-label">{t["mon.trend"]}</p>
               {summary.trend.length === 0 ? (
@@ -582,6 +601,7 @@ export function AdminMonitoringSection() {
                 </>
               )}
             </div>
+            )}
 
             {/* One action queue across both systems: evidence
                 first, then the decision ladder per case. */}
@@ -676,6 +696,13 @@ export function AdminMonitoringSection() {
                 </ul>
               )}
               <AdminShowMore total={summary.queue.length} visible={queuePages.visible} onShowMore={queuePages.showMore} />
+              {variant === "inbox" && summary.totalOpen > 0 && (
+                <p className="mt-3">
+                  <Link href="/admin/monitoring" className="aks-link text-sm">
+                    {t["admx.inboxOpenQueue"]}
+                  </Link>
+                </p>
+              )}
             </div>
           </div>
         </>

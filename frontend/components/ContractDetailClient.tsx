@@ -35,6 +35,8 @@ import {
   LoginPrompt,
   StatusBadge,
   SuccessBox,
+  TabPanel,
+  UnderlineTabs,
   contractStatusLabel,
   contractStatusTone,
   inputClass,
@@ -106,6 +108,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
   // Bumped after deadline-extension actions so the Tenggat/Riwayat
   // sections refetch alongside the contract itself.
   const [extrasKey, setExtrasKey] = useState(0);
+  const [tab, setTab] = useState<"pekerjaan" | "pesan" | "dokumen">("pekerjaan");
 
   // Rating form
   const [stars, setStars] = useState(5);
@@ -434,7 +437,18 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
       )}
       {actionError && <ErrorBox message={actionError} />}
 
-      <div className="mt-6 grid min-w-0 gap-4 lg:grid-cols-2 [&>*]:min-w-0">
+      {/* Rail ringkasan + tab Pekerjaan|Pesan|Dokumen (audit UI
+          konsistensi 2026-12-16): bukan lagi tumpukan 10+ card.
+          Panel tetap mounted supaya draf pesan/pekerjaan aman. */}
+      <div className="mt-6 grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <aside
+          aria-label={lang === "id" ? "Ringkasan kontrak" : "Contract summary"}
+          className="min-w-0 lg:order-2 lg:sticky lg:top-24"
+        >
+          <h2 className="aks-kicker mb-3">
+            {lang === "id" ? "Ringkasan" : "Summary"}
+          </h2>
+      <div className="grid min-w-0 gap-4 [&>*]:min-w-0">
         <section className="aks-card aks-card-pad">
           <h2 className="aks-h2">{t.ctTerms}</h2>
           {terms && <p className="mt-2 text-lg font-semibold tabular-nums text-ice-deep dark:text-ice-bright">{terms}</p>}
@@ -514,7 +528,22 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
           </dl>
         </section>
       </div>
+        </aside>
 
+        <div className="min-w-0 lg:order-1">
+          <UnderlineTabs
+            idPrefix="kontrak"
+            label={lang === "id" ? "Bagian kontrak" : "Contract sections"}
+            tabs={[
+              { key: "pekerjaan", label: lang === "id" ? "Pekerjaan" : "Work" },
+              { key: "pesan", label: lang === "id" ? "Pesan" : "Messages" },
+              { key: "dokumen", label: lang === "id" ? "Dokumen" : "Documents" },
+            ]}
+            active={tab}
+            onChange={setTab}
+          />
+
+          <TabPanel idPrefix="kontrak" tabKey="pekerjaan" active={tab}>
       <ContractDeadlineSection
         contract={contract}
         viewerId={user.id}
@@ -683,7 +712,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
                       type="button"
                       disabled={busy !== null || rejectReason.trim().length < 3}
                       onClick={() => void onMilestone(milestone, "reject")}
-                      className="aks-btn-primary"
+                      className="aks-btn-danger"
                     >
                       {t.ctRejectConfirm}
                     </button>
@@ -779,7 +808,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
                         <button
                           type="button"
                           disabled={busy !== null || reviewRevisionReason.trim().length < 3}
-                          className="aks-btn-primary"
+                          className="aks-btn-danger"
                           onClick={() =>
                             void runAction(`editor-review-${review.id}`, async () => {
                               await reviewEditorChapter(contract.id, review.id, "revision", reviewRevisionReason.trim());
@@ -800,8 +829,6 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
         </section>
       )}
 
-      <ContractMessages contractId={contract.id} currentUserId={user.id} />
-
       {isWorker && isActive && contract.type === "translation" && (
         <TranslatorWorkbench
           contractId={contract.id}
@@ -813,10 +840,10 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
         />
       )}
 
-      {(isWriter || isWorker) && (isActive || contract.status === "payment_failed") && (
+      {isWriter && (isActive || contract.status === "payment_failed") && (hasRetainer || isActive) && (
         <section className="mt-6 aks-card aks-card-pad">
           <div className="flex flex-wrap gap-3">
-            {isWriter && hasRetainer && (isActive || contract.status === "payment_failed") && (
+            {hasRetainer && (
               <button
                 type="button"
                 onClick={() => void onChargeRetainer()}
@@ -830,7 +857,7 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
                     : t.ctChargeRetainer}
               </button>
             )}
-            {isWriter && isActive && (
+            {isActive && (
               <button
                 type="button"
                 onClick={onComplete}
@@ -840,31 +867,9 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
                 {busy === "complete" ? t.submitting : t.ctComplete}
               </button>
             )}
-            {isActive && (
-              <button
-                type="button"
-                onClick={onCancel}
-                disabled={busy !== null}
-                className="aks-btn-danger"
-              >
-                {busy === "cancel" ? t.submitting : t.ctCancelContract}
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={onDispute}
-              disabled={busy !== null}
-              className="aks-btn-danger"
-            >
-              {busy === "dispute" ? t.submitting : t.ctDispute}
-            </button>
           </div>
         </section>
       )}
-
-      <ContractDocumentReportSection contract={contract} />
-
-      <ContractHistorySection contract={contract} refreshKey={extrasKey} />
 
       {contract.myRating ? (
         <section className="mt-6 aks-card aks-card-pad">
@@ -919,6 +924,55 @@ export function ContractDetailClient({ contractId }: { contractId: string }) {
           </section>
         )
       )}
+          </TabPanel>
+
+          <TabPanel idPrefix="kontrak" tabKey="pesan" active={tab}>
+      <ContractMessages contractId={contract.id} currentUserId={user.id} />
+          </TabPanel>
+
+          <TabPanel idPrefix="kontrak" tabKey="dokumen" active={tab}>
+      <ContractDocumentReportSection contract={contract} />
+
+      <ContractHistorySection contract={contract} refreshKey={extrasKey} />
+          </TabPanel>
+
+      {(isWriter || isWorker) && (isActive || contract.status === "payment_failed") && (
+        <section
+          aria-label={lang === "id" ? "Zona bahaya" : "Danger zone"}
+          className="mt-10 rounded-lg border border-danger/30 px-4 py-4 dark:border-danger-bright/30"
+        >
+          <h2 className="aks-h3 text-danger dark:text-danger-bright">
+            {lang === "id" ? "Zona bahaya" : "Danger zone"}
+          </h2>
+          <p className="mt-1 text-sm leading-relaxed text-ink/70 dark:text-white/70">
+            {lang === "id"
+              ? "Membatalkan kontrak atau mengajukan sengketa berdampak ke dana escrow dan pihak lain — terpisah dari aksi pekerjaan sehari-hari."
+              : "Cancelling the contract or raising a dispute affects escrow funds and the other party — kept apart from everyday work actions."}
+          </p>
+          <div className="mt-3 flex flex-wrap gap-3">
+            {isActive && (
+              <button
+                type="button"
+                onClick={onCancel}
+                disabled={busy !== null}
+                className="aks-btn-danger"
+              >
+                {busy === "cancel" ? t.submitting : t.ctCancelContract}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onDispute}
+              disabled={busy !== null}
+              className="aks-btn-danger"
+            >
+              {busy === "dispute" ? t.submitting : t.ctDispute}
+            </button>
+          </div>
+        </section>
+      )}
+        </div>
+      </div>
     </div>
   );
 }

@@ -124,7 +124,7 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
       </div>
     );
   }
-  if (needsLogin || !user) {
+  if (needsLogin) {
     return <LoginPrompt next={`/marketplace/jobs/${jobId}`} />;
   }
   if (notFound) {
@@ -155,6 +155,7 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
 
   const terms = termsText(t, job, lang);
   const canBid =
+    Boolean(user) &&
     !isWriter &&
     job.status === "open" &&
     !(ownBid && (ownBid.status === "pending" || ownBid.status === "accepted"));
@@ -241,9 +242,11 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
         <PendingLink href="/marketplace" className="aks-btn-ghost aks-btn-sm">
           ← {t.mpBackToMarketplace}
         </PendingLink>
-        <PendingLink href="/studio" className="aks-btn-ghost aks-btn-sm">
-          {t.studioBackToStudio}
-        </PendingLink>
+        {user && (
+          <PendingLink href="/studio" className="aks-btn-ghost aks-btn-sm">
+            {t.studioBackToStudio}
+          </PendingLink>
+        )}
       </nav>
 
       <section className="mt-4 border-t border-ink/10 pt-6 text-ink dark:border-white/10 dark:text-white">
@@ -318,6 +321,31 @@ export function JobDetailClient({ jobId }: { jobId: string }) {
               {busyBidId === ownBid.id ? t.submitting : lang === "id" ? "Tarik tawaran" : "Withdraw bid"}
             </button>
           )}
+        </section>
+      )}
+
+      {!user && job.status === "open" && (
+        <section className="mt-6 aks-card aks-card-pad text-center">
+          <h2 className="aks-h2">{t.mpBidTitle}</h2>
+          <p className="aks-empty-sub mx-auto">
+            {lang === "id"
+              ? "Lowongan ini bisa kamu lihat tanpa akun. Masuk atau daftar untuk mengajukan tawaran."
+              : "You can view this job without an account. Log in or register to place a bid."}
+          </p>
+          <div className="mt-5 flex flex-wrap justify-center gap-2.5">
+            <Link
+              href={`/login?next=${encodeURIComponent(`/marketplace/jobs/${jobId}`)}`}
+              className={primaryButtonClass}
+            >
+              {t.login}
+            </Link>
+            <Link
+              href={`/register?next=${encodeURIComponent(`/marketplace/jobs/${jobId}`)}`}
+              className={secondaryButtonClass}
+            >
+              {t.register}
+            </Link>
+          </div>
         </section>
       )}
 

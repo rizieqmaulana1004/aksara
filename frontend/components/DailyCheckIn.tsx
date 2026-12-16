@@ -81,7 +81,7 @@ export function DailyCheckIn({
             className={`mt-1.5 text-sm font-semibold ${
               failed
                 ? "text-danger dark:text-danger-bright"
-                : "text-emerald-700 dark:text-emerald-300"
+                : "text-success dark:text-success-bright"
             }`}
           >
             {message}

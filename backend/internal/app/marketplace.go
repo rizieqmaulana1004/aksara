@@ -199,6 +199,9 @@ type createJobBody struct {
 	DeadlineDays          *int    `json:"deadline_days"`
 	RevisionsIncluded     *int    `json:"revisions_included"`
 	Description           string  `json:"description"`
+	// Rekrut langsung dari tab Talenta (?talent=): talenta ini
+	// dinotifikasi undangan ke lowongan yang baru dipasang.
+	InvitedTalentID string `json:"invited_talent_id"`
 }
 
 func validPrice(p *int) bool { return p != nil && *p >= 1 && *p <= 100000 }
@@ -319,17 +322,34 @@ func (s *server) createJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.alertSavedSearches(r, j)
+	if talentID := strings.TrimSpace(body.InvitedTalentID); talentID != "" && talentID != u.ID {
+		// Undangan rekrut hanya ke akun biasa yang masih ada;
+		// id ngawur diam-diam diabaikan, lowongannya tetap terpasang.
+		var exists bool
+		err = s.pool.QueryRow(r.Context(), `
+			SELECT EXISTS (SELECT 1 FROM users
+			 WHERE id::text = $1 AND deleted_at IS NULL
+			   AND role NOT IN ('admin', 'super_admin'))`, talentID).Scan(&exists)
+		if err == nil && exists {
+			s.notify(r.Context(), talentID, u.ID, "talent_invited",
+				"marketplace", "/marketplace/jobs/"+j.ID,
+				map[string]any{"actor_name": u.DisplayName, "novel_title": j.Novel.Title})
+		}
+	}
 	writeJSON(w, http.StatusCreated, map[string]any{"job": j})
 }
 
 func (s *server) listJobs(w http.ResponseWriter, r *http.Request) {
+	// Katalog publik read-only: tamu hanya melihat lowongan terbuka,
+	// apa pun status yang diminta di query.
+	_, signedIn := userFromContext(r.Context())
 	q := r.URL.Query()
 	typ := strings.ToLower(q.Get("type"))
 	scheme := strings.ToLower(q.Get("scheme"))
 	src := strings.ToLower(q.Get("source_language"))
 	dst := strings.ToLower(q.Get("target_language"))
 	status := strings.ToLower(q.Get("status"))
-	if status == "" {
+	if status == "" || !signedIn {
 		status = "open"
 	}
 	if (typ != "" && typ != "translation" && typ != "editor") ||
@@ -426,15 +446,22 @@ func scanBid(row pgx.Row) (bid, error) {
 }
 
 func (s *server) getJob(w http.ResponseWriter, r *http.Request) {
-	u, _ := userFromContext(r.Context())
+	u, signedIn := userFromContext(r.Context())
 	j, err := scanJob(s.pool.QueryRow(r.Context(),
 		jobSelect+" WHERE j.id = $1", chi.URLParam(r, "id")))
-	if err != nil {
+	if err != nil || (!signedIn && j.Status != "open") {
+		// Tamu (katalog publik read-only) hanya membuka lowongan
+		// terbuka; yang sudah terisi/dibatalkan tidak tampil.
 		writeError(w, http.StatusNotFound, "job_not_found")
 		return
 	}
-	// Bids are private: the writer sees all, a bidder sees only their own.
+	// Bids are private: the writer sees all, a bidder sees only their
+	// own, and guests (public read-only catalogue) see none at all.
 	bids := []bid{}
+	if !signedIn {
+		writeJSON(w, http.StatusOK, map[string]any{"job": j, "bids": bids})
+		return
+	}
 	rows, err := s.pool.Query(r.Context(),
 		bidSelect+` WHERE b.job_id = $1 AND ($2 OR b.bidder_id = $3)
 		            ORDER BY b.created_at ASC`,

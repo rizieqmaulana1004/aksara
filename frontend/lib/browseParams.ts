@@ -1,0 +1,89 @@
+// Browse (/jelajahi) URL params <-> filters, shared by the server
+// page, the browse client, and the legacy-home redirect. Pure and
+// server-safe: BrowseFilters is a type-only import (FilterBar is a
+// client component; spreading its runtime exports on the server
+// yields {} — that bug once stuck the homepage in filtering mode).
+
+import type { BrowseFilters } from "@/components/FilterBar";
+import type { NovelSort } from "@/lib/api";
+import type { Language } from "@/lib/mock";
+
+export interface BrowseSearchParams {
+  q?: string;
+  genre?: string;
+  language?: string;
+  status?: string;
+  country?: string;
+  tags?: string;
+  sort?: string;
+  browse?: string;
+}
+
+const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+export function parseBrowseFilters(params: BrowseSearchParams): BrowseFilters {
+  const filters: BrowseFilters = { tags: [], sort: "popular" };
+  const q = params.q?.trim().slice(0, 80);
+  if (q) filters.q = q;
+  // Genres are admin-managed taxonomy; accept any well-formed slug.
+  if (params.genre && SLUG.test(params.genre)) filters.genre = params.genre;
+  if (params.language === "id" || params.language === "en") {
+    filters.language = params.language as Language;
+  }
+  if (
+    params.status === "ongoing" ||
+    params.status === "completed" ||
+    params.status === "hiatus"
+  ) {
+    filters.status = params.status;
+  }
+  if (params.country && /^[A-Za-z]{2}$/.test(params.country)) {
+    filters.country = params.country.toUpperCase();
+  }
+  if (params.tags) {
+    filters.tags = params.tags
+      .split(",")
+      .map((s) => s.trim().toLowerCase())
+      .filter((s) => SLUG.test(s))
+      .slice(0, 30);
+  }
+  if (params.browse === "1") filters.browseAll = true;
+  if (
+    params.sort === "popular" ||
+    params.sort === "latest" ||
+    params.sort === "rating" ||
+    params.sort === "updated"
+  ) {
+    filters.sort = params.sort as NovelSort;
+  }
+  return filters;
+}
+
+/** Canonical /jelajahi URL for a filter set (default sort omitted). */
+export function browseFiltersToHref(f: BrowseFilters): string {
+  const params = new URLSearchParams();
+  if (f.q) params.set("q", f.q);
+  if (f.genre) params.set("genre", f.genre);
+  if (f.language) params.set("language", f.language);
+  if (f.status) params.set("status", f.status);
+  if (f.country) params.set("country", f.country);
+  if (f.tags.length > 0) params.set("tags", f.tags.join(","));
+  if (f.sort !== "popular") params.set("sort", f.sort);
+  const qs = params.toString();
+  return qs ? `/jelajahi?${qs}` : "/jelajahi";
+}
+
+/** True when a legacy home URL carries browse intent (/?genre=…
+ * etc.) and should land on /jelajahi instead of the slim home. */
+export function hasBrowseParams(params: BrowseSearchParams): boolean {
+  return Boolean(
+    params.q ||
+      params.genre ||
+      params.language ||
+      params.status ||
+      params.country ||
+      params.tags ||
+      params.sort ||
+      params.browse,
+  );
+}

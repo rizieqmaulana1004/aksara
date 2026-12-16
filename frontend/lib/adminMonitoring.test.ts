@@ -104,7 +104,7 @@ test("aggregate: category counts, trend merge, unified queue order", () => {
   assert.equal(summary.queue[0].novelSlug, "salinan");
   assert.match(summary.queue[1].evidence, /1200 req/);
   assert.equal(summary.queue[1].userId, "u");
-  assert.equal(summary.queue[1].href, "/admin?section=anti-abuse");
+  assert.equal(summary.queue[1].href, "/admin/anti-abuse");
 });
 
 test("aggregate without stats derives plagiarism from cases", () => {

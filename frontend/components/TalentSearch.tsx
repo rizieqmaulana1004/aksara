@@ -22,7 +22,7 @@ const selectClass =
 
 export function TalentSearch() {
   const { t, lang } = useI18n();
-  const { user, loading: authLoading } = useAuth();
+  const { user } = useAuth();
   const L = (id: string, en: string) => (lang === "id" ? id : en);
   const [capability, setCapability] = useState("");
   const [language, setLanguage] = useState("");
@@ -67,11 +67,10 @@ export function TalentSearch() {
   }, [capability, language, accepting, query, minRating]);
 
   useEffect(() => {
-    // Talent search requires an account; don't fire a doomed
-    // request for guests — the prompt below is the honest state.
-    if (authLoading || !user) return;
+    // Katalog talenta publik read-only (audit UI 2026-12-16):
+    // tamu ikut melihat; rekrut tetap butuh akun.
     void load();
-  }, [load, authLoading, user]);
+  }, [load]);
 
   const roleLabel = (role: string) =>
     role === "editor"
@@ -91,7 +90,7 @@ export function TalentSearch() {
     setMinRating("");
   };
 
-  if (!authLoading && (!user || needsLogin)) {
+  if (needsLogin) {
     return (
       <section aria-label={t.talentTitle} className="border-t border-ink/10 pt-5 dark:border-white/10">
         <h2 className="aks-section-title">{t.talentTitle}</h2>
@@ -283,6 +282,18 @@ export function TalentSearch() {
                 <div className="relative z-10">
                   <TalentPackageList packages={card.packages} />
                 </div>
+                <p className="relative z-10 mt-3">
+                  <Link
+                    href={
+                      user
+                        ? `/marketplace/new?talent=${encodeURIComponent(card.userId)}&role=${encodeURIComponent(card.capability)}`
+                        : `/login?next=${encodeURIComponent(`/marketplace/new?talent=${card.userId}&role=${card.capability}`)}`
+                    }
+                    className="aks-btn-secondary aks-btn-sm"
+                  >
+                    {L("Rekrut", "Recruit")}
+                  </Link>
+                </p>
                 {card.sampleUrl && (
                   <audio
                     controls

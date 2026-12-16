@@ -88,7 +88,7 @@ export function StudioNovelsClient() {
       subtitle={t.studioManageNovelsSubtitle}
       actions={
         <>
-          <PendingLink href="/studio" className={secondaryButtonClass}>
+          <PendingLink href="/studio/writer" className={secondaryButtonClass}>
             {t.studioBackToStudio}
           </PendingLink>
           {user && (
@@ -283,7 +283,7 @@ export function StudioNewNovelClient() {
       subtitle={t.studioNovelsEmptyHint}
       actions={
         <>
-          <PendingLink href="/studio" className={secondaryButtonClass}>
+          <PendingLink href="/studio/writer" className={secondaryButtonClass}>
             {t.studioBackToStudio}
           </PendingLink>
           <PendingLink href="/studio/novels" className={secondaryButtonClass}>

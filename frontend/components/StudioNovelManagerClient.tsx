@@ -148,16 +148,16 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
       subtitle={novel ? t.studioManageNovelsTitle : t.studioManageNovelsSubtitle}
       actions={
         <>
-          <PendingLink href="/studio" className="inline-flex min-h-[38px] items-center px-1 text-[13px] font-semibold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright">
+          <PendingLink href="/studio/writer" className="inline-flex min-h-[44px] items-center px-1 text-[13px] font-semibold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright">
             {t.studioBackToStudio}
           </PendingLink>
-          <PendingLink href="/studio/novels" className="inline-flex min-h-[38px] items-center px-1 text-[13px] font-semibold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright">
+          <PendingLink href="/studio/novels" className="inline-flex min-h-[44px] items-center px-1 text-[13px] font-semibold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright">
             {t.studioOpenWriter}
           </PendingLink>
           {novel && (
             <PendingLink
               href={`/novel/${encodeURIComponent(novel.slug)}`}
-              className="inline-flex min-h-[38px] items-center px-1 text-[13px] font-semibold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright"
+              className="inline-flex min-h-[44px] items-center px-1 text-[13px] font-semibold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright"
             >
               {t.studioViewPublic}
             </PendingLink>
@@ -324,7 +324,7 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
               <button
                 type="button"
                 onClick={() => setShowNewChapter(true)}
-                className="inline-flex min-h-[38px] items-center px-1 text-[13px] font-semibold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright"
+                className="inline-flex min-h-[44px] items-center px-1 text-[13px] font-semibold text-ink/60 transition hover:text-ice-deep dark:text-white/60 dark:hover:text-ice-bright"
               >
                 {t.studioNewChapter}
               </button>

@@ -1,0 +1,39 @@
+// Unit tests for lib/browseParams.ts — run: node --test lib/browseParams.test.ts
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  browseFiltersToHref,
+  hasBrowseParams,
+  parseBrowseFilters,
+} from "./browseParams.ts";
+
+test("legacy home browse params redirect to /jelajahi intact", () => {
+  assert.equal(hasBrowseParams({}), false);
+  assert.equal(hasBrowseParams({ genre: "fantasy" }), true);
+  assert.equal(hasBrowseParams({ browse: "1" }), true);
+  assert.equal(
+    browseFiltersToHref(parseBrowseFilters({ genre: "fantasy" })),
+    "/jelajahi?genre=fantasy",
+  );
+  assert.equal(
+    browseFiltersToHref(parseBrowseFilters({ sort: "updated" })),
+    "/jelajahi?sort=updated",
+  );
+  assert.equal(
+    browseFiltersToHref(parseBrowseFilters({ q: "  naga  " })),
+    "/jelajahi?q=naga",
+  );
+});
+
+test("invalid params are dropped, defaults stay canonical", () => {
+  assert.equal(browseFiltersToHref(parseBrowseFilters({})), "/jelajahi");
+  assert.equal(
+    browseFiltersToHref(
+      parseBrowseFilters({ genre: "Bad Slug!", sort: "nope", tags: "a-b,NO!" }),
+    ),
+    "/jelajahi?tags=a-b",
+  );
+  const f = parseBrowseFilters({ status: "completed", country: "kr" });
+  assert.equal(f.status, "completed");
+  assert.equal(f.country, "KR");
+});

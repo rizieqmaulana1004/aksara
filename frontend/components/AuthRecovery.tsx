@@ -45,7 +45,7 @@ function ErrorNote({ text }: { text: string }) {
   return (
     <p
       role="alert"
-      className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800 dark:border-red-400/30 dark:bg-red-500/10 dark:text-red-200"
+      className="rounded-lg border border-danger/40 bg-danger-soft px-4 py-3 text-sm font-semibold text-danger dark:border-danger-bright/30 dark:bg-danger/10 dark:text-danger-bright"
     >
       {text}
     </p>
@@ -144,7 +144,7 @@ export function ForgotPasswordForm() {
               <p
                 id="forgot-email-error"
                 role="alert"
-                className="mt-1.5 text-sm font-semibold text-red-700 dark:text-red-300"
+                className="mt-1.5 text-sm font-semibold text-danger dark:text-danger-bright"
               >
                 {t.invalidEmail}
               </p>
@@ -275,7 +275,7 @@ function ResetPasswordInner() {
               <p
                 id="reset-field-error"
                 role="alert"
-                className="mt-1.5 text-sm font-semibold text-red-700 dark:text-red-300"
+                className="mt-1.5 text-sm font-semibold text-danger dark:text-danger-bright"
               >
                 {t[fieldError]}
               </p>

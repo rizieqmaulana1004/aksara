@@ -1,0 +1,150 @@
+"use client";
+
+// Novel card: cover + title only (rank badge allowed in rankings).
+// One cover-click behaviour on every public surface (audit
+// 2026-12-16): clicking a cover opens the novel detail page, where
+// NovelActionBar carries Baca / Perpustakaan / Suka. The old
+// quick-view modal is gone; its actions live on the detail page
+// and in the hero, so nothing was lost. Movie-site style: pure
+// cover, title overlaid inside the image over a flat graphite
+// band, eye + reader count under the title, rating pill top-right,
+// rank badge top-left in rankings. No gradients.
+
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { formatLikeRating } from "@/components/LikeButton";
+import { AdultBadge } from "@/components/AdultBadge";
+import { NovelCover } from "@/components/NovelCover";
+import { usableCoverUrl } from "@/lib/coverArt";
+import { formatCount, genreLabel, useI18n } from "@/lib/i18n";
+import { isAdultNovel, type Novel } from "@/lib/mock";
+
+function StarIcon({ className = "h-3.5 w-3.5" }: { className?: string }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" className={className}>
+      <path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" />
+    </svg>
+  );
+}
+
+function EyeIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-3.5 w-3.5 shrink-0"
+    >
+      <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  );
+}
+
+export function NovelCard({
+  novel,
+  rank,
+  footer,
+}: {
+  novel: Novel;
+  rank?: number;
+  /** Optional extra under the card (e.g. library last-read line). */
+  footer?: ReactNode;
+}) {
+  const { t, lang } = useI18n();
+  const adult = isAdultNovel(novel);
+  const rating = formatLikeRating(novel);
+  return (
+    <article className="group min-w-0">
+      <Link
+        href={`/novel/${novel.slug}`}
+        aria-label={`${novel.title}${adult ? " (18+)" : ""}, ${formatCount(novel.readsCount, lang)} ${t.readersLabel} — ${t.viewDetail}`}
+        className="block w-full rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+      >
+        <span className="relative block">
+          <NovelCover
+            title={novel.title}
+            author={novel.author.displayName}
+            genre={genreLabel(t, novel.genre)}
+            coverUrl={novel.coverUrl}
+            coverTone={novel.coverTone}
+            bare
+            card
+            reserveTopLeft={rank !== undefined}
+            reserveTopRight={rating !== null || adult}
+            readsLabel={
+              usableCoverUrl(novel.coverUrl)
+                ? undefined
+                : formatCount(novel.readsCount, lang)
+            }
+            alt=""
+            className="aspect-[3/4] w-full"
+          />
+          {/* Overlay clipped to cover shape. Real art gets the scrim +
+              title + readers; the designed placeholder already shows
+              title/author/genre, so it only gets a views pill — no
+              heavy black band over dead space. */}
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 overflow-hidden rounded-r-md rounded-l-[3px]"
+          >
+            {usableCoverUrl(novel.coverUrl) && (
+              <span className="absolute inset-x-0 bottom-0 block bg-graphite/75 p-3 pl-4">
+                {/* Fixed 2-line title zone + one author/readers row:
+                    same hierarchy and baselines as placeholder cards. */}
+                <span className="line-clamp-2 min-h-[2.75rem] break-words font-reader text-[16px] font-bold leading-snug text-white sm:min-h-[2.9375rem] sm:text-[17px]">
+                  {novel.title}
+                </span>
+                <span className="mt-1.5 flex items-center gap-2">
+                  <span className="min-w-0 flex-1 truncate text-[10px] font-semibold uppercase leading-snug tracking-[0.06em] text-white/75">
+                    {novel.author.displayName}
+                  </span>
+                  <span className="flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-semibold tabular-nums text-white/85">
+                    <EyeIcon />
+                    {formatCount(novel.readsCount, lang)}
+                  </span>
+                </span>
+              </span>
+            )}
+            {(novel.fanficOf || novel.fanficLicenseEnabled) && (
+              <span
+                className={`aks-badge absolute left-2 whitespace-nowrap bg-ice text-navy-deeper ${
+                  rank !== undefined ? "top-11" : "top-2"
+                }`}
+              >
+                {novel.fanficOf ? t.fanficBadge : t.fanficLicensedBadge}
+              </span>
+            )}
+            {rating !== null && (
+              <span className="absolute right-2 top-2 flex items-center gap-1 whitespace-nowrap rounded bg-graphite/85 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-white">
+                <StarIcon className="h-3 w-3 shrink-0 text-ice-bright" />
+                {rating}
+              </span>
+            )}
+            {/* 18+ pill: under the rating when there is one, else in
+                the corner. Rank/fanfic badges live on the left. */}
+            {adult && (
+              <AdultBadge
+                className={`absolute right-2 ${rating !== null ? "top-8" : "top-2"}`}
+              />
+            )}
+          </span>
+          {rank !== undefined && (
+            <span
+              aria-hidden="true"
+              className="absolute left-2 top-2 flex h-7 w-7 items-center justify-center rounded bg-ice-calm text-[13px] font-semibold tabular-nums text-white dark:bg-ice-calmDark"
+            >
+              {rank}
+            </span>
+          )}
+        </span>
+      </Link>
+      {footer}
+    </article>
+  );
+}
+

@@ -1,0 +1,123 @@
+"use client";
+
+// /jelajahi — the full catalogue (audit 2026-12-16). The filter bar
+// and the results grid live here, always together: the old home
+// "Jelajahi Novel" section showed filters + a count with no grid in
+// its default state (dead zone) while six home sections cannibalised
+// each other. Home is now Hero + Peringkat 10 + Genre + CTA; every
+// browse path (genre tiles, view-all, search, tag links, legacy
+// /?genre=… URLs) lands here with its filters in the URL.
+
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  FilterBar,
+  activeFilterCount,
+  type BrowseFilters,
+} from "@/components/FilterBar";
+import { NovelCard } from "@/components/NovelCard";
+import { fetchBrowseNovels } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import { browseFiltersToHref } from "@/lib/browseParams";
+import { useI18n } from "@/lib/i18n";
+import type { Novel } from "@/lib/mock";
+import type { TagFacet } from "@/lib/tags";
+
+export function BrowseClient({
+  browse: ssrBrowse,
+  filters,
+  facets,
+  mockParts: ssrMockParts,
+}: {
+  browse: Novel[];
+  filters: BrowseFilters;
+  facets: TagFacet[];
+  mockParts: { browse: boolean; tags: boolean };
+}) {
+  const { t } = useI18n();
+  const router = useRouter();
+  const { user } = useAuth();
+
+  // SSR is anonymous, so 18+ stories are absent from the props. A
+  // viewer who opted in re-fetches in the browser (token attached);
+  // the live result is keyed to account + filters and only used
+  // while the opt-in stays on, so logging out / opting out falls
+  // straight back to the anonymous SSR data. A mock-fallback
+  // refetch likewise keeps the labeled SSR data.
+  const showAdult = user?.showAdultContent === true;
+  const filtersKey = browseFiltersToHref(filters);
+  const liveKey = showAdult && user ? `${user.id}|${filtersKey}` : null;
+  const [live, setLive] = useState<{ key: string; browse: Novel[] } | null>(
+    null,
+  );
+  const filtersRef = useRef(filters);
+  filtersRef.current = filters;
+  useEffect(() => {
+    if (!liveKey || live?.key === liveKey) return;
+    let cancelled = false;
+    fetchBrowseNovels(filtersRef.current)
+      .then((next) => {
+        if (cancelled || next.source !== "api") return;
+        setLive({ key: liveKey, browse: next.novels });
+      })
+      .catch(() => {
+        // Keep the SSR data; browsing must not break over this.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [liveKey, live?.key]);
+
+  const liveActive = liveKey !== null && live?.key === liveKey ? live : null;
+  const browse = liveActive?.browse ?? ssrBrowse;
+  const filtering =
+    activeFilterCount(filters) > 0 || filters.sort !== "popular";
+
+  return (
+    <div className="pb-4">
+      <div className="mt-10">
+        <p className="aks-kicker">{t.navExplore}</p>
+        <h1 className="aks-page-title mt-1">
+          {filtering ? t.browseResults : t.browseTitle}
+        </h1>
+      </div>
+      {(() => {
+        const parts = [
+          !liveActive && ssrMockParts.browse ? t.mockPartBrowse : null,
+          ssrMockParts.tags ? t.mockPartTags : null,
+        ].filter(Boolean);
+        if (parts.length === 0) return null;
+        return (
+          <p
+            role="status"
+            className="mt-4 border-l-2 border-ice-deep/60 py-1 pl-3 text-sm font-medium text-ink/70 dark:border-ice-bright/60 dark:text-white/70"
+          >
+            {t.mockPartsNotice.replace("{parts}", parts.join(", "))}
+          </p>
+        );
+      })()}
+      <div className="mt-6">
+        <FilterBar
+          filters={filters}
+          facets={facets}
+          resultCount={browse.length}
+          resultCapped={browse.length >= 60}
+          onChange={(next) =>
+            router.push(browseFiltersToHref(next), { scroll: false })
+          }
+        />
+      </div>
+      {browse.length === 0 ? (
+        <div className="aks-empty mt-6">
+          <p className="aks-empty-title">{t.emptyFeed}</p>
+        </div>
+      ) : (
+        <div className="aks-stagger mt-6 grid grid-cols-2 gap-x-4 gap-y-6 min-[480px]:grid-cols-3 sm:grid-cols-4 sm:gap-x-6 lg:grid-cols-5">
+          {browse.map((novel) => (
+            <NovelCard key={novel.id} novel={novel} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

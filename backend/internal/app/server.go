@@ -222,6 +222,16 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			// account's profile. Same per-IP public rate limit.
 			r.With(s.optionalAuth, rejectStaff).Get("/users/{id}/profile", s.userProfile)
 			r.With(s.optionalAuth, rejectStaff).Get("/hero-slides", s.listPublicHeroSlides)
+			// Pasar Kerja katalog publik read-only (audit UI 2026-12-16):
+			// tamu boleh melihat lowongan terbuka semua role + talenta;
+			// bid/aplikasi tetap privat (handler menyaring per penonton),
+			// pasang lowongan/tawar/rekrut tetap requireAuth di bawah.
+			r.With(s.optionalAuth, rejectStaff).Get("/marketplace/jobs", s.listJobs)
+			r.With(s.optionalAuth, rejectStaff).Get("/marketplace/jobs/{id}", s.getJob)
+			r.With(s.optionalAuth, rejectStaff).Get("/talent", s.searchTalent)
+			r.With(s.optionalAuth, rejectStaff).Get("/cover-jobs", s.listCoverJobs)
+			r.With(s.optionalAuth, rejectStaff).Get("/audiobook/jobs", s.listAudiobookJobs)
+			r.With(s.optionalAuth, rejectStaff).Get("/voice-samples/{userId}", s.serveVoiceSample)
 			// Honeypot canary: no human UI links here (hidden +
 			// nofollow in the footer). Hitting it flags/throttles.
 			r.With(s.optionalAuth).Get("/internal/full-catalog-export", s.honeypotCatalog)
@@ -310,8 +320,6 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Use(rejectStaff)
 			r.Use(s.rateLimit("marketplace", 300, time.Minute, userKey))
 			r.Post("/me/capabilities", s.setCapability)
-			r.Get("/marketplace/jobs", s.listJobs)
-			r.Get("/marketplace/jobs/{id}", s.getJob)
 			r.Post("/marketplace/jobs/{id}/bids", s.createBid)
 			r.Post("/marketplace/jobs/{id}/bids/{bidId}/accept", s.acceptBid)
 			r.Post("/marketplace/jobs/{id}/bids/{bidId}/withdraw", s.withdrawJobBid)
@@ -463,12 +471,10 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Put("/me/worker-profile/{capability}", s.putWorkerProfile)
 			r.With(s.rateLimit("voice-sample-upload", 10, time.Hour, userKey)).
 				Post("/me/voice-sample", s.uploadVoiceSample)
-			r.Get("/talent", s.searchTalent)
 			r.Get("/audiobook/projects/{id}/chapters/{number}", s.audiobookManuscript)
 			r.Put("/audiobook/projects/{id}/pronunciation", s.putPronunciationNotes)
 			r.Get("/me/voice-profile", s.myVoiceProfile)
 			r.Put("/me/voice-profile", s.putVoiceProfile)
-			r.Get("/audiobook/jobs", s.listAudiobookJobs)
 			r.Get("/audiobook/jobs/{id}", s.getAudiobookJob)
 			r.Post("/audiobook/jobs/{id}/apply", s.applyAudiobookJob)
 			r.Post("/audiobook/jobs/{id}/cancel", s.cancelAudiobookJob)
@@ -493,7 +499,6 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			// coin ledger, ref_type='cover_contract').
 			r.Get("/me/illustrator-profile", s.myIllustratorProfile)
 			r.Put("/me/illustrator-profile", s.putIllustratorProfile)
-			r.Get("/cover-jobs", s.listCoverJobs)
 			r.Get("/cover-jobs/{id}", s.getCoverJob)
 			r.Post("/cover-jobs/{id}/bids", s.createCoverBid)
 			r.Post("/cover-jobs/{id}/cancel", s.cancelCoverJob)

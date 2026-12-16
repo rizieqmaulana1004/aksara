@@ -62,7 +62,13 @@ import { vt } from "@/lib/voiceText";
 import { formatDuration, takeFileName } from "@/lib/voiceTakes";
 import { VoiceAudioPlayer } from "./VoiceAudioPlayer";
 import { StudioDealActions } from "./StudioDealActions";
-import { VoiceRolePanel } from "./StudioRolePanels";
+import { StudioSubTabs, VoiceRolePanel } from "./StudioRolePanels";
+import { StudioShell } from "./StudioShell";
+import { PayoutPanel } from "./PayoutPanel";
+import {
+  resolveStudioSection,
+  type StudioSectionKey,
+} from "@/lib/studioShell";
 import { TalentPackagesEditor } from "./TalentPackagesEditor";
 import { StudioDealExtras } from "./StudioDealExtras";
 import {
@@ -167,36 +173,22 @@ export function StudioVoiceClient() {
     state: "preview" | "sending" | "sent" | "error";
   } | null>(null);
 
-  // Audit #7: one studio section at a time behind a side nav (like
-  // the illustrator studio) instead of room + profile + jobs +
-  // projects + post form + my jobs + role panel stacked in one
-  // very long page. Sections stay mounted (hidden) so recorder and
+  // Canonical StudioShell taxonomy. Fitur khas stay as sub-tabs:
+  // Ruang Kerja = recording room + sessions/pronunciation;
+  // Lowongan = open jobs + post a job + my posted jobs; Antrean =
+  // my projects. Sections stay mounted (hidden) so recorder and
   // form state survive switching.
-  type VoiceSection =
-    | "room"
-    | "profile"
-    | "jobs"
-    | "projects"
-    | "post"
-    | "myjobs"
-    | "panel";
-  const [section, setSection] = useState<VoiceSection>("room");
+  const [section, setSection] = useState<StudioSectionKey>("queue");
+  const [workspaceTab, setWorkspaceTab] = useState<"room" | "panel">("room");
+  const [jobsTab, setJobsTab] = useState<"open" | "post" | "mine">("open");
   useEffect(() => {
     const param = new URLSearchParams(window.location.search).get("section");
-    const known: VoiceSection[] = [
-      "room",
-      "profile",
-      "jobs",
-      "projects",
-      "post",
-      "myjobs",
-      "panel",
-    ];
-    if (param && (known as string[]).includes(param)) {
-      setSection(param as VoiceSection);
-    }
+    setSection(resolveStudioSection("voice", param));
+    if (param === "panel") setWorkspaceTab("panel");
+    if (param === "post") setJobsTab("post");
+    if (param === "myjobs") setJobsTab("mine");
   }, []);
-  function selectSection(next: VoiceSection) {
+  function selectSection(next: StudioSectionKey) {
     setSection(next);
     const url = new URL(window.location.href);
     url.searchParams.set("section", next);
@@ -305,15 +297,7 @@ export function StudioVoiceClient() {
   }, [user, load]);
 
   const header = (
-    <StudioHeader
-      title={t.studioVoiceTitle}
-      subtitle={t.studioVoiceSubtitle}
-      actions={
-        <PendingLink href="/studio?section=voice" className={ghostButtonClass}>
-          {t.studioBackToStudio}
-        </PendingLink>
-      }
-    />
+    <StudioHeader title={t.studioVoiceTitle} subtitle={t.studioVoiceSubtitle} />
   );
 
   if (authLoading) {
@@ -544,56 +528,68 @@ export function StudioVoiceClient() {
     }
   }
 
+  const activeProjects = (projects ?? []).filter(
+    (project) => project.status === "active",
+  );
   return (
-    <div className="pb-4">
-      {header}
-      <p className="mt-4 border-l-[3px] border-ice-calm bg-ice-soft/60 px-4 py-3 text-sm font-medium leading-relaxed text-ink/75 dark:border-ice dark:bg-ice/10 dark:text-white/75">
+    <StudioShell
+      title={t.studioVoiceTitle}
+      subtitle={t.studioVoiceSubtitle}
+      primaryAction={{
+        label: L("Cari Lowongan", "Find Jobs"),
+        onClick: () => {
+          setJobsTab("open");
+          selectSection("jobs");
+        },
+      }}
+      secondaryAction={{
+        label: L("Pasang Lowongan", "Post a Job"),
+        onClick: () => {
+          setJobsTab("post");
+          selectSection("jobs");
+        },
+      }}
+      activeSection={section}
+      onSelectSection={selectSection}
+      sectionBadges={{ queue: activeProjects.length }}
+    >
+      <p className="border-l-[3px] border-ice-calm bg-ice-soft/60 px-4 py-3 text-sm font-medium leading-relaxed text-ink/75 dark:border-ice dark:bg-ice/10 dark:text-white/75">
         {t.studioAudiobookNote}
       </p>
       {notice && <SuccessBox message={notice} />}
       {error && <ErrorBox message={error} onRetry={() => setReloadKey((k) => k + 1)} />}
 
-      <div className="mt-8 grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-10">
-        <nav
-          aria-label={L("Bagian studio voice over", "Voice over studio sections")}
-          className="min-w-0 lg:sticky lg:top-24 lg:self-start"
-        >
-          <ul className="flex gap-1 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
-            {(
-              [
-                ["room", L("Ruang Rekaman", "Recording Room")],
-                ["profile", L("Profil Suara", "Voice Profile")],
-                ["jobs", L("Lowongan Terbuka", "Open Jobs")],
-                ["projects", L("Proyekku", "My Projects")],
-                ["post", L("Pasang Lowongan", "Post a Job")],
-                ["myjobs", L("Lowonganku", "My Jobs")],
-                ["panel", L("Sesi & Pelafalan", "Sessions & Pronunciation")],
-              ] as const
-            ).map(([key, label]) => {
-              const current = section === key;
-              return (
-                <li key={key} className="shrink-0 lg:shrink">
-                  <button
-                    type="button"
-                    aria-current={current ? "page" : undefined}
-                    onClick={() => selectSection(key)}
-                    className={`flex min-h-[44px] w-full items-center whitespace-nowrap rounded-lg px-3.5 text-left text-sm transition lg:whitespace-normal ${
-                      current
-                        ? "bg-ice-soft/70 font-semibold text-ice-deep dark:bg-ice/10 dark:text-ice-bright"
-                        : "font-semibold text-ink/70 hover:bg-ink/[0.03] hover:text-ink dark:text-white/70 dark:hover:bg-white/[0.05] dark:hover:text-white"
-                    }`}
-                  >
-                    {label}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </nav>
-
-        <div className="min-w-0">
+      <div className="mt-6 min-w-0">
+      {section === "workspace" && (
+        <StudioSubTabs
+          idPrefix="voice-workspace"
+          label={L("Ruang Kerja", "Workspace")}
+          tabs={[
+            { key: "room" as const, label: L("Ruang Rekaman", "Recording Room") },
+            {
+              key: "panel" as const,
+              label: L("Sesi & Pelafalan", "Sessions & Pronunciation"),
+            },
+          ]}
+          active={workspaceTab}
+          onChange={setWorkspaceTab}
+        />
+      )}
+      {section === "jobs" && (
+        <StudioSubTabs
+          idPrefix="voice-jobs"
+          label={L("Lowongan", "Jobs")}
+          tabs={[
+            { key: "open" as const, label: L("Lowongan Terbuka", "Open Jobs") },
+            { key: "post" as const, label: L("Pasang Lowongan", "Post a Job") },
+            { key: "mine" as const, label: L("Lowonganku", "My Jobs") },
+          ]}
+          active={jobsTab}
+          onChange={setJobsTab}
+        />
+      )}
       {/* Recording room: active projects where I am the voice actor */}
-      <div className={section === "room" ? "" : "hidden"}>
+      <div className={section === "workspace" && workspaceTab === "room" ? "mt-5" : "hidden"}>
       <StudioSection
         title={vt(t, "vstudio.roomTitle")}
         subtitle={vt(t, "vstudio.roomSubtitle")}
@@ -896,7 +892,7 @@ export function StudioVoiceClient() {
       </div>
 
       {/* Open jobs */}
-      <div className={section === "jobs" ? "" : "hidden"}>
+      <div className={section === "jobs" && jobsTab === "open" ? "mt-5" : "hidden"}>
       <StudioSection title={t.studioAudiobookOpenJobs} className="mt-0 !border-t-0 !pt-0">
         <div className="mb-4 flex flex-wrap gap-3">
           <label className="text-sm font-semibold text-ink/70 dark:text-white/70">
@@ -1068,7 +1064,7 @@ export function StudioVoiceClient() {
       </div>
 
       {/* My projects */}
-      <div className={section === "projects" ? "" : "hidden"}>
+      <div className={section === "queue" ? "" : "hidden"}>
       <StudioSection title={t.studioAudiobookProjects} className="mt-0 !border-t-0 !pt-0">
         {projects === null ? (
           <LoadingCards count={2} />
@@ -1239,7 +1235,7 @@ export function StudioVoiceClient() {
       </div>
 
       {/* Writer side: post a job */}
-      <div className={section === "post" ? "" : "hidden"}>
+      <div className={section === "jobs" && jobsTab === "post" ? "mt-5" : "hidden"}>
       <StudioSection
         title={t.studioPostAudiobookJob}
         subtitle={t.studioPostAudiobookJobSubtitle}
@@ -1391,7 +1387,7 @@ export function StudioVoiceClient() {
       </div>
 
       {/* Writer side: my jobs + applicants */}
-      <div className={section === "myjobs" ? "" : "hidden"}>
+      <div className={section === "jobs" && jobsTab === "mine" ? "mt-5" : "hidden"}>
       <StudioSection title={t.studioMyAudiobookJobs} className="mt-0 !border-t-0 !pt-0">
         {myJobs === null ? (
           <LoadingCards count={2} />
@@ -1510,12 +1506,31 @@ export function StudioVoiceClient() {
       </div>
 
       {/* Role extras: session log, pronunciation, voice stats —
-          its own section, tabbed inside (audit #7). */}
-      <div className={section === "panel" ? "" : "hidden"}>
+          a Ruang Kerja sub-tab. */}
+      <div
+        className={
+          section === "workspace" && workspaceTab === "panel"
+            ? "mt-5"
+            : "hidden"
+        }
+      >
         <VoiceRolePanel className="mt-0 !border-t-0 !pt-0" />
       </div>
-        </div>
+
+      {/* Penghasilan: payout for voice earnings. */}
+      <div className={section === "earnings" ? "" : "hidden"}>
+        <h2 className="aks-section-title">
+          {L("Penghasilan", "Earnings")}
+        </h2>
+        <p className="aks-meta mt-1 max-w-2xl">
+          {L(
+            "Koin hasil proyek audiobook yang sudah cair bisa ditarik di sini; rincian per peran ada di Ringkasan Studio.",
+            "Released coins from audiobook projects can be paid out here; the per-role breakdown lives in the Studio summary.",
+          )}
+        </p>
+        <PayoutPanel />
       </div>
-    </div>
+      </div>
+    </StudioShell>
   );
 }

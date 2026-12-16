@@ -1,80 +1,52 @@
 "use client";
 
+// Slim home (audit UI konsistensi 2026-12-16): Hero + Peringkat 10 +
+// Genre + CTA, nothing else. The old six cannibalising novel
+// sections and the filter-without-grid dead zone moved to
+// /jelajahi, where FilterBar + results always render together.
+// Genre tiles and "Lihat Semua" land on /jelajahi with filters in
+// the URL; cover clicks open the novel detail page (one behaviour
+// everywhere, NovelActionBar lives there and in the hero).
+
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
-import {
-  FilterBar,
-  activeFilterCount,
-  type BrowseFilters,
-} from "@/components/FilterBar";
+import { useEffect, useState } from "react";
 import { HeroCarousel, type HeroSlide } from "@/components/HeroCarousel";
 import { NovelCover } from "@/components/NovelCover";
-import { NovelCard, useQuickView } from "@/components/NovelQuickView";
 import { Reveal } from "@/components/Reveal";
 import { fetchBrowseNovels, fetchHomeFeed } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { PromoSlide } from "@/lib/heroSlides";
-import { allocateHomeSections } from "@/lib/homeSections";
 import { genreLabel, useI18n } from "@/lib/i18n";
-import { likeRatingOf, type Genre, type HomeFeed, type Novel } from "@/lib/mock";
+import type { Genre, HomeFeed, Novel } from "@/lib/mock";
 import { genreOptionsFromFacets, tagLabel, type TagFacet } from "@/lib/tags";
 
 interface HomeClientProps {
   feed: HomeFeed;
-  /** Classification browse results for the current URL filters. */
-  browse: Novel[];
-  /** Unfiltered catalog (popularity order) powering homepage sections. */
+  /** Unfiltered catalog (popularity order) powering Peringkat 10. */
   catalog: Novel[];
-  filters: BrowseFilters;
   facets: TagFacet[];
   /** Admin-managed hero promos (API, or PROMO_SLIDES fallback). */
   promoSlides: PromoSlide[];
   /** Which sections fell back to sample data (API unreachable), so
    *  the fallback is labeled instead of passing as real content. */
   mockParts: {
-    browse: boolean;
     catalog: boolean;
     tags: boolean;
     hero: boolean;
   };
 }
 
-function filtersToQuery(f: BrowseFilters): string {
-  const params = new URLSearchParams();
-  if (f.q) params.set("q", f.q);
-  if (f.genre) params.set("genre", f.genre);
-  if (f.language) params.set("language", f.language);
-  if (f.status) params.set("status", f.status);
-  if (f.country) params.set("country", f.country);
-  if (f.tags.length > 0) params.set("tags", f.tags.join(","));
-  if (f.sort !== "popular") params.set("sort", f.sort);
-  if (f.browseAll) params.set("browse", "1");
-  const qs = params.toString();
-  return qs ? `/?${qs}` : "/";
-}
-
 function SectionHeading({
   title,
-  count,
   viewAllHref,
 }: {
   title: string;
-  /** Inline count beside the title — a number, not a badge. */
-  count?: number;
   viewAllHref?: string;
 }) {
   const { t } = useI18n();
   return (
     <div className="flex items-end gap-4">
-      <h2 className="aks-section-title">
-        {title}
-        {count !== undefined && count > 0 && (
-          <span className="ml-2.5 align-middle font-body text-[13px] font-semibold tabular-nums text-ice-deep dark:text-ice-bright">
-            {` ${count} ${t.fixNovels}`}
-          </span>
-        )}
-      </h2>
+      <h2 className="aks-section-title">{title}</h2>
       <span
         aria-hidden="true"
         className="mb-2 hidden h-px flex-1 bg-ink/10 dark:bg-white/10 sm:block"
@@ -88,41 +60,6 @@ function SectionHeading({
         </Link>
       )}
     </div>
-  );
-}
-
-/**
- * Category section (Maulana, 2026-12-13): 10 novels in 2 tidy rows —
- * aligned grid (5 columns desktop, 4 tablet, 3 mobile), no horizontal
- * scroll rails. Fewer than 10 novels simply fill what exists.
- */
-function CategorySection({
-  id,
-  title,
-  viewAllHref,
-  novels,
-  ranked = false,
-}: {
-  id?: string;
-  title: string;
-  viewAllHref?: string;
-  novels: Novel[];
-  ranked?: boolean;
-}) {
-  if (novels.length === 0) return null;
-  return (
-    <Reveal id={id} ariaLabel={title} className="mt-10 scroll-mt-28 sm:mt-14">
-      <SectionHeading title={title} count={novels.length} viewAllHref={viewAllHref} />
-      <div className="aks-stagger mt-6 grid grid-cols-2 gap-x-4 gap-y-6 min-[480px]:grid-cols-3 sm:grid-cols-4 sm:gap-x-6 lg:grid-cols-5">
-        {novels.slice(0, 10).map((novel, i) => (
-          <NovelCard
-            key={novel.id}
-            novel={novel}
-            rank={ranked ? i + 1 : undefined}
-          />
-        ))}
-      </div>
-    </Reveal>
   );
 }
 
@@ -162,16 +99,14 @@ function GenreIcon({ genre }: { genre: Genre }) {
   );
 }
 
-/** Top-10 row: rank + cover + title + author/genre; click opens quick view. */
+/** Top-10 row: rank + cover + title + author/genre; click opens the
+ *  novel detail page, same as every other cover. */
 function RankingRow({ novel, rank }: { novel: Novel; rank: number }) {
   const { t } = useI18n();
-  const { open } = useQuickView();
   return (
-    <button
-      type="button"
-      onClick={() => open(novel)}
-      aria-haspopup="dialog"
-      aria-label={`${novel.title} — ${t.quickView}`}
+    <Link
+      href={`/novel/${novel.slug}`}
+      aria-label={`${novel.title} — ${t.viewDetail}`}
       className="group flex w-full items-center gap-4 rounded-md px-2 py-2.5 text-left transition-colors hover:bg-ink/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice dark:hover:bg-white/[0.04]"
     >
       <span
@@ -201,74 +136,40 @@ function RankingRow({ novel, rank }: { novel: Novel; rank: number }) {
           {`${novel.author.displayName} · ${genreLabel(t, novel.genre)}`}
         </span>
       </span>
-    </button>
+    </Link>
   );
 }
 
-export function HomeClient({ feed: ssrFeed, browse: ssrBrowse, catalog: ssrCatalog, filters, facets, promoSlides, mockParts: ssrMockParts }: HomeClientProps) {
+export function HomeClient({ feed: ssrFeed, catalog: ssrCatalog, facets, promoSlides, mockParts: ssrMockParts }: HomeClientProps) {
   const { t, lang } = useI18n();
   // Browser tab follows the UI language (static metadata is ID-only).
   useEffect(() => {
     document.title = t.homeTabTitle;
   }, [t]);
-  const router = useRouter();
   const { user } = useAuth();
 
   // SSR is anonymous, so 18+ stories are absent from the props. A
-  // viewer who opted in to adult content re-fetches feed/browse/
-  // catalog in the browser (those calls now carry the token, and
-  // the hero novel slides derive from the feed). Guests and
-  // opted-out viewers never refetch. The live result is keyed to
-  // account + filters and only used while the opt-in stays on, so
-  // logging out or turning it off falls straight back to the
-  // anonymous SSR data; a failed or mock-fallback refetch likewise
-  // keeps the SSR data instead of replacing real content.
+  // viewer who opted in to adult content re-fetches feed/catalog in
+  // the browser (token attached; hero novel slides derive from the
+  // feed). The live result is keyed to the account and only used
+  // while the opt-in stays on, so logging out or turning it off
+  // falls straight back to the anonymous SSR data; a mock-fallback
+  // refetch likewise keeps the labeled SSR data.
   const showAdult = user?.showAdultContent === true;
-  const filtersKey = filtersToQuery(filters);
-  const liveKey = showAdult && user ? `${user.id}|${filtersKey}` : null;
+  const liveKey = showAdult && user ? user.id : null;
   const [live, setLive] = useState<{
     key: string;
     feed: HomeFeed;
-    browse: Novel[];
     catalog: Novel[];
   } | null>(null);
-  const filtersRef = useRef(filters);
-  filtersRef.current = filters;
   useEffect(() => {
     if (!liveKey || live?.key === liveKey) return;
     let cancelled = false;
-    const current = filtersRef.current;
-    const isDefaultBrowse =
-      !current.q &&
-      !current.genre &&
-      !current.language &&
-      !current.status &&
-      !current.country &&
-      current.tags.length === 0 &&
-      current.sort === "popular";
-    const browsePromise = fetchBrowseNovels(current);
-    Promise.all([
-      fetchHomeFeed(),
-      browsePromise,
-      isDefaultBrowse
-        ? browsePromise
-        : fetchBrowseNovels({ sort: "popular" }),
-    ])
-      .then(([nextFeed, nextBrowse, nextCatalog]) => {
+    Promise.all([fetchHomeFeed(), fetchBrowseNovels({ sort: "popular" })])
+      .then(([nextFeed, nextCatalog]) => {
         if (cancelled) return;
-        if (
-          nextFeed.source !== "api" ||
-          nextBrowse.source !== "api" ||
-          nextCatalog.source !== "api"
-        ) {
-          return; // mock fallback: keep the labeled SSR data
-        }
-        setLive({
-          key: liveKey,
-          feed: nextFeed,
-          browse: nextBrowse.novels,
-          catalog: nextCatalog.novels,
-        });
+        if (nextFeed.source !== "api" || nextCatalog.source !== "api") return;
+        setLive({ key: liveKey, feed: nextFeed, catalog: nextCatalog.novels });
       })
       .catch(() => {
         // Keep the SSR data; the homepage must not break over this.
@@ -280,19 +181,14 @@ export function HomeClient({ feed: ssrFeed, browse: ssrBrowse, catalog: ssrCatal
 
   const liveActive = liveKey !== null && live?.key === liveKey ? live : null;
   const feed = liveActive?.feed ?? ssrFeed;
-  const browse = liveActive?.browse ?? ssrBrowse;
   const catalog = liveActive?.catalog ?? ssrCatalog;
   const mockParts = liveActive
-    ? { ...ssrMockParts, browse: false, catalog: false }
+    ? { ...ssrMockParts, catalog: false }
     : ssrMockParts;
   const featured = feed.featured;
-  const filtering =
-    activeFilterCount(filters) > 0 || filters.sort !== "popular" || Boolean(filters.browseAll);
 
-  // Hero carousel = promo space: top novels interleaved with promo slides
-  // (event, marketplace, custom). Promos are admin-managed via the API
-  // (fetchHeroSlidesWithSource in lib/api.ts, PROMO_SLIDES fallback
-  // when offline — labeled in the mock-parts notice above).
+  // Hero carousel = promo space: top novels interleaved with promo
+  // slides (event, marketplace, custom), admin-managed via the API.
   const heroNovels: Novel[] = [];
   for (const novel of [feed.featured, ...feed.popular]) {
     if (novel && !heroNovels.some((n) => n.id === novel.id)) heroNovels.push(novel);
@@ -304,55 +200,22 @@ export function HomeClient({ feed: ssrFeed, browse: ssrBrowse, catalog: ssrCatal
     const promo = promoSlides[i];
     if (promo) heroSlides.push(promo);
   });
-  // Any promo not interleaved (fewer novels than promos) still shows.
   for (const promo of promoSlides.slice(heroNovels.length)) heroSlides.push(promo);
 
-  // Homepage sections: each section ranks the unfiltered catalog its
-  // own way, then allocateHomeSections claims titles across sections
-  // so no book repeats from row to row (Top 10 claims first so its
-  // ranks stay honest; thin rows on a small catalog drop instead of
-  // padding with repeats). Catalog arrives popularity-sorted.
-  const ratingOf = (n: Novel) => likeRatingOf(n) ?? n.ratingAvg;
-  const byRating = (a: Novel, b: Novel) =>
-    ratingOf(b) - ratingOf(a) || b.readsCount - a.readsCount;
-  const sections = allocateHomeSections({
-    top10: [...catalog].sort((a, b) => b.readsCount - a.readsCount),
-    hero: heroNovels,
-    popular: catalog,
-    editorPicks: [...catalog]
-      .filter((n) => ratingOf(n) >= 4.6)
-      .sort((a, b) => b.readsCount - a.readsCount),
-    completed: catalog.filter((n) => n.status === "completed").sort(byRating),
-    topRated: [...catalog].sort(byRating),
-    recentlyUpdated: [...catalog].sort(
-      (a, b) =>
-        +new Date(b.latestChapterPublishedAt ?? b.updatedAt) -
-        +new Date(a.latestChapterPublishedAt ?? a.updatedAt),
-    ),
-  });
-  const {
-    top10,
-    popular: popularPicks,
-    editorPicks,
-    completed: completedPicks,
-    topRated,
-    recentlyUpdated: recentlyUpdatedPicks,
-  } = sections;
+  // Peringkat 10: honest reads ranking of the unfiltered catalog.
+  const top10 = [...catalog]
+    .sort((a, b) => b.readsCount - a.readsCount)
+    .slice(0, 10);
   // Genre tiles list the admin-managed genres (taxonomy facet
   // "genre" from GET /tags, DB labels; canonical fallback offline).
-  // No per-genre counts: the catalogue fetch is capped (limit 60),
-  // so counts derived from it would understate the real totals.
   const genreOptions = genreOptionsFromFacets(facets);
 
   return (
     <div className="pb-4">
-      <h1 className="sr-only">
-        {t.footerTagline}
-      </h1>
+      <h1 className="sr-only">{t.footerTagline}</h1>
       {(() => {
         const parts = [
           feed.source === "mock" ? t.mockPartFeed : null,
-          mockParts.browse ? t.mockPartBrowse : null,
           mockParts.catalog ? t.mockPartCatalog : null,
           mockParts.tags ? t.mockPartTags : null,
           mockParts.hero ? t.mockPartHero : null,
@@ -376,107 +239,48 @@ export function HomeClient({ feed: ssrFeed, browse: ssrBrowse, catalog: ssrCatal
 
       {featured && <HeroCarousel slides={heroSlides} />}
 
-      {/* Classification browse: one clean filter bar + results grid */}
-      <Reveal id="browse" ariaLabel={t.browseTitle} className="mt-10 scroll-mt-28 sm:mt-14">
-        <SectionHeading title={filtering ? t.browseResults : t.browseTitle} />
-        <div className="mt-5">
-          <FilterBar
-            filters={filters}
-            facets={facets}
-            resultCount={browse.length}
-            resultCapped={browse.length >= 60}
-            onChange={(next) => router.push(filtersToQuery(next), { scroll: false })}
-          />
-        </div>
-        {filtering &&
-          (browse.length === 0 ? (
-            <div className="aks-empty mt-6">
-              <p className="aks-empty-title">{t.emptyFeed}</p>
-            </div>
-          ) : (
-            <div className="aks-stagger mt-6 grid grid-cols-2 gap-x-4 gap-y-6 min-[480px]:grid-cols-3 sm:grid-cols-4 sm:gap-x-6 lg:grid-cols-5">
-              {browse.map((novel) => (
-                <NovelCard key={novel.id} novel={novel} />
-              ))}
-            </div>
+      {top10.length > 0 && (
+        <Reveal ariaLabel={t.top10Ranking} className="mt-10 sm:mt-14">
+          <SectionHeading title={t.top10Ranking} viewAllHref="/jelajahi" />
+          <div className="aks-stagger mt-4 grid gap-x-10 border-y border-ink/10 py-2 dark:border-white/10 lg:grid-cols-2">
+            {[top10.slice(0, 5), top10.slice(5, 10)].map((column, col) =>
+              column.length === 0 ? null : (
+                <ol key={col} start={col * 5 + 1} className="min-w-0">
+                  {column.map((novel, i) => (
+                    <li key={novel.id}>
+                      <RankingRow novel={novel} rank={col * 5 + i + 1} />
+                    </li>
+                  ))}
+                </ol>
+              ),
+            )}
+          </div>
+        </Reveal>
+      )}
+
+      <Reveal ariaLabel={t.exploreGenres} className="mt-10 sm:mt-14">
+        <SectionHeading title={t.exploreGenres} viewAllHref="/jelajahi" />
+        <ul className="aks-stagger mt-4 grid border-t border-ink/10 dark:border-white/10 sm:grid-cols-2 sm:gap-x-10 lg:grid-cols-3">
+          {genreOptions.map((genre) => (
+            <li key={genre.slug} className="border-b border-ink/[0.07] dark:border-white/[0.07]">
+              <Link
+                href={`/jelajahi?genre=${genre.slug}`}
+                title={tagLabel(genre, lang)}
+                className="group flex h-[52px] items-center gap-3 px-2 transition-colors hover:bg-ink/[0.03] dark:hover:bg-white/[0.04]"
+              >
+                <span className="shrink-0 text-ink/45 transition group-hover:text-ice-deep dark:text-white/45 dark:group-hover:text-ice-bright">
+                  <GenreIcon genre={genre.slug} />
+                </span>
+                <span className="min-w-0 flex-1 truncate text-[15px] font-semibold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
+                  {tagLabel(genre, lang)}
+                </span>
+                <span aria-hidden="true" className="shrink-0 font-semibold text-ink/30 transition group-hover:translate-x-0.5 group-hover:text-ice-deep dark:text-white/30 dark:group-hover:text-ice-bright">{" →"}</span>
+              </Link>
+            </li>
           ))}
+        </ul>
       </Reveal>
 
-      {!filtering && (
-        <>
-          <CategorySection
-            id="popular"
-            title={t.popular}
-            viewAllHref="/?browse=1"
-            novels={popularPicks}
-          />
-          {/* No view-all: editor picks are a curated subset, and the
-              rating-sorted grid is already Top Rated below. */}
-          <CategorySection title={t.editorPick} novels={editorPicks} />
-          <CategorySection
-            title={t.completedPicks}
-            viewAllHref="/?status=completed&sort=rating"
-            novels={completedPicks}
-          />
-          <CategorySection title={t.topRated} viewAllHref="/?sort=rating" novels={topRated} />
-
-          {(
-            <Reveal ariaLabel={t.exploreGenres} className="mt-10 sm:mt-14">
-              <SectionHeading title={t.exploreGenres} />
-              <ul className="aks-stagger mt-4 grid border-t border-ink/10 dark:border-white/10 sm:grid-cols-2 sm:gap-x-10 lg:grid-cols-3">
-                {genreOptions.map((genre) => (
-                  <li key={genre.slug} className="border-b border-ink/[0.07] dark:border-white/[0.07]">
-                    <Link
-                      href={`/?genre=${genre.slug}#browse`}
-                      title={tagLabel(genre, lang)}
-                      aria-current={filters.genre === genre.slug ? "true" : undefined}
-                      className={`group flex h-[52px] items-center gap-3 px-2 transition-colors hover:bg-ink/[0.03] dark:hover:bg-white/[0.04] ${filters.genre === genre.slug ? "bg-ice-soft/60 dark:bg-ice/10" : ""}`}
-                    >
-                      <span className="shrink-0 text-ink/45 transition group-hover:text-ice-deep dark:text-white/45 dark:group-hover:text-ice-bright">
-                        <GenreIcon genre={genre.slug} />
-                      </span>
-                      <span className="min-w-0 flex-1 truncate text-[15px] font-semibold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
-                        {tagLabel(genre, lang)}
-                      </span>
-                      <span aria-hidden="true" className="shrink-0 font-semibold text-ink/30 transition group-hover:translate-x-0.5 group-hover:text-ice-deep dark:text-white/30 dark:group-hover:text-ice-bright">{" →"}</span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </Reveal>
-          )}
-
-          {top10.length > 0 && (
-            <Reveal ariaLabel={t.top10Ranking} className="mt-10 sm:mt-14">
-              <SectionHeading title={t.top10Ranking} viewAllHref="/?browse=1" />
-              <div className="aks-stagger mt-4 grid gap-x-10 border-y border-ink/10 py-2 dark:border-white/10 lg:grid-cols-2">
-                {[top10.slice(0, 5), top10.slice(5, 10)].map((column, col) =>
-                  column.length === 0 ? null : (
-                    <ol key={col} start={col * 5 + 1} className="min-w-0">
-                      {column.map((novel, i) => (
-                        <li key={novel.id}>
-                          <RankingRow novel={novel} rank={col * 5 + i + 1} />
-                        </li>
-                      ))}
-                    </ol>
-                  ),
-                )}
-              </div>
-            </Reveal>
-          )}
-        </>
-      )}
-
-      {!filtering && (
-        <CategorySection
-          id="updated"
-          title={t.recentlyUpdated}
-          viewAllHref="/?sort=updated"
-          novels={recentlyUpdatedPicks}
-        />
-      )}
-
-      {!filtering && (
         <Reveal
           ariaLabel={t.marketplaceCtaTitle}
           className="mt-12 border-t border-ink/15 py-8 dark:border-white/15 sm:mt-16 sm:py-10"
@@ -536,7 +340,6 @@ export function HomeClient({ feed: ssrFeed, browse: ssrBrowse, catalog: ssrCatal
             </ul>
           </div>
         </Reveal>
-      )}
     </div>
   );
 }

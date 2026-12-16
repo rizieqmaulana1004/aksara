@@ -226,7 +226,7 @@ export function SandboxCheckoutClient({ orderId }: { orderId: string }) {
           {paidBalance !== null && (
             <p
               role="status"
-              className="mt-5 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 font-semibold text-emerald-800 dark:border-emerald-400/30 dark:bg-emerald-500/10 dark:text-emerald-200"
+              className="mt-5 rounded-lg border border-success/40 bg-success-soft px-4 py-3 font-semibold text-success dark:border-success-bright/30 dark:bg-success/10 dark:text-success-bright"
             >
               {t["cn.checkoutSuccess"].replace(
                 "{balance}",
@@ -245,7 +245,7 @@ export function SandboxCheckoutClient({ orderId }: { orderId: string }) {
 
           <div className="mt-6 flex flex-wrap gap-3">
             {alreadyPaid ? (
-              <p className="flex min-h-[40px] items-center font-semibold text-emerald-700 dark:text-emerald-300">
+              <p className="flex min-h-[40px] items-center font-semibold text-success dark:text-success-bright">
                 {t["cn.checkoutPaid"]}
               </p>
             ) : order?.provider === "midtrans" ? (

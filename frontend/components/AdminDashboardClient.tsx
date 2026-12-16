@@ -2,19 +2,20 @@
 
 import { useConfirm } from "@/components/ConfirmDialog";
 
-// Admin console on /admin: platform dashboard (totals, daily
-// series, report/dispute queues, section links) plus coin events,
-// packages, rates, payment, finance, coin orders/refund, and the
-// coin ledger — one section at a time via ?section=, inside
-// AdminShell. Taxonomy, integrations, admins/permissions, payouts,
-// and expanded moderation live in AdminDynamicSections. Permission
-// split is honest: owner-only sections are hidden from employees
-// and any 403 from the API is surfaced as-is instead of hidden.
+// Admin console sections as real routes /admin/<section> (inbox
+// at /admin): work inbox (waiting queues first, canonical
+// monitoring queue top items, merged overview counters, platform
+// totals + trend below), monitoring, coin events, packages,
+// rates, payment, finance, coin orders/refund, and the coin
+// ledger, inside AdminShell. Taxonomy, integrations,
+// admins/permissions, payouts, moderation, and anti-abuse live in
+// AdminDynamicSections. Legacy /admin?section=… redirects to the
+// real route. Owner-only sections are hidden from employees and
+// any 403 from the API is surfaced as-is instead of hidden.
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import {
-  Suspense,
   useCallback,
   useEffect,
   useState,
@@ -34,9 +35,11 @@ import {
   AdminGuard,
   AdminLoadingRows,
   AdminSectionError,
+  AdminSheet,
   AdminShell,
   AdminShowMore,
   AdminTableWrap,
+  AdminToolbar,
   useVisibleCount,
   SuperOnlyNote,
   adminErrorMessage,
@@ -52,6 +55,9 @@ import {
   TaxonomySection,
 } from "@/components/AdminDynamicSections";
 import { AdminMonitoringSection } from "@/components/AdminMonitoringSection";
+import { overviewCounters } from "@/components/AdminOperationsClient";
+import { legacyAdminRedirect } from "@/lib/adminRoutes";
+import { adminOverview, type AdminOverview } from "@/lib/platformApi";
 import { coinStatusLabel } from "@/components/CoinsClient";
 import { kindLabel } from "@/components/StudioUi";
 import {
@@ -75,6 +81,7 @@ import {
   adminUpdateRates,
   adminCreateCoinEvent,
   adminListCoinEvents,
+  adminListPayouts,
   adminListCoinOrders,
   adminRefundCoinOrder,
   adminUpdateCoinEvent,
@@ -165,14 +172,24 @@ function DashboardSection() {
   const { user } = useAuth();
   const isOwner = user?.role === "super_admin";
   const [data, setData] = useState<AdminDashboard | null>(null);
+  const [overview, setOverview] = useState<AdminOverview | null>(null);
+  const [payoutsPending, setPayoutsPending] = useState<number | null>(null);
   const [error, setError] = useState<unknown>(null);
 
   const load = useCallback(async () => {
     setError(null);
-    try {
-      setData(await fetchAdminDashboard());
-    } catch (err) {
-      setError(err);
+    // Overview counters merged in from the old /admin/overview
+    // page; a failure there never blanks the inbox.
+    const [dashboardR, overviewR, payoutsR] = await Promise.allSettled([
+      fetchAdminDashboard(),
+      adminOverview(),
+      adminListPayouts("pending"),
+    ]);
+    if (dashboardR.status === "fulfilled") setData(dashboardR.value);
+    else setError(dashboardR.reason);
+    if (overviewR.status === "fulfilled") setOverview(overviewR.value);
+    if (payoutsR.status === "fulfilled") {
+      setPayoutsPending(payoutsR.value.payouts.length);
     }
   }, []);
 
@@ -180,21 +197,41 @@ function DashboardSection() {
     void load();
   }, [load]);
 
-  if (error) return <SectionError error={error} onRetry={() => void load()} />;
+  if (error && !data) return <SectionError error={error} onRetry={() => void load()} />;
   if (!data) return <LoadingRows />;
 
-  const totals: [string, number][] = [
-    [t["admx.totalsUsers"], data.totals.users],
-    [t["admx.totalsNovels"], data.totals.novels],
-    [t["admx.totalsChapters"], data.totals.chapters],
-    [t["admx.totalsCoinsCirculation"], data.totals.coinsInCirculation],
+  const holdsRaw = overview?.dispute_holds as
+    | { holds?: unknown }
+    | undefined;
+  const holds = typeof holdsRaw?.holds === "number" ? holdsRaw.holds : 0;
+
+  // Work first: only queues that actually wait on someone.
+  const waiting: { href: string; label: string; count: number }[] = [
+    { href: "/admin/reports", label: t.admNavReports, count: data.totals.reportsOpen },
+    { href: "/admin/disputes", label: t.admDisputes, count: data.totals.disputesOpen },
+    { href: "/admin/holds", label: t.admNavHoldsFlags, count: holds },
+    {
+      href: "/admin/monitoring",
+      label: t["admx.navMonitoring"],
+      count: data.totals.abuseFlagsOpen,
+    },
+    ...(payoutsPending !== null
+      ? [{ href: "/admin/payouts", label: t["admx.navPayouts"], count: payoutsPending }]
+      : []),
+  ].filter((row) => row.count > 0);
+
+  const totals: [string, string][] = [
+    [t["admx.totalsUsers"], formatCount(data.totals.users, lang)],
+    [t["admx.totalsNovels"], formatCount(data.totals.novels, lang)],
+    [t["admx.totalsChapters"], formatCount(data.totals.chapters, lang)],
+    [t["admx.totalsCoinsCirculation"], formatCount(data.totals.coinsInCirculation, lang)],
     // Revenue/order numbers are super-admin only.
     ...(isOwner
-      ? [[t["admx.totalsOrdersPaid"], data.totals.ordersPaid] as [string, number]]
+      ? [[t["admx.totalsOrdersPaid"], formatCount(data.totals.ordersPaid, lang)] as [string, string]]
       : []),
-    [t["admx.totalsEventsActive"], data.totals.eventsActive],
-    [t["admx.totalsReportsOpen"], data.totals.reportsOpen],
-    [t["admx.totalsDisputesOpen"], data.totals.disputesOpen],
+    [t["admx.totalsEventsActive"], formatCount(data.totals.eventsActive, lang)],
+    // Merged overview counters (old Ringkasan page).
+    ...overviewCounters(overview, t, lang),
   ];
   const series = data.series.slice(-14);
   const maxValue = Math.max(
@@ -202,105 +239,98 @@ function DashboardSection() {
     ...series.flatMap((day) => [day.signups, day.orders]),
   );
 
-  const links: { href: string; title: string; body: string }[] = [
-    {
-      href: "/admin/operations?section=overview",
-      title: t["admx.linkOperations"],
-      body: t.admOverview,
-    },
-    {
-      href: "/admin/hero",
-      title: t.adminHeroCardTitle,
-      body: t.adminHeroCardBody,
-    },
-    {
-      href: "/admin/users",
-      title: t.adminUsersCardTitle,
-      body: t.adminUsersCardBody,
-    },
-    {
-      href: "/admin?section=taxonomy",
-      title: t["admx.navTaxonomy"],
-      body: t["admx.taxonomySubtitle"],
-    },
-    {
-      href: "/admin?section=payouts",
-      title: t["admx.navPayouts"],
-      body: t["admx.payoutsSubtitle"],
-    },
-    {
-      href: "/admin?section=coin-events",
-      title: t["admx.navEvents"],
-      body: t["admx.eventsSubtitle"],
-    },
-    {
-      href: "/admin?section=moderation",
-      title: t["admx.navModeration"],
-      body: t["admx.moderationSubtitle"],
-    },
-    {
-      href: "/admin?section=anti-abuse",
-      title: t["admx.navAntiAbuse"],
-      body: t["admx.antiAbuseSubtitle"],
-    },
-    {
-      href: "/admin/plagiarism",
-      title: t["plag.nav"],
-      body: t["plag.subtitle"],
-    },
-    {
-      href: "/admin?section=packages",
-      title: t["admx.navPackages"],
-      body: t["admx.packagesSubtitle"],
-    },
-    {
-      href: "/admin?section=rates",
-      title: t["admx.navRates"],
-      body: t["admx.ratesSubtitle"],
-    },
-    ...(isOwner
-      ? [
-          {
-            href: "/admin?section=payment",
-            title: t["admx.navPayment"],
-            body: t["admx.paymentSubtitle"],
-          },
-          {
-            href: "/admin?section=integrations",
-            title: t["admx.navIntegrations"],
-            body: t["admx.integrationsSubtitle"],
-          },
-          {
-            href: "/admin?section=admins",
-            title: t["admx.navAdmins"],
-            body: t["admx.adminsSubtitle"],
-          },
-          {
-            href: "/admin?section=finance",
-            title: t["admx.navFinance"],
-            body: t["admx.financeSubtitle"],
-          },
-          {
-            href: "/admin?section=coin-orders",
-            title: t["admx.navOrders"],
-            body: t["admx.ordersSubtitle"],
-          },
-        ]
-      : []),
-  ];
-
   return (
     <div>
-      <dl className="grid grid-cols-2 gap-x-6 border-y border-ink/10 dark:border-white/10 lg:grid-cols-4">
-        {totals.map(([label, value]) => (
-          <div key={label} className="min-w-0 py-4">
-            <dt className="aks-stat-label">{label}</dt>
-            <dd className="aks-stat-num mt-1 break-words">
-              {formatCount(value, lang)}
-            </dd>
-          </div>
-        ))}
-      </dl>
+      <section aria-label={t["admx.inboxQueueTitle"]}>
+        <h2 className="aks-h2">{t["admx.inboxQueueTitle"]}</h2>
+        {waiting.length === 0 ? (
+          <EmptyNote text={t["admx.inboxAllClear"]} />
+        ) : (
+          <ul className="mt-2 border-t border-ink/10 dark:border-white/10">
+            {waiting.map((row) => (
+              <li key={row.href} className="border-b border-ink/[0.07] dark:border-white/[0.07]">
+                <Link
+                  href={row.href}
+                  className="group flex min-h-[52px] items-center gap-4 py-2"
+                >
+                  <span className="aks-stat-num min-w-[2.5rem] text-right">
+                    {formatCount(row.count, lang)}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="aks-h3 block transition group-hover:text-ice-deep dark:group-hover:text-ice-bright">
+                      {`${row.label} `}
+                    </span>
+                    <span className="aks-meta block">{t["admx.inboxOpenQueue"]}</span>
+                  </span>
+                  <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-ink/35 transition group-hover:text-ice-deep dark:text-white/35 dark:group-hover:text-ice-bright">
+                    <path d="m9 6 6 6-6 6" />
+                  </svg>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {/* Canonical monitoring queue, top items; full queue at
+          /admin/monitoring. */}
+      <div className="mt-10">
+        <AdminMonitoringSection variant="inbox" />
+      </div>
+
+      <section aria-label={t["admx.queuesTitle"]} className="mt-10">
+        <h2 className="aks-h2">{t["admx.queuesTitle"]}</h2>
+        <div className="mt-3 grid gap-x-10 gap-y-6 lg:grid-cols-2">
+          {(
+            [
+              [t["admx.queueReports"], data.queues.reports, "/admin/reports", "reports"],
+              [t["admx.queueDisputes"], data.queues.disputes, "/admin/disputes", "disputes"],
+            ] as const
+          ).map(([label, rows, href, queueKind]) => (
+            <div key={label}>
+              <h3 className="aks-h3">
+                <Link
+                  href={href}
+                  className="underline-offset-4 transition hover:text-ice-deep hover:underline dark:hover:text-ice-bright"
+                >
+                  {label}
+                </Link>
+              </h3>
+              {rows.length === 0 ? (
+                <EmptyNote text={t["admx.queueEmpty"]} />
+              ) : (
+                <ul className="mt-1 divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
+                  {rows.slice(0, 8).map((row, i) => {
+                    const { title, meta } = queueRowLabel(t, lang, row, queueKind);
+                    return (
+                      <li key={pickString(row, "id") || i} className="min-w-0 py-3">
+                        <Link href={href} className="block">
+                          <span className="block truncate text-sm font-semibold text-ink dark:text-white" title={title}>
+                            {title}
+                          </span>
+                          {meta && <span className="aks-meta mt-0.5 block truncate">{meta}</span>}
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section aria-label={t["admx.groupOverview"]} className="mt-10">
+        <h2 className="aks-h2">{t["admx.groupOverview"]}</h2>
+        <dl className="mt-3 grid grid-cols-2 gap-x-6 border-y border-ink/10 dark:border-white/10 lg:grid-cols-4">
+          {totals.map(([label, value]) => (
+            <div key={label} className="min-w-0 py-4">
+              <dt className="aks-stat-label">{label}</dt>
+              <dd className="aks-stat-num mt-1 break-words">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
 
       <section aria-label={t["admx.seriesTitle"]} className="mt-10">
         <h2 className="aks-h2">{t["admx.seriesTitle"]}</h2>
@@ -355,93 +385,6 @@ function DashboardSection() {
           </>
         )}
       </section>
-
-      <section aria-label={t["admx.queuesTitle"]} className="mt-10">
-        <h2 className="aks-h2">{t["admx.queuesTitle"]}</h2>
-        <div className="mt-3 grid gap-x-10 gap-y-6 lg:grid-cols-2">
-          {(
-            [
-              [
-                t["admx.queueReports"],
-                data.queues.reports,
-                "/admin/operations?section=reports",
-                "reports",
-              ],
-              [
-                t["admx.queueDisputes"],
-                data.queues.disputes,
-                "/admin/operations?section=disputes",
-                "disputes",
-              ],
-            ] as const
-          ).map(([label, rows, href, queueKind]) => (
-            <div key={label}>
-              <h3 className="aks-h3">
-                <Link
-                  href={href}
-                  className="underline-offset-4 transition hover:text-ice-deep hover:underline dark:hover:text-ice-bright"
-                >
-                  {label}
-                </Link>
-              </h3>
-              {rows.length === 0 ? (
-                <EmptyNote text={t["admx.queueEmpty"]} />
-              ) : (
-                <ul className="mt-1 divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
-                  {rows.slice(0, 8).map((row, i) => {
-                    const { title, meta } = queueRowLabel(t, lang, row, queueKind);
-                    return (
-                      <li key={pickString(row, "id") || i} className="min-w-0 py-3">
-                        <p className="truncate text-sm font-semibold text-ink dark:text-white" title={title}>
-                          {title}
-                        </p>
-                        {meta && <p className="aks-meta mt-0.5 truncate">{meta}</p>}
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section aria-label={t["admx.linksTitle"]} className="mt-10">
-        <h2 className="aks-h2">{t["admx.linksTitle"]}</h2>
-        <ul className="mt-2 grid gap-x-10 sm:grid-cols-2">
-          {links.map((link) => (
-            <li key={link.href} className="border-b border-ink/[0.07] dark:border-white/[0.07]">
-              <Link
-                href={link.href}
-                className="group flex items-center justify-between gap-4 py-3.5"
-              >
-                <span className="min-w-0">
-                  <span className="aks-h3 block transition group-hover:text-ice-deep dark:group-hover:text-ice-bright">
-                    {link.title}
-                  </span>
-                  <span className="aks-meta mt-0.5 line-clamp-2 block">
-                    {link.body}
-                  </span>
-                </span>
-                <svg
-                  aria-hidden="true"
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="shrink-0 text-ink/35 transition group-hover:text-ice-deep dark:text-white/35 dark:group-hover:text-ice-bright"
-                >
-                  <path d="m9 6 6 6-6 6" />
-                </svg>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </section>
     </div>
   );
 }
@@ -472,6 +415,7 @@ function CoinEventsSection() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
   const eventPages = useVisibleCount(20);
 
   const load = useCallback(async () => {
@@ -500,6 +444,7 @@ function CoinEventsSection() {
       else await adminCreateCoinEvent(input);
       setForm(emptyEventForm);
       setEditingId(null);
+      setFormOpen(false);
       setNotice(t["admx.eventSaved"]);
       await load();
     } catch (err) {
@@ -536,6 +481,7 @@ function CoinEventsSection() {
   }
 
   function startEdit(event: AdminCoinEvent) {
+    setFormOpen(true);
     setEditingId(event.id);
     setForm({
       title_id: event.titleId,
@@ -579,13 +525,25 @@ function CoinEventsSection() {
           {error !== null && (
             <SectionError error={error} onRetry={() => void load()} />
           )}
-          <form
-            onSubmit={onSubmit}
-            className="mt-2 grid max-w-3xl gap-4 border-y border-ink/10 py-5 dark:border-white/10"
+          <AdminToolbar>
+            <button
+              type="button"
+              onClick={() => {
+                setEditingId(null);
+                setForm(emptyEventForm);
+                setFormOpen(true);
+              }}
+              className={primaryButtonClass}
+            >
+              {t["admx.eventNew"]}
+            </button>
+          </AdminToolbar>
+          <AdminSheet
+            open={formOpen}
+            title={editingId ? `${t.adminEdit} — ${t["admx.eventsTitle"]}` : t["admx.eventNew"]}
+            onClose={() => setFormOpen(false)}
           >
-            <h2 className="aks-h3">
-              {editingId ? `${t.adminEdit} — ${t["admx.eventsTitle"]}` : t["admx.eventNew"]}
-            </h2>
+          <form onSubmit={onSubmit} className="grid gap-4">
             <div className="grid gap-4 sm:grid-cols-2">
               {textField(t["admx.eventTitleId"], "title_id", true)}
               {textField(t["admx.eventTitleEn"], "title_en", true)}
@@ -679,20 +637,20 @@ function CoinEventsSection() {
               <button type="submit" disabled={saving} className={primaryButtonClass}>
                 {saving ? t.submitting : t["admx.eventSave"]}
               </button>
-              {editingId && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingId(null);
-                    setForm(emptyEventForm);
-                  }}
-                  className={secondaryButtonClass}
-                >
-                  {t.cancel}
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingId(null);
+                  setForm(emptyEventForm);
+                  setFormOpen(false);
+                }}
+                className={secondaryButtonClass}
+              >
+                {t.cancel}
+              </button>
             </div>
           </form>
+          </AdminSheet>
 
           {events === null ? (
             <LoadingRows />
@@ -1047,6 +1005,7 @@ function PackagesSection() {
   const [form, setForm] = useState({ coins: 0, bonusCoins: 0, priceIdr: 0, active: true });
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
 
   const load = useCallback(async () => {
     setError(null);
@@ -1076,6 +1035,7 @@ function PackagesSection() {
       else await adminCreateCoinPackage(input);
       setEditingId(null);
       setForm({ coins: 0, bonusCoins: 0, priceIdr: 0, active: true });
+      setFormOpen(false);
       setNotice(t["admx.packageSaved"]);
       await load();
     } catch (err) {
@@ -1153,10 +1113,26 @@ function PackagesSection() {
         </p>
       )}
       {isOwner && (
-      <form onSubmit={onSubmit} className="mt-2 grid max-w-3xl gap-4 border-y border-ink/10 py-5 dark:border-white/10">
-        <h2 className="aks-h3">
-          {editingId ? `${t.adminEdit} — ${t["admx.navPackages"]}` : t["admx.packageNew"]}
-        </h2>
+        <AdminToolbar>
+          <button
+            type="button"
+            onClick={() => {
+              setEditingId(null);
+              setForm({ coins: 0, bonusCoins: 0, priceIdr: 0, active: true });
+              setFormOpen(true);
+            }}
+            className={primaryButtonClass}
+          >
+            {t["admx.packageNew"]}
+          </button>
+        </AdminToolbar>
+      )}
+      <AdminSheet
+        open={formOpen && isOwner}
+        title={editingId ? `${t.adminEdit} — ${t["admx.navPackages"]}` : t["admx.packageNew"]}
+        onClose={() => setFormOpen(false)}
+      >
+      <form onSubmit={onSubmit} className="grid gap-4">
         <div className="grid gap-4 sm:grid-cols-3">
           {numberField(t["admx.packageCoins"], "coins")}
           {numberField(t["admx.packageBonus"], "bonusCoins")}
@@ -1177,21 +1153,20 @@ function PackagesSection() {
           <button type="submit" disabled={saving} className={primaryButtonClass}>
             {saving ? t.submitting : t["admx.packageSave"]}
           </button>
-          {editingId && (
-            <button
-              type="button"
-              onClick={() => {
-                setEditingId(null);
-                setForm({ coins: 0, bonusCoins: 0, priceIdr: 0, active: true });
-              }}
-              className={secondaryButtonClass}
-            >
-              {t.cancel}
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => {
+              setEditingId(null);
+              setForm({ coins: 0, bonusCoins: 0, priceIdr: 0, active: true });
+              setFormOpen(false);
+            }}
+            className={secondaryButtonClass}
+          >
+            {t.cancel}
+          </button>
         </div>
       </form>
-      )}
+      </AdminSheet>
 
       {packages === null ? (
         <LoadingRows />
@@ -1245,6 +1220,7 @@ function PackagesSection() {
                 <button
                   type="button"
                   onClick={() => {
+                    setFormOpen(true);
                     setEditingId(pkg.id);
                     setForm({
                       coins: pkg.coins,
@@ -1613,10 +1589,10 @@ function FinanceSection() {
         </dl>
       )}
       <p className="mt-6 flex flex-wrap gap-2">
-        <Link href="/admin?section=coin-orders" className={secondaryButtonClass}>
+        <Link href="/admin/coin-orders" className={secondaryButtonClass}>
           {t["admx.navOrders"]}
         </Link>
-        <Link href="/admin?section=ledger" className={secondaryButtonClass}>
+        <Link href="/admin/ledger" className={secondaryButtonClass}>
           {t["admx.navLedger"]}
         </Link>
       </p>
@@ -1636,6 +1612,11 @@ const SECTIONS: Record<
     section: "dashboard",
     titleKey: "admx.dashboard",
     subtitleKey: "admx.dashboardSubtitle",
+  },
+  monitoring: {
+    section: "monitoring",
+    titleKey: "mon.title",
+    subtitleKey: "admx.monitoringSubtitle",
   },
   "coin-events": {
     section: "coin-events",
@@ -1704,23 +1685,15 @@ const SECTIONS: Record<
   },
 };
 
-function AdminConsoleInner() {
+function AdminConsoleInner({ section }: { section: AdminSection }) {
   const { t } = useI18n();
-  const searchParams = useSearchParams();
-  const key = searchParams.get("section") ?? "dashboard";
-  const config = SECTIONS[key] ?? SECTIONS.dashboard;
+  const config = SECTIONS[section] ?? SECTIONS.dashboard;
   const title = t[config.titleKey as keyof typeof t];
   const subtitle = t[config.subtitleKey as keyof typeof t];
   return (
     <AdminShell active={config.section} title={title} subtitle={subtitle}>
-      {config.section === "dashboard" && (
-        <>
-          {/* Unified anti-abuse + plagiarism monitoring first
-              (Maulana, 2026-12-15), platform totals below it. */}
-          <AdminMonitoringSection />
-          <DashboardSection />
-        </>
-      )}
+      {config.section === "dashboard" && <DashboardSection />}
+      {config.section === "monitoring" && <AdminMonitoringSection />}
       {config.section === "coin-events" && <CoinEventsSection />}
       {config.section === "moderation" && <ModerationSection />}
       {config.section === "coin-orders" && <CoinOrdersSection />}
@@ -1738,12 +1711,21 @@ function AdminConsoleInner() {
   );
 }
 
-export function AdminDashboardClient() {
+export function AdminDashboardClient({
+  section = "dashboard",
+}: {
+  section?: AdminSection;
+}) {
+  const router = useRouter();
+  // Legacy /admin?section=… -> real /admin/<section> route.
+  useEffect(() => {
+    if (section !== "dashboard") return;
+    const target = legacyAdminRedirect("/admin", window.location.search);
+    if (target) router.replace(target);
+  }, [router, section]);
   return (
     <AdminGuard>
-      <Suspense fallback={<LoadingRows />}>
-        <AdminConsoleInner />
-      </Suspense>
+      <AdminConsoleInner section={section} />
     </AdminGuard>
   );
 }

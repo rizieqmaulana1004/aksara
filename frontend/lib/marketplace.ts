@@ -468,6 +468,8 @@ export interface CreateJobInput {
   description?: string;
   deadlineDays?: number;
   revisionsIncluded?: number;
+  /** Rekrut langsung dari tab Talenta: talenta ini dinotifikasi undangan. */
+  invitedTalentId?: string;
 }
 
 export async function createJob(input: CreateJobInput): Promise<Job> {
@@ -492,6 +494,9 @@ export async function createJob(input: CreateJobInput): Promise<Job> {
       ...(input.deadlineDays !== undefined ? { deadline_days: input.deadlineDays } : {}),
       ...(input.revisionsIncluded !== undefined
         ? { revisions_included: input.revisionsIncluded }
+        : {}),
+      ...(input.invitedTalentId
+        ? { invited_talent_id: input.invitedTalentId }
         : {}),
     }),
   });

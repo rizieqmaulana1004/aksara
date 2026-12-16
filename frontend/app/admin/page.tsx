@@ -1,9 +1,8 @@
 "use client";
 
-// Admin entry point: platform dashboard (totals, series, queues,
-// links) with coin-events / moderation / coin-orders / ledger
-// sections in the URL (?section=), inside the shared AdminShell.
-// Operations, hero, and users keep their own pages.
+// Admin entry point: the work inbox at /admin. Every other
+// console section is a real route /admin/<section>; legacy
+// /admin?section=… URLs redirect there (AdminDashboardClient).
 
 import { AdminDashboardClient } from "@/components/AdminDashboardClient";
 

@@ -17,10 +17,6 @@ import {
 } from "react";
 import { useI18n } from "@/lib/i18n";
 import { ModalShell } from "@/components/ModalShell";
-import {
-  primaryButtonClass,
-  secondaryButtonClass,
-} from "@/components/MarketplaceUi";
 
 export interface ConfirmOptions {
   /** Override the dialog title (e.g. "Buka Bab Ini?"). */
@@ -87,8 +83,9 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
           label={pending.options.title ?? t.confirmTitle}
           onClose={() => settle(false)}
           closeOnBack
+          layer="confirm"
         >
-          <h2 className="font-reader text-[22px] font-bold leading-tight text-ink dark:text-white">
+          <h2 className="aks-dialog-title">
             {pending.options.title ?? t.confirmTitle}
           </h2>
           <p className="mt-2 whitespace-pre-wrap text-[15px] leading-6 text-ink/70 dark:text-white/70">
@@ -99,7 +96,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
               ref={cancelRef}
               type="button"
               onClick={() => settle(false)}
-              className={secondaryButtonClass}
+              className="aks-btn-secondary"
             >
               {t.cancel}
             </button>
@@ -109,8 +106,8 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
               onClick={() => settle(true)}
               className={
                 pending.options.destructive
-                  ? "aks-btn-danger"
-                  : primaryButtonClass
+                  ? "aks-btn-danger-solid"
+                  : "aks-btn-primary"
               }
             >
               {pending.options.confirmLabel ?? t.confirmYes}

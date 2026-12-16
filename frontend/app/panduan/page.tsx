@@ -2,10 +2,10 @@ import { pageTitle } from "@/lib/pageTitle";
 
 export const generateMetadata = () => pageTitle("navGuide");
 
-import { DocsClient } from "@/components/DocsClient";
+import { ReaderGuideClient } from "@/components/ReaderGuideClient";
 
-// Documentation: editor shortcuts, symbol commands, dialogue comma
-// trigger, story bible, markdown, always-on typewriter, publishing.
+// Reader guide: reading, coins, check-in streak, library, gifts.
+// The writer manual lives at /panduan/studio.
 export default function PanduanPage() {
-  return <DocsClient />;
+  return <ReaderGuideClient />;
 }

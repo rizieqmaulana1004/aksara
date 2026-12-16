@@ -971,7 +971,7 @@ func (s *server) createAudiobookJob(w http.ResponseWriter, r *http.Request) {
 // listAudiobookJobs returns open jobs for voice actors to browse, or
 // with ?mine=1 the caller's own jobs in any status.
 func (s *server) listAudiobookJobs(w http.ResponseWriter, r *http.Request) {
-	u, _ := userFromContext(r.Context())
+	u, signedIn := userFromContext(r.Context())
 	mine := r.URL.Query().Get("mine")
 	query := audiobookJobSelect
 	var args []any
@@ -979,6 +979,10 @@ func (s *server) listAudiobookJobs(w http.ResponseWriter, r *http.Request) {
 	case "", "0", "false":
 		query += " WHERE j.status = 'open'"
 	case "1", "true":
+		if !signedIn {
+			writeError(w, http.StatusUnauthorized, "unauthorized")
+			return
+		}
 		query += " WHERE j.writer_id = $1"
 		args = append(args, u.ID)
 	default:

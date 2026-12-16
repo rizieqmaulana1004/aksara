@@ -282,7 +282,7 @@ export function aggregateAdminMonitoring(input: {
       status: flag.status || "open",
       severity: Math.min(1, Math.max(0, flag.riskScore / 100)),
       createdAt: flag.createdAt,
-      href: "/admin?section=anti-abuse",
+      href: "/admin/anti-abuse",
       evidence: (() => {
         const ex = explainAbuseFlag(flag.reason, flag.evidence ?? "", flag.riskScore, "id");
         const related = (flag.relatedAccounts ?? [])

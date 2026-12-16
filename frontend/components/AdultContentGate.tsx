@@ -7,7 +7,6 @@
 // sees a plain explanation with a way to Pengaturan (signed in) or
 // Masuk (guest) — never the story's metadata.
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AdultBadge } from "@/components/AdultBadge";
 import { NovelDetailClient } from "@/components/NovelDetailClient";
@@ -19,6 +18,7 @@ import {
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
+import { LoadingState, StateBlock } from "@/components/UiPrimitives";
 
 /**
  * The polite 18+ refusal card, shared by the detail gate and the
@@ -30,33 +30,32 @@ export function AdultHiddenCard({ loginNext }: { loginNext: string }) {
   const { user } = useAuth();
   const id = lang === "id";
   return (
-    <div className="aks-card mx-auto my-16 max-w-lg px-6 py-14 text-center">
-      <AdultBadge className="inline-block" />
-      <h1 className="mt-4 font-display text-2xl font-bold text-navy dark:text-white">
-        {id ? "Cerita ini berating 18+" : "This story is rated 18+"}
-      </h1>
-      <p className="mx-auto mt-2 max-w-md leading-relaxed text-ink/70 dark:text-white/70">
-        {user
+    <StateBlock
+      kind={user ? "empty" : "login"}
+      title={id ? "Cerita ini berating 18+" : "This story is rated 18+"}
+      description={
+        user
           ? id
-            ? "Cerita dewasa disembunyikan secara bawaan. Aktifkan “Tampilkan cerita dewasa (18+)” di Pengaturan Akun untuk melihatnya."
-            : "Adult stories are hidden by default. Turn on “Show adult stories (18+)” in Account Settings to view it."
+            ? "Cerita dewasa disembunyikan secara bawaan. Aktifkan \u201cTampilkan cerita dewasa (18+)\u201d di Pengaturan Akun untuk melihatnya."
+            : "Adult stories are hidden by default. Turn on \u201cShow adult stories (18+)\u201d in Account Settings to view it."
           : id
-            ? "Cerita dewasa hanya tampil untuk pengguna yang masuk dan mengaktifkannya. Masuk, lalu aktifkan “Tampilkan cerita dewasa (18+)” di Pengaturan Akun."
-            : "Adult stories only appear for signed-in readers who opt in. Log in, then turn on “Show adult stories (18+)” in Account Settings."}
-      </p>
-      {user ? (
-        <Link href="/pengaturan" className="aks-btn-primary mt-7">
-          {id ? "Buka Pengaturan Akun" : "Open Account Settings"}
-        </Link>
-      ) : (
-        <Link
-          href={`/login?next=${encodeURIComponent(loginNext)}`}
-          className="aks-btn-primary mt-7"
-        >
-          {id ? "Masuk" : "Log in"}
-        </Link>
-      )}
-    </div>
+            ? "Cerita dewasa hanya tampil untuk pengguna yang masuk dan mengaktifkannya. Masuk, lalu aktifkan \u201cTampilkan cerita dewasa (18+)\u201d di Pengaturan Akun."
+            : "Adult stories only appear for signed-in readers who opt in. Log in, then turn on \u201cShow adult stories (18+)\u201d in Account Settings."
+      }
+      leading={<AdultBadge className="shrink-0" />}
+      className="mx-auto my-16 max-w-lg"
+      primary={
+        user
+          ? {
+              label: id ? "Buka Pengaturan Akun" : "Open Account Settings",
+              href: "/pengaturan",
+            }
+          : {
+              label: id ? "Masuk" : "Log in",
+              href: `/login?next=${encodeURIComponent(loginNext)}`,
+            }
+      }
+    />
   );
 }
 
@@ -125,31 +124,25 @@ export function AdultContentGate({ slug }: { slug: string }) {
   }
   if (state.kind === "error") {
     return (
-      <div className="aks-card mx-auto my-16 max-w-lg px-6 py-14 text-center">
-        <p role="alert" className="font-semibold text-ink/80 dark:text-white/80">
-          {lang === "id"
+      <StateBlock
+        kind="error"
+        title={
+          lang === "id"
             ? "Halaman ini gagal dimuat. Periksa koneksimu lalu coba lagi."
-            : "This page failed to load. Check your connection and try again."}
-        </p>
-        <button
-          type="button"
-          onClick={() => setRetryKey((k) => k + 1)}
-          className="aks-btn-primary mt-6"
-        >
-          {lang === "id" ? "Coba Lagi" : "Try Again"}
-        </button>
-      </div>
+            : "This page failed to load. Check your connection and try again."
+        }
+        className="mx-auto my-16 max-w-lg"
+        primary={{
+          label: lang === "id" ? "Coba Lagi" : "Try Again",
+          onClick: () => setRetryKey((k) => k + 1),
+        }}
+      />
     );
   }
   return (
-    <div role="status" className="mx-auto max-w-md py-20 text-center">
-      <p className="text-sm font-semibold text-ink/60 dark:text-white/60">
-        {lang === "id" ? "Memuat…" : "Loading…"}
-      </p>
-      <div aria-hidden="true" className="mx-auto mt-6 max-w-xs space-y-3">
-        <div className="aks-skeleton h-6 w-2/5" />
-        <div className="aks-skeleton h-11 w-full" />
-      </div>
-    </div>
+    <LoadingState
+      label={lang === "id" ? "Memuat…" : "Loading…"}
+      className="mx-auto max-w-md py-20"
+    />
   );
 }

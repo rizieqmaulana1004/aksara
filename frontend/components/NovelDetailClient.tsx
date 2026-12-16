@@ -3,14 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import {
-  HeartIcon,
-  LikeButton,
-  formatLikeRating,
-} from "@/components/LikeButton";
+import { HeartIcon, formatLikeRating } from "@/components/LikeButton";
 import { GiftButton } from "@/components/GiftButton";
 import { AdultBadge } from "@/components/AdultBadge";
-import { LibraryToggleButton } from "@/components/LibraryToggleButton";
+import { NovelActionBar } from "@/components/NovelActionBar";
 import { CreateFanficButton } from "@/components/FanficUi";
 import { AudiobookPlayer } from "@/components/AudiobookPlayer";
 import { NovelCover } from "@/components/NovelCover";
@@ -258,30 +254,22 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
               </p>
             )}
 
-            <div className="mt-7 flex flex-wrap items-start gap-2.5 [&>*]:min-w-0 [&>*]:flex-1 [&>*]:basis-[calc(50%-5px)] sm:[&>*]:flex-none sm:[&>*]:basis-auto">
-              {chapters.length > 0 && (
-                <Link
-                  href={`/novel/${novel.slug}/chapter/${chapters[0].number}`}
-                  className="aks-btn-primary whitespace-nowrap"
-                >
-                  {`${t.readNow} →`}
-                </Link>
-              )}
-              <LibraryToggleButton novel={novel} />
+            {/* One NovelActionBar, same as the hero: Baca |
+                Perpustakaan | Suka | ⋯. Gift/report/claim are the
+                quiet secondary row under it; the fanfic CTA lives
+                in the license section below. */}
+            <NovelActionBar
+              novel={novel}
+              firstChapter={chapters[0]?.number ?? null}
+              onDetailPage
+              className="mt-7"
+            />
+            <div className="mt-2 flex flex-wrap items-center gap-x-4">
               <GiftButton
                 novelSlug={novel.slug}
                 authorId={novel.author.id}
                 authorName={novel.author.displayName}
               />
-              <LikeButton
-                slug={novel.slug}
-                initialLikes={novel.likesCount}
-                initialLiked={novel.likedByMe}
-              />
-              {/* Fanfic CTA lives in the license section below (one
-                  clear action, not a duplicate in the header). */}
-            </div>
-            <div className="mt-2 flex flex-wrap items-center gap-x-4">
               <ReportButton targetType="novel" targetId={novel.id} />
               <PlagiarismClaimButton
                 novelId={novel.id}
@@ -391,7 +379,7 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
                           <span aria-hidden="true" className="mx-1.5 text-ink/30 dark:text-white/30">{" · "}</span>
                         )}
                         <Link
-                          href={`/?tags=${tag.slug}`}
+                          href={`/jelajahi?tags=${tag.slug}`}
                           className="inline-flex min-h-[40px] items-center underline-offset-4 transition hover:text-ice-deep hover:underline dark:hover:text-ice-bright"
                         >
                           {tagLabel(tag, lang)}

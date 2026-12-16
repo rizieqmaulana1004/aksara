@@ -6,11 +6,13 @@ import { useConfirm } from "@/components/ConfirmDialog";
 // move up/down ordering; create/edit form with bilingual (ID/EN) fields.
 // All writes go through the admin API (role enforced server-side).
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
   AdminGuard,
+  AdminSheet,
   AdminShell,
   AdminShowMore,
+  AdminToolbar,
   adminErrorMessage,
   useVisibleCount,
 } from "@/components/AdminUi";
@@ -194,7 +196,6 @@ function HeroAdmin() {
   const [form, setForm] = useState<SlideForm>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const formRef = useRef<HTMLFormElement>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -221,10 +222,6 @@ function HeroAdmin() {
     setFormError(null);
     setNotice(null);
     setFormOpen(true);
-    // Let the form render, then bring it into view (mobile especially).
-    requestAnimationFrame(() =>
-      formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }),
-    );
   }
 
   function openCreate() {
@@ -345,25 +342,24 @@ function HeroAdmin() {
 
   return (
     <AdminShell active="hero" title={t.adminHeroTitle} subtitle={t.adminHeroSubtitle}>
-      <div className="flex flex-wrap items-center gap-3">
+      <AdminToolbar>
         <button type="button" onClick={openCreate} className={primaryButtonClass}>
           + {t.adminNewSlide}
         </button>
-      </div>
+      </AdminToolbar>
 
       {notice && <SuccessBox message={notice} />}
       {actionError && <ErrorBox message={actionError} />}
 
-      {formOpen && (
-        <form
-          ref={formRef}
-          onSubmit={onSubmit}
-          className="aks-card aks-card-pad mt-6 scroll-mt-28"
-          aria-label={editingId ? t.adminEditSlide : t.adminCreateSlide}
-        >
-          <h2 className="aks-h2">
-            {editingId ? t.adminEditSlide : t.adminCreateSlide}
-          </h2>
+      <AdminSheet
+        open={formOpen}
+        title={editingId ? t.adminEditSlide : t.adminCreateSlide}
+        onClose={() => {
+          setFormOpen(false);
+          setEditingId(null);
+        }}
+      >
+        <form onSubmit={onSubmit} aria-label={editingId ? t.adminEditSlide : t.adminCreateSlide}>
 
           <div className="mt-5 grid gap-4 sm:grid-cols-3">
             <label className={labelClass}>
@@ -526,7 +522,7 @@ function HeroAdmin() {
             </button>
           </div>
         </form>
-      )}
+      </AdminSheet>
 
       {loading && (
         <div className="mt-6 flex flex-col gap-3" aria-busy="true">

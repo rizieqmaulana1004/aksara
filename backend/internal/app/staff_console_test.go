@@ -101,6 +101,24 @@ func TestStaffConsoleOnlySurface(t *testing.T) {
 	if res := do(t, "GET", "/api/v1/novels", "", nil); res.status != 200 {
 		t.Errorf("anonymous catalogue = %d, want 200", res.status)
 	}
+	// Pasar Kerja katalog publik read-only: tamu melihat lowongan
+	// terbuka semua role + talenta tanpa login (audit UI 2026-12-16),
+	// tapi permukaan "milik saya" tetap butuh akun.
+	for _, path := range []string{
+		"/api/v1/marketplace/jobs", "/api/v1/talent",
+		"/api/v1/cover-jobs", "/api/v1/audiobook/jobs",
+	} {
+		if res := do(t, "GET", path, "", nil); res.status != 200 {
+			t.Errorf("anonymous GET %s = %d %s, want 200", path, res.status, res.raw)
+		}
+	}
+	for _, path := range []string{
+		"/api/v1/cover-jobs?mine=1", "/api/v1/audiobook/jobs?mine=1",
+	} {
+		if res := do(t, "GET", path, "", nil); res.status != 401 {
+			t.Errorf("anonymous GET %s = %d, want 401", path, res.status)
+		}
+	}
 
 	// Console + account-security surfaces stay open to staff.
 	for _, path := range []string{

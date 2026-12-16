@@ -17,6 +17,7 @@ export function ModalShell({
   onClose,
   closeDisabled = false,
   closeOnBack = false,
+  layer = "modal",
   panelClassName = "max-w-md",
   children,
 }: {
@@ -32,6 +33,13 @@ export function ModalShell({
    * (Filter "Terapkan") is never undone by history.back().
    */
   closeOnBack?: boolean;
+  /**
+   * Official z-scale layer (tailwind.config.ts): "modal" (80) for
+   * ordinary dialogs, "confirm" (100) for the confirmation that
+   * can sit above a modal. No other values — popovers/drawers use
+   * their own primitives in UiPrimitives.
+   */
+  layer?: "modal" | "confirm";
   panelClassName?: string;
   children: ReactNode;
 }) {
@@ -131,7 +139,7 @@ export function ModalShell({
   if (typeof document === "undefined") return null;
   return createPortal(
     <div
-      className="aks-modal-backdrop fixed inset-0 z-[90] flex items-end justify-center bg-ink/45 p-2 dark:bg-black/60 sm:items-center sm:p-6 [@media(max-height:600px)]:p-2"
+      className={`aks-modal-backdrop fixed inset-0 ${layer === "confirm" ? "z-confirm" : "z-modal"} flex items-end justify-center bg-ink/45 p-2 dark:bg-black/60 sm:items-center sm:p-6 [@media(max-height:600px)]:p-2`}
       role="dialog"
       aria-modal="true"
       aria-label={label}
@@ -142,7 +150,7 @@ export function ModalShell({
       <div
         ref={panelRef}
         tabIndex={-1}
-        className={`aks-modal-panel max-h-[calc(100dvh-1rem)] w-full overflow-y-auto overscroll-contain rounded-lg border border-ink/10 bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] outline-none dark:border-white/10 dark:bg-graphite-surface sm:max-h-[92dvh] sm:p-6 sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] [@media(max-height:600px)]:max-h-[calc(100dvh-1rem)] [@media(max-height:600px)]:p-4 [@media(max-height:600px)]:pb-[max(1rem,env(safe-area-inset-bottom))] ${panelClassName}`}
+        className={`aks-modal-panel max-h-[calc(100dvh-1rem)] w-full overflow-y-auto overscroll-contain rounded-lg border border-ink/10 bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-lift outline-none dark:border-white/10 dark:bg-graphite-surface sm:max-h-[92dvh] sm:p-6 sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] [@media(max-height:600px)]:max-h-[calc(100dvh-1rem)] [@media(max-height:600px)]:p-4 [@media(max-height:600px)]:pb-[max(1rem,env(safe-area-inset-bottom))] ${panelClassName}`}
         onClick={(e) => e.stopPropagation()}
       >
         {children}

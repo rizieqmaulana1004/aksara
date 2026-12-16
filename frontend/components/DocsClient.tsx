@@ -1,6 +1,7 @@
 "use client";
 
-// Documentation page (/panduan, /docs redirects here) — Maulana:
+// Writer documentation (/panduan/studio; /panduan is the reader
+// guide, ReaderGuideClient) — Maulana:
 // shortcut documentation lives in docs, not an editor help modal.
 // Covers editor symbol commands, the comma dialogue trigger, @
 // story bible, markdown, always-on typewriter, and publishing.
@@ -8,22 +9,11 @@
 
 import Link from "next/link";
 import { useI18n } from "@/lib/i18n";
+import { GuideLayout, type GuideContent } from "@/components/GuideLayout";
 
-interface DocRow {
-  keys: string;
-  text: string;
-}
-interface DocSection {
-  id: string;
-  title: string;
-  intro?: string;
-  rows?: DocRow[];
-  bullets?: string[];
-}
-
-const CONTENT: Record<"id" | "en", { title: string; subtitle: string; sections: DocSection[] }> = {
+const CONTENT: Record<"id" | "en", GuideContent> = {
   id: {
-    title: "Panduan Novelovia",
+    title: "Panduan Studio",
     subtitle:
       "Cara menulis di Studio: perintah simbol, dialog sekali ketik, Tokoh & Kata, dan menerbitkan bab. Semua bisa diketuk di HP — tidak perlu tombol Ctrl.",
     sections: [
@@ -140,7 +130,7 @@ const CONTENT: Record<"id" | "en", { title: string; subtitle: string; sections: 
         title: "Koin, fee platform & dana ditahan",
         bullets: [
           "Bab berbayar dibuka pembaca dengan koin. Dari setiap transaksi, fee platform sebesar 30% dipotong untuk Novelovia; sisanya masuk ke kamu dan pihak lain yang berhak (editor, penerjemah, atau penulis asli pada fanfic berlisensi) sesuai kesepakatan.",
-          "Di Marketplace, pembayaran kontrak tidak langsung cair: koinnya ditahan dulu oleh Novelovia (escrow) saat tawaran diterima. Dana baru dicairkan ke pekerja setelah bab/pekerjaan diterima, dan dikembalikan kalau kontrak dibatalkan sebelum pekerjaan diterima.",
+          "Di Pasar Kerja, pembayaran kontrak tidak langsung cair: koinnya ditahan dulu oleh Novelovia saat tawaran diterima. Dana baru dicairkan ke pekerja setelah bab/pekerjaan diterima, dan dikembalikan kalau kontrak dibatalkan sebelum pekerjaan diterima.",
           "Skema pembayaran kontrak ada tiga: bayar langsung per 1.000 kata, bagi hasil dari pendapatan novel, atau lelang tawaran. Editor bisa memakai retainer bulanan plus bagi hasil karena editor bertanggung jawab selama buku berjalan.",
           "Penghasilan per peran dan riwayat koinmu bisa dilihat di Studio dan halaman Kontrak.",
         ],
@@ -165,7 +155,7 @@ const CONTENT: Record<"id" | "en", { title: string; subtitle: string; sections: 
           "Jalur resmi menghubungi tim Novelovia adalah laporan di dalam platform — laporanmu masuk antrean peninjauan tim dan terhubung langsung ke konten atau kontrak yang bermasalah.",
         bullets: [
           "Konten bermasalah (plagiarisme, pelecehan, spam): pakai tombol Laporkan di halaman novel atau pada komentar yang bersangkutan, lalu jelaskan masalahnya.",
-          "Masalah kontrak (penipuan, tidak ada kabar, pelanggaran kesepakatan): buka detail kontraknya, lalu pakai tombol Lapor di seksi Dokumen & Laporan. Untuk dana escrow yang dipersengketakan, ajukan Sengketa dari halaman kontrak yang sama agar tim meninjau buktinya.",
+          "Masalah kontrak (penipuan, tidak ada kabar, pelanggaran kesepakatan): buka detail kontraknya, lalu pakai tombol Lapor di seksi Dokumen & Laporan. Untuk dana ditahan yang dipersengketakan, ajukan Sengketa dari halaman kontrak yang sama agar tim meninjau buktinya.",
           "Akun dan keamanan: bila kamu mencurigai akses tidak sah, segera ganti kata sandi dari Pengaturan Akun dan laporkan lewat jalur di atas.",
           "Pertanyaan umum soal cara memakai Novelovia: mulai dari panduan ini dan halaman Syarat & Ketentuan serta Kebijakan Privasi (tautannya ada di menu profil).",
         ],
@@ -177,15 +167,15 @@ const CONTENT: Record<"id" | "en", { title: string; subtitle: string; sections: 
           "Novelovia adalah ekosistem penerbitan novel berseri untuk pembaca dan penulis di seluruh dunia.",
         bullets: [
           "Pembaca membaca dan membuka bab terkunci dengan koin; penulis menerbitkan karya berseri dan menerima bagian hasil dari setiap bab berbayar.",
-          "Penulis tidak bekerja sendiri: penerjemah, editor, ilustrator, dan pengisi suara bisa diajak bekerja sama lewat Marketplace, dengan pembayaran koin yang ditahan aman (escrow) sampai pekerjaan diterima.",
-          "Kontrak, tenggat, milestone, dan riwayat pembayaran tercatat di platform, dan dokumen kontrak resminya bisa diunduh dari halaman detail kontrak.",
+          "Penulis tidak bekerja sendiri: penerjemah, editor, ilustrator, dan pengisi suara bisa diajak bekerja sama lewat Pasar Kerja, dengan pembayaran koin yang ditahan aman sampai pekerjaan diterima.",
+          "Kontrak, tenggat, tonggak pekerjaan, dan riwayat pembayaran tercatat di platform, dan dokumen kontrak resminya bisa diunduh dari halaman detail kontrak.",
           "Novelovia dirancang tertutup dan aman: karya, lisensi fanfic, dan adaptasi berjalan di dalam ekosistem agar hak kreator terlindungi dari plagiarisme dan scraping.",
         ],
       },
     ],
   },
   en: {
-    title: "Novelovia Guide",
+    title: "Studio Guide",
     subtitle:
       "Writing in the Studio: symbol commands, one-key dialogue, the story bible, and publishing chapters. Everything is tappable on a phone — no Ctrl key needed.",
     sections: [
@@ -350,115 +340,32 @@ const CONTENT: Record<"id" | "en", { title: string; subtitle: string; sections: 
 
 export function DocsClient() {
   const { lang } = useI18n();
-  const content = CONTENT[lang === "en" ? "en" : "id"];
+  const id = lang !== "en";
   return (
-    <div className="w-full py-8 sm:py-12">
-      <div className="max-w-3xl">
-        <h1 className="aks-page-title">
-          {content.title}
-        </h1>
-        <p className="aks-page-sub">
-          {content.subtitle}
+    <GuideLayout
+      audience="studio"
+      content={CONTENT[id ? "id" : "en"]}
+      footer={
+        <p className="mt-16 border-y border-ink/15 py-5 font-reader text-lg italic leading-relaxed text-ink/85 dark:border-white/15 dark:text-white/85">
+          {id ? (
+            <>
+              {`Siap? Buka `}
+              <Link href="/studio" className="aks-link not-italic">
+                Studio
+              </Link>
+              {` dan ketik koma di paragraf baru.`}
+            </>
+          ) : (
+            <>
+              {`Ready? Open the `}
+              <Link href="/studio" className="aks-link not-italic">
+                Studio
+              </Link>
+              {` and type a comma at a new paragraph.`}
+            </>
+          )}
         </p>
-      </div>
-
-      <div className="mt-10 grid gap-10 lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-14">
-        {/* Table of contents: a plain list — sticky rail on desktop,
-            two-column index on phones. Never a wall of pills. */}
-        <nav aria-label={content.title} className="lg:sticky lg:top-24 lg:self-start">
-          <p className="aks-stat-label">
-            {lang === "en" ? "Contents" : "Daftar isi"}
-          </p>
-          <ol className="mt-3 grid grid-cols-2 gap-x-6 border-t border-ink/10 dark:border-white/10 lg:grid-cols-1">
-            {content.sections.map((section, i) => (
-              <li key={section.id} className="border-b border-ink/[0.07] dark:border-white/[0.07]">
-                <a
-                  href={`#${section.id}`}
-                  className="group flex min-h-[40px] items-baseline gap-2.5 px-1 py-2 text-sm font-medium text-ink/75 transition-colors hover:bg-ink/[0.03] hover:text-ice-deep dark:text-white/75 dark:hover:bg-white/[0.04] dark:hover:text-ice-bright"
-                >
-                  <span aria-hidden="true" className="shrink-0 text-xs font-semibold tabular-nums text-ink/40 dark:text-white/40">
-                    {`${String(i + 1).padStart(2, "0")} `}
-                  </span>
-                  <span className="min-w-0 break-words underline-offset-4 group-hover:underline">
-                    {section.title}
-                  </span>
-                </a>
-              </li>
-            ))}
-          </ol>
-        </nav>
-
-        {/* Content column takes the full remaining width (rules and
-            definition rows reach the right edge); running prose
-            keeps a readable measure inside it. */}
-        <div className="min-w-0">
-          {content.sections.map((section, i) => (
-            <section
-              key={section.id}
-              id={section.id}
-              className={`${i === 0 ? "" : "mt-14 border-t border-ink/10 pt-10 dark:border-white/10"} scroll-mt-24`}
-            >
-              <h2 className="aks-section-title">
-                <span aria-hidden="true" className="mr-3 align-middle font-body text-[13px] font-semibold tabular-nums text-ice-deep dark:text-ice-bright">
-                  {`${String(i + 1).padStart(2, "0")} `}
-                </span>
-                {section.title}
-              </h2>
-              {section.intro && (
-                <p className="mt-3 max-w-4xl text-[15px] leading-[1.75] text-ink/75 dark:text-white/75">
-                  {section.intro}
-                </p>
-              )}
-              {section.bullets && (
-                <ul className="mt-4 max-w-4xl space-y-3">
-                  {section.bullets.map((bullet) => (
-                    <li
-                      key={bullet}
-                      className="flex gap-3 text-[15px] leading-[1.75] text-ink/85 dark:text-white/85"
-                    >
-                      <span aria-hidden="true" className="mt-[13px] h-px w-4 shrink-0 bg-ink/30 dark:bg-white/35" />
-                      <span className="min-w-0">{bullet}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {section.rows && (
-                <dl className="mt-5 border-t border-ink/10 dark:border-white/10">
-                  {section.rows.map((row) => (
-                    <div
-                      key={row.keys}
-                      className="flex items-baseline gap-4 border-b border-ink/[0.07] py-3 dark:border-white/[0.07]"
-                    >
-                      <dt className="w-36 shrink-0 max-sm:w-24">
-                        <kbd className="inline-block rounded border border-ink/15 bg-ink/[0.03] px-2 py-0.5 font-mono text-[13px] font-semibold text-ink dark:border-white/20 dark:bg-white/[0.06] dark:text-white">
-                          {row.keys}
-                        </kbd>
-                      </dt>
-                      <dd className="min-w-0 flex-1 text-sm leading-6 text-ink/85 dark:text-white/85">
-                        {row.text}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-              )}
-            </section>
-          ))}
-
-          <p className="mt-16 border-y border-ink/15 py-5 font-reader text-lg italic leading-relaxed text-ink/85 dark:border-white/15 dark:text-white/85">
-            {lang === "en" ? (
-              <>
-                Ready? Open the <Link href="/studio" className="aks-link not-italic">Studio</Link> and
-                type a comma at a new paragraph.
-              </>
-            ) : (
-              <>
-                Siap? Buka <Link href="/studio" className="aks-link not-italic">Studio</Link> dan ketik
-                koma di paragraf baru.
-              </>
-            )}
-          </p>
-        </div>
-      </div>
-    </div>
+      }
+    />
   );
 }

@@ -5,7 +5,6 @@
 // Dark mode: graphite parts turn white via currentColor + dark: classes,
 // ice blue stays. Brand assets live in design/brand/ at the repo root.
 
-const ICE = "#38BDF8";
 
 // Left page (ice blue): vertical spine sweeping into the N diagonal.
 export const LOGO_LEFT_PATH =
@@ -22,9 +21,9 @@ export function LogoMark({ className = "h-8 w-8" }: { className?: string }) {
       viewBox="0 0 100 100"
       role="img"
       aria-label="Novelovia"
-      className={`shrink-0 text-[#2F3B47] dark:text-white ${className}`}
+      className={`shrink-0 text-navy dark:text-white ${className}`}
     >
-      <path fill={ICE} d={LOGO_LEFT_PATH} />
+      <path className="fill-ice" d={LOGO_LEFT_PATH} />
       <path fill="currentColor" d={LOGO_RIGHT_PATH} />
     </svg>
   );
@@ -33,7 +32,7 @@ export function LogoMark({ className = "h-8 w-8" }: { className?: string }) {
 export function LogoWordmark({ className = "text-[22px]" }: { className?: string }) {
   return (
     <span
-      className={`font-display font-bold leading-[1.15] tracking-[-0.02em] text-[#2F3B47] dark:text-white ${className}`}
+      className={`font-display font-bold leading-[1.15] tracking-[-0.02em] text-navy dark:text-white ${className}`}
     >
       Novelo<span className="text-ice">v</span>ia
     </span>

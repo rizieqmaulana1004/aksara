@@ -567,11 +567,10 @@ function DecisionForm({
 }
 
 /**
- * Monitoring summary above the queue (Maulana, 2026-12-15): status
- * counts (click = filter the queue), a simple daily trend, and the
- * last automatic detection. Values come from
- * GET /admin/plagiarism/stats?days=30, gap-filled from the loaded
- * cases for fields the payload omits (last detection title).
+ * Status counts above the queue (click = filter) + last automatic
+ * detection. The daily trend and unified queue live only in the
+ * canonical monitoring page (/admin/monitoring) — not duplicated
+ * here (audit UI konsistensi 2026-12-16).
  */
 function MonitoringSummary({
   stats,
@@ -599,19 +598,6 @@ function MonitoringSummary({
       value: stats.rejected,
     },
   ] as const;
-  const trend = stats.daily.slice(-14);
-  const trendMax = Math.max(1, ...trend.map((point) => point.count));
-  const dayLabel = (date: string) => {
-    const parsed = new Date(`${date}T00:00:00Z`);
-    return Number.isNaN(parsed.getTime())
-      ? date
-      : new Intl.DateTimeFormat(lang === "id" ? "id-ID" : "en-US", {
-          day: "numeric",
-          month: "short",
-          timeZone: "UTC",
-        }).format(parsed);
-  };
-
   return (
     <section
       aria-label={t["plag.monitorTitle"]}
@@ -646,54 +632,8 @@ function MonitoringSummary({
         ))}
       </div>
 
-      <div className="mt-6 grid gap-6 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] md:gap-10">
-        <div>
-          <p className="aks-stat-label">
-            {`${t["plag.monitorTrend"]} · ${t["plag.monitorTrendDays"].replace("{days}", String(Math.max(trend.length, 1)))}`}
-          </p>
-          {trend.length === 0 ? (
-            <p className="aks-meta mt-2 font-semibold">
-              {t["plag.monitorTrendEmpty"]}
-            </p>
-          ) : (
-            <>
-              <div
-                className="mt-3 flex h-20 items-end gap-1"
-                role="img"
-                aria-label={trend
-                  .map((point) =>
-                    t["plag.monitorDayCases"]
-                      .replace("{date}", dayLabel(point.date))
-                      .replace("{count}", formatCount(point.count, lang)),
-                  )
-                  .join(", ")}
-              >
-                {trend.map((point) => (
-                  <span
-                    key={point.date}
-                    title={t["plag.monitorDayCases"]
-                      .replace("{date}", dayLabel(point.date))
-                      .replace("{count}", formatCount(point.count, lang))}
-                    className={`min-w-0 flex-1 rounded-t ${
-                      point.count > 0
-                        ? "bg-ice-calm dark:bg-ice"
-                        : "bg-ink/[0.08] dark:bg-white/[0.1]"
-                    }`}
-                    style={{
-                      height: `${Math.max(4, Math.round((point.count / trendMax) * 100))}%`,
-                    }}
-                  />
-                ))}
-              </div>
-              <p className="aks-meta mt-1.5 flex justify-between tabular-nums">
-                <span>{`${dayLabel(trend[0].date)} `}</span>
-                <span>{dayLabel(trend[trend.length - 1].date)}</span>
-              </p>
-            </>
-          )}
-        </div>
-
-        <div>
+      <div className="mt-5 flex flex-wrap items-start justify-between gap-x-8 gap-y-4">
+        <div className="min-w-0">
           <p className="aks-stat-label">{t["plag.monitorLastDetection"]}</p>
           {stats.lastDetectionAt ? (
             <div className="mt-2">
@@ -734,6 +674,11 @@ function MonitoringSummary({
             </p>
           )}
         </div>
+        <p>
+          <Link href="/admin/monitoring" className="aks-link text-sm">
+            {t["admx.navMonitoring"]}
+          </Link>
+        </p>
       </div>
     </section>
   );

@@ -16,6 +16,7 @@ import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { ApiError } from "@/lib/api";
 import { GiftButton } from "@/components/GiftButton";
+import { Alert, StateBlock } from "@/components/UiPrimitives";
 import { useAuth } from "@/lib/auth";
 import {
   formatCount,
@@ -146,9 +147,14 @@ function AvailabilityRows({
 
 function EmptyNote({ children }: { children: ReactNode }) {
   return (
-    <div className="aks-empty mt-4">
-      <p className="aks-empty-sub mt-0">{children}</p>
-    </div>
+    <StateBlock
+      kind="empty"
+      compact
+      title={typeof children === "string" ? children : ""}
+      className="mt-4"
+    >
+      {typeof children === "string" ? null : children}
+    </StateBlock>
   );
 }
 
@@ -236,18 +242,14 @@ export function PublicProfileClient({ userId }: { userId: string }) {
 
   if (state !== "ready" || !profile) {
     return (
-      <div className="aks-empty mx-auto my-14 max-w-md">
-        <p className="aks-empty-title">
-          {state === "notFound"
-            ? t.pubProfileNotFound
-            : t.pubProfileLoadError}
-        </p>
-        <div className="mt-6 flex flex-wrap gap-3">
-          <Link href="/" className="aks-btn-secondary">
-            {t.backHome}
-          </Link>
-        </div>
-      </div>
+      <StateBlock
+        kind={state === "notFound" ? "empty" : "error"}
+        title={
+          state === "notFound" ? t.pubProfileNotFound : t.pubProfileLoadError
+        }
+        className="mx-auto my-14 max-w-md"
+        primary={{ label: t.backHome, href: "/" }}
+      />
     );
   }
 
@@ -319,7 +321,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
                       href={href}
                       target="_blank"
                       rel="noreferrer noopener"
-                      className="aks-link capitalize"
+                      className="aks-link inline-flex min-h-[40px] items-center capitalize"
                     >
                       {key === "x" ? "X" : key}
                     </a>
@@ -422,9 +424,9 @@ export function PublicProfileClient({ userId }: { userId: string }) {
           )}
         </div>
         {followError && (
-          <p role="alert" className="mt-4 text-sm font-semibold text-danger dark:text-danger-bright">
+          <Alert tone="danger" className="mt-4">
             {followError}
-          </p>
+          </Alert>
         )}
         {/* Stats and capability bios share the header's full width
             side by side on desktop instead of stacking in the left
@@ -799,7 +801,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
                       </span>
                     )}
                     <span className="min-w-0 flex-1">
-                      <span className="block font-reader text-[19px] font-semibold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
+                      <span className="block font-reader text-lead font-semibold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
                         {`${novel.title} `}
                       </span>
                       <span className="aks-meta mt-0.5 block tabular-nums">

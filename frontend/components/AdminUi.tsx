@@ -1,10 +1,11 @@
 "use client";
 
-// Shared admin UI: one full-width shell for every /admin surface
-// client-side role guard (UX only — the API enforces the employee /
-// owner permission matrix on every endpoint), role badges, and
-// localized admin error messages. Flat ice blue / graphite, no
-// gradients, glow, or glass.
+// Shared admin UI: the one console shell for every /admin surface
+// (single nav: desktop collapsible column, phone bottom bar +
+// sheet), client-side role guard (UX only — the API enforces the
+// employee / owner permission matrix on every endpoint), role
+// badges, list-detail/form-sheet primitives, and localized admin
+// error messages. Flat ice blue / graphite, no gradients.
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -13,7 +14,22 @@ import { ApiError, isAdminRole, type Role } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useI18n, type Dict, type UiLanguage } from "@/lib/i18n";
 import { ErrorBox, errorCode, primaryButtonClass, secondaryButtonClass } from "@/components/MarketplaceUi";
+import { ModalShell } from "@/components/ModalShell";
 import { humanizeKey } from "@/lib/apiShape";
+import {
+  adminSectionHref,
+  isAdminSection,
+  type AdminSectionKey,
+} from "@/lib/adminRoutes";
+import { computeAdminBadges } from "@/lib/adminBadges";
+import {
+  adminListPayouts,
+  fetchAdminDashboard,
+} from "@/lib/adminConsoleApi";
+import {
+  adminOverview,
+  adminPlagiarismOpenCount,
+} from "@/lib/platformApi";
 
 export function roleLabel(t: Dict, role: Role): string {
   switch (role) {
@@ -385,7 +401,7 @@ function AdminForbidden({
           </Link>
         )}
         {ownerOnly && (
-          <Link href="/admin/operations?section=overview" className={primaryButtonClass}>
+          <Link href="/admin" className={primaryButtonClass}>
             {t.admBackToOperations}
           </Link>
         )}
@@ -429,29 +445,7 @@ export function AdminGuard({
   return <>{children}</>;
 }
 
-export type AdminSection =
-  | "dashboard"
-  | "overview"
-  | "reports"
-  | "disputes"
-  | "holds"
-  | "moderation"
-  | "anti-abuse"
-  | "plagiarism"
-  | "taxonomy"
-  | "hero"
-  | "packages"
-  | "rates"
-  | "coin-events"
-  | "payouts"
-  | "finance"
-  | "coin-orders"
-  | "ledger"
-  | "payment"
-  | "integrations"
-  | "admins"
-  | "users"
-  | "audit";
+export type AdminSection = AdminSectionKey;
 
 export type AdminNavItem = { section: AdminSection; href: string; label: string };
 export type AdminNavGroupKey =
@@ -468,126 +462,68 @@ export type AdminNavGroup = {
 };
 
 /**
- * The full grouped admin navigation. Rendered ONLY in the main app
- * sidebar (logo drawer) for staff — the console itself has no inner
- * sidebar, so its content runs full width (Maulana, 2026-12-15).
- * Employees never see owner-only entries; the API enforces the
- * permission matrix regardless. Dynamic dashboard:
- * users/taxonomy/payouts are open to admins too; integrations and
- * admin permissions stay super-admin only, as do
- * finance/orders/ledger.
+ * The one grouped admin navigation (audit UI konsistensi
+ * 2026-12-16): rendered only by AdminShell — desktop collapsible
+ * column, phone bottom bar + labelled sheet. There is no second
+ * nav in the app drawer and no icon rail anymore. Every href is
+ * the real route /admin/<section> (inbox = /admin). Employees
+ * never see owner-only entries; the API enforces the permission
+ * matrix regardless.
  */
 export function adminNavGroups(t: Dict, isOwner: boolean): AdminNavGroup[] {
+  const item = (section: AdminSection, label: string): AdminNavItem => ({
+    section,
+    href: adminSectionHref(section),
+    label,
+  });
   return [
     {
       key: "overview",
       label: t["admx.groupOverview"],
-      items: [
-        { section: "dashboard", href: "/admin", label: t["admx.dashboard"] },
-        {
-          section: "overview",
-          href: "/admin/operations?section=overview",
-          label: t.admOverview,
-        },
-      ],
+      items: [item("dashboard", t["admx.dashboard"])],
     },
     {
       key: "moderation",
       label: t["admx.groupModeration"],
       items: [
-        {
-          section: "reports",
-          href: "/admin/operations?section=reports",
-          label: t.admNavReports,
-        },
-        {
-          section: "disputes",
-          href: "/admin/operations?section=disputes",
-          label: t.admDisputes,
-        },
-        {
-          section: "holds",
-          href: "/admin/operations?section=holds",
-          label: t.admNavHoldsFlags,
-        },
-        {
-          section: "moderation",
-          href: "/admin?section=moderation",
-          label: t["admx.navModeration"],
-        },
-        {
-          section: "anti-abuse",
-          href: "/admin?section=anti-abuse",
-          label: t["admx.navAntiAbuse"],
-        },
-        {
-          // Own route (like /admin/users): the case detail +
-          // decision form is a full page, not a dashboard tab.
-          section: "plagiarism",
-          href: "/admin/plagiarism",
-          label: t["plag.nav"],
-        },
+        // The one canonical monitoring queue; anti-abuse and
+        // plagiarism below are its specialised workbenches.
+        item("monitoring", t["admx.navMonitoring"]),
+        item("reports", t.admNavReports),
+        item("disputes", t.admDisputes),
+        item("holds", t.admNavHoldsFlags),
+        item("moderation", t["admx.navModeration"]),
+        item("anti-abuse", t["admx.navAntiAbuse"]),
+        item("plagiarism", t["plag.nav"]),
       ],
     },
     {
       key: "catalog",
       label: t["admx.groupCatalog"],
       items: [
-        {
-          section: "taxonomy",
-          href: "/admin?section=taxonomy",
-          label: t["admx.navTaxonomy"],
-        },
-        { section: "hero", href: "/admin/hero", label: t.adminHeroCardTitle },
+        item("taxonomy", t["admx.navTaxonomy"]),
+        item("hero", t.adminHeroCardTitle),
       ],
     },
     {
       key: "coins",
       label: t["admx.groupCoins"],
       items: [
-        {
-          section: "packages",
-          href: "/admin?section=packages",
-          label: t["admx.navPackages"],
-        },
-        {
-          section: "rates",
-          href: "/admin?section=rates",
-          label: t["admx.navRates"],
-        },
-        {
-          section: "coin-events",
-          href: "/admin?section=coin-events",
-          label: t["admx.navEvents"],
-        },
+        item("packages", t["admx.navPackages"]),
+        item("rates", t["admx.navRates"]),
+        item("coin-events", t["admx.navEvents"]),
       ],
     },
     {
       key: "finance",
       label: t["admx.groupFinance"],
       items: [
-        {
-          section: "payouts",
-          href: "/admin?section=payouts",
-          label: t["admx.navPayouts"],
-        },
+        item("payouts", t["admx.navPayouts"]),
         ...(isOwner
           ? [
-              {
-                section: "finance" as AdminSection,
-                href: "/admin?section=finance",
-                label: t["admx.navFinance"],
-              },
-              {
-                section: "coin-orders" as AdminSection,
-                href: "/admin?section=coin-orders",
-                label: t["admx.navOrders"],
-              },
-              {
-                section: "ledger" as AdminSection,
-                href: "/admin?section=ledger",
-                label: t["admx.navLedger"],
-              },
+              item("finance", t["admx.navFinance"]),
+              item("coin-orders", t["admx.navOrders"]),
+              item("ledger", t["admx.navLedger"]),
             ]
           : []),
       ],
@@ -600,44 +536,267 @@ export function adminNavGroups(t: Dict, isOwner: boolean): AdminNavGroup[] {
         // (payment_config_manage): employees never see the entry.
         ...(isOwner
           ? [
-              {
-                section: "payment" as AdminSection,
-                href: "/admin?section=payment",
-                label: t["admx.navPayment"],
-              },
-              {
-                section: "integrations" as AdminSection,
-                href: "/admin?section=integrations",
-                label: t["admx.navIntegrations"],
-              },
-              {
-                section: "admins" as AdminSection,
-                href: "/admin?section=admins",
-                label: t["admx.navAdmins"],
-              },
+              item("payment", t["admx.navPayment"]),
+              item("integrations", t["admx.navIntegrations"]),
+              item("admins", t["admx.navAdmins"]),
             ]
           : []),
-        {
-          section: "users",
-          href: "/admin/users",
-          label: t.adminUsersCardTitle,
-        },
-        {
-          section: "audit",
-          href: "/admin/operations?section=audit",
-          label: t.admAuditLog,
-        },
+        item("users", t.adminUsersCardTitle),
+        item("audit", t.admAuditLog),
       ],
     },
   ];
 }
 
+/* ---------- one nav: icons, badges, desktop column, phone bar ---------- */
+
+function AdminNavIcon({ path, className = "h-5 w-5" }: { path: ReactNode; className?: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={`${className} shrink-0`}
+    >
+      {path}
+    </svg>
+  );
+}
+
+const ADMIN_ICONS: Record<AdminSection, ReactNode> = {
+  dashboard: <path d="M3 13h5l2 3h4l2-3h5M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z" />,
+  monitoring: <path d="M3 12h4l2.5-6 4 12L16 12h5" />,
+  reports: <path d="M5 21V4h11l-2 4 2 4H5" />,
+  disputes: (
+    <path d="M12 3v18M5 7l7-4 7 4M3 13l2-6 2 6a3.5 3.5 0 0 1-4 0zM17 13l2-6 2 6a3.5 3.5 0 0 1-4 0z" />
+  ),
+  holds: (
+    <>
+      <path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6z" />
+      <path d="M12 8v5M12 16.5h.01" />
+    </>
+  ),
+  moderation: (
+    <>
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.8-3.8M8.5 11h5" />
+    </>
+  ),
+  "anti-abuse": (
+    <>
+      <path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6z" />
+      <path d="m9 9 6 6M15 9l-6 6" />
+    </>
+  ),
+  plagiarism: (
+    <>
+      <rect x="8" y="8" width="12" height="12" rx="2" />
+      <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
+    </>
+  ),
+  taxonomy: (
+    <path d="M20.6 13.4 11 3.8A2 2 0 0 0 9.6 3.2H4a1 1 0 0 0-1 1v5.6c0 .5.2 1 .6 1.4l9.6 9.6a2 2 0 0 0 2.8 0l4.6-4.6a2 2 0 0 0 0-2.8zM7.5 7.5h.01" />
+  ),
+  hero: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <circle cx="9" cy="10" r="2" />
+      <path d="m5 19 5-5 3 3 3-3 3 3" />
+    </>
+  ),
+  packages: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v10M15 9.5c-.6-1-1.7-1.5-3-1.5-1.7 0-3 .9-3 2.2 0 3 6 1.6 6 4 0 1.3-1.3 2.3-3 2.3-1.4 0-2.6-.6-3.2-1.7" />
+    </>
+  ),
+  rates: <path d="M19 5 5 19M7.5 9a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM16.5 20a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z" />,
+  "coin-events": (
+    <>
+      <rect x="3" y="5" width="18" height="16" rx="2" />
+      <path d="M3 10h18M8 3v4M16 3v4" />
+    </>
+  ),
+  payouts: (
+    <>
+      <rect x="3" y="6" width="18" height="13" rx="2" />
+      <path d="M3 10h18M7 15h4" />
+    </>
+  ),
+  finance: <path d="M3 17l6-6 4 4 8-8M15 7h6v6" />,
+  "coin-orders": (
+    <path d="M6 3h12l1 5H5zM5 8v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M9 13h6" />
+  ),
+  ledger: (
+    <path d="M5 3h14a1 1 0 0 1 1 1v17l-3-2-2.5 2L12 19l-2.5 2L7 19l-3 2V4a1 1 0 0 1 1-1zM8 8h8M8 12h8" />
+  ),
+  payment: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <path d="M3 10h18" />
+    </>
+  ),
+  integrations: (
+    <>
+      <path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0zM12 16v5" />
+    </>
+  ),
+  admins: (
+    <>
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M2.5 20c.5-3.5 3.2-5.5 6.5-5.5s6 2 6.5 5.5M16 5.5a3.5 3.5 0 0 1 0 6M18.5 14.7c1.7.8 2.7 2.4 3 5.3" />
+    </>
+  ),
+  users: (
+    <>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5" />
+    </>
+  ),
+  audit: (
+    <>
+      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5" />
+      <path d="m9 15 2 2 4-4" />
+    </>
+  ),
+};
+
+/** Open-case counts per section; absent = source failed or zero. */
+export type AdminBadges = Partial<Record<AdminSection, number>>;
+
+// Module cache: AdminShell remounts per section page, and hopping
+// sections must not refetch four endpoints every click (that
+// helped 429 the console). 30s freshness + 60s interval refresh.
+let badgeCache: { at: number; badges: AdminBadges } | null = null;
+
+function useAdminBadges(enabled: boolean): AdminBadges {
+  const [badges, setBadges] = useState<AdminBadges>(badgeCache?.badges ?? {});
+  useEffect(() => {
+    if (!enabled) return;
+    let cancelled = false;
+    async function load(force = false) {
+      if (!force && badgeCache && Date.now() - badgeCache.at < 30_000) {
+        setBadges(badgeCache.badges);
+        return;
+      }
+      // No abuse-queue fetch: flag count comes from dashboard
+      // totals; dedupe rule lives in computeAdminBadges.
+      const [dashboard, overview, payouts, plagiarism] =
+        await Promise.allSettled([
+          fetchAdminDashboard(),
+          adminOverview(),
+          adminListPayouts("pending"),
+          adminPlagiarismOpenCount(),
+        ]);
+      if (cancelled) return;
+      const holds =
+        overview.status === "fulfilled"
+          ? (overview.value.dispute_holds as { holds?: unknown } | undefined)
+          : undefined;
+      const next = computeAdminBadges({
+        dashboard:
+          dashboard.status === "fulfilled" ? dashboard.value.totals : null,
+        disputeHolds: typeof holds?.holds === "number" ? holds.holds : null,
+        payoutsPending:
+          payouts.status === "fulfilled" ? payouts.value.payouts.length : null,
+        plagiarismOpen:
+          plagiarism.status === "fulfilled" ? plagiarism.value : null,
+      });
+      badgeCache = { at: Date.now(), badges: next };
+      setBadges(next);
+    }
+    void load();
+    const timer = window.setInterval(() => void load(true), 60_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [enabled]);
+  return badges;
+}
+
+function AdminCountBadge({
+  count,
+  className = "",
+}: {
+  count: number;
+  className?: string;
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`inline-flex min-h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-semibold leading-none tabular-nums text-white ${className}`}
+    >
+      {count > 99 ? "99+" : count}
+    </span>
+  );
+}
+
+const adminNavLinkClass = (active: boolean) =>
+  active
+    ? "bg-ice-soft/80 font-semibold text-ice-deep dark:bg-ice/10 dark:text-ice-bright"
+    : "font-semibold text-ink/70 hover:bg-ink/[0.04] hover:text-ink dark:text-white/70 dark:hover:bg-white/[0.06] dark:hover:text-white";
+
+function AdminNavLink({
+  item,
+  active,
+  badge,
+  collapsed = false,
+  onNavigate,
+}: {
+  item: AdminNavItem;
+  active: boolean;
+  badge?: number;
+  collapsed?: boolean;
+  onNavigate?: () => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <Link
+      href={item.href}
+      onClick={onNavigate}
+      aria-current={active ? "page" : undefined}
+      aria-label={
+        badge
+          ? `${item.label} — ${t.admOpenCases.replace("{count}", String(badge))}`
+          : collapsed
+            ? item.label
+            : undefined
+      }
+      title={collapsed ? item.label : undefined}
+      className={`relative flex min-h-[44px] items-center gap-2.5 rounded-lg text-sm transition-colors duration-150 ${
+        collapsed ? "justify-center px-0" : "px-3"
+      } ${adminNavLinkClass(active)}`}
+    >
+      <AdminNavIcon path={ADMIN_ICONS[item.section]} className="h-[19px] w-[19px]" />
+      {!collapsed && <span className="min-w-0 flex-1 break-words">{item.label}</span>}
+      {badge ? (
+        <AdminCountBadge
+          count={badge}
+          className={collapsed ? "absolute right-0.5 top-0.5 min-h-4 min-w-4 px-[3px] text-[9px]" : ""}
+        />
+      ) : null}
+    </Link>
+  );
+}
+
+const ADMIN_NAV_COLLAPSED_KEY = "novelovia-admin-nav-collapsed";
+
 /**
- * One shell for the whole admin area: header + full-width content.
- * Navigation lives in the main sidebar (see adminNavGroups); there
- * is deliberately no inner admin sidebar.
+ * One shell for the whole admin area (audit 2026-12-16): the
+ * single console nav + page header + content. Desktop: grouped
+ * column 240px, collapsible to a 64px icon column (labelled via
+ * title/aria, choice persisted). Phone: no side column at all —
+ * a 4-item bottom bar (Inbox, Monitoring, Pengguna, Menu) and
+ * the full grouped nav in a labelled bottom sheet. The old 52px
+ * icon rail + duplicate app-drawer menu are gone.
  */
 export function AdminShell({
+  active,
   title,
   subtitle,
   children,
@@ -649,32 +808,318 @@ export function AdminShell({
 }) {
   const { t } = useI18n();
   const { user } = useAuth();
+  const pathname = usePathname();
+  const isOwner = user?.role === "super_admin";
+  const groups = adminNavGroups(t, isOwner);
+  const badges = useAdminBadges(isAdminRole(user?.role));
+  const [collapsed, setCollapsed] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
+
+  useEffect(() => {
+    try {
+      setCollapsed(localStorage.getItem(ADMIN_NAV_COLLAPSED_KEY) === "1");
+    } catch {
+      // Storage unavailable: expanded default.
+    }
+  }, []);
+  // Navigating closes the phone sheet.
+  useEffect(() => {
+    setSheetOpen(false);
+  }, [pathname]);
+
+  const toggleCollapsed = () => {
+    setCollapsed((prev) => {
+      try {
+        localStorage.setItem(ADMIN_NAV_COLLAPSED_KEY, prev ? "0" : "1");
+      } catch {
+        // Ignore storage failures.
+      }
+      return !prev;
+    });
+  };
+
+  const activeSection: AdminSection | undefined =
+    active ??
+    (pathname === "/admin"
+      ? "dashboard"
+      : isAdminSection(pathname.replace("/admin/", ""))
+        ? (pathname.replace("/admin/", "") as AdminSection)
+        : undefined);
+
+  const monitoringBadge =
+    (badges["anti-abuse"] ?? 0) + (badges.plagiarism ?? 0);
+  const totalBadge = Object.values(badges).reduce((n, v) => n + (v ?? 0), 0);
+  const bottomItems: { section: AdminSection; label: string; badge?: number }[] = [
+    { section: "dashboard", label: t["admx.dashboard"] },
+    {
+      section: "monitoring",
+      label: t["admx.navMonitoring"],
+      badge: monitoringBadge || undefined,
+    },
+    { section: "users", label: t.adminUsersCardTitle },
+  ];
+
   return (
-    <div className="pb-10 [&_a]:min-h-[44px] [&_button]:min-h-[44px] [&_input:not([type=checkbox]):not([type=radio])]:min-h-[44px] [&_select]:min-h-[44px] [&_input[type=checkbox]]:h-5 [&_input[type=checkbox]]:w-5 [&_input[type=radio]]:h-5 [&_input[type=radio]]:w-5">
-      <div className="mt-8 border-b border-ink/10 pb-5 dark:border-white/10">
-        <p className="aks-kicker">{t.navAdmin}</p>
-        <h1 className="aks-page-title mt-1.5">{title}</h1>
-        <p className="aks-page-sub">{subtitle}</p>
-        {user && (
-          <p className="aks-meta mt-3.5 flex flex-wrap items-center gap-x-2 gap-y-1.5">
-            <span className="font-semibold text-ink/75 dark:text-white/75">
-              {user.displayName}
-            </span>
-            <span aria-hidden="true" className="text-ink/30 dark:text-white/30">
-              {" · "}
-            </span>
-            <span className="max-w-[16rem] truncate" title={user.email}>
-              {user.email}
-            </span>
-            <span aria-hidden="true" className="text-ink/30 dark:text-white/30">
-              {" · "}
-            </span>
-            <span>{`${t.adminYourRole}: `}</span>
-            <RoleBadge role={user.role} />
-          </p>
-        )}
+    <div className="pb-28 lg:pb-10 [&_a]:min-h-[44px] [&_button]:min-h-[44px] [&_input:not([type=checkbox]):not([type=radio])]:min-h-[44px] [&_select]:min-h-[44px] [&_input[type=checkbox]]:h-5 [&_input[type=checkbox]]:w-5 [&_input[type=radio]]:h-5 [&_input[type=radio]]:w-5">
+      <div className="lg:grid lg:grid-cols-[auto_minmax(0,1fr)] lg:gap-8">
+        {/* Desktop: the one nav column, 240px <-> 64px. */}
+        <nav
+          aria-label={t.navAdmin}
+          className={`sticky top-14 hidden h-[calc(100dvh-3.5rem)] shrink-0 overflow-y-auto overscroll-contain border-r border-ink/[0.08] py-4 pr-3 transition-[width] duration-200 dark:border-white/[0.08] lg:block ${
+            collapsed ? "w-16" : "w-60"
+          }`}
+        >
+          <button
+            type="button"
+            onClick={toggleCollapsed}
+            aria-expanded={!collapsed}
+            aria-label={collapsed ? t["admx.navExpand"] : t["admx.navCollapse"]}
+            title={collapsed ? t["admx.navExpand"] : t["admx.navCollapse"]}
+            className={`flex min-h-[44px] items-center gap-2.5 rounded-lg text-sm font-semibold text-ink/60 transition-colors hover:bg-ink/[0.04] hover:text-ink dark:text-white/60 dark:hover:bg-white/[0.06] dark:hover:text-white ${
+              collapsed ? "w-full justify-center px-0" : "w-full px-3"
+            }`}
+          >
+            <AdminNavIcon
+              path={
+                collapsed ? (
+                  <path d="m9 6 6 6-6 6" />
+                ) : (
+                  <path d="m15 6-6 6 6 6" />
+                )
+              }
+              className="h-[18px] w-[18px]"
+            />
+            {!collapsed && <span>{t["admx.navCollapse"]}</span>}
+          </button>
+          {groups.map((group) => (
+            <div key={group.key} className="mt-4 first:mt-2">
+              {!collapsed && (
+                <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-ink/45 dark:text-white/45">
+                  {group.label}
+                </p>
+              )}
+              {collapsed && (
+                <span
+                  aria-hidden="true"
+                  className="mx-3 mb-1 block border-t border-ink/[0.08] dark:border-white/[0.08]"
+                />
+              )}
+              <div className="flex flex-col gap-0.5">
+                {group.items.map((item) => (
+                  <AdminNavLink
+                    key={item.section}
+                    item={item}
+                    active={activeSection === item.section}
+                    badge={badges[item.section]}
+                    collapsed={collapsed}
+                  />
+                ))}
+              </div>
+            </div>
+          ))}
+        </nav>
+
+        <div className="min-w-0">
+          <div className="mt-8 border-b border-ink/10 pb-5 dark:border-white/10">
+            <p className="aks-kicker">{t.navAdmin}</p>
+            <h1 className="aks-page-title mt-1.5">{title}</h1>
+            <p className="aks-page-sub">{subtitle}</p>
+            {user && (
+              <p className="aks-meta mt-3.5 flex flex-wrap items-center gap-x-2 gap-y-1.5">
+                <span className="font-semibold text-ink/75 dark:text-white/75">
+                  {user.displayName}
+                </span>
+                <span aria-hidden="true" className="text-ink/30 dark:text-white/30">
+                  {" · "}
+                </span>
+                <span className="max-w-[16rem] truncate" title={user.email}>
+                  {user.email}
+                </span>
+                <span aria-hidden="true" className="text-ink/30 dark:text-white/30">
+                  {" · "}
+                </span>
+                <span>{`${t.adminYourRole}: `}</span>
+                <RoleBadge role={user.role} />
+              </p>
+            )}
+          </div>
+          <div className="mt-6 min-w-0">{children}</div>
+        </div>
       </div>
-      <div className="mt-6 min-w-0">{children}</div>
+
+      {/* Phone: bottom bar (4) + labelled sheet for everything. */}
+      <nav
+        aria-label={t.navAdmin}
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-ink/10 bg-white pb-[env(safe-area-inset-bottom)] dark:border-white/10 dark:bg-graphite lg:hidden"
+      >
+        <div className="grid grid-cols-4">
+          {bottomItems.map((item) => {
+            const isActive = activeSection === item.section;
+            return (
+              <Link
+                key={item.section}
+                href={adminSectionHref(item.section)}
+                aria-current={isActive ? "page" : undefined}
+                aria-label={
+                  item.badge
+                    ? `${item.label} — ${t.admOpenCases.replace("{count}", String(item.badge))}`
+                    : undefined
+                }
+                className={`relative flex min-h-[56px] flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-semibold ${
+                  isActive
+                    ? "text-ice-deep dark:text-ice-bright"
+                    : "text-ink/60 dark:text-white/60"
+                }`}
+              >
+                <AdminNavIcon path={ADMIN_ICONS[item.section]} className="h-5 w-5" />
+                <span className="max-w-full truncate">{item.label}</span>
+                {item.badge ? (
+                  <AdminCountBadge
+                    count={item.badge}
+                    className="absolute right-[calc(50%-22px)] top-1 min-h-4 min-w-4 px-[3px] text-[9px]"
+                  />
+                ) : null}
+              </Link>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setSheetOpen(true)}
+            aria-haspopup="dialog"
+            aria-expanded={sheetOpen}
+            aria-label={
+              totalBadge
+                ? `${t["admx.navMenu"]} — ${t.admOpenCases.replace("{count}", String(totalBadge))}`
+                : t["admx.navMenu"]
+            }
+            className="relative flex min-h-[56px] flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-semibold text-ink/60 dark:text-white/60"
+          >
+            <AdminNavIcon
+              path={<path d="M4 7h16M4 12h16M4 17h16" />}
+              className="h-5 w-5"
+            />
+            <span>{t["admx.navMenu"]}</span>
+            {totalBadge ? (
+              <AdminCountBadge
+                count={totalBadge}
+                className="absolute right-[calc(50%-22px)] top-1 min-h-4 min-w-4 px-[3px] text-[9px]"
+              />
+            ) : null}
+          </button>
+        </div>
+      </nav>
+
+      {sheetOpen && (
+        <div className="fixed inset-0 z-[70] lg:hidden">
+          <button
+            type="button"
+            aria-label={t.menuClose}
+            onClick={() => setSheetOpen(false)}
+            className="absolute inset-0 h-full w-full cursor-default bg-ink/45 dark:bg-black/60"
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={t.navAdmin}
+            className="absolute inset-x-0 bottom-0 max-h-[85dvh] overflow-y-auto overscroll-contain rounded-t-2xl border-t border-ink/10 bg-white px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 dark:border-white/10 dark:bg-graphite"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <p className="aks-h3">{t.navAdmin}</p>
+              <button
+                type="button"
+                onClick={() => setSheetOpen(false)}
+                aria-label={t.menuClose}
+                className="aks-icon-btn"
+              >
+                <AdminNavIcon path={<path d="M6 6l12 12M18 6L6 18" />} className="h-5 w-5" />
+              </button>
+            </div>
+            {groups.map((group) => (
+              <div key={group.key} className="mt-4">
+                <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-ink/45 dark:text-white/45">
+                  {group.label}
+                </p>
+                <div className="flex flex-col gap-0.5">
+                  {group.items.map((item) => (
+                    <AdminNavLink
+                      key={item.section}
+                      item={item}
+                      active={activeSection === item.section}
+                      badge={badges[item.section]}
+                      onNavigate={() => setSheetOpen(false)}
+                    />
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
+  );
+}
+
+/* ---------- list-detail / form-sheet primitives ---------- */
+
+/**
+ * Sticky section toolbar (audit: form+list+destructive stacked
+ * vertically). Search/filter/new actions stay reachable while
+ * the list scrolls; the form itself lives in AdminSheet.
+ */
+export function AdminToolbar({
+  children,
+  className = "",
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      className={`sticky top-14 z-30 -mx-1 flex flex-wrap items-end gap-2 border-b border-ink/10 bg-white/95 px-1 py-3 backdrop-blur dark:border-white/10 dark:bg-graphite/95 ${className}`}
+    >
+      {children}
+    </div>
+  );
+}
+
+/**
+ * Form/detail sheet: bottom sheet on phones, centred panel on
+ * desktop (ModalShell: portal, Esc, focus trap, back closes).
+ * Create/edit forms and destructive confirmations-by-form live
+ * here instead of stacking above/below the list.
+ */
+export function AdminSheet({
+  open,
+  title,
+  subtitle,
+  onClose,
+  children,
+}: {
+  open: boolean;
+  title: string;
+  subtitle?: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const { t } = useI18n();
+  if (!open) return null;
+  return (
+    <ModalShell label={title} onClose={onClose} closeOnBack panelClassName="max-w-2xl">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="aks-h2">{title}</h2>
+          {subtitle && <p className="aks-meta mt-1">{subtitle}</p>}
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={t.menuClose}
+          className="aks-icon-btn shrink-0"
+        >
+          <AdminNavIcon path={<path d="M6 6l12 12M18 6L6 18" />} className="h-5 w-5" />
+        </button>
+      </div>
+      <div className="mt-4">{children}</div>
+    </ModalShell>
   );
 }

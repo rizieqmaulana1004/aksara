@@ -1,0 +1,149 @@
+"use client";
+
+// NovelActionBar (audit UI konsistensi 2026-12-16): the ONE primary
+// action row for a novel on every public surface — hero slide and
+// novel detail render this exact component, in this exact order:
+//   Baca (primer) | Perpustakaan | Suka | ⋯
+// The ⋯ menu carries the secondary destinations (Lihat Detail when
+// not already there, Salin tautan). Surface-specific extras (gift,
+// report, plagiarism claim on the detail page) stay as a quiet
+// secondary row under the bar, never competing primaries.
+// Baca continues from the last-read chapter when the library knows
+// one; without chapters there is no Baca button at all.
+
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+import { LikeButton } from "@/components/LikeButton";
+import { LibraryToggleButton } from "@/components/LibraryToggleButton";
+import { useI18n } from "@/lib/i18n";
+import { useLibrary } from "@/lib/library";
+import type { Novel } from "@/lib/mock";
+
+export function NovelActionBar({
+  novel,
+  /** First readable chapter number; null/undefined hides Baca. */
+  firstChapter,
+  /** True on the detail page itself: ⋯ then skips Lihat Detail. */
+  onDetailPage = false,
+  className = "",
+}: {
+  novel: Novel;
+  firstChapter?: number | null;
+  onDetailPage?: boolean;
+  className?: string;
+}) {
+  const { t } = useI18n();
+  const { entryFor } = useLibrary();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  const lastRead = entryFor(novel.slug)?.lastRead ?? null;
+  const chapterCount = novel.totalChapters || novel.latestChapterNumber || 0;
+  const readChapter =
+    lastRead?.chapterNumber ??
+    (firstChapter !== undefined ? firstChapter : chapterCount > 0 ? 1 : null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    function onDown(e: MouseEvent) {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setMenuOpen(false);
+    }
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [menuOpen]);
+
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(
+        `${window.location.origin}/novel/${novel.slug}`,
+      );
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Clipboard unavailable: menu simply stays, no fake success.
+    }
+  }
+
+  const menuItemClass =
+    "flex min-h-[40px] w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm font-semibold text-ink/85 transition-colors duration-150 hover:bg-ink/[0.04] hover:text-ink dark:text-white/85 dark:hover:bg-white/[0.06] dark:hover:text-white";
+
+  return (
+    <div
+      className={`flex flex-wrap items-start gap-2.5 [&>*]:min-w-0 ${className}`}
+    >
+      {readChapter !== null && readChapter > 0 && (
+        <Link
+          href={`/novel/${novel.slug}/chapter/${readChapter}`}
+          className="aks-btn-primary flex-1 basis-[calc(50%-5px)] whitespace-nowrap sm:flex-none sm:basis-auto"
+        >
+          {`${lastRead ? t.continueReading : t.readNow} →`}
+        </Link>
+      )}
+      <div className="flex-1 basis-[calc(50%-5px)] [&>span]:flex [&_button]:w-full [&_a]:w-full sm:flex-none sm:basis-auto">
+        <LibraryToggleButton novel={novel} className="whitespace-nowrap" />
+      </div>
+      <LikeButton
+        slug={novel.slug}
+        initialLikes={novel.likesCount}
+        initialLiked={novel.likedByMe}
+        compact
+        className="shrink-0"
+      />
+      <div ref={menuRef} className="relative shrink-0">
+        <button
+          type="button"
+          onClick={() => setMenuOpen((v) => !v)}
+          aria-label={t.moreActions}
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          className="aks-btn-secondary !px-3"
+        >
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            fill="currentColor"
+            className="h-5 w-5"
+          >
+            <circle cx="5" cy="12" r="1.8" />
+            <circle cx="12" cy="12" r="1.8" />
+            <circle cx="19" cy="12" r="1.8" />
+          </svg>
+        </button>
+        {menuOpen && (
+          <div
+            role="menu"
+            aria-label={t.moreActions}
+            className="aks-dropdown aks-menu-panel absolute right-0 top-[calc(100%+8px)] z-50 w-56 max-w-[calc(100vw-32px)] rounded-lg border border-ink/10 bg-white p-1.5 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite-surface"
+          >
+            {!onDetailPage && (
+              <Link
+                href={`/novel/${novel.slug}`}
+                onClick={() => setMenuOpen(false)}
+                className={menuItemClass}
+              >
+                {t.viewDetail}
+              </Link>
+            )}
+            <button
+              type="button"
+              onClick={() => void copyLink()}
+              className={menuItemClass}
+            >
+              {copied ? t.linkCopied : t.copyLink}
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

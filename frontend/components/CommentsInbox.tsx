@@ -316,7 +316,7 @@ export function CommentsInbox({
                           }
                         />
                         {errorId === comment.id && (
-                          <p role="alert" className="mt-2 text-sm font-semibold text-red-700 dark:text-red-300">
+                          <p role="alert" className="mt-2 text-sm font-semibold text-danger dark:text-danger-bright">
                             {s2(
                               "commentReplyError",
                               "Balasan gagal terkirim. Coba lagi.",

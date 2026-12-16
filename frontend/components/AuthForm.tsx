@@ -168,7 +168,7 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
               {t.verifyEmailNotice.replace("{email}", verifyNotice)}
             </p>
             {resendState === "sent" && (
-              <p role="status" className="text-sm font-medium text-emerald-700 dark:text-emerald-300">
+              <p role="status" className="text-sm font-medium text-success dark:text-success-bright">
                 {t.verifyEmailResent}
               </p>
             )}
@@ -365,7 +365,7 @@ function AuthFormInner({ mode }: { mode: "login" | "register" }) {
                   }}
                   aria-invalid={Boolean(fieldErrors.legal)}
                   aria-describedby={fieldErrors.legal ? "legal-agree-error" : undefined}
-                  className="mt-0.5 h-[18px] w-[18px] shrink-0 accent-[#0369A1]"
+                  className="mt-0.5 h-[18px] w-[18px] shrink-0 accent-ice-deep"
                 />
                 <span>
                   {t.legalAgreeBefore}

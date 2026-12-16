@@ -14,6 +14,7 @@
 import type { ReactNode } from "react";
 import { useI18n, type Dict, type UiLanguage } from "@/lib/i18n";
 import { MascotStill, type MascotVariant } from "./MascotAnimation";
+import { StateBlock } from "./UiPrimitives";
 
 export type Studio2Vars = Record<string, string | number>;
 
@@ -88,37 +89,28 @@ export function StudioEmptyState({
   compact = false,
   children,
 }: StudioEmptyStateProps) {
+  // One empty-state language site-wide (StateBlock); Studio only
+  // adds the Velo still as the leading node.
   return (
-    <div className={`aks-empty ${compact ? "!py-6" : ""}`}>
-      <div className="flex flex-wrap items-center gap-4">
+    <StateBlock
+      kind="empty"
+      title={title}
+      description={hint}
+      compact={compact}
+      leading={
         <MascotStill
           variant={variant}
           className={compact ? "h-16 w-16 shrink-0" : "h-20 w-20 shrink-0"}
         />
-        <div className="min-w-0 flex-1 basis-56">
-          <p className="aks-empty-title">{title}</p>
-          {hint && <p className="aks-empty-sub">{hint}</p>}
-        </div>
-      </div>
+      }
+      primary={ctaLabel ? { label: ctaLabel, onClick: onCta } : undefined}
+      secondary={
+        secondaryLabel
+          ? { label: secondaryLabel, onClick: onSecondary }
+          : undefined
+      }
+    >
       {children}
-      {(ctaLabel || secondaryLabel) && (
-        <div className="mt-4 flex flex-wrap gap-2">
-          {ctaLabel && (
-            <button type="button" onClick={onCta} className="aks-btn-primary">
-              {ctaLabel}
-            </button>
-          )}
-          {secondaryLabel && (
-            <button
-              type="button"
-              onClick={onSecondary}
-              className="aks-btn-secondary"
-            >
-              {secondaryLabel}
-            </button>
-          )}
-        </div>
-      )}
-    </div>
+    </StateBlock>
   );
 }

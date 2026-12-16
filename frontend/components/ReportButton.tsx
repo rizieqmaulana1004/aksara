@@ -106,12 +106,12 @@ export function ReportButton({
         autoFocus
       />
       {state === "tooShort" && (
-        <p role="alert" className="mt-1.5 text-sm font-semibold text-red-700 dark:text-red-300">
+        <p role="alert" className="mt-1.5 text-sm font-semibold text-danger dark:text-danger-bright">
           {t.reportReasonTooShort}
         </p>
       )}
       {state === "error" && (
-        <p role="alert" className="mt-1.5 text-sm font-semibold text-red-700 dark:text-red-300">
+        <p role="alert" className="mt-1.5 text-sm font-semibold text-danger dark:text-danger-bright">
           {t.reportError}
         </p>
       )}

@@ -25,8 +25,11 @@ export const revalidate = 3600;
 
 const STATIC_PATHS: { path: string; priority: number }[] = [
   { path: "/", priority: 1 },
+  { path: "/jelajahi", priority: 0.9 },
   { path: "/marketplace", priority: 0.6 },
   { path: "/panduan", priority: 0.5 },
+  { path: "/panduan/studio", priority: 0.5 },
+  { path: "/legal", priority: 0.4 },
   ...LEGAL_DOCS.map((doc) => ({ path: `/legal/${doc}`, priority: 0.3 })),
 ];
 
