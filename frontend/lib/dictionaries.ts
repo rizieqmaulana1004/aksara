@@ -5860,3 +5860,20 @@ const en: Dict = {
 };
 
 export const dictionaries: Record<UiLanguage, Dict> = { id, en };
+
+/* Scalable UI-language registry: to add a language, add its code to
+   Language (lib/mock), a full dictionary above, and one entry here —
+   every language picker (header globe, settings) renders from this
+   list, with search appearing automatically once it grows. */
+export interface UiLanguageOption {
+  code: UiLanguage;
+  /** Name in the language itself, shown in pickers. */
+  nativeName: string;
+  /** English name, used for search matching. */
+  englishName: string;
+}
+
+export const uiLanguages: UiLanguageOption[] = [
+  { code: "id", nativeName: "Bahasa Indonesia", englishName: "Indonesian" },
+  { code: "en", nativeName: "English", englishName: "English" },
+];

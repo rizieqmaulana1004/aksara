@@ -18,12 +18,14 @@ import {
 import type { Genre } from "./mock";
 import {
   dictionaries,
+  uiLanguages,
   type Dict,
   type UiLanguage,
+  type UiLanguageOption,
 } from "./dictionaries";
 
-export { dictionaries };
-export type { Dict, UiLanguage };
+export { dictionaries, uiLanguages };
+export type { Dict, UiLanguage, UiLanguageOption };
 
 const STORAGE_KEY = "novelovia_ui_language";
 const LEGACY_STORAGE_KEY = "aksara_ui_language"; // pre-rebrand fallback

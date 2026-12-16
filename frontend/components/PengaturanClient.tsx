@@ -20,7 +20,7 @@ import {
   type User,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { useI18n, type UiLanguage } from "@/lib/i18n";
+import { uiLanguages, useI18n, type UiLanguage } from "@/lib/i18n";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import {
   Alert,
@@ -605,27 +605,18 @@ export function PengaturanClient() {
           <span className="aks-h3 min-w-0">
             {t.languageLabel}
           </span>
-          <div
-            role="group"
+          <select
             aria-label={t.languageLabel}
-            className="flex rounded-lg bg-ink/[0.04] p-1 text-xs font-semibold ring-1 ring-ink/10 dark:bg-white/[0.06] dark:ring-white/15"
+            value={lang}
+            onChange={(e) => setLang(e.target.value as UiLanguage)}
+            className="aks-input min-h-[40px] w-auto shrink-0 font-semibold"
           >
-            {(["id", "en"] as UiLanguage[]).map((code) => (
-              <button
-                key={code}
-                type="button"
-                aria-pressed={lang === code}
-                onClick={() => setLang(code)}
-                className={`inline-flex min-h-[40px] min-w-[44px] items-center justify-center rounded-md px-4 uppercase transition ${
-                  lang === code
-                    ? "bg-ice-calm text-white dark:bg-ice-calmDark"
-                    : "text-ink/70 hover:text-ice-deep dark:text-white/70 dark:hover:text-white"
-                }`}
-              >
-                {code}
-              </button>
+            {uiLanguages.map((option) => (
+              <option key={option.code} value={option.code}>
+                {option.nativeName}
+              </option>
             ))}
-          </div>
+          </select>
         </div>
       </Section>
 

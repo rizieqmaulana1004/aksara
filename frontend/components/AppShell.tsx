@@ -34,7 +34,7 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { API_URL, isAdminRole } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { routeGuardAction } from "@/lib/staffGuard";
-import { formatCount, useI18n } from "@/lib/i18n";
+import { formatCount, uiLanguages, useI18n } from "@/lib/i18n";
 
 // Overlay drawer state; fresh key so the old always-open desktop
 // sidebar preference does not auto-open the overlay on first visit.
@@ -290,30 +290,133 @@ const menuItemClass =
 
 function LanguageToggle({ compact = false }: { compact?: boolean }) {
   const { t, lang, setLang } = useI18n();
-  const option = (code: "id" | "en", label: string) => (
-    <button
-      type="button"
-      aria-pressed={lang === code}
-      onClick={() => setLang(code)}
-      className={`inline-flex min-h-[40px] items-center justify-center rounded-md font-semibold transition active:scale-[0.97] ${
-        compact ? "px-2 text-[13px]" : "flex-1 px-3 text-[13px]"
-      } ${
-        lang === code
-          ? "bg-ice-calm text-white dark:bg-ice-calmDark"
-          : "text-ice-deep hover:text-ice-calmHover dark:text-white/70 dark:hover:text-white"
-      }`}
-    >
-      {label}
-    </button>
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
+  const [query, setQuery] = useState("");
+  const options = uiLanguages.filter(
+    (o) =>
+      !query.trim() ||
+      o.nativeName.toLowerCase().includes(query.trim().toLowerCase()) ||
+      o.englishName.toLowerCase().includes(query.trim().toLowerCase()) ||
+      o.code.includes(query.trim().toLowerCase()),
   );
+  const current = uiLanguages.find((o) => o.code === lang) ?? uiLanguages[0];
+
   return (
-    <div
-      role="group"
-      aria-label={t.languageLabel}
-      className={`flex shrink-0 rounded-lg bg-ice-soft p-1 ring-1 ring-ice-deep/20 dark:bg-white/10 dark:ring-white/20 ${compact ? "" : "w-full"}`}
-    >
-      {option("id", "ID")}
-      {option("en", "EN")}
+    <div ref={rootRef} className={`relative shrink-0 ${compact ? "" : "w-full"}`}>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-label={`${t.languageLabel}: ${current.nativeName}`}
+        title={`${t.languageLabel}: ${current.nativeName}`}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        className={
+          compact
+            ? "aks-icon-btn"
+            : "flex min-h-[40px] w-full items-center gap-2.5 rounded-lg bg-ice-soft px-3 text-sm font-semibold text-ice-deep ring-1 ring-ice-deep/20 transition hover:text-ice-calmHover dark:bg-white/10 dark:text-white/85 dark:ring-white/20 dark:hover:text-white"
+        }
+      >
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.75"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="h-[18px] w-[18px] shrink-0"
+        >
+          <circle cx="12" cy="12" r="9" />
+          <path d="M3 12h18M12 3a13.5 13.5 0 0 1 0 18M12 3a13.5 13.5 0 0 0 0 18" />
+        </svg>
+        {!compact && <span className="flex-1 text-left">{current.nativeName}</span>}
+        {!compact && (
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className={`h-4 w-4 shrink-0 transition-transform ${open ? "rotate-180" : ""}`}
+          >
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        )}
+      </button>
+      {open && (
+        <div
+          role="menu"
+          aria-label={t.languageLabel}
+          className="aks-dropdown aks-menu-panel absolute right-0 top-[calc(100%+8px)] z-50 w-56 max-w-[calc(100vw-32px)] rounded-lg border border-ink/10 bg-white p-1.5 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite-surface"
+        >
+          {uiLanguages.length > 6 && (
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={lang === "id" ? "Cari bahasa…" : "Search language…"}
+              aria-label={lang === "id" ? "Cari bahasa" : "Search language"}
+              className="aks-input mb-1.5 w-full"
+            />
+          )}
+          <div className="max-h-72 overflow-y-auto">
+          {options.map((option) => (
+            <button
+              key={option.code}
+              type="button"
+              role="menuitemradio"
+              aria-checked={lang === option.code}
+              onClick={() => {
+                setLang(option.code);
+                setOpen(false);
+              }}
+              className={`${menuItemClass} justify-between ${lang === option.code ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright" : ""}`}
+            >
+              <span>{option.nativeName}</span>
+              {lang === option.code && (
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.25"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="h-4 w-4 shrink-0"
+                >
+                  <path d="M20 6 9 17l-5-5" />
+                </svg>
+              )}
+            </button>
+          ))}
+          {options.length === 0 && (
+            <p className="px-2.5 py-2 text-sm text-ink/55 dark:text-white/55">
+              {lang === "id" ? "Bahasa tidak ditemukan." : "No language found."}
+            </p>
+          )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
