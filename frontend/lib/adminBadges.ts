@@ -13,6 +13,8 @@ export interface AdminBadgeCounts {
   "anti-abuse"?: number;
   payouts?: number;
   plagiarism?: number;
+  chat?: number;
+  "post-reports"?: number;
 }
 
 export interface AdminBadgeSources {
@@ -28,6 +30,10 @@ export interface AdminBadgeSources {
   payoutsPending: number | null;
   /** Open plagiarism cases; null on failure. */
   plagiarismOpen: number | null;
+  /** Unread support-chat messages; null/absent on failure. */
+  chatUnread?: number | null;
+  /** Open community post reports; null/absent on failure. */
+  postReportsOpen?: number | null;
 }
 
 export function computeAdminBadges(
@@ -45,5 +51,7 @@ export function computeAdminBadges(
   put("holds", sources.disputeHolds);
   put("payouts", sources.payoutsPending);
   put("plagiarism", sources.plagiarismOpen);
+  put("chat", sources.chatUnread ?? null);
+  put("post-reports", sources.postReportsOpen ?? null);
   return badges;
 }

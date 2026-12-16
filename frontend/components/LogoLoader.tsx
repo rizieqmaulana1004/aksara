@@ -1,13 +1,15 @@
 "use client";
 
-// Novelovia loading rule (2026-12-16, one language):
-//   full-area / route load  -> PageLoader (logo + label)
+// Novelovia loading rule (Maulana, 2026-12-17):
+//   navigation / route load -> LoadingOverlay: blurred overlay +
+//                              Novelovia logo + "Memuat..." below
+//                              (never a small spinner beside nav
+//                              text)
+//   full-area load          -> PageLoader (logo + label)
 //   in-panel / list load    -> skeleton rows shaped like the
 //                              content (SkeletonLines here, or
 //                              LoadingState in UiPrimitives) with
 //                              an sr-only status label
-//   button/link pending     -> .aks-spinner beside its label
-// Never a bare "Memuat…" line, never a lone full-screen spinner,
 // LogoMark is theme-aware (graphite light, white dark).
 
 import { LogoMark } from "@/components/Logo";
@@ -45,6 +47,30 @@ export function PageLoader({ label }: { label?: string }) {
   return (
     <div className="flex min-h-[calc(100dvh-3.5rem)] items-center justify-center py-16" aria-busy="true">
       <LogoLoader label={label} />
+    </div>
+  );
+}
+
+/**
+ * Navigation pending overlay: the page behind goes slightly
+ * blurred under a translucent wash, Novelovia logo centered with
+ * "Memuat..." underneath. Visual only (pointer-events-none) so it
+ * can never trap the tap that started the navigation.
+ */
+export function LoadingOverlay({ label }: { label?: string }) {
+  const { t } = useI18n();
+  const text = (label ?? t.mpLoading).replace(/…|\.\.\./g, "");
+  return (
+    <div
+      role="status"
+      aria-label={label ?? t.mpLoading}
+      aria-busy="true"
+      className="pointer-events-none fixed inset-0 z-toast flex flex-col items-center justify-center gap-3 bg-white/45 backdrop-blur-[3px] dark:bg-black/45"
+    >
+      <LogoMark className="h-20 w-20 animate-pulse" />
+      <span className="text-sm font-semibold text-ink/70 dark:text-white/70">
+        {text}...
+      </span>
     </div>
   );
 }

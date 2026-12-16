@@ -4207,6 +4207,23 @@ export interface ChatConversation {
   unreadCount: number;
   blockedByMe: boolean;
   blockedMe: boolean;
+  /** When the peer last read this thread; null = never/unknown. */
+  peerLastReadAt: string | null;
+}
+
+export interface ChatConversationPage {
+  conversations: ChatConversation[];
+  hasMore: boolean;
+  total: number;
+}
+
+/** A person findable by username for starting a direct chat. */
+export interface ChatPerson {
+  id: string;
+  displayName: string;
+  username: string | null;
+  avatarUrl: string | null;
+  classification: string;
 }
 
 export interface ChatMessage {
@@ -4236,6 +4253,7 @@ interface ApiChatConversation {
   unread_count?: number;
   blocked_by_me?: boolean;
   blocked_me?: boolean;
+  peer_last_read_at?: string | null;
 }
 
 function toChatConversation(api: ApiChatConversation): ChatConversation {
@@ -4258,6 +4276,7 @@ function toChatConversation(api: ApiChatConversation): ChatConversation {
     unreadCount: api.unread_count ?? 0,
     blockedByMe: Boolean(api.blocked_by_me),
     blockedMe: Boolean(api.blocked_me),
+    peerLastReadAt: api.peer_last_read_at ?? null,
   };
 }
 
@@ -4285,16 +4304,53 @@ function toChatMessage(api: ApiChatMessage): ChatMessage {
 
 export async function fetchChatConversations(
   admin = false,
-): Promise<ChatConversation[]> {
-  const data = await authFetch<{ conversations: ApiChatConversation[] }>(
-    admin ? "/api/v1/admin/chat/conversations" : "/api/v1/chat/conversations",
-  );
-  return (data.conversations ?? []).map(toChatConversation);
+  opts: { q?: string; limit?: number; offset?: number } = {},
+): Promise<ChatConversationPage> {
+  const params = new URLSearchParams();
+  if (opts.q) params.set("q", opts.q);
+  params.set("limit", String(opts.limit ?? 30));
+  params.set("offset", String(opts.offset ?? 0));
+  const base = admin
+    ? "/api/v1/admin/chat/conversations"
+    : "/api/v1/chat/conversations";
+  const data = await authFetch<{
+    conversations: ApiChatConversation[];
+    has_more?: boolean;
+    total?: number;
+  }>(`${base}?${params.toString()}`);
+  const conversations = (data.conversations ?? []).map(toChatConversation);
+  return {
+    conversations,
+    hasMore: data.has_more === true,
+    total: data.total ?? conversations.length,
+  };
 }
 
-export async function fetchChatUnreadCount(): Promise<number> {
+/** Username search for starting a direct chat (IG-style).
+ * The server only returns people this user may actually chat
+ * with (role rules / blocks already applied). */
+export async function fetchChatPeople(q: string): Promise<ChatPerson[]> {
+  const data = await authFetch<{
+    people: {
+      id: string;
+      display_name: string;
+      username?: string | null;
+      avatar_url?: string | null;
+      classification: string;
+    }[];
+  }>(`/api/v1/chat/people?q=${encodeURIComponent(q)}`);
+  return (data.people ?? []).map((p) => ({
+    id: p.id,
+    displayName: p.display_name,
+    username: p.username ?? null,
+    avatarUrl: resolveCoverUrl(p.avatar_url ?? null),
+    classification: p.classification,
+  }));
+}
+
+export async function fetchChatUnreadCount(admin = false): Promise<number> {
   const data = await authFetch<{ unread_count: number }>(
-    "/api/v1/chat/unread-count",
+    admin ? "/api/v1/admin/chat/unread-count" : "/api/v1/chat/unread-count",
   );
   return data.unread_count ?? 0;
 }
@@ -4377,9 +4433,13 @@ export async function unblockChatUser(userId: string): Promise<void> {
 export async function reportChatConversation(
   conversationId: string,
   reason: string,
+  admin = false,
 ): Promise<void> {
+  // Staff are console-only: their report goes through the admin
+  // alias, the ordinary route rejects staff.
+  const base = admin ? "/api/v1/admin/chat" : "/api/v1/chat";
   await authFetch(
-    `/api/v1/chat/conversations/${encodeURIComponent(conversationId)}/report`,
+    `${base}/conversations/${encodeURIComponent(conversationId)}/report`,
     { method: "POST", body: JSON.stringify({ reason }) },
   );
 }
@@ -4447,7 +4507,7 @@ export async function adminSetChatStatus(
 export type HomeSectionKind = "ranking" | "grid" | "editor" | "genre" | "cta";
 export type HomeSectionSource =
   | "popular" | "rating" | "updated" | "completed" | "editor"
-  | "genre" | "tag" | "status" | "manual" | "none";
+  | "genre" | "tag" | "facet" | "status" | "manual" | "none";
 
 export interface HomeSectionConfig {
   id: string;

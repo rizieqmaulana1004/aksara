@@ -29,6 +29,7 @@ import { useAuth } from "@/lib/auth";
 import type { PromoSlide } from "@/lib/heroSlides";
 import {
   fetchSectionNovels,
+  parseFacetSource,
   resolveFromPools,
 } from "@/lib/homeSectionFetch";
 import { formatCount, genreLabel, useI18n } from "@/lib/i18n";
@@ -442,6 +443,23 @@ export function HomeClient({ feed: ssrFeed, catalog: ssrCatalog, candidates: ssr
         return t.completedPicks;
       case "editor":
         return t.editorPick;
+      case "facet":
+      case "tag": {
+        const value =
+          section.sourceType === "facet"
+            ? parseFacetSource(section.sourceValue)?.value
+            : section.sourceValue;
+        const tag = facets
+          .flatMap((f) => f.tags)
+          .find((candidate) => candidate.slug === value);
+        return tag ? tagLabel(tag, lang) : t.popular;
+      }
+      case "genre": {
+        const tag = facets
+          .flatMap((f) => f.tags)
+          .find((candidate) => candidate.slug === section.sourceValue);
+        return tag ? tagLabel(tag, lang) : t.popular;
+      }
       default:
         return section.kind === "ranking"
           ? t.top10Ranking
@@ -450,24 +468,46 @@ export function HomeClient({ feed: ssrFeed, catalog: ssrCatalog, candidates: ssr
             : t.popular;
     }
   };
-  const sectionViewAll = (section: HomeSectionConfig): string | undefined => {
+  // Every section's "Lihat semua" lands on /jelajahi carrying that
+  // section's own filter (Jelajahi left the navbar 2026-12-17, so
+  // these links are its main entry): ranking -> source=ranking,
+  // editor -> source=editor, genre/status/tag/facet -> that filter,
+  // manual -> exactly the picked slugs.
+  const sectionViewAll = (section: HomeSectionConfig): string => {
+    if (section.kind === "ranking") return "/jelajahi?source=ranking";
     switch (section.sourceType) {
       case "genre":
-        return `/jelajahi?genre=${section.sourceValue}`;
-      case "tag":
-        return `/jelajahi?tags=${section.sourceValue}`;
+        return `/jelajahi?facet=genre&value=${encodeURIComponent(section.sourceValue)}`;
+      case "tag": {
+        const facet = facets.find((f) =>
+          f.tags.some((tag) => tag.slug === section.sourceValue),
+        );
+        return facet
+          ? `/jelajahi?facet=${encodeURIComponent(facet.facet)}&value=${encodeURIComponent(section.sourceValue)}`
+          : `/jelajahi?tags=${encodeURIComponent(section.sourceValue)}`;
+      }
+      case "facet": {
+        const parsed = parseFacetSource(section.sourceValue);
+        return parsed
+          ? `/jelajahi?facet=${encodeURIComponent(parsed.facet)}&value=${encodeURIComponent(parsed.value)}`
+          : "/jelajahi";
+      }
       case "status":
-        return `/jelajahi?status=${section.sourceValue}`;
+        return `/jelajahi?status=${encodeURIComponent(section.sourceValue)}`;
       case "completed":
         return "/jelajahi?status=completed";
       case "rating":
         return "/jelajahi?sort=rating";
       case "updated":
         return "/jelajahi?sort=updated";
-      case "manual":
       case "editor":
-      case "none":
-        return undefined;
+        return "/jelajahi?source=editor";
+      case "manual":
+        return section.novelSlugs.length > 0
+          ? `/jelajahi?slugs=${section.novelSlugs.map(encodeURIComponent).join(",")}`
+          : "/jelajahi";
+      case "popular":
+        return "/jelajahi?sort=popular";
       default:
         return "/jelajahi";
     }
@@ -518,6 +558,7 @@ export function HomeClient({ feed: ssrFeed, catalog: ssrCatalog, candidates: ssr
             <NovelGridSection
               id="untuk-kamu"
               title={lang === "id" ? "Untuk Kamu" : "For You"}
+              viewAllHref="/jelajahi?sort=popular"
               novels={novels}
               subtitle={
                 genres
@@ -542,7 +583,7 @@ export function HomeClient({ feed: ssrFeed, catalog: ssrCatalog, candidates: ssr
                     {genreOptions.map((genre) => (
                       <li key={genre.slug} className="border-b border-ink/[0.07] dark:border-white/[0.07]">
                         <Link
-                          href={`/jelajahi?genre=${genre.slug}`}
+                          href={`/jelajahi?facet=genre&value=${genre.slug}`}
                           title={tagLabel(genre, lang)}
                           className="group flex h-[52px] items-center gap-3 px-2 transition-colors hover:bg-ink/[0.03] dark:hover:bg-white/[0.04]"
                         >

@@ -120,6 +120,8 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		Get("/uploads/avatars/{name}", s.serveAvatar)
 	r.With(s.rateLimit("banner-serve", 600, time.Minute, ipKey)).
 		Get("/uploads/banners/{name}", s.serveBanner)
+	r.With(s.rateLimit("post-image-serve", 600, time.Minute, ipKey)).
+		Get("/uploads/posts/{name}", s.servePostImage)
 
 	r.Route("/api/v1", func(r chi.Router) {
 		// Auth: credential endpoints rate limited per IP (stuffing /
@@ -248,6 +250,14 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			// inside the handlers; novel visibility re-checked there.
 			r.With(s.optionalAuth, rejectStaff).Get("/users/{id}/reading-lists", s.userReadingLists)
 			r.With(s.optionalAuth, rejectStaff).Get("/reading-lists/{id}", s.getReadingList)
+			// Komunitas (community_posts.go): feed postingan publik,
+			// tamu boleh baca (adult gate: tamu = mati). Detail +
+			// komentar tanpa rejectStaff supaya staff bisa inspeksi
+			// postingan tersembunyi dari konsol; handler yang
+			// menegakkan visibilitas per penonton.
+			r.With(s.optionalAuth, rejectStaff).Get("/posts", s.listPosts)
+			r.With(s.optionalAuth).Get("/posts/{id}", s.getPost)
+			r.With(s.optionalAuth).Get("/posts/{id}/comments", s.listPostComments)
 			r.With(s.optionalAuth, rejectStaff).Get("/hero-slides", s.listPublicHeroSlides)
 			r.With(s.optionalAuth, rejectStaff).Get("/home-sections", s.listPublicHomeSections)
 			// Pasar Kerja katalog publik read-only (audit UI 2026-12-16):
@@ -274,6 +284,33 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Post("/novels/{slug}/like", s.likeNovel)
 			r.Delete("/novels/{slug}/like", s.unlikeNovel)
 		})
+
+		// Komunitas writes (community_posts.go): staff console-only
+		// tidak bisa posting/like/komentar/lapor. Upload gambar
+		// pola cover (30/jam); anti-spam halus (cap harian/burst/
+		// dupe) di handler. Hapus postingan/komentar tanpa
+		// rejectStaff: pemilik ATAU staff moderasi, dicek handler.
+		r.With(s.requireAuth, rejectStaff,
+			s.rateLimit("post-image-upload", 30, time.Hour, userKey)).
+			Post("/posts/image", s.uploadPostImage)
+		r.With(s.requireAuth, rejectStaff,
+			s.rateLimit("posts-write", 60, time.Minute, userKey)).
+			Post("/posts", s.createPost)
+		r.With(s.requireAuth, rejectStaff,
+			s.rateLimit("post-likes", 60, time.Minute, userKey)).
+			Post("/posts/{id}/like", s.togglePostLike)
+		r.With(s.requireAuth, rejectStaff,
+			s.rateLimit("post-comments", 60, time.Minute, userKey)).
+			Post("/posts/{id}/comments", s.createPostComment)
+		r.With(s.requireAuth, rejectStaff,
+			s.rateLimit("reports", 30, time.Minute, userKey)).
+			Post("/posts/{id}/report", s.reportPost)
+		r.With(s.requireAuth,
+			s.rateLimit("posts-write", 60, time.Minute, userKey)).
+			Delete("/posts/{id}", s.deletePost)
+		r.With(s.requireAuth,
+			s.rateLimit("post-comments", 60, time.Minute, userKey)).
+			Delete("/posts/{id}/comments/{commentId}", s.deletePostComment)
 
 		// Search card: popular terms (public) + query logging
 		// (anonymous allowed, attributed when logged in). Rate limited
@@ -412,6 +449,8 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 				Get("/chat/conversations", s.listChatConversations)
 			r.With(rejectStaff, s.rateLimit("chat", 120, time.Minute, userKey)).
 				Get("/chat/unread-count", s.chatUnreadCount)
+			r.With(rejectStaff, s.rateLimit("chat", 120, time.Minute, userKey)).
+				Get("/chat/people", s.searchChatPeople)
 			r.With(rejectStaff, s.rateLimit("chat-send", 30, time.Minute, userKey)).
 				Post("/chat/support", s.startSupportChat)
 			r.With(rejectStaff, s.rateLimit("chat-send", 30, time.Minute, userKey)).
@@ -630,11 +669,21 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Delete("/admin/home-sections/{id}", s.adminDeleteHomeSection)
 			r.Post("/admin/home-sections/{id}/move", s.adminMoveHomeSection)
 			r.Get("/admin/chat/conversations", s.adminListChatConversations)
+			r.Get("/admin/chat/unread-count", s.adminChatUnreadCount)
+			r.Post("/admin/chat/conversations/{id}/report", s.reportChat)
 			r.Get("/admin/chat/conversations/{id}/messages", s.listChatMessages)
 			r.Post("/admin/chat/conversations/{id}/messages", s.sendChatMessage)
 			r.Post("/admin/chat/conversations/{id}/status", s.adminSetChatStatus)
 			r.Get("/admin/chat/reports", s.adminListChatReports)
 			r.Post("/admin/chat/reports/{id}/resolve", s.adminResolveChatReport)
+			// Moderasi Komunitas (community_posts.go): antrean
+			// laporan postingan/komentar + daftar postingan.
+			// Permission dicek ulang di handler (reports_read/
+			// reports_resolve, content_moderation).
+			r.Get("/admin/posts/reports", s.adminListPostReports)
+			r.Post("/admin/posts/reports/{id}/resolve", s.adminResolvePostReport)
+			r.Get("/admin/posts", s.adminListPosts)
+			r.Post("/admin/posts/{id}/status", s.adminSetPostStatus)
 			r.Post("/admin/hero-slides", s.createHeroSlide)
 			r.With(s.rateLimit("hero-banner-upload", 30, time.Hour, userKey)).
 				Post("/admin/hero-slides/banner-upload", s.uploadHeroBanner)
@@ -848,6 +897,7 @@ func requestTimeoutForPath(method, path string) time.Duration {
 		return audioTransferWindow
 	}
 	if strings.HasSuffix(path, "/export") ||
+		strings.HasSuffix(path, "/posts/image") ||
 		strings.HasSuffix(path, "/cover-upload") ||
 		strings.HasSuffix(path, "/banner-upload") ||
 		strings.HasSuffix(path, "/cover") ||
@@ -914,6 +964,7 @@ var errorMessagesID = map[string]string{
 	"invalid_social_link":              "Tautan sosial harus alamat https yang valid.",
 	"cannot_follow_self":               "Kamu tidak bisa mengikuti akunmu sendiri.",
 	"user_not_found":                   "Pengguna tidak ditemukan.",
+	"chat_unavailable":                 "Pengguna ini sedang tidak bisa menerima pesan.",
 	"display_name_too_long":            "Nama tampilan maksimal 80 karakter.",
 	"invalid_email":                    "Format email tidak valid.",
 	"password_too_short":               "Kata sandi minimal 8 karakter.",
@@ -969,6 +1020,10 @@ var errorMessagesID = map[string]string{
 	"invalid_reset_token":              "Tautan atur ulang kata sandi tidak valid atau sudah kedaluwarsa. Minta tautan baru ya.",
 	"amount_mismatch":                  "Jumlah pembayaran tidak cocok. Hubungi admin ya.",
 	"comment_not_found":                "Komentar tidak ditemukan.",
+	"post_not_found":                   "Postingan tidak ditemukan.",
+	"post_rate_limited":                "Kamu posting terlalu cepat. Tunggu sebentar lalu coba lagi ya.",
+	"comment_rate_limited":             "Kamu berkomentar terlalu cepat. Tunggu sebentar lalu coba lagi ya.",
+	"invalid_image_url":                "Gambar harus hasil unggahan dari Novelovia. Unggah ulang gambarnya ya.",
 	"entry_not_found":                  "Data tidak ditemukan.",
 	"event_already_claimed":            "Hadiah event ini sudah kamu klaim.",
 	"event_ended":                      "Event ini sudah berakhir.",

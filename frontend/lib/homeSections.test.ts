@@ -1,7 +1,11 @@
 // Unit tests for lib/homeSections.ts — run: node --test lib/homeSections.test.ts
 import assert from "node:assert/strict";
 import test from "node:test";
-import { allocateHomeSections, rankEditorPicks } from "./homeSections.ts";
+import {
+  allocateHomeSections,
+  parseFacetSource,
+  rankEditorPicks,
+} from "./homeSections.ts";
 
 const books = (n: number) =>
   Array.from({ length: n }, (_, i) => ({ id: `b${i + 1}` }));
@@ -119,4 +123,19 @@ test("row size limits claims to what the row displays", () => {
   assert.equal(sections.editorPicks.length, 6);
   // Titles the editor row did not claim stay available downstream.
   assert.equal(sections.completed[0].id, "b27");
+});
+
+test("parseFacetSource parses facet:value taxonomy sources", () => {
+  assert.deepEqual(parseFacetSource("mood:dark"), {
+    facet: "mood",
+    value: "dark",
+  });
+  assert.deepEqual(parseFacetSource("mc_type:overpowered"), {
+    facet: "mc_type",
+    value: "overpowered",
+  });
+  assert.equal(parseFacetSource("dark"), null);
+  assert.equal(parseFacetSource("mood:"), null);
+  assert.equal(parseFacetSource("mood:dark:extra"), null);
+  assert.equal(parseFacetSource("Mood:dark"), null);
 });

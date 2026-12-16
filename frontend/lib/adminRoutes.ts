@@ -16,6 +16,7 @@ export const ADMIN_SECTIONS = [
   "disputes",
   "holds",
   "moderation",
+  "post-reports",
   "anti-abuse",
   "plagiarism",
   "taxonomy",

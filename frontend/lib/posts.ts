@@ -1,0 +1,293 @@
+// Community posts (Komunitas) — pure helpers + wire normalization.
+// Contract (backend, /api/v1): GET /posts?limit&offset&author_id=&q=
+// -> {posts, has_more, total}; post {id, author{id, display_name,
+// username, avatar_url, classification}, body, image_url,
+// novel{slug,title,cover_url,author_name,genre}|null, like_count,
+// comment_count, liked_by_me, created_at, mine}. Admin report/post
+// payloads are normalized defensively (several plausible key names)
+// so the console keeps working if the backend names a field
+// slightly differently. Pure module: node --test covers it.
+
+export interface PostAuthor {
+  id: string;
+  displayName: string;
+  username: string | null;
+  avatarUrl: string | null;
+  classification: string | null;
+}
+
+export interface PostNovel {
+  slug: string;
+  title: string;
+  coverUrl: string | null;
+  authorName: string;
+  genre: string;
+}
+
+export interface CommunityPost {
+  id: string;
+  author: PostAuthor;
+  body: string;
+  imageUrl: string | null;
+  novel: PostNovel | null;
+  likeCount: number;
+  commentCount: number;
+  likedByMe: boolean;
+  createdAt: string;
+  mine: boolean;
+  /** Admin list only: visible | hidden | deleted | "" when unknown. */
+  status: string;
+}
+
+export interface PostComment {
+  id: string;
+  author: PostAuthor;
+  body: string;
+  createdAt: string;
+  mine: boolean;
+}
+
+export interface PostPage<T> {
+  items: T[];
+  hasMore: boolean;
+  total: number;
+}
+
+function rec(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object"
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function str(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+function strOrNull(value: unknown): string | null {
+  const s = str(value).trim();
+  return s ? s : null;
+}
+
+function num(value: unknown): number {
+  const n = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+}
+
+export function toPostAuthor(raw: unknown): PostAuthor {
+  const a = rec(raw);
+  return {
+    id: str(a.id),
+    displayName: str(a.display_name) || str(a.name) || "Novelovia",
+    username: strOrNull(a.username),
+    avatarUrl: strOrNull(a.avatar_url),
+    classification: strOrNull(a.classification),
+  };
+}
+
+export function toCommunityPost(raw: unknown): CommunityPost | null {
+  const p = rec(raw);
+  const id = str(p.id);
+  if (!id) return null;
+  const novelRaw = p.novel ? rec(p.novel) : null;
+  const novelSlug = novelRaw ? str(novelRaw.slug) : "";
+  return {
+    id,
+    author: toPostAuthor(p.author),
+    body: str(p.body),
+    imageUrl: strOrNull(p.image_url),
+    novel:
+      novelRaw && novelSlug
+        ? {
+            slug: novelSlug,
+            title: str(novelRaw.title),
+            coverUrl: strOrNull(novelRaw.cover_url),
+            authorName: str(novelRaw.author_name),
+            genre: str(novelRaw.genre),
+          }
+        : null,
+    likeCount: num(p.like_count),
+    commentCount: num(p.comment_count),
+    likedByMe: p.liked_by_me === true,
+    createdAt: str(p.created_at),
+    mine: p.mine === true,
+    status: str(p.status),
+  };
+}
+
+export function toPostComment(raw: unknown): PostComment | null {
+  const c = rec(raw);
+  const id = str(c.id);
+  if (!id) return null;
+  return {
+    id,
+    author: toPostAuthor(c.author),
+    body: str(c.body),
+    createdAt: str(c.created_at),
+    mine: c.mine === true,
+  };
+}
+
+/** Normalize a {posts|comments|items, has_more, total} page payload. */
+export function toPostPage<T>(
+  raw: unknown,
+  listKey: string,
+  map: (item: unknown) => T | null,
+): PostPage<T> {
+  const data = rec(raw);
+  const list = Array.isArray(data[listKey])
+    ? (data[listKey] as unknown[])
+    : Array.isArray(data.items)
+      ? (data.items as unknown[])
+      : [];
+  const items = list
+    .map(map)
+    .filter((item): item is T => item !== null);
+  const total = num(data.total) || items.length;
+  return {
+    items,
+    hasMore:
+      typeof data.has_more === "boolean"
+        ? data.has_more
+        : items.length > 0 && items.length < total,
+    total,
+  };
+}
+
+/** Append a page without duplicating ids (offset drift guard). */
+export function mergePostPage<T extends { id: string }>(
+  current: T[],
+  next: T[],
+): T[] {
+  const seen = new Set(current.map((item) => item.id));
+  return [...current, ...next.filter((item) => !seen.has(item.id))];
+}
+
+/** Optimistic like toggle; the caller rolls back to the input on error. */
+export function togglePostLike(post: CommunityPost): CommunityPost {
+  const liked = !post.likedByMe;
+  return {
+    ...post,
+    likedByMe: liked,
+    likeCount: Math.max(0, post.likeCount + (liked ? 1 : -1)),
+  };
+}
+
+/** Deep link that opens/highlights one post in the feed. */
+export function postSharePath(postId: string): string {
+  return `/komunitas?post=${encodeURIComponent(postId)}`;
+}
+
+/** True for the backend anti-spam 429 on POST /posts (and comments). */
+export function isPostRateLimited(err: unknown): boolean {
+  const e = rec(err);
+  const data = rec(e.data);
+  return (
+    e.status === 429 &&
+    (data.error === "post_rate_limited" ||
+      data.error === "rate_limited" ||
+      e.code === "post_rate_limited")
+  );
+}
+
+/** Client-side image guard before upload (backend re-validates). */
+export const POST_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
+export function postImageProblem(file: {
+  type: string;
+  size: number;
+}): "type" | "size" | null {
+  if (!file.type.startsWith("image/")) return "type";
+  if (file.size > POST_IMAGE_MAX_BYTES) return "size";
+  return null;
+}
+
+/* ------------------------------------------------------------------ */
+/* Admin moderation                                                    */
+/* ------------------------------------------------------------------ */
+
+export type PostReportAction = "hide" | "delete" | "dismiss" | "hide_comment";
+
+export interface AdminPostReport {
+  id: string;
+  postId: string;
+  commentId: string | null;
+  reason: string;
+  status: string;
+  reporterName: string;
+  createdAt: string;
+  /** Embedded post snapshot when the backend includes one. */
+  post: CommunityPost | null;
+  commentBody: string;
+}
+
+export function toAdminPostReport(raw: unknown): AdminPostReport | null {
+  const r = rec(raw);
+  const id = str(r.id);
+  if (!id) return null;
+  const post = r.post ? toCommunityPost(r.post) : null;
+  const comment = r.comment ? rec(r.comment) : null;
+  const reporter = rec(r.reporter ?? r.reported_by ?? r.author);
+  return {
+    id,
+    postId: str(r.post_id) || post?.id || "",
+    commentId:
+      strOrNull(r.comment_id) || (comment ? strOrNull(comment.id) : null),
+    reason: str(r.reason),
+    status: str(r.status) || "open",
+    reporterName:
+      str(reporter.display_name) ||
+      str(r.reporter_name) ||
+      str(r.reported_by_name),
+    createdAt: str(r.created_at),
+    post,
+    commentBody: comment ? str(comment.body) : str(r.comment_body),
+  };
+}
+
+export function toAdminPostReports(raw: unknown): AdminPostReport[] {
+  const data = rec(raw);
+  const list = Array.isArray(data.reports)
+    ? data.reports
+    : Array.isArray(data.items)
+      ? data.items
+      : Array.isArray(raw)
+        ? raw
+        : [];
+  return (list as unknown[])
+    .map(toAdminPostReport)
+    .filter((r): r is AdminPostReport => r !== null);
+}
+
+/** Open (unresolved) report count for the console badge. */
+export function openPostReportCount(reports: AdminPostReport[]): number {
+  return reports.filter(
+    (r) => r.status === "open" || r.status === "pending" || r.status === "",
+  ).length;
+}
+
+/**
+ * POST /admin/posts/reports/{id}/resolve body. Dismissing closes the
+ * report as dismissed with no content action; hide/delete resolve it
+ * with that action applied to the post.
+ */
+export function postReportResolveBody(action: PostReportAction): {
+  status: string;
+  action: string;
+} {
+  // Backend contract: status actioned|dismissed, action
+  // hide_post|delete_post|hide_comment|none.
+  if (action === "dismiss") return { status: "dismissed", action: "none" };
+  if (action === "hide") return { status: "actioned", action: "hide_post" };
+  if (action === "hide_comment")
+    return { status: "actioned", action: "hide_comment" };
+  return { status: "actioned", action: "delete_post" };
+}
+
+/** POST /admin/posts/{id}/status body for hide / restore / delete. */
+export function adminPostStatusBody(
+  status: "visible" | "hidden" | "deleted",
+  reason?: string,
+): { status: string; reason?: string } {
+  // Backend: open|hidden|deleted, reason required for hidden/deleted.
+  const mapped = status === "visible" ? "open" : status;
+  return reason ? { status: mapped, reason } : { status: mapped };
+}

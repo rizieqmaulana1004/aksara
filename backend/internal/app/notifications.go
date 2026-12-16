@@ -22,6 +22,8 @@ import (
 var notificationCategories = []string{
 	"comments", "contracts", "marketplace", "fanfic",
 	"suggestions", "cover", "audiobook", "system", "chapters",
+	// Komunitas (000067): post_like/post_comment.
+	"community",
 }
 
 func validNotificationCategory(category string) bool {

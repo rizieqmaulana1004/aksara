@@ -19,6 +19,7 @@ import { NovelCard } from "@/components/NovelCard";
 import { fetchBrowseNovels } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { browseFiltersToHref } from "@/lib/browseParams";
+import { rankEditorPicks } from "@/lib/homeSections";
 import { useI18n } from "@/lib/i18n";
 import type { Novel } from "@/lib/mock";
 import type { TagFacet } from "@/lib/tags";
@@ -55,10 +56,15 @@ export function BrowseClient({
   useEffect(() => {
     if (!liveKey || live?.key === liveKey) return;
     let cancelled = false;
-    fetchBrowseNovels(filtersRef.current)
+    const { source, ...fetchFilters } = filtersRef.current;
+    fetchBrowseNovels(fetchFilters)
       .then((next) => {
         if (cancelled || next.source !== "api") return;
-        setLive({ key: liveKey, browse: next.novels });
+        setLive({
+          key: liveKey,
+          browse:
+            source === "editor" ? rankEditorPicks(next.novels) : next.novels,
+        });
       })
       .catch(() => {
         // Keep the SSR data; browsing must not break over this.

@@ -79,6 +79,7 @@ function sourceLabel(t: Dict, source: HomeSectionSource): string {
     editor: t["home.sourceEditor"],
     genre: t["home.sourceGenre"],
     tag: t["home.sourceTag"],
+    facet: t["home.sourceFacet"],
     status: t["home.sourceStatus"],
     manual: t["home.sourceManual"],
     none: t["home.sourceNone"],
@@ -287,6 +288,7 @@ function HomeSectionsAdmin() {
                       "editor",
                       "genre",
                       "tag",
+                      "facet",
                       "status",
                       "manual",
                     ] as const
@@ -299,6 +301,7 @@ function HomeSectionsAdmin() {
               </label>
               {(form.sourceType === "genre" ||
                 form.sourceType === "tag" ||
+                form.sourceType === "facet" ||
                 form.sourceType === "status") && (
                 <label className={labelClass}>
                   {t["home.sourceValue"]}
@@ -317,7 +320,13 @@ function HomeSectionsAdmin() {
                       className={inputClass}
                       value={form.sourceValue}
                       onChange={(e) => setField("sourceValue", e.target.value)}
-                      placeholder={form.sourceType === "genre" ? "fantasy" : "age-13"}
+                      placeholder={
+                        form.sourceType === "genre"
+                          ? "fantasy"
+                          : form.sourceType === "facet"
+                            ? "mood:dark"
+                            : "age-13"
+                      }
                     />
                   )}
                 </label>

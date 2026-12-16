@@ -57,6 +57,7 @@ import {
   TaxonomySection,
 } from "@/components/AdminDynamicSections";
 import { AdminMonitoringSection } from "@/components/AdminMonitoringSection";
+import { AdminPostReportsSection } from "@/components/AdminPostReportsSection";
 import { overviewCounters } from "@/components/AdminOperationsClient";
 import { legacyAdminRedirect } from "@/lib/adminRoutes";
 import { adminOverview, type AdminOverview } from "@/lib/platformApi";
@@ -1791,6 +1792,11 @@ const SECTIONS: Record<
     titleKey: "admx.moderationTitle",
     subtitleKey: "admx.moderationSubtitle",
   },
+  "post-reports": {
+    section: "post-reports",
+    titleKey: "post.adminTitle",
+    subtitleKey: "post.adminSubtitle",
+  },
   "coin-orders": {
     section: "coin-orders",
     titleKey: "admx.ordersTitle",
@@ -1859,6 +1865,7 @@ function AdminConsoleInner({ section }: { section: AdminSection }) {
       {config.section === "monitoring" && <AdminMonitoringSection />}
       {config.section === "coin-events" && <CoinEventsSection />}
       {config.section === "moderation" && <ModerationSection />}
+      {config.section === "post-reports" && <AdminPostReportsSection />}
       {config.section === "coin-orders" && <CoinOrdersSection />}
       {config.section === "ledger" && <LedgerSection />}
       {config.section === "packages" && <PackagesSection />}

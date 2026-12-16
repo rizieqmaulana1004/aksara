@@ -15,9 +15,11 @@
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { ApiError, startDirectChat } from "@/lib/api";
+import { chatErrorKey } from "@/lib/chatHelpers";
 import { useRouter } from "next/navigation";
 import { GiftButton } from "@/components/GiftButton";
 import { NovelCover } from "@/components/NovelCover";
+import { ProfilePosts } from "@/components/ProfilePosts";
 import { PublicReadingLists } from "@/components/ReadingLists";
 import { Alert, StateBlock } from "@/components/UiPrimitives";
 import { useAuth } from "@/lib/auth";
@@ -171,6 +173,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
   >("loading");
   const [voiceSampleFailed, setVoiceSampleFailed] = useState(false);
   const [followPending, setFollowPending] = useState(false);
+  const [chatPending, setChatPending] = useState(false);
   const [expandedSynopsis, setExpandedSynopsis] = useState<Set<string>>(
     new Set(),
   );
@@ -360,20 +363,24 @@ export function PublicProfileClient({ userId }: { userId: string }) {
               {user && (
                 <button
                   type="button"
+                  disabled={chatPending}
+                  aria-busy={chatPending || undefined}
                   className="aks-btn-secondary flex-1 whitespace-nowrap sm:flex-none"
                   onClick={() => {
+                    if (chatPending) return;
+                    setChatPending(true);
+                    setFollowError("");
                     void startDirectChat(profile.id)
                       .then((conv) => router.push(`/chat?c=${conv.id}`))
-                      .catch(() =>
-                        setFollowError(
-                          lang === "id"
-                            ? "Chat hanya untuk pembaca–creator atau antar creator, dan tidak bisa ke pengguna yang memblokir."
-                            : "Chat is for reader–creator or creator–creator, and not to someone who blocked you.",
-                        ),
-                      );
+                      .catch((err) => {
+                        // Honest reason per backend code (role
+                        // rule, block, unavailable, …), ID/EN.
+                        setFollowError(t[chatErrorKey(err)]);
+                        setChatPending(false);
+                      });
                   }}
                 >
-                  {t["chat.message"]}
+                  {chatPending ? t.submitting : t["chat.message"]}
                 </button>
               )}
               <GiftButton
@@ -879,6 +886,8 @@ export function PublicProfileClient({ userId }: { userId: string }) {
           </ul>
         )}
       </section>
+
+      <ProfilePosts authorId={profile.id} />
 
       <PublicReadingLists userId={profile.id} />
 

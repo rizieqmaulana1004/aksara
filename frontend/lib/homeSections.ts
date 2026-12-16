@@ -145,3 +145,19 @@ export function rankEditorPicks<T extends EditorPickCandidate>(
       editorPickScore(b) - editorPickScore(a) || b.readsCount - a.readsCount,
   );
 }
+
+/**
+ * Taxonomy-facet section source: sourceValue is "facet:value"
+ * (e.g. "mood:dark", "mc_type:overpowered", "genre:fantasy").
+ * Returns null for a malformed value.
+ */
+export function parseFacetSource(
+  sourceValue: string,
+): { facet: string; value: string } | null {
+  const [facet, value, ...rest] = sourceValue.split(":");
+  if (!facet || !value || rest.length > 0) return null;
+  if (!/^[a-z0-9]+([_-][a-z0-9]+)*$/.test(facet)) return null;
+  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(value)) return null;
+  return { facet, value };
+}
+

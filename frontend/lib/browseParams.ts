@@ -19,6 +19,14 @@ export interface BrowseSearchParams {
   min_chapters?: string;
   updated_within_days?: string;
   browse?: string;
+  /** Homepage-section source: editor | ranking. */
+  source?: string;
+  /** Taxonomy facet + value (?facet=mood&value=dark); facet=genre
+   *  maps to the genre filter, other facets to the tag filter. */
+  facet?: string;
+  value?: string;
+  /** Manual picks: comma-separated novel slugs. */
+  slugs?: string;
 }
 
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -58,12 +66,39 @@ export function parseBrowseFilters(params: BrowseSearchParams): BrowseFilters {
     filters.updatedWithinDays = updatedWithin;
   }
   if (params.browse === "1") filters.browseAll = true;
+  if (params.source === "editor" || params.source === "ranking") {
+    filters.source = params.source;
+    // Ranking is the reads order; make it explicit so a stray
+    // sort param cannot silently re-order the ranking view.
+    if (params.source === "ranking") filters.sort = "popular";
+  }
   if (
-    params.sort === "popular" ||
+    params.facet &&
+    params.value &&
+    /^[a-z0-9]+([_-][a-z0-9]+)*$/.test(params.facet) &&
+    SLUG.test(params.value)
+  ) {
+    if (params.facet === "genre") {
+      if (!filters.genre) filters.genre = params.value;
+    } else if (!filters.tags.includes(params.value)) {
+      filters.tags = [...filters.tags, params.value].slice(0, 30);
+    }
+  }
+  if (params.slugs) {
+    const slugs = params.slugs
+      .split(",")
+      .map((slug) => slug.trim().toLowerCase())
+      .filter((slug) => SLUG.test(slug))
+      .slice(0, 60);
+    if (slugs.length > 0) filters.slugs = slugs;
+  }
+  if (
+    filters.source !== "ranking" &&
+    (params.sort === "popular" ||
     params.sort === "latest" ||
     params.sort === "rating" ||
     params.sort === "chapters" ||
-    params.sort === "updated"
+      params.sort === "updated")
   ) {
     filters.sort = params.sort as NovelSort;
   }
@@ -81,6 +116,8 @@ export function browseFiltersToHref(f: BrowseFilters): string {
   if (f.tags.length > 0) params.set("tags", f.tags.join(","));
   if (f.minChapters) params.set("min_chapters", String(f.minChapters));
   if (f.updatedWithinDays) params.set("updated_within_days", String(f.updatedWithinDays));
+  if (f.source) params.set("source", f.source);
+  if (f.slugs && f.slugs.length > 0) params.set("slugs", f.slugs.join(","));
   if (f.sort !== "popular") params.set("sort", f.sort);
   const qs = params.toString();
   return qs ? `/jelajahi?${qs}` : "/jelajahi";
@@ -99,6 +136,9 @@ export function hasBrowseParams(params: BrowseSearchParams): boolean {
       params.sort ||
       params.min_chapters ||
       params.updated_within_days ||
-      params.browse,
+      params.browse ||
+      params.source ||
+      params.facet ||
+      params.slugs,
   );
 }

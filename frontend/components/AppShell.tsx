@@ -2,8 +2,9 @@
 
 // App shell — navigation (audit UI konsistensi 2026-12-16):
 //   Logo = home, always visible, never a toggle. Desktop shows the
-//   main nav inline in the top bar (Beranda, Jelajahi, Perpustakaan,
-//   Pasar Kerja, Studio); phones get a real hamburger button opening
+//   main nav inline in the top bar (Beranda, Komunitas, Event,
+//   Pasar Kerja, Studio — Maulana, 2026-12-17); phones get a real
+//   hamburger button opening
 //   the ONE overlay drawer (backdrop/Esc/nav click closes it).
 //   Staff get no hamburger here at all: the console's one nav
 //   lives in AdminShell.
@@ -64,12 +65,6 @@ function NavIcon({ path, className = "h-5 w-5" }: { path: ReactNode; className?:
 const ICONS = {
   home: <path d="M3 10.5 12 3l9 7.5V21a1 1 0 0 1-1 1h-5v-7h-6v7H4a1 1 0 0 1-1-1z" />,
   menu: <path d="M4 6h16M4 12h16M4 18h16" />,
-  explore: (
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="m15.5 8.5-2 5-5 2 2-5z" />
-    </>
-  ),
   library: <path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4.5L5 21V4a1 1 0 0 1 1-1z" />,
   marketplace: (
     <path d="M4 7h16l-1.2 12.2a1 1 0 0 1-1 .8H6.2a1 1 0 0 1-1-.8L4 7zM8 10V6a4 4 0 0 1 8 0v4" />
@@ -117,6 +112,12 @@ const ICONS = {
   chat: (
     <path d="M21 12a8 8 0 0 1-8 8H4l-1 1V12a8 8 0 0 1 8-8h2a8 8 0 0 1 8 8zM8 11h8M8 14.5h5" />
   ),
+  community: (
+    <>
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M2.5 20c.5-3.5 3.2-5.5 6.5-5.5s6 2 6.5 5.5M16 5.5a3.5 3.5 0 0 1 0 6M18.5 14.7c1.7.8 2.7 2.4 3 5.3" />
+    </>
+  ),
   bell: (
     <>
       <path d="M18 9a6 6 0 1 0-12 0c0 6-2.5 7-2.5 7h17S18 15 18 9" />
@@ -159,18 +160,23 @@ function useNavItems(): NavItem[] {
   }
   return [
     { href: "/", label: t.navHome, icon: ICONS.home, active: pathname === "/" },
+    // Komunitas replaces Jelajahi in the main nav (Maulana,
+    // 2026-12-17); /jelajahi stays reachable from every homepage
+    // section's "Lihat semua" link with that section's filter.
     {
-      href: "/jelajahi",
-      label: t.navExplore,
-      icon: ICONS.explore,
-      active: pathname.startsWith("/jelajahi"),
+      href: "/komunitas",
+      label: t.navCommunity,
+      icon: ICONS.community,
+      active: pathname.startsWith("/komunitas"),
     },
-    // Library: logged-in goes to /library, logged-out to login first.
+    // Event replaces Perpustakaan in the main nav; the library
+    // moved to the profile menu + phone drawer. Guests log in
+    // first (the events page is account-only).
     {
-      href: user ? "/library" : "/login?next=%2Flibrary",
-      label: t.navLibrary,
-      icon: ICONS.library,
-      active: pathname.startsWith("/library"),
+      href: user ? "/acara" : "/login?next=%2Facara",
+      label: t.navEvent,
+      icon: ICONS.events,
+      active: pathname.startsWith("/acara"),
     },
     {
       href: "/marketplace",
@@ -188,11 +194,10 @@ function useNavItems(): NavItem[] {
       icon: ICONS.studio,
       active: pathname.startsWith("/studio"),
     },
-    // Nav: Beranda, Jelajahi, Perpustakaan, Pasar Kerja, Studio.
-    // Koin lives on the top-bar balance pill; Acara moved out of
-    // the main nav (Maulana, 2026-12-16: too crowded) into the
-    // profile menu + footer; Kontrak + Panduan live in the
-    // profile menu (Kontrak is not reader nav).
+    // Nav: Beranda, Komunitas, Event, Pasar Kerja, Studio.
+    // Koin lives on the top-bar balance pill; Perpustakaan lives
+    // in the profile menu + phone drawer; Kontrak + Panduan live
+    // in the profile menu (Kontrak is not reader nav).
   ];
 }
 
@@ -514,9 +519,10 @@ function SlimFooter() {
         { href: "/jelajahi", label: t.navExplore },
         { href: "/jelajahi?sort=popular", label: t.navPopular },
         { href: "/jelajahi?sort=updated", label: t.navUpdated },
-        { href: user ? "/library" : "/login?next=%2Flibrary", label: t.navLibrary },
+        // Komunitas feed is public: guests go straight there.
+        { href: "/komunitas", label: t.navCommunity },
+        { href: user ? "/acara" : "/login?next=%2Facara", label: t.navEvent },
         { href: "/marketplace", label: t.navMarketplace },
-        { href: user ? "/acara" : "/login?next=%2Facara", label: t.navEvents },
         { href: "/contracts", label: t.navContracts },
       ],
     },
@@ -699,7 +705,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       "/marketplace/new": t.mpPostJob,
       "/contracts": t.navContracts,
       "/coins": t.navCoins,
-      "/acara": t.navEvents,
+      "/acara": t.navEvent,
+      "/komunitas": t.navCommunity,
       "/library": t.libraryTitle,
       "/panduan": t.navGuide,
       "/pengaturan": t.tabSettings,
@@ -1060,15 +1067,14 @@ export function AppShell({ children }: { children: ReactNode }) {
                           {t.navContracts}
                         </Link>
                       )}
-                      {/* Acara lives here + the footer, not in the
-                          main nav (Maulana, 2026-12-16: navbar too
-                          crowded). Ordinary surface, so staff do
-                          not see it; guests reach it via the
-                          footer's login?next=/acara link. */}
+                      {/* Perpustakaan moved here + the phone drawer
+                          when Event took its navbar slot (Maulana,
+                          2026-12-17). Komunitas/Event are main-nav
+                          now, so no duplicates here. */}
                       {!isAdminRole(user.role) && (
-                        <Link href="/acara" onClick={() => setOpenMenu(null)} className={menuItemClass}>
-                          <NavIcon path={ICONS.events} />
-                          {t.navEvents}
+                        <Link href="/library" onClick={() => setOpenMenu(null)} className={menuItemClass}>
+                          <NavIcon path={ICONS.library} />
+                          {t.navLibrary}
                         </Link>
                       )}
                       <Link href="/panduan" onClick={() => setOpenMenu(null)} className={menuItemClass}>
@@ -1183,6 +1189,19 @@ export function AppShell({ children }: { children: ReactNode }) {
               animate={drawerOpen}
               onNavigate={() => closeDrawer(false)}
             />
+            {/* Perpustakaan: secondary drawer entry (Event took its
+                main-nav slot); guests log in first. */}
+            <div className="border-t border-ink/[0.08] px-3 py-3 dark:border-white/10">
+              <PendingLink
+                href={user ? "/library" : "/login?next=%2Flibrary"}
+                onClick={() => closeDrawer(false)}
+                aria-current={pathname.startsWith("/library") ? "page" : undefined}
+                className={`flex min-h-[40px] min-w-0 items-center gap-3 rounded-lg px-3 text-sm transition-colors duration-150 ${navLinkClass(pathname.startsWith("/library"))}`}
+              >
+                <NavIcon path={ICONS.library} />
+                <span className="min-w-0 flex-1 break-words">{t.navLibrary}</span>
+              </PendingLink>
+            </div>
           </div>
           {!loading && !user && (
             <div className="shrink-0 border-t border-ink/[0.08] dark:border-white/10">

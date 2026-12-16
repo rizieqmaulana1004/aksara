@@ -1,21 +1,31 @@
 "use client";
 
-// Link with instant pending feedback (spinner + dim) while the App
-// Router navigation is in flight — studio/marketplace pages fetch
-// client-side, so without this a tap can look like nothing happened.
+// Link with instant pending feedback while the App Router
+// navigation is in flight. Maulana (2026-12-17): no small spinner
+// beside the nav text — a blurred overlay with the Novelovia logo
+// and "Memuat..." underneath instead. Short delay so fast
+// navigations never flash the overlay.
 
 import Link, { useLinkStatus } from "next/link";
-import type { ComponentProps, ReactNode } from "react";
+import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { LoadingOverlay } from "@/components/LogoLoader";
 
-function PendingSpinner() {
+function PendingOverlay() {
   const { pending } = useLinkStatus();
-  if (!pending) return null;
-  return (
-    <span
-      aria-hidden="true"
-      className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent opacity-80"
-    />
-  );
+  const [show, setShow] = useState(false);
+
+  useEffect(() => {
+    if (!pending) {
+      setShow(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setShow(true), 150);
+    return () => window.clearTimeout(timer);
+  }, [pending]);
+
+  if (!show || typeof document === "undefined") return null;
+  return createPortal(<LoadingOverlay />, document.body);
 }
 
 export function PendingLink({
@@ -24,9 +34,9 @@ export function PendingLink({
   ...props
 }: ComponentProps<typeof Link> & { children: ReactNode }) {
   return (
-    <Link {...props} className={`${className} [&:has(>span.animate-spin)]:opacity-70`}>
+    <Link {...props} className={className}>
       {children}
-      <PendingSpinner />
+      <PendingOverlay />
     </Link>
   );
 }

@@ -26,6 +26,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
+
+	"novelovia/backend/internal/coins"
 )
 
 type chatPeer struct {
@@ -37,19 +39,24 @@ type chatPeer struct {
 }
 
 type chatConversation struct {
-	ID           string    `json:"id"`
-	Kind         string    `json:"kind"`
-	Status       string    `json:"status"`
-	Peer         *chatPeer `json:"peer"`
-	LastBody     string    `json:"last_body"`
-	LastAt       time.Time `json:"last_message_at"`
-	LastFromMe   bool      `json:"last_from_me"`
-	Unread       int       `json:"unread_count"`
-	BlockedByMe  bool      `json:"blocked_by_me"`
-	BlockedMe    bool      `json:"blocked_me"`
-	CreatedAt    time.Time `json:"created_at"`
-	participantA string
-	participantB *string
+	ID          string    `json:"id"`
+	Kind        string    `json:"kind"`
+	Status      string    `json:"status"`
+	Peer        *chatPeer `json:"peer"`
+	LastBody    string    `json:"last_body"`
+	LastAt      time.Time `json:"last_message_at"`
+	LastFromMe  bool      `json:"last_from_me"`
+	Unread      int       `json:"unread_count"`
+	BlockedByMe bool      `json:"blocked_by_me"`
+	BlockedMe   bool      `json:"blocked_me"`
+	// PeerLastReadAt is when the other side last read this thread
+	// (null = never): the direct peer, participant_a for staff
+	// viewing support, or the newest staff read for a user viewing
+	// their support thread. Drives "dibaca" ticks client-side.
+	PeerLastReadAt *time.Time `json:"peer_last_read_at"`
+	CreatedAt      time.Time  `json:"created_at"`
+	participantA   string
+	participantB   *string
 }
 
 type chatMessage struct {
@@ -126,6 +133,70 @@ func (s *server) chatPeerOf(ctx context.Context, userID string) *chatPeer {
 	return &p
 }
 
+// chatLikePattern escapes LIKE wildcards so q is always a literal
+// substring (a bare "%" must not match every thread/person).
+func chatLikePattern(q string) string {
+	esc := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(q)
+	return "%" + esc + "%"
+}
+
+// chatSuspendedActiveSQL: suspension currently in force for the
+// users row aliased `alias` (suspended_at set and not yet expired).
+// Mirrors the requireAuth suspension check.
+func chatSuspendedActiveSQL(alias string) string {
+	return "(" + alias + ".suspended_at IS NOT NULL AND (" +
+		alias + ".suspended_until IS NULL OR " +
+		alias + ".suspended_until > now()))"
+}
+
+// chatPeerID is the "other side" of a conversation for viewer u:
+// the direct counterpart, participant_a for staff viewing support,
+// and "" for a user viewing their own support thread (the peer is
+// the staff team, not one person).
+func chatPeerID(u user, conv chatConversation) string {
+	if conv.Kind == "support" {
+		if isAdmin(u) {
+			return conv.participantA
+		}
+		return ""
+	}
+	if conv.participantA == u.ID && conv.participantB != nil {
+		return *conv.participantB
+	}
+	return conv.participantA
+}
+
+// fillPeerLastRead sets conv.PeerLastReadAt for viewer u (see the
+// field comment). Best-effort: a failed lookup leaves it null
+// rather than failing the whole thread/inbox response.
+func (s *server) fillPeerLastRead(ctx context.Context, u user, conv *chatConversation) {
+	var at *time.Time
+	var err error
+	switch {
+	case conv.Kind == "support" && !isAdmin(u):
+		err = s.pool.QueryRow(ctx, `
+			SELECT MAX(cr.last_read_at) FROM chat_reads cr
+			  JOIN users su ON su.id = cr.user_id
+			 WHERE cr.conversation_id = $1
+			   AND su.role IN ('admin', 'super_admin')`, conv.ID).Scan(&at)
+	default:
+		peerID := chatPeerID(u, *conv)
+		if peerID == "" {
+			return
+		}
+		err = s.pool.QueryRow(ctx, `
+			SELECT last_read_at FROM chat_reads
+			 WHERE conversation_id = $1 AND user_id = $2`,
+			conv.ID, peerID).Scan(&at)
+		if errors.Is(err, pgx.ErrNoRows) {
+			err = nil
+		}
+	}
+	if err == nil {
+		conv.PeerLastReadAt = at
+	}
+}
+
 // listChatConversations: GET /chat/conversations — inbox, newest first.
 func (s *server) listChatConversations(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
@@ -146,49 +217,108 @@ func (s *server) adminListChatConversations(w http.ResponseWriter, r *http.Reque
 	s.writeChatInbox(w, r, u, true)
 }
 
+// writeChatInbox serves both inboxes with search + pagination:
+// ?q= matches the peer's display_name/username or the last
+// message body (ILIKE, wildcards escaped), ?limit= defaults to 30
+// (max 100), ?offset= pages through. Response carries total +
+// has_more so clients can page without guessing. Order is
+// last_message_at DESC with id as a stable tie-break.
 func (s *server) writeChatInbox(w http.ResponseWriter, r *http.Request, u user, staff bool) {
-	kindFilter := r.URL.Query().Get("kind")
-	var rows pgx.Rows
-	var err error
-	if staff {
-		rows, err = s.pool.Query(r.Context(), `
-			SELECT c.id::text, c.kind, c.status, c.participant_a::text,
-			       c.participant_b::text, c.last_message_at, c.created_at,
-			       COALESCE((SELECT body FROM chat_messages m
-			                  WHERE m.conversation_id = c.id
-			                  ORDER BY m.created_at DESC LIMIT 1), ''),
-			       COALESCE((SELECT sender_id::text FROM chat_messages m
-			                  WHERE m.conversation_id = c.id
-			                  ORDER BY m.created_at DESC LIMIT 1), ''),
-			       (SELECT COUNT(*) FROM chat_messages m
-			         WHERE m.conversation_id = c.id AND m.sender_id = c.participant_a
-			           AND m.created_at > COALESCE(
-			                 (SELECT last_read_at FROM chat_reads
-			                   WHERE conversation_id = c.id AND user_id = $1),
-			                 'epoch'::timestamptz))
-			  FROM chat_conversations c
-			 WHERE ($2 = 'all' OR c.kind = 'support')
-			 ORDER BY c.last_message_at DESC LIMIT 100`, u.ID, kindFilter)
-	} else {
-		rows, err = s.pool.Query(r.Context(), `
-			SELECT c.id::text, c.kind, c.status, c.participant_a::text,
-			       c.participant_b::text, c.last_message_at, c.created_at,
-			       COALESCE((SELECT body FROM chat_messages m
-			                  WHERE m.conversation_id = c.id
-			                  ORDER BY m.created_at DESC LIMIT 1), ''),
-			       COALESCE((SELECT sender_id::text FROM chat_messages m
-			                  WHERE m.conversation_id = c.id
-			                  ORDER BY m.created_at DESC LIMIT 1), ''),
-			       (SELECT COUNT(*) FROM chat_messages m
-			         WHERE m.conversation_id = c.id AND m.sender_id <> $1
-			           AND m.created_at > COALESCE(
-			                 (SELECT last_read_at FROM chat_reads
-			                   WHERE conversation_id = c.id AND user_id = $1),
-			                 'epoch'::timestamptz))
-			  FROM chat_conversations c
-			 WHERE c.participant_a = $1 OR c.participant_b = $1
-			 ORDER BY c.last_message_at DESC LIMIT 100`, u.ID)
+	query := r.URL.Query()
+	search := strings.TrimSpace(query.Get("q"))
+	if utf8.RuneCountInString(search) > 100 {
+		writeError(w, http.StatusBadRequest, "invalid_query")
+		return
 	}
+	limit, offset := 30, 0
+	if v := query.Get("limit"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 {
+			writeError(w, http.StatusBadRequest, "invalid_query")
+			return
+		}
+		limit = min(n, 100)
+	}
+	if v := query.Get("offset"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 || n > 100000 {
+			writeError(w, http.StatusBadRequest, "invalid_query")
+			return
+		}
+		offset = n
+	}
+	pattern := ""
+	if search != "" {
+		pattern = chatLikePattern(search)
+	}
+	kindFilter := query.Get("kind")
+	// $1 viewer, $2 staff?, $3 kind filter, $4 search pattern.
+	// Peer for search/read purposes: direct counterpart,
+	// participant_a for staff on support, NULL for a user on
+	// support (their peer is the staff team; a staff sender's
+	// name still matches below).
+	peerExpr := `CASE WHEN c.kind = 'support'
+	                   THEN CASE WHEN $2 THEN c.participant_a END
+	                   WHEN c.participant_a = $1 THEN c.participant_b
+	                   ELSE c.participant_a END`
+	where := `
+		 WHERE (CASE WHEN $2 THEN ($3 = 'all' OR c.kind = 'support')
+		             ELSE (c.participant_a = $1 OR c.participant_b = $1) END)
+		   AND ($4 = ''
+		        OR EXISTS (SELECT 1 FROM users pu
+		                    WHERE pu.id = (` + peerExpr + `)
+		                      AND (pu.display_name ILIKE $4
+		                           OR pu.username::text ILIKE $4))
+		        OR (c.kind = 'support' AND NOT $2 AND EXISTS (
+		              SELECT 1 FROM chat_messages sm
+		                JOIN users su ON su.id = sm.sender_id
+		               WHERE sm.conversation_id = c.id
+		                 AND su.role IN ('admin', 'super_admin')
+		                 AND (su.display_name ILIKE $4
+		                      OR su.username::text ILIKE $4)))
+		        OR COALESCE((SELECT body FROM chat_messages m
+		                      WHERE m.conversation_id = c.id
+		                      ORDER BY m.created_at DESC, m.id DESC
+		                      LIMIT 1), '') ILIKE $4)`
+	args := []any{u.ID, staff, kindFilter, pattern}
+	var total int
+	if err := s.pool.QueryRow(r.Context(),
+		`SELECT COUNT(*) FROM chat_conversations c`+where, args...).
+		Scan(&total); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	rows, err := s.pool.Query(r.Context(), `
+		SELECT c.id::text, c.kind, c.status, c.participant_a::text,
+		       c.participant_b::text, c.last_message_at, c.created_at,
+		       COALESCE(lm.body, ''), COALESCE(lm.sender_id::text, ''),
+		       (SELECT COUNT(*) FROM chat_messages m
+		         WHERE m.conversation_id = c.id
+		           AND (CASE WHEN $2 THEN m.sender_id = c.participant_a
+		                     ELSE m.sender_id <> $1 END)
+		           AND m.created_at > COALESCE(
+		                 (SELECT last_read_at FROM chat_reads
+		                   WHERE conversation_id = c.id AND user_id = $1),
+		                 'epoch'::timestamptz)),
+		       CASE WHEN c.kind = 'support' AND NOT $2 THEN
+		              (SELECT MAX(cr.last_read_at) FROM chat_reads cr
+		                 JOIN users su ON su.id = cr.user_id
+		                WHERE cr.conversation_id = c.id
+		                  AND su.role IN ('admin', 'super_admin'))
+		            ELSE
+		              (SELECT last_read_at FROM chat_reads
+		                WHERE conversation_id = c.id
+		                  AND user_id = (`+peerExpr+`))
+		       END
+		  FROM chat_conversations c
+		  LEFT JOIN LATERAL (
+		        SELECT body, sender_id FROM chat_messages m
+		         WHERE m.conversation_id = c.id
+		         ORDER BY m.created_at DESC, m.id DESC LIMIT 1) lm
+		    ON true`+where+`
+		 ORDER BY c.last_message_at DESC, c.id DESC
+		 LIMIT $5 OFFSET $6`,
+		append(args, limit, offset)...)
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -202,22 +332,12 @@ func (s *server) writeChatInbox(w http.ResponseWriter, r *http.Request, u user, 
 		var lastSender string
 		if err := rows.Scan(&c.ID, &c.Kind, &c.Status, &c.participantA,
 			&c.participantB, &c.LastAt, &c.CreatedAt, &c.LastBody,
-			&lastSender, &c.Unread); err != nil {
+			&lastSender, &c.Unread, &c.PeerLastReadAt); err != nil {
 			s.serverError(w, err)
 			return
 		}
 		c.LastFromMe = lastSender == u.ID
-		peerID := ""
-		if c.Kind == "support" {
-			if staff {
-				peerID = c.participantA
-			}
-		} else if c.participantA == u.ID && c.participantB != nil {
-			peerID = *c.participantB
-		} else {
-			peerID = c.participantA
-		}
-		if peerID != "" {
+		if peerID := chatPeerID(u, c); peerID != "" {
 			peerOf[len(convs)] = peerID
 			peerIDs = append(peerIDs, peerID)
 		}
@@ -229,11 +349,14 @@ func (s *server) writeChatInbox(w http.ResponseWriter, r *http.Request, u user, 
 	}
 	// Batch peer profiles + block flags: the inbox used to run two
 	// queries per conversation (up to 200 round-trips per load).
+	// Classification uses creatorActivitySQL like chatPeerOf, so a
+	// reader account that became an author shows as creator here
+	// too, not just in the thread view.
 	if len(peerIDs) > 0 {
 		peers := map[string]*chatPeer{}
 		prows, perr := s.pool.Query(r.Context(), `
 			SELECT id::text, display_name, username::text, avatar_url,
-			       role, account_type
+			       role, account_type, `+creatorActivitySQL+`
 			  FROM users WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL`,
 			peerIDs)
 		if perr == nil {
@@ -241,9 +364,13 @@ func (s *server) writeChatInbox(w http.ResponseWriter, r *http.Request, u user, 
 				var peer chatPeer
 				var role string
 				var accountType *string
+				var creator bool
 				if prows.Scan(&peer.ID, &peer.DisplayName, &peer.Username,
-					&peer.AvatarURL, &role, &accountType) == nil {
+					&peer.AvatarURL, &role, &accountType, &creator) == nil {
 					peer.Classification = classifyUser(role, accountType, nil)
+					if creator && peer.Classification == "reader" {
+						peer.Classification = "creator"
+					}
 					cp := peer
 					peers[peer.ID] = &cp
 				}
@@ -276,7 +403,11 @@ func (s *server) writeChatInbox(w http.ResponseWriter, r *http.Request, u user, 
 			convs[i].BlockedMe = blockedMe[peerID]
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"conversations": convs})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"conversations": convs,
+		"has_more":      offset+len(convs) < total,
+		"total":         total,
+	})
 }
 
 // chatUnreadCount: GET /chat/unread-count (header badge).
@@ -288,6 +419,116 @@ func (s *server) chatUnreadCount(w http.ResponseWriter, r *http.Request) {
 		  JOIN chat_conversations c ON c.id = m.conversation_id
 		 WHERE (c.participant_a = $1 OR c.participant_b = $1)
 		   AND m.sender_id <> $1
+		   AND m.created_at > COALESCE(
+		         (SELECT last_read_at FROM chat_reads
+		           WHERE conversation_id = c.id AND user_id = $1),
+		         'epoch'::timestamptz)`, u.ID).Scan(&n)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"unread_count": n})
+}
+
+// searchChatPeople: GET /chat/people?q= — who can I start a chat
+// with? Lane rules mirror startDirectChat: a creator may reach
+// creators and readers, a reader only creators (reader<->reader
+// stays closed). Empty q is creator discovery (newest first, max
+// 20); q of 2+ chars searches display_name/username, and an exact
+// username match (with or without "@", case-insensitive — the
+// Instagram-style way Maulana asked for) always sorts first.
+// Self, staff, the platform system user, deleted and actively
+// suspended accounts, and anyone in a block relationship with me
+// (either direction) are never listed.
+func (s *server) searchChatPeople(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	q = strings.TrimPrefix(q, "@")
+	q = strings.TrimSpace(q)
+	if utf8.RuneCountInString(q) > 100 {
+		writeError(w, http.StatusBadRequest, "invalid_query")
+		return
+	}
+	if q != "" && utf8.RuneCountInString(q) < 2 {
+		writeJSON(w, http.StatusOK, map[string]any{"people": []chatPeer{}})
+		return
+	}
+	meCreator := classificationForUser(u) == "creator" ||
+		s.isCreatorUser(r.Context(), u.ID)
+	// $1 me, $2 platform user, $3 pattern ('' = discovery),
+	// $4 exact-username probe, $5 username-prefix pattern.
+	// Discovery and the reader lane both restrict to creators;
+	// only a creator searching by name also sees readers.
+	creatorOnly := q == "" || !meCreator
+	pattern, prefix := "", ""
+	if q != "" {
+		pattern = chatLikePattern(q)
+		esc := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(q)
+		prefix = esc + "%"
+	}
+	rows, err := s.pool.Query(r.Context(), `
+		SELECT id::text, display_name, username::text, avatar_url,
+		       role, account_type, `+creatorActivitySQL+`
+		  FROM users
+		 WHERE id <> $1 AND id <> $2
+		   AND deleted_at IS NULL
+		   AND role NOT IN ('admin', 'super_admin')
+		   AND NOT `+chatSuspendedActiveSQL("users")+`
+		   AND NOT EXISTS (SELECT 1 FROM chat_blocks b
+		                    WHERE (b.blocker_id = $1 AND b.blocked_id = users.id)
+		                       OR (b.blocker_id = users.id AND b.blocked_id = $1))
+		   AND (NOT $6 OR `+creatorActivitySQL+`)
+		   AND ($3 = '' OR display_name ILIKE $3 OR username::text ILIKE $3)
+		 ORDER BY (CASE WHEN $4 <> '' AND username IS NOT NULL
+		                     AND lower(username::text) = lower($4)
+		                THEN 0 ELSE 1 END),
+		          (CASE WHEN $5 <> '' AND username::text ILIKE $5
+		                THEN 0 ELSE 1 END),
+		          (CASE WHEN $3 = '' THEN created_at END) DESC,
+		          display_name ASC, id ASC
+		 LIMIT 20`,
+		u.ID, coins.PlatformUserID, pattern, q, prefix, creatorOnly)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer rows.Close()
+	people := []chatPeer{}
+	for rows.Next() {
+		var p chatPeer
+		var role string
+		var accountType *string
+		var creator bool
+		if err := rows.Scan(&p.ID, &p.DisplayName, &p.Username,
+			&p.AvatarURL, &role, &accountType, &creator); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		p.Classification = classifyUser(role, accountType, nil)
+		if creator && p.Classification == "reader" {
+			p.Classification = "creator"
+		}
+		people = append(people, p)
+	}
+	if err := rows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"people": people})
+}
+
+// adminChatUnreadCount: GET /admin/chat/unread-count — console
+// badge: support messages from users I have not read yet.
+func (s *server) adminChatUnreadCount(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	if !requireStaffAction(w, u, actionChatManage) {
+		return
+	}
+	var n int
+	err := s.pool.QueryRow(r.Context(), `
+		SELECT COUNT(*) FROM chat_messages m
+		  JOIN chat_conversations c ON c.id = m.conversation_id
+		 WHERE c.kind = 'support' AND m.sender_id = c.participant_a
 		   AND m.created_at > COALESCE(
 		         (SELECT last_read_at FROM chat_reads
 		           WHERE conversation_id = c.id AND user_id = $1),
@@ -344,6 +585,10 @@ func (s *server) startDirectChat(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "user_not_found")
 		return
 	}
+	if s.chatPeerUnavailable(r.Context(), body.UserID) {
+		writeError(w, http.StatusForbidden, "chat_unavailable")
+		return
+	}
 	meCreator := classificationForUser(u) == "creator" ||
 		s.isCreatorUser(r.Context(), u.ID)
 	peerCreator := peer.Classification == "creator"
@@ -367,12 +612,20 @@ func (s *server) startDirectChat(w http.ResponseWriter, r *http.Request) {
 		                WHERE kind = 'direct' AND participant_a = $1
 		                  AND participant_b = $2)`, a, b).Scan(&exists)
 	if !exists {
+		// Only threads I actually started count: the first
+		// message in the thread is mine. Threads other people
+		// opened with me (a popular creator's inbox) must not
+		// eat my allowance to start new ones.
 		var started int
 		_ = s.pool.QueryRow(r.Context(), `
-			SELECT COUNT(*) FROM chat_conversations
-			 WHERE kind = 'direct'
-			   AND (participant_a = $1 OR participant_b = $1)
-			   AND created_at > now() - interval '1 day'`, u.ID).Scan(&started)
+			SELECT COUNT(*) FROM chat_conversations c
+			 WHERE c.kind = 'direct'
+			   AND (c.participant_a = $1 OR c.participant_b = $1)
+			   AND c.created_at > now() - interval '1 day'
+			   AND (SELECT m.sender_id FROM chat_messages m
+			         WHERE m.conversation_id = c.id
+			         ORDER BY m.created_at ASC, m.id ASC
+			         LIMIT 1) = $1`, u.ID).Scan(&started)
 		if started >= 10 {
 			writeError(w, http.StatusTooManyRequests, "chat_rate_limited")
 			return
@@ -399,7 +652,8 @@ func (s *server) finishChatStart(w http.ResponseWriter, r *http.Request, u user,
 			if code == "chat_rate_limited" {
 				status = http.StatusTooManyRequests
 			}
-			if code == "chat_blocked" || code == "chat_closed" {
+			if code == "chat_blocked" || code == "chat_closed" ||
+				code == "chat_unavailable" {
 				status = http.StatusForbidden
 			}
 			writeError(w, status, code)
@@ -411,14 +665,23 @@ func (s *server) finishChatStart(w http.ResponseWriter, r *http.Request, u user,
 		s.serverError(w, err)
 		return
 	}
-	if conv.Kind == "direct" {
-		peerID := conv.participantA
-		if peerID == u.ID && conv.participantB != nil {
-			peerID = *conv.participantB
-		}
+	if peerID := chatPeerID(u, conv); peerID != "" {
 		conv.Peer = s.chatPeerOf(r.Context(), peerID)
 	}
+	s.fillPeerLastRead(r.Context(), u, &conv)
 	writeJSON(w, http.StatusOK, map[string]any{"conversation": conv})
+}
+
+// chatPeerUnavailable: the account is deleted or under an active
+// suspension, so direct chat with it is closed (support stays
+// open — a suspended user may still need help, and staff must
+// still be able to answer).
+func (s *server) chatPeerUnavailable(ctx context.Context, userID string) bool {
+	var unavailable bool
+	_ = s.pool.QueryRow(ctx, `
+		SELECT deleted_at IS NOT NULL OR `+chatSuspendedActiveSQL("users")+`
+		  FROM users WHERE id = $1`, userID).Scan(&unavailable)
+	return unavailable
 }
 
 func (s *server) chatBlockedEither(ctx context.Context, x, y string) (bool, error) {
@@ -449,6 +712,12 @@ func (s *server) insertChatMessage(ctx context.Context, u user, convID, rawBody 
 	if conv.Kind == "direct" && conv.participantB != nil {
 		if blocked, _ := s.chatBlockedEither(ctx, conv.participantA, *conv.participantB); blocked {
 			return chatMessage{}, "chat_blocked"
+		}
+		// A suspended/deleted peer cannot receive direct
+		// messages; support is exempt (see chatPeerUnavailable).
+		if peerID := chatPeerID(u, conv); peerID != "" &&
+			s.chatPeerUnavailable(ctx, peerID) {
+			return chatMessage{}, "chat_unavailable"
 		}
 	}
 	// Anti-spam: burst + identical-body flood.
@@ -623,15 +892,10 @@ func (s *server) listChatMessages(w http.ResponseWriter, r *http.Request) {
 		// history must not clear unread newer messages.
 		s.markChatRead(r.Context(), id, u.ID)
 	}
-	if conv.Kind == "direct" {
-		peerID := conv.participantA
-		if peerID == u.ID && conv.participantB != nil {
-			peerID = *conv.participantB
-		}
+	if peerID := chatPeerID(u, conv); peerID != "" {
 		conv.Peer = s.chatPeerOf(r.Context(), peerID)
-	} else if isAdmin(u) {
-		conv.Peer = s.chatPeerOf(r.Context(), conv.participantA)
 	}
+	s.fillPeerLastRead(r.Context(), u, &conv)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"conversation": conv, "messages": messages, "has_more": hasMore,
 	})
@@ -661,7 +925,7 @@ func (s *server) sendChatMessage(w http.ResponseWriter, r *http.Request) {
 		switch code {
 		case "chat_not_found":
 			status = http.StatusNotFound
-		case "chat_blocked", "chat_closed":
+		case "chat_blocked", "chat_closed", "chat_unavailable":
 			status = http.StatusForbidden
 		case "chat_rate_limited":
 			status = http.StatusTooManyRequests
@@ -695,8 +959,16 @@ func (s *server) blockChatUser(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
-	if s.chatPeerOf(r.Context(), target) == nil {
+	peer := s.chatPeerOf(r.Context(), target)
+	if peer == nil {
 		writeError(w, http.StatusNotFound, "user_not_found")
+		return
+	}
+	// Staff are reached through support, never blocked: blocking
+	// an admin would silently cut the support lane.
+	if peer.Classification == "admin" ||
+		peer.Classification == "super_admin" {
+		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
 	if _, err := s.pool.Exec(r.Context(), `
@@ -721,8 +993,13 @@ func (s *server) unblockChatUser(w http.ResponseWriter, r *http.Request) {
 }
 
 // reportChat: POST /chat/conversations/{id}/report {reason, message_id?}
+// (also /admin/chat/conversations/{id}/report for staff reporting
+// the user in a support thread).
 func (s *server) reportChat(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
+	if isAdmin(u) && !requireStaffAction(w, u, actionChatManage) {
+		return
+	}
 	id := chi.URLParam(r, "id")
 	conv, err := s.loadChatConversation(r.Context(), id)
 	if err != nil || !chatAccess(u, conv) {
@@ -741,11 +1018,34 @@ func (s *server) reportChat(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
-	reported := conv.participantA
-	if conv.Kind == "direct" && reported == u.ID && conv.participantB != nil {
-		reported = *conv.participantB
+	var reported string
+	switch {
+	case conv.Kind == "direct":
+		reported = chatPeerID(u, conv)
+	case isAdmin(u):
+		// Staff reporting the user who owns the support thread.
+		reported = conv.participantA
+	default:
+		// User reporting support: the staff member who last
+		// replied. Nobody has replied yet -> there is no one
+		// to report, say so honestly instead of reporting self.
+		err := s.pool.QueryRow(r.Context(), `
+			SELECT m.sender_id::text FROM chat_messages m
+			  JOIN users su ON su.id = m.sender_id
+			 WHERE m.conversation_id = $1
+			   AND su.role IN ('admin', 'super_admin')
+			 ORDER BY m.created_at DESC, m.id DESC LIMIT 1`, id).
+			Scan(&reported)
+		if errors.Is(err, pgx.ErrNoRows) {
+			writeError(w, http.StatusBadRequest, "invalid_body")
+			return
+		}
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
 	}
-	if reported == u.ID {
+	if reported == "" || reported == u.ID {
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}

@@ -375,7 +375,9 @@ test("ID dictionary carries no leaked English labels (audit #4)", () => {
   );
   const leaked =
     /\b(Library|Chapter|Check-in|Streak|Earnings|Headline|Termbase|Translator|orphaned|pending|Deadline|Event|unlock)\b/;
-  const hits = values.filter((v) => leaked.test(v));
+  // "Event" alone is Maulana's chosen navbar label (2026-12-17),
+  // not a leaked English string.
+  const hits = values.filter((v) => v !== "Event" && leaked.test(v));
   assert.deepEqual(hits, []);
   // The exact audit strings, now Indonesian.
   for (const expected of [

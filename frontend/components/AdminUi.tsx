@@ -10,7 +10,12 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ApiError, isAdminRole, type Role } from "@/lib/api";
+import {
+  ApiError,
+  fetchChatUnreadCount,
+  isAdminRole,
+  type Role,
+} from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useI18n, type Dict, type UiLanguage } from "@/lib/i18n";
 import { ErrorBox, errorCode, primaryButtonClass, secondaryButtonClass } from "@/components/MarketplaceUi";
@@ -30,6 +35,7 @@ import {
   adminOverview,
   adminPlagiarismOpenCount,
 } from "@/lib/platformApi";
+import { adminOpenPostReportCount } from "@/lib/postsApi";
 
 export function roleLabel(t: Dict, role: Role): string {
   switch (role) {
@@ -640,6 +646,7 @@ export function adminNavGroups(t: Dict, isOwner: boolean): AdminNavGroup[] {
         item("disputes", t.admDisputes),
         item("holds", t.admNavHoldsFlags),
         item("moderation", t["admx.navModeration"]),
+        item("post-reports", t["post.adminNav"]),
         item("anti-abuse", t["admx.navAntiAbuse"]),
         item("plagiarism", t["plag.nav"]),
       ],
@@ -735,6 +742,12 @@ const ADMIN_ICONS: Record<AdminSection, ReactNode> = {
     <>
       <circle cx="11" cy="11" r="7" />
       <path d="m20 20-3.8-3.8M8.5 11h5" />
+    </>
+  ),
+  "post-reports": (
+    <>
+      <path d="M21 12a8 8 0 0 1-8 8H4l-1 1V12a8 8 0 0 1 8-8h2a8 8 0 0 1 8 8z" />
+      <path d="M12 8v4M12 15.5h.01" />
     </>
   ),
   "anti-abuse": (
@@ -839,12 +852,14 @@ function useAdminBadges(enabled: boolean): AdminBadges {
       }
       // No abuse-queue fetch: flag count comes from dashboard
       // totals; dedupe rule lives in computeAdminBadges.
-      const [dashboard, overview, payouts, plagiarism] =
+      const [dashboard, overview, payouts, plagiarism, chatUnread, postReports] =
         await Promise.allSettled([
           fetchAdminDashboard(),
           adminOverview(),
           adminListPayouts("pending"),
           adminPlagiarismOpenCount(),
+          fetchChatUnreadCount(true),
+          adminOpenPostReportCount(),
         ]);
       if (cancelled) return;
       const holds =
@@ -859,12 +874,18 @@ function useAdminBadges(enabled: boolean): AdminBadges {
           payouts.status === "fulfilled" ? payouts.value.payouts.length : null,
         plagiarismOpen:
           plagiarism.status === "fulfilled" ? plagiarism.value : null,
+        chatUnread:
+          chatUnread.status === "fulfilled" ? chatUnread.value : null,
+        postReportsOpen:
+          postReports.status === "fulfilled" ? postReports.value : null,
       });
       badgeCache = { at: Date.now(), badges: next };
       setBadges(next);
     }
     void load();
-    const timer = window.setInterval(() => void load(true), 60_000);
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void load(true);
+    }, 60_000);
     return () => {
       cancelled = true;
       window.clearInterval(timer);

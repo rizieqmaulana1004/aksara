@@ -242,27 +242,37 @@ test("editor queue card + translator panes + voice upload preview (HP 390)", () 
   assert.ok(player.includes("Number.MAX_SAFE_INTEGER"));
 });
 
-test("Acara lives in profile menu + footer, not the main nav", () => {
-  // Maulana, 2026-12-16: navbar too crowded. useNavItems (top bar
-  // inline + phone drawer) must not carry /acara; the profile
-  // dropdown (gift icon, non-staff) and the footer (guest ->
-  // login?next=/acara) are the two access points.
+test("navbar: Beranda/Komunitas/Event/Pasar Kerja/Studio; Perpustakaan in profile + drawer", () => {
+  // Maulana, 2026-12-17: Jelajahi -> Komunitas and Perpustakaan ->
+  // Event in the main nav. Perpustakaan moves to the profile menu
+  // + phone drawer; /jelajahi is reached from homepage sections.
   const shell = read("components/AppShell.tsx");
   const navModel = shell.slice(
     shell.indexOf("function useNavItems"),
     shell.indexOf("const navLinkClass"),
   );
-  assert.ok(!navModel.includes('"/acara"'), "main nav still links Acara");
-  assert.ok(!navModel.includes("t.navEvents"), "main nav still labels Acara");
+  assert.ok(navModel.includes('href: "/komunitas"'), "Komunitas in main nav");
+  assert.ok(navModel.includes("t.navCommunity"), "Komunitas label in main nav");
+  assert.ok(
+    navModel.includes('user ? "/acara" : "/login?next=%2Facara"'),
+    "Event in main nav (guest -> login)",
+  );
+  assert.ok(navModel.includes("t.navEvent"), "Event label in main nav");
+  assert.ok(!navModel.includes('"/jelajahi"'), "Jelajahi out of main nav");
+  assert.ok(!navModel.includes('"/library"'), "Perpustakaan out of main nav");
   assert.match(
     shell,
-    /href="\/acara"[\s\S]{0,120}?<NavIcon path=\{ICONS\.events\} \/>\s*\{t\.navEvents\}/,
-    "profile menu Acara item (gift icon + label) missing",
+    /href="\/library"[\s\S]{0,120}?<NavIcon path=\{ICONS\.library\} \/>\s*\{t\.navLibrary\}/,
+    "profile menu Perpustakaan item missing",
   );
   assert.ok(
     shell.includes(
-      '{ href: user ? "/acara" : "/login?next=%2Facara", label: t.navEvents }',
+      '{ href: user ? "/acara" : "/login?next=%2Facara", label: t.navEvent }',
     ),
-    "footer Acara link with guest login redirect missing",
+    "footer Event link with guest login redirect missing",
+  );
+  assert.ok(
+    shell.includes('{ href: "/komunitas", label: t.navCommunity }'),
+    "footer Komunitas link missing",
   );
 });

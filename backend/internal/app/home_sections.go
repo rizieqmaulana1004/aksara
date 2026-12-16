@@ -23,7 +23,7 @@ var homeSectionKinds = map[string]bool{
 var homeSectionSources = map[string]bool{
 	"popular": true, "rating": true, "updated": true, "completed": true,
 	"editor": true, "genre": true, "tag": true, "status": true,
-	"manual": true, "none": true,
+	"manual": true, "none": true, "facet": true,
 }
 
 type homeSection struct {
@@ -184,6 +184,13 @@ func validateHomeSection(s *homeSection) string {
 	switch s.SourceType {
 	case "genre", "tag":
 		if !slugRe.MatchString(s.SourceValue) {
+			return "invalid_body"
+		}
+	case "facet":
+		// "facet:value" from the dynamic taxonomy (genre, mood,
+		// character, plot, world, ...), e.g. "mood:dark".
+		facet, value, ok := strings.Cut(s.SourceValue, ":")
+		if !ok || !slugRe.MatchString(facet) || !slugRe.MatchString(value) {
 			return "invalid_body"
 		}
 	case "status":

@@ -40,3 +40,35 @@ test("dispute holds and flags count separately, failures stay absent", () => {
     {},
   );
 });
+
+test("unread support chat badges the chat section only", () => {
+  const badges = computeAdminBadges({
+    dashboard: null,
+    disputeHolds: null,
+    payoutsPending: null,
+    plagiarismOpen: null,
+    chatUnread: 7,
+  });
+  assert.deepEqual(badges, { chat: 7 });
+  assert.deepEqual(
+    computeAdminBadges({
+      dashboard: null,
+      disputeHolds: null,
+      payoutsPending: null,
+      plagiarismOpen: null,
+      chatUnread: 0,
+    }),
+    {},
+  );
+});
+
+test("open post reports badge the post-reports section only", () => {
+  const badges = computeAdminBadges({
+    dashboard: null,
+    disputeHolds: null,
+    payoutsPending: null,
+    plagiarismOpen: null,
+    postReportsOpen: 3,
+  });
+  assert.deepEqual(badges, { "post-reports": 3 });
+});

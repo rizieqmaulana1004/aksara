@@ -6,7 +6,9 @@ import {
   fetchBrowseNovels,
   type HomeSectionConfig,
 } from "./api";
-import { rankEditorPicks } from "./homeSections";
+import { parseFacetSource, rankEditorPicks } from "./homeSections";
+
+export { parseFacetSource };
 import type { Genre, Novel } from "./mock";
 
 export interface HomePools {
@@ -69,6 +71,18 @@ export function resolveFromPools(
       return byReads.filter((n) =>
         n.tags.some((tag) => tag.slug === section.sourceValue),
       );
+    case "facet": {
+      const parsed = parseFacetSource(section.sourceValue);
+      if (!parsed) return [];
+      if (parsed.facet === "genre") {
+        return byReads.filter((n) => n.genre === parsed.value);
+      }
+      return byReads.filter((n) =>
+        n.tags.some(
+          (tag) => tag.facet === parsed.facet && tag.slug === parsed.value,
+        ),
+      );
+    }
     case "status":
       return all.filter((n) => n.status === section.sourceValue);
     case "manual": {
@@ -119,6 +133,16 @@ export async function fetchSectionNovels(
         status: section.sourceValue as Novel["status"],
         sort: "popular",
       });
+      return novels;
+    }
+    case "facet": {
+      const parsed = parseFacetSource(section.sourceValue);
+      if (!parsed) return [];
+      const { novels } = await fetchBrowseNovels(
+        parsed.facet === "genre"
+          ? { genre: parsed.value as Genre, sort: "popular" }
+          : { tags: [parsed.value], sort: "popular" },
+      );
       return novels;
     }
     case "manual": {

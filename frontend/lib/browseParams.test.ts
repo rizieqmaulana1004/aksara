@@ -57,3 +57,39 @@ test("advanced browse filters round-trip and validate", () => {
   );
   assert.equal(hasBrowseParams({ min_chapters: "10" }), true);
 });
+
+test("homepage-section sources: editor/ranking/facet/slugs honored", () => {
+  assert.equal(parseBrowseFilters({ source: "editor" }).source, "editor");
+  assert.equal(
+    browseFiltersToHref(parseBrowseFilters({ source: "editor" })),
+    "/jelajahi?source=editor",
+  );
+  const ranking = parseBrowseFilters({ source: "ranking", sort: "rating" });
+  assert.equal(ranking.source, "ranking");
+  assert.equal(ranking.sort, "popular");
+  assert.equal(parseBrowseFilters({ source: "nope" }).source, undefined);
+  // Taxonomy facet + value: genre facet -> genre filter, other
+  // facets (underscore names included) -> tag filter.
+  assert.equal(
+    parseBrowseFilters({ facet: "genre", value: "fantasy" }).genre,
+    "fantasy",
+  );
+  assert.deepEqual(
+    parseBrowseFilters({ facet: "mc_type", value: "overpowered" }).tags,
+    ["overpowered"],
+  );
+  assert.deepEqual(
+    parseBrowseFilters({ facet: "mood", value: "Bad Value!" }).tags,
+    [],
+  );
+  assert.deepEqual(
+    parseBrowseFilters({ slugs: "senja,Bad Slug!,naga" }).slugs,
+    ["senja", "naga"],
+  );
+  assert.equal(
+    browseFiltersToHref(parseBrowseFilters({ slugs: "senja,naga" })),
+    "/jelajahi?slugs=senja%2Cnaga",
+  );
+  assert.equal(hasBrowseParams({ source: "editor" }), true);
+  assert.equal(hasBrowseParams({ facet: "mood", value: "dark" }), true);
+});

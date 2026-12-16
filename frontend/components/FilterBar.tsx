@@ -30,6 +30,11 @@ export interface BrowseFilters {
   /** Explicit "view all" browse mode (?browse=1): shows the results
       grid even with the default sort and no active filters. */
   browseAll?: boolean;
+  /** Homepage-section source (?source=editor|ranking): editor =
+      editorial-score ranking, ranking = reads ranking (popular). */
+  source?: "editor" | "ranking";
+  /** Manual homepage picks (?slugs=a,b): exactly these novels. */
+  slugs?: string[];
 }
 
 export const EMPTY_FILTERS: BrowseFilters = { tags: [], sort: "popular" };
@@ -43,6 +48,8 @@ export function activeFilterCount(f: BrowseFilters): number {
     (f.country ? 1 : 0) +
     (f.minChapters ? 1 : 0) +
     (f.updatedWithinDays ? 1 : 0) +
+    (f.source ? 1 : 0) +
+    (f.slugs?.length ? 1 : 0) +
     f.tags.length
   );
 }
@@ -331,6 +338,13 @@ export function FilterBar({
       key: "updated-within",
       label: lang === "id" ? `Update ${filters.updatedWithinDays} hari terakhir` : `Updated in last ${filters.updatedWithinDays} days`,
       clear: () => onChange({ ...filters, updatedWithinDays: undefined }),
+    });
+  }
+  if (filters.source) {
+    activePills.push({
+      key: "source",
+      label: filters.source === "editor" ? t.editorPick : t.top10Ranking,
+      clear: () => onChange({ ...filters, source: undefined }),
     });
   }
   for (const slug of filters.tags) {
