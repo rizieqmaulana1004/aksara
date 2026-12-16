@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { HeartIcon, formatLikeRating } from "@/components/LikeButton";
-import { GiftButton } from "@/components/GiftButton";
 import { ShareNovelButton } from "@/components/ShareNovel";
 import { AdultBadge } from "@/components/AdultBadge";
 import { NovelActionBar } from "@/components/NovelActionBar";
@@ -256,8 +255,9 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
             )}
 
             {/* One NovelActionBar, same as the hero: Baca |
-                Perpustakaan | Suka | ⋯. Gift/report/claim are the
-                quiet secondary row under it; the fanfic CTA lives
+                Perpustakaan | Suka | ⋯. Share/report/claim are the
+                quiet secondary row under it (gift lives inside the
+                chapter only, Maulana 2026-12-16); the fanfic CTA lives
                 in the license section below. */}
             <NovelActionBar
               novel={novel}
@@ -266,11 +266,6 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
               className="mt-7"
             />
             <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
-              <GiftButton
-                novelSlug={novel.slug}
-                authorId={novel.author.id}
-                authorName={novel.author.displayName}
-              />
               <ShareNovelButton
                 novel={{
                   slug: novel.slug,

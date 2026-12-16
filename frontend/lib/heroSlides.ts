@@ -22,6 +22,19 @@ export interface PromoSlide {
   secondaryHref?: string;
   /** Big flat glyph shown as decoration on the panel. */
   glyph: string;
+  /** Admin slide kind: event / novel / banner / marketplace / custom. */
+  slideKind?: string;
+  /** Uploaded banner image (absolute URL), when the admin set one. */
+  imageUrl?: string | null;
+  /** Recommended novel joined by the API for kind='novel' slides. */
+  novel?: {
+    slug: string;
+    title: string;
+    author: string;
+    genre: string;
+    synopsis: string;
+    coverUrl: string | null;
+  } | null;
 }
 
 export const PROMO_SLIDES: PromoSlide[] = [

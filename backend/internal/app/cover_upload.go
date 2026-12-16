@@ -243,6 +243,10 @@ func (s *server) serveAvatar(w http.ResponseWriter, r *http.Request) {
 	s.serveUploadedImage(w, r, "avatars")
 }
 
+func (s *server) serveBanner(w http.ResponseWriter, r *http.Request) {
+	s.serveUploadedImage(w, r, "banners")
+}
+
 func (s *server) serveUploadedImage(w http.ResponseWriter, r *http.Request, subdir string) {
 	name := chi.URLParam(r, "name")
 	if !coverNameRe.MatchString(name) {

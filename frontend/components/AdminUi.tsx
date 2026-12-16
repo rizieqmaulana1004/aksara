@@ -624,7 +624,10 @@ export function adminNavGroups(t: Dict, isOwner: boolean): AdminNavGroup[] {
     {
       key: "overview",
       label: t["admx.groupOverview"],
-      items: [item("dashboard", t["admx.dashboard"])],
+      items: [
+        item("dashboard", t["admx.dashboard"]),
+        item("chat", t["chat.adminTitle"]),
+      ],
     },
     {
       key: "moderation",
@@ -647,6 +650,7 @@ export function adminNavGroups(t: Dict, isOwner: boolean): AdminNavGroup[] {
       items: [
         item("taxonomy", t["admx.navTaxonomy"]),
         item("hero", t.adminHeroCardTitle),
+        item("home", t["home.adminTitle"]),
       ],
     },
     {
@@ -713,6 +717,9 @@ function AdminNavIcon({ path, className = "h-5 w-5" }: { path: ReactNode; classN
 
 const ADMIN_ICONS: Record<AdminSection, ReactNode> = {
   dashboard: <path d="M3 13h5l2 3h4l2-3h5M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z" />,
+  chat: (
+    <path d="M21 12a8 8 0 0 1-8 8H4l-1 1V12a8 8 0 0 1 8-8h2a8 8 0 0 1 8 8zM8 11h8M8 14.5h5" />
+  ),
   monitoring: <path d="M3 12h4l2.5-6 4 12L16 12h5" />,
   reports: <path d="M5 21V4h11l-2 4 2 4H5" />,
   disputes: (
@@ -751,6 +758,9 @@ const ADMIN_ICONS: Record<AdminSection, ReactNode> = {
       <circle cx="9" cy="10" r="2" />
       <path d="m5 19 5-5 3 3 3-3 3 3" />
     </>
+  ),
+  home: (
+    <path d="M3 11.5 12 4l9 7.5M5.5 10v10h13V10M9.5 20v-6h5v6" />
   ),
   packages: (
     <>
@@ -914,16 +924,21 @@ function AdminNavLink({
             : undefined
       }
       title={collapsed ? item.label : undefined}
-      className={`relative flex min-h-[44px] items-center gap-2.5 rounded-lg text-sm transition-colors duration-150 ${
-        collapsed ? "justify-center px-0" : "px-3"
+      className={`relative flex items-center gap-2.5 rounded-lg text-sm transition-colors duration-150 ${
+        collapsed
+          ? "!min-h-8 h-8 justify-center px-0"
+          : "min-h-[40px] px-3"
       } ${adminNavLinkClass(active)}`}
     >
-      <AdminNavIcon path={ADMIN_ICONS[item.section]} className="h-[19px] w-[19px]" />
+      <AdminNavIcon
+        path={ADMIN_ICONS[item.section]}
+        className={collapsed ? "h-[17px] w-[17px]" : "h-[19px] w-[19px]"}
+      />
       {!collapsed && <span className="min-w-0 flex-1 break-words">{item.label}</span>}
       {badge ? (
         <AdminCountBadge
           count={badge}
-          className={collapsed ? "absolute right-0.5 top-0.5 min-h-4 min-w-4 px-[3px] text-[9px]" : ""}
+          className={collapsed ? "absolute -right-0.5 -top-0.5 min-h-3.5 min-w-3.5 px-[2px] text-[8px]" : ""}
         />
       ) : null}
     </Link>
@@ -931,6 +946,117 @@ function AdminNavLink({
 }
 
 const ADMIN_NAV_COLLAPSED_KEY = "novelovia-admin-nav-collapsed";
+
+/**
+ * Category accordion (Maulana, 2026-12-16): one group open at a
+ * time, the active section's group by default; closed groups show
+ * their summed open-case badge. In icon-only mode there are no
+ * headers at all — just tight icon rows that fit without scroll.
+ */
+function AdminNavGroups({
+  groups,
+  activeSection,
+  badges,
+  collapsed = false,
+  onNavigate,
+}: {
+  groups: AdminNavGroup[];
+  activeSection?: AdminSection;
+  badges: AdminBadges;
+  collapsed?: boolean;
+  onNavigate?: () => void;
+}) {
+  const activeGroup =
+    groups.find((g) => g.items.some((i) => i.section === activeSection))
+      ?.key ?? groups[0]?.key;
+  const [openGroup, setOpenGroup] = useState<AdminNavGroupKey | null>(
+    activeGroup ?? null,
+  );
+  // Following navigation: the newly active group opens (one at a time).
+  useEffect(() => {
+    if (activeGroup) setOpenGroup(activeGroup);
+  }, [activeGroup]);
+
+  if (collapsed) {
+    return (
+      <div className="flex flex-col gap-0.5">
+        {groups.map((group, gi) => (
+          <div key={group.key} className="flex flex-col gap-0.5">
+            {gi > 0 && (
+              <span
+                aria-hidden="true"
+                className="mx-2 my-0.5 block border-t border-ink/[0.08] dark:border-white/[0.08]"
+              />
+            )}
+            {group.items.map((item) => (
+              <AdminNavLink
+                key={item.section}
+                item={item}
+                active={activeSection === item.section}
+                badge={badges[item.section]}
+                collapsed
+                onNavigate={onNavigate}
+              />
+            ))}
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col">
+      {groups.map((group) => {
+        const open = openGroup === group.key;
+        const groupBadge = group.items.reduce(
+          (n, i) => n + (badges[i.section] ?? 0),
+          0,
+        );
+        const hasActive = group.items.some(
+          (i) => i.section === activeSection,
+        );
+        return (
+          <div key={group.key} className="mt-1.5 first:mt-0">
+            <button
+              type="button"
+              aria-expanded={open}
+              onClick={() => setOpenGroup(open ? null : group.key)}
+              className={`flex !min-h-9 h-9 w-full items-center gap-2 rounded-lg px-3 text-[11px] font-semibold uppercase tracking-[0.06em] transition-colors hover:bg-ink/[0.04] dark:hover:bg-white/[0.06] ${
+                hasActive
+                  ? "text-ice-deep dark:text-ice-bright"
+                  : "text-ink/50 dark:text-white/50"
+              }`}
+            >
+              <span className="min-w-0 flex-1 truncate text-left">
+                {group.label}
+              </span>
+              {!open && groupBadge > 0 && (
+                <AdminCountBadge count={groupBadge} />
+              )}
+              <AdminNavIcon
+                path={<path d="m6 9 6 6 6-6" />}
+                className={`h-4 w-4 transition-transform duration-200 ${open ? "rotate-180" : ""}`}
+              />
+            </button>
+            {open && (
+              <div className="mt-0.5 flex flex-col gap-0.5">
+                {group.items.map((item) => (
+                  <AdminNavLink
+                    key={item.section}
+                    item={item}
+                    active={activeSection === item.section}
+                    badge={badges[item.section]}
+                    onNavigate={onNavigate}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 /**
  * One shell for the whole admin area (audit 2026-12-16): the
@@ -1011,58 +1137,40 @@ export function AdminShell({
         {/* Desktop: the one nav column, 240px <-> 64px. */}
         <nav
           aria-label={t.navAdmin}
-          className={`sticky top-14 hidden h-[calc(100dvh-3.5rem)] shrink-0 overflow-y-auto overscroll-contain border-r border-ink/[0.08] py-4 pr-3 transition-[width] duration-200 dark:border-white/[0.08] lg:block ${
-            collapsed ? "w-16" : "w-60"
+          className={`sticky top-14 hidden h-[calc(100dvh-3.5rem)] shrink-0 border-r border-ink/[0.08] py-2 transition-[width] duration-200 dark:border-white/[0.08] lg:block ${
+            collapsed
+              ? "w-12 overflow-visible px-1.5"
+              : "w-60 overflow-y-auto overscroll-contain pr-3"
           }`}
         >
-          <button
-            type="button"
-            onClick={toggleCollapsed}
-            aria-expanded={!collapsed}
-            aria-label={collapsed ? t["admx.navExpand"] : t["admx.navCollapse"]}
-            title={collapsed ? t["admx.navExpand"] : t["admx.navCollapse"]}
-            className={`flex min-h-[44px] items-center gap-2.5 rounded-lg text-sm font-semibold text-ink/60 transition-colors hover:bg-ink/[0.04] hover:text-ink dark:text-white/60 dark:hover:bg-white/[0.06] dark:hover:text-white ${
-              collapsed ? "w-full justify-center px-0" : "w-full px-3"
-            }`}
-          >
-            <AdminNavIcon
-              path={
-                collapsed ? (
-                  <path d="m9 6 6 6-6 6" />
-                ) : (
-                  <path d="m15 6-6 6 6 6" />
-                )
-              }
-              className="h-[18px] w-[18px]"
-            />
-            {!collapsed && <span>{t["admx.navCollapse"]}</span>}
-          </button>
-          {groups.map((group) => (
-            <div key={group.key} className="mt-4 first:mt-2">
-              {!collapsed && (
-                <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-ink/45 dark:text-white/45">
-                  {group.label}
-                </p>
-              )}
-              {collapsed && (
-                <span
-                  aria-hidden="true"
-                  className="mx-3 mb-1 block border-t border-ink/[0.08] dark:border-white/[0.08]"
-                />
-              )}
-              <div className="flex flex-col gap-0.5">
-                {group.items.map((item) => (
-                  <AdminNavLink
-                    key={item.section}
-                    item={item}
-                    active={activeSection === item.section}
-                    badge={badges[item.section]}
-                    collapsed={collapsed}
-                  />
-                ))}
-              </div>
-            </div>
-          ))}
+          {/* Icon-only toggle, no label row (Maulana, 2026-12-16). */}
+          <div className={`mb-1 flex ${collapsed ? "justify-center" : "justify-end"}`}>
+            <button
+              type="button"
+              onClick={toggleCollapsed}
+              aria-expanded={!collapsed}
+              aria-label={collapsed ? t["admx.navExpand"] : t["admx.navCollapse"]}
+              title={collapsed ? t["admx.navExpand"] : t["admx.navCollapse"]}
+              className="flex !min-h-8 h-8 w-8 items-center justify-center rounded-lg text-ink/50 transition-colors hover:bg-ink/[0.05] hover:text-ink dark:text-white/50 dark:hover:bg-white/[0.07] dark:hover:text-white"
+            >
+              <AdminNavIcon
+                path={
+                  collapsed ? (
+                    <path d="m9 6 6 6-6 6" />
+                  ) : (
+                    <path d="m15 6-6 6 6 6" />
+                  )
+                }
+                className="h-4 w-4"
+              />
+            </button>
+          </div>
+          <AdminNavGroups
+            groups={groups}
+            activeSection={activeSection}
+            badges={badges}
+            collapsed={collapsed}
+          />
         </nav>
 
         <div className="min-w-0">
@@ -1180,24 +1288,14 @@ export function AdminShell({
                 <AdminNavIcon path={<path d="M6 6l12 12M18 6L6 18" />} className="h-5 w-5" />
               </button>
             </div>
-            {groups.map((group) => (
-              <div key={group.key} className="mt-4">
-                <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-ink/45 dark:text-white/45">
-                  {group.label}
-                </p>
-                <div className="flex flex-col gap-0.5">
-                  {group.items.map((item) => (
-                    <AdminNavLink
-                      key={item.section}
-                      item={item}
-                      active={activeSection === item.section}
-                      badge={badges[item.section]}
-                      onNavigate={() => setSheetOpen(false)}
-                    />
-                  ))}
-                </div>
-              </div>
-            ))}
+            <div className="mt-2">
+              <AdminNavGroups
+                groups={groups}
+                activeSection={activeSection}
+                badges={badges}
+                onNavigate={() => setSheetOpen(false)}
+              />
+            </div>
           </div>
         </div>
       )}

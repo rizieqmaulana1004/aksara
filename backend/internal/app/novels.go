@@ -278,6 +278,18 @@ func (s *server) listNovels(w http.ResponseWriter, r *http.Request) {
 	// fanfic=licensed: originals with an open fanfic license;
 	// fanfic=fanfic: accepted fanfic novels only.
 	fanfic := strings.ToLower(strings.TrimSpace(q.Get("fanfic")))
+	// slugs=a,b,c — manual homepage picks resolved in one call.
+	var slugList []string
+	if raw := strings.TrimSpace(q.Get("slugs")); raw != "" {
+		for _, slug := range strings.Split(raw, ",") {
+			slug = strings.ToLower(strings.TrimSpace(slug))
+			if !slugRe.MatchString(slug) || len(slugList) >= 30 {
+				writeError(w, http.StatusBadRequest, "invalid_query")
+				return
+			}
+			slugList = append(slugList, slug)
+		}
+	}
 	search := strings.TrimSpace(q.Get("q"))
 	limit, offset := 20, 0
 	if v := q.Get("limit"); v != "" {
@@ -350,6 +362,10 @@ func (s *server) listNovels(w http.ResponseWriter, r *http.Request) {
 		add(`EXISTS (SELECT 1 FROM novel_tags nt
 		               JOIN tags t ON t.id = nt.tag_id
 		              WHERE nt.novel_id = n.id AND t.slug = $%d)`, slug)
+	}
+	if len(slugList) > 0 {
+		args = append(args, slugList)
+		where = append(where, fmt.Sprintf("n.slug = ANY($%d)", len(args)))
 	}
 	if search != "" {
 		esc := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(search)

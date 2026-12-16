@@ -25,11 +25,18 @@ export function NovelActionBar({
   firstChapter,
   /** True on the detail page itself: ⋯ then skips Lihat Detail. */
   onDetailPage = false,
+  /** Hero: Lihat Detail is a real button in the row (Maulana
+   * 2026-12-16: inside ⋯ it clipped at the carousel's bottom
+   * overflow), and the ⋯ menu opens upward for the same reason. */
+  showDetailButton = false,
+  menuPlacement = "down",
   className = "",
 }: {
   novel: Novel;
   firstChapter?: number | null;
   onDetailPage?: boolean;
+  showDetailButton?: boolean;
+  menuPlacement?: "down" | "up";
   className?: string;
 }) {
   const { t } = useI18n();
@@ -89,12 +96,28 @@ export function NovelActionBar({
       {readChapter !== null && readChapter > 0 && (
         <Link
           href={`/novel/${novel.slug}/chapter/${readChapter}`}
-          className="aks-btn-primary order-1 min-w-0 flex-1 basis-0 text-center leading-tight sm:order-none sm:flex-none sm:basis-auto sm:whitespace-nowrap"
+          className={`aks-btn-primary order-1 min-w-[6.5rem] flex-1 whitespace-nowrap text-center leading-tight sm:order-none sm:flex-none sm:basis-auto ${
+            showDetailButton ? "basis-[42%]" : "basis-0"
+          }`}
         >
           {`${lastRead ? t.continueReading : t.readNow} →`}
         </Link>
       )}
-      <div className="order-4 w-full basis-full [&>span]:flex [&_button]:w-full [&_button]:text-center [&_button]:leading-tight [&_a]:w-full [&_a]:text-center [&_a]:leading-tight sm:order-none sm:w-auto sm:basis-auto sm:[&_button]:whitespace-nowrap sm:[&_a]:whitespace-nowrap">
+      {showDetailButton && !onDetailPage && (
+        <Link
+          href={`/novel/${novel.slug}`}
+          className="aks-btn-secondary order-2 min-w-[6.5rem] flex-1 basis-[42%] whitespace-nowrap !px-3.5 text-center sm:order-none sm:flex-none sm:basis-auto sm:!px-5"
+        >
+          {t.viewDetail}
+        </Link>
+      )}
+      <div
+        className={`[&>span]:flex [&_button]:w-full [&_button]:text-center [&_button]:leading-tight [&_a]:w-full [&_a]:text-center [&_a]:leading-tight sm:order-none sm:w-auto sm:basis-auto sm:[&_button]:whitespace-nowrap sm:[&_a]:whitespace-nowrap ${
+          showDetailButton
+            ? "order-3 min-w-[8rem] flex-1 basis-[45%]"
+            : "order-4 w-full basis-full"
+        }`}
+      >
         <LibraryToggleButton novel={novel} />
       </div>
       <LikeButton
@@ -102,9 +125,9 @@ export function NovelActionBar({
         initialLikes={novel.likesCount}
         initialLiked={novel.likedByMe}
         compact
-        className="order-2 shrink-0 sm:order-none"
+        className={`${showDetailButton ? "order-4" : "order-2"} shrink-0 sm:order-none`}
       />
-      <div ref={menuRef} className="relative order-3 shrink-0 sm:order-none">
+      <div ref={menuRef} className={`relative ${showDetailButton ? "order-5" : "order-3"} shrink-0 sm:order-none`}>
         <button
           type="button"
           onClick={() => setMenuOpen((v) => !v)}
@@ -128,7 +151,11 @@ export function NovelActionBar({
           <div
             role="menu"
             aria-label={t.moreActions}
-            className="aks-dropdown aks-menu-panel absolute right-0 top-[calc(100%+8px)] z-50 w-56 max-w-[calc(100vw-32px)] rounded-lg border border-ink/10 bg-white p-1.5 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite-surface"
+            className={`aks-dropdown aks-menu-panel absolute right-0 z-50 ${
+              menuPlacement === "up"
+                ? "bottom-[calc(100%+8px)]"
+                : "top-[calc(100%+8px)]"
+            } w-56 max-w-[calc(100vw-32px)] rounded-lg border border-ink/10 bg-white p-1.5 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite-surface`}
           >
             {!onDetailPage && (
               <Link

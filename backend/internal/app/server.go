@@ -115,6 +115,8 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		Get("/uploads/covers/{name}", s.serveCover)
 	r.With(s.rateLimit("avatar-serve", 600, time.Minute, ipKey)).
 		Get("/uploads/avatars/{name}", s.serveAvatar)
+	r.With(s.rateLimit("banner-serve", 600, time.Minute, ipKey)).
+		Get("/uploads/banners/{name}", s.serveBanner)
 
 	r.Route("/api/v1", func(r chi.Router) {
 		// Auth: credential endpoints rate limited per IP (stuffing /
@@ -239,6 +241,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			// account's profile. Same per-IP public rate limit.
 			r.With(s.optionalAuth, rejectStaff).Get("/users/{id}/profile", s.userProfile)
 			r.With(s.optionalAuth, rejectStaff).Get("/hero-slides", s.listPublicHeroSlides)
+			r.With(s.optionalAuth, rejectStaff).Get("/home-sections", s.listPublicHomeSections)
 			// Pasar Kerja katalog publik read-only (audit UI 2026-12-16):
 			// tamu boleh melihat lowongan terbuka semua role + talenta;
 			// bid/aplikasi tetap privat (handler menyaring per penonton),
@@ -394,6 +397,26 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Use(s.requireAuth)
 			r.Use(s.rateLimit("studio", 600, time.Minute, userKey))
 			r.Get("/me/notifications", s.listNotifications)
+			// Chat (chat.go): support + direct reader/creator.
+			// Staff are console-only, so these rejectStaff; staff
+			// answer support from /admin/chat/* below.
+			r.With(rejectStaff, s.rateLimit("chat", 120, time.Minute, userKey)).
+				Get("/chat/conversations", s.listChatConversations)
+			r.With(rejectStaff, s.rateLimit("chat", 120, time.Minute, userKey)).
+				Get("/chat/unread-count", s.chatUnreadCount)
+			r.With(rejectStaff, s.rateLimit("chat-send", 30, time.Minute, userKey)).
+				Post("/chat/support", s.startSupportChat)
+			r.With(rejectStaff, s.rateLimit("chat-send", 30, time.Minute, userKey)).
+				Post("/chat/direct", s.startDirectChat)
+			r.With(rejectStaff, s.rateLimit("chat", 120, time.Minute, userKey)).
+				Get("/chat/conversations/{id}/messages", s.listChatMessages)
+			r.With(rejectStaff, s.rateLimit("chat-send", 30, time.Minute, userKey)).
+				Post("/chat/conversations/{id}/messages", s.sendChatMessage)
+			r.With(rejectStaff).Post("/chat/conversations/{id}/read", s.markChatConversationRead)
+			r.With(rejectStaff).Post("/chat/users/{id}/block", s.blockChatUser)
+			r.With(rejectStaff).Delete("/chat/users/{id}/block", s.unblockChatUser)
+			r.With(rejectStaff, s.rateLimit("reports", 30, time.Minute, userKey)).
+				Post("/chat/conversations/{id}/report", s.reportChat)
 			r.Post("/me/notifications/read", s.markNotificationsRead)
 			r.Get("/me/notification-preferences", s.getNotificationPreferences)
 			r.Put("/me/notification-preferences/{category}", s.updateNotificationPreference)
@@ -572,7 +595,20 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Use(requireRole("admin"))
 			r.Use(s.rateLimitAdmin())
 			r.Get("/admin/hero-slides", s.listAdminHeroSlides)
+			r.Get("/admin/home-sections", s.adminListHomeSections)
+			r.Post("/admin/home-sections", s.adminCreateHomeSection)
+			r.Patch("/admin/home-sections/{id}", s.adminPatchHomeSection)
+			r.Delete("/admin/home-sections/{id}", s.adminDeleteHomeSection)
+			r.Post("/admin/home-sections/{id}/move", s.adminMoveHomeSection)
+			r.Get("/admin/chat/conversations", s.adminListChatConversations)
+			r.Get("/admin/chat/conversations/{id}/messages", s.listChatMessages)
+			r.Post("/admin/chat/conversations/{id}/messages", s.sendChatMessage)
+			r.Post("/admin/chat/conversations/{id}/status", s.adminSetChatStatus)
+			r.Get("/admin/chat/reports", s.adminListChatReports)
+			r.Post("/admin/chat/reports/{id}/resolve", s.adminResolveChatReport)
 			r.Post("/admin/hero-slides", s.createHeroSlide)
+			r.With(s.rateLimit("hero-banner-upload", 30, time.Hour, userKey)).
+				Post("/admin/hero-slides/banner-upload", s.uploadHeroBanner)
 			r.Patch("/admin/hero-slides/{id}", s.patchHeroSlide)
 			r.Delete("/admin/hero-slides/{id}", s.deleteHeroSlide)
 			r.Post("/admin/hero-slides/{id}/move", s.moveHeroSlide)
@@ -708,6 +744,9 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Get("/admin/payout-settings", s.getPayoutSettings)
 			r.Patch("/admin/payout-settings", s.patchPayoutSettings)
 			r.Get("/admin/moderation/content", s.listModerationContent)
+			r.Get("/admin/moderation/novels/{slug}", s.moderationNovelDetail)
+			r.Get("/admin/moderation/chapters/{id}", s.moderationChapterDetail)
+			r.Post("/admin/moderation/users/{id}/warn", s.moderationWarnUser)
 			r.Post("/admin/moderation/{type}/{id}/takedown", s.moderationTakedown)
 			r.Post("/admin/moderation/{type}/{id}/restore", s.moderationRestore)
 			r.Post("/admin/moderation/{type}/{id}/delete", s.moderationDelete)
@@ -781,6 +820,7 @@ func requestTimeoutForPath(method, path string) time.Duration {
 	}
 	if strings.HasSuffix(path, "/export") ||
 		strings.HasSuffix(path, "/cover-upload") ||
+		strings.HasSuffix(path, "/banner-upload") ||
 		strings.HasSuffix(path, "/cover") ||
 		strings.HasSuffix(path, "/avatar") {
 		return 60 * time.Second

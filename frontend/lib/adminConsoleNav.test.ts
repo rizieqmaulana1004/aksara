@@ -16,7 +16,11 @@ const read = (rel: string) => readFileSync(join(root, rel), "utf8");
 
 test("one nav: desktop collapse, phone bottom bar + sheet, no rail", () => {
   const ui = read("components/AdminUi.tsx");
-  assert.ok(ui.includes('collapsed ? "w-16" : "w-60"'), "240<->64 column");
+  assert.ok(ui.includes('"w-12 overflow-visible px-1.5"'), "tight icon-only column");
+  assert.ok(ui.includes('"w-60 overflow-y-auto'), "expanded column");
+  assert.ok(ui.includes("AdminNavGroups"), "category accordion");
+  assert.ok(ui.includes("setOpenGroup(open ? null : group.key)"), "one group open");
+  assert.ok(!ui.includes('t["admx.navCollapse"]}</span>'), "no Ciutkan menu label row");
   assert.ok(ui.includes("novelovia-admin-nav-collapsed"), "collapse persisted");
   assert.ok(ui.includes("grid grid-cols-4"), "phone bottom bar of 4");
   assert.ok(ui.includes("max-h-[85dvh]"), "labelled bottom sheet");

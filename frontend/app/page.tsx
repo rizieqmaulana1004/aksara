@@ -4,8 +4,13 @@ import {
   fetchBrowseNovels,
   fetchHeroSlidesWithSource,
   fetchHomeFeed,
+  fetchHomeSections,
   fetchTagsWithSource,
 } from "@/lib/api";
+import {
+  DEFAULT_HOME_SECTIONS,
+  fetchSectionNovels,
+} from "@/lib/homeSectionFetch";
 import {
   browseFiltersToHref,
   hasBrowseParams,
@@ -32,7 +37,7 @@ export default async function HomePage({
   if (hasBrowseParams(params)) {
     redirect(browseFiltersToHref(parseBrowseFilters(params)));
   }
-  const [feed, catalog, completed, topRated, recentlyUpdated, tags, hero] =
+  const [feed, catalog, completed, topRated, recentlyUpdated, tags, hero, sections] =
     await Promise.all([
       fetchHomeFeed(),
       fetchBrowseNovels({ sort: "popular" }),
@@ -41,7 +46,21 @@ export default async function HomePage({
       fetchBrowseNovels({ sort: "updated" }),
       fetchTagsWithSource(),
       fetchHeroSlidesWithSource(),
+      fetchHomeSections(),
     ]);
+  const homeSections = sections.length > 0 ? sections : DEFAULT_HOME_SECTIONS;
+  const pools = {
+    catalog: catalog.novels,
+    completed: completed.novels,
+    topRated: topRated.novels,
+    recentlyUpdated: recentlyUpdated.novels,
+  };
+  const sectionNovels: Record<string, typeof catalog.novels> = {};
+  await Promise.all(
+    homeSections.map(async (section) => {
+      sectionNovels[section.id] = await fetchSectionNovels(section, pools);
+    }),
+  );
   return (
     <HomeClient
       feed={feed}
@@ -52,6 +71,8 @@ export default async function HomePage({
         recentlyUpdated: recentlyUpdated.novels,
       }}
       facets={tags.facets}
+      homeSections={homeSections}
+      sectionNovels={sectionNovels}
       promoSlides={hero.slides}
       mockParts={{
         catalog: [catalog, completed, topRated, recentlyUpdated].some(

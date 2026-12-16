@@ -472,7 +472,7 @@ export async function fetchPublicProfile(id: string): Promise<PublicProfile> {
           weeklyHours: p.illustrator_profile.weekly_hours ?? null,
           portfolio: (p.illustrator_profile.portfolio ?? []).map((piece) => ({
             title: piece.title ?? "",
-            imageUrl: piece.image_url ?? "",
+            imageUrl: resolveCoverUrl(piece.image_url ?? null) ?? "",
             description: piece.description ?? "",
           })),
         }
@@ -482,7 +482,7 @@ export async function fetchPublicProfile(id: string): Promise<PublicProfile> {
       slug: novel.slug,
       title: novel.title,
       synopsis: novel.synopsis ?? "",
-      coverUrl: novel.cover_url ?? null,
+      coverUrl: resolveCoverUrl(novel.cover_url ?? null),
       genre: novel.genre ?? "",
       language: novel.language ?? "",
       status: novel.status ?? "",

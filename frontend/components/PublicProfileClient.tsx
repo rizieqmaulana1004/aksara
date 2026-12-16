@@ -14,8 +14,10 @@
 
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
-import { ApiError } from "@/lib/api";
+import { ApiError, startDirectChat } from "@/lib/api";
+import { useRouter } from "next/navigation";
 import { GiftButton } from "@/components/GiftButton";
+import { NovelCover } from "@/components/NovelCover";
 import { Alert, StateBlock } from "@/components/UiPrimitives";
 import { useAuth } from "@/lib/auth";
 import {
@@ -159,6 +161,7 @@ function EmptyNote({ children }: { children: ReactNode }) {
 }
 
 export function PublicProfileClient({ userId }: { userId: string }) {
+  const router = useRouter();
   const { t, lang } = useI18n();
   const { user, loading: authLoading } = useAuth();
   const [profile, setProfile] = useState<PublicProfile | null>(null);
@@ -167,6 +170,9 @@ export function PublicProfileClient({ userId }: { userId: string }) {
   >("loading");
   const [voiceSampleFailed, setVoiceSampleFailed] = useState(false);
   const [followPending, setFollowPending] = useState(false);
+  const [expandedSynopsis, setExpandedSynopsis] = useState<Set<string>>(
+    new Set(),
+  );
   const [followError, setFollowError] = useState("");
   const [failedPortfolio, setFailedPortfolio] = useState<Set<string>>(
     () => new Set(),
@@ -350,6 +356,25 @@ export function PublicProfileClient({ userId }: { userId: string }) {
             </div>
           ) : (
             <div className="flex w-full flex-wrap gap-2.5 sm:w-auto sm:shrink-0 sm:gap-3">
+              {user && (
+                <button
+                  type="button"
+                  className="aks-btn-secondary flex-1 whitespace-nowrap sm:flex-none"
+                  onClick={() => {
+                    void startDirectChat(profile.id)
+                      .then((conv) => router.push(`/chat?c=${conv.id}`))
+                      .catch(() =>
+                        setFollowError(
+                          lang === "id"
+                            ? "Chat hanya untuk pembaca–creator atau antar creator, dan tidak bisa ke pengguna yang memblokir."
+                            : "Chat is for reader–creator or creator–creator, and not to someone who blocked you.",
+                        ),
+                      );
+                  }}
+                >
+                  {t["chat.message"]}
+                </button>
+              )}
               <GiftButton
                 authorId={profile.id}
                 authorName={profile.displayName}
@@ -780,40 +805,73 @@ export function PublicProfileClient({ userId }: { userId: string }) {
                   key={novel.id}
                   className="border-b border-ink/[0.07] dark:border-white/[0.07]"
                 >
-                  <Link
-                    href={`/novel/${novel.slug}`}
-                    className="group flex items-center gap-4 px-2 py-3 transition-colors hover:bg-ink/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice dark:hover:bg-white/[0.04]"
-                  >
-                    {novel.coverUrl ? (
-                      /* eslint-disable-next-line @next/next/no-img-element */
-                      <img
-                        src={novel.coverUrl}
-                        alt=""
-                        loading="lazy"
-                        className="h-[72px] w-[54px] shrink-0 rounded-r-md rounded-l-[3px] border border-ink/10 object-cover dark:border-white/10"
+                  <div className="flex items-start gap-4 px-2 py-3">
+                    <Link
+                      href={`/novel/${novel.slug}`}
+                      aria-label={novel.title}
+                      className="group shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+                    >
+                      <NovelCover
+                        title={novel.title}
+                        author={profile.displayName}
+                        genre={
+                          genreKey ? String(t[genreKey]) : novel.genre
+                        }
+                        coverUrl={novel.coverUrl || null}
+                        coverTone=""
+                        compact
+                        className="aspect-[3/4] w-[54px]"
                       />
-                    ) : (
-                      <span
-                        aria-hidden="true"
-                        className="flex h-[72px] w-[54px] shrink-0 items-center justify-center rounded-r-md rounded-l-[3px] bg-ice-soft px-1.5 text-center font-reader text-[13px] font-semibold leading-tight text-ink dark:bg-graphite-raised dark:text-white"
-                      >
-                        {novel.title}
-                      </span>
-                    )}
+                    </Link>
                     <span className="min-w-0 flex-1">
-                      <span className="block font-reader text-lead font-semibold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
-                        {`${novel.title} `}
-                      </span>
-                      <span className="aks-meta mt-0.5 block tabular-nums">
-                        {meta}
-                      </span>
-                      {novel.synopsis && (
-                        <span className="mt-1 line-clamp-2 block max-w-2xl text-sm leading-6 text-ink/70 dark:text-white/70">
-                          {novel.synopsis}
+                      <Link
+                        href={`/novel/${novel.slug}`}
+                        className="group block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+                      >
+                        <span className="block font-reader text-lead font-semibold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
+                          {novel.title}
                         </span>
+                        <span className="aks-meta mt-0.5 block tabular-nums">
+                          {meta}
+                        </span>
+                      </Link>
+                      {novel.synopsis && (
+                        <>
+                          <span
+                            className={`mt-1 block max-w-2xl text-sm leading-6 text-ink/70 dark:text-white/70 ${
+                              expandedSynopsis.has(novel.id)
+                                ? "whitespace-pre-line"
+                                : "line-clamp-2"
+                            }`}
+                          >
+                            {novel.synopsis}
+                          </span>
+                          {novel.synopsis.length > 140 && (
+                            <button
+                              type="button"
+                              aria-expanded={expandedSynopsis.has(novel.id)}
+                              onClick={() =>
+                                setExpandedSynopsis((prev) => {
+                                  const next = new Set(prev);
+                                  if (next.has(novel.id)) {
+                                    next.delete(novel.id);
+                                  } else {
+                                    next.add(novel.id);
+                                  }
+                                  return next;
+                                })
+                              }
+                              className="mt-1 text-sm font-semibold text-ice-deep underline-offset-2 hover:underline dark:text-ice-bright"
+                            >
+                              {expandedSynopsis.has(novel.id)
+                                ? t.profShowLess
+                                : t.profReadMore}
+                            </button>
+                          )}
+                        </>
                       )}
                     </span>
-                  </Link>
+                  </div>
                 </li>
               );
             })}

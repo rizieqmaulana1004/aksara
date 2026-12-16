@@ -1179,6 +1179,8 @@ export interface NovelFilters {
   tags?: string[];
   /** Free-text search over title/author (backend `q` param). */
   q?: string;
+  /** Manual picks by slug (backend `slugs` param). */
+  slugs?: string[];
 }
 
 /** True for the backend's 403 when an 18+ story is hidden from this
@@ -1241,6 +1243,7 @@ export async function fetchNovels(
   if (filters.country) params.set("country", filters.country);
   if (filters.tags?.length) params.set("tags", filters.tags.join(","));
   if (filters.q?.trim()) params.set("q", filters.q.trim());
+  if (filters.slugs?.length) params.set("slugs", filters.slugs.join(","));
   if (filters.sort) params.set("sort", filters.sort);
   if (filters.limit) params.set("limit", String(filters.limit));
   const qs = params.toString();
@@ -1822,7 +1825,16 @@ export async function deleteComment(
 // Hero slides (public read with PROMO_SLIDES fallback; admin CRUD below)
 // ---------------------------------------------------------------------------
 
-export type HeroSlideKind = "event" | "marketplace" | "custom" | "novel";
+export type HeroSlideKind = "event" | "marketplace" | "custom" | "novel" | "banner";
+
+export interface HeroSlideNovel {
+  slug: string;
+  title: string;
+  author: string;
+  genre: string;
+  synopsis: string;
+  coverUrl: string | null;
+}
 
 export interface AdminHeroSlide {
   id: string;
@@ -1840,6 +1852,8 @@ export interface AdminHeroSlide {
   secondaryLabelEn: string;
   secondaryHref: string;
   novelSlug: string | null;
+  imageUrl: string | null;
+  novel: HeroSlideNovel | null;
   glyph: string;
   sortOrder: number;
   isActive: boolean;
@@ -1867,6 +1881,7 @@ export interface HeroSlideInput {
   secondaryLabelEn?: string;
   secondaryHref?: string;
   novelSlug?: string | null;
+  imageUrl?: string | null;
   glyph?: string;
   sortOrder?: number;
   isActive?: boolean;
@@ -1890,6 +1905,15 @@ interface ApiHeroSlide {
   secondary_label_en?: string | null;
   secondary_href?: string | null;
   novel_slug?: string | null;
+  image_url?: string | null;
+  novel?: {
+    slug: string;
+    title: string;
+    author?: string | null;
+    genre?: string | null;
+    synopsis?: string | null;
+    cover_url?: string | null;
+  } | null;
   glyph?: string | null;
   sort_order?: number | null;
   is_active?: boolean | null;
@@ -1906,6 +1930,7 @@ function toHeroSlideKind(raw: string | undefined): HeroSlideKind {
     case "event":
     case "marketplace":
     case "novel":
+    case "banner":
       return raw;
     default:
       return "custom";
@@ -1929,6 +1954,17 @@ function toAdminHeroSlide(api: ApiHeroSlide): AdminHeroSlide {
     secondaryLabelEn: api.secondary_label_en ?? "",
     secondaryHref: api.secondary_href ?? "",
     novelSlug: api.novel_slug ?? null,
+    imageUrl: resolveCoverUrl(api.image_url ?? null),
+    novel: api.novel
+      ? {
+          slug: api.novel.slug,
+          title: api.novel.title,
+          author: api.novel.author ?? "",
+          genre: api.novel.genre ?? "",
+          synopsis: api.novel.synopsis ?? "",
+          coverUrl: resolveCoverUrl(api.novel.cover_url ?? null),
+        }
+      : null,
     glyph: api.glyph ?? "",
     sortOrder: api.sort_order ?? 0,
     isActive: Boolean(api.is_active),
@@ -1946,6 +1982,7 @@ const KICKER_FALLBACK: Record<HeroSlideKind, { id: string; en: string }> = {
   marketplace: { id: "Marketplace", en: "Marketplace" },
   custom: { id: "Novelovia", en: "Novelovia" },
   novel: { id: "Pilihan Editor", en: "Editor's Pick" },
+  banner: { id: "Novelovia", en: "Novelovia" },
 };
 
 /** Bilingual pair with cross-language fallback when one side is blank. */
@@ -1954,14 +1991,16 @@ function bilingual(id: string, en: string): { id: string; en: string } {
 }
 
 /**
- * Map an API slide to the carousel's PromoSlide. Novel-kind slides are
- * skipped (null) until novel_slug resolution lands — the homepage already
- * interleaves real novel slides from the feed.
+ * Map an API slide to the carousel's PromoSlide. Novel slides carry
+ * the joined novel (cover/title/author/synopsis); a novel slide whose
+ * novel vanished or went private is skipped. Banner slides need an
+ * image. Everything else renders as a promo panel.
  */
 function toPromoSlide(api: ApiHeroSlide): PromoSlide | null {
   const kind = toHeroSlideKind(api.kind);
-  if (kind === "novel") return null;
   const slide = toAdminHeroSlide(api);
+  if (kind === "novel" && !slide.novel) return null;
+  if (kind === "banner" && !slide.imageUrl) return null;
   const kicker = bilingual(slide.kickerId, slide.kickerEn);
   const secondaryLabel = bilingual(slide.secondaryLabelId, slide.secondaryLabelEn);
   const hasSecondary = Boolean(
@@ -1982,6 +2021,9 @@ function toPromoSlide(api: ApiHeroSlide): PromoSlide | null {
       ? { secondaryLabel, secondaryHref: slide.secondaryHref }
       : {}),
     glyph: slide.glyph.trim() || "✦",
+    slideKind: kind,
+    imageUrl: slide.imageUrl,
+    novel: slide.novel,
   };
 }
 
@@ -2031,6 +2073,13 @@ function serializeHeroSlideInput(input: Partial<HeroSlideInput>): Record<string,
   if (input.secondaryLabelEn !== undefined) body.secondary_label_en = input.secondaryLabelEn;
   if (input.secondaryHref !== undefined) body.secondary_href = input.secondaryHref;
   if (input.novelSlug !== undefined) body.novel_slug = input.novelSlug;
+  if (input.imageUrl !== undefined) {
+    // Stored paths stay relative; strip the API origin resolveCoverUrl added.
+    body.image_url =
+      input.imageUrl && input.imageUrl.startsWith(`${API_URL}/uploads/`)
+        ? input.imageUrl.slice(API_URL.length)
+        : input.imageUrl;
+  }
   if (input.glyph !== undefined) body.glyph = input.glyph;
   if (input.sortOrder !== undefined) body.sort_order = input.sortOrder;
   if (input.isActive !== undefined) body.is_active = input.isActive;
@@ -2065,6 +2114,17 @@ export async function adminUpdateHeroSlide(
     { method: "PATCH", body: JSON.stringify(serializeHeroSlideInput(input)) },
   );
   return toAdminHeroSlide(data.slide);
+}
+
+/** Upload a banner image; returns its absolute display URL. */
+export async function adminUploadHeroBanner(file: File): Promise<string> {
+  const form = new FormData();
+  form.append("banner", file);
+  const data = await authFetch<{ image_url: string }>(
+    "/api/v1/admin/hero-slides/banner-upload",
+    { method: "POST", body: form },
+  );
+  return resolveCoverUrl(data.image_url) ?? data.image_url;
 }
 
 export async function adminDeleteHeroSlide(id: string): Promise<void> {
@@ -3899,4 +3959,376 @@ export async function fetchEditorDashboard(): Promise<EditorDashboard> {
       },
     },
   };
+}
+
+// ---------------------------------------------------------------------------
+// Chat: support (user<->admin), creator<->creator, reader<->creator
+// ---------------------------------------------------------------------------
+
+export interface ChatPeer {
+  id: string;
+  displayName: string;
+  username: string | null;
+  avatarUrl: string | null;
+  classification: string;
+}
+
+export interface ChatConversation {
+  id: string;
+  kind: "support" | "direct";
+  status: "open" | "closed";
+  peer: ChatPeer | null;
+  lastBody: string;
+  lastMessageAt: string;
+  lastFromMe: boolean;
+  unreadCount: number;
+  blockedByMe: boolean;
+  blockedMe: boolean;
+}
+
+export interface ChatMessage {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  senderName: string;
+  senderIsStaff: boolean;
+  body: string;
+  createdAt: string;
+}
+
+interface ApiChatConversation {
+  id: string;
+  kind: string;
+  status: string;
+  peer?: {
+    id: string;
+    display_name: string;
+    username?: string | null;
+    avatar_url?: string | null;
+    classification: string;
+  } | null;
+  last_body?: string;
+  last_message_at: string;
+  last_from_me?: boolean;
+  unread_count?: number;
+  blocked_by_me?: boolean;
+  blocked_me?: boolean;
+}
+
+function toChatConversation(api: ApiChatConversation): ChatConversation {
+  return {
+    id: api.id,
+    kind: api.kind === "support" ? "support" : "direct",
+    status: api.status === "closed" ? "closed" : "open",
+    peer: api.peer
+      ? {
+          id: api.peer.id,
+          displayName: api.peer.display_name,
+          username: api.peer.username ?? null,
+          avatarUrl: resolveCoverUrl(api.peer.avatar_url ?? null),
+          classification: api.peer.classification,
+        }
+      : null,
+    lastBody: api.last_body ?? "",
+    lastMessageAt: api.last_message_at,
+    lastFromMe: Boolean(api.last_from_me),
+    unreadCount: api.unread_count ?? 0,
+    blockedByMe: Boolean(api.blocked_by_me),
+    blockedMe: Boolean(api.blocked_me),
+  };
+}
+
+interface ApiChatMessage {
+  id: string;
+  conversation_id: string;
+  sender_id: string;
+  sender_name: string;
+  sender_is_staff: boolean;
+  body: string;
+  created_at: string;
+}
+
+function toChatMessage(api: ApiChatMessage): ChatMessage {
+  return {
+    id: api.id,
+    conversationId: api.conversation_id,
+    senderId: api.sender_id,
+    senderName: api.sender_name,
+    senderIsStaff: api.sender_is_staff,
+    body: api.body,
+    createdAt: api.created_at,
+  };
+}
+
+export async function fetchChatConversations(
+  admin = false,
+): Promise<ChatConversation[]> {
+  const data = await authFetch<{ conversations: ApiChatConversation[] }>(
+    admin ? "/api/v1/admin/chat/conversations" : "/api/v1/chat/conversations",
+  );
+  return (data.conversations ?? []).map(toChatConversation);
+}
+
+export async function fetchChatUnreadCount(): Promise<number> {
+  const data = await authFetch<{ unread_count: number }>(
+    "/api/v1/chat/unread-count",
+  );
+  return data.unread_count ?? 0;
+}
+
+export async function startSupportChat(
+  body?: string,
+): Promise<ChatConversation> {
+  const data = await authFetch<{ conversation: ApiChatConversation }>(
+    "/api/v1/chat/support",
+    { method: "POST", body: JSON.stringify(body ? { body } : {}) },
+  );
+  return toChatConversation(data.conversation);
+}
+
+export async function startDirectChat(
+  userId: string,
+  body?: string,
+): Promise<ChatConversation> {
+  const data = await authFetch<{ conversation: ApiChatConversation }>(
+    "/api/v1/chat/direct",
+    {
+      method: "POST",
+      body: JSON.stringify({ user_id: userId, ...(body ? { body } : {}) }),
+    },
+  );
+  return toChatConversation(data.conversation);
+}
+
+export async function fetchChatMessages(
+  conversationId: string,
+  admin = false,
+): Promise<{ conversation: ChatConversation; messages: ChatMessage[] }> {
+  const base = admin ? "/api/v1/admin/chat" : "/api/v1/chat";
+  const data = await authFetch<{
+    conversation: ApiChatConversation;
+    messages: ApiChatMessage[];
+  }>(`${base}/conversations/${encodeURIComponent(conversationId)}/messages`);
+  return {
+    conversation: toChatConversation(data.conversation),
+    messages: (data.messages ?? []).map(toChatMessage),
+  };
+}
+
+export async function sendChatMessage(
+  conversationId: string,
+  body: string,
+  admin = false,
+): Promise<ChatMessage> {
+  const base = admin ? "/api/v1/admin/chat" : "/api/v1/chat";
+  const data = await authFetch<{ message: ApiChatMessage }>(
+    `${base}/conversations/${encodeURIComponent(conversationId)}/messages`,
+    { method: "POST", body: JSON.stringify({ body }) },
+  );
+  return toChatMessage(data.message);
+}
+
+export async function blockChatUser(userId: string): Promise<void> {
+  await authFetch(`/api/v1/chat/users/${encodeURIComponent(userId)}/block`, {
+    method: "POST",
+  });
+}
+
+export async function unblockChatUser(userId: string): Promise<void> {
+  await authFetch(`/api/v1/chat/users/${encodeURIComponent(userId)}/block`, {
+    method: "DELETE",
+  });
+}
+
+export async function reportChatConversation(
+  conversationId: string,
+  reason: string,
+): Promise<void> {
+  await authFetch(
+    `/api/v1/chat/conversations/${encodeURIComponent(conversationId)}/report`,
+    { method: "POST", body: JSON.stringify({ reason }) },
+  );
+}
+
+export interface ChatReport {
+  id: string;
+  reporterName: string;
+  reportedId: string;
+  reportedName: string;
+  conversationId: string | null;
+  reason: string;
+  status: string;
+  createdAt: string;
+}
+
+export async function adminFetchChatReports(): Promise<ChatReport[]> {
+  const data = await authFetch<{
+    reports: {
+      id: string;
+      reporter_name: string;
+      reported_id: string;
+      reported_name: string;
+      conversation_id: string | null;
+      reason: string;
+      status: string;
+      created_at: string;
+    }[];
+  }>("/api/v1/admin/chat/reports");
+  return (data.reports ?? []).map((r) => ({
+    id: r.id,
+    reporterName: r.reporter_name,
+    reportedId: r.reported_id,
+    reportedName: r.reported_name,
+    conversationId: r.conversation_id,
+    reason: r.reason,
+    status: r.status,
+    createdAt: r.created_at,
+  }));
+}
+
+export async function adminResolveChatReport(
+  id: string,
+  status: "actioned" | "dismissed",
+): Promise<void> {
+  await authFetch(`/api/v1/admin/chat/reports/${encodeURIComponent(id)}/resolve`, {
+    method: "POST",
+    body: JSON.stringify({ status }),
+  });
+}
+
+export async function adminSetChatStatus(
+  conversationId: string,
+  status: "open" | "closed",
+): Promise<void> {
+  await authFetch(
+    `/api/v1/admin/chat/conversations/${encodeURIComponent(conversationId)}/status`,
+    { method: "POST", body: JSON.stringify({ status }) },
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Homepage sections (admin-customisable from the console)
+// ---------------------------------------------------------------------------
+
+export type HomeSectionKind = "ranking" | "grid" | "editor" | "genre" | "cta";
+export type HomeSectionSource =
+  | "popular" | "rating" | "updated" | "completed" | "editor"
+  | "genre" | "tag" | "status" | "manual" | "none";
+
+export interface HomeSectionConfig {
+  id: string;
+  kind: HomeSectionKind;
+  titleId: string;
+  titleEn: string;
+  sourceType: HomeSectionSource;
+  sourceValue: string;
+  novelSlugs: string[];
+  itemLimit: number;
+  sortOrder: number;
+  isVisible: boolean;
+}
+
+interface ApiHomeSection {
+  id: string;
+  kind: string;
+  title_id?: string;
+  title_en?: string;
+  source_type: string;
+  source_value?: string;
+  novel_slugs?: string[];
+  item_limit?: number;
+  sort_order?: number;
+  is_visible?: boolean;
+}
+
+function toHomeSection(api: ApiHomeSection): HomeSectionConfig {
+  return {
+    id: api.id,
+    kind: (["ranking", "grid", "editor", "genre", "cta"].includes(api.kind)
+      ? api.kind
+      : "grid") as HomeSectionKind,
+    titleId: api.title_id ?? "",
+    titleEn: api.title_en ?? "",
+    sourceType: api.source_type as HomeSectionSource,
+    sourceValue: api.source_value ?? "",
+    novelSlugs: api.novel_slugs ?? [],
+    itemLimit: api.item_limit ?? 10,
+    sortOrder: api.sort_order ?? 0,
+    isVisible: api.is_visible !== false,
+  };
+}
+
+/** Visible homepage sections in admin order; [] on failure (the
+ * homepage then renders its built-in default layout). */
+export async function fetchHomeSections(): Promise<HomeSectionConfig[]> {
+  try {
+    const data = await fetchJson<{ sections: ApiHomeSection[] }>(
+      "/api/v1/home-sections",
+      { cache: "no-store" },
+    );
+    return (data.sections ?? []).map(toHomeSection);
+  } catch {
+    return [];
+  }
+}
+
+export async function adminListHomeSections(): Promise<HomeSectionConfig[]> {
+  const data = await authFetch<{ sections: ApiHomeSection[] }>(
+    "/api/v1/admin/home-sections",
+  );
+  return (data.sections ?? []).map(toHomeSection);
+}
+
+function serializeHomeSection(
+  input: Partial<HomeSectionConfig>,
+): Record<string, unknown> {
+  const body: Record<string, unknown> = {};
+  if (input.kind !== undefined) body.kind = input.kind;
+  if (input.titleId !== undefined) body.title_id = input.titleId;
+  if (input.titleEn !== undefined) body.title_en = input.titleEn;
+  if (input.sourceType !== undefined) body.source_type = input.sourceType;
+  if (input.sourceValue !== undefined) body.source_value = input.sourceValue;
+  if (input.novelSlugs !== undefined) body.novel_slugs = input.novelSlugs;
+  if (input.itemLimit !== undefined) body.item_limit = input.itemLimit;
+  if (input.sortOrder !== undefined) body.sort_order = input.sortOrder;
+  if (input.isVisible !== undefined) body.is_visible = input.isVisible;
+  return body;
+}
+
+export async function adminCreateHomeSection(
+  input: Partial<HomeSectionConfig>,
+): Promise<HomeSectionConfig> {
+  const data = await authFetch<{ section: ApiHomeSection }>(
+    "/api/v1/admin/home-sections",
+    { method: "POST", body: JSON.stringify(serializeHomeSection(input)) },
+  );
+  return toHomeSection(data.section);
+}
+
+export async function adminUpdateHomeSection(
+  id: string,
+  input: Partial<HomeSectionConfig>,
+): Promise<HomeSectionConfig> {
+  const data = await authFetch<{ section: ApiHomeSection }>(
+    `/api/v1/admin/home-sections/${encodeURIComponent(id)}`,
+    { method: "PATCH", body: JSON.stringify(serializeHomeSection(input)) },
+  );
+  return toHomeSection(data.section);
+}
+
+export async function adminDeleteHomeSection(id: string): Promise<void> {
+  await authFetch(`/api/v1/admin/home-sections/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+}
+
+export async function adminMoveHomeSection(
+  id: string,
+  direction: "up" | "down",
+): Promise<HomeSectionConfig[]> {
+  const data = await authFetch<{ sections: ApiHomeSection[] }>(
+    `/api/v1/admin/home-sections/${encodeURIComponent(id)}/move`,
+    { method: "POST", body: JSON.stringify({ direction }) },
+  );
+  return (data.sections ?? []).map(toHomeSection);
 }

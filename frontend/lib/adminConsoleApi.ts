@@ -14,7 +14,7 @@
 //   GET   /admin/coin-orders, POST /admin/coin-orders/{id}/refund
 //   GET   /admin/coin-ledger?kind=
 
-import { authFetch } from "./api";
+import { authFetch, resolveCoverUrl } from "./api";
 import { LONG_OPERATION_TIMEOUT_MS } from "./apiRetry";
 import {
   asRecord,
@@ -952,6 +952,9 @@ export interface ModerationItem {
   ownerName: string;
   status: string;
   detail: string;
+  coverUrl: string;
+  ownerId: string;
+  novelSlug: string;
 }
 
 export async function adminModerationContent(
@@ -970,6 +973,9 @@ export async function adminModerationContent(
     ownerName: pickString(row, "owner_name", "author_name", "display_name"),
     status: pickString(row, "status"),
     detail: pickString(row, "detail", "description", "body"),
+    coverUrl: resolveCoverUrl(pickString(row, "cover_url")) ?? "",
+    ownerId: pickString(row, "owner_id"),
+    novelSlug: pickString(row, "novel_slug"),
   }));
 }
 
@@ -997,6 +1003,144 @@ export async function adminModerationAction(
     ),
   );
   return { changed: data.changed !== false };
+}
+
+// --- Moderation inspection: read before acting (2026-12-16) ----------------
+// GET /admin/moderation/novels/{slug} (cover, synopsis, author,
+// chapter list incl. drafts/hidden), GET .../chapters/{id} (full
+// body, paywall bypassed for staff), POST .../users/{id}/warn
+// {reason, context?} (notification + audit). Ban reuses
+// adminSuspendUser; hapus cover/bab + takedown reuse
+// adminModerationAction with type cover/chapter/novel.
+
+export interface ModerationAuthor {
+  id: string;
+  name: string;
+  role: string;
+  suspended: boolean;
+}
+
+export interface ModerationNovelDetail {
+  slug: string;
+  title: string;
+  synopsis: string;
+  genre: string;
+  language: string;
+  completionStatus: string;
+  coverUrl: string;
+  isPublic: boolean;
+  status: string;
+  author: ModerationAuthor;
+  chapters: Array<{
+    id: string;
+    number: number;
+    title: string;
+    isPublished: boolean;
+    isLocked: boolean;
+    unlockCost: number;
+    wordCount: number;
+    status: string;
+  }>;
+}
+
+function toModerationAuthor(raw: unknown): ModerationAuthor {
+  const row = asRecord(raw);
+  return {
+    id: pickString(row, "id"),
+    name: pickString(row, "name"),
+    role: pickString(row, "role"),
+    suspended: Boolean(row.suspended_at),
+  };
+}
+
+export async function adminModerationNovel(
+  slug: string,
+): Promise<ModerationNovelDetail> {
+  const data = asRecord(
+    await authFetch<unknown>(
+      `/api/v1/admin/moderation/novels/${encodeURIComponent(slug)}`,
+    ),
+  );
+  const novel = asRecord(data.novel);
+  return {
+    slug: pickString(novel, "slug") || slug,
+    title: pickString(novel, "title"),
+    synopsis: pickString(novel, "synopsis"),
+    genre: pickString(novel, "genre"),
+    language: pickString(novel, "language"),
+    completionStatus: pickString(novel, "completion_status"),
+    coverUrl: resolveCoverUrl(pickString(novel, "cover_url")) ?? "",
+    isPublic: novel.is_public === true,
+    status: pickString(novel, "status"),
+    author: toModerationAuthor(novel.author),
+    chapters: pickRows(data, "chapters").map((row) => ({
+      id: pickString(row, "id"),
+      number: pickNumber(row, "number"),
+      title: pickString(row, "title"),
+      isPublished: row.is_published === true,
+      isLocked: row.is_locked === true,
+      unlockCost: pickNumber(row, "unlock_cost_coins"),
+      wordCount: pickNumber(row, "word_count"),
+      status: pickString(row, "status"),
+    })),
+  };
+}
+
+export interface ModerationChapterDetail {
+  id: string;
+  number: number;
+  title: string;
+  body: string;
+  isPublished: boolean;
+  isLocked: boolean;
+  unlockCost: number;
+  wordCount: number;
+  status: string;
+  novelSlug: string;
+  novelTitle: string;
+  author: ModerationAuthor;
+}
+
+export async function adminModerationChapter(
+  id: string,
+): Promise<ModerationChapterDetail> {
+  const data = asRecord(
+    await authFetch<unknown>(
+      `/api/v1/admin/moderation/chapters/${encodeURIComponent(id)}`,
+    ),
+  );
+  const chapter = asRecord(data.chapter);
+  return {
+    id: pickString(chapter, "id") || id,
+    number: pickNumber(chapter, "number"),
+    title: pickString(chapter, "title"),
+    body: pickString(chapter, "body"),
+    isPublished: chapter.is_published === true,
+    isLocked: chapter.is_locked === true,
+    unlockCost: pickNumber(chapter, "unlock_cost_coins"),
+    wordCount: pickNumber(chapter, "word_count"),
+    status: pickString(chapter, "status"),
+    novelSlug: pickString(chapter, "novel_slug"),
+    novelTitle: pickString(chapter, "novel_title"),
+    author: toModerationAuthor(chapter.author),
+  };
+}
+
+export async function adminModerationWarn(
+  userId: string,
+  reason: string,
+  context: string,
+): Promise<void> {
+  await authFetch(
+    `/api/v1/admin/moderation/users/${encodeURIComponent(userId)}/warn`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        reason: reason.trim(),
+        ...(context.trim() ? { context: context.trim() } : {}),
+      }),
+    },
+  );
 }
 
 // --- Anti-abuse review queue (admin + super_admin) ---------------------------

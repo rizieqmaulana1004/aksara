@@ -10,6 +10,7 @@
 
 export const ADMIN_SECTIONS = [
   "dashboard",
+  "chat",
   "monitoring",
   "reports",
   "disputes",
@@ -19,6 +20,7 @@ export const ADMIN_SECTIONS = [
   "plagiarism",
   "taxonomy",
   "hero",
+  "home",
   "packages",
   "rates",
   "coin-events",

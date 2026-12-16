@@ -314,12 +314,12 @@ func TestAdminHeroSlideValidation(t *testing.T) {
 		t.Fatalf("missing title_en: %d, want 400", res.status)
 	}
 	payload = baseSlidePayload(uniqueTitle("Bad Kind"))
-	payload["kind"] = "banner"
+	payload["kind"] = "billboard"
 	if res := do(t, "POST", "/api/v1/admin/hero-slides", adminAccess, payload); res.status != 400 {
 		t.Fatalf("bad kind: %d, want 400", res.status)
 	}
 	payload = baseSlidePayload(uniqueTitle("Unknown Field"))
-	payload["image_url"] = "https://example.com/x.png"
+	payload["video_url"] = "https://example.com/x.mp4"
 	if res := do(t, "POST", "/api/v1/admin/hero-slides", adminAccess, payload); res.status != 400 {
 		t.Fatalf("unknown field: %d, want 400", res.status)
 	}

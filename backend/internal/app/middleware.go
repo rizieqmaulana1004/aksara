@@ -1000,6 +1000,7 @@ func bodyLimitForPath(method, path string) int64 {
 		case strings.HasSuffix(path, "/voice-sample"):
 			return 21 << 20 // voice sample, handler cap 20MiB
 		case strings.HasSuffix(path, "/cover-upload"),
+			strings.HasSuffix(path, "/banner-upload"),
 			strings.HasSuffix(path, "/cover"),
 			strings.HasSuffix(path, "/avatar"):
 			return 6 << 20 // cover/avatar, handler cap 5MiB

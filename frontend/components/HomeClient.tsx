@@ -18,10 +18,17 @@ import { HeroCarousel, type HeroSlide } from "@/components/HeroCarousel";
 import { NovelCard } from "@/components/NovelCard";
 import { NovelCover } from "@/components/NovelCover";
 import { Reveal } from "@/components/Reveal";
-import { fetchBrowseNovels, fetchHomeFeed } from "@/lib/api";
+import {
+  fetchBrowseNovels,
+  fetchHomeFeed,
+  type HomeSectionConfig,
+} from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { PromoSlide } from "@/lib/heroSlides";
-import { allocateHomeSections, rankEditorPicks } from "@/lib/homeSections";
+import {
+  fetchSectionNovels,
+  resolveFromPools,
+} from "@/lib/homeSectionFetch";
 import { formatCount, genreLabel, useI18n } from "@/lib/i18n";
 import type { Genre, HomeFeed, Novel } from "@/lib/mock";
 import { genreOptionsFromFacets, tagLabel, type TagFacet } from "@/lib/tags";
@@ -40,6 +47,10 @@ interface HomeClientProps {
     recentlyUpdated: Novel[];
   };
   facets: TagFacet[];
+  /** Admin-configured homepage sections in display order. */
+  homeSections: HomeSectionConfig[];
+  /** SSR-resolved candidate novels per section id. */
+  sectionNovels: Record<string, Novel[]>;
   /** Admin-managed hero promos (API, or PROMO_SLIDES fallback). */
   promoSlides: PromoSlide[];
   /** Which sections fell back to sample data (API unreachable), so
@@ -248,7 +259,7 @@ function EditorRow({ novel }: { novel: Novel }) {
   );
 }
 
-export function HomeClient({ feed: ssrFeed, catalog: ssrCatalog, candidates: ssrCandidates, facets, promoSlides, mockParts: ssrMockParts }: HomeClientProps) {
+export function HomeClient({ feed: ssrFeed, catalog: ssrCatalog, candidates: ssrCandidates, facets, homeSections, sectionNovels: ssrSectionNovels, promoSlides, mockParts: ssrMockParts }: HomeClientProps) {
   const { t, lang } = useI18n();
   // Browser tab follows the UI language (static metadata is ID-only).
   useEffect(() => {
@@ -270,6 +281,7 @@ export function HomeClient({ feed: ssrFeed, catalog: ssrCatalog, candidates: ssr
     feed: HomeFeed;
     catalog: Novel[];
     candidates: HomeClientProps["candidates"];
+    sectionNovels: Record<string, Novel[]>;
   } | null>(null);
   useEffect(() => {
     if (!liveKey || live?.key === liveKey) return;
@@ -281,10 +293,23 @@ export function HomeClient({ feed: ssrFeed, catalog: ssrCatalog, candidates: ssr
       fetchBrowseNovels({ sort: "rating" }),
       fetchBrowseNovels({ sort: "updated" }),
     ])
-      .then(([nextFeed, nextCatalog, nextCompleted, nextRated, nextUpdated]) => {
+      .then(async ([nextFeed, nextCatalog, nextCompleted, nextRated, nextUpdated]) => {
         if (cancelled) return;
         const parts = [nextCatalog, nextCompleted, nextRated, nextUpdated];
         if (nextFeed.source !== "api" || parts.some((part) => part.source !== "api")) return;
+        const pools = {
+          catalog: nextCatalog.novels,
+          completed: nextCompleted.novels,
+          topRated: nextRated.novels,
+          recentlyUpdated: nextUpdated.novels,
+        };
+        const sectionNovels: Record<string, Novel[]> = {};
+        await Promise.all(
+          homeSections.map(async (section) => {
+            sectionNovels[section.id] = await fetchSectionNovels(section, pools);
+          }),
+        );
+        if (cancelled) return;
         setLive({
           key: liveKey,
           feed: nextFeed,
@@ -294,6 +319,7 @@ export function HomeClient({ feed: ssrFeed, catalog: ssrCatalog, candidates: ssr
             topRated: nextRated.novels,
             recentlyUpdated: nextUpdated.novels,
           },
+          sectionNovels,
         });
       })
       .catch(() => {
@@ -302,7 +328,7 @@ export function HomeClient({ feed: ssrFeed, catalog: ssrCatalog, candidates: ssr
     return () => {
       cancelled = true;
     };
-  }, [liveKey, live?.key]);
+  }, [liveKey, live?.key, homeSections]);
 
   const liveActive = liveKey !== null && live?.key === liveKey ? live : null;
   const feed = liveActive?.feed ?? ssrFeed;
@@ -315,8 +341,14 @@ export function HomeClient({ feed: ssrFeed, catalog: ssrCatalog, candidates: ssr
 
   // Hero carousel = promo space: top novels interleaved with promo
   // slides (event, marketplace, custom), admin-managed via the API.
+  // Admin-recommended novels already occupy a hero slot; don't repeat
+  // the same title as a feed-driven novel slide.
+  const recommendedSlugs = new Set(
+    promoSlides.map((p) => p.novel?.slug).filter(Boolean),
+  );
   const heroNovels: Novel[] = [];
   for (const novel of [feed.featured, ...feed.popular]) {
+    if (novel && recommendedSlugs.has(novel.slug)) continue;
     if (novel && !heroNovels.some((n) => n.id === novel.id)) heroNovels.push(novel);
     if (heroNovels.length >= 3) break;
   }
@@ -328,23 +360,87 @@ export function HomeClient({ feed: ssrFeed, catalog: ssrCatalog, candidates: ssr
   });
   for (const promo of promoSlides.slice(heroNovels.length)) heroSlides.push(promo);
 
-  // Cross-section de-duplication: Peringkat 10 claims the true
-  // top 10 by reads first, the hero titles are claimed next, and
-  // every row below only shows titles no earlier row showed.
-  const byReads = [...catalog].sort((a, b) => b.readsCount - a.readsCount);
-  const sections = allocateHomeSections({
-    top10: byReads,
-    hero: heroNovels,
-    popular: byReads,
-    editorPicks: rankEditorPicks([...catalog, ...candidates.topRated]),
+  // Admin-configured sections claim titles in display order so no
+  // row repeats another row (or the hero). Ranking and manual picks
+  // are exempt from the seen-check (ranks stay honest; admin picks
+  // are deliberate), and a grid/editor row with fewer than 4 unseen
+  // titles drops out instead of rendering a dead zone.
+  const pools = {
+    catalog,
     completed: candidates.completed,
     topRated: candidates.topRated,
     recentlyUpdated: candidates.recentlyUpdated,
-  }, { editorPicks: 6 });
-  const top10 = sections.top10;
-  const editorPicks = sections.editorPicks;
-  // Genre tiles list the admin-managed genres (taxonomy facet
-  // "genre" from GET /tags, DB labels; canonical fallback offline).
+  };
+  const sectionNovels = liveActive?.sectionNovels ?? ssrSectionNovels;
+  const seen = new Set(heroNovels.map((n) => n.id));
+  const renderedSections = homeSections
+    .filter((section) => section.isVisible)
+    .map((section) => {
+      const candidatesForSection =
+        sectionNovels[section.id] ?? resolveFromPools(section, pools);
+      const exempt =
+        section.kind === "ranking" || section.sourceType === "manual";
+      const picked: Novel[] = [];
+      for (const novel of candidatesForSection) {
+        if (picked.length >= section.itemLimit) break;
+        if (!exempt && seen.has(novel.id)) continue;
+        if (picked.some((n) => n.id === novel.id)) continue;
+        picked.push(novel);
+      }
+      const min =
+        section.kind === "genre" || section.kind === "cta"
+          ? 0
+          : exempt
+            ? 1
+            : 4;
+      if (picked.length < min) return { section, novels: [] as Novel[] };
+      for (const novel of picked) seen.add(novel.id);
+      return { section, novels: picked };
+    });
+  const sectionTitle = (section: HomeSectionConfig): string => {
+    const custom = lang === "id" ? section.titleId : section.titleEn;
+    if (custom) return custom;
+    const fallback = lang === "id" ? section.titleEn : section.titleId;
+    if (fallback) return fallback;
+    switch (section.sourceType) {
+      case "rating":
+        return t.topRated;
+      case "updated":
+        return t.recentlyUpdated;
+      case "completed":
+        return t.completedPicks;
+      case "editor":
+        return t.editorPick;
+      default:
+        return section.kind === "ranking"
+          ? t.top10Ranking
+          : section.kind === "genre"
+            ? t.exploreGenres
+            : t.popular;
+    }
+  };
+  const sectionViewAll = (section: HomeSectionConfig): string | undefined => {
+    switch (section.sourceType) {
+      case "genre":
+        return `/jelajahi?genre=${section.sourceValue}`;
+      case "tag":
+        return `/jelajahi?tags=${section.sourceValue}`;
+      case "status":
+        return `/jelajahi?status=${section.sourceValue}`;
+      case "completed":
+        return "/jelajahi?status=completed";
+      case "rating":
+        return "/jelajahi?sort=rating";
+      case "updated":
+        return "/jelajahi?sort=updated";
+      case "manual":
+      case "editor":
+      case "none":
+        return undefined;
+      default:
+        return "/jelajahi";
+    }
+  };
   const genreOptions = genreOptionsFromFacets(facets);
 
   return (
@@ -376,168 +472,170 @@ export function HomeClient({ feed: ssrFeed, catalog: ssrCatalog, candidates: ssr
 
       {featured && <HeroCarousel slides={heroSlides} />}
 
-      {top10.length > 0 && (
-        <Reveal ariaLabel={t.top10Ranking} className="mt-10 sm:mt-14">
-          <SectionHeading title={t.top10Ranking} viewAllHref="/jelajahi" />
-          <div className="aks-stagger mt-4 grid gap-x-10 border-y border-ink/10 py-2 dark:border-white/10 lg:grid-cols-2">
-            {[top10.slice(0, 5), top10.slice(5, 10)].map((column, col) =>
-              column.length === 0 ? null : (
-                <ol key={col} start={col * 5 + 1} className="min-w-0">
-                  {column.map((novel, i) => (
-                    <li key={novel.id}>
-                      <RankingRow novel={novel} rank={col * 5 + i + 1} />
-                    </li>
-                  ))}
-                </ol>
-              ),
-            )}
-          </div>
-        </Reveal>
-      )}
-
-      <NovelGridSection
-        id="popular"
-        title={t.popular}
-        viewAllHref="/jelajahi"
-        novels={sections.popular}
-      />
-
-      {editorPicks.length > 0 && (
-        <Reveal
-          id="editor-picks"
-          ariaLabel={t.editorPick}
-          className="mt-10 scroll-mt-24 sm:mt-14"
-        >
-          <SectionHeading title={t.editorPick} />
-          <ul className="aks-stagger mt-2 grid gap-x-10 border-b border-ink/10 dark:border-white/10 lg:grid-cols-2">
-            {editorPicks.map((novel, i) => (
-              <li
-                key={novel.id}
-                className={`border-t border-ink/[0.07] dark:border-white/[0.07] ${
-                  i >= 4 ? "hidden lg:block" : ""
-                }`}
-              >
-                <EditorRow novel={novel} />
-              </li>
-            ))}
-          </ul>
-        </Reveal>
-      )}
-
-      <NovelGridSection
-        id="completed"
-        title={t.completedPicks}
-        viewAllHref="/jelajahi?status=completed"
-        novels={sections.completed}
-        footerFor={(novel) =>
-          `${t.completed} · ${formatCount(novel.totalChapters, lang)} ${t.chapters}`
-        }
-      />
-
-      <NovelGridSection
-        id="top-rated"
-        title={t.topRated}
-        viewAllHref="/jelajahi?sort=rating"
-        novels={sections.topRated}
-        ranked
-      />
-
-      <NovelGridSection
-        id="recently-updated"
-        title={t.recentlyUpdated}
-        viewAllHref="/jelajahi?sort=updated"
-        novels={sections.recentlyUpdated}
-        footerFor={(novel) =>
-          novel.latestChapterNumber !== null
-            ? `${novel.latestChapterLabel ?? t.chapter} ${novel.latestChapterNumber}${
-                novel.latestChapterTitle ? ` · ${novel.latestChapterTitle}` : ""
-              }`
-            : null
-        }
-      />
-
-      <Reveal ariaLabel={t.exploreGenres} className="mt-10 sm:mt-14">
-        <SectionHeading title={t.exploreGenres} viewAllHref="/jelajahi" />
-        <ul className="aks-stagger mt-4 grid border-t border-ink/10 dark:border-white/10 sm:grid-cols-2 sm:gap-x-10 lg:grid-cols-3">
-          {genreOptions.map((genre) => (
-            <li key={genre.slug} className="border-b border-ink/[0.07] dark:border-white/[0.07]">
-              <Link
-                href={`/jelajahi?genre=${genre.slug}`}
-                title={tagLabel(genre, lang)}
-                className="group flex h-[52px] items-center gap-3 px-2 transition-colors hover:bg-ink/[0.03] dark:hover:bg-white/[0.04]"
-              >
-                <span className="shrink-0 text-ink/45 transition group-hover:text-ice-deep dark:text-white/45 dark:group-hover:text-ice-bright">
-                  <GenreIcon genre={genre.slug} />
-                </span>
-                <span className="min-w-0 flex-1 truncate text-[15px] font-semibold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
-                  {tagLabel(genre, lang)}
-                </span>
-                <span aria-hidden="true" className="shrink-0 font-semibold text-ink/30 transition group-hover:translate-x-0.5 group-hover:text-ice-deep dark:text-white/30 dark:group-hover:text-ice-bright">{" →"}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </Reveal>
-
-        <Reveal
-          ariaLabel={t.marketplaceCtaTitle}
-          className="mt-12 border-t border-ink/15 py-8 dark:border-white/15 sm:mt-16 sm:py-10"
-        >
-          <div className="grid gap-6 sm:gap-8 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-12">
-            <div className="min-w-0">
-              <h2 className="max-w-xl font-reader text-[26px] font-bold leading-tight text-balance text-ink dark:text-white sm:text-[30px]">
-                {t.marketplaceCtaTitle}
-              </h2>
-              <p className="aks-page-sub max-w-2xl">
-                {t.marketplaceCtaBody}
-              </p>
-              {/* Mobile: full-width stacked buttons — side by side
-                  squeezed both labels into narrow wrapped columns. */}
-              <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:gap-3">
-                <Link
-                  href="/marketplace"
-                  className="aks-btn-primary w-full text-center leading-snug sm:w-auto"
-                >
-                  {`${t.marketplaceCtaButton} →`}
-                </Link>
-                <Link
-                  href="/marketplace/new"
-                  className="aks-btn-secondary w-full text-center leading-snug sm:w-auto"
-                >
-                  {t.mpPostJob}
-                </Link>
-              </div>
+      {renderedSections.map(({ section, novels }) => {
+        const title = sectionTitle(section);
+        if (section.kind === "genre") {
+          return (
+            <div key={section.id}>
+                <Reveal ariaLabel={title} className="mt-10 sm:mt-14">
+                  <SectionHeading title={title} viewAllHref="/jelajahi" />
+                  <ul className="aks-stagger mt-4 grid border-t border-ink/10 dark:border-white/10 sm:grid-cols-2 sm:gap-x-10 lg:grid-cols-3">
+                    {genreOptions.map((genre) => (
+                      <li key={genre.slug} className="border-b border-ink/[0.07] dark:border-white/[0.07]">
+                        <Link
+                          href={`/jelajahi?genre=${genre.slug}`}
+                          title={tagLabel(genre, lang)}
+                          className="group flex h-[52px] items-center gap-3 px-2 transition-colors hover:bg-ink/[0.03] dark:hover:bg-white/[0.04]"
+                        >
+                          <span className="shrink-0 text-ink/45 transition group-hover:text-ice-deep dark:text-white/45 dark:group-hover:text-ice-bright">
+                            <GenreIcon genre={genre.slug} />
+                          </span>
+                          <span className="min-w-0 flex-1 truncate text-[15px] font-semibold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
+                            {tagLabel(genre, lang)}
+                          </span>
+                          <span aria-hidden="true" className="shrink-0 font-semibold text-ink/30 transition group-hover:translate-x-0.5 group-hover:text-ice-deep dark:text-white/30 dark:group-hover:text-ice-bright">{" →"}</span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </Reveal>
             </div>
-            <ul className="divide-y divide-ink/[0.07] border-t border-ink/10 dark:divide-white/[0.07] dark:border-white/10 lg:border-t-0">
-              {[
-                { label: t.mpTranslator, desc: t.studioRoleTranslatorDesc, href: "/studio/translator" },
-                { label: t.mpTypeEditor, desc: t.studioRoleEditorDesc, href: "/studio/editor" },
-                { label: t.studioRoleIllustrator, desc: t.studioRoleIllustratorDesc, href: "/studio/illustrator" },
-                { label: t.studioRoleVoice, desc: t.studioRoleVoiceDesc, href: "/studio/voice" },
-              ].map((role, i) => (
-                <li key={role.label}>
-                  <Link href={role.href} className="group flex min-h-[52px] items-center gap-3.5 px-2 py-3 transition-colors hover:bg-ink/[0.03] dark:hover:bg-white/[0.04]">
-                    <span
-                      aria-hidden="true"
-                      className="w-7 shrink-0 text-sm font-semibold tabular-nums text-ice-deep dark:text-ice-bright"
-                    >
-                      {`${String(i + 1).padStart(2, "0")} `}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[15px] font-semibold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
-                        {`${role.label} `}
-                      </span>
-                      <span className="aks-meta mt-0.5 block break-words">
-                        {role.desc}
-                      </span>
-                    </span>
-                    <span aria-hidden="true" className="shrink-0 font-semibold text-ink/30 transition group-hover:translate-x-0.5 group-hover:text-ice-deep dark:text-white/30 dark:group-hover:text-ice-bright">{" →"}</span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </Reveal>
+          );
+        }
+        if (section.kind === "cta") {
+          return (
+            <div key={section.id}>
+                  <Reveal
+                    ariaLabel={title || t.marketplaceCtaTitle}
+                    className="mt-12 border-t border-ink/15 py-8 dark:border-white/15 sm:mt-16 sm:py-10"
+                  >
+                    <div className="grid gap-6 sm:gap-8 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-12">
+                      <div className="min-w-0">
+                        <h2 className="max-w-xl font-reader text-[26px] font-bold leading-tight text-balance text-ink dark:text-white sm:text-[30px]">
+                          {title || t.marketplaceCtaTitle}
+                        </h2>
+                        <p className="aks-page-sub max-w-2xl">
+                          {t.marketplaceCtaBody}
+                        </p>
+                        {/* Mobile: full-width stacked buttons — side by side
+                            squeezed both labels into narrow wrapped columns. */}
+                        <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:gap-3">
+                          <Link
+                            href="/marketplace"
+                            className="aks-btn-primary w-full text-center leading-snug sm:w-auto"
+                          >
+                            {`${t.marketplaceCtaButton} →`}
+                          </Link>
+                          <Link
+                            href="/marketplace/new"
+                            className="aks-btn-secondary w-full text-center leading-snug sm:w-auto"
+                          >
+                            {t.mpPostJob}
+                          </Link>
+                        </div>
+                      </div>
+                      <ul className="divide-y divide-ink/[0.07] border-t border-ink/10 dark:divide-white/[0.07] dark:border-white/10 lg:border-t-0">
+                        {[
+                          { label: t.mpTranslator, desc: t.studioRoleTranslatorDesc, href: "/studio/translator" },
+                          { label: t.mpTypeEditor, desc: t.studioRoleEditorDesc, href: "/studio/editor" },
+                          { label: t.studioRoleIllustrator, desc: t.studioRoleIllustratorDesc, href: "/studio/illustrator" },
+                          { label: t.studioRoleVoice, desc: t.studioRoleVoiceDesc, href: "/studio/voice" },
+                        ].map((role, i) => (
+                          <li key={role.label}>
+                            <Link href={role.href} className="group flex min-h-[52px] items-center gap-3.5 px-2 py-3 transition-colors hover:bg-ink/[0.03] dark:hover:bg-white/[0.04]">
+                              <span
+                                aria-hidden="true"
+                                className="w-7 shrink-0 text-sm font-semibold tabular-nums text-ice-deep dark:text-ice-bright"
+                              >
+                                {`${String(i + 1).padStart(2, "0")} `}
+                              </span>
+                              <span className="min-w-0 flex-1">
+                                <span className="block text-[15px] font-semibold leading-snug text-ink transition group-hover:text-ice-deep dark:text-white dark:group-hover:text-ice-bright">
+                                  {`${role.label} `}
+                                </span>
+                                <span className="aks-meta mt-0.5 block break-words">
+                                  {role.desc}
+                                </span>
+                              </span>
+                              <span aria-hidden="true" className="shrink-0 font-semibold text-ink/30 transition group-hover:translate-x-0.5 group-hover:text-ice-deep dark:text-white/30 dark:group-hover:text-ice-bright">{" →"}</span>
+                            </Link>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </Reveal>
+            </div>
+          );
+        }
+        if (novels.length === 0) return null;
+        if (section.kind === "ranking") {
+          const half = Math.ceil(novels.length / 2);
+          return (
+            <Reveal key={section.id} ariaLabel={title} className="mt-10 sm:mt-14">
+              <SectionHeading title={title} viewAllHref={sectionViewAll(section)} />
+              <div className="aks-stagger mt-4 grid gap-x-10 border-y border-ink/10 py-2 dark:border-white/10 lg:grid-cols-2">
+                {[novels.slice(0, half), novels.slice(half)].map((column, col) =>
+                  column.length === 0 ? null : (
+                    <ol key={col} start={col * half + 1} className="min-w-0">
+                      {column.map((novel, i) => (
+                        <li key={novel.id}>
+                          <RankingRow novel={novel} rank={col * half + i + 1} />
+                        </li>
+                      ))}
+                    </ol>
+                  ),
+                )}
+              </div>
+            </Reveal>
+          );
+        }
+        if (section.kind === "editor") {
+          return (
+            <Reveal
+              key={section.id}
+              ariaLabel={title}
+              className="mt-10 scroll-mt-24 sm:mt-14"
+            >
+              <SectionHeading title={title} viewAllHref={sectionViewAll(section)} />
+              <ul className="aks-stagger mt-2 grid gap-x-10 border-b border-ink/10 dark:border-white/10 lg:grid-cols-2">
+                {novels.map((novel, i) => (
+                  <li
+                    key={novel.id}
+                    className={`border-t border-ink/[0.07] dark:border-white/[0.07] ${
+                      i >= 4 ? "hidden lg:block" : ""
+                    }`}
+                  >
+                    <EditorRow novel={novel} />
+                  </li>
+                ))}
+              </ul>
+            </Reveal>
+          );
+        }
+        return (
+          <NovelGridSection
+            key={section.id}
+            id={`section-${section.id}`}
+            title={title}
+            viewAllHref={sectionViewAll(section)}
+            novels={novels}
+            ranked={section.sourceType === "rating"}
+            footerFor={(novel) =>
+              section.sourceType === "completed" ||
+              section.sourceValue === "completed"
+                ? `${t.completed} · ${formatCount(novel.totalChapters, lang)} ${t.chapters}`
+                : section.sourceType === "updated" &&
+                    novel.latestChapterNumber !== null
+                  ? `${novel.latestChapterLabel ?? t.chapter} ${novel.latestChapterNumber}${
+                      novel.latestChapterTitle
+                        ? ` · ${novel.latestChapterTitle}`
+                        : ""
+                    }`
+                  : null
+            }
+          />
+        );
+      })}
     </div>
   );
 }

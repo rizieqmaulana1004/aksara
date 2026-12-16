@@ -111,15 +111,134 @@ function NovelSlide({ novel }: { novel: Novel }) {
             </div>
           ))}
         </dl>
-        {/* Same NovelActionBar as the detail page: Baca |
-            Perpustakaan | Suka | ⋯ (Lihat Detail inside ⋯). */}
-        <NovelActionBar novel={novel} className="mt-6" />
+        {/* Same NovelActionBar as the detail page, hero variant:
+            Lihat Detail is a visible button and ⋯ opens upward —
+            the carousel viewport clips anything below the row
+            (Maulana 2026-12-16). */}
+        <NovelActionBar
+          novel={novel}
+          showDetailButton
+          menuPlacement="up"
+          className="mt-6"
+        />
+      </div>
+    </div>
+  );
+}
+
+function SlideCtas({ slide, dark = false }: { slide: PromoSlide; dark?: boolean }) {
+  const { lang } = useI18n();
+  return (
+    <div className="mt-6 flex flex-col gap-2.5 min-[420px]:flex-row sm:flex-wrap sm:gap-3">
+      <Link href={slide.ctaHref} className="aks-btn-primary min-w-0 flex-1 whitespace-nowrap px-3 text-center sm:flex-none sm:px-6">
+        {`${slide.ctaLabel[lang]} →`}
+      </Link>
+      {slide.secondaryLabel && slide.secondaryHref && (
+        <Link
+          href={slide.secondaryHref}
+          className={
+            dark
+              ? "inline-flex min-w-0 flex-1 items-center justify-center whitespace-nowrap rounded-md border border-white/50 px-3 py-2.5 text-sm font-semibold text-white transition hover:bg-white/10 sm:flex-none sm:px-5"
+              : "aks-btn-secondary min-w-0 flex-1 whitespace-nowrap px-3 text-center sm:flex-none sm:px-5"
+          }
+        >
+          {slide.secondaryLabel[lang]}
+        </Link>
+      )}
+    </div>
+  );
+}
+
+/** kind='banner': the uploaded image is the slide; text sits on a
+ * solid panel (no gradient) so it stays readable on any artwork. */
+function BannerSlideView({ slide }: { slide: PromoSlide }) {
+  const { lang } = useI18n();
+  return (
+    <div className="relative min-h-[300px] bg-graphite sm:min-h-[360px]">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={slide.imageUrl ?? ""}
+        alt=""
+        className="absolute inset-0 h-full w-full object-cover"
+        draggable={false}
+      />
+      <div className="relative flex min-h-[300px] items-end p-5 sm:min-h-[360px] sm:items-center sm:p-8 lg:p-10">
+        <div className="max-w-xl rounded-lg bg-graphite/85 p-5 text-white sm:p-6">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.04em] text-ice-bright">
+            {slide.kicker[lang]}
+          </p>
+          <h2 className="mt-2 font-reader text-[26px] font-bold leading-[1.12] text-balance sm:text-[36px]">
+            {slide.title[lang]}
+          </h2>
+          {slide.body[lang] && (
+            <p className="mt-2.5 line-clamp-3 text-[15px] leading-[1.65] text-white/85">
+              {slide.body[lang]}
+            </p>
+          )}
+          <SlideCtas slide={slide} dark />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** kind='novel': admin-recommended novel — cover, title, author,
+ * synopsis from the joined novel; slide text can override headline. */
+function RecommendedNovelSlideView({ slide }: { slide: PromoSlide }) {
+  const { lang } = useI18n();
+  const novel = slide.novel;
+  if (!novel) return null;
+  return (
+    <div className="relative grid grid-cols-[104px_minmax(0,1fr)] items-start gap-x-4 gap-y-5 bg-white p-5 dark:bg-graphite sm:grid-cols-[192px_minmax(0,1fr)] sm:items-center sm:gap-x-8 sm:p-8 lg:grid-cols-[224px_minmax(0,1fr)] lg:gap-x-12 lg:p-10">
+      <Link href={`/novel/${novel.slug}`} className="relative w-full shrink-0 self-start sm:row-span-2 sm:self-center">
+        <NovelCover
+          title={novel.title}
+          author={novel.author}
+          genre={novel.genre}
+          coverUrl={novel.coverUrl}
+          coverTone=""
+          className="aspect-[3/4] w-full"
+        />
+      </Link>
+      <div className="relative min-w-0 flex-1">
+        <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[11px] font-semibold uppercase tracking-[0.04em] text-ice-deep dark:text-ice-bright">
+          <span className="shrink-0 whitespace-nowrap">{slide.kicker[lang]}</span>
+          {novel.genre && (
+            <span className="font-semibold normal-case tracking-normal text-ink/60 dark:text-white/60">
+              {novel.genre}
+            </span>
+          )}
+        </p>
+        <h2 className="mt-3 break-words font-reader text-[24px] font-bold leading-[1.12] tracking-[-0.01em] text-balance text-ink dark:text-white sm:text-[38px] lg:text-[44px]">
+          <Link href={`/novel/${novel.slug}`}>{novel.title}</Link>
+        </h2>
+        {novel.author && (
+          <p className="mt-2.5 text-[15px] font-semibold text-ink dark:text-white">
+            {novel.author}
+          </p>
+        )}
+      </div>
+      <div className="relative col-span-2 min-w-0 sm:col-span-1 sm:col-start-2">
+        {(slide.body[lang] || novel.synopsis) && (
+          <p className="line-clamp-3 max-w-2xl break-words pr-2 font-reader text-[17px] leading-[1.65] text-ink/80 dark:text-white/80">
+            {slide.body[lang] || novel.synopsis}
+          </p>
+        )}
+        <SlideCtas
+          slide={{ ...slide, ctaHref: slide.ctaHref === "/" ? `/novel/${novel.slug}` : slide.ctaHref }}
+        />
       </div>
     </div>
   );
 }
 
 function PromoSlideView({ slide }: { slide: PromoSlide }) {
+  if (slide.slideKind === "banner" && slide.imageUrl) {
+    return <BannerSlideView slide={slide} />;
+  }
+  if (slide.slideKind === "novel" && slide.novel) {
+    return <RecommendedNovelSlideView slide={slide} />;
+  }
   const { lang } = useI18n();
   const id = lang === "id";
   // The right column is real content, not decoration: marketplace
@@ -171,6 +290,17 @@ function PromoSlideView({ slide }: { slide: PromoSlide }) {
             )}
           </div>
         </div>
+        {slide.imageUrl ? (
+          <div className="overflow-hidden rounded-lg border border-ink/10 dark:border-white/10">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={slide.imageUrl}
+              alt=""
+              className="aspect-[16/9] w-full object-cover lg:aspect-auto lg:h-full lg:min-h-[220px]"
+              draggable={false}
+            />
+          </div>
+        ) : (
         <div className="border-t border-ink/15 pt-1 dark:border-white/15 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0">
           <ul className="divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
             {rows.map((row, i) => {
@@ -206,7 +336,18 @@ function PromoSlideView({ slide }: { slide: PromoSlide }) {
             })}
           </ul>
         </div>
+        )}
       </div>
+    </div>
+  );
+}
+
+/** Static preview of one slide (admin form), same rendering as the
+ * homepage carousel without rotation/swipe. */
+export function HeroSlidePreview({ slide }: { slide: PromoSlide }) {
+  return (
+    <div className="overflow-hidden rounded-lg border border-ink/10 bg-white text-ink dark:border-white/10 dark:bg-graphite dark:text-white">
+      <PromoSlideView slide={slide} />
     </div>
   );
 }

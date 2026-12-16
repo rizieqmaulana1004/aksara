@@ -28,6 +28,7 @@ import { roleLabel } from "@/components/AdminUi";
 import { Logo, LogoMark, LogoWordmark } from "@/components/Logo";
 import { SearchCard } from "@/components/SearchCard";
 import { NotificationBell } from "@/components/NotificationBell";
+import { ChatBadgeLink } from "@/components/ChatBadgeLink";
 import { LegalLinks } from "@/components/LegalPage";
 import { PendingLink } from "@/components/PendingLink";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -112,6 +113,9 @@ const ICONS = {
       <circle cx="12" cy="8" r="4" />
       <path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5" />
     </>
+  ),
+  chat: (
+    <path d="M21 12a8 8 0 0 1-8 8H4l-1 1V12a8 8 0 0 1 8-8h2a8 8 0 0 1 8 8zM8 11h8M8 14.5h5" />
   ),
   bell: (
     <>
@@ -942,6 +946,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                 )}
               </Link>
             )}
+
+            <ChatBadgeLink icon={<NavIcon path={ICONS.chat} />} />
 
             {/* Notifications */}
             <NotificationBell icon={<NavIcon path={ICONS.bell} />} />

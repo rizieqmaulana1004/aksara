@@ -26,17 +26,24 @@ import {
   primaryButtonClass,
   secondaryButtonClass,
 } from "@/components/MarketplaceUi";
+import { HeroSlidePreview } from "@/components/HeroCarousel";
+import { NovelCover } from "@/components/NovelCover";
 import {
   adminCreateHeroSlide,
   adminDeleteHeroSlide,
   adminListHeroSlides,
   adminMoveHeroSlide,
   adminUpdateHeroSlide,
+  adminUploadHeroBanner,
+  fetchBrowseNovels,
   type AdminHeroSlide,
+  type HeroSlideNovel,
   type HeroSlideInput,
   type HeroSlideKind,
 } from "@/lib/api";
 import { useI18n, type Dict, type UiLanguage } from "@/lib/i18n";
+import type { PromoSlide } from "@/lib/heroSlides";
+import type { Novel } from "@/lib/mock";
 
 interface SlideForm {
   kind: HeroSlideKind;
@@ -53,6 +60,7 @@ interface SlideForm {
   secondaryLabelEn: string;
   secondaryHref: string;
   novelSlug: string;
+  imageUrl: string;
   glyph: string;
   sortOrder: string;
   isActive: boolean;
@@ -75,6 +83,7 @@ const EMPTY_FORM: SlideForm = {
   secondaryLabelEn: "",
   secondaryHref: "",
   novelSlug: "",
+  imageUrl: "",
   glyph: "✦",
   sortOrder: "0",
   isActive: true,
@@ -106,6 +115,8 @@ function kindLabel(t: Dict, kind: HeroSlideKind): string {
       return t.adminKindMarketplace;
     case "novel":
       return t.adminKindNovel;
+    case "banner":
+      return t.adminKindBanner;
     default:
       return t.adminKindCustom;
   }
@@ -196,6 +207,11 @@ function HeroAdmin() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<SlideForm>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [pickedNovel, setPickedNovel] = useState<HeroSlideNovel | null>(null);
+  const [novelQuery, setNovelQuery] = useState("");
+  const [novelResults, setNovelResults] = useState<Novel[]>([]);
+  const [novelSearching, setNovelSearching] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -217,6 +233,58 @@ function HeroAdmin() {
   const setField = <K extends keyof SlideForm>(key: K, value: SlideForm[K]) =>
     setForm((prev) => ({ ...prev, [key]: value }));
 
+  // Novel picker search (debounced) for kind='novel' slides.
+  useEffect(() => {
+    if (!formOpen || form.kind !== "novel") return;
+    const q = novelQuery.trim();
+    const timer = window.setTimeout(() => {
+      setNovelSearching(true);
+      fetchBrowseNovels(q ? { q } : {})
+        .then(({ novels }) => setNovelResults(novels.slice(0, 8)))
+        .catch(() => setNovelResults([]))
+        .finally(() => setNovelSearching(false));
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [formOpen, form.kind, novelQuery]);
+
+  function pickNovel(novel: Novel) {
+    setPickedNovel({
+      slug: novel.slug,
+      title: novel.title,
+      author: novel.author.displayName,
+      genre: novel.genre,
+      synopsis: novel.synopsis,
+      coverUrl: novel.coverUrl,
+    });
+    setForm((prev) => ({
+      ...prev,
+      novelSlug: novel.slug,
+      titleId: prev.titleId || novel.title,
+      titleEn: prev.titleEn || novel.title,
+      bodyId: prev.bodyId || novel.synopsis.slice(0, 300),
+      bodyEn: prev.bodyEn || novel.synopsis.slice(0, 300),
+      kickerId: prev.kickerId || "Pilihan Editor",
+      kickerEn: prev.kickerEn || "Editor's Pick",
+      ctaLabelId: prev.ctaLabelId || "Baca Sekarang",
+      ctaLabelEn: prev.ctaLabelEn || "Read Now",
+      ctaHref: prev.ctaHref || `/novel/${novel.slug}`,
+    }));
+  }
+
+  async function onBannerFile(file: File | undefined) {
+    if (!file) return;
+    setUploading(true);
+    setFormError(null);
+    try {
+      const url = await adminUploadHeroBanner(file);
+      setField("imageUrl", url);
+    } catch (err) {
+      setFormError(adminErrorMessage(t, err));
+    } finally {
+      setUploading(false);
+    }
+  }
+
   function openForm(next: SlideForm, id: string | null) {
     setForm(next);
     setEditingId(id);
@@ -226,6 +294,8 @@ function HeroAdmin() {
   }
 
   function openCreate() {
+    setPickedNovel(null);
+    setNovelQuery("");
     const nextOrder = slides.reduce((max, s) => Math.max(max, s.sortOrder), -1) + 1;
     openForm({ ...EMPTY_FORM, sortOrder: String(nextOrder) }, null);
   }
@@ -247,6 +317,7 @@ function HeroAdmin() {
         secondaryLabelEn: slide.secondaryLabelEn,
         secondaryHref: slide.secondaryHref,
         novelSlug: slide.novelSlug ?? "",
+        imageUrl: slide.imageUrl ?? "",
         glyph: slide.glyph,
         sortOrder: String(slide.sortOrder),
         isActive: slide.isActive,
@@ -255,12 +326,22 @@ function HeroAdmin() {
       },
       slide.id,
     );
+    setPickedNovel(slide.novel);
+    setNovelQuery("");
   }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     if (!form.titleId.trim() || !form.titleEn.trim()) {
       setFormError(t.adminTitleRequired);
+      return;
+    }
+    if (form.kind === "banner" && !form.imageUrl) {
+      setFormError(t.adminBannerRequired);
+      return;
+    }
+    if (form.kind === "novel" && !form.novelSlug.trim()) {
+      setFormError(t.adminNovelRequired);
       return;
     }
     const input: HeroSlideInput = {
@@ -278,6 +359,7 @@ function HeroAdmin() {
       secondaryLabelEn: form.secondaryLabelEn.trim(),
       secondaryHref: form.secondaryHref.trim(),
       novelSlug: form.kind === "novel" ? form.novelSlug.trim() || null : null,
+      imageUrl: form.imageUrl || null,
       glyph: form.glyph.trim(),
       sortOrder: Number.parseInt(form.sortOrder, 10) || 0,
       isActive: form.isActive,
@@ -380,9 +462,10 @@ function HeroAdmin() {
                 onChange={(e) => setField("kind", e.target.value as HeroSlideKind)}
               >
                 <option value="event">{t.adminKindEvent}</option>
+                <option value="novel">{t.adminKindNovel}</option>
+                <option value="banner">{t.adminKindBanner}</option>
                 <option value="marketplace">{t.adminKindMarketplace}</option>
                 <option value="custom">{t.adminKindCustom}</option>
-                <option value="novel">{t.adminKindNovel}</option>
               </select>
             </label>
             <label className={labelClass}>
@@ -409,20 +492,114 @@ function HeroAdmin() {
 
           {form.kind === "novel" && (
             <div className="mt-4">
-              <label className={labelClass}>
-                {t.adminNovelSlug}
-                <input
-                  className={inputClass}
-                  value={form.novelSlug}
-                  onChange={(e) => setField("novelSlug", e.target.value)}
-                  placeholder="senja-di-peron-tua"
-                />
-              </label>
-              <p className="aks-meta mt-1.5">
-                {t.adminNovelSlugHint}
-              </p>
+              <span className={labelClass}>{t.adminNovelPick}</span>
+              <input
+                className={inputClass}
+                value={novelQuery}
+                onChange={(e) => setNovelQuery(e.target.value)}
+                placeholder={t.adminNovelSearch}
+                aria-label={t.adminNovelSearch}
+              />
+              <p className="aks-meta mt-1.5">{t.adminNovelPickHint}</p>
+              {pickedNovel && (
+                <div className="mt-3 flex items-center gap-3 rounded-lg border border-ice/50 bg-ice-soft/40 p-3 dark:bg-ice/10">
+                  <NovelCover
+                    title={pickedNovel.title}
+                    author={pickedNovel.author}
+                    genre={pickedNovel.genre}
+                    coverUrl={pickedNovel.coverUrl}
+                    coverTone=""
+                    className="aspect-[3/4] w-12 shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-bold text-ink dark:text-white">
+                      {pickedNovel.title}
+                    </p>
+                    <p className="aks-meta truncate">
+                      {pickedNovel.author} · /novel/{pickedNovel.slug}
+                    </p>
+                  </div>
+                </div>
+              )}
+              <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+                {novelResults.map((novel) => (
+                  <li key={novel.id}>
+                    <button
+                      type="button"
+                      onClick={() => pickNovel(novel)}
+                      aria-pressed={form.novelSlug === novel.slug}
+                      className={`flex w-full items-center gap-3 rounded-lg border p-2.5 text-left transition hover:border-ice ${
+                        form.novelSlug === novel.slug
+                          ? "border-ice bg-ice-soft/50 dark:bg-ice/10"
+                          : "border-ink/10 dark:border-white/10"
+                      }`}
+                    >
+                      <NovelCover
+                        title={novel.title}
+                        author={novel.author.displayName}
+                        genre={novel.genre}
+                        coverUrl={novel.coverUrl}
+                        coverTone={novel.coverTone}
+                        className="aspect-[3/4] w-10 shrink-0"
+                      />
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-semibold text-ink dark:text-white">
+                          {novel.title}
+                        </span>
+                        <span className="aks-meta block truncate">
+                          {novel.author.displayName}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {novelSearching && <p className="aks-meta mt-2">…</p>}
             </div>
           )}
+
+          <div className="mt-4">
+            <span className={labelClass}>{t.adminBannerImage}</span>
+            {form.imageUrl ? (
+              <div className="overflow-hidden rounded-lg border border-ink/10 dark:border-white/10">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={form.imageUrl}
+                  alt=""
+                  className="aspect-[16/6] w-full object-cover"
+                />
+              </div>
+            ) : null}
+            <div className="mt-2.5 flex flex-wrap items-center gap-2">
+              <label className={`${secondaryButtonClass} cursor-pointer`}>
+                {uploading
+                  ? t.adminUploading
+                  : form.imageUrl
+                    ? t.adminBannerReplace
+                    : t.adminBannerUpload}
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="sr-only"
+                  disabled={uploading}
+                  onChange={(e) => {
+                    void onBannerFile(e.target.files?.[0]);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+              {form.imageUrl && (
+                <button
+                  type="button"
+                  className={secondaryButtonClass}
+                  onClick={() => setField("imageUrl", "")}
+                >
+                  {t.adminBannerRemove}
+                </button>
+              )}
+            </div>
+            <p className="aks-meta mt-1.5">{t.adminBannerHint}</p>
+          </div>
 
           <div className="mt-4 flex flex-col gap-4">
             <BilingualField
@@ -513,6 +690,42 @@ function HeroAdmin() {
             {t.adminActive}
           </label>
 
+          <div className="mt-6">
+            <span className={labelClass}>{t.adminPreview}</span>
+            <HeroSlidePreview
+              slide={
+                {
+                  kind: "promo",
+                  id: editingId ?? "preview",
+                  slideKind: form.kind,
+                  imageUrl: form.imageUrl || null,
+                  novel: form.kind === "novel" ? pickedNovel : null,
+                  kicker: { id: form.kickerId || "Novelovia", en: form.kickerEn || "Novelovia" },
+                  title: {
+                    id: form.titleId || pickedNovel?.title || "Judul slide",
+                    en: form.titleEn || pickedNovel?.title || "Slide title",
+                  },
+                  body: { id: form.bodyId, en: form.bodyEn },
+                  ctaLabel: {
+                    id: form.ctaLabelId || "Lihat",
+                    en: form.ctaLabelEn || "View",
+                  },
+                  ctaHref: form.ctaHref || "/",
+                  ...(form.secondaryLabelId && form.secondaryHref
+                    ? {
+                        secondaryLabel: {
+                          id: form.secondaryLabelId,
+                          en: form.secondaryLabelEn || form.secondaryLabelId,
+                        },
+                        secondaryHref: form.secondaryHref,
+                      }
+                    : {}),
+                  glyph: form.glyph || "✦",
+                } satisfies PromoSlide
+              }
+            />
+          </div>
+
           {formError && <ErrorBox message={formError} />}
 
           <div className="mt-5 flex flex-wrap gap-2">
@@ -562,12 +775,30 @@ function HeroAdmin() {
             return (
               <li key={slide.id} className="aks-card aks-card-pad">
                 <div className="flex items-start gap-4">
-                  <span
-                    aria-hidden="true"
-                    className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-ice-soft font-reader text-xl font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright sm:flex"
-                  >
-                    {slide.glyph.trim() || "✦"}
-                  </span>
+                  {slide.imageUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={slide.imageUrl}
+                      alt=""
+                      className="hidden aspect-[16/9] w-24 shrink-0 rounded-lg object-cover sm:block"
+                    />
+                  ) : slide.novel ? (
+                    <NovelCover
+                      title={slide.novel.title}
+                      author={slide.novel.author}
+                      genre={slide.novel.genre}
+                      coverUrl={slide.novel.coverUrl}
+                      coverTone=""
+                      className="hidden aspect-[3/4] w-11 shrink-0 sm:block"
+                    />
+                  ) : (
+                    <span
+                      aria-hidden="true"
+                      className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-ice-soft font-reader text-xl font-semibold text-ice-deep dark:bg-ice/15 dark:text-ice-bright sm:flex"
+                    >
+                      {slide.glyph.trim() || "✦"}
+                    </span>
+                  )}
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <StatusBadge
@@ -579,7 +810,9 @@ function HeroAdmin() {
                               ? "green"
                               : slide.kind === "novel"
                                 ? "muted"
-                                : "navy"
+                                : slide.kind === "banner"
+                                  ? "ice"
+                                  : "navy"
                         }
                       />
                       <span className="aks-stat-label">
@@ -592,7 +825,9 @@ function HeroAdmin() {
                       )}
                     </div>
                     <h3 className="mt-2 font-reader text-lg font-bold leading-snug text-ink dark:text-white">
-                      {slide.titleId || slide.titleEn}
+                      {slide.kind === "novel" && slide.novel
+                        ? slide.novel.title
+                        : slide.titleId || slide.titleEn}
                     </h3>
                     {slide.titleEn && slide.titleEn !== slide.titleId && (
                       <p className="aks-meta truncate">

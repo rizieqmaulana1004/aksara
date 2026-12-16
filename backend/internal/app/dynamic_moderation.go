@@ -33,6 +33,12 @@ type moderationItem struct {
 	OwnerName string `json:"owner_name"`
 	Status    string `json:"status"`
 	Detail    string `json:"detail"`
+	// Inspection extras (2026-12-16): cover thumbnail, owner id
+	// for warn/ban, and the novel slug for cover/chapter rows so
+	// the console can open the novel/chapter reader directly.
+	CoverURL  string `json:"cover_url"`
+	OwnerID   string `json:"owner_id"`
+	NovelSlug string `json:"novel_slug"`
 }
 
 // listModerationContent: GET /admin/moderation/content?type=&q=
@@ -62,7 +68,7 @@ func (s *server) listModerationContent(w http.ResponseWriter, r *http.Request) {
 		   CASE WHEN n.deleted_at IS NOT NULL THEN 'deleted'
 		        WHEN n.takedown_at IS NOT NULL THEN 'taken_down'
 		        WHEN n.is_public THEN 'public' ELSE 'private' END,
-		   n.genre
+		   n.genre, COALESCE(n.cover_url, ''), u.id::text, n.slug
 		  FROM novels n JOIN users u ON u.id = n.author_id
 		 WHERE ($1 = '%%' OR n.title ILIKE $1 OR n.slug ILIKE $1
 		        OR u.display_name ILIKE $1)
@@ -74,7 +80,7 @@ func (s *server) listModerationContent(w http.ResponseWriter, r *http.Request) {
 		   CASE WHEN c.deleted_at IS NOT NULL THEN 'deleted'
 		        WHEN c.moderation_hidden_at IS NOT NULL THEN 'taken_down'
 		        WHEN c.is_published THEN 'published' ELSE 'draft' END,
-		   n.slug
+		   n.slug, COALESCE(n.cover_url, ''), u.id::text, n.slug
 		  FROM chapters c JOIN novels n ON n.id = c.novel_id
 		  JOIN users u ON u.id = n.author_id
 		 WHERE ($1 = '%%' OR c.title ILIKE $1 OR n.title ILIKE $1
@@ -85,7 +91,7 @@ func (s *server) listModerationContent(w http.ResponseWriter, r *http.Request) {
 		   u.display_name,
 		   CASE WHEN c.hidden_at IS NOT NULL THEN 'taken_down'
 		        ELSE 'visible' END,
-		   n.title
+		   n.title, COALESCE(n.cover_url, ''), u.id::text, n.slug
 		  FROM comments c JOIN users u ON u.id = c.user_id
 		  JOIN chapters ch ON ch.id = c.chapter_id
 		  JOIN novels n ON n.id = ch.novel_id
@@ -96,7 +102,7 @@ func (s *server) listModerationContent(w http.ResponseWriter, r *http.Request) {
 		   COALESCE((SELECT cm.status FROM content_moderation cm
 		              WHERE cm.content_type = 'audiobook'
 		                AND cm.content_id = p.id::text), p.status),
-		   p.language
+		   p.language, COALESCE(n.cover_url, ''), u.id::text, n.slug
 		  FROM audiobook_projects p JOIN novels n ON n.id = p.novel_id
 		  JOIN users u ON u.id = p.writer_id
 		 WHERE ($1 = '%%' OR n.title ILIKE $1 OR u.display_name ILIKE $1)
@@ -108,7 +114,8 @@ func (s *server) listModerationContent(w http.ResponseWriter, r *http.Request) {
 		                AND cm.content_id = n.id::text),
 		            CASE WHEN n.cover_url IS NULL THEN 'no_cover'
 		                 ELSE 'visible' END),
-		   COALESCE(n.cover_url, '')
+		   COALESCE(n.cover_url, ''), COALESCE(n.cover_url, ''),
+		   u.id::text, n.slug
 		  FROM novels n JOIN users u ON u.id = n.author_id
 		 WHERE n.deleted_at IS NULL
 		   AND ($1 = '%%' OR n.title ILIKE $1 OR u.display_name ILIKE $1)
@@ -118,7 +125,7 @@ func (s *server) listModerationContent(w http.ResponseWriter, r *http.Request) {
 		   COALESCE((SELECT cm.status FROM content_moderation cm
 		              WHERE cm.content_type = 'listing'
 		                AND cm.content_id = x.id), x.status),
-		   x.detail
+		   x.detail, '', '', ''
 		  FROM (
 		    SELECT 'marketplace:' || j.id::text AS id,
 		           j.type || ' — ' || n.title AS title,
@@ -144,7 +151,7 @@ func (s *server) listModerationContent(w http.ResponseWriter, r *http.Request) {
 		   COALESCE((SELECT cm.status FROM content_moderation cm
 		              WHERE cm.content_type = 'profile'
 		                AND cm.content_id = x.id), 'visible'),
-		   x.detail
+		   x.detail, '', '', ''
 		  FROM (
 		    SELECT 'worker:' || wp.user_id::text || ':' || wp.capability AS id,
 		           wp.capability || ' — ' || u.display_name AS title,
@@ -172,7 +179,8 @@ func (s *server) listModerationContent(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var it moderationItem
 		if err := rows.Scan(&it.Type, &it.ID, &it.Title, &it.OwnerName,
-			&it.Status, &it.Detail); err != nil {
+			&it.Status, &it.Detail, &it.CoverURL, &it.OwnerID,
+			&it.NovelSlug); err != nil {
 			s.serverError(w, err)
 			return
 		}
