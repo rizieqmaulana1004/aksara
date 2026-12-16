@@ -241,3 +241,28 @@ test("editor queue card + translator panes + voice upload preview (HP 390)", () 
   const player = read("components/VoiceAudioPlayer.tsx");
   assert.ok(player.includes("Number.MAX_SAFE_INTEGER"));
 });
+
+test("Acara lives in profile menu + footer, not the main nav", () => {
+  // Maulana, 2026-12-16: navbar too crowded. useNavItems (top bar
+  // inline + phone drawer) must not carry /acara; the profile
+  // dropdown (gift icon, non-staff) and the footer (guest ->
+  // login?next=/acara) are the two access points.
+  const shell = read("components/AppShell.tsx");
+  const navModel = shell.slice(
+    shell.indexOf("function useNavItems"),
+    shell.indexOf("const navLinkClass"),
+  );
+  assert.ok(!navModel.includes('"/acara"'), "main nav still links Acara");
+  assert.ok(!navModel.includes("t.navEvents"), "main nav still labels Acara");
+  assert.match(
+    shell,
+    /href="\/acara"[\s\S]{0,120}?<NavIcon path=\{ICONS\.events\} \/>\s*\{t\.navEvents\}/,
+    "profile menu Acara item (gift icon + label) missing",
+  );
+  assert.ok(
+    shell.includes(
+      '{ href: user ? "/acara" : "/login?next=%2Facara", label: t.navEvents }',
+    ),
+    "footer Acara link with guest login redirect missing",
+  );
+});

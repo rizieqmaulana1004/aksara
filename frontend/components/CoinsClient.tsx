@@ -24,7 +24,7 @@ import {
 } from "react";
 import { useAuth } from "@/lib/auth";
 import { formatCount, useI18n, type Dict, type UiLanguage } from "@/lib/i18n";
-import { formatIdr } from "@/lib/apiShape";
+import { formatIdr, humanizeKey } from "@/lib/apiShape";
 import {
   claimCoinEvent,
   createCoinOrder,
@@ -36,12 +36,21 @@ import {
   streakCheckIn,
   syncCoinOrderStatus,
   type CoinEvent,
+  type CoinEventFacets,
+  type CoinEventSort,
+  type CoinEventStatusFilter,
   type CoinOrder,
   type CoinOrderCreated,
   type CoinPackage,
   type ReferralInfo,
   type StreakInfo,
 } from "@/lib/coinsApi";
+import {
+  COIN_EVENTS_PAGE_SIZE,
+  coinEventDisplayStatus,
+  hasActiveCoinEventFilters,
+  type CoinEventDisplayStatus,
+} from "@/lib/coinEvents";
 import { DailyCheckIn } from "@/components/DailyCheckIn";
 import { PayoutPanel } from "@/components/PayoutPanel";
 import {
@@ -296,17 +305,29 @@ export function CoinsClient({ variant = "coins" }: { variant?: "coins" | "events
   const [syncingId, setSyncingId] = useState<string | null>(null);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
 
+  // Events load separately from loadAll, one server-filtered page
+  // at a time (category/genre/status/sort/search + offset), so a
+  // long admin-created event list never ships whole to the phone.
   const [events, setEvents] = useState<CoinEvent[] | null>(null);
+  const [eventsTotal, setEventsTotal] = useState(0);
+  const [eventFacets, setEventFacets] = useState<CoinEventFacets>({
+    categories: [],
+    genres: [],
+  });
   const [eventsError, setEventsError] = useState(false);
+  const [eventsLoading, setEventsLoading] = useState(false);
+  const [loadingMoreEvents, setLoadingMoreEvents] = useState(false);
   const [claimingId, setClaimingId] = useState<string | null>(null);
-  // Event list stays tidy with dozens of admin-created events:
-  // status/type dropdowns + search over compact rows.
   const [eventQuery, setEventQuery] = useState("");
-  const [eventStatus, setEventStatus] = useState<
-    "all" | "ongoing" | "claimable" | "done"
-  >("all");
-  const [eventType, setEventType] = useState("");
+  const [eventSearch, setEventSearch] = useState("");
+  const [eventCategory, setEventCategory] = useState("");
+  const [eventGenre, setEventGenre] = useState("");
+  const [eventStatus, setEventStatus] =
+    useState<CoinEventStatusFilter>("all");
+  const [eventSort, setEventSort] = useState<CoinEventSort>("recommended");
+  const [eventView, setEventView] = useState<"grid" | "list">("grid");
   const [claimNotice, setClaimNotice] = useState<string | null>(null);
+  const eventsRequestRef = useRef(0);
 
   const [streak, setStreak] = useState<StreakInfo | null>(null);
   const [streakError, setStreakError] = useState(false);
@@ -382,14 +403,16 @@ export function CoinsClient({ variant = "coins" }: { variant?: "coins" | "events
   }
 
   const loadAll = useCallback(async () => {
+    // Coin events are NOT loaded here: the Acara tab fetches its
+    // own filtered page (loadEvents below), and the Koin tabs do
+    // not need events at all.
     const results = await Promise.allSettled([
       fetchCoinPackages(),
       fetchMyCoinOrders(),
-      fetchCoinEvents(),
       fetchStreak(),
       fetchReferral(),
     ]);
-    const [pkgs, ords, evts, strk, ref] = results;
+    const [pkgs, ords, strk, ref] = results;
     if (pkgs.status === "fulfilled") {
       setPackages(pkgs.value.packages);
       setProviderMode(
@@ -403,10 +426,6 @@ export function CoinsClient({ variant = "coins" }: { variant?: "coins" | "events
       setOrdersError(false);
       void syncPendingOrders(ords.value);
     } else setOrdersError(true);
-    if (evts.status === "fulfilled") {
-      setEvents(evts.value);
-      setEventsError(false);
-    } else setEventsError(true);
     if (strk.status === "fulfilled") {
       setStreak(strk.value);
       setStreakError(false);
@@ -420,6 +439,100 @@ export function CoinsClient({ variant = "coins" }: { variant?: "coins" | "events
   useEffect(() => {
     if (user) void loadAll();
   }, [user, loadAll]);
+
+  // Search hits the server, debounced so typing does not fire a
+  // request per keystroke.
+  useEffect(() => {
+    const timer = window.setTimeout(
+      () => setEventSearch(eventQuery.trim()),
+      300,
+    );
+    return () => window.clearTimeout(timer);
+  }, [eventQuery]);
+
+  const loadEvents = useCallback(
+    async (offset: number, append: boolean) => {
+      const requestId = ++eventsRequestRef.current;
+      if (append) setLoadingMoreEvents(true);
+      else setEventsLoading(true);
+      try {
+        const page = await fetchCoinEvents({
+          q: eventSearch,
+          category: eventCategory,
+          genre: eventGenre,
+          status: eventStatus,
+          sort: eventSort,
+          limit: COIN_EVENTS_PAGE_SIZE,
+          offset,
+        });
+        // A slower earlier request must not overwrite a newer
+        // filter's page.
+        if (requestId !== eventsRequestRef.current) return;
+        setEvents((prev) =>
+          append
+            ? [
+                ...(prev ?? []),
+                ...page.events.filter(
+                  (event) => !(prev ?? []).some((row) => row.id === event.id),
+                ),
+              ]
+            : page.events,
+        );
+        setEventsTotal(page.total);
+        // Facets merge (never shrink): if the backend scopes facet
+        // counts to the current filter, options the reader already
+        // saw stay selectable instead of vanishing mid-filter.
+        setEventFacets((prev) => {
+          const merge = (
+            oldRows: CoinEventFacets["categories"],
+            newRows: CoinEventFacets["categories"],
+          ) => {
+            const byValue = new Map(oldRows.map((row) => [row.value, row]));
+            for (const row of newRows) {
+              const old = byValue.get(row.value);
+              byValue.set(row.value, {
+                value: row.value,
+                count: Math.max(old?.count ?? 0, row.count),
+              });
+            }
+            return [...byValue.values()];
+          };
+          return {
+            categories: merge(prev.categories, page.facets.categories),
+            genres: merge(prev.genres, page.facets.genres),
+          };
+        });
+        setEventsError(false);
+      } catch {
+        if (requestId !== eventsRequestRef.current) return;
+        // Keep the current filter (and any loaded rows); retry
+        // re-runs the same query.
+        setEventsError(true);
+      } finally {
+        if (requestId === eventsRequestRef.current) {
+          setEventsLoading(false);
+          setLoadingMoreEvents(false);
+        }
+      }
+    },
+    [eventSearch, eventCategory, eventGenre, eventStatus, eventSort],
+  );
+
+  // Any filter/sort/search change reloads from offset 0; only the
+  // Acara variant has an events tab to feed.
+  const userId = user?.id ?? null;
+  useEffect(() => {
+    if (userId && isEvents) void loadEvents(0, false);
+  }, [userId, isEvents, loadEvents]);
+
+  function resetEventFilters() {
+    setEventQuery("");
+    setEventSearch("");
+    setEventCategory("");
+    setEventGenre("");
+    setEventStatus("all");
+    setEventSort("recommended");
+  }
 
   async function onBuy(pkg: CoinPackage) {
     setBuyingId(pkg.id);
@@ -597,48 +710,34 @@ export function CoinsClient({ variant = "coins" }: { variant?: "coins" | "events
   ];
   const tabs = TABS.map((key) => allTabs.find((row) => row.key === key)!);
 
-  const eventTypes = [
-    ...new Set((events ?? []).map((event) => event.type).filter(Boolean)),
-  ].sort();
-  const eventState = (event: CoinEvent): "ongoing" | "claimable" | "done" => {
-    if (event.claimed) return "done";
-    if (event.claimable) return "claimable";
-    if (event.endsAt && new Date(event.endsAt).getTime() < Date.now()) {
-      return "done";
+  // Server already filtered/sorted/paged; the client only derives
+  // each card's honest status badge and the toolbar bookkeeping.
+  const eventFiltersActive = hasActiveCoinEventFilters({
+    q: eventSearch,
+    category: eventCategory,
+    genre: eventGenre,
+    status: eventStatus,
+    sort: eventSort,
+  });
+  const firstClaimableIndex = (events ?? []).findIndex(
+    (event) => coinEventDisplayStatus(event) === "claimable",
+  );
+  const eventStatusBadge = (
+    state: CoinEventDisplayStatus,
+  ): { label: string; tone: "green" | "ice" | "navy" | "muted" } => {
+    switch (state) {
+      case "claimable":
+        return { label: t["cn.eventStatusClaimable"], tone: "green" };
+      case "upcoming":
+        return { label: t["ev.statusUpcoming"], tone: "navy" };
+      case "claimed":
+        return { label: t["cn.claimed"], tone: "muted" };
+      case "done":
+        return { label: t["cn.eventStatusDone"], tone: "muted" };
+      default:
+        return { label: t["cn.eventStatusOngoing"], tone: "ice" };
     }
-    return "ongoing";
   };
-  const filteredEvents = (events ?? [])
-    .filter((event) => {
-      const state = eventState(event);
-      // "Berlangsung" includes claimable events (still running).
-      if (eventStatus === "ongoing" && state === "done") return false;
-      if (eventStatus === "claimable" && state !== "claimable") return false;
-      if (eventStatus === "done" && state !== "done") return false;
-      if (eventType && event.type !== eventType) return false;
-      const query = eventQuery.trim().toLowerCase();
-      if (query) {
-        const haystack =
-          `${event.titleId} ${event.titleEn} ${event.descriptionId} ${event.descriptionEn} ${event.type}`.toLowerCase();
-        if (!haystack.includes(query)) return false;
-      }
-      return true;
-    })
-    .sort((a, b) => {
-      // Claimable first, then soonest ending, then biggest reward.
-      const rank = (event: CoinEvent) =>
-        eventState(event) === "claimable"
-          ? 0
-          : eventState(event) === "ongoing"
-            ? 1
-            : 2;
-      const byRank = rank(a) - rank(b);
-      if (byRank !== 0) return byRank;
-      const endA = a.endsAt ? new Date(a.endsAt).getTime() : Infinity;
-      const endB = b.endsAt ? new Date(b.endsAt).getTime() : Infinity;
-      if (endA !== endB) return endA - endB;
-      return b.rewardCoins - a.rewardCoins;
-    });
 
   const referralLink = referral
     ? referral.linkPath.startsWith("http")
@@ -656,16 +755,7 @@ export function CoinsClient({ variant = "coins" }: { variant?: "coins" | "events
           {isEvents ? t["ev.title"] : t["cn.title"]}
         </h1>
         <p className="aks-page-sub">
-          {isEvents ? (
-            t["ev.subtitle"]
-          ) : (
-            <>
-              {`${t["cn.subtitle"]} `}
-              <Link href="/acara" className="aks-link">
-                {t["cn.toEvents"]}
-              </Link>
-            </>
-          )}
+          {isEvents ? t["ev.subtitle"] : t["cn.subtitle"]}
         </p>
       </div>
 
@@ -872,216 +962,394 @@ export function CoinsClient({ variant = "coins" }: { variant?: "coins" | "events
                 {claimNotice}
               </p>
             )}
-            {eventsError ? (
-              <ErrorBox message={t["cn.loadError"]} onRetry={() => void loadAll()} />
-            ) : events === null ? (
-              <div className="mt-5">
-                <SectionSkeleton />
+
+            {/* Toolbar: search + category/genre facets + status +
+                sort, all server-side. One tidy block however many
+                events (per-genre contests included) the admin adds. */}
+            <div className="mt-5">
+              <div className="flex items-end gap-3">
+                <div className="min-w-0 flex-1">
+                  <label className={labelClass} htmlFor="event-search">
+                    {t["cn.eventSearchPlaceholder"]}
+                  </label>
+                  <input
+                    id="event-search"
+                    type="search"
+                    className={inputClass}
+                    value={eventQuery}
+                    placeholder={t["cn.eventSearchPlaceholder"]}
+                    onChange={(e) => setEventQuery(e.target.value)}
+                  />
+                </div>
+                <div
+                  role="group"
+                  aria-label={`${t["ev.viewGrid"]} / ${t["ev.viewList"]}`}
+                  className="flex shrink-0 overflow-hidden rounded-lg border border-ink/15 dark:border-white/15"
+                >
+                  {(
+                    [
+                      ["grid", t["ev.viewGrid"]],
+                      ["list", t["ev.viewList"]],
+                    ] as const
+                  ).map(([view, label]) => (
+                    <button
+                      key={view}
+                      type="button"
+                      aria-label={label}
+                      aria-pressed={eventView === view}
+                      title={label}
+                      onClick={() => setEventView(view)}
+                      className={`grid h-10 w-10 place-items-center transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ice ${
+                        eventView === view
+                          ? "bg-ice-soft text-ice-deep dark:bg-white/10 dark:text-ice-bright"
+                          : "text-ink/55 hover:text-ice-deep dark:text-white/55 dark:hover:text-ice-bright"
+                      }`}
+                    >
+                      <svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className="h-[18px] w-[18px]"
+                        aria-hidden="true"
+                      >
+                        {view === "grid" ? (
+                          <>
+                            <rect x="3" y="3" width="7" height="7" rx="1" />
+                            <rect x="14" y="3" width="7" height="7" rx="1" />
+                            <rect x="3" y="14" width="7" height="7" rx="1" />
+                            <rect x="14" y="14" width="7" height="7" rx="1" />
+                          </>
+                        ) : (
+                          <>
+                            <path d="M8 6h13M8 12h13M8 18h13" />
+                            <path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01" />
+                          </>
+                        )}
+                      </svg>
+                    </button>
+                  ))}
+                </div>
               </div>
-            ) : events.length === 0 ? (
-              <EmptyNote text={t["cn.eventsEmpty"]} />
-            ) : (
-              <>
-                {/* Dropdown filters + search: the list stays one tidy
-                    column however many events the admin adds. */}
-                <div className="mt-4 flex flex-wrap items-end gap-3">
-                  <div className="min-w-[200px] flex-1">
-                    <label className={labelClass} htmlFor="event-search">
-                      {t["cn.eventSearchPlaceholder"]}
-                    </label>
-                    <input
-                      id="event-search"
-                      type="search"
-                      className={inputClass}
-                      value={eventQuery}
-                      placeholder={t["cn.eventSearchPlaceholder"]}
-                      onChange={(e) => setEventQuery(e.target.value)}
-                    />
-                  </div>
-                  <div>
-                    <label className={labelClass} htmlFor="event-status">
-                      {t["cn.eventFilterStatus"]}
+              <div className="mt-3 grid grid-cols-2 gap-3 sm:flex sm:flex-wrap">
+                <div className="min-w-0 sm:min-w-[160px] sm:flex-1">
+                  <label className={labelClass} htmlFor="event-category">
+                    {t["ev.filterCategory"]}
+                  </label>
+                  <select
+                    id="event-category"
+                    className={inputClass}
+                    value={eventCategory}
+                    disabled={eventFacets.categories.length === 0}
+                    onChange={(e) => setEventCategory(e.target.value)}
+                  >
+                    <option value="">{t["ev.categoryAll"]}</option>
+                    {eventFacets.categories.map((facet) => (
+                      <option key={facet.value} value={facet.value}>
+                        {`${humanizeKey(facet.value, lang)} (${formatCount(facet.count, lang)})`}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {(eventFacets.genres.length > 0 || eventGenre) && (
+                  <div className="min-w-0 sm:min-w-[160px] sm:flex-1">
+                    <label className={labelClass} htmlFor="event-genre">
+                      {t["ev.filterGenre"]}
                     </label>
                     <select
-                      id="event-status"
+                      id="event-genre"
                       className={inputClass}
-                      value={eventStatus}
-                      onChange={(e) =>
-                        setEventStatus(
-                          e.target.value as typeof eventStatus,
-                        )
-                      }
+                      value={eventGenre}
+                      onChange={(e) => setEventGenre(e.target.value)}
                     >
-                      <option value="all">{t["cn.eventStatusAll"]}</option>
-                      <option value="ongoing">
-                        {t["cn.eventStatusOngoing"]}
-                      </option>
-                      <option value="claimable">
-                        {t["cn.eventStatusClaimable"]}
-                      </option>
-                      <option value="done">{t["cn.eventStatusDone"]}</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className={labelClass} htmlFor="event-type">
-                      {t["cn.eventFilterType"]}
-                    </label>
-                    <select
-                      id="event-type"
-                      className={inputClass}
-                      value={eventType}
-                      onChange={(e) => setEventType(e.target.value)}
-                    >
-                      <option value="">{t["cn.eventTypeAll"]}</option>
-                      {eventTypes.map((type) => (
-                        <option key={type} value={type}>
-                          {type.replace(/[_-]+/g, " ")}
+                      <option value="">{t["ev.genreAll"]}</option>
+                      {eventFacets.genres.map((facet) => (
+                        <option key={facet.value} value={facet.value}>
+                          {`${humanizeKey(facet.value, lang)} (${formatCount(facet.count, lang)})`}
                         </option>
                       ))}
                     </select>
                   </div>
-                  <p className="aks-meta pb-3 font-semibold tabular-nums">
-                    {t["cn.eventsCount"].replace(
-                      "{count}",
-                      formatCount(filteredEvents.length, lang),
-                    )}
-                  </p>
+                )}
+                <div className="min-w-0 sm:min-w-[160px] sm:flex-1">
+                  <label className={labelClass} htmlFor="event-status">
+                    {t["cn.eventFilterStatus"]}
+                  </label>
+                  <select
+                    id="event-status"
+                    className={inputClass}
+                    value={eventStatus}
+                    onChange={(e) =>
+                      setEventStatus(e.target.value as CoinEventStatusFilter)
+                    }
+                  >
+                    <option value="all">{t["cn.eventStatusAll"]}</option>
+                    <option value="ongoing">
+                      {t["cn.eventStatusOngoing"]}
+                    </option>
+                    <option value="upcoming">{t["ev.statusUpcoming"]}</option>
+                    <option value="claimable">
+                      {t["cn.eventStatusClaimable"]}
+                    </option>
+                    <option value="done">{t["cn.eventStatusDone"]}</option>
+                  </select>
                 </div>
+                <div className="min-w-0 sm:min-w-[160px] sm:flex-1">
+                  <label className={labelClass} htmlFor="event-sort">
+                    {t["ev.filterSort"]}
+                  </label>
+                  <select
+                    id="event-sort"
+                    className={inputClass}
+                    value={eventSort}
+                    onChange={(e) =>
+                      setEventSort(e.target.value as CoinEventSort)
+                    }
+                  >
+                    <option value="recommended">
+                      {t["ev.sortRecommended"]}
+                    </option>
+                    <option value="ending">{t["ev.sortEnding"]}</option>
+                    <option value="starting">{t["ev.sortStarting"]}</option>
+                    <option value="newest">{t["ev.sortNewest"]}</option>
+                    <option value="reward">{t["ev.sortReward"]}</option>
+                  </select>
+                </div>
+              </div>
+              {events !== null && !eventsError && (
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                  <p
+                    aria-live="polite"
+                    className="aks-meta font-semibold tabular-nums"
+                  >
+                    {t["ev.showingCount"]
+                      .replace("{shown}", formatCount(events.length, lang))
+                      .replace("{total}", formatCount(eventsTotal, lang))}
+                  </p>
+                  {eventFiltersActive && (
+                    <button
+                      type="button"
+                      onClick={resetEventFilters}
+                      className={`${ghostButtonClass} aks-btn-sm`}
+                    >
+                      {t["ev.resetFilters"]}
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
 
-                {filteredEvents.length === 0 ? (
-                  <EmptyNote text={t["cn.eventsNoMatch"]} />
+            {eventsError && events === null ? (
+              <ErrorBox
+                message={t["cn.loadError"]}
+                onRetry={() => void loadEvents(0, false)}
+              />
+            ) : events === null ? (
+              <div className="mt-5" aria-busy="true">
+                <SectionSkeleton />
+              </div>
+            ) : (
+              <>
+                {eventsError && (
+                  <ErrorBox
+                    message={t["cn.loadError"]}
+                    onRetry={() => void loadEvents(0, false)}
+                  />
+                )}
+                {events.length === 0 ? (
+                  eventFiltersActive ? (
+                    <div className="aks-empty mt-5">
+                      <p className="aks-empty-sub mt-0">
+                        {t["cn.eventsNoMatch"]}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={resetEventFilters}
+                        className={`${secondaryButtonClass} mt-4`}
+                      >
+                        {t["ev.resetFilters"]}
+                      </button>
+                    </div>
+                  ) : (
+                    <EmptyNote text={t["ev.eventsNoneYet"]} />
+                  )
                 ) : (
-                  <ul className="mt-2 divide-y divide-ink/10 dark:divide-white/10">
-                    {filteredEvents.map((event, eventIndex) => {
-                      const title = lang === "id" ? event.titleId : event.titleEn;
+                  <ul
+                    aria-busy={eventsLoading}
+                    className={`mt-4 grid gap-3 ${
+                      eventView === "grid"
+                        ? "sm:grid-cols-2 lg:grid-cols-3"
+                        : "grid-cols-1"
+                    } ${eventsLoading ? "opacity-60" : ""}`}
+                  >
+                    {events.map((event, eventIndex) => {
+                      const title =
+                        lang === "id" ? event.titleId : event.titleEn;
                       const description =
-                        lang === "id" ? event.descriptionId : event.descriptionEn;
+                        lang === "id"
+                          ? event.descriptionId
+                          : event.descriptionEn;
                       const percent =
                         event.target > 0
-                          ? Math.min(100, (event.progress / event.target) * 100)
+                          ? Math.min(
+                              100,
+                              (event.progress / event.target) * 100,
+                            )
                           : 0;
-                      const state = eventState(event);
+                      const state = coinEventDisplayStatus(event);
+                      const badge = eventStatusBadge(state);
+                      const claimLabel =
+                        claimingId === event.id
+                          ? t.submitting
+                          : state === "claimed"
+                            ? t["cn.claimed"]
+                            : state === "claimable"
+                              ? t["cn.claim"]
+                              : state === "upcoming"
+                                ? t["ev.claimUpcoming"]
+                                : state === "done"
+                                  ? t["ev.claimEnded"]
+                                  : t["cn.notClaimable"];
                       return (
                         <li
                           key={event.id}
-                          className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3.5"
+                          className={`aks-card aks-card-pad flex h-full flex-col ${
+                            eventView === "list"
+                              ? "sm:flex-row sm:items-center sm:gap-5"
+                              : ""
+                          }`}
                         >
-                          <div className="min-w-0 flex-1 basis-64">
-                            <p className="flex flex-wrap items-center gap-2">
-                              <span className="aks-h3">
-                                {title}
+                          <div className="min-w-0 flex-1">
+                            <p className="flex flex-wrap items-center gap-1.5">
+                              {event.category && (
+                                <StatusBadge
+                                  label={humanizeKey(event.category, lang)}
+                                  tone="ice"
+                                />
+                              )}
+                              {event.genre && (
+                                <StatusBadge
+                                  label={humanizeKey(event.genre, lang)}
+                                  tone="navy"
+                                />
+                              )}
+                              <span className="ml-auto">
+                                <StatusBadge
+                                  label={badge.label}
+                                  tone={badge.tone}
+                                />
                               </span>
-                              <StatusBadge
-                                label={t["cn.eventReward"].replace(
-                                  "{coins}",
-                                  formatCount(event.rewardCoins, lang),
-                                )}
-                                tone="ice"
-                              />
-                              {state === "claimable" && (
-                                <StatusBadge
-                                  label={t["cn.eventStatusClaimable"]}
-                                  tone="green"
-                                />
-                              )}
-                              {state === "done" && (
-                                <StatusBadge
-                                  label={
-                                    event.claimed
-                                      ? t["cn.claimed"]
-                                      : t["cn.eventStatusDone"]
-                                  }
-                                  tone="muted"
-                                />
-                              )}
                             </p>
+                            <h3 className="aks-h3 mt-2.5">{title}</h3>
                             {description && (
                               <p
-                                className="mt-0.5 line-clamp-2 text-sm leading-relaxed text-ink/70 dark:text-white/70"
+                                className="mt-1 line-clamp-2 text-sm leading-relaxed text-ink/70 dark:text-white/70"
                                 title={description}
                               >
                                 {description}
                               </p>
                             )}
-                            <p className="mt-0.5 aks-meta">
-                              {[
-                                event.type
-                                  ? event.type.replace(/[_-]+/g, " ")
-                                  : "",
-                                event.target > 0
-                                  ? t["cn.eventProgress"]
-                                      .replace(
-                                        "{progress}",
-                                        formatCount(event.progress, lang),
-                                      )
-                                      .replace(
-                                        "{target}",
-                                        formatCount(event.target, lang),
-                                      )
-                                  : "",
-                                event.endsAt
-                                  ? t["cn.eventEnds"].replace(
-                                      "{date}",
-                                      formatDate(event.endsAt, lang),
-                                    )
-                                  : "",
-                              ]
-                                .filter(Boolean)
-                                .join(" · ")}
+                            <p className="mt-2 text-sm font-semibold tabular-nums text-ice-deep dark:text-ice-bright">
+                              {t["cn.eventReward"].replace(
+                                "{coins}",
+                                formatCount(event.rewardCoins, lang),
+                              )}
                             </p>
                             {event.target > 0 && (
-                              <div
-                                className="mt-1.5 h-2 w-full max-w-xs overflow-hidden rounded-full bg-ice-soft dark:bg-white/10"
-                                role="progressbar"
-                                aria-valuenow={Math.round(percent)}
-                                aria-valuemin={0}
-                                aria-valuemax={100}
-                                aria-label={title}
-                              >
+                              <>
                                 <div
-                                  className="h-full rounded-full bg-ice-calm"
-                                  style={{ width: `${percent}%` }}
-                                />
-                              </div>
+                                  className="mt-2 h-2 w-full overflow-hidden rounded-full bg-ice-soft dark:bg-white/10"
+                                  role="progressbar"
+                                  aria-valuenow={Math.round(percent)}
+                                  aria-valuemin={0}
+                                  aria-valuemax={100}
+                                  aria-label={title}
+                                >
+                                  <div
+                                    className="h-full rounded-full bg-ice-calm"
+                                    style={{ width: `${percent}%` }}
+                                  />
+                                </div>
+                                <p className="aks-meta mt-1 tabular-nums">
+                                  {t["cn.eventProgress"]
+                                    .replace(
+                                      "{progress}",
+                                      formatCount(event.progress, lang),
+                                    )
+                                    .replace(
+                                      "{target}",
+                                      formatCount(event.target, lang),
+                                    )}
+                                </p>
+                              </>
+                            )}
+                            {(event.startsAt || event.endsAt) && (
+                              <p className="aks-meta mt-1.5">
+                                {[
+                                  event.startsAt
+                                    ? t["ev.eventStarts"].replace(
+                                        "{date}",
+                                        formatDate(event.startsAt, lang),
+                                      )
+                                    : "",
+                                  event.endsAt
+                                    ? t["cn.eventEnds"].replace(
+                                        "{date}",
+                                        formatDate(event.endsAt, lang),
+                                      )
+                                    : "",
+                                ]
+                                  .filter(Boolean)
+                                  .join(" · ")}
+                              </p>
                             )}
                           </div>
                           {/* One primary per screen (audit #6): the
                               first claimable event, and only once the
                               check-in card above is done. Other
-                              claimable events are secondary; claimed /
-                              locked ones recede to ghost. */}
+                              claimable events are secondary; upcoming /
+                              ended / not-yet-target recede to ghost and
+                              stay honestly disabled. */}
                           <button
                             type="button"
                             disabled={
-                              event.claimed ||
-                              !event.claimable ||
-                              claimingId !== null
+                              state !== "claimable" || claimingId !== null
                             }
                             onClick={() => void onClaim(event)}
                             className={`${
                               state === "claimable" &&
                               streak?.todayCheckedIn &&
-                              filteredEvents.findIndex(
-                                (row) => eventState(row) === "claimable",
-                              ) === eventIndex
+                              firstClaimableIndex === eventIndex
                                 ? primaryButtonClass
                                 : state === "claimable"
                                   ? secondaryButtonClass
                                   : ghostButtonClass
-                            } aks-btn-sm shrink-0`}
+                            } mt-4 shrink-0 self-start sm:mt-4 ${
+                              eventView === "list" ? "sm:mt-0" : ""
+                            }`}
                           >
-                            {claimingId === event.id
-                              ? t.submitting
-                              : event.claimed
-                                ? t["cn.claimed"]
-                                : event.claimable
-                                  ? t["cn.claim"]
-                                  : t["cn.notClaimable"]}
+                            {claimLabel}
                           </button>
                         </li>
                       );
                     })}
                   </ul>
+                )}
+                {events.length > 0 && events.length < eventsTotal && (
+                  <div className="mt-5 text-center">
+                    <button
+                      type="button"
+                      disabled={loadingMoreEvents || eventsLoading}
+                      onClick={() => void loadEvents(events.length, true)}
+                      className={secondaryButtonClass}
+                    >
+                      {loadingMoreEvents
+                        ? t["ev.loadingMore"]
+                        : t["ev.loadMore"]}
+                    </button>
+                  </div>
                 )}
               </>
             )}

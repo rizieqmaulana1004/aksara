@@ -39,6 +39,17 @@ test("coin event payload uses backend field names", () => {
   assert.match(consoleApi, /pickBool\(row, "is_active", "active"\)/);
   const coinsApi = read("lib/coinsApi.ts");
   assert.match(coinsApi, /pickString\(row, "event_type", "type", "kind"\)/);
+  // Category/genre slugs: parsed on read, sent (trimmed) on write,
+  // and the console form edits them back in.
+  assert.match(coinsApi, /category: pickString\(row, "category"\)/);
+  assert.match(coinsApi, /genre: pickString\(row, "genre"\)/);
+  assert.match(coinsApi, /startsAt: pickString\(row, "starts_at"\)/);
+  assert.match(consoleApi, /payload\.category = input\.category/);
+  assert.match(consoleApi, /payload\.genre = input\.genre/);
+  assert.match(dashboard, /id="event-category"/);
+  assert.match(dashboard, /id="event-genre"/);
+  assert.match(dashboard, /category: event\.category/);
+  assert.match(dashboard, /genre: event\.genre/);
   // Form offers the backend enum, target/reward start at 1.
   assert.match(dashboard, /value="read_chapters"/);
   assert.match(dashboard, /value="checkin_days"/);

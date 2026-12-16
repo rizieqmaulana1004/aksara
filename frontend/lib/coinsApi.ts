@@ -8,7 +8,8 @@
 //   GET  /me/coin-orders
 //   POST /coins/orders/{id}/sandbox-pay
 //   POST /coins/orders/{id}/sync-status
-//   GET  /coins/events
+//   GET  /coins/events?q=&category=&genre=&status=&sort=&limit=&offset=
+//        -> {events,total,limit,offset,facets:{categories,genres}}
 //   POST /coins/events/{id}/claim
 //   GET  /me/referral
 //   GET  /me/streak
@@ -36,6 +37,21 @@ import {
   pickString,
   type ApiRecord,
 } from "./apiShape";
+import {
+  buildCoinEventsQuery,
+  parseCoinEventsPage,
+  type CoinEventQuery,
+  type CoinEventsPage,
+} from "./coinEvents";
+
+export type {
+  CoinEventFacet,
+  CoinEventFacets,
+  CoinEventQuery,
+  CoinEventsPage,
+  CoinEventSort,
+  CoinEventStatusFilter,
+} from "./coinEvents";
 
 export interface CoinPackage {
   id: string;
@@ -158,8 +174,12 @@ export interface CoinEvent {
   descriptionId: string;
   descriptionEn: string;
   type: string;
+  /** Admin-set slugs for filtering (e.g. "lomba" / "fantasi"); "" = unset. */
+  category: string;
+  genre: string;
   target: number;
   rewardCoins: number;
+  startsAt: string;
   endsAt: string;
   progress: number;
   claimed: boolean;
@@ -174,8 +194,11 @@ export function toCoinEvent(row: ApiRecord): CoinEvent {
     descriptionId: pickString(row, "description_id", "description"),
     descriptionEn: pickString(row, "description_en", "description"),
     type: pickString(row, "event_type", "type", "kind"),
+    category: pickString(row, "category"),
+    genre: pickString(row, "genre"),
     target: pickNumber(row, "target"),
     rewardCoins: pickNumber(row, "reward_coins"),
+    startsAt: pickString(row, "starts_at"),
     endsAt: pickString(row, "ends_at"),
     progress: pickNumber(row, "progress"),
     claimed: pickBool(row, "claimed"),
@@ -183,9 +206,18 @@ export function toCoinEvent(row: ApiRecord): CoinEvent {
   };
 }
 
-export async function fetchCoinEvents(): Promise<CoinEvent[]> {
-  const data = await authFetch<unknown>("/api/v1/coins/events");
-  return pickRows(data, "events", "items").map(toCoinEvent);
+/**
+ * One page of coin events, filtered/sorted/paged by the server
+ * (see lib/coinEvents.ts for the contract). The Acara tab loads
+ * exactly the page its toolbar asks for — never the whole list.
+ */
+export async function fetchCoinEvents(
+  params: CoinEventQuery = {},
+): Promise<CoinEventsPage<CoinEvent>> {
+  const data = await authFetch<unknown>(
+    `/api/v1/coins/events?${buildCoinEventsQuery(params)}`,
+  );
+  return parseCoinEventsPage(data, params, toCoinEvent);
 }
 
 export async function claimCoinEvent(

@@ -20,7 +20,9 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -400,35 +402,76 @@ func normalizeReferralCode(raw string) (string, bool) {
 // --- Coin events ----------------------------------------------------------
 
 type coinEvent struct {
-	ID            string    `json:"id"`
-	TitleID       string    `json:"title_id"`
-	TitleEN       string    `json:"title_en"`
-	DescriptionID string    `json:"description_id"`
-	DescriptionEN string    `json:"description_en"`
-	EventType     string    `json:"event_type"`
-	Target        int       `json:"target"`
-	RewardCoins   int       `json:"reward_coins"`
-	StartsAt      time.Time `json:"starts_at"`
-	EndsAt        time.Time `json:"ends_at"`
-	IsActive      bool      `json:"is_active"`
-	MaxClaims     *int      `json:"max_claims"`
-	ClaimsCount   int64     `json:"claims_count"`
+	ID            string `json:"id"`
+	TitleID       string `json:"title_id"`
+	TitleEN       string `json:"title_en"`
+	DescriptionID string `json:"description_id"`
+	DescriptionEN string `json:"description_en"`
+	EventType     string `json:"event_type"`
+	// Category/Genre are admin-chosen catalogue slugs (000061):
+	// category groups the Acara page ('koin', 'lomba', ...),
+	// genre optionally binds an event to one genre ('' = any).
+	Category    string    `json:"category"`
+	Genre       string    `json:"genre"`
+	Target      int       `json:"target"`
+	RewardCoins int       `json:"reward_coins"`
+	StartsAt    time.Time `json:"starts_at"`
+	EndsAt      time.Time `json:"ends_at"`
+	IsActive    bool      `json:"is_active"`
+	MaxClaims   *int      `json:"max_claims"`
+	ClaimsCount int64     `json:"claims_count"`
 	// Caller-scoped fields (public list / claim response).
 	Progress int  `json:"progress"`
 	Claimed  bool `json:"claimed"`
 }
 
 const coinEventCols = `e.id::text, e.title_id, e.title_en,
-	e.description_id, e.description_en, e.event_type, e.target,
-	e.reward_coins, e.starts_at, e.ends_at, e.is_active, e.max_claims,
+	e.description_id, e.description_en, e.event_type, e.category,
+	e.genre, e.target, e.reward_coins, e.starts_at, e.ends_at,
+	e.is_active, e.max_claims,
 	(SELECT COUNT(*) FROM coin_event_claims c WHERE c.event_id = e.id)`
 
 func scanCoinEvent(row pgx.Row) (coinEvent, error) {
 	var ev coinEvent
 	err := row.Scan(&ev.ID, &ev.TitleID, &ev.TitleEN, &ev.DescriptionID,
-		&ev.DescriptionEN, &ev.EventType, &ev.Target, &ev.RewardCoins,
-		&ev.StartsAt, &ev.EndsAt, &ev.IsActive, &ev.MaxClaims, &ev.ClaimsCount)
+		&ev.DescriptionEN, &ev.EventType, &ev.Category, &ev.Genre,
+		&ev.Target, &ev.RewardCoins, &ev.StartsAt, &ev.EndsAt,
+		&ev.IsActive, &ev.MaxClaims, &ev.ClaimsCount)
 	return ev, err
+}
+
+// normalizeEventSlug canonicalises an admin-supplied category/genre
+// (and the matching list filters): trim, lowercase, spaces and
+// underscores become '-'. "Lomba Genre" and "lomba_genre" both land
+// on "lomba-genre", so the catalogue never splits one group into
+// spelling variants. Anything else is left as-is for validation to
+// reject (admin writes) or simply match nothing (list filters).
+func normalizeEventSlug(raw string) string {
+	return strings.Map(func(r rune) rune {
+		switch r {
+		case ' ', '\t', '\n', '\r', '_':
+			return '-'
+		}
+		return r
+	}, strings.ToLower(strings.TrimSpace(raw)))
+}
+
+// validEventSlug reports whether s is a catalogue slug: lowercase
+// [a-z0-9-], 1-60 chars. Genre may be empty (not genre-bound);
+// category may not.
+func validEventSlug(s string, allowEmpty bool) bool {
+	if s == "" {
+		return allowEmpty
+	}
+	if len(s) > 60 {
+		return false
+	}
+	for _, r := range s {
+		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-') {
+			return false
+		}
+	}
+	return true
 }
 
 // verifiedReadPredicate is the ONLY reading proof referral/event
@@ -512,55 +555,287 @@ func userTimezone(ctx context.Context, q querier, userID string) (string, error)
 	return tz, nil
 }
 
-// listCoinEvents: GET /coins/events — events live now (active and
-// inside their window) with the caller's progress and claim state.
+// eventFacet is one filter option on the Acara page: a category or
+// genre slug present among active events, with its event count.
+type eventFacet struct {
+	Value string `json:"value"`
+	Count int64  `json:"count"`
+}
+
+// claimableCandidateCap bounds the status=claimable scan: progress
+// is recomputed per event from activity tables (eventProgress), so
+// it cannot be a SQL predicate. The handler scans at most this many
+// ongoing, unclaimed candidates (already q/category/genre-filtered
+// and sorted), keeps those whose progress reached the target, then
+// paginates in Go. With more than 500 simultaneous claimable
+// candidates `total` counts only the scanned window — far beyond
+// any realistic catalogue, and the alternative (a progress query
+// per event in the whole table) is the abuse-shaped one.
+const claimableCandidateCap = 500
+
+// listCoinEvents: GET /coins/events — the Acara catalogue. Only
+// active events, filterable so a page full of dynamic events
+// (coin quests, per-genre writing contests, ...) stays navigable:
+//
+//	q         substring search (ILIKE) over title_id/title_en,
+//	          description_id/description_en, category, genre
+//	category  exact category slug (normalised like admin writes)
+//	genre     exact genre slug (normalised likewise)
+//	status    all (default) | ongoing (starts<=now<=ends) |
+//	          upcoming (starts>now) | done (ends<now OR already
+//	          claimed by the caller) | claimable (ongoing, not
+//	          yet claimed, server progress >= target)
+//	sort      recommended (default: ongoing ending soonest, then
+//	          upcoming starting soonest, then finished) |
+//	          ending | starting | newest | reward
+//	limit     page size, default 12, clamped to 1..50
+//	offset    default 0, clamped to >= 0
+//
+// Unknown status/sort (or a non-numeric limit/offset) is a 400.
+// Response: {events, total, limit, offset, facets:{categories,
+// genres}}. Facets count ALL active events, ignoring every filter,
+// so the filter options stay stable while the user narrows down;
+// empty genre is excluded. Progress is computed only for the
+// returned page (claimable excepted: its candidates all need it).
 func (s *server) listCoinEvents(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	ctx := r.Context()
+	query := r.URL.Query()
+
+	status := query.Get("status")
+	if status == "" {
+		status = "all"
+	}
+	switch status {
+	case "all", "ongoing", "upcoming", "claimable", "done":
+	default:
+		writeError(w, http.StatusBadRequest, "invalid_status")
+		return
+	}
+	sortBy := query.Get("sort")
+	if sortBy == "" {
+		sortBy = "recommended"
+	}
+	var orderBy string
+	switch sortBy {
+	case "recommended":
+		orderBy = `CASE
+			WHEN e.starts_at <= now() AND e.ends_at >= now() THEN 0
+			WHEN e.starts_at > now() THEN 1
+			ELSE 2 END ASC,
+			CASE WHEN e.starts_at <= now() AND e.ends_at >= now()
+			     THEN e.ends_at END ASC NULLS LAST,
+			CASE WHEN e.starts_at > now()
+			     THEN e.starts_at END ASC NULLS LAST,
+			CASE WHEN e.ends_at < now()
+			     THEN e.ends_at END DESC NULLS LAST,
+			e.created_at DESC, e.id ASC`
+	case "ending":
+		orderBy = `e.ends_at ASC, e.starts_at ASC, e.id ASC`
+	case "starting":
+		orderBy = `e.starts_at ASC, e.ends_at ASC, e.id ASC`
+	case "newest":
+		orderBy = `e.created_at DESC, e.id ASC`
+	case "reward":
+		orderBy = `e.reward_coins DESC, e.ends_at ASC, e.id ASC`
+	default:
+		writeError(w, http.StatusBadRequest, "invalid_sort")
+		return
+	}
+	limit := 12
+	if v := query.Get("limit"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_query")
+			return
+		}
+		limit = min(max(n, 1), 50)
+	}
+	offset := 0
+	if v := query.Get("offset"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_query")
+			return
+		}
+		offset = max(n, 0)
+	}
+
 	tz, err := userTimezone(ctx, s.pool, u.ID)
 	if err != nil {
 		s.serverError(w, err)
 		return
 	}
-	rows, err := s.pool.Query(ctx,
-		`SELECT `+coinEventCols+`,
-		        EXISTS (SELECT 1 FROM coin_event_claims c
-		                 WHERE c.event_id = e.id AND c.user_id = $1)
+
+	// Filter args come first; the caller id (claimed EXISTS) is
+	// appended after them so the COUNT query — which only needs
+	// the caller for status=done — can pass just the args its
+	// WHERE actually references (an unreferenced parameter has
+	// no inferable type in PostgreSQL).
+	args := []any{}
+	arg := func(v any) string {
+		args = append(args, v)
+		return fmt.Sprintf("$%d", len(args))
+	}
+	conds := []string{"e.is_active"}
+	if q := strings.TrimSpace(query.Get("q")); q != "" {
+		// Escape LIKE wildcards so q is a literal substring.
+		esc := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+		p := arg("%" + esc.Replace(q) + "%")
+		conds = append(conds, `(e.title_id ILIKE `+p+
+			` OR e.title_en ILIKE `+p+
+			` OR e.description_id ILIKE `+p+
+			` OR e.description_en ILIKE `+p+
+			` OR e.category ILIKE `+p+
+			` OR e.genre ILIKE `+p+`)`)
+	}
+	if category := normalizeEventSlug(query.Get("category")); category != "" {
+		conds = append(conds, `e.category = `+arg(category))
+	}
+	if genre := normalizeEventSlug(query.Get("genre")); genre != "" {
+		conds = append(conds, `e.genre = `+arg(genre))
+	}
+	claimed := `EXISTS (SELECT 1 FROM coin_event_claims c
+	                     WHERE c.event_id = e.id AND c.user_id = ` +
+		arg(u.ID) + `)`
+	switch status {
+	case "ongoing":
+		conds = append(conds, `e.starts_at <= now() AND e.ends_at >= now()`)
+	case "upcoming":
+		conds = append(conds, `e.starts_at > now()`)
+	case "done":
+		conds = append(conds, `(e.ends_at < now() OR `+claimed+`)`)
+	case "claimable":
+		conds = append(conds,
+			`e.starts_at <= now() AND e.ends_at >= now() AND NOT `+claimed)
+	}
+	where := strings.Join(conds, " AND ")
+	selectSQL := `SELECT ` + coinEventCols + `, ` + claimed + `
 		   FROM coin_events e
-		  WHERE e.is_active AND e.starts_at <= now() AND e.ends_at >= now()
-		  ORDER BY e.ends_at ASC, e.created_at ASC
-		  LIMIT 100`, u.ID)
-	if err != nil {
-		s.serverError(w, err)
-		return
-	}
-	events := []coinEvent{}
-	for rows.Next() {
-		var ev coinEvent
-		if err := rows.Scan(&ev.ID, &ev.TitleID, &ev.TitleEN, &ev.DescriptionID,
-			&ev.DescriptionEN, &ev.EventType, &ev.Target, &ev.RewardCoins,
-			&ev.StartsAt, &ev.EndsAt, &ev.IsActive, &ev.MaxClaims,
-			&ev.ClaimsCount, &ev.Claimed); err != nil {
-			rows.Close()
-			s.serverError(w, err)
-			return
+		  WHERE ` + where + `
+		  ORDER BY ` + orderBy
+
+	scanRows := func(rows pgx.Rows) ([]coinEvent, error) {
+		defer rows.Close()
+		events := []coinEvent{}
+		for rows.Next() {
+			var ev coinEvent
+			if err := rows.Scan(&ev.ID, &ev.TitleID, &ev.TitleEN,
+				&ev.DescriptionID, &ev.DescriptionEN, &ev.EventType,
+				&ev.Category, &ev.Genre, &ev.Target, &ev.RewardCoins,
+				&ev.StartsAt, &ev.EndsAt, &ev.IsActive, &ev.MaxClaims,
+				&ev.ClaimsCount, &ev.Claimed); err != nil {
+				return nil, err
+			}
+			events = append(events, ev)
 		}
-		events = append(events, ev)
+		return events, rows.Err()
 	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		s.serverError(w, err)
-		return
-	}
-	for i := range events {
-		progress, err := eventProgress(ctx, s.pool, u.ID, tz, events[i])
+
+	var events []coinEvent
+	var total int64
+	if status == "claimable" {
+		rows, err := s.pool.Query(ctx,
+			selectSQL+` LIMIT `+strconv.Itoa(claimableCandidateCap), args...)
 		if err != nil {
 			s.serverError(w, err)
 			return
 		}
-		events[i].Progress = progress
+		candidates, err := scanRows(rows)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		ready := []coinEvent{}
+		for i := range candidates {
+			progress, err := eventProgress(ctx, s.pool, u.ID, tz, candidates[i])
+			if err != nil {
+				s.serverError(w, err)
+				return
+			}
+			if progress >= candidates[i].Target {
+				candidates[i].Progress = progress
+				ready = append(ready, candidates[i])
+			}
+		}
+		total = int64(len(ready))
+		events = []coinEvent{}
+		if offset < len(ready) {
+			events = ready[offset:min(offset+limit, len(ready))]
+		}
+	} else {
+		// Only status=done references the caller arg in WHERE.
+		countArgs := args
+		if status != "done" {
+			countArgs = args[:len(args)-1]
+		}
+		if err := s.pool.QueryRow(ctx,
+			`SELECT COUNT(*) FROM coin_events e WHERE `+where,
+			countArgs...).Scan(&total); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		rows, err := s.pool.Query(ctx,
+			selectSQL+` LIMIT `+arg(limit)+` OFFSET `+arg(offset), args...)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		page, err := scanRows(rows)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		events = page
+		for i := range events {
+			progress, err := eventProgress(ctx, s.pool, u.ID, tz, events[i])
+			if err != nil {
+				s.serverError(w, err)
+				return
+			}
+			events[i].Progress = progress
+		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"events": events})
+
+	// Facets ignore every filter (see header): stable options.
+	facets := map[string][]eventFacet{}
+	for name, facetSQL := range map[string]string{
+		"categories": `SELECT category, COUNT(*) FROM coin_events
+		                WHERE is_active
+		                GROUP BY category
+		                ORDER BY COUNT(*) DESC, category ASC`,
+		"genres": `SELECT genre, COUNT(*) FROM coin_events
+		            WHERE is_active AND genre <> ''
+		            GROUP BY genre
+		            ORDER BY COUNT(*) DESC, genre ASC`,
+	} {
+		rows, err := s.pool.Query(ctx, facetSQL)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		list := []eventFacet{}
+		for rows.Next() {
+			var f eventFacet
+			if err := rows.Scan(&f.Value, &f.Count); err != nil {
+				rows.Close()
+				s.serverError(w, err)
+				return
+			}
+			list = append(list, f)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		facets[name] = list
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"events": events, "total": total, "limit": limit, "offset": offset,
+		"facets": facets,
+	})
 }
 
 // claimCoinEvent: POST /coins/events/{id}/claim. The event row is
@@ -691,6 +966,8 @@ type coinEventBody struct {
 	DescriptionID *string    `json:"description_id"`
 	DescriptionEN *string    `json:"description_en"`
 	EventType     *string    `json:"event_type"`
+	Category      *string    `json:"category"` // slug; POST default 'koin'
+	Genre         *string    `json:"genre"`    // slug or '' (not genre-bound)
 	Target        *int       `json:"target"`
 	RewardCoins   *int       `json:"reward_coins"`
 	StartsAt      *time.Time `json:"starts_at"`
@@ -710,6 +987,10 @@ func validCoinEventCap(ev coinEvent, rewardCap int) bool {
 	switch ev.EventType {
 	case "read_chapters", "checkin_days", "invite_friends":
 	default:
+		return false
+	}
+	if !validEventSlug(ev.Category, false) ||
+		!validEventSlug(ev.Genre, true) {
 		return false
 	}
 	if ev.Target < 1 || ev.Target > 100000 ||
@@ -773,7 +1054,7 @@ func (s *server) createAdminCoinEvent(w http.ResponseWriter, r *http.Request) {
 	if !decodeStrict(w, r, &body, 8192, false) {
 		return
 	}
-	ev := coinEvent{IsActive: true}
+	ev := coinEvent{IsActive: true, Category: "koin"}
 	applyCoinEventBody(&ev, body)
 	if body.TitleEN == nil {
 		ev.TitleEN = ev.TitleID
@@ -795,18 +1076,20 @@ func (s *server) createAdminCoinEvent(w http.ResponseWriter, r *http.Request) {
 	err = tx.QueryRow(ctx,
 		`INSERT INTO coin_events
 		   (title_id, title_en, description_id, description_en, event_type,
-		    target, reward_coins, starts_at, ends_at, is_active, max_claims, created_by)
-		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+		    category, genre, target, reward_coins, starts_at, ends_at,
+		    is_active, max_claims, created_by)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
 		 RETURNING id::text`,
 		ev.TitleID, ev.TitleEN, ev.DescriptionID, ev.DescriptionEN, ev.EventType,
-		ev.Target, ev.RewardCoins, ev.StartsAt, ev.EndsAt, ev.IsActive,
-		ev.MaxClaims, u.ID).Scan(&ev.ID)
+		ev.Category, ev.Genre, ev.Target, ev.RewardCoins, ev.StartsAt,
+		ev.EndsAt, ev.IsActive, ev.MaxClaims, u.ID).Scan(&ev.ID)
 	if err != nil {
 		s.serverError(w, err)
 		return
 	}
 	if err := auditAdminTx(ctx, tx, u.ID, "coin_event.create", "coin_event", ev.ID,
-		map[string]any{"event_type": ev.EventType, "target": ev.Target,
+		map[string]any{"event_type": ev.EventType, "category": ev.Category,
+			"genre": ev.Genre, "target": ev.Target,
 			"reward_coins": ev.RewardCoins}); err != nil {
 		s.serverError(w, err)
 		return
@@ -864,18 +1147,19 @@ func (s *server) patchAdminCoinEvent(w http.ResponseWriter, r *http.Request) {
 	}
 	if _, err := tx.Exec(ctx,
 		`UPDATE coin_events SET title_id=$2, title_en=$3, description_id=$4,
-		   description_en=$5, event_type=$6, target=$7, reward_coins=$8,
-		   starts_at=$9, ends_at=$10, is_active=$11, max_claims=$12,
-		   updated_at=now()
+		   description_en=$5, event_type=$6, category=$7, genre=$8,
+		   target=$9, reward_coins=$10, starts_at=$11, ends_at=$12,
+		   is_active=$13, max_claims=$14, updated_at=now()
 		  WHERE id=$1`,
 		ev.ID, ev.TitleID, ev.TitleEN, ev.DescriptionID, ev.DescriptionEN,
-		ev.EventType, ev.Target, ev.RewardCoins, ev.StartsAt, ev.EndsAt,
-		ev.IsActive, ev.MaxClaims); err != nil {
+		ev.EventType, ev.Category, ev.Genre, ev.Target, ev.RewardCoins,
+		ev.StartsAt, ev.EndsAt, ev.IsActive, ev.MaxClaims); err != nil {
 		s.serverError(w, err)
 		return
 	}
 	if err := auditAdminTx(ctx, tx, u.ID, "coin_event.patch", "coin_event", ev.ID,
-		map[string]any{"is_active": ev.IsActive, "target": ev.Target,
+		map[string]any{"is_active": ev.IsActive, "category": ev.Category,
+			"genre": ev.Genre, "target": ev.Target,
 			"reward_coins": ev.RewardCoins}); err != nil {
 		s.serverError(w, err)
 		return
@@ -902,6 +1186,12 @@ func applyCoinEventBody(ev *coinEvent, body coinEventBody) {
 	}
 	if body.EventType != nil {
 		ev.EventType = *body.EventType
+	}
+	if body.Category != nil {
+		ev.Category = normalizeEventSlug(*body.Category)
+	}
+	if body.Genre != nil {
+		ev.Genre = normalizeEventSlug(*body.Genre)
 	}
 	if body.Target != nil {
 		ev.Target = *body.Target

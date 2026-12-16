@@ -74,7 +74,6 @@ export async function fetchAdminDashboard(): Promise<AdminDashboard> {
 
 export interface AdminCoinEvent extends CoinEvent {
   active: boolean;
-  startsAt: string;
 }
 
 export async function adminListCoinEvents(): Promise<AdminCoinEvent[]> {
@@ -87,7 +86,6 @@ export async function adminListCoinEvents(): Promise<AdminCoinEvent[]> {
       row.is_active === undefined && row.active === undefined
         ? true
         : pickBool(row, "is_active", "active"),
-    startsAt: pickString(row, "starts_at"),
   }));
 }
 
@@ -97,6 +95,9 @@ export interface CoinEventInput {
   description_id: string;
   description_en: string;
   type: string;
+  /** Filter slugs for the Acara page; genre may be "". */
+  category: string;
+  genre: string;
   target: number;
   reward_coins: number;
   ends_at: string;
@@ -121,6 +122,12 @@ export function toCoinEventPayload(
   if (input.description_en !== undefined)
     payload.description_en = input.description_en;
   if (input.type !== undefined) payload.event_type = input.type;
+  // Category/genre slugs ride along trimmed; an empty genre is a
+  // real value (clearing it on edit), so it is sent, not omitted.
+  if (input.category !== undefined)
+    payload.category = input.category.trim().toLowerCase();
+  if (input.genre !== undefined)
+    payload.genre = input.genre.trim().toLowerCase();
   if (input.target !== undefined) payload.target = input.target;
   if (input.reward_coins !== undefined)
     payload.reward_coins = input.reward_coins;

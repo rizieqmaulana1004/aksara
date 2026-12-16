@@ -184,15 +184,11 @@ function useNavItems(): NavItem[] {
       icon: ICONS.studio,
       active: pathname.startsWith("/studio"),
     },
-    {
-      href: user ? "/acara" : "/login?next=%2Facara",
-      label: t.navEvents,
-      icon: ICONS.events,
-      active: pathname.startsWith("/acara"),
-    },
-    // Nav: Beranda, Jelajahi, Perpustakaan, Pasar Kerja, Studio,
-    // Acara. Koin lives on the top-bar balance pill; Kontrak +
-    // Panduan live in the profile menu (Kontrak is not reader nav).
+    // Nav: Beranda, Jelajahi, Perpustakaan, Pasar Kerja, Studio.
+    // Koin lives on the top-bar balance pill; Acara moved out of
+    // the main nav (Maulana, 2026-12-16: too crowded) into the
+    // profile menu + footer; Kontrak + Panduan live in the
+    // profile menu (Kontrak is not reader nav).
   ];
 }
 
@@ -1047,6 +1043,17 @@ export function AppShell({ children }: { children: ReactNode }) {
                         <Link href="/contracts" onClick={() => setOpenMenu(null)} className={menuItemClass}>
                           <NavIcon path={ICONS.contracts} />
                           {t.navContracts}
+                        </Link>
+                      )}
+                      {/* Acara lives here + the footer, not in the
+                          main nav (Maulana, 2026-12-16: navbar too
+                          crowded). Ordinary surface, so staff do
+                          not see it; guests reach it via the
+                          footer's login?next=/acara link. */}
+                      {!isAdminRole(user.role) && (
+                        <Link href="/acara" onClick={() => setOpenMenu(null)} className={menuItemClass}>
+                          <NavIcon path={ICONS.events} />
+                          {t.navEvents}
                         </Link>
                       )}
                       <Link href="/panduan" onClick={() => setOpenMenu(null)} className={menuItemClass}>

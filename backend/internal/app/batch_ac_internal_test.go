@@ -98,7 +98,8 @@ func TestRefundAmountIDR(t *testing.T) {
 func TestCoinEventRewardCap(t *testing.T) {
 	ev := coinEvent{
 		TitleID: "Event", TitleEN: "Event", EventType: "read_chapters",
-		Target: 3, RewardCoins: maxEventRewardCoins,
+		Category: "koin",
+		Target:   3, RewardCoins: maxEventRewardCoins,
 		StartsAt: time.Now(), EndsAt: time.Now().Add(time.Hour),
 	}
 	if !validCoinEvent(ev) {
@@ -107,6 +108,47 @@ func TestCoinEventRewardCap(t *testing.T) {
 	ev.RewardCoins = maxEventRewardCoins + 1
 	if validCoinEvent(ev) {
 		t.Error("reward above cap must be invalid")
+	}
+	ev.RewardCoins = 10
+	ev.Category = ""
+	if validCoinEvent(ev) {
+		t.Error("empty category must be invalid")
+	}
+	ev.Category = "lomba!"
+	if validCoinEvent(ev) {
+		t.Error("non-slug category must be invalid")
+	}
+	ev.Category = "lomba"
+	ev.Genre = "sci fi"
+	if validCoinEvent(ev) {
+		t.Error("unnormalised genre must be invalid")
+	}
+	ev.Genre = ""
+	if !validCoinEvent(ev) {
+		t.Error("empty genre (not genre-bound) must be valid")
+	}
+}
+
+// Category/genre slugs (000061): admin input is normalised
+// (trim/lowercase, space/underscore -> '-') before validation, so
+// spelling variants cannot split one catalogue group.
+func TestEventSlugNormalize(t *testing.T) {
+	for raw, want := range map[string]string{
+		"koin":          "koin",
+		" Lomba Genre ": "lomba-genre",
+		"SCI_FI":        "sci-fi",
+		"":              "",
+		"  ":            "",
+	} {
+		if got := normalizeEventSlug(raw); got != want {
+			t.Errorf("normalizeEventSlug(%q) = %q, want %q", raw, got, want)
+		}
+	}
+	if validEventSlug(strings.Repeat("a", 61), false) {
+		t.Error("61-char slug must be invalid")
+	}
+	if !validEventSlug(strings.Repeat("a", 60), false) {
+		t.Error("60-char slug must be valid")
 	}
 }
 

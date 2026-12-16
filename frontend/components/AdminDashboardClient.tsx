@@ -401,6 +401,8 @@ const emptyEventForm: CoinEventInput = {
   description_id: "",
   description_en: "",
   type: "read_chapters",
+  category: "",
+  genre: "",
   target: 1,
   reward_coins: 1,
   ends_at: "",
@@ -503,6 +505,8 @@ function CoinEventsSection() {
       description_id: event.descriptionId,
       description_en: event.descriptionEn,
       type: event.type,
+      category: event.category,
+      genre: event.genre,
       target: event.target,
       reward_coins: event.rewardCoins,
       ends_at: event.endsAt ? event.endsAt.slice(0, 16) : "",
@@ -611,6 +615,44 @@ function CoinEventsSection() {
                 </select>
               </div>
               <div>
+                <label className={labelClass} htmlFor="event-category">
+                  {t["admx.eventCategory"]}
+                </label>
+                <input
+                  id="event-category"
+                  className={inputClass}
+                  value={form.category}
+                  placeholder="lomba"
+                  autoComplete="off"
+                  aria-describedby="event-category-hint"
+                  onChange={(e) =>
+                    setForm((prev) => ({ ...prev, category: e.target.value }))
+                  }
+                />
+                <p id="event-category-hint" className="aks-meta mt-1.5">
+                  {t["admx.eventCategoryHint"]}
+                </p>
+              </div>
+              <div>
+                <label className={labelClass} htmlFor="event-genre">
+                  {t["admx.eventGenre"]}
+                </label>
+                <input
+                  id="event-genre"
+                  className={inputClass}
+                  value={form.genre}
+                  placeholder="fantasi"
+                  autoComplete="off"
+                  aria-describedby="event-genre-hint"
+                  onChange={(e) =>
+                    setForm((prev) => ({ ...prev, genre: e.target.value }))
+                  }
+                />
+                <p id="event-genre-hint" className="aks-meta mt-1.5">
+                  {t["admx.eventGenreHint"]}
+                </p>
+              </div>
+              <div>
                 <label className={labelClass} htmlFor="event-target">
                   {t["admx.eventTarget"]}
                 </label>
@@ -715,6 +757,10 @@ function CoinEventsSection() {
                       </strong>
                     <span className="aks-meta mt-0.5 block">
                       {`${humanizeKey(event.type, lang)} · ${t["cn.eventReward"].replace("{coins}", formatCount(event.rewardCoins, lang))}`}
+                      {event.category &&
+                        ` · ${t["ev.filterCategory"]}: ${humanizeKey(event.category, lang)}`}
+                      {event.genre &&
+                        ` · ${t["ev.filterGenre"]}: ${humanizeKey(event.genre, lang)}`}
                       {event.target > 0 &&
                         ` · ${t["admx.eventTarget"]} ${formatCount(event.target, lang)}`}
                       {event.endsAt &&

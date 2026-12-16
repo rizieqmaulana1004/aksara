@@ -823,6 +823,8 @@ var errorMessagesID = map[string]string{
 	"forbidden":                        "Kamu tidak punya akses untuk ini.",
 	"invalid_body":                     "Ada isian yang belum valid. Periksa lagi ya.",
 	"invalid_query":                    "Permintaan tidak valid.",
+	"invalid_status":                   "Status acara tidak dikenal.",
+	"invalid_sort":                     "Urutan acara tidak dikenal.",
 	"invalid_format":                   "Format belum didukung. Pakai txt atau md ya.",
 	"title_required":                   "Judul bab wajib diisi sebelum diterbitkan.",
 	"body_required":                    "Isi bab masih kosong. Tulis dulu sebelum diterbitkan.",
