@@ -7,7 +7,7 @@
 //   below lg get an app-like bottom nav with the same five
 //   destinations (mobile-first audit, 2026-12-17) plus the
 //   hamburger opening the ONE overlay drawer for secondary
-//   entries (Perpustakaan, guest theme/language).
+//   entries (guest theme/language).
 //   Staff get no hamburger here at all: the console's one nav
 //   lives in AdminShell.
 //   Guests get theme + language controls (top bar on desktop,
@@ -180,7 +180,7 @@ function useNavItems(): NavItem[] {
       active: pathname.startsWith("/komunitas"),
     },
     // Event replaces Perpustakaan in the main nav; the library
-    // moved to the profile menu + phone drawer. Guests log in
+    // moved to the profile menu. Guests log in
     // first (the events page is account-only).
     {
       href: user ? "/acara" : "/login?next=%2Facara",
@@ -209,7 +209,7 @@ function useNavItems(): NavItem[] {
     },
     // Nav: Beranda, Komunitas, Event, Pasar Kerja, Studio.
     // Koin lives on the top-bar balance pill; Perpustakaan lives
-    // in the profile menu + phone drawer; Kontrak + Panduan live
+    // in the profile menu; Kontrak + Panduan live
     // in the profile menu (Kontrak is not reader nav).
   ];
 }
@@ -1147,8 +1147,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                           {t.navContracts}
                         </Link>
                       )}
-                      {/* Perpustakaan moved here + the phone drawer
-                          when Event took its navbar slot (Maulana,
+                      {/* Perpustakaan lives here only (not the phone
+                          drawer) since Event took its navbar slot (Maulana,
                           2026-12-17). Komunitas/Event are main-nav
                           now, so no duplicates here. */}
                       {!isAdminRole(user.role) && (
@@ -1271,19 +1271,6 @@ export function AppShell({ children }: { children: ReactNode }) {
               animate={drawerOpen}
               onNavigate={() => closeDrawer(false)}
             />
-            {/* Perpustakaan: secondary drawer entry (Event took its
-                main-nav slot); guests log in first. */}
-            <div className="border-t border-ink/[0.08] px-3 py-3 dark:border-white/10">
-              <PendingLink
-                href={user ? "/library" : "/login?next=%2Flibrary"}
-                onClick={() => closeDrawer(false)}
-                aria-current={pathname.startsWith("/library") ? "page" : undefined}
-                className={`flex min-h-[40px] min-w-0 items-center gap-3 rounded-lg px-3 text-sm transition-colors duration-150 ${navLinkClass(pathname.startsWith("/library"))}`}
-              >
-                <NavIcon path={ICONS.library} />
-                <span className="min-w-0 flex-1 break-words">{t.navLibrary}</span>
-              </PendingLink>
-            </div>
           </div>
           {!loading && !user && (
             <div className="shrink-0 border-t border-ink/[0.08] dark:border-white/10">

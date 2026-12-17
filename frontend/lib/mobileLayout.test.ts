@@ -242,10 +242,10 @@ test("editor queue card + translator panes + voice upload preview (HP 390)", () 
   assert.ok(player.includes("Number.MAX_SAFE_INTEGER"));
 });
 
-test("navbar: Beranda/Komunitas/Event/Pasar Kerja/Studio; Perpustakaan in profile + drawer", () => {
+test("navbar: Beranda/Komunitas/Event/Pasar Kerja/Studio; Perpustakaan in profile only, not drawer", () => {
   // Maulana, 2026-12-17: Jelajahi -> Komunitas and Perpustakaan ->
   // Event in the main nav. Perpustakaan moves to the profile menu
-  // + phone drawer; /jelajahi is reached from homepage sections.
+  // only (removed from phone drawer); /jelajahi via homepage sections.
   const shell = read("components/AppShell.tsx");
   const navModel = shell.slice(
     shell.indexOf("function useNavItems"),
@@ -264,6 +264,11 @@ test("navbar: Beranda/Komunitas/Event/Pasar Kerja/Studio; Perpustakaan in profil
     shell,
     /href="\/library"[\s\S]{0,120}?<NavIcon path=\{ICONS\.library\} \/>\s*\{t\.navLibrary\}/,
     "profile menu Perpustakaan item missing",
+  );
+  assert.equal(
+    (shell.match(/href="\/library"/g) ?? []).length,
+    1,
+    "Perpustakaan only in profile menu, not phone drawer",
   );
   assert.ok(
     shell.includes(
