@@ -912,28 +912,27 @@ export function StudioHubClient({
     { value: 365, label: t.hubEarningsRange365 },
     { value: "all", label: t.hubEarningsRangeAll },
   ];
+  // Range + category are dropdowns, not chip rows (Maulana,
+  // 2026-12-17: chips wrapped into a mess on phone).
   const earningsRangeToggle = (
-        <div
-          role="group"
-          aria-label={t.hubEarningsRangeLabel}
-          className="ml-auto flex flex-wrap overflow-hidden rounded-lg border border-ink/15 dark:border-white/15"
-        >
-          {rangeOptions.map((option) => (
-            <button
-              key={String(option.value)}
-              type="button"
-              aria-pressed={seriesRange === option.value}
-              onClick={() => setSeriesRange(option.value)}
-              className={`min-h-[44px] px-3 text-sm font-semibold transition ${
-                seriesRange === option.value
-                  ? "bg-ice-calm text-white"
-                  : "text-ink/70 hover:bg-ink/[0.03] hover:text-ice-deep dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright"
-              }`}
-            >
-              {option.label}
-            </button>
-          ))}
-        </div>
+    <select
+      aria-label={t.hubEarningsRangeLabel}
+      value={String(seriesRange)}
+      onChange={(e) =>
+        setSeriesRange(
+          e.target.value === "all"
+            ? "all"
+            : (Number(e.target.value) as EarningsRange),
+        )
+      }
+      className="aks-input ml-auto min-h-[44px] w-auto shrink-0 px-3 text-sm font-semibold"
+    >
+      {rangeOptions.map((option) => (
+        <option key={String(option.value)} value={String(option.value)}>
+          {option.label}
+        </option>
+      ))}
+    </select>
   );
 
   const categoryLabels: Record<EarningsCategoryFilter, string> = {
@@ -995,45 +994,29 @@ export function StudioHubClient({
             </div>
           </dl>
 
-          {/* Category legend + filter. Total (default) stacks every
+          {/* Category filter dropdown. Total (default) stacks every
               category; picking one isolates that source. */}
-          <div
-            role="group"
-            aria-label={t.hubEarningsCategoryLabel}
-            className="mt-4 flex flex-wrap gap-1.5"
-          >
-            {(["total", ...EARNINGS_CATEGORIES] as EarningsCategoryFilter[]).map(
-              (cat) => {
-                const active = categoryFilter === cat;
-                const value =
-                  cat === "total" ? series.total : series.categoryTotals[cat];
-                return (
-                  <button
-                    key={cat}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setCategoryFilter(cat)}
-                    className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold transition ${
-                      active
-                        ? "border-ice-calm bg-ice-calm text-white"
-                        : "border-ink/15 text-ink/70 hover:border-ice-calm hover:text-ice-deep dark:border-white/15 dark:text-white/70 dark:hover:text-ice-bright"
-                    }`}
-                  >
-                    {cat !== "total" && (
-                      <span
-                        aria-hidden="true"
-                        className="h-2.5 w-2.5 shrink-0 rounded-[3px]"
-                        style={{ backgroundColor: EARNINGS_CATEGORY_COLORS[cat] }}
-                      />
-                    )}
-                    {categoryLabels[cat]}
-                    <span className="tabular-nums opacity-75">
-                      {formatCount(value, lang)}
-                    </span>
-                  </button>
-                );
-              },
-            )}
+          <div className="mt-4">
+            <select
+              aria-label={t.hubEarningsCategoryLabel}
+              value={categoryFilter}
+              onChange={(e) =>
+                setCategoryFilter(e.target.value as EarningsCategoryFilter)
+              }
+              className="aks-input min-h-[44px] w-full px-3 text-sm font-semibold sm:w-72"
+            >
+              {(["total", ...EARNINGS_CATEGORIES] as EarningsCategoryFilter[]).map(
+                (cat) => {
+                  const value =
+                    cat === "total" ? series.total : series.categoryTotals[cat];
+                  return (
+                    <option key={cat} value={cat}>
+                      {`${categoryLabels[cat]} · ${formatCount(value, lang)} ${t.coins}`}
+                    </option>
+                  );
+                },
+              )}
+            </select>
           </div>
 
           <div
