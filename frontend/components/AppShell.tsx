@@ -5,13 +5,12 @@
 //   main nav inline in the top bar (Beranda, Komunitas, Event,
 //   Pasar Kerja, Studio — Maulana, 2026-12-17); phones/tablets
 //   below lg get an app-like bottom nav with the same five
-//   destinations (mobile-first audit, 2026-12-17) plus the
-//   hamburger opening the ONE overlay drawer for secondary
-//   entries (guest theme/language).
-//   Staff get no hamburger here at all: the console's one nav
-//   lives in AdminShell.
+//   destinations (mobile-first audit, 2026-12-17). No hamburger,
+//   no sidebar on phones (Maulana, 2026-12-17): the bottom bar
+//   is the phone nav, and the full logo fits the top bar.
+//   Staff nav lives in AdminShell.
 //   Guests get theme + language controls (top bar on desktop,
-//   drawer + footer on phones): an international platform must not
+//   footer on phones): an international platform must not
 //   lock guests into Indonesian UI. Kontrak moved out of the reader
 //   nav into the profile menu; Populer/Baru anchor links are gone
 //   (/jelajahi carries those sorts).
@@ -41,11 +40,6 @@ import { shouldShowMobileBottomNav } from "@/lib/mobileNav";
 import { routeGuardAction } from "@/lib/staffGuard";
 import { isWritingEditorPath } from "@/lib/studioShell";
 import { formatCount, uiLanguages, useI18n } from "@/lib/i18n";
-
-// Overlay drawer state; fresh key so the old always-open desktop
-// sidebar preference does not auto-open the overlay on first visit.
-// (The old persisted-drawer key is gone: the drawer is phone-only
-// now and must never auto-open on load.)
 
 /* ---------- flat stroke icons (18-20px, 1.75 stroke, currentColor) ---------- */
 
@@ -223,34 +217,6 @@ const navLinkClass = (active: boolean) =>
     : "font-semibold text-ink/70 hover:bg-ink/[0.04] hover:text-ink dark:text-white/70 dark:hover:bg-white/[0.06] dark:hover:text-white";
 
 /* ---------- sidebar: navigation only ---------- */
-
-function SidebarNav({
-  onNavigate,
-  animate = false,
-}: {
-  onNavigate?: () => void;
-  animate?: boolean;
-}) {
-  const { t } = useI18n();
-  const navItems = useNavItems();
-  return (
-    <nav aria-label={t.navLabel} className="flex flex-col gap-0.5 px-3 py-3 [@media(max-height:600px)]:py-2">
-      {navItems.map((item, i) => (
-        <PendingLink
-          key={item.href}
-          href={item.href}
-          onClick={onNavigate}
-          aria-current={item.active ? "page" : undefined}
-          style={animate ? { animationDelay: `${60 + i * 35}ms` } : undefined}
-          className={`flex min-h-[40px] min-w-0 items-center gap-3 rounded-lg px-3 text-sm transition-colors duration-150 ${animate ? "aks-nav-item" : ""} ${navLinkClass(item.active)}`}
-        >
-          <NavIcon path={item.icon} />
-          <span className="min-w-0 flex-1 break-words">{item.label}</span>
-        </PendingLink>
-      ))}
-    </nav>
-  );
-}
 
 /* ---------- dropdown shell (notifications / profile) ---------- */
 /* Mobile: fixed inset-x-3 under the top bar so the panel can never
@@ -466,7 +432,7 @@ function GuestPrefs({ compact = false }: { compact?: boolean }) {
 /* ---------- desktop inline nav ---------- */
 /* The main destinations, visible without opening anything.
    Phones/tablets below lg use the bottom nav with the same
-   items; the hamburger drawer keeps the secondary entries. */
+   items; phones use the bottom bar instead. */
 
 function InlineNav() {
   const { t } = useI18n();
@@ -500,10 +466,94 @@ function InlineNav() {
 function MobileBottomNav() {
   const { t } = useI18n();
   const navItems = useNavItems();
+  const pathname = usePathname();
+  // Maulana, 2026-12-17: the bottom bar is THE phone nav (no
+  // hamburger/sidebar). It sinks away while scrolling down,
+  // rises back on scroll up or a swipe up from the bottom edge,
+  // and never rides up with the on-screen keyboard — it stays
+  // pinned at the layout bottom, behind the keyboard.
+  const [visible, setVisible] = useState(true);
+  const [keyboardOffset, setKeyboardOffset] = useState(0);
+
+  useEffect(() => {
+    setVisible(true);
+  }, [pathname]);
+
+  useEffect(() => {
+    let lastY = window.scrollY;
+    let ticking = false;
+    function onScroll() {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(() => {
+        ticking = false;
+        const y = window.scrollY;
+        const delta = y - lastY;
+        if (y < 80) setVisible(true);
+        else if (delta > 8) setVisible(false);
+        else if (delta < -8) setVisible(true);
+        if (Math.abs(delta) > 8) lastY = y;
+      });
+    }
+    let touchStartY: number | null = null;
+    function onTouchStart(e: TouchEvent) {
+      const touch = e.touches[0];
+      // Only swipes that begin at the bottom edge count.
+      touchStartY =
+        touch && touch.clientY > window.innerHeight - 56
+          ? touch.clientY
+          : null;
+    }
+    function onTouchMove(e: TouchEvent) {
+      if (touchStartY === null) return;
+      const touch = e.touches[0];
+      if (touch && touchStartY - touch.clientY > 24) {
+        setVisible(true);
+        touchStartY = null;
+      }
+    }
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("touchstart", onTouchStart, { passive: true });
+    window.addEventListener("touchmove", onTouchMove, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("touchstart", onTouchStart);
+      window.removeEventListener("touchmove", onTouchMove);
+    };
+  }, []);
+
+  // Keyboard: visualViewport shrinks when it opens. Translating
+  // down by that amount keeps the bar at the page bottom instead
+  // of floating above the keyboard.
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    function onResize() {
+      const covered = window.innerHeight - vv!.height - vv!.offsetTop;
+      setKeyboardOffset(covered > 120 ? covered : 0);
+    }
+    onResize();
+    vv.addEventListener("resize", onResize);
+    vv.addEventListener("scroll", onResize);
+    return () => {
+      vv.removeEventListener("resize", onResize);
+      vv.removeEventListener("scroll", onResize);
+    };
+  }, []);
+
   return (
     <nav
       aria-label={t.navLabel}
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-ink/10 bg-white/95 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] backdrop-blur dark:border-white/10 dark:bg-graphite/95 lg:hidden"
+      aria-hidden={!visible}
+      inert={!visible}
+      style={{
+        transform: visible
+          ? `translateY(${keyboardOffset}px)`
+          : `translateY(calc(100% + ${keyboardOffset}px))`,
+      }}
+      className={`fixed inset-x-0 bottom-0 z-40 border-t border-ink/10 bg-white/95 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] backdrop-blur will-change-transform dark:border-white/10 dark:bg-graphite/95 lg:hidden ${
+        visible ? "" : "pointer-events-none"
+      } motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out`}
     >
       <div className="mx-auto grid w-full max-w-xl grid-cols-5">
         {navItems.map((item) => (
@@ -706,11 +756,8 @@ type OpenMenu = "profile" | null;
 export function AppShell({ children }: { children: ReactNode }) {
   const { t, lang } = useI18n();
   const { user, loading, balance, logout } = useAuth();
-  const [drawerOpen, setDrawerOpen] = useState(false);
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
   const [searchOpen, setSearchOpen] = useState(false);
-  const logoRef = useRef<HTMLButtonElement>(null);
-  const closeRef = useRef<HTMLButtonElement>(null);
   const pathname = usePathname();
   const profileRef = useRef<HTMLDivElement>(null);
   const isStaff = isAdminRole(user?.role);
@@ -819,56 +866,6 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [pathname, isStaff]);
 
-  function openDrawer() {
-    setDrawerOpen(true);
-  }
-
-  // Close the overlay. Focus returns to the hamburger except when a
-  // nav link was clicked (navigation owns focus then).
-  function closeDrawer(returnFocus = true) {
-    setDrawerOpen(false);
-    if (returnFocus) logoRef.current?.focus();
-  }
-
-  function toggleSidebar() {
-    if (drawerOpen) closeDrawer(false);
-    else openDrawer();
-  }
-
-  // Drawer open: focus close button, lock scroll, Escape closes.
-  useEffect(() => {
-    if (!drawerOpen) return;
-    closeRef.current?.focus();
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") closeDrawer();
-      if (e.key !== "Tab") return;
-      // Keep Tab inside the modal drawer.
-      const panel = closeRef.current?.closest('[role="dialog"]');
-      if (!panel) return;
-      const focusables = panel.querySelectorAll<HTMLElement>(
-        'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
-      );
-      if (focusables.length === 0) return;
-      const first = focusables[0];
-      const last = focusables[focusables.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-      }
-    }
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      document.removeEventListener("keydown", onKeyDown);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [drawerOpen]);
-
   // Dropdowns: close on outside click / Escape.
   useEffect(() => {
     if (!openMenu) return;
@@ -931,35 +928,20 @@ export function AppShell({ children }: { children: ReactNode }) {
             : ""
         }`}
       >
-        {/* Top bar: hamburger (phones only, never staff), logo =
-            home, inline nav (desktop), search, coins, bell,
-            profile. */}
+        {/* Top bar: full logo = home, inline nav (desktop),
+            search, coins, bell, profile. */}
         <header className="sticky top-0 z-40 border-b border-ink/10 bg-white pt-[env(safe-area-inset-top)] dark:border-white/10 dark:bg-graphite">
           <div className="flex h-14 min-w-0 items-center gap-0.5 px-2 min-[400px]:gap-1.5 min-[400px]:px-3 sm:px-4">
-            {!isStaff && (
-            <button
-              ref={logoRef}
-              type="button"
-              onClick={toggleSidebar}
-              aria-label={drawerOpen ? t.menuClose : t.menuOpen}
-              aria-expanded={drawerOpen}
-              aria-haspopup="dialog"
-              title={drawerOpen ? t.menuClose : t.menuOpen}
-              className="aks-icon-btn lg:hidden"
-            >
-              <NavIcon path={ICONS.menu} />
-            </button>
-            )}
-            {/* Logo = home (staff: the console), mark always
-                visible including phones; wordmark joins when
-                there is room. Never a toggle. */}
+            {/* Logo = home (staff: the console), full logo on
+                every size — no hamburger on phones anymore
+                (Maulana, 2026-12-17), the bottom bar is the nav. */}
             <Link
               href={isStaff ? "/admin" : "/"}
               aria-label="Novelovia"
               className="inline-flex min-h-[40px] shrink-0 items-center gap-2"
             >
               <LogoMark className="h-7 w-7 min-[400px]:h-8 min-[400px]:w-8" />
-              <LogoWordmark className="hidden text-[22px] min-[480px]:inline" />
+              <LogoWordmark className="text-[19px] min-[400px]:text-[22px]" />
             </Link>
             {!isStaff && <InlineNav />}
 
@@ -1229,57 +1211,6 @@ export function AppShell({ children }: { children: ReactNode }) {
       </div>
 
       {showBottomNav && <MobileBottomNav />}
-
-      {/* The ONE drawer: phone hamburger only (staff nav lives in
-          AdminShell). Overlay; never shifts content. Always
-          mounted so open/close both animate. */}
-      {!isStaff && (
-      <div
-        aria-hidden={!drawerOpen}
-        className={`fixed inset-0 z-50 ${drawerOpen ? "" : "pointer-events-none"}`}
-      >
-        <button
-          type="button"
-          aria-label={t.menuClose}
-          tabIndex={drawerOpen ? 0 : -1}
-          onClick={() => closeDrawer()}
-          data-open={drawerOpen}
-          className="aks-drawer-backdrop absolute inset-0 h-full w-full cursor-default bg-ink/45 dark:bg-black/60"
-        />
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={t.navLabel}
-          inert={!drawerOpen}
-          data-open={drawerOpen}
-          className="aks-drawer-panel absolute inset-y-0 left-0 flex h-dvh w-[264px] max-w-[85vw] flex-col overflow-hidden border-r border-ink/10 bg-white text-ink shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite dark:text-white"
-        >
-          <div className="flex h-14 shrink-0 items-center justify-between border-b border-ink/[0.08] px-4 dark:border-white/10">
-            <Logo />
-            <button
-              ref={closeRef}
-              type="button"
-              onClick={() => closeDrawer()}
-              aria-label={t.menuClose}
-              className="aks-icon-btn"
-            >
-              <NavIcon path={ICONS.close} />
-            </button>
-          </div>
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-            <SidebarNav
-              animate={drawerOpen}
-              onNavigate={() => closeDrawer(false)}
-            />
-          </div>
-          {!loading && !user && (
-            <div className="shrink-0 border-t border-ink/[0.08] dark:border-white/10">
-              <GuestPrefs />
-            </div>
-          )}
-        </div>
-      </div>
-      )}
 
       <SearchCard open={searchOpen} onClose={() => setSearchOpen(false)} />
     </div>

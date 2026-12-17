@@ -1,6 +1,7 @@
 // Unit tests for lib/mobileNav.ts — run: node --test lib/mobileNav.test.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { isReaderChapterPath, shouldShowMobileBottomNav } from "./mobileNav.ts";
 
 test("main destinations show the bottom nav for ordinary accounts", () => {
@@ -33,4 +34,31 @@ test("chat and auth screens stay focused without the bar", () => {
   assert.equal(shouldShowMobileBottomNav("/register", false), false);
   assert.equal(shouldShowMobileBottomNav(null, false), false);
   assert.equal(shouldShowMobileBottomNav(undefined, false), false);
+});
+
+test("phone nav: bottom bar only, no hamburger/sidebar, full logo, sink/rise, keyboard-safe", () => {
+  // Maulana, 2026-12-17: bottom bar fixed as THE phone nav;
+  // sidebar/hamburger removed so the full logo fits; bar sinks
+  // on scroll down, rises on scroll up or bottom-edge swipe, and
+  // never rides up with the keyboard.
+  const shell = readFileSync(
+    new URL("../components/AppShell.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.ok(!shell.includes("toggleSidebar"), "no hamburger toggle");
+  assert.ok(!shell.includes("aks-drawer-panel"), "no sidebar drawer");
+  assert.ok(
+    shell.includes('<LogoWordmark className="text-[19px]'),
+    "full logo wordmark on phones",
+  );
+  assert.ok(shell.includes("delta > 8) setVisible(false)"), "sinks on scroll down");
+  assert.ok(shell.includes("delta < -8) setVisible(true)"), "rises on scroll up");
+  assert.ok(
+    shell.includes("touch.clientY > window.innerHeight - 56"),
+    "bottom-edge swipe shows the bar",
+  );
+  assert.ok(
+    shell.includes("window.visualViewport"),
+    "keyboard offset tracked so the bar stays pinned",
+  );
 });
