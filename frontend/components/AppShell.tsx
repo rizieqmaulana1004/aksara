@@ -549,9 +549,9 @@ function MobileBottomNav() {
       style={{
         transform: visible
           ? `translateY(${keyboardOffset}px)`
-          : `translateY(calc(100% + ${keyboardOffset}px))`,
+          : `translateY(calc(100% + 1rem + ${keyboardOffset}px))`,
       }}
-      className={`fixed inset-x-0 bottom-0 z-40 border-t border-ink/10 bg-white/95 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] backdrop-blur will-change-transform dark:border-white/10 dark:bg-graphite/95 lg:hidden ${
+      className={`fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 rounded-2xl border border-ink/10 bg-white/95 shadow-lift backdrop-blur will-change-transform dark:border-white/10 dark:bg-graphite/95 lg:hidden ${
         visible ? "" : "pointer-events-none"
       } motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out`}
     >
@@ -924,7 +924,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div
         className={`flex min-h-screen min-w-0 flex-col ${
           showBottomNav
-            ? "pb-[calc(3.5rem+env(safe-area-inset-bottom))] lg:pb-0"
+            ? "pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-0"
             : ""
         }`}
       >
