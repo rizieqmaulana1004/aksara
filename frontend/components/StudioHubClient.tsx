@@ -1090,10 +1090,13 @@ export function StudioHubClient({
             aria-hidden="true"
             className="aks-meta mt-1.5 flex justify-between font-semibold tabular-nums"
           >
-            {[series.points[0], series.points[series.points.length - 1]]
+            {(series.points.length > 1
+              ? [series.points[0], series.points[series.points.length - 1]]
+              : series.points.slice(0, 1)
+            )
               .filter(Boolean)
-              .map((point) => (
-                <span key={point.date}>
+              .map((point, i) => (
+                <span key={`${point.date}-${i}`}>
                   {new Date(`${point.date}T00:00:00`).toLocaleDateString(
                     lang === "id" ? "id-ID" : "en-US",
                     series.granularity === "month"

@@ -242,7 +242,7 @@ func seedLockedChapter(t *testing.T, pool *pgxpool.Pool, authorID, slug string, 
 	return chapterID
 }
 
-func unlockWith(t *testing.T, pool *pgxpool.Pool, userID, chapterID string) {
+func unlockWith(t *testing.T, userID, chapterID string) {
 	t.Helper()
 	dsn := os.Getenv("TEST_DATABASE_URL")
 	parsed, err := url.Parse(dsn)
@@ -366,7 +366,7 @@ func TestCoinSourceSettlementAndReservedCredits(t *testing.T) {
 		t.Fatalf("play split = %d/%d/%d/%d err=%v, want 50/50/0/0", total, paid, free, earned, err)
 	}
 	chapterID := seedLockedChapter(t, pool, author, "play-unlock-src", 10)
-	unlockWith(t, pool, playBuyer, chapterID)
+	unlockWith(t, playBuyer, chapterID)
 	_, _, _, authorEarned, err := coinBalanceSplitEarned(ctx, pool, author)
 	if err != nil || authorEarned != 7 {
 		t.Errorf("author earned from google-play spend = %d err=%v, want 7 (70%% of 10)", authorEarned, err)
@@ -390,7 +390,7 @@ func TestCoinSourceSettlementAndReservedCredits(t *testing.T) {
 		t.Fatalf("admob split = %d/%d/%d/%d err=%v, want 10/0/10/0", total, paid, free, earned, err)
 	}
 	adChapter := seedLockedChapter(t, pool, adAuthor, "admob-unlock-src", 10)
-	unlockWith(t, pool, adViewer, adChapter)
+	unlockWith(t, adViewer, adChapter)
 	_, _, _, adAuthorEarned, err := coinBalanceSplitEarned(ctx, pool, adAuthor)
 	if err != nil || adAuthorEarned != 0 {
 		t.Errorf("author earned from admob spend = %d err=%v, want 0 (free coins never cashable)", adAuthorEarned, err)
