@@ -2158,7 +2158,7 @@ const id = {
   "cn.title": "Koin Novelovia",
   "cn.checkInTitle": "Absen Harian",
   "cn.subtitle": "Saldo, paket koin, penarikan, dan riwayat pesanan.",
-  "ev.tabOngoing": "Sedang Berlangsung",
+  "ev.tabOngoing": "Berlangsung",
   "ev.tabUpcoming": "Mendatang",
   "ev.tabEnded": "Berakhir",
   "ev.participants": "{count} peserta",
