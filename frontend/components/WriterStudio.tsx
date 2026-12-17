@@ -645,7 +645,7 @@ function AnalysisList({
                 <th
                   key={col.label}
                   scope="col"
-                  className="w-[76px] px-2 py-2.5 text-right font-semibold text-ink/60 dark:text-white/60 sm:w-[110px]"
+                  className={`${columns.length >= 4 ? "w-[56px] sm:w-[96px]" : "w-[84px] sm:w-[110px]"} px-1.5 py-2.5 text-right text-[13px] font-semibold leading-tight text-ink/60 dark:text-white/60`}
                 >
                   {col.label}
                 </th>
@@ -661,7 +661,7 @@ function AnalysisList({
                     onClick={() => onOpen(row.slug)}
                     className="flex min-h-[44px] w-full min-w-0 items-center gap-2.5 text-left"
                   >
-                    <span className="hidden w-8 shrink-0 overflow-hidden rounded min-[420px]:block">
+                    <span className="hidden w-8 shrink-0 overflow-hidden rounded min-[480px]:block">
                       <NovelCover
                         title={row.title}
                         coverUrl={row.coverUrl}
@@ -679,7 +679,7 @@ function AnalysisList({
                 {columns.map((col) => (
                   <td
                     key={col.label}
-                    className="px-2 py-2 text-right tabular-nums text-ink/75 dark:text-white/75"
+                    className="px-1.5 py-2 text-right tabular-nums text-ink/75 dark:text-white/75"
                   >
                     {typeof col.value(row) === "number"
                       ? formatCount(col.value(row) as number, lang)
@@ -782,13 +782,13 @@ function WorksTable({
               <th scope="col" className="px-3 py-2.5 font-semibold text-ink/60 dark:text-white/60">
                 {t.wr2ColTitle}
               </th>
-              <th scope="col" className="w-[86px] px-2 py-2.5 font-semibold text-ink/60 dark:text-white/60 sm:w-[110px]">
+              <th scope="col" className="w-[74px] px-1.5 py-2.5 text-[13px] font-semibold text-ink/60 dark:text-white/60 sm:w-[110px]">
                 {t.wr2ColStatus}
               </th>
-              <th scope="col" className="w-[52px] px-2 py-2.5 text-right font-semibold text-ink/60 dark:text-white/60 sm:w-[72px]">
+              <th scope="col" className="w-[42px] px-1.5 py-2.5 text-right text-[13px] font-semibold text-ink/60 dark:text-white/60 sm:w-[72px]">
                 {t.wr2ColChapters}
               </th>
-              <th scope="col" className="w-[92px] px-3 py-2.5 sm:w-[116px]">
+              <th scope="col" className="w-[86px] px-2 py-2.5 sm:w-[116px]">
                 <span className="sr-only">{t.wr2Manage}</span>
               </th>
             </tr>
@@ -798,7 +798,7 @@ function WorksTable({
               <tr key={novel.id}>
                 <td className="min-w-0 px-3 py-2">
                   <span className="flex min-w-0 items-center gap-2.5">
-                    <span className="hidden w-8 shrink-0 overflow-hidden rounded min-[420px]:block">
+                    <span className="hidden w-8 shrink-0 overflow-hidden rounded min-[480px]:block">
                       <NovelCover
                         title={novel.title}
                         coverUrl={novel.coverUrl}
@@ -824,7 +824,7 @@ function WorksTable({
                     {novel.isPublic ? t.wr2Published : t.wr2Draft}
                   </span>
                 </td>
-                <td className="px-2 py-2 text-right tabular-nums text-ink/75 dark:text-white/75">
+                <td className="px-1.5 py-2 text-right tabular-nums text-ink/75 dark:text-white/75">
                   {formatCount(novel.totalChapters, lang)}
                 </td>
                 <td className="px-3 py-2 text-right">
@@ -1989,9 +1989,10 @@ function Fanshub({ analysis }: { analysis: NovelAnalysis[] }) {
     }
   };
   return (
-    <div className="overflow-hidden rounded-2xl border aks-divider bg-white dark:bg-graphite-surface">
+    <>
+      <SectionHead title={t.wr2Fanshub} moreLabel={t.wr2SeeAll} />
+      <div className="mt-3 overflow-hidden rounded-2xl border aks-divider bg-white dark:bg-graphite-surface">
       <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-b aks-divider px-4 py-3">
-        <h2 className="aks-h2">{t.wr2Fanshub}</h2>
         <span className="aks-meta tabular-nums">
           <strong className="text-ink dark:text-white">{`${t.wr2TotalLikes}: ${formatCount(totalLikes, lang)}`}</strong>
         </span>
@@ -2097,7 +2098,8 @@ function Fanshub({ analysis }: { analysis: NovelAnalysis[] }) {
           </div>
         </>
       )}
-    </div>
+      </div>
+    </>
   );
 }
 
