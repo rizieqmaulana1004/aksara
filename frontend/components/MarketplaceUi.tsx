@@ -47,12 +47,17 @@ export function UnderlineTabs<T extends string>({
   tabs,
   active,
   onChange,
+  trailing,
 }: {
   idPrefix: string;
   label: string;
   tabs: readonly { key: T; label: string }[];
   active: T;
   onChange: (key: T) => void;
+  /** Ikon aksi di ujung kanan baris tab (filter/search tab aktif,
+   *  Maulana 2026-12-17). Tanpa prop ini tampilan persis seperti
+   *  sebelumnya (Kontrak tidak berubah). */
+  trailing?: ReactNode;
 }) {
   const buttonRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const onKeyDown = (event: KeyboardEvent, index: number) => {
@@ -67,39 +72,124 @@ export function UnderlineTabs<T extends string>({
     onChange(tabs[next].key);
     buttonRefs.current[next]?.focus();
   };
+  const tabButtons = tabs.map((tab, index) => {
+    const isActive = tab.key === active;
+    return (
+      <button
+        key={tab.key}
+        ref={(el) => {
+          buttonRefs.current[index] = el;
+        }}
+        type="button"
+        role="tab"
+        id={`${idPrefix}-tab-${tab.key}`}
+        aria-selected={isActive}
+        aria-controls={`${idPrefix}-panel-${tab.key}`}
+        tabIndex={isActive ? 0 : -1}
+        onClick={() => onChange(tab.key)}
+        onKeyDown={(event) => onKeyDown(event, index)}
+        className={`-mb-px min-h-[44px] shrink-0 whitespace-nowrap border-b-2 px-3.5 text-sm transition ${
+          isActive
+            ? "border-ice-calm font-semibold text-ice-deep dark:border-ice dark:text-ice-bright"
+            : "border-transparent font-semibold text-ink/60 hover:border-ink/25 hover:text-ink dark:text-white/60 dark:hover:border-white/25 dark:hover:text-white"
+        }`}
+      >
+        {tab.label}
+      </button>
+    );
+  });
+  if (!trailing) {
+    return (
+      <div
+        role="tablist"
+        aria-label={label}
+        className="aks-no-scrollbar flex gap-1 overflow-x-auto overflow-y-hidden border-b border-ink/10 dark:border-white/10"
+      >
+        {tabButtons}
+      </div>
+    );
+  }
   return (
-    <div
-      role="tablist"
-      aria-label={label}
-      className="aks-no-scrollbar flex gap-1 overflow-x-auto overflow-y-hidden border-b border-ink/10 dark:border-white/10"
-    >
-      {tabs.map((tab, index) => {
-        const isActive = tab.key === active;
-        return (
-          <button
-            key={tab.key}
-            ref={(el) => {
-              buttonRefs.current[index] = el;
-            }}
-            type="button"
-            role="tab"
-            id={`${idPrefix}-tab-${tab.key}`}
-            aria-selected={isActive}
-            aria-controls={`${idPrefix}-panel-${tab.key}`}
-            tabIndex={isActive ? 0 : -1}
-            onClick={() => onChange(tab.key)}
-            onKeyDown={(event) => onKeyDown(event, index)}
-            className={`-mb-px min-h-[44px] shrink-0 whitespace-nowrap border-b-2 px-3.5 text-sm transition ${
-              isActive
-                ? "border-ice-calm font-semibold text-ice-deep dark:border-ice dark:text-ice-bright"
-                : "border-transparent font-semibold text-ink/60 hover:border-ink/25 hover:text-ink dark:text-white/60 dark:hover:border-white/25 dark:hover:text-white"
-            }`}
-          >
-            {tab.label}
-          </button>
-        );
-      })}
+    <div className="flex items-stretch border-b border-ink/10 dark:border-white/10">
+      <div
+        role="tablist"
+        aria-label={label}
+        className="aks-no-scrollbar -mb-px flex min-w-0 flex-1 gap-1 overflow-x-auto overflow-y-hidden"
+      >
+        {tabButtons}
+      </div>
+      <div className="flex shrink-0 items-center">{trailing}</div>
     </div>
+  );
+}
+
+/**
+ * Ikon filter + search di ujung kanan navbar tab (Maulana,
+ * 2026-12-17): mengontrol tab yang sedang aktif saja. Panel
+ * filter/form search tetap dirender pemakai di bawah navbar.
+ */
+export function TabToolbarIcons({
+  filterLabel,
+  searchLabel,
+  filterOpen,
+  searchOpen,
+  hasFilters,
+  onToggleFilter,
+  onToggleSearch,
+}: {
+  filterLabel: string;
+  searchLabel: string;
+  filterOpen: boolean;
+  searchOpen: boolean;
+  hasFilters: boolean;
+  onToggleFilter: () => void;
+  onToggleSearch: () => void;
+}) {
+  const icon = (d: string) => (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-5 w-5 shrink-0"
+    >
+      <path d={d} />
+    </svg>
+  );
+  const activeClass =
+    "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright";
+  return (
+    <>
+      <button
+        type="button"
+        onClick={onToggleFilter}
+        aria-expanded={filterOpen}
+        aria-label={filterLabel}
+        title={filterLabel}
+        className={`aks-icon-btn relative h-11 w-11 ${filterOpen || hasFilters ? activeClass : ""}`}
+      >
+        {icon("M4 5h16M7 12h10M10 19h4")}
+        {hasFilters && (
+          <span
+            aria-hidden="true"
+            className="absolute right-2 top-2 h-2 w-2 rounded-full bg-ice-calm dark:bg-ice"
+          />
+        )}
+      </button>
+      <button
+        type="button"
+        onClick={onToggleSearch}
+        aria-expanded={searchOpen}
+        aria-label={searchLabel}
+        title={searchLabel}
+        className={`aks-icon-btn h-11 w-11 ${searchOpen ? activeClass : ""}`}
+      >
+        {icon("M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zm9 16-3.8-3.8")}
+      </button>
+    </>
   );
 }
 

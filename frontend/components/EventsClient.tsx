@@ -6,22 +6,50 @@
 // full-width cards: banner, name, participants + period meta,
 // Detail + Bergabung actions. Reward claiming lives in the
 // detail modal so the existing claim flow is never lost.
+// Filter/search icons sit at the right end of the tab navbar
+// (same as Pekerjaan) and act on the open tab only: query +
+// category/genre state is kept per tab.
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ModalShell } from "@/components/ModalShell";
-import { TabPanel, UnderlineTabs } from "@/components/MarketplaceUi";
+import {
+  TabPanel,
+  TabToolbarIcons,
+  UnderlineTabs,
+  filterSelectClass,
+  labelClass,
+} from "@/components/MarketplaceUi";
 import { resolveCoverUrl } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { humanizeKey } from "@/lib/apiShape";
 import {
   claimCoinEvent,
   fetchCoinEvents,
   joinCoinEvent,
   type CoinEvent,
+  type CoinEventFacets,
 } from "@/lib/coinsApi";
 import { formatCount, useI18n, type Dict } from "@/lib/i18n";
 
 type EventTab = "ongoing" | "upcoming" | "ended";
+
+/** Search/filter state per tab — switching tabs never loses it. */
+interface EventTabState {
+  q: string;
+  category: string;
+  genre: string;
+  filterOpen: boolean;
+  searchOpen: boolean;
+}
+
+const EMPTY_TAB_STATE: EventTabState = {
+  q: "",
+  category: "",
+  genre: "",
+  filterOpen: false,
+  searchOpen: false,
+};
 
 function Icon({ d }: { d: string }) {
   return (
@@ -81,8 +109,20 @@ export function EventsClient() {
   const { t, lang } = useI18n();
   const { user, loading: authLoading } = useAuth();
   const [tab, setTab] = useState<EventTab>("ongoing");
+  const [tabStates, setTabStates] = useState<
+    Record<EventTab, EventTabState>
+  >({
+    ongoing: { ...EMPTY_TAB_STATE },
+    upcoming: { ...EMPTY_TAB_STATE },
+    ended: { ...EMPTY_TAB_STATE },
+  });
   const [events, setEvents] = useState<CoinEvent[] | null>(null);
+  const [facets, setFacets] = useState<CoinEventFacets>({
+    categories: [],
+    genres: [],
+  });
   const [loadError, setLoadError] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [detail, setDetail] = useState<CoinEvent | null>(null);
   const [joiningId, setJoiningId] = useState<string | null>(null);
   const [joinError, setJoinError] = useState("");
@@ -90,15 +130,29 @@ export function EventsClient() {
   const [claimNotice, setClaimNotice] = useState("");
   const [claimError, setClaimError] = useState("");
   const seqRef = useRef(0);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const current = tabStates[tab];
+  const hasFilters = Boolean(current.category || current.genre);
+  const isFiltered = hasFilters || current.q.trim() !== "";
+
+  useEffect(() => {
+    if (current.searchOpen) searchInputRef.current?.focus();
+  }, [current.searchOpen, tab]);
 
   const load = useCallback(
-    async (status: EventTab) => {
+    async (status: EventTab, state: EventTabState, silent = false) => {
       const seq = ++seqRef.current;
-      setEvents(null);
+      if (!silent) setEvents(null);
+      else setRefreshing(true);
       setLoadError(false);
       try {
         const page = await fetchCoinEvents({
           status,
+          q: state.q.trim() || undefined,
+          category: state.category || undefined,
+          genre: state.genre || undefined,
           sort:
             status === "upcoming"
               ? "starting"
@@ -110,19 +164,85 @@ export function EventsClient() {
         });
         if (seqRef.current !== seq) return;
         setEvents(page.events);
+        // Facets count all active events server-side; merge so
+        // options never vanish mid-filter.
+        setFacets((prev) => {
+          const merge = (
+            oldRows: CoinEventFacets["categories"],
+            newRows: CoinEventFacets["categories"],
+          ) => {
+            const byValue = new Map(oldRows.map((row) => [row.value, row]));
+            for (const row of newRows) {
+              const old = byValue.get(row.value);
+              byValue.set(row.value, {
+                value: row.value,
+                count: Math.max(old?.count ?? 0, row.count),
+              });
+            }
+            return [...byValue.values()];
+          };
+          return {
+            categories: merge(prev.categories, page.facets.categories),
+            genres: merge(prev.genres, page.facets.genres),
+          };
+        });
       } catch {
         if (seqRef.current !== seq) return;
         setLoadError(true);
-        setEvents([]);
+        if (!silent) setEvents([]);
+      } finally {
+        if (seqRef.current === seq) setRefreshing(false);
       }
     },
     [],
   );
 
+  // Initial load once the session resolves; tab switches and
+  // filter/search changes load explicitly in their handlers so
+  // each tab keeps (and re-applies) its own state.
+  const initialLoadRef = useRef(false);
   useEffect(() => {
-    if (authLoading || !user) return;
-    void load(tab);
-  }, [authLoading, user, tab, load]);
+    if (authLoading || !user || initialLoadRef.current) return;
+    initialLoadRef.current = true;
+    void load(tab, tabStates[tab]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authLoading, user]);
+
+  const updateTabState = useCallback(
+    (status: EventTab, patch: Partial<EventTabState>): EventTabState => {
+      const next = { ...tabStates[status], ...patch };
+      setTabStates((prev) => ({ ...prev, [status]: next }));
+      return next;
+    },
+    [tabStates],
+  );
+
+  const selectTab = (next: EventTab) => {
+    if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+    setTab(next);
+    void load(next, tabStates[next]);
+  };
+
+  const onSearchChange = (value: string) => {
+    const next = updateTabState(tab, { q: value });
+    if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+    searchTimerRef.current = setTimeout(() => {
+      void load(tab, next, true);
+    }, 300);
+  };
+
+  const closeSearch = () => {
+    if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+    const next = updateTabState(tab, { searchOpen: false, q: "" });
+    void load(tab, next, true);
+  };
+
+  const onFilterChange = (patch: Partial<EventTabState>) => {
+    const next = updateTabState(tab, patch);
+    void load(tab, next, true);
+  };
+
+  const clearFilters = () => onFilterChange({ category: "", genre: "" });
 
   const patchEvent = useCallback((id: string, patch: Partial<CoinEvent>) => {
     setEvents((prev) =>
@@ -260,8 +380,102 @@ export function EventsClient() {
           { key: "ended", label: t["ev.tabEnded"] },
         ]}
         active={tab}
-        onChange={setTab}
+        onChange={selectTab}
+        trailing={
+          <TabToolbarIcons
+            filterLabel={t["ev.filter"]}
+            searchLabel={t["ev.search"]}
+            filterOpen={current.filterOpen}
+            searchOpen={current.searchOpen}
+            hasFilters={hasFilters}
+            onToggleFilter={() =>
+              updateTabState(tab, { filterOpen: !current.filterOpen })
+            }
+            onToggleSearch={() => {
+              if (current.searchOpen) closeSearch();
+              else updateTabState(tab, { searchOpen: true });
+            }}
+          />
+        }
       />
+
+      {current.searchOpen && (
+        <div className="relative mt-3">
+          <input
+            ref={searchInputRef}
+            type="search"
+            value={current.q}
+            onChange={(e) => onSearchChange(e.target.value)}
+            placeholder={t["ev.searchPlaceholder"]}
+            aria-label={t["ev.search"]}
+            className="aks-input mt-0 min-h-[44px] rounded-full pl-4 pr-12"
+          />
+          <button
+            type="button"
+            onClick={closeSearch}
+            aria-label={t["ev.searchClose"]}
+            className="aks-icon-btn absolute right-1 top-1/2 h-10 w-10 -translate-y-1/2"
+          >
+            <Icon d={ICONS.close} />
+          </button>
+        </div>
+      )}
+      {current.filterOpen && (
+        <div className="aks-card aks-card-pad mt-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="aks-kicker">{t.mpFilters}</h2>
+            {hasFilters && (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="aks-btn-ghost aks-btn-sm"
+              >
+                {t.filterClear}
+              </button>
+            )}
+          </div>
+          <div className="mt-1 grid grid-cols-2 gap-x-3 gap-y-3">
+            <div>
+              <label htmlFor="event-filter-category" className={labelClass}>
+                {t["ev.filterCategory"]}
+              </label>
+              <select
+                id="event-filter-category"
+                value={current.category}
+                disabled={facets.categories.length === 0}
+                onChange={(e) => onFilterChange({ category: e.target.value })}
+                className={filterSelectClass}
+              >
+                <option value="">{t["ev.categoryAll"]}</option>
+                {facets.categories.map((facet) => (
+                  <option key={facet.value} value={facet.value}>
+                    {`${humanizeKey(facet.value, lang)} (${formatCount(facet.count, lang)})`}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="event-filter-genre" className={labelClass}>
+                {t["ev.filterGenre"]}
+              </label>
+              <select
+                id="event-filter-genre"
+                value={current.genre}
+                disabled={facets.genres.length === 0}
+                onChange={(e) => onFilterChange({ genre: e.target.value })}
+                className={filterSelectClass}
+              >
+                <option value="">{t["ev.genreAll"]}</option>
+                {facets.genres.map((facet) => (
+                  <option key={facet.value} value={facet.value}>
+                    {`${humanizeKey(facet.value, lang)} (${formatCount(facet.count, lang)})`}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </div>
+      )}
 
       <TabPanel idPrefix="event" tabKey={tab} active={tab}>
         <div className="pt-4">
@@ -293,19 +507,41 @@ export function EventsClient() {
               <p className="aks-empty-title">{t["ev.loadError"]}</p>
               <button
                 type="button"
-                onClick={() => void load(tab)}
+                onClick={() => void load(tab, current)}
                 className="aks-btn-secondary mt-4"
               >
                 {t.retry}
               </button>
             </div>
           ) : events.length === 0 ? (
-            <div className="aks-empty">
-              <p className="aks-empty-title">{emptyLabel}</p>
-              <p className="aks-empty-sub">{t["ev.emptyHint"]}</p>
-            </div>
+            isFiltered ? (
+              <div className="aks-empty">
+                <p className="aks-empty-title">{t["cn.eventsNoMatch"]}</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (searchTimerRef.current)
+                      clearTimeout(searchTimerRef.current);
+                    const next = updateTabState(tab, {
+                      q: "",
+                      category: "",
+                      genre: "",
+                    });
+                    void load(tab, next, true);
+                  }}
+                  className="aks-btn-secondary mt-4"
+                >
+                  {t["ev.resetFilters"]}
+                </button>
+              </div>
+            ) : (
+              <div className="aks-empty">
+                <p className="aks-empty-title">{emptyLabel}</p>
+                <p className="aks-empty-sub">{t["ev.emptyHint"]}</p>
+              </div>
+            )
           ) : (
-            <ul className="space-y-4">
+            <ul aria-busy={refreshing} className={`space-y-4 transition-opacity ${refreshing ? "opacity-60" : ""}`}>
               {events.map((event) => (
                 <li key={event.id} className="aks-card min-w-0 overflow-hidden">
                   {banner(event)}

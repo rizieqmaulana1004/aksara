@@ -1,9 +1,13 @@
 "use client";
 
 // Talent discovery across editor/translator/voice/illustrator
-// (Maulana, 2026-12-17): filter + search are icon-only toolbar
-// buttons, talent renders as cards, and clicking a card opens a
-// detail modal where the Recruit action (and voice sample) live.
+// (Maulana, 2026-12-17): the filter/search icons live at the
+// right end of the Pekerjaan tab navbar (owned by
+// MarketplaceClient, active-tab only); this component renders
+// the panels below the navbar and reports its filter state up
+// for the indicator dot. Talent renders as cards; clicking a
+// card opens a detail modal where Recruit (and voice sample)
+// live.
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -21,7 +25,17 @@ const ROLES = ["editor", "translator", "voice_over", "illustrator"] as const;
 const selectClass =
   "min-h-[40px] rounded-lg border border-ink/15 bg-white px-3 text-[15px] font-semibold text-ink transition hover:border-ink/30 focus:border-ice-deep focus:outline-none focus:ring-2 focus:ring-ice/25 dark:border-white/15 dark:bg-graphite dark:text-white dark:hover:border-white/30";
 
-export function TalentSearch() {
+export function TalentSearch({
+  filterOpen,
+  searchOpen,
+  onSearchOpenChange,
+  onHasFiltersChange,
+}: {
+  filterOpen: boolean;
+  searchOpen: boolean;
+  onSearchOpenChange: (open: boolean) => void;
+  onHasFiltersChange: (hasFilters: boolean) => void;
+}) {
   const { t, lang } = useI18n();
   const { user } = useAuth();
   const L = (id: string, en: string) => (lang === "id" ? id : en);
@@ -36,8 +50,6 @@ export function TalentSearch() {
   // guests get an honest sign-in prompt, never "periksa koneksi".
   const [needsLogin, setNeedsLogin] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [filterOpen, setFilterOpen] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
   const [detail, setDetail] = useState<TalentCard | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
@@ -99,6 +111,19 @@ export function TalentSearch() {
     setMinRating("");
   };
 
+  // Indicator dot on the navbar filter icon follows this tab.
+  useEffect(() => {
+    onHasFiltersChange(hasFilters);
+  }, [hasFilters, onHasFiltersChange]);
+
+  // Closing the search form (icon toggle or the form's own close
+  // button) clears this tab's query, same as the Lowongan tab.
+  const prevSearchOpenRef = useRef(searchOpen);
+  useEffect(() => {
+    if (prevSearchOpenRef.current && !searchOpen) setQuery("");
+    prevSearchOpenRef.current = searchOpen;
+  }, [searchOpen]);
+
   if (needsLogin) {
     return (
       <section aria-label={t.talentTitle}>
@@ -126,8 +151,6 @@ export function TalentSearch() {
     );
   }
 
-  const iconBtn = (active: boolean) =>
-    `aks-icon-btn relative h-11 w-11 ${active ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright" : ""}`;
   const toolbarIcon = (d: string) => (
     <svg
       aria-hidden="true"
@@ -178,37 +201,8 @@ export function TalentSearch() {
 
   return (
     <section aria-label={t.talentTitle}>
-      {/* Toolbar ikon saja: filter kiri, pencarian kanan. */}
-      <div className="mt-3 flex items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={() => setFilterOpen((v) => !v)}
-          aria-expanded={filterOpen}
-          aria-label={t["job.filter"]}
-          title={t["job.filter"]}
-          className={iconBtn(filterOpen || hasFilters)}
-        >
-          {toolbarIcon("M4 5h16M7 12h10M10 19h4")}
-          {hasFilters && (
-            <span aria-hidden="true" className="absolute right-2 top-2 h-2 w-2 rounded-full bg-ice-calm dark:bg-ice" />
-          )}
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setSearchOpen((v) => !v);
-            if (searchOpen) setQuery("");
-          }}
-          aria-expanded={searchOpen}
-          aria-label={t["job.search"]}
-          title={t["job.search"]}
-          className={iconBtn(searchOpen)}
-        >
-          {toolbarIcon("M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zm9 16-3.8-3.8")}
-        </button>
-      </div>
       {searchOpen && (
-        <div className="relative mt-2">
+        <div className="relative mt-3">
           <input
             ref={searchInputRef}
             type="search"
@@ -220,10 +214,7 @@ export function TalentSearch() {
           />
           <button
             type="button"
-            onClick={() => {
-              setSearchOpen(false);
-              setQuery("");
-            }}
+            onClick={() => onSearchOpenChange(false)}
             aria-label={t["job.searchClose"]}
             className="aks-icon-btn absolute right-1 top-1/2 h-10 w-10 -translate-y-1/2"
           >

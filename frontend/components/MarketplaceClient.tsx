@@ -1,8 +1,10 @@
 "use client";
 
 // Pekerjaan (Maulana, 2026-12-17): tanpa headline/deskripsi,
-// tab Lowongan | Talenta tetap, filter + pencarian ikon saja di
-// pojok, lowongan sebagai card yang membuka modal detail (aksi
+// tab Lowongan | Talenta tetap, ikon filter + pencarian di ujung
+// kanan navbar tab dan aktif untuk tab yang sedang dibuka saja
+// (state tiap tab terpisah, tidak hilang saat pindah tab),
+// lowongan sebagai card yang membuka modal detail (aksi
 // Lamar di dalam modal). Lowongan menggabungkan SEMUA role —
 // terjemahan, editor, ilustrator (cover), pengisi suara
 // (audiobook). Katalog publik
@@ -31,6 +33,7 @@ import {
   ErrorBox,
   StatusBadge,
   TabPanel,
+  TabToolbarIcons,
   UnderlineTabs,
   filterSelectClass,
   jobStatusLabel,
@@ -190,6 +193,11 @@ export function MarketplaceClient() {
   const [savedBusy, setSavedBusy] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  // Toolbar tab Talenta: state terpisah dari Lowongan, ikon navbar
+  // mengontrol tab aktif saja.
+  const [talentFilterOpen, setTalentFilterOpen] = useState(false);
+  const [talentSearchOpen, setTalentSearchOpen] = useState(false);
+  const [talentHasFilters, setTalentHasFilters] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [detail, setDetail] = useState<JobListing | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -476,6 +484,28 @@ export function MarketplaceClient() {
         ]}
         active={tab}
         onChange={selectTab}
+        trailing={
+          <TabToolbarIcons
+            filterLabel={t["job.filter"]}
+            searchLabel={t["job.search"]}
+            filterOpen={tab === "lowongan" ? filterOpen : talentFilterOpen}
+            searchOpen={tab === "lowongan" ? searchOpen : talentSearchOpen}
+            hasFilters={tab === "lowongan" ? hasFilters : talentHasFilters}
+            onToggleFilter={() =>
+              tab === "lowongan"
+                ? setFilterOpen((v) => !v)
+                : setTalentFilterOpen((v) => !v)
+            }
+            onToggleSearch={() => {
+              if (tab === "lowongan") {
+                setSearchOpen((v) => !v);
+                if (searchOpen) setSearchQuery("");
+              } else {
+                setTalentSearchOpen((v) => !v);
+              }
+            }}
+          />
+        }
       />
 
       {guest && (
@@ -496,42 +526,19 @@ export function MarketplaceClient() {
       )}
 
       <TabPanel idPrefix="pasar-kerja" tabKey="talenta" active={tab}>
-        <div className="pt-2">{talentaVisited && <TalentSearch />}</div>
+        {talentaVisited && (
+          <TalentSearch
+            filterOpen={talentFilterOpen}
+            searchOpen={talentSearchOpen}
+            onSearchOpenChange={setTalentSearchOpen}
+            onHasFiltersChange={setTalentHasFilters}
+          />
+        )}
       </TabPanel>
 
       <TabPanel idPrefix="pasar-kerja" tabKey="lowongan" active={tab}>
-        {/* Toolbar ikon saja: filter di pojok kiri, pencarian di
-            pojok kanan (form muncul hanya saat diklik). */}
-        <div className="mt-3 flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={() => setFilterOpen((v) => !v)}
-            aria-expanded={filterOpen}
-            aria-label={t["job.filter"]}
-            title={t["job.filter"]}
-            className={`aks-icon-btn relative h-11 w-11 ${filterOpen || hasFilters ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright" : ""}`}
-          >
-            <ToolbarIcon d={TOOLBAR_ICONS.filter} />
-            {hasFilters && (
-              <span aria-hidden="true" className="absolute right-2 top-2 h-2 w-2 rounded-full bg-ice-calm dark:bg-ice" />
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setSearchOpen((v) => !v);
-              if (searchOpen) setSearchQuery("");
-            }}
-            aria-expanded={searchOpen}
-            aria-label={t["job.search"]}
-            title={t["job.search"]}
-            className={`aks-icon-btn h-11 w-11 ${searchOpen ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright" : ""}`}
-          >
-            <ToolbarIcon d={TOOLBAR_ICONS.search} />
-          </button>
-        </div>
         {searchOpen && (
-          <div className="relative mt-2">
+          <div className="relative mt-3">
             <input
               ref={searchInputRef}
               type="search"
