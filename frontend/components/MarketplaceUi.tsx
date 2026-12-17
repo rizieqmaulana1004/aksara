@@ -51,7 +51,7 @@ export function UnderlineTabs<T extends string>({
 }: {
   idPrefix: string;
   label: string;
-  tabs: readonly { key: T; label: string }[];
+  tabs: readonly { key: T; label: string; icon?: string }[];
   active: T;
   onChange: (key: T) => void;
   /** Ikon aksi di ujung kanan baris tab (filter/search tab aktif,
@@ -88,12 +88,26 @@ export function UnderlineTabs<T extends string>({
         tabIndex={isActive ? 0 : -1}
         onClick={() => onChange(tab.key)}
         onKeyDown={(event) => onKeyDown(event, index)}
-        className={`-mb-px min-h-[44px] shrink-0 whitespace-nowrap border-b-2 px-3.5 text-sm transition ${
+        className={`-mb-px inline-flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3.5 text-sm transition ${
           isActive
             ? "border-ice-calm font-semibold text-ice-deep dark:border-ice dark:text-ice-bright"
             : "border-transparent font-semibold text-ink/60 hover:border-ink/25 hover:text-ink dark:text-white/60 dark:hover:border-white/25 dark:hover:text-white"
         }`}
       >
+        {tab.icon && (
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.75"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="h-[18px] w-[18px] shrink-0"
+          >
+            <path d={tab.icon} />
+          </svg>
+        )}
         {tab.label}
       </button>
     );

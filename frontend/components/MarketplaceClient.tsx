@@ -479,8 +479,16 @@ export function MarketplaceClient() {
         idPrefix="pasar-kerja"
         label={t.navMarketplace}
         tabs={[
-          { key: "lowongan", label: lang === "id" ? "Lowongan" : "Jobs" },
-          { key: "talenta", label: lang === "id" ? "Talenta" : "Talent" },
+          {
+            key: "lowongan",
+            label: lang === "id" ? "Lowongan" : "Jobs",
+            icon: "M4 7h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1zm5 0V6a3 3 0 0 1 3-3h0a3 3 0 0 1 3 3v1M3 13h18",
+          },
+          {
+            key: "talenta",
+            label: lang === "id" ? "Talenta" : "Talent",
+            icon: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm13 10v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8",
+          },
         ]}
         active={tab}
         onChange={selectTab}

@@ -375,9 +375,21 @@ export function EventsClient() {
         idPrefix="event"
         label={t.navEvents}
         tabs={[
-          { key: "ongoing", label: t["ev.tabOngoing"] },
-          { key: "upcoming", label: t["ev.tabUpcoming"] },
-          { key: "ended", label: t["ev.tabEnded"] },
+          {
+            key: "ongoing",
+            label: t["ev.tabOngoing"],
+            icon: "M5 3l14 9-14 9V3z",
+          },
+          {
+            key: "upcoming",
+            label: t["ev.tabUpcoming"],
+            icon: ICONS.calendar,
+          },
+          {
+            key: "ended",
+            label: t["ev.tabEnded"],
+            icon: "M20 6 9 17l-5-5",
+          },
         ]}
         active={tab}
         onChange={selectTab}
