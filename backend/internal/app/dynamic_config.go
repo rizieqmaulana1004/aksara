@@ -504,10 +504,10 @@ func (s *server) testSMTP(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	if err := sendMailWithConfig(ctx, cfg, to,
 		"Tes SMTP Novelovia",
-		"Email tes dari konsol Novelovia. Konfigurasi SMTP berfungsi."); err != nil {
+		"Email pengujian dari konsol Novelovia. Konfigurasi SMTP berfungsi."); err != nil {
 		writeJSON(w, http.StatusBadGateway, map[string]any{
 			"ok": false, "error": "smtp_send_failed",
-			"message": "Pengiriman gagal; periksa host/port/kredensial SMTP.",
+			"message": errorMessagesID["smtp_send_failed"],
 		})
 		return
 	}
@@ -577,7 +577,8 @@ func (s *server) testWhatsApp(w http.ResponseWriter, r *http.Request) {
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		writeJSON(w, http.StatusBadGateway, map[string]any{
-			"ok": false, "error": "whatsapp_send_failed"})
+			"ok": false, "error": "whatsapp_send_failed",
+			"message": errorMessagesID["whatsapp_send_failed"]})
 		return
 	}
 	defer resp.Body.Close()

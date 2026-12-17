@@ -705,7 +705,7 @@ func (s *server) decideSuggestion(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, http.StatusConflict, map[string]any{
-			"error": "suggestion_orphaned", "suggestion": updated,
+			"error": "suggestion_orphaned", "message": errorMessagesID["suggestion_orphaned"], "suggestion": updated,
 		})
 		return
 	}

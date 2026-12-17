@@ -1626,7 +1626,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
         : "";
     const agreed = await confirm(
       (lang === "id"
-        ? `${chapterName} akan dibuka dengan ${priceText}. Koin terpotong sekali dan bab ini terbuka permanen untuk akunmu.`
+        ? `${chapterName} akan dibuka dengan ${priceText}. Koin terpotong sekali dan bab ini tetap terbuka untuk akunmu.`
         : `${chapterName} will unlock for ${priceText}. Coins are charged once and the chapter stays unlocked for your account.`) +
         balanceText,
       {
@@ -1779,7 +1779,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
         </span>
         <h2 className="mt-2 font-reader text-[26px] font-bold leading-tight text-ink dark:text-white sm:text-[30px]">
           {lang === "id"
-            ? "Akun staff tidak bisa membaca di sini."
+            ? "Akun staf tidak bisa membaca di sini."
             : "Staff accounts can't read here."}
         </h2>
         <p className="mx-auto mt-2 max-w-sm text-[15px] leading-[1.7] text-ink/75 dark:text-white/75">
@@ -1830,11 +1830,11 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
         <p className="mx-auto mt-2 max-w-sm text-[15px] leading-[1.7] text-ink/75 dark:text-white/75">
           {kind === "notfound"
             ? lang === "id"
-              ? "Babnya mungkin belum terbit atau sudah dihapus. Kembali ke halaman novel untuk melihat daftar bab."
-              : "It may not be published yet, or it was removed. Head back to the novel page for the chapter list."
+              ? "Bab ini mungkin belum terbit atau sudah dihapus. Kembali ke halaman novel untuk melihat daftar bab."
+              : "It may not be published yet, or it may have been removed. Return to the novel page for the chapter list."
             : lang === "id"
-              ? `Sistem membatasi permintaan bab untuk sementara — ini bukan kesalahanmu. Tunggu ${throttleWait > 0 ? `${throttleWait} detik` : "sebentar"}, lalu coba lagi. Posisi bacamu tidak hilang.`
-              : `Chapter requests are temporarily limited — this is not your fault. Wait ${throttleWait > 0 ? `${throttleWait} seconds` : "a moment"}, then try again. Your reading position is kept.`}
+              ? `Permintaan bab dibatasi untuk sementara. Tunggu ${throttleWait > 0 ? `${throttleWait} detik` : "sebentar"}, lalu coba lagi. Posisi bacamu tidak hilang.`
+              : `Chapter requests are temporarily limited. Wait ${throttleWait > 0 ? `${throttleWait} seconds` : "a moment"}, then try again. Your reading position is kept.`}
         </p>
         <div className="mt-6 flex flex-col justify-center gap-2.5 sm:flex-row sm:flex-wrap">
           {kind === "notfound" ? (
@@ -1909,8 +1909,8 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
         {insufficientBalance && balance !== null && (
           <p role="status" className="mx-auto mt-2 max-w-sm text-sm leading-6 text-danger dark:text-danger-bright">
             {lang === "id"
-              ? `Kurang ${cost - balance} koin lagi. Isi koin, atau absen harian / baca bab gratis untuk dapat koin gratis, lalu kembali ke sini.`
-              : `You need ${cost - balance} more coins. Top up, or earn free coins via daily check-in / free chapters, then come back here.`}
+              ? `Kurang ${cost - balance} koin lagi. Beli koin, atau dapatkan koin gratis dari absen harian dan membaca bab sampai selesai.`
+              : `You need ${cost - balance} more coins. Buy coins, or earn free coins from daily check-in and finishing chapters.`}
           </p>
         )}
         {mock && (

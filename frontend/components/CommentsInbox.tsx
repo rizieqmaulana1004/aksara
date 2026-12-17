@@ -173,7 +173,7 @@ export function CommentsInbox({
             hint={s2(
               "commentsEmptyHint",
               "Komentar baru akan muncul di sini begitu pembaca menuliskannya.",
-              "New comments will land here as soon as readers write them.",
+              "New comments will appear here as readers post them.",
             )}
           />
         </div>

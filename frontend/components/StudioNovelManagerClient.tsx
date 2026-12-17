@@ -489,7 +489,7 @@ export function StudioNovelManagerClient({ slug }: { slug: string }) {
               {novel.isPublic
                 ? lang === "id"
                   ? "Publik — novel ini tampil di katalog dan pencarian."
-                  : "Public — this novel appears in the catalogue and search."
+                  : "Public — this novel appears in the catalog and search."
                 : lang === "id"
                   ? "Draf privat — hanya kamu yang bisa melihatnya. Otomatis publik saat bab pertama terbit, atau tampilkan sekarang."
                   : "Private draft — only you can see it. It goes public automatically when the first chapter is published, or show it now."}

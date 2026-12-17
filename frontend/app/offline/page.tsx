@@ -6,10 +6,10 @@ export default function OfflinePage() {
   return (
     <div className="pb-4 pt-16">
       <div className="aks-empty mx-auto max-w-xl text-center">
-        <p className="aks-empty-title">Kamu sedang offline</p>
+        <p className="aks-empty-title">Tidak ada koneksi internet</p>
         <p className="aks-page-sub">
           Novelovia butuh koneksi untuk memuat katalog dan bab terbaru.
-          Periksa koneksimu, lalu coba lagi ya.
+          Periksa koneksimu, lalu coba lagi.
         </p>
         {/* Plain anchor: a full reload re-checks the connection. */}
         <a href="/" className="aks-btn-primary mt-5">

@@ -255,9 +255,9 @@ function PromoSlideView({ slide }: { slide: PromoSlide }) {
       ]
     : slide.ctaHref.startsWith("/register") || slide.id.includes("event") || slide.id.includes("lomba")
       ? [
-          { label: id ? "Tulis bab pertama" : "Write chapter one", hint: id ? "Gratis untuk semua peserta" : "Free for every entrant", href: "/studio" },
-          { label: id ? "Terbitkan berseri" : "Publish in serial", hint: id ? "Bab berikutnya terkunci koin" : "Later chapters unlock with coins", href: "/panduan#terbit" },
-          { label: id ? "Menangkan koin" : "Win coins", hint: id ? "Plus peluang diterjemahkan" : "Plus a chance to be translated", href: "/marketplace" },
+          { label: id ? "Tulis bab pertama" : "Write the first chapter", hint: id ? "Gratis untuk semua peserta" : "Free for every entrant", href: "/studio" },
+          { label: id ? "Terbitkan per bab" : "Publish chapter by chapter", hint: id ? "Bab berikutnya dibuka dengan koin" : "Later chapters are unlocked with coins", href: "/panduan#terbit" },
+          { label: id ? "Hadiah koin" : "Coin prizes", hint: id ? "Pemenang berpeluang diterjemahkan" : "Winners may be translated", href: "/marketplace" },
         ]
       : [
           { label: slide.ctaLabel[lang], hint: slide.kicker[lang], href: slide.ctaHref },

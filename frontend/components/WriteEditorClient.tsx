@@ -5289,7 +5289,7 @@ export function WriteEditorClient({ slug, chapterParam }: WriteEditorClientProps
             setToolsNotice(
               s2(
                 "synonymNone",
-                "Pilih satu kata dulu — sinonimnya belum ada di tesaurus mini.",
+                "Pilih satu kata dulu — sinonimnya belum ada di tesaurus.",
                 "Select one word first — no synonyms in the mini thesaurus for it.",
               ),
             );

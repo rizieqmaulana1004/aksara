@@ -9,7 +9,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "Novelovia",
     short_name: "Novelovia",
     description:
-      "Baca dan tulis novel serial, dukung penulis favoritmu, dan bangun koleksi bacamu.",
+      "Platform novel berseri: baca bab, ikuti penulis, dan terbitkan karyamu.",
     start_url: "/",
     scope: "/",
     display: "standalone",

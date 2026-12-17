@@ -111,7 +111,7 @@ export function GiftButton({
       const code = (err as { code?: string })?.code ?? (err instanceof Error ? err.message : "");
       setError(
         code.includes("insufficient")
-          ? id ? "Koinmu tidak cukup. Isi koin dulu ya." : "Not enough coins."
+          ? id ? "Koinmu tidak cukup. Beli koin dulu." : "Not enough coins. Buy coins first."
           : code.includes("self_gift")
             ? id ? "Tidak bisa memberi hadiah ke diri sendiri." : "You cannot gift yourself."
             : id ? "Hadiah gagal terkirim. Coba lagi." : "Gift failed. Try again.",
@@ -182,8 +182,8 @@ export function GiftButton({
               </p>
               <p className="aks-meta mt-1">
                 {id
-                  ? "Penulis menerima notifikasi. Terima kasih sudah mendukungnya."
-                  : "The author was notified. Thank you for supporting them."}
+                  ? "Penulis menerima notifikasi hadiah ini."
+                  : "The author has been notified of this gift."}
               </p>
               {knownBalance !== null && (
                 <p className="aks-meta mt-3">
@@ -282,7 +282,7 @@ export function GiftButton({
                 <p className="mt-2 text-sm font-medium text-danger dark:text-danger-bright">
                   {id
                     ? "Saldo tidak cukup untuk jumlah ini. "
-                    : "Your balance is not enough for this amount. "}
+                    : "Your balance does not cover this amount. "}
                   <a href="/coins" className="font-bold underline underline-offset-2">
                     {id ? "Isi koin" : "Top up"}
                   </a>
@@ -298,7 +298,7 @@ export function GiftButton({
                 maxLength={200}
                 onChange={(e) => setMessage(e.target.value)}
                 className="aks-input"
-                placeholder={id ? "Semangat menulisnya!" : "Keep writing!"}
+                placeholder={id ? "Terima kasih sudah menulis bab ini." : "Thanks for writing this chapter."}
               />
               {error && (
                 <Alert tone="danger" className="mt-4">

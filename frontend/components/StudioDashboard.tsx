@@ -192,8 +192,8 @@ export function StudioDashboard({
         <StudioEmptyState
           title={s2(
             "dashboardEmptyTitle",
-            "Belum ada cerita di sini",
-            "No stories here yet",
+            "Belum ada novel",
+            "No novels yet",
           )}
           hint={s2(
             "dashboardEmptyHint",
@@ -350,7 +350,7 @@ export function StudioDashboard({
               </div>
               <div>
                 <dt className="aks-stat-label">
-                  {s2("writingStreak", "Rentetan Menulis", "Writing Streak")}
+                  {s2("writingStreak", "Menulis Beruntun", "Writing Streak")}
                 </dt>
                 <dd className="aks-stat-num mt-1">
                   {`${formatCount(stats.streakDays, lang)} `}

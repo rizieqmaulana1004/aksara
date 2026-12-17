@@ -120,7 +120,7 @@ export function ReadingListDetailClient({ id }: { id: string }) {
                 ? "Koleksi ini tidak ditemukan atau bersifat pribadi."
                 : "This list was not found, or it is private."
               : idn
-                ? "Gagal memuat koleksi. Coba lagi ya."
+                ? "Gagal memuat koleksi. Coba lagi."
                 : "Could not load this list. Please try again."}
           </p>
           <div className="mt-5 flex flex-wrap gap-3">
@@ -189,7 +189,7 @@ export function ReadingListDetailClient({ id }: { id: string }) {
 
       {actionError && (
         <p role="alert" className="mt-4 rounded-lg border border-danger/30 bg-danger-soft px-4 py-3 text-sm font-medium text-danger dark:border-danger-bright/30 dark:bg-danger/10 dark:text-danger-bright">
-          {idn ? "Gagal menyimpan. Coba lagi ya." : "Could not save. Please try again."}
+          {idn ? "Gagal menyimpan. Coba lagi." : "Could not save. Please try again."}
         </p>
       )}
 
@@ -204,7 +204,7 @@ export function ReadingListDetailClient({ id }: { id: string }) {
               : "Add novels from the ⋯ menu on a novel's detail page, choose “Add to Reading List”."}
           </p>
           <Link href="/jelajahi" className="aks-btn-primary mt-5">
-            {idn ? "Jelajahi Novel →" : "Explore Novels →"}
+            {idn ? "Lihat Katalog →" : "Browse the Catalog →"}
           </Link>
         </div>
       ) : (

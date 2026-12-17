@@ -155,7 +155,7 @@ test("tuba flag: Indonesian label, ratio evidence humanized, no auto-ban", () =>
     );
     assert.ok(ex.lines.some((l) => l.includes("3 pasangan tukar baca")), reason);
     assert.ok(ex.lines.some((l) => l.includes("14 hari")), reason);
-    assert.ok(ex.recommendation.includes("Jangan ban otomatis"), reason);
+    assert.ok(ex.recommendation.includes("Jangan memblokir akun secara otomatis"), reason);
     assert.deepEqual(ex.relatedIds, [partner], reason);
     assert.ok(!JSON.stringify(ex.lines).includes(partner), reason);
   }

@@ -398,7 +398,7 @@ export function MarketplaceClient() {
       setSavedSearch(null);
       setSavedNotice(
         lang === "id"
-          ? "Pencarian tersimpan dihapus. Alert lowongan baru berhenti."
+          ? "Pencarian tersimpan dihapus. Notifikasi lowongan baru berhenti."
           : "Saved search deleted. New-job alerts are off.",
       );
     } catch {
@@ -437,7 +437,7 @@ export function MarketplaceClient() {
         <p className="mt-4 border-y border-ink/10 py-2.5 text-sm text-ink/75 dark:border-white/10 dark:text-white/75">
           {lang === "id"
             ? "Kamu melihat katalog publik. Masuk untuk mengajukan tawaran, memasang lowongan, atau merekrut talenta."
-            : "You are browsing the public catalogue. Log in to bid, post a job, or recruit talent."} 
+            : "You are viewing the public catalog. Sign in to bid, post a job, or recruit talent."} 
           <Link href="/login?next=%2Fmarketplace" className="aks-link font-semibold">
             {t.login}
           </Link>
@@ -577,7 +577,7 @@ export function MarketplaceClient() {
                   <p className="text-sm leading-relaxed text-ink/65 dark:text-white/65">
                     {lang === "id"
                       ? "Simpan filter ini dan lowongan baru yang cocok masuk notifikasi."
-                      : "Save these filters and matching new jobs will land in your notifications."}
+                      : "Save these filters and matching new jobs will appear in your notifications."}
                   </p>
                 )}
                 <button
@@ -654,8 +654,8 @@ export function MarketplaceClient() {
                     </h2>
                     <p className="aks-empty-sub">
                       {lang === "id"
-                        ? "Pasar Kerja masih sepi. Jadi yang pertama pasang lowongan buat cari penerjemah, editor, ilustrator, atau pengisi suara — atau rekrut talenta langsung dari tab Talenta."
-                        : "The marketplace is still quiet. Be the first to post a job for a translator, editor, illustrator, or voice actor — or recruit talent directly from the Talent tab."}
+                        ? "Pasang lowongan untuk mencari penerjemah, editor, ilustrator, atau pengisi suara, atau rekrut langsung dari tab Talenta."
+                        : "Post a job to find a translator, editor, illustrator, or voice actor, or recruit directly from the Talent tab."}
                     </p>
                     <div className="mt-5 flex flex-wrap gap-2.5">
                       <PendingLink href={postJobHref} className={secondaryButtonClass}>
@@ -677,12 +677,12 @@ export function MarketplaceClient() {
                         ? [
                             "Pasang lowongan: penerjemah per 1.000 kata, bagi hasil, atau lelang; editor retainer + bagi hasil; ilustrator & pengisi suara sesuai brief.",
                             "Tawaran masuk, kamu bandingkan tarif dan reputasinya, lalu pilih satu.",
-                            "Koin ditahan oleh Novelovia dan cair per pekerjaan yang kamu terima — kedua pihak aman.",
+                            "Koin ditahan Novelovia (escrow) dan baru cair setelah pekerjaan kamu terima.",
                           ]
                         : [
                             "Post a job: translators per 1,000 words, revenue share, or auction; editors on retainer + revenue share; illustrators and voice actors per brief.",
                             "Bids come in — compare rates and reputation, then pick one.",
-                            "Coins are held by Novelovia and release per accepted work, so both sides are protected.",
+                            "Coins are held by Novelovia in escrow and released only after you accept the work.",
                           ]).map((step, i) => (
                         <li key={step} className="flex gap-3">
                           <span aria-hidden="true" className="font-reader text-lg font-semibold leading-snug text-ice-deep dark:text-ice-bright">

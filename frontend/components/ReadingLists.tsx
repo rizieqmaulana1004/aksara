@@ -27,7 +27,7 @@ function listCopy(lang: "id" | "en") {
     ? {
         title: "Koleksi Baca",
         subtitle:
-          "Kelompokkan novel favoritmu jadi rak sendiri. Koleksi publik bisa dibagikan dan tampil di profilmu.",
+          "Kelompokkan novel ke koleksi buatanmu. Koleksi publik dapat dibagikan dan tampil di profilmu.",
         create: "Buat Koleksi",
         namePlaceholder: "Nama koleksi, mis. Favorit Sepanjang Masa",
         descPlaceholder: "Deskripsi singkat (opsional)",
@@ -35,9 +35,9 @@ function listCopy(lang: "id" | "en") {
         privateLabel: "Pribadi",
         publicBadge: "Publik",
         novels: (n: number) => `${n} novel`,
-        empty: "Belum ada koleksi. Buat rak pertamamu, lalu tambahkan novel dari halaman detailnya.",
-        loadError: "Gagal memuat koleksi. Coba lagi ya.",
-        saveError: "Gagal menyimpan. Coba lagi ya.",
+        empty: "Belum ada koleksi. Buat koleksi pertamamu, lalu tambahkan novel dari halaman detailnya.",
+        loadError: "Gagal memuat koleksi. Coba lagi.",
+        saveError: "Gagal menyimpan. Coba lagi.",
         retry: "Coba Lagi",
         makePublic: "Jadikan Publik",
         makePrivate: "Jadikan Pribadi",
@@ -51,7 +51,7 @@ function listCopy(lang: "id" | "en") {
     : {
         title: "Reading Lists",
         subtitle:
-          "Group your favourite novels into your own shelves. Public lists can be shared and appear on your profile.",
+          "Group novels into lists you create. Public lists can be shared and appear on your profile.",
         create: "Create List",
         namePlaceholder: "List name, e.g. All-Time Favourites",
         descPlaceholder: "Short description (optional)",

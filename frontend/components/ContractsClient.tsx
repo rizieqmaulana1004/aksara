@@ -193,8 +193,8 @@ export function ContractsClient() {
           </h2>
           <p className="aks-page-sub">
             {lang === "id"
-              ? "Kontrak terbentuk saat tawaran diterima di Marketplace. Dana koin ditahan (escrow) sampai bab atau pekerjaan diterima, jadi kedua pihak aman."
-              : "A contract forms when a bid is accepted in the Marketplace. Coins are held (escrow) until the chapter or work is accepted, so both sides are protected."}
+              ? "Kontrak terbentuk saat tawaran diterima di Pasar Kerja. Koin ditahan (escrow) sampai bab atau pekerjaan diterima."
+              : "A contract forms when a bid is accepted in the Marketplace. Coins are held in escrow until the chapter or work is accepted."}
           </p>
           <PendingLink href="/marketplace" className="aks-btn-primary mt-5">
             {`${t.navMarketplace} →`}
@@ -207,9 +207,9 @@ export function ContractsClient() {
             <ol className="mt-3 space-y-3.5 text-[15px] leading-relaxed text-ink/75 dark:text-white/75">
               {(lang === "id"
                 ? [
-                    "Terima satu tawaran di Marketplace — kontrak terbentuk otomatis.",
+                    "Terima satu tawaran di Pasar Kerja — kontrak terbentuk otomatis.",
                     "Koin masuk escrow; pekerja mengerjakan bab demi bab.",
-                    "Bab yang kamu terima mencairkan koinnya. Sengketa bisa diajukan kapan pun.",
+                    "Setiap bab yang kamu terima mencairkan koinnya. Sengketa dapat diajukan kapan pun.",
                   ]
                 : [
                     "Accept a bid in the Marketplace — the contract forms automatically.",
@@ -368,7 +368,7 @@ export function ContractsClient() {
           </div>
           <p className="mt-3 aks-meta">
             {lang === "id"
-              ? "Total dikeluarkan mencakup buka bab berbayar dan dana kontrak (escrow/retainer). Total penghasilan hanya koin dari karya & kontrak — absen harian dan hadiah baca tidak dihitung sebagai penghasilan, jadi aktivitas di bawah bisa lebih besar dari total penghasilan."
+              ? "Total dikeluarkan mencakup buka bab berbayar dan dana kontrak (escrow/retainer). Total penghasilan hanya koin dari karya & kontrak — absen harian dan imbalan membaca tidak dihitung sebagai penghasilan, jadi aktivitas di bawah bisa lebih besar dari total penghasilan."
               : "Total spent covers paid-chapter unlocks and contract funds (escrow/retainer). Total earned only counts coins from your work and contracts — check-ins and reading rewards are not earnings, so the activity below can exceed total earned."}
           </p>
           </div>

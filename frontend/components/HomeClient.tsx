@@ -563,8 +563,8 @@ export function HomeClient({ feed: ssrFeed, catalog: ssrCatalog, candidates: ssr
               subtitle={
                 genres
                   ? lang === "id"
-                    ? `Dipilih dari seleramu: ${genres}`
-                    : `Picked from your taste: ${genres}`
+                    ? `Berdasarkan genre yang kamu baca: ${genres}`
+                    : `Based on genres you read: ${genres}`
                   : undefined
               }
             />

@@ -37,7 +37,7 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
           { keys: "/", text: "Menu semua perintah: format, simpan, terbit, pratinjau, fokus, target, bab baru, Tokoh & Kata, pengaturan…" },
           { keys: "@", text: "Panggil tokoh atau kata yang sering kamu pakai; nama tertulis otomatis dan terhubung ke entrinya." },
           { keys: "`", text: "Format kata terakhir atau teks terpilih: tebal, miring, garis bawah, coret." },
-          { keys: "~", text: "Dialog & ekspresi (enak di desktop): template dialog, tag dialog, strip panjang —, elipsis …, pemisah adegan, ornamen ❦." },
+          { keys: "~", text: "Dialog & ekspresi (di desktop): template dialog, tag dialog, strip panjang —, elipsis …, pemisah adegan, ornamen ❦." },
           { keys: ',"', text: "Habis menutup dialog muncul saran tag: tanya, bisik, teriak…" },
         ],
       },
@@ -83,7 +83,7 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
         id: "kotak-teks",
         title: "Kotak teks: chat, dokumen, sistem, catatan",
         intro:
-          "Buat isi yang bukan narasi dan bukan dialog — pesan chat, isi kontrak/surat, notifikasi sistem, catatan tokoh — pakai template kotak teks biar rapi dan gampang dibaca.",
+          "Buat isi yang bukan narasi dan bukan dialog — pesan chat, isi kontrak/surat, notifikasi sistem, catatan tokoh — pakai template kotak teks agar tampil sebagai kartu tersendiri.",
         rows: [
           { keys: "/chat", text: "Kotak Chat — gelembung pesan dengan nama pengirim, kiri-kanan bergantian. Enter menambah pesan, tombol ⇄ memindah sisi, × menghapus pesan." },
           { keys: "/dokumen", text: "Kotak Dokumen — surat/kontrak/dokumen resmi: judul + isi per baris dalam kartu formal. Enter menambah baris." },
@@ -100,8 +100,8 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
         id: "mesin-tik",
         title: "Mode mesin tik selalu aktif",
         bullets: [
-          "Baris yang sedang kamu tulis selalu dijaga di tengah layar, bergeser mulus mengikuti kursor. Tidak ada tombol matiin — memang begitu cara Studio bekerja.",
-          "Mau membaca ke atas? Scroll manual (roda mouse, sentuhan, scrollbar, PageUp) atau pindahkan kursor ke teks lama — pemusatan berhenti sementara, kamu bebas membaca.",
+          "Baris yang sedang kamu tulis tetap di tengah layar dan mengikuti kursor. Mode ini tidak dapat dimatikan.",
+          "Untuk membaca teks di atas, gulir manual (roda mouse, sentuhan, scrollbar, PageUp) atau pindahkan kursor ke teks lama. Pemusatan berhenti sementara.",
           "Mulai mengetik lagi, kembali ke posisi menulis (akhir bab), atau tekan End — pemusatan jalan lagi otomatis.",
         ],
       },
@@ -109,11 +109,11 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
         id: "terbit",
         title: "Menerbitkan bab",
         bullets: [
-          "Setiap bab terbit minimal 700 kata — untuk diterbitkan, dijadwalkan, dan setiap suntingan bab yang sudah live (prolog/epilog ikut aturan yang sama). Draf boleh lebih pendek — editor menunjukkan sisa kata yang kurang.",
+          "Setiap bab terbit minimal 700 kata — untuk diterbitkan, dijadwalkan, dan setiap suntingan bab yang sudah terbit (prolog/epilog ikut aturan yang sama). Draf boleh lebih pendek — editor menunjukkan sisa kata yang kurang.",
           "Klik Terbitkan: pilih Gratis atau Terkunci. Kalau terkunci, kamu yang mengatur harga buka babnya dalam koin (1–1.000).",
-          "Jadwal terbit bisa diatur di Pengaturan Bab — bab terjadwal tidak tampil ke pembaca sebelum waktunya, lalu muncul sendiri.",
+          "Jadwal terbit bisa diatur di Pengaturan Bab — bab terjadwal tidak tampil ke pembaca sebelum waktunya, lalu terbit otomatis.",
           "Catatan penulis tampil di akhir bab. Pratinjau menunjukkan tampilan persis seperti yang dibaca pembaca.",
-          "Novel mencapai 20 bab terbit? Kamu ditawari membuka lisensi fanfic dan mengatur pembagian pendapatannya; pembuat fanfic bisa menawar balik kalau keberatan dengan rate-nya.",
+          "Novel mencapai 20 bab terbit? Kamu ditawari membuka lisensi fanfic dan mengatur pembagian pendapatannya; pembuat fanfic dapat mengajukan tawaran balik bila keberatan dengan tarifnya.",
         ],
       },
       {
@@ -121,15 +121,15 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
         title: "Menulis dari HP",
         bullets: [
           "Bar bawah: tombol Dialog, /, @, `, kotak teks, tebal, miring, undo, redo, Terbitkan — semua perintah bisa diketuk.",
-          "Koma untuk dialog dan @ untuk tokoh ada di halaman pertama keyboard; tidak perlu berburu simbol.",
+          "Koma untuk dialog dan @ untuk tokoh ada di halaman pertama keyboard; tanpa membuka halaman simbol.",
           "Mode fokus menyembunyikan bar dan rel ikon; Esc atau ketuk lagi untuk keluar.",
         ],
       },
       {
         id: "koin-penghasilan",
-        title: "Koin, fee platform & dana ditahan",
+        title: "Koin, biaya platform & dana ditahan",
         bullets: [
-          "Bab berbayar dibuka pembaca dengan koin. Dari setiap transaksi, fee platform sebesar 30% dipotong untuk Novelovia; sisanya masuk ke kamu dan pihak lain yang berhak (editor, penerjemah, atau penulis asli pada fanfic berlisensi) sesuai kesepakatan.",
+          "Bab berbayar dibuka pembaca dengan koin. Dari setiap transaksi, biaya platform sebesar 30% dipotong untuk Novelovia; sisanya masuk ke kamu dan pihak lain yang berhak (editor, penerjemah, atau penulis asli pada fanfic berlisensi) sesuai kesepakatan.",
           "Di Pasar Kerja, pembayaran kontrak tidak langsung cair: koinnya ditahan dulu oleh Novelovia saat tawaran diterima. Dana baru dicairkan ke pekerja setelah bab/pekerjaan diterima, dan dikembalikan kalau kontrak dibatalkan sebelum pekerjaan diterima.",
           "Skema pembayaran kontrak ada tiga: bayar langsung per 1.000 kata, bagi hasil dari pendapatan novel, atau lelang tawaran. Editor bisa memakai retainer bulanan plus bagi hasil karena editor bertanggung jawab selama buku berjalan.",
           "Penghasilan per peran dan riwayat koinmu bisa dilihat di Studio dan halaman Kontrak.",
@@ -164,12 +164,12 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
         id: "tentang",
         title: "Tentang Novelovia",
         intro:
-          "Novelovia adalah ekosistem penerbitan novel berseri untuk pembaca dan penulis di seluruh dunia.",
+          "Novelovia adalah platform novel berseri untuk pembaca, penulis, dan kreator.",
         bullets: [
           "Pembaca membaca dan membuka bab terkunci dengan koin; penulis menerbitkan karya berseri dan menerima bagian hasil dari setiap bab berbayar.",
-          "Penulis tidak bekerja sendiri: penerjemah, editor, ilustrator, dan pengisi suara bisa diajak bekerja sama lewat Pasar Kerja, dengan pembayaran koin yang ditahan aman sampai pekerjaan diterima.",
+          "Penulis bekerja sama dengan penerjemah, editor, ilustrator, dan pengisi suara lewat Pasar Kerja. Pembayaran koin ditahan (escrow) sampai pekerjaan diterima.",
           "Kontrak, tenggat, tonggak pekerjaan, dan riwayat pembayaran tercatat di platform, dan dokumen kontrak resminya bisa diunduh dari halaman detail kontrak.",
-          "Novelovia dirancang tertutup dan aman: karya, lisensi fanfic, dan adaptasi berjalan di dalam ekosistem agar hak kreator terlindungi dari plagiarisme dan scraping.",
+          "Karya, lisensi fanfic, dan adaptasi dikelola di dalam Novelovia agar hak kreator terlindungi dari plagiarisme dan scraping.",
         ],
       },
     ],
@@ -177,7 +177,7 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
   en: {
     title: "Studio Guide",
     subtitle:
-      "Writing in the Studio: symbol commands, one-key dialogue, the story bible, and publishing chapters. Everything is tappable on a phone — no Ctrl key needed.",
+      "Writing in the Studio: symbol commands, one-key dialogue, characters and terms, and publishing chapters. Every command works by tap on a phone; no Ctrl key is needed.",
     sections: [
       {
         id: "mulai",
@@ -199,7 +199,7 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
           { keys: "/", text: "Every command menu: format, save, publish, preview, focus, target, new chapter, Characters & Terms, settings…" },
           { keys: "@", text: "Mention a character or a word you use often; the name is inserted and linked to its entry." },
           { keys: "`", text: "Format the last word or selection: bold, italic, underline, strikethrough." },
-          { keys: "~", text: "Dialogue & expression (handy on desktop): dialogue template, dialogue tags, em dash —, ellipsis …, scene break, ornament ❦." },
+          { keys: "~", text: "Dialogue & expression (on desktop): dialogue template, dialogue tags, em dash —, ellipsis …, scene break, ornament ❦." },
           { keys: ',"', text: "After closing dialogue, tag suggestions appear: asked, whispered, shouted…" },
         ],
       },
@@ -245,7 +245,7 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
         id: "text-boxes",
         title: "Text boxes: chat, document, system, note",
         intro:
-          "For content that is neither narration nor dialogue — chat messages, contract/letter contents, system notifications, character notes — use a boxed template so it stays tidy and easy to read.",
+          "For content that is neither narration nor dialogue — chat messages, contract/letter contents, system notifications, character notes — use a boxed template so it renders as its own card.",
         rows: [
           { keys: "/chat", text: "Chat Box — message bubbles with sender names, alternating left-right. Enter adds a message, ⇄ switches side, × removes a message." },
           { keys: "/dokumen", text: "Document Box — letter/contract/official document: title + body lines in a formal card. Enter adds a line." },
@@ -262,8 +262,8 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
         id: "mesin-tik",
         title: "Typewriter mode is always on",
         bullets: [
-          "The line you are writing is kept at the center of the screen, gliding smoothly with your caret. There is no off switch — that is how the Studio works.",
-          "Want to read above? Scroll manually (wheel, touch, scrollbar, PageUp) or move the caret into earlier text — centering pauses so you can read freely.",
+          "The line you are writing stays at the center of the screen and follows your caret. This mode cannot be turned off.",
+          "To read earlier text, scroll manually (wheel, touch, scrollbar, PageUp) or move the caret into it. Centering pauses while you do.",
           "Start typing again, return to the writing position (end of chapter), or press End — centering resumes automatically.",
         ],
       },
@@ -273,7 +273,7 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
         bullets: [
           "Every chapter needs at least 700 words to publish or schedule (prologue/epilogue included). Drafts may be shorter — the editor shows how many words are still missing.",
           "Tap Publish: choose Free or Locked. If locked, you set the unlock price in coins (1–1,000).",
-          "Schedule publishing in Chapter Settings — a scheduled chapter stays hidden from readers until its time, then appears on its own.",
+          "Schedule publishing in Chapter Settings — a scheduled chapter stays hidden from readers until its time, then publishes automatically.",
           "Author notes show at the chapter's end. Preview shows exactly what readers see.",
           "Reached 20 published chapters? You are offered fanfic licensing with your own revenue split; fanfic creators can counter-offer if they disagree with your rate.",
         ],
@@ -282,8 +282,8 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
         id: "hp",
         title: "Writing from a phone",
         bullets: [
-          "Bottom bar: Dialogue button, /, @, `, text box, bold, italic, undo, redo, Publish — every command is tappable.",
-          "Comma for dialogue and @ for characters sit on the keyboard's first page; no symbol hunting.",
+          "Bottom bar: Dialogue button, /, @, `, text box, bold, italic, undo, redo, Publish — every command works by tap.",
+          "Comma for dialogue and @ for characters sit on the keyboard's first page; without opening the symbol page.",
           "Focus mode hides the bars and rail; Esc or tap again to leave.",
         ],
       },
@@ -292,7 +292,7 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
         title: "Coins, platform fee & held funds",
         bullets: [
           "Readers unlock paid chapters with coins. A 30% platform fee is taken from every transaction for Novelovia; the rest goes to you and anyone else entitled (editor, translator, or the original author of a licensed fanfic) as agreed.",
-          "In the Marketplace, contract payment does not land immediately: the coins are held by Novelovia (escrow) when a bid is accepted. Funds are released to the worker once the chapter/work is accepted, and returned if the contract is cancelled before acceptance.",
+          "In the Marketplace, contract payment is not released immediately: coins are held by Novelovia in escrow when a bid is accepted. Funds are released to the worker once the chapter/work is accepted, and returned if the contract is cancelled before acceptance.",
           "Contracts pay three ways: direct payment per 1,000 words, revenue share on the novel's income, or bidding. Editors can use a monthly retainer plus revenue share, since an editor stays responsible while the book is ongoing.",
           "Earnings per role and your coin history live in the Studio and on the Contracts page.",
         ],
@@ -326,12 +326,12 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
         id: "tentang",
         title: "About Novelovia",
         intro:
-          "Novelovia is a serial-novel publishing ecosystem for readers and writers worldwide.",
+          "Novelovia is a serial-novel platform for readers, writers, and creators.",
         bullets: [
           "Readers read and unlock locked chapters with coins; writers publish serial work and earn a share of every paid chapter.",
-          "Writers do not work alone: translators, editors, illustrators, and voice actors can be hired through the Marketplace, with coin payment held safely in escrow until the work is accepted.",
+          "Writers work with translators, editors, illustrators, and voice actors through the Marketplace. Coin payment is held in escrow until the work is accepted.",
           "Contracts, deadlines, milestones, and payment history are recorded on the platform, and the official contract document can be downloaded from the contract detail page.",
-          "Novelovia is a closed, secure ecosystem by design: works, fanfic licenses, and adaptations stay inside it so creators' rights are protected from plagiarism and scraping.",
+          "Works, fanfic licenses, and adaptations are managed within Novelovia so creators' rights are protected from plagiarism and scraping.",
         ],
       },
     ],

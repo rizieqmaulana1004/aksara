@@ -203,12 +203,12 @@ func sendMailAsync(to, subject, body string) {
 // POST /api/v1/auth/verify-email.
 func sendVerificationEmail(email, rawToken string) {
 	link := appBaseURL() + "/verify-email?token=" + url.QueryEscape(rawToken)
-	sendMailAsync(email, "Verifikasi email Novelovia",
+	sendMailAsync(email, "Verifikasi email akun Novelovia",
 		"Halo,\n\n"+
-			"Klik tautan berikut untuk memverifikasi email akun Novelovia kamu:\n\n"+
+			"Buka tautan berikut untuk memverifikasi email akun Novelovia:\n\n"+
 			link+"\n\n"+
-			"Tautan ini berlaku 24 jam dan hanya bisa dipakai sekali.\n"+
-			"Kalau kamu tidak merasa mendaftar, abaikan email ini.\n\n"+
+			"Tautan berlaku 24 jam dan hanya dapat digunakan satu kali.\n"+
+			"Jika tidak merasa mendaftar, abaikan email ini.\n\n"+
 			"— Novelovia\n")
 }
 
@@ -217,12 +217,12 @@ func sendVerificationEmail(email, rawToken string) {
 // password to POST /api/v1/auth/reset-password.
 func sendPasswordResetEmail(email, rawToken string) {
 	link := appBaseURL() + "/reset-password?token=" + url.QueryEscape(rawToken)
-	sendMailAsync(email, "Atur ulang kata sandi Novelovia",
+	sendMailAsync(email, "Atur ulang kata sandi akun Novelovia",
 		"Halo,\n\n"+
-			"Kami menerima permintaan mengatur ulang kata sandi akun Novelovia kamu.\n"+
-			"Klik tautan berikut untuk membuat kata sandi baru:\n\n"+
+			"Ada permintaan mengatur ulang kata sandi akun Novelovia.\n"+
+			"Buka tautan berikut untuk membuat kata sandi baru:\n\n"+
 			link+"\n\n"+
-			"Tautan ini berlaku 1 jam dan hanya bisa dipakai sekali.\n"+
-			"Kalau kamu tidak meminta ini, abaikan email ini — kata sandimu tidak berubah.\n\n"+
+			"Tautan berlaku 1 jam dan hanya dapat digunakan satu kali.\n"+
+			"Jika tidak meminta ini, abaikan email ini. Kata sandi tidak berubah.\n\n"+
 			"— Novelovia\n")
 }

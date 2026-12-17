@@ -129,20 +129,45 @@ type userHandler func(w http.ResponseWriter, r *http.Request, userID string)
 func (h Handler) withUser(next userHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if h.Auth == nil {
-			writeJSON(w, http.StatusNotImplemented, map[string]any{
-				"error": "auth_not_configured",
-			})
+			writeError(w, http.StatusNotImplemented, "auth_not_configured", nil)
 			return
 		}
 		userID, ok := h.Auth(r)
 		if !ok || userID == "" {
-			writeJSON(w, http.StatusUnauthorized, map[string]any{
-				"error": "unauthorized",
-			})
+			writeError(w, http.StatusUnauthorized, "unauthorized", nil)
 			return
 		}
 		next(w, r, userID)
 	}
+}
+
+// errorMessagesID mirrors the app package's human messages for the
+// codes this package emits, so every error body carries the same
+// {"error": code, "message": "..."} shape.
+var errorMessagesID = map[string]string{
+	"auth_not_configured":         "Autentikasi belum dikonfigurasi di server ini.",
+	"unauthorized":                "Sesi berakhir. Masuk kembali untuk melanjutkan.",
+	"invalid_body":                "Ada isian yang belum valid. Periksa kembali.",
+	"database_unavailable":        "Database tidak terjangkau. Coba lagi beberapa saat lagi.",
+	"internal":                    "Server mengalami gangguan. Coba lagi beberapa saat lagi.",
+	"chapter_not_found":           "Bab tidak ditemukan.",
+	"chapter_locked":              "Bab ini Terkunci.",
+	"price_changed":               "Harga Bab ini baru saja berubah. Periksa harga terbarunya.",
+	"email_verification_required": "Verifikasi email terlebih dahulu untuk membuka Bab berbayar, atau tunggu hingga akun berusia 24 jam.",
+	"insufficient_balance":        "Saldo Koin belum mencukupi.",
+	"session_not_found":           "Sesi baca tidak ditemukan.",
+	"session_closed":              "Sesi baca sudah ditutup.",
+	"session_expired":             "Sesi baca kedaluwarsa. Muat ulang Bab untuk memulai sesi baru.",
+	"heartbeat_too_fast":          "Sinyal baca dikirim terlalu cepat.",
+	"scroll_regressed":            "Posisi baca tidak valid.",
+}
+
+func writeError(w http.ResponseWriter, status int, code string, extra map[string]any) {
+	body := map[string]any{"error": code, "message": errorMessagesID[code]}
+	for k, v := range extra {
+		body[k] = v
+	}
+	writeJSON(w, status, body)
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -162,11 +187,11 @@ func decodeStrict(w http.ResponseWriter, r *http.Request, dst any, allowEmpty bo
 		if allowEmpty && errors.Is(err, io.EOF) {
 			return true
 		}
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid_body"})
+		writeError(w, http.StatusBadRequest, "invalid_body", nil)
 		return false
 	}
 	if dec.More() {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid_body"})
+		writeError(w, http.StatusBadRequest, "invalid_body", nil)
 		return false
 	}
 	return true
@@ -182,10 +207,10 @@ func (h Handler) serverError(w http.ResponseWriter, err error) {
 	}
 	if dberr.IsTransient(err) {
 		w.Header().Set("Retry-After", "2")
-		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "database_unavailable"})
+		writeError(w, http.StatusServiceUnavailable, "database_unavailable", nil)
 		return
 	}
-	writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal"})
+	writeError(w, http.StatusInternalServerError, "internal", nil)
 }
 
 // rewardHeld reports whether an admin-confirmed abuse flag holds this
@@ -336,32 +361,32 @@ func (h Handler) unlock(w http.ResponseWriter, r *http.Request, userID string) {
 		return
 	}
 	if body.ExpectedPrice != nil && *body.ExpectedPrice < 0 {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid_body"})
+		writeError(w, http.StatusBadRequest, "invalid_body", nil)
 		return
 	}
 	res, err := UnlockChapterWithEntitlementExpected(r.Context(), h.DB, userID,
 		r.PathValue("id"), body.ExpectedPrice)
 	if errors.Is(err, ErrChapterNotFound) {
-		writeJSON(w, http.StatusNotFound, map[string]any{"error": "chapter_not_found"})
+		writeError(w, http.StatusNotFound, "chapter_not_found", nil)
 		return
 	}
 	if errors.Is(err, ErrPriceChanged) {
 		writeJSON(w, http.StatusConflict, map[string]any{
-			"error": "price_changed", "cost": res.Cost,
+			"error": "price_changed", "message": errorMessagesID["price_changed"], "cost": res.Cost,
 			"expected_price": *body.ExpectedPrice, "balance": res.Balance,
 		})
 		return
 	}
 	if errors.Is(err, ErrEmailVerificationRequired) {
 		writeJSON(w, http.StatusForbidden, map[string]any{
-			"error": "email_verification_required", "cost": res.Cost,
+			"error": "email_verification_required", "message": errorMessagesID["email_verification_required"], "cost": res.Cost,
 			"balance": res.Balance,
 		})
 		return
 	}
 	if errors.Is(err, ErrInsufficientBalance) {
 		writeJSON(w, http.StatusPaymentRequired, map[string]any{
-			"error": "insufficient_balance", "cost": res.Cost,
+			"error": "insufficient_balance", "message": errorMessagesID["insufficient_balance"], "cost": res.Cost,
 			"balance": res.Balance, "shortfall": res.Cost - res.Balance,
 		})
 		return
@@ -446,11 +471,11 @@ func chapterAccessInfo(ctx context.Context, q rowQuerier, userID, chapterID stri
 func (h Handler) requireChapterAccess(w http.ResponseWriter, r *http.Request, userID, chapterID string) bool {
 	exists, allowed := chapterAccess(r.Context(), h.DB, userID, chapterID)
 	if !exists {
-		writeJSON(w, http.StatusNotFound, map[string]any{"error": "chapter_not_found"})
+		writeError(w, http.StatusNotFound, "chapter_not_found", nil)
 		return false
 	}
 	if !allowed {
-		writeJSON(w, http.StatusForbidden, map[string]any{"error": "chapter_locked"})
+		writeError(w, http.StatusForbidden, "chapter_locked", nil)
 		return false
 	}
 	return true
@@ -481,7 +506,7 @@ func (h Handler) heartbeat(w http.ResponseWriter, r *http.Request, userID string
 		return
 	}
 	if body.ChapterID == "" || body.ScrollPercent < 0 || body.ScrollPercent > 100 {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid_body"})
+		writeError(w, http.StatusBadRequest, "invalid_body", nil)
 		return
 	}
 	ctx := r.Context()
@@ -503,7 +528,7 @@ func (h Handler) heartbeat(w http.ResponseWriter, r *http.Request, userID string
 			userID, body.ChapterID, now, body.ScrollPercent).Scan(&sessionID)
 		if err != nil {
 			// Unknown/malformed chapter (FK) — not a server fault.
-			writeJSON(w, http.StatusNotFound, map[string]any{"error": "chapter_not_found"})
+			writeError(w, http.StatusNotFound, "chapter_not_found", nil)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -535,19 +560,19 @@ func (h Handler) heartbeat(w http.ResponseWriter, r *http.Request, userID string
 	if err != nil {
 		// Unknown session, malformed UUID, or someone else's session
 		// (checked next) all answer the same 404 — no existence leak.
-		writeJSON(w, http.StatusNotFound, map[string]any{"error": "session_not_found"})
+		writeError(w, http.StatusNotFound, "session_not_found", nil)
 		return
 	}
 	if ownerID != userID || chapterID != body.ChapterID {
-		writeJSON(w, http.StatusNotFound, map[string]any{"error": "session_not_found"})
+		writeError(w, http.StatusNotFound, "session_not_found", nil)
 		return
 	}
 	if rewardedAt.Valid {
-		writeJSON(w, http.StatusConflict, map[string]any{"error": "session_closed"})
+		writeError(w, http.StatusConflict, "session_closed", nil)
 		return
 	}
 	if now.Sub(startedAt) > 4*time.Hour {
-		writeJSON(w, http.StatusGone, map[string]any{"error": "session_expired"})
+		writeError(w, http.StatusGone, "session_expired", nil)
 		return
 	}
 	if gap := now.Sub(lastAt); gap < 25*time.Second {
@@ -564,12 +589,12 @@ func (h Handler) heartbeat(w http.ResponseWriter, r *http.Request, userID string
 			userID, gap.Seconds(), now.Add(-time.Hour))
 		_ = tx.Commit()
 		writeJSON(w, http.StatusTooManyRequests, map[string]any{
-			"error": "heartbeat_too_fast", "retry_after_seconds": 25,
+			"error": "heartbeat_too_fast", "message": errorMessagesID["heartbeat_too_fast"], "retry_after_seconds": 25,
 		})
 		return
 	}
 	if body.ScrollPercent < maxScroll {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "scroll_regressed"})
+		writeError(w, http.StatusBadRequest, "scroll_regressed", nil)
 		return
 	}
 	count++
@@ -608,7 +633,7 @@ func (h Handler) complete(w http.ResponseWriter, r *http.Request, userID string)
 		return
 	}
 	if body.SessionID == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid_body"})
+		writeError(w, http.StatusBadRequest, "invalid_body", nil)
 		return
 	}
 	ctx := r.Context()
@@ -634,7 +659,7 @@ func (h Handler) complete(w http.ResponseWriter, r *http.Request, userID string)
 		body.SessionID).Scan(&ownerID, &chapterID, &startedAt,
 		&count, &maxScroll, &rewardedAt)
 	if err != nil || ownerID != userID {
-		writeJSON(w, http.StatusNotFound, map[string]any{"error": "session_not_found"})
+		writeError(w, http.StatusNotFound, "session_not_found", nil)
 		return
 	}
 
@@ -643,7 +668,7 @@ func (h Handler) complete(w http.ResponseWriter, r *http.Request, userID string)
 	exists, allowed, authorID, role := chapterAccessInfo(ctx, tx, userID, chapterID)
 	if !exists || !allowed {
 		_ = tx.Rollback()
-		writeJSON(w, http.StatusForbidden, map[string]any{"error": "chapter_locked"})
+		writeError(w, http.StatusForbidden, "chapter_locked", nil)
 		return
 	}
 

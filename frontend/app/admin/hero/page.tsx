@@ -265,7 +265,7 @@ function HeroAdmin() {
       bodyEn: prev.bodyEn || novel.synopsis.slice(0, 300),
       kickerId: prev.kickerId || "Pilihan Editor",
       kickerEn: prev.kickerEn || "Editor's Pick",
-      ctaLabelId: prev.ctaLabelId || "Baca Sekarang",
+      ctaLabelId: prev.ctaLabelId || "Baca Bab",
       ctaLabelEn: prev.ctaLabelEn || "Read Now",
       ctaHref: prev.ctaHref || `/novel/${novel.slug}`,
     }));

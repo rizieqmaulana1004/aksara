@@ -234,7 +234,7 @@ func (s *server) scanReciprocalReading(ctx context.Context) int {
 		}
 		evidence := map[string]any{
 			"detector":                   "reciprocal_reading",
-			"label_id":                   "Dugaan tukar baca antar penulis (tuba)",
+			"label_id":                   "Dugaan tukar baca antar-Penulis",
 			"window_days":                reciprocalWindowDays,
 			"unique_readers":             m.UniqueReaders,
 			"creator_readers":            m.CreatorReaders,
@@ -334,11 +334,11 @@ func roundPercent(p float64) float64 {
 // numbers mean.
 func reciprocalExplanationID(m reciprocalMetrics) string {
 	return fmt.Sprintf(
-		"Dalam %d hari terakhir, %d dari %d pembaca unik (%.1f%%) "+
-			"adalah akun creator, dan %.1f%% koin unlock berasal dari "+
-			"creator (%d dari %d koin). Ada %d pasangan timbal-balik "+
-			"(creator yang membaca penulis ini dan dibaca balik). "+
-			"Dugaan tukar baca antar penulis — periksa manual, "+
+		"Dalam %d hari terakhir, %d dari %d Pembaca unik (%.1f%%) "+
+			"adalah akun Kreator, dan %.1f%% Koin Buka Bab berasal dari "+
+			"Kreator (%d dari %d Koin). Ada %d pasangan timbal balik "+
+			"(Kreator yang membaca Penulis ini dan dibaca kembali). "+
+			"Dugaan tukar baca antar-Penulis. Periksa manual; "+
 			"tidak ada hukuman otomatis.",
 		reciprocalWindowDays, m.CreatorReaders, m.UniqueReaders,
 		m.creatorReaderPercent(), m.creatorIncomePercent(),
@@ -350,7 +350,7 @@ func reciprocalExplanationID(m reciprocalMetrics) string {
 func flagReasonLabelID(reason string) string {
 	switch reason {
 	case "reciprocal_reading":
-		return "Dugaan tukar baca antar penulis (tuba)"
+		return "Dugaan tukar baca antar-Penulis"
 	case "multi_account":
 		return "Dugaan multi-akun"
 	case "device_sharing":
@@ -358,11 +358,11 @@ func flagReasonLabelID(reason string) string {
 	case "identity_match":
 		return "Identitas/tujuan pembayaran sama"
 	case "referral_farming":
-		return "Dugaan farming referral"
+		return "Dugaan penyalahgunaan undangan"
 	case "coin_farming":
-		return "Dugaan farming koin (nuyul)"
+		return "Dugaan pengumpulan Koin tidak wajar"
 	case "like_manipulation":
-		return "Dugaan manipulasi suka"
+		return "Dugaan manipulasi tanda suka"
 	case "rating_manipulation":
 		return "Dugaan manipulasi rating"
 	case "scraper_bot":
@@ -376,11 +376,11 @@ func flagReasonLabelID(reason string) string {
 	case "account_cluster":
 		return "Klaster akun baru satu perangkat/IP"
 	case "behavior":
-		return "Perilaku farming hadiah"
+		return "Perilaku pengumpulan hadiah tidak wajar"
 	case "velocity", "network", "replay":
 		return "Pola akses tidak wajar"
 	case "manual":
-		return "Flag manual admin"
+		return "Tanda manual admin"
 	}
 	return reason
 }

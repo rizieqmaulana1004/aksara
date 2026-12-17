@@ -77,7 +77,7 @@ export function LibraryClient() {
         <div className="mt-10 grid gap-10 lg:grid-cols-2 lg:items-center lg:gap-16">
           <div>
             <h2 className="aks-section-title">
-              {lang === "id" ? "Rak bacaanmu, tersimpan rapi" : "Your reading shelf, kept tidy"}
+              {lang === "id" ? "Novel yang kamu simpan" : "Novels you have saved"}
             </h2>
             <ol className="mt-5 divide-y divide-ink/[0.07] border-y border-ink/10 text-[15px] leading-relaxed text-ink/80 dark:divide-white/[0.07] dark:border-white/10 dark:text-white/80">
               {(lang === "id"
@@ -127,14 +127,14 @@ export function LibraryClient() {
             <ol className="mt-5 divide-y divide-ink/[0.07] border-y border-ink/10 text-[15px] leading-relaxed text-ink/80 dark:divide-white/[0.07] dark:border-white/10 dark:text-white/80">
               {(lang === "id"
                 ? [
-                    "Jelajahi katalog dan ketuk kartu novel yang menarik.",
+                    "Buka katalog, lalu pilih novel.",
                     "Buka novelnya, lalu pilih “Tambah ke Perpustakaan”.",
                     "Novelnya muncul di sini lengkap dengan posisi bacamu.",
                   ]
                 : [
-                    "Browse the catalog and tap a novel card that catches your eye.",
+                    "Browse the catalog and pick a novel.",
                     "Open the novel, then choose “Add to Library”.",
-                    "It lands here together with your reading position.",
+                    "It will appear here with your reading position.",
                   ]).map((step, i) => (
                 <li key={step} className="flex gap-3 py-3">
                   <span aria-hidden="true" className="shrink-0 font-semibold tabular-nums text-ice-deep dark:text-ice-bright">
@@ -163,7 +163,7 @@ export function LibraryClient() {
           {removeError && (
             <p role="alert" className="mt-3 rounded-lg border border-danger/30 bg-danger-soft px-4 py-3 text-sm font-medium text-danger dark:border-danger-bright/30 dark:bg-danger/10 dark:text-danger-bright">
               {lang === "id"
-                ? "Gagal menghapus dari Perpustakaan. Coba lagi ya."
+                ? "Gagal menghapus dari Perpustakaan. Coba lagi."
                 : "Could not remove from Library. Please try again."}
             </p>
           )}

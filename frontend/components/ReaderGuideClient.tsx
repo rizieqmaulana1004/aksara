@@ -12,13 +12,13 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
   id: {
     title: "Panduan Pembaca",
     subtitle:
-      "Cara membaca, membuka bab terkunci dengan koin, absen harian, dan menyimpan bacaanmu di Novelovia.",
+      "Cara membaca, membuka bab terkunci dengan koin, absen harian, dan memakai Perpustakaan di Novelovia.",
     sections: [
       {
         id: "mulai",
         title: "Mulai membaca",
         bullets: [
-          "Jelajahi katalog dari beranda atau halaman Jelajahi, lalu ketuk sampul novel untuk melihat detailnya: sinopsis, daftar bab, dan penilaian pembaca.",
+          "Buka katalog dari beranda atau halaman Jelajahi, lalu ketuk sampul novel untuk melihat sinopsis, daftar bab, dan penilaian pembaca.",
           "Membaca bab memerlukan akun — termasuk bab gratis. Masuk atau daftar dulu, lalu kamu dikembalikan ke bab yang tadi dibuka.",
           "Di halaman baca, atur ukuran huruf, tema, dan kenyamanan membaca dari tombol pengaturan baca. Posisimu tersimpan, jadi bab berikutnya melanjutkan dari tempat terakhir.",
         ],
@@ -27,17 +27,17 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
         id: "koin",
         title: "Koin & bab terkunci",
         bullets: [
-          "Sebagian bab gratis, sebagian terkunci dengan harga koin yang ditetapkan penulis. Harga selalu tampil sebelum kamu membuka bab — tidak ada potongan diam-diam.",
+          "Sebagian bab gratis, sebagian terkunci dengan harga koin yang ditetapkan penulis. Harga selalu tampil sebelum kamu membuka bab, dan koin tidak terpotong tanpa persetujuanmu.",
           "Isi koin dari halaman Koin. Koin masuk ke saldo setelah pembayaran terkonfirmasi; riwayat masuk dan keluar koin bisa kamu periksa di halaman yang sama.",
           "Bab yang sudah dibuka tetap terbuka untuk akunmu. Kalau koinmu kurang, absen harian dan membaca bab sampai selesai memberi koin gratis.",
         ],
       },
       {
         id: "absen",
-        title: "Absen Harian & Rentetan Absen",
+        title: "Absen Harian & Hari Beruntun",
         bullets: [
           "Absen Harian memberi koin gratis sekali sehari dari halaman Koin.",
-          "Absen berhari-hari berturut-turut membentuk Rentetan Absen; hari-hari tertentu memberi bonus tambahan. Melewatkan satu hari mengulang rentetan dari awal.",
+          "Absen pada hari-hari berturut-turut dihitung sebagai hari beruntun; hari tertentu memberi bonus tambahan. Melewatkan satu hari mengulang hitungan dari awal.",
           "Menyelesaikan bab juga memberi koin, dengan batas harian agar tetap adil untuk semua pembaca.",
         ],
       },
@@ -47,7 +47,7 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
         bullets: [
           "Tambahkan novel ke Perpustakaan untuk melanjutkan bacaan dan melihat bab terbaru dari novel yang kamu ikuti.",
           "Ikuti penulis dari halaman profilnya agar karya barunya mudah kamu temukan.",
-          "Sukai bab atau novel yang kamu nikmati — penilaian novel dihitung dari suka pembaca sungguhan, bukan angka karangan.",
+          "Sukai bab atau novel yang kamu nikmati — penilaian novel dihitung dari tanda suka pembaca, bukan angka buatan.",
         ],
       },
       {
@@ -70,7 +70,7 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
         id: "dewasa",
         title: "Cerita dewasa (18+)",
         bullets: [
-          "Cerita berating 18+ disembunyikan secara bawaan dari katalog, pencarian, dan halaman detail.",
+          "Secara bawaan, cerita berlabel 18+ tidak tampil di katalog, pencarian, dan halaman detail.",
           "Aktifkan hanya bila kamu sudah cukup umur, dari Pengaturan Akun → Konten → Tampilkan cerita dewasa (18+).",
         ],
       },
@@ -89,11 +89,11 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
         id: "tentang",
         title: "Tentang Novelovia",
         intro:
-          "Novelovia adalah ekosistem penerbitan novel berseri untuk pembaca dan penulis di seluruh dunia.",
+          "Novelovia adalah platform novel berseri untuk pembaca, penulis, dan kreator.",
         bullets: [
           "Pembaca membaca dan membuka bab terkunci dengan koin; penulis menerbitkan karya berseri dan menerima bagian hasil dari setiap bab berbayar.",
-          "Penulis bekerja sama dengan penerjemah, editor, ilustrator, dan pengisi suara lewat Pasar Kerja, dengan pembayaran koin yang ditahan aman sampai pekerjaan diterima.",
-          "Karya, lisensi fanfic, dan adaptasi berjalan di dalam ekosistem agar hak kreator terlindungi dari plagiarisme dan scraping.",
+          "Penulis bekerja sama dengan penerjemah, editor, ilustrator, dan pengisi suara lewat Pasar Kerja. Pembayaran koin ditahan (escrow) sampai pekerjaan diterima.",
+          "Karya, lisensi fanfic, dan adaptasi dikelola di dalam Novelovia agar hak kreator terlindungi dari plagiarisme dan scraping.",
         ],
       },
     ],
@@ -117,7 +117,7 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
         title: "Coins & locked chapters",
         bullets: [
           "Some chapters are free, some are locked at a coin price set by the author. The price always shows before you unlock — no silent charges.",
-          "Top up coins from the Coins page. Coins land in your balance after payment is confirmed; your coin history is on the same page.",
+          "Buy coins from the Coins page. Coins are added to your balance after payment is confirmed; your coin history is on the same page.",
           "An unlocked chapter stays unlocked for your account. Short on coins? Daily check-in and finishing chapters earn free coins.",
         ],
       },
@@ -178,11 +178,11 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
         id: "tentang",
         title: "About Novelovia",
         intro:
-          "Novelovia is a serial-novel publishing ecosystem for readers and writers worldwide.",
+          "Novelovia is a serial-novel platform for readers, writers, and creators.",
         bullets: [
           "Readers read and unlock locked chapters with coins; writers publish serial work and earn a share of every paid chapter.",
-          "Writers work with translators, editors, illustrators, and voice actors through the Marketplace, with coin payment held safely until the work is accepted.",
-          "Works, fanfic licenses, and adaptations stay inside the ecosystem so creators' rights are protected from plagiarism and scraping.",
+          "Writers work with translators, editors, illustrators, and voice actors through the Marketplace. Coin payment is held in escrow until the work is accepted.",
+          "Works, fanfic licenses, and adaptations are managed within Novelovia so creators' rights are protected from plagiarism and scraping.",
         ],
       },
     ],

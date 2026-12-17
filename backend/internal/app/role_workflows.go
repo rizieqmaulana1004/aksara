@@ -645,12 +645,12 @@ func (s *server) loadStudioDeal(w http.ResponseWriter, r *http.Request) (studioD
 			d.Href = "/studio/illustrator"
 			d.Terms = [][2]string{
 				{"Jenis kontrak", "Ilustrasi cover"},
-				{"Harga total", fmt.Sprintf("%d koin", price)},
-				{"Fee platform (snapshot)", fmt.Sprintf("%d%%", fee)},
+				{"Harga total", fmt.Sprintf("%d Koin", price)},
+				{"Biaya platform (saat kontrak dibuat)", fmt.Sprintf("%d%%", fee)},
 				{"Revisi termasuk / terpakai",
 					fmt.Sprintf("%d / %d", revisions, revisionCount)},
-				{"Escrow total / cair / refund / tertahan", fmt.Sprintf(
-					"%d / %d / %d / %d koin", escrowTotal, escrowReleased,
+				{"Dana tahanan (total / cair / dikembalikan / tertahan)", fmt.Sprintf(
+					"%d / %d / %d / %d Koin", escrowTotal, escrowReleased,
 					escrowRefunded, escrowTotal-escrowReleased-escrowRefunded)},
 			}
 		}
@@ -681,23 +681,23 @@ func (s *server) loadStudioDeal(w http.ResponseWriter, r *http.Request) (studioD
 			d.Href = "/studio/voice"
 			priceText, shareText := "-", "-"
 			if price != nil {
-				priceText = fmt.Sprintf("%d koin", *price)
+				priceText = fmt.Sprintf("%d Koin", *price)
 			}
 			if share != nil {
 				shareText = fmt.Sprintf("%d%%", *share)
 			}
 			d.Terms = [][2]string{
-				{"Jenis kontrak", "Voice over audiobook"},
-				{"Skema pembayaran", scheme},
+				{"Jenis kontrak", "Sulih suara audiobook"},
+				{"Skema pembayaran", contractSchemeLabelID(scheme)},
 				{"Harga total", priceText},
-				{"Bagi hasil kreator", shareText},
+				{"Bagi hasil Kreator", shareText},
 				{"Bahasa", language},
-				{"Jumlah bab / terkirim",
+				{"Jumlah Bab / terkirim",
 					fmt.Sprintf("%d / %d", chapters, delivered)},
-				{"Fee platform (snapshot)", fmt.Sprintf("%d%%", fee)},
-				{"Revisi termasuk per bab", fmt.Sprintf("%d", revisions)},
-				{"Escrow total / cair / refund / tertahan", fmt.Sprintf(
-					"%d / %d / %d / %d koin", escrowTotal, escrowReleased,
+				{"Biaya platform (saat kontrak dibuat)", fmt.Sprintf("%d%%", fee)},
+				{"Revisi termasuk per Bab", fmt.Sprintf("%d", revisions)},
+				{"Dana tahanan (total / cair / dikembalikan / tertahan)", fmt.Sprintf(
+					"%d / %d / %d / %d Koin", escrowTotal, escrowReleased,
 					escrowRefunded, escrowTotal-escrowReleased-escrowRefunded)},
 			}
 		}
@@ -1011,7 +1011,7 @@ func (s *server) studioDealDocument(w http.ResponseWriter, r *http.Request) {
 	}
 	deadline := "-"
 	if d.DeadlineAt != nil {
-		deadline = d.DeadlineAt.Format("2 January 2006 15:04 UTC")
+		deadline = formatDateTimeID(*d.DeadlineAt)
 	}
 	var terms strings.Builder
 	for _, term := range d.Terms {
@@ -1031,8 +1031,8 @@ td:first-child{width:280px;color:#4a5a68}
 <h1>Dokumen Kontrak Novelovia</h1>
 <p class="small">Nomor kontrak: %s · Diterbitkan %s · Status: %s</p>
 <table>
-<tr><td>Pihak pertama (penulis)</td><td>%s</td></tr>
-<tr><td>Pihak kedua (kreator)</td><td>%s</td></tr>
+<tr><td>Pihak pertama (Penulis)</td><td>%s</td></tr>
+<tr><td>Pihak kedua (Kreator)</td><td>%s</td></tr>
 <tr><td>Novel</td><td>%s</td></tr>
 %s
 <tr><td>Tenggat waktu</td><td>%s</td></tr>
@@ -1040,16 +1040,16 @@ td:first-child{width:280px;color:#4a5a68}
 </table>
 <p>Dokumen ini diterbitkan otomatis dari data kontrak Novelovia dan
 menjadi ringkasan resmi kesepakatan kedua pihak di platform. Ketentuan
-escrow, sengketa, dan pembatalan mengikuti Syarat Layanan Novelovia
+dana tahanan, sengketa, dan pembatalan mengikuti Syarat Layanan Novelovia
 yang berlaku saat kontrak dibuat.</p>
 <p class="small">Novelovia · Dokumen elektronik — tidak memerlukan tanda tangan basah.</p>
 </body></html>`,
 		html.EscapeString(d.ID), html.EscapeString(d.ID),
-		time.Now().UTC().Format("2 January 2006 15:04 UTC"),
-		html.EscapeString(d.Status),
+		formatDateTimeID(time.Now()),
+		html.EscapeString(contractStatusLabelID(d.Status)),
 		html.EscapeString(d.WriterName), html.EscapeString(d.WorkerName),
 		html.EscapeString(d.NovelTitle), terms.String(), deadline,
-		d.CreatedAt.Format("2 January 2006 15:04 UTC"))
+		formatDateTimeID(d.CreatedAt))
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Content-Disposition",
 		fmt.Sprintf("attachment; filename=\"kontrak-novelovia-%s.html\"", d.ID[:8]))
@@ -1079,7 +1079,7 @@ func (s *server) studioDealHistory(w http.ResponseWriter, r *http.Request) {
 				a := amount
 				events = append(events, contractHistoryEvent{
 					At: at, Kind: "payment_" + kind,
-					Detail: "Pembayaran ledger: " + kind, Amount: &a,
+					Detail: ledgerKindLabelID(kind), Amount: &a,
 				})
 			}
 		}
@@ -1103,7 +1103,7 @@ func (s *server) studioDealHistory(w http.ResponseWriter, r *http.Request) {
 				if decidedAt != nil {
 					events = append(events, contractHistoryEvent{
 						At: *decidedAt, Kind: "deadline_extension_" + status,
-						Detail: fmt.Sprintf("Perpanjangan %d hari: %s", days, status),
+						Detail: fmt.Sprintf("Perpanjangan tenggat %d hari: %s", days, contractStatusLabelID(status)),
 					})
 				}
 			}

@@ -173,7 +173,7 @@ export function SprintTimer({
       {phase === "done" && result && (
         <div className="mt-5 border-t border-ink/10 pt-4 dark:border-white/10" aria-live="polite">
           <p className="aks-h3">
-            {s2("sprintDone", "Sprint selesai!", "Sprint done!")}
+            {s2("sprintDone", "Sprint selesai", "Sprint complete")}
           </p>
           <p className="mt-1 text-sm leading-6 tabular-nums text-ink/70 dark:text-white/70">
             {s2(

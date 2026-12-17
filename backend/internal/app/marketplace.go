@@ -2259,7 +2259,7 @@ func (s *server) chargeRetainerHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, http.StatusConflict, map[string]any{
-			"error": "insufficient_balance", "charged": false,
+			"error": "insufficient_balance", "message": errorMessagesID["insufficient_balance"], "charged": false,
 			"already_paid": false, "contract": updated,
 		})
 		return
@@ -2699,7 +2699,7 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 		!body.BaseUpdatedAt.Truncate(time.Millisecond).
 			Equal(curUpdatedAt.Truncate(time.Millisecond)) {
 		writeJSON(w, http.StatusConflict, map[string]any{
-			"error": "conflict", "server_updated_at": curUpdatedAt,
+			"error": "conflict", "message": errorMessagesID["conflict"], "server_updated_at": curUpdatedAt,
 		})
 		return
 	}
@@ -2948,7 +2948,7 @@ func (s *server) editChapter(w http.ResponseWriter, r *http.Request) {
 			chapterID).Scan(&serverUpdatedAt)
 		if lookupErr == nil && body.BaseUpdatedAt != nil {
 			writeJSON(w, http.StatusConflict, map[string]any{
-				"error": "conflict", "server_updated_at": serverUpdatedAt,
+				"error": "conflict", "message": errorMessagesID["conflict"], "server_updated_at": serverUpdatedAt,
 			})
 			return
 		}

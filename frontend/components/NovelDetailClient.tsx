@@ -198,8 +198,8 @@ export function NovelDetailClient({ detail }: { detail: NovelDetail }) {
             {novel.totalChapters === 0 && novel.readsCount === 0 && novel.likesCount === 0 ? (
               <p className="mt-6 border-t border-ink/10 pt-5 font-reader text-[17px] italic text-ink/65 dark:border-white/10 dark:text-white/65">
                 {lang === "id"
-                  ? "Belum ada bab terbit — cerita ini masih disiapkan penulisnya."
-                  : "No published chapters yet — this story is still being prepared."}
+                  ? "Penulis belum menerbitkan bab untuk novel ini."
+                  : "The author has not published a chapter for this novel yet."}
               </p>
             ) : (
             <dl className="mt-2 flex flex-wrap gap-x-6 gap-y-4 border-t border-ink/10 pt-5 dark:border-white/10 sm:mt-6 sm:gap-x-10">

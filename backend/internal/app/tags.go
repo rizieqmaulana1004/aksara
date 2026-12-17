@@ -178,6 +178,6 @@ func invalidTagsError(w http.ResponseWriter, unknown []string) {
 	writeJSON(w, http.StatusBadRequest, map[string]any{
 		"error":        "unknown_tags",
 		"unknown_tags": unknown,
-		"message":      fmt.Sprintf("unknown tag slug(s): %s", strings.Join(unknown, ", ")),
+		"message":      fmt.Sprintf("Tag tidak dikenal: %s.", strings.Join(unknown, ", ")),
 	})
 }

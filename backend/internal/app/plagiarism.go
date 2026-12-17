@@ -578,10 +578,10 @@ func (s *server) createPlagiarismClaim(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"case": created,
-		"note": "Klaim masuk antrean review staff. Klaim dari luar " +
-			"platform wajib memakai akun Novelovia agar penghasilan " +
-			"yang dialihkan punya penerima; kepemilikan karya asli " +
-			"diverifikasi staff dari bukti yang kamu kirim.",
+		"note": "Klaim masuk antrean peninjauan staff. Klaim dari luar " +
+			"platform wajib menggunakan akun Novelovia agar Penghasilan " +
+			"yang dialihkan memiliki penerima. Kepemilikan karya asli " +
+			"diverifikasi staff berdasarkan bukti yang dikirim.",
 	})
 }
 

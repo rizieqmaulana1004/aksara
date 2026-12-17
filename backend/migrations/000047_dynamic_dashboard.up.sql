@@ -38,10 +38,10 @@ INSERT INTO taxonomy_facets (slug, label_id, label_en, sort_order, is_system) VA
   ('mood', 'Suasana', 'Mood', 50, true),
   ('ending', 'Akhir Cerita', 'Ending', 60, true),
   ('pov', 'Sudut Pandang', 'Point of View', 70, true),
-  ('mc_power', 'Kekuatan Tokoh', 'MC Power', 80, true),
+  ('mc_power', 'Kekuatan Tokoh', 'Character Power', 80, true),
   ('target_reader', 'Target Pembaca', 'Target Reader', 90, true),
-  ('age_rating', 'Rating Usia', 'Age Rating', 100, true),
-  ('update_frequency', 'Frekuensi Update', 'Update Frequency', 110, true)
+  ('age_rating', 'Batasan Usia', 'Age Rating', 100, true),
+  ('update_frequency', 'Frekuensi Pembaruan', 'Update Frequency', 110, true)
 ON CONFLICT (slug) DO NOTHING;
 
 -- Any facet value already in tags but not seeded above (defensive).

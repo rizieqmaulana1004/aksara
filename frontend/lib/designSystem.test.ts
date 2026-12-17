@@ -168,7 +168,7 @@ test("istilah Indonesia konsisten di permukaan aman", () => {
   assert.match(docs, /Pasar Kerja/);
   const reader = read("components/ReaderGuideClient.tsx");
   assert.match(reader, /Absen Harian/);
-  assert.match(reader, /Rentetan Absen/);
+  assert.match(reader, /Hari Beruntun/);
   assert.match(reader, /Beri Hadiah/);
   const dict = read("lib/dictionaries.ts");
   assert.doesNotMatch(dict, /memberi gift/);

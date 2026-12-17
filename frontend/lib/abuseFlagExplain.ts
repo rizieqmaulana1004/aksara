@@ -311,12 +311,12 @@ export function explainAbuseFlag(
     // Backend evidence (abuse_reciprocal.go): reader/income mix.
     if (n("unique_readers") !== null)
       add(
-        `${fmt(n("creator_readers") ?? 0, lang)} dari ${fmt(n("unique_readers")!, lang)} pembaca unik adalah akun creator (${fmt(Math.round(n("creator_reader_percent") ?? 0), lang)}%).`,
+        `${fmt(n("creator_readers") ?? 0, lang)} dari ${fmt(n("unique_readers")!, lang)} pembaca unik adalah akun kreator (${fmt(Math.round(n("creator_reader_percent") ?? 0), lang)}%).`,
         `${fmt(n("creator_readers") ?? 0, lang)} of ${fmt(n("unique_readers")!, lang)} unique readers are creator accounts (${fmt(Math.round(n("creator_reader_percent") ?? 0), lang)}%).`,
       );
     if (n("unlock_coins_total") !== null && n("unlock_coins_total")! > 0)
       add(
-        `Penghasilan unlock ${fmt(n("unlock_coins_from_creators") ?? 0, lang)} dari ${fmt(n("unlock_coins_total")!, lang)} koin berasal dari creator (${fmt(Math.round(n("creator_income_percent") ?? 0), lang)}%).`,
+        `Penghasilan dari buka bab ${fmt(n("unlock_coins_from_creators") ?? 0, lang)} dari ${fmt(n("unlock_coins_total")!, lang)} koin berasal dari kreator (${fmt(Math.round(n("creator_income_percent") ?? 0), lang)}%).`,
         `${fmt(n("unlock_coins_from_creators") ?? 0, lang)} of ${fmt(n("unlock_coins_total")!, lang)} unlock coins came from creators (${fmt(Math.round(n("creator_income_percent") ?? 0), lang)}%).`,
       );
     const novels = Array.isArray(ev.novels) ? ev.novels : [];
@@ -329,7 +329,7 @@ export function explainAbuseFlag(
       const pct = typeof rec.creator_reader_percent === "number" ? rec.creator_reader_percent : null;
       if (slug && readers !== null)
         add(
-          `Novel “${slug}”: ${fmt(creators ?? 0, lang)}/${fmt(readers, lang)} pembaca creator (${fmt(Math.round(pct ?? 0), lang)}%).`,
+          `Novel “${slug}”: ${fmt(creators ?? 0, lang)}/${fmt(readers, lang)} pembaca kreator (${fmt(Math.round(pct ?? 0), lang)}%).`,
           `Novel “${slug}”: ${fmt(creators ?? 0, lang)}/${fmt(readers, lang)} creator readers (${fmt(Math.round(pct ?? 0), lang)}%).`,
         );
     }
@@ -364,7 +364,7 @@ export function explainAbuseFlag(
     Object.keys(shared as object).every((k) => k === "ip" || k === "ip_ua" || k === "user_agent");
   const recommendation = isTuba
     ? id
-      ? "Saran: rasio ini bukti pola, bukan vonis — periksa akun pasangan tukar baca dan riwayat koin/unlock-nya. Tegur atau konfirmasi flag bila terbukti rekayasa; abaikan bila ini komunitas baca yang wajar. Jangan ban otomatis hanya dari rasio tukar baca."
+      ? "Saran: rasio ini bukti pola, bukan vonis — periksa akun pasangan tukar baca dan riwayat koin dan buka babnya. Tegur atau konfirmasi flag bila terbukti rekayasa; abaikan bila ini komunitas baca yang wajar. Jangan memblokir akun secara otomatis hanya dari rasio tukar baca."
       : "Suggestion: this ratio is pattern evidence, not a verdict — check the reciprocal-reading partner account(s) and their coin/unlock history. Warn or confirm the flag if it is engineered; dismiss if it is a genuine reading community. Never auto-ban on the reciprocity ratio alone."
     : weakSharedOnly
     ? id

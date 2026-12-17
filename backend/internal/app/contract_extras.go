@@ -16,6 +16,98 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
+// Label bahasa Indonesia untuk dokumen dan riwayat kontrak: kode
+// status/jenis/skema di database tidak ditampilkan mentah ke user.
+func contractStatusLabelID(status string) string {
+	switch status {
+	case "active":
+		return "Aktif"
+	case "completed":
+		return "Selesai"
+	case "cancelled":
+		return "Dibatalkan"
+	case "disputed":
+		return "Dalam sengketa"
+	case "payment_failed":
+		return "Pembayaran gagal"
+	case "pending":
+		return "Menunggu"
+	case "approved":
+		return "Disetujui"
+	case "rejected":
+		return "Ditolak"
+	case "delivered":
+		return "Terkirim"
+	case "accepted":
+		return "Diterima"
+	}
+	return status
+}
+
+func contractTypeLabelID(kind string) string {
+	switch kind {
+	case "translation":
+		return "Penerjemahan"
+	case "editor":
+		return "Penyuntingan"
+	}
+	return kind
+}
+
+func contractSchemeLabelID(scheme string) string {
+	switch scheme {
+	case "direct":
+		return "Harga tetap"
+	case "revenue_share":
+		return "Bagi hasil"
+	case "bidding":
+		return "Penawaran (lelang)"
+	}
+	return scheme
+}
+
+func ledgerKindLabelID(kind string) string {
+	switch kind {
+	case "escrow_hold":
+		return "Dana tahanan ditahan"
+	case "escrow_release":
+		return "Dana tahanan dicairkan"
+	case "escrow_refund":
+		return "Dana tahanan dikembalikan"
+	case "revenue_share":
+		return "Bagi hasil"
+	case "platform_fee":
+		return "Biaya platform"
+	case "retainer":
+		return "Retainer editor"
+	case "dispute_hold":
+		return "Dana ditahan karena sengketa"
+	case "dispute_release":
+		return "Dana sengketa dilepas"
+	case "purchase":
+		return "Pembelian Koin"
+	case "refund":
+		return "Pengembalian dana"
+	case "unlock_spend":
+		return "Buka Bab"
+	case "adjustment":
+		return "Penyesuaian saldo"
+	case "penalty":
+		return "Potongan sanksi"
+	}
+	return "Transaksi Koin"
+}
+
+var monthNamesID = []string{"Januari", "Februari", "Maret", "April", "Mei",
+	"Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"}
+
+// formatDateTimeID renders e.g. "17 Desember 2026 07.36 UTC".
+func formatDateTimeID(t time.Time) string {
+	t = t.UTC()
+	return fmt.Sprintf("%d %s %d %02d.%02d UTC",
+		t.Day(), monthNamesID[int(t.Month())-1], t.Year(), t.Hour(), t.Minute())
+}
+
 func contractDocValue(v *int, suffix string) string {
 	if v == nil {
 		return "-"
@@ -32,11 +124,11 @@ func (s *server) contractDocument(w http.ResponseWriter, r *http.Request) {
 	}
 	deadline := "-"
 	if c.DeadlineAt != nil {
-		deadline = c.DeadlineAt.Format("2 January 2006 15:04 UTC")
+		deadline = formatDateTimeID(*c.DeadlineAt)
 	}
 	ended := "-"
 	if c.EndedAt != nil {
-		ended = c.EndedAt.Format("2 January 2006 15:04 UTC")
+		ended = formatDateTimeID(*c.EndedAt)
 	}
 	targetLang := "-"
 	if c.TargetLanguage != nil {
@@ -44,12 +136,12 @@ func (s *server) contractDocument(w http.ResponseWriter, r *http.Request) {
 	}
 	var milestones strings.Builder
 	if len(c.Milestones) == 0 {
-		milestones.WriteString("<tr><td colspan=\"4\">Belum ada milestone terkirim.</td></tr>")
+		milestones.WriteString("<tr><td colspan=\"4\">Belum ada tahap pekerjaan terkirim.</td></tr>")
 	}
 	for _, m := range c.Milestones {
 		fmt.Fprintf(&milestones,
-			"<tr><td>Bab %d</td><td>%d kata</td><td>%d koin</td><td>%s</td></tr>",
-			m.ChapterNumber, m.WordCount, m.AmountCoins, html.EscapeString(m.Status))
+			"<tr><td>Bab %d</td><td>%d kata</td><td>%d Koin</td><td>%s</td></tr>",
+			m.ChapterNumber, m.WordCount, m.AmountCoins, html.EscapeString(contractStatusLabelID(m.Status)))
 	}
 	doc := fmt.Sprintf(`<!DOCTYPE html>
 <html lang="id"><head><meta charset="utf-8">
@@ -64,45 +156,45 @@ td:first-child{width:240px;color:#4a5a68}
 <h1>Dokumen Kontrak Novelovia</h1>
 <p class="small">Nomor kontrak: %s · Diterbitkan %s · Status: %s</p>
 <table>
-<tr><td>Pihak pertama (penulis)</td><td>%s</td></tr>
-<tr><td>Pihak kedua (kreator)</td><td>%s</td></tr>
+<tr><td>Pihak pertama (Penulis)</td><td>%s</td></tr>
+<tr><td>Pihak kedua (Kreator)</td><td>%s</td></tr>
 <tr><td>Novel</td><td>%s</td></tr>
 <tr><td>Jenis kontrak</td><td>%s</td></tr>
 <tr><td>Skema pembayaran</td><td>%s</td></tr>
 <tr><td>Bahasa</td><td>%s → %s</td></tr>
 <tr><td>Harga per 1.000 kata</td><td>%s</td></tr>
-<tr><td>Bagi hasil kreator</td><td>%s</td></tr>
-<tr><td>Fee platform (snapshot)</td><td>%d%%</td></tr>
-<tr><td>Retainer per bulan</td><td>%d koin</td></tr>
-<tr><td>Jumlah bab</td><td>%d</td></tr>
+<tr><td>Bagi hasil Kreator</td><td>%s</td></tr>
+<tr><td>Biaya platform (saat kontrak dibuat)</td><td>%d%%</td></tr>
+<tr><td>Retainer per bulan</td><td>%d Koin</td></tr>
+<tr><td>Jumlah Bab</td><td>%d</td></tr>
 <tr><td>Revisi termasuk / terpakai</td><td>%d / %d</td></tr>
-<tr><td>Escrow total / cair / refund / tertahan</td><td>%d / %d / %d / %d koin</td></tr>
+<tr><td>Dana tahanan (total / cair / dikembalikan / tertahan)</td><td>%d / %d / %d / %d Koin</td></tr>
 <tr><td>Tenggat waktu</td><td>%s</td></tr>
 <tr><td>Dimulai</td><td>%s</td></tr>
 <tr><td>Berakhir</td><td>%s</td></tr>
 </table>
-<h2>Milestone</h2>
+<h2>Tahap Pekerjaan</h2>
 <table><tr><th>Bab</th><th>Volume</th><th>Nilai</th><th>Status</th></tr>%s</table>
 <p>Dokumen ini diterbitkan otomatis dari data kontrak Novelovia dan
 menjadi ringkasan resmi kesepakatan kedua pihak di platform. Ketentuan
-escrow, sengketa, dan pembatalan mengikuti Syarat Layanan Novelovia
+dana tahanan, sengketa, dan pembatalan mengikuti Syarat Layanan Novelovia
 yang berlaku saat kontrak dibuat.</p>
 <p class="small">Novelovia · Dokumen elektronik — tidak memerlukan tanda tangan basah.</p>
 </body></html>`,
 		html.EscapeString(c.ID), html.EscapeString(c.ID),
-		time.Now().UTC().Format("2 January 2006 15:04 UTC"),
-		html.EscapeString(c.Status),
+		formatDateTimeID(time.Now()),
+		html.EscapeString(contractStatusLabelID(c.Status)),
 		html.EscapeString(c.Writer.DisplayName),
 		html.EscapeString(c.Worker.DisplayName),
 		html.EscapeString(c.Novel.Title),
-		html.EscapeString(c.Type), html.EscapeString(c.Scheme),
+		html.EscapeString(contractTypeLabelID(c.Type)), html.EscapeString(contractSchemeLabelID(c.Scheme)),
 		html.EscapeString(c.SourceLanguage), html.EscapeString(targetLang),
-		contractDocValue(c.PricePer1000Words, " koin"),
+		contractDocValue(c.PricePer1000Words, " Koin"),
 		contractDocValue(c.RevenueSharePercent, "%"),
 		c.PlatformFeePercent, c.RetainerCoinsPerMonth, c.ChaptersCount,
 		c.RevisionsIncluded, c.RevisionsUsed,
 		c.Escrow.Total, c.Escrow.Released, c.Escrow.Refunded, c.Escrow.Held,
-		deadline, c.CreatedAt.Format("2 January 2006 15:04 UTC"), ended,
+		deadline, formatDateTimeID(c.CreatedAt), ended,
 		milestones.String())
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Content-Disposition",
@@ -136,7 +228,7 @@ func (s *server) contractHistory(w http.ResponseWriter, r *http.Request) {
 		if m.AcceptedAt != nil {
 			events = append(events, contractHistoryEvent{
 				At: *m.AcceptedAt, Kind: "milestone_accepted",
-				Detail: fmt.Sprintf("Bab %d diterima, escrow cair", m.ChapterNumber),
+				Detail: fmt.Sprintf("Bab %d diterima, dana tahanan dicairkan", m.ChapterNumber),
 				Amount: &amount,
 			})
 		}
@@ -164,7 +256,7 @@ func (s *server) contractHistory(w http.ResponseWriter, r *http.Request) {
 				a := amount
 				events = append(events, contractHistoryEvent{
 					At: at, Kind: "payment_" + kind,
-					Detail: "Pembayaran ledger: " + kind, Amount: &a,
+					Detail: ledgerKindLabelID(kind), Amount: &a,
 				})
 			}
 		}
@@ -187,7 +279,7 @@ func (s *server) contractHistory(w http.ResponseWriter, r *http.Request) {
 				if decidedAt != nil {
 					events = append(events, contractHistoryEvent{
 						At: *decidedAt, Kind: "deadline_extension_" + status,
-						Detail: fmt.Sprintf("Perpanjangan %d hari: %s", days, status),
+						Detail: fmt.Sprintf("Perpanjangan tenggat %d hari: %s", days, contractStatusLabelID(status)),
 					})
 				}
 			}
@@ -196,7 +288,7 @@ func (s *server) contractHistory(w http.ResponseWriter, r *http.Request) {
 	if c.EndedAt != nil {
 		events = append(events, contractHistoryEvent{
 			At: *c.EndedAt, Kind: "ended",
-			Detail: "Kontrak berakhir dengan status " + c.Status,
+			Detail: "Kontrak berakhir dengan status " + contractStatusLabelID(c.Status),
 		})
 	}
 	sort.Slice(events, func(i, j int) bool { return events[i].At.Before(events[j].At) })

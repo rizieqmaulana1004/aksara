@@ -226,13 +226,13 @@ export function PengaturanClient() {
     if (err instanceof ApiError) {
       if (err.status === 404 || err.status === 501) {
         return id
-          ? "Fitur ini belum tersedia di server. Coba lagi nanti ya."
+          ? "Fitur ini belum tersedia di server. Coba lagi nanti."
           : "This feature is not available on the server yet. Please try again later.";
       }
       const code =
         typeof err.data.error === "string" ? err.data.error : "";
       if (code === "username_taken") {
-        return id ? "Username itu sudah dipakai. Pilih yang lain ya." : "That username is taken. Pick another one.";
+        return id ? "Username itu sudah dipakai. Pilih username lain." : "That username is taken. Pick another one.";
       }
       if (code === "invalid_username") {
         return id
@@ -248,7 +248,7 @@ export function PengaturanClient() {
         err.status === 403
       ) {
         return id
-          ? "Kata sandi saat ini salah. Periksa lagi ya."
+          ? "Kata sandi saat ini salah. Periksa kembali."
           : "Your current password is incorrect. Please check it.";
       }
       if (code.includes("email") && (err.status === 409 || code.includes("taken") || code.includes("exists"))) {
@@ -302,7 +302,7 @@ export function PengaturanClient() {
         message:
           usernameCheck === "taken"
             ? id
-              ? "Username itu sudah dipakai. Pilih yang lain ya."
+              ? "Username itu sudah dipakai. Pilih username lain."
               : "That username is taken. Pick another one."
             : id
               ? "Username harus 3–30 karakter: huruf kecil, angka, atau garis bawah, diawali huruf."
@@ -374,7 +374,7 @@ export function PengaturanClient() {
         message:
           err instanceof ApiError && (err.status === 404 || err.status === 501)
             ? id
-              ? "Fitur ini belum tersedia di server. Coba lagi nanti ya."
+              ? "Fitur ini belum tersedia di server. Coba lagi nanti."
               : "This feature is not available on the server yet. Please try again later."
             : id
               ? "Gagal menyimpan. Periksa koneksimu lalu coba lagi."
@@ -628,7 +628,7 @@ export function PengaturanClient() {
         title={id ? "Konten" : "Content"}
         hint={
           id
-            ? "Cerita berating 18+ disembunyikan dari katalog, pencarian, dan halaman detail secara bawaan. Aktifkan hanya bila kamu sudah cukup umur dan ingin melihatnya."
+            ? "Secara bawaan, cerita berlabel 18+ tidak tampil di katalog, pencarian, dan halaman detail. Aktifkan hanya bila kamu sudah cukup umur dan ingin melihatnya."
             : "Stories rated 18+ are hidden from the catalog, search, and detail pages by default. Turn this on only if you are of age and want to see them."
         }
       >
@@ -647,7 +647,7 @@ export function PengaturanClient() {
             {id ? "Tampilkan cerita dewasa (18+)" : "Show adult stories (18+)"}
             <span className="aks-meta mt-0.5 block font-medium">
               {id
-                ? "Mati secara bawaan; cerita 18+ tidak muncul sampai kamu mengaktifkannya."
+                ? "Nonaktif secara bawaan; cerita 18+ tidak tampil sampai kamu mengaktifkannya."
                 : "Off by default; 18+ stories do not appear until you turn this on."}
             </span>
           </span>
@@ -1082,7 +1082,7 @@ export function PengaturanClient() {
                 setExportState({
                   kind: "error",
                   message: id
-                    ? "Gagal mengunduh data. Coba lagi sebentar lagi ya."
+                    ? "Gagal mengunduh data. Coba lagi nanti."
                     : "Could not download your data. Please try again shortly.",
                 }),
               );

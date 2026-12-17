@@ -140,7 +140,7 @@ func (p *sandboxProvider) Mode() string { return "sandbox" }
 func (p *sandboxProvider) CreateCheckout(_ context.Context, order coinOrder, _, _ string) (checkoutResult, error) {
 	return checkoutResult{
 		CheckoutURL:  p.frontendBaseURL + "/coins/checkout/" + order.ID,
-		Instructions: "Mode sandbox lokal: tidak ada uang asli. Selesaikan pembayaran simulasi di halaman checkout.",
+		Instructions: "Mode sandbox: pembayaran ini simulasi dan tidak menggunakan uang asli. Selesaikan pembayaran di halaman checkout.",
 	}, nil
 }
 
@@ -301,7 +301,7 @@ func (p *midtransProvider) CreateCheckout(ctx context.Context, order coinOrder, 
 	return checkoutResult{
 		CheckoutURL:  snap.RedirectURL,
 		SnapToken:    snap.Token,
-		Instructions: "Selesaikan pembayaran di halaman Midtrans. Koin masuk otomatis setelah pembayaran terkonfirmasi.",
+		Instructions: "Selesaikan pembayaran di halaman Midtrans. Koin ditambahkan otomatis setelah pembayaran terkonfirmasi.",
 	}, nil
 }
 
@@ -749,9 +749,9 @@ func (s *server) writeOrderCheckout(w http.ResponseWriter, order coinOrder, stat
 	switch order.Provider {
 	case "sandbox":
 		checkoutURL = s.cfg.FrontendBaseURL + "/coins/checkout/" + order.ID
-		instructions = "Mode sandbox lokal: tidak ada uang asli. Selesaikan pembayaran simulasi di halaman checkout."
+		instructions = "Mode sandbox: pembayaran ini simulasi dan tidak menggunakan uang asli. Selesaikan pembayaran di halaman checkout."
 	case "midtrans":
-		instructions = "Selesaikan pembayaran di halaman Midtrans. Koin masuk otomatis setelah pembayaran terkonfirmasi."
+		instructions = "Selesaikan pembayaran di halaman Midtrans. Koin ditambahkan otomatis setelah pembayaran terkonfirmasi."
 	}
 	// Mode follows the ORDER's provider, not today's config: an
 	// idempotent replay after a config change must not relabel a
@@ -1361,7 +1361,7 @@ func (s *server) syncCoinOrderStatus(w http.ResponseWriter, r *http.Request) {
 			"order": order, "status": order.Status, "balance": balance,
 			"granted": false, "synced": false,
 			"provider": order.Provider, "mode": "sandbox", "sandbox": true,
-			"message": "Mode sandbox lokal: pembayaran asli belum aktif, status tidak disinkronkan ke Midtrans.",
+			"message": "Mode sandbox: pembayaran asli belum aktif, status pesanan tidak disinkronkan ke Midtrans.",
 		})
 		return
 	}

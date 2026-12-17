@@ -95,8 +95,8 @@ func writeChapterTooShort(w http.ResponseWriter, words, min int) {
 	writeErrorFields(w, http.StatusBadRequest, "chapter_too_short",
 		map[string]any{
 			"message": fmt.Sprintf(
-				"Bab ini %d kata, minimal %d kata — kurang %d kata lagi. "+
-					"Tambah dulu ya, perubahan belum disimpan.",
+				"Bab ini %d kata dari minimal %d kata, kurang %d kata. "+
+					"Perubahan belum disimpan.",
 				words, min, min-words),
 			"word_count":    words,
 			"min_words":     min,

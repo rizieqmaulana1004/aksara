@@ -32,7 +32,7 @@ export function AdultHiddenCard({ loginNext }: { loginNext: string }) {
   return (
     <StateBlock
       kind={user ? "empty" : "login"}
-      title={id ? "Cerita ini berating 18+" : "This story is rated 18+"}
+      title={id ? "Cerita ini berlabel 18+" : "This story is rated 18+"}
       description={
         user
           ? id

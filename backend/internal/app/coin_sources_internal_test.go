@@ -139,6 +139,10 @@ func seedSourceUser(t *testing.T, pool *pgxpool.Pool, email string) string {
 func TestCoinSourceMigrationBackfillAndDown(t *testing.T) {
 	pool := sourceTestPool(t, "novelovia_source_mig_test")
 	ctx := context.Background()
+	// 000069 (copy refresh) sits on top of 000068; step over it first.
+	if v, err := migrate.Down(ctx, pool); err != nil || v != "000069_copy_refresh" {
+		t.Fatalf("down copy refresh = %q, %v", v, err)
+	}
 	if v, err := migrate.Down(ctx, pool); err != nil || v != "000068_coin_credit_sources" {
 		t.Fatalf("down = %q, %v", v, err)
 	}

@@ -56,13 +56,13 @@ const termsId: LegalDocument = {
       heading: "3. Koin, bab terkunci, dan pembayaran",
       paragraphs: [
         "Koin adalah mata uang virtual di dalam Novelovia untuk membuka bab dan membayar pekerjaan kreator. Koin tidak punya nilai tunai di luar platform, tidak dapat ditukar kembali menjadi uang kecuali bila hukum mewajibkan, dan harga bab ditentukan penulis dalam batas yang ditetapkan platform.",
-        "Koin yang sudah dipakai membuka bab tidak dapat dikembalikan kecuali bab tersebut ditarik karena pelanggaran hak cipta atau kesalahan teknis yang terbukti. Koin gratis (mis. check-in) dan koin berbayar dicatat terpisah dan dapat memiliki aturan pakai berbeda. Penyalahgunaan koin — akun ganda, farming, chargeback curang — dapat berujung pembekuan saldo dan suspensi.",
+        "Koin yang sudah dipakai membuka bab tidak dapat dikembalikan kecuali bab tersebut ditarik karena pelanggaran hak cipta atau kesalahan teknis yang terbukti. Koin gratis (mis. dari absen harian) dan koin berbayar dicatat terpisah dan dapat memiliki aturan pakai berbeda. Penyalahgunaan koin — akun ganda, farming, chargeback curang — dapat berujung pembekuan saldo dan suspensi.",
       ],
     },
     {
       heading: "4. Escrow dan kerja sama kreator",
       paragraphs: [
-        "Pembayaran pekerjaan (terjemahan, penyuntingan, cover, audiobook) ditahan dalam escrow koin sampai milestone diterima penulis, tenggat penerimaan otomatis terlewati, atau sengketa diputuskan staf. Biaya platform sebesar 30% dari pelepasan escrow dan retainer, dicatat (snapshot) pada kontrak saat kesepakatan dibuat sehingga perubahan biaya tidak mengubah kontrak berjalan.",
+        "Pembayaran pekerjaan (terjemahan, penyuntingan, cover, audiobook) ditahan dalam escrow koin sampai tonggak pekerjaan diterima penulis, tenggat penerimaan otomatis terlewati, atau sengketa diputuskan staf. Biaya platform sebesar 30% dari pelepasan escrow dan retainer, dicatat (snapshot) pada kontrak saat kesepakatan dibuat sehingga perubahan biaya tidak mengubah kontrak berjalan.",
         "Kedua pihak wajib berkomunikasi dan menyerahkan hasil lewat fitur kontrak agar ada bukti. Bila terjadi sengketa, staf Novelovia meninjau bukti di platform dan memutuskan pelepasan atau pengembalian escrow; keputusan itu final di tingkat platform, tanpa mengurangi hakmu menurut hukum.",
         "Pencairan penghasilan kreator ke uang nyata tunduk pada verifikasi identitas (KYC), ambang minimum, dan aturan pajak yang diumumkan terpisah sebelum fitur pencairan dibuka.",
       ],
@@ -137,7 +137,7 @@ const termsEn: LegalDocument = {
     {
       heading: "6. Prohibited conduct",
       paragraphs: [
-        "You may not: access locked chapters without unlocking them, scrape the catalogue or chapter content at scale, disrupt the service, impersonate others, or post content that violates the Community Guidelines. Adult content is allowed only when correctly labeled and lawful.",
+        "You may not: access locked chapters without unlocking them, scrape the catalog or chapter content at scale, disrupt the service, impersonate others, or post content that violates the Community Guidelines. Adult content is allowed only when correctly labeled and lawful.",
       ],
     },
     {
@@ -158,19 +158,19 @@ const termsEn: LegalDocument = {
 const privacyId: LegalDocument = {
   title: "Kebijakan Privasi",
   intro:
-    "Kebijakan ini menjelaskan data apa yang Novelovia kumpulkan, untuk apa, dan hakmu atas data itu. Prinsipnya sederhana: kumpulkan seperlunya untuk menjalankan platform novel dan escrow, jangan jual data pribadi, dan jangan baca isi draf yang belum terbit kecuali untuk dukungan atau penegakan aturan yang sah.",
+    "Kebijakan ini menjelaskan data apa yang Novelovia kumpulkan, untuk apa, dan hakmu atas data itu. Data dikumpulkan seperlunya untuk menjalankan platform dan escrow. Novelovia tidak menjual data pribadi dan tidak membaca isi draf yang belum terbit, kecuali untuk dukungan atau penegakan aturan yang sah.",
   sections: [
     {
       heading: "1. Data yang kami kumpulkan",
       paragraphs: [
         "Data akun: nama tampilan, email, kata sandi ter-hash, bahasa pilihan, dan peran/kapabilitas. Data konten: novel, bab, komentar, profil pekerja, contoh suara, dan pesan kontrak. Data transaksi: saldo dan riwayat koin (ledger), kontrak escrow, dan catatan pembayaran dari penyedia pembayaran — kami tidak menyimpan nomor kartu penuh.",
-        "Data penggunaan: bab yang dibaca dan dibuka, progres baca, suka (like), pencarian, dan statistik baca agregat untuk penulis. Data teknis: alamat IP, jenis perangkat/peramban, dan log keamanan untuk mencegah penyalahgunaan.",
+        "Data penggunaan: bab yang dibaca dan dibuka, progres baca, tanda suka, pencarian, dan statistik baca agregat untuk penulis. Data teknis: alamat IP, jenis perangkat/peramban, dan log keamanan untuk mencegah penyalahgunaan.",
       ],
     },
     {
       heading: "2. Untuk apa data dipakai",
       paragraphs: [
-        "Menjalankan layanan (akun, katalog, reader, studio, marketplace, escrow), mencegah penipuan dan penyalahgunaan koin, moderasi laporan, notifikasi yang kamu pilih, statistik untuk penulis dan kreator, serta memenuhi kewajiban hukum. Kami tidak menjual data pribadi dan tidak memakai isi bab terkunci untuk iklan.",
+        "Menjalankan layanan (akun, katalog, halaman baca, Studio, Pasar Kerja, escrow), mencegah penipuan dan penyalahgunaan koin, moderasi laporan, notifikasi yang kamu pilih, statistik untuk penulis dan kreator, serta memenuhi kewajiban hukum. Kami tidak menjual data pribadi dan tidak memakai isi bab terkunci untuk iklan.",
       ],
     },
     {
@@ -209,7 +209,7 @@ const privacyId: LegalDocument = {
 const privacyEn: LegalDocument = {
   title: "Privacy Policy",
   intro:
-    "This policy explains what data Novelovia collects, why, and your rights over it. The principle is simple: collect only what is needed to run a novel platform with escrow, never sell personal data, and never read unpublished drafts except for support or lawful enforcement.",
+    "This policy explains what data Novelovia collects, why, and your rights over it. Data is collected only as needed to run the platform and escrow. Novelovia does not sell personal data and does not read unpublished drafts, except for support or lawful enforcement.",
   sections: [
     {
       heading: "1. Data we collect",
@@ -221,7 +221,7 @@ const privacyEn: LegalDocument = {
     {
       heading: "2. How data is used",
       paragraphs: [
-        "To run the service (accounts, catalogue, reader, studio, marketplace, escrow), prevent fraud and coin abuse, moderate reports, send notifications you choose, provide statistics to authors and creators, and meet legal obligations. We do not sell personal data and do not use locked chapter content for advertising.",
+        "To run the service (accounts, catalog, reader, Studio, Marketplace, escrow), prevent fraud and coin abuse, moderate reports, send notifications you choose, provide statistics to authors and creators, and meet legal obligations. We do not sell personal data and do not use locked chapter content for advertising.",
       ],
     },
     {
@@ -260,7 +260,7 @@ const privacyEn: LegalDocument = {
 const dmcaId: LegalDocument = {
   title: "DMCA & Hak Cipta",
   intro:
-    "Novelovia menghormati hak cipta penulis dan penerjemah. Halaman ini menjelaskan cara melaporkan pelanggaran hak cipta dan cara mengajukan sanggahan bila kontenmu diturunkan. Proses ini mengikuti semangat DMCA (AS) dan hukum hak cipta Indonesia.",
+    "Novelovia menghormati hak cipta penulis dan penerjemah. Halaman ini menjelaskan cara melaporkan pelanggaran hak cipta dan cara mengajukan sanggahan bila kontenmu diturunkan. Proses ini mengacu pada DMCA (AS) dan hukum hak cipta Indonesia.",
   sections: [
     {
       heading: "1. Melaporkan pelanggaran",
@@ -284,7 +284,7 @@ const dmcaId: LegalDocument = {
     {
       heading: "4. Fanfic dan terjemahan",
       paragraphs: [
-        "Fanfic hanya boleh diterbitkan dalam lisensi yang dibuka penulis asli di Novelovia atau izin lain yang sah. Terjemahan adalah karya turunan: menerjemahkan novel orang lain tanpa izin penulis/pemegang hak dilarang, termasuk lewat kontrak marketplace.",
+        "Fanfic hanya boleh diterbitkan dalam lisensi yang dibuka penulis asli di Novelovia atau izin lain yang sah. Terjemahan adalah karya turunan: menerjemahkan novel orang lain tanpa izin penulis/pemegang hak dilarang, termasuk lewat kontrak Pasar Kerja.",
       ],
     },
   ],
@@ -317,7 +317,7 @@ const dmcaEn: LegalDocument = {
     {
       heading: "4. Fanfic and translations",
       paragraphs: [
-        "Fanfic may only be published under a license the original author opened on Novelovia or another lawful permission. Translations are derivative works: translating someone else's novel without the author/rightsholder's permission is prohibited, including through marketplace contracts.",
+        "Fanfic may only be published under a license the original author opened on Novelovia or another lawful permission. Translations are derivative works: translating someone else's novel without the author/rightsholder's permission is prohibited, including through Marketplace contracts.",
       ],
     },
   ],
@@ -326,7 +326,7 @@ const dmcaEn: LegalDocument = {
 const communityId: LegalDocument = {
   title: "Pedoman Komunitas",
   intro:
-    "Novelovia adalah rumah bagi pembaca dan kreator dari banyak negara dan bahasa. Pedoman ini menjaga ruang itu tetap aman untuk bercerita dan bekerja sama.",
+    "Pedoman ini berlaku untuk pembaca dan kreator Novelovia di semua negara dan bahasa.",
   sections: [
     {
       heading: "1. Perlakukan orang lain dengan hormat",
@@ -343,7 +343,7 @@ const communityId: LegalDocument = {
     {
       heading: "3. Kejujuran karya dan transaksi",
       paragraphs: [
-        "Jangan plagiat, jangan unggah karya orang lain, dan jangan mengklaim terjemahan/cover/suara orang lain sebagai karyamu. Dalam marketplace: tepati tenggat, jangan meminta pembayaran di luar escrow, dan jangan membuat akun ganda untuk memanipulasi tawaran, rating, atau koin.",
+        "Jangan plagiat, jangan unggah karya orang lain, dan jangan mengklaim terjemahan/cover/suara orang lain sebagai karyamu. Di Pasar Kerja: tepati tenggat, jangan meminta pembayaran di luar escrow, dan jangan membuat akun ganda untuk memanipulasi tawaran, rating, atau koin.",
       ],
     },
     {
@@ -364,7 +364,7 @@ const communityId: LegalDocument = {
 const communityEn: LegalDocument = {
   title: "Community Guidelines",
   intro:
-    "Novelovia is home to readers and creators from many countries and languages. These guidelines keep that space safe for storytelling and collaboration.",
+    "These guidelines apply to Novelovia readers and creators in every country and language.",
   sections: [
     {
       heading: "1. Treat people with respect",
@@ -381,7 +381,7 @@ const communityEn: LegalDocument = {
     {
       heading: "3. Honesty in work and transactions",
       paragraphs: [
-        "Do not plagiarize, upload other people's work, or claim someone else's translation, cover, or voice as your own. In the marketplace: meet your deadlines, never ask for payment outside escrow, and never create multiple accounts to manipulate bids, ratings, or coins.",
+        "Do not plagiarize, upload other people's work, or claim someone else's translation, cover, or voice as your own. In the Marketplace: meet your deadlines, never ask for payment outside escrow, and never create multiple accounts to manipulate bids, ratings, or coins.",
       ],
     },
     {

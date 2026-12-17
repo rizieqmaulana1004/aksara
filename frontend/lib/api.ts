@@ -2191,7 +2191,7 @@ function toAdminHeroSlide(api: ApiHeroSlide): AdminHeroSlide {
 
 const KICKER_FALLBACK: Record<HeroSlideKind, { id: string; en: string }> = {
   event: { id: "Event", en: "Event" },
-  marketplace: { id: "Marketplace", en: "Marketplace" },
+  marketplace: { id: "Pasar Kerja", en: "Marketplace" },
   custom: { id: "Novelovia", en: "Novelovia" },
   novel: { id: "Pilihan Editor", en: "Editor's Pick" },
   banner: { id: "Novelovia", en: "Novelovia" },
@@ -2939,7 +2939,7 @@ export async function downloadNovelExport(
   if (format !== "txt" && format !== "md") {
     throw new ApiError(400, {
       error: "invalid_format",
-      message: "Format ekspor belum didukung. Pakai txt atau md ya.",
+      message: "Format ekspor belum didukung. Gunakan txt atau md.",
     });
   }
   const { blob, filename } = await authFetchBlob(

@@ -1785,9 +1785,9 @@ func (s *server) listAbuseQueue(w http.ResponseWriter, r *http.Request) {
 		"limits": map[string]any{
 			"imei_available": false,
 			"note": "IMEI tidak tersedia di web; perangkat dideteksi " +
-				"lewat fingerprint hash. VPN hanya terdeteksi bila " +
-				"CDN/proxy memberi sinyal — tanpa provider IP " +
-				"intelligence tidak ada klaim deteksi VPN.",
+				"melalui hash sidik perangkat. VPN hanya terdeteksi bila " +
+				"CDN/proxy memberi sinyal. Tanpa penyedia data IP, " +
+				"tidak ada klaim deteksi VPN.",
 		},
 	})
 }
@@ -2577,10 +2577,10 @@ func (s *server) abuseStats(w http.ResponseWriter, r *http.Request) {
 		}(),
 		"limits": map[string]any{
 			"imei_available": false,
-			"note": "Detektor hanya membuat flag untuk review staff; " +
-				"tidak ada auto-ban. IMEI tidak tersedia di web, " +
-				"fingerprint perangkat adalah hash dari klien dan " +
-				"bisa dipalsukan/diganti, VPN hanya terdeteksi bila " +
+			"note": "Detektor hanya membuat tanda untuk ditinjau staff; " +
+				"tidak ada penangguhan otomatis. IMEI tidak tersedia di web. " +
+				"Sidik perangkat berupa hash dari klien dan dapat " +
+				"dipalsukan atau diganti. VPN hanya terdeteksi bila " +
 				"CDN memberi sinyal.",
 		},
 	})

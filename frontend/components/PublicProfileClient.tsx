@@ -407,7 +407,7 @@ export function PublicProfileClient({ userId }: { userId: string }) {
                     } catch {
                       setFollowError(
                         lang === "id"
-                          ? "Gagal memperbarui. Coba lagi ya."
+                          ? "Gagal memperbarui. Coba lagi."
                           : "Could not update. Please try again.",
                       );
                     } finally {

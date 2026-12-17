@@ -57,7 +57,7 @@ export function AuthorInsightsPanel({
         </span>
         <p className="text-sm leading-relaxed text-ink/75 dark:text-white/75">
           {stockpile.scheduledCount === 0
-            ? s2("insightsStockNone", "Belum ada bab terjadwal. Jadwalkan bab agar rilis tetap jalan saat kamu istirahat.", "No scheduled chapters yet. Schedule chapters so releases keep going while you rest.")
+            ? s2("insightsStockNone", "Belum ada bab terjadwal. Bab terjadwal terbit otomatis pada waktunya.", "No scheduled chapters yet. Scheduled chapters publish automatically at their set time.")
             : s2(
                 "insightsStockSummary",
                 "{count} bab terjadwal, cukup untuk sekitar {days} hari rilis.",
@@ -124,7 +124,7 @@ export function AuthorInsightsPanel({
       </h4>
       {unresolvedThreads.length === 0 ? (
         <p className="aks-meta mt-2">
-          {s2("insightsAllResolved", "Semua konflik dan petunjuk sudah mengarah ke pengungkapan. Rapi!", "Every conflict and clue leads to a revelation. Tidy!")}
+          {s2("insightsAllResolved", "Semua konflik dan petunjuk sudah mengarah ke pengungkapan.", "Every conflict and clue leads to a revelation.")}
         </p>
       ) : (
         <ul className="mt-2 divide-y divide-ink/10 border-y aks-divider dark:divide-white/10">

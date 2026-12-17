@@ -12,7 +12,7 @@
 export const ASTUDIO_ID = {
   "astudio.title": "Antrean hari ini",
   "astudio.hint": "Yang menunggu keputusan atau perhatianmu, terpenting di atas.",
-  "astudio.empty": "Beres. Tidak ada yang menunggu hari ini.",
+  "astudio.empty": "Tidak ada yang menunggu hari ini.",
   "astudio.emptyHint":
     "Bab terjadwal, komentar baru, saran editor, tawaran, dan tenggat kontrak akan muncul di sini.",
   "astudio.partialError":
@@ -21,7 +21,7 @@ export const ASTUDIO_ID = {
   "astudio.scheduledNext": "Rilis terjadwal terdekat",
   "astudio.scheduledItem": "{novel} · Bab {chapter} — {when}",
   "astudio.scheduledMore": "+{count} rilis terjadwal lain",
-  "astudio.noScheduled": "Belum ada bab terjadwal. Jadwalkan supaya rilis tetap jalan.",
+  "astudio.noScheduled": "Belum ada bab terjadwal. Bab terjadwal terbit otomatis pada waktunya.",
   "astudio.commentsTitle": "Komentar baru",
   "astudio.commentsItem": "{actor} di {novel} Bab {chapter}",
   "astudio.commentsMore": "+{count} komentar belum dibaca lain",
@@ -53,7 +53,7 @@ export type AstudioKey = keyof typeof ASTUDIO_ID;
 export const ASTUDIO_EN: Record<AstudioKey, string> = {
   "astudio.title": "Today's queue",
   "astudio.hint": "What needs your decision or attention, most important first.",
-  "astudio.empty": "All clear. Nothing is waiting today.",
+  "astudio.empty": "Nothing is waiting today.",
   "astudio.emptyHint":
     "Scheduled chapters, new comments, editor suggestions, bids, and contract deadlines will show up here.",
   "astudio.partialError":

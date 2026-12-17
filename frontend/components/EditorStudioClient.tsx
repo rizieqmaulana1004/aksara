@@ -1034,7 +1034,7 @@ export function EditorStudioClient({
                 action={
                   <>
                     <PendingLink href="/marketplace" className={primaryButtonClass}>
-                      {L("Cari Lowongan di Marketplace", "Find Jobs in the Marketplace")}
+                      {L("Cari Lowongan di Pasar Kerja", "Find Jobs in the Marketplace")}
                     </PendingLink>
                     <PendingLink href="/contracts" className={secondaryButtonClass}>
                       {L("Lihat Kontrakku", "View My Contracts")}
@@ -1438,7 +1438,7 @@ export function EditorStudioClient({
                 title={L("Pemeriksa Naskah", "Manuscript Checkers")}
                 subtitle={
                   bodies.length === 0
-                    ? L("Muat teks bab dulu (tombol di antrian deadline) untuk menjalankan pemeriksa.", "Load chapter text first (button in the deadline queue) to run the checkers.")
+                    ? L("Muat teks bab dulu dari antrean tenggat untuk menjalankan pemeriksa.", "Load the chapter text from the deadline queue first to run the checks.")
                     : L(`Konsistensi Kata/Tokoh, tanda baca dialog, keterbacaan, dan ejaan style guide di ${bodies.length} bab.`, `Kata/Tokoh consistency, dialogue punctuation, readability, and style-guide spelling across ${bodies.length} chapters.`)
                 }
               >
@@ -1600,7 +1600,7 @@ export function EditorStudioClient({
                           </li>
                         ))}
                         {guide.glossary.length === 0 && (
-                          <li className="aks-meta px-1 py-2.5 font-semibold">{L("Kata panel novel ini masih kosong.", "This novel's Kata panel is empty.")}</li>
+                          <li className="aks-meta px-1 py-2.5 font-semibold">{L("Belum ada kata untuk novel ini.", "No terms for this novel yet.")}</li>
                         )}
                       </ul>
                     </div>
@@ -1623,7 +1623,7 @@ export function EditorStudioClient({
                           </li>
                         ))}
                         {guide.characterVoices.length === 0 && (
-                          <li className="aks-meta px-1 py-2.5 font-semibold">{L("Tokoh panel novel ini masih kosong.", "This novel's Tokoh panel is empty.")}</li>
+                          <li className="aks-meta px-1 py-2.5 font-semibold">{L("Belum ada tokoh untuk novel ini.", "No characters for this novel yet.")}</li>
                         )}
                       </ul>
                       <label className={`${labelClass} mt-4`}>
@@ -1881,16 +1881,16 @@ export function EditorStudioClient({
           {roleFilter === "translator"
             ? L(
                 "Lowongan terjemahan terbuka di Pasar Kerja; kontrak yang kamu menangkan masuk ke Antrean.",
-                "Open translation jobs live in the Marketplace; contracts you win land in your Queue.",
+                "Open translation jobs are listed in the Marketplace; contracts you win appear in your queue.",
               )
             : L(
                 "Lowongan editor terbuka di Pasar Kerja; kontrak yang kamu menangkan masuk ke Antrean.",
-                "Open editor jobs live in the Marketplace; contracts you win land in your Queue.",
+                "Open editor jobs are listed in the Marketplace; contracts you win appear in your queue.",
               )}
         </p>
         <div className="mt-5 flex flex-wrap gap-2">
           <PendingLink href="/marketplace" className={primaryButtonClass}>
-            {L("Cari Lowongan di Marketplace", "Find Jobs in the Marketplace")}
+            {L("Cari Lowongan di Pasar Kerja", "Find Jobs in the Marketplace")}
           </PendingLink>
           <PendingLink href="/contracts" className={secondaryButtonClass}>
             {L("Semua Kontrak", "All Contracts")}

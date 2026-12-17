@@ -1092,8 +1092,8 @@ export function StudioHubClient({
                 </summary>
                 <p className="mt-1 max-w-2xl text-sm leading-relaxed text-ink/70 dark:text-white/70">
                   {lang === "id"
-                    ? "Koin masuk dari bab berbayar yang dibuka pembaca dan dari kontrak Marketplace (terjemahan, editor, cover, voice over). Fee platform 30% dipotong dari setiap transaksi; sisanya dibagi sesuai kesepakatan, dan dana kontrak ditahan (escrow) sampai pekerjaan diterima."
-                    : "Coins come in from paid chapters readers unlock and from Marketplace contracts (translation, editing, covers, voice over). A 30% platform fee is taken from each transaction; the rest is split as agreed, and contract funds are held (escrow) until the work is accepted."}
+                    ? "Penghasilan berasal dari bab berbayar yang dibuka pembaca dan dari kontrak Pasar Kerja (terjemahan, penyuntingan, cover, pengisi suara). Biaya platform 30% dipotong dari setiap transaksi; sisanya dibagi sesuai kesepakatan. Dana kontrak ditahan (escrow) sampai pekerjaan diterima."
+                    : "Earnings come from paid chapters readers unlock and from Marketplace contracts (translation, editing, covers, voice work). A 30% platform fee is deducted from each transaction; the rest is split as agreed. Contract funds are held in escrow until the work is accepted."}
                 </p>
               </details>
             ) : (
@@ -1121,8 +1121,8 @@ export function StudioHubClient({
 
             <p className="aks-meta mt-3 max-w-2xl">
               {lang === "id"
-                ? "Pendapatan kreator hanya menghitung koin dari karya & kontrak. Aktivitas di bawah mencakup semua koin (check-in, hadiah baca, buka bab), jadi totalnya memang berbeda."
-                : "Creator earnings only count coins from your work and contracts. The activity below covers every coin (check-ins, reading rewards, unlocks), so the totals differ on purpose."}
+                ? "Penghasilan kreator hanya menghitung koin dari karya dan kontrak. Aktivitas di bawah mencakup semua koin (absen harian, imbalan membaca, buka bab), sehingga totalnya berbeda."
+                : "Creator earnings count only coins from your work and contracts. The activity below covers all coins (daily check-ins, reading rewards, chapter unlocks), so the totals differ."}
             </p>
           </>
         )}
@@ -1835,8 +1835,8 @@ export function StudioHubClient({
               {stockpile.scheduledCount === 0
                 ? s2(
                     "insightsStockNone",
-                    "Belum ada bab terjadwal. Jadwalkan bab agar rilis tetap jalan saat kamu istirahat.",
-                    "No scheduled chapters yet. Schedule chapters so releases keep going while you rest.",
+                    "Belum ada bab terjadwal. Bab terjadwal terbit otomatis pada waktunya.",
+                    "No scheduled chapters yet. Scheduled chapters publish automatically at their set time.",
                   )
                 : s2(
                     "insightsStockSummary",

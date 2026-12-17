@@ -780,9 +780,9 @@ func (s *server) exportMyData(w http.ResponseWriter, r *http.Request) {
 	data := map[string]any{
 		"exported_at": time.Now().UTC(),
 		"profile":     profile[0],
-		"note": "Data akun Novelovia milikmu. Kata sandi, token, " +
-			"sinyal keamanan, dan tujuan pembayaran tidak pernah " +
-			"disertakan. Naskah bab diekspor dari Studio.",
+		"note": "Ekspor data akun Novelovia. Kata sandi, token, sinyal " +
+			"keamanan, dan tujuan pembayaran tidak disertakan. " +
+			"Naskah Bab diekspor melalui Studio.",
 	}
 	for _, collection := range collections {
 		rows, err := s.exportRows(ctx, collection.query, u.ID, exportRowCap+1)
