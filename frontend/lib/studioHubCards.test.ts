@@ -59,3 +59,19 @@ test("writer stats/performance/contracts live in writer studio, not hub", () => 
   );
   assert.ok(profile.includes("novelPerfBlock"), "performance in writer profile");
 });
+
+test("write-new and continue-writing actions live in writer studio, not hub", () => {
+  const writer = hub.slice(
+    hub.indexOf("if (isWriterStudio)"),
+    hub.indexOf("// Hub: general only"),
+  );
+  assert.ok(writer.includes("t.studioWriteNew"), "write new in writer studio");
+  assert.ok(
+    writer.includes("t.hubContinueWriting"),
+    "continue writing in writer studio",
+  );
+  const hubReturn = hub.slice(hub.indexOf("// Hub: general only"));
+  for (const banned of ["t.studioWriteNew", "t.hubContinueWriting"]) {
+    assert.ok(!hubReturn.includes(banned), `hub must not render ${banned}`);
+  }
+});

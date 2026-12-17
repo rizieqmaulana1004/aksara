@@ -2111,14 +2111,36 @@ export function StudioHubClient({
         <StudioShell
           title={pageTitle}
           subtitle={pageSubtitle}
-          primaryAction={{
-            label: t.studioWriteNew,
-            href: "/studio/novels/new",
-          }}
-          secondaryAction={{
-            label: t.studioManageNovelsTitle,
-            href: "/studio/novels",
-          }}
+          primaryAction={
+            continueTarget
+              ? {
+                  label: `${t.hubContinueWriting}: ${continueTarget.novel.title}`,
+                  href: `/studio/write/${continueTarget.novel.slug}/${continueTarget.chapter}`,
+                }
+              : {
+                  label: t.studioWriteNew,
+                  href: "/studio/novels/new",
+                }
+          }
+          secondaryAction={
+            continueTarget
+              ? {
+                  label: t.studioWriteNew,
+                  href: "/studio/novels/new",
+                }
+              : {
+                  label: t.studioManageNovelsTitle,
+                  href: "/studio/novels",
+                }
+          }
+          tertiaryAction={
+            continueTarget
+              ? {
+                  label: t.studioManageNovelsTitle,
+                  href: "/studio/novels",
+                }
+              : undefined
+          }
           activeSection={section}
           onSelectSection={(next) => selectSection(next)}
           sectionBadges={{ queue: unreadComments }}
@@ -2130,50 +2152,13 @@ export function StudioHubClient({
     );
   }
 
-  // Hub: general only, no sidebar at all. Header primary is
-  // the one main action (continue writing, else write a new novel);
-  // role studios are reached from the role list in the summary.
+  // Hub: general only, no sidebar and no writer actions.
+  // Tulis Novel Baru + Lanjutkan Menulis live in /studio/writer
+  // (Maulana, 2026-12-17); role studios are reached from the
+  // role cards in the summary.
   return (
     <div className={studioPageClass}>
-      <StudioHeader
-        title={pageTitle}
-        subtitle={pageSubtitle}
-        actions={
-          novels === null ? (
-            // Reserve the action row while novels load: the
-            // continue-writing button appearing late widened the
-            // header and shoved the summary down (CLS 0.40).
-            <span aria-hidden="true" className="flex flex-wrap gap-2">
-              <span className="aks-skeleton h-10 w-36 rounded-lg" />
-              <span className="aks-skeleton h-10 w-[28rem] max-w-full rounded-lg" />
-            </span>
-          ) : continueTarget ? (
-            <>
-              <PendingLink
-                href="/studio/novels/new"
-                className={secondaryButtonClass}
-              >
-                {t.studioWriteNew}
-              </PendingLink>
-              <PendingLink
-                href={`/studio/write/${continueTarget.novel.slug}/${continueTarget.chapter}`}
-                className={`${primaryButtonClass} min-w-0 max-w-full sm:max-w-[28rem]`}
-              >
-                <span className="truncate">
-                  {`${t.hubContinueWriting}: ${continueTarget.novel.title}`}
-                </span>
-              </PendingLink>
-            </>
-          ) : (
-            <PendingLink
-              href="/studio/novels/new"
-              className={primaryButtonClass}
-            >
-              {t.studioWriteNew}
-            </PendingLink>
-          )
-        }
-      />
+      <StudioHeader title={pageTitle} subtitle={pageSubtitle} />
       <div className="mt-6">
         {novels === null ? <LoadingCards /> : summaryContent}
       </div>

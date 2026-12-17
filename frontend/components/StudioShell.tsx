@@ -71,6 +71,7 @@ export function StudioShell({
   subtitle,
   primaryAction,
   secondaryAction,
+  tertiaryAction,
   backHref = "/studio",
   activeSection,
   onSelectSection,
@@ -83,6 +84,7 @@ export function StudioShell({
   /** The one primary action of this studio, always rightmost. */
   primaryAction?: StudioShellAction;
   secondaryAction?: StudioShellAction;
+  tertiaryAction?: StudioShellAction;
   /** Ghost "Kembali ke Studio"; pass null to hide (the Hub). */
   backHref?: string | null;
   activeSection: StudioSectionKey;
@@ -193,6 +195,12 @@ export function StudioShell({
               <PendingLink href={backHref} className={ghostButtonClass}>
                 {t.studioBackToStudio}
               </PendingLink>
+            )}
+            {tertiaryAction && (
+              <ShellActionButton
+                action={tertiaryAction}
+                className={ghostButtonClass}
+              />
             )}
             {secondaryAction && (
               <ShellActionButton
