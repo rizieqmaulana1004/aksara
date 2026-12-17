@@ -733,9 +733,14 @@ function Pagination({
 function WorksTable({
   novels,
   onManage,
+  preview = false,
 }: {
   novels: StudioNovel[];
   onManage: (novel: StudioNovel) => void;
+  /** Beranda preview (Maulana, 2026-12-17): same table model as the
+   *  Karya tab source, but only a glimpse (5 rows, no pagination);
+   *  clicking goes to the source tab. */
+  preview?: boolean;
 }) {
   const { t, lang } = useI18n();
   const [page, setPage] = useState(1);
@@ -747,7 +752,7 @@ function WorksTable({
     [novels],
   );
   const current = clampPage(page, sorted.length);
-  const rows = pageSlice(sorted, current);
+  const rows = preview ? sorted.slice(0, 5) : pageSlice(sorted, current);
   if (sorted.length === 0) {
     return <p className="aks-meta mt-3">{t.wr2NoWorks}</p>;
   }
@@ -819,7 +824,7 @@ function WorksTable({
           </tbody>
         </table>
       </div>
-      <Pagination page={current} total={sorted.length} onPage={setPage} />
+      {!preview && <Pagination page={current} total={sorted.length} onPage={setPage} />}
     </div>
   );
 }
@@ -1900,7 +1905,14 @@ export function WriterStudio({
 
           <section id="writer-part-manage" aria-label={t.wr2ManageWorks} className="mt-10 scroll-mt-24">
             <SectionHead title={t.wr2ManageWorks} moreLabel={t.wr2SeeAll} onMore={() => go("works", "manage")} />
-            <WorksTable novels={novels} onManage={setManageNovel} />
+            <WorksTable
+              novels={novels}
+              preview
+              onManage={(novel) => {
+                go("works", "manage");
+                setManageNovel(novel);
+              }}
+            />
           </section>
 
           <section id="writer-part-analysis" aria-label={t.wr2IncomeAnalysis} className="mt-10 scroll-mt-24">
