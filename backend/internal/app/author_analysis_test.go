@@ -159,9 +159,32 @@ func TestAuthorEarningsSeriesAndAnalysis(t *testing.T) {
 		}
 	}
 	if _, err := testPool.Exec(context.Background(),
-		`UPDATE novels SET reads_count = 123 WHERE slug = $1`,
+		`UPDATE novels SET reads_count = 100, base_likes = 10
+		  WHERE slug = $1`,
 		slug); err != nil {
 		t.Fatalf("seed reads_count: %v", err)
+	}
+	// Fanshub/Analisis Karya: 2 real likes (+10 base = 12),
+	// 2 visible comments + 1 hidden (excluded).
+	for _, reader := range []map[string]any{readerA, readerB} {
+		if _, err := testPool.Exec(context.Background(),
+			`INSERT INTO novel_likes (user_id, novel_id)
+			 SELECT $1, id FROM novels WHERE slug = $2`,
+			reader["id"].(string), slug); err != nil {
+			t.Fatalf("seed like: %v", err)
+		}
+		if _, err := testPool.Exec(context.Background(),
+			`INSERT INTO comments (chapter_id, user_id, body)
+			 VALUES ($1, $2, 'seru banget')`,
+			ch3, reader["id"].(string)); err != nil {
+			t.Fatalf("seed comment: %v", err)
+		}
+	}
+	if _, err := testPool.Exec(context.Background(),
+		`INSERT INTO comments (chapter_id, user_id, body, hidden_at)
+		 VALUES ($1, $2, 'spam', now())`,
+		ch3, readerA["id"].(string)); err != nil {
+		t.Fatalf("seed hidden comment: %v", err)
 	}
 
 	res = do(t, "GET", "/api/v1/author/novels/analysis", authorToken, nil)
@@ -182,9 +205,19 @@ func TestAuthorEarningsSeriesAndAnalysis(t *testing.T) {
 		t.Fatalf("analysis unlocks = %v, want 2: %s",
 			row["total_unlocks"], res.raw)
 	}
-	if row["total_readers"] != float64(123) {
-		t.Fatalf("analysis readers = %v, want 123: %s",
+	if row["total_readers"] != float64(100) {
+		t.Fatalf("analysis readers = %v, want 100: %s",
 			row["total_readers"], res.raw)
+	}
+	// Likes = base 10 + 2 real; comments exclude hidden;
+	// rating = 12/100*5 = 0.6.
+	if row["likes"] != float64(12) || row["comments"] != float64(2) {
+		t.Fatalf("analysis likes/comments = %v/%v, want 12/2: %s",
+			row["likes"], row["comments"], res.raw)
+	}
+	if rating, _ := row["rating"].(float64); rating < 0.59 || rating > 0.61 {
+		t.Fatalf("analysis rating = %v, want ~0.6: %s",
+			row["rating"], res.raw)
 	}
 	// All-time net income tied to the novel: 70+30+50-20+40.
 	if row["total_earnings"] != float64(170) {

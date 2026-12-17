@@ -182,6 +182,11 @@ type novelAnalysis struct {
 	TotalUnlocks  int64   `json:"total_unlocks"`
 	TotalReaders  int64   `json:"total_readers"`
 	TotalEarnings int64   `json:"total_earnings"`
+	Likes         int64   `json:"likes"`
+	Comments      int64   `json:"comments"`
+	// Rating = likes/readers*5 capped at 5, the existing
+	// like_rating formula (likes.go); 0 when no readers yet.
+	Rating float64 `json:"rating"`
 }
 
 // authorNovelsAnalysis: GET /author/novels/analysis
@@ -198,7 +203,9 @@ func (s *server) authorNovelsAnalysis(w http.ResponseWriter, r *http.Request) {
 		       COALESCE(ch.chapters, 0),
 		       COALESCE(ch.paid_chapters, 0),
 		       COALESCE(un.total_unlocks, 0),
-		       COALESCE(inc.total_earnings, 0)
+		       COALESCE(inc.total_earnings, 0),
+		       (n.base_likes + COALESCE(lk2.likes, 0))::bigint,
+		       COALESCE(cm2.comments, 0)
 		  FROM novels n
 		  LEFT JOIN LATERAL (
 		    SELECT COUNT(*) FILTER (
@@ -232,6 +239,17 @@ func (s *server) authorNovelsAnalysis(w http.ResponseWriter, r *http.Request) {
 		          AND l.metadata->>'novel_slug' = n.slug)
 		       )
 		  ) inc ON true
+		  LEFT JOIN LATERAL (
+		    SELECT COUNT(*) AS likes
+		      FROM novel_likes nl
+		     WHERE nl.novel_id = n.id
+		  ) lk2 ON true
+		  LEFT JOIN LATERAL (
+		    SELECT COUNT(*) AS comments
+		      FROM comments cm
+		      JOIN chapters c ON c.id = cm.chapter_id
+		     WHERE c.novel_id = n.id AND cm.hidden_at IS NULL
+		  ) cm2 ON true
 		 WHERE n.author_id = $1
 		 ORDER BY n.updated_at DESC`, u.ID)
 	if err != nil {
@@ -244,9 +262,16 @@ func (s *server) authorNovelsAnalysis(w http.ResponseWriter, r *http.Request) {
 		var a novelAnalysis
 		if err := rows.Scan(&a.Slug, &a.Title, &a.CoverURL,
 			&a.TotalReaders, &a.Chapters, &a.PaidChapters,
-			&a.TotalUnlocks, &a.TotalEarnings); err != nil {
+			&a.TotalUnlocks, &a.TotalEarnings,
+			&a.Likes, &a.Comments); err != nil {
 			s.serverError(w, err)
 			return
+		}
+		if a.TotalReaders > 0 {
+			a.Rating = float64(a.Likes) / float64(a.TotalReaders) * 5
+			if a.Rating > 5 {
+				a.Rating = 5
+			}
 		}
 		novels = append(novels, a)
 	}

@@ -15,6 +15,7 @@
 // feature is lost; only their placement changed.
 
 import {
+  Fragment,
   useCallback,
   useEffect,
   useMemo,
@@ -52,7 +53,18 @@ import {
   type WriterPart,
   type WriterTab,
 } from "@/lib/writerStudio";
-import { fetchTags } from "@/lib/api";
+import {
+  downloadNovelExport,
+  fetchAuthorComments,
+  fetchNovels,
+  fetchTags,
+  markAuthorCommentRead,
+  replyToAuthorComment,
+  type AuthorInboxComment,
+  type NovelExportFormat,
+} from "@/lib/api";
+import type { Novel } from "@/lib/mock";
+import { CreateFanficButton } from "./FanficUi";
 import { MARKET_LANGUAGES } from "@/lib/marketplace";
 import {
   genreOptionsFromFacets,
@@ -86,6 +98,8 @@ const ICONS = {
     "M9.9 4.24A9.5 9.5 0 0 1 12 4c6.5 0 10 8 10 8a13.2 13.2 0 0 1-1.67 2.68M6.61 6.61A13.5 13.5 0 0 0 2 12s3.5 8 10 8a9.7 9.7 0 0 0 5.39-1.61M2 2l20 20M9.88 9.88a3 3 0 1 0 4.24 4.24",
   x: "M18 6 6 18M6 6l12 12",
   plus: "M12 5v14M5 12h14",
+  download: "M12 4v12m0 0 4-4m-4 4-4-4M4 20h16",
+  reply: "M9 17l-5-5 5-5M4 12h9a7 7 0 0 1 7 7v1",
 };
 
 function Icon({ d, className = "h-5 w-5" }: { d: string; className?: string }) {
@@ -606,7 +620,7 @@ function AnalysisList({
   onOpen,
 }: {
   rows: NovelAnalysis[];
-  columns: { label: string; value: (row: NovelAnalysis) => number }[];
+  columns: { label: string; value: (row: NovelAnalysis) => number | string }[];
   paginate: boolean;
   onOpen: (slug: string) => void;
 }) {
@@ -666,7 +680,9 @@ function AnalysisList({
                     key={col.label}
                     className="px-2 py-2 text-right tabular-nums text-ink/75 dark:text-white/75"
                   >
-                    {formatCount(col.value(row), lang)}
+                    {typeof col.value(row) === "number"
+                      ? formatCount(col.value(row) as number, lang)
+                      : col.value(row)}
                   </td>
                 ))}
               </tr>
@@ -1662,10 +1678,429 @@ function IncomeStatsDetail({
   );
 }
 
+/** Relative time, short (Fanshub list). */
+function relativeTime(iso: string, lang: "id" | "en"): string {
+  const then = new Date(iso).getTime();
+  if (!Number.isFinite(then)) return "";
+  const diff = Math.max(0, Date.now() - then);
+  const minutes = Math.floor(diff / 60000);
+  if (minutes < 1) return lang === "id" ? "baru saja" : "just now";
+  if (minutes < 60) return `${minutes} ${lang === "id" ? "mnt" : "min"}`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} ${lang === "id" ? "jam" : "h"}`;
+  const days = Math.floor(hours / 24);
+  if (days < 30) return `${days} ${lang === "id" ? "hari" : "d"}`;
+  return new Date(iso).toLocaleDateString(lang === "id" ? "id-ID" : "en-US", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+/**
+ * Tab Karya action buttons (Maulana, 2026-12-17): Buat Novel,
+ * Buat Fanfic, Import Naskah, Export Naskah. Phone 2x2, desktop
+ * one row of four.
+ */
+function WorksActions({
+  novels,
+  onImport,
+}: {
+  novels: StudioNovel[];
+  onImport: () => void;
+}) {
+  const { t } = useI18n();
+  const [fanficOpen, setFanficOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const btn =
+    "flex min-h-[52px] items-center justify-center gap-2 rounded-xl px-3 text-center font-semibold";
+  return (
+    <div>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <PendingLink href="/studio/novels/new" className={`${btn} aks-btn-primary`}>
+          <Icon d={ICONS.plus} className="h-5 w-5" />
+          {t.wr2CreateNovel}
+        </PendingLink>
+        <button
+          type="button"
+          onClick={() => setFanficOpen(true)}
+          className={`${btn} aks-btn-secondary`}
+        >
+          <Icon d={ICONS.book} className="h-5 w-5" />
+          {t.wr2CreateFanfic}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            if (novels.length === 0) {
+              setNotice(t.wr2ImportNeedNovel);
+              return;
+            }
+            setNotice(null);
+            onImport();
+          }}
+          className={`${btn} aks-btn-secondary`}
+        >
+          <Icon d={ICONS.upload} className="h-5 w-5" />
+          {t.wr2Import}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            if (novels.length === 0) {
+              setNotice(t.wr2NoWorks);
+              return;
+            }
+            setNotice(null);
+            setExportOpen(true);
+          }}
+          className={`${btn} aks-btn-secondary`}
+        >
+          <Icon d={ICONS.download} className="h-5 w-5" />
+          {t.wr2Export}
+        </button>
+      </div>
+      {notice && (
+        <p role="status" className="aks-meta mt-3 flex flex-wrap gap-x-2 font-semibold">
+          <span>{notice}</span>
+          <PendingLink href="/studio/novels/new" className="aks-link">
+            {t.wr2CreateNovel}
+          </PendingLink>
+        </p>
+      )}
+      {fanficOpen && <FanficPickerModal onClose={() => setFanficOpen(false)} />}
+      {exportOpen && (
+        <ExportPickerModal novels={novels} onClose={() => setExportOpen(false)} />
+      )}
+    </div>
+  );
+}
+
+/** Pick a fanfic-licensed original, then the existing create flow. */
+function FanficPickerModal({ onClose }: { onClose: () => void }) {
+  const { t } = useI18n();
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<Novel[] | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      fetchNovels({ q: query.trim() || undefined, limit: 30 })
+        .then((rows) => {
+          if (!cancelled) {
+            setResults(rows.filter((n) => n.fanficLicenseEnabled));
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setResults([]);
+        });
+    }, 300);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [query]);
+  return (
+    <ModalShell label={t.wr2FanficPick} onClose={onClose} closeOnBack panelClassName="max-w-lg">
+      <div className="p-5 sm:p-6">
+        <h2 className="aks-section-title">{t.wr2FanficPick}</h2>
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={t.wr2FanficSearch}
+          aria-label={t.wr2FanficSearch}
+          className="aks-input mt-4 min-h-[44px] w-full"
+        />
+        <div className="mt-3 max-h-[50dvh] overflow-y-auto">
+          {results === null ? (
+            <p className="aks-meta py-4">…</p>
+          ) : results.length === 0 ? (
+            <p className="aks-meta py-4">{t.wr2FanficNone}</p>
+          ) : (
+            <ul className="divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
+              {results.map((novel) => (
+                <li key={novel.id} className="flex min-w-0 items-center gap-3 py-2.5">
+                  <span className="w-9 shrink-0 overflow-hidden rounded">
+                    <NovelCover
+                      title={novel.title}
+                      coverUrl={novel.coverUrl}
+                      coverTone=""
+                      bare
+                      compact
+                      className="aspect-[2/3] w-full"
+                    />
+                  </span>
+                  <span className="min-w-0 grow">
+                    <span className="block truncate font-semibold text-ink dark:text-white">
+                      {novel.title}
+                    </span>
+                    <span className="aks-meta block truncate">
+                      {novel.author.displayName}
+                    </span>
+                  </span>
+                  <span className="shrink-0">
+                    <CreateFanficButton novel={novel} />
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+    </ModalShell>
+  );
+}
+
+/** Pick a work, export in the existing txt/md formats. */
+function ExportPickerModal({
+  novels,
+  onClose,
+}: {
+  novels: StudioNovel[];
+  onClose: () => void;
+}) {
+  const { t } = useI18n();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState(false);
+  const run = async (novel: StudioNovel, format: NovelExportFormat) => {
+    setBusy(`${novel.slug}-${format}`);
+    setError(false);
+    try {
+      const { blob, filename } = await downloadNovelExport(novel.slug, format);
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = filename;
+      anchor.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+    } catch {
+      setError(true);
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <ModalShell label={t.wr2ExportPick} onClose={onClose} closeOnBack panelClassName="max-w-lg">
+      <div className="p-5 sm:p-6">
+        <h2 className="aks-section-title">{t.wr2ExportPick}</h2>
+        {error && (
+          <p role="alert" className="mt-3 text-sm font-semibold text-danger dark:text-danger-bright">
+            {t.wr2SaveError}
+          </p>
+        )}
+        <ul className="mt-3 max-h-[55dvh] divide-y divide-ink/[0.07] overflow-y-auto dark:divide-white/[0.07]">
+          {novels.map((novel) => (
+            <li key={novel.id} className="py-2.5">
+              <div className="flex min-w-0 items-center gap-3">
+              <span className="min-w-0 grow truncate font-semibold text-ink dark:text-white">
+                {novel.title}
+              </span>
+              <span className="flex shrink-0 gap-2">
+              {(["txt", "md"] as NovelExportFormat[]).map((format) => (
+                <button
+                  key={format}
+                  type="button"
+                  disabled={busy !== null}
+                  aria-busy={busy === `${novel.slug}-${format}`}
+                  onClick={() => void run(novel, format)}
+                  className="aks-btn-secondary aks-btn-sm min-h-[44px] shrink-0 uppercase"
+                >
+                  {format}
+                </button>
+              ))}
+              </span>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </ModalShell>
+  );
+}
+
+/**
+ * Fanshub (Maulana, 2026-12-17): one card with reader comments
+ * on the author's works — book, comment, time, reply icon —
+ * plus like/comment totals. Real inbox data, existing reply
+ * and mark-read endpoints.
+ */
+function Fanshub({ analysis }: { analysis: NovelAnalysis[] }) {
+  const { t, lang } = useI18n();
+  const [comments, setComments] = useState<AuthorInboxComment[] | null>(null);
+  const [unread, setUnread] = useState(0);
+  const [page, setPage] = useState(1);
+  const [replyTo, setReplyTo] = useState<string | null>(null);
+  const [draft, setDraft] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    fetchAuthorComments({ limit: 100 })
+      .then((res) => {
+        if (cancelled) return;
+        setComments(res.comments);
+        setUnread(res.unreadCount);
+      })
+      .catch(() => {
+        if (!cancelled) setComments([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const totalLikes = analysis.reduce((sum, row) => sum + row.likes, 0);
+  const totalComments = analysis.reduce((sum, row) => sum + row.comments, 0);
+  const current = clampPage(page, comments?.length ?? 0);
+  const visible = comments ? pageSlice(comments, current) : [];
+  const sendReply = async (comment: AuthorInboxComment) => {
+    if (!draft.trim() || busy) return;
+    setBusy(true);
+    setError(false);
+    try {
+      const reply = await replyToAuthorComment(comment.id, draft.trim());
+      setComments((prev) =>
+        (prev ?? []).map((c) =>
+          c.id === comment.id
+            ? { ...c, replies: [...c.replies, reply], replyCount: c.replyCount + 1, isRead: true }
+            : c,
+        ),
+      );
+      if (!comment.isRead) setUnread((n) => Math.max(0, n - 1));
+      setDraft("");
+      setReplyTo(null);
+    } catch {
+      setError(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const openReply = (comment: AuthorInboxComment) => {
+    setReplyTo(replyTo === comment.id ? null : comment.id);
+    setDraft("");
+    setError(false);
+    if (!comment.isRead) {
+      void markAuthorCommentRead(comment.id).catch(() => {});
+      setComments((prev) =>
+        (prev ?? []).map((c) => (c.id === comment.id ? { ...c, isRead: true } : c)),
+      );
+      setUnread((n) => Math.max(0, n - 1));
+    }
+  };
+  return (
+    <div className="overflow-hidden rounded-2xl border aks-divider bg-white dark:bg-graphite-surface">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-b aks-divider px-4 py-3">
+        <h2 className="aks-h2">{t.wr2Fanshub}</h2>
+        <span className="aks-meta tabular-nums">
+          <strong className="text-ink dark:text-white">{`${t.wr2TotalLikes}: ${formatCount(totalLikes, lang)}`}</strong>
+        </span>
+        <span className="aks-meta tabular-nums">
+          <strong className="text-ink dark:text-white">{`${t.wr2TotalComments}: ${formatCount(totalComments, lang)}`}</strong>
+        </span>
+        {unread > 0 && (
+          <span className="aks-meta tabular-nums">
+            <strong className="text-ice-deep dark:text-ice-bright">{`${t.wr2Unread}: ${formatCount(unread, lang)}`}</strong>
+          </span>
+        )}
+      </div>
+      {comments === null ? (
+        <p className="aks-meta px-4 py-5">…</p>
+      ) : comments.length === 0 ? (
+        <p className="aks-meta px-4 py-5">{t.wr2NoComments}</p>
+      ) : (
+        <>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[520px] table-fixed text-left text-sm">
+              <thead>
+                <tr className="border-b aks-divider bg-ink/[0.02] dark:bg-white/[0.03]">
+                  <th scope="col" className="w-[26%] px-4 py-2.5 font-semibold text-ink/60 dark:text-white/60">{t.wr2ColBook}</th>
+                  <th scope="col" className="px-2 py-2.5 font-semibold text-ink/60 dark:text-white/60">{t.wr2ColComment}</th>
+                  <th scope="col" className="w-[76px] px-2 py-2.5 text-right font-semibold text-ink/60 dark:text-white/60">{t.wr2ColTime}</th>
+                  <th scope="col" className="w-[52px] px-2 py-2.5">
+                    <span className="sr-only">{t.wr2Reply}</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
+                {visible.map((comment) => (
+                  <Fragment key={comment.id}>
+                    <tr className={comment.isRead ? "" : "bg-ice-soft/60 dark:bg-ice/10"}>
+                      <td className="min-w-0 px-4 py-2.5 align-top">
+                        <span className="block truncate font-semibold text-ink dark:text-white">{comment.novelTitle}</span>
+                        <span className="aks-meta block truncate">
+                          {comment.chapterLabel}
+                          {comment.chapterNumber !== null ? ` ${comment.chapterNumber}` : ""}
+                        </span>
+                      </td>
+                      <td className="min-w-0 px-2 py-2.5 align-top">
+                        <span className="block truncate font-semibold text-ink/80 dark:text-white/80">{comment.author.displayName}</span>
+                        <span className="line-clamp-2 break-words text-ink/75 dark:text-white/75">{comment.body}</span>
+                        {comment.replies.length > 0 && (
+                          <span className="aks-meta mt-0.5 block line-clamp-1">
+                            ↳ {comment.replies[comment.replies.length - 1].body}
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-2 py-2.5 text-right align-top tabular-nums text-ink/60 dark:text-white/60">
+                        {relativeTime(comment.createdAt, lang)}
+                      </td>
+                      <td className="px-2 py-1.5 text-right align-top">
+                        <button
+                          type="button"
+                          onClick={() => openReply(comment)}
+                          aria-label={`${t.wr2Reply}: ${comment.author.displayName}`}
+                          aria-expanded={replyTo === comment.id}
+                          title={t.wr2Reply}
+                          className="aks-icon-btn text-ice-deep dark:text-ice-bright"
+                        >
+                          <Icon d={ICONS.reply} className="h-5 w-5" />
+                        </button>
+                      </td>
+                    </tr>
+                    {replyTo === comment.id && (
+                      <tr key={`${comment.id}-reply`}>
+                        <td colSpan={4} className="px-4 py-3">
+                          <div className="flex min-w-0 items-end gap-2">
+                            <textarea
+                              value={draft}
+                              onChange={(e) => setDraft(e.target.value)}
+                              placeholder={t.wr2ReplyPlaceholder}
+                              aria-label={t.wr2ReplyPlaceholder}
+                              rows={2}
+                              className="aks-input min-h-[44px] min-w-0 grow"
+                            />
+                            <button
+                              type="button"
+                              disabled={busy || !draft.trim()}
+                              onClick={() => void sendReply(comment)}
+                              className="aks-btn-primary min-h-[44px] shrink-0"
+                            >
+                              {t.wr2SendReply}
+                            </button>
+                          </div>
+                          {error && (
+                            <p role="alert" className="mt-2 text-sm font-semibold text-danger dark:text-danger-bright">
+                              {t.wr2ReplyError}
+                            </p>
+                          )}
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="px-4 pb-3">
+            <Pagination page={current} total={comments.length} onPage={setPage} />
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 export interface WriterStudioBlocks {
-  queue: ReactNode;
-  workspace: ReactNode;
-  jobs: ReactNode;
   profile: ReactNode;
 }
 
@@ -1677,6 +2112,7 @@ export function WriterStudio({
   onNavigate,
   blocks,
   onNovelsChanged,
+  onImport,
 }: {
   title: string;
   novels: StudioNovel[];
@@ -1685,6 +2121,7 @@ export function WriterStudio({
   onNavigate: (loc: WriterLocation) => void;
   blocks: WriterStudioBlocks;
   onNovelsChanged: () => void;
+  onImport: () => void;
 }) {
   const { t, lang } = useI18n();
   const [manageNovel, setManageNovel] = useState<StudioNovel | null>(null);
@@ -1726,6 +2163,12 @@ export function WriterStudio({
             totalUnlocks: 0,
             totalReaders: novel.readsCount,
             totalEarnings: novel.earningsCoins,
+            likes: novel.likesCount,
+            comments: 0,
+            rating:
+              novel.readsCount > 0
+                ? Math.min(5, (novel.likesCount / novel.readsCount) * 5)
+                : 0,
           })),
     [analysis, novels],
   );
@@ -1911,21 +2354,36 @@ export function WriterStudio({
 
       {tab === "works" && (
         <div role="tabpanel" id="writer-panel-works" aria-labelledby="writer-tab-works">
-          <section id="writer-part-manage" aria-label={t.wr2ManageWorks} className="mt-6 scroll-mt-24">
+          <div className="mt-6">
+            <WorksActions novels={novels} onImport={onImport} />
+          </div>
+          <section id="writer-part-manage" aria-label={t.wr2ManageWorks} className="mt-10 scroll-mt-24">
             <SectionHead title={t.wr2ManageWorks} moreLabel={t.wr2SeeAll} />
             <WorksTable novels={novels} onManage={setManageNovel} />
           </section>
-          <div id="writer-part-workspace" className="mt-12 scroll-mt-24 border-t aks-divider pt-8">
-            {blocks.workspace}
-          </div>
-          <div id="writer-part-jobs" className="mt-12 scroll-mt-24 border-t aks-divider pt-8">
-            {blocks.jobs}
-          </div>
-          <div id="writer-part-queue" className="mt-12 scroll-mt-24 border-t aks-divider pt-8">
-            <div id="writer-part-comments" className="scroll-mt-24">
-              {blocks.queue}
-            </div>
-          </div>
+          <section id="writer-part-fanshub" aria-label={t.wr2Fanshub} className="mt-10 scroll-mt-24">
+            <Fanshub analysis={analysisRows} />
+          </section>
+          <section id="writer-part-work-analysis" aria-label={t.wr2WorkAnalysis} className="mt-10 scroll-mt-24">
+            <SectionHead title={t.wr2WorkAnalysis} moreLabel={t.wr2SeeAll} />
+            <AnalysisList
+              rows={analysisRows}
+              paginate
+              columns={[
+                {
+                  label: t.wr2ColRating,
+                  value: (row) => formatDecimal(row.rating, lang, 1),
+                },
+                { label: t.wr2ColLikes, value: (row) => row.likes },
+                { label: t.wr2ColComments, value: (row) => row.comments },
+                { label: t.wr2ColIncome, value: (row) => row.totalEarnings },
+              ]}
+              onOpen={(slug) => {
+                const novel = novels.find((n) => n.slug === slug);
+                if (novel) setManageNovel(novel);
+              }}
+            />
+          </section>
         </div>
       )}
 

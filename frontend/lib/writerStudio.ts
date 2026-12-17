@@ -11,10 +11,8 @@ export type WriterPart =
   | "manage"
   | "income"
   | "analysis"
-  | "queue"
-  | "comments"
-  | "workspace"
-  | "jobs"
+  | "fanshub"
+  | "work-analysis"
   | "profile";
 
 export interface WriterLocation {
@@ -31,8 +29,8 @@ export function resolveWriterLocation(
   sectionParam: string | null,
   viewParam: string | null,
 ): WriterLocation {
-  if (viewParam === "comments") return { tab: "works", part: "comments" };
-  if (viewParam === "dashboard") return { tab: "works", part: "workspace" };
+  if (viewParam === "comments") return { tab: "works", part: "fanshub" };
+  if (viewParam === "dashboard") return { tab: "works", part: "manage" };
   if (viewParam === "earnings") return { tab: "stats", part: "income" };
   if (tabParam && (TABS as string[]).includes(tabParam)) {
     return {
@@ -42,11 +40,11 @@ export function resolveWriterLocation(
   }
   switch (sectionParam) {
     case "queue":
-      return { tab: "works", part: "queue" };
+      return { tab: "works", part: "fanshub" };
     case "workspace":
-      return { tab: "works", part: "workspace" };
+      return { tab: "works", part: "manage" };
     case "jobs":
-      return { tab: "works", part: "jobs" };
+      return { tab: "works", part: "manage" };
     case "profile":
       return { tab: "stats", part: "profile" };
     case "earnings":
@@ -63,10 +61,8 @@ function isWriterPart(value: string | null): value is WriterPart {
     value === "manage" ||
     value === "income" ||
     value === "analysis" ||
-    value === "queue" ||
-    value === "comments" ||
-    value === "workspace" ||
-    value === "jobs" ||
+    value === "fanshub" ||
+    value === "work-analysis" ||
     value === "profile"
   );
 }

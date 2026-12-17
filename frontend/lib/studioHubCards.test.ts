@@ -48,16 +48,12 @@ test("writer stats/performance/contracts live in writer studio, not hub", () => 
   for (const banned of ["{todayBlock}", "{novelPerfBlock}", "{contractsBlock}"]) {
     assert.ok(!summary.includes(banned), `hub must not render ${banned}`);
   }
-  const queue = hub.slice(
-    hub.indexOf("const queueContent"),
-    hub.indexOf("const jobsContent"),
-  );
-  assert.ok(queue.includes("{todayBlock}"), "today stats in writer queue");
-  const jobs = hub.slice(
-    hub.indexOf("const jobsContent"),
-    hub.indexOf("const profileContent"),
-  );
-  assert.ok(jobs.includes("{contractsBlock}"), "contracts in writer jobs");
+  // Maulana (2026-12-17): tab Karya hanya tombol, Kelola Karya,
+  // Fanshub, Analisis Karya — Antrean/Lowongan/Ruang Kerja lama
+  // dihapus dari Studio Penulis.
+  for (const gone of ["const queueContent", "const jobsContent", "const workspaceContent"]) {
+    assert.ok(!hub.includes(gone), `${gone} removed`);
+  }
   const profile = hub.slice(
     hub.indexOf("const profileContent"),
     hub.indexOf("const writerSectionContent"),

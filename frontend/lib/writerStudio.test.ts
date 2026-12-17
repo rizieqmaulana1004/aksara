@@ -17,15 +17,15 @@ const read = (path: string) =>
 test("writer tabs: legacy section/view links map to Beranda/Karya/Statistik", () => {
   assert.deepEqual(resolveWriterLocation(null, null, "queue", null), {
     tab: "works",
-    part: "queue",
+    part: "fanshub",
   });
   assert.deepEqual(resolveWriterLocation(null, null, "workspace", null), {
     tab: "works",
-    part: "workspace",
+    part: "manage",
   });
   assert.deepEqual(resolveWriterLocation(null, null, "jobs", null), {
     tab: "works",
-    part: "jobs",
+    part: "manage",
   });
   assert.deepEqual(resolveWriterLocation(null, null, "profile", null), {
     tab: "stats",
@@ -37,7 +37,7 @@ test("writer tabs: legacy section/view links map to Beranda/Karya/Statistik", ()
   });
   assert.deepEqual(resolveWriterLocation(null, null, null, "comments"), {
     tab: "works",
-    part: "comments",
+    part: "fanshub",
   });
   assert.deepEqual(resolveWriterLocation("stats", "readers", null, null), {
     tab: "stats",
@@ -131,6 +131,46 @@ test("writer studio structure: centered headline, tabs, sections, modal", () => 
   assert.ok(writer.includes("removeNovelCover"), "cover remove");
   assert.ok(writer.includes("deleteChapter"), "chapter delete");
   assert.ok(writer.includes("isPublic"), "publish/unpublish");
+  // Karya tab (Maulana, 2026-12-17): only action buttons, Kelola
+  // Karya, Fanshub card, Analisis Karya — in that order. Ruang
+  // Kerja / Lowongan & Kontrak / Antrean lama are gone.
+  const works = writer.slice(
+    writer.indexOf('{tab === "works"'),
+    writer.indexOf('{tab === "stats"'),
+  );
+  const worksOrder = [
+    "WorksActions",
+    'id="writer-part-manage"',
+    'id="writer-part-fanshub"',
+    'id="writer-part-work-analysis"',
+  ].map((id) => works.indexOf(id));
+  assert.ok(
+    worksOrder.every((pos, i) => pos >= 0 && (i === 0 || pos > worksOrder[i - 1])),
+    "karya section order",
+  );
+  for (const gone of ["blocks.workspace", "blocks.jobs", "blocks.queue"]) {
+    assert.ok(!writer.includes(gone), gone);
+  }
+  for (const key of [
+    "wr2CreateNovel",
+    "wr2CreateFanfic",
+    "wr2Import",
+    "wr2Export",
+    "wr2Fanshub",
+    "wr2WorkAnalysis",
+    "wr2ColRating",
+    "wr2ColLikes",
+    "wr2ColComments",
+    "wr2ColIncome",
+  ]) {
+    assert.ok(writer.includes(key), key);
+  }
+  assert.ok(writer.includes("grid-cols-2"), "actions 2 rows on phone");
+  assert.ok(writer.includes("lg:grid-cols-4"), "actions one row on desktop");
+  assert.ok(writer.includes("fetchAuthorComments"), "fanshub real inbox");
+  assert.ok(writer.includes("replyToAuthorComment"), "fanshub inline reply");
+  assert.ok(writer.includes("CreateFanficButton"), "fanfic existing flow");
+  assert.ok(writer.includes("downloadNovelExport"), "export existing formats");
   const hub = read("components/StudioHubClient.tsx");
   assert.ok(hub.includes("<WriterStudio"), "writer mode renders new studio");
   assert.ok(!hub.includes("writerStudioSubtitle"), "no writer subtitle");
@@ -152,6 +192,12 @@ test("dictionaries: wr2 keys exist in ID and EN", () => {
     "wr2TotalUnlocks",
     "wr2TotalReaders",
     "wr2TotalIncome",
+    "wr2CreateNovel",
+    "wr2CreateFanfic",
+    "wr2Import",
+    "wr2Export",
+    "wr2Fanshub",
+    "wr2WorkAnalysis",
   ]) {
     assert.equal(dict.split(`${key}:`).length - 1, 2, key);
   }

@@ -1256,6 +1256,9 @@ export interface NovelAnalysis {
   totalUnlocks: number;
   totalReaders: number;
   totalEarnings: number;
+  likes: number;
+  comments: number;
+  rating: number;
 }
 
 /** Per-work totals for Analisis Pembaca/Pendapatan (own novels). */
@@ -1271,6 +1274,9 @@ export async function fetchNovelAnalysis(): Promise<NovelAnalysis[]> {
           total_unlocks?: number | null;
           total_readers?: number | null;
           total_earnings?: number | null;
+          likes?: number | null;
+          comments?: number | null;
+          rating?: number | null;
         }[]
       | null;
   }>(`/api/v1/author/novels/analysis`);
@@ -1283,6 +1289,9 @@ export async function fetchNovelAnalysis(): Promise<NovelAnalysis[]> {
     totalUnlocks: n.total_unlocks ?? 0,
     totalReaders: n.total_readers ?? 0,
     totalEarnings: n.total_earnings ?? 0,
+    likes: n.likes ?? 0,
+    comments: n.comments ?? 0,
+    rating: n.rating ?? 0,
   }));
 }
 
