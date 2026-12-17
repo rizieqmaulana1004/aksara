@@ -1768,13 +1768,6 @@ export function WriterStudio({
   const go = (nextTab: WriterTab, part: WriterPart | null = null) =>
     onNavigate({ tab: nextTab, part });
 
-  const recent = useMemo(
-    () =>
-      [...novels]
-        .sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""))
-        .slice(0, 5),
-    [novels],
-  );
   const sourceRows = byRole.filter((row) => row.value !== 0);
 
   const sourceSummary = (
@@ -1907,37 +1900,7 @@ export function WriterStudio({
 
           <section id="writer-part-manage" aria-label={t.wr2ManageWorks} className="mt-10 scroll-mt-24">
             <SectionHead title={t.wr2ManageWorks} moreLabel={t.wr2SeeAll} onMore={() => go("works", "manage")} />
-            {recent.length === 0 ? (
-              <p className="aks-meta mt-3">{t.wr2NoWorks}</p>
-            ) : (
-              <ul className="mt-2 divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
-                {recent.map((novel) => (
-                  <li key={novel.id}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        go("works", "manage");
-                        setManageNovel(novel);
-                      }}
-                      className="flex min-h-[56px] w-full min-w-0 items-center gap-3 py-2 text-left"
-                    >
-                      <span className="w-9 shrink-0 overflow-hidden rounded">
-                        <NovelCover title={novel.title} coverUrl={novel.coverUrl} coverTone="" bare compact className="aspect-[2/3] w-full" />
-                      </span>
-                      <span className="min-w-0 grow">
-                        <span className="block truncate font-semibold text-ink dark:text-white">{novel.title}</span>
-                        <span className="aks-meta block tabular-nums">
-                          {`${formatCount(novel.totalChapters, lang)} ${t.chapters} · ${novel.isPublic ? t.wr2Published : t.wr2Draft}`}
-                        </span>
-                      </span>
-                      <span className="shrink-0 text-ink/35 dark:text-white/35">
-                        <Icon d={ICONS.chevronRight} className="h-5 w-5" />
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
+            <WorksTable novels={novels} onManage={setManageNovel} />
           </section>
 
           <section id="writer-part-analysis" aria-label={t.wr2IncomeAnalysis} className="mt-10 scroll-mt-24">
