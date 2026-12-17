@@ -621,7 +621,12 @@ function AnalysisList({
   onOpen,
 }: {
   rows: NovelAnalysis[];
-  columns: { label: string; value: (row: NovelAnalysis) => number | string }[];
+  columns: {
+    label: string;
+    shortLabel?: string;
+    hideOnMobile?: boolean;
+    value: (row: NovelAnalysis) => number | string;
+  }[];
   paginate: boolean;
   onOpen: (slug: string) => void;
 }) {
@@ -645,9 +650,16 @@ function AnalysisList({
                 <th
                   key={col.label}
                   scope="col"
-                  className={`${columns.length >= 4 ? "w-[56px] sm:w-[96px]" : "w-[84px] sm:w-[110px]"} px-1.5 py-2.5 text-right text-[13px] font-semibold leading-tight text-ink/60 dark:text-white/60`}
+                  className={`${columns.length >= 4 ? "w-[56px] sm:w-[96px]" : "w-[84px] sm:w-[110px]"} ${col.hideOnMobile ? "hidden min-[480px]:table-cell" : ""} px-1.5 py-2.5 text-right text-[13px] font-semibold leading-tight text-ink/60 dark:text-white/60`}
                 >
-                  {col.label}
+                  {col.shortLabel ? (
+                    <>
+                      <span className="sm:hidden">{col.shortLabel}</span>
+                      <span className="hidden sm:inline">{col.label}</span>
+                    </>
+                  ) : (
+                    col.label
+                  )}
                 </th>
               ))}
             </tr>
@@ -679,7 +691,7 @@ function AnalysisList({
                 {columns.map((col) => (
                   <td
                     key={col.label}
-                    className="px-1.5 py-2 text-right tabular-nums text-ink/75 dark:text-white/75"
+                    className={`${col.hideOnMobile ? "hidden min-[480px]:table-cell" : ""} px-1.5 py-2 text-right tabular-nums text-ink/75 dark:text-white/75`}
                   >
                     {typeof col.value(row) === "number"
                       ? formatCount(col.value(row) as number, lang)
@@ -782,13 +794,13 @@ function WorksTable({
               <th scope="col" className="px-3 py-2.5 font-semibold text-ink/60 dark:text-white/60">
                 {t.wr2ColTitle}
               </th>
-              <th scope="col" className="w-[74px] px-1.5 py-2.5 text-[13px] font-semibold text-ink/60 dark:text-white/60 sm:w-[110px]">
+              <th scope="col" className="w-[68px] px-1 py-2.5 text-[13px] font-semibold text-ink/60 dark:text-white/60 sm:w-[110px]">
                 {t.wr2ColStatus}
               </th>
-              <th scope="col" className="w-[42px] px-1.5 py-2.5 text-right text-[13px] font-semibold text-ink/60 dark:text-white/60 sm:w-[72px]">
+              <th scope="col" className="w-[38px] px-1 py-2.5 text-right text-[13px] font-semibold text-ink/60 dark:text-white/60 sm:w-[72px]">
                 {t.wr2ColChapters}
               </th>
-              <th scope="col" className="w-[86px] px-2 py-2.5 sm:w-[116px]">
+              <th scope="col" className="w-[80px] px-1.5 py-2.5 sm:w-[116px]">
                 <span className="sr-only">{t.wr2Manage}</span>
               </th>
             </tr>
@@ -2011,7 +2023,64 @@ function Fanshub({ analysis }: { analysis: NovelAnalysis[] }) {
         <p className="aks-meta px-4 py-5">{t.wr2NoComments}</p>
       ) : (
         <>
-          <div className="overflow-x-auto">
+          <ul className="divide-y divide-ink/[0.07] dark:divide-white/[0.07] sm:hidden">
+            {visible.map((comment) => (
+              <li key={comment.id} className={comment.isRead ? "px-4 py-3" : "bg-ice-soft/60 px-4 py-3 dark:bg-ice/10"}>
+                <div className="flex min-w-0 items-start gap-2">
+                  <div className="min-w-0 grow">
+                    <p className="truncate font-semibold text-ink/85 dark:text-white/85">{comment.author.displayName}</p>
+                    <p className="mt-0.5 line-clamp-3 break-words text-sm text-ink/75 dark:text-white/75">{comment.body}</p>
+                    {comment.replies.length > 0 && (
+                      <p className="aks-meta mt-1 line-clamp-1">↳ {comment.replies[comment.replies.length - 1].body}</p>
+                    )}
+                    <p className="aks-meta mt-1 truncate">
+                      {comment.novelTitle}
+                      {comment.chapterNumber !== null ? ` · ${comment.chapterLabel} ${comment.chapterNumber}` : ""}
+                      {` · ${relativeTime(comment.createdAt, lang)}`}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => openReply(comment)}
+                    aria-label={`${t.wr2Reply}: ${comment.author.displayName}`}
+                    aria-expanded={replyTo === comment.id}
+                    title={t.wr2Reply}
+                    className="aks-icon-btn shrink-0 text-ice-deep dark:text-ice-bright"
+                  >
+                    <Icon d={ICONS.reply} className="h-5 w-5" />
+                  </button>
+                </div>
+                {replyTo === comment.id && (
+                  <div className="mt-2">
+                    <div className="flex min-w-0 items-end gap-2">
+                      <textarea
+                        value={draft}
+                        onChange={(e) => setDraft(e.target.value)}
+                        placeholder={t.wr2ReplyPlaceholder}
+                        aria-label={t.wr2ReplyPlaceholder}
+                        rows={2}
+                        className="aks-input min-h-[44px] min-w-0 grow"
+                      />
+                      <button
+                        type="button"
+                        disabled={busy || !draft.trim()}
+                        onClick={() => void sendReply(comment)}
+                        className="aks-btn-primary min-h-[44px] shrink-0"
+                      >
+                        {t.wr2SendReply}
+                      </button>
+                    </div>
+                    {error && (
+                      <p role="alert" className="mt-2 text-sm font-semibold text-danger dark:text-danger-bright">
+                        {t.wr2ReplyError}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+          <div className="hidden overflow-x-auto sm:block">
             <table className="w-full min-w-[520px] table-fixed text-left text-sm">
               <thead>
                 <tr className="border-b aks-divider bg-ink/[0.02] dark:bg-white/[0.03]">
@@ -2378,8 +2447,8 @@ export function WriterStudio({
                   value: (row) => formatDecimal(row.rating, lang, 1),
                 },
                 { label: t.wr2ColLikes, value: (row) => row.likes },
-                { label: t.wr2ColComments, value: (row) => row.comments },
-                { label: t.wr2ColIncome, value: (row) => row.totalEarnings },
+                { label: t.wr2ColComments, hideOnMobile: true, value: (row) => row.comments },
+                { label: t.wr2ColIncome, shortLabel: t.wr2Coins, value: (row) => row.totalEarnings },
               ]}
               onOpen={(slug) => {
                 const novel = novels.find((n) => n.slug === slug);
