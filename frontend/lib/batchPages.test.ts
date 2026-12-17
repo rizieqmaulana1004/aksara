@@ -39,12 +39,12 @@ test("post card: icon-only like/comment/share with real counts", () => {
   assert.equal(post?.shareCount, 7);
 });
 
-test("event page: three tabs, banner card, detail + join, no check-in UI", () => {
+test("event page: two tabs (Berlangsung/Mendatang), banner card, detail + join, no check-in UI", () => {
   const page = read("app/acara/page.tsx");
   assert.ok(page.includes("EventsClient"));
   assert.ok(!page.includes('variant="events"'));
   const events = read("components/EventsClient.tsx");
-  for (const key of ["ev.tabOngoing", "ev.tabUpcoming", "ev.tabEnded"]) {
+  for (const key of ["ev.tabOngoing", "ev.tabUpcoming"]) {
     assert.ok(events.includes(key), key);
   }
   assert.ok(events.includes("bannerUrl"), "banner on card");
@@ -55,7 +55,7 @@ test("event page: three tabs, banner card, detail + join, no check-in UI", () =>
   for (const banned of ["cn.tabStreak", "cn.tabReferral", "cn.checkInTitle", "ev.subtitle", "cn.balance"]) {
     assert.ok(!events.toLowerCase().includes(banned.toLowerCase()), banned);
   }
-  assert.match(buildCoinEventsQuery({ status: "ended" }), /status=ended/);
+  assert.ok(!events.includes("ev.tabEnded"), "no Berakhir tab (Maulana, 2026-12-17)");
 });
 
 test("pekerjaan: renamed, navbar icons per active tab, cards with detail modal actions", () => {

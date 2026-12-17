@@ -776,29 +776,6 @@ export function MarketplaceClient() {
                         {lang === "id" ? "Lihat Talenta" : "Browse Talent"}
                       </button>
                     </div>
-                    <h3 className="aks-kicker mt-8 text-ice-deep dark:text-ice-bright">
-                      {lang === "id" ? "Cara kerjanya" : "How it works"}
-                    </h3>
-                    <ol className="mt-3 max-w-xl space-y-2.5 text-[15px] leading-relaxed text-ink/75 dark:text-white/75">
-                      {(lang === "id"
-                        ? [
-                            "Pasang lowongan: penerjemah per 1.000 kata, bagi hasil, atau lelang; editor retainer + bagi hasil; ilustrator & pengisi suara sesuai brief.",
-                            "Tawaran masuk, kamu bandingkan tarif dan reputasinya, lalu pilih satu.",
-                            "Koin ditahan Novelovia (escrow) dan baru cair setelah pekerjaan kamu terima.",
-                          ]
-                        : [
-                            "Post a job: translators per 1,000 words, revenue share, or auction; editors on retainer + revenue share; illustrators and voice actors per brief.",
-                            "Bids come in — compare rates and reputation, then pick one.",
-                            "Coins are held by Novelovia in escrow and released only after you accept the work.",
-                          ]).map((step, i) => (
-                        <li key={step} className="flex gap-3">
-                          <span aria-hidden="true" className="font-reader text-lg font-semibold leading-snug text-ice-deep dark:text-ice-bright">
-                            {`${i + 1}. `}
-                          </span>
-                          <span>{step}</span>
-                        </li>
-                      ))}
-                    </ol>
                   </>
                 )}
               </div>

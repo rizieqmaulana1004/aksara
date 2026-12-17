@@ -32,7 +32,7 @@ import {
 } from "@/lib/coinsApi";
 import { formatCount, useI18n, type Dict } from "@/lib/i18n";
 
-type EventTab = "ongoing" | "upcoming" | "ended";
+type EventTab = "ongoing" | "upcoming";
 
 /** Search/filter state per tab — switching tabs never loses it. */
 interface EventTabState {
@@ -114,7 +114,6 @@ export function EventsClient() {
   >({
     ongoing: { ...EMPTY_TAB_STATE },
     upcoming: { ...EMPTY_TAB_STATE },
-    ended: { ...EMPTY_TAB_STATE },
   });
   const [events, setEvents] = useState<CoinEvent[] | null>(null);
   const [facets, setFacets] = useState<CoinEventFacets>({
@@ -153,12 +152,7 @@ export function EventsClient() {
           q: state.q.trim() || undefined,
           category: state.category || undefined,
           genre: state.genre || undefined,
-          sort:
-            status === "upcoming"
-              ? "starting"
-              : status === "ended"
-                ? "newest"
-                : "ending",
+          sort: status === "upcoming" ? "starting" : "ending",
           limit: 50,
           offset: 0,
         });
@@ -292,7 +286,7 @@ export function EventsClient() {
   }
 
   const joinButton = (event: CoinEvent, inModal = false) => {
-    const ended = tab === "ended";
+    const ended = new Date(event.endsAt).getTime() < Date.now();
     if (event.joined) {
       return (
         <button
@@ -363,11 +357,7 @@ export function EventsClient() {
   }
 
   const emptyLabel =
-    tab === "ongoing"
-      ? t["ev.emptyOngoing"]
-      : tab === "upcoming"
-        ? t["ev.emptyUpcoming"]
-        : t["ev.emptyEnded"];
+    tab === "ongoing" ? t["ev.emptyOngoing"] : t["ev.emptyUpcoming"];
 
   return (
     <div className="mx-auto w-full max-w-[760px] min-w-0 py-4 sm:py-8">
@@ -384,11 +374,6 @@ export function EventsClient() {
             key: "upcoming",
             label: t["ev.tabUpcoming"],
             icon: ICONS.calendar,
-          },
-          {
-            key: "ended",
-            label: t["ev.tabEnded"],
-            icon: "M20 6 9 17l-5-5",
           },
         ]}
         active={tab}
