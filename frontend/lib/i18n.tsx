@@ -178,10 +178,12 @@ export function relativeTime(iso: string | null, lang: UiLanguage): string {
 }
 
 export function formatCount(n: number, lang: UiLanguage): string {
+  // Never render NaN/Infinity from a missing count field.
+  const safe = Number.isFinite(n) ? n : 0;
   return new Intl.NumberFormat(lang === "id" ? "id-ID" : "en-US", {
-    notation: Math.abs(n) >= 10000 ? "compact" : "standard",
+    notation: Math.abs(safe) >= 10000 ? "compact" : "standard",
     maximumFractionDigits: 1,
-  }).format(n);
+  }).format(safe);
 }
 
 /** Decimal with locale separator: "4,6" (id) / "4.6" (en). Ratings use this. */
