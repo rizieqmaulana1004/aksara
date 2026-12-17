@@ -174,3 +174,36 @@ test("infinite-scroll URL sync adopts the appended chapter, no reset", async () 
   // No change at all is not an identity change.
   assert.equal(isInfiniteScrollIdentityChange(prev, { ...prev }, [1]), false);
 });
+
+test("sticky-bar next button: jump, load, gate card, or hide", async () => {
+  const { readerNextAction } = await import("./readerScroll.ts");
+  const base = { currentNumber: 2, loadedNumbers: [2], chapterNumbers: [1, 2, 3], tailKind: "idle" as const };
+  // Next chapter not appended yet: fetch + append, then jump.
+  assert.deepEqual(readerNextAction(base), { kind: "load", number: 3 });
+  // Infinite scroll already appended it: jump only, no refetch.
+  assert.deepEqual(
+    readerNextAction({ ...base, loadedNumbers: [2, 3] }),
+    { kind: "scroll-to-loaded", number: 3 },
+  );
+  // Reading an earlier chapter with later ones loaded: jump to the
+  // immediate next, even while a further fetch is in flight.
+  assert.deepEqual(
+    readerNextAction({ ...base, currentNumber: 1, loadedNumbers: [1, 2], tailKind: "loading", tailNumber: 3 }),
+    { kind: "scroll-to-loaded", number: 2 },
+  );
+  // Gate cards (locked/login/error) are shown, not re-fetched.
+  for (const tailKind of ["locked", "login", "error", "ratelimited"] as const) {
+    assert.deepEqual(
+      readerNextAction({ ...base, tailKind, tailNumber: 3 }),
+      { kind: "scroll-to-tail", number: 3 },
+    );
+  }
+  // Fetch in flight for the next chapter: button rests.
+  assert.deepEqual(
+    readerNextAction({ ...base, tailKind: "loading", tailNumber: 3 }),
+    { kind: "loading", number: 3 },
+  );
+  // End of novel / chapter list unknown: no button.
+  assert.deepEqual(readerNextAction({ ...base, currentNumber: 3, loadedNumbers: [3], tailKind: "end" }), { kind: "none" });
+  assert.deepEqual(readerNextAction({ ...base, chapterNumbers: [] }), { kind: "none" });
+});

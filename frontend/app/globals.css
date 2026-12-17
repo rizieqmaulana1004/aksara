@@ -46,6 +46,10 @@
     color-scheme: light;
     /* Anchor targets land below the sticky h-14 header. */
     scroll-padding-top: 4.5rem;
+    /* …and above the fixed bottom bars (mobile nav / reader
+       controls, ~56px + safe area) so comment deep links and
+       scrollIntoView never hide the target under the thumb bar. */
+    scroll-padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
   }
   section[id],
   [id] {
@@ -737,7 +741,7 @@
   .aks-modal-backdrop {
     opacity: 1;
     pointer-events: auto;
-    animation: aks-fade-in 0.22s ease-out both;
+    animation: aks-fade-in 0.22s ease-out backwards;
   }
   .aks-drawer-panel {
     transform: translateX(-105%);
@@ -1295,14 +1299,20 @@
     }
     to {
       opacity: 1;
-      transform: translateX(0);
+      transform: none;
     }
   }
   .aks-nav-item {
-    animation: aks-nav-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: aks-nav-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) backwards;
   }
 
-  /* Route content entrance. */
+  /* Route content entrance. Fill-mode is backwards, never both:
+     a forwards-filled transform animation keeps an identity
+     matrix on this wrapper, turning it into the containing block
+     for every position:fixed descendant — the reader's sticky
+     bottom bar and the admin phone bar anchored to the document
+     bottom instead of the viewport (found in the mobile-first
+     audit, 2026-12-17, via headless screenshot + CDP rect). */
   @keyframes aks-page-in {
     from {
       opacity: 0;
@@ -1310,11 +1320,11 @@
     }
     to {
       opacity: 1;
-      transform: translateY(0);
+      transform: none;
     }
   }
   .aks-page-in {
-    animation: aks-page-in 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: aks-page-in 0.38s cubic-bezier(0.22, 1, 0.36, 1) backwards;
   }
 
   /* Scroll reveal for homepage sections (Reveal component adds
@@ -1328,7 +1338,9 @@
   }
   .aks-reveal.aks-revealed {
     opacity: 1;
-    transform: translateY(0);
+    /* none, not translateY(0): a lingering transform would trap
+       position:fixed descendants (see aks-page-in note). */
+    transform: none;
   }
   /* Staggered children (cards in rails/grids, genre tiles). */
   .aks-reveal .aks-stagger > *,
@@ -1338,7 +1350,9 @@
   }
   .aks-reveal.aks-revealed .aks-stagger > *,
   .aks-stagger.aks-stagger-in > * {
-    animation: aks-page-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+    opacity: 1;
+    transform: none;
+    animation: aks-page-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards;
   }
   .aks-stagger > *:nth-child(2) { animation-delay: 0.05s; }
   .aks-stagger > *:nth-child(3) { animation-delay: 0.1s; }
@@ -1357,16 +1371,16 @@
     }
     to {
       opacity: 1;
-      transform: translateY(0) scale(1);
+      transform: none;
     }
   }
   .aks-dropdown {
     transform-origin: top right;
-    animation: aks-dropdown-in 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: aks-dropdown-in 0.18s cubic-bezier(0.22, 1, 0.36, 1) backwards;
   }
   .aks-popover {
     transform-origin: top left;
-    animation: aks-dropdown-in 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: aks-dropdown-in 0.2s cubic-bezier(0.22, 1, 0.36, 1) backwards;
   }
 
   /* Quick-view modal + filter sheet: rise on mobile, pop on desktop. */
@@ -1377,11 +1391,11 @@
     }
     to {
       opacity: 1;
-      transform: translateY(0);
+      transform: none;
     }
   }
   .aks-modal-panel {
-    animation: aks-modal-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: aks-modal-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) backwards;
   }
   @media (min-width: 640px) {
     @keyframes aks-modal-in {
@@ -1391,7 +1405,7 @@
       }
       to {
         opacity: 1;
-        transform: translateY(0) scale(1);
+        transform: none;
       }
     }
   }
@@ -1400,18 +1414,18 @@
     to { opacity: 1; }
   }
   .aks-fade-in {
-    animation: aks-fade-in 0.22s ease-out both;
+    animation: aks-fade-in 0.22s ease-out backwards;
   }
 
   /* Check-in coin feedback: balance + message pop once. */
   @keyframes aks-coin-pop {
     0% { transform: scale(1); }
     40% { transform: scale(1.14); }
-    100% { transform: scale(1); }
+    100% { transform: none; }
   }
   .aks-coin-pop {
     display: inline-block;
-    animation: aks-coin-pop 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: aks-coin-pop 0.45s cubic-bezier(0.22, 1, 0.36, 1) backwards;
   }
 
   /* Skeleton shimmer: one narrow, low-opacity flat band drifting

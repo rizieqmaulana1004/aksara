@@ -1,6 +1,10 @@
 // Pure infinite-scroll logic for the reader (Maulana, 2026-12-13):
 // scrolling near the bottom auto-loads the next chapter instead of a
-// "Bab Berikutnya" button. Kept DOM-free so it is unit-testable.
+// "Bab Berikutnya" page-navigation button. The sticky reader bar's
+// thumb-reach "Berikutnya" button (mobile-first audit, 2026-12-17)
+// complements that model — it jumps to / appends the next chapter
+// in place, never navigates away. Kept DOM-free so it is
+// unit-testable.
 
 /** Start fetching the next chapter this many px before the sentinel. */
 export const NEXT_CHAPTER_PREFETCH_PX = 900;
@@ -237,4 +241,59 @@ export function isInfiniteScrollIdentityChange(
     prev.number !== next.number &&
     loadedNumbers.includes(next.number)
   );
+}
+
+/** Tail states the sticky-bar next button must respect. */
+export type ReaderTailKind =
+  | "idle"
+  | "loading"
+  | "locked"
+  | "adult"
+  | "login"
+  | "staff"
+  | "notfound"
+  | "ratelimited"
+  | "error"
+  | "end";
+
+/**
+ * What the sticky reader bar's "Berikutnya" (next chapter) button
+ * does for the chapter currently being read:
+ *   - scroll-to-loaded: the next chapter is already appended below
+ *     (infinite scroll got there first) — just jump to its start.
+ *   - load: fetch + append it, then jump to its start.
+ *   - scroll-to-tail: the next chapter stopped at a gate card
+ *     (locked/login/error/…) — bring that card into view instead
+ *     of re-firing a fetch the tail already answered.
+ *   - loading: a fetch is already in flight; button rests disabled.
+ *   - none: no next chapter (end of novel) or the chapter list is
+ *     not known yet — the button hides.
+ */
+export type ReaderNextAction =
+  | { kind: "scroll-to-loaded"; number: number }
+  | { kind: "load"; number: number }
+  | { kind: "scroll-to-tail"; number: number }
+  | { kind: "loading"; number: number }
+  | { kind: "none" };
+
+export function readerNextAction(input: {
+  currentNumber: number;
+  loadedNumbers: readonly number[];
+  chapterNumbers: readonly number[];
+  tailKind: ReaderTailKind;
+  tailNumber?: number | null;
+}): ReaderNextAction {
+  const loadedNext = nextChapterNumber(input.loadedNumbers, input.currentNumber);
+  if (loadedNext !== null) return { kind: "scroll-to-loaded", number: loadedNext };
+  const chapterNext = nextChapterNumber(input.chapterNumbers, input.currentNumber);
+  if (chapterNext === null) return { kind: "none" };
+  if (input.tailKind === "loading") return { kind: "loading", number: chapterNext };
+  if (
+    input.tailKind !== "idle" &&
+    input.tailKind !== "end" &&
+    input.tailNumber === chapterNext
+  ) {
+    return { kind: "scroll-to-tail", number: chapterNext };
+  }
+  return { kind: "load", number: chapterNext };
 }

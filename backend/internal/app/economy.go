@@ -84,14 +84,40 @@ func grantCoinsTx(ctx context.Context, tx pgx.Tx, userID string, amount int64,
 	return balance, granted, err
 }
 
+// grantCoinsTxSource is grantCoinsTx with an explicit coin-credit
+// origin (QRIS, VA, GOOGLE_PLAY, ADMOB_REWARD, ...; 000068). The
+// source pins the kind and bucket class via coins.ValidateSourceGrant
+// — a caller cannot credit AdMob coins as paid or Google Play coins
+// as free. Empty source behaves exactly like grantCoinsTx.
+func grantCoinsTxSource(ctx context.Context, tx pgx.Tx, userID string, amount int64,
+	kind, idempotencyKey, refType, refID string, metadata map[string]any,
+	source coins.Source) (int64, bool, error) {
+	balance, granted, _, err := grantCoinsTxBucketSource(ctx, tx, userID, amount,
+		kind, idempotencyKey, refType, refID, metadata, nil, source)
+	return balance, granted, err
+}
+
 // grantCoinsTxBucket is grantCoinsTx with an explicit source-traced
 // bucket split (nil = default rules) and returns the applied split.
 // Mirrors coins.grantCoinsTxDelta step for step.
 func grantCoinsTxBucket(ctx context.Context, tx pgx.Tx, userID string, amount int64,
 	kind, idempotencyKey, refType, refID string, metadata map[string]any,
 	bucket *coins.BucketDelta) (int64, bool, coins.BucketDelta, error) {
+	return grantCoinsTxBucketSource(ctx, tx, userID, amount, kind,
+		idempotencyKey, refType, refID, metadata, bucket, "")
+}
+
+// grantCoinsTxBucketSource is grantCoinsTxBucket plus the explicit
+// credit source (see grantCoinsTxSource). Mirrors
+// coins.grantCoinsTxDelta's source handling step for step.
+func grantCoinsTxBucketSource(ctx context.Context, tx pgx.Tx, userID string, amount int64,
+	kind, idempotencyKey, refType, refID string, metadata map[string]any,
+	bucket *coins.BucketDelta, source coins.Source) (int64, bool, coins.BucketDelta, error) {
 	if amount == 0 || idempotencyKey == "" {
 		return 0, false, coins.BucketDelta{}, coins.ErrInvalidAmount
+	}
+	if err := coins.ValidateSourceGrant(source, kind, amount, bucket); err != nil {
+		return 0, false, coins.BucketDelta{}, err
 	}
 	if _, err := tx.Exec(ctx,
 		`INSERT INTO coin_balances (user_id, balance) VALUES ($1, 0)
@@ -110,23 +136,33 @@ func grantCoinsTxBucket(ctx context.Context, tx pgx.Tx, userID string, amount in
 		return 0, false, coins.BucketDelta{}, err
 	}
 
-	lookup := func() (prevAmount int64, prevKind string, prevAfter int64, ok bool, err error) {
+	lookup := func() (prevAmount int64, prevKind string, prevAfter int64, prevSource coins.Source, ok bool, err error) {
+		var src *string
 		err = tx.QueryRow(ctx,
-			`SELECT amount, kind, balance_after FROM coin_ledger
+			`SELECT amount, kind, balance_after, source FROM coin_ledger
 			  WHERE user_id = $1 AND idempotency_key = $2`,
-			userID, idempotencyKey).Scan(&prevAmount, &prevKind, &prevAfter)
+			userID, idempotencyKey).Scan(&prevAmount, &prevKind, &prevAfter, &src)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return 0, "", 0, false, nil
+			return 0, "", 0, "", false, nil
 		}
 		if err != nil {
-			return 0, "", 0, false, err
+			return 0, "", 0, "", false, err
 		}
-		return prevAmount, prevKind, prevAfter, true, nil
+		if src != nil {
+			prevSource = coins.Source(*src)
+		}
+		return prevAmount, prevKind, prevAfter, prevSource, true, nil
 	}
-	if prevAmount, prevKind, prevAfter, ok, err := lookup(); err != nil {
+	// A replay under a different recorded source is key reuse; a
+	// legacy row without a source is the same grant either way.
+	replayMismatch := func(prevAmount int64, prevKind string, prevSource coins.Source) bool {
+		return prevAmount != amount || prevKind != kind ||
+			(prevSource != "" && source != "" && prevSource != source)
+	}
+	if prevAmount, prevKind, prevAfter, prevSource, ok, err := lookup(); err != nil {
 		return 0, false, coins.BucketDelta{}, err
 	} else if ok {
-		if prevAmount != amount || prevKind != kind {
+		if replayMismatch(prevAmount, prevKind, prevSource) {
 			return 0, false, coins.BucketDelta{}, coins.ErrIdempotencyMismatch
 		}
 		return prevAfter, false, coins.BucketDelta{}, nil
@@ -141,6 +177,14 @@ func grantCoinsTxBucket(ctx context.Context, tx pgx.Tx, userID string, amount in
 	var delta coins.BucketDelta
 	if bucket != nil {
 		delta = *bucket
+		if err := coins.ValidateBucketDelta(amount, delta,
+			paidBalance, freeBalance, earnedBalance); err != nil {
+			return 0, false, coins.BucketDelta{}, err
+		}
+	} else if source != "" {
+		// Source-pinned split (coins/source.go).
+		info, _ := coins.LookupSource(source) // validated above
+		delta = info.RequiredBucket(amount)
 		if err := coins.ValidateBucketDelta(amount, delta,
 			paidBalance, freeBalance, earnedBalance); err != nil {
 			return 0, false, coins.BucketDelta{}, err
@@ -160,40 +204,43 @@ func grantCoinsTxBucket(ctx context.Context, tx pgx.Tx, userID string, amount in
 	if err != nil {
 		return 0, false, coins.BucketDelta{}, err
 	}
-	var refTypeArg, refIDArg any
+	var refTypeArg, refIDArg, sourceArg any
 	if refType != "" {
 		refTypeArg = refType
 	}
 	if refID != "" {
 		refIDArg = refID
 	}
+	if source != "" {
+		sourceArg = string(source)
+	}
 	var insertedAfter int64
 	err = tx.QueryRow(ctx,
 		`INSERT INTO coin_ledger
 		   (user_id, amount, kind, idempotency_key, balance_after, ref_type, ref_id, metadata,
 		    paid_amount, free_amount, paid_balance_after, free_balance_after,
-		    earned_amount, earned_balance_after)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, $11, $12, $13, $14)
+		    earned_amount, earned_balance_after, source)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, $11, $12, $13, $14, $15)
 		 ON CONFLICT (user_id, idempotency_key) DO NOTHING
 		 RETURNING balance_after`,
 		userID, amount, kind, idempotencyKey, newBalance,
 		refTypeArg, refIDArg, string(rawMetadata),
 		delta.Paid, delta.Free, paidBalance+delta.Paid,
 		freeBalance+delta.Free, delta.Earned,
-		earnedBalance+delta.Earned).Scan(&insertedAfter)
+		earnedBalance+delta.Earned, sourceArg).Scan(&insertedAfter)
 	if err != nil {
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return 0, false, coins.BucketDelta{}, err
 		}
 		// Concurrent replay won the insert; return its balance_after.
-		prevAmount, prevKind, prevAfter, ok, lerr := lookup()
+		prevAmount, prevKind, prevAfter, prevSource, ok, lerr := lookup()
 		if lerr != nil {
 			return 0, false, coins.BucketDelta{}, lerr
 		}
 		if !ok {
 			return 0, false, coins.BucketDelta{}, errors.New("economy: idempotency conflict without a ledger row")
 		}
-		if prevAmount != amount || prevKind != kind {
+		if replayMismatch(prevAmount, prevKind, prevSource) {
 			return 0, false, coins.BucketDelta{}, coins.ErrIdempotencyMismatch
 		}
 		return prevAfter, false, coins.BucketDelta{}, nil
@@ -1742,19 +1789,22 @@ func (s *server) adminDashboard(w http.ResponseWriter, r *http.Request) {
 	}
 
 	type queueOrder struct {
-		ID        string     `json:"id"`
-		UserName  string     `json:"user_name"`
-		Coins     int        `json:"coins"`
-		PriceIDR  int64      `json:"price_idr"`
-		Provider  string     `json:"provider"`
-		Status    string     `json:"status"`
-		CreatedAt time.Time  `json:"created_at"`
-		PaidAt    *time.Time `json:"paid_at"`
+		ID       string `json:"id"`
+		UserName string `json:"user_name"`
+		Coins    int    `json:"coins"`
+		PriceIDR int64  `json:"price_idr"`
+		Provider string `json:"provider"`
+		// PaymentMethod: normalized source (QRIS/VA/...), null
+		// until known (000068).
+		PaymentMethod *string    `json:"payment_method"`
+		Status        string     `json:"status"`
+		CreatedAt     time.Time  `json:"created_at"`
+		PaidAt        *time.Time `json:"paid_at"`
 	}
 	recentOrders := []queueOrder{}
 	rows, err = s.pool.Query(ctx,
 		`SELECT o.id::text, u.display_name, o.coins, o.price_idr,
-		        o.provider, o.status, o.created_at, o.paid_at
+		        o.provider, o.payment_method, o.status, o.created_at, o.paid_at
 		   FROM coin_orders o JOIN users u ON u.id = o.user_id
 		  ORDER BY o.created_at DESC LIMIT 5`)
 	if err != nil {
@@ -1764,7 +1814,7 @@ func (s *server) adminDashboard(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var q queueOrder
 		if err := rows.Scan(&q.ID, &q.UserName, &q.Coins, &q.PriceIDR,
-			&q.Provider, &q.Status, &q.CreatedAt, &q.PaidAt); err != nil {
+			&q.Provider, &q.PaymentMethod, &q.Status, &q.CreatedAt, &q.PaidAt); err != nil {
 			rows.Close()
 			s.serverError(w, err)
 			return

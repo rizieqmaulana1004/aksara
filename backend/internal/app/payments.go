@@ -30,6 +30,17 @@ package app
 // webhooks / double sandbox-pay grant exactly once. The client only
 // ever sends a package_id — coins and price are snapshotted from
 // coin_packages server-side.
+//
+// The payment METHOD is explicit since 000068: the verified
+// notification's payment_type is normalized to a coin source
+// (QRIS, VA, EWALLET, ..., see coins/source.go) and stored on
+// coin_orders.payment_method (+ detail: bank/acquirer) and on the
+// purchase ledger row's source. It is never taken from the client —
+// Snap buyers choose the method inside the hosted checkout, so a
+// pending order legitimately has payment_method NULL until the
+// first notification names one. GOOGLE_PLAY / ADMOB_REWARD are
+// reserved sources with no crediting endpoint yet
+// (coin_sources.go).
 
 import (
 	"bytes"
@@ -455,23 +466,28 @@ type coinPackage struct {
 }
 
 type coinOrder struct {
-	ID            string          `json:"id"`
-	UserID        string          `json:"user_id,omitempty"`
-	UserName      string          `json:"user_name,omitempty"`
-	PackageID     *string         `json:"package_id"`
-	Coins         int             `json:"coins"`
-	PriceIDR      int64           `json:"price_idr"`
-	Currency      string          `json:"currency"`
-	Provider      string          `json:"provider"`
-	ProviderRef   string          `json:"provider_ref"`
-	Status        string          `json:"status"`
-	RefundedIDR   int64           `json:"refunded_idr"`
-	RefundedCoins int             `json:"refunded_coins"`
-	PaidAt        *time.Time      `json:"paid_at"`
-	RefundedAt    *time.Time      `json:"refunded_at"`
-	CreatedAt     time.Time       `json:"created_at"`
-	UpdatedAt     time.Time       `json:"updated_at"`
-	metadata      json.RawMessage `json:"-"`
+	ID          string  `json:"id"`
+	UserID      string  `json:"user_id,omitempty"`
+	UserName    string  `json:"user_name,omitempty"`
+	PackageID   *string `json:"package_id"`
+	Coins       int     `json:"coins"`
+	PriceIDR    int64   `json:"price_idr"`
+	Currency    string  `json:"currency"`
+	Provider    string  `json:"provider"`
+	ProviderRef string  `json:"provider_ref"`
+	// PaymentMethod is the normalized coin source (QRIS, VA, ...;
+	// 000068), NULL until known. PaymentMethodDetail is the bank /
+	// acquirer / raw payment_type behind it.
+	PaymentMethod       *string         `json:"payment_method"`
+	PaymentMethodDetail *string         `json:"payment_method_detail"`
+	Status              string          `json:"status"`
+	RefundedIDR         int64           `json:"refunded_idr"`
+	RefundedCoins       int             `json:"refunded_coins"`
+	PaidAt              *time.Time      `json:"paid_at"`
+	RefundedAt          *time.Time      `json:"refunded_at"`
+	CreatedAt           time.Time       `json:"created_at"`
+	UpdatedAt           time.Time       `json:"updated_at"`
+	metadata            json.RawMessage `json:"-"`
 }
 
 // checkoutFields extracts the stored Snap token / redirect URL.
@@ -486,13 +502,15 @@ func (o coinOrder) checkoutFields() (snapToken, redirectURL string) {
 
 const coinOrderCols = `o.id::text, o.user_id::text, o.package_id::text,
 	o.coins, o.price_idr, o.currency, o.provider, o.provider_ref,
+	o.payment_method, o.payment_method_detail,
 	o.status, o.refunded_idr, o.refunded_coins,
 	o.paid_at, o.refunded_at, o.created_at, o.updated_at, o.metadata`
 
 func scanCoinOrder(row pgx.Row) (coinOrder, error) {
 	var o coinOrder
 	err := row.Scan(&o.ID, &o.UserID, &o.PackageID, &o.Coins, &o.PriceIDR,
-		&o.Currency, &o.Provider, &o.ProviderRef, &o.Status,
+		&o.Currency, &o.Provider, &o.ProviderRef,
+		&o.PaymentMethod, &o.PaymentMethodDetail, &o.Status,
 		&o.RefundedIDR, &o.RefundedCoins, &o.PaidAt,
 		&o.RefundedAt, &o.CreatedAt, &o.UpdatedAt, &o.metadata)
 	return o, err
@@ -651,17 +669,26 @@ func (s *server) createCoinOrder(w http.ResponseWriter, r *http.Request) {
 	if idempotencyKey == "" {
 		idempotencyKey = "order:" + orderID
 	}
+	// payment_method (000068): only the sandbox simulation knows
+	// its "method" up front; a Midtrans buyer picks QRIS/VA/etc.
+	// inside Snap, so it stays NULL until a verified notification
+	// names it. Never accepted from the client.
+	var paymentMethod any
+	if provider.Name() == "sandbox" {
+		paymentMethod = string(coins.SourceSandbox)
+	}
 	order, err := scanCoinOrder(s.pool.QueryRow(ctx,
 		`INSERT INTO coin_orders
 		   (id, user_id, package_id, coins, price_idr, currency,
-		    provider, provider_ref, idempotency_key)
-		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+		    provider, provider_ref, idempotency_key, payment_method)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
 		 RETURNING id::text, user_id::text, package_id::text, coins,
-		   price_idr, currency, provider, provider_ref, status,
+		   price_idr, currency, provider, provider_ref,
+		   payment_method, payment_method_detail, status,
 		   refunded_idr, refunded_coins, paid_at,
 		   refunded_at, created_at, updated_at, metadata`,
 		orderID, u.ID, pkg.ID, pkg.Coins, pkg.PriceIDR, pkg.Currency,
-		provider.Name(), providerRef, idempotencyKey))
+		provider.Name(), providerRef, idempotencyKey, paymentMethod))
 	if err != nil {
 		// Race (Batch A): two concurrent creates with the same
 		// idempotency key both passed the lookup above; the loser
@@ -748,11 +775,22 @@ func (s *server) writeOrderCheckout(w http.ResponseWriter, order coinOrder, stat
 	writeJSON(w, status, body)
 }
 
-// settleOrderPaid marks an order paid and grants its coins exactly
-// once (order row lock + purchase:order:{id} ledger key). Already
+// settleOrderPaid is settleOrderPaidSource with the source derived
+// from the order row itself (sandbox simulation, or a method an
+// earlier pending notification already recorded).
+func (s *server) settleOrderPaid(ctx context.Context, orderID string) (coinOrder, int64, bool, error) {
+	return s.settleOrderPaidSource(ctx, orderID, "", "")
+}
+
+// settleOrderPaidSource marks an order paid and grants its coins
+// exactly once (order row lock + purchase:order:{id} ledger key),
+// recording the payment method (000068) on the order and as the
+// ledger row's source in the same transaction. source/detail come
+// from the verified provider notification ("" = derive from the
+// order row; a sandbox order settles as SANDBOX). Already
 // paid/refunded orders return granted=false with the current
 // balance; failed/expired orders are errOrderNotPayable.
-func (s *server) settleOrderPaid(ctx context.Context, orderID string) (order coinOrder, balance int64, granted bool, err error) {
+func (s *server) settleOrderPaidSource(ctx context.Context, orderID string, source coins.Source, detail string) (order coinOrder, balance int64, granted bool, err error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return order, 0, false, err
@@ -765,6 +803,25 @@ func (s *server) settleOrderPaid(ctx context.Context, orderID string) (order coi
 	}
 	switch order.Status {
 	case "paid", "refunded", "partially_refunded":
+		// Replay: no grant, but a settlement notification may be
+		// the first to name the method (e.g. the order settled via
+		// status sync, or pre-000068). Record it; money already
+		// moved exactly once either way.
+		if source != "" {
+			if _, err := tx.Exec(ctx,
+				`UPDATE coin_orders SET payment_method = $2,
+				        payment_method_detail = COALESCE($3, payment_method_detail),
+				        updated_at = now()
+				  WHERE id = $1`, order.ID, string(source),
+				nullableDetail(detail)); err != nil {
+				return order, 0, false, err
+			}
+			m := string(source)
+			order.PaymentMethod = &m
+			if detail != "" {
+				order.PaymentMethodDetail = &detail
+			}
+		}
 		balance, err = coinBalance(ctx, tx, order.UserID)
 		if err != nil {
 			return order, 0, false, err
@@ -775,15 +832,20 @@ func (s *server) settleOrderPaid(ctx context.Context, orderID string) (order coi
 	default:
 		return order, 0, false, errOrderNotPayable
 	}
+	source, detail = orderSettlementSource(order, source, detail)
 	if _, err := tx.Exec(ctx,
-		`UPDATE coin_orders SET status = 'paid', paid_at = now(), updated_at = now()
-		  WHERE id = $1`, order.ID); err != nil {
+		`UPDATE coin_orders SET status = 'paid', paid_at = now(), updated_at = now(),
+		        payment_method = COALESCE($2, payment_method),
+		        payment_method_detail = COALESCE($3, payment_method_detail)
+		  WHERE id = $1`, order.ID,
+		nullableSource(source), nullableDetail(detail)); err != nil {
 		return order, 0, false, err
 	}
-	balance, granted, err = grantCoinsTx(ctx, tx, order.UserID, int64(order.Coins),
+	balance, granted, err = grantCoinsTxSource(ctx, tx, order.UserID, int64(order.Coins),
 		coins.KindPurchase, "purchase:order:"+order.ID, "coin_order", order.ID,
 		map[string]any{"provider": order.Provider, "provider_ref": order.ProviderRef,
-			"price_idr": order.PriceIDR})
+			"price_idr": order.PriceIDR, "payment_method": string(source),
+			"payment_method_detail": detail}, source)
 	if err != nil {
 		return order, 0, false, err
 	}
@@ -791,7 +853,77 @@ func (s *server) settleOrderPaid(ctx context.Context, orderID string) (order coi
 		return order, 0, false, err
 	}
 	order.Status = "paid"
+	if source != "" {
+		m := string(source)
+		order.PaymentMethod = &m
+	}
+	if detail != "" {
+		order.PaymentMethodDetail = &detail
+	}
 	return order, balance, granted, nil
+}
+
+// orderSettlementSource resolves the method a settlement records:
+// the verified notification's source wins, then a method recorded
+// by an earlier pending notification, then SANDBOX for simulated
+// orders. Anything else stays "" (unknown, e.g. xendit stub) rather
+// than inventing a method.
+func orderSettlementSource(order coinOrder, source coins.Source, detail string) (coins.Source, string) {
+	if source != "" {
+		return source, detail
+	}
+	if order.PaymentMethod != nil && *order.PaymentMethod != "" {
+		detail = ""
+		if order.PaymentMethodDetail != nil {
+			detail = *order.PaymentMethodDetail
+		}
+		return coins.Source(*order.PaymentMethod), detail
+	}
+	if order.Provider == "sandbox" {
+		return coins.SourceSandbox, ""
+	}
+	return "", ""
+}
+
+func nullableSource(source coins.Source) any {
+	if source == "" {
+		return nil
+	}
+	return string(source)
+}
+
+func nullableDetail(detail string) any {
+	if detail == "" {
+		return nil
+	}
+	return detail
+}
+
+// recordOrderPaymentMethod stores the method a verified
+// notification named (000068). overwrite=false keeps the first
+// recorded method (pending/failed notifications); settlement and
+// refund notifications overwrite, because the method that actually
+// moved money is the truth even if the buyer first opened a VA and
+// then paid by QRIS on the same Snap transaction.
+func (s *server) recordOrderPaymentMethod(ctx context.Context, orderID string, source coins.Source, detail string, overwrite bool) error {
+	if source == "" {
+		return nil
+	}
+	if overwrite {
+		_, err := s.pool.Exec(ctx,
+			`UPDATE coin_orders SET payment_method = $2,
+			        payment_method_detail = COALESCE($3, payment_method_detail),
+			        updated_at = now()
+			  WHERE id = $1`, orderID, string(source), nullableDetail(detail))
+		return err
+	}
+	_, err := s.pool.Exec(ctx,
+		`UPDATE coin_orders SET payment_method = $2,
+		        payment_method_detail = COALESCE($3, payment_method_detail),
+		        updated_at = now()
+		  WHERE id = $1 AND payment_method IS NULL`,
+		orderID, string(source), nullableDetail(detail))
+	return err
 }
 
 // sandboxPayCoinOrder: POST /coins/orders/{id}/sandbox-pay. Only in
@@ -921,6 +1053,75 @@ type midtransNotification struct {
 	Refunds      []struct {
 		RefundAmount string `json:"refund_amount"`
 	} `json:"refunds"`
+	// Method detail fields (000068): which bank's VA, which QRIS
+	// acquirer, which store. Only read after signature
+	// verification, like everything else in the notification.
+	VANumbers []struct {
+		Bank     string `json:"bank"`
+		VANumber string `json:"va_number"`
+	} `json:"va_numbers"`
+	PermataVANumber string `json:"permata_va_number"`
+	BillKey         string `json:"bill_key"`    // echannel (Mandiri)
+	BillerCode      string `json:"biller_code"` // echannel (Mandiri)
+	Acquirer        string `json:"acquirer"`    // qris
+	Store           string `json:"store"`       // cstore
+	Bank            string `json:"bank"`        // credit_card
+}
+
+// midtransPaymentSource normalizes a verified notification's
+// payment_type to a coin source + detail (000068). QRIS and VA are
+// the methods offered today; other Snap methods map truthfully so
+// a dashboard change can never mislabel revenue, and an unknown
+// future payment_type lands in OTHER with the raw type as detail
+// (still a paid purchase — settlement rules are unchanged).
+// Returns "" when the notification names no method.
+func midtransPaymentSource(notif midtransNotification) (coins.Source, string) {
+	switch strings.ToLower(strings.TrimSpace(notif.PaymentType)) {
+	case "":
+		return "", ""
+	case "qris":
+		return coins.SourceQRIS, sanitizeMethodDetail(notif.Acquirer)
+	case "bank_transfer":
+		if len(notif.VANumbers) > 0 {
+			return coins.SourceVA, sanitizeMethodDetail(notif.VANumbers[0].Bank)
+		}
+		if notif.PermataVANumber != "" {
+			return coins.SourceVA, "permata"
+		}
+		return coins.SourceVA, ""
+	case "echannel":
+		// Mandiri bill payment: a virtual-account-style code.
+		return coins.SourceVA, "mandiri"
+	case "gopay", "shopeepay", "dana", "ovo", "linkaja", "qris_gopay":
+		return coins.SourceEWallet,
+			sanitizeMethodDetail(strings.ToLower(notif.PaymentType))
+	case "credit_card":
+		return coins.SourceCard, sanitizeMethodDetail(notif.Bank)
+	case "cstore":
+		return coins.SourceConvenienceStore, sanitizeMethodDetail(notif.Store)
+	case "akulaku", "kredivo":
+		return coins.SourcePaylater,
+			sanitizeMethodDetail(strings.ToLower(notif.PaymentType))
+	default:
+		return coins.SourceOther,
+			sanitizeMethodDetail(strings.ToLower(notif.PaymentType))
+	}
+}
+
+// sanitizeMethodDetail keeps a provider-supplied detail token
+// (bank/acquirer/store name) to a short lowercase slug; anything
+// else is dropped rather than stored.
+func sanitizeMethodDetail(raw string) string {
+	raw = strings.ToLower(strings.TrimSpace(raw))
+	if len(raw) > 64 {
+		raw = raw[:64]
+	}
+	for _, r := range raw {
+		if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '_' && r != '-' {
+			return ""
+		}
+	}
+	return raw
 }
 
 // isPartialRefundStatus reports the partial refund/chargeback
@@ -1055,15 +1256,19 @@ func (s *server) midtransWebhook(w http.ResponseWriter, r *http.Request, body []
 // refunded claws back, pending/failed/expired only update a pending
 // order and never downgrade a settled one. status "" = ignored.
 func (s *server) applyMidtransOutcome(ctx context.Context, order coinOrder, notif midtransNotification, source string) (status string, balance int64, granted bool, err error) {
+	method, methodDetail := midtransPaymentSource(notif)
 	switch midtransOutcome(notif.TransactionStatus, notif.FraudStatus) {
 	case "paid":
-		settled, bal, gr, err := s.settleOrderPaid(ctx, order.ID)
+		// Settlement records the method atomically with the grant
+		// (settleOrderPaidSource), overwriting any method a
+		// pending notification recorded earlier.
+		settled, bal, gr, err := s.settleOrderPaidSource(ctx, order.ID, method, methodDetail)
 		if errors.Is(err, errOrderNotPayable) {
 			// Paid for a failed/expired order (e.g. expired
 			// locally, settled at Midtrans anyway): money
 			// moved, so resurrect to paid and grant — refusing
 			// would keep the user's money without coins.
-			settled, err = s.forceSettleOrderPaid(ctx, order.ID)
+			settled, err = s.forceSettleOrderPaidSource(ctx, order.ID, method, methodDetail)
 			if err == nil {
 				bal, err = coinBalance(ctx, s.pool, order.UserID)
 			}
@@ -1073,6 +1278,12 @@ func (s *server) applyMidtransOutcome(ctx context.Context, order coinOrder, noti
 		}
 		return settled.Status, bal, gr, nil
 	case "refunded":
+		// The refund notification names the method that moved the
+		// money back; record it (overwrite) for attribution. The
+		// clawback itself is unchanged.
+		if err := s.recordOrderPaymentMethod(ctx, order.ID, method, methodDetail, true); err != nil {
+			return "", 0, false, err
+		}
 		amountIDR, cumulative := refundAmountIDR(notif, order)
 		// Dedupe key for webhook replays: identical notifications
 		// (same transaction, status, amount, time) claw once.
@@ -1089,6 +1300,12 @@ func (s *server) applyMidtransOutcome(ctx context.Context, order coinOrder, noti
 		bal, err := coinBalance(ctx, s.pool, order.UserID)
 		return status, bal, false, err
 	case "pending", "failed", "expired":
+		// A pending VA/QRIS notification already names the method
+		// the buyer chose; record the first one seen (settlement
+		// may still overwrite it). No coins move here.
+		if err := s.recordOrderPaymentMethod(ctx, order.ID, method, methodDetail, false); err != nil {
+			return "", 0, false, err
+		}
 		outcome := midtransOutcome(notif.TransactionStatus, notif.FraudStatus)
 		if _, err := s.pool.Exec(ctx,
 			`UPDATE coin_orders SET status = $2, updated_at = now()
@@ -1205,9 +1422,11 @@ func (s *server) syncCoinOrderStatus(w http.ResponseWriter, r *http.Request) {
 	respond(status, bal, granted, true, notif.TransactionStatus)
 }
 
-// forceSettleOrderPaid settles a failed/expired order whose payment
-// nevertheless arrived (see midtransWebhook). Same idempotent grant.
-func (s *server) forceSettleOrderPaid(ctx context.Context, orderID string) (coinOrder, error) {
+// forceSettleOrderPaidSource settles a failed/expired order whose
+// payment nevertheless arrived (see midtransWebhook), recording
+// the verified method like settleOrderPaidSource. Same idempotent
+// grant.
+func (s *server) forceSettleOrderPaidSource(ctx context.Context, orderID string, source coins.Source, detail string) (coinOrder, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return coinOrder{}, err
@@ -1222,15 +1441,21 @@ func (s *server) forceSettleOrderPaid(ctx context.Context, orderID string) (coin
 		order.Status == "partially_refunded" {
 		return order, tx.Commit(ctx)
 	}
+	source, detail = orderSettlementSource(order, source, detail)
 	if _, err := tx.Exec(ctx,
 		`UPDATE coin_orders SET status = 'paid', paid_at = COALESCE(paid_at, now()),
-		        updated_at = now() WHERE id = $1`, order.ID); err != nil {
+		        payment_method = COALESCE($2, payment_method),
+		        payment_method_detail = COALESCE($3, payment_method_detail),
+		        updated_at = now() WHERE id = $1`, order.ID,
+		nullableSource(source), nullableDetail(detail)); err != nil {
 		return order, err
 	}
-	if _, _, err := grantCoinsTx(ctx, tx, order.UserID, int64(order.Coins),
+	if _, _, err := grantCoinsTxSource(ctx, tx, order.UserID, int64(order.Coins),
 		coins.KindPurchase, "purchase:order:"+order.ID, "coin_order", order.ID,
 		map[string]any{"provider": order.Provider, "provider_ref": order.ProviderRef,
-			"price_idr": order.PriceIDR, "resurrected": true}); err != nil {
+			"price_idr": order.PriceIDR, "resurrected": true,
+			"payment_method":        string(source),
+			"payment_method_detail": detail}, source); err != nil {
 		return order, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -1686,7 +1911,8 @@ func (s *server) listAdminCoinOrders(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var o coinOrder
 		if err := rows.Scan(&o.ID, &o.UserID, &o.PackageID, &o.Coins, &o.PriceIDR,
-			&o.Currency, &o.Provider, &o.ProviderRef, &o.Status,
+			&o.Currency, &o.Provider, &o.ProviderRef,
+			&o.PaymentMethod, &o.PaymentMethodDetail, &o.Status,
 			&o.RefundedIDR, &o.RefundedCoins, &o.PaidAt,
 			&o.RefundedAt, &o.CreatedAt, &o.UpdatedAt, &o.metadata, &o.UserName); err != nil {
 			s.serverError(w, err)
@@ -1753,7 +1979,7 @@ var coinLedgerKinds = map[string]bool{
 	"retainer": true, "dispute_hold": true, "dispute_release": true,
 	"event_reward": true, "referral_reward": true, "streak_bonus": true,
 	"payout_hold": true, "payout_return": true,
-	"gift_send": true, "gift_receive": true,
+	"gift_send": true, "gift_receive": true, "ad_reward": true,
 }
 
 type adminLedgerEntry struct {
@@ -1764,6 +1990,7 @@ type adminLedgerEntry struct {
 	PaidAmount   int64           `json:"paid_amount"`
 	FreeAmount   int64           `json:"free_amount"`
 	Kind         string          `json:"kind"`
+	Source       *string         `json:"source"`
 	RefType      *string         `json:"ref_type"`
 	RefID        *string         `json:"ref_id"`
 	BalanceAfter int64           `json:"balance_after"`
@@ -1793,6 +2020,13 @@ func (s *server) listAdminCoinLedger(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_query")
 		return
 	}
+	source := r.URL.Query().Get("source")
+	if source != "" {
+		if _, ok := coins.LookupSource(coins.Source(source)); !ok {
+			writeError(w, http.StatusBadRequest, "invalid_query")
+			return
+		}
+	}
 	ctx := r.Context()
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -1801,18 +2035,19 @@ func (s *server) listAdminCoinLedger(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	if err := auditAdminTx(ctx, tx, u.ID, "coin_ledger.read", "coin_ledger", userID,
-		map[string]any{"kind": kind, "limit": limit}); err != nil {
+		map[string]any{"kind": kind, "source": source, "limit": limit}); err != nil {
 		s.serverError(w, err)
 		return
 	}
 	rows, err := tx.Query(ctx,
 		`SELECT l.id::text, l.user_id::text, u.display_name, l.amount,
-		        l.paid_amount, l.free_amount, l.kind,
+		        l.paid_amount, l.free_amount, l.kind, l.source,
 		        l.ref_type, l.ref_id, l.balance_after, l.metadata, l.created_at
 		   FROM coin_ledger l JOIN users u ON u.id = l.user_id
 		  WHERE ($1 = '' OR l.user_id = $1::uuid)
 		    AND ($2 = '' OR l.kind = $2)
-		  ORDER BY l.created_at DESC, l.id DESC LIMIT $3`, userID, kind, limit)
+		    AND ($3 = '' OR l.source = $3)
+		  ORDER BY l.created_at DESC, l.id DESC LIMIT $4`, userID, kind, source, limit)
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -1821,7 +2056,7 @@ func (s *server) listAdminCoinLedger(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var e adminLedgerEntry
 		if err := rows.Scan(&e.ID, &e.UserID, &e.UserName, &e.Amount,
-			&e.PaidAmount, &e.FreeAmount, &e.Kind,
+			&e.PaidAmount, &e.FreeAmount, &e.Kind, &e.Source,
 			&e.RefType, &e.RefID, &e.BalanceAfter, &e.Metadata, &e.CreatedAt); err != nil {
 			rows.Close()
 			s.serverError(w, err)

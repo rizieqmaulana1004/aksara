@@ -65,6 +65,10 @@ const (
 	// gift_receive credit with source-traced earned bucket.
 	KindGiftSend    = "gift_send"
 	KindGiftReceive = "gift_receive"
+	// AdMob rewarded ads (000068, reserved): free-bucket credit,
+	// source=ADMOB_REWARD. No endpoint grants it yet; the kind
+	// exists so the future SSV handler needs no schema change.
+	KindAdReward = "ad_reward"
 )
 
 // PlatformUserID is the system user (created by 000004_marketplace) that
@@ -116,7 +120,7 @@ var validKinds = map[string]bool{
 	KindPlatformFee: true, KindRetainer: true,
 	KindDisputeHold: true, KindDisputeRelease: true,
 	KindPayoutHold: true, KindPayoutReturn: true,
-	KindGiftSend: true, KindGiftReceive: true,
+	KindGiftSend: true, KindGiftReceive: true, KindAdReward: true,
 	"event_reward": true, "referral_reward": true, "streak_bonus": true,
 }
 
@@ -141,6 +145,13 @@ type Grant struct {
 	// from the payer's spend composition; without it a credit
 	// defaults to earned = 0 (fail closed, never cashable).
 	Bucket *BucketDelta
+	// Source, when set, is the explicit coin-credit origin
+	// (QRIS, VA, GOOGLE_PLAY, ADMOB_REWARD, ...; see source.go).
+	// It pins the kind and bucket class: ValidateSourceGrant
+	// rejects mismatches and the split is forced to the source's
+	// required bucket. Empty = origin not recorded (legacy rows,
+	// kinds that name their own origin).
+	Source Source
 }
 
 // GrantCoins applies one grant and returns the balance after it.
@@ -176,7 +187,7 @@ func validateGrant(g Grant) error {
 	if g.IdempotencyKey == "" {
 		return ErrInvalidIdempotencyKey
 	}
-	return nil
+	return ValidateSourceGrant(g.Source, g.Kind, g.Amount, g.Bucket)
 }
 
 // grantCoinsTx is the GrantCoins transaction core. It never commits or
@@ -229,7 +240,8 @@ func grantCoinsTxDelta(ctx context.Context, tx *sql.Tx, g Grant) (balanceAfter i
 	if prev, ok, err := lookupLedger(ctx, tx, g.UserID, g.IdempotencyKey); err != nil {
 		return 0, false, BucketDelta{}, err
 	} else if ok {
-		if prev.amount != g.Amount || prev.kind != g.Kind {
+		if prev.amount != g.Amount || prev.kind != g.Kind ||
+			sourceReplayMismatch(prev.source, g.Source) {
 			return 0, false, BucketDelta{}, ErrIdempotencyMismatch
 		}
 		return prev.balanceAfter, false, BucketDelta{}, nil
@@ -271,6 +283,15 @@ func grantCoinsTxDelta(ctx context.Context, tx *sql.Tx, g Grant) (balanceAfter i
 			paidBalance, freeBalance, earnedBalance); err != nil {
 			return 0, false, BucketDelta{}, err
 		}
+	} else if g.Source != "" {
+		// Source-pinned split (source.go): paid sources credit
+		// paid, ADMOB_REWARD credits free — never caller-chosen.
+		info, _ := LookupSource(g.Source) // validated in validateGrant
+		delta = info.RequiredBucket(g.Amount)
+		if err := ValidateBucketDelta(g.Amount, delta,
+			paidBalance, freeBalance, earnedBalance); err != nil {
+			return 0, false, BucketDelta{}, err
+		}
 	} else {
 		var err error
 		delta, err = BucketSplitEarned(g.Kind, g.Amount,
@@ -284,22 +305,25 @@ func grantCoinsTxDelta(ctx context.Context, tx *sql.Tx, g Grant) (balanceAfter i
 	if metadata == "" {
 		metadata = "{}"
 	}
-	var refType, refID any
+	var refType, refID, sourceArg any
 	if g.RefType != "" {
 		refType = g.RefType
 	}
 	if g.RefID != "" {
 		refID = g.RefID
 	}
+	if g.Source != "" {
+		sourceArg = string(g.Source)
+	}
 	err = tx.QueryRowContext(ctx,
-		`INSERT INTO coin_ledger (user_id, amount, kind, idempotency_key, balance_after, ref_type, ref_id, metadata, paid_amount, free_amount, paid_balance_after, free_balance_after, earned_amount, earned_balance_after)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, $11, $12, $13, $14)
+		`INSERT INTO coin_ledger (user_id, amount, kind, idempotency_key, balance_after, ref_type, ref_id, metadata, paid_amount, free_amount, paid_balance_after, free_balance_after, earned_amount, earned_balance_after, source)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, $11, $12, $13, $14, $15)
 		 ON CONFLICT (user_id, idempotency_key) DO NOTHING
 		 RETURNING balance_after`,
 		g.UserID, g.Amount, g.Kind, g.IdempotencyKey, newBalance,
 		refType, refID, metadata, delta.Paid, delta.Free,
 		paidBalance+delta.Paid, freeBalance+delta.Free,
-		delta.Earned, earnedBalance+delta.Earned).Scan(&insertedAfter)
+		delta.Earned, earnedBalance+delta.Earned, sourceArg).Scan(&insertedAfter)
 	if err != nil {
 		if !errors.Is(err, sql.ErrNoRows) {
 			return 0, false, BucketDelta{}, err
@@ -313,7 +337,8 @@ func grantCoinsTxDelta(ctx context.Context, tx *sql.Tx, g Grant) (balanceAfter i
 		if !ok {
 			return 0, false, BucketDelta{}, errors.New("coins: idempotency conflict without a ledger row")
 		}
-		if prev.amount != g.Amount || prev.kind != g.Kind {
+		if prev.amount != g.Amount || prev.kind != g.Kind ||
+			sourceReplayMismatch(prev.source, g.Source) {
 			return 0, false, BucketDelta{}, ErrIdempotencyMismatch
 		}
 		return prev.balanceAfter, false, BucketDelta{}, nil
@@ -349,6 +374,15 @@ type ledgerRow struct {
 	amount       int64
 	kind         string
 	balanceAfter int64
+	source       Source
+}
+
+// sourceReplayMismatch: a replay under a different recorded source
+// is a key-reuse bug. A legacy row without a source replayed with
+// one (or vice versa) is the same grant — the origin simply was
+// not recorded when the row was written.
+func sourceReplayMismatch(prev, next Source) bool {
+	return prev != "" && next != "" && prev != next
 }
 
 // lookupLedger returns the ledger row for an idempotency key, if any.
@@ -357,10 +391,12 @@ type ledgerRow struct {
 // can only ever return the caller's own balance_after.
 func lookupLedger(ctx context.Context, tx *sql.Tx, userID, key string) (ledgerRow, bool, error) {
 	var row ledgerRow
+	var source sql.NullString
 	err := tx.QueryRowContext(ctx,
-		`SELECT amount, kind, balance_after FROM coin_ledger
+		`SELECT amount, kind, balance_after, source FROM coin_ledger
 		  WHERE user_id = $1 AND idempotency_key = $2`, userID, key).
-		Scan(&row.amount, &row.kind, &row.balanceAfter)
+		Scan(&row.amount, &row.kind, &row.balanceAfter, &source)
+	row.source = Source(source.String)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return ledgerRow{}, false, nil

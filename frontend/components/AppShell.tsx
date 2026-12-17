@@ -3,9 +3,11 @@
 // App shell — navigation (audit UI konsistensi 2026-12-16):
 //   Logo = home, always visible, never a toggle. Desktop shows the
 //   main nav inline in the top bar (Beranda, Komunitas, Event,
-//   Pasar Kerja, Studio — Maulana, 2026-12-17); phones get a real
-//   hamburger button opening
-//   the ONE overlay drawer (backdrop/Esc/nav click closes it).
+//   Pasar Kerja, Studio — Maulana, 2026-12-17); phones/tablets
+//   below lg get an app-like bottom nav with the same five
+//   destinations (mobile-first audit, 2026-12-17) plus the
+//   hamburger opening the ONE overlay drawer for secondary
+//   entries (Perpustakaan, guest theme/language).
 //   Staff get no hamburger here at all: the console's one nav
 //   lives in AdminShell.
 //   Guests get theme + language controls (top bar on desktop,
@@ -35,6 +37,7 @@ import { PendingLink } from "@/components/PendingLink";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { API_URL, isAdminRole } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { shouldShowMobileBottomNav } from "@/lib/mobileNav";
 import { routeGuardAction } from "@/lib/staffGuard";
 import { isWritingEditorPath } from "@/lib/studioShell";
 import { formatCount, uiLanguages, useI18n } from "@/lib/i18n";
@@ -132,12 +135,16 @@ const ICONS = {
 interface NavItem {
   href: string;
   label: string;
+  /** Compact label for the phone bottom nav (full label stays in
+      aria-label); "Pasar Kerja"/"Marketplace" cannot fit a fifth
+      of a 320px screen without truncating to mush. */
+  shortLabel: string;
   icon: ReactNode;
   active: boolean;
 }
 
 function useNavItems(): NavItem[] {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { user } = useAuth();
   const pathname = usePathname();
   // Staff console (Batch D): admin/super_admin accounts get the
@@ -154,19 +161,21 @@ function useNavItems(): NavItem[] {
       {
         href: "/admin",
         label: t.navAdmin,
+        shortLabel: t.navAdmin,
         icon: ICONS.admin,
         active: pathname.startsWith("/admin"),
       },
     ];
   }
   return [
-    { href: "/", label: t.navHome, icon: ICONS.home, active: pathname === "/" },
+    { href: "/", label: t.navHome, shortLabel: t.navHome, icon: ICONS.home, active: pathname === "/" },
     // Komunitas replaces Jelajahi in the main nav (Maulana,
     // 2026-12-17); /jelajahi stays reachable from every homepage
     // section's "Lihat semua" link with that section's filter.
     {
       href: "/komunitas",
       label: t.navCommunity,
+      shortLabel: t.navCommunity,
       icon: ICONS.community,
       active: pathname.startsWith("/komunitas"),
     },
@@ -176,12 +185,14 @@ function useNavItems(): NavItem[] {
     {
       href: user ? "/acara" : "/login?next=%2Facara",
       label: t.navEvent,
+      shortLabel: t.navEvent,
       icon: ICONS.events,
       active: pathname.startsWith("/acara"),
     },
     {
       href: "/marketplace",
       label: t.navMarketplace,
+      shortLabel: lang === "id" ? "Pasar" : "Jobs",
       icon: ICONS.marketplace,
       active: pathname.startsWith("/marketplace"),
     },
@@ -192,6 +203,7 @@ function useNavItems(): NavItem[] {
     {
       href: user ? "/studio" : "/login?next=%2Fstudio",
       label: t.navStudio,
+      shortLabel: t.navStudio,
       icon: ICONS.studio,
       active: pathname.startsWith("/studio"),
     },
@@ -453,7 +465,8 @@ function GuestPrefs({ compact = false }: { compact?: boolean }) {
 
 /* ---------- desktop inline nav ---------- */
 /* The main destinations, visible without opening anything.
-   Phones use the hamburger drawer with the same items. */
+   Phones/tablets below lg use the bottom nav with the same
+   items; the hamburger drawer keeps the secondary entries. */
 
 function InlineNav() {
   const { t } = useI18n();
@@ -470,6 +483,60 @@ function InlineNav() {
           {item.label}
         </PendingLink>
       ))}
+    </nav>
+  );
+}
+
+/* ---------- phone bottom nav (app-like, mobile-first audit) ---------- */
+/* Same five destinations as the desktop inline nav, in the thumb
+   zone. Below lg only — desktop never sees it next to the header
+   nav. Active reads as lit: ice tint pill + glow + accent label,
+   never a blue side bar (Maulana, 2026-12-16). Chat/notification
+   badges stay on the header icons (their polling components live
+   there); none of these five destinations has a badge source.
+   Visibility per route/account: lib/mobileNav.ts (staff, reader,
+   chat, auth, and admin surfaces keep their own bottom edge). */
+
+function MobileBottomNav() {
+  const { t } = useI18n();
+  const navItems = useNavItems();
+  return (
+    <nav
+      aria-label={t.navLabel}
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-ink/10 bg-white/95 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] backdrop-blur dark:border-white/10 dark:bg-graphite/95 lg:hidden"
+    >
+      <div className="mx-auto grid w-full max-w-xl grid-cols-5">
+        {navItems.map((item) => (
+          <PendingLink
+            key={item.href}
+            href={item.href}
+            aria-current={item.active ? "page" : undefined}
+            aria-label={item.label}
+            className="flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 pb-1 pt-1.5 text-[10px] font-semibold leading-tight min-[360px]:text-[11px]"
+          >
+            <span
+              aria-hidden="true"
+              className={`flex items-center justify-center rounded-full px-3.5 py-0.5 transition-colors duration-150 ${
+                item.active
+                  ? "bg-ice-soft text-ice-deep shadow-[0_0_14px_rgba(56,189,248,0.55)] dark:bg-ice/20 dark:text-ice-bright dark:shadow-[0_0_14px_rgba(56,189,248,0.45)]"
+                  : "text-ink/55 dark:text-white/55"
+              }`}
+            >
+              <NavIcon path={item.icon} className="h-[22px] w-[22px]" />
+            </span>
+            <span
+              aria-hidden="true"
+              className={`max-w-full truncate ${
+                item.active
+                  ? "text-ice-deep dark:text-ice-bright"
+                  : "text-ink/60 dark:text-white/60"
+              }`}
+            >
+              {item.shortLabel}
+            </span>
+          </PendingLink>
+        ))}
+      </div>
     </nav>
   );
 }
@@ -647,6 +714,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const profileRef = useRef<HTMLDivElement>(null);
   const isStaff = isAdminRole(user?.role);
+  // Phone bottom nav (lib/mobileNav.ts): staff/reader/chat/auth/
+  // admin surfaces keep their own bottom edge instead.
+  const showBottomNav = shouldShowMobileBottomNav(pathname, isStaff);
   const router = useRouter();
   // Route guard (audit P1-4): staff on the ordinary surface and
   // guests on protected routes redirect instead of rendering a
@@ -851,11 +921,20 @@ export function AppShell({ children }: { children: ReactNode }) {
       >
         {lang === "id" ? "Lewati ke konten" : "Skip to content"}
       </a>
-      <div className="flex min-h-screen min-w-0 flex-col">
+      {/* Bottom padding reserves the phone bottom-nav height so
+          the footer is never covered by it; lg (inline nav) and
+          surfaces without the bar keep the plain flow. */}
+      <div
+        className={`flex min-h-screen min-w-0 flex-col ${
+          showBottomNav
+            ? "pb-[calc(3.5rem+env(safe-area-inset-bottom))] lg:pb-0"
+            : ""
+        }`}
+      >
         {/* Top bar: hamburger (phones only, never staff), logo =
             home, inline nav (desktop), search, coins, bell,
             profile. */}
-        <header className="sticky top-0 z-40 border-b border-ink/10 bg-white dark:border-white/10 dark:bg-graphite">
+        <header className="sticky top-0 z-40 border-b border-ink/10 bg-white pt-[env(safe-area-inset-top)] dark:border-white/10 dark:bg-graphite">
           <div className="flex h-14 min-w-0 items-center gap-0.5 px-2 min-[400px]:gap-1.5 min-[400px]:px-3 sm:px-4">
             {!isStaff && (
             <button
@@ -1148,6 +1227,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         </main>
         <SlimFooter />
       </div>
+
+      {showBottomNav && <MobileBottomNav />}
 
       {/* The ONE drawer: phone hamburger only (staff nav lives in
           AdminShell). Overlay; never shifts content. Always

@@ -8,7 +8,10 @@ package coins
 // earned_balance <= paid_balance and paid + free = balance.
 //
 //   - free: check-in, read/event/referral/streak rewards, admin
-//     adjustments. Spendable, never cashable.
+//     adjustments, ad_reward (ADMOB_REWARD, reserved). Spendable,
+//     never cashable. Purchase credits (incl. GOOGLE_PLAY,
+//     reserved) are paid; see source.go for the source registry
+//     that pins kind + bucket per credit origin.
 //   - paid: bought coins plus revenue-like credits. The purchased
 //     part is paid - earned.
 //   - earned: ONLY income traced to a payer's paid coins — unlock

@@ -2,10 +2,12 @@
 
 // Reader (Maulana, 2026-12-13): infinite scroll — scrolling near the
 // bottom auto-loads and appends the next chapter, with the logo
-// taking a book from the shelf as the transition. No "Bab Berikutnya"
-// / "Kembali ke Novel" bottom buttons anymore; chapter access lives in
-// the header chapter list. Locked next chapter stops the scroll with
-// an unlock card; the last chapter ends with logo + recommendations.
+// taking a book from the shelf as the transition. No page-navigation
+// "Bab Berikutnya" / "Kembali ke Novel" buttons; the sticky bar's
+// thumb-reach "Berikutnya" (mobile-first audit, 2026-12-17) only
+// jumps to / appends the next chapter in place. Locked next chapter
+// stops the scroll with an unlock card; the last chapter ends with
+// logo + recommendations.
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -70,6 +72,7 @@ import {
   parseReaderHashPercent,
   parseReaderPosition,
   readerHashForPercent,
+  readerNextAction,
   scrollTopForPercent,
   segmentScrollPercent,
   segmentsToCollapse,
@@ -922,6 +925,71 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
     },
     [fetchSegment, loadSegmentComments, nextNumber, slug],
   );
+
+  // Sticky-bar "Berikutnya" (thumb reach): jump to the next
+  // chapter in place — scroll if infinite scroll already appended
+  // it, append-then-scroll if not, scroll to the gate card if the
+  // tail stopped there. Decision logic: readerNextAction.
+  const pendingNextScrollRef = useRef<{ number: number; fromY: number } | null>(
+    null,
+  );
+  const scrollToSegment = useCallback((target: number) => {
+    const el = segmentRefs.current.get(target);
+    if (!el) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({
+      // Land the chapter title just below the sticky h-14 header.
+      top: el.getBoundingClientRect().top + window.scrollY - 64,
+      behavior: reduced ? "auto" : "smooth",
+    });
+  }, []);
+  const goNextChapter = useCallback(() => {
+    const action = readerNextAction({
+      currentNumber,
+      loadedNumbers: segmentsRef.current.map((s) => s.number),
+      chapterNumbers: chaptersRef.current.map((c) => c.number),
+      tailKind: tail.kind,
+      tailNumber: "number" in tail ? tail.number : null,
+    });
+    if (action.kind === "scroll-to-loaded") {
+      scrollToSegment(action.number);
+    } else if (action.kind === "scroll-to-tail") {
+      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      sentinelRef.current?.scrollIntoView({
+        behavior: reduced ? "auto" : "smooth",
+        block: "start",
+      });
+    } else if (action.kind === "load") {
+      pendingNextScrollRef.current = { number: action.number, fromY: window.scrollY };
+      void loadNext(action.number);
+    }
+  }, [currentNumber, tail, loadNext, scrollToSegment]);
+  // Append-then-scroll completion: once the requested chapter is
+  // rendered (or the tail lands on a gate card), bring it into
+  // view — unless the reader scrolled away meanwhile, in which
+  // case never yank them back.
+  useEffect(() => {
+    const pending = pendingNextScrollRef.current;
+    if (!pending) return;
+    const rendered = segments.some((s) => s.number === pending.number);
+    const gated =
+      tail.kind !== "idle" &&
+      tail.kind !== "loading" &&
+      "number" in tail &&
+      tail.number === pending.number;
+    if (!rendered && !gated) return;
+    pendingNextScrollRef.current = null;
+    if (Math.abs(window.scrollY - pending.fromY) > 160) return;
+    if (rendered) {
+      scrollToSegment(pending.number);
+    } else {
+      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      sentinelRef.current?.scrollIntoView({
+        behavior: reduced ? "auto" : "smooth",
+        block: "start",
+      });
+    }
+  }, [segments, tail, scrollToSegment]);
 
   // End-of-novel detection once the chapter list is known.
   useEffect(() => {
@@ -1992,6 +2060,15 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
   const novelTitle = segments[0]?.content.novel.title ?? "";
   const currentSummary = chapters.find((c) => c.number === currentNumber);
   const currentSegment = segments.find((s) => s.number === currentNumber);
+  // Sticky-bar next button state (hidden at end of novel / while
+  // the chapter list is still unknown).
+  const nextAction = readerNextAction({
+    currentNumber,
+    loadedNumbers: segments.map((s) => s.number),
+    chapterNumbers: chapters.map((c) => c.number),
+    tailKind: tail.kind,
+    tailNumber: "number" in tail ? tail.number : null,
+  });
 
   return (
     <article
@@ -2187,8 +2264,18 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
 
             <div
               {...chapterCopyProtectionProps}
-              className="mt-8 select-none space-y-5 break-words font-reader text-ink/92 [-webkit-touch-callout:none] dark:text-white/92 sm:mt-10 sm:space-y-6"
-              style={{ fontSize: `calc(clamp(1.02rem, 4.6vw, 1.22rem) * ${fontScale})`, lineHeight }}
+              className="mt-8 select-none space-y-5 break-words font-reader text-pretty text-ink/92 [-webkit-touch-callout:none] dark:text-white/92 sm:mt-10 sm:space-y-6"
+              // Phone-first default (mobile-first audit): ~16.8px at
+              // 320px, ~18.3px at 390px, capped 19.5px on desktop;
+              // A−/A+ scale multiplies on top. Weight 450 keeps
+              // Newsreader from reading thin on small screens
+              // (same call as the UI body weight); line-height
+              // default 1.8, adjustable in Kenyamanan.
+              style={{
+                fontSize: `calc(clamp(1.05rem, 4.7vw, 1.22rem) * ${fontScale})`,
+                fontWeight: 450,
+                lineHeight,
+              }}
             >
               {paragraphs.map((paragraph, index) => {
                 const count = segment.paragraphCounts[index] ?? 0;
@@ -2251,7 +2338,12 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
                 className="mt-12 select-none border-t border-ink/10 pt-6 [-webkit-touch-callout:none] dark:border-white/10"
               >
                 <p className="aks-stat-label">{t.wrAuthorNote}</p>
-                <p className="mt-2 whitespace-pre-wrap font-reader text-[17px] italic leading-[1.7] text-ink/85 dark:text-white/85">
+                <p
+                  className="mt-2 whitespace-pre-wrap font-reader italic leading-[1.7] text-ink/85 dark:text-white/85"
+                  style={{
+                    fontSize: `calc(clamp(1.05rem, 4.7vw, 1.22rem) * ${fontScale} * 0.95)`,
+                  }}
+                >
                   {content.chapter.authorNote}
                 </p>
               </aside>
@@ -2472,11 +2564,18 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
         </div>
       )}
 
-      {/* Bar bawah sticky (audit UI 2026-12-16): kontrol baca tidak
-          hilang saat scroll jauh. Tanpa tombol bab berikut/sebelumnya
-          (keputusan Maulana: infinite scroll), isinya daftar bab,
-          posisi, dan kenyamanan. */}
-      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-ink/10 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur dark:border-white/10 dark:bg-graphite/95">
+      {/* Bar bawah sticky (audit UI 2026-12-16; mobile-first
+          2026-12-17): kontrol baca tidak hilang saat scroll jauh.
+          Daftar bab + kenyamanan ikon-saja di HP sempit (label
+          muncul dari sm), posisi di tengah, dan tombol
+          "Berikutnya" primer di kanan — jangkauan ibu jari —
+          yang melompat/menempel bab berikut di tempat (infinite
+          scroll tetap jalan; bukan navigasi halaman). Bar ini
+          satu-satunya bar bawah di reader: bottom nav aplikasi
+          disembunyikan di rute bab (lib/mobileNav.ts), dan
+          artikel+footer memberi padding bawah agar konten/
+          komentar terakhir tidak tertutup. */}
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-ink/10 bg-white/95 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] backdrop-blur dark:border-white/10 dark:bg-graphite/95">
         <div
           className="h-0.5 bg-ink/[0.08] dark:bg-white/10"
           role="progressbar"
@@ -2495,10 +2594,12 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
             type="button"
             aria-haspopup="dialog"
             aria-expanded={chapterSheetOpen}
+            aria-label={t.chapterList}
             onClick={() => setChapterSheetOpen(true)}
-            className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-md px-3 text-sm font-semibold text-ink/80 transition hover:bg-ink/[0.04] hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/[0.06] dark:hover:text-ice-bright"
+            className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-1.5 rounded-md px-2 text-sm font-semibold text-ink/80 transition hover:bg-ink/[0.04] hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/[0.06] dark:hover:text-ice-bright sm:px-3"
           >
-            <span aria-hidden="true">☰</span> {t.chapterList}
+            <span aria-hidden="true">☰</span>
+            <span className="hidden sm:inline">{t.chapterList}</span>
           </button>
           <p className="min-w-0 flex-1 truncate text-center aks-meta font-semibold">
             {currentSegment
@@ -2516,12 +2617,33 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
             type="button"
             aria-haspopup="dialog"
             aria-expanded={comfortOpen}
+            aria-label={lang === "id" ? "Kenyamanan membaca" : "Reading comfort"}
             onClick={() => setComfortOpen(true)}
-            className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-md px-3 text-sm font-semibold text-ink/80 transition hover:bg-ink/[0.04] hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/[0.06] dark:hover:text-ice-bright"
+            className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-1.5 rounded-md px-2 text-sm font-semibold text-ink/80 transition hover:bg-ink/[0.04] hover:text-ice-deep dark:text-white/80 dark:hover:bg-white/[0.06] dark:hover:text-ice-bright sm:px-3"
           >
             <span aria-hidden="true" className="font-reader text-base font-bold">Aa</span>
-            {lang === "id" ? "Kenyamanan" : "Comfort"}
+            <span className="hidden sm:inline">
+              {lang === "id" ? "Kenyamanan" : "Comfort"}
+            </span>
           </button>
+          {nextAction.kind !== "none" && (
+            <button
+              type="button"
+              onClick={goNextChapter}
+              disabled={nextAction.kind === "loading"}
+              aria-label={
+                nextAction.kind === "loading"
+                  ? t.loadingNextChapter
+                  : lang === "id"
+                    ? `Bab berikutnya (${nextAction.number})`
+                    : `Next chapter (${nextAction.number})`
+              }
+              className="flex min-h-[44px] shrink-0 items-center gap-1 rounded-lg bg-ice-calm px-3 text-sm font-semibold text-white transition hover:bg-ice-calmHover active:scale-[0.98] disabled:opacity-60 sm:px-4"
+            >
+              {lang === "id" ? "Berikutnya" : "Next"}
+              <span aria-hidden="true">›</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -2537,7 +2659,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
               role="dialog"
               aria-modal="true"
               aria-label={t.chapterList}
-              className="aks-modal-panel fixed inset-x-0 bottom-0 z-[71] max-h-[85dvh] overflow-y-auto overscroll-contain rounded-t-lg border-t border-ink/10 bg-white p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-graphite-surface sm:inset-x-auto sm:left-1/2 sm:w-full sm:max-w-md sm:-translate-x-1/2 sm:rounded-lg sm:border"
+              className="aks-modal-panel fixed inset-x-0 bottom-0 z-[71] max-h-[85dvh] overflow-y-auto overscroll-contain rounded-t-lg border-t border-ink/10 bg-white p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-graphite-surface sm:mx-auto sm:w-full sm:max-w-md sm:rounded-lg sm:border"
             >
               <div className="flex items-start justify-between gap-3">
                 <h2 className="aks-h2">{t.chapterList}</h2>
@@ -2616,7 +2738,7 @@ export function ReaderClient({ slug, number }: ReaderClientProps) {
               role="dialog"
               aria-modal="true"
               aria-label={lang === "id" ? "Kenyamanan membaca" : "Reading comfort"}
-              className="aks-modal-panel fixed inset-x-0 bottom-0 z-[71] max-h-[85dvh] overflow-y-auto overscroll-contain rounded-t-lg border-t border-ink/10 bg-white p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-graphite-surface sm:inset-x-auto sm:left-1/2 sm:w-full sm:max-w-md sm:-translate-x-1/2 sm:rounded-lg sm:border"
+              className="aks-modal-panel fixed inset-x-0 bottom-0 z-[71] max-h-[85dvh] overflow-y-auto overscroll-contain rounded-t-lg border-t border-ink/10 bg-white p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-graphite-surface sm:mx-auto sm:w-full sm:max-w-md sm:rounded-lg sm:border"
             >
               <div className="flex items-start justify-between gap-3">
                 <h2 className="aks-h2">

@@ -67,6 +67,12 @@ export async function generateMetadata(): Promise<Metadata> {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  // Required for env(safe-area-inset-*) to report real values on
+  // notched iPhones: without viewport-fit=cover the insets are 0
+  // and every fixed bottom bar (mobile nav, reader controls,
+  // sheets) sits under the home indicator. Bars pair this with
+  // safe-area padding; the header takes the top inset.
+  viewportFit: "cover",
   // Android Chrome: shrink the layout viewport when the keyboard
   // opens so fixed bottom bars (editor toolbar) ride above it
   // instead of hiding underneath. iOS ignores this; the editor's
