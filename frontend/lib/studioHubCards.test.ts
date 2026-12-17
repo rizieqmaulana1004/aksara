@@ -1,5 +1,6 @@
 // Masuk Studio cards (Maulana, 2026-12-17): 4:3 cards, big icon on
-// top, label below, no description/explanation text. Whole card is
+// top, label below, no description/explanation text; phones 2 per
+// row, desktop 6 in one row. Whole card is
 // the link; active status stays explicit (dot + Aktif/Belum aktif).
 // Run: node --test lib/studioHubCards.test.ts
 import assert from "node:assert/strict";
@@ -17,11 +18,15 @@ const section = hub.slice(
 test("studio entry cards are 4:3 with a big icon and label only", () => {
   assert.ok(section.includes("aspect-[4/3]"), "cards must be 4:3");
   assert.ok(
-    hub.includes('className="h-12 w-12 shrink-0 sm:h-16 sm:w-16"'),
+    hub.includes(
+      'className="h-12 w-12 shrink-0 sm:h-16 sm:w-16 lg:h-11 lg:w-11 xl:h-14 xl:w-14"',
+    ),
     "role icon must be big",
   );
   assert.ok(section.includes("grid-cols-2"), "phones get two columns");
-  assert.ok(section.includes("lg:grid-cols-3"), "desktop gets three columns");
+  assert.ok(section.includes("sm:grid-cols-3"), "tablet gets three columns");
+  assert.ok(section.includes("lg:grid-cols-6"), "desktop gets six in one row");
+  assert.ok(!section.includes("lg:grid-cols-3"), "desktop is not three columns");
   // No description / activation hint / marketplace body copy on cards.
   for (const banned of [
     "role.description",

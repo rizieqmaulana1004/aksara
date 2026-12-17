@@ -159,7 +159,7 @@ function HubRoleIcon({ section }: { section: StudioRole | "marketplace" }) {
       strokeWidth="1.75"
       strokeLinecap="round"
       strokeLinejoin="round"
-      className="h-12 w-12 shrink-0 sm:h-16 sm:w-16"
+      className="h-12 w-12 shrink-0 sm:h-16 sm:w-16 lg:h-11 lg:w-11 xl:h-14 xl:w-14"
     >
       {paths[section]}
     </svg>
@@ -1514,7 +1514,7 @@ export function StudioHubClient({
   const summaryContent = (
     <div>
       <section aria-label={t.studioRolesTitle}>
-        <ul className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
+        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-6">
           {hubRoles.map((role) => {
             const queue =
               role.section !== "writer" &&
@@ -1527,7 +1527,7 @@ export function StudioHubClient({
                 <PendingLink
                   href={role.studioHref}
                   aria-label={`${role.openLabel} — ${role.active ? t.studioActive : t.studioInactive}`}
-                  className={`aks-card relative flex aspect-[4/3] min-w-0 flex-col items-center justify-center gap-2 px-3 py-4 text-center transition hover:border-ice/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/60 sm:gap-3 ${
+                  className={`aks-card relative flex aspect-[4/3] min-w-0 flex-col items-center justify-center gap-2 px-2 py-3 text-center transition hover:border-ice/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/60 sm:gap-3 sm:px-3 sm:py-4 lg:gap-2 lg:px-2 lg:py-3 ${
                     role.active
                       ? "border-t-2 border-t-ice-calm dark:border-t-ice"
                       : ""
@@ -1578,7 +1578,7 @@ export function StudioHubClient({
             <PendingLink
               href="/marketplace"
               aria-label={t.studioViewMarketplace}
-              className="aks-card relative flex aspect-[4/3] min-w-0 flex-col items-center justify-center gap-2 px-3 py-4 text-center transition hover:border-ice/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/60 sm:gap-3"
+              className="aks-card relative flex aspect-[4/3] min-w-0 flex-col items-center justify-center gap-2 px-2 py-3 text-center transition hover:border-ice/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/60 sm:gap-3 sm:px-3 sm:py-4 lg:gap-2 lg:px-2 lg:py-3"
             >
               <span
                 aria-hidden="true"
