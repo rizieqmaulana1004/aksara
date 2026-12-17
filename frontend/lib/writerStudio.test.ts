@@ -112,13 +112,14 @@ test("writer studio structure: centered headline, tabs, sections, modal", () => 
   assert.ok(writer.includes("CryptoCarousel"), "statistik = crypto carousel");
   assert.ok(writer.includes("AnalysisList"), "analisis = per-work list");
   assert.ok(writer.includes("RangeSelect"), "statistik range dropdown");
-  // Beranda order: Statistik Pembaca, Analisis Pembaca, Kelola
-  // Karya, Statistik Pendapatan, Analisis Pendapatan.
+  // Beranda order: Statistik Pembaca, Analisis Pembaca, Statistik
+  // Pendapatan, Kelola Karya, Analisis Pendapatan (Maulana swapped
+  // Kelola Karya and Statistik Pendapatan, 2026-12-17).
   const order = [
     'id="writer-part-readers"',
     'id="writer-part-reader-analysis"',
-    'id="writer-part-manage"',
     'id="writer-part-income"',
+    'id="writer-part-manage"',
     'id="writer-part-analysis"',
   ].map((id) => writer.indexOf(id));
   assert.ok(

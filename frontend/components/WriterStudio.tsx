@@ -1881,6 +1881,30 @@ export function WriterStudio({
             />
           </section>
 
+          <section id="writer-part-income" aria-label={t.wr2IncomeStats} className="mt-10 scroll-mt-24">
+            <SectionHead
+              title={t.wr2IncomeStats}
+              moreLabel={t.wr2SeeAll}
+              onMore={() => go("stats", "income")}
+              trailing={<RangeSelect days={incomeDays} onChange={setIncomeDays} />}
+            />
+            <CryptoCarousel
+              items={incomeCarouselNovels}
+              renderSlide={(novel, active) => (
+                <IncomeSlide
+                  novel={novel}
+                  analysis={analysisBySlug.get(novel.slug)}
+                  days={incomeDays}
+                  active={active}
+                  onOpen={() => {
+                    setIncomeSlug(novel.slug);
+                    go("stats", "income");
+                  }}
+                />
+              )}
+            />
+          </section>
+
           <section id="writer-part-manage" aria-label={t.wr2ManageWorks} className="mt-10 scroll-mt-24">
             <SectionHead title={t.wr2ManageWorks} moreLabel={t.wr2SeeAll} onMore={() => go("works", "manage")} />
             {recent.length === 0 ? (
@@ -1914,30 +1938,6 @@ export function WriterStudio({
                 ))}
               </ul>
             )}
-          </section>
-
-          <section id="writer-part-income" aria-label={t.wr2IncomeStats} className="mt-10 scroll-mt-24">
-            <SectionHead
-              title={t.wr2IncomeStats}
-              moreLabel={t.wr2SeeAll}
-              onMore={() => go("stats", "income")}
-              trailing={<RangeSelect days={incomeDays} onChange={setIncomeDays} />}
-            />
-            <CryptoCarousel
-              items={incomeCarouselNovels}
-              renderSlide={(novel, active) => (
-                <IncomeSlide
-                  novel={novel}
-                  analysis={analysisBySlug.get(novel.slug)}
-                  days={incomeDays}
-                  active={active}
-                  onOpen={() => {
-                    setIncomeSlug(novel.slug);
-                    go("stats", "income");
-                  }}
-                />
-              )}
-            />
           </section>
 
           <section id="writer-part-analysis" aria-label={t.wr2IncomeAnalysis} className="mt-10 scroll-mt-24">
