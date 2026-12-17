@@ -26,10 +26,15 @@ type readerSeriesPoint struct {
 // author route group runs rejectStaff — so in practice only the
 // novel's owner gets the series. Unknown slug 404, non-owner 403.
 //
-// days must be 7, 14, 30, or 90 (default 30); anything else is
-// 400 invalid_query. The range is the last `days` Jakarta
-// calendar days including today, zero-filled so the chart has
-// one point per day with no gaps to guess at.
+// days must be 1, 3, 7, or 30 in the writer UI (14/90 still
+// accepted for older links; default 30); anything else is 400
+// invalid_query. Statistik = by time (Maulana): days=1 returns
+// 24 hourly buckets for today (Asia/Jakarta), longer ranges
+// return one point per Jakarta calendar day, zero-filled.
+//
+// prev_readers/prev_sessions cover the previous period of the
+// same length (yesterday for days=1), so the UI delta compares
+// equal periods without fetching double range.
 //
 // A session counts on the Jakarta date of started_at. The
 // heartbeat_count >= 1 filter never drops a real session: the
@@ -55,7 +60,8 @@ func (s *server) authorReaderSeries(w http.ResponseWriter, r *http.Request) {
 	days := 30
 	if raw := r.URL.Query().Get("days"); raw != "" {
 		n, err := strconv.Atoi(raw)
-		if err != nil || (n != 7 && n != 14 && n != 30 && n != 90) {
+		if err != nil || (n != 1 && n != 3 && n != 7 && n != 14 &&
+			n != 30 && n != 90) {
 			writeError(w, http.StatusBadRequest, "invalid_query")
 			return
 		}
@@ -65,15 +71,24 @@ func (s *server) authorReaderSeries(w http.ResponseWriter, r *http.Request) {
 		WITH bounds AS (
 		  SELECT (now() AT TIME ZONE 'Asia/Jakarta')::date AS today
 		),
-		series_days AS (
-		  SELECT generate_series(
-		           b.today - ($2 - 1), b.today,
-		           interval '1 day')::date AS day
-		    FROM bounds b
+		buckets AS (
+		  SELECT CASE WHEN $2 = 1
+		           THEN to_char(b.today, 'YYYY-MM-DD') || 'T' ||
+		                lpad(h::text, 2, '0') || ':00'
+		           ELSE (b.today - ($2 - 1) + h)::text
+		         END AS bucket,
+		         h AS ord
+		    FROM bounds b,
+		         generate_series(0,
+		           CASE WHEN $2 = 1 THEN 23 ELSE $2 - 1 END) AS h
 		),
 		scoped AS (
 		  SELECT rs.user_id,
-		         (rs.started_at AT TIME ZONE 'Asia/Jakarta')::date AS day
+		         CASE WHEN $2 = 1
+		           THEN to_char(rs.started_at AT TIME ZONE 'Asia/Jakarta',
+		                        'YYYY-MM-DD"T"HH24":00"')
+		           ELSE (rs.started_at AT TIME ZONE 'Asia/Jakarta')::date::text
+		         END AS bucket
 		    FROM reading_sessions rs
 		    JOIN chapters c ON c.id = rs.chapter_id
 		    CROSS JOIN bounds b
@@ -86,27 +101,45 @@ func (s *server) authorReaderSeries(w http.ResponseWriter, r *http.Request) {
 		           ((b.today + 1)::timestamp
 		              AT TIME ZONE 'Asia/Jakarta')
 		),
+		prev AS (
+		  SELECT COUNT(DISTINCT rs.user_id) AS prev_readers,
+		         COUNT(*) AS prev_sessions
+		    FROM reading_sessions rs
+		    JOIN chapters c ON c.id = rs.chapter_id
+		    CROSS JOIN bounds b
+		   WHERE c.novel_id = $1
+		     AND rs.heartbeat_count >= 1
+		     AND rs.started_at >=
+		           ((b.today - (2 * $2 - 1))::timestamp
+		              AT TIME ZONE 'Asia/Jakarta')
+		     AND rs.started_at <
+		           ((b.today - ($2 - 1))::timestamp
+		              AT TIME ZONE 'Asia/Jakarta')
+		),
 		daily AS (
-		  SELECT day,
+		  SELECT bucket,
 		         COUNT(DISTINCT user_id) AS readers,
 		         COUNT(*) AS sessions
 		    FROM scoped
-		   GROUP BY day
+		   GROUP BY bucket
 		),
 		totals AS (
 		  SELECT COUNT(DISTINCT user_id) AS total_readers,
 		         COUNT(*) AS total_sessions
 		    FROM scoped
 		)
-		SELECT d.day::text,
+		SELECT bk.bucket,
 		       COALESCE(daily.readers, 0),
 		       COALESCE(daily.sessions, 0),
 		       totals.total_readers,
-		       totals.total_sessions
-		  FROM series_days d
-		  LEFT JOIN daily ON daily.day = d.day
+		       totals.total_sessions,
+		       prev.prev_readers,
+		       prev.prev_sessions
+		  FROM buckets bk
+		  LEFT JOIN daily ON daily.bucket = bk.bucket
 		  CROSS JOIN totals
-		 ORDER BY d.day ASC`, novelID, days)
+		  CROSS JOIN prev
+		 ORDER BY bk.ord ASC`, novelID, days)
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -114,10 +147,12 @@ func (s *server) authorReaderSeries(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 	points := []readerSeriesPoint{}
 	var totalReaders, totalSessions int64
+	var prevReaders, prevSessions int64
 	for rows.Next() {
 		var p readerSeriesPoint
 		if err := rows.Scan(&p.Date, &p.Readers, &p.Sessions,
-			&totalReaders, &totalSessions); err != nil {
+			&totalReaders, &totalSessions,
+			&prevReaders, &prevSessions); err != nil {
 			s.serverError(w, err)
 			return
 		}
@@ -127,11 +162,18 @@ func (s *server) authorReaderSeries(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	granularity := "day"
+	if days == 1 {
+		granularity = "hour"
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"slug":           slug,
 		"days":           days,
+		"granularity":    granularity,
 		"points":         points,
 		"total_readers":  totalReaders,
 		"total_sessions": totalSessions,
+		"prev_readers":   prevReaders,
+		"prev_sessions":  prevSessions,
 	})
 }

@@ -7,6 +7,7 @@ export type WriterTab = "home" | "works" | "stats";
 
 export type WriterPart =
   | "readers"
+  | "reader-analysis"
   | "manage"
   | "income"
   | "analysis"
@@ -58,6 +59,7 @@ export function resolveWriterLocation(
 function isWriterPart(value: string | null): value is WriterPart {
   return (
     value === "readers" ||
+    value === "reader-analysis" ||
     value === "manage" ||
     value === "income" ||
     value === "analysis" ||

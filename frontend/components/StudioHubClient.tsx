@@ -2180,8 +2180,6 @@ export function StudioHubClient({
               jobs: jobsContent,
               profile: profileContent,
               incomeFull: earningsBlockFor(false),
-              incomeChart: earningsChart,
-              incomeRangeToggle: earningsRangeToggle,
             }}
           />
         )}

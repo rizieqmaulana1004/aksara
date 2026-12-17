@@ -158,7 +158,35 @@ func TestAuthorReaderSeries(t *testing.T) {
 		t.Fatalf("anonymous reader-series: %d %s", res.status, res.raw)
 	}
 
-	// days outside 7|14|30|90 is a 400.
+	// Statistik ranges 1|3|7|30 (Maulana): days=1 is 24 hourly
+	// buckets for today; today's sessions were seeded at noon
+	// Jakarta, so bucket 12 holds 2 readers / 3 sessions and
+	// prev_* is yesterday (empty). days=3 covers 2 days ago..today.
+	res = do(t, "GET", "/api/v1/author/novels/"+slug+
+		"/reader-series?days=1", authorToken, nil)
+	points = itemsOf(t, res, "points")
+	if res.status != 200 || res.body["granularity"] != "hour" ||
+		len(points) != 24 || res.body["total_readers"] != float64(2) ||
+		res.body["total_sessions"] != float64(3) ||
+		res.body["prev_readers"] != float64(0) ||
+		res.body["prev_sessions"] != float64(0) {
+		t.Fatalf("reader-series days=1: %d %s", res.status, res.raw)
+	}
+	if points[12]["readers"] != float64(2) ||
+		points[12]["sessions"] != float64(3) ||
+		points[0]["readers"] != float64(0) {
+		t.Fatalf("reader-series hourly buckets: %s", res.raw)
+	}
+	res = do(t, "GET", "/api/v1/author/novels/"+slug+
+		"/reader-series?days=3", authorToken, nil)
+	if res.status != 200 || res.body["granularity"] != "day" ||
+		len(itemsOf(t, res, "points")) != 3 ||
+		res.body["total_sessions"] != float64(4) ||
+		res.body["prev_sessions"] != float64(0) {
+		t.Fatalf("reader-series days=3: %d %s", res.status, res.raw)
+	}
+
+	// days outside 1|3|7|14|30|90 is a 400.
 	for _, days := range []string{"0", "8", "31", "-7", "abc", "7.5"} {
 		res := do(t, "GET", "/api/v1/author/novels/"+slug+
 			"/reader-series?days="+days, authorToken, nil)

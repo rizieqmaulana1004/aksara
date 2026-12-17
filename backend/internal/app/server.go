@@ -367,6 +367,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Get("/author/novels/{slug}/termbase", s.listTermbase)
 			r.Get("/author/novels/{slug}/manuscript-check", s.manuscriptCheck)
 			r.Get("/author/novels/{slug}/reader-series", s.authorReaderSeries)
+			r.Get("/author/novels/{slug}/earnings-series", s.authorEarningsSeries)
 			r.Put("/author/novels/{slug}/termbase", s.upsertTermbase)
 			r.Delete("/author/novels/{slug}/termbase/{entryId}", s.deleteTermbase)
 			r.Delete("/author/novels/{slug}/cover", s.removeNovelCover)
@@ -648,6 +649,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Use(rejectStaff)
 			r.Use(s.rateLimit("studio", 600, time.Minute, userKey))
 			r.Get("/author/novels", s.myAuthorNovels)
+			r.Get("/author/novels/analysis", s.authorNovelsAnalysis)
 			r.Post("/audiobook/jobs", s.createAudiobookJob)
 			r.Post("/cover-jobs", s.createCoverJob)
 			// Creating a fanfic; license state checked in handler.

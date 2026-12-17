@@ -3,11 +3,14 @@
 // Writer studio redesign (Maulana, 2026-12-17): centered headline
 // with a blue pen, tab navbar Beranda | Karya | Statistik (same
 // UnderlineTabs + icons as Job/Event), minimal descriptions.
-// Beranda: continue/create, reader chart carousel per work,
-// recent works, income chart + analysis summaries, then today's
-// queue + reader comments. Karya: manage table (10/page) with a
-// manage modal, then workspace tools and jobs/contracts.
-// Statistik: readers, income, analysis, profile & performance.
+// Principle (Maulana): Statistik = by time (daily series,
+// range, period delta), Analisis = by work (per-work totals
+// list). Beranda: continue/create, Statistik Pembaca (crypto
+// carousel), Analisis Pembaca (list), Kelola Karya, Statistik
+// Pendapatan (crypto carousel), Analisis Pendapatan (list),
+// then today's queue + reader comments. Karya: manage table
+// (10/page) with a manage modal, then workspace tools and
+// jobs/contracts. Statistik tab mirrors the same order.
 // Legacy blocks are passed in from StudioHubClient so no writer
 // feature is lost; only their placement changed.
 
@@ -23,11 +26,16 @@ import { formatChapterTitle } from "@/lib/formatChapter";
 import { formatCount, formatDecimal, useI18n } from "@/lib/i18n";
 import {
   deleteChapter,
+  fetchNovelEarningsSeries,
+  fetchNovelAnalysis,
   fetchReaderSeries,
   fetchStudioChapters,
   patchNovel,
   removeNovelCover,
   uploadNovelCover,
+  type NovelEarningsSeries,
+  type SeriesDays,
+  type NovelAnalysis,
   type ReaderSeries,
   type StudioChapterMeta,
   type StudioNovel,
@@ -101,14 +109,17 @@ function SectionHead({
   title,
   onMore,
   moreLabel,
+  trailing,
 }: {
   title: string;
   onMore?: () => void;
   moreLabel: string;
+  trailing?: ReactNode;
 }) {
   return (
     <div className="flex items-center gap-2">
       <h2 className="aks-h2 min-w-0 grow truncate">{title}</h2>
+      {trailing}
       {onMore && (
         <button
           type="button"
@@ -124,24 +135,25 @@ function SectionHead({
   );
 }
 
-/** Crypto-style area sparkline: flat ice fill, no gradient. */
-function ReaderSparkline({
-  series,
+/** Crypto-style area sparkline: flat ice fill, no gradient.
+ *  Negative values (clawback days) clamp to the baseline. */
+function Sparkline({
+  values,
   height = 96,
 }: {
-  series: ReaderSeries;
+  values: number[];
   height?: number;
 }) {
-  const points = series.points;
-  const max = Math.max(1, ...points.map((p) => p.readers));
+  const max = Math.max(1, ...values);
   const width = 320;
   const pad = 4;
-  const coords = points.map((p, i) => {
+  const coords = values.map((value, i) => {
     const x =
-      points.length > 1
-        ? pad + (i / (points.length - 1)) * (width - pad * 2)
+      values.length > 1
+        ? pad + (i / (values.length - 1)) * (width - pad * 2)
         : width / 2;
-    const y = height - pad - (p.readers / max) * (height - pad * 2);
+    const y =
+      height - pad - (Math.max(0, value) / max) * (height - pad * 2);
     return [x, y] as const;
   });
   const line = coords.map(([x, y]) => `${x},${y}`).join(" ");
@@ -168,27 +180,67 @@ function ReaderSparkline({
   );
 }
 
-/** Readers change: last 7 days vs the 7 before, from real points. */
-function readerDelta(series: ReaderSeries): number | null {
-  const pts = series.points;
-  if (pts.length < 14) return null;
-  const last = pts.slice(-7).reduce((s, p) => s + p.readers, 0);
-  const prev = pts.slice(-14, -7).reduce((s, p) => s + p.readers, 0);
-  if (prev === 0) return last > 0 ? 100 : 0;
-  return Math.round(((last - prev) / prev) * 100);
+/** Statistik = waktu: this period vs the previous period of
+ *  the same length (prev totals come from the endpoint). */
+function seriesDelta(current: number, prev: number): number | null {
+  if (prev === 0) return current > 0 ? 100 : 0;
+  return Math.round(((current - prev) / Math.abs(prev)) * 100);
 }
 
-function useReaderSeries(slug: string | null, days: 7 | 14 | 30 | 90) {
-  const [state, setState] = useState<{
-    series: ReaderSeries | null;
-    error: boolean;
-  }>({ series: null, error: false });
+const SERIES_RANGES: SeriesDays[] = [1, 3, 7, 30];
+
+function rangeLabel(
+  t: ReturnType<typeof useI18n>["t"],
+  days: SeriesDays,
+): string {
+  return days === 1
+    ? t.wr2Range1
+    : days === 3
+      ? t.wr2Range3
+      : days === 7
+        ? t.wr2Range7
+        : t.wr2Range30;
+}
+
+function RangeSelect({
+  days,
+  onChange,
+}: {
+  days: SeriesDays;
+  onChange: (days: SeriesDays) => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <select
+      aria-label={t.wr2RangeLabel}
+      value={String(days)}
+      onChange={(e) => onChange(Number(e.target.value) as SeriesDays)}
+      className="aks-input min-h-[44px] w-auto shrink-0 px-3 text-sm font-semibold"
+    >
+      {SERIES_RANGES.map((d) => (
+        <option key={d} value={d}>
+          {rangeLabel(t, d)}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function useSeries<T>(
+  slug: string | null,
+  days: SeriesDays,
+  fetcher: (slug: string, days: SeriesDays) => Promise<T>,
+) {
+  const [state, setState] = useState<{ series: T | null; error: boolean }>({
+    series: null,
+    error: false,
+  });
   const [reload, setReload] = useState(0);
   useEffect(() => {
     if (!slug) return;
     let cancelled = false;
     setState({ series: null, error: false });
-    fetchReaderSeries(slug, days)
+    fetcher(slug, days)
       .then((series) => {
         if (!cancelled) setState({ series, error: false });
       })
@@ -198,45 +250,62 @@ function useReaderSeries(slug: string | null, days: 7 | 14 | 30 | 90) {
     return () => {
       cancelled = true;
     };
+    // fetcher is a stable module function per series kind.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug, days, reload]);
   return { ...state, retry: () => setReload((k) => k + 1) };
 }
 
-function ReaderSlide({
-  novel,
-  active,
+function useReaderSeries(slug: string | null, days: SeriesDays) {
+  return useSeries<ReaderSeries>(slug, days, fetchReaderSeries);
+}
+
+function useEarningsSeries(slug: string | null, days: SeriesDays) {
+  return useSeries<NovelEarningsSeries>(slug, days, fetchNovelEarningsSeries);
+}
+
+/** One crypto-style slide (Statistik Pembaca / Pendapatan). */
+function CryptoSlide({
+  title,
+  coverUrl,
+  ariaLabel,
+  totalValue,
+  totalLabel,
+  rangeText,
+  delta,
+  chart,
+  footer,
+  error,
+  onRetry,
   onOpen,
 }: {
-  novel: StudioNovel;
-  active: boolean;
+  title: string;
+  coverUrl: string | null;
+  ariaLabel: string;
+  totalValue: string;
+  totalLabel: string;
+  rangeText: string;
+  delta: number | null;
+  chart: ReactNode;
+  footer: ReactNode;
+  error: boolean;
+  onRetry: () => void;
   onOpen: () => void;
 }) {
-  const { t, lang } = useI18n();
-  // Fetch only the visible slide (and keep it after) so a writer
-  // with many novels does not fire one request per work.
-  const [seen, setSeen] = useState(active);
-  useEffect(() => {
-    if (active) setSeen(true);
-  }, [active]);
-  const { series, error, retry } = useReaderSeries(
-    seen ? novel.slug : null,
-    30,
-  );
-  const delta = series ? readerDelta(series) : null;
-  const today = series?.points[series.points.length - 1]?.readers ?? 0;
+  const { t } = useI18n();
   return (
     <div className="w-full shrink-0 snap-center px-0.5">
       <button
         type="button"
         onClick={onOpen}
-        aria-label={`${t.wr2ReaderStats}: ${novel.title}`}
+        aria-label={ariaLabel}
         className="aks-card block w-full min-w-0 p-4 text-left transition hover:border-ice/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/60"
       >
         <span className="flex min-w-0 items-start gap-3">
           <span className="w-11 shrink-0 overflow-hidden rounded">
             <NovelCover
-              title={novel.title}
-              coverUrl={novel.coverUrl}
+              title={title}
+              coverUrl={coverUrl}
               coverTone=""
               bare
               compact
@@ -246,10 +315,10 @@ function ReaderSlide({
           <span className="sr-only">{" · "}</span>
           <span className="min-w-0 grow">
             <span className="block truncate font-semibold text-ink dark:text-white">
-              {novel.title}
+              {title}
             </span>
             <span className="aks-meta block">
-              {t.wr2Last30Days}
+              {rangeText}
               {delta !== null && (
                 <span
                   className={`ml-2 font-semibold tabular-nums ${
@@ -264,59 +333,19 @@ function ReaderSlide({
             </span>
           </span>
           <span className="shrink-0 text-right">
-            <span className="aks-stat-num block tabular-nums">
-              {formatCount(novel.readsCount, lang)}
-            </span>
-            <span className="aks-stat-label block">{t.hubDashReaders}</span>
+            <span className="aks-stat-num block tabular-nums">{totalValue}</span>
+            <span className="aks-stat-label block">{totalLabel}</span>
           </span>
         </span>
-        <span className="mt-3 block min-h-[96px]">
-          {error ? (
-            <span className="aks-meta flex min-h-[96px] items-center">
-              {t.wr2SeriesError}
-            </span>
-          ) : series === null ? (
-            <span
-              aria-hidden="true"
-              className="block h-24 animate-pulse rounded-lg bg-ink/[0.03] dark:bg-white/5"
-            />
-          ) : series.totalSessions === 0 ? (
-            <span className="aks-meta flex min-h-[96px] items-center">
-              {t.wr2NoReaderData}
-            </span>
-          ) : (
-            <ReaderSparkline series={series} />
-          )}
-        </span>
+        <span className="mt-3 block min-h-[96px]">{chart}</span>
         <span className="aks-meta mt-3 flex flex-wrap gap-x-5 gap-y-1 tabular-nums">
-          <span>
-            {t.wr2ReadersToday}: 
-            <strong className="text-ink dark:text-white">
-              {formatCount(today, lang)}
-            </strong>
-          </span>
-          <span className="sr-only">{" · "}</span>
-          <span>
-            {t.hubDashLikes}: 
-            <strong className="text-ink dark:text-white">
-              {formatCount(novel.likesCount, lang)}
-            </strong>
-          </span>
-          <span className="sr-only">{" · "}</span>
-          <span>
-            {t.hubDashRating}: 
-            <strong className="text-ink dark:text-white">
-              {novel.likeRating !== null
-                ? formatDecimal(novel.likeRating, lang)
-                : "—"}
-            </strong>
-          </span>
+          {footer}
         </span>
       </button>
       {error && (
         <button
           type="button"
-          onClick={retry}
+          onClick={onRetry}
           className="aks-link mt-2 text-sm font-semibold"
         >
           {t.wr2Retry}
@@ -326,21 +355,193 @@ function ReaderSlide({
   );
 }
 
-function ReaderCarousel({
-  novels,
+function chartState(
+  loading: boolean,
+  error: boolean,
+  empty: boolean,
+  emptyText: string,
+  errorText: string,
+  values: number[],
+): ReactNode {
+  if (error) {
+    return (
+      <span className="aks-meta flex min-h-[96px] items-center">{errorText}</span>
+    );
+  }
+  if (loading) {
+    return (
+      <span
+        aria-hidden="true"
+        className="block h-24 animate-pulse rounded-lg bg-ink/[0.03] dark:bg-white/5"
+      />
+    );
+  }
+  if (empty) {
+    return (
+      <span className="aks-meta flex min-h-[96px] items-center">{emptyText}</span>
+    );
+  }
+  return <Sparkline values={values} />;
+}
+
+function ReaderSlide({
+  novel,
+  days,
+  active,
   onOpen,
 }: {
-  novels: StudioNovel[];
-  onOpen: (slug: string) => void;
+  novel: StudioNovel;
+  days: SeriesDays;
+  active: boolean;
+  onOpen: () => void;
+}) {
+  const { t, lang } = useI18n();
+  // Fetch only the visible slide (and keep it after) so a writer
+  // with many novels does not fire one request per work.
+  const [seen, setSeen] = useState(active);
+  useEffect(() => {
+    if (active) setSeen(true);
+  }, [active]);
+  const { series, error, retry } = useReaderSeries(seen ? novel.slug : null, days);
+  const values = series?.points.map((p) => p.readers) ?? [];
+  const today = values[values.length - 1] ?? 0;
+  return (
+    <CryptoSlide
+      title={novel.title}
+      coverUrl={novel.coverUrl}
+      ariaLabel={`${t.wr2ReaderStats}: ${novel.title}`}
+      totalValue={formatCount(novel.readsCount, lang)}
+      totalLabel={t.hubDashReaders}
+      rangeText={rangeLabel(t, days)}
+      delta={
+        series ? seriesDelta(series.totalSessions, series.prevSessions) : null
+      }
+      error={error}
+      onRetry={retry}
+      onOpen={onOpen}
+      chart={chartState(
+        series === null,
+        error,
+        series?.totalSessions === 0,
+        t.wr2NoReaderData,
+        t.wr2SeriesError,
+        values,
+      )}
+      footer={
+        <>
+          <span>
+            {`${t.wr2ReadersToday}: `}
+            <strong className="text-ink dark:text-white">
+              {formatCount(today, lang)}
+            </strong>
+          </span>
+          <span className="sr-only">{" · "}</span>
+          <span>
+            {`${t.hubDashLikes}: `}
+            <strong className="text-ink dark:text-white">
+              {formatCount(novel.likesCount, lang)}
+            </strong>
+          </span>
+          <span className="sr-only">{" · "}</span>
+          <span>
+            {`${t.hubDashRating}: `}
+            <strong className="text-ink dark:text-white">
+              {novel.likeRating !== null
+                ? formatDecimal(novel.likeRating, lang)
+                : "—"}
+            </strong>
+          </span>
+        </>
+      }
+    />
+  );
+}
+
+function IncomeSlide({
+  novel,
+  analysis,
+  days,
+  active,
+  onOpen,
+}: {
+  novel: StudioNovel;
+  analysis: NovelAnalysis | undefined;
+  days: SeriesDays;
+  active: boolean;
+  onOpen: () => void;
+}) {
+  const { t, lang } = useI18n();
+  const [seen, setSeen] = useState(active);
+  useEffect(() => {
+    if (active) setSeen(true);
+  }, [active]);
+  const { series, error, retry } = useEarningsSeries(
+    seen ? novel.slug : null,
+    days,
+  );
+  const values = series?.points.map((p) => p.coins) ?? [];
+  const today = values[values.length - 1] ?? 0;
+  const total = analysis?.totalEarnings ?? novel.earningsCoins;
+  return (
+    <CryptoSlide
+      title={novel.title}
+      coverUrl={novel.coverUrl}
+      ariaLabel={`${t.wr2IncomeStats}: ${novel.title}`}
+      totalValue={`${formatCount(total, lang)} ${t.wr2Coins}`}
+      totalLabel={t.wr2TotalIncome}
+      rangeText={rangeLabel(t, days)}
+      delta={series ? seriesDelta(series.totalCoins, series.prevCoins) : null}
+      error={error}
+      onRetry={retry}
+      onOpen={onOpen}
+      chart={chartState(
+        series === null,
+        error,
+        series !== null && values.every((v) => v === 0),
+        t.wr2NoIncomeData,
+        t.wr2SeriesError,
+        values,
+      )}
+      footer={
+        <>
+          <span>
+            {`${t.wr2IncomeToday}: `}
+            <strong className="text-ink dark:text-white">
+              {formatCount(today, lang)} {t.wr2Coins}
+            </strong>
+          </span>
+          <span className="sr-only">{" · "}</span>
+          <span>
+            {`${t.wr2TotalUnlocks}: `}
+            <strong className="text-ink dark:text-white">
+              {formatCount(analysis?.totalUnlocks ?? 0, lang)}
+            </strong>
+          </span>
+          <span className="sr-only">{" · "}</span>
+          <span>
+            {`${t.wr2PaidChapters}: `}
+            <strong className="text-ink dark:text-white">
+              {formatCount(analysis?.paidChapters ?? 0, lang)}
+            </strong>
+          </span>
+        </>
+      }
+    />
+  );
+}
+
+/** Sliding carousel, one work per slide (Statistik sections). */
+function CryptoCarousel<T extends { id: string; title: string }>({
+  items,
+  renderSlide,
+}: {
+  items: T[];
+  renderSlide: (item: T, active: boolean) => ReactNode;
 }) {
   const { t } = useI18n();
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
-  const sorted = useMemo(
-    () => [...novels].sort((a, b) => b.readsCount - a.readsCount),
-    [novels],
-  );
-  if (sorted.length === 0) {
+  if (items.length === 0) {
     return <p className="aks-meta mt-3">{t.wr2NoWorks}</p>;
   }
   return (
@@ -350,26 +551,23 @@ function ReaderCarousel({
         onScroll={(e) => {
           const el = e.currentTarget;
           const next = Math.round(el.scrollLeft / Math.max(1, el.clientWidth));
-          setIndex(Math.min(sorted.length - 1, Math.max(0, next)));
+          setIndex(Math.min(items.length - 1, Math.max(0, next)));
         }}
         className="aks-no-scrollbar flex snap-x snap-mandatory overflow-x-auto"
       >
-        {sorted.map((novel, i) => (
-          <ReaderSlide
-            key={novel.id}
-            novel={novel}
-            active={Math.abs(i - index) <= 1}
-            onOpen={() => onOpen(novel.slug)}
-          />
+        {items.map((item, i) => (
+          <div key={item.id} className="contents">
+            {renderSlide(item, Math.abs(i - index) <= 1)}
+          </div>
         ))}
       </div>
-      {sorted.length > 1 && (
+      {items.length > 1 && (
         <div className="mt-3 flex items-center justify-center gap-1">
-          {sorted.map((novel, i) => (
+          {items.map((item, i) => (
             <button
-              key={novel.id}
+              key={item.id}
               type="button"
-              aria-label={`${i + 1} / ${sorted.length}: ${novel.title}`}
+              aria-label={`${i + 1} / ${items.length}: ${item.title}`}
               aria-current={i === index}
               onClick={() => {
                 scrollerRef.current?.scrollTo({
@@ -391,6 +589,93 @@ function ReaderCarousel({
             </button>
           ))}
         </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Analisis = berdasarkan karya: one row per work with its
+ * totals, same list model as Kelola Karya. Beranda shows the
+ * top 5; the Statistik tab shows all (10/page).
+ */
+function AnalysisList({
+  rows,
+  columns,
+  paginate,
+  onOpen,
+}: {
+  rows: NovelAnalysis[];
+  columns: { label: string; value: (row: NovelAnalysis) => number }[];
+  paginate: boolean;
+  onOpen: (slug: string) => void;
+}) {
+  const { t, lang } = useI18n();
+  const [page, setPage] = useState(1);
+  const current = clampPage(page, rows.length);
+  const visible = paginate ? pageSlice(rows, current) : rows.slice(0, 5);
+  if (rows.length === 0) {
+    return <p className="aks-meta mt-3">{t.wr2NoWorks}</p>;
+  }
+  return (
+    <div className="mt-3 min-w-0">
+      <div className="overflow-hidden rounded-xl border aks-divider">
+        <table className="w-full table-fixed text-left text-sm">
+          <thead>
+            <tr className="border-b aks-divider bg-ink/[0.02] dark:bg-white/[0.03]">
+              <th scope="col" className="px-3 py-2.5 font-semibold text-ink/60 dark:text-white/60">
+                {t.wr2ColTitle}
+              </th>
+              {columns.map((col) => (
+                <th
+                  key={col.label}
+                  scope="col"
+                  className="w-[76px] px-2 py-2.5 text-right font-semibold text-ink/60 dark:text-white/60 sm:w-[110px]"
+                >
+                  {col.label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-ink/[0.07] dark:divide-white/[0.07]">
+            {visible.map((row) => (
+              <tr key={row.slug}>
+                <td className="min-w-0 px-3 py-1">
+                  <button
+                    type="button"
+                    onClick={() => onOpen(row.slug)}
+                    className="flex min-h-[44px] w-full min-w-0 items-center gap-2.5 text-left"
+                  >
+                    <span className="hidden w-8 shrink-0 overflow-hidden rounded min-[420px]:block">
+                      <NovelCover
+                        title={row.title}
+                        coverUrl={row.coverUrl}
+                        coverTone=""
+                        bare
+                        compact
+                        className="aspect-[2/3] w-full"
+                      />
+                    </span>
+                    <span className="min-w-0 truncate font-semibold text-ink dark:text-white">
+                      {row.title}
+                    </span>
+                  </button>
+                </td>
+                {columns.map((col) => (
+                  <td
+                    key={col.label}
+                    className="px-2 py-2 text-right tabular-nums text-ink/75 dark:text-white/75"
+                  >
+                    {formatCount(col.value(row), lang)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {paginate && (
+        <Pagination page={current} total={rows.length} onPage={setPage} />
       )}
     </div>
   );
@@ -1136,7 +1421,7 @@ function ReaderStatsDetail({
   onSelect: (slug: string) => void;
 }) {
   const { t, lang } = useI18n();
-  const [days, setDays] = useState<7 | 14 | 30 | 90>(30);
+  const [days, setDays] = useState<SeriesDays>(30);
   const sorted = useMemo(
     () => [...novels].sort((a, b) => b.readsCount - a.readsCount),
     [novels],
@@ -1162,18 +1447,7 @@ function ReaderStatsDetail({
             </option>
           ))}
         </select>
-        <select
-          aria-label={t.wr2RangeLabel}
-          value={String(days)}
-          onChange={(e) => setDays(Number(e.target.value) as 7 | 14 | 30 | 90)}
-          className="aks-input min-h-[44px] w-auto px-3 text-sm font-semibold"
-        >
-          {[7, 14, 30, 90].map((d) => (
-            <option key={d} value={d}>
-              {d} {lang === "id" ? "hari" : "days"}
-            </option>
-          ))}
-        </select>
+        <RangeSelect days={days} onChange={setDays} />
       </div>
       <div className="aks-card mt-3 p-4">
         {error ? (
@@ -1210,17 +1484,19 @@ function ReaderStatsDetail({
               </div>
             </dl>
             <div className="mt-4">
-              <ReaderSparkline series={series} height={160} />
+              <Sparkline values={series.points.map((p) => p.readers)} height={160} />
             </div>
             <div aria-hidden="true" className="aks-meta mt-1.5 flex justify-between font-semibold tabular-nums">
               {[series.points[0], series.points[series.points.length - 1]]
                 .filter(Boolean)
                 .map((point, i) => (
                   <span key={`${point.date}-${i}`}>
-                    {new Date(`${point.date}T00:00:00`).toLocaleDateString(
-                      lang === "id" ? "id-ID" : "en-US",
-                      { day: "numeric", month: "short" },
-                    )}
+                    {point.date.includes("T")
+                      ? point.date.slice(11, 16)
+                      : new Date(`${point.date}T00:00:00`).toLocaleDateString(
+                          lang === "id" ? "id-ID" : "en-US",
+                          { day: "numeric", month: "short" },
+                        )}
                   </span>
                 ))}
             </div>
@@ -1266,14 +1542,127 @@ function ReaderStatsDetail({
   );
 }
 
+/** Statistik Pendapatan detail: per-work daily income series. */
+function IncomeStatsDetail({
+  novels,
+  analysisBySlug,
+  selectedSlug,
+  onSelect,
+}: {
+  novels: StudioNovel[];
+  analysisBySlug: Map<string, NovelAnalysis>;
+  selectedSlug: string | null;
+  onSelect: (slug: string) => void;
+}) {
+  const { t, lang } = useI18n();
+  const [days, setDays] = useState<SeriesDays>(30);
+  const sorted = useMemo(
+    () =>
+      [...novels].sort(
+        (a, b) =>
+          (analysisBySlug.get(b.slug)?.totalEarnings ?? b.earningsCoins) -
+          (analysisBySlug.get(a.slug)?.totalEarnings ?? a.earningsCoins),
+      ),
+    [novels, analysisBySlug],
+  );
+  const selected =
+    sorted.find((n) => n.slug === selectedSlug) ?? sorted[0] ?? null;
+  const { series, error, retry } = useEarningsSeries(
+    selected?.slug ?? null,
+    days,
+  );
+  if (sorted.length === 0) {
+    return <p className="aks-meta mt-3">{t.wr2NoWorks}</p>;
+  }
+  const values = series?.points.map((p) => p.coins) ?? [];
+  const analysis = selected ? analysisBySlug.get(selected.slug) : undefined;
+  return (
+    <div className="mt-3 min-w-0">
+      <div className="flex flex-wrap gap-2">
+        <select
+          aria-label={t.wr2WorkLabel}
+          value={selected?.slug ?? ""}
+          onChange={(e) => onSelect(e.target.value)}
+          className="aks-input min-h-[44px] min-w-0 grow px-3 text-sm font-semibold sm:max-w-xs"
+        >
+          {sorted.map((novel) => (
+            <option key={novel.id} value={novel.slug}>
+              {novel.title}
+            </option>
+          ))}
+        </select>
+        <RangeSelect days={days} onChange={setDays} />
+      </div>
+      <div className="aks-card mt-3 p-4">
+        {error ? (
+          <p className="aks-meta">
+            {`${t.wr2SeriesError} `}
+            <button type="button" onClick={retry} className="aks-link font-semibold">
+              {t.wr2Retry}
+            </button>
+          </p>
+        ) : series === null ? (
+          <div aria-hidden="true" className="h-40 animate-pulse rounded-lg bg-ink/[0.03] dark:bg-white/5" />
+        ) : values.every((v) => v === 0) ? (
+          <p className="aks-meta flex min-h-[160px] items-center">{t.wr2NoIncomeData}</p>
+        ) : (
+          <>
+            <dl className="flex flex-wrap gap-x-10 gap-y-3">
+              <div>
+                <dt className="aks-stat-label">{t.wr2TotalIncome}</dt>
+                <dd className="aks-stat-num mt-1 tabular-nums">
+                  {formatCount(series.totalCoins, lang)} {t.wr2Coins}
+                </dd>
+              </div>
+              <div>
+                <dt className="aks-stat-label">{t.wr2IncomeToday}</dt>
+                <dd className="aks-stat-num mt-1 tabular-nums">
+                  {formatCount(values[values.length - 1] ?? 0, lang)} {t.wr2Coins}
+                </dd>
+              </div>
+              <div>
+                <dt className="aks-stat-label">{t.wr2TotalUnlocks}</dt>
+                <dd className="aks-stat-num mt-1 tabular-nums">
+                  {formatCount(analysis?.totalUnlocks ?? 0, lang)}
+                </dd>
+              </div>
+              <div>
+                <dt className="aks-stat-label">{t.wr2PaidChapters}</dt>
+                <dd className="aks-stat-num mt-1 tabular-nums">
+                  {formatCount(analysis?.paidChapters ?? 0, lang)}
+                </dd>
+              </div>
+            </dl>
+            <div className="mt-4">
+              <Sparkline values={values} height={160} />
+            </div>
+            <div aria-hidden="true" className="aks-meta mt-1.5 flex justify-between font-semibold tabular-nums">
+              {[series.points[0], series.points[series.points.length - 1]]
+                .filter(Boolean)
+                .map((point, i) => (
+                  <span key={`${point.date}-${i}`}>
+                    {point.date.includes("T")
+                      ? point.date.slice(11, 16)
+                      : new Date(`${point.date}T00:00:00`).toLocaleDateString(
+                          lang === "id" ? "id-ID" : "en-US",
+                          { day: "numeric", month: "short" },
+                        )}
+                  </span>
+                ))}
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export interface WriterStudioBlocks {
   queue: ReactNode;
   workspace: ReactNode;
   jobs: ReactNode;
   profile: ReactNode;
   incomeFull: ReactNode;
-  incomeChart: ReactNode;
-  incomeRangeToggle: ReactNode;
 }
 
 export function WriterStudio({
@@ -1298,6 +1687,72 @@ export function WriterStudio({
   const { t, lang } = useI18n();
   const [manageNovel, setManageNovel] = useState<StudioNovel | null>(null);
   const [readerSlug, setReaderSlug] = useState<string | null>(null);
+  const [incomeSlug, setIncomeSlug] = useState<string | null>(null);
+  const [readerDays, setReaderDays] = useState<SeriesDays>(30);
+  const [incomeDays, setIncomeDays] = useState<SeriesDays>(30);
+  // Analisis totals per work (one request for all own novels).
+  const [analysis, setAnalysis] = useState<NovelAnalysis[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    fetchNovelAnalysis()
+      .then((rows) => {
+        if (!cancelled) setAnalysis(rows);
+      })
+      .catch(() => {
+        // Lists fall back to novel fields already on the page.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [novels]);
+  const analysisBySlug = useMemo(
+    () => new Map(analysis.map((row) => [row.slug, row])),
+    [analysis],
+  );
+  // Fallback rows from novels already loaded, so the lists are
+  // never blank while the analysis request is in flight.
+  const analysisRows = useMemo<NovelAnalysis[]>(
+    () =>
+      analysis.length > 0
+        ? analysis
+        : novels.map((novel) => ({
+            slug: novel.slug,
+            title: novel.title,
+            coverUrl: novel.coverUrl,
+            chapters: novel.publishedChapters,
+            paidChapters: 0,
+            totalUnlocks: 0,
+            totalReaders: novel.readsCount,
+            totalEarnings: novel.earningsCoins,
+          })),
+    [analysis, novels],
+  );
+  const readerAnalysisRows = useMemo(
+    () => [...analysisRows].sort((a, b) => b.totalReaders - a.totalReaders),
+    [analysisRows],
+  );
+  const incomeAnalysisRows = useMemo(
+    () =>
+      [...analysisRows].sort(
+        (a, b) =>
+          b.totalUnlocks - a.totalUnlocks ||
+          b.totalEarnings - a.totalEarnings,
+      ),
+    [analysisRows],
+  );
+  const readerCarouselNovels = useMemo(
+    () => [...novels].sort((a, b) => b.readsCount - a.readsCount),
+    [novels],
+  );
+  const incomeCarouselNovels = useMemo(
+    () =>
+      [...novels].sort(
+        (a, b) =>
+          (analysisBySlug.get(b.slug)?.totalEarnings ?? b.earningsCoins) -
+          (analysisBySlug.get(a.slug)?.totalEarnings ?? a.earningsCoins),
+      ),
+    [novels, analysisBySlug],
+  );
   const tab = location.tab;
 
   // Land on the requested part after a tab switch (the > icons).
@@ -1320,52 +1775,25 @@ export function WriterStudio({
         .slice(0, 5),
     [novels],
   );
-  const incomeByWork = useMemo(
-    () =>
-      [...novels]
-        .filter((n) => n.earningsCoins !== 0)
-        .sort((a, b) => b.earningsCoins - a.earningsCoins)
-        .slice(0, 5),
-    [novels],
-  );
   const sourceRows = byRole.filter((row) => row.value !== 0);
 
-  const analysisSummary = (
-    <div className="mt-3 grid min-w-0 gap-x-10 gap-y-5 sm:grid-cols-2">
-      <div className="min-w-0">
-        <h3 className="aks-h3">{t.wr2BySource}</h3>
-        {sourceRows.length === 0 ? (
-          <p className="aks-meta mt-2">{t.wr2NoIncome}</p>
-        ) : (
-          <dl className="mt-2 divide-y divide-ink/[0.07] border-y aks-divider dark:divide-white/[0.07]">
-            {sourceRows.map((row) => (
-              <div key={row.label} className="flex items-baseline justify-between gap-4 py-2.5">
-                <dt className="min-w-0 truncate text-sm font-semibold text-ink/70 dark:text-white/70">{row.label}</dt>
-                <dd className="shrink-0 font-semibold tabular-nums text-ink dark:text-white">
-                  {formatCount(row.value, lang)} {t.wr2Coins}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        )}
-      </div>
-      <div className="min-w-0">
-        <h3 className="aks-h3">{t.wr2ByWork}</h3>
-        {incomeByWork.length === 0 ? (
-          <p className="aks-meta mt-2">{t.wr2NoIncome}</p>
-        ) : (
-          <dl className="mt-2 divide-y divide-ink/[0.07] border-y aks-divider dark:divide-white/[0.07]">
-            {incomeByWork.map((novel) => (
-              <div key={novel.id} className="flex items-baseline justify-between gap-4 py-2.5">
-                <dt className="min-w-0 truncate text-sm font-semibold text-ink/70 dark:text-white/70">{novel.title}</dt>
-                <dd className="shrink-0 font-semibold tabular-nums text-ink dark:text-white">
-                  {formatCount(novel.earningsCoins, lang)} {t.wr2Coins}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        )}
-      </div>
+  const sourceSummary = (
+    <div className="mt-5 min-w-0">
+      <h3 className="aks-h3">{t.wr2BySource}</h3>
+      {sourceRows.length === 0 ? (
+        <p className="aks-meta mt-2">{t.wr2NoIncome}</p>
+      ) : (
+        <dl className="mt-2 divide-y divide-ink/[0.07] border-y aks-divider dark:divide-white/[0.07]">
+          {sourceRows.map((row) => (
+            <div key={row.label} className="flex items-baseline justify-between gap-4 py-2.5">
+              <dt className="min-w-0 truncate text-sm font-semibold text-ink/70 dark:text-white/70">{row.label}</dt>
+              <dd className="shrink-0 font-semibold tabular-nums text-ink dark:text-white">
+                {formatCount(row.value, lang)} {t.wr2Coins}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
     </div>
   );
 
@@ -1415,12 +1843,40 @@ export function WriterStudio({
           </div>
 
           <section id="writer-part-readers" aria-label={t.wr2ReaderStats} className="mt-8 scroll-mt-24">
-            <SectionHead title={t.wr2ReaderStats} moreLabel={t.wr2SeeAll} onMore={() => go("stats", "readers")} />
-            <ReaderCarousel
-              novels={novels}
+            <SectionHead
+              title={t.wr2ReaderStats}
+              moreLabel={t.wr2SeeAll}
+              onMore={() => go("stats", "readers")}
+              trailing={<RangeSelect days={readerDays} onChange={setReaderDays} />}
+            />
+            <CryptoCarousel
+              items={readerCarouselNovels}
+              renderSlide={(novel, active) => (
+                <ReaderSlide
+                  novel={novel}
+                  days={readerDays}
+                  active={active}
+                  onOpen={() => {
+                    setReaderSlug(novel.slug);
+                    go("stats", "readers");
+                  }}
+                />
+              )}
+            />
+          </section>
+
+          <section id="writer-part-reader-analysis" aria-label={t.wr2ReaderAnalysis} className="mt-10 scroll-mt-24">
+            <SectionHead title={t.wr2ReaderAnalysis} moreLabel={t.wr2SeeAll} onMore={() => go("stats", "reader-analysis")} />
+            <AnalysisList
+              rows={readerAnalysisRows}
+              paginate={false}
+              columns={[
+                { label: t.wr2ColChapters, value: (row) => row.chapters },
+                { label: t.wr2TotalReaders, value: (row) => row.totalReaders },
+              ]}
               onOpen={(slug) => {
                 setReaderSlug(slug);
-                go("stats", "readers");
+                go("stats", "reader-analysis");
               }}
             />
           </section>
@@ -1461,25 +1917,43 @@ export function WriterStudio({
           </section>
 
           <section id="writer-part-income" aria-label={t.wr2IncomeStats} className="mt-10 scroll-mt-24">
-            <div className="flex items-center gap-2">
-              <h2 className="aks-h2 min-w-0 grow truncate">{t.wr2IncomeStats}</h2>
-              {blocks.incomeRangeToggle}
-              <button
-                type="button"
-                onClick={() => go("stats", "income")}
-                aria-label={`${t.wr2SeeAll}: ${t.wr2IncomeStats}`}
-                title={t.wr2SeeAll}
-                className="aks-icon-btn -mr-2 shrink-0 text-ice-deep dark:text-ice-bright"
-              >
-                <Icon d={ICONS.chevronRight} className="h-6 w-6" />
-              </button>
-            </div>
-            <div className="mt-4 min-w-0">{blocks.incomeChart}</div>
+            <SectionHead
+              title={t.wr2IncomeStats}
+              moreLabel={t.wr2SeeAll}
+              onMore={() => go("stats", "income")}
+              trailing={<RangeSelect days={incomeDays} onChange={setIncomeDays} />}
+            />
+            <CryptoCarousel
+              items={incomeCarouselNovels}
+              renderSlide={(novel, active) => (
+                <IncomeSlide
+                  novel={novel}
+                  analysis={analysisBySlug.get(novel.slug)}
+                  days={incomeDays}
+                  active={active}
+                  onOpen={() => {
+                    setIncomeSlug(novel.slug);
+                    go("stats", "income");
+                  }}
+                />
+              )}
+            />
           </section>
 
           <section id="writer-part-analysis" aria-label={t.wr2IncomeAnalysis} className="mt-10 scroll-mt-24">
             <SectionHead title={t.wr2IncomeAnalysis} moreLabel={t.wr2SeeAll} onMore={() => go("stats", "analysis")} />
-            {analysisSummary}
+            <AnalysisList
+              rows={incomeAnalysisRows}
+              paginate={false}
+              columns={[
+                { label: t.wr2PaidChapters, value: (row) => row.paidChapters },
+                { label: t.wr2TotalUnlocks, value: (row) => row.totalUnlocks },
+              ]}
+              onOpen={(slug) => {
+                setIncomeSlug(slug);
+                go("stats", "analysis");
+              }}
+            />
           </section>
 
           <div id="writer-part-queue" className="mt-12 scroll-mt-24 border-t aks-divider pt-8">
@@ -1511,12 +1985,46 @@ export function WriterStudio({
             <SectionHead title={t.wr2ReaderStats} moreLabel={t.wr2SeeAll} />
             <ReaderStatsDetail novels={novels} selectedSlug={readerSlug} onSelect={setReaderSlug} />
           </section>
-          <div id="writer-part-income" className="mt-12 scroll-mt-24 border-t aks-divider pt-8">
-            {blocks.incomeFull}
-          </div>
+          <section id="writer-part-reader-analysis" aria-label={t.wr2ReaderAnalysis} className="mt-12 scroll-mt-24 border-t aks-divider pt-8">
+            <SectionHead title={t.wr2ReaderAnalysis} moreLabel={t.wr2SeeAll} />
+            <AnalysisList
+              rows={readerAnalysisRows}
+              paginate
+              columns={[
+                { label: t.wr2ColChapters, value: (row) => row.chapters },
+                { label: t.wr2TotalReaders, value: (row) => row.totalReaders },
+              ]}
+              onOpen={(slug) => {
+                setReaderSlug(slug);
+                go("stats", "readers");
+              }}
+            />
+          </section>
+          <section id="writer-part-income" aria-label={t.wr2IncomeStats} className="mt-12 scroll-mt-24 border-t aks-divider pt-8">
+            <SectionHead title={t.wr2IncomeStats} moreLabel={t.wr2SeeAll} />
+            <IncomeStatsDetail
+              novels={novels}
+              analysisBySlug={analysisBySlug}
+              selectedSlug={incomeSlug}
+              onSelect={setIncomeSlug}
+            />
+            <div className="mt-8">{blocks.incomeFull}</div>
+          </section>
           <section id="writer-part-analysis" aria-label={t.wr2IncomeAnalysis} className="mt-12 scroll-mt-24 border-t aks-divider pt-8">
             <SectionHead title={t.wr2IncomeAnalysis} moreLabel={t.wr2SeeAll} />
-            {analysisSummary}
+            <AnalysisList
+              rows={incomeAnalysisRows}
+              paginate
+              columns={[
+                { label: t.wr2PaidChapters, value: (row) => row.paidChapters },
+                { label: t.wr2TotalUnlocks, value: (row) => row.totalUnlocks },
+              ]}
+              onOpen={(slug) => {
+                setIncomeSlug(slug);
+                go("stats", "income");
+              }}
+            />
+            {sourceSummary}
           </section>
           <div id="writer-part-profile" className="mt-12 scroll-mt-24 border-t aks-divider pt-8">
             {blocks.profile}

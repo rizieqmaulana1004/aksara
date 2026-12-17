@@ -1155,32 +1155,43 @@ export interface ReaderSeriesPoint {
   sessions: number;
 }
 
+/** Statistik ranges (Maulana): 1 hari (per jam), 3/7 hari,
+ *  1 bulan (per hari). */
+export type SeriesDays = 1 | 3 | 7 | 30;
+
 export interface ReaderSeries {
   slug: string;
   days: number;
+  granularity: "hour" | "day";
   points: ReaderSeriesPoint[];
   totalReaders: number;
   totalSessions: number;
+  prevReaders: number;
+  prevSessions: number;
 }
 
 /** Daily distinct readers per novel from real reading sessions
  *  (owner only). Days without sessions come back as 0. */
 export async function fetchReaderSeries(
   slug: string,
-  days: 7 | 14 | 30 | 90 = 30,
+  days: SeriesDays = 30,
 ): Promise<ReaderSeries> {
   const data = await authFetch<{
     slug?: string;
     days?: number;
+    granularity?: string;
     points?: { date: string; readers?: number | null; sessions?: number | null }[] | null;
     total_readers?: number | null;
     total_sessions?: number | null;
+    prev_readers?: number | null;
+    prev_sessions?: number | null;
   }>(
     `/api/v1/author/novels/${encodeURIComponent(slug)}/reader-series?days=${days}`,
   );
   return {
     slug: data.slug ?? slug,
     days: data.days ?? days,
+    granularity: data.granularity === "hour" ? "hour" : "day",
     points: (data.points ?? []).map((p) => ({
       date: p.date,
       readers: p.readers ?? 0,
@@ -1188,7 +1199,91 @@ export async function fetchReaderSeries(
     })),
     totalReaders: data.total_readers ?? 0,
     totalSessions: data.total_sessions ?? 0,
+    prevReaders: data.prev_readers ?? 0,
+    prevSessions: data.prev_sessions ?? 0,
   };
+}
+
+export interface NovelEarningsSeriesPoint {
+  date: string;
+  coins: number;
+}
+
+export interface NovelEarningsSeries {
+  slug: string;
+  days: number;
+  granularity: "hour" | "day";
+  points: NovelEarningsSeriesPoint[];
+  totalCoins: number;
+  prevCoins: number;
+}
+
+/** Daily net income per novel from ledger rows tied to it
+ *  (unlock revenue share + novel gifts), owner only. */
+export async function fetchNovelEarningsSeries(
+  slug: string,
+  days: SeriesDays = 30,
+): Promise<NovelEarningsSeries> {
+  const data = await authFetch<{
+    slug?: string;
+    days?: number;
+    granularity?: string;
+    points?: { date: string; coins?: number | null }[] | null;
+    total_coins?: number | null;
+    prev_coins?: number | null;
+  }>(
+    `/api/v1/author/novels/${encodeURIComponent(slug)}/earnings-series?days=${days}`,
+  );
+  return {
+    slug: data.slug ?? slug,
+    days: data.days ?? days,
+    points: (data.points ?? []).map((p) => ({
+      date: p.date,
+      coins: p.coins ?? 0,
+    })),
+    granularity: data.granularity === "hour" ? "hour" : "day",
+    totalCoins: data.total_coins ?? 0,
+    prevCoins: data.prev_coins ?? 0,
+  };
+}
+
+export interface NovelAnalysis {
+  slug: string;
+  title: string;
+  coverUrl: string | null;
+  chapters: number;
+  paidChapters: number;
+  totalUnlocks: number;
+  totalReaders: number;
+  totalEarnings: number;
+}
+
+/** Per-work totals for Analisis Pembaca/Pendapatan (own novels). */
+export async function fetchNovelAnalysis(): Promise<NovelAnalysis[]> {
+  const data = await authFetch<{
+    novels?:
+      | {
+          slug: string;
+          title: string;
+          cover_url?: string | null;
+          chapters?: number | null;
+          paid_chapters?: number | null;
+          total_unlocks?: number | null;
+          total_readers?: number | null;
+          total_earnings?: number | null;
+        }[]
+      | null;
+  }>(`/api/v1/author/novels/analysis`);
+  return (data.novels ?? []).map((n) => ({
+    slug: n.slug,
+    title: n.title,
+    coverUrl: n.cover_url ?? null,
+    chapters: n.chapters ?? 0,
+    paidChapters: n.paid_chapters ?? 0,
+    totalUnlocks: n.total_unlocks ?? 0,
+    totalReaders: n.total_readers ?? 0,
+    totalEarnings: n.total_earnings ?? 0,
+  }));
 }
 
 // ---------------------------------------------------------------------------

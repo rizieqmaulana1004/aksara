@@ -43,6 +43,14 @@ test("writer tabs: legacy section/view links map to Beranda/Karya/Statistik", ()
     tab: "stats",
     part: "readers",
   });
+  assert.deepEqual(
+    resolveWriterLocation("stats", "reader-analysis", null, null),
+    { tab: "stats", part: "reader-analysis" },
+  );
+  assert.deepEqual(resolveWriterLocation("stats", "analysis", null, null), {
+    tab: "stats",
+    part: "analysis",
+  });
   assert.deepEqual(resolveWriterLocation("bogus", "bogus", null, null), {
     tab: "home",
     part: null,
@@ -79,9 +87,13 @@ test("writer studio structure: centered headline, tabs, sections, modal", () => 
     "wr2TabWorks",
     "wr2TabStats",
     "wr2ReaderStats",
+    "wr2ReaderAnalysis",
     "wr2ManageWorks",
     "wr2IncomeStats",
     "wr2IncomeAnalysis",
+    "wr2PaidChapters",
+    "wr2TotalUnlocks",
+    "wr2TotalReaders",
     "wr2Continue",
     "wr2Create",
   ]) {
@@ -92,6 +104,27 @@ test("writer studio structure: centered headline, tabs, sections, modal", () => 
   assert.ok(writer.includes("ICONS.pen"), "blue pen icon");
   assert.ok(writer.includes("snap-x"), "reader carousel slides");
   assert.ok(writer.includes("fetchReaderSeries"), "real reader series");
+  assert.ok(
+    writer.includes("fetchNovelEarningsSeries"),
+    "real per-work income series",
+  );
+  assert.ok(writer.includes("fetchNovelAnalysis"), "per-work analysis");
+  assert.ok(writer.includes("CryptoCarousel"), "statistik = crypto carousel");
+  assert.ok(writer.includes("AnalysisList"), "analisis = per-work list");
+  assert.ok(writer.includes("RangeSelect"), "statistik range dropdown");
+  // Beranda order: Statistik Pembaca, Analisis Pembaca, Kelola
+  // Karya, Statistik Pendapatan, Analisis Pendapatan.
+  const order = [
+    'id="writer-part-readers"',
+    'id="writer-part-reader-analysis"',
+    'id="writer-part-manage"',
+    'id="writer-part-income"',
+    'id="writer-part-analysis"',
+  ].map((id) => writer.indexOf(id));
+  assert.ok(
+    order.every((pos, i) => pos >= 0 && (i === 0 || pos > order[i - 1])),
+    "beranda section order",
+  );
   assert.ok(writer.includes("ModalShell"), "manage modal");
   assert.ok(writer.includes("uploadNovelCover"), "cover upload");
   assert.ok(writer.includes("removeNovelCover"), "cover remove");
@@ -105,9 +138,26 @@ test("writer studio structure: centered headline, tabs, sections, modal", () => 
 
 test("dictionaries: wr2 keys exist in ID and EN", () => {
   const dict = read("lib/dictionaries.ts");
-  for (const key of ["wr2TabHome", "wr2ManageWorks", "wr2ReaderStats"]) {
+  for (const key of [
+    "wr2TabHome",
+    "wr2ManageWorks",
+    "wr2ReaderStats",
+    "wr2ReaderAnalysis",
+    "wr2Range1",
+    "wr2Range3",
+    "wr2Range7",
+    "wr2Range30",
+    "wr2PaidChapters",
+    "wr2TotalUnlocks",
+    "wr2TotalReaders",
+    "wr2TotalIncome",
+  ]) {
     assert.equal(dict.split(`${key}:`).length - 1, 2, key);
   }
   assert.ok(dict.includes('wr2TabHome: "Beranda"'));
   assert.ok(dict.includes('wr2TabHome: "Home"'));
+  assert.ok(dict.includes('wr2Range1: "1 hari"'));
+  assert.ok(dict.includes('wr2Range30: "1 bulan"'));
+  assert.ok(dict.includes('wr2Range1: "1 day"'));
+  assert.ok(dict.includes('wr2Range30: "1 month"'));
 });
