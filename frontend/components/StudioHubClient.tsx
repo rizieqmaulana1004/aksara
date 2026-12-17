@@ -1226,8 +1226,8 @@ export function StudioHubClient({
                 </summary>
                 <p className="mt-1 max-w-2xl text-sm leading-relaxed text-ink/70 dark:text-white/70">
                   {lang === "id"
-                    ? "Penghasilan berasal dari bab berbayar yang dibuka pembaca dan dari kontrak Pasar Kerja (terjemahan, penyuntingan, cover, pengisi suara). Biaya platform 30% dipotong dari setiap transaksi; sisanya dibagi sesuai kesepakatan. Dana kontrak ditahan (escrow) sampai pekerjaan diterima."
-                    : "Earnings come from paid chapters readers unlock and from Marketplace contracts (translation, editing, covers, voice work). A 30% platform fee is deducted from each transaction; the rest is split as agreed. Contract funds are held in escrow until the work is accepted."}
+                    ? "Penghasilan berasal dari bab berbayar yang dibuka pembaca dan dari kontrak Pekerjaan (terjemahan, penyuntingan, cover, pengisi suara). Biaya platform 30% dipotong dari setiap transaksi; sisanya dibagi sesuai kesepakatan. Dana kontrak ditahan (escrow) sampai pekerjaan diterima."
+                    : "Earnings come from paid chapters readers unlock and from job contracts (translation, editing, covers, voice work). A 30% platform fee is deducted from each transaction; the rest is split as agreed. Contract funds are held in escrow until the work is accepted."}
                 </p>
               </details>
             ) : (

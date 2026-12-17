@@ -19,7 +19,7 @@ import {
 } from "@/lib/browseParams";
 
 // Rich home: Hero + Peringkat 10 + Populer + Pilihan Editor +
-// Tamat + Rating + Baru Diperbarui + Genre + Pasar Kerja CTA,
+// Tamat + Rating + Baru Diperbarui + Genre + Pekerjaan CTA,
 // de-duplicated across sections in HomeClient. Each row fetches
 // its own sort/filter candidate list below. The catalogue +
 // classification filters live on /jelajahi; legacy

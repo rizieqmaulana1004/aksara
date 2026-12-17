@@ -1034,7 +1034,7 @@ export function EditorStudioClient({
                 action={
                   <>
                     <PendingLink href="/marketplace" className={primaryButtonClass}>
-                      {L("Cari Lowongan di Pasar Kerja", "Find Jobs in the Marketplace")}
+                      {L("Cari Lowongan", "Find Jobs")}
                     </PendingLink>
                     <PendingLink href="/contracts" className={secondaryButtonClass}>
                       {L("Lihat Kontrakku", "View My Contracts")}
@@ -1880,17 +1880,17 @@ export function EditorStudioClient({
         <p className="aks-meta mt-1 max-w-2xl">
           {roleFilter === "translator"
             ? L(
-                "Lowongan terjemahan terbuka di Pasar Kerja; kontrak yang kamu menangkan masuk ke Antrean.",
-                "Open translation jobs are listed in the Marketplace; contracts you win appear in your queue.",
+                "Lowongan terjemahan terbuka di Pekerjaan; kontrak yang kamu menangkan masuk ke Antrean.",
+                "Open translation jobs are listed under Jobs; contracts you win appear in your queue.",
               )
             : L(
-                "Lowongan editor terbuka di Pasar Kerja; kontrak yang kamu menangkan masuk ke Antrean.",
-                "Open editor jobs are listed in the Marketplace; contracts you win appear in your queue.",
+                "Lowongan editor terbuka di Pekerjaan; kontrak yang kamu menangkan masuk ke Antrean.",
+                "Open editor jobs are listed under Jobs; contracts you win appear in your queue.",
               )}
         </p>
         <div className="mt-5 flex flex-wrap gap-2">
           <PendingLink href="/marketplace" className={primaryButtonClass}>
-            {L("Cari Lowongan di Pasar Kerja", "Find Jobs in the Marketplace")}
+            {L("Cari Lowongan", "Find Jobs")}
           </PendingLink>
           <PendingLink href="/contracts" className={secondaryButtonClass}>
             {L("Semua Kontrak", "All Contracts")}

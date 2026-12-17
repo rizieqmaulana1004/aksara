@@ -147,6 +147,17 @@ export async function togglePostLikeApi(
   };
 }
 
+/** Count one real share press server-side; returns the new total. */
+export async function sharePostApi(id: string): Promise<number> {
+  const data = await authFetch<{ share_count?: number }>(
+    `/api/v1/posts/${encodeURIComponent(id)}/share`,
+    { method: "POST", body: JSON.stringify({}) },
+  );
+  return typeof data.share_count === "number" && data.share_count >= 0
+    ? data.share_count
+    : 0;
+}
+
 export async function fetchPostComments(
   postId: string,
   input: { limit?: number; offset?: number } = {},

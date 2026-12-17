@@ -32,6 +32,7 @@ export interface CommunityPost {
   novel: PostNovel | null;
   likeCount: number;
   commentCount: number;
+  shareCount: number;
   likedByMe: boolean;
   createdAt: string;
   mine: boolean;
@@ -107,6 +108,7 @@ export function toCommunityPost(raw: unknown): CommunityPost | null {
         : null,
     likeCount: num(p.like_count),
     commentCount: num(p.comment_count),
+    shareCount: num(p.share_count),
     likedByMe: p.liked_by_me === true,
     createdAt: str(p.created_at),
     mine: p.mine === true,

@@ -177,6 +177,10 @@ export interface CoinEvent {
   /** Admin-set slugs for filtering (e.g. "lomba" / "fantasi"); "" = unset. */
   category: string;
   genre: string;
+  /** Admin-uploaded banner path ("" = no banner). */
+  bannerUrl: string;
+  participantsCount: number;
+  joined: boolean;
   target: number;
   rewardCoins: number;
   startsAt: string;
@@ -196,6 +200,9 @@ export function toCoinEvent(row: ApiRecord): CoinEvent {
     type: pickString(row, "event_type", "type", "kind"),
     category: pickString(row, "category"),
     genre: pickString(row, "genre"),
+    bannerUrl: pickString(row, "banner_url"),
+    participantsCount: Math.max(0, pickNumber(row, "participants_count")),
+    joined: pickBool(row, "joined"),
     target: pickNumber(row, "target"),
     rewardCoins: pickNumber(row, "reward_coins"),
     startsAt: pickString(row, "starts_at"),
@@ -232,6 +239,22 @@ export async function claimCoinEvent(
   return {
     rewardCoins: pickNumber(data, "reward_coins"),
     balance: pickNumber(data, "balance"),
+  };
+}
+
+/** Join an admin event (idempotent server-side). */
+export async function joinCoinEvent(
+  eventId: string,
+): Promise<{ joined: boolean; participantsCount: number }> {
+  const data = asRecord(
+    await authFetch<unknown>(
+      `/api/v1/coins/events/${encodeURIComponent(eventId)}/join`,
+      { method: "POST", body: JSON.stringify({}) },
+    ),
+  );
+  return {
+    joined: pickBool(data, "joined"),
+    participantsCount: Math.max(0, pickNumber(data, "participants_count")),
   };
 }
 

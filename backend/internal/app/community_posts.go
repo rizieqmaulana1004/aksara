@@ -64,6 +64,7 @@ type postJSON struct {
 	Status       string     `json:"status"`
 	LikeCount    int64      `json:"like_count"`
 	CommentCount int64      `json:"comment_count"`
+	ShareCount   int64      `json:"share_count"`
 	LikedByMe    bool       `json:"liked_by_me"`
 	Mine         bool       `json:"mine"`
 	CreatedAt    time.Time  `json:"created_at"`
@@ -140,7 +141,8 @@ const postColumns = `
 	    AND cu.deleted_at IS NULL AND NOT ` + `SUSPENDED_CU` + `),
 	EXISTS (SELECT 1 FROM post_likes pl
 	         WHERE pl.post_id = p.id AND pl.user_id = $1::uuid),
-	COALESCE(p.author_id = $1::uuid, false)`
+	COALESCE(p.author_id = $1::uuid, false),
+	p.share_count`
 
 const postFrom = `
   FROM posts p
@@ -167,7 +169,8 @@ func scanPost(row rowScanner) (postJSON, error) {
 		&p.Author.ID, &p.Author.DisplayName, &p.Author.Username,
 		&p.Author.AvatarURL, &role, &accountType, &creator,
 		&slug, &title, &cover, &authorName, &genre,
-		&p.LikeCount, &p.CommentCount, &p.LikedByMe, &p.Mine)
+		&p.LikeCount, &p.CommentCount, &p.LikedByMe, &p.Mine,
+		&p.ShareCount)
 	if err != nil {
 		return p, err
 	}
@@ -728,6 +731,33 @@ func (s *server) listPostComments(w http.ResponseWriter, r *http.Request) {
 		"comments": comments, "total": total,
 		"has_more": int64(offset+len(comments)) < total,
 	})
+}
+
+// sharePost: POST /posts/{id}/share -> {share_count}. Counts a
+// real share press (copy link) server-side so the number beside
+// the share icon is honest. Guests may share (the feed is
+// public); staff may not (console-only, route-level rejectStaff).
+// Only a visible open post can be counted.
+func (s *server) sharePost(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	v := viewerOf(r)
+	if s.visibleOpenPostAuthor(w, r, v, id) == "" {
+		return
+	}
+	var count int64
+	err := s.pool.QueryRow(r.Context(),
+		`UPDATE posts SET share_count = share_count + 1
+		  WHERE id = $1 AND status = 'open'
+		  RETURNING share_count`, id).Scan(&count)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "post_not_found")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"share_count": count})
 }
 
 // createPostComment: POST /posts/{id}/comments {body}

@@ -1,9 +1,11 @@
 "use client";
 
-// Pasar Kerja: tab Lowongan | Talenta (audit UI konsistensi
-// 2026-12-16). Lowongan menggabungkan SEMUA role — terjemahan,
-// editor, ilustrator (cover), pengisi suara (audiobook) — dalam
-// satu daftar bergaris yang bisa dibandingkan. Katalog publik
+// Pekerjaan (Maulana, 2026-12-17): tanpa headline/deskripsi,
+// tab Lowongan | Talenta tetap, filter + pencarian ikon saja di
+// pojok, lowongan sebagai card yang membuka modal detail (aksi
+// Lamar di dalam modal). Lowongan menggabungkan SEMUA role —
+// terjemahan, editor, ilustrator (cover), pengisi suara
+// (audiobook). Katalog publik
 // read-only: tamu melihat lowongan terbuka + talenta tanpa login;
 // pasang lowongan / mengajukan tawaran / rekrut tetap butuh akun
 // (backend: GET katalog optionalAuth, mutasi requireAuth, bid
@@ -44,6 +46,7 @@ import {
 import { TalentSearch } from "./TalentSearch";
 import { fetchStudioTool, saveStudioTool } from "@/lib/studioToolsSync";
 import { PendingLink } from "./PendingLink";
+import { ModalShell } from "./ModalShell";
 
 type RoleFilter = "" | "translation" | "editor" | "illustrator" | "voice_over";
 type MarketTab = "lowongan" | "talenta";
@@ -88,35 +91,66 @@ interface JobListing {
   createdAt: string;
 }
 
-function JobRow({ listing }: { listing: JobListing }) {
+function ToolbarIcon({ d }: { d: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-5 w-5 shrink-0"
+    >
+      <path d={d} />
+    </svg>
+  );
+}
+
+const TOOLBAR_ICONS = {
+  filter: "M4 5h16M7 12h10M10 19h4",
+  search: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zm9 16-3.8-3.8",
+  close: "M6 6l12 12M18 6L6 18",
+};
+
+function JobCard({
+  listing,
+  onOpen,
+}: {
+  listing: JobListing;
+  onOpen: (listing: JobListing) => void;
+}) {
   const { t } = useI18n();
   return (
-    <article className="group grid gap-x-6 gap-y-3 border-b border-ink/10 py-4 dark:border-white/[0.07] sm:grid-cols-[minmax(0,1fr)_190px]">
-      <div className="min-w-0">
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 aks-kicker text-ice-deep dark:text-ice-bright">
-          {roleFilterLabel(t, listing.role)}
-          {[listing.scheme, listing.languages].filter(Boolean).map((part) => (
-            <span key={part} className="contents">
-              <span aria-hidden="true" className="text-ink/30 dark:text-white/30">{" · "}</span>
-              <span className="font-semibold normal-case tracking-normal text-ink/60 dark:text-white/60">
-                {part}
-              </span>
+    <article className="aks-card aks-card-pad relative flex min-w-0 flex-col">
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 aks-kicker text-ice-deep dark:text-ice-bright">
+        {roleFilterLabel(t, listing.role)}
+        {[listing.scheme, listing.languages].filter(Boolean).map((part) => (
+          <span key={part} className="contents">
+            <span aria-hidden="true" className="text-ink/30 dark:text-white/30">{" · "}</span>
+            <span className="font-semibold normal-case tracking-normal text-ink/60 dark:text-white/60">
+              {part}
             </span>
-          ))}
+          </span>
+        ))}
+      </p>
+      <h2 className="mt-1.5 break-words font-reader text-[20px] font-bold leading-snug text-ink dark:text-white">
+        <button
+          type="button"
+          onClick={() => onOpen(listing)}
+          className="text-left transition after:absolute after:inset-0 hover:text-ice-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice dark:hover:text-ice-bright"
+        >
+          {listing.title}
+        </button>
+      </h2>
+      {listing.description && (
+        <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-ink/70 dark:text-white/70">
+          {listing.description}
         </p>
-        <Link href={listing.href}>
-          <h2 className="mt-1.5 break-words font-reader text-[20px] font-bold leading-snug text-ink transition hover:text-ice-deep dark:text-white dark:hover:text-ice-bright">
-            {listing.title}
-          </h2>
-        </Link>
-        {listing.description && (
-          <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-ink/70 dark:text-white/70">
-            {listing.description}
-          </p>
-        )}
-        <p className="mt-2 aks-meta">{listing.meta.join(" · ")}</p>
-      </div>
-      <div className="flex flex-row flex-wrap items-center gap-x-3 gap-y-2 sm:flex-col sm:items-end sm:text-right">
+      )}
+      <p className="mt-2 aks-meta">{listing.meta.join(" · ")}</p>
+      <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-2 pt-3">
         <StatusBadge label={jobStatusLabel(t, "open")} tone={jobStatusTone("open")} />
         {listing.terms && (
           <p className="text-[15px] font-semibold leading-snug tabular-nums text-ice-deep dark:text-ice-bright">
@@ -126,9 +160,6 @@ function JobRow({ listing }: { listing: JobListing }) {
         {listing.deadline && (
           <p className="aks-meta font-semibold">{listing.deadline}</p>
         )}
-        <PendingLink href={listing.href} className="aks-btn-ghost aks-btn-sm sm:mt-auto">
-          {t.mpViewJob}
-        </PendingLink>
       </div>
     </article>
   );
@@ -157,6 +188,15 @@ export function MarketplaceClient() {
   const [savedSearch, setSavedSearch] = useState<SavedSearch | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [savedBusy, setSavedBusy] = useState(false);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [detail, setDetail] = useState<JobListing | null>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (searchOpen) searchInputRef.current?.focus();
+  }, [searchOpen]);
 
   // Tab dari URL (?tab=talenta) supaya tautan "Cari Talenta" dari
   // mana pun mendarat di tab yang benar; pindah tab memperbarui URL
@@ -408,36 +448,43 @@ export function MarketplaceClient() {
     }
   };
 
+  const visibleListings =
+    listings === null
+      ? null
+      : searchQuery.trim()
+        ? listings.filter((listing) =>
+            [listing.title, listing.description, ...listing.meta]
+              .join(" ")
+              .toLowerCase()
+              .includes(searchQuery.trim().toLowerCase()),
+          )
+        : listings;
+
   const guest = !authLoading && !user;
   const postJobHref = user
     ? "/marketplace/new"
     : `/login?next=${encodeURIComponent("/marketplace/new")}`;
 
   return (
-    <div className="py-8">
-      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
-        <div className="min-w-0">
-          <p className="aks-kicker">{t.navMarketplace}</p>
-          <h1 className="aks-page-title mt-1">{t.mpTitle}</h1>
-          <p className="aks-page-sub">{t.mpSubtitle}</p>
-        </div>
-        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:shrink-0">
-          {user && (
-            <PendingLink href="/studio" className="aks-btn-ghost aks-btn-sm">
-              {t.studioBackToStudio}
-            </PendingLink>
-          )}
-          <PendingLink href={postJobHref} className={primaryButtonClass}>
-            {t.mpPostJob}
-          </PendingLink>
-        </div>
-      </div>
+    <div className="py-4 sm:py-8">
+      <UnderlineTabs
+        idPrefix="pasar-kerja"
+        label={t.navMarketplace}
+        tabs={[
+          { key: "lowongan", label: lang === "id" ? "Lowongan" : "Jobs" },
+          { key: "talenta", label: lang === "id" ? "Talenta" : "Talent" },
+        ]}
+        active={tab}
+        onChange={selectTab}
+      />
 
       {guest && (
-        <p className="mt-4 border-y border-ink/10 py-2.5 text-sm text-ink/75 dark:border-white/10 dark:text-white/75">
-          {lang === "id"
-            ? "Kamu melihat katalog publik. Masuk untuk mengajukan tawaran, memasang lowongan, atau merekrut talenta."
-            : "You are viewing the public catalog. Sign in to bid, post a job, or recruit talent."} 
+        <p className="mt-3 text-sm text-ink/75 dark:text-white/75">
+          <span>
+            {lang === "id"
+              ? "Kamu melihat katalog publik. Masuk untuk mengajukan tawaran, memasang lowongan, atau merekrut talenta. "
+              : "You are viewing the public catalog. Sign in to bid, post a job, or recruit talent. "}
+          </span>
           <Link href="/login?next=%2Fmarketplace" className="aks-link font-semibold">
             {t.login}
           </Link>
@@ -448,26 +495,67 @@ export function MarketplaceClient() {
         </p>
       )}
 
-      <div className="mt-5">
-        <UnderlineTabs
-          idPrefix="pasar-kerja"
-          label={t.navMarketplace}
-          tabs={[
-            { key: "lowongan", label: lang === "id" ? "Lowongan" : "Jobs" },
-            { key: "talenta", label: lang === "id" ? "Talenta" : "Talent" },
-          ]}
-          active={tab}
-          onChange={selectTab}
-        />
-      </div>
-
       <TabPanel idPrefix="pasar-kerja" tabKey="talenta" active={tab}>
         <div className="pt-2">{talentaVisited && <TalentSearch />}</div>
       </TabPanel>
 
       <TabPanel idPrefix="pasar-kerja" tabKey="lowongan" active={tab}>
-        <div className="mt-6 grid items-start gap-8 lg:grid-cols-[230px_minmax(0,1fr)]">
-          <aside className="lg:sticky lg:top-24">
+        {/* Toolbar ikon saja: filter di pojok kiri, pencarian di
+            pojok kanan (form muncul hanya saat diklik). */}
+        <div className="mt-3 flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => setFilterOpen((v) => !v)}
+            aria-expanded={filterOpen}
+            aria-label={t["job.filter"]}
+            title={t["job.filter"]}
+            className={`aks-icon-btn relative h-11 w-11 ${filterOpen || hasFilters ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright" : ""}`}
+          >
+            <ToolbarIcon d={TOOLBAR_ICONS.filter} />
+            {hasFilters && (
+              <span aria-hidden="true" className="absolute right-2 top-2 h-2 w-2 rounded-full bg-ice-calm dark:bg-ice" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setSearchOpen((v) => !v);
+              if (searchOpen) setSearchQuery("");
+            }}
+            aria-expanded={searchOpen}
+            aria-label={t["job.search"]}
+            title={t["job.search"]}
+            className={`aks-icon-btn h-11 w-11 ${searchOpen ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright" : ""}`}
+          >
+            <ToolbarIcon d={TOOLBAR_ICONS.search} />
+          </button>
+        </div>
+        {searchOpen && (
+          <div className="relative mt-2">
+            <input
+              ref={searchInputRef}
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={t["job.searchPlaceholder"]}
+              aria-label={t["job.search"]}
+              className="aks-input mt-0 min-h-[44px] rounded-full pl-4 pr-12"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                setSearchOpen(false);
+                setSearchQuery("");
+              }}
+              aria-label={t["job.searchClose"]}
+              className="aks-icon-btn absolute right-1 top-1/2 h-10 w-10 -translate-y-1/2"
+            >
+              <ToolbarIcon d={TOOLBAR_ICONS.close} />
+            </button>
+          </div>
+        )}
+        {filterOpen && (
+          <div className="aks-card aks-card-pad mt-3">
             <div className="flex items-center justify-between gap-2">
               <h2 className="aks-kicker">{t.mpFilters}</h2>
               {hasFilters && (
@@ -481,7 +569,7 @@ export function MarketplaceClient() {
               )}
             </div>
             <div
-              className="mt-1 grid grid-cols-2 gap-x-3 gap-y-3 lg:grid-cols-1"
+              className="mt-1 grid grid-cols-2 gap-x-3 gap-y-3 lg:grid-cols-4"
               aria-label={lang === "id" ? "Filter lowongan" : "Job filters"}
             >
               <div>
@@ -597,16 +685,17 @@ export function MarketplaceClient() {
                 )}
               </div>
             )}
-          </aside>
+          </div>
+        )}
 
-          <div className="min-w-0">
-            {listings !== null && listings.length > 0 && (
+          <div className="mt-4 min-w-0">
+            {visibleListings !== null && visibleListings.length > 0 && (
               <p className="aks-meta font-semibold" aria-live="polite">
-                {t.mpJobsCount.replace("{count}", formatCount(listings.length, lang))}
+                {t.mpJobsCount.replace("{count}", formatCount(visibleListings.length, lang))}
                 {refreshing ? ` · ${t.mpLoading}` : ""}
               </p>
             )}
-            {partialError && listings !== null && listings.length > 0 && (
+            {partialError && visibleListings !== null && visibleListings.length > 0 && (
               <p role="alert" className="mt-2 text-sm font-semibold text-danger dark:text-danger-bright">
                 {lang === "id"
                   ? "Sebagian lowongan gagal dimuat — daftar di bawah mungkin belum lengkap."
@@ -631,9 +720,9 @@ export function MarketplaceClient() {
               </div>
             )}
 
-            {!error && listings !== null && listings.length === 0 && (
+            {!error && visibleListings !== null && visibleListings.length === 0 && (
               <div className="aks-empty">
-                {hasFilters ? (
+                {hasFilters || searchQuery.trim() ? (
                   <>
                     <h2 className="aks-empty-title">
                       {lang === "id" ? "Tidak ada yang cocok" : "No matches"}
@@ -641,7 +730,10 @@ export function MarketplaceClient() {
                     <p className="aks-empty-sub">{t.mpEmpty}</p>
                     <button
                       type="button"
-                      onClick={clearFilters}
+                      onClick={() => {
+                        clearFilters();
+                        setSearchQuery("");
+                      }}
                       className="aks-btn-secondary mt-5"
                     >
                       {lang === "id" ? "Hapus Filter" : "Clear Filters"}
@@ -697,19 +789,78 @@ export function MarketplaceClient() {
               </div>
             )}
 
-            {listings !== null && listings.length > 0 && (
+            {visibleListings !== null && visibleListings.length > 0 && (
               <div
                 aria-busy={refreshing}
-                className={`mt-1 border-t border-ink/10 transition-opacity dark:border-white/10 ${refreshing ? "opacity-60" : ""}`}
+                className={`mt-3 grid gap-3 transition-opacity sm:grid-cols-2 xl:grid-cols-3 ${refreshing ? "opacity-60" : ""}`}
               >
-                {listings.map((listing) => (
-                  <JobRow key={listing.key} listing={listing} />
+                {visibleListings.map((listing) => (
+                  <JobCard
+                    key={listing.key}
+                    listing={listing}
+                    onOpen={setDetail}
+                  />
                 ))}
               </div>
             )}
           </div>
-        </div>
       </TabPanel>
+
+      {detail && (
+        <ModalShell
+          label={t["job.listingDetail"]}
+          onClose={() => setDetail(null)}
+          closeOnBack
+          panelClassName="max-w-lg"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <p className="aks-kicker text-ice-deep dark:text-ice-bright">
+              {roleFilterLabel(t, detail.role)}
+              {[detail.scheme, detail.languages].filter(Boolean).map((part) => (
+                <span key={part} className="contents">
+                  <span aria-hidden="true" className="text-ink/30 dark:text-white/30">{" · "}</span>
+                  <span className="font-semibold normal-case tracking-normal text-ink/60 dark:text-white/60">
+                    {part}
+                  </span>
+                </span>
+              ))}
+            </p>
+            <button
+              type="button"
+              onClick={() => setDetail(null)}
+              aria-label={t["job.detailClose"]}
+              className="aks-icon-btn -mr-2 -mt-1 shrink-0"
+            >
+              <ToolbarIcon d={TOOLBAR_ICONS.close} />
+            </button>
+          </div>
+          <h2 className="mt-1 break-words font-reader text-[24px] font-bold leading-snug text-ink dark:text-white">
+            {detail.title}
+          </h2>
+          <p className="mt-2 aks-meta">{detail.meta.join(" · ")}</p>
+          {detail.description && (
+            <p className="mt-3 whitespace-pre-wrap break-words text-[15px] leading-[1.65] text-ink/85 dark:text-white/85">
+              {detail.description}
+            </p>
+          )}
+          <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-ink/[0.08] pt-4 dark:border-white/10">
+            <StatusBadge label={jobStatusLabel(t, "open")} tone={jobStatusTone("open")} />
+            {detail.terms && (
+              <p className="text-[15px] font-semibold tabular-nums text-ice-deep dark:text-ice-bright">
+                {detail.terms}
+              </p>
+            )}
+            {detail.deadline && (
+              <p className="aks-meta font-semibold">{detail.deadline}</p>
+            )}
+          </div>
+          <div className="mt-5 flex justify-end">
+            <PendingLink href={detail.href} className={primaryButtonClass}>
+              {t["job.apply"]}
+            </PendingLink>
+          </div>
+        </ModalShell>
+      )}
     </div>
   );
 }

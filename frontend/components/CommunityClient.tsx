@@ -2,7 +2,7 @@
 
 // Komunitas (/komunitas): public community feed — composer on top
 // (text, image with preview, attach a novel via catalogue search),
-// post cards, feed search, load-more pagination, ?post=<id> deep
+// post cards, load-more pagination, ?post=<id> deep
 // link that opens and highlights that post. Guests read everything;
 // posting asks them to log in. Flat ice blue, no gradients.
 
@@ -85,8 +85,6 @@ export function CommunityClient() {
   // Feed rows fetched so far (excludes a pinned deep-link post and
   // freshly composed posts) — the pagination offset.
   const [feedOffset, setFeedOffset] = useState(0);
-  const [searchInput, setSearchInput] = useState("");
-  const [query, setQuery] = useState("");
 
   // Composer state
   const [body, setBody] = useState("");
@@ -106,7 +104,7 @@ export function CommunityClient() {
   const feedRequestRef = useRef(0);
 
   const loadFirst = useCallback(
-    async (q: string, deepId: string | null) => {
+    async (deepId: string | null) => {
       const request = ++feedRequestRef.current;
       setPosts(null);
       setLoadError(false);
@@ -114,7 +112,7 @@ export function CommunityClient() {
       setDeepMissing(false);
       try {
         const [page, deepPost] = await Promise.all([
-          fetchPosts({ limit: PAGE_SIZE, offset: 0, q }),
+          fetchPosts({ limit: PAGE_SIZE, offset: 0 }),
           deepId
             ? fetchPost(deepId).catch((err: unknown) => {
                 if (err instanceof ApiError && err.status === 404) return null;
@@ -124,7 +122,7 @@ export function CommunityClient() {
         ]);
         if (feedRequestRef.current !== request) return;
         let items = page.items;
-        if (deepId && !q) {
+        if (deepId) {
           if (deepPost) {
             items = mergePostPage([deepPost], items);
           } else {
@@ -144,14 +142,8 @@ export function CommunityClient() {
   );
 
   useEffect(() => {
-    void loadFirst(query, deepPostId);
-  }, [loadFirst, query, deepPostId]);
-
-  // Debounced feed search.
-  useEffect(() => {
-    const timer = window.setTimeout(() => setQuery(searchInput.trim()), 350);
-    return () => window.clearTimeout(timer);
-  }, [searchInput]);
+    void loadFirst(deepPostId);
+  }, [loadFirst, deepPostId]);
 
   // Debounced novel search for the attach panel.
   useEffect(() => {
@@ -190,7 +182,6 @@ export function CommunityClient() {
       const page = await fetchPosts({
         limit: PAGE_SIZE,
         offset: feedOffset,
-        q: query,
       });
       setFeedOffset((prev) => prev + page.items.length);
       setPosts((prev) => mergePostPage(prev ?? [], page.items));
@@ -270,45 +261,16 @@ export function CommunityClient() {
 
   return (
     <div className="mx-auto w-full max-w-[680px] min-w-0 py-6 sm:py-10">
-      <header>
-        <h1 className="aks-page-title">{t["post.title"]}</h1>
-        <p className="aks-page-sub">{t["post.subtitle"]}</p>
-      </header>
-
-      <div className="relative mt-6">
-        <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink/40 dark:text-white/40">
-          <ComposerIcon d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zm9 16-3.8-3.8" />
-        </span>
-        <input
-          type="search"
-          value={searchInput}
-          onChange={(e) => setSearchInput(e.target.value)}
-          placeholder={t["post.searchPlaceholder"]}
-          aria-label={t["post.searchLabel"]}
-          className="aks-input mt-0 min-h-[44px] rounded-full pl-11 pr-12"
-        />
-        {searchInput && (
-          <button
-            type="button"
-            onClick={() => setSearchInput("")}
-            aria-label={t["post.searchClear"]}
-            className="aks-icon-btn absolute right-1 top-1/2 -translate-y-1/2"
-          >
-            <ComposerIcon d="M6 6l12 12M18 6L6 18" />
-          </button>
-        )}
-      </div>
-
       {/* Composer / guest invitation */}
       {authLoading ? (
-        <div aria-hidden="true" className="aks-card aks-card-pad mt-4">
+        <div aria-hidden="true" className="aks-card aks-card-pad">
           <div className="flex gap-3">
             <div className="aks-skeleton h-10 w-10 shrink-0 rounded-full" />
             <div className="aks-skeleton h-10 min-w-0 flex-1 rounded-full" />
           </div>
         </div>
       ) : user && !isStaff ? (
-        <form onSubmit={submitPost} className="aks-card aks-card-pad mt-4">
+        <form onSubmit={submitPost} className="aks-card aks-card-pad">
           <div className="flex items-start gap-3">
             <PostAvatar name={user.displayName} avatarUrl={user.avatarUrl ?? null} />
             <label className="min-w-0 flex-1">
@@ -457,19 +419,21 @@ export function CommunityClient() {
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="aks-btn-ghost min-w-0"
+              aria-label={t["post.addImage"]}
+              title={t["post.addImage"]}
+              className="aks-icon-btn h-11 w-11"
             >
               <ComposerIcon d="M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm4 4a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm-5 10 5-6 3 3.5L15 12l6 7" />
-              <span className="truncate">{t["post.addImage"]}</span>
             </button>
             <button
               type="button"
               onClick={() => setNovelPanelOpen((v) => !v)}
               aria-expanded={novelPanelOpen}
-              className="aks-btn-ghost min-w-0"
+              aria-label={t["post.attachNovel"]}
+              title={t["post.attachNovel"]}
+              className={`aks-icon-btn h-11 w-11 ${novelPanelOpen ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright" : ""}`}
             >
               <ComposerIcon d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5zM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5" />
-              <span className="truncate">{t["post.attachNovel"]}</span>
             </button>
             <button
               type="submit"
@@ -482,7 +446,7 @@ export function CommunityClient() {
         </form>
       ) : (
         !isStaff && (
-          <div className="aks-card aks-card-pad mt-4 flex flex-wrap items-center gap-3">
+          <div className="aks-card aks-card-pad flex flex-wrap items-center gap-3">
             <p className="min-w-0 flex-1 text-[15px] font-medium leading-6 text-ink/80 dark:text-white/80">
               {t["post.loginToPost"]}
             </p>
@@ -513,7 +477,7 @@ export function CommunityClient() {
             <p className="aks-empty-title">{t["post.loadError"]}</p>
             <button
               type="button"
-              onClick={() => void loadFirst(query, deepPostId)}
+              onClick={() => void loadFirst(deepPostId)}
               className="aks-btn-secondary mt-4"
             >
               {t.retry}
@@ -521,10 +485,8 @@ export function CommunityClient() {
           </div>
         ) : posts.length === 0 ? (
           <div className="aks-empty">
-            <p className="aks-empty-title">
-              {query ? t["post.feedSearchEmpty"] : t["post.feedEmpty"]}
-            </p>
-            {!query && <p className="aks-empty-sub">{t["post.feedEmptyHint"]}</p>}
+            <p className="aks-empty-title">{t["post.feedEmpty"]}</p>
+            <p className="aks-empty-sub">{t["post.feedEmptyHint"]}</p>
           </div>
         ) : (
           <>
@@ -533,8 +495,8 @@ export function CommunityClient() {
                 <PostCard
                   key={post.id}
                   post={post}
-                  highlighted={post.id === deepPostId && !query}
-                  defaultCommentsOpen={post.id === deepPostId && !query}
+                  highlighted={post.id === deepPostId}
+                  defaultCommentsOpen={post.id === deepPostId}
                   onDeleted={(id) =>
                     setPosts((prev) => (prev ?? []).filter((p) => p.id !== id))
                   }

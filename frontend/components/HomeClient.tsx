@@ -2,7 +2,7 @@
 
 // Rich home (Maulana, 2026-12-16: the slim audit version read too
 // empty): Hero + Peringkat 10 + Populer + Pilihan Editor + Novel
-// Tamat + Rating Tertinggi + Baru Diperbarui + Genre + Pasar Kerja
+// Tamat + Rating Tertinggi + Baru Diperbarui + Genre + Pekerjaan
 // CTA. Sections claim titles through allocateHomeSections so no
 // row repeats another row (or the hero); a section with too few
 // unseen titles drops out entirely instead of rendering a dead

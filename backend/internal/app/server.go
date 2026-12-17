@@ -302,6 +302,11 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 		r.With(s.requireAuth, rejectStaff,
 			s.rateLimit("post-comments", 60, time.Minute, userKey)).
 			Post("/posts/{id}/comments", s.createPostComment)
+		// Share counting: guests may share the public feed; the
+		// per-IP ceiling keeps the counter from being flooded.
+		r.With(s.optionalAuth, rejectStaff,
+			s.rateLimit("post-shares", 30, time.Minute, ipKey)).
+			Post("/posts/{id}/share", s.sharePost)
 		r.With(s.requireAuth, rejectStaff,
 			s.rateLimit("reports", 30, time.Minute, userKey)).
 			Post("/posts/{id}/report", s.reportPost)
@@ -764,6 +769,8 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Get("/coins/events", s.listCoinEvents)
 			r.With(s.rateLimit("event-claim", 30, time.Minute, userKey)).
 				Post("/coins/events/{id}/claim", s.claimCoinEvent)
+			r.With(s.rateLimit("event-join", 30, time.Minute, userKey)).
+				Post("/coins/events/{id}/join", s.joinCoinEvent)
 			r.Get("/me/referral", s.myReferral)
 			r.Get("/me/streak", s.myStreak)
 			r.Post("/me/streak/check-in", s.streakCheckIn)

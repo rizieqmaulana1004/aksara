@@ -193,8 +193,8 @@ export function ContractsClient() {
           </h2>
           <p className="aks-page-sub">
             {lang === "id"
-              ? "Kontrak terbentuk saat tawaran diterima di Pasar Kerja. Koin ditahan (escrow) sampai bab atau pekerjaan diterima."
-              : "A contract forms when a bid is accepted in the Marketplace. Coins are held in escrow until the chapter or work is accepted."}
+              ? "Kontrak terbentuk saat tawaran diterima di Pekerjaan. Koin ditahan (escrow) sampai bab atau pekerjaan diterima."
+              : "A contract forms when a bid is accepted on the Jobs page. Coins are held in escrow until the chapter or work is accepted."}
           </p>
           <PendingLink href="/marketplace" className="aks-btn-primary mt-5">
             {`${t.navMarketplace} →`}
@@ -207,12 +207,12 @@ export function ContractsClient() {
             <ol className="mt-3 space-y-3.5 text-[15px] leading-relaxed text-ink/75 dark:text-white/75">
               {(lang === "id"
                 ? [
-                    "Terima satu tawaran di Pasar Kerja — kontrak terbentuk otomatis.",
+                    "Terima satu tawaran di Pekerjaan — kontrak terbentuk otomatis.",
                     "Koin masuk escrow; pekerja mengerjakan bab demi bab.",
                     "Setiap bab yang kamu terima mencairkan koinnya. Sengketa dapat diajukan kapan pun.",
                   ]
                 : [
-                    "Accept a bid in the Marketplace — the contract forms automatically.",
+                    "Accept a bid on the Jobs page — the contract forms automatically.",
                     "Coins move into escrow while the work proceeds chapter by chapter.",
                     "Each accepted chapter releases its coins. Disputes can be raised anytime.",
                   ]).map((step, i) => (

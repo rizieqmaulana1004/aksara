@@ -130,7 +130,7 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
         title: "Koin, biaya platform & dana ditahan",
         bullets: [
           "Bab berbayar dibuka pembaca dengan koin. Dari setiap transaksi, biaya platform sebesar 30% dipotong untuk Novelovia; sisanya masuk ke kamu dan pihak lain yang berhak (editor, penerjemah, atau penulis asli pada fanfic berlisensi) sesuai kesepakatan.",
-          "Di Pasar Kerja, pembayaran kontrak tidak langsung cair: koinnya ditahan dulu oleh Novelovia saat tawaran diterima. Dana baru dicairkan ke pekerja setelah bab/pekerjaan diterima, dan dikembalikan kalau kontrak dibatalkan sebelum pekerjaan diterima.",
+          "Di Pekerjaan, pembayaran kontrak tidak langsung cair: koinnya ditahan dulu oleh Novelovia saat tawaran diterima. Dana baru dicairkan ke pekerja setelah bab/pekerjaan diterima, dan dikembalikan kalau kontrak dibatalkan sebelum pekerjaan diterima.",
           "Skema pembayaran kontrak ada tiga: bayar langsung per 1.000 kata, bagi hasil dari pendapatan novel, atau lelang tawaran. Editor bisa memakai retainer bulanan plus bagi hasil karena editor bertanggung jawab selama buku berjalan.",
           "Penghasilan per peran dan riwayat koinmu bisa dilihat di Studio dan halaman Kontrak.",
         ],
@@ -167,7 +167,7 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
           "Novelovia adalah platform novel berseri untuk pembaca, penulis, dan kreator.",
         bullets: [
           "Pembaca membaca dan membuka bab terkunci dengan koin; penulis menerbitkan karya berseri dan menerima bagian hasil dari setiap bab berbayar.",
-          "Penulis bekerja sama dengan penerjemah, editor, ilustrator, dan pengisi suara lewat Pasar Kerja. Pembayaran koin ditahan (escrow) sampai pekerjaan diterima.",
+          "Penulis bekerja sama dengan penerjemah, editor, ilustrator, dan pengisi suara lewat Pekerjaan. Pembayaran koin ditahan (escrow) sampai pekerjaan diterima.",
           "Kontrak, tenggat, tonggak pekerjaan, dan riwayat pembayaran tercatat di platform, dan dokumen kontrak resminya bisa diunduh dari halaman detail kontrak.",
           "Karya, lisensi fanfic, dan adaptasi dikelola di dalam Novelovia agar hak kreator terlindungi dari plagiarisme dan scraping.",
         ],
@@ -292,7 +292,7 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
         title: "Coins, platform fee & held funds",
         bullets: [
           "Readers unlock paid chapters with coins. A 30% platform fee is taken from every transaction for Novelovia; the rest goes to you and anyone else entitled (editor, translator, or the original author of a licensed fanfic) as agreed.",
-          "In the Marketplace, contract payment is not released immediately: coins are held by Novelovia in escrow when a bid is accepted. Funds are released to the worker once the chapter/work is accepted, and returned if the contract is cancelled before acceptance.",
+          "On the Jobs page, contract payment is not released immediately: coins are held by Novelovia in escrow when a bid is accepted. Funds are released to the worker once the chapter/work is accepted, and returned if the contract is cancelled before acceptance.",
           "Contracts pay three ways: direct payment per 1,000 words, revenue share on the novel's income, or bidding. Editors can use a monthly retainer plus revenue share, since an editor stays responsible while the book is ongoing.",
           "Earnings per role and your coin history live in the Studio and on the Contracts page.",
         ],
@@ -329,7 +329,7 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
           "Novelovia is a serial-novel platform for readers, writers, and creators.",
         bullets: [
           "Readers read and unlock locked chapters with coins; writers publish serial work and earn a share of every paid chapter.",
-          "Writers work with translators, editors, illustrators, and voice actors through the Marketplace. Coin payment is held in escrow until the work is accepted.",
+          "Writers work with translators, editors, illustrators, and voice actors through the Jobs page. Coin payment is held in escrow until the work is accepted.",
           "Contracts, deadlines, milestones, and payment history are recorded on the platform, and the official contract document can be downloaded from the contract detail page.",
           "Works, fanfic licenses, and adaptations are managed within Novelovia so creators' rights are protected from plagiarism and scraping.",
         ],

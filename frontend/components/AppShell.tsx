@@ -3,7 +3,7 @@
 // App shell — navigation (audit UI konsistensi 2026-12-16):
 //   Logo = home, always visible, never a toggle. Desktop shows the
 //   main nav inline in the top bar (Beranda, Komunitas, Event,
-//   Pasar Kerja, Studio — Maulana, 2026-12-17); phones/tablets
+//   Pekerjaan, Studio — Maulana, 2026-12-17); phones/tablets
 //   below lg get an app-like bottom nav with the same five
 //   destinations (mobile-first audit, 2026-12-17). No hamburger,
 //   no sidebar on phones (Maulana, 2026-12-17): the bottom bar
@@ -130,7 +130,7 @@ interface NavItem {
   href: string;
   label: string;
   /** Compact label for the phone bottom nav (full label stays in
-      aria-label); "Pasar Kerja"/"Marketplace" cannot fit a fifth
+      aria-label); "Pekerjaan"/"Jobs" cannot fit a fifth
       of a 320px screen without truncating to mush. */
   shortLabel: string;
   icon: ReactNode;
@@ -186,7 +186,7 @@ function useNavItems(): NavItem[] {
     {
       href: "/marketplace",
       label: t.navMarketplace,
-      shortLabel: lang === "id" ? "Pasar" : "Jobs",
+      shortLabel: "Job",
       icon: ICONS.marketplace,
       active: pathname.startsWith("/marketplace"),
     },
@@ -201,7 +201,7 @@ function useNavItems(): NavItem[] {
       icon: ICONS.studio,
       active: pathname.startsWith("/studio"),
     },
-    // Nav: Beranda, Komunitas, Event, Pasar Kerja, Studio.
+    // Nav: Beranda, Komunitas, Event, Pekerjaan, Studio.
     // Koin lives on the top-bar balance pill; Perpustakaan lives
     // in the profile menu; Kontrak + Panduan live
     // in the profile menu (Kontrak is not reader nav).

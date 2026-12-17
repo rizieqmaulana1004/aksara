@@ -458,33 +458,79 @@ type coinEvent struct {
 	// Category/Genre are admin-chosen catalogue slugs (000061):
 	// category groups the Acara page ('koin', 'lomba', ...),
 	// genre optionally binds an event to one genre ('' = any).
-	Category    string    `json:"category"`
-	Genre       string    `json:"genre"`
-	Target      int       `json:"target"`
-	RewardCoins int       `json:"reward_coins"`
-	StartsAt    time.Time `json:"starts_at"`
-	EndsAt      time.Time `json:"ends_at"`
-	IsActive    bool      `json:"is_active"`
-	MaxClaims   *int      `json:"max_claims"`
-	ClaimsCount int64     `json:"claims_count"`
+	Category string `json:"category"`
+	Genre    string `json:"genre"`
+	// BannerURL is the admin-uploaded event banner (000070):
+	// '' or an own-upload /uploads/banners/… path.
+	BannerURL         string    `json:"banner_url"`
+	Target            int       `json:"target"`
+	RewardCoins       int       `json:"reward_coins"`
+	StartsAt          time.Time `json:"starts_at"`
+	EndsAt            time.Time `json:"ends_at"`
+	IsActive          bool      `json:"is_active"`
+	MaxClaims         *int      `json:"max_claims"`
+	ClaimsCount       int64     `json:"claims_count"`
+	ParticipantsCount int64     `json:"participants_count"`
 	// Caller-scoped fields (public list / claim response).
 	Progress int  `json:"progress"`
 	Claimed  bool `json:"claimed"`
+	Joined   bool `json:"joined"`
 }
 
 const coinEventCols = `e.id::text, e.title_id, e.title_en,
 	e.description_id, e.description_en, e.event_type, e.category,
-	e.genre, e.target, e.reward_coins, e.starts_at, e.ends_at,
-	e.is_active, e.max_claims,
-	(SELECT COUNT(*) FROM coin_event_claims c WHERE c.event_id = e.id)`
+	e.genre, e.banner_url, e.target, e.reward_coins, e.starts_at,
+	e.ends_at, e.is_active, e.max_claims,
+	(SELECT COUNT(*) FROM coin_event_claims c WHERE c.event_id = e.id),
+	(SELECT COUNT(*) FROM coin_event_participants p
+	  WHERE p.event_id = e.id)`
 
 func scanCoinEvent(row pgx.Row) (coinEvent, error) {
 	var ev coinEvent
 	err := row.Scan(&ev.ID, &ev.TitleID, &ev.TitleEN, &ev.DescriptionID,
 		&ev.DescriptionEN, &ev.EventType, &ev.Category, &ev.Genre,
-		&ev.Target, &ev.RewardCoins, &ev.StartsAt, &ev.EndsAt,
-		&ev.IsActive, &ev.MaxClaims, &ev.ClaimsCount)
+		&ev.BannerURL, &ev.Target, &ev.RewardCoins, &ev.StartsAt,
+		&ev.EndsAt, &ev.IsActive, &ev.MaxClaims, &ev.ClaimsCount,
+		&ev.ParticipantsCount)
 	return ev, err
+}
+
+// normalizeEventBannerURL accepts ” (no banner) or an own-upload
+// banner path, tolerating the absolute display URL the upload
+// helper returns (origin stripped). Anything else is returned
+// as-is for validEventBannerURL to reject — external hotlinks
+// never land on an event card.
+func normalizeEventBannerURL(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if i := strings.Index(raw, "/uploads/banners/"); i > 0 {
+		return raw[i:]
+	}
+	return raw
+}
+
+func validEventBannerURL(raw string) bool {
+	if raw == "" {
+		return true
+	}
+	const prefix = "/uploads/banners/"
+	if !strings.HasPrefix(raw, prefix) {
+		return false
+	}
+	name := strings.TrimPrefix(raw, prefix)
+	dot := strings.LastIndex(name, ".")
+	if dot != 32 {
+		return false
+	}
+	for _, r := range name[:dot] {
+		if !(r >= '0' && r <= '9' || r >= 'a' && r <= 'f') {
+			return false
+		}
+	}
+	switch name[dot+1:] {
+	case "jpg", "png", "webp":
+		return true
+	}
+	return false
 }
 
 // normalizeEventSlug canonicalises an admin-supplied category/genre
@@ -629,7 +675,8 @@ const claimableCandidateCap = 500
 //	category  exact category slug (normalised like admin writes)
 //	genre     exact genre slug (normalised likewise)
 //	status    all (default) | ongoing (starts<=now<=ends) |
-//	          upcoming (starts>now) | done (ends<now OR already
+//	          upcoming (starts>now) | ended (ends<now, pure — the
+//	          Event page "Berakhir" tab) | done (ends<now OR already
 //	          claimed by the caller) | claimable (ongoing, not
 //	          yet claimed, server progress >= target)
 //	sort      recommended (default: ongoing ending soonest, then
@@ -654,7 +701,7 @@ func (s *server) listCoinEvents(w http.ResponseWriter, r *http.Request) {
 		status = "all"
 	}
 	switch status {
-	case "all", "ongoing", "upcoming", "claimable", "done":
+	case "all", "ongoing", "upcoming", "claimable", "done", "ended":
 	default:
 		writeError(w, http.StatusBadRequest, "invalid_status")
 		return
@@ -742,14 +789,20 @@ func (s *server) listCoinEvents(w http.ResponseWriter, r *http.Request) {
 	if genre := normalizeEventSlug(query.Get("genre")); genre != "" {
 		conds = append(conds, `e.genre = `+arg(genre))
 	}
+	callerPh := arg(u.ID)
 	claimed := `EXISTS (SELECT 1 FROM coin_event_claims c
 	                     WHERE c.event_id = e.id AND c.user_id = ` +
-		arg(u.ID) + `)`
+		callerPh + `)`
+	joined := `EXISTS (SELECT 1 FROM coin_event_participants p
+	                    WHERE p.event_id = e.id AND p.user_id = ` +
+		callerPh + `)`
 	switch status {
 	case "ongoing":
 		conds = append(conds, `e.starts_at <= now() AND e.ends_at >= now()`)
 	case "upcoming":
 		conds = append(conds, `e.starts_at > now()`)
+	case "ended":
+		conds = append(conds, `e.ends_at < now()`)
 	case "done":
 		conds = append(conds, `(e.ends_at < now() OR `+claimed+`)`)
 	case "claimable":
@@ -757,7 +810,7 @@ func (s *server) listCoinEvents(w http.ResponseWriter, r *http.Request) {
 			`e.starts_at <= now() AND e.ends_at >= now() AND NOT `+claimed)
 	}
 	where := strings.Join(conds, " AND ")
-	selectSQL := `SELECT ` + coinEventCols + `, ` + claimed + `
+	selectSQL := `SELECT ` + coinEventCols + `, ` + claimed + `, ` + joined + `
 		   FROM coin_events e
 		  WHERE ` + where + `
 		  ORDER BY ` + orderBy
@@ -769,9 +822,10 @@ func (s *server) listCoinEvents(w http.ResponseWriter, r *http.Request) {
 			var ev coinEvent
 			if err := rows.Scan(&ev.ID, &ev.TitleID, &ev.TitleEN,
 				&ev.DescriptionID, &ev.DescriptionEN, &ev.EventType,
-				&ev.Category, &ev.Genre, &ev.Target, &ev.RewardCoins,
-				&ev.StartsAt, &ev.EndsAt, &ev.IsActive, &ev.MaxClaims,
-				&ev.ClaimsCount, &ev.Claimed); err != nil {
+				&ev.Category, &ev.Genre, &ev.BannerURL, &ev.Target,
+				&ev.RewardCoins, &ev.StartsAt, &ev.EndsAt, &ev.IsActive,
+				&ev.MaxClaims, &ev.ClaimsCount, &ev.ParticipantsCount,
+				&ev.Claimed, &ev.Joined); err != nil {
 				return nil, err
 			}
 			events = append(events, ev)
@@ -811,7 +865,8 @@ func (s *server) listCoinEvents(w http.ResponseWriter, r *http.Request) {
 			events = ready[offset:min(offset+limit, len(ready))]
 		}
 	} else {
-		// Only status=done references the caller arg in WHERE.
+		// Only status=done/claimable reference the caller arg in
+		// WHERE (claimable takes the other branch above).
 		countArgs := args
 		if status != "done" {
 			countArgs = args[:len(args)-1]
@@ -882,6 +937,68 @@ func (s *server) listCoinEvents(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"events": events, "total": total, "limit": limit, "offset": offset,
 		"facets": facets,
+	})
+}
+
+// joinCoinEvent: POST /coins/events/{id}/join — "Bergabung" on
+// the Event page. Idempotent (UNIQUE event+user, ON CONFLICT DO
+// NOTHING): joining twice returns the same joined state, never a
+// duplicate or an error. Upcoming events may be joined early;
+// ended or inactive events reject. Staff never join (route-level
+// rejectStaff + the same self-dealing rule as claiming).
+func (s *server) joinCoinEvent(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFromContext(r.Context())
+	if isAdmin(u) {
+		writeError(w, http.StatusForbidden, "staff_cannot_join_event")
+		return
+	}
+	id := chi.URLParam(r, "id")
+	if !uuidRe.MatchString(id) {
+		writeError(w, http.StatusNotFound, "event_not_found")
+		return
+	}
+	if s.rejectIfSuspended(w, r, u) {
+		return
+	}
+	ctx := r.Context()
+	ev, err := scanCoinEvent(s.pool.QueryRow(ctx,
+		`SELECT `+coinEventCols+` FROM coin_events e WHERE e.id = $1`, id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "event_not_found")
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	switch eventWindowState(ev.IsActive, ev.StartsAt, ev.EndsAt, time.Now()) {
+	case "inactive":
+		writeError(w, http.StatusConflict, "event_inactive")
+		return
+	case "ended":
+		writeError(w, http.StatusConflict, "event_ended")
+		return
+	}
+	// not_started is fine: joining early is the point of the
+	// "Mendatang" tab.
+	if _, err := s.pool.Exec(ctx,
+		`INSERT INTO coin_event_participants (event_id, user_id)
+		 VALUES ($1, $2) ON CONFLICT (event_id, user_id) DO NOTHING`,
+		ev.ID, u.ID); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	var participants int64
+	if err := s.pool.QueryRow(ctx,
+		`SELECT COUNT(*) FROM coin_event_participants WHERE event_id = $1`,
+		ev.ID).Scan(&participants); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	ev.Joined = true
+	ev.ParticipantsCount = participants
+	writeJSON(w, http.StatusOK, map[string]any{
+		"event": ev, "joined": true, "participants_count": participants,
 	})
 }
 
@@ -1013,8 +1130,9 @@ type coinEventBody struct {
 	DescriptionID *string    `json:"description_id"`
 	DescriptionEN *string    `json:"description_en"`
 	EventType     *string    `json:"event_type"`
-	Category      *string    `json:"category"` // slug; POST default 'koin'
-	Genre         *string    `json:"genre"`    // slug or '' (not genre-bound)
+	Category      *string    `json:"category"`   // slug; POST default 'koin'
+	Genre         *string    `json:"genre"`      // slug or '' (not genre-bound)
+	BannerURL     *string    `json:"banner_url"` // '' or own-upload banner path
 	Target        *int       `json:"target"`
 	RewardCoins   *int       `json:"reward_coins"`
 	StartsAt      *time.Time `json:"starts_at"`
@@ -1038,6 +1156,9 @@ func validCoinEventCap(ev coinEvent, rewardCap int) bool {
 	}
 	if !validEventSlug(ev.Category, false) ||
 		!validEventSlug(ev.Genre, true) {
+		return false
+	}
+	if !validEventBannerURL(ev.BannerURL) {
 		return false
 	}
 	if ev.Target < 1 || ev.Target > 100000 ||
@@ -1123,13 +1244,13 @@ func (s *server) createAdminCoinEvent(w http.ResponseWriter, r *http.Request) {
 	err = tx.QueryRow(ctx,
 		`INSERT INTO coin_events
 		   (title_id, title_en, description_id, description_en, event_type,
-		    category, genre, target, reward_coins, starts_at, ends_at,
-		    is_active, max_claims, created_by)
-		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+		    category, genre, banner_url, target, reward_coins, starts_at,
+		    ends_at, is_active, max_claims, created_by)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
 		 RETURNING id::text`,
 		ev.TitleID, ev.TitleEN, ev.DescriptionID, ev.DescriptionEN, ev.EventType,
-		ev.Category, ev.Genre, ev.Target, ev.RewardCoins, ev.StartsAt,
-		ev.EndsAt, ev.IsActive, ev.MaxClaims, u.ID).Scan(&ev.ID)
+		ev.Category, ev.Genre, ev.BannerURL, ev.Target, ev.RewardCoins,
+		ev.StartsAt, ev.EndsAt, ev.IsActive, ev.MaxClaims, u.ID).Scan(&ev.ID)
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -1195,12 +1316,13 @@ func (s *server) patchAdminCoinEvent(w http.ResponseWriter, r *http.Request) {
 	if _, err := tx.Exec(ctx,
 		`UPDATE coin_events SET title_id=$2, title_en=$3, description_id=$4,
 		   description_en=$5, event_type=$6, category=$7, genre=$8,
-		   target=$9, reward_coins=$10, starts_at=$11, ends_at=$12,
-		   is_active=$13, max_claims=$14, updated_at=now()
+		   banner_url=$9, target=$10, reward_coins=$11, starts_at=$12,
+		   ends_at=$13, is_active=$14, max_claims=$15, updated_at=now()
 		  WHERE id=$1`,
 		ev.ID, ev.TitleID, ev.TitleEN, ev.DescriptionID, ev.DescriptionEN,
-		ev.EventType, ev.Category, ev.Genre, ev.Target, ev.RewardCoins,
-		ev.StartsAt, ev.EndsAt, ev.IsActive, ev.MaxClaims); err != nil {
+		ev.EventType, ev.Category, ev.Genre, ev.BannerURL, ev.Target,
+		ev.RewardCoins, ev.StartsAt, ev.EndsAt, ev.IsActive,
+		ev.MaxClaims); err != nil {
 		s.serverError(w, err)
 		return
 	}
@@ -1239,6 +1361,9 @@ func applyCoinEventBody(ev *coinEvent, body coinEventBody) {
 	}
 	if body.Genre != nil {
 		ev.Genre = normalizeEventSlug(*body.Genre)
+	}
+	if body.BannerURL != nil {
+		ev.BannerURL = normalizeEventBannerURL(*body.BannerURL)
 	}
 	if body.Target != nil {
 		ev.Target = *body.Target

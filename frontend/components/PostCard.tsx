@@ -37,6 +37,7 @@ import {
   deletePostComment,
   fetchPostComments,
   reportPost,
+  sharePostApi,
   togglePostLikeApi,
 } from "@/lib/postsApi";
 
@@ -248,10 +249,24 @@ export function PostCard({
     const url = `${window.location.origin}${postSharePath(post.id)}`;
     try {
       await navigator.clipboard.writeText(url);
-      setNotice(t.linkCopied);
-      setError("");
     } catch {
       setError(t["post.copyFailed"]);
+      return;
+    }
+    setNotice(t.linkCopied);
+    setError("");
+    // Count the share server-side; optimistic +1, reconciled with
+    // the server total, rolled back if the count call fails (the
+    // link is still copied either way).
+    setPost((prev) => ({ ...prev, shareCount: prev.shareCount + 1 }));
+    try {
+      const shareCount = await sharePostApi(post.id);
+      setPost((prev) => ({ ...prev, shareCount }));
+    } catch {
+      setPost((prev) => ({
+        ...prev,
+        shareCount: Math.max(0, prev.shareCount - 1),
+      }));
     }
   }
 
@@ -494,6 +509,8 @@ export function PostCard({
             type="button"
             onClick={() => void onLike()}
             aria-pressed={post.likedByMe}
+            aria-label={`${t["post.like"]} (${formatCount(post.likeCount, lang)})`}
+            title={t["post.like"]}
             className={`flex min-h-[44px] min-w-0 items-center justify-center gap-1.5 rounded-lg px-1 text-sm font-semibold transition-colors hover:bg-ink/[0.04] dark:hover:bg-white/[0.06] ${
               post.likedByMe
                 ? "text-ice-deep dark:text-ice-bright"
@@ -501,32 +518,32 @@ export function PostCard({
             }`}
           >
             <Icon filled={post.likedByMe}>{ICONS.heart}</Icon>
-            <span className="truncate">{t["post.like"]}</span>
-            {post.likeCount > 0 && (
-              <span className="tabular-nums">{formatCount(post.likeCount, lang)}</span>
-            )}
+            <span className="tabular-nums">{formatCount(post.likeCount, lang)}</span>
           </button>
           <button
             type="button"
             onClick={() => setCommentsOpen((v) => !v)}
             aria-expanded={commentsOpen}
+            aria-label={`${t["post.comment"]} (${formatCount(post.commentCount, lang)})`}
+            title={t["post.comment"]}
             className="flex min-h-[44px] min-w-0 items-center justify-center gap-1.5 rounded-lg px-1 text-sm font-semibold text-ink/65 transition-colors hover:bg-ink/[0.04] dark:text-white/65 dark:hover:bg-white/[0.06]"
           >
             <Icon>{ICONS.comment}</Icon>
-            <span className="truncate">{t["post.comment"]}</span>
-            {post.commentCount > 0 && (
-              <span className="tabular-nums">
-                {formatCount(post.commentCount, lang)}
-              </span>
-            )}
+            <span className="tabular-nums">
+              {formatCount(post.commentCount, lang)}
+            </span>
           </button>
           <button
             type="button"
             onClick={() => void onShare()}
+            aria-label={`${t["post.share"]} (${formatCount(post.shareCount, lang)})`}
+            title={t["post.share"]}
             className="flex min-h-[44px] min-w-0 items-center justify-center gap-1.5 rounded-lg px-1 text-sm font-semibold text-ink/65 transition-colors hover:bg-ink/[0.04] dark:text-white/65 dark:hover:bg-white/[0.06]"
           >
             <Icon>{ICONS.share}</Icon>
-            <span className="truncate">{t["post.share"]}</span>
+            <span className="tabular-nums">
+              {formatCount(post.shareCount, lang)}
+            </span>
           </button>
         </div>
 

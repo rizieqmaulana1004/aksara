@@ -55,8 +55,8 @@ export function StudioQueueSummary({
         <p className="aks-meta mt-2 max-w-2xl">
           {h2(
             "queueEmpty",
-            "Belum ada kontrak berjalan. Lowongan yang kamu menangkan di Pasar Kerja akan muncul di sini dan di Studiomu.",
-            "No contracts in progress yet. Jobs you win in the Marketplace will appear here and in your Studio.",
+            "Belum ada kontrak berjalan. Lowongan yang kamu menangkan di Pekerjaan akan muncul di sini dan di Studiomu.",
+            "No contracts in progress yet. Jobs you win will appear here and in your Studio.",
           )}
         </p>
       ) : (

@@ -98,8 +98,10 @@ export interface CoinEventInput {
   /** Filter slugs for the Acara page; genre may be "". */
   category: string;
   genre: string;
+  banner_url: string;
   target: number;
   reward_coins: number;
+  starts_at: string;
   ends_at: string;
   active: boolean;
 }
@@ -128,9 +130,18 @@ export function toCoinEventPayload(
     payload.category = input.category.trim().toLowerCase();
   if (input.genre !== undefined)
     payload.genre = input.genre.trim().toLowerCase();
+  // Banner: send the stored path ("" clears it); the upload helper
+  // returns an absolute display URL, so strip back to the path.
+  if (input.banner_url !== undefined) {
+    const raw = input.banner_url.trim();
+    const at = raw.indexOf("/uploads/banners/");
+    payload.banner_url = at > 0 ? raw.slice(at) : raw;
+  }
   if (input.target !== undefined) payload.target = input.target;
   if (input.reward_coins !== undefined)
     payload.reward_coins = input.reward_coins;
+  if (input.starts_at !== undefined && input.starts_at.trim() !== "")
+    payload.starts_at = input.starts_at;
   if (input.ends_at !== undefined && input.ends_at.trim() !== "")
     payload.ends_at = input.ends_at;
   if (input.active !== undefined) payload.is_active = input.active;

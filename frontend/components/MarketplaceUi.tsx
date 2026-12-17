@@ -36,7 +36,7 @@ export const ghostButtonClass = "aks-btn-ghost";
 
 /**
  * Underline tabs (audit UI konsistensi 2026-12-16): satu pola tab
- * untuk Pasar Kerja (Lowongan|Talenta) dan Kontrak
+ * untuk Pekerjaan (Lowongan|Talenta) dan Kontrak
  * (Pekerjaan|Pesan|Dokumen) — sama rupa dengan sub-tab Studio.
  * Panel tetap mounted (hidden) supaya form/pesan tak hilang saat
  * pindah tab. Panah kiri/kanan berpindah tab.

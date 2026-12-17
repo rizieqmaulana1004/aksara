@@ -62,6 +62,7 @@ import { overviewCounters } from "@/components/AdminOperationsClient";
 import { legacyAdminRedirect } from "@/lib/adminRoutes";
 import { adminOverview, type AdminOverview } from "@/lib/platformApi";
 import { coinStatusLabel } from "@/components/CoinsClient";
+import { adminUploadHeroBanner, resolveCoverUrl } from "@/lib/api";
 import { kindLabel } from "@/components/StudioUi";
 import {
   ErrorBox,
@@ -404,8 +405,10 @@ const emptyEventForm: CoinEventInput = {
   type: "read_chapters",
   category: "",
   genre: "",
+  banner_url: "",
   target: 1,
   reward_coins: 1,
+  starts_at: "",
   ends_at: "",
   active: true,
 };
@@ -427,7 +430,23 @@ function CoinEventsSection() {
   const [formOpen, setFormOpen] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [bannerUploading, setBannerUploading] = useState(false);
   const eventPages = useVisibleCount(20);
+
+  async function onBannerFile(file: File | null) {
+    if (!file) return;
+    setBannerUploading(true);
+    setFormError(null);
+    try {
+      // Same upload mechanism as hero banners (own-upload path).
+      const url = await adminUploadHeroBanner(file);
+      setForm((prev) => ({ ...prev, banner_url: url }));
+    } catch {
+      setFormError(t["admx.eventBannerError"]);
+    } finally {
+      setBannerUploading(false);
+    }
+  }
 
   const load = useCallback(async () => {
     setError(null);
@@ -450,6 +469,9 @@ function CoinEventsSection() {
     try {
       const input: CoinEventInput = {
         ...form,
+        starts_at: form.starts_at
+          ? new Date(form.starts_at).toISOString()
+          : "",
         ends_at: form.ends_at ? new Date(form.ends_at).toISOString() : "",
       };
       if (editingId) await adminUpdateCoinEvent(editingId, input);
@@ -508,8 +530,10 @@ function CoinEventsSection() {
       type: event.type,
       category: event.category,
       genre: event.genre,
+      banner_url: event.bannerUrl,
       target: event.target,
       reward_coins: event.rewardCoins,
+      starts_at: event.startsAt ? event.startsAt.slice(0, 16) : "",
       ends_at: event.endsAt ? event.endsAt.slice(0, 16) : "",
       active: event.active,
     });
@@ -689,6 +713,20 @@ function CoinEventsSection() {
                 />
               </div>
               <div>
+                <label className={labelClass} htmlFor="event-starts">
+                  {t["admx.eventStartsAt"]}
+                </label>
+                <input
+                  id="event-starts"
+                  type="datetime-local"
+                  className={inputClass}
+                  value={form.starts_at}
+                  onChange={(e) =>
+                    setForm((prev) => ({ ...prev, starts_at: e.target.value }))
+                  }
+                />
+              </div>
+              <div>
                 <label className={labelClass} htmlFor="event-ends">
                   {t["admx.eventEndsAt"]}
                 </label>
@@ -702,6 +740,42 @@ function CoinEventsSection() {
                   }
                 />
               </div>
+            </div>
+            <div>
+              <span className={labelClass}>{t["admx.eventBanner"]}</span>
+              {form.banner_url && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={resolveCoverUrl(form.banner_url) ?? form.banner_url}
+                  alt={t["admx.eventBanner"]}
+                  className="mt-2 aspect-[16/7] w-full max-w-md rounded-lg border border-ink/10 object-cover dark:border-white/10"
+                />
+              )}
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <label className={`${secondaryButtonClass} cursor-pointer`}>
+                  {bannerUploading
+                    ? t["admx.eventBannerUploading"]
+                    : t["admx.eventBannerUpload"]}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="sr-only"
+                    aria-label={t["admx.eventBannerUpload"]}
+                    disabled={bannerUploading}
+                    onChange={(e) => void onBannerFile(e.target.files?.[0] ?? null)}
+                  />
+                </label>
+                {form.banner_url && (
+                  <button
+                    type="button"
+                    onClick={() => setForm((prev) => ({ ...prev, banner_url: "" }))}
+                    className="aks-btn-ghost aks-btn-sm text-danger dark:text-danger-bright"
+                  >
+                    {t["admx.eventBannerRemove"]}
+                  </button>
+                )}
+              </div>
+              <p className="aks-meta mt-1.5">{t["admx.eventBannerHint"]}</p>
             </div>
             <label className="flex min-h-[38px] cursor-pointer items-center gap-2.5 text-sm font-semibold text-ink/85 dark:text-white/85">
               <input

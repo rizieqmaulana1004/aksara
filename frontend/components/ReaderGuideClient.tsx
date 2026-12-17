@@ -92,7 +92,7 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
           "Novelovia adalah platform novel berseri untuk pembaca, penulis, dan kreator.",
         bullets: [
           "Pembaca membaca dan membuka bab terkunci dengan koin; penulis menerbitkan karya berseri dan menerima bagian hasil dari setiap bab berbayar.",
-          "Penulis bekerja sama dengan penerjemah, editor, ilustrator, dan pengisi suara lewat Pasar Kerja. Pembayaran koin ditahan (escrow) sampai pekerjaan diterima.",
+          "Penulis bekerja sama dengan penerjemah, editor, ilustrator, dan pengisi suara lewat Pekerjaan. Pembayaran koin ditahan (escrow) sampai pekerjaan diterima.",
           "Karya, lisensi fanfic, dan adaptasi dikelola di dalam Novelovia agar hak kreator terlindungi dari plagiarisme dan scraping.",
         ],
       },
@@ -181,7 +181,7 @@ const CONTENT: Record<"id" | "en", GuideContent> = {
           "Novelovia is a serial-novel platform for readers, writers, and creators.",
         bullets: [
           "Readers read and unlock locked chapters with coins; writers publish serial work and earn a share of every paid chapter.",
-          "Writers work with translators, editors, illustrators, and voice actors through the Marketplace. Coin payment is held in escrow until the work is accepted.",
+          "Writers work with translators, editors, illustrators, and voice actors through the Jobs page. Coin payment is held in escrow until the work is accepted.",
           "Works, fanfic licenses, and adaptations are managed within Novelovia so creators' rights are protected from plagiarism and scraping.",
         ],
       },

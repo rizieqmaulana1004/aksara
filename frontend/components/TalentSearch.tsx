@@ -1,9 +1,9 @@
 "use client";
 
-// Talent discovery across editor/translator/voice/illustrator.
-// Editorial list (ruled rows, not uniform cards); the whole row is
-// clickable through a stretched name link to the public profile,
-// while the voice sample player stays independently usable.
+// Talent discovery across editor/translator/voice/illustrator
+// (Maulana, 2026-12-17): filter + search are icon-only toolbar
+// buttons, talent renders as cards, and clicking a card opens a
+// detail modal where the Recruit action (and voice sample) live.
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -14,6 +14,7 @@ import { MARKET_LANGUAGES } from "@/lib/marketplace";
 import { searchTalent, type TalentCard } from "@/lib/studio";
 import { ErrorBox, languageName } from "./MarketplaceUi";
 import { TalentPackageList } from "./TalentPackagesEditor";
+import { ModalShell } from "./ModalShell";
 
 const ROLES = ["editor", "translator", "voice_over", "illustrator"] as const;
 
@@ -35,6 +36,14 @@ export function TalentSearch() {
   // guests get an honest sign-in prompt, never "periksa koneksi".
   const [needsLogin, setNeedsLogin] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [detail, setDetail] = useState<TalentCard | null>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (searchOpen) searchInputRef.current?.focus();
+  }, [searchOpen]);
   const seqRef = useRef(0);
 
   const load = useCallback(async () => {
@@ -92,8 +101,7 @@ export function TalentSearch() {
 
   if (needsLogin) {
     return (
-      <section aria-label={t.talentTitle} className="border-t border-ink/10 pt-5 dark:border-white/10">
-        <h2 className="aks-section-title">{t.talentTitle}</h2>
+      <section aria-label={t.talentTitle}>
         <div className="aks-empty mt-4 text-center">
           <p className="aks-h3">
             {L(
@@ -118,78 +126,186 @@ export function TalentSearch() {
     );
   }
 
+  const iconBtn = (active: boolean) =>
+    `aks-icon-btn relative h-11 w-11 ${active ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright" : ""}`;
+  const toolbarIcon = (d: string) => (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-5 w-5 shrink-0"
+    >
+      <path d={d} />
+    </svg>
+  );
+  const recruitHref = (card: TalentCard) =>
+    user
+      ? `/marketplace/new?talent=${encodeURIComponent(card.userId)}&role=${encodeURIComponent(card.capability)}`
+      : `/login?next=${encodeURIComponent(`/marketplace/new?talent=${card.userId}&role=${card.capability}`)}`;
+  const metaLine = (card: TalentCard) =>
+    [
+      card.languages
+        .map((code) => languageName(code.trim(), lang))
+        .join(", "),
+      card.rateNote ? `${t.pubProfileRate}: ${card.rateNote}` : "",
+      card.turnaroundDays
+        ? L(`selesai ±${card.turnaroundDays} hari`, `turnaround ±${card.turnaroundDays} days`)
+        : "",
+      card.availableFrom
+        ? L(`tersedia mulai ${card.availableFrom}`, `available from ${card.availableFrom}`)
+        : "",
+      card.weeklyHours
+        ? L(`${card.weeklyHours} jam/minggu`, `${card.weeklyHours} hrs/week`)
+        : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  const kickerLine = (card: TalentCard) => (
+    <p className="aks-kicker text-ice-deep dark:text-ice-bright">
+      {roleLabel(card.capability)}
+      {card.ratingCount > 0
+        ? ` · ★ ${formatDecimal(card.ratingAverage, lang)} (${formatCount(card.ratingCount, lang)})`
+        : ""}
+      {card.acceptingJobs
+        ? ` · ${t.pubProfileAccepting}`
+        : ` · ${t.pubProfileNotAccepting}`}
+    </p>
+  );
+
   return (
-    <section aria-label={t.talentTitle} className="border-t border-ink/10 pt-5 dark:border-white/10">
-      <h2 className="aks-section-title">
-        {t.talentTitle}
-      </h2>
-      <div className="mt-4 flex flex-wrap items-center gap-3">
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          aria-label={L("Cari nama atau keahlian", "Search name or specialty")}
-          placeholder={L("Cari nama / keahlian…", "Search name / specialty…")}
-          className={`${selectClass} min-w-[180px] flex-1 sm:max-w-xs`}
-        />
-        <select
-          value={minRating}
-          onChange={(e) => setMinRating(e.target.value)}
-          aria-label={L("Rating minimum", "Minimum rating")}
-          className={selectClass}
+    <section aria-label={t.talentTitle}>
+      {/* Toolbar ikon saja: filter kiri, pencarian kanan. */}
+      <div className="mt-3 flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => setFilterOpen((v) => !v)}
+          aria-expanded={filterOpen}
+          aria-label={t["job.filter"]}
+          title={t["job.filter"]}
+          className={iconBtn(filterOpen || hasFilters)}
         >
-          <option value="">{L("Semua rating", "Any rating")}</option>
-          {[3, 4, 4.5].map((value) => (
-            <option key={value} value={value}>
-              {`★ ${formatDecimal(value, lang)}+`}
-            </option>
-          ))}
-        </select>
-        <select
-          value={capability}
-          onChange={(e) => setCapability(e.target.value)}
-          aria-label={t.talentAllRoles}
-          className={selectClass}
+          {toolbarIcon("M4 5h16M7 12h10M10 19h4")}
+          {hasFilters && (
+            <span aria-hidden="true" className="absolute right-2 top-2 h-2 w-2 rounded-full bg-ice-calm dark:bg-ice" />
+          )}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setSearchOpen((v) => !v);
+            if (searchOpen) setQuery("");
+          }}
+          aria-expanded={searchOpen}
+          aria-label={t["job.search"]}
+          title={t["job.search"]}
+          className={iconBtn(searchOpen)}
         >
-          <option value="">{t.talentAllRoles}</option>
-          {ROLES.map((role) => (
-            <option key={role} value={role}>
-              {roleLabel(role)}
-            </option>
-          ))}
-        </select>
-        <select
-          value={language}
-          onChange={(e) => setLanguage(e.target.value)}
-          aria-label={L("Bahasa talenta", "Talent language")}
-          className={selectClass}
-        >
-          <option value="">{t.allLanguages}</option>
-          {MARKET_LANGUAGES.map((code) => (
-            <option key={code} value={code}>
-              {languageName(code, lang)}
-            </option>
-          ))}
-        </select>
-        <label className="flex min-h-[40px] items-center gap-2 font-semibold text-ink/80 dark:text-white/80">
-          <input
-            type="checkbox"
-            checked={accepting}
-            onChange={(e) => setAccepting(e.target.checked)}
-            className="h-5 w-5 accent-[#0369a1]"
-          />
-          {t.talentAccepting}
-        </label>
+          {toolbarIcon("M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zm9 16-3.8-3.8")}
+        </button>
       </div>
+      {searchOpen && (
+        <div className="relative mt-2">
+          <input
+            ref={searchInputRef}
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            aria-label={L("Cari nama atau keahlian", "Search name or specialty")}
+            placeholder={L("Cari nama / keahlian…", "Search name / specialty…")}
+            className="aks-input mt-0 min-h-[44px] rounded-full pl-4 pr-12"
+          />
+          <button
+            type="button"
+            onClick={() => {
+              setSearchOpen(false);
+              setQuery("");
+            }}
+            aria-label={t["job.searchClose"]}
+            className="aks-icon-btn absolute right-1 top-1/2 h-10 w-10 -translate-y-1/2"
+          >
+            {toolbarIcon("M6 6l12 12M18 6L6 18")}
+          </button>
+        </div>
+      )}
+      {filterOpen && (
+        <div className="aks-card aks-card-pad mt-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="aks-kicker">{t.mpFilters}</h2>
+            {hasFilters && (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="aks-btn-ghost aks-btn-sm"
+              >
+                {t.filterClear}
+              </button>
+            )}
+          </div>
+          <div className="mt-2 flex flex-wrap items-center gap-3">
+            <select
+              value={minRating}
+              onChange={(e) => setMinRating(e.target.value)}
+              aria-label={L("Rating minimum", "Minimum rating")}
+              className={selectClass}
+            >
+              <option value="">{L("Semua rating", "Any rating")}</option>
+              {[3, 4, 4.5].map((value) => (
+                <option key={value} value={value}>
+                  {`★ ${formatDecimal(value, lang)}+`}
+                </option>
+              ))}
+            </select>
+            <select
+              value={capability}
+              onChange={(e) => setCapability(e.target.value)}
+              aria-label={t.talentAllRoles}
+              className={selectClass}
+            >
+              <option value="">{t.talentAllRoles}</option>
+              {ROLES.map((role) => (
+                <option key={role} value={role}>
+                  {roleLabel(role)}
+                </option>
+              ))}
+            </select>
+            <select
+              value={language}
+              onChange={(e) => setLanguage(e.target.value)}
+              aria-label={L("Bahasa talenta", "Talent language")}
+              className={selectClass}
+            >
+              <option value="">{t.allLanguages}</option>
+              {MARKET_LANGUAGES.map((code) => (
+                <option key={code} value={code}>
+                  {languageName(code, lang)}
+                </option>
+              ))}
+            </select>
+            <label className="flex min-h-[44px] items-center gap-2 font-semibold text-ink/80 dark:text-white/80">
+              <input
+                type="checkbox"
+                checked={accepting}
+                onChange={(e) => setAccepting(e.target.checked)}
+                className="h-5 w-5 accent-[#0369a1]"
+              />
+              {t.talentAccepting}
+            </label>
+          </div>
+        </div>
+      )}
 
       {error && cards === null ? (
         <ErrorBox message={t.mpLoadError} onRetry={() => void load()} />
       ) : cards === null ? (
         <div role="status" aria-label={t.mpLoading} className="mt-5">
           <p className="aks-meta font-semibold">{t.mpLoading}</p>
-          <div aria-hidden="true" className="mt-3 grid gap-x-10 sm:grid-cols-2">
+          <div aria-hidden="true" className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {[0, 1, 2, 3].map((i) => (
-              <div key={i} className="border-t border-ink/10 py-4 dark:border-white/[0.07]">
+              <div key={i} className="aks-card aks-card-pad">
                 <div className="aks-skeleton h-5 w-2/5" />
                 <div className="aks-skeleton mt-2 h-3.5 w-3/5" />
               </div>
@@ -229,87 +345,93 @@ export function TalentSearch() {
           )}
           <ul
             aria-busy={refreshing}
-            className={`mt-2 grid gap-x-10 transition-opacity sm:grid-cols-2 ${refreshing ? "opacity-60" : ""}`}
+            className={`mt-4 grid gap-3 transition-opacity sm:grid-cols-2 xl:grid-cols-3 ${refreshing ? "opacity-60" : ""}`}
           >
             {cards.map((card) => (
               <li
                 key={`${card.capability}-${card.userId}`}
-                className="relative border-b border-ink/10 py-4 dark:border-white/[0.07]"
+                className="aks-card aks-card-pad relative flex min-w-0 flex-col"
               >
-                <p className="aks-kicker text-ice-deep dark:text-ice-bright">
-                  {roleLabel(card.capability)}
-                  {card.ratingCount > 0
-                    ? ` · ★ ${formatDecimal(card.ratingAverage, lang)} (${formatCount(card.ratingCount, lang)})`
-                    : ""}
-                  {card.acceptingJobs
-                    ? ` · ${t.pubProfileAccepting}`
-                    : ` · ${t.pubProfileNotAccepting}`}
-                </p>
+                {kickerLine(card)}
                 <h3 className="mt-1 font-reader text-[20px] font-bold leading-snug text-ink dark:text-white">
-                  <Link
-                    href={`/users/${encodeURIComponent(card.userId)}`}
-                    className="transition after:absolute after:inset-0 hover:text-ice-deep dark:hover:text-ice-bright"
+                  <button
+                    type="button"
+                    onClick={() => setDetail(card)}
+                    className="text-left transition after:absolute after:inset-0 hover:text-ice-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice dark:hover:text-ice-bright"
                   >
                     {card.displayName}
-                  </Link>
+                  </button>
                 </h3>
                 {card.headline && (
-                  <p className="mt-1 text-sm leading-relaxed text-ink/70 dark:text-white/70">
+                  <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-ink/70 dark:text-white/70">
                     {card.headline}
                   </p>
                 )}
-                <p className="aks-meta mt-1 font-semibold">
-                  {[
-                    card.languages
-                      .map((code) => languageName(code.trim(), lang))
-                      .join(", "),
-                    card.rateNote
-                      ? `${t.pubProfileRate}: ${card.rateNote}`
-                      : "",
-                    card.turnaroundDays
-                      ? L(`selesai ±${card.turnaroundDays} hari`, `turnaround ±${card.turnaroundDays} days`)
-                      : "",
-                    card.availableFrom
-                      ? L(`tersedia mulai ${card.availableFrom}`, `available from ${card.availableFrom}`)
-                      : "",
-                    card.weeklyHours
-                      ? L(`${card.weeklyHours} jam/minggu`, `${card.weeklyHours} hrs/week`)
-                      : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </p>
-                <div className="relative z-10">
-                  <TalentPackageList packages={card.packages} />
-                </div>
-                <p className="relative z-10 mt-3">
-                  <Link
-                    href={
-                      user
-                        ? `/marketplace/new?talent=${encodeURIComponent(card.userId)}&role=${encodeURIComponent(card.capability)}`
-                        : `/login?next=${encodeURIComponent(`/marketplace/new?talent=${card.userId}&role=${card.capability}`)}`
-                    }
-                    className="aks-btn-secondary aks-btn-sm"
-                  >
-                    {L("Rekrut", "Recruit")}
-                  </Link>
-                </p>
-                {card.sampleUrl && (
-                  <audio
-                    controls
-                    preload="none"
-                    src={`${API_URL}${card.sampleUrl}`}
-                    className="relative z-10 mt-3 min-h-[44px] w-full"
-                    aria-label={L(
-                      `Contoh suara ${card.displayName}`,
-                      `Voice sample by ${card.displayName}`,
-                    )}
-                  />
+                {metaLine(card) && (
+                  <p className="aks-meta mt-2 font-semibold">{metaLine(card)}</p>
                 )}
               </li>
             ))}
           </ul>
         </>
+      )}
+
+      {detail && (
+        <ModalShell
+          label={t["job.talentDetail"]}
+          onClose={() => setDetail(null)}
+          closeOnBack
+          panelClassName="max-w-lg"
+        >
+          <div className="flex items-start justify-between gap-3">
+            {kickerLine(detail)}
+            <button
+              type="button"
+              onClick={() => setDetail(null)}
+              aria-label={t["job.detailClose"]}
+              className="aks-icon-btn -mr-2 -mt-1 shrink-0"
+            >
+              {toolbarIcon("M6 6l12 12M18 6L6 18")}
+            </button>
+          </div>
+          <h2 className="mt-1 break-words font-reader text-[24px] font-bold leading-snug text-ink dark:text-white">
+            {detail.displayName}
+          </h2>
+          {detail.headline && (
+            <p className="mt-2 text-[15px] leading-[1.65] text-ink/85 dark:text-white/85">
+              {detail.headline}
+            </p>
+          )}
+          {metaLine(detail) && (
+            <p className="aks-meta mt-3 font-semibold">{metaLine(detail)}</p>
+          )}
+          <div className="mt-3">
+            <TalentPackageList packages={detail.packages} />
+          </div>
+          {detail.sampleUrl && (
+            <audio
+              controls
+              preload="none"
+              src={`${API_URL}${detail.sampleUrl}`}
+              className="mt-4 min-h-[44px] w-full"
+              aria-label={L(
+                `Contoh suara ${detail.displayName}`,
+                `Voice sample by ${detail.displayName}`,
+              )}
+            />
+          )}
+          <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
+            <Link
+              href={`/users/${encodeURIComponent(detail.userId)}`}
+              className="aks-btn-ghost"
+            >
+              {L("Lihat Profil", "View Profile")}
+            </Link>
+            <Link href={recruitHref(detail)} className="aks-btn-primary">
+              {t["job.recruit"]}
+            </Link>
+          </div>
+        </ModalShell>
       )}
     </section>
   );

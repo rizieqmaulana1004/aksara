@@ -4,7 +4,7 @@
 // server-side, never by fetching everything and slicing locally).
 //
 //   GET /api/v1/coins/events?q=&category=&genre=
-//       &status=all|ongoing|upcoming|claimable|done
+//       &status=all|ongoing|upcoming|claimable|done|ended
 //       &sort=recommended|ending|starting|newest|reward
 //       &limit=12&offset=0
 //   -> { events: [...], total, limit, offset,
@@ -27,7 +27,8 @@ export type CoinEventStatusFilter =
   | "ongoing"
   | "upcoming"
   | "claimable"
-  | "done";
+  | "done"
+  | "ended";
 
 export type CoinEventSort =
   | "recommended"
@@ -72,6 +73,7 @@ const STATUS_FILTERS: readonly string[] = [
   "upcoming",
   "claimable",
   "done",
+  "ended",
 ];
 const SORTS: readonly string[] = [
   "recommended",
