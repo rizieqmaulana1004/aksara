@@ -34,3 +34,28 @@ test("studio entry cards are 4:3 with a big icon and label only", () => {
   assert.ok(section.includes("t.studioActive"));
   assert.ok(section.includes("t.studioInactive"));
 });
+
+test("writer stats/performance/contracts live in writer studio, not hub", () => {
+  const summary = hub.slice(
+    hub.indexOf("const summaryContent"),
+    hub.indexOf("const commentsContent"),
+  );
+  for (const banned of ["{todayBlock}", "{novelPerfBlock}", "{contractsBlock}"]) {
+    assert.ok(!summary.includes(banned), `hub must not render ${banned}`);
+  }
+  const queue = hub.slice(
+    hub.indexOf("const queueContent"),
+    hub.indexOf("const jobsContent"),
+  );
+  assert.ok(queue.includes("{todayBlock}"), "today stats in writer queue");
+  const jobs = hub.slice(
+    hub.indexOf("const jobsContent"),
+    hub.indexOf("const profileContent"),
+  );
+  assert.ok(jobs.includes("{contractsBlock}"), "contracts in writer jobs");
+  const profile = hub.slice(
+    hub.indexOf("const profileContent"),
+    hub.indexOf("const writerSectionContent"),
+  );
+  assert.ok(profile.includes("novelPerfBlock"), "performance in writer profile");
+});

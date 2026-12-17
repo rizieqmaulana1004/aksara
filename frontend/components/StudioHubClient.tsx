@@ -1,9 +1,10 @@
 "use client";
 
 // Studio hub (/studio) + Writer studio (/studio/writer) — UI
-// consistency audit 2026-12-16. The Hub is Ringkasan murni: greeting,
-// today's numbers, novel performance, active contracts, aggregate
-// earnings, and one row per role studio. It has NO section sidebar
+// consistency audit 2026-12-16. The Hub is general only: greeting,
+// Masuk Studio cards, and aggregate earnings. Writer-specific
+// blocks (today's stats, novel performance, writer contracts) live
+// in /studio/writer (Maulana, 2026-12-17). It has NO section sidebar
 // and no embedded writer/worker dashboards anymore; old
 // ?section=writer|editor|... links redirect to that role's studio.
 // The writer gets a studio sejajar with the other four roles,
@@ -455,23 +456,24 @@ export function StudioHubClient({
   }, [userId, seriesRange, reloadKey]);
 
   const loadDashboard = useCallback(async () => {
-    // Stats + inbox are best-effort and independent of the novel
-    // list: fire them NOW, in parallel, instead of after the
-    // novels -> chapters/documents chain.
-    fetchAuthorStats()
-      .then(setStats)
-      .catch(() => setStats(null));
-    setCommentsError(false);
-    fetchAuthorComments({ limit: 100 })
-      .then(({ comments: rows, unreadCount }) => {
-        setComments(rows);
-        setUnreadComments(unreadCount);
-        setCommentsLoaded(true);
-      })
-      .catch(() => {
-        setCommentsLoaded(true);
-        setCommentsError(true);
-      });
+    // Writer stats + comment inbox only render in /studio/writer;
+    // the general hub does not fetch them.
+    if (isWriterStudio) {
+      fetchAuthorStats()
+        .then(setStats)
+        .catch(() => setStats(null));
+      setCommentsError(false);
+      fetchAuthorComments({ limit: 100 })
+        .then(({ comments: rows, unreadCount }) => {
+          setComments(rows);
+          setUnreadComments(unreadCount);
+          setCommentsLoaded(true);
+        })
+        .catch(() => {
+          setCommentsLoaded(true);
+          setCommentsError(true);
+        });
+    }
     try {
       const mine = await fetchMyNovels();
       setNovels(mine);
@@ -507,7 +509,7 @@ export function StudioHubClient({
       if (err instanceof ApiError && err.status === 401) setNeedsLogin(true);
       setNovels([]);
     }
-  }, [reloadKey]);
+  }, [isWriterStudio, reloadKey]);
 
   useEffect(() => {
     if (userId) void loadDashboard();
@@ -1467,10 +1469,9 @@ export function StudioHubClient({
     </section>
   );
 
-  // Hub = Ringkasan murni: greeting, today, novel performance,
-  // active contracts, the five role studios, aggregate earnings.
-  // The primary action lives in the header (continue writing / new
-  // novel) — never duplicated in the body.
+  // Hub = general: greeting, Masuk Studio cards, aggregate
+  // earnings. Writer stats/performance/contracts are NOT here;
+  // they live in /studio/writer.
   const summaryContent = (
     <div>
       <h2 className="aks-section-title">
@@ -1484,20 +1485,7 @@ export function StudioHubClient({
         </p>
       )}
 
-      {todayBlock}
-
-      <div
-        className={
-          novelPerfBlock
-            ? "grid items-start gap-x-10 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]"
-            : undefined
-        }
-      >
-        {novelPerfBlock && <div className="min-w-0">{novelPerfBlock}</div>}
-        <div className="min-w-0">{contractsBlock}</div>
-      </div>
-
-      <section aria-label={t.studioRolesTitle} className="mt-10">
+      <section aria-label={t.studioRolesTitle} className="mt-8">
         <h3 className="aks-h2">{t.studioRolesTitle}</h3>
         <ul className="mt-4 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
           {hubRoles.map((role) => {
@@ -1996,7 +1984,8 @@ export function StudioHubClient({
       <h2 className="aks-section-title">
         {s2("writerQueueTitle", "Antrean Hari Ini", "Today's Queue")}
       </h2>
-      <div className="mt-2 min-h-[16rem]">
+      {todayBlock}
+      <div className="mt-8 min-h-[16rem]">
         <AuthorTodayQueue userId={user.id} hideTitle />
       </div>
       <div className="mt-8">{commentsContent}</div>
@@ -2141,7 +2130,7 @@ export function StudioHubClient({
     );
   }
 
-  // Hub: Ringkasan murni, no sidebar at all. Header primary is
+  // Hub: general only, no sidebar at all. Header primary is
   // the one main action (continue writing, else write a new novel);
   // role studios are reached from the role list in the summary.
   return (
