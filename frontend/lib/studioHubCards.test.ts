@@ -63,15 +63,59 @@ test("writer stats/performance/contracts live in writer studio, not hub", () => 
 test("write-new and continue-writing actions live in writer studio, not hub", () => {
   const writer = hub.slice(
     hub.indexOf("if (isWriterStudio)"),
-    hub.indexOf("// Hub: general only"),
+    hub.indexOf("// Hub: cards + earnings chart only"),
   );
   assert.ok(writer.includes("t.studioWriteNew"), "write new in writer studio");
   assert.ok(
     writer.includes("t.hubContinueWriting"),
     "continue writing in writer studio",
   );
-  const hubReturn = hub.slice(hub.indexOf("// Hub: general only"));
+  const hubReturn = hub.slice(hub.indexOf("// Hub: cards + earnings chart only"));
   for (const banned of ["t.studioWriteNew", "t.hubContinueWriting"]) {
     assert.ok(!hubReturn.includes(banned), `hub must not render ${banned}`);
   }
+});
+
+test("hub contains only studio cards and the universal earnings chart", () => {
+  const summary = hub.slice(
+    hub.indexOf("const summaryContent"),
+    hub.indexOf("const commentsContent"),
+  );
+  // Exactly two blocks: role cards section + earnings chart.
+  assert.ok(summary.includes("aria-label={t.studioRolesTitle}"));
+  assert.ok(summary.includes("{earningsBlockFor(true)}"));
+  for (const banned of [
+    "t.studioGreeting",
+    "t.hubCreatorPathTitle",
+    "t.hubCreatorPathBody",
+    "{todayBlock}",
+    "{novelPerfBlock}",
+    "{contractsBlock}",
+    "PayoutLinkCard",
+  ]) {
+    assert.ok(!summary.includes(banned), `hub must not render ${banned}`);
+  }
+  // Hub earnings branch is chart-only; full block stays for writer.
+  const hubEarnings = hub.slice(
+    hub.indexOf("if (hubLayout) {"),
+    hub.indexOf("return (\n    <section", hub.indexOf("if (hubLayout) {")),
+  );
+  assert.ok(hubEarnings.includes("{earningsChart}"));
+  assert.ok(hubEarnings.includes("{earningsRangeToggle}"));
+  for (const banned of [
+    "PayoutLinkCard",
+    "byRole",
+    "earnings.entries",
+    "export.csv",
+    "t.yourBalance",
+  ]) {
+    assert.ok(!hubEarnings.includes(banned), `hub chart must not render ${banned}`);
+  }
+  const writerEarnings = hub.slice(hub.indexOf("return (\n    <section"));
+  assert.ok(writerEarnings.includes("PayoutLinkCard"), "writer keeps payout card");
+  assert.ok(writerEarnings.includes("earnings.entries"), "writer keeps entries");
+  // Hub return: title only, no subtitle, no import modal.
+  const hubReturn = hub.slice(hub.indexOf("// Hub: cards + earnings chart only"));
+  assert.ok(!hubReturn.includes("subtitle="), "hub header has no subtitle");
+  assert.ok(!hubReturn.includes("{importModal}"), "hub has no import modal");
 });

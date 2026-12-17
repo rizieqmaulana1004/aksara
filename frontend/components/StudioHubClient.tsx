@@ -1,8 +1,9 @@
 "use client";
 
 // Studio hub (/studio) + Writer studio (/studio/writer) — UI
-// consistency audit 2026-12-16. The Hub is general only: greeting,
-// Masuk Studio cards, and aggregate earnings. Writer-specific
+// consistency audit 2026-12-16. The Hub contains ONLY (Maulana,
+// 2026-12-17): (1) Masuk Studio cards for each job studio and
+// (2) the universal earnings chart. Nothing else. Writer-specific
 // blocks (today's stats, novel performance, writer contracts) live
 // in /studio/writer (Maulana, 2026-12-17). It has NO section sidebar
 // and no embedded writer/worker dashboards anymore; old
@@ -436,8 +437,10 @@ export function StudioHubClient({
   // the same account must not refetch the whole hub.
   const userId = user?.id ?? null;
   useEffect(() => {
-    if (userId) void loadEarnings();
-  }, [userId, loadEarnings]);
+    // Hub shows the earnings chart only; the breakdown (balance,
+    // by-role, entries) renders in the writer studio Penghasilan.
+    if (userId && isWriterStudio) void loadEarnings();
+  }, [userId, isWriterStudio, loadEarnings]);
 
   useEffect(() => {
     if (!userId) return;
@@ -483,6 +486,9 @@ export function StudioHubClient({
       if (recent.length > 0) {
         setImportSlug((prev) => prev || recent[0].slug);
       }
+      // Hub only needs the novel list (writer-card active status);
+      // chapters/documents feed writer-studio blocks only.
+      if (!isWriterStudio) return;
       const [chapterResults, docResults] = await Promise.all([
         Promise.allSettled(mine.map((novel) => fetchStudioChapters(novel.slug))),
         Promise.allSettled(
@@ -788,7 +794,10 @@ export function StudioHubClient({
   if (authLoading) {
     return (
       <div className={studioPageClass}>
-        <StudioHeader title={pageTitle} subtitle={pageSubtitle} />
+        <StudioHeader
+          title={pageTitle}
+          subtitle={isWriterStudio ? pageSubtitle : undefined}
+        />
         <LoadingCards />
       </div>
     );
@@ -864,8 +873,6 @@ export function StudioHubClient({
       openLabel: t.studioOpenVoice,
     },
   ];
-  const isPureReader =
-    novels !== null && !hubRoles.some((role) => role.active);
   const byRole = earnings
     ? [
         { label: t.studioRoleWriter, value: earnings.byRole.writer },
@@ -884,24 +891,7 @@ export function StudioHubClient({
   // two balanced columns on desktop, stacked on phone. In the Hub
   // it is one subsection among peers (aks-h2, ruled top); in the
   // Writer studio Penghasilan section it is the page heading.
-  const earningsBlockFor = (hubLayout: boolean) => (
-    <section
-      ref={earningsBlockRef}
-      id="studio-earnings"
-      aria-label={t.studioEarningsTitle}
-      className={
-        hubLayout
-          ? "mt-10 scroll-mt-24 border-t aks-divider pt-6"
-          : "scroll-mt-24"
-      }
-    >
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <h2 className={hubLayout ? "aks-h2" : "aks-section-title"}>
-          {t.studioEarningsTitle}
-        </h2>
-        <span className="aks-stat-label">
-          {t.hubEarningsChartTitle}
-        </span>
+  const earningsRangeToggle = (
         <div
           role="group"
           aria-label={t.hubEarningsRangeLabel}
@@ -923,32 +913,10 @@ export function StudioHubClient({
             </button>
           ))}
         </div>
-        <button
-          type="button"
-          onClick={async () => {
-            const { API_URL, getAccessToken } = await import("@/lib/api");
-            const token = getAccessToken();
-            const res = await fetch(
-              `${API_URL}/api/v1/me/earnings/export.csv`,
-              { headers: token ? { Authorization: `Bearer ${token}` } : {} },
-            );
-            if (!res.ok) return;
-            const blob = await res.blob();
-            const url = URL.createObjectURL(blob);
-            const link = document.createElement("a");
-            link.href = url;
-            link.download = "novelovia-earnings.csv";
-            link.click();
-            URL.revokeObjectURL(url);
-          }}
-          className="aks-btn-secondary"
-        >
-          {t.studioExportEarnings}
-        </button>
-      </div>
+  );
 
-      <div className="mt-5 grid items-start gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="min-w-0">
+  const earningsChart = (
+    <>
       {seriesError ? (
         <div>
           <ErrorBox
@@ -1051,6 +1019,76 @@ export function StudioHubClient({
           )}
         </>
       )}
+    </>
+  );
+
+  const earningsBlockFor = (hubLayout: boolean) => {
+    if (hubLayout) {
+      // Hub earnings: universal chart only — no balance, by-role,
+      // recent entries, payout card, or CSV export (those live in
+      // the writer studio Penghasilan section).
+      return (
+        <section
+          ref={earningsBlockRef}
+          id="studio-earnings"
+          aria-label={t.studioEarningsTitle}
+          className="mt-10 scroll-mt-24 border-t aks-divider pt-6"
+        >
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <h2 className="aks-h2">{t.studioEarningsTitle}</h2>
+            <span className="aks-stat-label">{t.hubEarningsChartTitle}</span>
+            {earningsRangeToggle}
+          </div>
+          <div className="mt-5 min-w-0">{earningsChart}</div>
+        </section>
+      );
+    }
+    return (
+    <section
+      ref={earningsBlockRef}
+      id="studio-earnings"
+      aria-label={t.studioEarningsTitle}
+      className={
+        hubLayout
+          ? "mt-10 scroll-mt-24 border-t aks-divider pt-6"
+          : "scroll-mt-24"
+      }
+    >
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <h2 className={hubLayout ? "aks-h2" : "aks-section-title"}>
+          {t.studioEarningsTitle}
+        </h2>
+        <span className="aks-stat-label">
+          {t.hubEarningsChartTitle}
+        </span>
+        {earningsRangeToggle}
+        <button
+          type="button"
+          onClick={async () => {
+            const { API_URL, getAccessToken } = await import("@/lib/api");
+            const token = getAccessToken();
+            const res = await fetch(
+              `${API_URL}/api/v1/me/earnings/export.csv`,
+              { headers: token ? { Authorization: `Bearer ${token}` } : {} },
+            );
+            if (!res.ok) return;
+            const blob = await res.blob();
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = "novelovia-earnings.csv";
+            link.click();
+            URL.revokeObjectURL(url);
+          }}
+          className="aks-btn-secondary"
+        >
+          {t.studioExportEarnings}
+        </button>
+      </div>
+
+      <div className="mt-5 grid items-start gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="min-w-0">
+      {earningsChart}
         </div>
         <div className="min-w-0">
         {earningsError ? (
@@ -1184,7 +1222,8 @@ export function StudioHubClient({
         <PayoutLinkCard embedded />
       </div>
     </section>
-  );
+    );
+  };
 
   // --- Ringkasan dashboard blocks (Maulana, 2026-12-15) ---
   // Real data only: author stats, own novels, own contracts.
@@ -1469,25 +1508,13 @@ export function StudioHubClient({
     </section>
   );
 
-  // Hub = general: greeting, Masuk Studio cards, aggregate
-  // earnings. Writer stats/performance/contracts are NOT here;
-  // they live in /studio/writer.
+  // Hub = ONLY Masuk Studio cards + universal earnings chart
+  // (Maulana, 2026-12-17). No greeting, no other blocks; writer
+  // stats/performance/contracts live in /studio/writer.
   const summaryContent = (
     <div>
-      <h2 className="aks-section-title">
-        {isPureReader
-          ? t.hubCreatorPathTitle
-          : t.studioGreeting.replace("{name}", user.displayName)}
-      </h2>
-      {isPureReader && (
-        <p className="mt-2 max-w-2xl text-[15px] leading-relaxed text-ink/75 dark:text-white/75">
-          {t.hubCreatorPathBody}
-        </p>
-      )}
-
-      <section aria-label={t.studioRolesTitle} className="mt-8">
-        <h3 className="aks-h2">{t.studioRolesTitle}</h3>
-        <ul className="mt-4 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
+      <section aria-label={t.studioRolesTitle}>
+        <ul className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
           {hubRoles.map((role) => {
             const queue =
               role.section !== "writer" &&
@@ -2152,17 +2179,14 @@ export function StudioHubClient({
     );
   }
 
-  // Hub: general only, no sidebar and no writer actions.
-  // Tulis Novel Baru + Lanjutkan Menulis live in /studio/writer
-  // (Maulana, 2026-12-17); role studios are reached from the
-  // role cards in the summary.
+  // Hub: cards + earnings chart only, no sidebar, no subtitle,
+  // no writer actions (Maulana, 2026-12-17).
   return (
     <div className={studioPageClass}>
-      <StudioHeader title={pageTitle} subtitle={pageSubtitle} />
+      <StudioHeader title={pageTitle} />
       <div className="mt-6">
         {novels === null ? <LoadingCards /> : summaryContent}
       </div>
-      {importModal}
     </div>
   );
 }
