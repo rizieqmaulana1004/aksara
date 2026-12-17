@@ -50,12 +50,22 @@ import {
   fetchMyNovels,
   fetchStudioChapters,
   type EarningsBreakdown,
+  type EarningsRange,
   type EarningsSeries,
   type NovelDocument,
   type StudioChapterMeta,
   type StudioNovel,
 } from "@/lib/studio";
 import { fetchMyContracts, type Contract } from "@/lib/marketplace";
+import {
+  EARNINGS_CATEGORIES,
+  EARNINGS_CATEGORY_COLORS,
+  earningsPointValue,
+  earningsRangeTotal,
+  earningsSegments,
+  earningsTodayValue,
+  type EarningsCategoryFilter,
+} from "@/lib/earningsChart";
 import {
   activeContracts,
   deadlineDays,
@@ -329,9 +339,11 @@ export function StudioHubClient({
   const [targetSaved, setTargetSaved] = useState(false);
   const [earnings, setEarnings] = useState<EarningsBreakdown | null>(null);
   const [earningsError, setEarningsError] = useState<string | null>(null);
-  // Earnings chart on the summary dashboard (14/30-day daily
-  // creator earnings from the ledger).
-  const [seriesRange, setSeriesRange] = useState<14 | 30>(30);
+  // Universal earnings chart: range 7/14/30/90/365/all, category
+  // filter defaulting to Total (all categories stacked).
+  const [seriesRange, setSeriesRange] = useState<EarningsRange>(30);
+  const [categoryFilter, setCategoryFilter] =
+    useState<EarningsCategoryFilter>("total");
   const [series, setSeries] = useState<EarningsSeries | null>(null);
   const [seriesError, setSeriesError] = useState(false);
   const earningsBlockRef = useRef<HTMLElement>(null);
@@ -880,6 +892,7 @@ export function StudioHubClient({
         { label: t.mpTypeEditor, value: earnings.byRole.editor },
         { label: t.studioRoleVoice, value: earnings.byRole.voiceOver },
         { label: t.studioRoleIllustrator, value: earnings.byRole.illustrator },
+        { label: t.hubEarningsCategoryGift, value: earnings.byRole.gift },
         { label: t.fanficOriginalAuthor, value: earnings.byRole.originalAuthor },
         { label: t.studioRoleOther, value: earnings.byRole.other },
       ]
@@ -891,29 +904,55 @@ export function StudioHubClient({
   // two balanced columns on desktop, stacked on phone. In the Hub
   // it is one subsection among peers (aks-h2, ruled top); in the
   // Writer studio Penghasilan section it is the page heading.
+  const rangeOptions: { value: EarningsRange; label: string }[] = [
+    { value: 7, label: t.hubEarningsRange7 },
+    { value: 14, label: t.hubEarningsRange14 },
+    { value: 30, label: t.hubEarningsRange30 },
+    { value: 90, label: t.hubEarningsRange90 },
+    { value: 365, label: t.hubEarningsRange365 },
+    { value: "all", label: t.hubEarningsRangeAll },
+  ];
   const earningsRangeToggle = (
         <div
           role="group"
           aria-label={t.hubEarningsRangeLabel}
-          className="ml-auto flex overflow-hidden rounded-lg border border-ink/15 dark:border-white/15"
+          className="ml-auto flex flex-wrap overflow-hidden rounded-lg border border-ink/15 dark:border-white/15"
         >
-          {([14, 30] as const).map((range) => (
+          {rangeOptions.map((option) => (
             <button
-              key={range}
+              key={String(option.value)}
               type="button"
-              aria-pressed={seriesRange === range}
-              onClick={() => setSeriesRange(range)}
-              className={`min-h-[44px] px-3.5 text-sm font-semibold transition ${
-                seriesRange === range
+              aria-pressed={seriesRange === option.value}
+              onClick={() => setSeriesRange(option.value)}
+              className={`min-h-[44px] px-3 text-sm font-semibold transition ${
+                seriesRange === option.value
                   ? "bg-ice-calm text-white"
                   : "text-ink/70 hover:bg-ink/[0.03] hover:text-ice-deep dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-ice-bright"
               }`}
             >
-              {range === 14 ? t.hubEarningsRange14 : t.hubEarningsRange30}
+              {option.label}
             </button>
           ))}
         </div>
   );
+
+  const categoryLabels: Record<EarningsCategoryFilter, string> = {
+    total: t.hubEarningsCategoryTotal,
+    writer: t.studioRoleWriter,
+    editor: t.mpTypeEditor,
+    translator: t.mpTranslator,
+    illustrator: t.studioRoleIllustrator,
+    voice_over: t.studioRoleVoice,
+    gift: t.hubEarningsCategoryGift,
+    original_author: t.fanficOriginalAuthor,
+    other: t.studioRoleOther,
+  };
+  const rangeTotalLabel =
+    seriesRange === "all"
+      ? t.hubEarningsRangeTotalAll
+      : seriesRange === 365
+        ? t.hubEarningsRangeTotalYear
+        : t.hubEarningsRangeTotal.replace("{days}", String(seriesRange));
 
   const earningsChart = (
     <>
@@ -937,7 +976,7 @@ export function StudioHubClient({
                 {t.hubEarningsToday}
               </dt>
               <dd className="aks-stat-num mt-1">
-                {`+${formatCount(series.today, lang)} `}
+                {`+${formatCount(earningsTodayValue(series, categoryFilter), lang)} `}
                 <span className="aks-meta font-semibold">
                   {t.coins}
                 </span>
@@ -945,13 +984,10 @@ export function StudioHubClient({
             </div>
             <div>
               <dt className="aks-stat-label">
-                {t.hubEarningsRangeTotal.replace(
-                  "{days}",
-                  String(seriesRange),
-                )}
+                {rangeTotalLabel}
               </dt>
               <dd className="aks-stat-num mt-1">
-                {`${formatCount(series.total, lang)} `}
+                {`${formatCount(earningsRangeTotal(series, categoryFilter), lang)} `}
                 <span className="aks-meta font-semibold">
                   {t.coins}
                 </span>
@@ -959,41 +995,111 @@ export function StudioHubClient({
             </div>
           </dl>
 
+          {/* Category legend + filter. Total (default) stacks every
+              category; picking one isolates that source. */}
+          <div
+            role="group"
+            aria-label={t.hubEarningsCategoryLabel}
+            className="mt-4 flex flex-wrap gap-1.5"
+          >
+            {(["total", ...EARNINGS_CATEGORIES] as EarningsCategoryFilter[]).map(
+              (cat) => {
+                const active = categoryFilter === cat;
+                const value =
+                  cat === "total" ? series.total : series.categoryTotals[cat];
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setCategoryFilter(cat)}
+                    className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold transition ${
+                      active
+                        ? "border-ice-calm bg-ice-calm text-white"
+                        : "border-ink/15 text-ink/70 hover:border-ice-calm hover:text-ice-deep dark:border-white/15 dark:text-white/70 dark:hover:text-ice-bright"
+                    }`}
+                  >
+                    {cat !== "total" && (
+                      <span
+                        aria-hidden="true"
+                        className="h-2.5 w-2.5 shrink-0 rounded-[3px]"
+                        style={{ backgroundColor: EARNINGS_CATEGORY_COLORS[cat] }}
+                      />
+                    )}
+                    {categoryLabels[cat]}
+                    <span className="tabular-nums opacity-75">
+                      {formatCount(value, lang)}
+                    </span>
+                  </button>
+                );
+              },
+            )}
+          </div>
+
           <div
             role="img"
-            aria-label={`${t.hubEarningsChartTitle}: ${t.hubEarningsRangeTotal.replace("{days}", String(seriesRange))} ${formatCount(series.total, lang)} ${t.coins}, ${t.hubEarningsToday} +${formatCount(series.today, lang)} ${t.coins}`}
-            className="mt-5 flex h-36 items-end gap-[3px] border-b aks-divider"
+            aria-label={`${t.hubEarningsChartTitle} (${categoryLabels[categoryFilter]}): ${rangeTotalLabel} ${formatCount(earningsRangeTotal(series, categoryFilter), lang)} ${t.coins}, ${t.hubEarningsToday} +${formatCount(earningsTodayValue(series, categoryFilter), lang)} ${t.coins}`}
+            className={`mt-5 flex h-36 items-end border-b aks-divider ${
+              series.points.length > 60 ? "gap-[2px]" : "gap-[3px]"
+            }`}
           >
-            {series.points.map((point, index) => {
-              const max = Math.max(1, ...series.points.map((p) => p.coins));
-              const isToday = index === series.points.length - 1;
-              const label = t.hubEarningsDayCoins
-                .replace(
-                  "{date}",
-                  new Date(`${point.date}T00:00:00`).toLocaleDateString(
-                    lang === "id" ? "id-ID" : "en-US",
-                    { day: "numeric", month: "short" },
-                  ),
-                )
-                .replace("{coins}", formatCount(point.coins, lang));
+            {series.points.map((point) => {
+              const max = Math.max(
+                1,
+                ...series.points.map((p) =>
+                  earningsPointValue(p, categoryFilter),
+                ),
+              );
+              const value = earningsPointValue(point, categoryFilter);
+              const segments = earningsSegments(point, categoryFilter);
+              const dateLabel = new Date(
+                `${point.date}T00:00:00`,
+              ).toLocaleDateString(lang === "id" ? "id-ID" : "en-US", {
+                day: "numeric",
+                month: "short",
+                ...(series.granularity === "month"
+                  ? { year: "numeric" }
+                  : {}),
+              });
+              const label = [
+                t.hubEarningsDayCoins
+                  .replace("{date}", dateLabel)
+                  .replace("{coins}", formatCount(value, lang)),
+                ...(categoryFilter === "total"
+                  ? segments.map(
+                      (seg) =>
+                        `${categoryLabels[seg.category]}: ${formatCount(seg.coins, lang)}`,
+                    )
+                  : []),
+              ].join("\n");
               return (
                 <div
                   key={point.date}
                   title={label}
-                  className={`min-w-0 flex-1 rounded-t-[3px] ${
-                    point.coins === 0
-                      ? "bg-ink/10 dark:bg-white/10"
-                      : isToday
-                        ? "bg-ice-calm"
-                        : "bg-ice-deep/45 dark:bg-ice/50"
-                  }`}
-                  style={{
-                    height:
-                      point.coins === 0
-                        ? "3px"
-                        : `${Math.max(6, (point.coins / max) * 100)}%`,
-                  }}
-                />
+                  className="flex h-full min-w-0 flex-1 items-end"
+                >
+                  {value === 0 ? (
+                    <div className="w-full rounded-t-[3px] bg-ink/10 dark:bg-white/10" style={{ height: "3px" }} />
+                  ) : (
+                    <div
+                      className="flex w-full flex-col-reverse overflow-hidden rounded-t-[3px]"
+                      style={{
+                        height: `${Math.max(6, (value / max) * 100)}%`,
+                      }}
+                    >
+                      {segments.map((seg) => (
+                        <div
+                          key={seg.category}
+                          style={{
+                            height: `${(seg.coins / value) * 100}%`,
+                            backgroundColor:
+                              EARNINGS_CATEGORY_COLORS[seg.category],
+                          }}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
               );
             })}
           </div>
@@ -1007,7 +1113,9 @@ export function StudioHubClient({
                 <span key={point.date}>
                   {new Date(`${point.date}T00:00:00`).toLocaleDateString(
                     lang === "id" ? "id-ID" : "en-US",
-                    { day: "numeric", month: "short" },
+                    series.granularity === "month"
+                      ? { month: "short", year: "numeric" }
+                      : { day: "numeric", month: "short" },
                   )}
                 </span>
               ))}

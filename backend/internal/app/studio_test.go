@@ -468,31 +468,57 @@ func TestEarningsSeries(t *testing.T) {
 	otherToken, _, other := register(t, "author", "id")
 	meID := me["id"].(string)
 
-	// Canonical earnings today: 40 revenue + 9 retainer. Free
-	// coins, purchases and debits never enter the series, and
+	// Canonical earnings today, one per category source: revenue
+	// share (no chapter ref -> other), editor retainer, reader
+	// gift, illustrator cover escrow, voice audiobook escrow.
+	// Free coins, purchases and debits never enter the series, and
 	// another user's earnings stay invisible.
 	seedLedger(t, meID, 40, "revenue_share", "chapter", "")
 	seedLedger(t, meID, 9, "retainer", "contract", "")
+	seedLedger(t, meID, 7, "gift_receive", "gift", "")
+	seedLedger(t, meID, 11, "escrow_release", "cover_contract", "")
+	seedLedger(t, meID, 13, "escrow_release", "audiobook_project", "")
 	seedLedger(t, meID, 10, "checkin", "", "")
 	seedLedger(t, meID, 50, "purchase", "", "")
 	seedLedger(t, meID, -14, "retainer", "contract", "")
 	seedLedger(t, other["id"].(string), 999, "revenue_share", "chapter", "")
 
-	for _, days := range []int{14, 30} {
+	const wantTotal = 80
+	wantCats := map[string]float64{
+		"other": 40, "editor": 9, "gift": 7,
+		"illustrator": 11, "voice_over": 13,
+		"writer": 0, "translator": 0, "original_author": 0,
+	}
+	checkCats := func(where string, raw any) {
+		t.Helper()
+		cats, _ := raw.(map[string]any)
+		for cat, want := range wantCats {
+			if cats[cat] != want {
+				t.Fatalf("%s category %s = %v, want %v (all: %v)",
+					where, cat, cats[cat], want, cats)
+			}
+		}
+	}
+
+	for _, days := range []int{7, 14, 30, 90} {
 		res := do(t, "GET",
 			fmt.Sprintf("/api/v1/me/earnings/series?days=%d", days),
 			token, nil)
 		series, _ := res.body["series"].(map[string]any)
 		points, _ := series["points"].([]any)
 		if res.status != 200 || series["days"] != float64(days) ||
-			len(points) != days || series["total"] != float64(49) ||
-			series["today"] != float64(49) {
+			series["granularity"] != "day" ||
+			len(points) != days || series["total"] != float64(wantTotal) ||
+			series["today"] != float64(wantTotal) {
 			t.Fatalf("series %dd: %d %s", days, res.status, res.raw)
 		}
+		checkCats("category_totals", series["category_totals"])
+		checkCats("today_by_category", series["today_by_category"])
 		last, _ := points[len(points)-1].(map[string]any)
-		if last["coins"] != float64(49) || last["date"] == nil {
+		if last["coins"] != float64(wantTotal) || last["date"] == nil {
 			t.Fatalf("series %dd last point = %v", days, last)
 		}
+		checkCats("last point", last["by_category"])
 		for _, raw := range points[:len(points)-1] {
 			if p, _ := raw.(map[string]any); p["coins"] != float64(0) {
 				t.Fatalf("series %dd earlier point = %v, want 0", days, p)
@@ -500,12 +526,31 @@ func TestEarningsSeries(t *testing.T) {
 		}
 	}
 
-	// Default range is 30; anything but 14/30 is rejected.
+	// 365 buckets weekly, all buckets monthly from first earning;
+	// totals and categories stay exact.
+	for _, tc := range []struct{ rangeKey, granularity string }{
+		{"365", "week"}, {"all", "month"},
+	} {
+		res := do(t, "GET",
+			"/api/v1/me/earnings/series?days="+tc.rangeKey, token, nil)
+		series, _ := res.body["series"].(map[string]any)
+		points, _ := series["points"].([]any)
+		if res.status != 200 || series["range"] != tc.rangeKey ||
+			series["granularity"] != tc.granularity ||
+			len(points) == 0 || len(points) > 60 ||
+			series["total"] != float64(wantTotal) ||
+			series["today"] != float64(wantTotal) {
+			t.Fatalf("series %s: %d %s", tc.rangeKey, res.status, res.raw)
+		}
+		checkCats("category_totals "+tc.rangeKey, series["category_totals"])
+	}
+
+	// Default range is 30; anything outside the set is rejected.
 	res := do(t, "GET", "/api/v1/me/earnings/series", token, nil)
 	if res.status != 200 {
 		t.Fatalf("series default: %d %s", res.status, res.raw)
 	}
-	for _, bad := range []string{"7", "0", "abc"} {
+	for _, bad := range []string{"8", "0", "abc", "ALL"} {
 		res = do(t, "GET", "/api/v1/me/earnings/series?days="+bad, token, nil)
 		if res.status != 400 || res.body["error"] != "invalid_days" {
 			t.Fatalf("series days=%s: %d %s, want 400 invalid_days",

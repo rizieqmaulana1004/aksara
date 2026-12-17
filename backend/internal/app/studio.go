@@ -367,9 +367,10 @@ func (s *server) deleteAuthorChapter(w http.ResponseWriter, r *http.Request) {
 // Definitions (documented contract for the studio UI):
 //   - balance: coin_balances cache (0 when the user has no row yet).
 //   - total_earned: positive credits of the earning kinds only
-//     (escrow_release, revenue_share, retainer) — THE canonical
-//     earnings definition shared by /me/earnings, the editor
-//     dashboard, and /author/stats. Refunds (your own escrow coming
+//     (escrow_release, revenue_share, retainer, gift_receive —
+//     reader gifts are creator earnings with a source-traced
+//     earned bucket) — THE canonical earnings definition for the
+//     studio breakdown + chart. Refunds (your own escrow coming
 //     back) and free coins (check-in, read rewards, purchases) are
 //     NOT earnings.
 //   - total_spent: magnitude of the caller's spending debits —
@@ -381,17 +382,54 @@ func (s *server) deleteAuthorChapter(w http.ResponseWriter, r *http.Request) {
 //     bug (2026-12-14). Penalties, dispute holds, platform fees and
 //     admin adjustments are not spending and stay out.
 //   - by_kind: NET sum per ledger kind over ALL kinds present.
-//   - by_role: positive credits classified by the role that earned
-//     them: escrow_release → illustrator when ref_type='cover_contract',
-//     else translator (marketplace escrow is translator-only; editors
-//     are revenue-share), retainer credits → editor,
-//     revenue_share → writer when the chapter's novel is mine, else
-//     translator/editor when I hold a contract of that type for that
-//     novel (translated novel for translators), else other. Everything
-//     else positive (checkin, read_reward, purchase, refund,
-//     escrow_refund, ...) → other. voice_over is always 0 in this
-//     slice: audiobook terms are recorded but no audiobook coins move
-//     yet (see the honest-scope note at the top of this file).
+//   - by_role: positive credits classified by the source that
+//     earned them (earningsCategorySQL, shared with the chart
+//     series): gift_receive → gift; escrow_release → illustrator
+//     (cover_contract), voice_over (audiobook_project), or the
+//     contract's type (editor/translation → editor/translator;
+//     unknown contract → translator, the legacy marketplace
+//     escrow); retainer credits → editor; revenue_share →
+//     original_author (fanfic metadata), writer when the
+//     chapter's novel is mine, else translator/editor when I hold
+//     a contract of that type for that novel, else other.
+
+// earningsKindsSQL: ledger kinds that count as creator earnings.
+const earningsKindsSQL = `('escrow_release', 'revenue_share', 'retainer', 'gift_receive')`
+
+// earningsCategorySQL classifies one earnings ledger row (alias l,
+// with novels n and contracts ec joined as in the queries below)
+// into the chart/breakdown category that earned it.
+const earningsCategorySQL = `CASE
+       WHEN l.kind = 'gift_receive' THEN 'gift'
+       WHEN l.kind = 'escrow_release'
+            AND l.ref_type = 'cover_contract' THEN 'illustrator'
+       WHEN l.kind = 'escrow_release'
+            AND l.ref_type = 'audiobook_project' THEN 'voice_over'
+       WHEN l.kind = 'escrow_release' AND ec.type = 'editor' THEN 'editor'
+       WHEN l.kind = 'escrow_release' THEN 'translator'
+       WHEN l.kind = 'retainer' THEN 'editor'
+       WHEN l.kind = 'revenue_share'
+            AND l.metadata->>'role' = 'original_author'
+            THEN 'original_author'
+       WHEN l.kind = 'revenue_share' AND n.author_id = $1 THEN 'writer'
+       WHEN l.kind = 'revenue_share' AND EXISTS (
+              SELECT 1 FROM contracts c
+               WHERE c.worker_id = $1 AND c.type = 'translation'
+                 AND (c.translated_novel_id = n.id OR c.novel_id = n.id))
+            THEN 'translator'
+       WHEN l.kind = 'revenue_share' AND EXISTS (
+              SELECT 1 FROM contracts c
+               WHERE c.worker_id = $1 AND c.type = 'editor'
+                 AND c.novel_id = n.id)
+            THEN 'editor'
+       ELSE 'other'
+     END`
+
+// earningsCategories is the fixed category order for chart series.
+var earningsCategories = []string{
+	"writer", "editor", "translator", "illustrator",
+	"voice_over", "gift", "original_author", "other",
+}
 
 type ledgerEntry struct {
 	ID        string    `json:"id"`
@@ -436,7 +474,7 @@ func (s *server) myEarningsBreakdown(w http.ResponseWriter, r *http.Request) {
 		}
 		byKind[kind] = pos + neg
 		switch kind {
-		case "escrow_release", "revenue_share", "retainer":
+		case "escrow_release", "revenue_share", "retainer", "gift_receive":
 			totalEarned += pos
 		}
 		switch kind {
@@ -450,40 +488,21 @@ func (s *server) myEarningsBreakdown(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	byRole := map[string]int64{
-		"writer": 0, "translator": 0, "editor": 0, "voice_over": 0,
-		"illustrator": 0, "original_author": 0, "other": 0,
+	byRole := map[string]int64{}
+	for _, cat := range earningsCategories {
+		byRole[cat] = 0
 	}
 	roleRows, err := s.pool.Query(ctx,
 		`SELECT role, COALESCE(SUM(amount), 0) FROM (
-		   SELECT l.amount,
-		     CASE
-		       WHEN l.kind = 'escrow_release'
-		            AND l.ref_type = 'cover_contract' THEN 'illustrator'
-		       WHEN l.kind = 'escrow_release' THEN 'translator'
-		       WHEN l.kind = 'retainer' THEN 'editor'
-		       WHEN l.kind = 'revenue_share'
-		            AND l.metadata->>'role' = 'original_author'
-		            THEN 'original_author'
-		       WHEN l.kind = 'revenue_share' AND n.author_id = $1 THEN 'writer'
-		       WHEN l.kind = 'revenue_share' AND EXISTS (
-		              SELECT 1 FROM contracts c
-		               WHERE c.worker_id = $1 AND c.type = 'translation'
-		                 AND (c.translated_novel_id = n.id OR c.novel_id = n.id))
-		            THEN 'translator'
-		       WHEN l.kind = 'revenue_share' AND EXISTS (
-		              SELECT 1 FROM contracts c
-		               WHERE c.worker_id = $1 AND c.type = 'editor'
-		                 AND c.novel_id = n.id)
-		            THEN 'editor'
-		       ELSE 'other'
-		     END AS role
+		   SELECT l.amount, `+earningsCategorySQL+` AS role
 		     FROM coin_ledger l
 		     LEFT JOIN chapters ch
 		       ON l.ref_type = 'chapter' AND ch.id::text = l.ref_id
 		     LEFT JOIN novels n ON n.id = ch.novel_id
+		     LEFT JOIN contracts ec
+		       ON l.ref_type = 'contract' AND ec.id::text = l.ref_id
 		    WHERE l.user_id = $1 AND l.amount > 0
-		      AND l.kind IN ('escrow_release', 'revenue_share', 'retainer')
+		      AND l.kind IN `+earningsKindsSQL+`
 		 ) classified GROUP BY role`, u.ID)
 	if err != nil {
 		s.serverError(w, err)
@@ -551,24 +570,38 @@ func (s *server) myEarningsBreakdown(w http.ResponseWriter, r *http.Request) {
 	}})
 }
 
-// myEarningsSeries: GET /me/earnings/series?days=14|30 — daily
-// creator-earnings totals (same canonical kinds as the breakdown:
-// escrow_release, revenue_share, retainer; positive credits only)
-// for the Studio summary chart. Days are calendar days in the
-// caller's stored timezone, zero-filled, oldest first, ending
+// myEarningsSeries: GET /me/earnings/series?days=7|14|30|90|365|all
+// — creator-earnings totals per bucket AND per category (writer
+// unlock revenue, editor, translator, illustrator, voice_over,
+// gift, original_author, other; same classification as the
+// breakdown by_role) for the universal Studio chart. Buckets are
+// calendar days in the caller's stored timezone up to 90 days,
+// weeks for 365, months for all (from the first earning), so the
+// bar count stays readable; zero-filled, oldest first, ending
 // today. Own data only (user id from the session, never a param).
 func (s *server) myEarningsSeries(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFromContext(r.Context())
 	ctx := r.Context()
 
+	rangeKey := "30"
 	days := 30
+	granularity := "day"
 	if raw := r.URL.Query().Get("days"); raw != "" {
-		parsed, err := strconv.Atoi(raw)
-		if err != nil || (parsed != 14 && parsed != 30) {
+		switch raw {
+		case "7", "14", "30", "90", "365":
+			days, _ = strconv.Atoi(raw)
+			rangeKey = raw
+			if days == 365 {
+				granularity = "week"
+			}
+		case "all":
+			days = 0
+			rangeKey = "all"
+			granularity = "month"
+		default:
 			writeError(w, http.StatusBadRequest, "invalid_days")
 			return
 		}
-		days = parsed
 	}
 
 	tz, err := userTimezone(ctx, s.pool, u.ID)
@@ -577,60 +610,141 @@ func (s *server) myEarningsSeries(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	type point struct {
-		Date  string `json:"date"`
-		Coins int64  `json:"coins"`
-	}
-	points := []point{}
-	var total int64
+	// One row per (bucket, category); Go zero-fills the buckets.
 	rows, err := s.pool.Query(ctx,
 		`WITH bounds AS (
-		   SELECT (now() AT TIME ZONE $3)::date AS today
-		 ), days AS (
+		   SELECT (now() AT TIME ZONE $3)::date AS today,
+		          CASE WHEN $2::int > 0
+		               THEN (now() AT TIME ZONE $3)::date - ($2::int - 1)
+		               ELSE COALESCE((
+		                 SELECT MIN((l0.created_at AT TIME ZONE $3)::date)
+		                   FROM coin_ledger l0
+		                  WHERE l0.user_id = $1 AND l0.amount > 0
+		                    AND l0.kind IN `+earningsKindsSQL+`),
+		                 (now() AT TIME ZONE $3)::date)
+		          END AS start_day
+		 ), buckets AS (
 		   SELECT generate_series(
-		     (SELECT today FROM bounds) - ($2::int - 1),
-		     (SELECT today FROM bounds),
-		     interval '1 day')::date AS day
+		     date_trunc($4, (SELECT start_day FROM bounds)::timestamp),
+		     date_trunc($4, (SELECT today FROM bounds)::timestamp),
+		     ('1 ' || $4)::interval)::date AS bucket
+		 ), classified AS (
+		   SELECT date_trunc($4,
+		            (l.created_at AT TIME ZONE $3)::timestamp)::date AS bucket,
+		          `+earningsCategorySQL+` AS category,
+		          l.amount
+		     FROM coin_ledger l
+		     LEFT JOIN chapters ch
+		       ON l.ref_type = 'chapter' AND ch.id::text = l.ref_id
+		     LEFT JOIN novels n ON n.id = ch.novel_id
+		     LEFT JOIN contracts ec
+		       ON l.ref_type = 'contract' AND ec.id::text = l.ref_id
+		    WHERE l.user_id = $1 AND l.amount > 0
+		      AND l.kind IN `+earningsKindsSQL+`
+		      AND (l.created_at AT TIME ZONE $3)::date
+		            BETWEEN (SELECT start_day FROM bounds)
+		                AND (SELECT today FROM bounds)
 		 )
-		 SELECT d.day::text,
-		        COALESCE(SUM(l.amount), 0)
-		   FROM days d
-		   LEFT JOIN coin_ledger l
-		     ON l.user_id = $1
-		    AND l.amount > 0
-		    AND l.kind IN ('escrow_release', 'revenue_share', 'retainer')
-		    AND (l.created_at AT TIME ZONE $3)::date = d.day
-		  GROUP BY d.day
-		  ORDER BY d.day`,
-		u.ID, days, tz)
+		 SELECT b.bucket::text, COALESCE(c.category, ''), COALESCE(SUM(c.amount), 0)
+		   FROM buckets b
+		   LEFT JOIN classified c ON c.bucket = b.bucket
+		  GROUP BY b.bucket, c.category
+		  ORDER BY b.bucket`,
+		u.ID, days, tz, granularity)
 	if err != nil {
 		s.serverError(w, err)
 		return
 	}
 	defer rows.Close()
+
+	type point struct {
+		Date       string           `json:"date"`
+		Coins      int64            `json:"coins"`
+		ByCategory map[string]int64 `json:"by_category"`
+	}
+	points := []point{}
+	categoryTotals := map[string]int64{}
+	for _, cat := range earningsCategories {
+		categoryTotals[cat] = 0
+	}
+	var total int64
 	for rows.Next() {
-		var p point
-		if err := rows.Scan(&p.Date, &p.Coins); err != nil {
+		var date, category string
+		var coins int64
+		if err := rows.Scan(&date, &category, &coins); err != nil {
 			s.serverError(w, err)
 			return
 		}
-		total += p.Coins
-		points = append(points, p)
+		if len(points) == 0 || points[len(points)-1].Date != date {
+			byCat := map[string]int64{}
+			for _, cat := range earningsCategories {
+				byCat[cat] = 0
+			}
+			points = append(points, point{Date: date, ByCategory: byCat})
+		}
+		if category != "" {
+			points[len(points)-1].ByCategory[category] += coins
+			points[len(points)-1].Coins += coins
+			categoryTotals[category] += coins
+			total += coins
+		}
 	}
 	if err := rows.Err(); err != nil {
 		s.serverError(w, err)
 		return
 	}
-	today := int64(0)
-	if len(points) > 0 {
-		today = points[len(points)-1].Coins
+
+	// Today is always the literal calendar day, whatever the
+	// bucket granularity, split by category for the filter.
+	todayByCategory := map[string]int64{}
+	for _, cat := range earningsCategories {
+		todayByCategory[cat] = 0
 	}
+	var today int64
+	todayRows, err := s.pool.Query(ctx,
+		`SELECT `+earningsCategorySQL+` AS category, COALESCE(SUM(l.amount), 0)
+		   FROM coin_ledger l
+		   LEFT JOIN chapters ch
+		     ON l.ref_type = 'chapter' AND ch.id::text = l.ref_id
+		   LEFT JOIN novels n ON n.id = ch.novel_id
+		   LEFT JOIN contracts ec
+		     ON l.ref_type = 'contract' AND ec.id::text = l.ref_id
+		  WHERE l.user_id = $1 AND l.amount > 0
+		    AND l.kind IN `+earningsKindsSQL+`
+		    AND (l.created_at AT TIME ZONE $2)::date
+		          = (now() AT TIME ZONE $2)::date
+		  GROUP BY category`,
+		u.ID, tz)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	defer todayRows.Close()
+	for todayRows.Next() {
+		var category string
+		var coins int64
+		if err := todayRows.Scan(&category, &coins); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		todayByCategory[category] += coins
+		today += coins
+	}
+	if err := todayRows.Err(); err != nil {
+		s.serverError(w, err)
+		return
+	}
+
 	writeJSON(w, http.StatusOK, map[string]any{"series": map[string]any{
-		"days":     days,
-		"timezone": tz,
-		"total":    total,
-		"today":    today,
-		"points":   points,
+		"range":             rangeKey,
+		"days":              days,
+		"granularity":       granularity,
+		"timezone":          tz,
+		"total":             total,
+		"today":             today,
+		"today_by_category": todayByCategory,
+		"category_totals":   categoryTotals,
+		"points":            points,
 	}})
 }
 

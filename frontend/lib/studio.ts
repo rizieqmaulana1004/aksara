@@ -20,6 +20,11 @@ import {
 } from "./api";
 import type { NovelTag } from "./tags";
 import { normalizeShareCard, type ShareCard } from "./shareCard";
+import {
+  EARNINGS_CATEGORIES,
+  type EarningsCategory,
+  type EarningsSeries,
+} from "./earningsChart";
 
 export type { ShareCard };
 import {
@@ -210,6 +215,7 @@ export interface EarningsBreakdown {
     editor: number;
     voiceOver: number;
     illustrator: number;
+    gift: number;
     originalAuthor: number;
     other: number;
   };
@@ -1036,6 +1042,7 @@ export async function fetchEarningsBreakdown(): Promise<EarningsBreakdown> {
         editor?: number | null;
         voice_over?: number | null;
         illustrator?: number | null;
+        gift?: number | null;
         original_author?: number | null;
         other?: number | null;
       } | null;
@@ -1061,6 +1068,7 @@ export async function fetchEarningsBreakdown(): Promise<EarningsBreakdown> {
       editor: b.by_role?.editor ?? 0,
       voiceOver: b.by_role?.voice_over ?? 0,
       illustrator: b.by_role?.illustrator ?? 0,
+      gift: b.by_role?.gift ?? 0,
       originalAuthor: b.by_role?.original_author ?? 0,
       other: b.by_role?.other ?? 0,
     },
@@ -1076,43 +1084,67 @@ export async function fetchEarningsBreakdown(): Promise<EarningsBreakdown> {
   };
 }
 
-export interface EarningsSeriesPoint {
-  date: string; // YYYY-MM-DD in the user's timezone
-  coins: number;
+export type EarningsRange = 7 | 14 | 30 | 90 | 365 | "all";
+export type {
+  EarningsCategory,
+  EarningsSeries,
+  EarningsSeriesPoint,
+} from "./earningsChart";
+
+function categoryRecord(
+  raw: Partial<Record<EarningsCategory, number | null>> | null | undefined,
+): Record<EarningsCategory, number> {
+  const out = {} as Record<EarningsCategory, number>;
+  for (const cat of EARNINGS_CATEGORIES) out[cat] = raw?.[cat] ?? 0;
+  return out;
 }
 
-export interface EarningsSeries {
-  days: 14 | 30;
-  timezone: string;
-  total: number;
-  today: number;
-  points: EarningsSeriesPoint[];
-}
-
-/** Daily creator-earnings totals for the Studio summary chart.
- *  Canonical earnings only (escrow release, revenue share,
- *  retainer) — free coins and purchases never enter the series. */
+/** Creator-earnings buckets split by category for the universal
+ *  Studio chart. Canonical earnings only (escrow release, revenue
+ *  share, retainer, gift received) — free coins and purchases
+ *  never enter the series. 365 = weekly buckets, all = monthly. */
 export async function fetchEarningsSeries(
-  days: 14 | 30,
+  range: EarningsRange,
 ): Promise<EarningsSeries> {
   const data = await authFetch<{
     series: {
-      days?: number | null;
+      granularity?: string | null;
       timezone?: string | null;
       total?: number | null;
       today?: number | null;
-      points?: { date: string; coins?: number | null }[] | null;
+      today_by_category?: Partial<
+        Record<EarningsCategory, number | null>
+      > | null;
+      category_totals?: Partial<
+        Record<EarningsCategory, number | null>
+      > | null;
+      points?:
+        | {
+            date: string;
+            coins?: number | null;
+            by_category?: Partial<
+              Record<EarningsCategory, number | null>
+            > | null;
+          }[]
+        | null;
     };
-  }>(`/api/v1/me/earnings/series?days=${days}`);
+  }>(`/api/v1/me/earnings/series?days=${range}`);
   const s = data?.series ?? {};
   return {
-    days,
+    range,
+    granularity:
+      s.granularity === "week" || s.granularity === "month"
+        ? s.granularity
+        : "day",
     timezone: s.timezone ?? "Asia/Jakarta",
     total: s.total ?? 0,
     today: s.today ?? 0,
+    todayByCategory: categoryRecord(s.today_by_category),
+    categoryTotals: categoryRecord(s.category_totals),
     points: (s.points ?? []).map((p) => ({
       date: p.date,
       coins: p.coins ?? 0,
+      byCategory: categoryRecord(p.by_category),
     })),
   };
 }

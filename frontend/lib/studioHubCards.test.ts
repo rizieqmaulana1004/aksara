@@ -124,3 +124,22 @@ test("hub contains only studio cards and the universal earnings chart", () => {
   assert.ok(!hubReturn.includes("subtitle="), "hub header has no subtitle");
   assert.ok(!hubReturn.includes("{importModal}"), "hub has no import modal");
 });
+
+test("earnings chart: ranges 7/14/30/90/365/all, Total default, category filter", () => {
+  for (const label of [
+    "t.hubEarningsRange7",
+    "t.hubEarningsRange14",
+    "t.hubEarningsRange30",
+    "t.hubEarningsRange90",
+    "t.hubEarningsRange365",
+    "t.hubEarningsRangeAll",
+  ]) {
+    assert.ok(hub.includes(label), `range option ${label}`);
+  }
+  assert.ok(
+    hub.includes('useState<EarningsCategoryFilter>("total")'),
+    "category filter defaults to Total",
+  );
+  assert.ok(hub.includes("EARNINGS_CATEGORIES"), "category chips render");
+  assert.ok(hub.includes("earningsSegments"), "bars are stacked by category");
+});
