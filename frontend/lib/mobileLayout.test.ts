@@ -60,8 +60,12 @@ test("grid base column cannot size to max-content (role-studio overflow)", () =>
     shell.includes('<div className="min-w-0 flex-1">{children}</div>'),
     "shell content must shrink",
   );
+  // Writer studio left StudioShell 2026-12-17 (Maulana: tab
+  // navbar Beranda|Karya|Statistik, no sidebar/drawer); the other
+  // role studios keep the shared shell.
+  const writerHub = read("components/StudioHubClient.tsx");
+  assert.ok(writerHub.includes("<WriterStudio"), "writer uses tab studio");
   for (const file of [
-    "components/StudioHubClient.tsx",
     "components/EditorStudioClient.tsx",
     "components/StudioVoiceClient.tsx",
     "components/StudioIllustratorClient.tsx",

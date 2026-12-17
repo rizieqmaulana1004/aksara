@@ -1149,6 +1149,48 @@ export async function fetchEarningsSeries(
   };
 }
 
+export interface ReaderSeriesPoint {
+  date: string;
+  readers: number;
+  sessions: number;
+}
+
+export interface ReaderSeries {
+  slug: string;
+  days: number;
+  points: ReaderSeriesPoint[];
+  totalReaders: number;
+  totalSessions: number;
+}
+
+/** Daily distinct readers per novel from real reading sessions
+ *  (owner only). Days without sessions come back as 0. */
+export async function fetchReaderSeries(
+  slug: string,
+  days: 7 | 14 | 30 | 90 = 30,
+): Promise<ReaderSeries> {
+  const data = await authFetch<{
+    slug?: string;
+    days?: number;
+    points?: { date: string; readers?: number | null; sessions?: number | null }[] | null;
+    total_readers?: number | null;
+    total_sessions?: number | null;
+  }>(
+    `/api/v1/author/novels/${encodeURIComponent(slug)}/reader-series?days=${days}`,
+  );
+  return {
+    slug: data.slug ?? slug,
+    days: data.days ?? days,
+    points: (data.points ?? []).map((p) => ({
+      date: p.date,
+      readers: p.readers ?? 0,
+      sessions: p.sessions ?? 0,
+    })),
+    totalReaders: data.total_readers ?? 0,
+    totalSessions: data.total_sessions ?? 0,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Voice profile
 // ---------------------------------------------------------------------------

@@ -366,6 +366,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, cfg config.Config) http.Handler {
 			r.Post("/author/novels/{slug}/chapters", s.createChapter)
 			r.Get("/author/novels/{slug}/termbase", s.listTermbase)
 			r.Get("/author/novels/{slug}/manuscript-check", s.manuscriptCheck)
+			r.Get("/author/novels/{slug}/reader-series", s.authorReaderSeries)
 			r.Put("/author/novels/{slug}/termbase", s.upsertTermbase)
 			r.Delete("/author/novels/{slug}/termbase/{entryId}", s.deleteTermbase)
 			r.Delete("/author/novels/{slug}/cover", s.removeNovelCover)

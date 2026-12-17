@@ -70,9 +70,11 @@ test("write-new and continue-writing actions live in writer studio, not hub", ()
     hub.indexOf("if (isWriterStudio)"),
     hub.indexOf("// Hub: cards + earnings chart only"),
   );
-  assert.ok(writer.includes("t.studioWriteNew"), "write new in writer studio");
+  // Redesign 2026-12-17: actions live in WriterStudio Beranda.
+  const writerStudio = readFileSync(join(root, "components/WriterStudio.tsx"), "utf8");
+  assert.ok(writerStudio.includes("t.wr2Create"), "create novel in writer studio");
   assert.ok(
-    writer.includes("t.hubContinueWriting"),
+    writerStudio.includes("t.wr2Continue"),
     "continue writing in writer studio",
   );
   const hubReturn = hub.slice(hub.indexOf("// Hub: cards + earnings chart only"));

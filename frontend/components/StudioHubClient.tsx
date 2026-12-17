@@ -98,13 +98,13 @@ import { ManuscriptCheck } from "./ManuscriptCheck";
 import { TermbaseManager } from "./TermbaseManager";
 import { StudioEmptyState, useStudio2Text } from "./StudioEmptyState";
 import { PayoutLinkCard } from "./PayoutPanel";
-import { StudioShell } from "./StudioShell";
+import { WriterStudio } from "./WriterStudio";
 import {
-  hubLegacyRedirect,
-  resolveStudioSection,
-  type StudioRole,
-  type StudioSectionKey,
-} from "@/lib/studioShell";
+  resolveWriterLocation,
+  writerLocationUrl,
+  type WriterLocation,
+} from "@/lib/writerStudio";
+import { hubLegacyRedirect, type StudioRole } from "@/lib/studioShell";
 import {
   LoadingCards,
   StudioHeader,
@@ -229,20 +229,16 @@ function readLastWrite(userId: string | undefined): {
   }
 }
 
-/** Writer-studio section (+ comments inbox) from the URL. Legacy
- *  ?view=dashboard|comments links map onto their section. */
-function writerSectionFromUrl(): {
-  section: StudioSectionKey;
-  comments: boolean;
-} {
+/** Writer tab/part from the URL; legacy ?section=/?view= links
+ *  map onto Beranda|Karya|Statistik (Maulana, 2026-12-17). */
+function writerLocationFromUrl(): WriterLocation {
   const query = new URLSearchParams(window.location.search);
-  const view = query.get("view");
-  if (view === "comments") return { section: "queue", comments: true };
-  if (view === "dashboard") return { section: "workspace", comments: false };
-  return {
-    section: resolveStudioSection("writer", query.get("section")),
-    comments: false,
-  };
+  return resolveWriterLocation(
+    query.get("tab"),
+    query.get("part"),
+    query.get("section"),
+    query.get("view"),
+  );
 }
 
 /**
@@ -309,8 +305,10 @@ export function StudioHubClient({
   const h2 = useHub2Text();
   const { user, loading: authLoading, setBalance } = useAuth();
   const router = useRouter();
-  const [section, setSection] = useState<StudioSectionKey>("queue");
-  const [commentsOpen, setCommentsOpen] = useState(false);
+  const [writerLoc, setWriterLoc] = useState<WriterLocation>({
+    tab: "home",
+    part: null,
+  });
   // Mobile writer tools accordion: one open at a time, all closed
   // by default so Lanjut Menulis/stats/quick actions lead.
   const [openWriterTool, setOpenWriterTool] = useState<string | null>(null);
@@ -369,20 +367,11 @@ export function StudioHubClient({
     AudiobookProject[] | null
   >(null);
   const [reloadKey, setReloadKey] = useState(0);
-  // Writer-studio section selection (the Hub has no sections).
-  const selectSection = useCallback(
-    (next: StudioSectionKey, comments = false) => {
-      setSection(next);
-      setCommentsOpen(comments);
-      window.history.pushState(
-        null,
-        "",
-        `/studio/writer?section=${next}${comments ? "&view=comments" : ""}`,
-      );
-      window.scrollTo({ top: 0, behavior: "auto" });
-    },
-    [],
-  );
+  const navigateWriter = useCallback((loc: WriterLocation) => {
+    setWriterLoc(loc);
+    window.history.pushState(null, "", writerLocationUrl(loc));
+    if (!loc.part) window.scrollTo({ top: 0, behavior: "auto" });
+  }, []);
 
   // Initial routing: Hub redirects legacy role sections to that
   // role's studio; writer studio reads its section from the URL.
@@ -407,9 +396,7 @@ export function StudioHubClient({
         }
         return;
       }
-      const { section: next, comments } = writerSectionFromUrl();
-      setSection(next);
-      setCommentsOpen(comments);
+      setWriterLoc(writerLocationFromUrl());
     };
     apply();
     window.addEventListener("popstate", apply);
@@ -795,21 +782,10 @@ export function StudioHubClient({
   const pageTitle = isWriterStudio
     ? s2("writerStudioTitle", "Studio Penulis", "Writer Studio")
     : t.studioTitle;
-  const pageSubtitle = isWriterStudio
-    ? s2(
-        "writerStudioSubtitle",
-        "Novel, antrean hari ini, komentar pembaca, dan penghasilan menulismu.",
-        "Your novels, today's queue, reader comments, and writing earnings.",
-      )
-    : t.studioSubtitle;
-
   if (authLoading) {
     return (
       <div className={studioPageClass}>
-        <StudioHeader
-          title={pageTitle}
-          subtitle={isWriterStudio ? pageSubtitle : undefined}
-        />
+        <StudioHeader title={pageTitle} />
         <LoadingCards />
       </div>
     );
@@ -1409,7 +1385,6 @@ export function StudioHubClient({
           {t.studioManageNovelsTitle}
         </PendingLink>
       </div>
-      <p className="aks-meta mt-1 max-w-2xl">{t.hubDashNovelsHint}</p>
       <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-4 border-y aks-divider py-4 min-[480px]:grid-cols-3 xl:grid-cols-5">
         {[
           { label: t.hubDashReaders, value: totals.readers },
@@ -1488,7 +1463,6 @@ export function StudioHubClient({
           {t.hubDashViewAllContracts}
         </PendingLink>
       </div>
-      <p className="aks-meta mt-1 max-w-2xl">{t.hubDashContractsHint}</p>
       {queues === "error" ? (
         <div className="mt-4">
           <ErrorBox
@@ -1699,23 +1673,8 @@ export function StudioHubClient({
           <h2 className="aks-section-title">
             {s2("quickComments", "Komentar Pembaca", "Reader Comments")}
           </h2>
-          <p className="aks-meta mt-1 max-w-2xl">
-            {s2(
-              "commentsInboxHint",
-              "Komentar di bab-babmu, terbaru di atas. Balasanmu tampil di bab yang sama.",
-              "Comments on your chapters, newest first. Your reply lands on the same chapter.",
-            )}
-          </p>
         </div>
-        {commentsOpen && (
-          <button
-            type="button"
-            onClick={() => selectSection("queue")}
-            className={secondaryButtonClass}
-          >
-            {s2("backToQueue", "← Antrean", "← Queue")}
-          </button>
-        )}
+
       </div>
       <div className="mt-6">
         {!commentsLoaded ? (
@@ -1883,7 +1842,7 @@ export function StudioHubClient({
         onImportManuscript={
           hasNovels ? () => setImportOpen(true) : undefined
         }
-        onOpenComments={() => selectSection("queue", true)}
+        onOpenComments={() => navigateWriter({ tab: "home", part: "comments" })}
       />
 
       {notice && (
@@ -2098,9 +2057,7 @@ export function StudioHubClient({
   // dashboard/tools above; Lowongan = hiring + fanfic offers;
   // Profil & Portofolio = public profile + novel performance;
   // Penghasilan = the earnings block (chart, ledger, payout).
-  const queueContent = commentsOpen ? (
-    commentsContent
-  ) : (
+  const queueContent = (
     <div>
       <h2 className="aks-section-title">
         {s2("writerQueueTitle", "Antrean Hari Ini", "Today's Queue")}
@@ -2118,13 +2075,6 @@ export function StudioHubClient({
       <h2 className="aks-section-title">
         {s2("writerJobsTitle", "Lowongan & Kontrak", "Jobs & Contracts")}
       </h2>
-      <p className="aks-meta mt-1 max-w-2xl">
-        {s2(
-          "writerJobsHint",
-          "Rekrut editor, penerjemah, ilustrator, atau pengisi suara untuk novelmu, dan pantau kontrak yang berjalan.",
-          "Hire an editor, translator, illustrator, or voice actor for your novels, and track running contracts.",
-        )}
-      </p>
       <div className="mt-5 flex flex-wrap gap-2">
         <PendingLink href="/marketplace/new" className={primaryButtonClass}>
           {s2("writerPostJob", "Pasang Lowongan", "Post a Job")}
@@ -2152,13 +2102,6 @@ export function StudioHubClient({
           "Profile & Portfolio",
         )}
       </h2>
-      <p className="aks-meta mt-1 max-w-2xl">
-        {s2(
-          "writerProfileHint",
-          "Profil publik dan karya yang tampil ke pembaca. Nama pena, bio, dan tautan sosial diatur di Pengaturan Akun.",
-          "Your public profile and the work readers see. Pen name, bio, and social links live in Account Settings.",
-        )}
-      </p>
       <div className="mt-5 flex flex-wrap gap-2">
         <PendingLink
           href={`/users/${user.id}`}
@@ -2180,21 +2123,6 @@ export function StudioHubClient({
       )}
     </div>
   );
-
-  const writerSectionContent =
-    novels === null ? (
-      <LoadingCards />
-    ) : section === "queue" ? (
-      queueContent
-    ) : section === "workspace" ? (
-      workspaceContent
-    ) : section === "jobs" ? (
-      jobsContent
-    ) : section === "profile" ? (
-      profileContent
-    ) : (
-      <div>{earningsBlockFor(false)}</div>
-    );
 
   const importModal = hasNovels ? (
     <>
@@ -2229,45 +2157,34 @@ export function StudioHubClient({
   if (isWriterStudio) {
     return (
       <>
-        <StudioShell
-          title={pageTitle}
-          subtitle={pageSubtitle}
-          primaryAction={
-            continueTarget
-              ? {
-                  label: `${t.hubContinueWriting}: ${continueTarget.novel.title}`,
-                  href: `/studio/write/${continueTarget.novel.slug}/${continueTarget.chapter}`,
-                }
-              : {
-                  label: t.studioWriteNew,
-                  href: "/studio/novels/new",
-                }
-          }
-          secondaryAction={
-            continueTarget
-              ? {
-                  label: t.studioWriteNew,
-                  href: "/studio/novels/new",
-                }
-              : {
-                  label: t.studioManageNovelsTitle,
-                  href: "/studio/novels",
-                }
-          }
-          tertiaryAction={
-            continueTarget
-              ? {
-                  label: t.studioManageNovelsTitle,
-                  href: "/studio/novels",
-                }
-              : undefined
-          }
-          activeSection={section}
-          onSelectSection={(next) => selectSection(next)}
-          sectionBadges={{ queue: unreadComments }}
-        >
-          {writerSectionContent}
-        </StudioShell>
+        {novels === null ? (
+          <div className={studioPageClass}>
+            <LoadingCards />
+          </div>
+        ) : (
+          <WriterStudio
+            title={pageTitle}
+            novels={novels}
+            continueHref={
+              continueTarget
+                ? `/studio/write/${continueTarget.novel.slug}/${continueTarget.chapter}`
+                : null
+            }
+            location={writerLoc}
+            onNavigate={navigateWriter}
+            byRole={byRole}
+            onNovelsChanged={() => setReloadKey((k) => k + 1)}
+            blocks={{
+              queue: queueContent,
+              workspace: workspaceContent,
+              jobs: jobsContent,
+              profile: profileContent,
+              incomeFull: earningsBlockFor(false),
+              incomeChart: earningsChart,
+              incomeRangeToggle: earningsRangeToggle,
+            }}
+          />
+        )}
         {importModal}
       </>
     );
