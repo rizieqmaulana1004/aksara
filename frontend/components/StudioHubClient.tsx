@@ -157,7 +157,7 @@ function HubRoleIcon({ section }: { section: StudioRole | "marketplace" }) {
       strokeWidth="1.75"
       strokeLinecap="round"
       strokeLinejoin="round"
-      className="h-6 w-6 shrink-0"
+      className="h-12 w-12 shrink-0 sm:h-16 sm:w-16"
     >
       {paths[section]}
     </svg>
@@ -1499,7 +1499,7 @@ export function StudioHubClient({
 
       <section aria-label={t.studioRolesTitle} className="mt-10">
         <h3 className="aks-h2">{t.studioRolesTitle}</h3>
-        <ul className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="mt-4 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
           {hubRoles.map((role) => {
             const queue =
               role.section !== "writer" &&
@@ -1508,78 +1508,72 @@ export function StudioHubClient({
                 ? queues[role.section]
                 : null;
             return (
-              <li
-                key={role.section}
-                className={`aks-card aks-card-pad flex min-w-0 flex-col ${
-                  role.active
-                    ? "border-t-2 border-t-ice-calm dark:border-t-ice"
-                    : ""
-                }`}
-              >
-                <div className="flex items-start gap-3">
+              <li key={role.section} className="min-w-0">
+                <PendingLink
+                  href={role.studioHref}
+                  aria-label={`${role.openLabel} — ${role.active ? t.studioActive : t.studioInactive}`}
+                  className={`aks-card relative flex aspect-[4/3] min-w-0 flex-col items-center justify-center gap-2 px-3 py-4 text-center transition hover:border-ice/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/60 sm:gap-3 ${
+                    role.active
+                      ? "border-t-2 border-t-ice-calm dark:border-t-ice"
+                      : ""
+                  }`}
+                >
+                  {queue && queue.open > 0 && (
+                    <span className="aks-badge absolute right-2.5 top-2.5 tabular-nums">
+                      {formatCount(queue.open, lang)}
+                    </span>
+                  )}
                   <span
                     aria-hidden="true"
-                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg ${
+                    className={`flex items-center justify-center ${
                       role.active
-                        ? "bg-ice/15 text-ice-deep dark:bg-ice/10 dark:text-ice-bright"
-                        : "bg-ink/[0.04] text-ink/55 dark:bg-white/[0.06] dark:text-white/55"
+                        ? "text-ice-deep dark:text-ice-bright"
+                        : "text-ink/45 dark:text-white/45"
                     }`}
                   >
                     <HubRoleIcon section={role.section} />
                   </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="aks-h3 leading-tight">{role.title}</p>
-                    <p
-                      className={`mt-1 text-[13px] font-semibold ${
+                  <span className="min-w-0">
+                    <span className="aks-h3 block truncate leading-tight">
+                      {role.title}
+                    </span>
+                    <span
+                      className={`mt-1 flex items-center justify-center gap-1.5 text-[13px] font-semibold ${
                         role.active
                           ? "text-ice-deep dark:text-ice-bright"
                           : "text-ink/50 dark:text-white/50"
                       }`}
                     >
+                      <span
+                        aria-hidden="true"
+                        className={`h-2 w-2 rounded-full ${
+                          role.active
+                            ? "bg-ice-calm dark:bg-ice"
+                            : "bg-ink/25 dark:bg-white/25"
+                        }`}
+                      />
                       {role.active ? t.studioActive : t.studioInactive}
-                    </p>
-                  </div>
-                </div>
-                <p className="mt-3 flex-1 text-sm font-semibold leading-relaxed text-ink/70 dark:text-white/70">
-                  {role.active ? role.description : role.activateHint}
-                </p>
-                {queue && queue.open > 0 && (
-                  <p className="aks-meta mt-2 font-semibold tabular-nums">
-                    {`${formatCount(queue.open, lang)} ${h2("queueOpen", "kontrak berjalan", "contracts in progress")}`}
-                    {queue.disputed > 0
-                      ? ` · ${formatCount(queue.disputed, lang)} ${h2("queueDisputedShort", "dalam sengketa", "disputed")}`
-                      : ""}
-                  </p>
-                )}
-                <PendingLink
-                  href={role.studioHref}
-                  className={`${secondaryButtonClass} mt-4 w-full text-center`}
-                >
-                  {role.openLabel}
+                    </span>
+                  </span>
                 </PendingLink>
               </li>
             );
           })}
-          <li className="aks-card aks-card-pad flex min-w-0 flex-col">
-            <div className="flex items-start gap-3">
+          <li className="min-w-0">
+            <PendingLink
+              href="/marketplace"
+              aria-label={t.studioViewMarketplace}
+              className="aks-card relative flex aspect-[4/3] min-w-0 flex-col items-center justify-center gap-2 px-3 py-4 text-center transition hover:border-ice/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/60 sm:gap-3"
+            >
               <span
                 aria-hidden="true"
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-ice/15 text-ice-deep dark:bg-ice/10 dark:text-ice-bright"
+                className="flex items-center justify-center text-ice-deep dark:text-ice-bright"
               >
                 <HubRoleIcon section="marketplace" />
               </span>
-              <div className="min-w-0 flex-1">
-                <p className="aks-h3 leading-tight">{t.navMarketplace}</p>
-              </div>
-            </div>
-            <p className="mt-3 flex-1 text-sm font-semibold leading-relaxed text-ink/70 dark:text-white/70">
-              {t.marketplaceCtaBody}
-            </p>
-            <PendingLink
-              href="/marketplace"
-              className={`${secondaryButtonClass} mt-4 w-full text-center`}
-            >
-              {t.studioViewMarketplace}
+              <span className="aks-h3 block max-w-full truncate leading-tight">
+                {t.navMarketplace}
+              </span>
             </PendingLink>
           </li>
         </ul>
