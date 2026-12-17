@@ -16,7 +16,7 @@ const read = (path: string) =>
 
 test("writer tabs: legacy section/view links map to Beranda/Karya/Statistik", () => {
   assert.deepEqual(resolveWriterLocation(null, null, "queue", null), {
-    tab: "home",
+    tab: "works",
     part: "queue",
   });
   assert.deepEqual(resolveWriterLocation(null, null, "workspace", null), {
@@ -36,7 +36,7 @@ test("writer tabs: legacy section/view links map to Beranda/Karya/Statistik", ()
     part: "income",
   });
   assert.deepEqual(resolveWriterLocation(null, null, null, "comments"), {
-    tab: "home",
+    tab: "works",
     part: "comments",
   });
   assert.deepEqual(resolveWriterLocation("stats", "readers", null, null), {
@@ -112,15 +112,15 @@ test("writer studio structure: centered headline, tabs, sections, modal", () => 
   assert.ok(writer.includes("CryptoCarousel"), "statistik = crypto carousel");
   assert.ok(writer.includes("AnalysisList"), "analisis = per-work list");
   assert.ok(writer.includes("RangeSelect"), "statistik range dropdown");
-  // Beranda order: Statistik Pembaca, Analisis Pembaca, Statistik
-  // Pendapatan, Kelola Karya, Analisis Pendapatan (Maulana swapped
-  // Kelola Karya and Statistik Pendapatan, 2026-12-17).
+  // Beranda order (Maulana, 2026-12-17): Kelola Karya, Analisis
+  // Pembaca, Statistik Pembaca, Analisis Pendapatan, Statistik
+  // Pendapatan. Nothing else on Beranda.
   const order = [
-    'id="writer-part-readers"',
-    'id="writer-part-reader-analysis"',
-    'id="writer-part-income"',
     'id="writer-part-manage"',
+    'id="writer-part-reader-analysis"',
+    'id="writer-part-readers"',
     'id="writer-part-analysis"',
+    'id="writer-part-income"',
   ].map((id) => writer.indexOf(id));
   assert.ok(
     order.every((pos, i) => pos >= 0 && (i === 0 || pos > order[i - 1])),

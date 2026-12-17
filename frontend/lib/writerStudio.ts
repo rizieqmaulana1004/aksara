@@ -31,7 +31,7 @@ export function resolveWriterLocation(
   sectionParam: string | null,
   viewParam: string | null,
 ): WriterLocation {
-  if (viewParam === "comments") return { tab: "home", part: "comments" };
+  if (viewParam === "comments") return { tab: "works", part: "comments" };
   if (viewParam === "dashboard") return { tab: "works", part: "workspace" };
   if (viewParam === "earnings") return { tab: "stats", part: "income" };
   if (tabParam && (TABS as string[]).includes(tabParam)) {
@@ -42,7 +42,7 @@ export function resolveWriterLocation(
   }
   switch (sectionParam) {
     case "queue":
-      return { tab: "home", part: "queue" };
+      return { tab: "works", part: "queue" };
     case "workspace":
       return { tab: "works", part: "workspace" };
     case "jobs":

@@ -1815,7 +1815,35 @@ export function WriterStudio({
             </PendingLink>
           </div>
 
-          <section id="writer-part-readers" aria-label={t.wr2ReaderStats} className="mt-8 scroll-mt-24">
+          <section id="writer-part-manage" aria-label={t.wr2ManageWorks} className="mt-8 scroll-mt-24">
+            <SectionHead title={t.wr2ManageWorks} moreLabel={t.wr2SeeAll} onMore={() => go("works", "manage")} />
+            <WorksTable
+              novels={novels}
+              preview
+              onManage={(novel) => {
+                go("works", "manage");
+                setManageNovel(novel);
+              }}
+            />
+          </section>
+
+          <section id="writer-part-reader-analysis" aria-label={t.wr2ReaderAnalysis} className="mt-10 scroll-mt-24">
+            <SectionHead title={t.wr2ReaderAnalysis} moreLabel={t.wr2SeeAll} onMore={() => go("stats", "reader-analysis")} />
+            <AnalysisList
+              rows={readerAnalysisRows}
+              paginate={false}
+              columns={[
+                { label: t.wr2ColChapters, value: (row) => row.chapters },
+                { label: t.wr2TotalReaders, value: (row) => row.totalReaders },
+              ]}
+              onOpen={(slug) => {
+                setReaderSlug(slug);
+                go("stats", "reader-analysis");
+              }}
+            />
+          </section>
+
+          <section id="writer-part-readers" aria-label={t.wr2ReaderStats} className="mt-10 scroll-mt-24">
             <SectionHead
               title={t.wr2ReaderStats}
               moreLabel={t.wr2SeeAll}
@@ -1838,18 +1866,18 @@ export function WriterStudio({
             />
           </section>
 
-          <section id="writer-part-reader-analysis" aria-label={t.wr2ReaderAnalysis} className="mt-10 scroll-mt-24">
-            <SectionHead title={t.wr2ReaderAnalysis} moreLabel={t.wr2SeeAll} onMore={() => go("stats", "reader-analysis")} />
+          <section id="writer-part-analysis" aria-label={t.wr2IncomeAnalysis} className="mt-10 scroll-mt-24">
+            <SectionHead title={t.wr2IncomeAnalysis} moreLabel={t.wr2SeeAll} onMore={() => go("stats", "analysis")} />
             <AnalysisList
-              rows={readerAnalysisRows}
+              rows={incomeAnalysisRows}
               paginate={false}
               columns={[
-                { label: t.wr2ColChapters, value: (row) => row.chapters },
-                { label: t.wr2TotalReaders, value: (row) => row.totalReaders },
+                { label: t.wr2PaidChapters, value: (row) => row.paidChapters },
+                { label: t.wr2TotalUnlocks, value: (row) => row.totalUnlocks },
               ]}
               onOpen={(slug) => {
-                setReaderSlug(slug);
-                go("stats", "reader-analysis");
+                setIncomeSlug(slug);
+                go("stats", "analysis");
               }}
             />
           </section>
@@ -1878,39 +1906,6 @@ export function WriterStudio({
             />
           </section>
 
-          <section id="writer-part-manage" aria-label={t.wr2ManageWorks} className="mt-10 scroll-mt-24">
-            <SectionHead title={t.wr2ManageWorks} moreLabel={t.wr2SeeAll} onMore={() => go("works", "manage")} />
-            <WorksTable
-              novels={novels}
-              preview
-              onManage={(novel) => {
-                go("works", "manage");
-                setManageNovel(novel);
-              }}
-            />
-          </section>
-
-          <section id="writer-part-analysis" aria-label={t.wr2IncomeAnalysis} className="mt-10 scroll-mt-24">
-            <SectionHead title={t.wr2IncomeAnalysis} moreLabel={t.wr2SeeAll} onMore={() => go("stats", "analysis")} />
-            <AnalysisList
-              rows={incomeAnalysisRows}
-              paginate={false}
-              columns={[
-                { label: t.wr2PaidChapters, value: (row) => row.paidChapters },
-                { label: t.wr2TotalUnlocks, value: (row) => row.totalUnlocks },
-              ]}
-              onOpen={(slug) => {
-                setIncomeSlug(slug);
-                go("stats", "analysis");
-              }}
-            />
-          </section>
-
-          <div id="writer-part-queue" className="mt-12 scroll-mt-24 border-t aks-divider pt-8">
-            <div id="writer-part-comments" className="scroll-mt-24">
-              {blocks.queue}
-            </div>
-          </div>
         </div>
       )}
 
@@ -1925,6 +1920,11 @@ export function WriterStudio({
           </div>
           <div id="writer-part-jobs" className="mt-12 scroll-mt-24 border-t aks-divider pt-8">
             {blocks.jobs}
+          </div>
+          <div id="writer-part-queue" className="mt-12 scroll-mt-24 border-t aks-divider pt-8">
+            <div id="writer-part-comments" className="scroll-mt-24">
+              {blocks.queue}
+            </div>
           </div>
         </div>
       )}
