@@ -1,7 +1,8 @@
 "use client";
 
 // UI language (EN/ID) — separate from the novel-language filter.
-// Default: ID. Persisted in localStorage + a cookie; the server
+// Default: the device's own language (Maulana, 2026-12-17); a
+// manual choice persists in localStorage + a cookie; the server
 // layout reads the cookie and passes initialLang so the first
 // paint (tab title, aria labels, loading copy, language names)
 // is already in the saved language — no ID -> EN flip on mount.
@@ -15,6 +16,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { detectLanguageFromList } from "./deviceLanguage";
 import type { Genre } from "./mock";
 import {
   dictionaries,
@@ -107,7 +109,18 @@ export function I18nProvider({
       const stored =
         window.localStorage.getItem(STORAGE_KEY) ??
         window.localStorage.getItem(LEGACY_STORAGE_KEY);
-      if (stored === "en" || stored === "id") {
+      if (stored !== "en" && stored !== "id") {
+        // No manual choice yet: default to this device's language.
+        // Not persisted — only an explicit pick is saved, so the
+        // default keeps following the device.
+        const detected = detectLanguageFromList(
+          window.navigator.languages?.length
+            ? window.navigator.languages
+            : [window.navigator.language],
+        );
+        if (detected !== initialLang) setLangState(detected);
+        document.documentElement.lang = detected;
+      } else {
         // Legacy visitors may have localStorage but no cookie yet:
         // adopt it once and persist the cookie so the next server
         // render starts in the right language.

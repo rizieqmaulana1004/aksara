@@ -9,9 +9,10 @@
 //   no sidebar on phones (Maulana, 2026-12-17): the bottom bar
 //   is the phone nav, and the full logo fits the top bar.
 //   Staff nav lives in AdminShell.
-//   Guests get theme + language controls (top bar on desktop,
-//   footer on phones): an international platform must not
-//   lock guests into Indonesian UI. Kontrak moved out of the reader
+//   Guests get NO theme/language controls — clean until login
+//   (Maulana, 2026-12-17): both default to the device, and
+//   changing them lives in Pengaturan Akun after login.
+//   Kontrak moved out of the reader
 //   nav into the profile menu; Populer/Baru anchor links are gone
 //   (/jelajahi carries those sorts).
 //   Search lives in the SearchCard panel (magnifier / Ctrl+K).
@@ -33,13 +34,12 @@ import { NotificationBell } from "@/components/NotificationBell";
 import { ChatBadgeLink } from "@/components/ChatBadgeLink";
 import { LegalLinks } from "@/components/LegalPage";
 import { PendingLink } from "@/components/PendingLink";
-import { ThemeToggle } from "@/components/ThemeToggle";
 import { API_URL, isAdminRole } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { shouldShowMobileBottomNav } from "@/lib/mobileNav";
 import { routeGuardAction } from "@/lib/staffGuard";
 import { isWritingEditorPath } from "@/lib/studioShell";
-import { formatCount, uiLanguages, useI18n } from "@/lib/i18n";
+import { formatCount, useI18n } from "@/lib/i18n";
 
 /* ---------- flat stroke icons (18-20px, 1.75 stroke, currentColor) ---------- */
 
@@ -265,169 +265,6 @@ function CoinMark() {
 
 const menuItemClass =
   "flex min-h-[40px] w-full items-center gap-2.5 rounded-md px-2.5 text-sm font-semibold text-ink/85 transition-colors duration-150 hover:bg-ink/[0.04] hover:text-ink dark:text-white/85 dark:hover:bg-white/[0.06] dark:hover:text-white [&>svg]:h-[18px] [&>svg]:w-[18px] [&>svg]:text-ink/50 dark:[&>svg]:text-white/50";
-
-/* ---------- guest theme + language ---------- */
-/* Guests are not locked into Indonesian UI (audit 2026-12-16):
-   theme + language sit in the top bar on desktop and in the
-   drawer/footer on phones. Signed-in users keep these in
-   Pengaturan Akun (Maulana, 2026-12-15) — not duplicated there. */
-
-function LanguageToggle({ compact = false }: { compact?: boolean }) {
-  const { t, lang, setLang } = useI18n();
-  const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (e: PointerEvent) => {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("pointerdown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open]);
-
-  const [query, setQuery] = useState("");
-  const options = uiLanguages.filter(
-    (o) =>
-      !query.trim() ||
-      o.nativeName.toLowerCase().includes(query.trim().toLowerCase()) ||
-      o.englishName.toLowerCase().includes(query.trim().toLowerCase()) ||
-      o.code.includes(query.trim().toLowerCase()),
-  );
-  const current = uiLanguages.find((o) => o.code === lang) ?? uiLanguages[0];
-
-  return (
-    <div ref={rootRef} className={`relative shrink-0 ${compact ? "" : "w-full"}`}>
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-label={`${t.languageLabel}: ${current.nativeName}`}
-        title={`${t.languageLabel}: ${current.nativeName}`}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        className={
-          compact
-            ? "aks-icon-btn"
-            : "flex min-h-[40px] w-full items-center gap-2.5 rounded-lg bg-ice-soft px-3 text-sm font-semibold text-ice-deep ring-1 ring-ice-deep/20 transition hover:text-ice-calmHover dark:bg-white/10 dark:text-white/85 dark:ring-white/20 dark:hover:text-white"
-        }
-      >
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.75"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className="h-[18px] w-[18px] shrink-0"
-        >
-          <circle cx="12" cy="12" r="9" />
-          <path d="M3 12h18M12 3a13.5 13.5 0 0 1 0 18M12 3a13.5 13.5 0 0 0 0 18" />
-        </svg>
-        {!compact && <span className="flex-1 text-left">{current.nativeName}</span>}
-        {!compact && (
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className={`h-4 w-4 shrink-0 transition-transform ${open ? "rotate-180" : ""}`}
-          >
-            <path d="m6 9 6 6 6-6" />
-          </svg>
-        )}
-      </button>
-      {open && (
-        <div
-          role="menu"
-          aria-label={t.languageLabel}
-          className="aks-dropdown aks-menu-panel absolute right-0 top-[calc(100%+8px)] z-50 w-56 max-w-[calc(100vw-32px)] rounded-lg border border-ink/10 bg-white p-1.5 shadow-[0_12px_32px_-16px_rgba(16,24,40,0.30)] dark:border-white/10 dark:bg-graphite-surface"
-        >
-          {uiLanguages.length > 6 && (
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={lang === "id" ? "Cari bahasa…" : "Search language…"}
-              aria-label={lang === "id" ? "Cari bahasa" : "Search language"}
-              className="aks-input mb-1.5 w-full"
-            />
-          )}
-          <div className="max-h-72 overflow-y-auto">
-          {options.map((option) => (
-            <button
-              key={option.code}
-              type="button"
-              role="menuitemradio"
-              aria-checked={lang === option.code}
-              onClick={() => {
-                setLang(option.code);
-                setOpen(false);
-              }}
-              className={`${menuItemClass} justify-between ${lang === option.code ? "bg-ice-soft text-ice-deep dark:bg-ice/15 dark:text-ice-bright" : ""}`}
-            >
-              <span>{option.nativeName}</span>
-              {lang === option.code && (
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.25"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="h-4 w-4 shrink-0"
-                >
-                  <path d="M20 6 9 17l-5-5" />
-                </svg>
-              )}
-            </button>
-          ))}
-          {options.length === 0 && (
-            <p className="px-2.5 py-2 text-sm text-ink/55 dark:text-white/55">
-              {lang === "id" ? "Bahasa tidak ditemukan." : "No language found."}
-            </p>
-          )}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function GuestPrefs({ compact = false }: { compact?: boolean }) {
-  const { t } = useI18n();
-  if (compact) {
-    return (
-      <span className="flex shrink-0 items-center gap-1">
-        <ThemeToggle compact />
-        <LanguageToggle compact />
-      </span>
-    );
-  }
-  return (
-    <div className="flex flex-col gap-3 px-3 py-3">
-      <div>
-        <p className="aks-kicker mb-1.5">{t.themeLabel}</p>
-        <ThemeToggle />
-      </div>
-      <div>
-        <p className="aks-kicker mb-1.5">{t.languageLabel}</p>
-        <LanguageToggle />
-      </div>
-    </div>
-  );
-}
 
 /* ---------- desktop inline nav ---------- */
 /* The main destinations, visible without opening anything.
@@ -728,7 +565,6 @@ function SlimFooter() {
         </div>
         <div className="mt-8 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-ink/[0.08] pt-5 text-[13px] text-ink/55 dark:border-white/10 dark:text-white/55">
           <p>{`© ${year} Novelovia. ${t.footerRights}`}</p>
-          {!user && <GuestPrefs compact />}
           <LegalLinks className="ml-auto" />
         </div>
         {/* Anti-scraper honeypot: invisible and unfocusable for
@@ -1022,11 +858,6 @@ export function AppShell({ children }: { children: ReactNode }) {
             <NotificationBell icon={<NavIcon path={ICONS.bell} />} />
 
             {/* Profile / auth */}
-            {!loading && !user && (
-              <span className="hidden shrink-0 lg:block">
-                <GuestPrefs compact />
-              </span>
-            )}
             {!loading && !user && (
               <div className="flex shrink-0 items-center gap-2">
                 <Link

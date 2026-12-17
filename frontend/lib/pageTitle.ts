@@ -3,16 +3,24 @@
 // the first paint already carries the right language instead of an
 // Indonesian static title that client effects later overwrite.
 
-import { cookies } from "next/headers";
-import { dictionaries, type Dict } from "./dictionaries";
+import { cookies, headers } from "next/headers";
+import { detectLanguageFromHeader } from "./deviceLanguage";
+import { dictionaries, type Dict, type UiLanguage } from "./dictionaries";
 
-/** Dictionary for the saved UI language (server components). */
+/**
+ * UI language for server rendering: the manual choice saved in
+ * the cookie wins; otherwise the device's own language
+ * (Accept-Language) is the default (Maulana, 2026-12-17).
+ */
+export async function serverLanguage(): Promise<UiLanguage> {
+  const value = (await cookies()).get("novelovia_ui_language")?.value;
+  if (value === "en" || value === "id") return value;
+  return detectLanguageFromHeader((await headers()).get("accept-language"));
+}
+
+/** Dictionary for the resolved UI language (server components). */
 export async function serverDict(): Promise<Dict> {
-  const lang =
-    (await cookies()).get("novelovia_ui_language")?.value === "en"
-      ? "en"
-      : "id";
-  return dictionaries[lang];
+  return dictionaries[await serverLanguage()];
 }
 
 export async function pageTitle(key: keyof Dict) {

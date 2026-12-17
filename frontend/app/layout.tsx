@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import { Newsreader, Plus_Jakarta_Sans } from "next/font/google";
-import { cookies } from "next/headers";
 import type { ReactNode } from "react";
 import { AppShell } from "@/components/AppShell";
 import { ConfirmProvider } from "@/components/ConfirmDialog";
@@ -8,6 +7,7 @@ import { DropdownDismiss } from "@/components/DropdownDismiss";
 import { PwaRegister } from "@/components/PwaRegister";
 import { AuthProvider } from "@/lib/auth";
 import { dictionaries, type UiLanguage } from "@/lib/dictionaries";
+import { serverLanguage } from "@/lib/pageTitle";
 import { I18nProvider } from "@/lib/i18n";
 import { LibraryProvider } from "@/lib/library";
 import { SITE_URL } from "@/lib/site";
@@ -34,16 +34,11 @@ const reader = Newsreader({
   display: "swap",
 });
 
-// The saved UI language lives in a cookie (set by I18nProvider), so
-// the server render — tab title, <html lang>, first paint — already
-// matches it instead of flipping ID -> EN after mount.
-async function savedLanguage(): Promise<UiLanguage> {
-  const value = (await cookies()).get("novelovia_ui_language")?.value;
-  return value === "en" ? "en" : "id";
-}
-
+// UI language: manual choice from the cookie, else the device's
+// own language (lib/pageTitle serverLanguage) — first paint
+// already matches, no flip after mount.
 export async function generateMetadata(): Promise<Metadata> {
-  const t = dictionaries[await savedLanguage()];
+  const t = dictionaries[await serverLanguage()];
   return {
     // Resolves relative canonical/OG URLs against the real origin
     // (NEXT_PUBLIC_SITE_URL in production).
@@ -84,16 +79,17 @@ export const viewport: Viewport = {
   ],
 };
 
-// Runs before first paint: apply the saved theme (or the OS preference)
+// Runs before first paint: apply the saved theme, else the device/OS
+// preference (and keep following it live until a manual choice is saved)
 // so there is no flash of the wrong mode. Keep in sync with ThemeToggle.
-const themeInitScript = `(function(){try{var t=localStorage.getItem("novelovia-theme")||localStorage.getItem("aksara-theme");if(t==="dark"||(!t&&window.matchMedia("(prefers-color-scheme: dark)").matches)){document.documentElement.classList.add("dark");}var l=localStorage.getItem("novelovia_ui_language")||localStorage.getItem("aksara_ui_language");if(l==="en"||l==="id"){document.documentElement.lang=l;document.cookie="novelovia_ui_language="+l+"; path=/; max-age=31536000; SameSite=Lax";}}catch(e){}})();`;
+const themeInitScript = `(function(){try{var t=localStorage.getItem("novelovia-theme")||localStorage.getItem("aksara-theme");var mq=window.matchMedia("(prefers-color-scheme: dark)");if(t==="dark"||(!t&&mq.matches)){document.documentElement.classList.add("dark");}if(!t&&mq.addEventListener){mq.addEventListener("change",function(e){if(!localStorage.getItem("novelovia-theme")&&!localStorage.getItem("aksara-theme")){document.documentElement.classList.toggle("dark",e.matches);}});}var l=localStorage.getItem("novelovia_ui_language")||localStorage.getItem("aksara_ui_language");if(l==="en"||l==="id"){document.documentElement.lang=l;document.cookie="novelovia_ui_language="+l+"; path=/; max-age=31536000; SameSite=Lax";}}catch(e){}})();`;
 
 export default async function RootLayout({
   children,
 }: {
   children: ReactNode;
 }) {
-  const lang = await savedLanguage();
+  const lang = await serverLanguage();
   return (
     <html
       lang={lang}
