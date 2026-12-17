@@ -24,6 +24,7 @@ import {
   type ReactNode,
 } from "react";
 import { formatChapterTitle } from "@/lib/formatChapter";
+import { FanficOffersInbox } from "@/components/FanficUi";
 import { formatCount, formatDecimal, useI18n } from "@/lib/i18n";
 import {
   deleteChapter,
@@ -2383,6 +2384,10 @@ export function WriterStudio({
                 if (novel) setManageNovel(novel);
               }}
             />
+          </section>
+          <section id="writer-part-fanfic" aria-label={t.wr2Fanfic} className="mt-10 scroll-mt-24">
+            <SectionHead title={t.wr2Fanfic} moreLabel={t.wr2SeeAll} />
+            <FanficOffersInbox />
           </section>
         </div>
       )}
