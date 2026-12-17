@@ -1667,7 +1667,6 @@ export interface WriterStudioBlocks {
   workspace: ReactNode;
   jobs: ReactNode;
   profile: ReactNode;
-  incomeFull: ReactNode;
 }
 
 export function WriterStudio({
@@ -1677,7 +1676,6 @@ export function WriterStudio({
   location,
   onNavigate,
   blocks,
-  byRole,
   onNovelsChanged,
 }: {
   title: string;
@@ -1686,7 +1684,6 @@ export function WriterStudio({
   location: WriterLocation;
   onNavigate: (loc: WriterLocation) => void;
   blocks: WriterStudioBlocks;
-  byRole: { label: string; value: number }[];
   onNovelsChanged: () => void;
 }) {
   const { t, lang } = useI18n();
@@ -1772,28 +1769,6 @@ export function WriterStudio({
 
   const go = (nextTab: WriterTab, part: WriterPart | null = null) =>
     onNavigate({ tab: nextTab, part });
-
-  const sourceRows = byRole.filter((row) => row.value !== 0);
-
-  const sourceSummary = (
-    <div className="mt-5 min-w-0">
-      <h3 className="aks-h3">{t.wr2BySource}</h3>
-      {sourceRows.length === 0 ? (
-        <p className="aks-meta mt-2">{t.wr2NoIncome}</p>
-      ) : (
-        <dl className="mt-2 divide-y divide-ink/[0.07] border-y aks-divider dark:divide-white/[0.07]">
-          {sourceRows.map((row) => (
-            <div key={row.label} className="flex items-baseline justify-between gap-4 py-2.5">
-              <dt className="min-w-0 truncate text-sm font-semibold text-ink/70 dark:text-white/70">{row.label}</dt>
-              <dd className="shrink-0 font-semibold tabular-nums text-ink dark:text-white">
-                {formatCount(row.value, lang)} {t.wr2Coins}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      )}
-    </div>
-  );
 
   return (
     <div className="mx-auto w-full max-w-[880px] min-w-0 px-4 pb-28 pt-6 sm:px-6 sm:pt-8 lg:pb-16">
@@ -1983,7 +1958,6 @@ export function WriterStudio({
               selectedSlug={incomeSlug}
               onSelect={setIncomeSlug}
             />
-            <div className="mt-8">{blocks.incomeFull}</div>
           </section>
           <section id="writer-part-analysis" aria-label={t.wr2IncomeAnalysis} className="mt-12 scroll-mt-24 border-t aks-divider pt-8">
             <SectionHead title={t.wr2IncomeAnalysis} moreLabel={t.wr2SeeAll} />
@@ -1999,7 +1973,6 @@ export function WriterStudio({
                 go("stats", "income");
               }}
             />
-            {sourceSummary}
           </section>
           <div id="writer-part-profile" className="mt-12 scroll-mt-24 border-t aks-divider pt-8">
             {blocks.profile}

@@ -2172,14 +2172,12 @@ export function StudioHubClient({
             }
             location={writerLoc}
             onNavigate={navigateWriter}
-            byRole={byRole}
             onNovelsChanged={() => setReloadKey((k) => k + 1)}
             blocks={{
               queue: queueContent,
               workspace: workspaceContent,
               jobs: jobsContent,
               profile: profileContent,
-              incomeFull: earningsBlockFor(false),
             }}
           />
         )}
